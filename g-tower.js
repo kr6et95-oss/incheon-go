@@ -1,0 +1,1274 @@
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
+import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
+
+const maps = window.incheonGoMaps;
+if (!maps?.colorMap || !window.maplibregl) {
+  throw new Error("인천 GO 지도에 G타워 레이어를 연결할 수 없습니다.");
+}
+
+const map = maps.colorMap;
+const originLngLat = maps.gtower.center;
+const targetHeight = maps.gtower.height;
+const tribowlLngLat = maps.tribowl.center;
+const tribowlHeight = maps.tribowl.height;
+const modelUrl = new URL("./assets/g-tower/g-tower.glb", import.meta.url).href;
+// Incheon iMap's 2025 drone photogrammetry patch containing Tri-Bowl.
+// Keep the data remote: this app streams the public 3D Tiles service and
+// displays the city's attribution instead of redistributing the source mesh.
+const tribowlTilesetUrl =
+  "https://imap.incheon.go.kr/MapPrime3DManager/root/incheon/base/tileset/" +
+  "in_mesh3d/Yeonsu-gu/Songdo-dong1/6/628/tileset.json?cesiumContainer=";
+const origin = maplibregl.MercatorCoordinate.fromLngLat(originLngLat, 0);
+const modelTransform = {
+  translateX: origin.x,
+  translateY: origin.y,
+  translateZ: origin.z,
+  scale: origin.meterInMercatorCoordinateUnits(),
+  rotateX: Math.PI / 2,
+  rotateY: 0,
+  // The source is georeferenced and already contains the building's true yaw.
+  rotateZ: 0,
+};
+
+let gtowerMarkerElement;
+let tribowlMarkerElement;
+let gtowerRestored = Boolean(maps.isGTowerRestored?.());
+let tribowlRestored = Boolean(maps.isTribowlRestored?.());
+
+function getMercatorTransform([lng, lat, altitude]) {
+  const mercator = maplibregl.MercatorCoordinate.fromLngLat([lng, lat], altitude);
+  const scale = mercator.meterInMercatorCoordinateUnits();
+  return new THREE.Matrix4()
+    .makeTranslation(mercator.x, mercator.y, mercator.z)
+    .scale(new THREE.Vector3(scale, -scale, scale))
+    .multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
+}
+
+function disposeObject(root) {
+  root.traverse((object) => {
+    if (!object.isMesh) return;
+    object.geometry?.dispose();
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    materials.forEach((material) => {
+      if (!material) return;
+      Object.values(material).forEach((value) => {
+        if (value?.isTexture) value.dispose();
+      });
+      material.dispose();
+    });
+  });
+}
+
+function prepareGTower(gltf, renderer) {
+  const model = gltf.scene;
+  model.name = "G-Tower Songdo · 3D Warehouse source model";
+
+  // Node 5666 is the model's geolocation ground plane. The live map supplies
+  // the real ground and surroundings, so keeping it would cover nearby roads.
+  const sourceGround = model.getObjectByName("5666");
+  if (sourceGround) {
+    sourceGround.removeFromParent();
+    disposeObject(sourceGround);
+  }
+
+  const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  model.traverse((object) => {
+    if (!object.isMesh) return;
+    object.castShadow = false;
+    object.receiveShadow = false;
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    materials.forEach((material) => {
+      if (!material) return;
+      material.side = THREE.DoubleSide;
+      for (const key of ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap"]) {
+        if (material[key]) material[key].anisotropy = maxAnisotropy;
+      }
+      material.needsUpdate = true;
+    });
+  });
+
+  // The Warehouse file is 152.4 m tall. Correct only the vertical axis to the
+  // architect-published 145.8 m: shrinking X/Z as well leaves thin strips of
+  // the generic map building visible around the real source footprint.
+  // Keep the source plan size and its georeferenced asymmetric X/Z offset.
+  const initialBounds = new THREE.Box3().setFromObject(model);
+  const initialSize = initialBounds.getSize(new THREE.Vector3());
+  const heightScale = targetHeight / initialSize.y;
+  model.scale.y *= heightScale;
+
+  const fittedBounds = new THREE.Box3().setFromObject(model);
+  model.position.y = -fittedBounds.min.y;
+  model.userData.groundY = model.position.y;
+
+  const fittedSize = fittedBounds.getSize(new THREE.Vector3());
+  model.userData.sourceHeight = initialSize.y;
+  model.userData.displayHeight = targetHeight;
+  model.userData.footprint = [fittedSize.x, fittedSize.z];
+  return model;
+}
+
+const metersPerDegreeLat = 111320;
+const metersPerDegreeLng = metersPerDegreeLat * Math.cos(originLngLat[1] * Math.PI / 180);
+
+function lngLatToLocal(lngLat, reference = originLngLat) {
+  return new THREE.Vector3(
+    (lngLat[0] - reference[0]) * metersPerDegreeLng,
+    0,
+    (reference[1] - lngLat[1]) * metersPerDegreeLat
+  );
+}
+
+// Simplified directly from OpenStreetMap way 313555557. The exact outline
+// keeps the roof silhouette aligned with the real three-lobed footprint.
+const tribowlOutline = [
+  [126.6344570, 37.3943130], [126.6344735, 37.3942762],
+  [126.6345453, 37.3942351], [126.6346511, 37.3942335],
+  [126.6347086, 37.3942265], [126.6347145, 37.3941686],
+  [126.6346989, 37.3940676], [126.6347177, 37.3939967],
+  [126.6347644, 37.3939380], [126.6348391, 37.3938866],
+  [126.6349230, 37.3938580], [126.6350063, 37.3938497],
+  [126.6350849, 37.3938574], [126.6351528, 37.3938838],
+  [126.6352115, 37.3939253], [126.6352451, 37.3939704],
+  [126.6352694, 37.3940506], [126.6352603, 37.3941305],
+  [126.6352329, 37.3941816], [126.6351699, 37.3942424],
+  [126.6350725, 37.3942917], [126.6349688, 37.3943361],
+  [126.6349256, 37.3943637], [126.6349094, 37.3943963],
+  [126.6349539, 37.3944215], [126.6349779, 37.3944553],
+  [126.6349810, 37.3945455], [126.6349599, 37.3946005],
+  [126.6349218, 37.3946375], [126.6348671, 37.3946554],
+  [126.6348045, 37.3946566], [126.6347476, 37.3946407],
+  [126.6346967, 37.3945945], [126.6346757, 37.3945322],
+  [126.6346667, 37.3944632], [126.6346167, 37.3944338],
+  [126.6345408, 37.3944300], [126.6344790, 37.3943940],
+];
+
+const tribowlSpecs = [
+  // The shells sit slightly inside the shared OSM roof outline. That small
+  // overhang is important: without it the three volumes read as cylinders.
+  { center: [-20.4, -8.8], radius: [17.7, 12.7], rotation: -0.12 },
+  { center: [16.3, 20.5], radius: [25.9, 22.1], rotation: 0.08 },
+  { center: [0.0, -28.4], radius: [15.8, 17.9], rotation: 0.04 },
+];
+
+function bowlScaleAt(t) {
+  // The construction model shows broad, rounded feet rather than pointed
+  // funnels. The radius grows steadily above the double-curved concrete toe.
+  return 0.22 + 0.78 * (0.2 * t + 0.8 * Math.pow(t, 1.34));
+}
+
+function bowlPoint(spec, t, angle, extra = 0) {
+  const scale = bowlScaleAt(t);
+  const x = Math.cos(angle) * (spec.radius[0] * scale + extra);
+  const z = Math.sin(angle) * (spec.radius[1] * scale + extra);
+  const cos = Math.cos(spec.rotation);
+  const sin = Math.sin(spec.rotation);
+  // The real shells lean outward as they rise instead of behaving like three
+  // perfectly centred cones. Pull the feet toward the shared middle and let
+  // each bowl arrive at its own roof lobe.
+  const centerBlend = 0.96 + 0.04 * (t * t * (3 - 2 * t));
+  return new THREE.Vector3(
+    spec.center[0] * centerBlend + x * cos - z * sin,
+    1.18 + t * (tribowlHeight - 1.56),
+    spec.center[1] * centerBlend + x * sin + z * cos
+  );
+}
+
+function createSeededRandom(seed) {
+  let value = seed >>> 0;
+  return () => {
+    value = (value * 1664525 + 1013904223) >>> 0;
+    return value / 4294967296;
+  };
+}
+
+function configureTexture(texture, renderer, { color = false, repeat = [1, 1] } = {}) {
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(...repeat);
+  texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  if (color) texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function createTribowlSurfaceTextures(renderer) {
+  const metalSize = 1024;
+  const metalCanvas = document.createElement("canvas");
+  const metalBumpCanvas = document.createElement("canvas");
+  const metalRoughnessCanvas = document.createElement("canvas");
+  [metalCanvas, metalBumpCanvas, metalRoughnessCanvas].forEach((canvas) => {
+    canvas.width = metalSize;
+    canvas.height = metalSize;
+  });
+  const metal = metalCanvas.getContext("2d");
+  const metalBump = metalBumpCanvas.getContext("2d");
+  const metalRoughness = metalRoughnessCanvas.getContext("2d");
+  const random = createSeededRandom(313555557);
+  const columns = 24;
+  const rows = 14;
+  const panelWidth = metalSize / columns;
+  const panelHeight = metalSize / rows;
+
+  metal.fillStyle = "#879593";
+  metal.fillRect(0, 0, metalSize, metalSize);
+  metalBump.fillStyle = "#8f8f8f";
+  metalBump.fillRect(0, 0, metalSize, metalSize);
+  metalRoughness.fillStyle = "#777777";
+  metalRoughness.fillRect(0, 0, metalSize, metalSize);
+
+  for (let row = -1; row <= rows; row += 1) {
+    const stagger = row % 2 ? panelWidth * 0.5 : 0;
+    for (let column = -1; column <= columns; column += 1) {
+      const x = column * panelWidth + stagger;
+      const y = row * panelHeight;
+      const lightness = 55 + random() * 5;
+      const hue = 178 + random() * 3;
+      const gradient = metal.createLinearGradient(x, y, x + panelWidth, y + panelHeight);
+      gradient.addColorStop(0, `hsl(${hue} 8% ${lightness + 3}%)`);
+      gradient.addColorStop(0.48, `hsl(${hue} 7% ${lightness}%)`);
+      gradient.addColorStop(1, `hsl(${hue} 9% ${lightness - 3}%)`);
+      metal.fillStyle = gradient;
+      metal.fillRect(x + 2, y + 2, panelWidth - 4, panelHeight - 4);
+      metal.strokeStyle = "rgba(20,31,31,.4)";
+      metal.lineWidth = 1.25;
+      metal.strokeRect(x + 1, y + 1, panelWidth - 2, panelHeight - 2);
+      metal.strokeStyle = "rgba(224,234,232,.26)";
+      metal.lineWidth = 1;
+      metal.beginPath();
+      metal.moveTo(x + 3, y + 3);
+      metal.lineTo(x + panelWidth - 3, y + 3);
+      metal.stroke();
+
+      metalBump.fillStyle = "#9c9c9c";
+      metalBump.fillRect(x + 3, y + 3, panelWidth - 6, panelHeight - 6);
+      metalBump.strokeStyle = "#5b5b5b";
+      metalBump.lineWidth = 1.5;
+      metalBump.strokeRect(x + 1, y + 1, panelWidth - 2, panelHeight - 2);
+
+      const roughness = Math.round(106 + random() * 18);
+      metalRoughness.fillStyle = `rgb(${roughness},${roughness},${roughness})`;
+      metalRoughness.fillRect(x + 3, y + 3, panelWidth - 6, panelHeight - 6);
+      metalRoughness.strokeStyle = "#b8b8b8";
+      metalRoughness.lineWidth = 1.5;
+      metalRoughness.strokeRect(x + 1, y + 1, panelWidth - 2, panelHeight - 2);
+
+      metal.strokeStyle = "rgba(226,235,232,.07)";
+      metal.lineWidth = 0.7;
+      for (let scratch = 0; scratch < 5; scratch += 1) {
+        const scratchY = y + 5 + random() * (panelHeight - 10);
+        metal.beginPath();
+        metal.moveTo(x + 5, scratchY);
+        metal.lineTo(x + panelWidth - 5, scratchY + (random() - 0.5) * 1.5);
+        metal.stroke();
+      }
+    }
+  }
+
+  const concreteSize = 512;
+  const concreteCanvas = document.createElement("canvas");
+  const concreteBumpCanvas = document.createElement("canvas");
+  concreteCanvas.width = concreteBumpCanvas.width = concreteSize;
+  concreteCanvas.height = concreteBumpCanvas.height = concreteSize;
+  const concrete = concreteCanvas.getContext("2d");
+  const concreteBump = concreteBumpCanvas.getContext("2d");
+  const concretePixels = concrete.createImageData(concreteSize, concreteSize);
+  const bumpPixels = concreteBump.createImageData(concreteSize, concreteSize);
+  const concreteRandom = createSeededRandom(187500);
+  for (let index = 0; index < concretePixels.data.length; index += 4) {
+    const grain = Math.round((concreteRandom() - 0.5) * 22);
+    concretePixels.data[index] = 171 + grain;
+    concretePixels.data[index + 1] = 176 + grain;
+    concretePixels.data[index + 2] = 171 + grain;
+    concretePixels.data[index + 3] = 255;
+    const bump = 128 + grain * 2;
+    bumpPixels.data[index] = bump;
+    bumpPixels.data[index + 1] = bump;
+    bumpPixels.data[index + 2] = bump;
+    bumpPixels.data[index + 3] = 255;
+  }
+  concrete.putImageData(concretePixels, 0, 0);
+  concreteBump.putImageData(bumpPixels, 0, 0);
+
+  return {
+    metalMap: configureTexture(new THREE.CanvasTexture(metalCanvas), renderer, {
+      color: true,
+      repeat: [1.5, 1.25],
+    }),
+    metalBump: configureTexture(new THREE.CanvasTexture(metalBumpCanvas), renderer, {
+      repeat: [1.5, 1.25],
+    }),
+    metalRoughness: configureTexture(new THREE.CanvasTexture(metalRoughnessCanvas), renderer, {
+      repeat: [1.5, 1.25],
+    }),
+    concreteMap: configureTexture(new THREE.CanvasTexture(concreteCanvas), renderer, {
+      color: true,
+      repeat: [2.2, 1.15],
+    }),
+    concreteBump: configureTexture(new THREE.CanvasTexture(concreteBumpCanvas), renderer, {
+      repeat: [2.2, 1.15],
+    }),
+  };
+}
+
+function createTribowlWaterTextures(renderer) {
+  const size = 512;
+  const colorCanvas = document.createElement("canvas");
+  const bumpCanvas = document.createElement("canvas");
+  const alphaCanvas = document.createElement("canvas");
+  colorCanvas.width = bumpCanvas.width = size;
+  colorCanvas.height = bumpCanvas.height = size;
+  alphaCanvas.width = alphaCanvas.height = size;
+  const colorContext = colorCanvas.getContext("2d");
+  const bumpContext = bumpCanvas.getContext("2d");
+  const alphaContext = alphaCanvas.getContext("2d");
+  const colorPixels = colorContext.createImageData(size, size);
+  const bumpPixels = bumpContext.createImageData(size, size);
+  const alphaPixels = alphaContext.createImageData(size, size);
+
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const index = (y * size + x) * 4;
+      const longWave = Math.sin(x * 0.105 + Math.sin(y * 0.031) * 2.2);
+      const crossWave = Math.sin(y * 0.19 + x * 0.025) * 0.46;
+      const fineWave = Math.sin((x + y) * 0.39) * 0.16;
+      const wave = longWave * 0.58 + crossWave + fineWave;
+      const highlight = Math.max(0, wave - 0.62) * 22;
+      colorPixels.data[index] = 42 + highlight;
+      colorPixels.data[index + 1] = 104 + highlight;
+      colorPixels.data[index + 2] = 120 + highlight;
+      colorPixels.data[index + 3] = 255;
+      const bump = Math.round(128 + wave * 34);
+      bumpPixels.data[index] = bump;
+      bumpPixels.data[index + 1] = bump;
+      bumpPixels.data[index + 2] = bump;
+      bumpPixels.data[index + 3] = 255;
+      const edgeDistance = Math.min(x, y, size - 1 - x, size - 1 - y);
+      const feather = Math.max(0, Math.min(1, edgeDistance / 52));
+      const alpha = Math.round(feather * feather * (3 - 2 * feather) * 255);
+      alphaPixels.data[index] = alpha;
+      alphaPixels.data[index + 1] = alpha;
+      alphaPixels.data[index + 2] = alpha;
+      alphaPixels.data[index + 3] = 255;
+    }
+  }
+  colorContext.putImageData(colorPixels, 0, 0);
+  bumpContext.putImageData(bumpPixels, 0, 0);
+  alphaContext.putImageData(alphaPixels, 0, 0);
+  const alphaTexture = new THREE.CanvasTexture(alphaCanvas);
+  alphaTexture.wrapS = THREE.ClampToEdgeWrapping;
+  alphaTexture.wrapT = THREE.ClampToEdgeWrapping;
+  alphaTexture.needsUpdate = true;
+
+  return {
+    color: configureTexture(new THREE.CanvasTexture(colorCanvas), renderer, {
+      color: true,
+      repeat: [5.5, 7.5],
+    }),
+    bump: configureTexture(new THREE.CanvasTexture(bumpCanvas), renderer, {
+      repeat: [5.5, 7.5],
+    }),
+    alpha: alphaTexture,
+  };
+}
+
+function createBowlShell(spec, materials, copingMaterial) {
+  const bowl = new THREE.Group();
+  // The construction model divided every shell into 48 radial sections. The
+  // denser web mesh keeps those free-form surfaces smooth at walking distance.
+  const levels = 42;
+  const segments = 96;
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+
+  for (let level = 0; level <= levels; level += 1) {
+    const t = level / levels;
+    for (let segment = 0; segment < segments; segment += 1) {
+      const angle = segment / segments * Math.PI * 2;
+      const point = bowlPoint(spec, t, angle);
+      positions.push(point.x, point.y, point.z);
+      uvs.push(segment / segments, t);
+    }
+  }
+
+  for (let level = 0; level < levels; level += 1) {
+    const groupStart = indices.length;
+    for (let segment = 0; segment < segments; segment += 1) {
+      const next = (segment + 1) % segments;
+      const a = level * segments + segment;
+      const b = level * segments + next;
+      const c = (level + 1) * segments + next;
+      const d = (level + 1) * segments + segment;
+      indices.push(a, d, b, b, d, c);
+    }
+    // Construction references place the double-curved exposed concrete below
+    // roughly 6 m; the much larger upper surface is anodized aluminium.
+    const materialIndex = level / levels < 0.32 ? 0 : 1;
+    bowl.userData.groups ||= [];
+    bowl.userData.groups.push([groupStart, indices.length - groupStart, materialIndex]);
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  bowl.userData.groups.forEach(([start, count, materialIndex]) => {
+    geometry.addGroup(start, count, materialIndex);
+  });
+  const shell = new THREE.Mesh(geometry, materials);
+  shell.castShadow = false;
+  shell.receiveShadow = false;
+  bowl.add(shell);
+
+  // Close the lower ring with the rounded concrete toe visible in the CATIA
+  // fabrication model. This replaces the detached cylindrical supports used
+  // by the earlier placeholder.
+  const toeScale = bowlScaleAt(0);
+  const toe = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 64, 18, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
+    materials[0]
+  );
+  toe.scale.set(spec.radius[0] * toeScale, 1.16, spec.radius[1] * toeScale);
+  toe.rotation.y = -spec.rotation;
+  toe.position.set(spec.center[0] * 0.96, 1.18, spec.center[1] * 0.96);
+  toe.castShadow = false;
+  toe.receiveShadow = false;
+  bowl.add(toe);
+
+  const copingPoints = Array.from({ length: 144 }, (_, index) =>
+    bowlPoint(spec, 0.992, index / 144 * Math.PI * 2, 0.05)
+  );
+  bowl.add(new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints(copingPoints),
+    copingMaterial
+  ));
+
+  bowl.userData.restorePart = true;
+  return bowl;
+}
+
+function createTribowlModel(renderer) {
+  const group = new THREE.Group();
+  group.name = "Tri-Bowl Songdo · PBR OSM-aligned landmark";
+
+  const surfaceTextures = createTribowlSurfaceTextures(renderer);
+  const waterTextures = createTribowlWaterTextures(renderer);
+
+  const concrete = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: surfaceTextures.concreteMap,
+    bumpMap: surfaceTextures.concreteBump,
+    bumpScale: 0.075,
+    roughness: 0.88,
+    metalness: 0.03,
+    emissive: 0x4e5652,
+    emissiveIntensity: 0.22,
+    side: THREE.DoubleSide,
+  });
+  const anodizedAluminum = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: surfaceTextures.metalMap,
+    bumpMap: surfaceTextures.metalBump,
+    bumpScale: 0.018,
+    roughnessMap: surfaceTextures.metalRoughness,
+    roughness: 0.48,
+    metalness: 0.34,
+    emissive: 0x53625f,
+    emissiveIntensity: 0.3,
+    side: THREE.DoubleSide,
+  });
+  const copingMaterial = new THREE.LineBasicMaterial({
+    color: 0xd4dfdc,
+    transparent: true,
+    opacity: 0.5,
+  });
+  const roofCanvas = document.createElement("canvas");
+  roofCanvas.width = 128;
+  roofCanvas.height = 128;
+  const roofContext = roofCanvas.getContext("2d");
+  roofContext.fillStyle = "#a6b3b0";
+  roofContext.fillRect(0, 0, 128, 128);
+  roofContext.strokeStyle = "rgba(48,67,66,.25)";
+  roofContext.lineWidth = 1;
+  for (let offset = 0; offset <= 128; offset += 24) {
+    roofContext.beginPath();
+    roofContext.moveTo(offset, 0);
+    roofContext.lineTo(offset, 128);
+    roofContext.stroke();
+    roofContext.beginPath();
+    roofContext.moveTo(0, offset);
+    roofContext.lineTo(128, offset);
+    roofContext.stroke();
+  }
+  roofContext.strokeStyle = "rgba(228,239,236,.28)";
+  roofContext.beginPath();
+  roofContext.moveTo(0, 128);
+  roofContext.lineTo(128, 0);
+  roofContext.stroke();
+  const roofTexture = new THREE.CanvasTexture(roofCanvas);
+  roofTexture.colorSpace = THREE.SRGBColorSpace;
+  roofTexture.wrapS = THREE.RepeatWrapping;
+  roofTexture.wrapT = THREE.RepeatWrapping;
+  roofTexture.repeat.set(0.055, 0.055);
+  const roofMaterial = new THREE.MeshStandardMaterial({
+    color: 0xc3ceca,
+    map: roofTexture,
+    roughness: 0.3,
+    metalness: 0.72,
+    emissive: 0x718986,
+    emissiveIntensity: 0.56,
+    side: THREE.DoubleSide,
+  });
+  const roofSideMaterial = new THREE.MeshStandardMaterial({
+    color: 0x647978,
+    roughness: 0.42,
+    metalness: 0.68,
+    side: THREE.DoubleSide,
+  });
+  const waterMaterial = new THREE.MeshStandardMaterial({
+    color: 0x76b8c4,
+    map: waterTextures.color,
+    bumpMap: waterTextures.bump,
+    alphaMap: waterTextures.alpha,
+    bumpScale: 0.13,
+    roughness: 0.22,
+    metalness: 0.08,
+    emissive: 0x123d49,
+    emissiveIntensity: 0.28,
+    transparent: true,
+    opacity: 0.17,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const bridgeMaterial = new THREE.MeshStandardMaterial({
+    color: 0x969b96,
+    map: surfaceTextures.concreteMap,
+    bumpMap: surfaceTextures.concreteBump,
+    bumpScale: 0.035,
+    roughness: 0.7,
+    metalness: 0.08,
+    emissive: 0x323a38,
+    emissiveIntensity: 0.18,
+  });
+  const bridgeMetalMaterial = new THREE.MeshStandardMaterial({
+    color: 0x4d5d5f,
+    roughness: 0.3,
+    metalness: 0.72,
+  });
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(82, 92, 72, 80), waterMaterial);
+  pool.rotation.x = -Math.PI / 2;
+  pool.position.y = 0.08;
+  pool.name = "reflecting-pool";
+  pool.userData.tribowlContext = true;
+  group.add(pool);
+  const rippleGroup = new THREE.Group();
+  rippleGroup.name = "reflecting-pool-ripples";
+  rippleGroup.userData.tribowlContext = true;
+  const rippleMaterial = new THREE.LineBasicMaterial({
+    color: 0xb8e4e8,
+    transparent: true,
+    opacity: 0.26,
+    depthWrite: false,
+  });
+  for (let row = 0; row < 19; row += 1) {
+    const z = -40 + row * 4.45;
+    const points = [];
+    for (let segment = 0; segment <= 56; segment += 1) {
+      const x = -38 + segment * (76 / 56);
+      points.push(new THREE.Vector3(
+        x,
+        0.13 + Math.sin(segment * 0.72 + row * 0.9) * 0.012,
+        z + Math.sin(segment * 0.44 + row * 0.62) * 0.24
+      ));
+    }
+    rippleGroup.add(new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(points),
+      rippleMaterial
+    ));
+  }
+  group.add(rippleGroup);
+  tribowlSpecs.forEach((spec, index) => {
+    const lowerShell = concrete.clone();
+    const upperShell = anodizedAluminum.clone();
+    const lightnessOffset = [0.025, -0.012, 0.008][index];
+    lowerShell.color.offsetHSL(0, 0, lightnessOffset);
+    upperShell.color.offsetHSL(0, 0, lightnessOffset);
+    const bowl = createBowlShell(spec, [lowerShell, upperShell], copingMaterial);
+    bowl.userData.photorealReplacement = true;
+    group.add(bowl);
+  });
+
+  const shapePoints = tribowlOutline.map((lngLat) => lngLatToLocal(lngLat, tribowlLngLat));
+  const roofShape = new THREE.Shape();
+  shapePoints.forEach((point, index) => {
+    if (index === 0) roofShape.moveTo(point.x, -point.z);
+    else roofShape.lineTo(point.x, -point.z);
+  });
+  roofShape.closePath();
+  const roofGeometry = new THREE.ExtrudeGeometry(roofShape, {
+    depth: 0.3,
+    bevelEnabled: true,
+    bevelSegments: 2,
+    bevelSize: 0.07,
+    bevelThickness: 0.06,
+  });
+  roofGeometry.rotateX(-Math.PI / 2);
+  const roof = new THREE.Mesh(roofGeometry, [roofMaterial, roofSideMaterial]);
+  roof.position.y = tribowlHeight - 0.18;
+  roof.name = "continuous-flat-roof";
+  roof.userData.photorealReplacement = true;
+  group.add(roof);
+
+  const roofOutlinePoints = shapePoints.map((point) =>
+    new THREE.Vector3(point.x, tribowlHeight + 0.16, point.z)
+  );
+  const roofOutline = new THREE.LineLoop(
+    new THREE.BufferGeometry().setFromPoints(roofOutlinePoints),
+    new THREE.LineBasicMaterial({ color: 0xd9ece7, transparent: true, opacity: 0.52 })
+  );
+  roofOutline.userData.photorealReplacement = true;
+  group.add(roofOutline);
+
+  const walkway = new THREE.Group();
+  walkway.userData.tribowlContext = true;
+  const bridgeLength = 62;
+  const bridgeWidth = 3.6;
+  const deck = new THREE.Mesh(
+    new THREE.BoxGeometry(bridgeLength, 0.32, bridgeWidth),
+    bridgeMaterial
+  );
+  walkway.add(deck);
+  [-bridgeWidth * 0.5, bridgeWidth * 0.5].forEach((z) => {
+    const edge = new THREE.Mesh(
+      new THREE.BoxGeometry(bridgeLength, 0.18, 0.16),
+      bridgeMetalMaterial
+    );
+    edge.position.set(0, 0.18, z);
+    walkway.add(edge);
+    const handrail = new THREE.Mesh(
+      new THREE.BoxGeometry(bridgeLength, 0.09, 0.09),
+      bridgeMetalMaterial
+    );
+    handrail.position.set(0, 1.05, z);
+    walkway.add(handrail);
+    for (let x = -bridgeLength * 0.5; x <= bridgeLength * 0.5; x += 3) {
+      const post = new THREE.Mesh(
+        new THREE.BoxGeometry(0.11, 0.96, 0.11),
+        bridgeMetalMaterial
+      );
+      post.position.set(x, 0.58, z);
+      walkway.add(post);
+    }
+  });
+  for (let x = -bridgeLength * 0.5 + 1.5; x < bridgeLength * 0.5; x += 2.4) {
+    const joint = new THREE.Mesh(
+      new THREE.BoxGeometry(0.055, 0.018, bridgeWidth - 0.32),
+      bridgeMetalMaterial
+    );
+    joint.position.set(x, 0.17, 0);
+    walkway.add(joint);
+  }
+  [-22, -8, 8, 22].forEach((x) => {
+    const support = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.15, 0.19, 1.2, 12),
+      bridgeMetalMaterial
+    );
+    support.position.set(x, -0.42, 0);
+    walkway.add(support);
+  });
+  walkway.position.set(-19, 0.72, 5);
+  walkway.rotation.y = -0.36;
+  walkway.name = "floating-entry-bridge";
+  group.add(walkway);
+
+  const offset = lngLatToLocal(tribowlLngLat);
+  group.position.copy(offset);
+  group.userData.groundY = offset.y;
+  group.userData.displayHeight = tribowlHeight;
+  return group;
+}
+
+function setTribowlHybridVisibility(model, restored, usePhotoreal) {
+  if (!model) return;
+  // Once the photographed survey is ready, remove the generated fallback in
+  // full. Its slightly different footprint was visible behind the real roof as
+  // the blue-circled ghost in close views.
+  model.visible = restored && !usePhotoreal;
+  model.scale.set(1, 1, 1);
+  if (!model.visible) return;
+  model.children.forEach((child) => {
+    if (child.userData.photorealReplacement) {
+      child.visible = restored;
+    } else if (child.userData.tribowlContext) {
+      child.visible = restored && !usePhotoreal;
+    }
+  });
+}
+
+function setTileMaterialReveal(materials, revealAmount) {
+  materials.forEach((material) => {
+    const source = material.userData.incheonGoSourceMaterial;
+    if (!source) return;
+    const nextTransparent = source.transparent || revealAmount < 0.999;
+    const nextDepthWrite = source.depthWrite && revealAmount >= 0.999;
+    const programStateChanged = material.transparent !== nextTransparent;
+    material.opacity = source.opacity * revealAmount;
+    material.transparent = nextTransparent;
+    material.depthWrite = nextDepthWrite;
+    // `needsUpdate` recompiles the shader. Doing that for every tile on every
+    // map frame stalls the UI; only transparency mode actually changes the
+    // generated program and needs a refresh.
+    if (programStateChanged) material.needsUpdate = true;
+  });
+}
+
+function maskTribowlPhotorealMaterial(material, patchId, underlay) {
+  if (material.userData.incheonGoPhotorealMask) return;
+  material.userData.incheonGoPhotorealMask = true;
+
+  const previousCompile = material.onBeforeCompile;
+  const previousCacheKey = material.customProgramCacheKey?.bind(material);
+
+  material.onBeforeCompile = function onBeforeCompile(shader, renderer) {
+    previousCompile?.call(this, shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nvarying vec3 vIncheonGoLocalPosition;"
+      )
+      .replace(
+        "#include <worldpos_vertex>",
+        "#include <worldpos_vertex>\n" +
+        "vIncheonGoLocalPosition = (modelMatrix * vec4(transformed, 1.0)).xyz;"
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nvarying vec3 vIncheonGoLocalPosition;"
+      )
+      .replace(
+        "#include <clipping_planes_fragment>",
+        "#include <clipping_planes_fragment>\n" +
+        "float edgeWest = smoothstep(-30.0, -23.0, vIncheonGoLocalPosition.x);\n" +
+        "float edgeEast = 1.0 - smoothstep(57.0, 65.0, vIncheonGoLocalPosition.x);\n" +
+        "float edgeNorth = smoothstep(-38.0, -30.0, vIncheonGoLocalPosition.z);\n" +
+        "float edgeSouth = 1.0 - smoothstep(69.0, 77.0, vIncheonGoLocalPosition.z);\n" +
+        "float groundWest = smoothstep(-16.0, -10.0, vIncheonGoLocalPosition.x);\n" +
+        "float groundEast = 1.0 - smoothstep(50.0, 56.0, vIncheonGoLocalPosition.x);\n" +
+        "float groundNorth = smoothstep(-29.0, -24.0, vIncheonGoLocalPosition.z);\n" +
+        // Stop the photographed site before the southern roadside/median strip.
+        "float groundSouth = 1.0 - smoothstep(50.0, 56.0, vIncheonGoLocalPosition.z);\n" +
+        "float surveyedSite = groundWest * groundEast * groundNorth * groundSouth;\n" +
+        // The ground crop must never be allowed to cut through Tri-Bowl itself.\n" +
+        // These three soft ellipses follow the surveyed lobes in tile-local ENU\n" +
+        // coordinates; the connector closes the small gaps where the bowls meet.\n" +
+        "float lobeWest = 1.0 - smoothstep(0.94, 1.08, length(vec2((vIncheonGoLocalPosition.x + 9.6) / 22.0, (vIncheonGoLocalPosition.z - 8.2) / 17.0)));\n" +
+        "float lobeNorth = 1.0 - smoothstep(0.94, 1.08, length(vec2((vIncheonGoLocalPosition.x - 27.1) / 30.0, (vIncheonGoLocalPosition.z - 37.5) / 26.0)));\n" +
+        "float lobeSouth = 1.0 - smoothstep(0.94, 1.08, length(vec2((vIncheonGoLocalPosition.x - 10.8) / 19.5, (vIncheonGoLocalPosition.z + 11.4) / 21.5)));\n" +
+        "float connectorX = smoothstep(-15.0, -10.0, vIncheonGoLocalPosition.x) * (1.0 - smoothstep(31.0, 36.0, vIncheonGoLocalPosition.x));\n" +
+        "float connectorZ = smoothstep(-17.0, -12.0, vIncheonGoLocalPosition.z) * (1.0 - smoothstep(39.0, 44.0, vIncheonGoLocalPosition.z));\n" +
+        // Protect only elevated architecture. The previous footprint-only
+        // guard also preserved flat survey triangles behind the roof (the blue
+        // ghost in the reference image).
+        "float raisedArchitecture = smoothstep(-8.6, -6.8, vIncheonGoLocalPosition.y);\n" +
+        "float architectureFootprint = max(max(lobeWest, lobeNorth), max(lobeSouth, connectorX * connectorZ));\n" +
+        "float architectureGuard = architectureFootprint * raisedArchitecture;\n" +
+        "float contextFade = edgeWest * edgeEast * edgeNorth * edgeSouth * surveyedSite;\n" +
+        "float edgeFade = max(contextFade, architectureGuard);\n" +
+        "if (edgeFade < 0.015) discard;\n" +
+        "diffuseColor.a *= edgeFade;"
+      );
+  };
+  material.customProgramCacheKey = () =>
+    `${previousCacheKey?.() || ""}|incheon-go-tribowl-ground-separated-v19-${patchId}-${underlay ? "underlay" : "detail"}`;
+}
+
+function lngLatAltToEcef(longitude, latitude, altitude) {
+  const semiMajor = 6378137;
+  const eccentricitySquared = 6.69437999014e-3;
+  const sinLatitude = Math.sin(latitude);
+  const radius = semiMajor /
+    Math.sqrt(1 - eccentricitySquared * sinLatitude * sinLatitude);
+  return new THREE.Vector3(
+    (radius + altitude) * Math.cos(latitude) * Math.cos(longitude),
+    (radius + altitude) * Math.cos(latitude) * Math.sin(longitude),
+    (radius * (1 - eccentricitySquared) + altitude) * sinLatitude
+  );
+}
+
+function setupTribowlPhotorealTiles(layer) {
+  layer.tribowlTilesScene = new THREE.Scene();
+  layer.tribowlTilesRenderCamera = new THREE.Camera();
+  layer.tribowlPhotorealGroup = new THREE.Group();
+  layer.tribowlPhotorealGroup.name = "Tri-Bowl · Incheon iMap 2025 photoreal mesh";
+  layer.tribowlPhotorealGroup.visible = false;
+  layer.tribowlTilesScene.add(layer.tribowlPhotorealGroup);
+  layer.tribowlPhotorealReady = false;
+  layer.tribowlTilesLoadedModels = 0;
+  layer.tribowlTileMaterials = new Set();
+
+  // The selected official leaf patch is about 115 × 111 m and contains the
+  // complete Tri-Bowl, reflecting pool and immediate paths without pulling in
+  // the rest of Songdo. The region is copied from the public 628 tileset root.
+  const region = [
+    2.210181162285654, 0.6526466137483673,
+    2.2102038723396165, 0.6526644489539546,
+    -18.02951296016419, 36.64027342181065,
+  ];
+  const longitude = (region[0] + region[2]) * 0.5;
+  const latitude = (region[1] + region[3]) * 0.5;
+  const altitude = (region[4] + region[5]) * 0.5;
+  const ecefCenter = lngLatAltToEcef(longitude, latitude, altitude);
+  const geodetic = {
+    lng: longitude * 180 / Math.PI,
+    lat: latitude * 180 / Math.PI,
+    alt: altitude,
+  };
+  // iMap preserves the surveyed site elevation, while the basemap is flat at
+  // zero. Lower the survey to the visual ground plane so it does not hover.
+  const surveyGroundOffset = 4.6;
+  layer.tribowlTilesLocalTransform = getMercatorTransform([
+    geodetic.lng,
+    geodetic.lat,
+    geodetic.alt - surveyGroundOffset,
+  ]);
+
+  // iMap GLBs store absolute ECEF translation as [X, Z, -Y]. Convert it to
+  // the app's local [east, up, south] frame before MapLibre projection.
+  const sinLongitude = Math.sin(longitude);
+  const cosLongitude = Math.cos(longitude);
+  const sinLatitude = Math.sin(latitude);
+  const cosLatitude = Math.cos(latitude);
+  const tileToLocal = new THREE.Matrix4().set(
+    -sinLongitude, 0, -cosLongitude, 0,
+    cosLatitude * cosLongitude, sinLatitude, -cosLatitude * sinLongitude, 0,
+    sinLatitude * cosLongitude, -cosLatitude, -sinLatitude * sinLongitude, 0,
+    0, 0, 0, 1
+  );
+  const tileCenter = new THREE.Vector3(ecefCenter.x, ecefCenter.z, -ecefCenter.y);
+  const moveToOrigin = new THREE.Matrix4().makeTranslation(
+    -tileCenter.x,
+    -tileCenter.y,
+    -tileCenter.z
+  );
+  layer.tribowlPhotorealGroup.matrix.multiplyMatrices(tileToLocal, moveToOrigin);
+  layer.tribowlPhotorealGroup.matrixAutoUpdate = false;
+  layer.tribowlPhotorealGroup.updateMatrixWorld(true);
+  layer.map.getContainer().dataset.tribowlTilesState =
+    `leaf-stream:${geodetic.lng.toFixed(6)},${geodetic.lat.toFixed(6)},${geodetic.alt.toFixed(1)}`;
+
+  const dracoLoader = new DRACOLoader();
+  dracoLoader.setDecoderPath(
+    "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/libs/draco/"
+  );
+  const ktx2Loader = new KTX2Loader();
+  ktx2Loader.setTranscoderPath(
+    "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/libs/basis/"
+  );
+  ktx2Loader.detectSupport(layer.renderer);
+  const tileGltfLoader = new GLTFLoader();
+  tileGltfLoader.setDRACOLoader(dracoLoader);
+  tileGltfLoader.setKTX2Loader(ktx2Loader);
+  layer.tribowlDracoLoader = dracoLoader;
+  layer.tribowlKtx2Loader = ktx2Loader;
+
+  const tilesRootUrl = tribowlTilesetUrl.replace(/\/628\/tileset\.json.*$/, "/");
+  const allLeafRequests = [
+    // iMap declares REPLACE refinement: once these high-resolution leaves are
+    // loaded their coarse `u-*` parents must not be rendered as hole fillers.
+    // Keeping both levels was the source of the black, stretched facade pieces
+    // that moved in front of the bowls at different camera angles.
+    ...Array.from({ length: 32 }, (_, index) => ({
+      patchId: 628,
+      assetName: `m-${String(index).padStart(5, "0")}.glb`,
+      underlay: false,
+    })),
+    // Tile 628 ends about five metres before the landmark's southern tip.
+    // The northern row of adjacent tile 630 completes that missing shell.
+    ...Array.from({ length: 10 }, (_, offset) => ({
+      patchId: 630,
+      assetName: `m-${String(12 + offset).padStart(5, "0")}.glb`,
+      underlay: false,
+    })),
+  ].map(({ patchId, assetName, underlay }) => ({
+    patchId,
+    assetName,
+    underlay,
+    url: `${tilesRootUrl}${patchId}/${assetName}?cesiumContainer=`,
+  }));
+  const leafRequests = allLeafRequests;
+  layer.map.getContainer().dataset.tribowlTileMode = "628+630";
+  layer.map.getContainer().dataset.tribowlLodBranch = "finest-leaves-only";
+  const maxAnisotropy = Math.min(8, layer.renderer.capabilities.getMaxAnisotropy());
+
+  const loadLeaf = ({ url, patchId, underlay }, attempt = 0) => new Promise((resolve) => {
+    tileGltfLoader.load(
+      url,
+      (gltf) => {
+        gltf.scene.traverse((object) => {
+          if (!object.isMesh) return;
+          object.castShadow = false;
+          object.receiveShadow = false;
+          const materials = Array.isArray(object.material) ? object.material : [object.material];
+          materials.forEach((material) => {
+            if (!material) return;
+            material.userData.incheonGoSourceMaterial ||= {
+              opacity: material.opacity,
+              transparent: material.transparent,
+              depthWrite: material.depthWrite,
+            };
+            // Keep the source GLB's original color, opacity and face settings.
+            // Only the outer ground crop is applied in the shader above.
+            material.transparent = material.userData.incheonGoSourceMaterial.transparent;
+            material.depthWrite = true;
+            if (material.map) material.map.anisotropy = maxAnisotropy;
+            maskTribowlPhotorealMaterial(material, patchId, underlay);
+            material.needsUpdate = true;
+            layer.tribowlTileMaterials.add(material);
+          });
+        });
+        const tileRoot = new THREE.Group();
+        tileRoot.name = `Tri-Bowl survey REPLACE leaf ${patchId}`;
+        // The official leaves are already georeferenced in ECEF. Artificial
+        // height offsets create open seams between tiles 628 and 630, so every
+        // leaf remains at its surveyed position.
+        tileRoot.position.y = 0;
+        tileRoot.add(gltf.scene);
+        layer.tribowlPhotorealGroup.add(tileRoot);
+        layer.tribowlTilesLoadedModels += 1;
+        layer.map.getContainer().dataset.tribowlTilesModels =
+          `${layer.tribowlTilesLoadedModels}/${leafRequests.length}`;
+        tribowlMarkerElement?.setAttribute(
+          "data-model-status",
+          `인천 iMap 드론 실사 3D 로딩 ${layer.tribowlTilesLoadedModels}/${leafRequests.length}`
+        );
+        layer.map.triggerRepaint();
+        resolve(true);
+      },
+      undefined,
+      (error) => {
+        if (attempt < 2) {
+          window.setTimeout(() => {
+            loadLeaf({ url, patchId, underlay }, attempt + 1).then(resolve);
+          }, 850 * (attempt + 1));
+          return;
+        }
+        console.warn("트라이볼 iMap 실사 GLB를 불러오지 못했습니다.", url, error);
+        resolve(false);
+      }
+    );
+  });
+
+  let nextLeaf = 0;
+  const worker = async () => {
+    while (nextLeaf < leafRequests.length) {
+      const request = leafRequests[nextLeaf];
+      nextLeaf += 1;
+      await loadLeaf(request);
+    }
+  };
+  Promise.all(Array.from({ length: 4 }, worker)).then(() => {
+    layer.map.getContainer().dataset.tribowlMeshMask = "replace-leaves-only-no-parent-overlap";
+    layer.map.getContainer().dataset.tribowlGroundOffset = String(surveyGroundOffset);
+    delete layer.map.getContainer().dataset.tribowlGroundTriangles;
+    const readyThreshold = Math.max(1, leafRequests.length - 2);
+    if (layer.tribowlTilesLoadedModels >= readyThreshold) {
+      layer.tribowlPhotorealReady = true;
+      layer.tribowlPhotorealGroup.visible = tribowlRestored;
+      tribowlMarkerElement?.classList.add("model-ready");
+      tribowlMarkerElement?.setAttribute(
+        "data-model-status",
+        "인천 iMap 드론 실사 3D 로드 완료"
+      );
+    } else {
+      tribowlMarkerElement?.classList.add("model-error");
+      tribowlMarkerElement?.setAttribute(
+        "data-model-status",
+        "실사 3D 연결 실패 · 정밀 대체 모델 표시"
+      );
+    }
+    layer.map.triggerRepaint();
+  });
+}
+
+const landmarkLayer = {
+  id: "g-tower-source-landmark",
+  type: "custom",
+  renderingMode: "3d",
+  onAdd(layerMap, gl) {
+    this.camera = new THREE.Camera();
+    this.scene = new THREE.Scene();
+    this.map = layerMap;
+    this.gtowerReady = false;
+    this.gtowerRevealStartedAt = null;
+    this.tribowlRevealStartedAt = null;
+
+    this.scene.add(new THREE.AmbientLight(0xe2ece8, 1.8));
+    this.scene.add(new THREE.HemisphereLight(0xecf9ff, 0x59615a, 2));
+    const keyLight = new THREE.DirectionalLight(0xfff5df, 2.25);
+    keyLight.position.set(-90, 130, 95);
+    this.scene.add(keyLight);
+    const fillLight = new THREE.DirectionalLight(0x9fd8ef, 1.05);
+    fillLight.position.set(75, 45, -80);
+    this.scene.add(fillLight);
+
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: layerMap.getCanvas(),
+      context: gl,
+      antialias: true,
+    });
+    this.renderer.autoClear = false;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.25;
+
+    this.tribowlModel = createTribowlModel(this.renderer);
+    this.tribowlModel.visible = tribowlRestored;
+    this.scene.add(this.tribowlModel);
+    setupTribowlPhotorealTiles(this);
+    tribowlMarkerElement?.setAttribute(
+      "data-model-status",
+      "인천 iMap 드론 실사 3D 연결 대기"
+    );
+
+    const loader = new GLTFLoader();
+    loader.load(
+      modelUrl,
+      (gltf) => {
+        this.model = prepareGTower(gltf, this.renderer);
+        this.model.visible = gtowerRestored;
+        this.scene.add(this.model);
+        this.gtowerReady = true;
+        gtowerMarkerElement?.classList.add("model-ready");
+        gtowerMarkerElement?.setAttribute("data-model-status", "원본 모델 로드 완료");
+        layerMap.triggerRepaint();
+      },
+      undefined,
+      (error) => {
+        console.error("G타워 원본 모델을 불러오지 못했습니다.", error);
+        gtowerMarkerElement?.classList.add("model-error");
+        gtowerMarkerElement?.setAttribute("data-model-status", "모델 로드 실패");
+      }
+    );
+  },
+  render(gl, args) {
+    const hasVisibleLandmark = (this.gtowerReady && gtowerRestored) || tribowlRestored;
+    if (!hasVisibleLandmark) return;
+    const matrixArray = args.defaultProjectionData?.mainMatrix || args.projectionMatrix;
+    if (!matrixArray) return;
+
+    const rotationX = new THREE.Matrix4().makeRotationAxis(
+      new THREE.Vector3(1, 0, 0),
+      modelTransform.rotateX
+    );
+    const rotationY = new THREE.Matrix4().makeRotationAxis(
+      new THREE.Vector3(0, 1, 0),
+      modelTransform.rotateY
+    );
+    const rotationZ = new THREE.Matrix4().makeRotationAxis(
+      new THREE.Vector3(0, 0, 1),
+      modelTransform.rotateZ
+    );
+    const mapMatrix = new THREE.Matrix4().fromArray(matrixArray);
+    const localMatrix = new THREE.Matrix4()
+      .makeTranslation(
+        modelTransform.translateX,
+        modelTransform.translateY,
+        modelTransform.translateZ
+      )
+      .scale(
+        new THREE.Vector3(
+          modelTransform.scale,
+          -modelTransform.scale,
+          modelTransform.scale
+        )
+      )
+      .multiply(rotationX)
+      .multiply(rotationY)
+      .multiply(rotationZ);
+
+    this.camera.projectionMatrix.copy(mapMatrix).multiply(localMatrix);
+    let revealExposure = 1.25;
+    if (this.gtowerReady && this.gtowerRevealStartedAt !== null) {
+      const elapsed = performance.now() - this.gtowerRevealStartedAt;
+      const progress = Math.min(1, elapsed / 2200);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      this.model.position.y = this.model.userData.groundY - (1 - eased) * 10;
+      revealExposure = Math.min(revealExposure, 0.45 + eased * 0.8);
+      if (progress < 1) this.map.triggerRepaint();
+      else this.gtowerRevealStartedAt = null;
+    } else if (this.gtowerReady) {
+      this.model.position.y = this.model.userData.groundY;
+    }
+
+    const usePhotorealTribowl = tribowlRestored && this.tribowlPhotorealReady;
+    setTribowlHybridVisibility(
+      this.tribowlModel,
+      tribowlRestored,
+      usePhotorealTribowl
+    );
+    let tribowlRevealAmount = 1;
+    if (this.tribowlRevealStartedAt !== null) {
+      const elapsed = performance.now() - this.tribowlRevealStartedAt;
+      const progress = Math.min(1, elapsed / 2450);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      tribowlRevealAmount = eased;
+      if (!usePhotorealTribowl) {
+        this.tribowlModel.position.y = this.tribowlModel.userData.groundY - (1 - eased) * 7;
+        this.tribowlModel.children
+          .filter((child) => child.userData.restorePart)
+          .forEach((bowl, index) => {
+            const partProgress = Math.max(0.08, Math.min(1, progress * 1.32 - index * 0.13));
+            const partEased = 1 - Math.pow(1 - partProgress, 3);
+            bowl.scale.y = partEased;
+          });
+      }
+      revealExposure = Math.min(revealExposure, 0.52 + eased * 0.73);
+      if (progress < 1) this.map.triggerRepaint();
+      else this.tribowlRevealStartedAt = null;
+    } else {
+      this.tribowlModel.position.y = this.tribowlModel.userData.groundY;
+      this.tribowlModel.children
+        .filter((child) => child.userData.restorePart)
+        .forEach((bowl) => { bowl.scale.y = 1; });
+    }
+    this.renderer.toneMappingExposure = revealExposure;
+    this.renderer.resetState();
+    // Replace any remaining map depth at the landmark footprint.
+    this.renderer.clearDepth();
+    this.renderer.render(this.scene, this.camera);
+
+    const photorealGroup = this.tribowlPhotorealGroup;
+    if (!tribowlRestored || !photorealGroup) {
+      if (photorealGroup) photorealGroup.visible = false;
+      return;
+    }
+
+    photorealGroup.visible = this.tribowlPhotorealReady;
+    if (!this.tribowlPhotorealReady || !this.tribowlTilesLocalTransform) {
+      this.map.triggerRepaint();
+      return;
+    }
+
+    // The official GLBs already contain absolute ECEF translations; the
+    // group's ENU matrix above makes them a normal local Three.js model here.
+    const tilesMapMatrix = new THREE.Matrix4()
+      .fromArray(matrixArray)
+      .multiply(this.tribowlTilesLocalTransform);
+    this.tribowlTilesRenderCamera.projectionMatrix.copy(tilesMapMatrix);
+    this.tribowlTilesRenderCamera.projectionMatrixInverse.copy(tilesMapMatrix).invert();
+
+    setTileMaterialReveal(this.tribowlTileMaterials, tribowlRevealAmount);
+    // Render the continuous photographed architecture, reflecting pool and
+    // entry bridge. Only the survey patch's outer edge is softly feathered.
+    this.renderer.resetState();
+    this.renderer.clearDepth();
+    this.renderer.render(this.tribowlTilesScene, this.tribowlTilesRenderCamera);
+  },
+  onRemove() {
+    if (this.model) disposeObject(this.model);
+    if (this.tribowlModel) disposeObject(this.tribowlModel);
+    if (this.tribowlPhotorealGroup) disposeObject(this.tribowlPhotorealGroup);
+    this.tribowlDracoLoader?.dispose();
+    this.tribowlKtx2Loader?.dispose();
+    this.renderer?.dispose();
+  },
+};
+
+function addLandmarkMarkers() {
+  gtowerMarkerElement = document.createElement("div");
+  gtowerMarkerElement.className = "g-tower-marker source-model";
+  gtowerMarkerElement.setAttribute("data-model-status", "원본 모델 로드 중");
+  gtowerMarkerElement.hidden = !gtowerRestored;
+  gtowerMarkerElement.innerHTML =
+    "<span>RESTORED LANDMARK 01 · SOURCE MODEL</span><b>G-TOWER</b><i>145.8 m · 33F</i>";
+  new maplibregl.Marker({ element: gtowerMarkerElement, anchor: "bottom", offset: [-76, -6] })
+    .setLngLat(originLngLat)
+    .addTo(map);
+
+  tribowlMarkerElement = document.createElement("div");
+  tribowlMarkerElement.className = "g-tower-marker tribowl-marker source-model photoreal-stream";
+  tribowlMarkerElement.setAttribute(
+    "data-model-status",
+    "인천 iMap 드론 실사 3D 연결 대기"
+  );
+  tribowlMarkerElement.hidden = !tribowlRestored;
+  tribowlMarkerElement.innerHTML =
+    "<span>RESTORED LANDMARK 02 · PHOTOREAL MESH</span><b>TRI-BOWL</b><i>INCHEON iMAP · 2025 DRONE</i>";
+  new maplibregl.Marker({ element: tribowlMarkerElement, anchor: "bottom", offset: [-72, -7] })
+    .setLngLat(tribowlLngLat)
+    .addTo(map);
+  const credit = document.getElementById("tribowl-mesh-credit");
+  if (credit) credit.hidden = !tribowlRestored;
+}
+
+function setGTowerRestorationState(restored, reveal = false) {
+  gtowerRestored = Boolean(restored);
+  if (gtowerMarkerElement) gtowerMarkerElement.hidden = !gtowerRestored;
+  if (landmarkLayer.model) {
+    landmarkLayer.model.visible = gtowerRestored;
+    landmarkLayer.model.position.y = landmarkLayer.model.userData.groundY;
+  }
+  landmarkLayer.gtowerRevealStartedAt = gtowerRestored && reveal ? performance.now() : null;
+  map.triggerRepaint();
+}
+
+function setTribowlRestorationState(restored, reveal = false) {
+  tribowlRestored = Boolean(restored);
+  if (tribowlMarkerElement) tribowlMarkerElement.hidden = !tribowlRestored;
+  const credit = document.getElementById("tribowl-mesh-credit");
+  if (credit) credit.hidden = !tribowlRestored;
+  if (landmarkLayer.tribowlModel) {
+    setTribowlHybridVisibility(
+      landmarkLayer.tribowlModel,
+      tribowlRestored,
+      tribowlRestored && landmarkLayer.tribowlPhotorealReady
+    );
+    landmarkLayer.tribowlModel.position.y = landmarkLayer.tribowlModel.userData.groundY;
+  }
+  if (landmarkLayer.tribowlPhotorealGroup) {
+    landmarkLayer.tribowlPhotorealGroup.visible =
+      tribowlRestored && landmarkLayer.tribowlPhotorealReady;
+  }
+  landmarkLayer.tribowlRevealStartedAt = tribowlRestored && reveal ? performance.now() : null;
+  map.triggerRepaint();
+}
+
+function installGTower() {
+  if (map.getLayer(landmarkLayer.id)) return;
+  // Keep the landmark above road shields, bus stops and POI labels so map
+  // annotations cannot be painted across the building facade.
+  map.addLayer(landmarkLayer);
+  addLandmarkMarkers();
+}
+
+window.incheonGoGTower = {
+  layerId: landmarkLayer.id,
+  sourceUrl: "https://3dwarehouse.sketchup.com/model/f92d9875-e29a-4db6-bf81-ea4a825dc99a/g%ED%83%80%EC%9B%8C",
+  modelUrl,
+  getModel: () => landmarkLayer.model,
+  isRestored: () => gtowerRestored,
+};
+
+window.incheonGoTribowl = {
+  layerId: landmarkLayer.id,
+  sourceUrl: "https://imap.incheon.go.kr/sgp/idt/main.do",
+  tilesetUrl: tribowlTilesetUrl,
+  getModel: () => landmarkLayer.tribowlModel,
+  getPhotorealGroup: () => landmarkLayer.tribowlPhotorealGroup,
+  isRestored: () => tribowlRestored,
+};
+
+window.addEventListener("incheon-go:gtower-restoration", (event) => {
+  setGTowerRestorationState(event.detail?.restored, event.detail?.reveal);
+});
+
+window.addEventListener("incheon-go:tribowl-restoration", (event) => {
+  setTribowlRestorationState(event.detail?.restored, event.detail?.reveal);
+});
+
+if (map.loaded()) installGTower();
+else map.once("load", installGTower);
