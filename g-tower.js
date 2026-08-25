@@ -15,7 +15,7 @@ const tribowlLngLat = maps.tribowl.center;
 const tribowlHeight = maps.tribowl.height;
 const modelUrl = new URL("./assets/g-tower/g-tower.glb", import.meta.url).href;
 const tribowlModelUrl = new URL(
-  "./assets/tribowl-tripo/base_basic_pbr.glb",
+  "./assets/tribowl-tripo/tribowl-rodin-v2.glb",
   import.meta.url
 ).href;
 // Incheon iMap's 2025 drone photogrammetry patch containing Tri-Bowl.
@@ -120,7 +120,7 @@ function prepareGTower(gltf, renderer) {
 
 function prepareTribowlSource(gltf, renderer) {
   const source = gltf.scene;
-  source.name = "Tri-Bowl · Tripo PBR source model";
+  source.name = "Tri-Bowl · Rodin replacement PBR model";
   const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
   source.traverse((object) => {
@@ -147,11 +147,17 @@ function prepareTribowlSource(gltf, renderer) {
       : preparedMaterials[0];
   });
 
-  // The generated file is normalized to about 1.43 × 0.49 × 1.79 units.
-  // Fit it to the surveyed OSM footprint (about 72 × 90 m) and the published
-  // 18.5 m height. Separate vertical scaling corrects Tripo's normalized ratio.
-  const sourceBounds = new THREE.Box3().setFromObject(source);
-  const sourceSize = sourceBounds.getSize(new THREE.Vector3());
+  // Rodin exported this replacement with its long footprint axis on X, while
+  // the mapped Tri-Bowl site runs along local Z. Correct that orientation
+  // before fitting the surveyed 72 × 90 m footprint and 18.5 m height.
+  let sourceBounds = new THREE.Box3().setFromObject(source);
+  let sourceSize = sourceBounds.getSize(new THREE.Vector3());
+  if (sourceSize.x > sourceSize.z) {
+    source.rotation.y += Math.PI / 2;
+    source.updateMatrixWorld(true);
+    sourceBounds = new THREE.Box3().setFromObject(source);
+    sourceSize = sourceBounds.getSize(new THREE.Vector3());
+  }
   const planScale = Math.min(72 / sourceSize.x, 90 / sourceSize.z);
   const heightScale = tribowlHeight / sourceSize.y;
   source.scale.set(planScale, heightScale, planScale);
@@ -163,7 +169,7 @@ function prepareTribowlSource(gltf, renderer) {
   source.updateMatrixWorld(true);
 
   const root = new THREE.Group();
-  root.name = "Tri-Bowl · fitted Tripo GLB";
+  root.name = "Tri-Bowl · fitted Rodin replacement GLB";
   root.add(source);
   root.position.copy(lngLatToLocal(tribowlLngLat));
   root.userData.groundY = root.position.y;
@@ -1087,7 +1093,7 @@ function createTribowlModel(renderer) {
 
 function setTribowlHybridVisibility(model, restored, replacementMode = "fallback") {
   if (!model) return;
-  // Learner-facing view: show only the Tripo GLB. If it fails, show only the
+  // Learner-facing view: show only the Rodin GLB. If it fails, show only the
   // generated building fallback; never draw synthetic pools, landscaping,
   // paths, railings, waterways or bridges over the live map.
   model.visible = restored && replacementMode === "fallback";
@@ -1445,18 +1451,18 @@ const landmarkLayer = {
         tribowlMarkerElement?.classList.add("model-ready");
         tribowlMarkerElement?.setAttribute(
           "data-model-status",
-          "Tripo PBR GLB 로드 완료"
+          "Rodin PBR GLB 로드 완료"
         );
         layerMap.triggerRepaint();
       },
       undefined,
       (error) => {
-        console.error("트라이볼 Tripo GLB를 불러오지 못했습니다.", error);
+        console.error("트라이볼 Rodin GLB를 불러오지 못했습니다.", error);
         this.map.getContainer().dataset.tribowlSourceState = "tripo-pbr-error";
         tribowlMarkerElement?.classList.add("model-error");
         tribowlMarkerElement?.setAttribute(
           "data-model-status",
-          "Tripo GLB 로드 실패 · 로컬 대체 모델 표시"
+          "Rodin GLB 로드 실패 · 로컬 대체 모델 표시"
         );
       }
     );
@@ -1637,7 +1643,7 @@ function addLandmarkMarkers() {
   tribowlMarkerElement.hidden = !tribowlRestored;
   tribowlMarkerElement.innerHTML = tribowlPhotorealEnabled
     ? "<span>RESTORED LANDMARK 02 · PHOTOREAL MESH</span><b>TRI-BOWL</b><i>INCHEON iMAP · 2025 DRONE</i>"
-    : "<span>RESTORED LANDMARK 02 · SOURCE GLB</span><b>TRI-BOWL</b><i>TRIPO · PBR MODEL</i>";
+    : "<span>RESTORED LANDMARK 02 · SOURCE GLB</span><b>TRI-BOWL</b><i>RODIN · PBR MODEL</i>";
   new maplibregl.Marker({ element: tribowlMarkerElement, anchor: "bottom", offset: [-72, -7] })
     .setLngLat(tribowlLngLat)
     .addTo(map);
