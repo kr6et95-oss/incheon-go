@@ -1087,17 +1087,17 @@ function createTribowlModel(renderer) {
 
 function setTribowlHybridVisibility(model, restored, replacementMode = "fallback") {
   if (!model) return;
-  // Keep the clean pool, promenade, planting and entry bridge around the Tripo
-  // building. Only the old generated architecture is replaced. The iMap mode
-  // still hides the full local site because its survey already contains it.
-  model.visible = restored;
+  // Learner-facing view: show only the Tripo GLB. If it fails, show only the
+  // generated building fallback; never draw synthetic pools, landscaping,
+  // paths, railings, waterways or bridges over the live map.
+  model.visible = restored && replacementMode === "fallback";
   model.scale.set(1, 1, 1);
   if (!model.visible) return;
   model.children.forEach((child) => {
     if (child.userData.photorealReplacement) {
-      child.visible = restored && replacementMode === "fallback";
+      child.visible = restored;
     } else if (child.userData.tribowlContext) {
-      child.visible = restored && replacementMode !== "photoreal";
+      child.visible = false;
     }
   });
 }
