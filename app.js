@@ -1063,10 +1063,12 @@ function handleMissionAnswer(answerIndex, button) {
 
   window.setTimeout(() => {
     quizModal.hidden = true;
-    if (isNewCompletion && restoredMissionCount === missions.length) {
+    if (isNewCompletion && mission.landmark) {
       pendingLandmarkCelebration = mission.landmark;
       focusLandmark(mission.landmark);
-      window.setTimeout(() => showVictory(mission.landmark), 2750);
+      if (restoredMissionCount === missions.length) {
+        window.setTimeout(() => showVictory(mission.landmark), 2750);
+      }
     }
   }, 1850);
 }
