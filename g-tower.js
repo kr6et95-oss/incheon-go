@@ -590,20 +590,92 @@ function createArchRibbon(start, end, peakHeight, width, thickness, material) {
 function createTribowlTree(materials, scale = 1) {
   const tree = new THREE.Group();
   const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.16 * scale, 0.24 * scale, 2.2 * scale, 8),
+    new THREE.CylinderGeometry(0.12 * scale, 0.2 * scale, 3.5 * scale, 8),
     materials.trunk
   );
-  trunk.position.y = 1.1 * scale;
+  trunk.position.y = 1.75 * scale;
   tree.add(trunk);
-  const crown = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(1.15 * scale, 1),
-    materials.crown
-  );
-  crown.scale.set(1, 1.22, 0.86);
-  crown.position.y = 3.0 * scale;
-  tree.add(crown);
+  [
+    [-0.55, 3.45, 0.05, 0.95],
+    [0.55, 3.65, 0.18, 0.86],
+    [0.05, 4.25, -0.12, 1.0],
+    [-0.08, 3.8, 0.62, 0.78],
+  ].forEach(([x, y, z, crownScale]) => {
+    const crown = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.92 * scale * crownScale, 1),
+      materials.crown
+    );
+    crown.scale.set(1, 1.08, 0.84);
+    crown.position.set(x * scale, y * scale, z * scale);
+    tree.add(crown);
+  });
   tree.userData.tribowlContext = true;
   return tree;
+}
+
+function createRectRingMesh(outerWidth, outerDepth, innerWidth, innerDepth, material, y) {
+  const shape = new THREE.Shape();
+  shape.moveTo(-outerWidth * 0.5, -outerDepth * 0.5);
+  shape.lineTo(outerWidth * 0.5, -outerDepth * 0.5);
+  shape.lineTo(outerWidth * 0.5, outerDepth * 0.5);
+  shape.lineTo(-outerWidth * 0.5, outerDepth * 0.5);
+  shape.closePath();
+  const hole = new THREE.Path();
+  hole.moveTo(-innerWidth * 0.5, -innerDepth * 0.5);
+  hole.lineTo(-innerWidth * 0.5, innerDepth * 0.5);
+  hole.lineTo(innerWidth * 0.5, innerDepth * 0.5);
+  hole.lineTo(innerWidth * 0.5, -innerDepth * 0.5);
+  hole.closePath();
+  shape.holes.push(hole);
+  const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), material);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.y = y;
+  mesh.userData.tribowlContext = true;
+  return mesh;
+}
+
+function createBeamBetween(start, end, radius, material, radialSegments = 7) {
+  const direction = end.clone().sub(start);
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius, radius, direction.length(), radialSegments),
+    material
+  );
+  beam.position.copy(start).add(end).multiplyScalar(0.5);
+  beam.quaternion.setFromUnitVectors(
+    new THREE.Vector3(0, 1, 0),
+    direction.clone().normalize()
+  );
+  return beam;
+}
+
+function createRailingSegment(start, end, material, postSpacing = 3.2) {
+  const railing = new THREE.Group();
+  const direction = end.clone().sub(start);
+  const length = direction.length();
+  const angle = Math.atan2(direction.z, direction.x);
+  [0.52, 0.92].forEach((height) => {
+    const rail = new THREE.Mesh(
+      new THREE.BoxGeometry(length, 0.045, 0.055),
+      material
+    );
+    rail.position.copy(start).add(end).multiplyScalar(0.5);
+    rail.position.y = height;
+    rail.rotation.y = -angle;
+    railing.add(rail);
+  });
+  const posts = Math.max(2, Math.ceil(length / postSpacing));
+  for (let index = 0; index <= posts; index += 1) {
+    const t = index / posts;
+    const post = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.035, 0.045, 0.92, 7),
+      material
+    );
+    post.position.lerpVectors(start, end, t);
+    post.position.y = 0.46;
+    railing.add(post);
+  }
+  railing.userData.tribowlContext = true;
+  return railing;
 }
 
 function createTribowlModel(renderer) {
@@ -719,9 +791,9 @@ function createTribowlModel(renderer) {
     roughness: 0.28,
     metalness: 0.66,
   });
-  const pool = new THREE.Mesh(new THREE.PlaneGeometry(82, 86, 72, 80), waterMaterial);
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(92, 102, 76, 84), waterMaterial);
   pool.rotation.x = -Math.PI / 2;
-  pool.position.set(0, 0.075, -1.5);
+  pool.position.set(0, 0.075, 0);
   pool.name = "reflecting-pool";
   pool.userData.tribowlContext = true;
   group.add(pool);
@@ -734,11 +806,11 @@ function createTribowlModel(renderer) {
     opacity: 0.2,
     depthWrite: false,
   });
-  for (let row = 0; row < 19; row += 1) {
-    const z = -39 + row * 4.25;
+  for (let row = 0; row < 23; row += 1) {
+    const z = -47 + row * 4.25;
     const points = [];
     for (let segment = 0; segment <= 56; segment += 1) {
-      const x = -38 + segment * (76 / 56);
+      const x = -43 + segment * (86 / 56);
       points.push(new THREE.Vector3(
         x,
         0.13 + Math.sin(segment * 0.72 + row * 0.9) * 0.012,
@@ -841,114 +913,197 @@ function createTribowlModel(renderer) {
     group.add(skylight);
   });
 
-  const walkway = new THREE.Group();
-  walkway.userData.tribowlContext = true;
-  const bridgeLength = 38;
-  const bridgeWidth = 3.2;
-  const deck = new THREE.Mesh(
-    new THREE.BoxGeometry(bridgeLength, 0.32, bridgeWidth),
-    bridgeMaterial
-  );
-  walkway.add(deck);
-  [-bridgeWidth * 0.5, bridgeWidth * 0.5].forEach((z) => {
-    const edge = new THREE.Mesh(
-      new THREE.BoxGeometry(bridgeLength, 0.18, 0.16),
-      bridgeMetalMaterial
-    );
-    edge.position.set(0, 0.18, z);
-    walkway.add(edge);
-    const handrail = new THREE.Mesh(
-      new THREE.BoxGeometry(bridgeLength, 0.09, 0.09),
-      bridgeMetalMaterial
-    );
-    handrail.position.set(0, 1.05, z);
-    walkway.add(handrail);
-    for (let x = -bridgeLength * 0.5; x <= bridgeLength * 0.5; x += 3) {
-      const post = new THREE.Mesh(
-        new THREE.BoxGeometry(0.11, 0.96, 0.11),
-        bridgeMetalMaterial
-      );
-      post.position.set(x, 0.58, z);
-      walkway.add(post);
-    }
-  });
-  for (let x = -bridgeLength * 0.5 + 1.5; x < bridgeLength * 0.5; x += 2.4) {
-    const joint = new THREE.Mesh(
-      new THREE.BoxGeometry(0.055, 0.018, bridgeWidth - 0.32),
-      bridgeMetalMaterial
-    );
-    joint.position.set(x, 0.17, 0);
-    walkway.add(joint);
-  }
-  [-14, -5, 5, 14].forEach((x) => {
-    const support = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.15, 0.19, 1.2, 12),
-      bridgeMetalMaterial
-    );
-    support.position.set(x, -0.42, 0);
-    walkway.add(support);
-  });
-  const archCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-16, 0.28, 0),
-    new THREE.Vector3(-8, 5.8, 0),
-    new THREE.Vector3(0, 8.2, 0),
-    new THREE.Vector3(8, 5.8, 0),
-    new THREE.Vector3(16, 0.28, 0),
-  ]);
-  const bridgeArch = new THREE.Mesh(
-    new THREE.TubeGeometry(archCurve, 48, 0.28, 10, false),
-    bridgeMetalMaterial
-  );
-  walkway.add(bridgeArch);
-  for (let x = -12; x <= 12; x += 4) {
-    const t = (x + 16) / 32;
-    const top = archCurve.getPoint(t);
-    const hanger = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.045, 0.045, Math.max(0.4, top.y - 0.28), 7),
-      bridgeMetalMaterial
-    );
-    hanger.position.set(x, (top.y + 0.28) * 0.5, 0);
-    walkway.add(hanger);
-  }
-  walkway.position.set(45, 0.72, -2);
-  walkway.rotation.y = Math.PI / 2 - 0.12;
-  walkway.name = "east-arched-entry-bridge";
-  group.add(walkway);
-
-  // 05/06-environment: pale promenade, a planted edge and small trees frame
-  // the dark pool. These are intentionally separate from the live road map.
   const pavingMaterial = new THREE.MeshStandardMaterial({
-    color: 0xb9b7ad,
+    color: 0xc7c4ba,
     map: surfaceTextures.concreteMap,
     bumpMap: surfaceTextures.concreteBump,
     bumpScale: 0.024,
     roughness: 0.92,
   });
   const plantingMaterial = new THREE.MeshStandardMaterial({
-    color: 0x415d3c,
+    color: 0x536344,
     roughness: 0.95,
   });
+  const curbMaterial = new THREE.MeshStandardMaterial({
+    color: 0x9d9c94,
+    roughness: 0.88,
+  });
+  const shrubMaterials = [
+    new THREE.MeshStandardMaterial({ color: 0x52663f, roughness: 0.96 }),
+    new THREE.MeshStandardMaterial({ color: 0x7a7748, roughness: 0.98 }),
+    new THREE.MeshStandardMaterial({ color: 0x765a42, roughness: 0.97 }),
+    new THREE.MeshStandardMaterial({ color: 0x6f8252, roughness: 0.96 }),
+  ];
   const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x5b4533, roughness: 1 });
-  const crownMaterial = new THREE.MeshStandardMaterial({ color: 0x4f7448, roughness: 0.92 });
-  const northPromenade = new THREE.Mesh(new THREE.BoxGeometry(86, 0.22, 7), pavingMaterial);
-  northPromenade.position.set(0, 0.05, 45);
-  northPromenade.userData.tribowlContext = true;
-  group.add(northPromenade);
-  const westPromenade = new THREE.Mesh(new THREE.BoxGeometry(7, 0.22, 86), pavingMaterial);
-  westPromenade.position.set(-44.5, 0.05, -1.5);
-  westPromenade.userData.tribowlContext = true;
-  group.add(westPromenade);
-  const plantedEdge = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.35, 78), plantingMaterial);
-  plantedEdge.position.set(-39, 0.13, -1.5);
-  plantedEdge.userData.tribowlContext = true;
-  group.add(plantedEdge);
+  const crownMaterial = new THREE.MeshStandardMaterial({ color: 0x61714d, roughness: 0.94 });
+
+  // A complete pale-stone promenade wraps the black reflecting pool.
+  const poolPromenade = createRectRingMesh(106, 116, 92, 102, pavingMaterial, 0.14);
+  poolPromenade.name = "four-sided-pool-promenade";
+  group.add(poolPromenade);
+  const planterBed = createRectRingMesh(124, 134, 108, 118, plantingMaterial, 0.11);
+  planterBed.name = "landscaped-perimeter-bed";
+  group.add(planterBed);
+  const outerWalk = createRectRingMesh(136, 146, 124, 134, pavingMaterial, 0.135);
+  outerWalk.name = "outer-canal-promenade";
+  group.add(outerWalk);
+  const poolCurb = createRectRingMesh(94, 104, 92, 102, curbMaterial, 0.24);
+  poolCurb.name = "reflecting-pool-curb";
+  group.add(poolCurb);
   [
-    [-39, -34, 0.9], [-39, -23, 1.05], [-39, -11, 0.85],
-    [-39, 2, 1.0], [-39, 15, 0.92], [-39, 29, 1.08],
-    [-27, 44, 0.88], [-11, 44, 1.02], [31, 44, 0.95],
+    [0, -61, 6, 16], [0, 61, 6, 16],
+    [-57, -18, 16, 5.5], [-57, 24, 16, 5.5],
+    [57, -16, 16, 5.5], [57, 28, 16, 5.5],
+  ].forEach(([x, z, width, depth]) => {
+    const gardenPath = new THREE.Mesh(
+      new THREE.BoxGeometry(width, 0.12, depth),
+      pavingMaterial
+    );
+    gardenPath.position.set(x, 0.24, z);
+    gardenPath.userData.tribowlContext = true;
+    group.add(gardenPath);
+  });
+
+  // Fine metal rails follow all four inner pool edges, as in the reference.
+  const railingInsetX = 45.75;
+  const railingInsetZ = 50.75;
+  [
+    [new THREE.Vector3(-railingInsetX, 0, -railingInsetZ), new THREE.Vector3(railingInsetX, 0, -railingInsetZ)],
+    [new THREE.Vector3(railingInsetX, 0, railingInsetZ), new THREE.Vector3(-railingInsetX, 0, railingInsetZ)],
+    [new THREE.Vector3(-railingInsetX, 0, railingInsetZ), new THREE.Vector3(-railingInsetX, 0, -railingInsetZ)],
+    [new THREE.Vector3(railingInsetX, 0, -railingInsetZ), new THREE.Vector3(railingInsetX, 0, railingInsetZ)],
+  ].forEach(([start, end]) => group.add(createRailingSegment(start, end, bridgeMetalMaterial)));
+
+  // A separate blue-green canal runs across the foreground of the site.
+  const canalMaterial = new THREE.MeshStandardMaterial({
+    color: 0x456f72,
+    map: waterTextures.color,
+    bumpMap: waterTextures.bump,
+    bumpScale: 0.11,
+    roughness: 0.24,
+    metalness: 0.08,
+    emissive: 0x102d30,
+    emissiveIntensity: 0.13,
+    transparent: true,
+    opacity: 0.93,
+    side: THREE.DoubleSide,
+  });
+  const canal = new THREE.Mesh(new THREE.PlaneGeometry(154, 34, 96, 28), canalMaterial);
+  canal.rotation.x = -Math.PI / 2;
+  canal.position.set(0, 0.055, 83);
+  canal.name = "camera-front-waterway";
+  canal.userData.tribowlContext = true;
+  group.add(canal);
+  const farCanalWalk = new THREE.Mesh(new THREE.BoxGeometry(154, 0.22, 7), pavingMaterial);
+  farCanalWalk.position.set(0, 0.12, 103.5);
+  farCanalWalk.userData.tribowlContext = true;
+  group.add(farCanalWalk);
+  [
+    [new THREE.Vector3(-72, 0, 65.8), new THREE.Vector3(9, 0, 65.8)],
+    [new THREE.Vector3(43, 0, 65.8), new THREE.Vector3(72, 0, 65.8)],
+    [new THREE.Vector3(-72, 0, 100.2), new THREE.Vector3(1, 0, 100.2)],
+    [new THREE.Vector3(38, 0, 100.2), new THREE.Vector3(72, 0, 100.2)],
+  ].forEach(([start, end]) => group.add(
+    createRailingSegment(start, end, bridgeMetalMaterial, 3.6)
+  ));
+
+  // Twin white arches, vertical hangers and diagonal stays replace the old
+  // single centre hoop. The deck crosses the canal rather than the building.
+  const walkway = new THREE.Group();
+  walkway.userData.tribowlContext = true;
+  const bridgeLength = 44;
+  const bridgeWidth = 4.2;
+  const deck = new THREE.Mesh(
+    new THREE.BoxGeometry(bridgeLength, 0.36, bridgeWidth),
+    bridgeMaterial
+  );
+  deck.position.y = 0.3;
+  walkway.add(deck);
+  const archCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-21, 0.42, 0),
+    new THREE.Vector3(-11, 6.6, 0),
+    new THREE.Vector3(0, 10.1, 0),
+    new THREE.Vector3(11, 6.6, 0),
+    new THREE.Vector3(21, 0.42, 0),
+  ]);
+  [-bridgeWidth * 0.5, bridgeWidth * 0.5].forEach((sideZ) => {
+    const sideCurve = new THREE.CatmullRomCurve3(
+      archCurve.points.map((point) => new THREE.Vector3(point.x, point.y, sideZ))
+    );
+    walkway.add(new THREE.Mesh(
+      new THREE.TubeGeometry(sideCurve, 64, 0.3, 10, false),
+      bridgeMetalMaterial
+    ));
+    const handrail = new THREE.Mesh(
+      new THREE.BoxGeometry(bridgeLength, 0.07, 0.07),
+      bridgeMetalMaterial
+    );
+    handrail.position.set(0, 1.18, sideZ);
+    walkway.add(handrail);
+    for (let x = -16; x <= 16; x += 4) {
+      const t = (x + 21) / 42;
+      const top = sideCurve.getPoint(t);
+      walkway.add(createBeamBetween(
+        new THREE.Vector3(x, 0.48, sideZ),
+        top,
+        0.045,
+        bridgeMetalMaterial,
+        6
+      ));
+    }
+  });
+  for (let x = -16; x < 16; x += 4) {
+    const leftTop = new THREE.Vector3(x + 4, archCurve.getPoint((x + 25) / 42).y, -bridgeWidth * 0.5);
+    const rightDeck = new THREE.Vector3(x, 0.5, bridgeWidth * 0.5);
+    walkway.add(createBeamBetween(rightDeck, leftTop, 0.032, bridgeMetalMaterial, 6));
+    walkway.add(createBeamBetween(
+      new THREE.Vector3(x, 0.5, -bridgeWidth * 0.5),
+      new THREE.Vector3(x + 4, leftTop.y, bridgeWidth * 0.5),
+      0.032,
+      bridgeMetalMaterial,
+      6
+    ));
+  }
+  walkway.position.set(25, 0.48, 83);
+  walkway.rotation.y = Math.PI / 2 - 0.55;
+  walkway.name = "camera-front-twin-arch-pedestrian-bridge";
+  group.add(walkway);
+
+  // Dense low planting replaces the previous flat green strip.
+  const landscape = new THREE.Group();
+  landscape.name = "mixed-shrub-perimeter";
+  landscape.userData.tribowlContext = true;
+  const landscapeRandom = createSeededRandom(250313);
+  const plantingZones = [
+    { x: [-55, 55], z: [-64, -58], count: 44 },
+    { x: [-55, 55], z: [58, 64], count: 44 },
+    { x: [-60, -54], z: [-52, 52], count: 34 },
+    { x: [54, 60], z: [-52, 52], count: 30 },
+  ];
+  plantingZones.forEach((zone) => {
+    for (let index = 0; index < zone.count; index += 1) {
+      const x = THREE.MathUtils.lerp(zone.x[0], zone.x[1], landscapeRandom());
+      const z = THREE.MathUtils.lerp(zone.z[0], zone.z[1], landscapeRandom());
+      const radius = 0.5 + landscapeRandom() * 0.72;
+      const shrub = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(radius, 0),
+        shrubMaterials[Math.floor(landscapeRandom() * shrubMaterials.length)]
+      );
+      shrub.scale.set(1.2 + landscapeRandom() * 0.7, 0.55 + landscapeRandom() * 0.45, 0.9);
+      shrub.position.set(x, 0.35 + radius * 0.35, z);
+      shrub.rotation.y = landscapeRandom() * Math.PI;
+      landscape.add(shrub);
+    }
+  });
+  group.add(landscape);
+
+  [
+    [-57, -48, 0.82], [-57, -17, 0.94], [-57, 19, 0.88], [-57, 48, 0.96],
+    [-39, -61, 0.86], [-8, -61, 0.95], [24, -61, 0.84], [49, -61, 0.92],
+    [-38, 61, 0.88], [-5, 61, 0.96], [29, 61, 0.86], [54, 43, 0.9],
   ].forEach(([x, z, scale]) => {
     const tree = createTribowlTree({ trunk: trunkMaterial, crown: crownMaterial }, scale);
-    tree.position.set(x, 0.25, z);
+    tree.position.set(x, 0.28, z);
     group.add(tree);
   });
 

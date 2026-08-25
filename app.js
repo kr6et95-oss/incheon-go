@@ -562,7 +562,12 @@ function getLandmarkDefinition(id) {
       restored: isTribowlRestored(),
       // A moderately elevated oblique view shows the real three-lobed roof
       // while avoiding the dark underside artifacts of a near-horizon camera.
-      camera: { zoom: 18.45, pitch: 72, bearing: 62 },
+      camera: {
+        center: [126.6348253, 37.39403],
+        zoom: 17.95,
+        pitch: 66,
+        bearing: -18,
+      },
     };
   }
   return {
@@ -1013,7 +1018,7 @@ function openMission(index) {
       currentMode = `landmark-${landmark.id}-locked`;
       document.body.classList.add("detail-view");
       map.flyTo({
-        center: landmark.center,
+        center: landmark.camera.center || landmark.center,
         zoom: landmark.id === "tribowl" ? 17.2 : 16.45,
         pitch: landmark.id === "tribowl" ? 70 : 65,
         bearing: landmark.id === "tribowl" ? -26 : -32,
@@ -1144,7 +1149,7 @@ function focusLandmark(id = "gtower") {
   walkHud.classList.remove("visible");
   document.body.classList.add("detail-view");
   map.flyTo({
-    center: landmark.center,
+    center: landmark.camera.center || landmark.center,
     zoom: landmark.camera.zoom,
     pitch: landmark.camera.pitch,
     bearing: landmark.camera.bearing,
