@@ -791,7 +791,7 @@ function createTribowlModel(renderer) {
     roughness: 0.28,
     metalness: 0.66,
   });
-  const pool = new THREE.Mesh(new THREE.PlaneGeometry(92, 102, 76, 84), waterMaterial);
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(82, 102, 72, 84), waterMaterial);
   pool.rotation.x = -Math.PI / 2;
   pool.position.set(0, 0.075, 0);
   pool.name = "reflecting-pool";
@@ -810,7 +810,7 @@ function createTribowlModel(renderer) {
     const z = -47 + row * 4.25;
     const points = [];
     for (let segment = 0; segment <= 56; segment += 1) {
-      const x = -43 + segment * (86 / 56);
+      const x = -38.5 + segment * (77 / 56);
       points.push(new THREE.Vector3(
         x,
         0.13 + Math.sin(segment * 0.72 + row * 0.9) * 0.012,
@@ -938,22 +938,22 @@ function createTribowlModel(renderer) {
   const crownMaterial = new THREE.MeshStandardMaterial({ color: 0x61714d, roughness: 0.94 });
 
   // A complete pale-stone promenade wraps the black reflecting pool.
-  const poolPromenade = createRectRingMesh(106, 116, 92, 102, pavingMaterial, 0.14);
+  const poolPromenade = createRectRingMesh(88, 108, 82, 102, pavingMaterial, 0.14);
   poolPromenade.name = "four-sided-pool-promenade";
   group.add(poolPromenade);
-  const planterBed = createRectRingMesh(124, 134, 108, 118, plantingMaterial, 0.11);
+  const planterBed = createRectRingMesh(96, 116, 90, 110, plantingMaterial, 0.11);
   planterBed.name = "landscaped-perimeter-bed";
   group.add(planterBed);
-  const outerWalk = createRectRingMesh(136, 146, 124, 134, pavingMaterial, 0.135);
+  const outerWalk = createRectRingMesh(102, 122, 96, 116, pavingMaterial, 0.135);
   outerWalk.name = "outer-canal-promenade";
   group.add(outerWalk);
-  const poolCurb = createRectRingMesh(94, 104, 92, 102, curbMaterial, 0.24);
+  const poolCurb = createRectRingMesh(84, 104, 82, 102, curbMaterial, 0.24);
   poolCurb.name = "reflecting-pool-curb";
   group.add(poolCurb);
   [
-    [0, -61, 6, 16], [0, 61, 6, 16],
-    [-57, -18, 16, 5.5], [-57, 24, 16, 5.5],
-    [57, -16, 16, 5.5], [57, 28, 16, 5.5],
+    [0, -56, 5, 12], [0, 56, 5, 12],
+    [-46.5, -18, 12, 4.5], [-46.5, 24, 12, 4.5],
+    [46.5, -16, 12, 4.5], [46.5, 28, 12, 4.5],
   ].forEach(([x, z, width, depth]) => {
     const gardenPath = new THREE.Mesh(
       new THREE.BoxGeometry(width, 0.12, depth),
@@ -965,7 +965,7 @@ function createTribowlModel(renderer) {
   });
 
   // Fine metal rails follow all four inner pool edges, as in the reference.
-  const railingInsetX = 45.75;
+  const railingInsetX = 40.75;
   const railingInsetZ = 50.75;
   [
     [new THREE.Vector3(-railingInsetX, 0, -railingInsetZ), new THREE.Vector3(railingInsetX, 0, -railingInsetZ)],
@@ -974,45 +974,12 @@ function createTribowlModel(renderer) {
     [new THREE.Vector3(railingInsetX, 0, -railingInsetZ), new THREE.Vector3(railingInsetX, 0, railingInsetZ)],
   ].forEach(([start, end]) => group.add(createRailingSegment(start, end, bridgeMetalMaterial)));
 
-  // A separate blue-green canal runs across the foreground of the site.
-  const canalMaterial = new THREE.MeshStandardMaterial({
-    color: 0x456f72,
-    map: waterTextures.color,
-    bumpMap: waterTextures.bump,
-    bumpScale: 0.11,
-    roughness: 0.24,
-    metalness: 0.08,
-    emissive: 0x102d30,
-    emissiveIntensity: 0.13,
-    transparent: true,
-    opacity: 0.93,
-    side: THREE.DoubleSide,
-  });
-  const canal = new THREE.Mesh(new THREE.PlaneGeometry(154, 34, 96, 28), canalMaterial);
-  canal.rotation.x = -Math.PI / 2;
-  canal.position.set(0, 0.055, 83);
-  canal.name = "camera-front-waterway";
-  canal.userData.tribowlContext = true;
-  group.add(canal);
-  const farCanalWalk = new THREE.Mesh(new THREE.BoxGeometry(154, 0.22, 7), pavingMaterial);
-  farCanalWalk.position.set(0, 0.12, 103.5);
-  farCanalWalk.userData.tribowlContext = true;
-  group.add(farCanalWalk);
-  [
-    [new THREE.Vector3(-72, 0, 65.8), new THREE.Vector3(9, 0, 65.8)],
-    [new THREE.Vector3(43, 0, 65.8), new THREE.Vector3(72, 0, 65.8)],
-    [new THREE.Vector3(-72, 0, 100.2), new THREE.Vector3(1, 0, 100.2)],
-    [new THREE.Vector3(38, 0, 100.2), new THREE.Vector3(72, 0, 100.2)],
-  ].forEach(([start, end]) => group.add(
-    createRailingSegment(start, end, bridgeMetalMaterial, 3.6)
-  ));
-
-  // Twin white arches, vertical hangers and diagonal stays replace the old
-  // single centre hoop. The deck crosses the canal rather than the building.
+  // The bridge uses the live map's existing eastern waterway. No synthetic
+  // water plane is drawn over roads or labels.
   const walkway = new THREE.Group();
   walkway.userData.tribowlContext = true;
-  const bridgeLength = 44;
-  const bridgeWidth = 4.2;
+  const bridgeLength = 26;
+  const bridgeWidth = 3.2;
   const deck = new THREE.Mesh(
     new THREE.BoxGeometry(bridgeLength, 0.36, bridgeWidth),
     bridgeMaterial
@@ -1020,11 +987,11 @@ function createTribowlModel(renderer) {
   deck.position.y = 0.3;
   walkway.add(deck);
   const archCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-21, 0.42, 0),
-    new THREE.Vector3(-11, 6.6, 0),
-    new THREE.Vector3(0, 10.1, 0),
-    new THREE.Vector3(11, 6.6, 0),
-    new THREE.Vector3(21, 0.42, 0),
+    new THREE.Vector3(-12.5, 0.42, 0),
+    new THREE.Vector3(-6.5, 4.6, 0),
+    new THREE.Vector3(0, 7.2, 0),
+    new THREE.Vector3(6.5, 4.6, 0),
+    new THREE.Vector3(12.5, 0.42, 0),
   ]);
   [-bridgeWidth * 0.5, bridgeWidth * 0.5].forEach((sideZ) => {
     const sideCurve = new THREE.CatmullRomCurve3(
@@ -1040,8 +1007,8 @@ function createTribowlModel(renderer) {
     );
     handrail.position.set(0, 1.18, sideZ);
     walkway.add(handrail);
-    for (let x = -16; x <= 16; x += 4) {
-      const t = (x + 21) / 42;
+    for (let x = -10; x <= 10; x += 2.5) {
+      const t = (x + 12.5) / 25;
       const top = sideCurve.getPoint(t);
       walkway.add(createBeamBetween(
         new THREE.Vector3(x, 0.48, sideZ),
@@ -1052,21 +1019,25 @@ function createTribowlModel(renderer) {
       ));
     }
   });
-  for (let x = -16; x < 16; x += 4) {
-    const leftTop = new THREE.Vector3(x + 4, archCurve.getPoint((x + 25) / 42).y, -bridgeWidth * 0.5);
+  for (let x = -10; x < 10; x += 2.5) {
+    const leftTop = new THREE.Vector3(
+      x + 2.5,
+      archCurve.getPoint((x + 15) / 25).y,
+      -bridgeWidth * 0.5
+    );
     const rightDeck = new THREE.Vector3(x, 0.5, bridgeWidth * 0.5);
     walkway.add(createBeamBetween(rightDeck, leftTop, 0.032, bridgeMetalMaterial, 6));
     walkway.add(createBeamBetween(
       new THREE.Vector3(x, 0.5, -bridgeWidth * 0.5),
-      new THREE.Vector3(x + 4, leftTop.y, bridgeWidth * 0.5),
+      new THREE.Vector3(x + 2.5, leftTop.y, bridgeWidth * 0.5),
       0.032,
       bridgeMetalMaterial,
       6
     ));
   }
-  walkway.position.set(25, 0.48, 83);
-  walkway.rotation.y = Math.PI / 2 - 0.55;
-  walkway.name = "camera-front-twin-arch-pedestrian-bridge";
+  walkway.position.set(57, 0.48, 18);
+  walkway.rotation.y = 0.05;
+  walkway.name = "map-aligned-east-arch-pedestrian-bridge";
   group.add(walkway);
 
   // Dense low planting replaces the previous flat green strip.
@@ -1075,10 +1046,10 @@ function createTribowlModel(renderer) {
   landscape.userData.tribowlContext = true;
   const landscapeRandom = createSeededRandom(250313);
   const plantingZones = [
-    { x: [-55, 55], z: [-64, -58], count: 44 },
-    { x: [-55, 55], z: [58, 64], count: 44 },
-    { x: [-60, -54], z: [-52, 52], count: 34 },
-    { x: [54, 60], z: [-52, 52], count: 30 },
+    { x: [-42, 42], z: [-56, -52], count: 32 },
+    { x: [-42, 42], z: [52, 56], count: 32 },
+    { x: [-48, -44], z: [-48, 48], count: 28 },
+    { x: [44, 48], z: [-48, 48], count: 24 },
   ];
   plantingZones.forEach((zone) => {
     for (let index = 0; index < zone.count; index += 1) {
@@ -1098,9 +1069,9 @@ function createTribowlModel(renderer) {
   group.add(landscape);
 
   [
-    [-57, -48, 0.82], [-57, -17, 0.94], [-57, 19, 0.88], [-57, 48, 0.96],
-    [-39, -61, 0.86], [-8, -61, 0.95], [24, -61, 0.84], [49, -61, 0.92],
-    [-38, 61, 0.88], [-5, 61, 0.96], [29, 61, 0.86], [54, 43, 0.9],
+    [-46, -42, 0.74], [-46, -14, 0.82], [-46, 17, 0.78], [-46, 43, 0.84],
+    [-31, -54, 0.76], [-5, -54, 0.82], [24, -54, 0.74],
+    [-31, 54, 0.78], [-4, 54, 0.84], [28, 54, 0.76], [46, 39, 0.8],
   ].forEach(([x, z, scale]) => {
     const tree = createTribowlTree({ trunk: trunkMaterial, crown: crownMaterial }, scale);
     tree.position.set(x, 0.28, z);

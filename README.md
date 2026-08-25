@@ -40,6 +40,6 @@ python -m http.server 4173
 
 건물과 지형은 OpenStreetMap 및 OpenFreeMap 공개 타일을 사용합니다. G타워는 3D Warehouse 사용자 `찹쵸`가 공개한 커뮤니티 모델을 GLB로 불러오며, 원본의 17개 재질과 13개 내장 텍스처를 유지합니다. 지도와 충돌하는 원본 지면을 제거하고 공식 설계 높이 145.8 m에 맞춰 배치했습니다.
 
-트라이볼 건물은 `assets/tribowl-tripo/base_basic_pbr.glb`를 직접 불러옵니다. 모델에 내장된 diffuse·normal·metallic/roughness PBR 텍스처를 유지하면서 실제 부지 크기 약 72×90 m와 높이 18.5 m에 맞춰 축별 스케일을 보정하고 지면 높이를 자동 정렬합니다. `01-front.png`부터 `06-environment-ground.png`까지의 멀티뷰 레퍼런스로 만든 검은 반사 수공간, 산책로, 조경과 동쪽 아치교는 GLB 주변에 유지하며, 이전 절차형 건물은 GLB 로딩 실패 때만 나타납니다. 인천 iMap 드론 메시는 경계부의 깨진 삼각형 때문에 학습 화면에서는 비활성화했고, 비교가 필요할 때만 URL에 `?tribowlMesh=imap`을 붙여 켤 수 있습니다.
+트라이볼 건물은 `assets/tribowl-tripo/base_basic_pbr.glb`를 직접 불러옵니다. 모델에 내장된 diffuse·normal·metallic/roughness PBR 텍스처를 유지하면서 OSM 건물 외곽 약 72×90 m와 높이 18.5 m에 맞춰 축별 스케일을 보정하고 지면 높이를 자동 정렬합니다. 검은 반사 연못·산책로·조경은 약 102×122 m 이내로 제한하고, 별도 수로 면을 만들지 않아 지도 도로와 기존 수로를 덮지 않습니다. 동쪽 아치교만 지도 수변 쪽에 작은 독립 형상으로 배치하며, 이전 절차형 건물은 GLB 로딩 실패 때만 나타납니다. 인천 iMap 드론 메시는 경계부의 깨진 삼각형 때문에 학습 화면에서는 비활성화했고, 비교가 필요할 때만 URL에 `?tribowlMesh=imap`을 붙여 켤 수 있습니다.
 
 모델 출처, 파일 해시와 변경 내역은 [`assets/g-tower/ATTRIBUTION.md`](./assets/g-tower/ATTRIBUTION.md)에 기록되어 있습니다.

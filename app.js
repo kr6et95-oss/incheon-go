@@ -563,10 +563,9 @@ function getLandmarkDefinition(id) {
       // A moderately elevated oblique view shows the real three-lobed roof
       // while avoiding the dark underside artifacts of a near-horizon camera.
       camera: {
-        center: [126.6348253, 37.39403],
-        zoom: 17.95,
-        pitch: 66,
-        bearing: -18,
+        zoom: 18.18,
+        pitch: 68,
+        bearing: 62,
       },
     };
   }
