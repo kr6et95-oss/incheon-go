@@ -20,6 +20,10 @@ const modelUrl = new URL("./assets/g-tower/g-tower.glb", import.meta.url).href;
 const tribowlTilesetUrl =
   "https://imap.incheon.go.kr/MapPrime3DManager/root/incheon/base/tileset/" +
   "in_mesh3d/Yeonsu-gu/Songdo-dong1/6/628/tileset.json?cesiumContainer=";
+// The finest iMap leaves expose torn/stretched triangles around Tri-Bowl. The
+// mutually exclusive medium REPLACE nodes are continuous and keep the survey
+// texture without stacking parent/child geometry on top of each other.
+const tribowlPhotorealEnabled = true;
 const origin = maplibregl.MercatorCoordinate.fromLngLat(originLngLat, 0);
 const modelTransform = {
   translateX: origin.x,
@@ -810,7 +814,7 @@ function setupTribowlPhotorealTiles(layer) {
   layer.tribowlTilesLoadedModels = 0;
   layer.tribowlTileMaterials = new Set();
 
-  // The selected official leaf patch is about 115 × 111 m and contains the
+  // The selected official survey patch is about 115 × 111 m and contains the
   // complete Tri-Bowl, reflecting pool and immediate paths without pulling in
   // the rest of Songdo. The region is copied from the public 628 tileset root.
   const region = [
@@ -858,7 +862,7 @@ function setupTribowlPhotorealTiles(layer) {
   layer.tribowlPhotorealGroup.matrixAutoUpdate = false;
   layer.tribowlPhotorealGroup.updateMatrixWorld(true);
   layer.map.getContainer().dataset.tribowlTilesState =
-    `leaf-stream:${geodetic.lng.toFixed(6)},${geodetic.lat.toFixed(6)},${geodetic.alt.toFixed(1)}`;
+    `medium-stream:${geodetic.lng.toFixed(6)},${geodetic.lat.toFixed(6)},${geodetic.alt.toFixed(1)}`;
 
   const dracoLoader = new DRACOLoader();
   dracoLoader.setDecoderPath(
@@ -876,21 +880,19 @@ function setupTribowlPhotorealTiles(layer) {
   layer.tribowlKtx2Loader = ktx2Loader;
 
   const tilesRootUrl = tribowlTilesetUrl.replace(/\/628\/tileset\.json.*$/, "/");
-  const allLeafRequests = [
-    // iMap declares REPLACE refinement: once these high-resolution leaves are
-    // loaded their coarse `u-*` parents must not be rendered as hole fillers.
-    // Keeping both levels was the source of the black, stretched facade pieces
-    // that moved in front of the bowls at different camera angles.
-    ...Array.from({ length: 32 }, (_, index) => ({
+  const allTileRequests = [
+    // Use one complete REPLACE level only. Mixing these `u-*` nodes with their
+    // `m-*` descendants causes z-fighting, while the finest descendants expose
+    // open survey seams at the landmark shell.
+    ...["u-00001.glb", "u-00002.glb", "u-00003.glb", "u-00006.glb"].map((assetName) => ({
       patchId: 628,
-      assetName: `m-${String(index).padStart(5, "0")}.glb`,
+      assetName,
       underlay: false,
     })),
-    // Tile 628 ends about five metres before the landmark's southern tip.
-    // The northern row of adjacent tile 630 completes that missing shell.
-    ...Array.from({ length: 10 }, (_, offset) => ({
+    // The adjacent southern patch completes the approach and reflecting pool.
+    ...["u-00001.glb", "u-00002.glb", "u-00003.glb", "u-00004.glb"].map((assetName) => ({
       patchId: 630,
-      assetName: `m-${String(12 + offset).padStart(5, "0")}.glb`,
+      assetName,
       underlay: false,
     })),
   ].map(({ patchId, assetName, underlay }) => ({
@@ -899,12 +901,12 @@ function setupTribowlPhotorealTiles(layer) {
     underlay,
     url: `${tilesRootUrl}${patchId}/${assetName}?cesiumContainer=`,
   }));
-  const leafRequests = allLeafRequests;
-  layer.map.getContainer().dataset.tribowlTileMode = "628+630";
-  layer.map.getContainer().dataset.tribowlLodBranch = "finest-leaves-only";
+  const tileRequests = allTileRequests;
+  layer.map.getContainer().dataset.tribowlTileMode = "628+630-medium";
+  layer.map.getContainer().dataset.tribowlLodBranch = "continuous-replace-parents";
   const maxAnisotropy = Math.min(8, layer.renderer.capabilities.getMaxAnisotropy());
 
-  const loadLeaf = ({ url, patchId, underlay }, attempt = 0) => new Promise((resolve) => {
+  const loadTile = ({ url, patchId, underlay }, attempt = 0) => new Promise((resolve) => {
     tileGltfLoader.load(
       url,
       (gltf) => {
@@ -940,10 +942,10 @@ function setupTribowlPhotorealTiles(layer) {
         layer.tribowlPhotorealGroup.add(tileRoot);
         layer.tribowlTilesLoadedModels += 1;
         layer.map.getContainer().dataset.tribowlTilesModels =
-          `${layer.tribowlTilesLoadedModels}/${leafRequests.length}`;
+          `${layer.tribowlTilesLoadedModels}/${tileRequests.length}`;
         tribowlMarkerElement?.setAttribute(
           "data-model-status",
-          `인천 iMap 드론 실사 3D 로딩 ${layer.tribowlTilesLoadedModels}/${leafRequests.length}`
+          `인천 iMap 드론 실사 3D 로딩 ${layer.tribowlTilesLoadedModels}/${tileRequests.length}`
         );
         layer.map.triggerRepaint();
         resolve(true);
@@ -952,7 +954,7 @@ function setupTribowlPhotorealTiles(layer) {
       (error) => {
         if (attempt < 2) {
           window.setTimeout(() => {
-            loadLeaf({ url, patchId, underlay }, attempt + 1).then(resolve);
+            loadTile({ url, patchId, underlay }, attempt + 1).then(resolve);
           }, 850 * (attempt + 1));
           return;
         }
@@ -962,19 +964,19 @@ function setupTribowlPhotorealTiles(layer) {
     );
   });
 
-  let nextLeaf = 0;
+  let nextTile = 0;
   const worker = async () => {
-    while (nextLeaf < leafRequests.length) {
-      const request = leafRequests[nextLeaf];
-      nextLeaf += 1;
-      await loadLeaf(request);
+    while (nextTile < tileRequests.length) {
+      const request = tileRequests[nextTile];
+      nextTile += 1;
+      await loadTile(request);
     }
   };
   Promise.all(Array.from({ length: 4 }, worker)).then(() => {
-    layer.map.getContainer().dataset.tribowlMeshMask = "replace-leaves-only-no-parent-overlap";
+    layer.map.getContainer().dataset.tribowlMeshMask = "continuous-parents-no-child-overlap";
     layer.map.getContainer().dataset.tribowlGroundOffset = String(surveyGroundOffset);
     delete layer.map.getContainer().dataset.tribowlGroundTriangles;
-    const readyThreshold = Math.max(1, leafRequests.length - 2);
+    const readyThreshold = tileRequests.length;
     if (layer.tribowlTilesLoadedModels >= readyThreshold) {
       layer.tribowlPhotorealReady = true;
       layer.tribowlPhotorealGroup.visible = tribowlRestored;
@@ -1028,10 +1030,16 @@ const landmarkLayer = {
     this.tribowlModel = createTribowlModel(this.renderer);
     this.tribowlModel.visible = tribowlRestored;
     this.scene.add(this.tribowlModel);
-    setupTribowlPhotorealTiles(this);
+    if (tribowlPhotorealEnabled) {
+      setupTribowlPhotorealTiles(this);
+    } else {
+      this.map.getContainer().dataset.tribowlTilesState = "disabled-broken-source";
+    }
     tribowlMarkerElement?.setAttribute(
       "data-model-status",
-      "인천 iMap 드론 실사 3D 연결 대기"
+      tribowlPhotorealEnabled
+        ? "인천 iMap 드론 실사 3D 연결 대기"
+        : "트라이볼 정밀 대체 모델 표시"
     );
 
     const loader = new GLTFLoader();
@@ -1190,19 +1198,24 @@ function addLandmarkMarkers() {
     .addTo(map);
 
   tribowlMarkerElement = document.createElement("div");
-  tribowlMarkerElement.className = "g-tower-marker tribowl-marker source-model photoreal-stream";
+  tribowlMarkerElement.className = tribowlPhotorealEnabled
+    ? "g-tower-marker tribowl-marker source-model photoreal-stream"
+    : "g-tower-marker tribowl-marker source-model stable-reconstruction";
   tribowlMarkerElement.setAttribute(
     "data-model-status",
-    "인천 iMap 드론 실사 3D 연결 대기"
+    tribowlPhotorealEnabled
+      ? "인천 iMap 드론 실사 3D 연결 대기"
+      : "트라이볼 정밀 대체 모델 표시"
   );
   tribowlMarkerElement.hidden = !tribowlRestored;
-  tribowlMarkerElement.innerHTML =
-    "<span>RESTORED LANDMARK 02 · PHOTOREAL MESH</span><b>TRI-BOWL</b><i>INCHEON iMAP · 2025 DRONE</i>";
+  tribowlMarkerElement.innerHTML = tribowlPhotorealEnabled
+    ? "<span>RESTORED LANDMARK 02 · PHOTOREAL MESH</span><b>TRI-BOWL</b><i>INCHEON iMAP · 2025 DRONE</i>"
+    : "<span>RESTORED LANDMARK 02 · STABLE 3D</span><b>TRI-BOWL</b><i>LOCAL RECONSTRUCTION</i>";
   new maplibregl.Marker({ element: tribowlMarkerElement, anchor: "bottom", offset: [-72, -7] })
     .setLngLat(tribowlLngLat)
     .addTo(map);
   const credit = document.getElementById("tribowl-mesh-credit");
-  if (credit) credit.hidden = !tribowlRestored;
+  if (credit) credit.hidden = !tribowlRestored || !tribowlPhotorealEnabled;
 }
 
 function setGTowerRestorationState(restored, reveal = false) {
@@ -1220,7 +1233,7 @@ function setTribowlRestorationState(restored, reveal = false) {
   tribowlRestored = Boolean(restored);
   if (tribowlMarkerElement) tribowlMarkerElement.hidden = !tribowlRestored;
   const credit = document.getElementById("tribowl-mesh-credit");
-  if (credit) credit.hidden = !tribowlRestored;
+  if (credit) credit.hidden = !tribowlRestored || !tribowlPhotorealEnabled;
   if (landmarkLayer.tribowlModel) {
     setTribowlHybridVisibility(
       landmarkLayer.tribowlModel,
