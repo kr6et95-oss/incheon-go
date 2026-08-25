@@ -58,10 +58,12 @@ const GTOWER_BUILDING_FILTER = [
   ["!", ["within", GTOWER_CLEARING]],
   GTOWER_GROUPED_BUILDING_FILTER,
 ];
-const GTOWER_MISSION_INDEX = 3;
-const GTOWER_UNLOCK_PROGRESS = GTOWER_MISSION_INDEX + 1;
-const TRIBOWL_MISSION_INDEX = 4;
-const TRIBOWL_UNLOCK_PROGRESS = TRIBOWL_MISSION_INDEX + 1;
+const MISSION_PROGRESS_STORAGE_KEY = "incheon-go-songdo-progress";
+const MISSION_PROGRESS_VERSION = 2;
+const LANDMARK_REQUIRED_MISSIONS = {
+  gtower: ["gtower-ifez", "gtower-floors"],
+  tribowl: ["tribowl-symbols", "tribowl-structure"],
+};
 // Exact OpenFreeMap building polygons that make up the simplified G-Tower
 // complex (tower, connector and two wings). They are masked only after the
 // source model is unlocked, avoiding the large artificial white site patch.
@@ -117,6 +119,10 @@ const places = [
 
 const missions = [
   {
+    id: "songdo-bridge",
+    chapter: "songdo",
+    required: true,
+    requires: [],
     title: "바다 위의 연결",
     subtitle: "인천대교의 두 끝을 찾아라",
     icon: "⌁",
@@ -128,6 +134,10 @@ const missions = [
     source: "인천광역시 공식 자료: 인천대교 — 송도국제도시 ↔ 영종국제도시",
   },
   {
+    id: "songdo-water",
+    chapter: "songdo",
+    required: true,
+    requires: ["songdo-bridge"],
     title: "도시를 흐르는 바다",
     subtitle: "센트럴파크 수로의 비밀",
     icon: "≈",
@@ -139,6 +149,10 @@ const missions = [
     source: "인천시설공단 공식 자료: 국내 최초로 바닷물을 이용한 해수공원",
   },
   {
+    id: "songdo-land",
+    chapter: "songdo",
+    required: true,
+    requires: ["songdo-water"],
     title: "갯벌 위의 미래도시",
     subtitle: "송도가 태어난 방법",
     icon: "◇",
@@ -150,11 +164,15 @@ const missions = [
     source: "인천광역시 공식 자료: 간척지였던 송도의 도시 개발 기록",
   },
   {
-    title: "잠든 랜드마크",
-    subtitle: "G타워의 봉인을 해제하라",
+    id: "gtower-ifez",
+    chapter: "gtower",
+    required: true,
+    requires: ["songdo-land"],
+    title: "도시를 이끄는 곳",
+    subtitle: "G타워 기억 조각 1/2",
     icon: "▥",
     landmark: "gtower",
-    story: "송도의 색은 돌아왔지만 G타워의 기억 코어는 아직 잠겨 있습니다. 이 건물이 품고 있는 기관의 이름을 찾아 마지막 봉인을 해제하세요.",
+    story: "송도의 색은 돌아왔지만 G타워의 기억 코어는 아직 잠겨 있습니다. 먼저 이 건물이 품고 있는 행정기관의 이름을 찾아 첫 번째 기억 조각을 복구하세요.",
     question: "송도 G타워에 자리한 행정기관은 어디일까요?",
     answers: ["인천경제자유구역청(IFEZ)", "인천국제공항공사", "국립해양박물관"],
     correct: 0,
@@ -162,17 +180,91 @@ const missions = [
     source: "인천경제자유구역청 공식 안내: G-Tower 청사 · IFEZ",
   },
   {
+    id: "gtower-floors",
+    chapter: "gtower",
+    required: true,
+    requires: ["gtower-ifez"],
+    title: "33층의 신호",
+    subtitle: "G타워 최종 해방 미션",
+    icon: "▤",
+    landmark: "gtower",
+    story: "첫 번째 조각이 상층부로 향하는 길을 밝혔습니다. 전망대가 있는 꼭대기 층을 확인해 G타워의 마지막 봉인을 해제하세요.",
+    question: "G타워는 지상 몇 층 규모로 지어졌을까요?",
+    answers: ["23층", "33층", "68층"],
+    correct: 1,
+    hint: "힌트: 전망대와 홍보관도 가장 높은 이 층에 자리해요.",
+    source: "인천경제자유구역청 공식 기록: G타워는 지하 2층·지상 33층 규모",
+  },
+  {
+    id: "gtower-name",
+    chapter: "gtower",
+    required: false,
+    requires: ["gtower-floors"],
+    title: "G에 담긴 세 단어",
+    subtitle: "보너스 · G타워 이름의 비밀",
+    icon: "G",
+    landmark: "gtower",
+    story: "G타워는 이미 색을 되찾았습니다. 이제 이름 속 G가 품은 세 가지 가치를 찾아 랜드마크 배지를 완성해보세요.",
+    question: "G타워의 ‘G’가 담고 있는 의미로 알맞은 것은 무엇일까요?",
+    answers: ["Green·Global·Growth", "Gate·Ground·Galaxy", "Great·Gold·Garden"],
+    correct: 0,
+    hint: "힌트: 녹색 성장과 세계로 향하는 도시를 떠올려보세요.",
+    source: "인천경제자유구역청 공식 안내: Green·Global·Growth",
+  },
+  {
+    id: "tribowl-symbols",
+    chapter: "tribowl",
+    required: true,
+    requires: ["gtower-floors"],
     title: "세 개의 그릇",
-    subtitle: "트라이볼의 빛을 되찾아라",
+    subtitle: "트라이볼 기억 조각 1/2",
     icon: "◉",
     landmark: "tribowl",
-    story: "G타워에서 되살아난 빛이 센트럴파크의 물 위로 번져갑니다. 세 개의 곡면 안에 숨은 송도의 문화 코어를 깨워 트라이볼을 복원하세요.",
+    story: "G타워에서 되살아난 빛이 센트럴파크의 물 위로 번져갑니다. 세 개의 곡면이 상징하는 국제도시를 찾아 첫 번째 기억 조각을 깨우세요.",
     question: "트라이볼의 세 개의 그릇이 상징하는 인천경제자유구역은 어디일까요?",
     answers: ["송도·영종·청라", "강화·교동·백령", "부평·계양·남동"],
     correct: 0,
     hint: "힌트: 인천경제자유구역을 이루는 세 국제도시를 떠올려보세요.",
-    source: "한국관광공사·트라이볼 공식 안내: 세 개의 공간은 송도·영종·청라를 상징",
+    source: "트라이보울 공식 BI 안내: 세 공간은 송도·청라·영종을 상징",
   },
+  {
+    id: "tribowl-structure",
+    chapter: "tribowl",
+    required: true,
+    requires: ["tribowl-symbols"],
+    title: "뒤집힌 곡면",
+    subtitle: "트라이볼 최종 해방 미션",
+    icon: "⌒",
+    landmark: "tribowl",
+    story: "세 그릇의 의미가 돌아오자 물 위의 곡면이 반응합니다. 일반 건축의 질서를 뒤집은 구조를 밝혀 트라이볼을 완전히 해방하세요.",
+    question: "트라이볼에 세계 최초로 적용된 독특한 건축 구조는 무엇일까요?",
+    answers: ["역쉘(易Shell) 구조", "한옥 맞배지붕 구조", "돔 트러스 구조"],
+    correct: 0,
+    hint: "힌트: 평평한 천장 아래에 자유로운 곡면의 바닥이 만들어지는 구조예요.",
+    source: "인천문화재단 공식 시설 안내: 세계 최초의 역쉘 구조",
+  },
+  {
+    id: "tribowl-arts",
+    chapter: "tribowl",
+    required: false,
+    requires: ["tribowl-structure"],
+    title: "물 위의 예술공간",
+    subtitle: "보너스 · 트라이볼의 역할",
+    icon: "✧",
+    landmark: "tribowl",
+    story: "트라이볼의 빛이 완전히 돌아왔습니다. 이 독특한 공간에서 시민들이 만나는 활동을 찾아 문화 탐험 배지를 완성해보세요.",
+    question: "현재 트라이볼에서 주로 만날 수 있는 활동은 무엇일까요?",
+    answers: ["공연·전시·축제", "항공기 정비", "선박 화물 하역"],
+    correct: 0,
+    hint: "힌트: 트라이볼은 누구에게나 열린 복합문화예술공간이에요.",
+    source: "인천문화재단 공식 시설 안내: 공연·전시·축제 복합문화예술공간",
+  },
+];
+
+const missionGroups = [
+  { id: "songdo", label: "AREA PROLOGUE", name: "송도 컬러 코어" },
+  { id: "gtower", label: "LANDMARK 01", name: "G타워" },
+  { id: "tribowl", label: "LANDMARK 02", name: "트라이볼" },
 ];
 
 const tourRoute = [
@@ -222,7 +314,7 @@ let tourTimer = null;
 let mapReady = false;
 let colorMapReady = false;
 let activeMissionIndex = 0;
-let restoredMissionCount = loadMissionProgress();
+const completedMissionIds = new Set(loadMissionProgress());
 let pendingLandmarkCelebration = null;
 let landmarkRevealActive = false;
 let landmarkRevealTimer = null;
@@ -290,7 +382,7 @@ const colorMap = new maplibregl.Map({
 window.incheonGoMaps = {
   map,
   colorMap,
-  getProgress: () => restoredMissionCount,
+  getProgress: () => getRequiredMissionProgress().complete,
   isGTowerRestored,
   isTribowlRestored,
   gtower: GTOWER,
@@ -530,12 +622,56 @@ function addGTowerGroupedBuildingReplacements(targetMap, vectorSourceId, useRest
   rebuildReplacements();
 }
 
+function isMissionComplete(id) {
+  return completedMissionIds.has(id);
+}
+
+function isMissionUnlocked(mission) {
+  return (mission.requires || []).every(isMissionComplete);
+}
+
+function areMissionsComplete(ids) {
+  return ids.every(isMissionComplete);
+}
+
+function getRequiredMissions() {
+  return missions.filter((mission) => mission.required);
+}
+
+function getRequiredMissionProgress() {
+  const requiredMissions = getRequiredMissions();
+  return {
+    complete: requiredMissions.filter((mission) => isMissionComplete(mission.id)).length,
+    total: requiredMissions.length,
+  };
+}
+
+function getBonusMissionProgress() {
+  const bonusMissions = missions.filter((mission) => !mission.required);
+  return {
+    complete: bonusMissions.filter((mission) => isMissionComplete(mission.id)).length,
+    total: bonusMissions.length,
+  };
+}
+
+function getNextRequiredMissionIndex() {
+  return missions.findIndex((mission) => mission.required && !isMissionComplete(mission.id) && isMissionUnlocked(mission));
+}
+
+function getNextLandmarkMissionIndex(id) {
+  return missions.findIndex((mission) => mission.landmark === id && mission.required && !isMissionComplete(mission.id) && isMissionUnlocked(mission));
+}
+
+function getPrologueCompletedCount() {
+  return missions.filter((mission) => mission.chapter === "songdo" && isMissionComplete(mission.id)).length;
+}
+
 function isGTowerRestored() {
-  return restoredMissionCount >= GTOWER_UNLOCK_PROGRESS;
+  return areMissionsComplete(LANDMARK_REQUIRED_MISSIONS.gtower);
 }
 
 function isTribowlRestored() {
-  return restoredMissionCount >= TRIBOWL_UNLOCK_PROGRESS;
+  return areMissionsComplete(LANDMARK_REQUIRED_MISSIONS.tribowl);
 }
 
 function getLandmarkBuildingFilter() {
@@ -558,7 +694,7 @@ function getLandmarkDefinition(id) {
       name: "트라이볼",
       englishName: "TRI-BOWL",
       center: TRIBOWL.center,
-      missionIndex: TRIBOWL_MISSION_INDEX,
+      missionIndex: getNextLandmarkMissionIndex(id),
       restored: isTribowlRestored(),
       // A moderately elevated oblique view shows the real three-lobed roof
       // while avoiding the dark underside artifacts of a near-horizon camera.
@@ -574,7 +710,7 @@ function getLandmarkDefinition(id) {
     name: "G타워",
     englishName: "G-TOWER",
     center: GTOWER.center,
-    missionIndex: GTOWER_MISSION_INDEX,
+    missionIndex: getNextLandmarkMissionIndex("gtower"),
     restored: isGTowerRestored(),
     camera: { zoom: 16.88, pitch: 58, bearing: 115 },
   };
@@ -901,16 +1037,39 @@ function stopTour() {
 
 function loadMissionProgress() {
   try {
-    const value = Number(localStorage.getItem("incheon-go-songdo-progress") || 0);
-    return Math.max(0, Math.min(missions.length, value));
+    const raw = localStorage.getItem(MISSION_PROGRESS_STORAGE_KEY);
+    if (!raw) return [];
+
+    try {
+      const saved = JSON.parse(raw);
+      if (saved && typeof saved === "object" && Array.isArray(saved.completed)) {
+        const validMissionIds = new Set(missions.map((mission) => mission.id));
+        return saved.completed.filter((id) => validMissionIds.has(id));
+      }
+    } catch {
+      // The original game stored one integer. Migrate it below without
+      // removing any landmark the player had already restored.
+    }
+
+    const legacyProgress = Math.max(0, Math.min(5, Number(raw) || 0));
+    const migrated = [];
+    if (legacyProgress >= 1) migrated.push("songdo-bridge");
+    if (legacyProgress >= 2) migrated.push("songdo-water");
+    if (legacyProgress >= 3) migrated.push("songdo-land");
+    if (legacyProgress >= 4) migrated.push(...LANDMARK_REQUIRED_MISSIONS.gtower);
+    if (legacyProgress >= 5) migrated.push(...LANDMARK_REQUIRED_MISSIONS.tribowl);
+    return migrated;
   } catch {
-    return 0;
+    return [];
   }
 }
 
 function saveMissionProgress() {
   try {
-    localStorage.setItem("incheon-go-songdo-progress", String(restoredMissionCount));
+    localStorage.setItem(MISSION_PROGRESS_STORAGE_KEY, JSON.stringify({
+      version: MISSION_PROGRESS_VERSION,
+      completed: [...completedMissionIds],
+    }));
   } catch {
     // Local storage may be disabled; the current session still remains playable.
   }
@@ -932,48 +1091,74 @@ function startGameExperience(moveToSongdo = true) {
 
 function renderMissionUI() {
   const percent = getRestorePercent();
-  missionCount.textContent = `${restoredMissionCount}/${missions.length}`;
+  const requiredProgress = getRequiredMissionProgress();
+  const bonusProgress = getBonusMissionProgress();
+  const nextRequiredIndex = getNextRequiredMissionIndex();
+  missionCount.textContent = `${requiredProgress.complete}/${requiredProgress.total}`;
+  missionCount.title = `필수 미션 ${requiredProgress.complete}/${requiredProgress.total} · 보너스 ${bonusProgress.complete}/${bonusProgress.total}`;
   restorePercent.textContent = `${percent}%`;
   restoreMeterFill.style.width = `${percent}%`;
 
-  missionList.innerHTML = missions.map((mission, index) => {
-    const complete = index < restoredMissionCount;
-    const active = index === restoredMissionCount && restoredMissionCount < missions.length;
-    const locked = index > restoredMissionCount;
+  missionList.innerHTML = missionGroups.map((group) => {
+    const groupMissions = missions.filter((mission) => mission.chapter === group.id);
+    const groupRequired = groupMissions.filter((mission) => mission.required);
+    const groupComplete = groupRequired.filter((mission) => isMissionComplete(mission.id)).length;
+    const items = groupMissions.map((mission, groupIndex) => {
+      const index = missions.indexOf(mission);
+      const complete = isMissionComplete(mission.id);
+      const unlocked = isMissionUnlocked(mission);
+      const active = mission.required && index === nextRequiredIndex;
+      const missionLabel = mission.required ? String(groupIndex + 1).padStart(2, "0") : "★";
+      const stateLabel = complete ? "완료" : !unlocked ? "⌕" : mission.required ? "→" : "BONUS";
+      return `
+        <button class="mission-item ${mission.landmark ? "landmark" : ""} ${mission.required ? "required" : "bonus"} ${complete ? "complete" : ""} ${active ? "active" : ""}"
+          data-mission="${index}" type="button" ${unlocked ? "" : "disabled"}>
+          <span class="mission-number">${complete ? "✓" : missionLabel}</span>
+          <span class="mission-name"><b>${mission.title}</b><small>${mission.subtitle}</small></span>
+          <span class="mission-state">${stateLabel}</span>
+        </button>
+      `;
+    }).join("");
     return `
-      <button class="mission-item ${mission.landmark ? "landmark" : ""} ${complete ? "complete" : ""} ${active ? "active" : ""}"
-        data-mission="${index}" type="button" ${locked ? "disabled" : ""}>
-        <span class="mission-number">${complete ? "✓" : String(index + 1).padStart(2, "0")}</span>
-        <span class="mission-name"><b>${mission.title}</b><small>${mission.subtitle}</small></span>
-        <span class="mission-state">${complete ? "복원" : locked ? "⌕" : "→"}</span>
-      </button>
+      <section class="mission-group ${groupComplete === groupRequired.length ? "complete" : ""}">
+        <div class="mission-group-head">
+          <span>${group.label} · ${group.name}</span>
+          <b>${groupComplete}/${groupRequired.length}</b>
+        </div>
+        ${items}
+      </section>
     `;
   }).join("");
 
-  if (restoredMissionCount >= missions.length) {
+  if (nextRequiredIndex === -1) {
     missionAction.disabled = false;
     missionAction.innerHTML = '랜드마크 02 · 트라이볼 보기 <span>↗</span>';
     startGameButton.querySelector("span").textContent = "복원된 송도로 돌아가기";
   } else {
+    const nextMission = missions[nextRequiredIndex];
+    const landmark = nextMission.landmark ? getLandmarkDefinition(nextMission.landmark) : null;
+    const landmarkStep = landmark
+      ? LANDMARK_REQUIRED_MISSIONS[landmark.id].indexOf(nextMission.id) + 1
+      : 0;
     missionAction.disabled = false;
-    missionAction.innerHTML = restoredMissionCount === GTOWER_MISSION_INDEX
-      ? 'G타워 해방 미션 시작 <span>✦</span>'
-      : restoredMissionCount === TRIBOWL_MISSION_INDEX
-        ? '트라이볼 해방 미션 시작 <span>✦</span>'
-      : `미션 ${restoredMissionCount + 1} 시작 <span>→</span>`;
-    if (restoredMissionCount > 0) {
-      startGameButton.querySelector("span").textContent = restoredMissionCount === GTOWER_MISSION_INDEX
-        ? "G타워 해방 미션 이어가기"
-        : restoredMissionCount === TRIBOWL_MISSION_INDEX
-          ? "트라이볼 해방 미션 이어가기"
+    missionAction.innerHTML = landmark
+      ? `${landmark.name} 미션 ${landmarkStep}/2 시작 <span>${landmarkStep === 2 ? "✦" : "→"}</span>`
+      : `송도 미션 ${nextRequiredIndex + 1} 시작 <span>→</span>`;
+    if (requiredProgress.complete > 0) {
+      startGameButton.querySelector("span").textContent = landmark
+        ? `${landmark.name} 해방 미션 이어가기`
         : "송도 탐험 이어가기";
     }
   }
+  requestAnimationFrame(() => {
+    missionList.querySelector(".mission-item.active")?.scrollIntoView({ block: "nearest" });
+  });
   updateGameStatus();
 }
 
 function getRestorePercent() {
-  return [0, 34, 67, 100, 100, 100][restoredMissionCount] || 0;
+  const progress = getRequiredMissionProgress();
+  return progress.total ? Math.round((progress.complete / progress.total) * 100) : 0;
 }
 
 function updateGameStatus() {
@@ -982,21 +1167,26 @@ function updateGameStatus() {
     ? "LANDMARKS RESTORED · G-TOWER + TRI-BOWL"
     : isGTowerRestored()
     ? "LANDMARK 01 RESTORED · NEW SIGNAL"
-    : restoredMissionCount > 0
+    : getRequiredMissionProgress().complete > 0
     ? `SONGDO COLOR · ${getRestorePercent()}%`
     : "COLOR SIGNAL · 0%";
 }
 
 function openMission(index) {
-  if (index > restoredMissionCount || index >= missions.length) return;
-  activeMissionIndex = index;
   const mission = missions[index];
+  if (!mission || !isMissionUnlocked(mission)) return;
+  activeMissionIndex = index;
   const landmark = mission.landmark ? getLandmarkDefinition(mission.landmark) : null;
   if (landmark) activeLandmarkId = landmark.id;
   quizCard.classList.remove("success");
   closeQuizButton.hidden = false;
+  const landmarkMissionNumber = landmark && mission.required
+    ? LANDMARK_REQUIRED_MISSIONS[landmark.id].indexOf(mission.id) + 1
+    : 0;
   quizStep.textContent = mission.landmark
-    ? `LANDMARK MISSION · ${landmark.englishName}`
+    ? mission.required
+      ? `LANDMARK MISSION ${landmarkMissionNumber}/2 · ${landmark.englishName}`
+      : `BONUS MISSION · ${landmark.englishName}`
     : `MISSION ${String(index + 1).padStart(2, "0")} · SONGDO`;
   quizIcon.textContent = mission.icon;
   quizTitle.textContent = mission.question;
@@ -1045,28 +1235,37 @@ function handleMissionAnswer(answerIndex, button) {
     answerButton.disabled = true;
   });
   button.classList.add("correct");
-  quizFeedback.textContent = mission.landmark
-    ? `정답입니다! ${getLandmarkDefinition(mission.landmark).name}의 봉인이 해제됩니다.`
-    : "정답입니다! 기억의 조각이 컬러 코어로 이동합니다.";
+  const landmarkBefore = mission.landmark ? getLandmarkDefinition(mission.landmark) : null;
+  const wasLandmarkRestored = Boolean(landmarkBefore?.restored);
+  const isNewCompletion = !isMissionComplete(mission.id);
+  if (isNewCompletion) {
+    completedMissionIds.add(mission.id);
+    saveMissionProgress();
+  }
+
+  const landmarkAfter = mission.landmark ? getLandmarkDefinition(mission.landmark) : null;
+  const landmarkUnlocked = Boolean(landmarkAfter?.restored && !wasLandmarkRestored);
+  quizFeedback.textContent = landmarkUnlocked
+    ? `정답입니다! ${landmarkAfter.name}의 두 기억 조각이 모여 봉인이 해제됩니다.`
+    : mission.required
+      ? "정답입니다! 기억의 조각이 컬러 코어로 이동합니다."
+      : "정답입니다! 보너스 탐험 배지를 획득했습니다.";
   quizFeedback.classList.add("ok");
 
-  const isNewCompletion = activeMissionIndex === restoredMissionCount;
   if (isNewCompletion) {
-    restoredMissionCount = Math.min(missions.length, restoredMissionCount + 1);
-    saveMissionProgress();
     renderMissionUI();
-    syncGTowerRestorationState({ reveal: mission.landmark === "gtower" });
-    syncTribowlRestorationState({ reveal: mission.landmark === "tribowl" });
+    syncGTowerRestorationState({ reveal: landmarkUnlocked && mission.landmark === "gtower" });
+    syncTribowlRestorationState({ reveal: landmarkUnlocked && mission.landmark === "tribowl" });
     updateRestorationMask();
-    triggerRestorationEffect(mission);
+    triggerRestorationEffect(mission, { landmarkUnlocked });
   }
 
   window.setTimeout(() => {
     quizModal.hidden = true;
-    if (isNewCompletion && mission.landmark) {
+    if (isNewCompletion && landmarkUnlocked) {
       pendingLandmarkCelebration = mission.landmark;
       focusLandmark(mission.landmark);
-      if (restoredMissionCount === missions.length) {
+      if (getNextRequiredMissionIndex() === -1) {
         window.setTimeout(() => showVictory(mission.landmark), 2750);
       }
     }
@@ -1094,22 +1293,28 @@ function playLandmarkRevealEffect(center = GTOWER.center) {
   }, 3200);
 }
 
-function triggerRestorationEffect(mission) {
-  const landmarkReveal = Boolean(mission?.landmark);
-  const landmark = landmarkReveal ? getLandmarkDefinition(mission.landmark) : null;
-  restoreToast.classList.toggle("landmark", landmarkReveal);
-  restoreToastTitle.textContent = landmarkReveal
+function triggerRestorationEffect(mission, { landmarkUnlocked = false } = {}) {
+  const landmark = mission?.landmark ? getLandmarkDefinition(mission.landmark) : null;
+  const prologueComplete = getPrologueCompletedCount() === 3;
+  restoreToast.classList.toggle("landmark", landmarkUnlocked);
+  restoreToastTitle.textContent = landmarkUnlocked
     ? `${landmark.englishName} 봉인 해제`
-    : restoredMissionCount === GTOWER_MISSION_INDEX
+    : !mission.required
+      ? "BONUS BADGE 획득"
+      : prologueComplete && mission.chapter === "songdo"
       ? "송도 컬러 코어 복원"
-      : "색의 파동이 감지되었습니다";
-  restoreToastDetail.textContent = landmarkReveal
+      : "기억 조각을 발견했습니다";
+  restoreToastDetail.textContent = landmarkUnlocked
     ? landmark.id === "tribowl"
       ? "트라이볼이 실제 모습과 색을 되찾고 있어요"
       : "G타워가 실제 모습과 색을 되찾고 있어요"
-    : restoredMissionCount === GTOWER_MISSION_INDEX
+    : !mission.required
+      ? `${landmark.name} 탐험 기록이 완성됐어요`
+      : prologueComplete && mission.chapter === "songdo"
       ? "새로운 신호 · G타워 해방 미션 발견"
-      : "송도의 기억이 복원되고 있어요";
+      : mission.landmark
+        ? `${landmark.name}의 봉인 조각을 ${LANDMARK_REQUIRED_MISSIONS[landmark.id].filter(isMissionComplete).length}/2 복구했어요`
+        : "송도의 기억이 복원되고 있어요";
   restoreToast.classList.add("visible");
   colorMapElement.classList.remove("restoration-pulse");
   void colorMapElement.offsetWidth;
@@ -1119,13 +1324,14 @@ function triggerRestorationEffect(mission) {
 
 function showVictory(landmarkId = "tribowl") {
   const landmark = getLandmarkDefinition(landmarkId);
+  const bonusProgress = getBonusMissionProgress();
   quizCard.classList.add("success");
   closeQuizButton.hidden = false;
   quizStep.textContent = "SONGDO LANDMARKS · 2/2 RESTORED";
   quizIcon.textContent = "✦";
   quizTitle.textContent = "트라이볼이 해방되었습니다!";
   quizStory.textContent = "G타워에서 시작된 색의 파동이 트라이볼의 세 곡면까지 도달했습니다. 송도·영종·청라를 상징하는 세 개의 그릇이 물 위에서 다시 빛납니다.";
-  quizFeedback.textContent = "송도 랜드마크 2개 복원 완료 · 다음 신호 탐색 중";
+  quizFeedback.textContent = `송도 랜드마크 2개 복원 완료 · 보너스 배지 ${bonusProgress.complete}/${bonusProgress.total}`;
   quizFeedback.classList.add("ok");
   quizSource.textContent = "인천 GO! · 송도 랜드마크 컬렉션 02";
   answerOptions.innerHTML = `<button class="answer-button correct" data-close-victory="${landmark.id}" type="button">해방된 ${landmark.name} 보러 가기 →</button>`;
@@ -1136,7 +1342,7 @@ function focusLandmark(id = "gtower") {
   if (!mapReady) return;
   const landmark = getLandmarkDefinition(id);
   if (!landmark.restored) {
-    openMission(landmark.missionIndex);
+    if (landmark.missionIndex >= 0) openMission(landmark.missionIndex);
     return;
   }
   const shouldCelebrate = pendingLandmarkCelebration === landmark.id;
@@ -1171,7 +1377,7 @@ function focusTribowl() {
 }
 
 function resetGameProgress() {
-  restoredMissionCount = 0;
+  completedMissionIds.clear();
   saveMissionProgress();
   renderMissionUI();
   syncGTowerRestorationState();
@@ -1198,7 +1404,8 @@ function updateRestorationMask() {
   // moving spotlight. Keep the whole Songdo exploration view permanently in
   // color; camera drag, pitch, bearing and zoom must not resize the reveal.
   const isSongdoView = currentPlace.id === "songdo" || currentMode.startsWith("landmark");
-  const isSongdoFullyRestored = restoredMissionCount >= GTOWER_MISSION_INDEX && isSongdoView;
+  const prologueCompleted = getPrologueCompletedCount();
+  const isSongdoFullyRestored = prologueCompleted >= 3 && isSongdoView;
   if (isSongdoFullyRestored) {
     if (!colorMapElement.classList.contains("area-fully-restored")) {
       colorMapElement.classList.add("area-fully-restored");
@@ -1214,8 +1421,8 @@ function updateRestorationMask() {
     ? getLandmarkDefinition(activeLandmarkId).center
     : places[1].center;
   const center = map.project(restorationCenter);
-  const geographicRadii = [0, 0.012, 0.032, 0.078, 0.078, 0.078];
-  const degreeRadius = geographicRadii[restoredMissionCount] || 0;
+  const geographicRadii = [0, 0.012, 0.032, 0.078];
+  const degreeRadius = geographicRadii[prologueCompleted] || 0;
   const edge = map.project([restorationCenter[0] + degreeRadius, restorationCenter[1]]);
   const pixelRadius = Math.max(0, Math.abs(edge.x - center.x));
   colorMapElement.style.setProperty("--restore-x", `${center.x}px`);
@@ -1245,8 +1452,9 @@ tourButton.addEventListener("click", runTour);
 startGameButton.addEventListener("click", () => startGameExperience(true));
 exploreOnlyButton.addEventListener("click", () => startGameExperience(false));
 missionAction.addEventListener("click", () => {
-  if (restoredMissionCount >= missions.length) focusTribowl();
-  else openMission(restoredMissionCount);
+  const nextRequiredIndex = getNextRequiredMissionIndex();
+  if (nextRequiredIndex === -1) focusTribowl();
+  else openMission(nextRequiredIndex);
 });
 missionList.addEventListener("click", (event) => {
   const button = event.target.closest(".mission-item");
