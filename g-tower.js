@@ -20,10 +20,11 @@ const modelUrl = new URL("./assets/g-tower/g-tower.glb", import.meta.url).href;
 const tribowlTilesetUrl =
   "https://imap.incheon.go.kr/MapPrime3DManager/root/incheon/base/tileset/" +
   "in_mesh3d/Yeonsu-gu/Songdo-dong1/6/628/tileset.json?cesiumContainer=";
-// The finest iMap leaves expose torn/stretched triangles around Tri-Bowl. The
-// mutually exclusive medium REPLACE nodes are continuous and keep the survey
-// texture without stacking parent/child geometry on top of each other.
-const tribowlPhotorealEnabled = true;
+// The iMap survey patch contains torn triangles and baked-in surroundings at
+// the Tri-Bowl boundary. Keep it available for diagnostics, but make the
+// reference-driven clean reconstruction the learner-facing default.
+const tribowlPhotorealEnabled =
+  new URLSearchParams(window.location.search).get("tribowlMesh") === "imap";
 const origin = maplibregl.MercatorCoordinate.fromLngLat(originLngLat, 0);
 const modelTransform = {
   translateX: origin.x,
@@ -157,9 +158,10 @@ const tribowlSpecs = [
 ];
 
 function bowlScaleAt(t) {
-  // The construction model shows broad, rounded feet rather than pointed
-  // funnels. The radius grows steadily above the double-curved concrete toe.
-  return 0.22 + 0.78 * (0.2 * t + 0.8 * Math.pow(t, 1.34));
+  // Matched against 01-front / 02-right-front: the concrete feet are broad,
+  // then the shells flare continuously instead of pinching into sharp cones.
+  const eased = 0.58 * t + 0.42 * Math.pow(t, 1.7);
+  return 0.255 + 0.745 * eased;
 }
 
 function bowlPoint(spec, t, angle, extra = 0) {
@@ -377,7 +379,7 @@ function createTribowlWaterTextures(renderer) {
   };
 }
 
-function createBowlShell(spec, materials, copingMaterial) {
+function createBowlShell(spec, materials, copingMaterial, panelLineMaterial) {
   const bowl = new THREE.Group();
   // The construction model divided every shell into 48 radial sections. The
   // denser web mesh keeps those free-form surfaces smooth at walking distance.
@@ -427,6 +429,35 @@ function createBowlShell(spec, materials, copingMaterial) {
   shell.receiveShadow = false;
   bowl.add(shell);
 
+  // The supplied close views are defined by the horizontal aluminium panel
+  // courses. Geometry lines remain legible at map distance, unlike a bump map
+  // alone, and follow the double-curved shell without image projection warp.
+  for (let course = 0; course < 9; course += 1) {
+    const t = 0.34 + course * 0.071;
+    const coursePoints = Array.from({ length: 145 }, (_, index) =>
+      bowlPoint(spec, t, index / 144 * Math.PI * 2, 0.035)
+    );
+    const courseLine = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(coursePoints),
+      panelLineMaterial
+    );
+    courseLine.userData.restorePart = true;
+    bowl.add(courseLine);
+  }
+
+  for (let seam = 0; seam < 16; seam += 1) {
+    const angle = seam / 16 * Math.PI * 2;
+    const seamPoints = Array.from({ length: 25 }, (_, index) =>
+      bowlPoint(spec, 0.33 + index / 24 * 0.66, angle, 0.04)
+    );
+    const seamLine = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(seamPoints),
+      panelLineMaterial
+    );
+    seamLine.userData.restorePart = true;
+    bowl.add(seamLine);
+  }
+
   // Close the lower ring with the rounded concrete toe visible in the CATIA
   // fabrication model. This replaces the detached cylindrical supports used
   // by the earlier placeholder.
@@ -454,40 +485,105 @@ function createBowlShell(spec, materials, copingMaterial) {
   return bowl;
 }
 
+function createArchRibbon(start, end, peakHeight, width, thickness, material) {
+  const segments = 48;
+  const positions = [];
+  const indices = [];
+  const direction = new THREE.Vector2(end.x - start.x, end.z - start.z).normalize();
+  const side = new THREE.Vector2(-direction.y, direction.x).multiplyScalar(width * 0.5);
+
+  for (let index = 0; index <= segments; index += 1) {
+    const t = index / segments;
+    const arch = Math.sin(Math.PI * t);
+    const centerX = THREE.MathUtils.lerp(start.x, end.x, t);
+    const centerZ = THREE.MathUtils.lerp(start.z, end.z, t);
+    const centerY = THREE.MathUtils.lerp(start.y, end.y, t) + arch * peakHeight;
+    for (const yOffset of [-thickness * 0.5, thickness * 0.5]) {
+      positions.push(centerX - side.x, centerY + yOffset, centerZ - side.y);
+      positions.push(centerX + side.x, centerY + yOffset, centerZ + side.y);
+    }
+  }
+
+  for (let index = 0; index < segments; index += 1) {
+    const a = index * 4;
+    const b = (index + 1) * 4;
+    indices.push(
+      a, b, a + 1, a + 1, b, b + 1,
+      a + 2, a + 3, b + 2, a + 3, b + 3, b + 2,
+      a, a + 2, b, a + 2, b + 2, b,
+      a + 1, b + 1, a + 3, a + 3, b + 1, b + 3
+    );
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const ribbon = new THREE.Mesh(geometry, material);
+  ribbon.castShadow = false;
+  ribbon.receiveShadow = false;
+  ribbon.userData.restorePart = true;
+  return ribbon;
+}
+
+function createTribowlTree(materials, scale = 1) {
+  const tree = new THREE.Group();
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.16 * scale, 0.24 * scale, 2.2 * scale, 8),
+    materials.trunk
+  );
+  trunk.position.y = 1.1 * scale;
+  tree.add(trunk);
+  const crown = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(1.15 * scale, 1),
+    materials.crown
+  );
+  crown.scale.set(1, 1.22, 0.86);
+  crown.position.y = 3.0 * scale;
+  tree.add(crown);
+  tree.userData.tribowlContext = true;
+  return tree;
+}
+
 function createTribowlModel(renderer) {
   const group = new THREE.Group();
-  group.name = "Tri-Bowl Songdo · PBR OSM-aligned landmark";
+  group.name = "Tri-Bowl Songdo · reference-driven clean reconstruction";
 
   const surfaceTextures = createTribowlSurfaceTextures(renderer);
   const waterTextures = createTribowlWaterTextures(renderer);
 
   const concrete = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+    color: 0xb4b8b5,
     map: surfaceTextures.concreteMap,
     bumpMap: surfaceTextures.concreteBump,
     bumpScale: 0.075,
     roughness: 0.88,
     metalness: 0.03,
-    emissive: 0x4e5652,
-    emissiveIntensity: 0.22,
+    emissive: 0x202522,
+    emissiveIntensity: 0.06,
     side: THREE.DoubleSide,
   });
   const anodizedAluminum = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
+    color: 0xb9c0be,
     map: surfaceTextures.metalMap,
     bumpMap: surfaceTextures.metalBump,
     bumpScale: 0.018,
     roughnessMap: surfaceTextures.metalRoughness,
-    roughness: 0.48,
-    metalness: 0.34,
-    emissive: 0x53625f,
-    emissiveIntensity: 0.3,
+    roughness: 0.53,
+    metalness: 0.42,
+    emissive: 0x26312f,
+    emissiveIntensity: 0.055,
     side: THREE.DoubleSide,
   });
   const copingMaterial = new THREE.LineBasicMaterial({
-    color: 0xd4dfdc,
+    color: 0xe7ecea,
     transparent: true,
-    opacity: 0.5,
+    opacity: 0.74,
+  });
+  const panelLineMaterial = new THREE.LineBasicMaterial({
+    color: 0x4c5957,
+    transparent: true,
+    opacity: 0.36,
   });
   const roofCanvas = document.createElement("canvas");
   roofCanvas.width = 128;
@@ -518,37 +614,37 @@ function createTribowlModel(renderer) {
   roofTexture.wrapT = THREE.RepeatWrapping;
   roofTexture.repeat.set(0.055, 0.055);
   const roofMaterial = new THREE.MeshStandardMaterial({
-    color: 0xc3ceca,
+    color: 0xaeb6b3,
     map: roofTexture,
-    roughness: 0.3,
-    metalness: 0.72,
-    emissive: 0x718986,
-    emissiveIntensity: 0.56,
+    roughness: 0.54,
+    metalness: 0.32,
+    emissive: 0x26302e,
+    emissiveIntensity: 0.04,
     side: THREE.DoubleSide,
   });
   const roofSideMaterial = new THREE.MeshStandardMaterial({
-    color: 0x647978,
-    roughness: 0.42,
-    metalness: 0.68,
+    color: 0x6d7674,
+    roughness: 0.56,
+    metalness: 0.32,
     side: THREE.DoubleSide,
   });
   const waterMaterial = new THREE.MeshStandardMaterial({
-    color: 0x76b8c4,
+    color: 0x18383d,
     map: waterTextures.color,
     bumpMap: waterTextures.bump,
     alphaMap: waterTextures.alpha,
     bumpScale: 0.13,
-    roughness: 0.22,
-    metalness: 0.08,
-    emissive: 0x123d49,
-    emissiveIntensity: 0.28,
+    roughness: 0.18,
+    metalness: 0.18,
+    emissive: 0x07181c,
+    emissiveIntensity: 0.12,
     transparent: true,
-    opacity: 0.17,
-    depthWrite: false,
+    opacity: 0.9,
+    depthWrite: true,
     side: THREE.DoubleSide,
   });
   const bridgeMaterial = new THREE.MeshStandardMaterial({
-    color: 0x969b96,
+    color: 0xd2d1c9,
     map: surfaceTextures.concreteMap,
     bumpMap: surfaceTextures.concreteBump,
     bumpScale: 0.035,
@@ -558,13 +654,13 @@ function createTribowlModel(renderer) {
     emissiveIntensity: 0.18,
   });
   const bridgeMetalMaterial = new THREE.MeshStandardMaterial({
-    color: 0x4d5d5f,
-    roughness: 0.3,
-    metalness: 0.72,
+    color: 0xdfe5e2,
+    roughness: 0.28,
+    metalness: 0.66,
   });
-  const pool = new THREE.Mesh(new THREE.PlaneGeometry(82, 92, 72, 80), waterMaterial);
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(82, 86, 72, 80), waterMaterial);
   pool.rotation.x = -Math.PI / 2;
-  pool.position.y = 0.08;
+  pool.position.set(0, 0.075, -1.5);
   pool.name = "reflecting-pool";
   pool.userData.tribowlContext = true;
   group.add(pool);
@@ -574,11 +670,11 @@ function createTribowlModel(renderer) {
   const rippleMaterial = new THREE.LineBasicMaterial({
     color: 0xb8e4e8,
     transparent: true,
-    opacity: 0.26,
+    opacity: 0.2,
     depthWrite: false,
   });
   for (let row = 0; row < 19; row += 1) {
-    const z = -40 + row * 4.45;
+    const z = -39 + row * 4.25;
     const points = [];
     for (let segment = 0; segment <= 56; segment += 1) {
       const x = -38 + segment * (76 / 56);
@@ -600,10 +696,35 @@ function createTribowlModel(renderer) {
     const lightnessOffset = [0.025, -0.012, 0.008][index];
     lowerShell.color.offsetHSL(0, 0, lightnessOffset);
     upperShell.color.offsetHSL(0, 0, lightnessOffset);
-    const bowl = createBowlShell(spec, [lowerShell, upperShell], copingMaterial);
+    const bowl = createBowlShell(
+      spec,
+      [lowerShell, upperShell],
+      copingMaterial,
+      panelLineMaterial
+    );
     bowl.userData.photorealReplacement = true;
     group.add(bowl);
   });
+
+  // Reference 01/03 shows two large, open concrete portals tying the three
+  // independent shells together. They are structural ribbons, not another
+  // opaque ground slab, so the reflecting pool remains visible beneath them.
+  group.add(createArchRibbon(
+    new THREE.Vector3(-14.8, 2.2, -7.4),
+    new THREE.Vector3(7.2, 2.6, 11.2),
+    8.8,
+    4.6,
+    1.35,
+    concrete
+  ));
+  group.add(createArchRibbon(
+    new THREE.Vector3(1.4, 2.1, -21.7),
+    new THREE.Vector3(12.4, 2.8, 8.2),
+    9.6,
+    5.2,
+    1.45,
+    concrete
+  ));
 
   const shapePoints = tribowlOutline.map((lngLat) => lngLatToLocal(lngLat, tribowlLngLat));
   const roofShape = new THREE.Shape();
@@ -636,10 +757,33 @@ function createTribowlModel(renderer) {
   roofOutline.userData.photorealReplacement = true;
   group.add(roofOutline);
 
+  const skylightMaterial = new THREE.MeshStandardMaterial({
+    color: 0x7d9696,
+    roughness: 0.22,
+    metalness: 0.58,
+    emissive: 0x1e3030,
+    emissiveIntensity: 0.08,
+  });
+  [
+    [-25, -7, 0.2], [-18, -3, -0.35],
+    [7, 18, 0.15], [17, 22, -0.3], [27, 18, 0.28],
+    [-3, -27, 0.12], [5, -24, -0.2],
+  ].forEach(([x, z, rotation]) => {
+    const skylight = new THREE.Mesh(
+      new THREE.ConeGeometry(1.55, 1.35, 3),
+      skylightMaterial
+    );
+    skylight.position.set(x, tribowlHeight + 0.72, z);
+    skylight.rotation.y = rotation;
+    skylight.scale.z = 1.8;
+    skylight.userData.photorealReplacement = true;
+    group.add(skylight);
+  });
+
   const walkway = new THREE.Group();
   walkway.userData.tribowlContext = true;
-  const bridgeLength = 62;
-  const bridgeWidth = 3.6;
+  const bridgeLength = 38;
+  const bridgeWidth = 3.2;
   const deck = new THREE.Mesh(
     new THREE.BoxGeometry(bridgeLength, 0.32, bridgeWidth),
     bridgeMaterial
@@ -675,7 +819,7 @@ function createTribowlModel(renderer) {
     joint.position.set(x, 0.17, 0);
     walkway.add(joint);
   }
-  [-22, -8, 8, 22].forEach((x) => {
+  [-14, -5, 5, 14].forEach((x) => {
     const support = new THREE.Mesh(
       new THREE.CylinderGeometry(0.15, 0.19, 1.2, 12),
       bridgeMetalMaterial
@@ -683,10 +827,69 @@ function createTribowlModel(renderer) {
     support.position.set(x, -0.42, 0);
     walkway.add(support);
   });
-  walkway.position.set(-19, 0.72, 5);
-  walkway.rotation.y = -0.36;
-  walkway.name = "floating-entry-bridge";
+  const archCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-16, 0.28, 0),
+    new THREE.Vector3(-8, 5.8, 0),
+    new THREE.Vector3(0, 8.2, 0),
+    new THREE.Vector3(8, 5.8, 0),
+    new THREE.Vector3(16, 0.28, 0),
+  ]);
+  const bridgeArch = new THREE.Mesh(
+    new THREE.TubeGeometry(archCurve, 48, 0.28, 10, false),
+    bridgeMetalMaterial
+  );
+  walkway.add(bridgeArch);
+  for (let x = -12; x <= 12; x += 4) {
+    const t = (x + 16) / 32;
+    const top = archCurve.getPoint(t);
+    const hanger = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.045, 0.045, Math.max(0.4, top.y - 0.28), 7),
+      bridgeMetalMaterial
+    );
+    hanger.position.set(x, (top.y + 0.28) * 0.5, 0);
+    walkway.add(hanger);
+  }
+  walkway.position.set(45, 0.72, -2);
+  walkway.rotation.y = Math.PI / 2 - 0.12;
+  walkway.name = "east-arched-entry-bridge";
   group.add(walkway);
+
+  // 05/06-environment: pale promenade, a planted edge and small trees frame
+  // the dark pool. These are intentionally separate from the live road map.
+  const pavingMaterial = new THREE.MeshStandardMaterial({
+    color: 0xb9b7ad,
+    map: surfaceTextures.concreteMap,
+    bumpMap: surfaceTextures.concreteBump,
+    bumpScale: 0.024,
+    roughness: 0.92,
+  });
+  const plantingMaterial = new THREE.MeshStandardMaterial({
+    color: 0x415d3c,
+    roughness: 0.95,
+  });
+  const trunkMaterial = new THREE.MeshStandardMaterial({ color: 0x5b4533, roughness: 1 });
+  const crownMaterial = new THREE.MeshStandardMaterial({ color: 0x4f7448, roughness: 0.92 });
+  const northPromenade = new THREE.Mesh(new THREE.BoxGeometry(86, 0.22, 7), pavingMaterial);
+  northPromenade.position.set(0, 0.05, 45);
+  northPromenade.userData.tribowlContext = true;
+  group.add(northPromenade);
+  const westPromenade = new THREE.Mesh(new THREE.BoxGeometry(7, 0.22, 86), pavingMaterial);
+  westPromenade.position.set(-44.5, 0.05, -1.5);
+  westPromenade.userData.tribowlContext = true;
+  group.add(westPromenade);
+  const plantedEdge = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.35, 78), plantingMaterial);
+  plantedEdge.position.set(-39, 0.13, -1.5);
+  plantedEdge.userData.tribowlContext = true;
+  group.add(plantedEdge);
+  [
+    [-39, -34, 0.9], [-39, -23, 1.05], [-39, -11, 0.85],
+    [-39, 2, 1.0], [-39, 15, 0.92], [-39, 29, 1.08],
+    [-27, 44, 0.88], [-11, 44, 1.02], [31, 44, 0.95],
+  ].forEach(([x, z, scale]) => {
+    const tree = createTribowlTree({ trunk: trunkMaterial, crown: crownMaterial }, scale);
+    tree.position.set(x, 0.25, z);
+    group.add(tree);
+  });
 
   const offset = lngLatToLocal(tribowlLngLat);
   group.position.copy(offset);
