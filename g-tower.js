@@ -762,17 +762,16 @@ function createTribowlModel(renderer) {
     side: THREE.DoubleSide,
   });
   const waterMaterial = new THREE.MeshStandardMaterial({
-    color: 0x18383d,
+    color: 0x50666a,
     map: waterTextures.color,
     bumpMap: waterTextures.bump,
-    alphaMap: waterTextures.alpha,
     bumpScale: 0.13,
-    roughness: 0.18,
-    metalness: 0.18,
-    emissive: 0x07181c,
-    emissiveIntensity: 0.12,
-    transparent: true,
-    opacity: 0.9,
+    roughness: 0.26,
+    metalness: 0.12,
+    emissive: 0x0b2328,
+    emissiveIntensity: 0.16,
+    transparent: false,
+    opacity: 1,
     depthWrite: true,
     side: THREE.DoubleSide,
   });
@@ -791,19 +790,23 @@ function createTribowlModel(renderer) {
     roughness: 0.28,
     metalness: 0.66,
   });
-  const pool = new THREE.Mesh(new THREE.PlaneGeometry(82, 102, 72, 84), waterMaterial);
+  // Keep the pool tight to the 72 x 90 m building footprint. This is the only
+  // local ground surface rendered with the source GLB.
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(80, 98, 68, 84), waterMaterial);
   pool.rotation.x = -Math.PI / 2;
   pool.position.set(0, 0.075, 0);
-  pool.name = "reflecting-pool";
+  pool.name = "tribowl-underbuilding-water";
   pool.userData.tribowlContext = true;
+  pool.userData.tribowlCoreContext = true;
   group.add(pool);
   const rippleGroup = new THREE.Group();
-  rippleGroup.name = "reflecting-pool-ripples";
+  rippleGroup.name = "tribowl-underbuilding-water-ripples";
   rippleGroup.userData.tribowlContext = true;
+  rippleGroup.userData.tribowlCoreContext = true;
   const rippleMaterial = new THREE.LineBasicMaterial({
     color: 0xb8e4e8,
     transparent: true,
-    opacity: 0.2,
+    opacity: 0.08,
     depthWrite: false,
   });
   for (let row = 0; row < 23; row += 1) {
@@ -920,6 +923,28 @@ function createTribowlModel(renderer) {
     bumpScale: 0.024,
     roughness: 0.92,
   });
+
+  // The close reference shows one narrow concrete approach crossing the water
+  // and continuing below the shells. Keep it straight and fully inside the
+  // reflecting pool, with no rails, bridge arch or surrounding plaza.
+  const innerWalkway = new THREE.Group();
+  innerWalkway.name = "tribowl-between-water-walkway";
+  innerWalkway.userData.tribowlContext = true;
+  innerWalkway.userData.tribowlCoreContext = true;
+  const addWalkwaySegment = (startX, startZ, endX, endZ, width) => {
+    const deltaX = endX - startX;
+    const deltaZ = endZ - startZ;
+    const length = Math.hypot(deltaX, deltaZ);
+    const segment = new THREE.Mesh(
+      new THREE.BoxGeometry(width, 0.16, length),
+      pavingMaterial
+    );
+    segment.position.set((startX + endX) * 0.5, 0.17, (startZ + endZ) * 0.5);
+    segment.rotation.y = Math.atan2(deltaX, deltaZ);
+    innerWalkway.add(segment);
+  };
+  addWalkwaySegment(0, 48, 0, -8, 3.8);
+  group.add(innerWalkway);
   const plantingMaterial = new THREE.MeshStandardMaterial({
     color: 0x536344,
     roughness: 0.95,
@@ -1087,14 +1112,15 @@ function createTribowlModel(renderer) {
 
 function setTribowlHybridVisibility(model, restored, replacementMode = "fallback") {
   if (!model) return;
-  // Learner-facing view: show only the Tripo GLB. If it fails, show only the
-  // generated building fallback; never draw synthetic pools, landscaping,
-  // paths, railings, waterways or bridges over the live map.
-  model.visible = restored && replacementMode === "fallback";
+  // With the Tripo GLB, retain only the tight reflecting pool and its internal
+  // concrete walkway. All perimeter landscaping, roads and bridges stay off.
+  model.visible = restored && replacementMode !== "photoreal";
   model.scale.set(1, 1, 1);
   if (!model.visible) return;
   model.children.forEach((child) => {
     if (child.userData.photorealReplacement) {
+      child.visible = restored && replacementMode === "fallback";
+    } else if (child.userData.tribowlCoreContext) {
       child.visible = restored;
     } else if (child.userData.tribowlContext) {
       child.visible = false;
