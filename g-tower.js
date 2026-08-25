@@ -14,6 +14,10 @@ const targetHeight = maps.gtower.height;
 const tribowlLngLat = maps.tribowl.center;
 const tribowlHeight = maps.tribowl.height;
 const modelUrl = new URL("./assets/g-tower/g-tower.glb", import.meta.url).href;
+const tribowlModelUrl = new URL(
+  "./assets/tribowl-tripo/base_basic_pbr.glb",
+  import.meta.url
+).href;
 // Incheon iMap's 2025 drone photogrammetry patch containing Tri-Bowl.
 // Keep the data remote: this app streams the public 3D Tiles service and
 // displays the city's attribution instead of redistributing the source mesh.
@@ -112,6 +116,62 @@ function prepareGTower(gltf, renderer) {
   model.userData.displayHeight = targetHeight;
   model.userData.footprint = [fittedSize.x, fittedSize.z];
   return model;
+}
+
+function prepareTribowlSource(gltf, renderer) {
+  const source = gltf.scene;
+  source.name = "Tri-Bowl · Tripo PBR source model";
+  const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+
+  source.traverse((object) => {
+    if (!object.isMesh) return;
+    object.castShadow = false;
+    object.receiveShadow = false;
+    const sourceMaterials = Array.isArray(object.material)
+      ? object.material
+      : [object.material];
+    const preparedMaterials = sourceMaterials.map((sourceMaterial) => {
+      const material = sourceMaterial.clone();
+      material.side = THREE.DoubleSide;
+      material.transparent = false;
+      material.opacity = 1;
+      material.depthWrite = true;
+      for (const key of ["map", "normalMap", "roughnessMap", "metalnessMap"]) {
+        if (material[key]) material[key].anisotropy = maxAnisotropy;
+      }
+      material.needsUpdate = true;
+      return material;
+    });
+    object.material = Array.isArray(object.material)
+      ? preparedMaterials
+      : preparedMaterials[0];
+  });
+
+  // The generated file is normalized to about 1.43 × 0.49 × 1.79 units.
+  // Fit it to the surveyed OSM footprint (about 72 × 90 m) and the published
+  // 18.5 m height. Separate vertical scaling corrects Tripo's normalized ratio.
+  const sourceBounds = new THREE.Box3().setFromObject(source);
+  const sourceSize = sourceBounds.getSize(new THREE.Vector3());
+  const planScale = Math.min(72 / sourceSize.x, 90 / sourceSize.z);
+  const heightScale = tribowlHeight / sourceSize.y;
+  source.scale.set(planScale, heightScale, planScale);
+  source.updateMatrixWorld(true);
+
+  const fittedBounds = new THREE.Box3().setFromObject(source);
+  const fittedCenter = fittedBounds.getCenter(new THREE.Vector3());
+  source.position.set(-fittedCenter.x, -fittedBounds.min.y + 0.08, -fittedCenter.z);
+  source.updateMatrixWorld(true);
+
+  const root = new THREE.Group();
+  root.name = "Tri-Bowl · fitted Tripo GLB";
+  root.add(source);
+  root.position.copy(lngLatToLocal(tribowlLngLat));
+  root.userData.groundY = root.position.y;
+  root.userData.displayHeight = tribowlHeight;
+  root.userData.sourceSize = sourceSize.toArray();
+  root.userData.planScale = planScale;
+  root.userData.heightScale = heightScale;
+  return root;
 }
 
 const metersPerDegreeLat = 111320;
@@ -523,6 +583,7 @@ function createArchRibbon(start, end, peakHeight, width, thickness, material) {
   ribbon.castShadow = false;
   ribbon.receiveShadow = false;
   ribbon.userData.restorePart = true;
+  ribbon.userData.photorealReplacement = true;
   return ribbon;
 }
 
@@ -898,19 +959,19 @@ function createTribowlModel(renderer) {
   return group;
 }
 
-function setTribowlHybridVisibility(model, restored, usePhotoreal) {
+function setTribowlHybridVisibility(model, restored, replacementMode = "fallback") {
   if (!model) return;
-  // Once the photographed survey is ready, remove the generated fallback in
-  // full. Its slightly different footprint was visible behind the real roof as
-  // the blue-circled ghost in close views.
-  model.visible = restored && !usePhotoreal;
+  // Keep the clean pool, promenade, planting and entry bridge around the Tripo
+  // building. Only the old generated architecture is replaced. The iMap mode
+  // still hides the full local site because its survey already contains it.
+  model.visible = restored;
   model.scale.set(1, 1, 1);
   if (!model.visible) return;
   model.children.forEach((child) => {
     if (child.userData.photorealReplacement) {
-      child.visible = restored;
+      child.visible = restored && replacementMode === "fallback";
     } else if (child.userData.tribowlContext) {
-      child.visible = restored && !usePhotoreal;
+      child.visible = restored && replacementMode !== "photoreal";
     }
   });
 }
@@ -1208,6 +1269,7 @@ const landmarkLayer = {
     this.scene = new THREE.Scene();
     this.map = layerMap;
     this.gtowerReady = false;
+    this.tribowlSourceReady = false;
     this.gtowerRevealStartedAt = null;
     this.tribowlRevealStartedAt = null;
 
@@ -1246,6 +1308,32 @@ const landmarkLayer = {
     );
 
     const loader = new GLTFLoader();
+    loader.load(
+      tribowlModelUrl,
+      (gltf) => {
+        this.tribowlSourceModel = prepareTribowlSource(gltf, this.renderer);
+        this.tribowlSourceModel.visible = tribowlRestored && !tribowlPhotorealEnabled;
+        this.scene.add(this.tribowlSourceModel);
+        this.tribowlSourceReady = true;
+        this.map.getContainer().dataset.tribowlSourceState = "tripo-pbr-ready";
+        tribowlMarkerElement?.classList.add("model-ready");
+        tribowlMarkerElement?.setAttribute(
+          "data-model-status",
+          "Tripo PBR GLB 로드 완료"
+        );
+        layerMap.triggerRepaint();
+      },
+      undefined,
+      (error) => {
+        console.error("트라이볼 Tripo GLB를 불러오지 못했습니다.", error);
+        this.map.getContainer().dataset.tribowlSourceState = "tripo-pbr-error";
+        tribowlMarkerElement?.classList.add("model-error");
+        tribowlMarkerElement?.setAttribute(
+          "data-model-status",
+          "Tripo GLB 로드 실패 · 로컬 대체 모델 표시"
+        );
+      }
+    );
     loader.load(
       modelUrl,
       (gltf) => {
@@ -1316,18 +1404,24 @@ const landmarkLayer = {
     }
 
     const usePhotorealTribowl = tribowlRestored && this.tribowlPhotorealReady;
+    const useTribowlSource =
+      tribowlRestored && this.tribowlSourceReady && !usePhotorealTribowl;
     setTribowlHybridVisibility(
       this.tribowlModel,
       tribowlRestored,
-      usePhotorealTribowl
+      usePhotorealTribowl ? "photoreal" : useTribowlSource ? "source" : "fallback"
     );
+    if (this.tribowlSourceModel) this.tribowlSourceModel.visible = useTribowlSource;
     let tribowlRevealAmount = 1;
     if (this.tribowlRevealStartedAt !== null) {
       const elapsed = performance.now() - this.tribowlRevealStartedAt;
       const progress = Math.min(1, elapsed / 2450);
       const eased = 1 - Math.pow(1 - progress, 3);
       tribowlRevealAmount = eased;
-      if (!usePhotorealTribowl) {
+      if (useTribowlSource) {
+        this.tribowlSourceModel.position.y =
+          this.tribowlSourceModel.userData.groundY - (1 - eased) * 7;
+      } else if (!usePhotorealTribowl) {
         this.tribowlModel.position.y = this.tribowlModel.userData.groundY - (1 - eased) * 7;
         this.tribowlModel.children
           .filter((child) => child.userData.restorePart)
@@ -1341,6 +1435,9 @@ const landmarkLayer = {
       if (progress < 1) this.map.triggerRepaint();
       else this.tribowlRevealStartedAt = null;
     } else {
+      if (this.tribowlSourceModel) {
+        this.tribowlSourceModel.position.y = this.tribowlSourceModel.userData.groundY;
+      }
       this.tribowlModel.position.y = this.tribowlModel.userData.groundY;
       this.tribowlModel.children
         .filter((child) => child.userData.restorePart)
@@ -1381,6 +1478,7 @@ const landmarkLayer = {
   },
   onRemove() {
     if (this.model) disposeObject(this.model);
+    if (this.tribowlSourceModel) disposeObject(this.tribowlSourceModel);
     if (this.tribowlModel) disposeObject(this.tribowlModel);
     if (this.tribowlPhotorealGroup) disposeObject(this.tribowlPhotorealGroup);
     this.tribowlDracoLoader?.dispose();
@@ -1413,7 +1511,7 @@ function addLandmarkMarkers() {
   tribowlMarkerElement.hidden = !tribowlRestored;
   tribowlMarkerElement.innerHTML = tribowlPhotorealEnabled
     ? "<span>RESTORED LANDMARK 02 · PHOTOREAL MESH</span><b>TRI-BOWL</b><i>INCHEON iMAP · 2025 DRONE</i>"
-    : "<span>RESTORED LANDMARK 02 · STABLE 3D</span><b>TRI-BOWL</b><i>LOCAL RECONSTRUCTION</i>";
+    : "<span>RESTORED LANDMARK 02 · SOURCE GLB</span><b>TRI-BOWL</b><i>TRIPO · PBR MODEL</i>";
   new maplibregl.Marker({ element: tribowlMarkerElement, anchor: "bottom", offset: [-72, -7] })
     .setLngLat(tribowlLngLat)
     .addTo(map);
@@ -1438,12 +1536,28 @@ function setTribowlRestorationState(restored, reveal = false) {
   const credit = document.getElementById("tribowl-mesh-credit");
   if (credit) credit.hidden = !tribowlRestored || !tribowlPhotorealEnabled;
   if (landmarkLayer.tribowlModel) {
+    const useSource =
+      tribowlRestored &&
+      landmarkLayer.tribowlSourceReady &&
+      !landmarkLayer.tribowlPhotorealReady;
     setTribowlHybridVisibility(
       landmarkLayer.tribowlModel,
       tribowlRestored,
-      tribowlRestored && landmarkLayer.tribowlPhotorealReady
+      landmarkLayer.tribowlPhotorealReady
+        ? "photoreal"
+        : useSource
+          ? "source"
+          : "fallback"
     );
     landmarkLayer.tribowlModel.position.y = landmarkLayer.tribowlModel.userData.groundY;
+  }
+  if (landmarkLayer.tribowlSourceModel) {
+    landmarkLayer.tribowlSourceModel.visible =
+      tribowlRestored &&
+      landmarkLayer.tribowlSourceReady &&
+      !landmarkLayer.tribowlPhotorealReady;
+    landmarkLayer.tribowlSourceModel.position.y =
+      landmarkLayer.tribowlSourceModel.userData.groundY;
   }
   if (landmarkLayer.tribowlPhotorealGroup) {
     landmarkLayer.tribowlPhotorealGroup.visible =
@@ -1474,6 +1588,8 @@ window.incheonGoTribowl = {
   sourceUrl: "https://imap.incheon.go.kr/sgp/idt/main.do",
   tilesetUrl: tribowlTilesetUrl,
   getModel: () => landmarkLayer.tribowlModel,
+  sourceModelUrl: tribowlModelUrl,
+  getSourceModel: () => landmarkLayer.tribowlSourceModel,
   getPhotorealGroup: () => landmarkLayer.tribowlPhotorealGroup,
   isRestored: () => tribowlRestored,
 };

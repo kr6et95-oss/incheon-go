@@ -13,7 +13,7 @@
 - 3D Warehouse 커뮤니티 모델의 형상·방향·재질·내장 텍스처 보존
 - 지도용 지면 제거와 공식 설계 높이 145.8 m 기준 스케일 보정
 - G타워 미션 성공 순간의 원본 모델 해방 연출과 근접 보기
-- `assets/tribowl-tripo/01~06` 멀티뷰 레퍼런스로 비율과 주변 환경을 맞춘 트라이볼 독립 3D 모델
+- Tripo가 생성한 `base_basic_pbr.glb`의 실제 곡면과 내장 PBR 텍스처를 사용하는 트라이볼 3D 모델
 - 트라이볼 미션 성공 시 깨짐 없는 모델이 빛과 함께 나타나는 랜드마크 해방 연출
 
 ## 실행
@@ -40,6 +40,6 @@ python -m http.server 4173
 
 건물과 지형은 OpenStreetMap 및 OpenFreeMap 공개 타일을 사용합니다. G타워는 3D Warehouse 사용자 `찹쵸`가 공개한 커뮤니티 모델을 GLB로 불러오며, 원본의 17개 재질과 13개 내장 텍스처를 유지합니다. 지도와 충돌하는 원본 지면을 제거하고 공식 설계 높이 145.8 m에 맞춰 배치했습니다.
 
-트라이볼은 `assets/tribowl-tripo/01-front.png`부터 `06-environment-ground.png`까지의 멀티뷰 레퍼런스를 대조해 만든 로컬 3D 모델을 기본으로 표시합니다. 세 개의 곡면 그릇, 은회색 외장 패널, 콘크리트 연결 아치, 검은 반사 수공간, 동쪽 아치교와 조경을 각각 독립 형상으로 구성해 어느 시점에서도 찢어지거나 배경 사진이 지면 위로 솟지 않습니다. 인천 iMap 드론 메시는 경계부의 깨진 삼각형과 촬영 당시 주변 지형이 함께 구워진 문제 때문에 학습 화면에서는 비활성화하고 진단용 코드만 보존했습니다. 비교가 필요할 때만 URL에 `?tribowlMesh=imap`을 붙여 원격 메시를 켤 수 있습니다.
+트라이볼 건물은 `assets/tribowl-tripo/base_basic_pbr.glb`를 직접 불러옵니다. 모델에 내장된 diffuse·normal·metallic/roughness PBR 텍스처를 유지하면서 실제 부지 크기 약 72×90 m와 높이 18.5 m에 맞춰 축별 스케일을 보정하고 지면 높이를 자동 정렬합니다. `01-front.png`부터 `06-environment-ground.png`까지의 멀티뷰 레퍼런스로 만든 검은 반사 수공간, 산책로, 조경과 동쪽 아치교는 GLB 주변에 유지하며, 이전 절차형 건물은 GLB 로딩 실패 때만 나타납니다. 인천 iMap 드론 메시는 경계부의 깨진 삼각형 때문에 학습 화면에서는 비활성화했고, 비교가 필요할 때만 URL에 `?tribowlMesh=imap`을 붙여 켤 수 있습니다.
 
 모델 출처, 파일 해시와 변경 내역은 [`assets/g-tower/ATTRIBUTION.md`](./assets/g-tower/ATTRIBUTION.md)에 기록되어 있습니다.
