@@ -21,7 +21,7 @@
       rel="stylesheet"
       href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css"
     />
-    <link rel="stylesheet" href="./styles.css?v=20261201-field-v210" />
+    <link rel="stylesheet" href="./styles.css?v=20261201-story-v220" />
     <script type="importmap">
       {
         "imports": {
@@ -167,10 +167,10 @@
         <div class="intro-card">
           <span class="intro-kicker">INCHEON EDUCATION ADVENTURE</span>
           <h1 id="intro-title"><span>INCHEON</span> GO!</h1>
-          <p class="intro-subtitle">인천의 색과 기억을 되찾는 3D 탐험</p>
+          <p class="intro-subtitle">인천의 색과 기억을 되찾는 시간 여행 탐험</p>
           <div class="story-log">
             <span>긴급 기록 · 20XX. 07. 13</span>
-            <p>미지의 힘이 인천의 모든 색을 지워버렸습니다.<br />도시 곳곳에 흩어진 기억의 조각을 찾아 색을 되돌려주세요.</p>
+            <p>'망각의 안개'가 인천의 기억을 덮어 도시의 색이 모두 사라졌습니다.<br />시간 등불지기 미추와 함께 과거로 떠나 기억과 색을 되찾아 주세요.</p>
           </div>
           <div class="mode-picker" role="group" aria-label="탐험 방법 선택">
             <button class="mode-card" data-game-mode="map" type="button">
@@ -197,11 +197,26 @@
           <span id="quiz-step" class="quiz-step">MISSION 01</span>
           <div id="quiz-icon" class="quiz-icon">⌁</div>
           <h2 id="quiz-title"></h2>
+          <span id="quiz-era" class="quiz-era" hidden></span>
           <p id="quiz-story" class="quiz-story"></p>
           <div id="answer-options" class="answer-options"></div>
           <p id="quiz-feedback" class="quiz-feedback" aria-live="polite"></p>
           <p id="quiz-explain" class="quiz-explain" hidden></p>
           <p id="quiz-source" class="quiz-source"></p>
+        </section>
+      </div>
+
+      <div id="story-box" class="story-box" hidden>
+        <section class="story-card glass" aria-live="polite" aria-label="미추의 이야기">
+          <div id="story-portrait" class="story-portrait"></div>
+          <div class="story-body">
+            <span class="story-name"><b id="story-name">미추</b><small id="story-role">시간 등불지기</small></span>
+            <p id="story-text"></p>
+            <div class="story-actions">
+              <button id="story-skip" class="story-skip" type="button">건너뛰기</button>
+              <button id="story-next" class="story-next" type="button">다음 ▶</button>
+            </div>
+          </div>
         </section>
       </div>
 
@@ -224,9 +239,10 @@
     </main>
 
     <script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
-    <script src="./data/world.js?v=20261201-field-v210"></script>
-    <script src="./data/missions.js?v=20261201-field-v210"></script>
-    <script src="./app.js?v=20261201-field-v210"></script>
-    <script type="module" src="./landmarks-3d.js?v=20261201-field-v210"></script>
+    <script src="./data/world.js?v=20261201-story-v220"></script>
+    <script src="./data/story.js?v=20261201-story-v220"></script>
+    <script src="./data/missions.js?v=20261201-story-v220"></script>
+    <script src="./app.js?v=20261201-story-v220"></script>
+    <script type="module" src="./landmarks-3d.js?v=20261201-story-v220"></script>
   </body>
 </html>

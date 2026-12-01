@@ -4,13 +4,14 @@
 
 const { places, chapters, landmarks, tourRoute: tourRouteIds } = window.INCHEON_GO_WORLD;
 const missions = window.INCHEON_GO_MISSIONS;
+const story = window.INCHEON_GO_STORY || {};
 
 const INCHEON_BOUNDARY_URL = "https://raw.githubusercontent.com/southkorea/southkorea-maps/master/kostat/2013/json/skorea_provinces_geo_simple.json";
 const INCHEON_BOUNDS = [[124.45, 36.72], [127.18, 38.16]];
 const STANDARD_BUILDING_FILTER = ["!=", ["get", "hide_3d"], true];
 const SAVE_KEY = "incheon-go-save";
 const LEGACY_SAVE_KEY = "incheon-go-songdo-progress";
-const SAVE_VERSION = 4;
+const SAVE_VERSION = 5;
 // 주소에 ?fieldtest 를 붙이면 지도를 눌러 "내 위치"를 흉내 낼 수 있습니다. (교사용 점검)
 const FIELD_TEST = new URLSearchParams(window.location.search).has("fieldtest");
 const DEFAULT_CHECKIN_RADIUS_M = 150;
@@ -83,6 +84,14 @@ const fieldTitle = $("#field-title");
 const fieldDetail = $("#field-detail");
 const fieldLocateButton = $("#field-locate");
 const modeSwitchButton = $("#mode-switch");
+const storyBox = $("#story-box");
+const storyPortrait = $("#story-portrait");
+const storyName = $("#story-name");
+const storyRole = $("#story-role");
+const storyText = $("#story-text");
+const storyNextButton = $("#story-next");
+const storySkipButton = $("#story-skip");
+const quizEra = $("#quiz-era");
 const restoreToast = $("#restore-toast");
 const restoreToastTitle = restoreToast.querySelector("b");
 const restoreToastDetail = restoreToast.querySelector("small");
@@ -102,6 +111,7 @@ function loadSave() {
     mode: "map",
     completed: [],
     completedField: [],
+    storySeen: [],
     chapter: chapters[0].id,
     player: { grade: null, baseLevel: 2, level: 2, mode: "auto", recent: [] },
     history: [],
@@ -118,6 +128,7 @@ function loadSave() {
           fresh.completedField = saved.completedField.filter((id) => missionById.has(id));
         }
         if (saved.mode === "field") fresh.mode = "field";
+        if (Array.isArray(saved.storySeen)) fresh.storySeen = saved.storySeen.filter((key) => typeof key === "string");
         if (chapterById.has(saved.chapter)) fresh.chapter = saved.chapter;
         if (saved.player && typeof saved.player === "object") {
           const player = saved.player;
@@ -315,6 +326,62 @@ function renderLevelUI() {
 }
 
 // ---------------------------------------------------------------------------
+// 이야기: 안내 캐릭터의 대화 상자. 한 번 본 장면은 다시 나오지 않습니다(모드별로 기억).
+// ---------------------------------------------------------------------------
+let storyState = null;
+
+function renderStoryLine() {
+  const [mood, text] = storyState.lines[storyState.index];
+  storyPortrait.innerHTML = story.portrait ? story.portrait(mood) : "";
+  storyName.textContent = story.guide?.name || "";
+  storyRole.textContent = story.guide?.title || "";
+  storyText.textContent = text;
+  storyNextButton.textContent = storyState.index === storyState.lines.length - 1 ? "좋아! ▶" : "다음 ▶";
+}
+
+function playStory(key, lines, onDone) {
+  const seenKey = `${gameMode}:${key}`;
+  if (!Array.isArray(lines) || lines.length === 0 || save.storySeen.includes(seenKey) || storyState) {
+    onDone?.();
+    return;
+  }
+  save.storySeen.push(seenKey);
+  persist();
+  storyState = { lines, index: 0, onDone };
+  renderStoryLine();
+  storyBox.hidden = false;
+}
+
+function advanceStory({ skip = false } = {}) {
+  if (!storyState) return;
+  storyState.index += 1;
+  if (!skip && storyState.index < storyState.lines.length) {
+    renderStoryLine();
+    return;
+  }
+  const { onDone } = storyState;
+  storyState = null;
+  storyBox.hidden = true;
+  onDone?.();
+}
+
+// 여러 장면을 차례로 보여 준 뒤 onDone 을 부릅니다.
+function playStoryChain(steps, onDone) {
+  const [next, ...rest] = steps;
+  if (!next) {
+    onDone?.();
+    return;
+  }
+  playStory(next[0], next[1], () => playStoryChain(rest, onDone));
+}
+
+function playChapterPrologue() {
+  if (!document.body.classList.contains("game-active")) return;
+  const chapter = getActiveChapter();
+  playStory(`chapter:${chapter.id}`, story.chapters?.[chapter.id]?.prologue);
+}
+
+// ---------------------------------------------------------------------------
 // 현장 탐험 모드: 실제로 그 장소에 도착해야 미션이 열립니다.
 // ---------------------------------------------------------------------------
 function distanceMeters([lng1, lat1], [lng2, lat2]) {
@@ -502,6 +569,7 @@ function showFieldLocked(mission) {
   quizFeedback.textContent = "이동할 때는 화면보다 주변을 먼저 살피고, 선생님이나 보호자와 함께 다녀요.";
   quizFeedback.classList.add("ok");
   quizExplain.hidden = true;
+  quizEra.hidden = true;
   quizSource.textContent = "";
   answerOptions.innerHTML = `<button class="answer-button continue" data-field-goto="${site.center.join(",")}" type="button">지도에서 위치 보기 →</button>`;
   quizModal.hidden = false;
@@ -1009,6 +1077,7 @@ function setActiveChapter(chapterId, { fly = true } = {}) {
   persist();
   renderMissionUI();
   if (fly && mapReady) goToPlace(placeById.get(chapterById.get(chapterId).place));
+  playChapterPrologue();
 }
 
 function enterWalkMode() {
@@ -1141,6 +1210,7 @@ function startGameExperience(moveToChapter = true) {
   renderMissionUI();
   renderFieldHud();
   positionSiteMarkers();
+  playStory("intro", story.intro, playChapterPrologue);
 
   if (!moveToChapter) return;
   const launch = () => goToPlace(placeById.get(getActiveChapter().place), 2800);
@@ -1326,7 +1396,10 @@ function openMission(index) {
   quizStep.innerHTML = `${stepLabel} <em class="quiz-level">난이도 ${LEVELS[picked.level].name}</em>`;
   quizIcon.textContent = mission.icon;
   quizTitle.textContent = picked.variant.question;
-  quizStory.textContent = mission.story;
+  const scene = story.scenes?.[mission.id];
+  quizEra.hidden = !scene?.when;
+  quizEra.textContent = scene?.when || "";
+  quizStory.textContent = scene?.text || mission.story;
   quizFeedback.textContent = "";
   quizFeedback.classList.remove("ok");
   quizExplain.hidden = true;
@@ -1422,15 +1495,28 @@ function handleMissionAnswer(answerIndex, button) {
     showRestorationToast(mission, { landmarkUnlocked });
   }
 
+  const areaJustRestored = isNewCompletion && !mission.landmark && mission.required && isAreaRestored(mission.chapter);
+  const everythingFinished = chapterFinished && toPercent(getProgress(missions)) === 100;
+  const chapterStory = story.chapters?.[mission.chapter] || {};
+  const storySteps = [];
+  if (areaJustRestored) storySteps.push([`area:${mission.chapter}`, chapterStory.areaDone]);
+  if (landmarkUnlocked) storySteps.push([`landmark:${landmark.id}`, story.landmarks?.[landmark.id]]);
+  if (chapterFinished) storySteps.push([`epilogue:${mission.chapter}`, chapterStory.epilogue]);
+  if (everythingFinished) storySteps.push(["finale", story.finale]);
+
   quizState.afterClose = () => {
     if (levelChange) showLevelChangeToast(levelChange);
     if (landmarkUnlocked) {
       pendingLandmarkCelebration = landmark.id;
       focusLandmark(landmark.id);
     }
-    if (chapterFinished) {
-      window.setTimeout(() => showChapterVictory(mission.chapter), landmarkUnlocked ? 2900 : 500);
-    }
+    if (storySteps.length === 0) return;
+    // 랜드마크 등장 연출을 먼저 보여 준 뒤 이야기를 잇습니다.
+    window.setTimeout(() => {
+      playStoryChain(storySteps, () => {
+        if (chapterFinished) showChapterVictory(mission.chapter);
+      });
+    }, landmarkUnlocked ? 2900 : 500);
   };
 }
 
@@ -1514,6 +1600,7 @@ function showChapterVictory(chapterId) {
   quizFeedback.textContent = `필수 미션 ${progress.complete}/${progress.total} · 보너스 ${progress.bonusComplete}/${progress.bonusTotal} · 한 번에 맞힌 문제 ${firstTry}개`;
   quizFeedback.classList.add("ok");
   quizExplain.hidden = true;
+  quizEra.hidden = true;
   quizSource.textContent = "INCHEON GO!";
   answerOptions.innerHTML = `<button class="answer-button correct" data-close-victory type="button">${allDone ? "복원된 인천 둘러보기" : "다음 지역 고르기"} →</button>`;
   quizModal.hidden = false;
@@ -1579,6 +1666,7 @@ function resetGameProgress() {
   // 지금 하고 있는 모드의 진행 상황만 지웁니다.
   completedMissionIds.clear();
   save.history = save.history.filter((record) => (record.mode || "map") !== gameMode);
+  save.storySeen = save.storySeen.filter((key) => !key.startsWith(`${gameMode}:`));
   save.player.level = save.player.baseLevel;
   save.player.recent = [];
   persist();
@@ -1753,6 +1841,11 @@ answerOptions.addEventListener("click", (event) => {
   handleMissionAnswer(Number(button.dataset.answer), button);
 });
 closeQuizButton.addEventListener("click", closeQuiz);
+storyBox.addEventListener("click", () => advanceStory());
+storySkipButton.addEventListener("click", (event) => {
+  event.stopPropagation();
+  advanceStory({ skip: true });
+});
 quizModal.addEventListener("click", (event) => {
   if (event.target === quizModal) closeQuiz();
 });
@@ -1797,6 +1890,15 @@ window.addEventListener("resize", () => {
 
 window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
+  if (storyState) {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      advanceStory();
+    } else if (event.key === "Escape") {
+      advanceStory({ skip: true });
+    }
+    return;
+  }
   if (event.key === "Escape" && !quizModal.hidden) {
     closeQuiz();
     return;
