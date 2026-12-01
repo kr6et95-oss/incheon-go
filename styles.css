@@ -740,3 +740,291 @@ kbd {
   .intro-features span { padding: 7px 9px; }
   .story-log p br { display: none; }
 }
+
+
+/* ==========================================================================
+   v2 — 챕터 · 학년 선택 · 난이도 · 지도 표지 · 읽기 쉬운 글자 크기
+   ========================================================================== */
+
+/* 색 복원 원은 app.js 가 프레임마다 직접 그립니다. */
+#color-map { transition: none; }
+
+/* --- 지도 위 표지 -------------------------------------------------------- */
+.site-markers { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
+body:not(.game-active) .site-markers { display: none; }
+.site-marker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  gap: 2px;
+  min-width: 112px;
+  padding: 8px 11px;
+  border: 1px solid rgba(199,255,88,.5);
+  border-radius: 11px;
+  background: rgba(4,16,14,.9);
+  color: var(--ink);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 10px 32px rgba(0,0,0,.38), 0 0 24px rgba(199,255,88,.08);
+  transition: opacity .2s, border-color .2s, background .2s;
+  will-change: transform;
+}
+.site-marker.hidden { opacity: 0; pointer-events: none; }
+.site-marker:hover { border-color: var(--lime); background: rgba(12,30,25,.95); }
+.site-marker span { color: var(--lime); font-size: 8px; font-weight: 700; letter-spacing: .12em; }
+.site-marker b { font-size: 13px; letter-spacing: -.02em; }
+.site-marker i { color: var(--muted); font-size: 10px; font-style: normal; }
+.site-marker.locked { border-style: dashed; border-color: rgba(255,255,255,.35); }
+.site-marker.locked span { color: #ffd166; }
+.site-marker.chapter-marker { text-align: center; justify-items: center; }
+.site-marker.chapter-marker.active { border-color: var(--lime); box-shadow: 0 0 0 3px rgba(199,255,88,.16), 0 10px 32px rgba(0,0,0,.38); }
+.site-marker.restored span::before { content: "✓ "; }
+
+/* --- 미션 패널 ----------------------------------------------------------- */
+.chapter-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 14px; }
+.chapter-tab {
+  height: 34px;
+  padding: 0 4px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 9px;
+  background: rgba(255,255,255,.04);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.chapter-tab:hover { color: var(--ink); border-color: rgba(199,255,88,.3); }
+.chapter-tab.active { background: var(--lime); border-color: var(--lime); color: #07110f; }
+.chapter-tab.complete:not(.active) { color: var(--lime); }
+.mission-panel { width: 328px; }
+.mission-head .eyebrow { max-width: 230px; line-height: 1.5; }
+.mission-head h2 { font-size: 19px; }
+.mission-count { width: 48px; height: 36px; font-size: 13px; }
+.restore-label { font-size: 10px; }
+.mission-list { max-height: min(420px, calc(100vh - 430px)); }
+.mission-group-head { font-size: 9px; }
+.mission-group-head b { font-size: 10px; }
+.mission-name b { font-size: 13px; }
+.mission-name small { font-size: 10.5px; line-height: 1.35; }
+.mission-number { font-size: 11px; }
+.mission-state { font-size: 11px; }
+.mission-item.bonus:not(.complete) .mission-state { font-size: 9px; }
+.mission-action { height: 46px; font-size: 13px; }
+.level-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.level-row b { margin-left: 4px; padding: 2px 7px; border-radius: 6px; background: rgba(199,255,88,.14); color: var(--lime); font-size: 11px; }
+.level-row select {
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 8px;
+  background: #0d1b18;
+  color: var(--ink);
+  font: inherit;
+}
+.panel-foot { display: flex; justify-content: space-between; margin: 9px 0 -6px; }
+.panel-link { border: 0; background: transparent; color: #7c8a84; font-size: 10.5px; cursor: pointer; }
+.panel-link:hover { color: var(--ink); }
+.reset-progress { display: inline; margin: 0; font-size: 10.5px; }
+.reset-progress.armed { color: #ff9b9b; }
+.mission-panel.collapsed .mission-body { display: none; }
+
+/* --- 시작 화면: 학년 선택 ------------------------------------------------ */
+.intro-subtitle { font-size: 14px; }
+.story-log span { font-size: 10px; }
+.story-log p { font-size: 13px; }
+.grade-picker { margin: 14px 0 16px; }
+.grade-label { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 700; }
+.grade-label small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; font-weight: 400; }
+.grade-options { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+.grade-button {
+  min-height: 46px;
+  padding: 6px 4px;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 11px;
+  background: rgba(255,255,255,.04);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.grade-button:hover { border-color: rgba(199,255,88,.4); }
+.grade-button.active { background: rgba(199,255,88,.16); border-color: var(--lime); color: var(--lime); }
+.start-game span { font-size: 14px; }
+.start-game small { font-size: 10px; }
+.start-game:disabled { background: rgba(255,255,255,.1); color: var(--muted); box-shadow: none; cursor: not-allowed; }
+.explore-only { font-size: 11.5px; }
+
+/* --- 퀴즈: 학생이 읽는 글자는 크게 --------------------------------------- */
+.quiz-modal { overflow-y: auto; }
+.quiz-card { width: min(540px, 100%); margin: auto; }
+.quiz-step { font-size: 10px; }
+.quiz-level { margin-left: 6px; padding: 2px 7px; border-radius: 6px; background: rgba(199,255,88,.14); font-style: normal; letter-spacing: 0; }
+.quiz-card h2 { font-size: 21px; line-height: 1.42; letter-spacing: -.03em; word-break: keep-all; }
+.quiz-story { font-size: 13.5px; word-break: keep-all; }
+.answer-button { display: flex; align-items: center; gap: 10px; min-height: 50px; font-size: 15px; line-height: 1.4; word-break: keep-all; }
+.answer-button > span {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: rgba(255,255,255,.08);
+  font-size: 11px;
+  font-weight: 700;
+}
+.answer-button.correct > span { background: rgba(7,17,15,.16); }
+.answer-button.wrong { opacity: .6; }
+.answer-button:disabled { cursor: default; }
+.answer-button:disabled:hover { border-color: rgba(255,255,255,.1); background: rgba(255,255,255,.045); }
+.answer-button.correct:disabled:hover, .answer-button.correct:hover { background: var(--lime); border-color: var(--lime); }
+.answer-button.wrong:disabled:hover { border-color: #ff7777; }
+.answer-button.continue { justify-content: center; margin-top: 4px; border-color: rgba(199,255,88,.55); color: var(--lime); font-weight: 700; }
+.quiz-feedback { font-size: 13px; line-height: 1.5; }
+.quiz-explain {
+  margin: 10px 0 0;
+  padding: 12px 14px;
+  border-left: 3px solid var(--lime);
+  border-radius: 0 10px 10px 0;
+  background: rgba(199,255,88,.07);
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.65;
+  word-break: keep-all;
+}
+.quiz-explain[hidden] { display: none; }
+.quiz-explain b { display: block; margin-bottom: 3px; color: var(--lime); font-size: 10.5px; letter-spacing: .08em; }
+.quiz-source { font-size: 9.5px; }
+.restore-toast b { font-size: 13px; }
+.restore-toast small { font-size: 11px; }
+
+/* --- 걷기 모드: 터치로도 누를 수 있는 버튼 ------------------------------- */
+.keys button {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.keys button:active { background: rgba(199,255,88,.16); }
+.keys button kbd { width: 38px; height: 34px; font-size: 12px; }
+.keys small { font-size: 9px; }
+.walk-hud.visible { pointer-events: auto; }
+.place-name { font-size: 12.5px; }
+.mode { font-size: 12.5px; }
+
+@media (max-width: 760px) {
+  .mission-panel { width: calc(100% - 24px); max-height: calc(100vh - 190px); overflow-y: auto; }
+  .chapter-tabs { margin-bottom: 9px; }
+  .mission-head .eyebrow { display: none; }
+  .mission-list { max-height: min(230px, calc(100vh - 430px)); }
+  .mission-group { grid-template-columns: 1fr; }
+  .mission-item { grid-template-columns: 25px 1fr auto; }
+  .mission-state { display: block; }
+  .level-row { margin-bottom: 9px; }
+  .grade-options { grid-template-columns: repeat(2, 1fr); }
+  .quiz-card { padding: 20px; }
+  .quiz-card h2 { font-size: 18px; }
+  .answer-button { font-size: 14px; }
+  .keys button kbd { width: 46px; height: 42px; }
+  .site-marker { min-width: 0; padding: 6px 9px; }
+}
+
+
+/* ==========================================================================
+   현장 탐험 모드
+   ========================================================================== */
+.mode-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0 0; }
+.mode-card {
+  display: grid;
+  gap: 3px;
+  padding: 11px 13px;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 12px;
+  background: rgba(255,255,255,.04);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.mode-card b { font-size: 14px; }
+.mode-card small { color: var(--muted); font-size: 11px; line-height: 1.4; }
+.mode-card:hover { border-color: rgba(199,255,88,.4); }
+.mode-card.active { background: rgba(199,255,88,.16); border-color: var(--lime); }
+.mode-card.active b { color: var(--lime); }
+
+.field-hud {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  top: 92px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  max-width: calc(100% - 24px);
+  padding: 9px 10px 9px 14px;
+  border-radius: 14px;
+}
+.field-hud[hidden] { display: none; }
+.field-hud b { display: block; font-size: 13px; white-space: nowrap; }
+.field-hud small { display: block; margin-top: 1px; color: var(--muted); font-size: 11px; }
+.field-hud button {
+  flex: none;
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--lime);
+  color: #07110f;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.field-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #ffd166; box-shadow: 0 0 0 4px rgba(255,209,102,.2); }
+.field-hud.located .field-dot { background: #4cc9ff; box-shadow: 0 0 0 4px rgba(76,201,255,.22); }
+.field-hud.in-range .field-dot { background: var(--lime); box-shadow: 0 0 0 4px rgba(199,255,88,.25); }
+.field-hud.error .field-dot { background: #ff7777; box-shadow: 0 0 0 4px rgba(255,119,119,.2); }
+body.field-mode .restore-toast { top: 158px; }
+body.field-mode.detail-view .hero-copy, body.field-mode .hero-copy { opacity: 0; }
+
+.me-marker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #2f9bff;
+  box-shadow: 0 0 0 7px rgba(47,155,255,.25), 0 3px 10px rgba(0,0,0,.4);
+  pointer-events: none;
+  will-change: transform;
+}
+.me-marker.hidden { display: none; }
+.site-marker.in-range { border-style: solid; border-color: var(--lime); box-shadow: 0 0 0 4px rgba(199,255,88,.2), 0 10px 32px rgba(0,0,0,.38); }
+.site-marker.in-range span { color: var(--lime); }
+
+@media (max-width: 760px) {
+  .mode-picker { grid-template-columns: 1fr; }
+  .field-hud { top: 84px; width: calc(100% - 24px); }
+  .field-hud > div { flex: 1; min-width: 0; }
+  .field-hud b { white-space: normal; }
+}

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <script>
-      // The textured landmark is loaded as an ES module/GLB asset. Browsers
+      // The textured landmarks are loaded as an ES module/GLB asset. Browsers
       // block those requests when index.html is opened through file://, so
       // send accidental file opens to the local app server instead.
       if (window.location.protocol === "file:") {
@@ -21,7 +21,7 @@
       rel="stylesheet"
       href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css"
     />
-    <link rel="stylesheet" href="./styles.css?v=20260825-grouped-missions-v115" />
+    <link rel="stylesheet" href="./styles.css?v=20261201-field-v210" />
     <script type="importmap">
       {
         "imports": {
@@ -35,6 +35,7 @@
     <main id="app">
       <div id="map" aria-label="인천 GO 무채색 3D 지도"></div>
       <div id="color-map" aria-hidden="true"></div>
+      <div id="site-markers" class="site-markers" aria-label="지도 위 탐험 표지"></div>
 
       <div id="landmark-reveal-fx" class="landmark-reveal-fx" aria-hidden="true">
         <div class="landmark-reveal-anchor">
@@ -82,39 +83,61 @@
         <span>도시를 탐험하고, 사라진 색과 기억을 되찾으세요</span>
       </section>
 
-      <aside id="mission-panel" class="mission-panel glass" aria-label="송도 복원 미션">
+      <aside id="mission-panel" class="mission-panel glass" aria-label="복원 미션">
+        <nav id="chapter-tabs" class="chapter-tabs" aria-label="탐험 지역 선택"></nav>
         <div class="mission-head">
           <div>
-            <span class="eyebrow">RESTORATION AREA 01</span>
-            <h2>송도 컬러 코어</h2>
+            <span id="mission-eyebrow" class="eyebrow">RESTORATION AREA 01</span>
+            <h2 id="mission-title">송도 컬러 코어</h2>
           </div>
-          <div id="mission-count" class="mission-count">0/7</div>
+          <div id="mission-count" class="mission-count">0/0</div>
         </div>
-        <div class="restore-meter" aria-label="전체 복원율">
+        <div class="restore-meter" aria-label="인천 전체 복원율">
           <i id="restore-meter-fill"></i>
         </div>
         <div class="restore-label">
-          <span>전체 복원율</span>
+          <span>인천 전체 복원율</span>
           <b id="restore-percent">0%</b>
         </div>
-        <div id="mission-list" class="mission-list"></div>
+        <div class="mission-body">
+          <div id="mission-list" class="mission-list"></div>
+          <div class="level-row">
+            <label for="level-select">문제 난이도 <b id="level-badge">보통</b></label>
+            <select id="level-select" aria-label="문제 난이도 설정">
+              <option value="auto">자동 (추천)</option>
+              <option value="1">기초 고정</option>
+              <option value="2">보통 고정</option>
+              <option value="3">심화 고정</option>
+            </select>
+          </div>
+        </div>
         <button id="mission-action" class="mission-action" type="button">
           현재 미션 시작
           <span>→</span>
         </button>
-        <button id="reset-progress" class="reset-progress" type="button">진행 초기화</button>
+        <div class="panel-foot">
+          <button id="mission-toggle" class="panel-link" type="button" aria-expanded="true">접기</button>
+          <button id="mode-switch" class="panel-link" type="button">현장 탐험으로 바꾸기</button>
+          <button id="reset-progress" class="panel-link reset-progress" type="button">진행 초기화</button>
+        </div>
       </aside>
+
+      <section id="field-hud" class="field-hud glass" aria-live="polite" hidden>
+        <span class="field-dot" aria-hidden="true"></span>
+        <div><b id="field-title">현장 탐험</b><small id="field-detail">내 위치를 찾는 중이에요</small></div>
+        <button id="field-locate" type="button">내 위치</button>
+      </section>
 
       <section id="walk-hud" class="walk-hud glass" aria-label="보행 조작법">
         <div>
           <span class="eyebrow">STREET EXPLORER</span>
           <strong id="walk-place">송도 센트럴파크</strong>
         </div>
-        <div class="keys" aria-label="키보드 조작">
-          <span><kbd>W</kbd><small>앞으로</small></span>
-          <span><kbd>A</kbd><small>왼쪽 회전</small></span>
-          <span><kbd>S</kbd><small>뒤로</small></span>
-          <span><kbd>D</kbd><small>오른쪽 회전</small></span>
+        <div class="keys" aria-label="이동 조작 (키보드 W A S D 또는 버튼을 길게 누르기)">
+          <button type="button" data-walk-key="w"><kbd>W</kbd><small>앞으로</small></button>
+          <button type="button" data-walk-key="a"><kbd>A</kbd><small>왼쪽 회전</small></button>
+          <button type="button" data-walk-key="s"><kbd>S</kbd><small>뒤로</small></button>
+          <button type="button" data-walk-key="d"><kbd>D</kbd><small>오른쪽 회전</small></button>
         </div>
       </section>
 
@@ -133,7 +156,7 @@
           <span id="bearing-value">0° N</span>
         </div>
         <div class="map-credit">
-          지도 © OpenStreetMap · OpenFreeMap<span id="tribowl-mesh-credit" hidden> · 트라이볼 실사 3D © 인천광역시 iMap</span>
+          지도 © OpenStreetMap · OpenFreeMap
         </div>
       </footer>
 
@@ -149,13 +172,20 @@
             <span>긴급 기록 · 20XX. 07. 13</span>
             <p>미지의 힘이 인천의 모든 색을 지워버렸습니다.<br />도시 곳곳에 흩어진 기억의 조각을 찾아 색을 되돌려주세요.</p>
           </div>
-          <div class="intro-features">
-            <span><b>01</b> 3D 도시 탐험</span>
-            <span><b>02</b> 지역 지식 미션</span>
-            <span><b>03</b> 컬러 복원</span>
+          <div class="mode-picker" role="group" aria-label="탐험 방법 선택">
+            <button class="mode-card" data-game-mode="map" type="button">
+              <b>지도 탐험</b><small>교실이나 집에서 지도를 보며 풀어요</small>
+            </button>
+            <button class="mode-card" data-game-mode="field" type="button">
+              <b>현장 탐험</b><small>그 장소에 직접 가야 미션이 열려요</small>
+            </button>
           </div>
-          <button id="start-game" class="start-game" type="button">
-            <i>▶</i><span>첫 번째 지역으로 출발</span><small>SONGDO</small>
+          <div class="grade-picker">
+            <span class="grade-label">나는 몇 학년인가요? <small>학년에 맞는 문제가 나오고, 풀이에 따라 난이도가 조금씩 바뀌어요</small></span>
+            <div id="grade-options" class="grade-options" role="group" aria-label="학년 선택"></div>
+          </div>
+          <button id="start-game" class="start-game" type="button" disabled>
+            <i>▶</i><span>탐험 시작</span><small>SONGDO</small>
           </button>
           <button id="explore-only" class="explore-only" type="button">먼저 지도를 둘러볼게요</button>
         </div>
@@ -170,6 +200,7 @@
           <p id="quiz-story" class="quiz-story"></p>
           <div id="answer-options" class="answer-options"></div>
           <p id="quiz-feedback" class="quiz-feedback" aria-live="polite"></p>
+          <p id="quiz-explain" class="quiz-explain" hidden></p>
           <p id="quiz-source" class="quiz-source"></p>
         </section>
       </div>
@@ -193,7 +224,9 @@
     </main>
 
     <script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
-    <script src="./app.js?v=20260825-grouped-missions-v115"></script>
-    <script type="module" src="./g-tower.js?v=20260825-grouped-missions-v115"></script>
+    <script src="./data/world.js?v=20261201-field-v210"></script>
+    <script src="./data/missions.js?v=20261201-field-v210"></script>
+    <script src="./app.js?v=20261201-field-v210"></script>
+    <script type="module" src="./landmarks-3d.js?v=20261201-field-v210"></script>
   </body>
 </html>
