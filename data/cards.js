@@ -21,6 +21,12 @@ window.INCHEON_GO_CARDS = {
 
   // viewBox 0 0 100 100, 선으로만 그린 상징
   emblems: {
+    "dongincheon-station": '<path d="M10 86V46h80v40zM36 46V26h34v20M40 32h26M40 38h26"/><path d="M20 56h60M22 86V66h14v20M44 86V66h14v20M66 86V66h14v20"/>',
+    "naedong-anglican": '<path d="M36 90V44l14-10 14 10v46zM40 34V18h20v16M50 18V6M45 10h10"/><path d="M46 52v26M54 52v26M14 90V64l22-8M86 90V64l-22-8M8 90h84"/>',
+    hwadojin: '<path d="M8 46q20-4 30-18h24q10 14 30 18-8 5-16 3H24q-8 2-16-3z"/><path d="M28 50v36M72 50v36M28 60h44M18 86h64"/>',
+    baedari: '<path d="M14 86V34l36-12 36 12v52z"/><path d="M24 86V56h14v30M46 56h30v18H46zM52 56v18M58 56v18M64 56v18M70 56v18M30 42h40"/>',
+    "changyeong-school": '<path d="M8 86V40h84v46zM8 40l42-22 42 22"/><path d="M18 50h10v12H18zM36 50h10v12H36zM54 50h10v12H54zM72 50h10v12H72zM44 86V70h12v16M50 18V8h10l-4 4 4 4H50"/>',
+    "sudoguksan-museum": '<path d="M6 88l16-18h14l8-12h14l8-14h28v44z"/><path d="M26 76h8v8h-8zM44 64h8v8h-8zM62 52h8v8h-8zM76 62h8v8h-8z"/><circle cx="24" cy="26" r="12"/><path d="M30 20a12 12 0 0 1-12 14"/>',
     paeru: '<path d="M14 90V44M34 90V44M66 90V44M86 90V44M8 44h84M10 36h80"/><path d="M4 30q14-2 16-12h60q2 10 16 12zM30 18q10-2 12-10h16q2 8 12 10"/>',
     "incheon-station": '<path d="M8 86V40h84v46zM8 58h84"/><path d="M18 46v8M30 46v8M42 46v8M54 46v8M66 46v8M78 46v8M40 86V68h20v18M30 30h40M36 22h28v8"/>',
     "wolmi-observatory": '<path d="M34 86V40h32v46zM26 40h48l6-10H20zM30 30q20-16 40 0M50 14v-8"/><path d="M34 74q20 8 40-6M34 58q20 8 40-6M22 86h56"/>',
