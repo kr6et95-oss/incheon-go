@@ -301,11 +301,15 @@ window.INCHEON_GO_WORLD = {
       name: "답동성당",
       englishName: "DAPDONG CATHEDRAL",
       caption: "1897 · 붉은 벽돌 성당",
-      center: [126.62994, 37.47107],
-      height: 30,
-      camera: { zoom: 18.0, pitch: 62, bearing: 45 },
-      // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/dapdong/ATTRIBUTION.md 참고. 방향(headingDeg)은 어림값입니다.
-      model: { url: "./assets/dapdong/dapdong.glb", headingDeg: 45, brightness: 0.85 },
+      // 성당 건물 윤곽(동서 약 49m × 폭 약 20m)의 한가운데. OpenFreeMap 건물 윤곽으로 위치와 방향을 잡았습니다.
+      center: [126.629946, 37.471093],
+      height: 36,
+      camera: { zoom: 17.8, pitch: 60, bearing: 50 },
+      // 위키미디어 공용 사진으로 Tripo 에서 만든 모델의 본당을 실제 길이로 늘린 것. assets/dapdong/ATTRIBUTION.md 참고.
+      // 정면(종탑)이 서쪽을 봅니다.
+      model: { url: "./assets/dapdong/dapdong.glb?v=2", headingDeg: 96, brightness: 0.85 },
+      // 지도에 그려지는 회색 성당 상자를 숨깁니다. (여러 건물이 한 id 로 묶여 있어 범위로 지정)
+      map: { clearing: [126.629645, 37.470971, 126.630246, 37.471205], groupedFeatureIds: [56445860] },
     },
     {
       id: "open-port-museum",
@@ -315,11 +319,14 @@ window.INCHEON_GO_WORLD = {
       name: "인천개항박물관",
       englishName: "OPEN PORT MUSEUM",
       caption: "1899 · 옛 일본 제1은행",
-      center: [126.62058, 37.47327],
-      height: 11,
-      camera: { zoom: 18.4, pitch: 62, bearing: -30 },
-      // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/open-port-museum/ATTRIBUTION.md 참고. 방향(headingDeg)은 어림값입니다.
-      model: { url: "./assets/open-port-museum/open-port-museum.glb", headingDeg: -146, brightness: 0.85 },
+      // OpenFreeMap 건물 윤곽(약 16×12m)에 위치·방향·크기를 맞췄습니다. 정면은 신포로23번길(북동쪽)을 봅니다.
+      center: [126.620603, 37.47327],
+      height: 9,
+      camera: { zoom: 18.6, pitch: 62, bearing: -145 },
+      // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/open-port-museum/ATTRIBUTION.md 참고.
+      model: { url: "./assets/open-port-museum/open-port-museum.glb", fit: "footprint", footprint: [16, 12], headingDeg: -145, brightness: 0.85 },
+      // 지도에 그려지는 회색 건물 상자를 숨깁니다. (여러 건물이 한 id 로 묶여 있어 범위로 지정)
+      map: { clearing: [126.620467, 37.473189, 126.620682, 37.47336], groupedFeatureIds: [187729360] },
     },
     {
       id: "hongyemun",
@@ -329,11 +336,12 @@ window.INCHEON_GO_WORLD = {
       name: "홍예문",
       englishName: "HONGYEMUN",
       caption: "1908 · 무지개 돌문",
-      center: [126.62624, 37.47476],
+      // 홍예문로가 송학로 다리 밑을 지나는 지점. 문이 뚫린 방향을 홍예문로 방향(북북동)에 맞췄습니다.
+      center: [126.626268, 37.474751],
       height: 13,
-      camera: { zoom: 18.4, pitch: 62, bearing: 0 },
-      // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/hongyemun/ATTRIBUTION.md 참고. 방향(headingDeg)은 어림값입니다.
-      model: { url: "./assets/hongyemun/hongyemun.glb", headingDeg: 28, brightness: 0.85 },
+      camera: { zoom: 18.4, pitch: 62, bearing: 20 },
+      // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/hongyemun/ATTRIBUTION.md 참고.
+      model: { url: "./assets/hongyemun/hongyemun.glb", headingDeg: 20, brightness: 0.85 },
     },
     {
       id: "macarthur-statue",
@@ -399,11 +407,14 @@ window.INCHEON_GO_WORLD = {
       name: "초지진",
       englishName: "CHOJIJIN",
       caption: "신미양요 · 운요호 사건",
-      center: [126.53222, 37.63264],
-      height: 10,
-      camera: { zoom: 18.6, pitch: 62, bearing: 90 },
-      // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/chojijin/ATTRIBUTION.md 참고. 방향(headingDeg)은 어림값입니다.
-      model: { url: "./assets/chojijin/chojijin.glb", headingDeg: 90, brightness: 0.85 },
+      // OpenFreeMap 성곽 윤곽(약 31×43m)에 위치와 크기를 맞췄습니다. 문이 서쪽(주차장 쪽)을 본다고 보고 돌렸습니다(어림).
+      center: [126.532186, 37.63264],
+      height: 8,
+      camera: { zoom: 18.4, pitch: 62, bearing: 90 },
+      // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/chojijin/ATTRIBUTION.md 참고.
+      model: { url: "./assets/chojijin/chojijin.glb", fit: "footprint", footprint: [43, 31], headingDeg: 90, brightness: 0.85 },
+      // 지도에 그려지는 회색 성곽 덩어리를 숨깁니다.
+      map: { hideFeatureIds: [4795395450] },
     },
     {
       id: "goryeogung",
