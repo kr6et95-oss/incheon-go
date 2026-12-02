@@ -7,7 +7,7 @@ im=np.asarray(Image.open(io.BytesIO(b[bv['byteOffset']:bv['byteOffset']+bv['byte
 r,g,bl=im[...,0],im[...,1],im[...,2]
 blue=np.clip((bl-r-12)/30,0,1)[...,None]            # 하늘빛이 밴 정도
 lum=(0.3*r+0.59*g+0.11*bl)[...,None]/255
-bronze=np.array([92,104,92.0])*(0.35+0.9*lum)       # 청동빛
+C=[float(v) for v in (sys.argv[2] if len(sys.argv)>2 else "92,104,92").split(",")]; bronze=np.array(C)*(0.35+0.9*lum)  # 바꿀 색 (기본: 청동빛)
 out=im*(1-blue)+bronze*blue
 buf=io.BytesIO(); Image.fromarray(np.clip(out,0,255).astype(np.uint8)).save(buf,'JPEG',quality=88,optimize=True); data=buf.getvalue()
 nb=b[:bv['byteOffset']]+data+b'\x00'*((-len(data))%4); bv['byteLength']=len(data); js['buffers'][0]['byteLength']=len(nb)

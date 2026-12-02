@@ -16,10 +16,18 @@ window.INCHEON_GO_CARDS = {
     port: ["#b5553c", "#4a1f1a"],
     ganghwa: ["#5d8f3a", "#1f3d1c"],
     yeongjong: ["#3f77c9", "#16284f"],
+    bupyeong: ["#c98a2b", "#4a3312"],
   },
 
   // viewBox 0 0 100 100, 선으로만 그린 상징
   emblems: {
+    paeru: '<path d="M14 90V44M34 90V44M66 90V44M86 90V44M8 44h84M10 36h80"/><path d="M4 30q14-2 16-12h60q2 10 16 12zM30 18q10-2 12-10h16q2 8 12 10"/>',
+    "incheon-station": '<path d="M8 86V40h84v46zM8 58h84"/><path d="M18 46v8M30 46v8M42 46v8M54 46v8M66 46v8M78 46v8M40 86V68h20v18M30 30h40M36 22h28v8"/>',
+    "wolmi-observatory": '<path d="M34 86V40h32v46zM26 40h48l6-10H20zM30 30q20-16 40 0M50 14v-8"/><path d="M34 74q20 8 40-6M34 58q20 8 40-6M22 86h56"/>',
+    "yeongjong-bridge": '<path d="M4 60h92M4 70h92M28 86V18M72 86V18"/><path d="M4 58q16-6 24-40q22 44 44 0q8 34 24 40M40 44v16M50 50v10M60 44v16"/>',
+    chamseongdan: '<path d="M14 86q0-18 36-18t36 18zM28 68V40h44v28M44 40V30h12v10"/><path d="M6 86h88M34 52h32"/>',
+    "ganghwa-anglican": '<path d="M6 54q22-4 44-20 22 16 44 20-10 5-18 3H24q-8 2-18-3zM30 32q10-2 20-12 10 10 20 12"/><path d="M50 20V6M44 11h12M24 58v28M76 58v28M16 86h68M42 86V68h16v18"/>',
+    "bupyeong-museum": '<path d="M10 86V34h34v52zM44 86V46h46v40zM44 46l46-10"/><path d="M18 44h18M18 54h18M18 64h18M54 58h8v12h-8zM70 58h8v12h-8zM6 86h88"/>',
     gtower: '<path d="M38 88V30l12-18 12 18v58z"/><path d="M38 50h24M38 68h24M22 88h56"/>',
     tribowl: '<path d="M12 46h30q-2 24-15 24T12 46zM58 46h30q-2 24-15 24T58 46zM34 26h32q-2 26-16 26T34 26z"/><path d="M8 84q10-6 20 0t20 0 20 0 20 0"/>',
     "posco-tower": '<path d="M34 90V26l20-16 12 20v60z"/><path d="M34 44l32 6M34 62l32 6M20 90h60"/>',
