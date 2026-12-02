@@ -5,13 +5,15 @@
 const { places, chapters, landmarks, tourRoute: tourRouteIds } = window.INCHEON_GO_WORLD;
 const missions = window.INCHEON_GO_MISSIONS;
 const story = window.INCHEON_GO_STORY || {};
+const cards = window.INCHEON_GO_CARDS || { themes: {}, art: () => "" };
 
 const INCHEON_BOUNDARY_URL = "https://raw.githubusercontent.com/southkorea/southkorea-maps/master/kostat/2013/json/skorea_provinces_geo_simple.json";
 const INCHEON_BOUNDS = [[124.45, 36.72], [127.18, 38.16]];
 const STANDARD_BUILDING_FILTER = ["!=", ["get", "hide_3d"], true];
 const SAVE_KEY = "incheon-go-save";
 const LEGACY_SAVE_KEY = "incheon-go-songdo-progress";
-const SAVE_VERSION = 5;
+const SAVE_VERSION = 6;
+const PROFILES_KEY = "incheon-go-profiles";
 // 주소에 ?fieldtest 를 붙이면 지도를 눌러 "내 위치"를 흉내 낼 수 있습니다. (교사용 점검)
 const FIELD_TEST = new URLSearchParams(window.location.search).has("fieldtest");
 const DEFAULT_CHECKIN_RADIUS_M = 150;
@@ -84,6 +86,16 @@ const fieldTitle = $("#field-title");
 const fieldDetail = $("#field-detail");
 const fieldLocateButton = $("#field-locate");
 const modeSwitchButton = $("#mode-switch");
+const albumButton = $("#album-button");
+const albumCount = $("#album-count");
+const albumModal = $("#album-modal");
+const albumTitle = $("#album-title");
+const albumKicker = $("#album-kicker");
+const albumSummary = $("#album-summary");
+const albumGrid = $("#album-grid");
+const albumDetail = $("#album-detail");
+const explorerNameInput = $("#explorer-name");
+const explorerList = $("#explorer-list");
 const storyBox = $("#story-box");
 const storyPortrait = $("#story-portrait");
 const storyName = $("#story-name");
@@ -99,25 +111,54 @@ const restoreToastDetail = restoreToast.querySelector("small");
 // ---------------------------------------------------------------------------
 // 저장
 // ---------------------------------------------------------------------------
+// 탐험대원(프로필): 같은 기기를 여러 학생이 써도 진행 상황과 카드가 섞이지 않습니다.
+// 이름은 이 기기의 브라우저에만 저장됩니다.
+function loadProfiles() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(PROFILES_KEY));
+    if (stored && Array.isArray(stored.list) && stored.list.length > 0) {
+      if (!stored.list.some((profile) => profile.id === stored.current)) stored.current = stored.list[0].id;
+      return stored;
+    }
+  } catch {
+    // 아래 기본값을 씁니다.
+  }
+  return { current: "p1", list: [{ id: "p1", name: "" }] };
+}
+
+const profiles = loadProfiles();
+const getCurrentProfile = () => profiles.list.find((profile) => profile.id === profiles.current) || profiles.list[0];
+// 첫 번째 대원(p1)은 예전 버전의 저장 자리를 그대로 이어 씁니다.
+const getSaveKey = (profileId) => (profileId === "p1" ? SAVE_KEY : `${SAVE_KEY}:${profileId}`);
+
+function persistProfiles() {
+  try {
+    localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles));
+  } catch {
+    // 저장 실패는 무시합니다.
+  }
+}
+
 // 지도 탐험(map)과 현장 탐험(field)은 진행 상황을 따로 저장합니다.
-const save = loadSave();
+const save = loadSave(getSaveKey(profiles.current));
 const completedByMode = { map: new Set(save.completed), field: new Set(save.completedField) };
 let gameMode = save.mode;
 let completedMissionIds = completedByMode[gameMode];
 
-function loadSave() {
+function loadSave(saveKey = SAVE_KEY) {
   const fresh = {
     version: SAVE_VERSION,
     mode: "map",
     completed: [],
     completedField: [],
     storySeen: [],
+    perfect: [],
     chapter: chapters[0].id,
     player: { grade: null, baseLevel: 2, level: 2, mode: "auto", recent: [] },
     history: [],
   };
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = localStorage.getItem(saveKey);
     if (raw) {
       const saved = JSON.parse(raw);
       if (saved && typeof saved === "object") {
@@ -128,6 +169,7 @@ function loadSave() {
           fresh.completedField = saved.completedField.filter((id) => missionById.has(id));
         }
         if (saved.mode === "field") fresh.mode = "field";
+        if (Array.isArray(saved.perfect)) fresh.perfect = saved.perfect.filter((id) => missionById.has(id));
         if (Array.isArray(saved.storySeen)) fresh.storySeen = saved.storySeen.filter((key) => typeof key === "string");
         if (chapterById.has(saved.chapter)) fresh.chapter = saved.chapter;
         if (saved.player && typeof saved.player === "object") {
@@ -144,6 +186,7 @@ function loadSave() {
     }
 
     // 이전 버전(송도만 있던 초안)의 진행 상황을 그대로 이어받습니다.
+    if (saveKey !== SAVE_KEY) return fresh;
     const legacyRaw = localStorage.getItem(LEGACY_SAVE_KEY);
     if (!legacyRaw) return fresh;
     try {
@@ -172,7 +215,7 @@ function persist() {
   save.completed = [...completedByMode.map];
   save.completedField = [...completedByMode.field];
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+    localStorage.setItem(getSaveKey(profiles.current), JSON.stringify(save));
   } catch {
     // 저장 실패는 무시합니다.
   }
@@ -323,6 +366,223 @@ function renderLevelUI() {
   levelSelect.value = String(save.player.mode);
   levelBadge.textContent = `${LEVELS[level].name}`;
   levelBadge.title = `현재 문제 난이도: ${LEVELS[level].name} (${LEVELS[level].note})`;
+}
+
+// ---------------------------------------------------------------------------
+// 탐험대원 고르기 (시작 화면)
+// ---------------------------------------------------------------------------
+function hasAnyProgress() {
+  return completedByMode.map.size > 0 || completedByMode.field.size > 0;
+}
+
+// 다른 대원의 저장을 불러와 화면 전체에 적용합니다.
+function switchProfile(profileId) {
+  if (!profiles.list.some((profile) => profile.id === profileId)) return;
+  profiles.current = profileId;
+  persistProfiles();
+  const loaded = loadSave(getSaveKey(profileId));
+  Object.keys(save).forEach((key) => delete save[key]);
+  Object.assign(save, loaded);
+  completedByMode.map = new Set(save.completed);
+  completedByMode.field = new Set(save.completedField);
+  gameMode = save.mode;
+  completedMissionIds = completedByMode[gameMode];
+  activeChapterId = save.chapter;
+  renderExplorerUI();
+  renderModeUI();
+  renderGradeOptions();
+  renderMissionUI();
+  syncLandmarkStates();
+  updateRestorationMask();
+}
+
+function renderExplorerUI() {
+  const current = getCurrentProfile();
+  if (document.activeElement !== explorerNameInput) explorerNameInput.value = current.name;
+  const named = profiles.list.filter((profile) => profile.name);
+  explorerList.innerHTML = named.length > 1 || (named.length === 1 && named[0].id !== current.id)
+    ? named.map((profile) => `
+        <button class="explorer-chip ${profile.id === current.id ? "active" : ""}" data-profile="${profile.id}" type="button">${escapeHtml(profile.name)}</button>
+      `).join("")
+    : "";
+}
+
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+}
+
+// 입력한 이름으로 탐험대원을 정합니다. 같은 이름이 있으면 그 대원을 이어서, 없으면 새로 만듭니다.
+function commitExplorerName() {
+  const name = explorerNameInput.value.trim().slice(0, 12);
+  const current = getCurrentProfile();
+  if (!name || name === current.name) return;
+  const existing = profiles.list.find((profile) => profile.name === name);
+  if (existing) {
+    switchProfile(existing.id);
+    return;
+  }
+  if (!current.name && !hasAnyProgress()) {
+    current.name = name;
+    persistProfiles();
+    renderExplorerUI();
+    return;
+  }
+  // 이름 없이 진행한 기록이 있으면 그 기록에 이름을 붙이고, 아니면 새 대원을 만듭니다.
+  if (!current.name) {
+    current.name = name;
+    persistProfiles();
+    renderExplorerUI();
+    return;
+  }
+  // 새 대원은 방금 고른 학년과 탐험 방법을 그대로 이어받습니다.
+  const chosenGrade = save.player.grade;
+  const chosenMode = gameMode;
+  const id = `p${Date.now().toString(36)}`;
+  profiles.list.push({ id, name });
+  switchProfile(id);
+  if (chosenGrade) setGrade(chosenGrade);
+  if (chosenMode !== gameMode) setGameMode(chosenMode);
+}
+
+// ---------------------------------------------------------------------------
+// 랜드마크 카드
+// ---------------------------------------------------------------------------
+function getCardState(landmark) {
+  const required = getLandmarkRequired(landmark.id).map((mission) => mission.id);
+  const inMode = (mode) => required.length > 0 && required.every((id) => completedByMode[mode].has(id));
+  const visited = inMode("field");
+  const owned = visited || inMode("map");
+  const perfect = owned && required.every((id) => save.perfect.includes(id));
+  return { owned, perfect, visited, stars: owned ? 1 + (perfect ? 1 : 0) + (visited ? 1 : 0) : 0 };
+}
+
+function getOwnedCardCount() {
+  return landmarks.filter((landmark) => getCardState(landmark).owned).length;
+}
+
+function renderCardHtml(landmark, { big = false, earned = false } = {}) {
+  const state = getCardState(landmark);
+  const number = String(landmarks.indexOf(landmark) + 1).padStart(2, "0");
+  const chapter = chapterById.get(landmark.chapter);
+  const [c1, c2] = cards.themes?.[landmark.chapter] || ["#1f8a8a", "#0d3b4a"];
+  const tag = big ? "div" : "button";
+  if (!state.owned) {
+    return `
+      <${tag} class="lm-card locked ${big ? "big" : ""}" data-card="${landmark.id}" ${big ? "" : 'type="button"'}>
+        <span class="card-top"><span>No.${number}</span><span>${chapter.name}</span></span>
+        <span class="card-art">?</span>
+        <span class="card-name">???</span>
+        <span class="card-sub">${chapter.name}에서 찾을 수 있어요</span>
+      </${tag}>`;
+  }
+  const stars = "★".repeat(state.stars) + `<i>${"★".repeat(3 - state.stars)}</i>`;
+  return `
+    <${tag} class="lm-card stars-${state.stars} ${big ? "big" : ""} ${earned ? "earned" : ""}" data-card="${landmark.id}"
+      style="--c1:${c1};--c2:${c2}" ${big ? "" : 'type="button"'}>
+      <span class="card-top"><span>No.${number} · ${chapter.name}</span><span class="card-stars">${stars}</span></span>
+      <span class="card-art">${cards.art(landmark.id)}</span>
+      <span class="card-name">${landmark.name}</span>
+      <span class="card-sub">${landmark.caption || landmark.englishName}</span>
+    </${tag}>`;
+}
+
+function renderAlbumButton({ bump = false } = {}) {
+  albumCount.textContent = `${getOwnedCardCount()}/${landmarks.length}`;
+  if (!bump) return;
+  albumButton.classList.remove("bump");
+  void albumButton.offsetWidth;
+  albumButton.classList.add("bump");
+}
+
+function renderAlbumGrid() {
+  const name = getCurrentProfile().name;
+  const owned = getOwnedCardCount();
+  const totalStars = landmarks.reduce((sum, landmark) => sum + getCardState(landmark).stars, 0);
+  albumKicker.textContent = "LANDMARK CARDS";
+  albumTitle.textContent = name ? `${name}의 랜드마크 카드` : "랜드마크 카드 도감";
+  albumSummary.innerHTML = `카드 <b>${owned}/${landmarks.length}</b>장 · 별 <b>${totalStars}/${landmarks.length * 3}</b>개<br>
+    ★ 랜드마크 해방 &nbsp; ★ 필수 미션을 모두 한 번에 정답 &nbsp; ★ 현장 탐험으로 직접 방문`;
+  albumGrid.innerHTML = landmarks.map((landmark) => renderCardHtml(landmark)).join("");
+  albumGrid.hidden = false;
+  albumDetail.hidden = true;
+}
+
+function openAlbum() {
+  cards.probeCustomImages?.(landmarks.map((landmark) => landmark.id), () => {
+    if (!albumModal.hidden && !albumGrid.hidden) renderAlbumGrid();
+  });
+  renderAlbumGrid();
+  albumModal.hidden = false;
+}
+
+let albumAfterClose = null;
+function closeAlbum() {
+  albumModal.hidden = true;
+  const after = albumAfterClose;
+  albumAfterClose = null;
+  after?.();
+}
+
+function showCardDetail(id, { earned = false } = {}) {
+  const landmark = landmarkById.get(id);
+  if (!landmark) return;
+  const state = getCardState(landmark);
+  const chapter = chapterById.get(landmark.chapter);
+  albumGrid.hidden = true;
+  albumDetail.hidden = false;
+  if (!state.owned) {
+    albumDetail.innerHTML = `
+      ${renderCardHtml(landmark, { big: true })}
+      <div>
+        <h3>아직 찾지 못한 카드</h3>
+        <p class="detail-caption">${chapter.name} 지역의 랜드마크를 해방하면 이 카드를 얻을 수 있어요.</p>
+        <div class="detail-actions">
+          <button class="primary" data-album-chapter="${chapter.id}" type="button">${chapter.name} 탐험하러 가기 →</button>
+          <button data-album-back type="button">도감으로</button>
+        </div>
+      </div>`;
+    return;
+  }
+  const badge = (on, label) => `<span class="${on ? "on" : ""}">${on ? "★" : "☆"} ${label}</span>`;
+  albumDetail.innerHTML = `
+    ${renderCardHtml(landmark, { big: true, earned })}
+    <div>
+      ${earned ? '<p class="earned-title">NEW CARD · 새 카드를 얻었어요!</p>' : ""}
+      <h3>${landmark.name}</h3>
+      <p class="detail-caption">${landmark.caption || ""}</p>
+      <ul>${(landmark.facts || []).map((fact) => `<li>${fact}</li>`).join("")}</ul>
+      <div class="badge-list">
+        ${badge(true, "랜드마크 해방")}
+        ${badge(state.perfect, state.perfect ? "필수 미션을 모두 한 번에 정답" : "필수 미션을 모두 한 번에 맞히면 별 하나 더 (다시 풀어도 돼요)")}
+        ${badge(state.visited, state.visited ? "현장 탐험으로 직접 방문" : "현장 탐험으로 직접 찾아가면 별 하나 더")}
+      </div>
+      <div class="detail-actions">
+        ${earned
+          ? '<button class="primary" data-album-close type="button">도감에 넣기 ✓</button>'
+          : `<button class="primary" data-album-visit="${landmark.id}" type="button">지도에서 보기 →</button><button data-album-back type="button">도감으로</button>`}
+      </div>
+    </div>`;
+}
+
+// 새 카드를 얻는 순간. 닫으면 onDone 을 부릅니다.
+function showCardEarned(id, onDone) {
+  albumKicker.textContent = "LANDMARK CARDS";
+  albumTitle.textContent = "새 카드 획득!";
+  albumSummary.innerHTML = `지금까지 모은 카드 <b>${getOwnedCardCount()}/${landmarks.length}</b>장`;
+  showCardDetail(id, { earned: true });
+  albumAfterClose = onDone || null;
+  albumModal.hidden = false;
+  renderAlbumButton({ bump: true });
+}
+
+// 여러 연출을 차례로 실행합니다. 각 단계는 끝나면 next() 를 부릅니다.
+function runSequence(steps, onDone) {
+  const [first, ...rest] = steps;
+  if (!first) {
+    onDone?.();
+    return;
+  }
+  first(() => runSequence(rest, onDone));
 }
 
 // ---------------------------------------------------------------------------
@@ -640,6 +900,7 @@ const groupedReplacementRebuilders = [];
 
 map.on("load", async () => {
   addBuildingLayer(map, "incheon-buildings-3d", "openfreemap-3d", false);
+  addHighlightLayer(map, "openfreemap-3d");
   addGroupedBuildingReplacements(map, "openfreemap-3d", false);
   await addIncheonFocus();
   addFootprintMask(map);
@@ -655,6 +916,7 @@ map.on("load", async () => {
 
 colorMap.on("load", () => {
   addBuildingLayer(colorMap, "restored-buildings-3d", "color-buildings-source", true);
+  addHighlightLayer(colorMap, "color-buildings-source");
   addGroupedBuildingReplacements(colorMap, "color-buildings-source", true);
   addFootprintMask(colorMap);
   colorMapReady = true;
@@ -740,7 +1002,7 @@ function getLandmarkBuildingFilter() {
       ...(mapOptionsForLandmark.groupedFeatureIds || [])
     );
   });
-  if (hiddenIds.length > 0) filters.push(["!", ["match", ["id"], hiddenIds, true, false]]);
+  if (hiddenIds.length > 0) filters.push(["!", ["match", ["id"], [...new Set(hiddenIds)], true, false]]);
   return filters;
 }
 
@@ -831,6 +1093,75 @@ function addGroupedBuildingReplacements(targetMap, vectorSourceId, restoredPalet
   rebuild();
 }
 
+// 3D 모델이 아직 없는 랜드마크는 지도 건물 자체를 금빛으로 칠해 해방을 표현합니다.
+// 지도 타일에서 해당 건물의 외곽선을 찾아 살짝 키운 금빛 건물을 그 위에 덧씌웁니다.
+// (MapLibre 의 within 필터는 건물 같은 면에는 쓸 수 없어 직접 골라냅니다.)
+const highlightRebuilders = [];
+
+function scalePolygon(polygonCoordinates, factor) {
+  const ring = polygonCoordinates[0];
+  const count = ring.length > 1 ? ring.length - 1 : ring.length;
+  const [cx, cy] = ring.slice(0, count).reduce(([x, y], [lng, lat]) => [x + lng / count, y + lat / count], [0, 0]);
+  return polygonCoordinates.map((part) => part.map(([lng, lat]) => [cx + (lng - cx) * factor, cy + (lat - cy) * factor]));
+}
+
+function addHighlightLayer(targetMap, vectorSourceId) {
+  const sourceId = "landmark-highlight";
+  targetMap.addSource(sourceId, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  targetMap.addLayer({
+    id: "landmark-highlight-3d",
+    type: "fill-extrusion",
+    source: sourceId,
+    minzoom: 12.7,
+    paint: {
+      "fill-extrusion-color": "#ffd166",
+      "fill-extrusion-height": ["+", ["coalesce", ["get", "render_height"], 12], 1.2],
+      "fill-extrusion-base": 0,
+      "fill-extrusion-opacity": 0.97,
+      "fill-extrusion-vertical-gradient": true,
+    },
+  }, getFirstLabelLayerId(targetMap));
+
+  let lastSignature = "";
+  const rebuild = () => {
+    const active = getRestoredLandmarksWithMap().filter((landmark) => landmark.map.highlight);
+    const features = [];
+    const seen = new Set();
+    if (active.length > 0) {
+      let sourceFeatures;
+      try {
+        sourceFeatures = targetMap.querySourceFeatures(vectorSourceId, { sourceLayer: "building" });
+      } catch {
+        return;
+      }
+      sourceFeatures.forEach((feature) => {
+        const polygons = feature.geometry.type === "MultiPolygon"
+          ? feature.geometry.coordinates
+          : [feature.geometry.coordinates];
+        polygons.forEach((polygonCoordinates) => {
+          const owner = active.find((landmark) => isPolygonInsideClearing(polygonCoordinates, landmark.map.highlight));
+          if (!owner) return;
+          const key = `${owner.id}:${JSON.stringify(polygonCoordinates[0].slice(0, 3))}:${polygonCoordinates[0].length}`;
+          if (seen.has(key)) return;
+          seen.add(key);
+          features.push({
+            type: "Feature",
+            properties: { id: owner.id, render_height: Number(feature.properties.render_height) || 12 },
+            geometry: { type: "Polygon", coordinates: scalePolygon(polygonCoordinates, 1.015) },
+          });
+        });
+      });
+    }
+    const signature = [...seen].sort().join("|");
+    if (signature === lastSignature) return;
+    lastSignature = signature;
+    targetMap.getSource(sourceId)?.setData({ type: "FeatureCollection", features });
+  };
+  targetMap.on("idle", rebuild);
+  highlightRebuilders.push(rebuild);
+  rebuild();
+}
+
 function getFootprintMaskData() {
   return {
     type: "FeatureCollection",
@@ -872,6 +1203,7 @@ function syncLandmarkStates({ reveal = null } = {}) {
   if (mapReady) applyLandmarkMapState(map, "incheon-buildings-3d");
   if (colorMapReady) applyLandmarkMapState(colorMap, "restored-buildings-3d");
   groupedReplacementRebuilders.forEach((rebuild) => rebuild());
+  highlightRebuilders.forEach((rebuild) => rebuild());
   landmarks.forEach((landmark) => {
     const restored = isLandmarkRestored(landmark.id);
     window.dispatchEvent(new CustomEvent("incheon-go:landmark-state", {
@@ -1032,7 +1364,17 @@ function positionSiteMarkers() {
     const visible = zoomOk && onScreen;
     marker.element.classList.toggle("hidden", !visible);
     if (visible) {
-      const anchor = marker.kind === "chapter" ? "translate(-50%, -100%) translateY(-10px)" : "translate(-100%, -100%) translate(-10px, -8px)";
+      let anchor = "translate(-50%, -100%) translateY(-10px)";
+      if (marker.kind === "landmark") {
+        if (isLandmarkRestored(marker.landmark.id)) {
+          // 해방된 랜드마크의 이름표는 건물을 가리지 않도록 지붕 위쪽에 띄웁니다.
+          const metersPerPixel = (78271.517 * Math.cos(marker.center[1] * Math.PI / 180)) / 2 ** zoom;
+          const lift = Math.min(300, ((marker.landmark.height || 0) * Math.sin(map.getPitch() * Math.PI / 180)) / metersPerPixel);
+          anchor = `translate(-50%, -100%) translateY(${(-lift - 16).toFixed(1)}px)`;
+        } else {
+          anchor = "translate(-100%, -100%) translate(-10px, -8px)";
+        }
+      }
       marker.element.style.transform = `translate(${point.x.toFixed(1)}px, ${point.y.toFixed(1)}px) ${anchor}`;
     }
   });
@@ -1044,6 +1386,7 @@ function positionSiteMarkers() {
 function goToPlace(place, duration = 2600) {
   if (!place) return;
   stopTour();
+  stopOrbit();
   currentPlace = place;
   currentMode = "overview";
   setActiveMode("overview");
@@ -1325,6 +1668,7 @@ function renderMissionUI() {
   });
   renderLevelUI();
   renderSiteMarkers();
+  renderAlbumButton();
   updateGameStatus();
 }
 
@@ -1455,11 +1799,17 @@ function handleMissionAnswer(answerIndex, button) {
   button.classList.add("correct");
 
   const landmark = mission.landmark ? landmarkById.get(mission.landmark) : null;
+  const cardBefore = landmark ? getCardState(landmark) : null;
   const wasLandmarkRestored = landmark ? isLandmarkRestored(landmark.id) : false;
   const wasChapterComplete = isChapterComplete(mission.chapter);
   const isNewCompletion = !isMissionComplete(mission.id);
   let levelChange = null;
 
+  // 다시 풀 때도 한 번에 맞히면 '한 번에 정답' 별을 얻을 수 있습니다.
+  if (quizState.wrong === 0 && !save.perfect.includes(mission.id)) {
+    save.perfect.push(mission.id);
+    persist();
+  }
   if (isNewCompletion) {
     completedMissionIds.add(mission.id);
     save.history.push({ id: mission.id, mode: gameMode, level: quizState.level, wrong: quizState.wrong, at: Date.now() });
@@ -1498,22 +1848,32 @@ function handleMissionAnswer(answerIndex, button) {
   const areaJustRestored = isNewCompletion && !mission.landmark && mission.required && isAreaRestored(mission.chapter);
   const everythingFinished = chapterFinished && toPercent(getProgress(missions)) === 100;
   const chapterStory = story.chapters?.[mission.chapter] || {};
-  const storySteps = [];
-  if (areaJustRestored) storySteps.push([`area:${mission.chapter}`, chapterStory.areaDone]);
-  if (landmarkUnlocked) storySteps.push([`landmark:${landmark.id}`, story.landmarks?.[landmark.id]]);
-  if (chapterFinished) storySteps.push([`epilogue:${mission.chapter}`, chapterStory.epilogue]);
-  if (everythingFinished) storySteps.push(["finale", story.finale]);
+  const cardAfter = landmark ? getCardState(landmark) : null;
+  const cardEarned = Boolean(cardAfter?.owned && !cardBefore?.owned);
+  const cardUpgraded = Boolean(cardAfter?.owned && cardBefore.owned && cardAfter.stars > cardBefore.stars);
+  renderAlbumButton();
+
+  const sequence = [];
+  if (areaJustRestored) sequence.push((next) => playStory(`area:${mission.chapter}`, chapterStory.areaDone, next));
+  if (landmarkUnlocked) sequence.push((next) => playStory(`landmark:${landmark.id}`, story.landmarks?.[landmark.id], next));
+  if (cardEarned) sequence.push((next) => showCardEarned(landmark.id, next));
+  if (chapterFinished) sequence.push((next) => playStory(`epilogue:${mission.chapter}`, chapterStory.epilogue, next));
+  if (everythingFinished) sequence.push((next) => playStory("finale", story.finale, next));
 
   quizState.afterClose = () => {
     if (levelChange) showLevelChangeToast(levelChange);
+    else if (cardUpgraded) {
+      showToast(`${landmark.name} 카드가 더 빛나요`, `별 ${cardAfter.stars}개 · 카드 도감에서 확인해 보세요`, { landmark: true, duration: 3200 });
+      renderAlbumButton({ bump: true });
+    }
     if (landmarkUnlocked) {
       pendingLandmarkCelebration = landmark.id;
       focusLandmark(landmark.id);
     }
-    if (storySteps.length === 0) return;
-    // 랜드마크 등장 연출을 먼저 보여 준 뒤 이야기를 잇습니다.
+    if (sequence.length === 0) return;
+    // 랜드마크 등장 연출을 먼저 보여 준 뒤 이야기와 카드 획득을 잇습니다.
     window.setTimeout(() => {
-      playStoryChain(storySteps, () => {
+      runSequence(sequence, () => {
         if (chapterFinished) showChapterVictory(mission.chapter);
       });
     }, landmarkUnlocked ? 2900 : 500);
@@ -1630,6 +1990,64 @@ function playLandmarkRevealEffect(center) {
   }, 3200);
 }
 
+// 랜드마크 둘레를 한 바퀴 도는 카메라. 지도를 만지면 바로 멈춥니다.
+let orbitToken = 0;
+
+function stopOrbit() {
+  orbitToken += 1;
+}
+
+function orbitLandmark(landmark, { turns = 3 } = {}) {
+  if (!mapReady) return;
+  const token = ++orbitToken;
+  let remaining = turns;
+  const step = () => {
+    if (token !== orbitToken || remaining <= 0) return;
+    remaining -= 1;
+    map.easeTo({
+      center: landmark.center,
+      bearing: map.getBearing() + 120,
+      duration: 4200,
+      easing: (t) => t,
+      essential: true,
+    });
+    map.once("moveend", step);
+  };
+  step();
+}
+
+// 해방된 랜드마크의 정보 카드
+function showLandmarkCard(id) {
+  const landmark = landmarkById.get(id);
+  if (!landmark) return;
+  const bonus = missions.find(
+    (mission) => mission.landmark === id && !mission.required && !isMissionComplete(mission.id) && isMissionUnlocked(mission)
+  );
+  quizState = null;
+  quizCard.classList.add("success");
+  closeQuizButton.hidden = false;
+  quizStep.textContent = `LANDMARK · ${landmark.englishName}`;
+  quizIcon.textContent = "✦";
+  quizTitle.textContent = landmark.name;
+  quizEra.hidden = true;
+  quizStory.textContent = landmark.caption || "";
+  quizFeedback.textContent = "";
+  quizSource.textContent = "";
+  const facts = landmark.facts || [];
+  quizExplain.hidden = facts.length === 0;
+  quizExplain.innerHTML = `<b>되찾은 기억</b>${facts.map((fact) => `· ${fact}`).join("<br>")}`;
+  answerOptions.innerHTML = `
+    <button class="answer-button continue" data-orbit="${id}" type="button">한 바퀴 둘러보기 ↻</button>
+    ${bonus ? `<button class="answer-button" data-mission-open="${missions.indexOf(bonus)}" type="button"><span>★</span>보너스 미션 · ${bonus.title}</button>` : ""}
+  `;
+  quizModal.hidden = false;
+}
+
+function orbitAfterMove(id) {
+  const landmark = landmarkById.get(id);
+  if (landmark && mapReady) map.once("moveend", () => orbitLandmark(landmark, { turns: 3 }));
+}
+
 function focusLandmark(id) {
   const landmark = landmarkById.get(id);
   if (!landmark || !mapReady) return;
@@ -1658,7 +2076,12 @@ function focusLandmark(id) {
     curve: 1.25,
     essential: true,
   });
-  if (shouldCelebrate) playLandmarkRevealEffect(landmark.center);
+  stopOrbit();
+  if (shouldCelebrate) {
+    playLandmarkRevealEffect(landmark.center);
+    // 등장 연출이 끝나면 건물 둘레를 천천히 한 바퀴 돕니다.
+    map.once("moveend", () => orbitLandmark(landmark));
+  }
   statusText.textContent = `LANDMARK RESTORED · ${landmark.englishName}`;
 }
 
@@ -1768,8 +2191,14 @@ gradeOptions.addEventListener("click", (event) => {
   const button = event.target.closest(".grade-button");
   if (button) setGrade(button.dataset.grade);
 });
-startGameButton.addEventListener("click", () => startGameExperience(true));
-exploreOnlyButton.addEventListener("click", () => startGameExperience(false));
+startGameButton.addEventListener("click", () => {
+  commitExplorerName();
+  startGameExperience(true);
+});
+exploreOnlyButton.addEventListener("click", () => {
+  commitExplorerName();
+  startGameExperience(false);
+});
 
 document.querySelectorAll("[data-game-mode]").forEach((button) => {
   button.addEventListener("click", () => setGameMode(button.dataset.gameMode));
@@ -1831,6 +2260,15 @@ answerOptions.addEventListener("click", (event) => {
     closeQuiz();
     return;
   }
+  if (button.dataset.orbit) {
+    quizModal.hidden = true;
+    orbitLandmark(landmarkById.get(button.dataset.orbit));
+    return;
+  }
+  if (button.dataset.missionOpen) {
+    openMission(Number(button.dataset.missionOpen));
+    return;
+  }
   if (button.dataset.fieldGoto) {
     quizModal.hidden = true;
     stopTour();
@@ -1852,9 +2290,50 @@ quizModal.addEventListener("click", (event) => {
 siteMarkerLayer.addEventListener("click", (event) => {
   const button = event.target.closest(".site-marker");
   if (!button) return;
-  if (button.dataset.chapter) setActiveChapter(button.dataset.chapter);
-  else focusLandmark(button.dataset.landmark);
+  if (button.dataset.chapter) {
+    setActiveChapter(button.dataset.chapter);
+    return;
+  }
+  const wasRestored = isLandmarkRestored(button.dataset.landmark);
+  focusLandmark(button.dataset.landmark);
+  if (wasRestored) showLandmarkCard(button.dataset.landmark);
 });
+
+albumButton.addEventListener("click", openAlbum);
+$("#album-close").addEventListener("click", closeAlbum);
+albumModal.addEventListener("click", (event) => {
+  if (event.target === albumModal) {
+    closeAlbum();
+    return;
+  }
+  const card = event.target.closest(".album-grid .lm-card");
+  if (card) {
+    showCardDetail(card.dataset.card);
+    return;
+  }
+  const button = event.target.closest("button");
+  if (!button) return;
+  if (button.dataset.albumBack !== undefined) renderAlbumGrid();
+  else if (button.dataset.albumClose !== undefined) closeAlbum();
+  else if (button.dataset.albumChapter) {
+    closeAlbum();
+    setActiveChapter(button.dataset.albumChapter);
+  } else if (button.dataset.albumVisit) {
+    closeAlbum();
+    focusLandmark(button.dataset.albumVisit);
+    orbitAfterMove(button.dataset.albumVisit);
+  }
+});
+explorerNameInput.addEventListener("change", commitExplorerName);
+explorerNameInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") explorerNameInput.blur();
+});
+explorerList.addEventListener("click", (event) => {
+  const chip = event.target.closest(".explorer-chip");
+  if (chip) switchProfile(chip.dataset.profile);
+});
+// 대원을 바꾸려면 시작 화면으로 돌아갑니다.
+$("#explorer-switch").addEventListener("click", () => window.location.reload());
 
 // 실수로 진행 상황을 지우지 않도록 두 번 눌러야 초기화됩니다.
 resetProgressButton.addEventListener("click", () => {
@@ -1883,6 +2362,7 @@ map.on("move", () => {
 map.on("moveend", updateRestorationMask);
 map.on("dragstart", stopTour);
 map.on("wheel", stopTour);
+["mousedown", "touchstart", "wheel"].forEach((type) => map.getCanvas().addEventListener(type, stopOrbit, { passive: true }));
 window.addEventListener("resize", () => {
   updateRestorationMask();
   positionSiteMarkers();
@@ -1899,6 +2379,11 @@ window.addEventListener("keydown", (event) => {
     }
     return;
   }
+  if (event.key === "Escape" && !albumModal.hidden) {
+    closeAlbum();
+    return;
+  }
+  if (event.target === explorerNameInput) return;
   if (event.key === "Escape" && !quizModal.hidden) {
     closeQuiz();
     return;
@@ -1926,7 +2411,20 @@ document.querySelectorAll("[data-walk-key]").forEach((button) => {
 // 좁은 화면(휴대폰)에서는 지도가 보이도록 미션 목록을 접은 채로 시작합니다.
 if (window.matchMedia("(max-width: 760px)").matches) missionToggle.click();
 
+// 시작 화면의 안내 캐릭터. 직접 넣은 이미지가 있으면 불러온 뒤 바꿔 그립니다.
+const introGuide = $("#intro-michu");
+const renderIntroGuide = () => {
+  if (introGuide && story.portrait) introGuide.innerHTML = story.portrait("happy");
+};
+renderIntroGuide();
+window.addEventListener("incheon-go:guide-image", () => {
+  renderIntroGuide();
+  if (storyState) renderStoryLine();
+});
+
 buildSiteMarkers();
+renderExplorerUI();
+renderAlbumButton();
 renderModeUI();
 renderGradeOptions();
 renderMissionUI();

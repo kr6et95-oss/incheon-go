@@ -62,6 +62,42 @@ function measure(object) {
   return { bounds, size: bounds.getSize(new THREE.Vector3()), center: bounds.getCenter(new THREE.Vector3()) };
 }
 
+let shadowTexture = null;
+function getShadowTexture() {
+  if (shadowTexture) return shadowTexture;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const context = canvas.getContext("2d");
+  const gradient = context.createRadialGradient(64, 64, 8, 64, 64, 64);
+  gradient.addColorStop(0, "rgba(8,20,16,.85)");
+  gradient.addColorStop(0.55, "rgba(8,20,16,.38)");
+  gradient.addColorStop(1, "rgba(8,20,16,0)");
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 128, 128);
+  shadowTexture = new THREE.CanvasTexture(canvas);
+  return shadowTexture;
+}
+
+// 해방되는 순간 하늘로 솟는 빛기둥
+function createBeam(def) {
+  const height = Math.max(def.height * 2.4, 160);
+  const radius = Math.max(10, Math.min(60, def.height * 0.28));
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius * 0.55, radius, height, 32, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0xdcff8a,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
+  beam.position.y = height / 2;
+  beam.visible = false;
+  return beam;
+}
+
 // GLB 를 설정(def.model)에 따라 크기·방향·위치를 맞춰 Group 으로 돌려줍니다.
 function prepareModel(gltf, def, renderer) {
   const options = def.model;
@@ -84,6 +120,7 @@ function prepareModel(gltf, def, renderer) {
     materials.forEach((material) => {
       if (!material) return;
       if (options.doubleSided !== false) material.side = THREE.DoubleSide;
+      if (options.brightness && material.color) material.color.multiplyScalar(options.brightness);
       if (options.forceOpaque) {
         material.transparent = false;
         material.opacity = 1;
@@ -127,6 +164,18 @@ function prepareModel(gltf, def, renderer) {
   const root = new THREE.Group();
   root.name = `${def.englishName || def.id} · fitted landmark`;
   root.add(source);
+  if (options.groundShadow !== false) {
+    // 건물이 지도 위에 떠 보이지 않도록 바닥에 부드러운 그림자를 깝니다.
+    const placed = measure(source);
+    const shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(Math.max(placed.size.x, placed.size.z) * 0.72, 48),
+      new THREE.MeshBasicMaterial({ map: getShadowTexture(), transparent: true, depthWrite: false, opacity: 0.55 })
+    );
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.set(placed.center.x, 0.25, placed.center.z);
+    shadow.renderOrder = -1;
+    root.add(shadow);
+  }
   root.rotation.y = -THREE.MathUtils.degToRad(options.headingDeg || 0);
   const [east, north] = options.offsetMeters || [0, 0];
   root.position.set(east, 0, -north);
@@ -179,6 +228,7 @@ const entries = api.landmarks.map((def) => ({
   status: "idle", // idle → loading → ready | placeholder
   restored: Boolean(api.isLandmarkRestored(def.id)),
   revealStartedAt: null,
+  beam: null,
 }));
 const entryById = new Map(entries.map((entry) => [entry.def.id, entry]));
 
@@ -236,16 +286,29 @@ const landmarkLayer = {
     visible.forEach((entry) => {
       const { root, def } = entry;
       let exposure = 1.25;
+      let beamOpacity = 0;
       if (entry.revealStartedAt !== null) {
-        const progress = Math.min(1, (now - entry.revealStartedAt) / 2300);
-        const eased = 1 - Math.pow(1 - progress, 3);
-        const rise = Math.min(10, Math.max(3, def.height * 0.4));
-        root.position.y = root.userData.groundY - (1 - eased) * rise;
-        exposure = 0.48 + eased * 0.77;
+        // 건물이 땅에서 자라나듯 솟아오르고(살짝 넘쳤다가 제자리로), 빛기둥이 함께 사라집니다.
+        const progress = Math.min(1, (now - entry.revealStartedAt) / 2600);
+        const t = progress - 1;
+        const grow = 1 + 2.2 * t * t * t + 1.2 * t * t; // easeOutBack
+        root.scale.y = Math.max(0.02, grow);
+        exposure = 1.25 + Math.sin(progress * Math.PI) * 0.9;
+        beamOpacity = Math.sin(Math.min(1, progress * 1.15) * Math.PI) * 0.5;
         if (progress < 1) this.map.triggerRepaint();
         else entry.revealStartedAt = null;
       } else {
-        root.position.y = root.userData.groundY;
+        root.scale.y = 1;
+      }
+      root.position.y = root.userData.groundY;
+
+      if (beamOpacity > 0.01) {
+        if (!entry.beam) {
+          entry.beam = createBeam(def);
+          this.scene.add(entry.beam);
+        }
+        entry.beam.material.opacity = beamOpacity;
+        entry.beam.visible = true;
       }
 
       root.visible = true;
@@ -253,6 +316,7 @@ const landmarkLayer = {
       this.renderer.toneMappingExposure = exposure;
       this.renderer.render(this.scene, this.camera);
       root.visible = false;
+      if (entry.beam) entry.beam.visible = false;
     });
   },
   onRemove() {
@@ -277,7 +341,10 @@ function loadLandmark(entry) {
   if (entry.status !== "idle" || !landmarkLayer.renderer) return;
   const { def } = entry;
   if (!def.model?.url) {
-    attachRoot(entry, createPlaceholder(def), "placeholder");
+    // 지도 건물을 금빛으로 칠하는 랜드마크(map.highlight)는 결정을 세우지 않고 빛기둥만 씁니다.
+    const root = def.map?.highlight ? new THREE.Group() : createPlaceholder(def);
+    root.userData.groundY = 0;
+    attachRoot(entry, root, def.map?.highlight ? "highlight" : "placeholder");
     return;
   }
   entry.status = "loading";

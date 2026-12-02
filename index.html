@@ -21,7 +21,7 @@
       rel="stylesheet"
       href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css"
     />
-    <link rel="stylesheet" href="./styles.css?v=20261201-story-v220" />
+    <link rel="stylesheet" href="./styles.css?v=20261201-landmarks-v252" />
     <script type="importmap">
       {
         "imports": {
@@ -63,6 +63,9 @@
           <span id="status-text">지도 불러오는 중</span>
         </div>
 
+        <button id="album-button" class="album-button" type="button" aria-label="랜드마크 카드 도감 열기">
+          <span aria-hidden="true">▣</span> 카드 <b id="album-count">0/0</b>
+        </button>
         <button id="tour-button" class="tour-button" type="button">
           <span class="play-icon">▶</span>
           인천 시네마 투어
@@ -118,6 +121,7 @@
         <div class="panel-foot">
           <button id="mission-toggle" class="panel-link" type="button" aria-expanded="true">접기</button>
           <button id="mode-switch" class="panel-link" type="button">현장 탐험으로 바꾸기</button>
+          <button id="explorer-switch" class="panel-link" type="button">대원 바꾸기</button>
           <button id="reset-progress" class="panel-link reset-progress" type="button">진행 초기화</button>
         </div>
       </aside>
@@ -165,12 +169,20 @@
         <div class="intro-orbit orbit-one"></div>
         <div class="intro-orbit orbit-two"></div>
         <div class="intro-card">
+          <div id="intro-michu" class="intro-michu" aria-hidden="true"></div>
           <span class="intro-kicker">INCHEON EDUCATION ADVENTURE</span>
           <h1 id="intro-title"><span>INCHEON</span> GO!</h1>
           <p class="intro-subtitle">인천의 색과 기억을 되찾는 시간 여행 탐험</p>
           <div class="story-log">
             <span>긴급 기록 · 20XX. 07. 13</span>
             <p>'망각의 안개'가 인천의 기억을 덮어 도시의 색이 모두 사라졌습니다.<br />시간 등불지기 미추와 함께 과거로 떠나 기억과 색을 되찾아 주세요.</p>
+          </div>
+          <div class="explorer-picker">
+            <label class="grade-label" for="explorer-name">탐험대원 이름 <small>이름마다 진행 상황과 카드가 따로 저장돼요 (별명도 좋아요)</small></label>
+            <div class="explorer-row">
+              <input id="explorer-name" type="text" maxlength="12" autocomplete="off" placeholder="이름 또는 별명" />
+              <div id="explorer-list" class="explorer-list" role="group" aria-label="이 기기의 탐험대원"></div>
+            </div>
           </div>
           <div class="mode-picker" role="group" aria-label="탐험 방법 선택">
             <button class="mode-card" data-game-mode="map" type="button">
@@ -203,6 +215,17 @@
           <p id="quiz-feedback" class="quiz-feedback" aria-live="polite"></p>
           <p id="quiz-explain" class="quiz-explain" hidden></p>
           <p id="quiz-source" class="quiz-source"></p>
+        </section>
+      </div>
+
+      <div id="album-modal" class="album-modal" hidden>
+        <section class="album-sheet glass" aria-labelledby="album-title">
+          <button id="album-close" class="close-quiz" type="button" aria-label="도감 닫기">×</button>
+          <span id="album-kicker" class="quiz-step">LANDMARK CARDS</span>
+          <h2 id="album-title">랜드마크 카드 도감</h2>
+          <p id="album-summary" class="album-summary"></p>
+          <div id="album-grid" class="album-grid"></div>
+          <div id="album-detail" class="album-detail" hidden></div>
         </section>
       </div>
 
@@ -239,10 +262,12 @@
     </main>
 
     <script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
-    <script src="./data/world.js?v=20261201-story-v220"></script>
-    <script src="./data/story.js?v=20261201-story-v220"></script>
-    <script src="./data/missions.js?v=20261201-story-v220"></script>
-    <script src="./app.js?v=20261201-story-v220"></script>
-    <script type="module" src="./landmarks-3d.js?v=20261201-story-v220"></script>
+    <script src="./data/world.js?v=20261201-landmarks-v252"></script>
+    <script src="./data/card-art.js?v=20261201-landmarks-v252"></script>
+    <script src="./data/cards.js?v=20261201-landmarks-v252"></script>
+    <script src="./data/story.js?v=20261201-landmarks-v252"></script>
+    <script src="./data/missions.js?v=20261201-landmarks-v252"></script>
+    <script src="./app.js?v=20261201-landmarks-v252"></script>
+    <script type="module" src="./landmarks-3d.js?v=20261201-landmarks-v252"></script>
   </body>
 </html>

@@ -98,6 +98,46 @@ window.INCHEON_GO_STORY = {
       ["happy", "트라이볼이 물 위에 떠올랐어! 세 개의 그릇이 다시 반짝여."],
       ["normal", "거꾸로 뒤집힌 듯한 저 모양, 이제는 왜 그런지 설명할 수 있지?"],
     ],
+    "posco-tower": [
+      ["surprised", "고개가 뒤로 넘어가겠어! 포스코타워가 구름을 뚫고 나타났어."],
+      ["happy", "한때 우리나라에서 가장 높았던 건물이야. 갯벌이던 곳에 이런 탑이 서다니!"],
+    ],
+    "writing-museum": [
+      ["happy", "하얀 두루마리가 스르르 펼쳐졌어! 세계의 글자들이 돌아왔네."],
+      ["normal", "글자가 없었다면 나도 옛 기억을 전해 줄 수 없었을 거야. 기록은 시간 여행의 열쇠거든."],
+    ],
+    "art-center": [
+      ["happy", "들려? 아트센터에 음악이 다시 흐르고 있어!"],
+      ["normal", "지휘자의 손짓처럼 생긴 지붕 아래로 수많은 소리가 하나로 모이는 곳이야."],
+    ],
+    dapdong: [
+      ["happy", "댕, 댕! 답동성당의 종소리가 돌아왔어."],
+      ["normal", "붉은 벽돌 하나하나에 백 년이 넘는 시간이 쌓여 있구나."],
+    ],
+    "open-port-museum": [
+      ["happy", "돌로 지은 옛 은행에 다시 불이 켜졌어!"],
+      ["normal", "돈을 다루던 곳이 이제는 개항의 기억을 지키는 박물관이 되었네."],
+    ],
+    hongyemun: [
+      ["happy", "무지개 돌문이 열렸어! 언덕 너머 바람이 불어와."],
+      ["normal", "이 문을 누가 왜 뚫었는지 알고 지나가면, 길이 다르게 보일 거야."],
+    ],
+    "macarthur-statue": [
+      ["happy", "안개가 걷히고 동상이 다시 바다를 바라보고 있어."],
+      ["normal", "1950년 가을, 저 바다에서 전쟁의 흐름이 바뀌었지."],
+    ],
+    jeondeungsa: [
+      ["happy", "풍경 소리가 다시 울려! 전등사의 기억이 돌아왔어."],
+      ["normal", "산성이 절을 품고, 절은 나라의 기록을 품었던 곳이야."],
+    ],
+    chojijin: [
+      ["happy", "초지진의 깃발이 다시 펄럭여!"],
+      ["normal", "소나무의 상처는 이 바닷길을 지키려던 사람들의 기억이야."],
+    ],
+    goryeogung: [
+      ["happy", "외규장각의 책장이 다시 채워졌어!"],
+      ["normal", "섬으로 옮겨 온 궁궐, 바다를 건너갔다 돌아온 책들. 강화도는 기억을 지키는 섬이구나."],
+    ],
     "jemulpo-club": [
       ["happy", "제물포구락부에 불이 켜졌어! 120여 년 전 음악 소리가 들리는 것 같아."],
       ["normal", "여러 나라 사람이 한 언덕에 모여 살던 때의 기억이야."],
@@ -142,12 +182,32 @@ window.INCHEON_GO_STORY = {
     "tribowl-symbols": { when: "2010년 무렵 · 물 위에 놓인 새 건물", text: "잔잔한 물 위에 그릇 세 개가 나란히 놓여 있습니다. 사람들이 손가락으로 하나씩 가리키며 이름을 붙여요." },
     "tribowl-structure": { when: "트라이볼을 짓던 날", text: "공사장 한쪽에서 설계자들이 도면을 거꾸로 돌려 봅니다. \"보통 건물과는 정반대로 지어야 해요.\"" },
     "tribowl-arts": { when: "오늘 · 트라이볼", text: "그릇 안에서 음악 소리가 흘러나옵니다. 사람들이 줄을 서서 안으로 들어가고 있어요." },
+    "posco-height": { when: "2014년 · 완공된 날의 포스코타워", text: "유리로 뒤덮인 탑 앞에 사람들이 모여 고개를 한껏 젖힙니다. 미추가 꼭대기까지 날아오르다 지쳐 내려왔어요." },
+    "posco-record": { when: "2014년 · 65층 전망대", text: "엘리베이터 문이 열리자 송도가 발아래 펼쳐집니다. 멀리 영종도의 공항까지 보여요." },
+    "museum-pages": { when: "2010년대 · 설계자들의 책상 앞", text: "설계자들이 하얀 종이를 말았다 펼쳤다 합니다. \"문자가 쓰이는 바탕, 종이를 닮은 건물이면 어떨까요?\"" },
+    "museum-scripts": { when: "2023년 6월 · 박물관이 문을 연 날", text: "전시실에 쐐기 문자, 이집트 문자, 한자, 한글이 나란히 놓여 있습니다. 미추가 한 글자씩 따라 써 봐요." },
+    "art-hands": { when: "2018년 11월 · 첫 공연 날", text: "지휘자가 두 손을 들어 올리자 객석이 숨을 죽입니다. 미추는 그 손 모양을 어디서 본 것 같아요." },
+    "art-hall": { when: "2018년 · 공연을 앞둔 콘서트홀", text: "빈 무대에서 손뼉을 한 번 치자 소리가 홀 전체에 퍼졌다가 부드럽게 사라집니다." },
 
     // 개항장
     "port-open": { when: "1883년 · 제물포 부두", text: "작은 포구에 커다란 증기선이 들어옵니다. 처음 보는 옷을 입은 사람들이 내리고, 구경 나온 사람들이 웅성거려요." },
     "port-rail": { when: "1899년 · 제물포의 새 기차역", text: "검은 연기를 뿜는 쇳덩이가 요란한 소리를 내며 들어옵니다. 사람들이 귀를 막고 뒷걸음질 쳐요." },
     "port-park": { when: "1888년 · 응봉산 언덕", text: "항구가 내려다보이는 언덕에 낯선 모습의 정원이 만들어지고 있습니다. 여러 나라 말이 한꺼번에 들려요." },
     "port-landing": { when: "1950년 9월 15일 · 인천 앞바다", text: "새벽 바다에 수많은 배가 모여 있습니다. 미추가 등불을 낮추고 숨을 죽여요." },
+    "dapdong-brick": { when: "1897년 · 답동 언덕", text: "막 완성된 성당 앞에 사람들이 모여 탑을 올려다봅니다. 미추가 벽을 톡톡 두드려 봅니다. \"이 붉은 건 뭐로 쌓은 걸까?\"" },
+    "dapdong-time": { when: "1937년 · 고쳐 짓는 성당", text: "일꾼들이 옛 벽 바깥으로 새 벽돌을 쌓아 올립니다. 종탑 아래에서 미추가 손가락으로 세월을 헤아립니다." },
+    "museum-bank": { when: "1899년 · 새로 지은 돌집", text: "둥근 지붕의 돌집으로 상인들이 묵직한 돈 자루를 들고 들어갑니다. 창구 너머에서 주판 소리가 들립니다." },
+    "museum-open": { when: "1899년 · 부두와 기찻길", text: "부두에는 낯선 물건이 쌓이고, 멀리서 처음 듣는 기적 소리가 울립니다. 미추가 귀를 쫑긋 세웁니다." },
+    "hongye-rainbow": { when: "1908년 · 응봉산 고갯길", text: "깎아 낸 언덕 사이로 둥근 돌문이 막 모습을 드러냈습니다. 미추가 문 모양을 손으로 따라 그려 봅니다." },
+    "hongye-history": { when: "1906년 · 공사가 한창인 언덕", text: "커다란 바위를 깨는 소리가 요란합니다. 군복을 입은 사람들이 지도를 펴 놓고 언덕 너머를 가리킵니다." },
+    "statue-landing": { when: "1950년 9월 · 인천 앞바다", text: "새벽 바다에 수많은 배가 모여듭니다. 팔미도 등대가 길을 밝히고, 미추는 숨을 죽이고 지켜봅니다." },
+    "statue-park": { when: "1957년 · 응봉산 공원", text: "많은 사람이 지켜보는 가운데 동상을 덮은 천이 걷힙니다. 공원 입구에는 새 이름표가 걸립니다." },
+    "temple-fortress": { when: "1866년 · 정족산성", text: "성벽 뒤에 숨은 조선군이 숨을 죽이고 산 아래를 내려다봅니다. 낯선 군복의 군대가 올라오고 있습니다." },
+    "temple-hall": { when: "조선 시대 · 전등사 대웅전", text: "목수가 지붕 귀퉁이에 무언가를 끼워 넣고 있습니다. 미추가 고개를 한껏 젖혀 처마 밑을 올려다봅니다." },
+    "choji-fort": { when: "1871년 · 강화 해협", text: "좁은 바닷길로 검은 연기를 뿜는 큰 배들이 들어옵니다. 돌성 위의 군사들이 대포 곁으로 달려갑니다." },
+    "choji-unyo": { when: "1875년 · 초지진 앞바다", text: "낯선 깃발을 단 군함 한 척이 다가옵니다. 포성이 울리고, 성벽 옆 소나무가 크게 흔들립니다." },
+    "palace-capital": { when: "1232년 · 강화도로 가는 배", text: "임금과 신하들을 태운 배가 바다를 건넙니다. 뭍에서는 말을 탄 군대가 바닷가에서 멈춰 섭니다." },
+    "palace-library": { when: "1866년 · 외규장각", text: "비단으로 싼 책들이 상자에 담겨 배로 옮겨집니다. 미추가 안타까운 얼굴로 그 뒤를 따라갑니다." },
     "club-social": { when: "1901년 · 언덕 위의 새 건물", text: "하얀 건물 안에서 피아노 소리와 웃음소리가 새어 나옵니다. 문패에는 낯선 한자 세 글자가 적혀 있어요." },
     "club-concession": { when: "1890년대 · 조계지 경계 계단", text: "돌계단을 가운데 두고 왼쪽과 오른쪽의 집 모양이 전혀 다릅니다. 나라마다 사는 구역이 나뉘어 있어요." },
     "club-firsts": { when: "개항기 · 부두 앞 큰길", text: "부두에서 내린 여행자들이 3층짜리 서양식 건물로 들어갑니다. 미추가 수첩에 '최초'라고 적고 또 적어요." },
@@ -174,43 +234,119 @@ window.INCHEON_GO_STORY = {
     "icn-ferry": { when: "다리가 놓이기 전 · 영종도로 가는 배 위", text: "섬 사람들이 장에 다녀오는 길입니다. 배를 놓치면 다음 배까지 한참을 기다려야 해요." },
   },
 
-  // 미추의 얼굴. 표정에 따라 눈과 입만 바뀝니다. (직접 그린 캐릭터 그림으로 바꾸려면
-  // 이 함수가 <img src="..."> 를 돌려주도록 고치면 됩니다.)
+  // -------------------------------------------------------------------------
+  // 미추의 그림
+  // assets/michu/ 폴더에 normal.png, happy.png, surprised.png, worried.png 를 넣으면
+  // 아래 벡터 그림 대신 그 이미지를 씁니다(배경이 투명한 정사각형 PNG 권장).
+  // 일부 표정만 넣으면 없는 표정은 normal.png 로 대신합니다.
+  // -------------------------------------------------------------------------
+  customImages: {},
+  loadCustomImages() {
+    ["normal", "happy", "surprised", "worried"].forEach((mood) => {
+      const image = new Image();
+      image.onload = () => {
+        this.customImages[mood] = image.src;
+        window.dispatchEvent(new CustomEvent("incheon-go:guide-image"));
+      };
+      image.src = `./assets/michu/${mood}.png`;
+    });
+  },
+
   portrait(mood = "normal") {
+    const custom = this.customImages[mood] || this.customImages.normal;
+    if (custom) return `<img src="${custom}" alt="${this.guide.name}" />`;
+
+    const ink = "#16302a";
     const eyes = {
-      normal: '<circle cx="48" cy="66" r="5.5"/><circle cx="72" cy="66" r="5.5"/>',
-      happy: '<path d="M42 68q6-9 12 0M66 68q6-9 12 0" fill="none" stroke="#17301f" stroke-width="4" stroke-linecap="round"/>',
-      surprised: '<circle cx="48" cy="65" r="7"/><circle cx="72" cy="65" r="7"/><circle cx="50" cy="63" r="2.2" fill="#fff"/><circle cx="74" cy="63" r="2.2" fill="#fff"/>',
-      worried: '<circle cx="48" cy="68" r="5"/><circle cx="72" cy="68" r="5"/><path d="M40 57l13 4M80 57l-13 4" fill="none" stroke="#17301f" stroke-width="3" stroke-linecap="round"/>',
+      normal: `<g fill="${ink}"><ellipse cx="82" cy="118" rx="8" ry="10"/><ellipse cx="118" cy="118" rx="8" ry="10"/></g>
+        <g fill="#fff"><circle cx="85" cy="114" r="3.2"/><circle cx="121" cy="114" r="3.2"/></g>`,
+      happy: `<g fill="none" stroke="${ink}" stroke-width="5.5" stroke-linecap="round"><path d="M72 121q10-15 20 0"/><path d="M108 121q10-15 20 0"/></g>`,
+      surprised: `<g fill="${ink}"><circle cx="82" cy="116" r="11.5"/><circle cx="118" cy="116" r="11.5"/></g>
+        <g fill="#fff"><circle cx="86" cy="111" r="4.4"/><circle cx="122" cy="111" r="4.4"/><circle cx="78" cy="121" r="2"/><circle cx="114" cy="121" r="2"/></g>`,
+      worried: `<g fill="${ink}"><ellipse cx="82" cy="121" rx="7.5" ry="9"/><ellipse cx="118" cy="121" rx="7.5" ry="9"/></g>
+        <g fill="#fff"><circle cx="84" cy="118" r="2.8"/><circle cx="120" cy="118" r="2.8"/></g>
+        <g fill="none" stroke="${ink}" stroke-width="4.5" stroke-linecap="round"><path d="M68 111l20-7"/><path d="M132 111l-20-7"/></g>`,
     };
     const mouths = {
-      normal: '<path d="M52 80q8 6 16 0" fill="none" stroke="#17301f" stroke-width="3.5" stroke-linecap="round"/>',
-      happy: '<path d="M50 78q10 13 20 0z" fill="#17301f"/>',
-      surprised: '<ellipse cx="60" cy="83" rx="5" ry="6.5" fill="#17301f"/>',
-      worried: '<path d="M52 84q8-6 16 0" fill="none" stroke="#17301f" stroke-width="3.5" stroke-linecap="round"/>',
+      normal: `<path d="M90 138q10 9 20 0" fill="none" stroke="${ink}" stroke-width="4.5" stroke-linecap="round"/>`,
+      happy: `<path d="M84 134q16 22 32 0z" fill="${ink}"/><path d="M92 143q8 6 16 0q-8-5-16 0z" fill="#ff8f7a"/>`,
+      surprised: `<ellipse cx="100" cy="142" rx="7.5" ry="10" fill="${ink}"/>`,
+      worried: `<path d="M89 144q11-9 22 0" fill="none" stroke="${ink}" stroke-width="4.5" stroke-linecap="round"/>`,
     };
+    // 팔 모양: 왼팔, 오른팔 (몸통 옆에서 뻗어 나옴)
+    const arms = {
+      normal: `<path d="M52 132q-16 6-18 22"/><path d="M148 128q20-6 22-26"/>`,
+      happy: `<path d="M52 124q-20-8-24-28"/><path d="M148 124q20-8 24-28"/>`,
+      surprised: `<path d="M52 128q-22 0-30-12"/><path d="M148 128q22 0 30-12"/>`,
+      worried: `<path d="M52 138q-14 10-10 28"/><path d="M148 138q14 10 10 28"/>`,
+    };
+    const hands = {
+      normal: `<circle cx="34" cy="156" r="8"/><circle cx="170" cy="100" r="8"/>`,
+      happy: `<circle cx="28" cy="94" r="8"/><circle cx="172" cy="94" r="8"/>`,
+      surprised: `<circle cx="21" cy="114" r="8"/><circle cx="179" cy="114" r="8"/>`,
+      worried: `<circle cx="42" cy="168" r="8"/><circle cx="158" cy="168" r="8"/>`,
+    };
+    const sparkles = mood === "happy"
+      ? `<g fill="#fff6c2"><path d="M30 52l4 10 10 4-10 4-4 10-4-10-10-4 10-4z"/><path d="M172 44l3 7 7 3-7 3-3 7-3-7-7-3 7-3z"/><path d="M182 150l2.5 6 6 2.5-6 2.5-2.5 6-2.5-6-6-2.5 6-2.5z"/></g>`
+      : mood === "surprised"
+        ? `<g fill="none" stroke="#fff6c2" stroke-width="4" stroke-linecap="round"><path d="M100 14v-10"/><path d="M70 20l-6-8"/><path d="M130 20l6-8"/></g>`
+        : mood === "worried"
+          ? `<path d="M150 84q8 12 0 18q-8-6 0-18z" fill="#9fd8ef"/>`
+          : "";
+    const m = eyes[mood] ? mood : "normal";
     return `
-      <svg viewBox="0 0 120 120" role="img" aria-label="시간 등불지기 미추">
+      <svg viewBox="0 0 200 220" role="img" aria-label="${this.guide.title} ${this.guide.name}">
         <defs>
-          <radialGradient id="michu-glow" cx="50%" cy="55%" r="50%">
-            <stop offset="0" stop-color="#f4ffb8" stop-opacity=".95"/>
+          <radialGradient id="michu-aura" cx="50%" cy="56%" r="50%">
+            <stop offset="0" stop-color="#f6ffc4" stop-opacity=".9"/>
+            <stop offset=".6" stop-color="#c7ff58" stop-opacity=".28"/>
             <stop offset="1" stop-color="#c7ff58" stop-opacity="0"/>
           </radialGradient>
-          <linearGradient id="michu-body" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="#fbffd9"/>
-            <stop offset="1" stop-color="#c7ff58"/>
+          <linearGradient id="michu-glass" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#fffde6"/>
+            <stop offset=".55" stop-color="#eaffa8"/>
+            <stop offset="1" stop-color="#b9f04a"/>
           </linearGradient>
+          <linearGradient id="michu-metal" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#3f6a5a"/>
+            <stop offset="1" stop-color="#1d3b33"/>
+          </linearGradient>
+          <radialGradient id="michu-flame" cx="50%" cy="70%" r="60%">
+            <stop offset="0" stop-color="#fff7c9"/>
+            <stop offset=".6" stop-color="#ffd166"/>
+            <stop offset="1" stop-color="#ff9d4d"/>
+          </radialGradient>
         </defs>
-        <circle cx="60" cy="66" r="56" fill="url(#michu-glow)"/>
-        <path d="M46 22a14 12 0 0 1 28 0" fill="none" stroke="#2c4a3c" stroke-width="5" stroke-linecap="round"/>
-        <rect x="38" y="20" width="44" height="13" rx="6" fill="#2c4a3c"/>
-        <rect x="27" y="31" width="66" height="70" rx="29" fill="url(#michu-body)" stroke="#2c4a3c" stroke-width="4"/>
-        <rect x="40" y="99" width="40" height="11" rx="5.5" fill="#2c4a3c"/>
-        <path d="M60 37c5 6 8 9 8 13a8 8 0 0 1-16 0c0-4 3-7 8-13z" fill="#ffd166" opacity=".9"/>
-        <g fill="#17301f">${eyes[mood] || eyes.normal}</g>
-        ${mouths[mood] || mouths.normal}
-        <circle cx="38" cy="78" r="5" fill="#ff9d7a" opacity=".55"/>
-        <circle cx="82" cy="78" r="5" fill="#ff9d7a" opacity=".55"/>
+        <circle cx="100" cy="122" r="98" fill="url(#michu-aura)"/>
+        ${sparkles}
+        <!-- 손잡이 고리 -->
+        <path d="M78 40a22 20 0 0 1 44 0" fill="none" stroke="url(#michu-metal)" stroke-width="8" stroke-linecap="round"/>
+        <!-- 팔 -->
+        <g fill="none" stroke="url(#michu-metal)" stroke-width="9" stroke-linecap="round">${arms[m]}</g>
+        <g fill="#eaffa8" stroke="${ink}" stroke-width="3">${hands[m]}</g>
+        <!-- 발 -->
+        <g fill="url(#michu-metal)"><ellipse cx="80" cy="207" rx="15" ry="8"/><ellipse cx="120" cy="207" rx="15" ry="8"/></g>
+        <!-- 지붕 -->
+        <path d="M58 62q42-36 84 0l6 12H52z" fill="url(#michu-metal)"/>
+        <rect x="50" y="70" width="100" height="10" rx="5" fill="#ffd166"/>
+        <!-- 유리 몸통 -->
+        <rect x="46" y="78" width="108" height="106" rx="46" fill="url(#michu-glass)" stroke="${ink}" stroke-width="5"/>
+        <path d="M62 104q6-16 22-18" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".75"/>
+        <!-- 머리 위의 불꽃 -->
+        <path d="M100 80c6 7 9 10 9 15a9 9 0 0 1-18 0c0-5 3-8 9-15z" fill="url(#michu-flame)">
+          <animateTransform attributeName="transform" type="scale" values="1 1;1.06 .94;.96 1.05;1 1" dur="1.8s" repeatCount="indefinite" additive="sum" />
+        </path>
+        <!-- 얼굴 -->
+        <circle cx="66" cy="134" r="9" fill="#ff9d7a" opacity=".5"/>
+        <circle cx="134" cy="134" r="9" fill="#ff9d7a" opacity=".5"/>
+        ${eyes[m]}
+        ${mouths[m]}
+        <!-- 받침과 시간 눈금 -->
+        <rect x="56" y="178" width="88" height="20" rx="10" fill="url(#michu-metal)"/>
+        <circle cx="100" cy="188" r="7.5" fill="#ffd166" stroke="${ink}" stroke-width="2"/>
+        <path d="M100 188v-4.5M100 188l3.5 2" fill="none" stroke="${ink}" stroke-width="1.8" stroke-linecap="round"/>
       </svg>`;
   },
 };
+
+window.INCHEON_GO_STORY.loadCustomImages();

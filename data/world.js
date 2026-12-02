@@ -19,12 +19,17 @@
 //   recenter      false 로 두면 모델 원점을 그대로 사용 (기본은 바닥 중심을 center 에 맞춤)
 //   removeNodes   모델에서 지울 노드 이름 목록 (예: 바닥판)
 //   forceOpaque   true 면 반투명 재질을 불투명으로 고정
+//   brightness    색 밝기 배율. 모델이 하얗게 뜨면 0.6 처럼 낮춤
 //
 // map 옵션 (랜드마크가 해방되면 지도의 단순 건물을 지워 3D 모델과 겹치지 않게 함)
-//   clearing         [서, 남, 동, 북] 범위 안의 지도 건물을 숨김
+//   clearing         [서, 남, 동, 북] 랜드마크가 차지하는 범위 (묶인 건물을 가려낼 때 사용)
 //   hideFeatureIds   OpenFreeMap 건물 feature id 를 직접 지정해 숨김
 //   groupedFeatureIds 다른 건물과 한 덩어리로 묶인 feature id (범위 밖 건물은 다시 그림)
 //   footprintMask    건물 바닥면을 덮을 GeoJSON geometry
+//   highlight        [서, 남, 동, 북] — 3D 모델이 아직 없을 때, 이 범위 안의 지도 건물을
+//                    금빛으로 칠해 "해방된 랜드마크"로 보여 줌 (없으면 초록 결정이 섬)
+//
+// facts  해방된 랜드마크 표지를 눌렀을 때 나오는 "랜드마크 카드"의 내용 (2~4줄)
 //
 // 현장 탐험 모드 (학생이 실제로 그 장소에 가야 미션이 열림)
 //   챕터   fieldRadiusKm  지역 미션이 열리는 범위 (챕터 center 에서 km)
@@ -61,7 +66,7 @@ window.INCHEON_GO_WORLD = {
       theme: "바다 위에 세운 미래 도시",
       center: [126.6373, 37.3928],
       radii: [0, 0.012, 0.032, 0.078],
-      markerMinZoom: 13.4,
+      markerMinZoom: 14.4,
     },
     {
       id: "port",
@@ -104,6 +109,7 @@ window.INCHEON_GO_WORLD = {
   landmarks: [
     {
       id: "gtower",
+      facts: ["지하 2층·지상 33층, 높이 약 146m", "인천경제자유구역청(IFEZ)과 녹색기후기금(GCF) 사무국이 있어요", "이름의 G는 Green·Global·Growth를 뜻해요"],
       checkin: { radiusM: 200 },
       chapter: "songdo",
       name: "G타워",
@@ -165,6 +171,7 @@ window.INCHEON_GO_WORLD = {
     },
     {
       id: "tribowl",
+      facts: ["셋(Tri)과 그릇(Bowl)을 합친 이름으로 송도·영종·청라를 상징해요", "지붕은 평평하고 바닥이 곡면인 역쉘 구조예요", "공연·전시·축제가 열리는 복합문화예술공간이에요"],
       checkin: { radiusM: 150 },
       chapter: "songdo",
       name: "트라이볼",
@@ -189,12 +196,65 @@ window.INCHEON_GO_WORLD = {
       },
     },
 
+    {
+      id: "posco-tower",
+      facts: ["높이 305m, 지상 68층으로 2014년에 완공했어요", "완공 당시 우리나라에서 가장 높은 건물이었어요", "처음 이름은 '동북아무역타워'였어요"],
+      checkin: { radiusM: 200 },
+      chapter: "songdo",
+      name: "포스코타워-송도",
+      englishName: "POSCO TOWER",
+      caption: "305 m · 68층",
+      center: [126.64423, 37.38939],
+      height: 305,
+      camera: { zoom: 15.9, pitch: 62, bearing: -40 },
+      lockedCamera: { zoom: 15.6, pitch: 64, bearing: 20 },
+      // AI 생성이 아니라 tools/make_posco_tower.py 로 만든 모델입니다. 실제 미터 좌표라 크기·방향을 건드리지 않습니다.
+      model: { url: "./assets/posco-tower/posco-tower.glb?v=2", fit: "none", recenter: false },
+      map: { hideFeatureIds: [3128950522] },
+    },
+    {
+      id: "writing-museum",
+      facts: ["2023년 6월에 문을 열었어요", "'페이지스'라는 이름의 건물은 흰 두루마리를 펼친 모양이에요", "프랑스·중국에 이어 세계에서 세 번째로 문을 연 문자 전문 박물관이에요"],
+      checkin: { radiusM: 150 },
+      chapter: "songdo",
+      name: "국립세계문자박물관",
+      englishName: "WORLD WRITING MUSEUM",
+      caption: "2023 개관 · 흰 두루마리 모양",
+      center: [126.63828, 37.39443],
+      height: 16,
+      camera: { zoom: 17.2, pitch: 58, bearing: 220 },
+      // AI 생성이 아니라 tools/make_writing_museum.py 로 만든 모델입니다. 실제 미터 좌표라 크기·방향을 건드리지 않습니다.
+      model: { url: "./assets/writing-museum/writing-museum.glb?v=7", fit: "none", recenter: false, groundShadow: false, brightness: 0.78 },
+      map: { clearing: [126.6369, 37.3935, 126.6394, 37.3955], groupedFeatureIds: [3128958850] },
+    },
+    {
+      id: "art-center",
+      facts: ["2018년 11월에 문을 연 클래식 음악 공연장이에요", "건물은 지휘자의 손 모양에서 아이디어를 얻었어요", "바다와 맞닿은 송도의 대표 공연장이에요"],
+      checkin: { radiusM: 200 },
+      chapter: "songdo",
+      name: "아트센터인천",
+      englishName: "ARTS CENTER INCHEON",
+      caption: "2018 개관 · 콘서트홀",
+      center: [126.62612, 37.39323],
+      height: 43,
+      camera: { zoom: 17.1, pitch: 62, bearing: 100 },
+      // 위키미디어 공용 사진(CC BY-SA 4.0)으로 Tripo 에서 만든 모델. assets/art-center/ATTRIBUTION.md 참고
+      // 유리 정면이 바다(서쪽)를 향하도록 돌렸습니다. 방향이 어긋나 보이면 headingDeg 를 조정하세요.
+      model: { url: "./assets/art-center/art-center.glb", headingDeg: 110, brightness: 0.8 },
+      map: {
+        clearing: [126.6255, 37.3927, 126.6268, 37.3938],
+        // 지도에서는 1 km 북쪽의 다른 건물과 한 덩어리로 묶여 있습니다.
+        groupedFeatureIds: [3767140910],
+      },
+    },
+
     // ---- 아래 랜드마크는 3D 모델을 기다리는 자리입니다. -----------------------
     // GLB 가 준비되면 model: null 을 { url: "./assets/<id>/<파일>.glb" } 로 바꾸세요.
     // center 는 OpenStreetMap 검색으로 얻은 대표 지점입니다. 모델을 심을 때 건물 중심에 맞게
     // 미세 조정하고(offsetMeters, headingDeg), 필요하면 map.clearing 으로 지도 건물을 가리세요.
     {
       id: "jemulpo-club",
+      facts: ["1901년 인천에 살던 외국인들의 사교 모임 장소로 지어졌어요", "'구락부'는 클럽(club)을 한자 소리로 옮긴 말이에요", "여러 나라가 함께 쓰던 각국 조계의 언덕에 있어요"],
       checkin: { radiusM: 100 },
       chapter: "port",
       name: "제물포구락부",
@@ -202,11 +262,19 @@ window.INCHEON_GO_WORLD = {
       caption: "1901 · 개항기 외국인 사교장",
       center: [126.62255, 37.47464],
       height: 12,
-      camera: { zoom: 18.2, pitch: 64, bearing: 20 },
-      model: null,
+      camera: { zoom: 18.4, pitch: 62, bearing: 70 },
+      model: {
+        url: "./assets/jemulpo-club/jemulpo-club.glb",
+        fit: "footprint",
+        footprint: [18, 24],
+        headingDeg: -60,
+        brightness: 0.85,
+      },
+      map: { clearing: [126.62232, 37.47448, 126.62278, 37.47482], groupedFeatureIds: [4689259600, 10683119630] },
     },
     {
       id: "jajang-museum",
+      facts: ["옛 중국 음식점 '공화춘' 건물을 고쳐 만든 박물관이에요", "짜장면은 중국 산둥 지방 음식이 한국식으로 바뀐 것이에요", "옛 청국 조계였던 인천 차이나타운에 있어요"],
       checkin: { radiusM: 100 },
       chapter: "port",
       name: "짜장면박물관",
@@ -214,35 +282,146 @@ window.INCHEON_GO_WORLD = {
       caption: "옛 공화춘 · 차이나타운",
       center: [126.61818, 37.47484],
       height: 11,
-      camera: { zoom: 18.2, pitch: 64, bearing: -30 },
-      model: null,
+      camera: { zoom: 18.4, pitch: 62, bearing: -71 },
+      model: {
+        url: "./assets/jajang-museum/jajang-museum.glb",
+        fit: "footprint",
+        footprint: [29, 17],
+        headingDeg: -71,
+        offsetMeters: [3, 5],
+        brightness: 0.85,
+      },
+      map: { clearing: [126.61797, 37.47468, 126.61846, 37.47508], groupedFeatureIds: [4689259600, 10683119630] },
+    },
+    {
+      id: "dapdong",
+      facts: ["1897년에 처음 완성되고 1937년에 지금 모습으로 고쳐 지었어요", "붉은 벽돌로 지은 로마네스크 양식 성당이에요", "앞쪽에 종탑 세 개가 서 있어요"],
+      checkin: { radiusM: 120 },
+      chapter: "port",
+      name: "답동성당",
+      englishName: "DAPDONG CATHEDRAL",
+      caption: "1897 · 붉은 벽돌 성당",
+      center: [126.62994, 37.47107],
+      height: 30,
+      camera: { zoom: 18.0, pitch: 62, bearing: 45 },
+      // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/dapdong/ATTRIBUTION.md 참고. 방향(headingDeg)은 어림값입니다.
+      model: { url: "./assets/dapdong/dapdong.glb", headingDeg: 45, brightness: 0.85 },
+    },
+    {
+      id: "open-port-museum",
+      facts: ["옛 일본 제1은행 인천지점 건물이에요", "1899년에 돌로 지었고 지붕 가운데에 둥근 돔이 있어요", "2010년에 인천개항박물관으로 문을 열었어요"],
+      checkin: { radiusM: 100 },
+      chapter: "port",
+      name: "인천개항박물관",
+      englishName: "OPEN PORT MUSEUM",
+      caption: "1899 · 옛 일본 제1은행",
+      center: [126.62058, 37.47327],
+      height: 11,
+      camera: { zoom: 18.4, pitch: 62, bearing: -30 },
+      // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/open-port-museum/ATTRIBUTION.md 참고. 방향(headingDeg)은 어림값입니다.
+      model: { url: "./assets/open-port-museum/open-port-museum.glb", headingDeg: -146, brightness: 0.85 },
+    },
+    {
+      id: "hongyemun",
+      facts: ["무지개처럼 둥근 문이라는 뜻이에요", "1908년 화강암을 쌓아 만들었어요", "항구 쪽과 지금의 동인천역 쪽을 이어 주었어요"],
+      checkin: { radiusM: 100 },
+      chapter: "port",
+      name: "홍예문",
+      englishName: "HONGYEMUN",
+      caption: "1908 · 무지개 돌문",
+      center: [126.62624, 37.47476],
+      height: 13,
+      camera: { zoom: 18.4, pitch: 62, bearing: 0 },
+      // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/hongyemun/ATTRIBUTION.md 참고. 방향(headingDeg)은 어림값입니다.
+      model: { url: "./assets/hongyemun/hongyemun.glb", headingDeg: 28, brightness: 0.85 },
+    },
+    {
+      id: "macarthur-statue",
+      facts: ["인천상륙작전을 기념해 1957년에 세웠어요", "인천상륙작전은 1950년 9월 15일에 벌어졌어요", "동상을 세우며 만국공원이 자유공원이 되었어요"],
+      checkin: { radiusM: 120 },
+      chapter: "port",
+      name: "맥아더 장군 동상",
+      englishName: "MACARTHUR STATUE",
+      caption: "1957 · 자유공원",
+      center: [126.62125, 37.47545],
+      height: 13,
+      camera: { zoom: 18.6, pitch: 62, bearing: 90 },
+      // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/macarthur-statue/ATTRIBUTION.md 참고. 방향(headingDeg)은 어림값입니다.
+      model: { url: "./assets/macarthur-statue/macarthur-statue.glb", headingDeg: 90, brightness: 0.85 },
     },
     {
       id: "dolmen",
+      facts: ["청동기 시대에 만든 무덤이에요", "받침돌 위에 넓은 덮개돌을 올린 탁자식 고인돌이에요", "2000년 고창·화순 고인돌과 함께 유네스코 세계유산이 되었어요"],
       checkin: { radiusM: 250 },
       chapter: "ganghwa",
       name: "강화 부근리 고인돌",
       englishName: "GANGHWA DOLMEN",
       caption: "청동기 시대 · 유네스코 세계유산",
       center: [126.43716, 37.77395],
-      height: 2.6,
-      camera: { zoom: 18.6, pitch: 62, bearing: 30 },
-      model: null,
+      // 실제 높이는 약 2.6 m 이지만 지도에서 잘 보이도록 약 4배로 키워 보여 줍니다.
+      height: 10,
+      camera: { zoom: 18.9, pitch: 62, bearing: 30 },
+      // 위키미디어 공용 사진(CC BY-SA 3.0)으로 Tripo 에서 만든 모델. assets/dolmen/ATTRIBUTION.md 참고
+      model: { url: "./assets/dolmen/dolmen.glb", brightness: 0.5 },
     },
     {
       id: "gwangseongbo",
+      facts: ["강화 해협을 지키던 조선의 요새예요", "1871년 신미양요 때 가장 치열한 전투가 벌어졌어요", "어재연 장군과 조선군이 끝까지 맞서 싸웠어요"],
       checkin: { radiusM: 300 },
       chapter: "ganghwa",
       name: "광성보",
       englishName: "GWANGSEONGBO",
       caption: "1871 신미양요 격전지",
       center: [126.52994, 37.66479],
-      height: 9,
-      camera: { zoom: 17.6, pitch: 64, bearing: 80 },
-      model: null,
+      height: 11,
+      camera: { zoom: 18.6, pitch: 62, bearing: -90 },
+      model: { url: "./assets/gwangseongbo/gwangseongbo.glb", headingDeg: -90, brightness: 0.85 },
+    },
+    {
+      id: "jeondeungsa",
+      facts: ["삼랑성(정족산성) 안에 있는 오래된 절이에요", "대웅전 처마 밑의 사람 모양 조각이 유명해요", "1866년 병인양요 때 양헌수 장군이 이 산성에서 프랑스군을 물리쳤어요"],
+      checkin: { radiusM: 250 },
+      chapter: "ganghwa",
+      name: "전등사 대웅전",
+      englishName: "JEONDEUNGSA",
+      caption: "산성 안의 오래된 절",
+      center: [126.48465, 37.63197],
+      height: 11,
+      camera: { zoom: 18.6, pitch: 62, bearing: -20 },
+      // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/jeondeungsa/ATTRIBUTION.md 참고. 방향(headingDeg)은 어림값입니다.
+      model: { url: "./assets/jeondeungsa/jeondeungsa.glb", headingDeg: -20, brightness: 0.85 },
+    },
+    {
+      id: "chojijin",
+      facts: ["강화 해협을 지키던 요새예요", "1871년 신미양요 때 미군이 이곳으로 상륙했어요", "1875년 운요호 사건이 일어난 곳으로, 소나무에 포탄 자국이 남아 있어요"],
+      checkin: { radiusM: 200 },
+      chapter: "ganghwa",
+      name: "초지진",
+      englishName: "CHOJIJIN",
+      caption: "신미양요 · 운요호 사건",
+      center: [126.53222, 37.63264],
+      height: 10,
+      camera: { zoom: 18.6, pitch: 62, bearing: 90 },
+      // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/chojijin/ATTRIBUTION.md 참고. 방향(headingDeg)은 어림값입니다.
+      model: { url: "./assets/chojijin/chojijin.glb", headingDeg: 90, brightness: 0.85 },
+    },
+    {
+      id: "goryeogung",
+      facts: ["고려가 몽골에 맞서 1232년부터 약 39년 동안 수도로 삼은 곳이에요", "정조 때 왕실 도서관 외규장각을 두었어요", "1866년 프랑스군이 빼앗아 간 의궤가 2011년에 돌아왔어요"],
+      checkin: { radiusM: 250 },
+      chapter: "ganghwa",
+      name: "고려궁지 · 외규장각",
+      englishName: "GORYEO PALACE SITE",
+      caption: "1232 강화 천도 · 외규장각",
+      center: [126.48513, 37.7514],
+      height: 10,
+      camera: { zoom: 18.6, pitch: 62, bearing: 0 },
+      // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/goryeogung/ATTRIBUTION.md 참고. 방향(headingDeg)은 어림값입니다.
+      model: { url: "./assets/goryeogung/goryeogung.glb", headingDeg: 0, brightness: 0.85 },
     },
     {
       id: "incheon-bridge",
+      facts: ["전체 길이 약 21.4km, 2009년에 개통했어요", "주탑 높이는 약 238m, 두 주탑 사이는 800m예요", "주탑에서 내린 케이블이 상판을 붙잡는 사장교예요"],
       // 주탑은 바다 위 고속도로에 있어 걸어갈 수 없습니다. 다리가 보이는 기념관을 도착 지점으로 씁니다.
       checkin: { radiusM: 400, center: [126.51506, 37.46929], name: "인천대교 기념관" },
       chapter: "yeongjong",
@@ -251,11 +430,13 @@ window.INCHEON_GO_WORLD = {
       caption: "주탑 238.5 m · 사장교",
       center: [126.56681, 37.41373],
       height: 238.5,
-      camera: { zoom: 14.6, pitch: 66, bearing: 40 },
-      model: null,
+      camera: { zoom: 14.3, pitch: 70, bearing: 35 },
+      // AI 생성이 아니라 tools/make_incheon_bridge.py 로 만든 모델입니다. 실제 미터 좌표라 크기·방향을 건드리지 않습니다.
+      model: { url: "./assets/incheon-bridge/incheon-bridge.glb?v=3", fit: "none", recenter: false, groundShadow: false, brightness: 0.72 },
     },
     {
       id: "icn-terminal",
+      facts: ["2001년 3월 29일에 문을 열었어요", "영종도와 용유도 사이의 바다를 메운 땅에 지었어요", "동북아시아를 대표하는 허브 공항이에요"],
       checkin: { radiusM: 600 },
       chapter: "yeongjong",
       name: "인천국제공항 제1여객터미널",

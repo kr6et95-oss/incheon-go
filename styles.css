@@ -1098,3 +1098,188 @@ body.field-mode.detail-view .hero-copy, body.field-mode .hero-copy { opacity: 0;
   .story-portrait { width: 72px; height: 72px; }
   #story-text { font-size: 14.5px; }
 }
+
+
+/* 미추 그림을 더 크게, 직접 넣은 이미지도 맞게 */
+.story-portrait { width: 138px; height: 150px; margin: -34px 0 -8px -4px; }
+.story-portrait svg, .story-portrait img, .intro-michu svg, .intro-michu img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.story-card { align-items: flex-end; }
+.story-body { align-self: center; }
+.intro-card { position: relative; }
+.intro-michu { position: absolute; right: 10px; top: -6px; width: 128px; height: 140px; animation: michuFloat 2.6s ease-in-out infinite alternate; pointer-events: none; }
+@media (max-width: 760px) {
+  .story-portrait { width: 96px; height: 106px; margin: -26px 0 -4px -2px; }
+  .intro-michu { width: 84px; height: 92px; right: 4px; top: 4px; }
+}
+@media (prefers-reduced-motion: reduce) { .intro-michu { animation: none; } }
+
+
+/* ==========================================================================
+   탐험대원 · 랜드마크 카드 도감
+   ========================================================================== */
+.topbar { grid-template-columns: auto 1fr auto auto; gap: 10px; }
+.album-button {
+  height: 42px;
+  padding: 0 14px;
+  border: 1px solid rgba(255,209,102,.5);
+  border-radius: 12px;
+  background: rgba(255,209,102,.12);
+  color: #ffd166;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.album-button b { margin-left: 4px; color: var(--ink); }
+.album-button:hover { background: rgba(255,209,102,.22); }
+.album-button.bump { animation: albumBump .6s ease; }
+@keyframes albumBump { 40% { transform: scale(1.14); box-shadow: 0 0 24px rgba(255,209,102,.5); } }
+body:not(.game-active) .album-button { display: none; }
+
+.explorer-picker { margin: 14px 0 0; }
+.explorer-row { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+#explorer-name {
+  flex: 1 1 150px;
+  height: 44px;
+  padding: 0 13px;
+  border: 1px solid rgba(255,255,255,.18);
+  border-radius: 11px;
+  background: rgba(255,255,255,.05);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+#explorer-name:focus { outline: 2px solid var(--lime); outline-offset: 1px; }
+.explorer-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.explorer-chip {
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 17px;
+  background: rgba(255,255,255,.04);
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.explorer-chip.active { border-color: var(--lime); color: var(--lime); background: rgba(199,255,88,.12); }
+
+.album-modal {
+  position: absolute;
+  z-index: 62;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  overflow-y: auto;
+  background: rgba(1,7,6,.74);
+  backdrop-filter: blur(7px);
+}
+.album-modal[hidden] { display: none; }
+.album-sheet { position: relative; width: min(860px, 100%); margin: auto; padding: 26px; border-radius: 22px; }
+.album-sheet h2 { margin: 6px 0 4px; font-size: 24px; letter-spacing: -.03em; }
+.album-summary { margin: 0 0 16px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.album-summary b { color: #ffd166; }
+.album-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+.album-detail { display: grid; grid-template-columns: minmax(200px, 260px) 1fr; gap: 22px; align-items: center; }
+.album-detail[hidden] { display: none; }
+.album-detail h3 { margin: 0 0 4px; font-size: 22px; }
+.album-detail .detail-caption { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+.album-detail ul { margin: 0 0 14px; padding: 0; list-style: none; display: grid; gap: 7px; font-size: 14px; line-height: 1.55; }
+.album-detail li { padding-left: 14px; border-left: 3px solid var(--lime); }
+.badge-list { display: grid; gap: 6px; margin: 0 0 16px; font-size: 13px; }
+.badge-list span { color: #6f7d77; }
+.badge-list span.on { color: #ffd166; }
+.detail-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.detail-actions button {
+  height: 42px;
+  padding: 0 16px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 11px;
+  background: rgba(255,255,255,.05);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.detail-actions button.primary { border-color: var(--lime); background: var(--lime); color: #07110f; }
+.earned-title { margin: 0 0 6px; color: #ffd166; font-size: 13px; font-weight: 700; letter-spacing: .14em; }
+
+/* 카드 한 장 */
+.lm-card {
+  --c1: #1f8a8a;
+  --c2: #0d3b4a;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  aspect-ratio: 5 / 7;
+  padding: 9px;
+  border: 0;
+  border-radius: 14px;
+  background: linear-gradient(160deg, var(--c1), var(--c2));
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  box-shadow: 0 8px 22px rgba(0,0,0,.4), inset 0 0 0 2px rgba(255,255,255,.22);
+  transition: transform .18s, box-shadow .18s;
+}
+.lm-card:hover { transform: translateY(-4px) rotate(-1deg); box-shadow: 0 14px 30px rgba(0,0,0,.5), inset 0 0 0 2px rgba(255,255,255,.4); }
+.lm-card .card-top { display: flex; justify-content: space-between; align-items: center; font-size: 10px; font-weight: 700; letter-spacing: .08em; opacity: .9; }
+.lm-card .card-stars { color: #ffd166; font-size: 12px; letter-spacing: 1px; }
+.lm-card .card-stars i { color: rgba(255,255,255,.28); font-style: normal; }
+.lm-card .card-art {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  margin: 7px 0;
+  border-radius: 9px;
+  background: rgba(0,0,0,.22);
+  color: rgba(255,255,255,.92);
+  overflow: hidden;
+  min-height: 0;
+}
+.lm-card .card-art svg { width: 62%; height: 62%; }
+.lm-card .card-art img { width: 100%; height: 100%; object-fit: cover; }
+.lm-card .card-name { font-size: 14px; font-weight: 700; line-height: 1.25; word-break: keep-all; }
+.lm-card .card-sub { margin-top: 2px; font-size: 9.5px; opacity: .78; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lm-card.locked { background: linear-gradient(160deg, #2a3632, #121a18); color: #70807a; box-shadow: inset 0 0 0 2px rgba(255,255,255,.08); }
+.lm-card.locked .card-art { font-size: 44px; font-weight: 700; color: #4a5853; }
+.lm-card.stars-2::after, .lm-card.stars-3::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.34) 46%, rgba(255,209,102,.3) 52%, transparent 66%);
+  background-size: 260% 100%;
+  animation: cardShine 3.2s linear infinite;
+  pointer-events: none;
+}
+.lm-card.stars-3 { box-shadow: 0 8px 26px rgba(255,209,102,.35), inset 0 0 0 2.5px #ffd166; }
+@keyframes cardShine { from { background-position: 130% 0; } to { background-position: -130% 0; } }
+.lm-card.big { cursor: default; }
+.lm-card.big:hover { transform: none; }
+.lm-card.big .card-name { font-size: 19px; }
+.lm-card.big .card-sub { font-size: 11.5px; }
+.lm-card.big .card-top { font-size: 12px; }
+.lm-card.big .card-stars { font-size: 16px; }
+.lm-card.earned { animation: cardEarn .9s cubic-bezier(.2,.9,.3,1.2); }
+@keyframes cardEarn { from { opacity: 0; transform: translateY(40px) rotateY(180deg) scale(.6); } }
+@media (prefers-reduced-motion: reduce) { .lm-card.stars-2::after, .lm-card.stars-3::after, .lm-card.earned, .album-button.bump { animation: none; } }
+@media (max-width: 760px) {
+  .topbar { grid-template-columns: 1fr auto auto; }
+  .album-button { padding: 0 10px; }
+  .album-sheet { padding: 18px; }
+  .album-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 9px; }
+  .lm-card .card-name { font-size: 12px; }
+  .album-detail { grid-template-columns: 1fr; }
+  .album-detail .lm-card { max-width: 220px; margin: 0 auto; }
+}
+
+
+/* 카드 일러스트: 가로 4 : 세로 3 그림 칸 */
+.lm-card { aspect-ratio: 5 / 6.6; }
+.lm-card .card-art { flex: none; aspect-ratio: 4 / 3; margin: 6px 0 8px; background: rgba(0,0,0,.25); box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.35); }
+.lm-card .card-art svg { width: 100%; height: 100%; display: block; }
+.lm-card.locked .card-art { box-shadow: none; }
+.lm-card .card-name { margin-top: auto; }
+.lm-card .card-sub { margin-bottom: 2px; }
