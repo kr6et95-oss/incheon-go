@@ -84,4 +84,27 @@ for x in (-21, -11, 5, 15):
 m.box((-3, 10.4, -32.9), (8, 1.8, 0.4), DARK); m.box((-3, 10.75, -33.12), (7, 1.1, 0.06), WHITE)
 for y in (12.5, 17.0, 21.5):                                                           # 남쪽 벽 창 띠
     m.box((7.5, y, ZB - 0.06), (56, 1.4, 0.1), DARK)
+
+# ── 주변 꾸미기 (2026-12-03 추가): 사람, 나무, 벤치 등 ─────────────────────
+from glbkit import ground, blob, tree as _tree, ribbon, smooth_path, mix
+_rng2 = np.random.default_rng(99)
+def person(x, z, col, y=0.0):
+    m.cyl((x, z), 0.3, 0.26, y, y + 1.15, hexcol(col), seg=6); blob(m, x, y + 1.5, z, 0.28, hexcol("#f1c9a5"), seg=5)
+def bench(x, z, yaw=0.0):
+    m.box((x, 0.4, z), (1.8, 0.08, 0.5), hexcol("#a07a55"), yaw=yaw); m.box((x, 0, z), (1.6, 0.4, 0.35), hexcol("#3b4148"), yaw=yaw)
+PCOL = ["#3f6fb5", "#e07a5f", "#81b29a", "#f2cc8f", "#6d597a", "#e63946", "#2a9d8f", "#ffb703"]
+m.box((0, -0.04, ZF + 11), (110, 0.06, 18), hexcol("#c9c3b5"))             # 북광장
+for x in np.arange(-50, 52, 6): m.box((x, -0.02, ZF + 11), (0.12, 0.03, 18), hexcol("#b5ae9f"))
+m.box((0, -0.05, ZF + 25), (120, 0.06, 10), hexcol("#6f7376"))              # 앞 도로
+for x in np.arange(-56, 58, 6): m.box((x, -0.02, ZF + 25), (3, 0.03, 0.25), hexcol("#f1f1ee"))
+def car(x, z, col, L=4.4):
+    m.box((x, 0.3, z), (L, 0.9, 1.9), hexcol(col)); m.box((x - 0.2, 1.2, z), (L * 0.55, 0.65, 1.7), hexcol("#9fc3d1"))
+    for u in (-L * 0.32, L * 0.32):
+        for v in (-0.95, 0.95): m.cyl((x + u, z + v), 0.35, 0.35, 0, 0.3, hexcol("#2b2b2b"), seg=8)
+for k, x in enumerate([-40, -33, -26, 30, 37]): car(x, ZF + 22.5, ["#f2b134", "#f2b134", "#f2b134", "#e9ecef", "#3f6fb5"][k])
+m.box((10, 0.4, ZF + 27.3), (11, 2.6, 2.6), hexcol("#2a9d8f")); m.box((10, 3.0, ZF + 27.3), (10.6, 0.3, 2.4), hexcol("#e9ecef"))   # 버스
+m.box((10, 1.6, ZF + 26.0), (10, 1.0, 0.05), hexcol("#9fc3d1"))
+for x in (-38, -20, 18, 38): _tree(m, x, ZF + 17.5, _rng2, kind="round", h=7); bench(x + 3, ZF + 17.5)
+for k in range(16):
+    person(_rng2.uniform(-45, 45), ZF + _rng2.uniform(3, 15), PCOL[k % 8])
 m.save(sys.argv[1] if len(sys.argv) > 1 else "dongincheon-station.glb", "dongincheon-station")

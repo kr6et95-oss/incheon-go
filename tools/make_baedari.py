@@ -59,4 +59,24 @@ for i in range(3):
 # 전봇대
 m.cyl((2.6, 2.3), 0.18, 0.14, 0, 8.6, hexcol("#8e8a80"), seg=8); m.beam((1.6, 8.0, 2.3), (3.6, 8.0, 2.3), 0.1, 0.1, hexcol("#6b6b66"))
 m.box((2.6, 6.0, 2.5), (0.5, 0.7, 0.1), hexcol("#f1cf3b"))
+
+# ── 주변 꾸미기 (2026-12-03 추가): 사람, 나무, 벤치 등 ─────────────────────
+from glbkit import ground, blob, tree as _tree, ribbon, smooth_path, mix
+_rng2 = np.random.default_rng(99)
+def person(x, z, col, y=0.0):
+    m.cyl((x, z), 0.3, 0.26, y, y + 1.15, hexcol(col), seg=6); blob(m, x, y + 1.5, z, 0.28, hexcol("#f1c9a5"), seg=5)
+def bench(x, z, yaw=0.0):
+    m.box((x, 0.4, z), (1.8, 0.08, 0.5), hexcol("#a07a55"), yaw=yaw); m.box((x, 0, z), (1.6, 0.4, 0.35), hexcol("#3b4148"), yaw=yaw)
+PCOL = ["#3f6fb5", "#e07a5f", "#81b29a", "#f2cc8f", "#6d597a", "#e63946", "#2a9d8f", "#ffb703"]
+m.box((-5.5, -0.05, 6.0), (30, 0.06, 7.0), hexcol("#7b7f82"))                 # 골목 길
+for x in np.arange(-19, 9, 3.0): m.box((x, -0.02, 6.0), (1.4, 0.03, 0.15), hexcol("#e9e4cf"))
+m.box((-5.5, -0.02, 10.6), (30, 0.12, 2.4), PAVE)                              # 맞은편 보도
+for x, c in [(-8.5, "#7a5c3e"), (-1.5, "#7a5c3e")]:                              # 책 수레
+    m.box((x, 0.6, 3.2), (1.8, 0.6, 0.9), hexcol(c))
+    for j in range(8): m.box((x - 0.75 + j * 0.2, 1.2, 3.2), (0.16, 0.32, 0.6), BOOKS[_rng2.integers(len(BOOKS))])
+    for u in (-0.7, 0.7): m.cyl((x + u, 3.65), 0.3, 0.3, 0, 0.08, hexcol("#3b4148"), seg=8)
+for x, z, c in [(-7.5, 3.9, 0), (-0.5, 4.0, 1), (3.4, 2.4, 2), (-12, 2.6, 3), (5.5, 7.2, 4), (-15, 8, 5)]: person(x, z, PCOL[c])
+_tree(m, -17.5, 10.6, _rng2, kind="round", h=6.5); _tree(m, 6.5, 10.6, _rng2, kind="round", h=6.0)
+m.cyl((7.5, 2.5), 0.35, 0.35, 0, 0.08, hexcol("#3b4148"), seg=8); m.cyl((8.6, 2.5), 0.35, 0.35, 0, 0.08, hexcol("#3b4148"), seg=8)
+m.beam((7.5, 0.45, 2.5), (8.6, 0.45, 2.5), 0.06, 0.06, hexcol("#2a9d8f")); person(8.0, 2.5, "#ffb703", y=0.35)
 m.save(sys.argv[1] if len(sys.argv) > 1 else "baedari.glb", "baedari")

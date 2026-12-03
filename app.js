@@ -2209,7 +2209,7 @@ function openMission(index) {
     document.body.classList.add("detail-view");
     const camera = landmark.lockedCamera || landmark.camera || {};
     map.flyTo({
-      center: landmark.center,
+      center: camera.center || landmark.center,
       zoom: camera.zoom ?? 16.6,
       pitch: camera.pitch ?? 65,
       bearing: camera.bearing ?? 0,
@@ -2558,7 +2558,7 @@ function focusLandmark(id) {
   document.body.classList.add("detail-view");
   const camera = landmark.camera || {};
   map.flyTo({
-    center: landmark.center,
+    center: camera.center || landmark.center,
     zoom: camera.zoom ?? 17,
     pitch: camera.pitch ?? 62,
     bearing: camera.bearing ?? 0,

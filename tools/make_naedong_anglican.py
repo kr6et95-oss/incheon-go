@@ -113,4 +113,28 @@ for j in range(8):
 m.cyl(BC, BR + 0.55, BR + 0.55, TH + 4.6, TH + 4.9, DARK, seg=8)                       # 처마
 m.cyl(BC, BR + 0.7, 0.25, TH + 4.9, TH + 6.3, TILE, seg=8, top=TILE2)                  # 기와 지붕
 m.box((0, TH + 6.3, BC[1]), (0.14, 1.9, 0.14), DARK); m.box((0, TH + 7.5, BC[1]), (1.1, 0.14, 0.14), DARK)   # 십자가
+
+# ── 주변 꾸미기 (2026-12-03 추가): 사람, 나무, 벤치 등 ─────────────────────
+from glbkit import ground, blob, tree as _tree, ribbon, smooth_path, mix
+_rng2 = np.random.default_rng(99)
+def person(x, z, col, y=0.0):
+    m.cyl((x, z), 0.3, 0.26, y, y + 1.15, hexcol(col), seg=6); blob(m, x, y + 1.5, z, 0.28, hexcol("#f1c9a5"), seg=5)
+def bench(x, z, yaw=0.0):
+    m.box((x, 0.4, z), (1.8, 0.08, 0.5), hexcol("#a07a55"), yaw=yaw); m.box((x, 0, z), (1.6, 0.4, 0.35), hexcol("#3b4148"), yaw=yaw)
+PCOL = ["#3f6fb5", "#e07a5f", "#81b29a", "#f2cc8f", "#6d597a", "#e63946", "#2a9d8f", "#ffb703"]
+def _c(x, z, t):
+    if -2 < x < 2 and z > 6: return hexcol("#d3c7ae")
+    return mix(mix(hexcol("#7fae58"), hexcol("#6c9c4b"), 0.5 + 0.5 * np.sin(x * 0.5 + z * 0.3)), hexcol("#8d9a6a"), max(0, t - 0.8) / 0.2)
+ground(m, lambda th: 22 + 2 * np.sin(3 * th + 1) + 1.5 * np.sin(5 * th), hexcol("#7fae58"), hexcol("#8d9a6a"), rings=7, seg=48, colfun=_c, y=-0.04, drop=0.3)
+ribbon(m, [(0, 7), (0, 21)], 2.6, 0.0, hexcol("#d3c7ae"))
+for x, z, k in [(-10, 8, "round"), (10, 9, "cherry"), (-12, -6, "dark"), (11, -8, "round"), (-9, -16, "korpine"), (9, -17, "dark"), (-15, 14, "korpine"), (14, 15, "round")]:
+    _tree(m, x, z, _rng2, kind=k, h=_rng2.uniform(6, 8.5))
+for x, z, c in [(-5, 13, "#e2574c"), (5, 13, "#f3c64b"), (-7, 3, "#9a6cc8")]:
+    m.cyl((x, z), 1.8, 1.6, 0, 0.35, hexcol(c), seg=10)
+for k in range(24):                                                # 낮은 돌담
+    a = 2 * np.pi * k / 24
+    if abs(a - np.pi / 2) < 0.18: continue
+    r = 20.5 + 1.2 * np.sin(3 * a + 1); a2 = a + 2 * np.pi / 24; r2 = 20.5 + 1.2 * np.sin(3 * a2 + 1)
+    m.beam((r * np.cos(a), 0.4, r * np.sin(a)), (r2 * np.cos(a2), 0.4, r2 * np.sin(a2)), 0.6, 0.9, hexcol("#8d8c85"))
+bench(-4, 17, 0); bench(4, 17, 0); person(-1, 15, PCOL[0]); person(1.3, 11, PCOL[1]); person(-4, 17.3, PCOL[4], y=0.1)
 m.save(sys.argv[1] if len(sys.argv) > 1 else "naedong-anglican.glb", "naedong-anglican")
