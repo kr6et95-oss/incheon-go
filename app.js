@@ -572,6 +572,7 @@ function buildJournal() {
         const landmark = mission.landmark ? landmarkById.get(mission.landmark) : null;
         items.push({ key: `meet:${mission.id}`, title: `${landmark ? landmark.name : mission.title} · 그 시대 사람과의 만남`, sub: story.scenes?.[mission.id]?.when || mission.subtitle, lines: encounter });
       }
+      if (story.after?.[mission.id]) items.push({ key: `after:${mission.id}`, title: `${mission.title} · 그 뒤의 이야기`, sub: mission.subtitle, lines: story.after[mission.id] });
       if (mission.landmark && mission.required) {
         const required = getLandmarkRequired(mission.landmark);
         if (required[required.length - 1] === mission && story.landmarks?.[mission.landmark]) {
@@ -584,6 +585,7 @@ function buildJournal() {
     if (chapterStory.epilogue) items.push({ key: `epilogue:${chapter.id}`, title: "불씨를 돌려받다", sub: "지역의 기억을 모두 되찾았을 때", lines: chapterStory.epilogue, ember: true });
     sections.push({ id: chapter.id, title: chapter.name, items });
   });
+  if (story.interludes) sections.push({ id: "fog", title: "안개의 목소리", items: Object.keys(story.interludes).sort().map((n) => ({ key: `interlude:${n}`, title: `불씨 ${n}개 · 안개가 속삭이다`, sub: "불씨를 모을 때마다 들려오는 목소리", lines: story.interludes[n] })) });
   if (story.finale) sections.push({ id: "end", title: "마지막 이야기", items: [{ key: "finale", title: "안개가 걷히다", sub: "모든 지역을 되찾았을 때", lines: story.finale }] });
   return sections;
 }
@@ -629,9 +631,9 @@ function renderJournal() {
         <h4>${escapeHtml(section.title)} <small>${open}/${section.items.length}</small></h4>
         ${section.items.map((item) => {
           const unlocked = isStorySeen(item.key);
-          return `<button class="journal-item ${unlocked ? "" : "locked"} ${item.ember ? "ember-item" : ""}" type="button" ${unlocked ? `data-journal="${escapeHtml(item.key)}"` : "disabled"}>
-            <span class="journal-icon">${unlocked ? (item.ember ? "🔥" : item.key.startsWith("meet:") ? "🕰" : item.key.startsWith("landmark:") ? "✦" : "📖") : "🔒"}</span>
-            <span class="journal-text"><b>${unlocked ? escapeHtml(item.title) : "아직 열리지 않은 기억"}</b><small>${unlocked ? escapeHtml(item.sub || "") : escapeHtml(section.title === "여행의 시작" || section.title === "마지막 이야기" ? "" : `${section.title}을(를) 탐험하면 열려요`)}</small></span>
+          return `<button class="journal-item ${unlocked ? "" : "locked"} ${item.ember ? "ember-item" : ""} ${item.key.startsWith("after:") ? "after-item" : ""}" type="button" ${unlocked ? `data-journal="${escapeHtml(item.key)}"` : "disabled"}>
+            <span class="journal-icon">${unlocked ? (item.ember ? "🔥" : item.key.startsWith("meet:") ? "🕰" : item.key.startsWith("after:") ? "💬" : item.key.startsWith("interlude:") ? "🌫️" : item.key.startsWith("landmark:") ? "✦" : "📖") : "🔒"}</span>
+            <span class="journal-text"><b>${unlocked ? escapeHtml(item.title) : "아직 열리지 않은 기억"}</b><small>${unlocked ? escapeHtml(item.sub || "") : escapeHtml(section.id === "start" || section.id === "end" ? "" : section.id === "fog" ? "불씨를 모으면 열려요" : `${section.title}을(를) 탐험하면 열려요`)}</small></span>
             <span class="journal-play">${unlocked ? "다시 보기 ▶" : ""}</span>
           </button>`;
         }).join("")}
@@ -834,7 +836,7 @@ function playStory(key, lines, onDone, { replay = false } = {}) {
   }
   storyState = { lines, index: 0, onDone };
   // 만남 장면(meet:미션 id)에 따로 정한 그림이 없으면 그 미션의 장면 그림을 씁니다.
-  const meetArt = key.startsWith("meet:") ? story.scenes?.[key.slice(5)]?.image : "";
+  const meetArt = /^(meet|after):/.test(key) ? story.scenes?.[key.slice(key.indexOf(":") + 1)]?.image : "";
   showArt(storyArt, story.art?.[key] || meetArt || "");
   renderStoryLine();
   storyBox.hidden = false;
@@ -2118,10 +2120,17 @@ function finishMission({ message } = {}) {
   renderAlbumButton();
 
   const sequence = [];
+  // 미션을 처음 풀었을 때 이어지는 짧은 이야기
+  if (isNewCompletion && story.after?.[mission.id]) sequence.push((next) => playStory(`after:${mission.id}`, story.after[mission.id], next));
   if (areaJustRestored) sequence.push((next) => playStory(`area:${mission.chapter}`, chapterStory.areaDone, next));
   if (landmarkUnlocked) sequence.push((next) => playStory(`landmark:${landmark.id}`, story.landmarks?.[landmark.id], next));
   if (cardEarned || goldEarned) sequence.push((next) => showCardEarned(landmark.id, next, { gold: goldEarned }));
   if (chapterFinished) sequence.push((next) => playStory(`epilogue:${mission.chapter}`, chapterStory.epilogue, next));
+  // 불씨를 n개 모았을 때의 막간 이야기 (다섯 개째는 finale)
+  if (chapterFinished && !everythingFinished) sequence.push((next) => {
+    const embers = save.storySeen.filter((key) => key.startsWith(`${gameMode}:epilogue:`)).length;
+    playStory(`interlude:${embers}`, story.interludes?.[embers], next);
+  });
   if (everythingFinished) sequence.push((next) => playStory("finale", story.finale, next));
 
   quizState.afterClose = () => {
