@@ -590,12 +590,75 @@ function runSequence(steps, onDone) {
 // ---------------------------------------------------------------------------
 let storyState = null;
 
+// 이야기 그림: 대화 상자 위(story.art[장면 키])와 퀴즈 장면 위(scenes[미션].image)에 보여 줍니다.
+const storyArt = document.createElement("img");
+storyArt.alt = "";
+storyArt.hidden = true;
+storyArt.style.cssText = "width:min(720px,100%);max-height:44vh;object-fit:cover;margin-bottom:10px;border-radius:18px;border:2px solid rgba(199,255,88,.45);box-shadow:0 18px 50px rgba(0,0,0,.55);animation:storyIn .4s ease-out";
+storyBox.style.flexDirection = "column";
+storyBox.style.alignItems = "center";
+storyBox.style.justifyContent = "flex-end";
+storyBox.prepend(storyArt);
+storyArt.addEventListener("error", () => { storyArt.hidden = true; });
+
+const quizArt = document.createElement("img");
+quizArt.alt = "";
+quizArt.hidden = true;
+quizArt.style.cssText = "display:block;width:100%;max-height:210px;object-fit:cover;margin:10px 0 2px;border-radius:14px;border:1px solid rgba(199,255,88,.35)";
+quizEra.before(quizArt);
+quizArt.addEventListener("error", () => { quizArt.hidden = true; });
+
+function showArt(element, src) {
+  element.hidden = !src;
+  if (src && element.getAttribute("src") !== src) element.src = src;
+}
+
+// 대사 속 빈칸 채우기: {name} = 탐험대원 이름, {embers} = 지금까지 모은 불씨(끝낸 지역) 수
+function fillStory(text) {
+  const name = getCurrentProfile()?.name || "탐험대원";
+  const embers = save.storySeen.filter((key) => key.startsWith(`${gameMode}:epilogue:`)).length;
+  return String(text ?? "").replaceAll("{name}", name).replaceAll("{embers}", String(embers));
+}
+
+function stopStoryTyping({ finish = false } = {}) {
+  if (!storyState?.typing) return;
+  clearInterval(storyState.typing);
+  storyState.typing = null;
+  if (finish) storyText.textContent = storyState.fullText;
+}
+
+// 대사 한 줄 = [표정, 내용] 또는 [표정, 내용, 등장인물 id]. 등장인물은 story.cast 에 있습니다.
 function renderStoryLine() {
-  const [mood, text] = storyState.lines[storyState.index];
-  storyPortrait.innerHTML = story.portrait ? story.portrait(mood) : "";
-  storyName.textContent = story.guide?.name || "";
-  storyRole.textContent = story.guide?.title || "";
-  storyText.textContent = text;
+  const [mood, rawText, who] = storyState.lines[storyState.index];
+  const cast = who ? story.cast?.[who] : null;
+  if (cast) {
+    storyPortrait.innerHTML = cast.image
+      ? `<img src="${cast.image}" alt="${escapeHtml(cast.name || "")}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;border:3px solid #16302a;background:#fdf3e1" />`
+      : `<div style="width:100%;height:100%;display:grid;place-items:center;font-size:62px;line-height:1;border-radius:50%;background:radial-gradient(circle,#fff6c2 0,#ffd166 52%,rgba(255,209,102,0) 72%)">${cast.icon || "🙂"}</div>`;
+    storyName.textContent = cast.name || "";
+    storyRole.textContent = cast.role || "";
+  } else {
+    storyPortrait.innerHTML = story.portrait ? story.portrait(mood) : "";
+    storyName.textContent = story.guide?.name || "";
+    storyRole.textContent = story.guide?.title || "";
+  }
+  // 글자가 한 자씩 나타납니다. 한 번 더 누르면 바로 다 보입니다.
+  stopStoryTyping();
+  const text = fillStory(rawText);
+  storyState.fullText = text;
+  const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if (reduceMotion) {
+    storyText.textContent = text;
+  } else {
+    const chars = [...text];
+    let shown = 0;
+    storyText.textContent = "";
+    storyState.typing = setInterval(() => {
+      shown += 2;
+      storyText.textContent = chars.slice(0, shown).join("");
+      if (shown >= chars.length) stopStoryTyping();
+    }, 28);
+  }
   storyNextButton.textContent = storyState.index === storyState.lines.length - 1 ? "좋아! ▶" : "다음 ▶";
 }
 
@@ -608,12 +671,18 @@ function playStory(key, lines, onDone) {
   save.storySeen.push(seenKey);
   persist();
   storyState = { lines, index: 0, onDone };
+  showArt(storyArt, story.art?.[key] || "");
   renderStoryLine();
   storyBox.hidden = false;
 }
 
 function advanceStory({ skip = false } = {}) {
   if (!storyState) return;
+  if (!skip && storyState.typing) {
+    stopStoryTyping({ finish: true });
+    return;
+  }
+  stopStoryTyping();
   storyState.index += 1;
   if (!skip && storyState.index < storyState.lines.length) {
     renderStoryLine();
@@ -622,6 +691,7 @@ function advanceStory({ skip = false } = {}) {
   const { onDone } = storyState;
   storyState = null;
   storyBox.hidden = true;
+  storyArt.hidden = true;
   onDone?.();
 }
 
@@ -1712,6 +1782,13 @@ function openMission(index) {
     return;
   }
 
+  // 그 시대 사람을 만나는 장면(story.encounters)이 있으면 퀴즈 앞에 한 번 보여 줍니다.
+  const encounter = story.encounters?.[mission.id];
+  if (Array.isArray(encounter) && encounter.length > 0 && !storyState && !save.storySeen.includes(`${gameMode}:meet:${mission.id}`)) {
+    playStory(`meet:${mission.id}`, encounter, () => openMission(index));
+    return;
+  }
+
   const chapter = chapterById.get(mission.chapter);
   const landmark = mission.landmark ? landmarkById.get(mission.landmark) : null;
   if (chapter.id !== activeChapterId) setActiveChapter(chapter.id, { fly: false });
@@ -1741,9 +1818,12 @@ function openMission(index) {
   quizIcon.textContent = mission.icon;
   quizTitle.textContent = picked.variant.question;
   const scene = story.scenes?.[mission.id];
+  showArt(quizArt, scene?.image || "");
   quizEra.hidden = !scene?.when;
   quizEra.textContent = scene?.when || "";
-  quizStory.textContent = scene?.text || mission.story;
+  // 장면 글 아래에 그 자리에 있던 사람의 한마디(scene.say = [누가, 말])를 덧붙입니다.
+  const sceneSay = Array.isArray(scene?.say) ? `<br /><b>${escapeHtml(fillStory(scene.say[0]))}</b> “${escapeHtml(fillStory(scene.say[1]))}”` : "";
+  quizStory.innerHTML = escapeHtml(fillStory(scene?.text || mission.story)) + sceneSay;
   quizFeedback.textContent = "";
   quizFeedback.classList.remove("ok");
   quizExplain.hidden = true;
