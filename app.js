@@ -587,6 +587,16 @@ function buildJournal() {
     if (chapterStory.epilogue) items.push({ key: `epilogue:${chapter.id}`, title: "불씨를 돌려받다", sub: "지역의 기억을 모두 되찾았을 때", lines: chapterStory.epilogue, ember: true });
     sections.push({ id: chapter.id, title: chapter.name, items });
   });
+  // 인물 이야기: 본 적이 있거나, 그 지역 랜드마크를 그만큼 되살렸으면 열립니다.
+  chapters.forEach((chapter) => {
+    const eps = story.episodes?.[chapter.id];
+    if (!eps?.length) return;
+    const castId = (story.chapters?.[chapter.id]?.epilogue || []).find((l) => l[2])?.[2];
+    const person = castId ? story.cast?.[castId] : null;
+    const restored = getChapterLandmarks(chapter.id).filter((l) => isLandmarkRestored(l.id)).length;
+    sections.push({ id: `cast-${chapter.id}`, title: `인물 이야기 · ${person?.name || chapter.name}`, castNote: `${chapter.name}의 랜드마크를 되살리면 열려요`,
+      items: eps.map((ep, i) => ({ key: `episode:${chapter.id}:${i + 1}`, title: `${i + 1}화 · ${ep.title}`, sub: person ? `${person.name}의 기억 ${i + 1}` : "", lines: ep.lines, open: restored > i })) });
+  });
   if (story.interludes) sections.push({ id: "fog", title: "안개의 목소리", items: Object.keys(story.interludes).sort().map((n) => ({ key: `interlude:${n}`, title: `불씨 ${n}개 · 안개가 속삭이다`, sub: "불씨를 모을 때마다 들려오는 목소리", lines: story.interludes[n] })) });
   if (story.finale) sections.push({ id: "end", title: "마지막 이야기", items: [{ key: "finale", title: "안개가 걷히다", sub: "모든 지역을 되찾았을 때", lines: story.finale }] });
   return sections;
@@ -597,7 +607,8 @@ function renderJournal() {
   const sections = buildJournal();
   journalItems = new Map(sections.flatMap((section) => section.items.map((item) => [item.key, item])));
   const all = [...journalItems.values()];
-  const seen = all.filter((item) => isStorySeen(item.key)).length;
+  const isOpen = (item) => item.open || isStorySeen(item.key);
+  const seen = all.filter(isOpen).length;
   const embers = chapters.filter((chapter) => isStorySeen(`epilogue:${chapter.id}`));
   // 안개의 단서: 결말 대사 가운데 '안개'가 나오는 줄을 모읍니다.
   const clues = chapters.map((chapter) => {
@@ -628,14 +639,14 @@ function renderJournal() {
     ${clues.length ? `<div class="journal-clues"><h4>🔍 안개의 단서 ${clues.filter((c) => c.open).length}/${clues.length}</h4>
       ${clues.map((c) => `<p class="${c.open ? "on" : ""}"><b>${c.chapter.name}</b> ${c.open ? escapeHtml(fillStory(c.line[1])) : "아직 찾지 못한 단서예요."}</p>`).join("")}</div>` : ""}
     ${sections.map((section) => {
-      const open = section.items.filter((item) => isStorySeen(item.key)).length;
+      const open = section.items.filter(isOpen).length;
       return `<section class="journal-section">
         <h4>${escapeHtml(section.title)} <small>${open}/${section.items.length}</small></h4>
         ${section.items.map((item) => {
-          const unlocked = isStorySeen(item.key);
+          const unlocked = isOpen(item);
           return `<button class="journal-item ${unlocked ? "" : "locked"} ${item.ember ? "ember-item" : ""} ${item.key.startsWith("after:") ? "after-item" : ""}" type="button" ${unlocked ? `data-journal="${escapeHtml(item.key)}"` : "disabled"}>
-            <span class="journal-icon">${unlocked ? (item.ember ? "🔥" : item.key.startsWith("meet:") ? "🕰" : item.key.startsWith("after:") ? "💬" : item.key.startsWith("interlude:") ? "🌫️" : item.key.startsWith("landmark:") ? "✦" : "📖") : "🔒"}</span>
-            <span class="journal-text"><b>${unlocked ? escapeHtml(item.title) : "아직 열리지 않은 기억"}</b><small>${unlocked ? escapeHtml(item.sub || "") : escapeHtml(section.id === "start" || section.id === "end" ? "" : section.id === "fog" ? "불씨를 모으면 열려요" : `${section.title}을(를) 탐험하면 열려요`)}</small></span>
+            <span class="journal-icon">${unlocked ? (item.ember ? "🔥" : item.key.startsWith("meet:") ? "🕰" : item.key.startsWith("after:") ? "💬" : item.key.startsWith("interlude:") ? "🌫️" : item.key.startsWith("episode:") ? "🎞️" : item.key.startsWith("landmark:") ? "✦" : "📖") : "🔒"}</span>
+            <span class="journal-text"><b>${unlocked ? escapeHtml(item.title) : "아직 열리지 않은 기억"}</b><small>${unlocked ? escapeHtml(item.sub || "") : escapeHtml(section.castNote || (section.id === "start" || section.id === "end" ? "" : section.id === "fog" ? "불씨를 모으면 열려요" : `${section.title}을(를) 탐험하면 열려요`))}</small></span>
             <span class="journal-play">${unlocked ? "다시 보기 ▶" : ""}</span>
           </button>`;
         }).join("")}
@@ -2137,6 +2148,12 @@ function finishMission({ message } = {}) {
   if (isNewCompletion && story.after?.[mission.id]) sequence.push((next) => playStory(`after:${mission.id}`, story.after[mission.id], next));
   if (areaJustRestored) sequence.push((next) => playStory(`area:${mission.chapter}`, chapterStory.areaDone, next));
   if (landmarkUnlocked) sequence.push((next) => playStory(`landmark:${landmark.id}`, story.landmarks?.[landmark.id], next));
+  // 인물 이야기: 이 지역에서 n번째로 되살린 랜드마크면 n화
+  if (landmarkUnlocked) sequence.push((next) => {
+    const n = getChapterLandmarks(mission.chapter).filter((l) => isLandmarkRestored(l.id)).length;
+    const episode = story.episodes?.[mission.chapter]?.[n - 1];
+    playStory(`episode:${mission.chapter}:${n}`, episode?.lines, next);
+  });
   if (cardEarned || goldEarned) sequence.push((next) => showCardEarned(landmark.id, next, { gold: goldEarned }));
   if (chapterFinished) sequence.push((next) => playStory(`epilogue:${mission.chapter}`, chapterStory.epilogue, next));
   // 불씨를 n개 모았을 때의 막간 이야기 (다섯 개째는 finale)
