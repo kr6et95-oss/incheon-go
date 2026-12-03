@@ -71,7 +71,7 @@ window.INCHEON_GO_CARDS = {
         this.customImages[id] = image.src;
         onFound?.();
       };
-      image.src = `./assets/cards/${id}.png`;
+      image.src = `./assets/cards/${id}.png?v=20261203`;
     });
   },
 

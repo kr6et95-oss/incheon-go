@@ -1414,3 +1414,8 @@ body.map-pick .maplibregl-canvas { cursor: crosshair; }
 .gallery-class { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); font-size: 14px; }
 .gallery-class code { padding: 2px 8px; border-radius: 7px; background: rgba(199,255,88,.14); color: var(--lime); font-size: 14px; letter-spacing: .04em; }
 body:not(.game-active) .gallery-button { display: none; }
+
+/* 잠긴 카드: 그림을 어둡게 비춰 보여 줍니다 */
+.lm-card.locked .card-art { position: relative; overflow: hidden; }
+.lm-card.locked .locked-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: grayscale(1) brightness(.32) blur(1.5px); }
+.lm-card.locked .locked-mark { position: relative; z-index: 1; }

@@ -470,7 +470,7 @@ function renderCardHtml(landmark, { big = false, earned = false } = {}) {
     return `
       <${tag} class="lm-card locked ${big ? "big" : ""}" data-card="${landmark.id}" ${big ? "" : 'type="button"'}>
         <span class="card-top"><span>No.${number}</span><span>${chapter.name}</span></span>
-        <span class="card-art">?</span>
+        <span class="card-art">${cards.customImages?.[landmark.id] ? `<img class="locked-art" src="${cards.customImages[landmark.id]}" alt="" /><b class="locked-mark">?</b>` : "?"}</span>
         <span class="card-name">???</span>
         <span class="card-sub">${chapter.name}에서 찾을 수 있어요</span>
       </${tag}>`;
@@ -2523,6 +2523,10 @@ window.addEventListener("incheon-go:guide-image", () => {
 buildSiteMarkers();
 renderExplorerUI();
 renderAlbumButton();
+// 카드 그림(assets/cards/*.png)을 미리 찾아 둡니다. 카드 획득 장면과 잠긴 카드에도 새 그림이 나오게 합니다.
+window.setTimeout(() => cards.probeCustomImages?.(landmarks.map((landmark) => landmark.id), () => {
+  if (!albumModal.hidden && !albumGrid.hidden) renderAlbumGrid();
+}), 1500);
 renderModeUI();
 renderGradeOptions();
 renderMissionUI();
