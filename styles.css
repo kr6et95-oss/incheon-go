@@ -1419,3 +1419,44 @@ body:not(.game-active) .gallery-button { display: none; }
 .lm-card.locked .card-art { position: relative; overflow: hidden; }
 .lm-card.locked .locked-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: grayscale(1) brightness(.32) blur(1.5px); }
 .lm-card.locked .locked-mark { position: relative; z-index: 1; }
+
+/* ── 골드 카드 ── */
+.lm-card.gold {
+  background: linear-gradient(150deg, #fff3b0 0%, #e8b83a 22%, #a8741a 52%, #f6d66b 78%, #8a5a12 100%) !important;
+  color: #2b1a02;
+  box-shadow: 0 10px 34px rgba(255,200,60,.55), inset 0 0 0 3px #fff1a8, inset 0 0 0 5px rgba(120,70,0,.55) !important;
+}
+.lm-card.gold .card-top, .lm-card.gold .card-name, .lm-card.gold .card-sub { color: #2b1a02; text-shadow: 0 1px 0 rgba(255,255,255,.45); }
+.lm-card.gold .card-stars { color: #7a4a00; }
+.lm-card.gold .card-stars i { color: rgba(80,40,0,.3); }
+.lm-card.gold .card-art { box-shadow: inset 0 0 0 2px rgba(255,248,200,.9), 0 0 0 2px rgba(120,70,0,.5); }
+.lm-card.gold::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 28%, rgba(255,255,255,.75) 45%, rgba(255,240,170,.55) 52%, transparent 64%);
+  background-size: 260% 100%;
+  animation: cardShine 2.2s linear infinite;
+  pointer-events: none;
+}
+.lm-card.gold::before {
+  content: "✦";
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  z-index: 2;
+  font-size: 18px;
+  color: #fffbe0;
+  text-shadow: 0 0 10px rgba(255,230,120,.95);
+  animation: goldTwinkle 1.6s ease-in-out infinite;
+}
+@keyframes goldTwinkle { 50% { transform: scale(1.35) rotate(20deg); opacity: .65; } }
+.gold-tag { margin-right: 4px; padding: 1px 6px; border-radius: 6px; background: #2b1a02; color: #ffe27a; font-style: normal; font-size: 9px; letter-spacing: .12em; vertical-align: 1px; }
+.lm-card.big .gold-tag { font-size: 11px; }
+.gold-text { color: #ffd166; }
+.gold-badge { margin-top: 2px; padding: 8px 10px; border-radius: 10px; border: 1px dashed rgba(255,209,102,.45); color: #c9b27a !important; line-height: 1.45; }
+.gold-badge.on { border-style: solid; background: linear-gradient(120deg, rgba(255,209,102,.25), rgba(255,240,170,.12)); color: #ffd166 !important; font-weight: 700; }
+@media (prefers-reduced-motion: reduce) { .lm-card.gold::after, .lm-card.gold::before { animation: none; } }
+.album-grid[hidden] { display: none; }
+.lm-card .card-art { position: relative; }
+.lm-card .gold-tag { position: absolute; left: 6px; top: 6px; margin: 0; box-shadow: 0 2px 6px rgba(0,0,0,.35); }

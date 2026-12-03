@@ -153,6 +153,7 @@ function loadSave(saveKey = SAVE_KEY) {
     completedField: [],
     storySeen: [],
     perfect: [],
+    gold: [],      // 심화 난이도에서 한 번에 맞힌 미션 (골드 카드용)
     chapter: chapters[0].id,
     player: { grade: null, baseLevel: 2, level: 2, mode: "auto", recent: [] },
     history: [],
@@ -170,6 +171,7 @@ function loadSave(saveKey = SAVE_KEY) {
         }
         if (saved.mode === "field") fresh.mode = "field";
         if (Array.isArray(saved.perfect)) fresh.perfect = saved.perfect.filter((id) => missionById.has(id));
+        if (Array.isArray(saved.gold)) fresh.gold = saved.gold.filter((id) => missionById.has(id));
         if (Array.isArray(saved.storySeen)) fresh.storySeen = saved.storySeen.filter((key) => typeof key === "string");
         if (chapterById.has(saved.chapter)) fresh.chapter = saved.chapter;
         if (saved.player && typeof saved.player === "object") {
@@ -453,7 +455,15 @@ function getCardState(landmark) {
   const visited = inMode("field");
   const owned = visited || inMode("map");
   const perfect = owned && required.every((id) => save.perfect.includes(id));
-  return { owned, perfect, visited, stars: owned ? 1 + (perfect ? 1 : 0) + (visited ? 1 : 0) : 0 };
+  const stars = owned ? 1 + (perfect ? 1 : 0) + (visited ? 1 : 0) : 0;
+  // 골드 카드: 필수 미션을 모두 '심화' 난이도에서 한 번에 맞히거나, 별 3개(한 번에 정답 + 현장 방문)를 모으면 얻어요.
+  const master = owned && required.every((id) => (save.gold || []).includes(id));
+  const gold = master || stars === 3;
+  return { owned, perfect, visited, stars, gold, master };
+}
+
+function getGoldCardCount() {
+  return landmarks.filter((landmark) => getCardState(landmark).gold).length;
 }
 
 function getOwnedCardCount() {
@@ -477,10 +487,10 @@ function renderCardHtml(landmark, { big = false, earned = false } = {}) {
   }
   const stars = "★".repeat(state.stars) + `<i>${"★".repeat(3 - state.stars)}</i>`;
   return `
-    <${tag} class="lm-card stars-${state.stars} ${big ? "big" : ""} ${earned ? "earned" : ""}" data-card="${landmark.id}"
+    <${tag} class="lm-card stars-${state.stars} ${state.gold ? "gold" : ""} ${big ? "big" : ""} ${earned ? "earned" : ""}" data-card="${landmark.id}"
       style="--c1:${c1};--c2:${c2}" ${big ? "" : 'type="button"'}>
       <span class="card-top"><span>No.${number} · ${chapter.name}</span><span class="card-stars">${stars}</span></span>
-      <span class="card-art">${cards.art(landmark.id)}</span>
+      <span class="card-art">${cards.art(landmark.id)}${state.gold ? '<em class="gold-tag">GOLD</em>' : ""}</span>
       <span class="card-name">${landmark.name}</span>
       <span class="card-sub">${landmark.caption || landmark.englishName}</span>
     </${tag}>`;
@@ -500,8 +510,9 @@ function renderAlbumGrid() {
   const totalStars = landmarks.reduce((sum, landmark) => sum + getCardState(landmark).stars, 0);
   albumKicker.textContent = "LANDMARK CARDS";
   albumTitle.textContent = name ? `${name}의 랜드마크 카드` : "랜드마크 카드 도감";
-  albumSummary.innerHTML = `카드 <b>${owned}/${landmarks.length}</b>장 · 별 <b>${totalStars}/${landmarks.length * 3}</b>개<br>
-    ★ 랜드마크 해방 &nbsp; ★ 필수 미션을 모두 한 번에 정답 &nbsp; ★ 현장 탐험으로 직접 방문`;
+  albumSummary.innerHTML = `카드 <b>${owned}/${landmarks.length}</b>장 · 별 <b>${totalStars}/${landmarks.length * 3}</b>개 · <span class="gold-text">골드 카드 <b>${getGoldCardCount()}</b>장</span><br>
+    ★ 랜드마크 해방 &nbsp; ★ 필수 미션을 모두 한 번에 정답 &nbsp; ★ 현장 탐험으로 직접 방문<br>
+    <span class="gold-text">✦ 골드 카드: '심화' 난이도로 필수 미션을 모두 한 번에 맞히거나, 별 3개를 모두 모으기</span>`;
   albumGrid.innerHTML = landmarks.map((landmark) => renderCardHtml(landmark)).join("");
   albumGrid.hidden = false;
   albumDetail.hidden = true;
@@ -523,7 +534,7 @@ function closeAlbum() {
   after?.();
 }
 
-function showCardDetail(id, { earned = false } = {}) {
+function showCardDetail(id, { earned = false, gold = false } = {}) {
   const landmark = landmarkById.get(id);
   if (!landmark) return;
   const state = getCardState(landmark);
@@ -547,7 +558,7 @@ function showCardDetail(id, { earned = false } = {}) {
   albumDetail.innerHTML = `
     ${renderCardHtml(landmark, { big: true, earned })}
     <div>
-      ${earned ? '<p class="earned-title">NEW CARD · 새 카드를 얻었어요!</p>' : ""}
+      ${earned ? (gold ? '<p class="earned-title gold-text">GOLD CARD · 골드 카드로 빛나요!</p>' : '<p class="earned-title">NEW CARD · 새 카드를 얻었어요!</p>') : ""}
       <h3>${landmark.name}</h3>
       <p class="detail-caption">${landmark.caption || ""}</p>
       <ul>${(landmark.facts || []).map((fact) => `<li>${fact}</li>`).join("")}</ul>
@@ -555,6 +566,7 @@ function showCardDetail(id, { earned = false } = {}) {
         ${badge(true, "랜드마크 해방")}
         ${badge(state.perfect, state.perfect ? "필수 미션을 모두 한 번에 정답" : "필수 미션을 모두 한 번에 맞히면 별 하나 더 (다시 풀어도 돼요)")}
         ${badge(state.visited, state.visited ? "현장 탐험으로 직접 방문" : "현장 탐험으로 직접 찾아가면 별 하나 더")}
+        <span class="gold-badge ${state.gold ? "on" : ""}">${state.gold ? "✦ 골드 카드!" : "✦ 골드 카드: 난이도를 '심화'로 바꾸고 필수 미션을 모두 한 번에 맞히거나, 별 3개를 모으면 돼요"}</span>
       </div>
       <div class="detail-actions">
         ${earned
@@ -565,11 +577,11 @@ function showCardDetail(id, { earned = false } = {}) {
 }
 
 // 새 카드를 얻는 순간. 닫으면 onDone 을 부릅니다.
-function showCardEarned(id, onDone) {
-  albumKicker.textContent = "LANDMARK CARDS";
-  albumTitle.textContent = "새 카드 획득!";
-  albumSummary.innerHTML = `지금까지 모은 카드 <b>${getOwnedCardCount()}/${landmarks.length}</b>장`;
-  showCardDetail(id, { earned: true });
+function showCardEarned(id, onDone, { gold = false } = {}) {
+  albumKicker.textContent = gold ? "GOLD CARD" : "LANDMARK CARDS";
+  albumTitle.textContent = gold ? "✦ 골드 카드 획득! ✦" : "새 카드 획득!";
+  albumSummary.innerHTML = `지금까지 모은 카드 <b>${getOwnedCardCount()}/${landmarks.length}</b>장 · 골드 카드 <b>${getGoldCardCount()}</b>장`;
+  showCardDetail(id, { earned: true, gold });
   albumAfterClose = onDone || null;
   albumModal.hidden = false;
   renderAlbumButton({ bump: true });
@@ -1901,6 +1913,10 @@ function finishMission({ message } = {}) {
   let levelChange = null;
 
   // 다시 풀 때도 한 번에 맞히면 '한 번에 정답' 별을 얻을 수 있습니다.
+  if (quizState.wrong === 0 && quizState.level === 3 && mission.required && !(save.gold ||= []).includes(mission.id)) {
+    save.gold.push(mission.id);
+    persist();
+  }
   if (quizState.wrong === 0 && !save.perfect.includes(mission.id)) {
     save.perfect.push(mission.id);
     persist();
@@ -1945,13 +1961,14 @@ function finishMission({ message } = {}) {
   const chapterStory = story.chapters?.[mission.chapter] || {};
   const cardAfter = landmark ? getCardState(landmark) : null;
   const cardEarned = Boolean(cardAfter?.owned && !cardBefore?.owned);
-  const cardUpgraded = Boolean(cardAfter?.owned && cardBefore.owned && cardAfter.stars > cardBefore.stars);
+  const goldEarned = Boolean(cardAfter?.gold && !cardBefore?.gold);
+  const cardUpgraded = !goldEarned && Boolean(cardAfter?.owned && cardBefore.owned && cardAfter.stars > cardBefore.stars);
   renderAlbumButton();
 
   const sequence = [];
   if (areaJustRestored) sequence.push((next) => playStory(`area:${mission.chapter}`, chapterStory.areaDone, next));
   if (landmarkUnlocked) sequence.push((next) => playStory(`landmark:${landmark.id}`, story.landmarks?.[landmark.id], next));
-  if (cardEarned) sequence.push((next) => showCardEarned(landmark.id, next));
+  if (cardEarned || goldEarned) sequence.push((next) => showCardEarned(landmark.id, next, { gold: goldEarned }));
   if (chapterFinished) sequence.push((next) => playStory(`epilogue:${mission.chapter}`, chapterStory.epilogue, next));
   if (everythingFinished) sequence.push((next) => playStory("finale", story.finale, next));
 
