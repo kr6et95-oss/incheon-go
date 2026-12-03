@@ -471,7 +471,7 @@ function renderCardBackHtml(landmark, state) {
     .map((mission) => `<li>${escapeHtml(mission.explain)}</li>`).join("");
   const lines = (story.landmarks?.[landmark.id] || []).map((line) => {
     const castId = line[2];
-    const who = castId ? story.cast?.[castId]?.name || "" : "미추";
+    const who = castId ? (story.cast?.[castId] || parseExtra(castId))?.name || "" : "미추";
     const text = fillStory(line[1]).replace(/^\([^)]*\)\s*/, "");
     return `<p><b>${escapeHtml(who)}</b> ${escapeHtml(text)}</p>`;
   }).join("");
@@ -672,9 +672,16 @@ function stopStoryTyping({ finish = false } = {}) {
 }
 
 // 대사 한 줄 = [표정, 내용] 또는 [표정, 내용, 등장인물 id]. 등장인물은 story.cast 에 있습니다.
+// 한 번만 나오는 그 시대 사람은 "@이름|때와 곳|아이콘" 으로 적습니다. 예) "@군사|1871년 · 광성보|⚔️"
+function parseExtra(who) {
+  if (typeof who !== "string" || !who.startsWith("@")) return null;
+  const [name, role, icon] = who.slice(1).split("|");
+  return { name, role: role || "", icon: icon || "👤" };
+}
+
 function renderStoryLine() {
   const [mood, rawText, who] = storyState.lines[storyState.index];
-  const cast = who ? story.cast?.[who] : null;
+  const cast = who ? story.cast?.[who] || parseExtra(who) : null;
   if (cast) {
     storyPortrait.innerHTML = cast.image
       ? `<img src="${cast.image}" alt="${escapeHtml(cast.name || "")}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;border:3px solid #16302a;background:#fdf3e1" />`
@@ -715,7 +722,9 @@ function playStory(key, lines, onDone) {
   save.storySeen.push(seenKey);
   persist();
   storyState = { lines, index: 0, onDone };
-  showArt(storyArt, story.art?.[key] || "");
+  // 만남 장면(meet:미션 id)에 따로 정한 그림이 없으면 그 미션의 장면 그림을 씁니다.
+  const meetArt = key.startsWith("meet:") ? story.scenes?.[key.slice(5)]?.image : "";
+  showArt(storyArt, story.art?.[key] || meetArt || "");
   renderStoryLine();
   storyBox.hidden = false;
 }
