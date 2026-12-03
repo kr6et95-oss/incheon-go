@@ -446,6 +446,8 @@ function commitExplorerName() {
   if (chosenMode !== gameMode) setGameMode(chosenMode);
 }
 
+const sfx = (name) => window.IncheonSound?.play(name);
+
 // ---------------------------------------------------------------------------
 // 랜드마크 카드
 // ---------------------------------------------------------------------------
@@ -652,6 +654,7 @@ function replayJournal(key) {
 }
 
 function openAlbum() {
+  sfx("open");
   cards.probeCustomImages?.(landmarks.map((landmark) => landmark.id), () => {
     if (!albumModal.hidden && !albumGrid.hidden) renderAlbumGrid();
   });
@@ -721,6 +724,7 @@ function showCardDetail(id, { earned = false, gold = false } = {}) {
 
 // 새 카드를 얻는 순간. 닫으면 onDone 을 부릅니다.
 function showCardEarned(id, onDone, { gold = false } = {}) {
+  sfx(gold ? "gold" : "card");
   albumKicker.textContent = gold ? "GOLD CARD" : "LANDMARK CARDS";
   albumTitle.textContent = gold ? "✦ 골드 카드 획득! ✦" : "새 카드 획득!";
   albumSummary.innerHTML = `지금까지 모은 카드 <b>${getOwnedCardCount()}/${landmarks.length}</b>장 · 골드 카드 <b>${getGoldCardCount()}</b>장`;
@@ -815,8 +819,10 @@ function renderStoryLine() {
     const chars = [...text];
     let shown = 0;
     storyText.textContent = "";
+    sfx("page");
     storyState.typing = setInterval(() => {
       shown += 2;
+      if (shown % 6 === 0) sfx("blip");
       storyText.textContent = chars.slice(0, shown).join("");
       if (shown >= chars.length) stopStoryTyping();
     }, 28);
@@ -840,6 +846,8 @@ function playStory(key, lines, onDone, { replay = false } = {}) {
   showArt(storyArt, story.art?.[key] || meetArt || "");
   renderStoryLine();
   storyBox.hidden = false;
+  window.IncheonSound?.duck(true);
+  if (key.startsWith("epilogue:")) sfx("ember");
 }
 
 function advanceStory({ skip = false } = {}) {
@@ -857,6 +865,7 @@ function advanceStory({ skip = false } = {}) {
   const { onDone } = storyState;
   storyState = null;
   storyBox.hidden = true;
+  window.IncheonSound?.duck(false);
   storyArt.hidden = true;
   onDone?.();
 }
@@ -1656,6 +1665,7 @@ function setActiveChapter(chapterId, { fly = true } = {}) {
   if (!chapterById.has(chapterId)) return;
   activeChapterId = chapterId;
   save.chapter = chapterId;
+  window.IncheonSound?.setScene(chapterId);
   persist();
   renderMissionUI();
   if (fly && mapReady) goToPlace(placeById.get(chapterById.get(chapterId).place));
@@ -1788,6 +1798,7 @@ function stopTour() {
 function startGameExperience(moveToChapter = true) {
   gameIntro.classList.add("closed");
   document.body.classList.add("game-active");
+  window.IncheonSound?.setScene(activeChapterId);
   if (gameMode === "field") startFieldTracking();
   renderMissionUI();
   renderFieldHud();
@@ -2038,6 +2049,7 @@ function handleMissionAnswer(answerIndex, button) {
   const mission = missions[quizState.index];
 
   if (answerIndex !== 0) {
+    sfx("wrong");
     quizState.wrong += 1;
     button.disabled = true;
     button.classList.add("wrong");
@@ -2055,6 +2067,7 @@ function finishMission({ message } = {}) {
   if (!quizState || quizState.solved) return;
   const mission = missions[quizState.index];
   quizState.solved = true;
+  sfx("mission");
   answerOptions.querySelectorAll("button").forEach((answerButton) => {
     answerButton.disabled = true;
   });
@@ -2141,6 +2154,7 @@ function finishMission({ message } = {}) {
     }
     if (landmarkUnlocked) {
       pendingLandmarkCelebration = landmark.id;
+      window.setTimeout(() => sfx("unlock"), 600);
       focusLandmark(landmark.id);
     }
     if (sequence.length === 0) return;
@@ -2599,8 +2613,27 @@ albumModal.addEventListener("keydown", (event) => {
   const flip = event.target.closest?.("[data-flip]");
   if (flip && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); flip.click(); }
 });
-albumTabCards.addEventListener("click", () => renderAlbumGrid());
-albumTabJournal.addEventListener("click", () => renderJournal());
+// 소리 버튼: 음악+효과음 → 효과음만 → 모두 끄기
+const soundButton = $("#sound-button");
+function renderSoundButton() {
+  const st = window.IncheonSound?.settings;
+  if (!soundButton || !st) return;
+  const mode = st.music && st.sfx ? "all" : st.sfx ? "sfx" : "off";
+  soundButton.dataset.mode = mode;
+  soundButton.querySelector("span").textContent = mode === "all" ? "🔊" : mode === "sfx" ? "🔉" : "🔇";
+  soundButton.querySelector("b").textContent = mode === "all" ? "소리" : mode === "sfx" ? "효과음만" : "소리 끔";
+}
+soundButton?.addEventListener("click", () => {
+  const st = window.IncheonSound?.settings;
+  if (!st) return;
+  if (st.music && st.sfx) window.IncheonSound.setMusic(false);
+  else if (st.sfx) window.IncheonSound.setSfx(false);
+  else { window.IncheonSound.setSfx(true); window.IncheonSound.setMusic(true); sfx("tap"); }
+  renderSoundButton();
+});
+renderSoundButton();
+albumTabCards.addEventListener("click", () => { sfx("tap"); renderAlbumGrid(); });
+albumTabJournal.addEventListener("click", () => { sfx("page"); renderJournal(); });
 albumModal.addEventListener("click", (event) => {
   if (event.target === albumModal) {
     closeAlbum();
@@ -2621,6 +2654,7 @@ albumModal.addEventListener("click", (event) => {
     // 뒷면의 글을 넘겨 읽을 때는 뒤집지 않습니다.
     if (event.target.closest(".back-scroll") && flip.classList.contains("flipped")) return;
     flip.classList.toggle("flipped");
+    sfx("flip");
     flip.closest(".flip-wrap")?.querySelector(".flip-hint")?.replaceChildren(flip.classList.contains("flipped") ? "↺ 카드를 눌러 앞면으로" : "↻ 카드를 눌러 뒷면을 보세요");
     return;
   }
@@ -2802,6 +2836,7 @@ function formatMeters(meters) {
 }
 
 function missMiniGame(extra = "") {
+  sfx("wrong");
   quizState.wrong += 1;
   quizFeedback.classList.remove("ok");
   quizFeedback.textContent = [extra, quizState.variant.hint].filter(Boolean).join(" ");
@@ -2825,6 +2860,7 @@ function handleMiniGameClick(button) {
       return true;
     }
     game.picked.push(item);
+    sfx("tap");
     button.classList.add("picked");
     button.querySelector("span").textContent = String(game.picked.length);
     if (game.picked.length === variant.items.length) {
@@ -2863,6 +2899,7 @@ function handleMiniGameClick(button) {
     if (ca.pair === cb.pair && ca.kind !== cb.kind) {
       buttons.forEach((el) => el.classList.add("matched"));
       game.matched += 1;
+      sfx("match");
       quizFeedback.classList.add("ok");
       quizFeedback.textContent = `짝을 찾았어요! (${game.matched}/${variant.pairs.length})`;
       if (game.matched === variant.pairs.length) {
@@ -2873,6 +2910,7 @@ function handleMiniGameClick(button) {
     } else {
       game.misses += 1;
       game.busy = true;
+      sfx("wrong");
       quizFeedback.classList.remove("ok");
       quizFeedback.textContent = "짝이 아니에요. 어디에 있었는지 기억해 두세요!";
       buttons.forEach((el) => el.classList.add("wrong"));
@@ -2991,6 +3029,7 @@ function handleMapPick(lngLat) {
     return;
   }
   quizState.wrong += 1;
+  sfx("wrong");
   clearPickMarkers();
   addPickMarker(point, "miss");
   const direction = compassFrom(point, variant.target);
@@ -3051,6 +3090,7 @@ function onSortPick(bin, button) {
   const [text, answer, note] = variant.items[index];
   const card = answerOptions.querySelector(".sort-card");
   if (bin !== answer) {
+    sfx("wrong");
     quizState.wrong += 1;
     button.classList.remove("wrong"); void button.offsetWidth; button.classList.add("wrong");
     quizFeedback.classList.remove("ok");
@@ -3061,6 +3101,7 @@ function onSortPick(bin, button) {
   quizFeedback.classList.add("ok");
   quizFeedback.textContent = note ? `맞아요! ${note}` : "맞아요!";
   game.queue.shift();
+  sfx("pick");
   game.done += 1;
   card.classList.remove("pop"); void card.offsetWidth; card.classList.add("pop");
   if (game.queue.length === 0) {
@@ -3117,6 +3158,7 @@ function onOxAnswer(value) {
     else if (value !== null && Number(b.dataset.ox) === value) b.classList.add("wrong");
   });
   if (ok) game.right += 1; else game.misses += 1;
+  sfx(ok ? "pick" : "wrong");
   quizFeedback.classList.toggle("ok", ok);
   quizFeedback.textContent = `${value === null ? "시간 초과! " : ok ? "맞아요! " : "아쉬워요! "}${note || ""}`;
   const mine = game;
@@ -3154,6 +3196,7 @@ function onSpotClick(event) {
   mark.style.top = `${y}%`;
   frame.appendChild(mark);
   if (hit < 0) {
+    sfx("wrong");
     quizState.wrong += 1;
     quizFeedback.classList.remove("ok");
     quizFeedback.textContent = quizState.wrong >= 3 ? variant.hint : "거기에는 없어요. 다시 찾아보세요!";
@@ -3161,6 +3204,7 @@ function onSpotClick(event) {
     return;
   }
   game.found.add(hit);
+  sfx("pick");
   answerOptions.querySelector(`[data-spot-chip="${hit}"]`).classList.add("found");
   quizFeedback.classList.add("ok");
   quizFeedback.textContent = `${variant.targets[hit].name} 찾았다! (${game.found.size}/${variant.targets.length})`;
@@ -3189,6 +3233,7 @@ function startBeacon() {
     if (!ship || ship.state !== "sail") return;
     ship.state = "saved";
     game.saved += 1;
+    sfx("beam");
     el.classList.add("saved");
     const beam = field.querySelector(".beacon-beam");
     const dx = ship.x - 12, dy = ship.y - 70;
@@ -3221,6 +3266,7 @@ function startBeacon() {
         if (ship.x <= 22) {
           ship.state = "crash";
           game.crashed += 1;
+          sfx("crash");
           ship.el.classList.add("crash");
           updateBeaconScore();
         }
