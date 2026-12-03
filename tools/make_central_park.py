@@ -49,7 +49,7 @@ for x in (-45, 45):                                               # 양 끝 막�
         a, b = p + n * 0, p + n * s * (HW + 2)
         m.quad(np.array([a[0], WY, a[1]]), np.array([b[0], WY, b[1]]), np.array([b[0], 0.08, b[1]]), np.array([a[0], 0.08, a[1]]), C["stone2"])
 # 물결 하이라이트
-for _ in range(80):
+for _ in range(50):
     x = rng.uniform(-43, 43); p, n = frame(x); d = rng.uniform(-25, 25); L = rng.uniform(0.8, 2.2)
     c = p + n * d; m.box((c[0], WY + 0.005, c[1]), (L, 0.01, 0.12), C["foam"], yaw=rng.uniform(-0.15, 0.15))
 
@@ -175,10 +175,78 @@ def deer(x, z, yaw):
     for v in (-0.08, 0.08): m.beam(R(0.85, v, 1.9), R(0.75, v * 3, 2.4), 0.05, 0.05, C["deer2"])
 deer(31, -39.5, 0.4); deer(35, -38, 2.6)
 
+# ── 토끼섬: 수로 가운데의 작은 섬 (풀, 바위, 나무, 토끼) ────────────
+ix, idd = -4, -11
+ip, inn = frame(ix); ic = ip + inn * idd
+_th = np.linspace(0, 2 * np.pi, 21)
+_rr = [6.5 + 1.2 * np.sin(3 * a + 0.6) + 0.6 * np.sin(5 * a) for a in _th[:-1]]
+for j in range(len(_rr)):
+    a0, a1 = _th[j], _th[j + 1]; r0, r1 = _rr[j], _rr[(j + 1) % len(_rr)]
+    A_ = np.array([ic[0] + r0 * np.cos(a0), WY, ic[1] + r0 * 0.75 * np.sin(a0)]); B_ = np.array([ic[0] + r1 * np.cos(a1), WY, ic[1] + r1 * 0.75 * np.sin(a1)])
+    A2 = np.array([ic[0] + r0 * 0.85 * np.cos(a0), 0.15, ic[1] + r0 * 0.85 * 0.75 * np.sin(a0)]); B2 = np.array([ic[0] + r1 * 0.85 * np.cos(a1), 0.15, ic[1] + r1 * 0.85 * 0.75 * np.sin(a1)])
+    m.quad(A_, B_, B2, A2, C["stone"] if j % 2 else C["stone2"])
+    m.tri(np.array([ic[0], 0.5, ic[1]]), A2, B2, C["grass"] if j % 3 else C["grass2"])
+for k in range(9):
+    a = rng.uniform(0, 2 * np.pi); r = rng.uniform(5.0, 6.8)
+    blob(ic[0] + r * np.cos(a), WY + 0.3, ic[1] + r * 0.75 * np.sin(a), rng.uniform(0.5, 0.9), C["stone"] if k % 2 else C["stone2"])
+for dx, dz, k in [(-1.5, -0.5, "cherry"), (2, 0.8, "round")]: tree(ic[0] + dx, ic[1] + dz, k)
+def rabbit(x, z, yaw, col):
+    c_, s_ = np.cos(yaw), np.sin(yaw)
+    blob(x, 0.75, z, 0.42, col, seg=6); blob(x + 0.45 * c_, 1.05, z - 0.45 * s_, 0.26, col, seg=6)
+    for v in (-0.09, 0.09): m.beam((x + 0.45 * c_ + v * s_, 1.2, z - 0.45 * s_ + v * c_), (x + 0.4 * c_ + v * s_, 1.75, z - 0.4 * s_ + v * c_), 0.08, 0.05, col)
+for x, z, a, col in [(1, 2, 0.3, C["white"]), (-2.5, 2.2, 2.0, hexcol("#c9b49a")), (3.2, -1.8, 4.0, C["white"]), (0, -2.6, 1.0, hexcol("#8a6a4f"))]:
+    rabbit(ic[0] + x, ic[1] + z, a, col)
+# ── 분수: 수로 동쪽에 물줄기가 줄지어 솟음 ────────────────────────
+for k, x in enumerate(np.arange(24, 44, 3.2)):
+    p, n = frame(x); h = 3.5 + 1.8 * np.sin(k * 1.3)
+    m.cyl((p[0], p[1]), 0.5, 0.06, WY, WY + h, C["foam"], seg=6, cap=False)
+    blob(p[0], WY + h, p[1], 0.7, C["foam"], seg=6)
+    m.cyl((p[0], p[1]), 2.0, 2.0, WY + 0.01, WY + 0.03, C["shallow"], seg=12)
+# ── 남쪽 물가 계단 테라스 (물로 내려가는 돌 계단에 앉은 사람들) ─────────
+for x in np.arange(2, 22, 2.0):
+    p, n = frame(x)
+    for st in range(4):
+        q = p + n * (HW + 1.2 - st * 0.9)
+        m.box((q[0], WY + 0.05 + (3 - st) * 0.25 - 0.4, q[1]), (2.05, 0.45, 0.9), C["coping"] if st % 2 else C["stone"], yaw=0)
+# ── 달 모양 둥근 보트와 수련 ───────────────────────────────────
+def moonboat(x, z, col):
+    m.cyl((x, z), 1.3, 1.5, WY - 0.05, WY + 0.45, C["white"], seg=12, top=col)
+    m.cyl((x, z), 1.55, 1.55, WY + 0.25, WY + 0.4, C["stripe"], seg=12, cap=False)
+    blob(x, WY + 1.0, z, 0.35, hexcol("#f1c9a5"), seg=6); m.cyl((x, z), 0.35, 0.3, WY + 0.45, WY + 0.75, hexcol("#e07a5f"), seg=6)
+for x, d, col in [(-14, -14, hexcol("#fff3b0")), (6, -16, hexcol("#bde0fe")), (-20, -6, hexcol("#ffc8dd"))]:
+    p, n = frame(x); q = p + n * d; moonboat(q[0], q[1], col)
+for _ in range(40):
+    x = rng.uniform(-40, 40); p, n = frame(x); s_ = rng.choice([-1, 1]); q = p + n * s_ * rng.uniform(HW - 3, HW - 0.6)
+    m.cyl((q[0], q[1]), rng.uniform(0.35, 0.6), 0.5, WY + 0.01, WY + 0.04, hexcol(["#4f8f4a", "#5ea64c"][rng.integers(0, 2)]), seg=7)
+    if rng.random() < 0.3: blob(q[0], WY + 0.15, q[1], 0.16, hexcol("#f6a6c1"), seg=5)
+# ── 산책하는 사람, 자전거, 돗자리 ───────────────────────────────
+def person(x, z, col, y=0.0):
+    m.cyl((x, z), 0.3, 0.26, y, y + 1.15, hexcol(col), seg=6); blob(x, y + 1.5, z, 0.28, hexcol("#f1c9a5"), seg=6)
+for k in range(14):
+    x = rng.uniform(-40, 40); p, n = frame(x); s_ = rng.choice([-1, 1]); q = p + n * s_ * rng.uniform(HW + 3, HW + 5)
+    person(q[0], q[1], ["#3f6fb5", "#e07a5f", "#81b29a", "#f2cc8f", "#6d597a", "#e63946"][k % 6])
+for x in np.arange(4, 20, 2.0):
+    if rng.random() < 0.6:
+        p, n = frame(x); q = p + n * (HW + 0.3); person(q[0], q[1], ["#ffb703", "#219ebc", "#fb8500"][rng.integers(0, 3)], y=-0.3)
+def bike(x, z, yaw, col):
+    c_, s_ = np.cos(yaw), np.sin(yaw)
+    for u in (-0.55, 0.55): m.cyl((x + u * c_, z - u * s_), 0.35, 0.35, 0.0, 0.08, C["lamp"], seg=8)
+    m.beam((x - 0.55 * c_, 0.45, z + 0.55 * s_), (x + 0.55 * c_, 0.45, z - 0.55 * s_), 0.08, 0.08, hexcol(col)); person(x, z, col, y=0.35)
+for k, x in enumerate([-30, -6, 18, 36]):
+    p, n = frame(x); s_ = 1 if k % 2 else -1; q = p + n * s_ * (HW + 4.2); bike(q[0], q[1], 0.0, ["#e63946", "#2a9d8f"][k % 2])
+for x, d, col in [(-36, 24, "#e76f51"), (-10, 25, "#2a9d8f"), (30, -24, "#f4a261"), (-20, -25, "#e9c46a")]:
+    p, n = frame(x); q = p + n * d
+    m.box((q[0], 0.02, q[1]), (3.2, 0.04, 2.4), hexcol(col), yaw=rng.uniform(-0.4, 0.4))
+    person(q[0] - 0.6, q[1], "#457b9d", y=-0.5); person(q[0] + 0.7, q[1] + 0.3, "#ffb4a2", y=-0.5)
+# ── 남쪽 산책로를 따라 줄지은 벚나무 ───────────────────────────
+for x in np.arange(-42, 44, 6.5):
+    p, n = frame(x); q = p + n * (HW + 7.0)
+    if abs(q[0] - bx) < 10: continue
+    tree(q[0], q[1], "cherry")
 # ── 나무 ────────────────────────────────────────────────────
 spots = []
-while len(spots) < 42:
-    x = rng.uniform(-44, 44); s = rng.choice([-1, 1]); d = rng.uniform(HW + 7.5, HW + 15)
+while len(spots) < 32:
+    x = rng.uniform(-44, 44); s = rng.choice([-1, 1]); d = rng.uniform(HW + 9.5, HW + 15.5)
     p, n = frame(x); q = p + n * s * d
     if abs(q[0] - bx) < 10 and q[1] > HW + 4: continue
     if abs(q[0] - fx) < 7 and abs(q[1] - fz) < 5: continue
