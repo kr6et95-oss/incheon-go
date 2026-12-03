@@ -3294,6 +3294,8 @@ function renderMiniGame2(variant) {
     answerOptions.querySelector("[data-spot-frame]").addEventListener("click", onSpotClick);
   } else if (variant.type === "beacon") {
     startBeacon();
+  } else {
+    renderMiniGame3(variant);
   }
 }
 
@@ -3534,5 +3536,135 @@ function handleMiniGame2Click(button) {
   if (button.dataset.ox !== undefined) { onOxAnswer(Number(button.dataset.ox)); return true; }
   if (button.dataset.oxRetry !== undefined) { quizFeedback.textContent = ""; startOxRound(); return true; }
   if (button.dataset.beaconRetry !== undefined) { quizFeedback.textContent = ""; startBeacon(); return true; }
+  return handleMiniGame3Click(button);
+}
+
+// ---------------------------------------------------------------------------
+// 새 미니게임 (2026-12-03 추가): 글자 퍼즐(word), 그림 조각(puzzle), 연도 금고(year)
+// ---------------------------------------------------------------------------
+const HANGUL_INITIALS = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ";
+function hangulInitial(ch) {
+  const code = ch.charCodeAt(0) - 0xac00;
+  return code >= 0 && code < 11172 ? HANGUL_INITIALS[Math.floor(code / 588)] : ch;
+}
+function renderMiniGame3(variant) {
+  const game = quizState.game;
+  if (variant.type === "word") {
+    const letters = [...variant.answer];
+    game.filled = 0;
+    game.tiles = shuffle([...letters, ...variant.decoys].map((ch, i) => ({ ch, i })));
+    answerOptions.innerHTML = `
+      <p class="mini-help">글자 조각을 <b>순서대로</b> 눌러 이름을 완성해 주세요.${variant.initials ? ` 첫소리: <b class="word-initials">${letters.map(hangulInitial).join(" ")}</b>` : ""}</p>
+      <div class="word-slots">${letters.map((_, i) => `<span class="word-slot" data-word-slot="${i}"></span>`).join("")}</div>
+      <div class="word-tiles">${game.tiles.map((t, k) => `<button class="answer-button word-tile" data-word-tile="${k}" type="button">${escapeHtml(t.ch)}</button>`).join("")}</div>`;
+  } else if (variant.type === "puzzle") {
+    const n = variant.size;
+    let order;
+    do { order = shuffle([...Array(n * n).keys()]); } while (order.every((v, i) => v === i));
+    game.order = order; game.pick = null; game.moves = 0;
+    renderPuzzleGrid(variant);
+  } else if (variant.type === "year") {
+    game.tries = 0;
+    const start = variant.range === "1800년대" ? 1850 : variant.range === "2000년대" ? 2000 : variant.range === "2010년대" ? 2010 : 1950;
+    game.digits = String(start).split("").map(Number);
+    renderYearSafe(variant);
+  }
+}
+function renderPuzzleGrid(variant) {
+  const game = quizState.game; const n = variant.size;
+  const img = `./assets/cards/${variant.landmark}.png`;
+  answerOptions.innerHTML = `
+    <p class="mini-help">두 조각을 차례로 눌러 자리를 바꿔 주세요. <b class="puzzle-moves">${game.moves}번 바꿈</b></p>
+    ${variant.preview ? `<div class="puzzle-preview"><img src="${img}" alt="완성 그림" /><span>완성 그림</span></div>` : ""}
+    <div class="puzzle-grid" style="--n:${n}">
+      ${game.order.map((piece, slot) => {
+        const x = (piece % n) / (n - 1) * 100, y = Math.floor(piece / n) / (n - 1) * 100;
+        return `<button class="answer-button puzzle-piece${game.pick === slot ? " picked" : ""}${piece === slot ? " placed" : ""}" data-puzzle="${slot}" type="button"
+          style="background-image:url('${img}');background-size:${n * 100}% ${n * 100}%;background-position:${x}% ${y}%"></button>`;
+      }).join("")}
+    </div>`;
+}
+function renderYearSafe(variant) {
+  const game = quizState.game; const left = variant.tries - game.tries;
+  answerOptions.innerHTML = `
+    <p class="mini-help">▲▼ 를 눌러 숫자를 맞춘 뒤 <b>열기</b>를 눌러 주세요.${variant.range ? ` 힌트: <b>${escapeHtml(variant.range)}</b>` : ""} <b class="year-left">남은 기회 ${left}번</b></p>
+    <div class="year-safe">
+      ${game.digits.map((d, i) => `
+        <div class="year-dial">
+          <button class="answer-button year-btn" data-year-up="${i}" type="button">▲</button>
+          <b class="year-digit">${d}</b>
+          <button class="answer-button year-btn" data-year-down="${i}" type="button">▼</button>
+        </div>`).join("")}
+      <span class="year-unit">년</span>
+    </div>
+    <button class="answer-button continue year-go" data-year-go type="button">🔐 금고 열기</button>
+    <p class="year-msg" aria-live="polite">${game.msg || ""}</p>`;
+}
+function handleMiniGame3Click(button) {
+  const { game, variant } = quizState;
+  if (button.dataset.wordTile !== undefined) {
+    const tile = game.tiles[Number(button.dataset.wordTile)];
+    const letters = [...variant.answer];
+    if (button.classList.contains("used")) return true;
+    if (tile.ch === letters[game.filled]) {
+      sfx("tap");
+      button.classList.add("used");
+      answerOptions.querySelector(`[data-word-slot="${game.filled}"]`).textContent = tile.ch;
+      answerOptions.querySelector(`[data-word-slot="${game.filled}"]`).classList.add("filled");
+      game.filled += 1;
+      if (game.filled === letters.length) {
+        answerOptions.querySelectorAll(".word-slot").forEach((s) => s.classList.add("correct"));
+        finishMission({ message: `정답입니다! '${variant.answer}' — 잃어버린 이름을 되찾았어요.` });
+      }
+    } else {
+      button.classList.remove("shake"); void button.offsetWidth; button.classList.add("shake"); window.setTimeout(() => button.classList.remove("shake"), 400);
+      missMiniGame(`${game.filled + 1}번째 글자가 아니에요.`);
+    }
+    return true;
+  }
+  if (button.dataset.puzzle !== undefined) {
+    const slot = Number(button.dataset.puzzle);
+    if (game.pick === null) { game.pick = slot; sfx("tap"); renderPuzzleGrid(variant); return true; }
+    if (game.pick !== slot) {
+      [game.order[game.pick], game.order[slot]] = [game.order[slot], game.order[game.pick]];
+      game.moves += 1; sfx("page");
+    }
+    game.pick = null;
+    renderPuzzleGrid(variant);
+    if (game.order.every((v, i) => v === i)) {
+      answerOptions.querySelector(".puzzle-grid")?.classList.add("solved");
+      finishMission({ message: `그림이 다시 맞춰졌어요! (${game.moves}번 만에)` });
+    }
+    return true;
+  }
+  if (button.dataset.yearUp !== undefined || button.dataset.yearDown !== undefined) {
+    const i = Number(button.dataset.yearUp ?? button.dataset.yearDown);
+    game.digits[i] = (game.digits[i] + (button.dataset.yearUp !== undefined ? 1 : 9)) % 10;
+    sfx("tap"); renderYearSafe(variant);
+    return true;
+  }
+  if (button.dataset.yearGo !== undefined) {
+    const guess = Number(game.digits.join(""));
+    game.tries += 1;
+    if (guess === variant.answer) {
+      game.msg = "";
+      answerOptions.querySelector(".year-safe")?.classList.add("open");
+      const ym = answerOptions.querySelector(".year-msg"); if (ym) ym.textContent = "";
+      answerOptions.querySelectorAll(".year-btn, .year-go").forEach((b) => { b.disabled = true; });
+      finishMission({ message: `철컥! 금고가 열렸어요. 정답은 ${variant.answer}년이에요.` });
+      return true;
+    }
+    const dir = guess > variant.answer ? "더 옛날이에요 ⬇ (숫자를 줄여 보세요)" : "더 최근이에요 ⬆ (숫자를 늘려 보세요)";
+    if (game.tries >= variant.tries) {
+      game.tries = 0;
+      game.msg = `기회를 다 썼어요. 다시 도전! ${dir}`;
+      missMiniGame("");
+    } else {
+      game.msg = `${guess}년이 아니에요. ${dir}`;
+      sfx("wrong");
+    }
+    renderYearSafe(variant);
+    return true;
+  }
   return false;
 }

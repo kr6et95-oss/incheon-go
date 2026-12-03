@@ -1634,3 +1634,35 @@ body:not(.game-active) .gallery-button { display: none; }
 .class-member small { margin-left: 2px; padding: 1px 6px; border-radius: 999px; background: rgba(255,209,102,.15); color: #ffd166; font-size: 11px; }
 .goal-input { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
 .goal-input input { width: 70px; padding: 4px 6px; border-radius: 8px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: var(--ink); font: inherit; }
+
+/* ── 새 미니게임: 글자 퍼즐 · 그림 조각 · 연도 금고 (2026-12-03) ── */
+.word-initials { color: var(--lime); letter-spacing: 4px; }
+.word-slots { display: flex; justify-content: center; gap: 8px; margin: 8px 0 12px; }
+.word-slot { width: 52px; height: 58px; border-radius: 12px; border: 2px dashed rgba(199,255,88,.45); display: grid; place-items: center; font-size: 28px; font-weight: 800; color: #fff; background: rgba(255,255,255,.03); }
+.word-slot.filled { border-style: solid; background: rgba(199,255,88,.12); animation: wordPop .25s ease-out; }
+.word-slot.correct { border-color: var(--lime); box-shadow: 0 0 14px rgba(199,255,88,.45); }
+@keyframes wordPop { from { transform: scale(.7); } to { transform: scale(1); } }
+.word-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 8px; }
+.answer-button.word-tile { justify-content: center; font-size: 24px; font-weight: 800; padding: 12px 0; min-height: 56px; }
+.answer-button.word-tile.used { opacity: .25; pointer-events: none; }
+.answer-button.shake { animation: tileShake .35s; border-color: #ff7a6b; }
+@keyframes tileShake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+.puzzle-preview { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted, rgba(255,255,255,.7)); margin-bottom: 6px; }
+.puzzle-preview img { width: 72px; border-radius: 6px; border: 1px solid rgba(255,255,255,.2); }
+.puzzle-grid { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 3px; aspect-ratio: 4 / 3; width: 100%; max-width: 420px; margin: 0 auto; }
+.answer-button.puzzle-piece { padding: 0; min-height: 0; border-radius: 4px; border: 2px solid rgba(255,255,255,.15); background-repeat: no-repeat; }
+.answer-button.puzzle-piece.picked { border-color: var(--lime); transform: scale(.94); box-shadow: 0 0 12px rgba(199,255,88,.6); }
+.puzzle-grid.solved { gap: 0; transition: gap .4s; }
+.puzzle-grid.solved .puzzle-piece { border-color: transparent; border-radius: 0; }
+.year-safe { display: flex; justify-content: center; align-items: center; gap: 8px; margin: 10px 0; padding: 14px; border-radius: 16px; background: linear-gradient(#3a4a46, #26332f); border: 2px solid #5b6e68; }
+.year-safe.open { border-color: var(--lime); box-shadow: 0 0 18px rgba(199,255,88,.5); }
+.year-dial { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.answer-button.year-btn { justify-content: center; padding: 4px 0; min-height: 34px; width: 52px; font-size: 14px; }
+.year-digit { width: 52px; height: 58px; display: grid; place-items: center; font-size: 34px; font-variant-numeric: tabular-nums; color: #fff; background: #111a17; border-radius: 10px; border: 1px solid #5b6e68; }
+.year-unit { font-size: 18px; font-weight: 700; color: rgba(255,255,255,.8); margin-left: 4px; }
+.year-msg { min-height: 20px; margin: 6px 0 0; text-align: center; font-size: 14px; color: #ffd38a; word-break: keep-all; }
+@media (max-width: 520px) {
+  .word-slot { width: 44px; height: 50px; font-size: 24px; }
+  .year-digit, .answer-button.year-btn { width: 44px; }
+  .year-digit { height: 50px; font-size: 28px; }
+}
