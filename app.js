@@ -2570,6 +2570,8 @@ function renderMiniGame(variant) {
     answerOptions.innerHTML = `
       <p class="mini-help">지도로 가서 알맞은 곳을 눌러 주세요. 정답에서 약 ${formatMeters(variant.toleranceM)} 안을 누르면 성공이에요.</p>
       <button class="answer-button continue" data-pick-start type="button">지도에서 찾으러 가기 →</button>`;
+  } else {
+    renderMiniGame2(variant);
   }
 }
 
@@ -2585,6 +2587,7 @@ function missMiniGame(extra = "") {
 
 function handleMiniGameClick(button) {
   if (!quizState?.game || quizState.solved) return false;
+  if (handleMiniGame2Click(button)) return true;
   const { game, variant } = quizState;
 
   if (button.dataset.order !== undefined) {
@@ -2779,4 +2782,268 @@ if (typeof map !== "undefined") {
   map.on("click", (event) => {
     if (mapPick) handleMapPick(event.lngLat);
   });
+}
+
+// ---------------------------------------------------------------------------
+// 미니게임 2: 분류하기(sort), O/X 스피드(ox), 그림 속 찾기(spot), 등대 불빛(beacon)
+// ---------------------------------------------------------------------------
+function renderMiniGame2(variant) {
+  const game = quizState.game;
+  if (variant.type === "sort") {
+    game.queue = shuffle(variant.items.map((_, i) => i));
+    game.done = 0;
+    answerOptions.innerHTML = `
+      <p class="mini-help">카드가 어느 쪽에 들어가는지 골라 주세요. <b class="sort-count"></b></p>
+      <div class="sort-card"></div>
+      <div class="sort-bins">
+        ${variant.bins.map((bin, b) => `<button class="answer-button sort-bin" data-bin="${b}" type="button"><span>${b === 0 ? "◀" : "▶"}</span>${escapeHtml(bin)}</button>`).join("")}
+      </div>`;
+    showSortItem();
+  } else if (variant.type === "ox") {
+    startOxRound();
+  } else if (variant.type === "spot") {
+    game.found = new Set();
+    answerOptions.innerHTML = `
+      <p class="mini-help">그림을 눌러 아래 것들을 모두 찾아 주세요.</p>
+      <div class="spot-frame" data-spot-frame>
+        <img src="${variant.image}" alt="찾기 그림" draggable="false" />
+      </div>
+      <div class="spot-list">${variant.targets.map((t, i) => `<span class="spot-chip" data-spot-chip="${i}">${escapeHtml(t.name)}</span>`).join("")}</div>`;
+    answerOptions.querySelector("[data-spot-frame]").addEventListener("click", onSpotClick);
+  } else if (variant.type === "beacon") {
+    startBeacon();
+  }
+}
+
+// ── 분류하기 ──
+function showSortItem() {
+  const { game, variant } = quizState;
+  const item = variant.items[game.queue[0]];
+  answerOptions.querySelector(".sort-card").textContent = item[0];
+  answerOptions.querySelector(".sort-count").textContent = `(${game.done + 1}/${variant.items.length})`;
+}
+
+function onSortPick(bin, button) {
+  const { game, variant } = quizState;
+  const index = game.queue[0];
+  const [text, answer, note] = variant.items[index];
+  const card = answerOptions.querySelector(".sort-card");
+  if (bin !== answer) {
+    quizState.wrong += 1;
+    button.classList.remove("wrong"); void button.offsetWidth; button.classList.add("wrong");
+    quizFeedback.classList.remove("ok");
+    quizFeedback.textContent = note ? `아니에요! ${note}` : `아니에요! ${variant.hint}`;
+    return;
+  }
+  button.classList.remove("wrong");
+  quizFeedback.classList.add("ok");
+  quizFeedback.textContent = note ? `맞아요! ${note}` : "맞아요!";
+  game.queue.shift();
+  game.done += 1;
+  card.classList.remove("pop"); void card.offsetWidth; card.classList.add("pop");
+  if (game.queue.length === 0) {
+    card.textContent = "모두 나눴어요!";
+    finishMission({ message: `정답입니다! ${variant.items.length}장을 모두 알맞게 나눴어요.` });
+    return;
+  }
+  showSortItem();
+}
+
+// ── O/X 스피드 ──
+function startOxRound() {
+  const { game, variant } = quizState;
+  game.list = shuffle(variant.statements.map((_, i) => i));
+  game.at = 0;
+  game.right = 0;
+  game.misses = 0;
+  answerOptions.innerHTML = `
+    <p class="mini-help">${variant.seconds ? `한 문장에 ${variant.seconds}초! ` : ""}맞으면 O, 틀리면 X를 눌러 주세요. <b class="ox-count"></b></p>
+    <div class="ox-card"><div class="ox-timer"><i></i></div><p class="ox-text"></p></div>
+    <div class="ox-buttons">
+      <button class="answer-button ox-btn o" data-ox="1" type="button">O</button>
+      <button class="answer-button ox-btn x" data-ox="0" type="button">X</button>
+    </div>`;
+  showOxStatement();
+}
+
+function showOxStatement() {
+  const { game, variant } = quizState;
+  const s = variant.statements[game.list[game.at]];
+  answerOptions.querySelector(".ox-text").textContent = s[0];
+  answerOptions.querySelector(".ox-count").textContent = `(${game.at + 1}/${game.list.length})`;
+  answerOptions.querySelectorAll(".ox-btn").forEach((b) => { b.disabled = false; b.classList.remove("correct", "wrong"); });
+  const bar = answerOptions.querySelector(".ox-timer i");
+  window.clearTimeout(game.timer);
+  if (variant.seconds) {
+    bar.style.transition = "none"; bar.style.width = "100%"; void bar.offsetWidth;
+    bar.style.transition = `width ${variant.seconds}s linear`; bar.style.width = "0%";
+    const mine = game;
+    game.timer = window.setTimeout(() => { if (quizState?.game === mine) onOxAnswer(null); }, variant.seconds * 1000);
+  } else {
+    bar.parentElement.hidden = true;
+  }
+}
+
+function onOxAnswer(value) {
+  const { game, variant } = quizState;
+  window.clearTimeout(game.timer);
+  const [, truth, note] = variant.statements[game.list[game.at]];
+  const ok = value !== null && Boolean(value) === truth;
+  answerOptions.querySelectorAll(".ox-btn").forEach((b) => {
+    b.disabled = true;
+    if (Number(b.dataset.ox) === (truth ? 1 : 0)) b.classList.add("correct");
+    else if (value !== null && Number(b.dataset.ox) === value) b.classList.add("wrong");
+  });
+  if (ok) game.right += 1; else game.misses += 1;
+  quizFeedback.classList.toggle("ok", ok);
+  quizFeedback.textContent = `${value === null ? "시간 초과! " : ok ? "맞아요! " : "아쉬워요! "}${note || ""}`;
+  const mine = game;
+  window.setTimeout(() => {
+    if (quizState?.game !== mine) return;
+    game.at += 1;
+    if (game.at < game.list.length) { showOxStatement(); return; }
+    const need = game.list.length - 1;
+    if (game.right >= need) {
+      quizState.wrong = game.misses;
+      finishMission({ message: `정답입니다! ${game.list.length}문제 중 ${game.right}문제를 맞혔어요.` });
+    } else {
+      quizState.wrong += 1;
+      quizFeedback.classList.remove("ok");
+      quizFeedback.textContent = `${game.list.length}문제 중 ${game.right}문제를 맞혔어요. ${need}문제 이상 맞혀야 해요.`;
+      answerOptions.insertAdjacentHTML("beforeend", `<button class="answer-button continue" data-ox-retry type="button">다시 도전하기 ↻</button>`);
+    }
+  }, ok ? 900 : 1700);
+}
+
+// ── 그림 속 찾기 ──
+function onSpotClick(event) {
+  if (!quizState?.game || quizState.solved || quizState.game.type !== "spot") return;
+  const { game, variant } = quizState;
+  const frame = event.currentTarget;
+  const rect = frame.getBoundingClientRect();
+  const x = ((event.clientX - rect.left) / rect.width) * 100;
+  const y = ((event.clientY - rect.top) / rect.height) * 100;
+  const pad = 3;
+  const hit = variant.targets.findIndex((t, i) => !game.found.has(i)
+    && t.boxes.some(([x0, y0, x1, y1]) => x >= x0 - pad && x <= x1 + pad && y >= y0 - pad && y <= y1 + pad));
+  const mark = document.createElement("span");
+  mark.className = `spot-mark ${hit >= 0 ? "hit" : "miss"}`;
+  mark.style.left = `${x}%`;
+  mark.style.top = `${y}%`;
+  frame.appendChild(mark);
+  if (hit < 0) {
+    quizState.wrong += 1;
+    quizFeedback.classList.remove("ok");
+    quizFeedback.textContent = quizState.wrong >= 3 ? variant.hint : "거기에는 없어요. 다시 찾아보세요!";
+    window.setTimeout(() => mark.remove(), 700);
+    return;
+  }
+  game.found.add(hit);
+  answerOptions.querySelector(`[data-spot-chip="${hit}"]`).classList.add("found");
+  quizFeedback.classList.add("ok");
+  quizFeedback.textContent = `${variant.targets[hit].name} 찾았다! (${game.found.size}/${variant.targets.length})`;
+  if (game.found.size === variant.targets.length) {
+    quizState.wrong = Math.max(0, quizState.wrong - 2);   // 두 번까지 빗나간 건 봐줍니다.
+    finishMission({ message: "정답입니다! 그림 속 기억을 모두 찾았어요." });
+  }
+}
+
+// ── 등대 불빛: 배를 눌러 불빛으로 길을 비춰 주세요 ──
+function startBeacon() {
+  const { game, variant } = quizState;
+  Object.assign(game, { ships: [], saved: 0, crashed: 0, spawnAt: 0, last: 0, running: true, nextId: 0 });
+  answerOptions.innerHTML = `
+    <p class="mini-help">배가 바위에 닿기 전에 배를 눌러 등대 불빛을 비춰 주세요. <b class="beacon-score"></b></p>
+    <div class="beacon-field" data-beacon>
+      <div class="beacon-rocks"></div>
+      <div class="beacon-tower"><i></i></div>
+      <div class="beacon-beam"></div>
+    </div>`;
+  const field = answerOptions.querySelector("[data-beacon]");
+  field.addEventListener("pointerdown", (event) => {
+    const el = event.target.closest(".beacon-ship");
+    if (!el || !game.running) return;
+    const ship = game.ships.find((s) => s.id === Number(el.dataset.id));
+    if (!ship || ship.state !== "sail") return;
+    ship.state = "saved";
+    game.saved += 1;
+    el.classList.add("saved");
+    const beam = field.querySelector(".beacon-beam");
+    const dx = ship.x - 12, dy = ship.y - 70;
+    beam.style.width = `${Math.hypot(dx * field.clientWidth / 100, dy * field.clientHeight / 100)}px`;
+    beam.style.transform = `rotate(${Math.atan2(dy * field.clientHeight / 100, dx * field.clientWidth / 100)}rad)`;
+    beam.classList.remove("on"); void beam.offsetWidth; beam.classList.add("on");
+    updateBeaconScore();
+  });
+  updateBeaconScore();
+  const tick = (now) => {
+    if (quizState?.game !== game || !game.running) return;
+    const dt = game.last ? Math.min(0.05, (now - game.last) / 1000) : 0;
+    game.last = now;
+    if (now >= game.spawnAt && game.saved + game.ships.filter((s) => s.state === "sail").length < variant.goal) {
+      const ship = { id: game.nextId++, x: 104, y: 18 + Math.random() * 48, state: "sail" };
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "beacon-ship";
+      el.dataset.id = ship.id;
+      el.textContent = "⛴";
+      el.setAttribute("aria-label", "배");
+      field.appendChild(el);
+      ship.el = el;
+      game.ships.push(ship);
+      game.spawnAt = now + variant.gap * 1000 * (0.7 + Math.random() * 0.6);
+    }
+    game.ships.forEach((ship) => {
+      if (ship.state === "sail") {
+        ship.x -= (88 / variant.seconds) * dt;
+        if (ship.x <= 22) {
+          ship.state = "crash";
+          game.crashed += 1;
+          ship.el.classList.add("crash");
+          updateBeaconScore();
+        }
+      } else if (ship.state === "saved") {
+        ship.y -= 30 * dt; ship.x += 6 * dt;
+      }
+      ship.el.style.left = `${ship.x}%`;
+      ship.el.style.top = `${ship.y}%`;
+    });
+    game.ships = game.ships.filter((ship) => {
+      if ((ship.state === "saved" && ship.y < -10) || (ship.state === "crash" && (ship.gone = (ship.gone || 0) + dt) > 1.2)) {
+        ship.el.remove();
+        return false;
+      }
+      return true;
+    });
+    if (game.crashed >= variant.lives) {
+      game.running = false;
+      quizState.wrong += 1;
+      quizFeedback.classList.remove("ok");
+      quizFeedback.textContent = `배 ${game.crashed}척이 바위에 부딪혔어요. ${variant.hint}`;
+      answerOptions.insertAdjacentHTML("beforeend", `<button class="answer-button continue" data-beacon-retry type="button">다시 비추기 ↻</button>`);
+      return;
+    }
+    if (game.saved >= variant.goal) {
+      game.running = false;
+      quizState.wrong += game.crashed;
+      finishMission({ message: `정답입니다! 배 ${game.saved}척을 무사히 항구로 이끌었어요.` });
+      return;
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+function updateBeaconScore() {
+  const { game, variant } = quizState;
+  answerOptions.querySelector(".beacon-score").textContent = `안내 ${game.saved}/${variant.goal} · 남은 기회 ${Math.max(0, variant.lives - game.crashed)}`;
+}
+
+function handleMiniGame2Click(button) {
+  if (!quizState?.game || quizState.solved) return false;
+  if (button.dataset.bin !== undefined) { onSortPick(Number(button.dataset.bin), button); return true; }
+  if (button.dataset.ox !== undefined) { onOxAnswer(Number(button.dataset.ox)); return true; }
+  if (button.dataset.oxRetry !== undefined) { quizFeedback.textContent = ""; startOxRound(); return true; }
+  if (button.dataset.beaconRetry !== undefined) { quizFeedback.textContent = ""; startBeacon(); return true; }
+  return false;
 }

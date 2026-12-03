@@ -1322,3 +1322,42 @@ body.map-pick .maplibregl-canvas { cursor: crosshair; }
 .order-item.correct, .order-item.correct:disabled { background: rgba(199,255,88,.18); border-color: var(--lime); color: var(--ink); opacity: 1; }
 .match-grid { grid-template-columns: repeat(3, 1fr); }
 @media (min-width: 560px) { .match-grid.cols-4 { grid-template-columns: repeat(4, 1fr); } .match-grid.cols-5 { grid-template-columns: repeat(5, 1fr); } }
+
+/* ── 미니게임 2 ── */
+.sort-card { display: grid; place-items: center; min-height: 86px; padding: 14px; border-radius: 14px; border: 1px dashed rgba(199,255,88,.45); background: rgba(199,255,88,.06); font-size: 17px; font-weight: 700; text-align: center; word-break: keep-all; line-height: 1.45; }
+.sort-card.pop { animation: sortPop .28s ease; }
+@keyframes sortPop { from { transform: scale(.92); opacity: .4; } to { transform: none; opacity: 1; } }
+.sort-bins { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sort-bin { justify-content: center; text-align: center; min-height: 58px; font-weight: 700; }
+.sort-bin.wrong { opacity: 1; }
+.ox-card { position: relative; padding: 18px 16px 16px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.1); }
+.ox-timer { position: absolute; left: 0; right: 0; top: 0; height: 4px; border-radius: 14px 14px 0 0; overflow: hidden; background: rgba(255,255,255,.06); }
+.ox-timer i { display: block; height: 100%; width: 100%; background: var(--lime); }
+.ox-text { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.5; word-break: keep-all; text-align: center; }
+.ox-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ox-btn { justify-content: center; font-size: 30px; font-weight: 800; min-height: 64px; }
+.ox-btn.o { color: #7fd4ff; }
+.ox-btn.x { color: #ff9b9b; }
+.ox-btn.correct { color: #07110f; }
+.ox-btn.wrong { opacity: 1; }
+.spot-frame { position: relative; border-radius: 12px; overflow: hidden; cursor: crosshair; user-select: none; touch-action: manipulation; }
+.spot-frame img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
+.spot-mark { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; pointer-events: none; }
+.spot-mark.hit { border: 4px solid var(--lime); box-shadow: 0 0 0 2px rgba(0,0,0,.35), 0 0 14px rgba(199,255,88,.8); }
+.spot-mark.miss { border: 3px solid #ff6b6b; animation: spotMiss .7s ease forwards; }
+@keyframes spotMiss { to { opacity: 0; transform: scale(1.5); } }
+.spot-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.spot-chip { padding: 6px 10px; border-radius: 999px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.05); font-size: 13px; }
+.spot-chip.found { background: var(--lime); color: #07110f; border-color: var(--lime); text-decoration: line-through; }
+.beacon-field { position: relative; aspect-ratio: 3 / 2; border-radius: 14px; overflow: hidden; touch-action: manipulation; user-select: none;
+  background: radial-gradient(circle at 85% 12%, rgba(255,255,255,.5) 0 1px, transparent 2px), radial-gradient(circle at 60% 20%, rgba(255,255,255,.4) 0 1px, transparent 2px), linear-gradient(#0c1a3a 0%, #13306a 45%, #0d2a55 46%, #0a1f40 100%); }
+.beacon-rocks { position: absolute; left: 0; top: 10%; bottom: 0; width: 19%; background: repeating-linear-gradient(170deg, #3a3f46 0 14px, #2c3036 14px 26px); border-right: 3px dashed rgba(255,120,120,.5); }
+.beacon-tower { position: absolute; left: 8%; top: 52%; width: 8%; height: 30%; background: linear-gradient(90deg, #f2f2ea, #d8d8cf); border-radius: 4px 4px 0 0; }
+.beacon-tower i { position: absolute; left: 10%; right: 10%; top: -22%; height: 26%; border-radius: 6px 6px 2px 2px; background: #ffe27a; box-shadow: 0 0 18px 6px rgba(255,226,122,.7); }
+.beacon-beam { position: absolute; left: 12%; top: 70%; height: 26px; margin-top: -13px; transform-origin: 0 50%; background: linear-gradient(90deg, rgba(255,236,150,.85), rgba(255,236,150,0)); clip-path: polygon(0 40%, 100% 0, 100% 100%, 0 60%); opacity: 0; pointer-events: none; }
+.beacon-beam.on { animation: beamFlash .7s ease-out; }
+@keyframes beamFlash { 0% { opacity: 1; } 100% { opacity: 0; } }
+.beacon-ship { position: absolute; width: 54px; height: 44px; margin: -22px 0 0 -27px; padding: 0; border: 0; border-radius: 12px; background: rgba(255,255,255,.08); font-size: 30px; line-height: 44px; cursor: pointer; transition: background .2s; }
+.beacon-ship:hover { background: rgba(255,236,150,.25); }
+.beacon-ship.saved { background: rgba(255,236,150,.5); box-shadow: 0 0 16px rgba(255,236,150,.8); cursor: default; }
+.beacon-ship.crash { background: rgba(255,90,90,.5); animation: wrongShake .3s ease 2; cursor: default; }
