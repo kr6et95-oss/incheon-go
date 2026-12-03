@@ -1775,6 +1775,7 @@ function pickVariant(mission, level) {
 function openMission(index) {
   const mission = missions[index];
   if (!mission || !isMissionUnlocked(mission)) return;
+  endMapPick();
   const picked = pickVariant(mission, getEffectiveLevel());
   if (!picked) return;
   if (!canPlayMissionHere(mission)) {
@@ -1798,7 +1799,7 @@ function openMission(index) {
     level: picked.level,
     variant: picked.variant,
     // 정답은 항상 answers[0] 이므로 화면에 낼 때 순서를 섞습니다.
-    order: shuffle(picked.variant.answers.map((_, answerIndex) => answerIndex)),
+    order: picked.variant.type ? [] : shuffle(picked.variant.answers.map((_, answerIndex) => answerIndex)),
     wrong: 0,
     solved: false,
     afterClose: null,
@@ -1829,11 +1830,15 @@ function openMission(index) {
   quizExplain.hidden = true;
   quizExplain.textContent = "";
   quizSource.textContent = mission.source || "";
-  answerOptions.innerHTML = quizState.order.map((answerIndex, position) => `
-    <button class="answer-button" data-answer="${answerIndex}" type="button">
-      <span>${String.fromCharCode(65 + position)}</span>${picked.variant.answers[answerIndex]}
-    </button>
-  `).join("");
+  if (picked.variant.type) {
+    renderMiniGame(picked.variant);
+  } else {
+    answerOptions.innerHTML = quizState.order.map((answerIndex, position) => `
+      <button class="answer-button" data-answer="${answerIndex}" type="button">
+        <span>${String.fromCharCode(65 + position)}</span>${picked.variant.answers[answerIndex]}
+      </button>
+    `).join("");
+  }
   quizModal.hidden = false;
 
   if (!mapReady) return;
@@ -1872,11 +1877,18 @@ function handleMissionAnswer(answerIndex, button) {
     return;
   }
 
+  button.classList.add("correct");
+  finishMission();
+}
+
+// 퀴즈와 미니게임이 함께 쓰는 '미션 성공' 처리입니다.
+function finishMission({ message } = {}) {
+  if (!quizState || quizState.solved) return;
+  const mission = missions[quizState.index];
   quizState.solved = true;
   answerOptions.querySelectorAll("button").forEach((answerButton) => {
     answerButton.disabled = true;
   });
-  button.classList.add("correct");
 
   const landmark = mission.landmark ? landmarkById.get(mission.landmark) : null;
   const cardBefore = landmark ? getCardState(landmark) : null;
@@ -1901,7 +1913,7 @@ function handleMissionAnswer(answerIndex, button) {
   const landmarkUnlocked = Boolean(landmark && !wasLandmarkRestored && isLandmarkRestored(landmark.id));
   const chapterFinished = !wasChapterComplete && isChapterComplete(mission.chapter);
 
-  quizFeedback.textContent = landmarkUnlocked
+  quizFeedback.textContent = message ? message : landmarkUnlocked
     ? `정답입니다! ${landmark.name}의 기억 조각이 모두 모여 봉인이 해제됩니다.`
     : !isNewCompletion
       ? "정답입니다! 이미 복원한 기억을 다시 확인했어요."
@@ -1961,6 +1973,8 @@ function handleMissionAnswer(answerIndex, button) {
 }
 
 function closeQuiz() {
+  endMapPick();
+  if (pickMarkers.length) window.setTimeout(clearPickMarkers, 2500);
   quizModal.hidden = true;
   const afterClose = quizState?.afterClose;
   quizState = null;
@@ -2331,6 +2345,7 @@ levelSelect.addEventListener("change", () => {
 answerOptions.addEventListener("click", (event) => {
   const button = event.target.closest(".answer-button");
   if (!button) return;
+  if (handleMiniGameClick(button)) return;
   if (button.dataset.closeVictory !== undefined) {
     quizModal.hidden = true;
     goToPlace(overviewPlace);
@@ -2509,3 +2524,259 @@ renderModeUI();
 renderGradeOptions();
 renderMissionUI();
 requestAnimationFrame(moveWalkCamera);
+
+// ---------------------------------------------------------------------------
+// 미니게임 미션: 연표 잇기(order), 지도 탐정(map), 기억 카드(match)
+// 미션 데이터의 levels[n].type 으로 고릅니다. 성공하면 finishMission() 으로 퀴즈와 똑같이 처리합니다.
+// ---------------------------------------------------------------------------
+let mapPick = null;      // 지도 탐정을 하는 동안의 상태
+let pickBar = null;      // 지도 위에 뜨는 안내 막대
+let pickMarkers = [];
+
+function renderMiniGame(variant) {
+  const game = { type: variant.type };
+  quizState.game = game;
+  if (variant.type === "order") {
+    game.picked = [];
+    game.items = shuffle(variant.items.map((_, i) => i));
+    answerOptions.innerHTML = `
+      <p class="mini-help">일어난 순서대로 하나씩 눌러 주세요. 잘못 누르면 그 카드를 다시 누르면 돼요.</p>
+      ${game.items.map((i) => `
+        <button class="answer-button order-item" data-order="${i}" type="button">
+          <span>·</span>${escapeHtml(variant.items[i])}
+        </button>`).join("")}`;
+  } else if (variant.type === "match") {
+    game.open = [];
+    game.matched = 0;
+    game.misses = 0;
+    game.busy = false;
+    const cards = [];
+    variant.pairs.forEach(([landmarkId, clue], pair) => {
+      const landmark = landmarkById.get(landmarkId);
+      cards.push({ pair, html: `<img src="./assets/cards/${landmarkId}.png" alt="" loading="lazy" /><b>${escapeHtml(landmark?.name || landmarkId)}</b>` , kind: "name" });
+      cards.push({ pair, html: `<em>${escapeHtml(clue)}</em>`, kind: "clue" });
+    });
+    game.cards = shuffle(cards);
+    answerOptions.innerHTML = `
+      <p class="mini-help">카드를 두 장씩 뒤집어 <b>장소</b>와 <b>설명</b>의 짝을 찾아 주세요.</p>
+      <div class="match-grid cols-${game.cards.length <= 6 ? 3 : game.cards.length <= 8 ? 4 : 5}">
+        ${game.cards.map((card, k) => `
+          <button class="answer-button match-card ${card.kind}" data-match="${k}" type="button">
+            <span class="match-back">?</span><span class="match-face">${card.html}</span>
+          </button>`).join("")}
+      </div>`;
+  } else if (variant.type === "map") {
+    game.tries = 0;
+    answerOptions.innerHTML = `
+      <p class="mini-help">지도로 가서 알맞은 곳을 눌러 주세요. 정답에서 약 ${formatMeters(variant.toleranceM)} 안을 누르면 성공이에요.</p>
+      <button class="answer-button continue" data-pick-start type="button">지도에서 찾으러 가기 →</button>`;
+  }
+}
+
+function formatMeters(meters) {
+  return meters >= 1000 ? `${(meters / 1000).toFixed(1).replace(/\.0$/, "")}km` : `${Math.round(meters / 10) * 10}m`;
+}
+
+function missMiniGame(extra = "") {
+  quizState.wrong += 1;
+  quizFeedback.classList.remove("ok");
+  quizFeedback.textContent = [extra, quizState.variant.hint].filter(Boolean).join(" ");
+}
+
+function handleMiniGameClick(button) {
+  if (!quizState?.game || quizState.solved) return false;
+  const { game, variant } = quizState;
+
+  if (button.dataset.order !== undefined) {
+    const item = Number(button.dataset.order);
+    const at = game.picked.indexOf(item);
+    if (at >= 0) {
+      // 누른 카드를 다시 누르면 그 카드부터 뒤를 모두 되돌립니다.
+      game.picked.splice(at).forEach((undo) => {
+        const b = answerOptions.querySelector(`[data-order="${undo}"]`);
+        b.classList.remove("picked", "wrong");
+        b.querySelector("span").textContent = "·";
+      });
+      return true;
+    }
+    game.picked.push(item);
+    button.classList.add("picked");
+    button.querySelector("span").textContent = String(game.picked.length);
+    if (game.picked.length === variant.items.length) {
+      if (game.picked.every((value, position) => value === position)) {
+        answerOptions.querySelectorAll(".order-item").forEach((b) => b.classList.add("correct"));
+        finishMission({ message: "정답입니다! 시간의 순서가 바로잡혔어요." });
+      } else {
+        const firstWrong = game.picked.findIndex((value, position) => value !== position);
+        missMiniGame(`${firstWrong + 1}번째부터 순서가 달라요.`);
+        game.picked.forEach((value, position) => {
+          if (position >= firstWrong) answerOptions.querySelector(`[data-order="${value}"]`).classList.add("wrong");
+        });
+        window.setTimeout(() => {
+          if (!quizState || quizState.game !== game) return;
+          game.picked.splice(firstWrong).forEach((undo) => {
+            const b = answerOptions.querySelector(`[data-order="${undo}"]`);
+            b.classList.remove("picked", "wrong");
+            b.querySelector("span").textContent = "·";
+          });
+        }, 900);
+      }
+    }
+    return true;
+  }
+
+  if (button.dataset.match !== undefined) {
+    if (game.busy || button.classList.contains("flipped")) return true;
+    const k = Number(button.dataset.match);
+    button.classList.add("flipped");
+    game.open.push(k);
+    if (game.open.length < 2) return true;
+    const [a, b] = game.open;
+    game.open = [];
+    const ca = game.cards[a], cb = game.cards[b];
+    const buttons = [a, b].map((i) => answerOptions.querySelector(`[data-match="${i}"]`));
+    if (ca.pair === cb.pair && ca.kind !== cb.kind) {
+      buttons.forEach((el) => el.classList.add("matched"));
+      game.matched += 1;
+      quizFeedback.classList.add("ok");
+      quizFeedback.textContent = `짝을 찾았어요! (${game.matched}/${variant.pairs.length})`;
+      if (game.matched === variant.pairs.length) {
+        // 짝 수만큼은 틀려도 괜찮아요. 그보다 많이 틀린 만큼만 '틀림'으로 셉니다.
+        quizState.wrong = Math.max(0, game.misses - variant.pairs.length);
+        finishMission({ message: `모든 짝을 찾았어요! 두 장씩 ${game.misses + variant.pairs.length}번 뒤집었어요.` });
+      }
+    } else {
+      game.misses += 1;
+      game.busy = true;
+      quizFeedback.classList.remove("ok");
+      quizFeedback.textContent = "짝이 아니에요. 어디에 있었는지 기억해 두세요!";
+      buttons.forEach((el) => el.classList.add("wrong"));
+      window.setTimeout(() => {
+        buttons.forEach((el) => el.classList.remove("flipped", "wrong"));
+        game.busy = false;
+      }, 950);
+    }
+    return true;
+  }
+
+  if (button.dataset.pickStart !== undefined) {
+    startMapPick();
+    return true;
+  }
+  return false;
+}
+
+// ── 지도 탐정 ─────────────────────────────────────────────────────────────
+const COMPASS = ["북", "북동", "동", "남동", "남", "남서", "서", "북서"];
+function compassFrom([lng1, lat1], [lng2, lat2]) {
+  const y = Math.sin((lng2 - lng1) * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180);
+  const x = Math.cos(lat1 * Math.PI / 180) * Math.sin(lat2 * Math.PI / 180)
+    - Math.sin(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.cos((lng2 - lng1) * Math.PI / 180);
+  const deg = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  return COMPASS[Math.round(deg / 45) % 8];
+}
+
+// 색 지도(color-map)가 기본 지도 위를 덮고 있어서, 표시는 지도 밖의 겹 위에 직접 그립니다.
+let pickLayer = null;
+function clearPickMarkers() {
+  pickMarkers.forEach((marker) => marker.el.remove());
+  pickMarkers = [];
+}
+
+function placePickMarkers() {
+  pickMarkers.forEach(({ el, lngLat }) => {
+    const p = map.project(lngLat);
+    el.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%)`;
+  });
+}
+
+function addPickMarker(lngLat, kind) {
+  if (!pickLayer) {
+    pickLayer = document.createElement("div");
+    pickLayer.className = "pick-layer";
+    map.getContainer().parentElement.appendChild(pickLayer);
+    map.on("move", placePickMarkers);
+  }
+  const el = document.createElement("div");
+  el.className = `pick-marker ${kind}`;
+  pickLayer.appendChild(el);
+  pickMarkers.push({ el, lngLat });
+  placePickMarkers();
+}
+
+function startMapPick() {
+  if (!quizState || quizState.solved || !mapReady) return;
+  const variant = quizState.variant;
+  mapPick = { state: quizState };
+  quizModal.hidden = true;
+  document.body.classList.add("map-pick");
+  stopTour();
+  clearPickMarkers();
+  if (!pickBar) {
+    pickBar = document.createElement("div");
+    pickBar.className = "pick-bar glass";
+    pickBar.innerHTML = `
+      <span class="quiz-step">MAP DETECTIVE · 지도 탐정</span>
+      <b class="pick-question"></b>
+      <p class="pick-message" aria-live="polite"></p>
+      <div class="pick-actions">
+        <button type="button" data-pick-reopen>문제 다시 보기</button>
+        <button type="button" data-pick-cancel>그만하기</button>
+      </div>`;
+    document.body.appendChild(pickBar);
+    pickBar.addEventListener("click", (event) => {
+      if (event.target.closest("[data-pick-cancel]")) closeQuiz();
+      else if (event.target.closest("[data-pick-reopen]")) {
+        endMapPick();
+        quizModal.hidden = false;
+      }
+    });
+  }
+  pickBar.querySelector(".pick-question").textContent = variant.question;
+  pickBar.querySelector(".pick-message").textContent = "지도를 움직여 찾은 뒤, 그곳을 한 번 눌러 주세요.";
+  pickBar.hidden = false;
+  const view = variant.view || {};
+  map.flyTo({ center: view.center, zoom: view.zoom ?? 12.5, pitch: 0, bearing: 0, duration: 1600, essential: true });
+}
+
+function endMapPick() {
+  mapPick = null;
+  document.body.classList.remove("map-pick");
+  if (pickBar) pickBar.hidden = true;
+}
+
+function handleMapPick(lngLat) {
+  if (!mapPick || mapPick.state !== quizState || !quizState || quizState.solved) return;
+  const variant = quizState.variant;
+  const point = [lngLat.lng, lngLat.lat];
+  const distance = distanceMeters(point, variant.target);
+  quizState.game.tries += 1;
+  if (distance <= variant.toleranceM) {
+    clearPickMarkers();
+    addPickMarker(variant.target, "target");
+    addPickMarker(point, "hit");
+    endMapPick();
+    map.flyTo({ center: variant.target, zoom: Math.max(map.getZoom(), variant.view?.successZoom ?? 14.5), duration: 1200, essential: true });
+    answerOptions.innerHTML = `<p class="mini-help">찾은 곳과 정답 사이 거리: 약 ${formatMeters(distance)}</p>`;
+    window.setTimeout(() => {
+      if (!quizState || quizState.solved) return;
+      quizModal.hidden = false;
+      finishMission({ message: `정답입니다! ${josa(variant.place || "그곳", "을", "를")} 찾았어요.` });
+    }, 1300);
+    return;
+  }
+  quizState.wrong += 1;
+  clearPickMarkers();
+  addPickMarker(point, "miss");
+  const direction = compassFrom(point, variant.target);
+  const near = distance < variant.toleranceM * 3 ? "아깝다! " : "";
+  const tip = quizState.game.tries >= 2 ? ` ${variant.hint}` : "";
+  pickBar.querySelector(".pick-message").textContent =
+    `${near}약 ${formatMeters(distance)} 떨어져 있어요. ${direction}쪽으로 더 가 보세요.${tip}`;
+}
+
+if (typeof map !== "undefined") {
+  map.on("click", (event) => {
+    if (mapPick) handleMapPick(event.lngLat);
+  });
+}
