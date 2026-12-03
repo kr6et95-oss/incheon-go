@@ -1311,6 +1311,13 @@ window.incheonGo = {
   // 갤러리(gallery.js)가 현장 인증을 확인할 때 씁니다.
   getFieldStatus: () => ({ mode: gameMode, position: fieldPosition ? { center: [...fieldPosition.center], accuracy: fieldPosition.accuracy } : null }),
   distanceMeters: (a, b) => distanceMeters(a, b),
+  // 학급 협동 목표(gallery.js)가 보내는 내 진행 숫자. 미션 내용이나 위치는 보내지 않습니다.
+  getProgressSummary: () => ({
+    missions: new Set([...completedByMode.map, ...completedByMode.field]).size,
+    cards: getOwnedCardCount(),
+    gold: getGoldCardCount(),
+    embers: chapters.filter((c) => isStorySeen(`epilogue:${c.id}`)).length,
+  }),
 };
 
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showCompass: true }), "top-right");
@@ -2302,6 +2309,7 @@ function finishMission({ message } = {}) {
   );
 
   if (isNewCompletion) {
+    window.dispatchEvent(new CustomEvent("incheon-go:progress"));
     renderMissionUI();
     syncLandmarkStates({ reveal: landmarkUnlocked ? landmark.id : null });
     updateRestorationMask();

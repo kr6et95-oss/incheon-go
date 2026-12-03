@@ -21,6 +21,22 @@ service cloud.firestore {
       allow list, create, update, delete: if isTeacher();
     }
 
+    // 우리 반 협동 목표: 학생마다 자기 숫자(미션·카드·불씨 수)와 별명만 올립니다.
+    match /classes/{code}/members/{uid} {
+      allow read: if true;   // 학급 코드를 아는 사람만 경로를 알 수 있어요
+      allow create, update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['nickname', 'missions', 'cards', 'gold', 'embers', 'updatedAt'])
+        && request.resource.data.nickname is string && request.resource.data.nickname.size() >= 1 && request.resource.data.nickname.size() <= 12
+        && request.resource.data.missions is int && request.resource.data.missions >= 0 && request.resource.data.missions <= 500
+        && request.resource.data.cards is int && request.resource.data.cards >= 0 && request.resource.data.cards <= 100
+        && request.resource.data.gold is int && request.resource.data.gold >= 0 && request.resource.data.gold <= 100
+        && request.resource.data.embers is int && request.resource.data.embers >= 0 && request.resource.data.embers <= 6
+        && request.resource.data.updatedAt == request.time
+        && get(/databases/$(database)/documents/classes/$(code)).data.active == true;
+      allow delete: if isTeacher() || (signedIn() && request.auth.uid == uid);
+    }
+
     // 게시물(작은 사진 + 글). 처음에는 항상 'pending'(승인 대기)으로만 올라갑니다.
     match /posts/{postId} {
       allow read: if resource.data.status == 'approved'

@@ -111,6 +111,7 @@ function toolbar() {
       <select data-filter="classNum" aria-label="반"><option value="">전체 반</option>${classes.map((c) => `<option value="${c}" ${String(c) === filters.classNum ? "selected" : ""}>${c}반</option>`).join("")}</select>
       <select data-filter="landmark" aria-label="장소"><option value="">모든 장소</option>${used.map((id) => `<option value="${id}" ${id === filters.landmark ? "selected" : ""}>${esc(landmarkById.get(id).name)}</option>`).join("")}</select>
       <span class="gallery-spacer"></span>
+      <button type="button" class="gallery-btn" data-go="class">🏫 우리 반 목표</button>
       ${profile ? `<button type="button" class="gallery-btn" data-go="mine">내 사진</button>` : ""}
       <button type="button" class="gallery-btn primary" data-go="upload">📷 사진 올리기</button>
       <button type="button" class="gallery-btn ghost" data-go="teacher">${isTeacher ? "선생님 관리" : "선생님"}</button>
@@ -199,6 +200,7 @@ async function submitJoin(form) {
     const c = snap.data();
     if (c.active !== true) { err.textContent = "지금은 이 학급의 사진 올리기가 닫혀 있어요."; return; }
     saveProfile({ code, grade: c.grade, classNum: c.classNum, label: c.label || "", nickname });
+    syncProgress();
     showUpload();
   } catch (error) {
     err.textContent = friendlyError(error);
@@ -363,6 +365,72 @@ async function deletePost(id) {
   await batch.commit();
 }
 
+// ── 우리 반 협동 목표 ─────────────────────────────────────────────────────
+// 학생마다 classes/{코드}/members/{uid} 에 '푼 미션 수, 카드 수, 불씨 수'만 올립니다.
+// 반 전체가 푼 미션 수를 더해 선생님이 정한 목표(goal)를 향해 함께 채워요. 순위는 보여 주지 않아요.
+const DEFAULT_GOAL = 300;
+let syncTimer = null;
+
+async function syncProgress() {
+  const profile = loadProfile();
+  if (!CONFIG || !profile) return;
+  const summary = window.incheonGo?.getProgressSummary?.();
+  if (!summary) return;
+  try {
+    const user = await ensureStudentAuth();
+    await fb.setDoc(fb.doc(fb.db, "classes", profile.code, "members", user.uid), {
+      nickname: profile.nickname.slice(0, 12),
+      missions: Math.min(500, summary.missions | 0),
+      cards: Math.min(100, summary.cards | 0),
+      gold: Math.min(100, summary.gold | 0),
+      embers: Math.min(6, summary.embers | 0),
+      updatedAt: fb.serverTimestamp(),
+    });
+  } catch { /* 연결이 안 되면 다음에 다시 올려요 */ }
+}
+window.addEventListener("incheon-go:progress", () => {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncProgress, 4000);
+});
+
+async function showClassGoal() {
+  const profile = loadProfile();
+  if (!profile) { showJoin(); return; }
+  view = "class";
+  setBusy("우리 반 목표를 불러오는 중…");
+  await syncProgress();
+  try {
+    await ensureFirebase();
+    const [classSnap, memberSnap] = await Promise.all([
+      fb.getDoc(fb.doc(fb.db, "classes", profile.code)),
+      fb.getDocs(fb.collection(fb.db, "classes", profile.code, "members")),
+    ]);
+    const cls = classSnap.data() || {};
+    const goal = Number(cls.goal) > 0 ? Number(cls.goal) : DEFAULT_GOAL;
+    const members = memberSnap.docs.map((d) => d.data()).sort((a, b) => String(a.nickname).localeCompare(String(b.nickname), "ko"));
+    const total = members.reduce((sum, m) => sum + (m.missions || 0), 0);
+    const cards = members.reduce((sum, m) => sum + (m.cards || 0), 0);
+    const embers = members.reduce((sum, m) => sum + (m.embers || 0), 0);
+    const pct = Math.min(100, Math.round((total / goal) * 100));
+    const steps = [25, 50, 75, 100];
+    summary.textContent = `${profile.grade}학년 ${profile.classNum}반 · 함께 모은 기억`;
+    body.innerHTML = `
+      <div class="gallery-toolbar"><button type="button" class="gallery-btn ghost" data-go="back">← 갤러리</button></div>
+      <section class="class-goal">
+        <h3>🏫 우리 반이 함께 되찾은 기억</h3>
+        <p class="class-goal-num"><b>${total}</b> / ${goal} 미션</p>
+        <div class="class-goal-bar"><i style="width:${pct}%"></i>${steps.map((st) => `<span class="${pct >= st ? "on" : ""}" style="left:${st}%">${st === 100 ? "🏮" : "✦"}</span>`).join("")}</div>
+        <p class="class-goal-msg">${pct >= 100 ? "목표 달성! 우리 반 모두가 인천의 등불지기예요. 🎉" : pct >= 75 ? "거의 다 왔어요! 조금만 더 힘내요." : pct >= 50 ? "절반을 넘었어요! 서로 도와 가며 계속 가 봐요." : pct >= 25 ? "좋은 출발이에요! 친구들과 함께 기억을 모아요." : "우리 반의 첫 기억들을 모아 볼까요?"}</p>
+        <div class="class-goal-stats"><span>함께한 친구 <b>${members.length}</b>명</span><span>모은 카드 <b>${cards}</b>장</span><span>되찾은 불씨 <b>${embers}</b>개</span></div>
+      </section>
+      <h4 class="gallery-h">함께한 등불지기</h4>
+      <div class="class-members">${members.map((m) => `<span class="class-member"><i>🏮</i>${esc(m.nickname)}<small>${m.missions || 0}</small></span>`).join("") || '<p class="gallery-empty small">아직 함께한 친구가 없어요.</p>'}</div>
+      <p class="gallery-hint">미션을 풀면 몇 초 뒤 자동으로 우리 반 기록에 더해져요. 올라가는 것은 별명과 숫자(미션·카드·불씨 수)뿐이에요.</p>`;
+  } catch (error) {
+    body.innerHTML = `<div class="gallery-toolbar"><button type="button" class="gallery-btn ghost" data-go="back">← 갤러리</button></div><p class="gallery-empty">${esc(friendlyError(error))}</p>`;
+  }
+}
+
 // ── 선생님 ──────────────────────────────────────────────────────────────
 async function teacherLogin() {
   await ensureFirebase();
@@ -430,6 +498,7 @@ async function showTeacher() {
       <div class="gallery-class">
         <b>${esc(c.grade)}학년 ${esc(c.classNum)}반</b> <code>${esc(c.code)}</code> <small>${esc(c.label || "")}</small>
         <span class="gallery-spacer"></span>
+        <label class="goal-input">목표 <input type="number" min="10" max="5000" value="${Number(c.goal) > 0 ? Number(c.goal) : DEFAULT_GOAL}" data-goal="${esc(c.code)}" /> 미션</label>
         <button type="button" class="gallery-btn ${c.active ? "ghost" : "primary"} small" data-toggle-class="${esc(c.code)}" data-active="${c.active ? 1 : 0}">${c.active ? "올리기 닫기" : "올리기 열기"}</button>
       </div>`).join("")}</div>`;
 }
@@ -481,6 +550,16 @@ body.addEventListener("change", (event) => {
   }
 });
 
+body.addEventListener("change", async (event) => {
+  const input = event.target.closest("[data-goal]");
+  if (!input || !isTeacher) return;
+  const goal = Math.max(10, Math.min(5000, Number(input.value) || DEFAULT_GOAL));
+  try {
+    await fb.updateDoc(fb.doc(fb.db, "classes", input.dataset.goal), { goal });
+    summary.textContent = `${input.dataset.goal} 학급 목표를 ${goal} 미션으로 정했어요.`;
+  } catch (error) { summary.textContent = friendlyError(error); }
+});
+
 body.addEventListener("submit", (event) => {
   event.preventDefault();
   const form = event.target;
@@ -505,6 +584,7 @@ body.addEventListener("click", async (event) => {
     if (t.dataset.go === "upload") return void showUpload();
     if (t.dataset.go === "rejoin") return void showJoin();
     if (t.dataset.go === "mine") return void showMine();
+    if (t.dataset.go === "class") return void showClassGoal();
     if (t.dataset.go === "teacher") return void showTeacher();
     if (t.dataset.go === "logout") { await fb.signOut(fb.auth); isTeacher = false; return void showList(); }
     if (t.dataset.open) return void showDetail(t.dataset.open);
