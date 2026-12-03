@@ -172,6 +172,12 @@ function loadSave(saveKey = SAVE_KEY) {
         if (saved.mode === "field") fresh.mode = "field";
         if (Array.isArray(saved.perfect)) fresh.perfect = saved.perfect.filter((id) => missionById.has(id));
         if (Array.isArray(saved.gold)) fresh.gold = saved.gold.filter((id) => missionById.has(id));
+        if (saved.wrongNotes && typeof saved.wrongNotes === "object") {
+          fresh.wrongNotes = Object.fromEntries(Object.entries(saved.wrongNotes).filter(([id]) => missionById.has(id)));
+        }
+        if (Number.isFinite(saved.recovered)) fresh.recovered = saved.recovered;
+        if (Array.isArray(saved.badges)) fresh.badges = saved.badges.filter((id) => typeof id === "string");
+        if (typeof saved.title === "string") fresh.title = saved.title;
         // 여섯 번째 불씨: 학생이 가족에게 들은 이야기. 이 기기에만 저장하고 어디로도 보내지 않습니다.
         if (saved.myEmber && typeof saved.myEmber.text === "string") fresh.myEmber = { text: saved.myEmber.text.slice(0, 200), from: String(saved.myEmber.from || "").slice(0, 12), at: Number(saved.myEmber.at) || 0 };
         if (Array.isArray(saved.storySeen)) fresh.storySeen = saved.storySeen.filter((key) => typeof key === "string");
@@ -537,7 +543,7 @@ function renderAlbumGrid() {
   const owned = getOwnedCardCount();
   const totalStars = landmarks.reduce((sum, landmark) => sum + getCardState(landmark).stars, 0);
   albumKicker.textContent = "LANDMARK CARDS";
-  albumTitle.textContent = name ? `${name}의 랜드마크 카드` : "랜드마크 카드 도감";
+  albumTitle.textContent = name ? `${titleLabel()}${name}의 랜드마크 카드` : "랜드마크 카드 도감";
   albumSummary.innerHTML = `카드 <b>${owned}/${landmarks.length}</b>장 · 별 <b>${totalStars}/${landmarks.length * 3}</b>개 · <span class="gold-text">골드 카드 <b>${getGoldCardCount()}</b>장</span><br>
     ★ 랜드마크 해방 &nbsp; ★ 필수 미션을 모두 한 번에 정답 &nbsp; ★ 현장 탐험으로 직접 방문<br>
     <span class="gold-text">✦ 골드 카드: '심화' 난이도로 필수 미션을 모두 한 번에 맞히거나, 별 3개를 모두 모으기</span>`;
@@ -558,6 +564,106 @@ const albumTabJournal = $("#album-tab-journal");
 function setAlbumTab(tab) {
   albumTabCards.classList.toggle("active", tab === "cards");
   albumTabJournal.classList.toggle("active", tab === "journal");
+  $("#album-tab-notes")?.classList.toggle("active", tab === "notes");
+  $("#album-tab-badges")?.classList.toggle("active", tab === "badges");
+}
+
+// ---------------------------------------------------------------------------
+// 오답 노트: 틀렸던 퀴즈를 모아 다시 풉니다. 한 번에 맞히면 노트에서 지워져요(기억 회복).
+// ---------------------------------------------------------------------------
+function renderWrongNotes() {
+  const notes = Object.entries(save.wrongNotes || {})
+    .map(([id, note]) => ({ mission: missionById.get(id), note }))
+    .filter((x) => x.mission && !x.mission.levels?.[1]?.type)
+    .sort((a, b) => b.note.at - a.note.at);
+  albumKicker.textContent = "REVIEW NOTE";
+  albumTitle.textContent = "오답 노트";
+  albumSummary.innerHTML = `다시 풀 문제 <b>${notes.length}</b>개 · 기억 회복 <b>${save.recovered || 0}</b>번<br>틀렸던 미션을 다시 풀어 한 번에 맞히면 노트에서 지워져요. 다른 난이도로 풀어도 돼요.`;
+  albumGrid.hidden = true; albumDetail.hidden = true; albumJournal.hidden = false;
+  setAlbumTab("notes");
+  albumJournal.innerHTML = notes.length === 0
+    ? `<p class="gallery-empty">${save.recovered ? "오답 노트가 텅 비었어요! 모든 기억을 되찾았어요. ✨" : "아직 틀린 문제가 없어요. 문제를 틀리면 여기에 모여요."}</p>`
+    : `<section class="journal-section">${notes.map(({ mission, note }) => {
+      const chapter = chapterById.get(mission.chapter);
+      const landmark = mission.landmark ? landmarkById.get(mission.landmark) : null;
+      const v = mission.levels?.[note.level] || mission.levels?.[2] || mission.levels?.[1];
+      return `<button class="journal-item note-item" type="button" data-review="${missions.indexOf(mission)}">
+        <span class="journal-icon">${mission.icon || "📝"}</span>
+        <span class="journal-text"><b>${escapeHtml(v?.question || mission.title)}</b><small>${escapeHtml(chapter?.name || "")} · ${escapeHtml(landmark?.name || mission.title)} · ${note.n}번 틀림</small></span>
+        <span class="journal-play">다시 도전 ▶</span></button>`;
+    }).join("")}</section>`;
+}
+
+// ---------------------------------------------------------------------------
+// 칭호와 업적
+// ---------------------------------------------------------------------------
+const chapterDone = (id) => isStorySeen(`epilogue:${id}`);
+const BADGES = [
+  { id: "first-step", icon: "👣", title: "첫 발걸음", desc: "미션을 처음으로 풀기", test: () => completedByMode.map.size + completedByMode.field.size >= 1 },
+  { id: "ten-missions", icon: "🧭", title: "부지런한 탐험가", desc: "미션 30개 풀기", test: () => new Set([...completedByMode.map, ...completedByMode.field]).size >= 30 },
+  { id: "songdo", icon: "🐚", title: "갯벌 지킴이", desc: "송도의 기억을 모두 되찾기", test: () => chapterDone("songdo") },
+  { id: "port", icon: "🚂", title: "첫 기차 승객", desc: "개항장의 기억을 모두 되찾기", test: () => chapterDone("port") },
+  { id: "ganghwa", icon: "⛵", title: "바닷길 수호자", desc: "강화도의 기억을 모두 되찾기", test: () => chapterDone("ganghwa") },
+  { id: "yeongjong", icon: "🗼", title: "등대지기 견습생", desc: "영종도의 기억을 모두 되찾기", test: () => chapterDone("yeongjong") },
+  { id: "bupyeong", icon: "🏮", title: "담장 너머의 증인", desc: "부평의 기억을 모두 되찾기", test: () => chapterDone("bupyeong") },
+  { id: "keeper", icon: "🔥", title: "인천 등불지기", desc: "모든 지역을 되찾고 마지막 이야기 보기", test: () => isStorySeen("finale") },
+  { id: "cards-10", icon: "🃏", title: "카드 수집가", desc: "랜드마크 카드 10장 모으기", test: () => getOwnedCardCount() >= 10 },
+  { id: "cards-all", icon: "📚", title: "도감 박사", desc: "랜드마크 카드 모두 모으기", test: () => getOwnedCardCount() >= landmarks.length },
+  { id: "gold-1", icon: "✨", title: "반짝반짝", desc: "골드 카드 1장 얻기", test: () => getGoldCardCount() >= 1 },
+  { id: "gold-5", icon: "👑", title: "골드 수집가", desc: "골드 카드 5장 얻기", test: () => getGoldCardCount() >= 5 },
+  { id: "perfect-20", icon: "🎯", title: "한 번에 척척", desc: "미션 20개를 한 번에 맞히기", test: () => save.perfect.length >= 20 },
+  { id: "hard-10", icon: "💪", title: "심화 도전자", desc: "'심화' 난이도에서 10문제 한 번에 맞히기", test: () => (save.gold || []).length >= 10 },
+  { id: "field-1", icon: "📍", title: "현장 탐험가", desc: "현장 탐험으로 랜드마크 1곳 직접 찾아가기", test: () => landmarks.some((l) => getCardState(l).visited) },
+  { id: "games-10", icon: "🎮", title: "놀이 박사", desc: "미니게임 보너스 미션 10개 끝내기", test: () => missions.filter((m) => m.levels?.[1]?.type && (completedByMode.map.has(m.id) || completedByMode.field.has(m.id))).length >= 10 },
+  { id: "review-5", icon: "📝", title: "오답 정복자", desc: "오답 노트에서 기억 5번 회복하기", test: () => (save.recovered || 0) >= 5 },
+  { id: "stories-50", icon: "📖", title: "이야기꾼", desc: "이야기 50편 보기", test: () => new Set(save.storySeen.map((k) => k.replace(/^(map|field):/, ""))).size >= 50 },
+  { id: "my-ember", icon: "💌", title: "여섯 번째 불씨", desc: "가족에게 들은 이야기를 불씨로 남기기", test: () => Boolean(save.myEmber) },
+];
+
+function titleLabel() {
+  const badge = BADGES.find((b) => b.id === save.title && (save.badges || []).includes(b.id));
+  return badge ? `[${badge.title}] ` : "";
+}
+
+let badgeQueue = [];
+function checkAchievements() {
+  save.badges ||= [];
+  const fresh = BADGES.filter((b) => !save.badges.includes(b.id) && (() => { try { return b.test(); } catch { return false; } })());
+  if (fresh.length === 0) return;
+  fresh.forEach((b) => save.badges.push(b.id));
+  persist();
+  if (fresh.length > 2) {
+    // 한꺼번에 많이 얻으면(예: 예전에 많이 진행한 학생) 한 번만 알려 줍니다.
+    badgeQueue.push({ icon: "🏅", title: `칭호 ${fresh.length}개`, desc: fresh.map((b) => b.title).slice(0, 3).join(", ") + (fresh.length > 3 ? " 외" : "") });
+  } else badgeQueue.push(...fresh);
+  flushBadges();
+}
+function flushBadges() {
+  if (badgeQueue.length === 0) return;
+  if (!storyBox.hidden || !quizModal.hidden) { window.setTimeout(flushBadges, 1500); return; }
+  const badge = badgeQueue.shift();
+  sfx("stamp");
+  showToast(`${badge.icon} 새 칭호: ${badge.title}`, `${badge.desc} · 도감의 '칭호'에서 달 수 있어요`, { landmark: true, duration: 3200 });
+  if (badgeQueue.length) window.setTimeout(flushBadges, 3500);
+}
+
+function renderBadges() {
+  const owned = new Set(save.badges || []);
+  albumKicker.textContent = "TITLES & BADGES";
+  albumTitle.textContent = "칭호와 업적";
+  albumSummary.innerHTML = `얻은 칭호 <b>${owned.size}/${BADGES.length}</b>개${save.title && owned.has(save.title) ? ` · 지금 단 칭호: <b>${escapeHtml(BADGES.find((b) => b.id === save.title)?.title || "")}</b>` : ""}<br>얻은 칭호를 누르면 이름 앞에 달 수 있어요.`;
+  albumGrid.hidden = true; albumDetail.hidden = true; albumJournal.hidden = false;
+  setAlbumTab("badges");
+  albumJournal.innerHTML = `<div class="badge-grid">${BADGES.map((b) => {
+    const on = owned.has(b.id);
+    const worn = on && save.title === b.id;
+    return `<button type="button" class="badge-card ${on ? "on" : ""} ${worn ? "worn" : ""}" ${on ? `data-wear="${b.id}"` : "disabled"}>
+      <span class="badge-icon">${on ? b.icon : "🔒"}</span>
+      <b>${on ? b.title : "???"}</b>
+      <small>${b.desc}</small>
+      ${worn ? '<em>달고 있음</em>' : ""}
+    </button>`;
+  }).join("")}</div>`;
 }
 
 const isStorySeen = (key) => save.storySeen.includes(`map:${key}`) || save.storySeen.includes(`field:${key}`);
@@ -931,6 +1037,7 @@ function advanceStory({ skip = false } = {}) {
   storyState = null;
   storyBox.hidden = true;
   window.IncheonSound?.duck(false);
+  window.setTimeout(checkAchievements, 800);
   storyArt.hidden = true;
   onDone?.();
 }
@@ -1864,6 +1971,7 @@ function startGameExperience(moveToChapter = true) {
   gameIntro.classList.add("closed");
   document.body.classList.add("game-active");
   window.IncheonSound?.setScene(activeChapterId);
+  window.setTimeout(checkAchievements, 6000);
   if (gameMode === "field") startFieldTracking();
   renderMissionUI();
   renderFieldHud();
@@ -2116,6 +2224,11 @@ function handleMissionAnswer(answerIndex, button) {
   if (answerIndex !== 0) {
     sfx("wrong");
     quizState.wrong += 1;
+    // 오답 노트에 적어 둡니다 (퀴즈 미션만)
+    save.wrongNotes ||= {};
+    const note = save.wrongNotes[mission.id] || { n: 0 };
+    save.wrongNotes[mission.id] = { n: note.n + 1, level: quizState.level, at: Date.now() };
+    persist();
     button.disabled = true;
     button.classList.add("wrong");
     quizFeedback.classList.remove("ok");
@@ -2148,6 +2261,13 @@ function finishMission({ message } = {}) {
   if (quizState.wrong === 0 && quizState.level === 3 && mission.required && !(save.gold ||= []).includes(mission.id)) {
     save.gold.push(mission.id);
     persist();
+  }
+  // 오답 노트에 있던 미션을 한 번에 맞히면 '기억 회복'
+  if (quizState.wrong === 0 && save.wrongNotes?.[mission.id] && !quizState.variant.type) {
+    delete save.wrongNotes[mission.id];
+    save.recovered = (save.recovered || 0) + 1;
+    persist();
+    window.setTimeout(() => showToast("기억 회복!", "오답 노트에서 한 문제를 지웠어요", { duration: 2600 }), 1200);
   }
   if (quizState.wrong === 0 && !save.perfect.includes(mission.id)) {
     save.perfect.push(mission.id);
@@ -2240,6 +2360,7 @@ function finishMission({ message } = {}) {
 }
 
 function closeQuiz() {
+  window.setTimeout(checkAchievements, 3500);
   endMapPick();
   if (pickMarkers.length) window.setTimeout(clearPickMarkers, 2500);
   quizModal.hidden = true;
@@ -2717,12 +2838,18 @@ albumModal.addEventListener("submit", (event) => {
 });
 albumTabCards.addEventListener("click", () => { sfx("tap"); renderAlbumGrid(); });
 albumTabJournal.addEventListener("click", () => { sfx("page"); renderJournal(); });
+$("#album-tab-notes")?.addEventListener("click", () => { sfx("page"); renderWrongNotes(); });
+$("#album-tab-badges")?.addEventListener("click", () => { sfx("tap"); checkAchievements(); renderBadges(); });
 albumModal.addEventListener("click", (event) => {
   if (event.target === albumModal) {
     closeAlbum();
     return;
   }
   if (event.target.closest("[data-letter]")) { sfx("page"); renderLetter(); return; }
+  const review = event.target.closest("[data-review]");
+  if (review) { closeAlbum(); openMission(Number(review.dataset.review)); return; }
+  const wear = event.target.closest("[data-wear]");
+  if (wear) { save.title = save.title === wear.dataset.wear ? "" : wear.dataset.wear; persist(); sfx("stamp"); renderBadges(); return; }
   if (event.target.closest("[data-album-back-journal]")) { renderJournal(); return; }
   if (event.target.closest("[data-ember-edit]")) { renderLetter({ edit: true }); return; }
   const journalButton = event.target.closest("[data-journal]");

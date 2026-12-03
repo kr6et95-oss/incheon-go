@@ -1599,3 +1599,19 @@ body:not(.game-active) .gallery-button { display: none; }
   .story-log p { font-size: 12px; line-height: 1.6; }
   .grade-picker { margin: 10px 0 12px; }
 }
+
+/* ── 도감 탭 넷 · 오답 노트 · 칭호 ── */
+.album-tabs { flex-wrap: wrap; }
+.journal-item.note-item .journal-text b { font-size: 13.5px; line-height: 1.45; font-weight: 600; word-break: keep-all; }
+.badge-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.badge-card { position: relative; display: grid; justify-items: center; gap: 4px; padding: 14px 10px 12px; border-radius: 14px; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.03); color: #6f7d77; text-align: center; font: inherit; cursor: default; }
+.badge-card .badge-icon { width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; font-size: 26px; background: rgba(255,255,255,.04); filter: grayscale(1); }
+.badge-card b { font-size: 14px; }
+.badge-card small { font-size: 11.5px; line-height: 1.45; word-break: keep-all; }
+.badge-card.on { cursor: pointer; color: var(--ink); border-color: rgba(255,209,102,.35); background: rgba(255,209,102,.06); }
+.badge-card.on .badge-icon { filter: none; background: radial-gradient(circle, rgba(255,240,180,.55), rgba(255,209,102,.12) 70%); }
+.badge-card.on small { color: var(--muted); }
+.badge-card.on:hover { border-color: #ffd166; }
+.badge-card.worn { border-color: #ffd166; box-shadow: 0 0 0 2px rgba(255,209,102,.35); }
+.badge-card em { position: absolute; top: 8px; right: 8px; padding: 2px 7px; border-radius: 999px; background: #ffd166; color: #2b1a02; font-size: 10px; font-style: normal; font-weight: 800; }
+@media (max-width: 560px) { .album-tab { padding: 7px 10px; font-size: 12px; } .badge-grid { grid-template-columns: repeat(2, 1fr); } }
