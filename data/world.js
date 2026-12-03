@@ -314,7 +314,7 @@ window.INCHEON_GO_WORLD = {
       height: 6,
       camera: { zoom: 17.8, pitch: 58, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_central_park.py). 위치는 수상택시를 타는 웨스트보트하우스 기준입니다.
-      model: { url: "./assets/central-park/central-park.glb?v=20261203b", fit: "none", recenter: false, headingDeg: -10, offsetMeters: [0, 30], brightness: 0.95 },
+      model: { url: "./assets/central-park/central-park.glb?v=20261203d", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
     },
     {
       id: "city-museum",

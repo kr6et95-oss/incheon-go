@@ -54,35 +54,51 @@ class Mesh:
             self.quad(A[j], A[(j + 1) % 4], B[(j + 1) % 4], B[j], col)
         self.quad(*A, col); self.quad(*B, col)
 
-    def save(self, path, name):
+    def save(self, path, name, compact=True):
+        """compact=True: 법선 없이(뷰어가 면마다 평평하게 계산), 색은 1바이트씩, 인덱스 없이 저장해 파일을 절반 이하로 줄입니다."""
         P = np.array(self.p, np.float32); I = np.array(self.i, np.uint32).reshape(-1, 3)
-        C = (np.clip(np.array(self.c, float), 0, 1) ** 2.2).astype(np.float32)  # sRGB → 선형
-        if C.shape[1] == 3: C = np.concatenate([C, np.ones((len(C), 1), np.float32)], 1)
-        n = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]])
-        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
-        N = np.repeat(n, 3, axis=0).astype(np.float32)  # 삼각형마다 꼭짓점을 따로 쓰므로 그대로 대응
-        chunks = [P.tobytes(), N.tobytes(), C.tobytes(), I.tobytes()]
-        offs = np.cumsum([0] + [len(c) for c in chunks])
-        js = {
-            "asset": {"version": "2.0", "generator": "glbkit.py"}, "scene": 0, "scenes": [{"nodes": [0]}],
-            "nodes": [{"name": name, "mesh": 0}],
-            "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "NORMAL": 1, "COLOR_0": 2}, "indices": 3, "material": 0}]}],
-            "materials": [{"name": name, "doubleSided": True,
-                           "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0.0, "roughnessFactor": 0.85}}],
-            "accessors": [
+        Cl = np.clip(np.array(self.c, float), 0, 1) ** 2.2  # sRGB → 선형
+        if Cl.shape[1] == 3: Cl = np.concatenate([Cl, np.ones((len(Cl), 1))], 1)
+        if compact:
+            P = P[I.reshape(-1)]; Cl = Cl[I.reshape(-1)]
+            Cb = np.round(Cl * 255).astype(np.uint8)
+            chunks = [P.tobytes(), Cb.tobytes()]
+            offs = np.cumsum([0] + [len(c) for c in chunks])
+            attrs = {"POSITION": 0, "COLOR_0": 1}
+            accessors = [{"bufferView": 0, "componentType": 5126, "count": len(P), "type": "VEC3", "min": P.min(0).tolist(), "max": P.max(0).tolist()},
+                         {"bufferView": 1, "componentType": 5121, "normalized": True, "count": len(P), "type": "VEC4"}]
+            prim = {"attributes": attrs, "material": 0}
+            views = [{"buffer": 0, "byteOffset": int(offs[j]), "byteLength": len(chunks[j]), "target": 34962} for j in range(2)]
+            ntri = len(P) // 3
+        else:
+            C = Cl.astype(np.float32)
+            n = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]])
+            n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+            N = np.repeat(n, 3, axis=0).astype(np.float32)
+            chunks = [P.tobytes(), N.tobytes(), C.tobytes(), I.tobytes()]
+            offs = np.cumsum([0] + [len(c) for c in chunks])
+            accessors = [
                 {"bufferView": 0, "componentType": 5126, "count": len(P), "type": "VEC3", "min": P.min(0).tolist(), "max": P.max(0).tolist()},
                 {"bufferView": 1, "componentType": 5126, "count": len(N), "type": "VEC3"},
                 {"bufferView": 2, "componentType": 5126, "count": len(C), "type": "VEC4"},
-                {"bufferView": 3, "componentType": 5125, "count": int(I.size), "type": "SCALAR"}],
-            "bufferViews": [{"buffer": 0, "byteOffset": int(offs[j]), "byteLength": len(chunks[j]), "target": 34963 if j == 3 else 34962} for j in range(4)],
-            "buffers": [{"byteLength": int(offs[4])}],
+                {"bufferView": 3, "componentType": 5125, "count": int(I.size), "type": "SCALAR"}]
+            prim = {"attributes": {"POSITION": 0, "NORMAL": 1, "COLOR_0": 2}, "indices": 3, "material": 0}
+            views = [{"buffer": 0, "byteOffset": int(offs[j]), "byteLength": len(chunks[j]), "target": 34963 if j == 3 else 34962} for j in range(4)]
+            ntri = len(I)
+        js = {
+            "asset": {"version": "2.0", "generator": "glbkit.py"}, "scene": 0, "scenes": [{"nodes": [0]}],
+            "nodes": [{"name": name, "mesh": 0}], "meshes": [{"primitives": [prim]}],
+            "materials": [{"name": name, "doubleSided": True,
+                           "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0.0, "roughnessFactor": 0.85}}],
+            "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": int(offs[-1])}],
         }
-        jb = json.dumps(js, separators=(",", ":")).encode(); jb += b" " * ((4 - len(jb) % 4) % 4); bb = b"".join(chunks)
+        jb = json.dumps(js, separators=(",", ":")).encode(); jb += b" " * ((4 - len(jb) % 4) % 4); bb = b"".join(chunks); bb += b"\0" * ((4 - len(bb) % 4) % 4)
+        js["buffers"][0]["byteLength"] = int(offs[-1])
         with open(path, "wb") as f:
             f.write(struct.pack("<4sII", b"glTF", 2, 28 + len(jb) + len(bb)))
             f.write(struct.pack("<I4s", len(jb), b"JSON")); f.write(jb)
             f.write(struct.pack("<I4s", len(bb), b"BIN\x00")); f.write(bb)
-        print(name, "tris", len(I), "bytes", 28 + len(jb) + len(bb), "size", (P.max(0) - P.min(0)).round(1))
+        print(name, "tris", ntri, "bytes", 28 + len(jb) + len(bb), "size", (P.max(0) - P.min(0)).round(1))
 
 def hexcol(h):
     h = h.lstrip("#"); return [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
