@@ -962,7 +962,7 @@ function stopStoryTyping({ finish = false } = {}) {
 function parseExtra(who) {
   if (typeof who !== "string" || !who.startsWith("@")) return null;
   const [name, role, icon] = who.slice(1).split("|");
-  return { name, role: role || "", icon: icon || "👤" };
+  return { name, role: role || "", icon: icon || "👤", image: story.faces?.[who.slice(1)] || "" };
 }
 
 function renderStoryLine() {

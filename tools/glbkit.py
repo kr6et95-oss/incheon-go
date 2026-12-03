@@ -86,3 +86,74 @@ class Mesh:
 
 def hexcol(h):
     h = h.lstrip("#"); return [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+
+
+# ── 자연스러운 바닥·나무·길을 위한 도우미 (2026-12-03 추가) ─────────────────
+def mix(a, b, t):
+    t = float(np.clip(t, 0, 1)); return [a[i] * (1 - t) + b[i] * t for i in range(3)]
+
+def ground(m, rfun, col_in, col_out, rings=6, seg=48, y=0.0, hfun=None, colfun=None, drop=0.6):
+    """가장자리가 들쭉날쭉한 둥근 땅. rfun(theta) = 가장자리 반지름. 가장자리는 drop 만큼 낮아지며 끝납니다.
+    hfun(x, z) 로 높이를, colfun(x, z, t) 로 색을 바꿀 수 있습니다 (t = 가운데 0 → 가장자리 1)."""
+    th = np.linspace(0, 2 * np.pi, seg + 1)
+    rs = np.linspace(0, 1, rings + 1) ** 0.8
+    def P(i, j):
+        r = rfun(th[j]) * rs[i]; x, z = r * np.cos(th[j]), r * np.sin(th[j])
+        yy = y + (hfun(x, z) if hfun else 0) - (drop * max(0, (rs[i] - 0.85) / 0.15) if i == rings else 0)
+        return np.array([x, yy, z])
+    for i in range(rings):
+        for j in range(seg):
+            a, b, c, d = P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i + 1, j)
+            cx, cz = (a[0] + c[0]) / 2, (a[2] + c[2]) / 2; t = (rs[i] + rs[i + 1]) / 2
+            col = colfun(cx, cz, t) if colfun else mix(col_in, col_out, t ** 2)
+            if i == 0: m.tri(a, c, d, col)
+            else: m.quad(a, b, c, d, col)
+
+def blob(m, x, y, z, r, col, seg=7):
+    """낮은 다면체 공 (나뭇잎 덩어리, 덤불, 바위)."""
+    ys = [-1, -0.55, 0.15, 0.75, 1]; rs = [0, 0.82, 1, 0.66, 0]
+    for k in range(4):
+        m.cyl((x, z), r * rs[k] + 1e-3, r * rs[k + 1] + 1e-3, y + r * ys[k], y + r * ys[k + 1], col, seg=seg, cap=False)
+
+TREE_COLS = {"round": ["#3f8a42", "#5ea64c", "#7cbf5a"], "dark": ["#2f6a3a", "#3f7e45", "#4f8f4a"],
+             "cherry": ["#f2b5c8", "#e898b2", "#f6c6d4"], "autumn": ["#d9822b", "#e0a33a", "#c0562f"]}
+def tree(m, x, z, rng, kind="round", h=None, y0=0.0, trunk="#6b4f37"):
+    """둥근 나무(round/dark/cherry/autumn) 또는 소나무(pine)."""
+    h = h or rng.uniform(5.5, 8)
+    if kind == "pine":
+        m.beam((x, y0, z), (x, y0 + h * 0.45, z), 0.4, 0.4, hexcol("#7a5638"))
+        cols = [hexcol("#2f6a3a"), hexcol("#3d7a45")]
+        for k, (yy, rr) in enumerate([(0.28, 2.3), (0.48, 1.8), (0.66, 1.25), (0.82, 0.7)]):
+            m.cyl((x, z), rr, 0.05, y0 + h * yy, y0 + h * yy + 2.0, cols[k % 2], seg=8)
+        return
+    if kind == "korpine":                                                 # 굽은 우리 소나무: 붉은 줄기 + 납작한 잎 덩이
+        lx, lz = rng.uniform(-1.2, 1.2), rng.uniform(-1.2, 1.2)
+        m.beam((x, y0, z), (x + lx * 0.5, y0 + h * 0.45, z + lz * 0.5), 0.45, 0.45, hexcol("#8b4a2f"))
+        m.beam((x + lx * 0.5, y0 + h * 0.45, z + lz * 0.5), (x + lx, y0 + h * 0.8, z + lz), 0.35, 0.35, hexcol("#8b4a2f"))
+        for k, (dx, dy, dz, r) in enumerate([(lx, 0.82, lz, 1.9), (lx * 0.3 + 1.2, 0.62, lz * 0.3, 1.4), (lx * 0.3 - 1.1, 0.68, lz * 0.3 - 0.4, 1.3)]):
+            m.cyl((x + dx, z + dz), r, r * 0.8, y0 + h * dy, y0 + h * dy + 0.9, hexcol(["#2f6a3a", "#3d7a45", "#356f3e"][k]), seg=8)
+        return
+    m.beam((x, y0, z), (x + rng.uniform(-0.3, 0.3), y0 + h * 0.55, z + rng.uniform(-0.3, 0.3)), 0.38, 0.38, hexcol(trunk))
+    cols = [hexcol(c) for c in TREE_COLS[kind]]; r = rng.uniform(1.8, 2.5)
+    blob(m, x, y0 + h * 0.72, z, r, cols[0], seg=6)
+    for k in range(2):
+        a = rng.uniform(0, 2 * np.pi)
+        blob(m, x + np.cos(a) * r * 0.6, y0 + h * 0.72 + rng.uniform(-0.2, 0.6), z + np.sin(a) * r * 0.6, r * 0.7, cols[k + 1], seg=6)
+
+def ribbon(m, pts, w, y, col, col2=None, hfun=None):
+    """점들을 잇는 폭 w 의 띠 (길, 물길). hfun(x, z) 를 주면 땅 높이를 따라갑니다."""
+    P = np.array(pts, float)
+    for k in range(len(P) - 1):
+        a, b = P[k], P[k + 1]; d = (b - a) / max(np.linalg.norm(b - a), 1e-6); n = np.array([-d[1], d[0]]) * w / 2
+        ya = y + (hfun(*a) if hfun else 0); yb = y + (hfun(*b) if hfun else 0)
+        m.quad(np.array([a[0] - n[0], ya, a[1] - n[1]]), np.array([b[0] - n[0], yb, b[1] - n[1]]),
+               np.array([b[0] + n[0], yb, b[1] + n[1]]), np.array([a[0] + n[0], ya, a[1] + n[1]]), col2 if (col2 and k % 2) else col)
+
+def smooth_path(pts, n=40):
+    """꺾인 점들을 부드러운 곡선 점들로 (Catmull-Rom)."""
+    P = np.array(pts, float); P = np.vstack([P[0], P, P[-1]]); out = []
+    for i in range(1, len(P) - 2):
+        p0, p1, p2, p3 = P[i - 1], P[i], P[i + 1], P[i + 2]
+        for t in np.linspace(0, 1, max(2, n // (len(P) - 3)), endpoint=False):
+            out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
+    out.append(P[-2]); return out

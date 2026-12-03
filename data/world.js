@@ -271,7 +271,7 @@ window.INCHEON_GO_WORLD = {
       height: 6,
       camera: { zoom: 17.2, pitch: 58, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_songdo_tidalflat.py). 위치는 아암도 해안공원 앞 물가로 잡은 어림값입니다.
-      model: { url: "./assets/songdo-tidalflat/songdo-tidalflat.glb", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/songdo-tidalflat/songdo-tidalflat.glb?v=20261203", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
     },
     {
       id: "munhaksan",
@@ -285,7 +285,7 @@ window.INCHEON_GO_WORLD = {
       height: 16,
       camera: { zoom: 17.0, pitch: 55, bearing: 10 },
       // 코드로 직접 만든 모델 (tools/make_munhaksan.py). 산꼭대기의 산성 터, 봉수대, 전망 데크를 단순하게 나타냈습니다.
-      model: { url: "./assets/munhaksan/munhaksan.glb", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/munhaksan/munhaksan.glb?v=20261203", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.6762, 37.4307, 126.6786, 37.4323], hideFeatureIds: [23491010] },
     },
     {
@@ -300,7 +300,7 @@ window.INCHEON_GO_WORLD = {
       height: 8,
       camera: { zoom: 18.0, pitch: 58, bearing: 20 },
       // 코드로 직접 만든 모델 (tools/make_neungheodae.py). 위치는 카카오맵 '능허대' 기준입니다.
-      model: { url: "./assets/neungheodae/neungheodae.glb", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/neungheodae/neungheodae.glb?v=20261203", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
     },
     {
       id: "central-park",
@@ -314,7 +314,7 @@ window.INCHEON_GO_WORLD = {
       height: 6,
       camera: { zoom: 17.8, pitch: 58, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_central_park.py). 위치는 수상택시를 타는 웨스트보트하우스 기준입니다.
-      model: { url: "./assets/central-park/central-park.glb", fit: "none", recenter: false, headingDeg: -10, offsetMeters: [0, 30], brightness: 0.95 },
+      model: { url: "./assets/central-park/central-park.glb?v=20261203", fit: "none", recenter: false, headingDeg: -10, offsetMeters: [0, 30], brightness: 0.95 },
     },
     {
       id: "city-museum",
@@ -328,7 +328,7 @@ window.INCHEON_GO_WORLD = {
       height: 14,
       camera: { zoom: 18.0, pitch: 58, bearing: -20 },
       // 코드로 직접 만든 모델 (tools/make_city_museum.py). 모양은 단순하게 나타낸 어림값입니다.
-      model: { url: "./assets/city-museum/city-museum.glb", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/city-museum/city-museum.glb?v=20261203", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
     },
 
     // ---- 아래 랜드마크는 3D 모델을 기다리는 자리입니다. -----------------------
@@ -716,7 +716,7 @@ window.INCHEON_GO_WORLD = {
       height: 14,
       camera: { zoom: 19.2, pitch: 60, bearing: 0 },
       // 코드로 만든 모델(tools/make_chamseongdan.py). 제단 크기는 알려진 수치, 바위 둔덕은 덧붙인 것입니다.
-      model: { url: "./assets/chamseongdan/chamseongdan.glb", fit: "none", recenter: false, brightness: 0.9 },
+      model: { url: "./assets/chamseongdan/chamseongdan.glb?v=20261203", fit: "none", recenter: false, brightness: 0.9 },
       // 지도에 그려지는 네모 상자(제단 자리)를 숨깁니다.
       map: { clearing: [126.42935, 37.61518, 126.43025, 37.6159], groupedFeatureIds: [4809932340] },
     },
@@ -747,7 +747,7 @@ window.INCHEON_GO_WORLD = {
       height: 6,
       camera: { zoom: 18.0, pitch: 58, bearing: 60 },
       // 코드로 직접 만든 모델 (tools/make_gapgotdon.py). 위치는 카카오맵 '강화 갑곶돈' 기준이고 방향은 어림값입니다.
-      model: { url: "./assets/gapgotdon/gapgotdon.glb", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/gapgotdon/gapgotdon.glb?v=20261203", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.5163, 37.7329, 126.5168, 37.7333] },
     },
     {
