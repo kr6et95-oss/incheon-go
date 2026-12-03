@@ -66,6 +66,9 @@ window.INCHEON_GO_STORY = {
     "episode:songdo:2": "./assets/story/ep-songdo-2.jpg",
     "landmark:city-museum": "./assets/story/ep-lantern.jpg",
     "after:citymuseum-songdo": "./assets/story/ep-album.jpg",
+    "after:ev-1866": "./assets/story/ev-books.jpg",
+    "after:ganghwa-word": "./assets/story/ev-books.jpg",
+    "after:ev-1950": "./assets/story/ev-wolmi-today.jpg",
   },
 
   // 한 번씩 나오는 인물("@이름|때와 곳|아이콘")의 얼굴 그림. 키는 @ 뒤의 글자 그대로입니다. (ChatGPT 이미지 생성, 2026-12-03)
@@ -602,6 +605,39 @@ window.INCHEON_GO_STORY = {
 
   // 미션을 풀고 난 뒤 이어지는 짧은 이야기 (2026-12-03 추가). 키 = 미션 id
   after: {
+    // 사건 속으로 (2026-12-03)
+    "ev-1866": [
+      ["happy", "사건 카드 '병인양요 · 정족산성 전투'를 얻었어!"],
+      ["normal", "약한 무기로도 지혜를 모아 지켜 낸 산성이야. 그래도 빼앗긴 책들이 돌아오기까지는 145년이 걸렸어."],
+    ],
+    "ev-1871": [
+      ["worried", "광성보의 깃발은 내려갔지만, 끝까지 싸운 사람들의 이름은 남았어."],
+      ["happy", "사건 카드 '신미양요 · 광성보 전투'를 얻었어. 광성보에 가면 신미순의총에 꼭 인사하자."],
+    ],
+    "ev-1876": [
+      ["worried", "강화도에서 맺은 조약이 결국 인천의 문을 열게 했어. 좋은 일과 아픈 일이 함께 시작된 거야."],
+      ["happy", "사건 카드 '강화도 조약'을 얻었어! 이제 개항장 이야기와 이어 볼 수 있어."],
+    ],
+    "ev-1883": [
+      ["happy", "사건 카드 '제물포 개항'을 얻었어! 돌이가 부두에서 손을 흔들어."],
+      ["normal", "작은 어촌이 세계로 열린 해. 지금 개항장 거리의 이야기는 모두 여기서 시작됐어."],
+    ],
+    "ev-1899": [
+      ["happy", "칙칙폭폭! 사건 카드 '경인선 개통'을 얻었어!"],
+      ["normal", "걸어서 하루 걸리던 길이 한두 시간이 됐어. 지금 우리가 타는 지하철 1호선도 이 길 위를 달려."],
+    ],
+    "ev-1902": [
+      ["worried", "떠나는 사람도, 보내는 사람도 눈물이 났을 거야."],
+      ["happy", "사건 카드 '하와이 첫 이민'을 얻었어. 월미도 한국이민사박물관에서 그 사람들의 이야기를 더 만날 수 있어."],
+    ],
+    "ev-1903": [
+      ["happy", "첫 불빛이 바다를 비췄어! 사건 카드 '팔미도 등대 첫 점등'을 얻었어."],
+      ["normal", "이 불빛은 47년 뒤 다시 한번 아주 중요한 신호가 돼. 그 이야기도 찾아볼래?"],
+    ],
+    "ev-1950": [
+      ["normal", "사건 카드 '인천상륙작전'을 얻었어."],
+      ["worried", "등대 불빛 하나가 큰 흐름을 바꿨지만, 그 뒤에는 다치고 집을 잃은 사람들도 많았어. 평화를 지키는 마음, 꼭 기억하자."],
+    ],
     // 새 미니게임 보너스 미션 (2026-12-03)
     "songdo-word": [
       ["happy", "미, 추, 홀! 이름을 부르자 문학산 쪽에서 작은 불빛이 반짝였어."],
@@ -1237,6 +1273,15 @@ window.INCHEON_GO_STORY = {
 
 
   scenes: {
+    // 사건 속으로 (2026-12-03)
+    "ev-1866": { when: "1866년 가을 · 강화 정족산성", text: "단풍 든 산성 위, 군사들이 바다 쪽을 살핍니다. 멀리 낯선 군함들이 보여요.", image: "./assets/story/ev-1866.jpg" },
+    "ev-1871": { when: "1871년 6월 · 강화 광성보", text: "돌로 쌓은 보루 위로 커다란 깃발이 펄럭입니다. 해협에는 연기를 뿜는 군함들이 들어와요.", image: "./assets/story/ev-1871.jpg" },
+    "ev-1876": { when: "1876년 2월 · 강화 연무당", text: "넓은 마루에 두 나라 대표가 마주 앉았습니다. 창밖 바다에는 군함이 떠 있어요.", image: "./assets/story/ev-1876.jpg" },
+    "ev-1883": { when: "1883년 · 제물포 부두", text: "작은 나무 부두에 돛배와 증기선이 들어옵니다. 짐꾼과 아이들이 신기한 듯 바라봐요.", image: "./assets/story/ev-1883.jpg" },
+    "ev-1899": { when: "1899년 9월 18일 · 인천역", text: "하얀 김을 내뿜는 기관차 앞에 흰 옷 입은 사람들이 몰려 있습니다.", image: "./assets/story/ev-1899.jpg" },
+    "ev-1902": { when: "1902년 12월 22일 · 제물포", text: "노을 진 부두에서 한 가족이 큰 배를 향해 손을 흔듭니다.", image: "./assets/story/ev-1902.jpg" },
+    "ev-1903": { when: "1903년 6월 1일 · 팔미도", text: "해 질 녘, 섬 꼭대기 하얀 등대에 첫 불이 켜지려 합니다.", image: "./assets/story/ev-1903.jpg" },
+    "ev-1950": { when: "1950년 9월 15일 · 인천 앞바다", text: "깜깜한 밤바다 위로 등대 불빛이 한 줄기 뻗어 나갑니다.", image: "./assets/story/ev-1950.jpg" },
     // 새 미니게임 보너스 미션 (2026-12-03)
     "songdo-word": { when: "아주 먼 옛날 · 문학산", text: "산 위에서 바라본 바닷가에 안개가 깔립니다. 흩어진 글자 조각들이 반딧불처럼 떠다녀요.", image: "./assets/story/q-munhak-michu.jpg" },
     "port-word": { when: "1899년 · 제물포 부두", text: "부두 안내판의 나무 글자가 떨어져 나뒹굽니다. 증기선 굴뚝에서 연기가 피어올라요.", image: "./assets/story/q-museum-bank.jpg" },
@@ -1248,11 +1293,11 @@ window.INCHEON_GO_STORY = {
     "ganghwa-puzzle": { when: "아주 먼 옛날 · 마니산 꼭대기", text: "구름 위로 솟은 봉우리, 거센 바람에 제단 그림이 흩날립니다.", image: "./assets/story/q-altar-day.jpg" },
     "yeongjong-puzzle": { when: "1910년대 · 팔미도", text: "파도가 바위에 부서지고, 하얀 등대 그림이 물보라에 흩어졌어요.", image: "./assets/story/q-palmido-landing.jpg" },
     "bupyeong-puzzle": { when: "오늘 · 캠프마켓", text: "열린 담장 안 운동장, 오래된 붉은 벽돌 건물 앞에 그림 조각이 흩어져 있어요.", image: "./assets/story/q-camp-park.jpg" },
-    "songdo-year": { when: "2009년 · 센트럴파크 관리실", text: "책상 아래 작은 금고에 네 자리 숫자 자물쇠가 달려 있습니다.", image: "./assets/story/q-park-sea.jpg" },
-    "port-year": { when: "1883년 · 제물포 세관", text: "새로 지은 세관 창고 구석에 묵직한 쇠 금고가 놓여 있어요.", image: "./assets/story/q-station-first.jpg" },
-    "ganghwa-year": { when: "1866년 · 정족산성", text: "성벽 아래 막사, 녹슨 자물쇠가 달린 금고가 조용히 기다리고 있어요.", image: "./assets/story/q-temple-fortress.jpg" },
-    "yeongjong-year": { when: "2001년 · 인천국제공항 관제실", text: "활주로가 내려다보이는 창가에 반짝이는 금고가 있습니다.", image: "./assets/story/q-icn-hub.jpg" },
-    "bupyeong-year": { when: "2019년 · 캠프마켓 정문", text: "오랫동안 닫혀 있던 정문이 열리던 날, 그 옆에 작은 금고가 묻혀 있었어요.", image: "./assets/story/q-camp-return.jpg" },
+    "songdo-year": { when: "2009년 · 센트럴파크 관리실", text: "책상 아래 작은 금고에 네 자리 숫자 자물쇠가 달려 있습니다.", image: "./assets/story/ev-chest.jpg" },
+    "port-year": { when: "1883년 · 제물포 세관", text: "새로 지은 세관 창고 구석에 묵직한 쇠 금고가 놓여 있어요.", image: "./assets/story/ev-chest.jpg" },
+    "ganghwa-year": { when: "1866년 · 정족산성", text: "성벽 아래 막사, 녹슨 자물쇠가 달린 금고가 조용히 기다리고 있어요.", image: "./assets/story/ev-chest.jpg" },
+    "yeongjong-year": { when: "2001년 · 인천국제공항 관제실", text: "활주로가 내려다보이는 창가에 반짝이는 금고가 있습니다.", image: "./assets/story/ev-chest.jpg" },
+    "bupyeong-year": { when: "2019년 · 캠프마켓 정문", text: "오랫동안 닫혀 있던 정문이 열리던 날, 그 옆에 작은 금고가 묻혀 있었어요.", image: "./assets/story/ev-chest.jpg" },
     "neung-envoy": { when: "372년 무렵 · 한나루", text: "해가 뜨기 전 나루터에 큰 돛을 단 배가 서 있습니다. 비단옷을 입은 사신들이 바람의 방향을 살피고 있어요.", say: ["나루 소년", "바람이 바뀌었어요! 이제 떠날 수 있어요!"], image: "./assets/story/q-neung-envoy.jpg" },
     "neung-name": { when: "오늘 · 능허대 공원", text: "아파트 사이 작은 언덕에 정자와 연못이 있습니다. 표석 앞에서 아이들이 옛 나루 이야기를 읽어요.", say: ["미추", "여기가 옛날엔 바닷가였다니, 믿어져?"], image: "./assets/story/q-neung-name.jpg" },
     "park-sea": { when: "2009년 8월 · 송도 센트럴파크", text: "막 문을 연 공원에 사람들이 모여듭니다. 빌딩 사이 수로에 바닷물이 찰랑거려요.", say: ["미추", "공원 한가운데 바다가 있어!"], image: "./assets/story/q-park-sea.jpg" },

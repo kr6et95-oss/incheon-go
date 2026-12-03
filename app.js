@@ -255,7 +255,7 @@ let fieldRangeSignature = "";
 const pressedKeys = new Set();
 
 const isMissionComplete = (id) => completedMissionIds.has(id);
-const isMissionUnlocked = (mission) => (mission.requires || []).every(isMissionComplete);
+const isMissionUnlocked = (mission) => isAnniversary(mission) || (mission.requires || []).every(isMissionComplete);
 const getActiveChapter = () => chapterById.get(activeChapterId) || chapters[0];
 const getChapterMissions = (chapterId) => missions.filter((mission) => mission.chapter === chapterId);
 const getAreaMissions = (chapterId) => getChapterMissions(chapterId).filter((mission) => !mission.landmark && mission.required);
@@ -566,6 +566,7 @@ function setAlbumTab(tab) {
   albumTabJournal.classList.toggle("active", tab === "journal");
   $("#album-tab-notes")?.classList.toggle("active", tab === "notes");
   $("#album-tab-badges")?.classList.toggle("active", tab === "badges");
+  $("#album-tab-events")?.classList.toggle("active", tab === "events");
 }
 
 // ---------------------------------------------------------------------------
@@ -2059,10 +2060,10 @@ function renderMissionUI() {
       const here = canPlayMissionHere(mission);
       const stateLabel = complete ? "완료" : !unlocked ? "⌕" : !here ? "가야 열림" : mission.required ? "→" : "BONUS";
       return `
-        <button class="mission-item ${mission.landmark ? "landmark" : ""} ${mission.required ? "required" : "bonus"} ${complete ? "complete" : ""} ${active ? "active" : ""}"
+        <button class="mission-item ${mission.landmark ? "landmark" : ""} ${mission.required ? "required" : "bonus"} ${complete ? "complete" : ""} ${active ? "active" : ""} ${isAnniversary(mission) ? "anniv" : ""}"
           data-mission="${index}" type="button" ${unlocked ? "" : "disabled"}>
           <span class="mission-number">${complete ? "✓" : missionLabel}</span>
-          <span class="mission-name"><b>${mission.title}</b><small>${mission.subtitle}</small></span>
+          <span class="mission-name"><b>${isAnniversary(mission) ? "🎉 " : ""}${mission.title}</b><small>${isAnniversary(mission) ? "오늘의 역사 · " : ""}${mission.subtitle}</small></span>
           <span class="mission-state">${stateLabel}</span>
         </button>
       `;
@@ -2848,6 +2849,7 @@ albumTabCards.addEventListener("click", () => { sfx("tap"); renderAlbumGrid(); }
 albumTabJournal.addEventListener("click", () => { sfx("page"); renderJournal(); });
 $("#album-tab-notes")?.addEventListener("click", () => { sfx("page"); renderWrongNotes(); });
 $("#album-tab-badges")?.addEventListener("click", () => { sfx("tap"); checkAchievements(); renderBadges(); });
+$("#album-tab-events")?.addEventListener("click", () => { sfx("page"); renderEventCards(); });
 albumModal.addEventListener("click", (event) => {
   if (event.target === albumModal) {
     closeAlbum();
@@ -3001,6 +3003,7 @@ renderModeUI();
 renderGradeOptions();
 renderMissionUI();
 requestAnimationFrame(moveWalkCamera);
+window.setTimeout(() => announceAnniversary(), 0);
 
 // ---------------------------------------------------------------------------
 // 미니게임 미션: 연표 잇기(order), 지도 탐정(map), 기억 카드(match)
@@ -3563,6 +3566,8 @@ function renderMiniGame3(variant) {
     do { order = shuffle([...Array(n * n).keys()]); } while (order.every((v, i) => v === i));
     game.order = order; game.pick = null; game.moves = 0;
     renderPuzzleGrid(variant);
+  } else if (variant.type === "event") {
+    renderEventGame(variant);
   } else if (variant.type === "year") {
     game.tries = 0;
     const start = variant.range === "1800년대" ? 1850 : variant.range === "2000년대" ? 2000 : variant.range === "2010년대" ? 2010 : 1950;
@@ -3602,6 +3607,7 @@ function renderYearSafe(variant) {
 }
 function handleMiniGame3Click(button) {
   const { game, variant } = quizState;
+  if (handleEventClick(button)) return true;
   if (button.dataset.wordTile !== undefined) {
     const tile = game.tiles[Number(button.dataset.wordTile)];
     const letters = [...variant.answer];
@@ -3667,4 +3673,145 @@ function handleMiniGame3Click(button) {
     return true;
   }
   return false;
+}
+
+// ---------------------------------------------------------------------------
+// 사건 속으로 (2026-12-03 추가): 역사 사건을 그 시대 사람이 되어 겪어 보는 선택형 미션
+// 단계(step): choice(갈림길) · order(순서대로) · tide(밀물 맞추기) · pack(고르기)
+// ---------------------------------------------------------------------------
+function todayMD() { const d = new Date(); return `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
+function isAnniversary(mission) { return !!mission?.event?.anniversary && mission.event.anniversary === todayMD(); }
+function renderEventGame(variant) {
+  const game = quizState.game;
+  game.step = 0; game.stepDone = false;
+  renderEventStep(variant);
+}
+function renderEventStep(variant) {
+  const game = quizState.game; const step = variant.steps[game.step];
+  game.stepDone = false; game.picks = []; game.sel = new Set();
+  quizFeedback.textContent = "";
+  const dots = variant.steps.map((_, i) => `<i class="${i < game.step ? "done" : i === game.step ? "now" : ""}"></i>`).join("");
+  const who = step.who ? (story.cast?.[step.who] || parseExtra(step.who)) : null;
+  const sayer = who ? `<div class="ev-who">${who.image ? `<img src="${who.image}" alt="" />` : `<span>${who.icon || "🙂"}</span>`}<b>${escapeHtml(who.name)}</b></div>` : "";
+  let body = "";
+  if (step.kind === "choice") {
+    game.order = shuffle(step.choices.map((_, i) => i));
+    body = game.order.map((i) => `<button class="answer-button ev-choice" data-ev-choice="${i}" type="button"><span>▸</span>${escapeHtml(step.choices[i][0])}</button>`).join("");
+  } else if (step.kind === "order") {
+    game.order = shuffle(step.items.map((_, i) => i));
+    body = `<p class="mini-help">순서대로 하나씩 눌러 주세요.</p>` + game.order.map((i) => `<button class="answer-button order-item ev-order" data-ev-order="${i}" type="button"><span>·</span>${escapeHtml(step.items[i])}</button>`).join("");
+  } else if (step.kind === "tide") {
+    body = `<div class="ev-tide"><div class="ev-tide-zone" style="left:${step.zone[0]}%;width:${step.zone[1] - step.zone[0]}%"></div><div class="ev-tide-needle"></div><span class="ev-tide-low">썰물</span><span class="ev-tide-high">밀물</span></div>
+      <button class="answer-button continue" data-ev-tide type="button">⚓ 지금!</button>`;
+    game.tidePos = 0; game.tideDir = 1;
+    window.cancelAnimationFrame(game.tideRaf);
+    const tick = () => {
+      if (!quizState || quizState.game !== game || game.stepDone || variant.steps[game.step] !== step) return;
+      game.tidePos += game.tideDir * (step.speed || 0.9);
+      if (game.tidePos >= 100 || game.tidePos <= 0) game.tideDir *= -1;
+      const n = answerOptions.querySelector(".ev-tide-needle"); if (n) n.style.left = `${game.tidePos}%`;
+      game.tideRaf = window.requestAnimationFrame(tick);
+    };
+    game.tideRaf = window.requestAnimationFrame(tick);
+  } else if (step.kind === "pack") {
+    game.order = shuffle(step.items.map((_, i) => i));
+    body = `<p class="mini-help">알맞은 것을 모두 고른 뒤 <b>확인</b>을 눌러 주세요.</p><div class="ev-pack">` +
+      game.order.map((i) => `<button class="answer-button ev-pack-item" data-ev-pack="${i}" type="button">${escapeHtml(step.items[i][0])}</button>`).join("") +
+      `</div><button class="answer-button continue" data-ev-pack-go type="button">확인</button>`;
+  }
+  answerOptions.innerHTML = `
+    <div class="ev-dots">${dots}<em>${game.step + 1} / ${variant.steps.length}</em></div>
+    ${step.image ? `<img class="ev-step-img" src="${step.image}" alt="" />` : ""}
+    <div class="ev-scene">${sayer}<p>${escapeHtml(fillStory(step.text))}</p></div>
+    ${step.ask ? `<p class="ev-ask">${escapeHtml(step.ask)}</p>` : ""}
+    ${body}
+    <p class="ev-result" aria-live="polite"></p>`;
+}
+function eventStepOk(variant, message) {
+  const game = quizState.game; game.stepDone = true; sfx("correct");
+  quizFeedback.textContent = ""; quizFeedback.classList.remove("ok");
+  const res = answerOptions.querySelector(".ev-result");
+  answerOptions.querySelectorAll("[data-ev-choice],[data-ev-order],[data-ev-pack],[data-ev-pack-go],[data-ev-tide]").forEach((b) => { b.disabled = true; });
+  const last = game.step === variant.steps.length - 1;
+  if (last) {
+    if (res) res.innerHTML = `<b>✓</b> ${escapeHtml(message)}`;
+    finishMission({ message: `사건 카드를 얻었어요! ${variant.cardTitle || ""}`.trim() });
+  } else if (res) {
+    res.innerHTML = `<b>✓</b> ${escapeHtml(message)}<button class="answer-button continue ev-next" data-ev-next type="button">다음 장면 ▶</button>`;
+  }
+}
+function handleEventClick(button) {
+  const { game, variant } = quizState;
+  if (variant.type !== "event") return false;
+  const step = variant.steps[game.step];
+  if (button.dataset.evNext !== undefined) { game.step += 1; sfx("page"); renderEventStep(variant); return true; }
+  if (game.stepDone) return true;
+  if (button.dataset.evChoice !== undefined) {
+    const [, correct, feedback] = step.choices[Number(button.dataset.evChoice)];
+    if (correct) { button.classList.add("correct"); eventStepOk(variant, feedback); }
+    else { button.classList.add("wrong"); button.disabled = true; missMiniGame(`실제로는 달랐어요. ${feedback}`); }
+    return true;
+  }
+  if (button.dataset.evOrder !== undefined) {
+    const item = Number(button.dataset.evOrder);
+    if (button.classList.contains("picked")) return true;
+    if (item !== game.picks.length) {
+      button.classList.add("shake"); window.setTimeout(() => button.classList.remove("shake"), 400);
+      missMiniGame(`${game.picks.length + 1}번째가 아니에요.`);
+      return true;
+    }
+    game.picks.push(item); sfx("tap");
+    button.classList.add("picked"); button.querySelector("span").textContent = String(game.picks.length);
+    if (game.picks.length === step.items.length) eventStepOk(variant, step.ok);
+    return true;
+  }
+  if (button.dataset.evTide !== undefined) {
+    const p = game.tidePos;
+    if (p >= step.zone[0] && p <= step.zone[1]) eventStepOk(variant, step.ok);
+    else missMiniGame(p < step.zone[0] ? "아직 물이 덜 찼어요! 배가 갯벌에 걸려요." : "물이 빠지기 시작했어요! 다시 기다려요.");
+    return true;
+  }
+  if (button.dataset.evPack !== undefined) {
+    const i = Number(button.dataset.evPack);
+    if (game.sel.has(i)) { game.sel.delete(i); button.classList.remove("picked"); } else { game.sel.add(i); button.classList.add("picked"); }
+    sfx("tap");
+    return true;
+  }
+  if (button.dataset.evPackGo !== undefined) {
+    const need = step.items.map((it, i) => (it[1] ? i : -1)).filter((i) => i >= 0);
+    const wrong = [...game.sel].filter((i) => !step.items[i][1]);
+    if (wrong.length) { missMiniGame(`'${step.items[wrong[0]][0]}'은(는) ${step.items[wrong[0]][2] || "이번 여행에 맞지 않아요."}`); return true; }
+    if (need.some((i) => !game.sel.has(i))) { missMiniGame("아직 빠진 것이 있어요."); return true; }
+    eventStepOk(variant, step.ok);
+    return true;
+  }
+  return false;
+}
+
+// ── 사건 카드 (앨범 탭) ──
+function renderEventCards() {
+  const evs = missions.filter((m) => m.event).sort((a, b) => a.event.year - b.event.year);
+  const got = evs.filter((m) => isMissionComplete(m.id)).length;
+  albumKicker.textContent = "HISTORY EVENT CARDS";
+  albumTitle.textContent = "사건 카드";
+  albumSummary.innerHTML = `모은 사건 카드 <b>${got}/${evs.length}</b>장<br>'사건 속으로' 미션을 끝내면 그 사건의 카드를 얻어요.`;
+  albumGrid.hidden = true; albumDetail.hidden = true; albumJournal.hidden = false;
+  setAlbumTab("events");
+  albumJournal.innerHTML = `<div class="ev-card-grid">${evs.map((m) => {
+    const on = isMissionComplete(m.id); const today = isAnniversary(m);
+    return `<div class="ev-card ${on ? "on" : ""} ${today ? "today" : ""}">
+      <div class="ev-card-img" style="background-image:url('${m.event.image}')"></div>
+      <div class="ev-card-body"><em>${m.event.year}${m.event.dateLabel ? ` · ${escapeHtml(m.event.dateLabel)}` : ""}</em><b>${on ? escapeHtml(m.event.name) : "??? 사건"}</b>
+      <small>${on ? escapeHtml(m.explain || "") : `${escapeHtml(chapterById.get(m.chapter)?.name || "")}의 '사건 속으로' 미션을 끝내면 열려요.`}</small>
+      ${today ? "<span class=\"ev-today\">🎉 오늘의 역사</span>" : ""}</div></div>`;
+  }).join("")}</div>`;
+}
+// 오늘이 사건 기념일이면 한 번 알려 줍니다.
+function announceAnniversary() {
+  const m = missions.find((x) => isAnniversary(x));
+  if (!m) return;
+  const key = `anniv:${new Date().getFullYear()}-${todayMD()}`;
+  if ((save.storySeen || []).includes(key)) return;
+  save.storySeen.push(key); persist();
+  window.setTimeout(() => showToast("🎉 오늘의 역사", `${m.event.year}년 오늘, ${m.event.name}! '${m.title}' 미션이 특별히 열려 있어요.`, { duration: 6000 }), 2500);
 }
