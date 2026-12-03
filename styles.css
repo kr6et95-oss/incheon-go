@@ -1585,3 +1585,17 @@ body:not(.game-active) .gallery-button { display: none; }
 .letter-paper { background-color: #f9f0da; background-image: repeating-linear-gradient(transparent 0 27px, rgba(160,120,60,.18) 27px 28px); color: #3a2a17; }
 .letter-paper p { color: #3a2a17; }
 .letter-paper { background-image: none; border: 1px solid #e6d3a8; }
+
+/* 첫 화면: 화면이 작으면 위아래로 넘겨 볼 수 있게 (휴대폰에서 시작 버튼이 잘리던 문제) */
+.game-intro { display: flex; flex-direction: column; align-items: center; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.game-intro .intro-card { margin: auto 0; flex: none; }
+.game-intro .intro-scanlines, .game-intro .intro-orbit { position: fixed; }
+@media (max-width: 760px), (max-height: 760px) {
+  .game-intro { padding: 14px 0 calc(24px + env(safe-area-inset-bottom)); }
+  .intro-card { padding: 18px 18px 22px; }
+  .intro-card h1 { font-size: clamp(40px, 13vw, 60px); }
+  .intro-subtitle { margin: 10px 0 14px; }
+  .story-log { padding: 11px 13px; }
+  .story-log p { font-size: 12px; line-height: 1.6; }
+  .grade-picker { margin: 10px 0 12px; }
+}
