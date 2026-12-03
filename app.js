@@ -540,6 +540,109 @@ function renderAlbumGrid() {
   albumGrid.innerHTML = landmarks.map((landmark) => renderCardHtml(landmark)).join("");
   albumGrid.hidden = false;
   albumDetail.hidden = true;
+  albumJournal.hidden = true;
+  setAlbumTab("cards");
+}
+
+// ---------------------------------------------------------------------------
+// 미추의 기억 일지: 지금까지 본 이야기를 지역별로 모아 다시 볼 수 있게 합니다.
+// ---------------------------------------------------------------------------
+const albumJournal = $("#album-journal");
+const albumTabCards = $("#album-tab-cards");
+const albumTabJournal = $("#album-tab-journal");
+
+function setAlbumTab(tab) {
+  albumTabCards.classList.toggle("active", tab === "cards");
+  albumTabJournal.classList.toggle("active", tab === "journal");
+}
+
+const isStorySeen = (key) => save.storySeen.includes(`map:${key}`) || save.storySeen.includes(`field:${key}`);
+
+function buildJournal() {
+  const sections = [{ id: "start", title: "여행의 시작", items: [{ key: "intro", title: "미추를 만나다", sub: "잿빛이 된 인천, 시간 등불지기와의 첫 만남", lines: story.intro }] }];
+  chapters.forEach((chapter) => {
+    const items = [];
+    const chapterStory = story.chapters?.[chapter.id] || {};
+    if (chapterStory.prologue) items.push({ key: `chapter:${chapter.id}`, title: `${chapter.name}에 도착하다`, sub: "새 지역의 첫 이야기", lines: chapterStory.prologue });
+    const chapterMissions = getChapterMissions(chapter.id);
+    const lastArea = [...chapterMissions].reverse().find((m) => !m.landmark && m.required);
+    chapterMissions.forEach((mission) => {
+      const encounter = story.encounters?.[mission.id];
+      if (Array.isArray(encounter) && encounter.length) {
+        const landmark = mission.landmark ? landmarkById.get(mission.landmark) : null;
+        items.push({ key: `meet:${mission.id}`, title: `${landmark ? landmark.name : mission.title} · 그 시대 사람과의 만남`, sub: story.scenes?.[mission.id]?.when || mission.subtitle, lines: encounter });
+      }
+      if (mission.landmark && mission.required) {
+        const required = getLandmarkRequired(mission.landmark);
+        if (required[required.length - 1] === mission && story.landmarks?.[mission.landmark]) {
+          const landmark = landmarkById.get(mission.landmark);
+          items.push({ key: `landmark:${landmark.id}`, title: `${landmark.name}의 색이 돌아오다`, sub: landmark.caption || "", lines: story.landmarks[landmark.id] });
+        }
+      }
+      if (mission === lastArea && chapterStory.areaDone) items.push({ key: `area:${chapter.id}`, title: `${chapter.name}의 거리에 색이 번지다`, sub: "지역 미션을 모두 끝냈을 때", lines: chapterStory.areaDone });
+    });
+    if (chapterStory.epilogue) items.push({ key: `epilogue:${chapter.id}`, title: "불씨를 돌려받다", sub: "지역의 기억을 모두 되찾았을 때", lines: chapterStory.epilogue, ember: true });
+    sections.push({ id: chapter.id, title: chapter.name, items });
+  });
+  if (story.finale) sections.push({ id: "end", title: "마지막 이야기", items: [{ key: "finale", title: "안개가 걷히다", sub: "모든 지역을 되찾았을 때", lines: story.finale }] });
+  return sections;
+}
+
+let journalItems = new Map();
+function renderJournal() {
+  const sections = buildJournal();
+  journalItems = new Map(sections.flatMap((section) => section.items.map((item) => [item.key, item])));
+  const all = [...journalItems.values()];
+  const seen = all.filter((item) => isStorySeen(item.key)).length;
+  const embers = chapters.filter((chapter) => isStorySeen(`epilogue:${chapter.id}`));
+  // 안개의 단서: 결말 대사 가운데 '안개'가 나오는 줄을 모읍니다.
+  const clues = chapters.map((chapter) => {
+    const line = (story.chapters?.[chapter.id]?.epilogue || []).find((l) => !l[2] && l[1].includes("안개"));
+    return { chapter, line, open: isStorySeen(`epilogue:${chapter.id}`) };
+  }).filter((clue) => clue.line);
+  albumKicker.textContent = "MEMORY JOURNAL";
+  albumTitle.textContent = "미추의 기억 일지";
+  albumSummary.innerHTML = `되찾은 이야기 <b>${seen}/${all.length}</b>편 · 불씨 <b>${embers.length}/${chapters.length}</b>개<br>한 번 본 이야기는 언제든 다시 볼 수 있어요. 잠긴 이야기는 탐험하면 열려요.`;
+  albumGrid.hidden = true;
+  albumDetail.hidden = true;
+  albumJournal.hidden = false;
+  setAlbumTab("journal");
+  const embersHtml = chapters.map((chapter) => {
+    const open = isStorySeen(`epilogue:${chapter.id}`);
+    const castId = (story.chapters?.[chapter.id]?.epilogue || []).find((l) => l[2])?.[2];
+    const person = castId ? story.cast?.[castId] : null;
+    return `<div class="ember ${open ? "on" : ""}" title="${chapter.name}">
+      <span class="ember-dot">${open ? (person?.icon || "🔥") : "·"}</span>
+      <small>${chapter.name}</small><b>${open && person ? escapeHtml(person.name) : "???"}</b></div>`;
+  }).join("");
+  albumJournal.innerHTML = `
+    <div class="journal-embers">${embersHtml}</div>
+    ${clues.length ? `<div class="journal-clues"><h4>🔍 안개의 단서 ${clues.filter((c) => c.open).length}/${clues.length}</h4>
+      ${clues.map((c) => `<p class="${c.open ? "on" : ""}"><b>${c.chapter.name}</b> ${c.open ? escapeHtml(fillStory(c.line[1])) : "아직 찾지 못한 단서예요."}</p>`).join("")}</div>` : ""}
+    ${sections.map((section) => {
+      const open = section.items.filter((item) => isStorySeen(item.key)).length;
+      return `<section class="journal-section">
+        <h4>${escapeHtml(section.title)} <small>${open}/${section.items.length}</small></h4>
+        ${section.items.map((item) => {
+          const unlocked = isStorySeen(item.key);
+          return `<button class="journal-item ${unlocked ? "" : "locked"} ${item.ember ? "ember-item" : ""}" type="button" ${unlocked ? `data-journal="${escapeHtml(item.key)}"` : "disabled"}>
+            <span class="journal-icon">${unlocked ? (item.ember ? "🔥" : item.key.startsWith("meet:") ? "🕰" : item.key.startsWith("landmark:") ? "✦" : "📖") : "🔒"}</span>
+            <span class="journal-text"><b>${unlocked ? escapeHtml(item.title) : "아직 열리지 않은 기억"}</b><small>${unlocked ? escapeHtml(item.sub || "") : escapeHtml(section.title === "여행의 시작" || section.title === "마지막 이야기" ? "" : `${section.title}을(를) 탐험하면 열려요`)}</small></span>
+            <span class="journal-play">${unlocked ? "다시 보기 ▶" : ""}</span>
+          </button>`;
+        }).join("")}
+      </section>`;
+    }).join("")}`;
+}
+
+function replayJournal(key) {
+  const item = journalItems.get(key);
+  if (!item) return;
+  albumModal.hidden = true;
+  playStory(key, item.lines, () => {
+    albumModal.hidden = false;
+    renderJournal();
+  }, { replay: true });
 }
 
 function openAlbum() {
@@ -564,6 +667,8 @@ function showCardDetail(id, { earned = false, gold = false } = {}) {
   const state = getCardState(landmark);
   const chapter = chapterById.get(landmark.chapter);
   albumGrid.hidden = true;
+  albumJournal.hidden = true;
+  setAlbumTab("cards");
   albumDetail.hidden = false;
   if (!state.owned) {
     albumDetail.innerHTML = `
@@ -713,14 +818,16 @@ function renderStoryLine() {
   storyNextButton.textContent = storyState.index === storyState.lines.length - 1 ? "좋아! ▶" : "다음 ▶";
 }
 
-function playStory(key, lines, onDone) {
+function playStory(key, lines, onDone, { replay = false } = {}) {
   const seenKey = `${gameMode}:${key}`;
-  if (!Array.isArray(lines) || lines.length === 0 || save.storySeen.includes(seenKey) || storyState) {
+  if (!Array.isArray(lines) || lines.length === 0 || (!replay && save.storySeen.includes(seenKey)) || storyState) {
     onDone?.();
     return;
   }
-  save.storySeen.push(seenKey);
-  persist();
+  if (!replay) {
+    save.storySeen.push(seenKey);
+    persist();
+  }
   storyState = { lines, index: 0, onDone };
   // 만남 장면(meet:미션 id)에 따로 정한 그림이 없으면 그 미션의 장면 그림을 씁니다.
   const meetArt = key.startsWith("meet:") ? story.scenes?.[key.slice(5)]?.image : "";
@@ -2479,9 +2586,16 @@ albumModal.addEventListener("keydown", (event) => {
   const flip = event.target.closest?.("[data-flip]");
   if (flip && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); flip.click(); }
 });
+albumTabCards.addEventListener("click", () => renderAlbumGrid());
+albumTabJournal.addEventListener("click", () => renderJournal());
 albumModal.addEventListener("click", (event) => {
   if (event.target === albumModal) {
     closeAlbum();
+    return;
+  }
+  const journalButton = event.target.closest("[data-journal]");
+  if (journalButton) {
+    replayJournal(journalButton.dataset.journal);
     return;
   }
   const card = event.target.closest(".album-grid .lm-card");

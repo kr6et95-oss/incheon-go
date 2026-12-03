@@ -21,7 +21,7 @@
       rel="stylesheet"
       href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css"
     />
-    <link rel="stylesheet" href="./styles.css?v=20261201-landmarks-v283" />
+    <link rel="stylesheet" href="./styles.css?v=20261201-landmarks-v284" />
     <script type="importmap">
       {
         "imports": {
@@ -227,8 +227,13 @@
           <span id="album-kicker" class="quiz-step">LANDMARK CARDS</span>
           <h2 id="album-title">랜드마크 카드 도감</h2>
           <p id="album-summary" class="album-summary"></p>
+          <div class="album-tabs" role="tablist">
+            <button id="album-tab-cards" class="album-tab active" type="button" role="tab">▣ 카드 도감</button>
+            <button id="album-tab-journal" class="album-tab" type="button" role="tab">📖 미추의 기억 일지</button>
+          </div>
           <div id="album-grid" class="album-grid"></div>
           <div id="album-detail" class="album-detail" hidden></div>
+          <div id="album-journal" class="album-journal" hidden></div>
         </section>
       </div>
 
@@ -275,14 +280,14 @@
     </main>
 
     <script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
-    <script src="./data/world.js?v=20261201-landmarks-v283"></script>
-    <script src="./data/card-art.js?v=20261201-landmarks-v283"></script>
-    <script src="./data/cards.js?v=20261201-landmarks-v283"></script>
-    <script src="./data/story.js?v=20261201-landmarks-v283"></script>
-    <script src="./data/missions.js?v=20261201-landmarks-v283"></script>
-    <script src="./gallery-config.js?v=20261201-landmarks-v283"></script>
-    <script src="./app.js?v=20261201-landmarks-v283"></script>
-    <script type="module" src="./gallery.js?v=20261201-landmarks-v283"></script>
-    <script type="module" src="./landmarks-3d.js?v=20261201-landmarks-v283"></script>
+    <script src="./data/world.js?v=20261201-landmarks-v284"></script>
+    <script src="./data/card-art.js?v=20261201-landmarks-v284"></script>
+    <script src="./data/cards.js?v=20261201-landmarks-v284"></script>
+    <script src="./data/story.js?v=20261201-landmarks-v284"></script>
+    <script src="./data/missions.js?v=20261201-landmarks-v284"></script>
+    <script src="./gallery-config.js?v=20261201-landmarks-v284"></script>
+    <script src="./app.js?v=20261201-landmarks-v284"></script>
+    <script type="module" src="./gallery.js?v=20261201-landmarks-v284"></script>
+    <script type="module" src="./landmarks-3d.js?v=20261201-landmarks-v284"></script>
   </body>
 </html>

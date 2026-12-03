@@ -1493,3 +1493,39 @@ body:not(.game-active) .gallery-button { display: none; }
 .card-back.gold .back-head { border-bottom-color: rgba(80,40,0,.35); }
 .card-back.gold::before { display: none; }
 @media (prefers-reduced-motion: reduce) { .flip-inner { transition: none; } }
+
+/* ── 도감 탭 · 미추의 기억 일지 ── */
+.album-tabs { display: flex; gap: 6px; margin: 0 0 14px; }
+.album-tab { padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.04); color: var(--muted); font-size: 13px; font-weight: 700; cursor: pointer; }
+.album-tab.active { background: #ffd166; border-color: #ffd166; color: #2b1a02; }
+.album-journal { display: grid; gap: 14px; }
+.album-journal[hidden] { display: none; }
+.journal-embers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.ember { display: grid; justify-items: center; gap: 2px; padding: 10px 4px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); text-align: center; }
+.ember small { font-size: 11px; color: var(--muted); }
+.ember b { font-size: 12px; color: #6f7d77; }
+.ember-dot { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; font-size: 22px; background: rgba(255,255,255,.05); color: #4a5853; }
+.ember.on { border-color: rgba(255,209,102,.45); background: rgba(255,209,102,.08); }
+.ember.on b { color: #ffd166; }
+.ember.on .ember-dot { background: radial-gradient(circle, #fff6c2 0, #ffd166 55%, rgba(255,209,102,0) 75%); animation: emberGlow 2.4s ease-in-out infinite; }
+@keyframes emberGlow { 50% { box-shadow: 0 0 18px 4px rgba(255,209,102,.45); } }
+.journal-clues { padding: 12px 14px; border-radius: 14px; border: 1px dashed rgba(170,190,255,.35); background: rgba(120,140,255,.06); }
+.journal-clues h4 { margin: 0 0 8px; font-size: 14px; }
+.journal-clues p { margin: 0 0 6px; font-size: 13px; line-height: 1.55; color: #6f7d77; word-break: keep-all; }
+.journal-clues p.on { color: var(--ink); }
+.journal-clues p b { margin-right: 6px; color: #aab8ff; }
+.journal-section h4 { margin: 4px 0 8px; font-size: 15px; }
+.journal-section h4 small { margin-left: 6px; color: var(--muted); font-weight: 400; }
+.journal-section { display: grid; gap: 6px; }
+.journal-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.04); color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
+.journal-item:hover { border-color: rgba(255,209,102,.45); background: rgba(255,209,102,.07); }
+.journal-item.locked { cursor: default; opacity: .55; }
+.journal-item.locked:hover { border-color: rgba(255,255,255,.1); background: rgba(255,255,255,.04); }
+.journal-item.ember-item:not(.locked) { border-color: rgba(255,209,102,.4); }
+.journal-icon { flex: none; width: 30px; text-align: center; font-size: 18px; }
+.journal-text { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.journal-text b { font-size: 14px; }
+.journal-text small { font-size: 12px; color: var(--muted); }
+.journal-play { flex: none; font-size: 12px; font-weight: 700; color: #ffd166; }
+@media (max-width: 560px) { .journal-embers { grid-template-columns: repeat(3, 1fr); } .journal-play { display: none; } }
+@media (prefers-reduced-motion: reduce) { .ember.on .ember-dot { animation: none; } }
