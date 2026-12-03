@@ -172,6 +172,8 @@ function loadSave(saveKey = SAVE_KEY) {
         if (saved.mode === "field") fresh.mode = "field";
         if (Array.isArray(saved.perfect)) fresh.perfect = saved.perfect.filter((id) => missionById.has(id));
         if (Array.isArray(saved.gold)) fresh.gold = saved.gold.filter((id) => missionById.has(id));
+        // 여섯 번째 불씨: 학생이 가족에게 들은 이야기. 이 기기에만 저장하고 어디로도 보내지 않습니다.
+        if (saved.myEmber && typeof saved.myEmber.text === "string") fresh.myEmber = { text: saved.myEmber.text.slice(0, 200), from: String(saved.myEmber.from || "").slice(0, 12), at: Number(saved.myEmber.at) || 0 };
         if (Array.isArray(saved.storySeen)) fresh.storySeen = saved.storySeen.filter((key) => typeof key === "string");
         if (chapterById.has(saved.chapter)) fresh.chapter = saved.chapter;
         if (saved.player && typeof saved.player === "object") {
@@ -598,7 +600,10 @@ function buildJournal() {
       items: eps.map((ep, i) => ({ key: `episode:${chapter.id}:${i + 1}`, title: `${i + 1}화 · ${ep.title}`, sub: person ? `${person.name}의 기억 ${i + 1}` : "", lines: ep.lines, open: restored > i })) });
   });
   if (story.interludes) sections.push({ id: "fog", title: "안개의 목소리", items: Object.keys(story.interludes).sort().map((n) => ({ key: `interlude:${n}`, title: `불씨 ${n}개 · 안개가 속삭이다`, sub: "불씨를 모을 때마다 들려오는 목소리", lines: story.interludes[n] })) });
-  if (story.finale) sections.push({ id: "end", title: "마지막 이야기", items: [{ key: "finale", title: "안개가 걷히다", sub: "모든 지역을 되찾았을 때", lines: story.finale }] });
+  if (story.finale) sections.push({ id: "end", title: "마지막 이야기", items: [
+    { key: "finale", title: "안개가 걷히다", sub: "모든 지역을 되찾았을 때", lines: story.finale },
+    ...(story.letter ? [{ key: "letter", title: "미추의 편지", sub: "새 등불지기에게", letter: true, open: isStorySeen("finale") }] : []),
+  ] });
   return sections;
 }
 
@@ -629,7 +634,8 @@ function renderJournal() {
     return `<div class="ember ${open ? "on" : ""}" title="${chapter.name}">
       <span class="ember-dot">${open ? (person?.icon || "🔥") : "·"}</span>
       <small>${chapter.name}</small><b>${open && person ? escapeHtml(person.name) : "???"}</b></div>`;
-  }).join("");
+  }).join("") + `<div class="ember mine ${save.myEmber ? "on" : ""}" title="여섯 번째 불씨">
+      <span class="ember-dot">${save.myEmber ? "🔥" : "?"}</span><small>여섯 번째</small><b>${save.myEmber ? "나의 이야기" : "???"}</b></div>`;
   albumJournal.innerHTML = `
     <div class="journal-banner ${embers.length === chapters.length ? "complete" : ""}">
       <img src="./assets/story/embers-ring.jpg" alt="" />
@@ -644,6 +650,10 @@ function renderJournal() {
         <h4>${escapeHtml(section.title)} <small>${open}/${section.items.length}</small></h4>
         ${section.items.map((item) => {
           const unlocked = isOpen(item);
+          if (item.letter) return `<button class="journal-item ${unlocked ? "letter-item" : "locked"}" type="button" ${unlocked ? "data-letter" : "disabled"}>
+            <span class="journal-icon">${unlocked ? "💌" : "🔒"}</span>
+            <span class="journal-text"><b>${unlocked ? item.title : "아직 열리지 않은 기억"}</b><small>${unlocked ? item.sub : ""}</small></span>
+            <span class="journal-play">${unlocked ? "읽기 ▶" : ""}</span></button>`;
           return `<button class="journal-item ${unlocked ? "" : "locked"} ${item.ember ? "ember-item" : ""} ${item.key.startsWith("after:") ? "after-item" : ""}" type="button" ${unlocked ? `data-journal="${escapeHtml(item.key)}"` : "disabled"}>
             <span class="journal-icon">${unlocked ? (item.ember ? "🔥" : item.key.startsWith("meet:") ? "🕰" : item.key.startsWith("after:") ? "💬" : item.key.startsWith("interlude:") ? "🌫️" : item.key.startsWith("episode:") ? "🎞️" : item.key.startsWith("landmark:") ? "✦" : "📖") : "🔒"}</span>
             <span class="journal-text"><b>${unlocked ? escapeHtml(item.title) : "아직 열리지 않은 기억"}</b><small>${unlocked ? escapeHtml(item.sub || "") : escapeHtml(section.castNote || (section.id === "start" || section.id === "end" ? "" : section.id === "fog" ? "불씨를 모으면 열려요" : `${section.title}을(를) 탐험하면 열려요`))}</small></span>
@@ -652,6 +662,50 @@ function renderJournal() {
         }).join("")}
       </section>`;
     }).join("")}`;
+}
+
+// ── 미추의 편지와 여섯 번째 불씨 ──────────────────────────────────────────
+function openLetter(onDone) {
+  albumModal.hidden = false;
+  albumAfterClose = onDone || null;
+  renderLetter();
+}
+
+function renderLetter({ edit = false } = {}) {
+  const letter = story.letter;
+  if (!letter) return;
+  albumKicker.textContent = "A LETTER FROM MICHU";
+  albumTitle.textContent = "미추의 편지";
+  albumSummary.innerHTML = "모든 지역을 되찾은 등불지기에게 미추가 남긴 편지예요.";
+  albumGrid.hidden = true;
+  albumDetail.hidden = true;
+  albumJournal.hidden = false;
+  setAlbumTab("journal");
+  const mine = save.myEmber;
+  albumJournal.innerHTML = `
+    <article class="letter-paper">
+      <p class="letter-greeting">${escapeHtml(fillStory(letter.greeting))}</p>
+      ${letter.body.map((para) => `<p>${escapeHtml(fillStory(para))}</p>`).join("")}
+      <p class="letter-sign">${escapeHtml(fillStory(letter.sign))}</p>
+    </article>
+    <section class="my-ember">
+      <h4>🔥 여섯 번째 불씨 · 나의 이야기</h4>
+      ${mine && !edit ? `
+        <div class="my-ember-card">
+          <span class="ember-dot big">🔥</span>
+          <blockquote>${escapeHtml(mine.text)}</blockquote>
+          <small>${mine.from ? `${escapeHtml(mine.from)}에게 들은 이야기 · ` : ""}${new Date(mine.at).toLocaleDateString("ko-KR")}</small>
+          <button type="button" class="journal-mini" data-ember-edit>고쳐 쓰기</button>
+        </div>` : `
+        <p class="my-ember-help">가족이나 이웃에게 "어렸을 때 인천(또는 우리 동네)은 어땠어요?" 하고 물어보고, 들은 이야기를 한두 줄로 적어 보세요. 이 글은 이 기기에만 저장돼요.</p>
+        <form class="my-ember-form" data-ember-form>
+          <label>누구에게 들었나요? <input name="from" maxlength="12" placeholder="예: 할머니" value="${escapeHtml(mine?.from || "")}" /></label>
+          <label>들은 이야기 <textarea name="text" maxlength="200" rows="3" required placeholder="예: 할머니가 어릴 때는 동네 앞까지 바닷물이 들어와서 조개를 주웠대요.">${escapeHtml(mine?.text || "")}</textarea></label>
+          <p class="gallery-error" aria-live="polite"></p>
+          <button type="submit" class="journal-mini primary">불씨로 남기기</button>
+        </form>`}
+    </section>
+    <div class="detail-actions"><button type="button" data-album-back-journal>기억 일지로</button><button type="button" class="primary" data-album-close>닫기</button></div>`;
 }
 
 function replayJournal(key) {
@@ -2162,6 +2216,7 @@ function finishMission({ message } = {}) {
     playStory(`interlude:${embers}`, story.interludes?.[embers], next);
   });
   if (everythingFinished) sequence.push((next) => playStory("finale", story.finale, next));
+  if (everythingFinished) sequence.push((next) => openLetter(next));
 
   quizState.afterClose = () => {
     if (levelChange) showLevelChangeToast(levelChange);
@@ -2649,6 +2704,17 @@ soundButton?.addEventListener("click", () => {
   renderSoundButton();
 });
 renderSoundButton();
+albumModal.addEventListener("submit", (event) => {
+  const form = event.target.closest("[data-ember-form]");
+  if (!form) return;
+  event.preventDefault();
+  const text = form.text.value.trim();
+  if (text.length < 5) { form.querySelector(".gallery-error").textContent = "들은 이야기를 조금만 더 적어 주세요."; return; }
+  save.myEmber = { text: text.slice(0, 200), from: form.from.value.trim().slice(0, 12), at: Date.now() };
+  persist();
+  sfx("ember");
+  renderLetter();
+});
 albumTabCards.addEventListener("click", () => { sfx("tap"); renderAlbumGrid(); });
 albumTabJournal.addEventListener("click", () => { sfx("page"); renderJournal(); });
 albumModal.addEventListener("click", (event) => {
@@ -2656,6 +2722,9 @@ albumModal.addEventListener("click", (event) => {
     closeAlbum();
     return;
   }
+  if (event.target.closest("[data-letter]")) { sfx("page"); renderLetter(); return; }
+  if (event.target.closest("[data-album-back-journal]")) { renderJournal(); return; }
+  if (event.target.closest("[data-ember-edit]")) { renderLetter({ edit: true }); return; }
   const journalButton = event.target.closest("[data-journal]");
   if (journalButton) {
     replayJournal(journalButton.dataset.journal);
