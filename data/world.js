@@ -288,6 +288,48 @@ window.INCHEON_GO_WORLD = {
       model: { url: "./assets/munhaksan/munhaksan.glb", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.6762, 37.4307, 126.6786, 37.4323], hideFeatureIds: [23491010] },
     },
+    {
+      id: "neungheodae",
+      facts: ["백제 사신들이 중국으로 떠나던 나루터가 있던 곳으로 전해져요", "고구려에 막힌 육지 길 대신 바닷길로 산둥반도까지 오갔어요", "1988년 연못과 정자를 갖춘 작은 공원이 되었고, 인천시 기념물로 지정되었어요"],
+      checkin: { radiusM: 200 },
+      chapter: "songdo",
+      name: "능허대",
+      englishName: "NEUNGHEODAE",
+      caption: "372 · 백제 사신의 나루",
+      center: [126.64326, 37.42266],
+      height: 8,
+      camera: { zoom: 18.0, pitch: 58, bearing: 20 },
+      // 코드로 직접 만든 모델 (tools/make_neungheodae.py). 위치는 카카오맵 '능허대' 기준입니다.
+      model: { url: "./assets/neungheodae/neungheodae.glb", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+    },
+    {
+      id: "central-park",
+      facts: ["2009년에 문을 연 우리나라 첫 해수공원이에요", "길이 약 1.8km 의 수로에 바닷물을 끌어와 채웠어요", "수로를 따라 수상택시가 다녀요"],
+      checkin: { radiusM: 200 },
+      chapter: "songdo",
+      name: "송도 센트럴파크",
+      englishName: "SONGDO CENTRAL PARK",
+      caption: "2009 · 우리나라 첫 해수공원",
+      center: [126.63046, 37.39391],
+      height: 6,
+      camera: { zoom: 17.8, pitch: 58, bearing: 0 },
+      // 코드로 직접 만든 모델 (tools/make_central_park.py). 위치는 수상택시를 타는 웨스트보트하우스 기준입니다.
+      model: { url: "./assets/central-park/central-park.glb", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+    },
+    {
+      id: "city-museum",
+      facts: ["인천이 작은 항구에서 큰 도시로 자라 온 역사를 보여 주는 곳이에요", "층마다 근대 도시, 인천 모형, 인천경제자유구역 모형을 전시해요", "2009 인천세계도시축전 때 지은 건물을 쓰고 있어요"],
+      checkin: { radiusM: 200 },
+      chapter: "songdo",
+      name: "인천도시역사관",
+      englishName: "INCHEON CITY HISTORY MUSEUM",
+      caption: "인천의 기억을 모은 집",
+      center: [126.63595, 37.39281],
+      height: 14,
+      camera: { zoom: 18.0, pitch: 58, bearing: -20 },
+      // 코드로 직접 만든 모델 (tools/make_city_museum.py). 모양은 단순하게 나타낸 어림값입니다.
+      model: { url: "./assets/city-museum/city-museum.glb", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+    },
 
     // ---- 아래 랜드마크는 3D 모델을 기다리는 자리입니다. -----------------------
     // GLB 가 준비되면 model: null 을 { url: "./assets/<id>/<파일>.glb" } 로 바꾸세요.

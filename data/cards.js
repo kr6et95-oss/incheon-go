@@ -21,6 +21,9 @@ window.INCHEON_GO_CARDS = {
 
   // viewBox 0 0 100 100, 선으로만 그린 상징
   emblems: {
+    "neungheodae": '<path d="M14 52l36-18 36 18z"/><path d="M24 52v24M76 52v24M20 76h60"/><path d="M8 88q20-8 42 0t42 0"/>',
+    "central-park": '<path d="M6 70q22-10 44 0t44 0"/><path d="M34 62h32l-4 8H38z"/><path d="M42 62v-8h16v8"/><path d="M12 54V24h10v30M78 54V18h10v36"/>',
+    "city-museum": '<path d="M10 82V46h80v36z"/><path d="M10 46q40-22 80 0"/><path d="M24 82V58h12v24M44 58h32v14H44z"/>',
     "songdo-tidalflat": '<path d="M6 70q22-8 44 0t44 0M6 82q22-8 44 0t44 0"/><path d="M58 52q6-14 14-10l8-6M66 46v12M62 58l-4 10M70 58l4 10"/><path d="M12 40h12v-20h6v20h8v-28h6v28"/>',
     "munhaksan": '<path d="M4 88l30-44 14 14 18-30 30 60z"/><path d="M50 28h28v-8H50zM56 20v-8M64 20v-10M72 20v-8"/><path d="M30 62h40"/>',
     "gapgotdon": '<path d="M10 86V50h80v36z"/><path d="M10 50v-8h8v8h8v-8h8v8h8v-8h8v8h8v-8h8v8h8v-8h8v8"/><path d="M42 86V68a8 8 0 0 1 16 0v18M66 62h18M78 58l10-4"/>',
