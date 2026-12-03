@@ -259,6 +259,35 @@ window.INCHEON_GO_WORLD = {
         groupedFeatureIds: [3767140910],
       },
     },
+    {
+      id: "songdo-tidalflat",
+      facts: ["바닷물이 들고 나는 넓은 진흙 땅이에요", "도시를 만들려고 바다를 메운 뒤 남은 갯벌을 습지보호지역으로 지켜요", "2014년 국제 보호 습지(람사르 습지)가 됐고, 봄마다 저어새가 찾아와요"],
+      checkin: { radiusM: 250, center: [126.64122, 37.41223], name: "아암도 해안공원" },
+      chapter: "songdo",
+      name: "송도 갯벌",
+      englishName: "SONGDO TIDAL FLAT",
+      caption: "2014 · 람사르 습지",
+      center: [126.6409, 37.4120],
+      height: 6,
+      camera: { zoom: 17.2, pitch: 58, bearing: 0 },
+      // 코드로 직접 만든 모델 (tools/make_songdo_tidalflat.py). 위치는 아암도 해안공원 앞 물가로 잡은 어림값입니다.
+      model: { url: "./assets/songdo-tidalflat/songdo-tidalflat.glb", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+    },
+    {
+      id: "munhaksan",
+      facts: ["인천의 옛 이름 '미추홀'이 시작됐다고 전해지는 산이에요", "옛날 비류가 이곳에 나라를 세웠다는 이야기가 전해져요", "꼭대기에 봉수대가 있었고, 오랫동안 군사 지역이었다가 2015년에 다시 열렸어요"],
+      checkin: { radiusM: 200 },
+      chapter: "songdo",
+      name: "문학산",
+      englishName: "MUNHAKSAN",
+      caption: "미추홀 · 인천의 시작",
+      center: [126.6773, 37.43151],
+      height: 16,
+      camera: { zoom: 17.0, pitch: 55, bearing: 10 },
+      // 코드로 직접 만든 모델 (tools/make_munhaksan.py). 산꼭대기의 산성 터, 봉수대, 전망 데크를 단순하게 나타냈습니다.
+      model: { url: "./assets/munhaksan/munhaksan.glb", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      map: { clearing: [126.6762, 37.4307, 126.6786, 37.4323], hideFeatureIds: [23491010] },
+    },
 
     // ---- 아래 랜드마크는 3D 모델을 기다리는 자리입니다. -----------------------
     // GLB 가 준비되면 model: null 을 { url: "./assets/<id>/<파일>.glb" } 로 바꾸세요.
@@ -576,6 +605,20 @@ window.INCHEON_GO_WORLD = {
       model: { url: "./assets/yeongjong-bridge/yeongjong-bridge.glb", fit: "none", recenter: false, groundShadow: false, brightness: 0.8 },
     },
     {
+      id: "palmido-lighthouse",
+      facts: ["1903년 6월 1일 처음 불을 켠 우리나라 첫 근대식 등대예요", "1950년 인천상륙작전 때 불을 밝혀 함대의 길을 알려 주었어요", "100년 동안 일한 뒤 2003년부터 옆의 새 등대가 바다를 비춰요"],
+      checkin: { radiusM: 200 },
+      chapter: "yeongjong",
+      name: "팔미도 등대",
+      englishName: "PALMIDO LIGHTHOUSE",
+      caption: "1903 · 우리나라 첫 등대",
+      center: [126.51064, 37.3584],
+      height: 26,
+      camera: { zoom: 18.4, pitch: 58, bearing: 20 },
+      // 코드로 직접 만든 모델 (tools/make_palmido_lighthouse.py). 옛 등대(7.9m)와 새 등대(26m)를 함께 나타냈습니다.
+      model: { url: "./assets/palmido-lighthouse/palmido-lighthouse.glb", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+    },
+    {
       id: "paeru",
       facts: ["인천역 맞은편, 차이나타운으로 들어가는 문이에요", "현판에는 중화가(中華街)라고 쓰여 있어요", "차이나타운은 1884년 청나라 조계지가 생기며 시작됐어요"],
       checkin: { radiusM: 100 },
@@ -651,6 +694,21 @@ window.INCHEON_GO_WORLD = {
       map: { clearing: [126.48604, 37.748445, 126.48637, 37.748715], groupedFeatureIds: [4709090280] },
     },
     {
+      id: "gapgotdon",
+      facts: ["강화도와 육지 사이 좁은 바닷길을 지키던 작은 요새예요", "몽골군이 끝내 이 바다를 건너지 못했다는 이야기가 전해져요", "1866년 병인양요 때 프랑스군이 이곳으로 들어왔어요"],
+      checkin: { radiusM: 200 },
+      chapter: "ganghwa",
+      name: "갑곶돈대",
+      englishName: "GAPGOT FORT",
+      caption: "1679 · 강화로 건너는 나루",
+      center: [126.51656, 37.7331],
+      height: 6,
+      camera: { zoom: 18.0, pitch: 58, bearing: 60 },
+      // 코드로 직접 만든 모델 (tools/make_gapgotdon.py). 위치는 카카오맵 '강화 갑곶돈' 기준이고 방향은 어림값입니다.
+      model: { url: "./assets/gapgotdon/gapgotdon.glb", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      map: { clearing: [126.5163, 37.7329, 126.5168, 37.7333] },
+    },
+    {
       id: "bupyeong-museum",
       facts: ["부평의 옛 모습과 사람들의 생활을 모아 보여 주는 박물관이에요", "부평은 넓은 들에서 공장과 일터의 도시로 바뀌었어요", "일제강점기 조병창과 미군 기지의 이야기도 만날 수 있어요"],
       checkin: { radiusM: 150 },
@@ -664,6 +722,20 @@ window.INCHEON_GO_WORLD = {
       // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/bupyeong-museum/ATTRIBUTION.md 참고. 모델이 실제보다 짧고 방향은 어림값입니다.
       model: { url: "./assets/bupyeong-museum/bupyeong-museum.glb", fit: "footprint", footprint: [28, 30], headingDeg: 72, brightness: 0.9 },
       map: { clearing: [126.737424, 37.51199, 126.738194, 37.51235], groupedFeatureIds: [69134220] },
+    },
+    {
+      id: "camp-market",
+      facts: ["일제강점기 조병창, 광복 뒤 미군 기지로 쓰이며 오랫동안 담장 안에 막혀 있던 땅이에요", "2019년부터 땅을 돌려받기 시작해 시민에게 조금씩 열리고 있어요", "앞으로 시민공원으로 꾸밀 계획이에요"],
+      checkin: { radiusM: 200 },
+      chapter: "bupyeong",
+      name: "캠프마켓",
+      englishName: "CAMP MARKET",
+      caption: "80년 만에 열린 담장",
+      center: [126.71394, 37.49331],
+      height: 14,
+      camera: { zoom: 17.4, pitch: 58, bearing: 0 },
+      // 코드로 직접 만든 모델 (tools/make_camp_market.py). 옛 벽돌 건물과 굴뚝, 열린 담장을 단순하게 나타냈습니다.
+      model: { url: "./assets/camp-market/camp-market.glb", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
     },
   ],
 };

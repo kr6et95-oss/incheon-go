@@ -21,6 +21,11 @@ window.INCHEON_GO_CARDS = {
 
   // viewBox 0 0 100 100, 선으로만 그린 상징
   emblems: {
+    "songdo-tidalflat": '<path d="M6 70q22-8 44 0t44 0M6 82q22-8 44 0t44 0"/><path d="M58 52q6-14 14-10l8-6M66 46v12M62 58l-4 10M70 58l4 10"/><path d="M12 40h12v-20h6v20h8v-28h6v28"/>',
+    "munhaksan": '<path d="M4 88l30-44 14 14 18-30 30 60z"/><path d="M50 28h28v-8H50zM56 20v-8M64 20v-10M72 20v-8"/><path d="M30 62h40"/>',
+    "gapgotdon": '<path d="M10 86V50h80v36z"/><path d="M10 50v-8h8v8h8v-8h8v8h8v-8h8v8h8v-8h8v8h8v-8h8v8"/><path d="M42 86V68a8 8 0 0 1 16 0v18M66 62h18M78 58l10-4"/>',
+    "palmido-lighthouse": '<path d="M14 90l14-20h44l14 20z"/><path d="M30 70V50h12v20M36 50v-8M32 42h8"/><path d="M58 70V14h12v56M56 14h16M64 14V6"/>',
+    "camp-market": '<path d="M8 88V56h44v32zM8 56l22-14 22 14"/><path d="M60 88V20h10v68"/><path d="M76 88V66h16M76 66l14-8"/>',
     "dongincheon-station": '<path d="M10 86V46h80v40zM36 46V26h34v20M40 32h26M40 38h26"/><path d="M20 56h60M22 86V66h14v20M44 86V66h14v20M66 86V66h14v20"/>',
     "naedong-anglican": '<path d="M36 90V44l14-10 14 10v46zM40 34V18h20v16M50 18V6M45 10h10"/><path d="M46 52v26M54 52v26M14 90V64l22-8M86 90V64l-22-8M8 90h84"/>',
     hwadojin: '<path d="M8 46q20-4 30-18h24q10 14 30 18-8 5-16 3H24q-8 2-16-3z"/><path d="M28 50v36M72 50v36M28 60h44M18 86h64"/>',
