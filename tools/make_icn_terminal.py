@@ -47,4 +47,35 @@ m.cyl((95, 150), 95, 95, 0, 9, BASE, seg=36, top=hexcol("#aeb7bb"))
 m.cyl((95, 150), 80, 28, 9, 24, GLASS, seg=36, top=ROOF)
 # 관제탑 (높이 약 100m)
 m.cyl((250, 190), 6, 5, 0, 82, hexcol("#e6e9ea"), seg=12); m.cyl((250, 190), 9, 11, 82, 90, GLASS, seg=12); m.cyl((250, 190), 11.5, 7, 90, 95, RIB, seg=12); m.cyl((250, 190), 0.6, 0.3, 95, 104, RIB, seg=6)
+# 탑승동 옆에 서 있는 비행기와 탑승교 (지도에서 공항임을 알아보기 쉽게)
+WHITE, BLUE, NAVY, GREY, ENG = hexcol("#f5f7f8"), hexcol("#4f86c6"), hexcol("#23385c"), hexcol("#9aa4aa"), hexcol("#cfd5d8")
+def plane(e, n, head, L=64.0):
+    """e, n = 기수 위치(동, 북), head = 기수 방향(라디안, 동쪽 0 · 북쪽 +)."""
+    d = np.array([np.cos(head), np.sin(head)]); s_ = np.array([-d[1], d[0]])
+    P = lambda u, v, y: np.array([e + d[0] * u + s_[0] * v, y, -(n + d[1] * u + s_[1] * v)])
+    y0 = 4.5; R = L * 0.055
+    m.beam(P(-2, 0, y0), P(-L * 0.9, 0, y0 + 0.6), R * 2, R * 2, WHITE)                         # 동체
+    m.beam(P(0, 0, y0 - 0.3), P(-3, 0, y0), R * 1.4, R * 1.5, WHITE)                            # 기수
+    m.beam(P(-L * 0.9, 0, y0 + 0.6), P(-L, 0, y0 + 1.6), R * 1.0, R * 1.2, WHITE)              # 꼬리 끝
+    m.beam(P(-4, 0, y0 + R * 0.6), P(-L * 0.85, 0, y0 + R * 0.6 + 0.4), R * 2.05, R * 0.5, BLUE)  # 창문 띠
+    for v in (-1, 1):                                                                           # 날개
+        m.quad(P(-L * 0.38, v * R, y0 - R * 0.6), P(-L * 0.58, v * R, y0 - R * 0.6), P(-L * 0.68, v * L * 0.48, y0 + 0.8), P(-L * 0.6, v * L * 0.48, y0 + 0.8), GREY)
+        ex = P(-L * 0.42, v * L * 0.16, y0 - R * 1.4); ex2 = P(-L * 0.52, v * L * 0.16, y0 - R * 1.4)
+        m.beam(ex, ex2, R * 1.1, R * 1.1, ENG)
+        m.quad(P(-L * 0.86, v * R * 0.6, y0 + 0.8), P(-L * 0.97, v * R * 0.6, y0 + 1.6), P(-L * 1.0, v * L * 0.18, y0 + 2.6), P(-L * 0.94, v * L * 0.18, y0 + 2.4), GREY)
+    m.quad(P(-L * 0.80, 0, y0 + R), P(-L * 0.99, 0, y0 + R + 0.8), P(-L * 1.0, 0, y0 + L * 0.2), P(-L * 0.93, 0, y0 + L * 0.2), NAVY)   # 꼬리 날개
+    for u in (-L * 0.08, -L * 0.5):                                                             # 바퀴
+        m.box(tuple(P(u, 0, 0)), (1.6, y0 - R, 1.6), NAVY)
+def gate_planes(line, side_sign):
+    c = resample(line, 1.0); seg_len = np.linalg.norm(np.diff(c, axis=0), axis=1); s_cum = np.concatenate([[0], np.cumsum(seg_len)])
+    for t in np.arange(70, s_cum[-1] - 40, 85):
+        i = np.searchsorted(s_cum, t); p = c[i]; d = c[min(i + 1, len(c) - 1)] - c[max(i - 1, 0)]; d /= np.linalg.norm(d)
+        nrm = np.array([-d[1], d[0]]) * side_sign
+        nose = p + nrm * 40; head = np.arctan2(-nrm[1], -nrm[0])
+        plane(nose[0], nose[1], head)
+        a = p + nrm * 30; b = p + nrm * 38                                                       # 탑승교
+        m.beam((a[0], 6, -a[1]), (b[0], 6, -b[1]), 3.2, 3.0, hexcol("#c9d0d4"))
+        m.box((b[0], 0, -b[1]), (1.2, 5, 1.2), GREY)
+for ln in (PIER_N, PIER_W):
+    gate_planes(ln, 1); gate_planes(ln, -1)
 m.save(sys.argv[1] if len(sys.argv) > 1 else "icn-terminal.glb", "icn-terminal")

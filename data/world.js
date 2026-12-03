@@ -628,7 +628,7 @@ window.INCHEON_GO_WORLD = {
       height: 33,
       camera: { zoom: 14.9, pitch: 58, bearing: -35 },
       // 코드로 만든 모델(tools/make_icn_terminal.py). 실제 미터 좌표라 회전·크기 조절 없이 놓습니다.
-      model: { url: "./assets/icn-terminal/icn-terminal.glb", fit: "none", recenter: false, groundShadow: false, brightness: 0.85 },
+      model: { url: "./assets/icn-terminal/icn-terminal.glb?v=20261203", fit: "none", recenter: false, groundShadow: false, brightness: 0.85 },
       // 지도에 그려지는 터미널 건물 면을 숨깁니다. (여러 건물이 한 id 로 묶여 있어 범위로 지정)
       map: { clearing: [126.446236, 37.445696, 126.456646, 37.453354], groupedFeatureIds: [1792637920, 39174663, 63096960] },
     },
@@ -658,7 +658,7 @@ window.INCHEON_GO_WORLD = {
       height: 26,
       camera: { zoom: 18.4, pitch: 58, bearing: 20 },
       // 코드로 직접 만든 모델 (tools/make_palmido_lighthouse.py). 옛 등대(7.9m)와 새 등대(26m)를 함께 나타냈습니다.
-      model: { url: "./assets/palmido-lighthouse/palmido-lighthouse.glb", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/palmido-lighthouse/palmido-lighthouse.glb?v=20261203", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
     },
     {
       id: "paeru",
@@ -777,7 +777,7 @@ window.INCHEON_GO_WORLD = {
       height: 14,
       camera: { zoom: 17.4, pitch: 58, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_camp_market.py). 옛 벽돌 건물과 굴뚝, 열린 담장을 단순하게 나타냈습니다.
-      model: { url: "./assets/camp-market/camp-market.glb", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/camp-market/camp-market.glb?v=20261203", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
     },
   ],
 };
