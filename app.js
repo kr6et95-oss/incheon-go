@@ -961,6 +961,9 @@ window.incheonGo = {
   landmarks,
   isLandmarkRestored,
   getSave: () => JSON.parse(JSON.stringify(save)),
+  // 갤러리(gallery.js)가 현장 인증을 확인할 때 씁니다.
+  getFieldStatus: () => ({ mode: gameMode, position: fieldPosition ? { center: [...fieldPosition.center], accuracy: fieldPosition.accuracy } : null }),
+  distanceMeters: (a, b) => distanceMeters(a, b),
 };
 
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showCompass: true }), "top-right");

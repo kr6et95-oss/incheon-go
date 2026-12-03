@@ -21,7 +21,7 @@
       rel="stylesheet"
       href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css"
     />
-    <link rel="stylesheet" href="./styles.css?v=20261201-landmarks-v278" />
+    <link rel="stylesheet" href="./styles.css?v=20261201-landmarks-v279" />
     <script type="importmap">
       {
         "imports": {
@@ -65,6 +65,9 @@
 
         <button id="album-button" class="album-button" type="button" aria-label="랜드마크 카드 도감 열기">
           <span aria-hidden="true">▣</span> 카드 <b id="album-count">0/0</b>
+        </button>
+        <button id="gallery-button" class="album-button gallery-button" type="button" aria-label="현장 사진 갤러리 열기">
+          <span aria-hidden="true">📷</span> 갤러리
         </button>
         <button id="tour-button" class="tour-button" type="button">
           <span class="play-icon">▶</span>
@@ -229,6 +232,16 @@
         </section>
       </div>
 
+      <div id="gallery-modal" class="album-modal gallery-modal" hidden>
+        <section class="album-sheet glass gallery-sheet" aria-labelledby="gallery-title">
+          <button id="gallery-close" class="close-quiz" type="button" aria-label="갤러리 닫기">×</button>
+          <span class="quiz-step">FIELD TRIP GALLERY</span>
+          <h2 id="gallery-title">현장 사진 갤러리</h2>
+          <p id="gallery-summary" class="album-summary"></p>
+          <div id="gallery-body" class="gallery-body"></div>
+        </section>
+      </div>
+
       <div id="story-box" class="story-box" hidden>
         <section class="story-card glass" aria-live="polite" aria-label="미추의 이야기">
           <div id="story-portrait" class="story-portrait"></div>
@@ -262,12 +275,14 @@
     </main>
 
     <script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
-    <script src="./data/world.js?v=20261201-landmarks-v278"></script>
-    <script src="./data/card-art.js?v=20261201-landmarks-v278"></script>
-    <script src="./data/cards.js?v=20261201-landmarks-v278"></script>
-    <script src="./data/story.js?v=20261201-landmarks-v278"></script>
-    <script src="./data/missions.js?v=20261201-landmarks-v278"></script>
-    <script src="./app.js?v=20261201-landmarks-v278"></script>
-    <script type="module" src="./landmarks-3d.js?v=20261201-landmarks-v278"></script>
+    <script src="./data/world.js?v=20261201-landmarks-v279"></script>
+    <script src="./data/card-art.js?v=20261201-landmarks-v279"></script>
+    <script src="./data/cards.js?v=20261201-landmarks-v279"></script>
+    <script src="./data/story.js?v=20261201-landmarks-v279"></script>
+    <script src="./data/missions.js?v=20261201-landmarks-v279"></script>
+    <script src="./gallery-config.js?v=20261201-landmarks-v279"></script>
+    <script src="./app.js?v=20261201-landmarks-v279"></script>
+    <script type="module" src="./gallery.js?v=20261201-landmarks-v279"></script>
+    <script type="module" src="./landmarks-3d.js?v=20261201-landmarks-v279"></script>
   </body>
 </html>

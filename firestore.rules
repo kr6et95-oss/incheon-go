@@ -1,0 +1,68 @@
+rules_version = '2';
+// 인천 GO! 현장 사진 갤러리 보안 규칙
+// 아래 TEACHER_EMAILS 목록에 선생님 구글 계정 이메일을 넣은 뒤,
+// Firebase 콘솔 > Firestore Database > 규칙 탭에 이 파일 내용을 통째로 붙여 넣고 [게시]를 누르세요.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function teacherEmails() {
+      return ['teacher@example.com'];   // ← 여기를 선생님 이메일로 바꾸세요. 여러 명이면 ['a@gmail.com', 'b@gmail.com']
+    }
+    function isTeacher() {
+      return request.auth != null
+        && request.auth.token.get('email_verified', false) == true
+        && request.auth.token.get('email', '').lower() in teacherEmails();
+    }
+    function signedIn() { return request.auth != null; }
+
+    // 학급 코드: 선생님만 만들고 고칩니다. 학생은 코드를 알 때만 한 개씩 읽을 수 있어요.
+    match /classes/{code} {
+      allow get: if true;
+      allow list, create, update, delete: if isTeacher();
+    }
+
+    // 게시물(작은 사진 + 글). 처음에는 항상 'pending'(승인 대기)으로만 올라갑니다.
+    match /posts/{postId} {
+      allow read: if resource.data.status == 'approved'
+        || isTeacher()
+        || (signedIn() && resource.data.uid == request.auth.uid);
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'classCode', 'grade', 'classNum', 'nickname', 'landmark', 'caption', 'verified', 'status', 'createdAt', 'thumb'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.nickname is string && request.resource.data.nickname.size() >= 1 && request.resource.data.nickname.size() <= 12
+        && request.resource.data.caption is string && request.resource.data.caption.size() <= 120
+        && request.resource.data.landmark is string && request.resource.data.landmark.size() <= 40
+        && request.resource.data.verified is bool
+        && request.resource.data.thumb is string && request.resource.data.thumb.size() < 70000
+        && request.resource.data.thumb.matches('data:image/jpeg;base64,.*')
+        && exists(/databases/$(database)/documents/classes/$(request.resource.data.classCode))
+        && get(/databases/$(database)/documents/classes/$(request.resource.data.classCode)).data.active == true
+        && get(/databases/$(database)/documents/classes/$(request.resource.data.classCode)).data.grade == request.resource.data.grade
+        && get(/databases/$(database)/documents/classes/$(request.resource.data.classCode)).data.classNum == request.resource.data.classNum;
+
+      // 선생님은 공개/숨김만 바꿀 수 있어요.
+      allow update: if isTeacher()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['pending', 'approved', 'hidden'];
+
+      allow delete: if isTeacher() || (signedIn() && resource.data.uid == request.auth.uid);
+    }
+
+    // 큰 사진. 게시물과 같은 id 로 한 번에 저장합니다.
+    match /photos/{postId} {
+      allow read: if isTeacher()
+        || (signedIn() && resource.data.uid == request.auth.uid)
+        || get(/databases/$(database)/documents/posts/$(postId)).data.status == 'approved';
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'image'])
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/posts/$(postId)).data.uid == request.auth.uid
+        && request.resource.data.image is string && request.resource.data.image.size() < 450000
+        && request.resource.data.image.matches('data:image/jpeg;base64,.*');
+      allow delete: if isTeacher() || (signedIn() && resource.data.uid == request.auth.uid);
+    }
+  }
+}
