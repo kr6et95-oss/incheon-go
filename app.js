@@ -616,6 +616,10 @@ function renderJournal() {
       <small>${chapter.name}</small><b>${open && person ? escapeHtml(person.name) : "???"}</b></div>`;
   }).join("");
   albumJournal.innerHTML = `
+    <div class="journal-banner ${embers.length === chapters.length ? "complete" : ""}">
+      <img src="./assets/story/embers-ring.jpg" alt="" />
+      <p>${embers.length === chapters.length ? "다섯 불씨가 모두 모였어요! 미추의 등불이 가장 밝게 빛나요." : `불씨 다섯 개를 모으면 안개의 비밀이 밝혀져요. (지금 ${embers.length}개)`}</p>
+    </div>
     <div class="journal-embers">${embersHtml}</div>
     ${clues.length ? `<div class="journal-clues"><h4>🔍 안개의 단서 ${clues.filter((c) => c.open).length}/${clues.length}</h4>
       ${clues.map((c) => `<p class="${c.open ? "on" : ""}"><b>${c.chapter.name}</b> ${c.open ? escapeHtml(fillStory(c.line[1])) : "아직 찾지 못한 단서예요."}</p>`).join("")}</div>` : ""}
