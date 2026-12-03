@@ -462,6 +462,30 @@ function getCardState(landmark) {
   return { owned, perfect, visited, stars, gold, master };
 }
 
+// 카드 뒷면: 미션의 '알아두기'(역사 노트)와 랜드마크 이야기(story.landmarks)를 모아 보여 줍니다.
+function renderCardBackHtml(landmark, state) {
+  const number = String(landmarks.indexOf(landmark) + 1).padStart(2, "0");
+  const chapter = chapterById.get(landmark.chapter);
+  const [c1, c2] = cards.themes?.[landmark.chapter] || ["#1f8a8a", "#0d3b4a"];
+  const notes = missions.filter((mission) => mission.landmark === landmark.id && mission.explain)
+    .map((mission) => `<li>${escapeHtml(mission.explain)}</li>`).join("");
+  const lines = (story.landmarks?.[landmark.id] || []).map((line) => {
+    const castId = line[2];
+    const who = castId ? story.cast?.[castId]?.name || "" : "미추";
+    const text = fillStory(line[1]).replace(/^\([^)]*\)\s*/, "");
+    return `<p><b>${escapeHtml(who)}</b> ${escapeHtml(text)}</p>`;
+  }).join("");
+  return `
+    <div class="lm-card big card-back ${state.gold ? "gold" : ""}" style="--c1:${c1};--c2:${c2}">
+      <span class="card-top"><span>No.${number} · ${chapter.name}</span><span>${state.gold ? "GOLD" : "BACK"}</span></span>
+      <div class="back-head"><b>${escapeHtml(landmark.name)}</b><small>${escapeHtml(landmark.englishName || "")}${landmark.caption ? ` · ${escapeHtml(landmark.caption)}` : ""}</small></div>
+      <div class="back-scroll">
+        ${notes ? `<h5>📜 역사 노트</h5><ul>${notes}</ul>` : ""}
+        ${lines ? `<h5>✦ 그날의 이야기</h5><div class="back-story">${lines}</div>` : ""}
+      </div>
+    </div>`;
+}
+
 function getGoldCardCount() {
   return landmarks.filter((landmark) => getCardState(landmark).gold).length;
 }
@@ -556,7 +580,15 @@ function showCardDetail(id, { earned = false, gold = false } = {}) {
   }
   const badge = (on, label) => `<span class="${on ? "on" : ""}">${on ? "★" : "☆"} ${label}</span>`;
   albumDetail.innerHTML = `
-    ${renderCardHtml(landmark, { big: true, earned })}
+    <div class="flip-wrap">
+      <div class="flip-card" data-flip role="button" tabindex="0" aria-label="카드 뒤집기">
+        <div class="flip-inner">
+          <div class="flip-face front">${renderCardHtml(landmark, { big: true, earned })}</div>
+          <div class="flip-face back">${renderCardBackHtml(landmark, state)}</div>
+        </div>
+      </div>
+      <p class="flip-hint">↻ 카드를 눌러 뒷면을 보세요</p>
+    </div>
     <div>
       ${earned ? (gold ? '<p class="earned-title gold-text">GOLD CARD · 골드 카드로 빛나요!</p>' : '<p class="earned-title">NEW CARD · 새 카드를 얻었어요!</p>') : ""}
       <h3>${landmark.name}</h3>
@@ -2416,6 +2448,28 @@ siteMarkerLayer.addEventListener("click", (event) => {
 
 albumButton.addEventListener("click", openAlbum);
 $("#album-close").addEventListener("click", closeAlbum);
+// 큰 카드를 기울여 보는 효과
+albumModal.addEventListener("pointermove", (event) => {
+  const flip = event.target.closest?.("[data-flip]");
+  if (!flip || event.pointerType === "touch") return;
+  const rect = flip.getBoundingClientRect();
+  const x = (event.clientX - rect.left) / rect.width - 0.5;
+  const y = (event.clientY - rect.top) / rect.height - 0.5;
+  flip.style.setProperty("--tilt-x", `${(-y * 12).toFixed(2)}deg`);
+  flip.style.setProperty("--tilt-y", `${(x * 14).toFixed(2)}deg`);
+  flip.style.setProperty("--glare-x", `${((x + 0.5) * 100).toFixed(1)}%`);
+  flip.style.setProperty("--glare-y", `${((y + 0.5) * 100).toFixed(1)}%`);
+});
+albumModal.addEventListener("pointerout", (event) => {
+  const flip = event.target.closest?.("[data-flip]");
+  if (!flip || flip.contains(event.relatedTarget)) return;
+  flip.style.setProperty("--tilt-x", "0deg");
+  flip.style.setProperty("--tilt-y", "0deg");
+});
+albumModal.addEventListener("keydown", (event) => {
+  const flip = event.target.closest?.("[data-flip]");
+  if (flip && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); flip.click(); }
+});
 albumModal.addEventListener("click", (event) => {
   if (event.target === albumModal) {
     closeAlbum();
@@ -2424,6 +2478,14 @@ albumModal.addEventListener("click", (event) => {
   const card = event.target.closest(".album-grid .lm-card");
   if (card) {
     showCardDetail(card.dataset.card);
+    return;
+  }
+  const flip = event.target.closest("[data-flip]");
+  if (flip) {
+    // 뒷면의 글을 넘겨 읽을 때는 뒤집지 않습니다.
+    if (event.target.closest(".back-scroll") && flip.classList.contains("flipped")) return;
+    flip.classList.toggle("flipped");
+    flip.closest(".flip-wrap")?.querySelector(".flip-hint")?.replaceChildren(flip.classList.contains("flipped") ? "↺ 카드를 눌러 앞면으로" : "↻ 카드를 눌러 뒷면을 보세요");
     return;
   }
   const button = event.target.closest("button");

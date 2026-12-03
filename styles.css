@@ -1460,3 +1460,36 @@ body:not(.game-active) .gallery-button { display: none; }
 .album-grid[hidden] { display: none; }
 .lm-card .card-art { position: relative; }
 .lm-card .gold-tag { position: absolute; left: 6px; top: 6px; margin: 0; box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+
+/* ── 카드 뒤집기 ── */
+.flip-wrap { display: grid; gap: 8px; justify-items: center; }
+.flip-card { --tilt-x: 0deg; --tilt-y: 0deg; --glare-x: 50%; --glare-y: 30%; width: 100%; perspective: 1100px; cursor: pointer; outline: none; }
+.flip-inner { position: relative; display: grid; transform-style: preserve-3d; transform: rotateX(var(--tilt-x)) rotateY(var(--tilt-y)); transition: transform .7s cubic-bezier(.2,.8,.25,1); }
+.flip-card.flipped .flip-inner { transform: rotateX(var(--tilt-x)) rotateY(calc(180deg + var(--tilt-y))); }
+.flip-card:hover .flip-inner { transition: transform .7s cubic-bezier(.2,.8,.25,1), filter .2s; }
+.flip-face { grid-area: 1 / 1; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.flip-face.back { transform: rotateY(180deg); }
+.flip-face .lm-card { height: 100%; cursor: pointer; }
+.flip-face .lm-card:hover { transform: none; }
+.flip-face.front .lm-card::before { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; background: radial-gradient(circle at var(--glare-x) var(--glare-y), rgba(255,255,255,.28), transparent 45%); opacity: 0; transition: opacity .2s; }
+.flip-card:hover .flip-face.front .lm-card::before { opacity: 1; }
+.flip-face.front .lm-card.gold::before { content: "✦"; }
+.flip-card:focus-visible .flip-inner { outline: 2px solid var(--lime); outline-offset: 4px; border-radius: 14px; }
+.flip-hint { margin: 0; font-size: 12px; color: var(--muted); }
+.card-back { cursor: pointer; }
+.card-back .back-head { display: grid; gap: 1px; margin: 8px 0 6px; padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,.25); }
+.card-back .back-head b { font-size: 16px; line-height: 1.25; }
+.card-back .back-head small { font-size: 10px; opacity: .8; }
+.card-back .back-scroll { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4px; font-size: 11.5px; line-height: 1.5; cursor: auto; overscroll-behavior: contain; }
+.card-back .back-scroll::-webkit-scrollbar { width: 4px; }
+.card-back .back-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,.35); border-radius: 4px; }
+.card-back h5 { margin: 6px 0 4px; font-size: 11.5px; letter-spacing: .02em; }
+.card-back ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
+.card-back li { padding: 0 0 0 8px; border-left: 2px solid rgba(255,255,255,.55); }
+.card-back .back-story { display: grid; gap: 5px; }
+.card-back .back-story p { margin: 0; padding: 5px 7px; border-radius: 8px; background: rgba(0,0,0,.22); }
+.card-back.gold .back-story p { background: rgba(255,255,255,.35); }
+.card-back.gold li { border-left-color: rgba(80,40,0,.5); }
+.card-back.gold .back-head { border-bottom-color: rgba(80,40,0,.35); }
+.card-back.gold::before { display: none; }
+@media (prefers-reduced-motion: reduce) { .flip-inner { transition: none; } }
