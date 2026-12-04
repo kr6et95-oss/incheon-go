@@ -3,11 +3,12 @@
 // app.js 가 incheon-go:artifact-view 이벤트로 { id } 를 보냅니다. 유물 목록: data/artifacts.js
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
 const list = window.INCHEON_GO_ARTIFACTS || [];
 const byId = new Map(list.map((a) => [a.id, a]));
-const loader = new GLTFLoader();
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 let ui = null, renderer, scene, camera, controls, current = null, raf = 0, spin = true;
 
 function build() {

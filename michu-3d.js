@@ -3,6 +3,7 @@
 // 모델: assets/michu/michu.glb (Tripo 로 만든 모델). 화면에서 늘 비슷한 크기로 보이도록 줌에 맞춰 크기를 바꿉니다.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
 const api = window.incheonGo;
 const map = api?.colorMap;
@@ -20,7 +21,7 @@ if (map) {
       this.renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true });
       this.renderer.autoClear = false; this.renderer.outputColorSpace = THREE.SRGBColorSpace;
       glow = new THREE.PointLight(0xffd36b, 3, 3); glow.position.set(0, 0.45, 0.2); this.scene.add(glow);
-      new GLTFLoader().load(new URL("./assets/michu/michu.glb?v=1", document.baseURI).href, (gltf) => {
+      new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(new URL("./assets/michu/michu.glb?v=1", document.baseURI).href, (gltf) => {
         const root = gltf.scene; const box = new THREE.Box3().setFromObject(root); const size = box.getSize(new THREE.Vector3()); const c = box.getCenter(new THREE.Vector3());
         root.position.sub(c); root.position.y += size.y / 2;
         const holder = new THREE.Group(); holder.scale.setScalar(1 / size.y); holder.add(root);
