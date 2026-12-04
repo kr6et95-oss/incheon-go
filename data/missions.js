@@ -4198,7 +4198,7 @@
       explain: "외규장각은 정조가 1782년 강화도에 세운 왕실 도서관이에요. 1866년 병인양요 때 프랑스군이 의궤를 가져갔고, 145년 뒤인 2011년에 우리나라로 돌아왔어요.",
     },
     {
-      id: "yeongjong-word", chapter: "yeongjong", required: false, requires: ["yj-island"],
+      id: "yeongjong-word", chapter: "yeongjong", required: false, requires: ["yj-lighthouse"],
       title: "첫 등대의 섬", subtitle: "보너스 · 글자 퍼즐", icon: "🔤",
       story: "등대지기의 일지에서 섬 이름이 지워졌습니다. 1903년 우리나라 첫 근대 등대가 불을 밝힌 섬은 어디일까요?",
       levels: {
@@ -4209,7 +4209,7 @@
       explain: "팔미도 등대는 1903년 처음 불을 밝힌 우리나라 첫 근대식 등대예요. 1950년 인천상륙작전 때도 이 등대의 불빛이 배들의 길잡이가 되었어요.",
     },
     {
-      id: "bupyeong-word", chapter: "bupyeong", required: false, requires: ["bp-plain"],
+      id: "bupyeong-word", chapter: "bupyeong", required: false, requires: ["bp-arsenal"],
       title: "담장 안 공장의 이름", subtitle: "보너스 · 글자 퍼즐", icon: "🔤",
       story: "캠프마켓 담장 안, 일제강점기에 있던 무기 공장의 이름이 흩어졌습니다. 글자를 맞춰 기억을 되찾아 주세요.",
       levels: {

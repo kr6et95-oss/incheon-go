@@ -74,7 +74,7 @@ window.INCHEON_GO_STORY = {
     "bridge:b3": "./assets/story/q-port-landing.jpg",
     "bridge:b4": "./assets/story/ev-1902.jpg",
     "bridge:b5": "./assets/story/bridge-b5.jpg",
-    "bridge:b6": "./assets/story/scene-songdo.jpg",
+    "bridge:b6": "./assets/story/bridge-b6.jpg",
   },
 
   // 한 번씩 나오는 인물("@이름|때와 곳|아이콘")의 얼굴 그림. 키는 @ 뒤의 글자 그대로입니다. (ChatGPT 이미지 생성, 2026-12-03)
@@ -102,7 +102,7 @@ window.INCHEON_GO_STORY = {
     "석공|1908년 · 응봉산|⛏️": "./assets/story/faces/f21.jpg",
     "아저씨의 딸|1900년대 · 팔미도|🍱": "./assets/story/faces/f22-girl.jpg",
     "어른이 된 딸|1910년대 · 팔미도|🌸": "./assets/story/faces/f22-bride.jpg",
-    "선생님이 된 순이|1950년대 · 부평초등학교|👩": "./assets/story/faces/f23-happy.jpg",
+    "선생님이 된 순이|1950년대 · 부평초등학교|👩": "./assets/story/faces/f23-teacher.jpg",
     "어린 복례|1950년대 · 부평초등학교|📖": "./assets/story/faces/f-bokrye-child2.jpg",
     "스무 살 복례|1960년 · 부평|🏮": "./assets/story/faces/f-bokrye-bride.jpg",
     "순이|1945년 · 부평|👧": "./assets/story/faces/f23.jpg",
@@ -122,7 +122,7 @@ window.INCHEON_GO_STORY = {
     "손주|2010년대 · 송도 갯벌|🧒": "./assets/story/faces/f37.jpg",
     "안내원|2018년 · 아트센터인천|🎻": "./assets/story/faces/f38.jpg",
     "할머니가 된 순이|2019년 · 캠프마켓 앞|👵": "./assets/story/faces/f39.jpg",
-    "어른이 된 순이|1960년대 · 부평|👩": "./assets/story/faces/f23-happy.jpg",
+    "어른이 된 순이|1960년대 · 부평|👩": "./assets/story/faces/f23-teacher.jpg",
     "늙은 뱃사공|1880년 · 제물포 부두|🛶": "./assets/story/faces/f11.jpg",
     "해설사|오늘 · 인천도시역사관|🗺️": "./assets/story/faces/f40.jpg",
     "수상택시 선장|오늘 · 센트럴파크|🚤": "./assets/story/faces/f41.jpg",
@@ -158,7 +158,7 @@ window.INCHEON_GO_STORY = {
     "bridge:b3": "./assets/video/chapter-port.mp4",
     "bridge:b4": "./assets/video/ev-1902.mp4",
     "bridge:b5": "./assets/video/bridge-b5-farewell.mp4",
-    "bridge:b6": "./assets/video/chapter-songdo.mp4",
+    "bridge:b6": "./assets/video/bridge-b6.mp4",
   },
   // 얼굴 그림의 표정 바꾸기: 대사 첫 칸(표정)이 happy·worried·surprised 이면 이 그림을 씁니다.
   faceMoods: {
@@ -911,7 +911,7 @@ window.INCHEON_GO_STORY = {
       ["normal", "깜깜한 굴 속을 기억의 불빛으로 비춰 보자, {name}."],
     ],
     "songdo-land": [
-      ["normal", "도착했어, {name}. 1990년대의 송도야. 건물이 하나도 없지?"],
+      ["normal", "등불이 더 옛날 쪽으로 나를 끌어당겨… 여기는 1990년대의 송도야. 건물이 하나도 없지?"],
       ["surprised", "어, 저기 갯벌 끝에 누가 있어. 작은 등을 들고…"],
       ["normal", "아이고, 이 새벽에 웬 꼬마 손님이래? 발 빠진다, 내 발자국만 밟고 오너라.", "halmae"],
       ["normal", "나는 평생 이 뻘에서 조개를 캐서 자식들을 키웠단다. 저 트럭들이 흙을 다 부으면 이 뻘도 없어진다지. 서운해도 어쩌겠니, 새 도시가 선다는데.", "halmae"],
@@ -1067,7 +1067,7 @@ window.INCHEON_GO_STORY = {
       ["normal", "다리를 건넌 사람들이 송도에 모여들기 시작했어. 그런데 바다를 메운 땅에 무엇이 생겼을까?"],
     ],
     "songdo-water": [
-      ["surprised", "바닷물이 도시 한가운데를 흐르다니! 할머니가 보셨으면 깜짝 놀라셨을 거야."],
+      ["surprised", "바닷물이 도시 한가운데를 흐르다니! 옛날 이 바다에서 조개를 캐던 사람들이 보면 깜짝 놀라겠는걸?"],
       ["normal", "바다를 잊지 않으려고 바닷물을 끌어왔는지도 몰라. 다음 기억 조각을 찾으러 가자."],
     ],
     "gtower-ifez": [
@@ -1214,11 +1214,16 @@ window.INCHEON_GO_STORY = {
     "yj-island": [
       ["surprised", "두 섬 사이 바다가 넓은 땅이 됐어! 집이 적어서 밤에도 비행기가 뜰 수 있대."],
       ["happy", "이제 이 땅에 하늘 문이 열리는 날을 보러 가자."],
-      ["happy", "팔미도 등대 일지에서 지워진 이름이 있대. 보너스 미션 '첫 등대의 섬'이 열렸어."],
     ],
     "yj-open": [
       ["happy", "첫 비행기가 내렸어! 공항 직원들이 서로 손뼉을 마주쳐."],
-      ["normal", "팔미도 아저씨가 바닷길을 밝혔다면, 이제는 활주로 불빛이 하늘길을 밝혀."],
+      ["normal", "활주로 불빛이 하늘길을 밝히는 것처럼, 이 바다에도 길을 밝힌 첫 불빛이 있었대."],
+      ["surprised", "등불이 아주 오래된 불빛 쪽으로 기울어. 1903년, 작은 섬으로 가 보자!"],
+    ],
+    "yj-lighthouse": [
+      ["happy", "하룻밤도 꺼뜨리지 않는 불… 아저씨 같은 사람이 있어서 배들이 집으로 돌아올 수 있었구나."],
+      ["normal", "이제 섬 곳곳에 남은 기억을 찾아보자. 등대에 처음 불이 켜지는 날도 볼 수 있을 거야."],
+      ["happy", "아저씨의 등대 일지에서 섬 이름이 지워졌대. 보너스 미션 '첫 등대의 섬'이 열렸어."],
     ],
     "bridge-length": [
       ["surprised", "21km가 넘는 다리라니! 차로 달려도 십몇 분이 걸린대."],
@@ -1241,13 +1246,13 @@ window.INCHEON_GO_STORY = {
     "bp-plain": [
       ["normal", "들판에 철길이 놓이고, 몇십 년 뒤 큰 공장들이 들어서기 시작했대."],
       ["worried", "그런데 그 공장 중 하나는 아주 무서운 곳이었어. 조심스럽게 가 보자."],
-      ["happy", "담장 안에서 찢어진 출입증이 나왔대. 보너스 미션 '담장 안 공장의 이름'이 열렸어."],
       ["surprised", "이 들판의 옛이야기가 더 있어! 계양산의 돌성과 옛 부평 관청이 지도에 나타났어."],
     ],
     "bp-arsenal": [
-      ["worried", "많은 사람이 이 담장 안에서 힘든 일을 해야 했어. 순이 어머니의 딸도 그중 하나였지."],
+      ["worried", "많은 사람이 이 담장 안에서 힘든 일을 해야 했어. 순이도 그중 하나였지."],
       ["normal", "광복이 되고 오랜 시간이 지나 이 땅이 어떻게 되었는지 보자."],
       ["worried", "조병창 가까이에 노동자들이 살던 줄사택과, 산속에 판 굴도 남아 있대. 지도에 새로 떴어."],
+      ["happy", "담장 근처에서 찢어진 출입증이 나왔대. 보너스 미션 '담장 안 공장의 이름'이 열렸어."],
     ],
     "bpmuseum-role": [
       ["normal", "낡은 명찰 하나에도 누군가의 하루가 담겨 있어. 박물관은 그걸 잊지 않게 지켜 줘."],
@@ -1720,7 +1725,7 @@ window.INCHEON_GO_STORY = {
     "songdo-puzzle": { when: "오늘 · 송도 센트럴파크", text: "수로 위 기념사진이 물에 젖어 조각조각 흩어졌습니다.", image: "./assets/story/q-park-taxi.jpg" },
     "port-puzzle": { when: "1908년 · 응봉산 홍예문", text: "정 소리가 울리는 바위 고개. 다듬은 돌들이 아직 제자리를 찾지 못했어요.", image: "./assets/story/q-hongye-history.jpg" },
     "ganghwa-puzzle": { when: "아주 먼 옛날 · 마니산 꼭대기", text: "구름 위로 솟은 봉우리, 거센 바람에 제단 그림이 흩날립니다.", image: "./assets/story/q-altar-day.jpg" },
-    "yeongjong-puzzle": { when: "1910년대 · 팔미도", text: "파도가 바위에 부서지고, 하얀 등대 그림이 물보라에 흩어졌어요.", image: "./assets/story/q-palmido-landing.jpg" },
+    "yeongjong-puzzle": { when: "1900년대 · 팔미도", text: "파도가 바위에 부서지고, 하얀 등대 그림이 물보라에 흩어졌어요.", image: "./assets/story/q-palmido-landing.jpg" },
     "bupyeong-puzzle": { when: "오늘 · 캠프마켓", text: "열린 담장 안 운동장, 오래된 붉은 벽돌 건물 앞에 그림 조각이 흩어져 있어요.", image: "./assets/story/q-camp-park.jpg" },
     "songdo-year": { when: "2009년 · 센트럴파크 관리실", text: "책상 아래 작은 금고에 네 자리 숫자 자물쇠가 달려 있습니다.", image: "./assets/story/ev-chest.jpg" },
     "port-year": { when: "1883년 · 제물포 세관", text: "새로 지은 세관 창고 구석에 묵직한 쇠 금고가 놓여 있어요.", image: "./assets/story/ev-chest.jpg" },
@@ -1817,7 +1822,7 @@ window.INCHEON_GO_STORY = {
     "temple-hall": { when: "조선 시대 · 전등사 대웅전", text: "목수가 지붕 귀퉁이에 무언가를 끼워 넣고 있습니다. 미추가 고개를 한껏 젖혀 처마 밑을 올려다봅니다.", image: "./assets/story/q-temple-hall.jpg" },
     "choji-fort": { when: "1871년 · 강화 해협", text: "좁은 바닷길로 검은 연기를 뿜는 큰 배들이 들어옵니다. 돌성 위의 군사들이 대포 곁으로 달려갑니다.", say: ["군사", "저렇게 큰 배는 처음 본다… 그래도 지켜야 한다!"], image: "./assets/story/q-choji-fort.jpg" },
     "choji-unyo": { when: "1875년 · 초지진 앞바다", text: "낯선 깃발을 단 군함 한 척이 다가옵니다. 포성이 울리고, 성벽 옆 소나무가 크게 흔들립니다.", image: "./assets/story/q-choji-unyo.jpg" },
-    "palace-capital": { when: "1232년 · 강화도로 가는 배", text: "임금과 신하들을 태운 배가 바다를 건넙니다. 뭍에서는 말을 탄 군대가 바닷가에서 멈춰 섭니다.", say: ["미추", "섬에 새 궁궐을 짓는대. 얼마나 오래 머물게 될까?"], image: "./assets/story/q-palace-capital.jpg" },
+    "palace-capital": { when: "1232년 · 강화 새 궁궐 터", text: "바다를 건너온 임금과 사람들이 섬에 새 궁궐을 짓습니다. 망치 소리가 산자락까지 울려요.", say: ["미추", "섬에 새 궁궐을 짓는대. 얼마나 오래 머물게 될까?"], image: "./assets/story/q-palace-capital.jpg" },
     "palace-library": { when: "1866년 · 외규장각", text: "비단으로 싼 책들이 상자에 담겨 배로 옮겨집니다. 미추가 안타까운 얼굴로 그 뒤를 따라갑니다.", image: "./assets/story/q-palace-library.jpg" },
     "club-social": { when: "1901년 · 언덕 위의 새 건물", text: "하얀 건물 안에서 피아노 소리와 웃음소리가 새어 나옵니다. 문패에는 낯선 한자 세 글자가 적혀 있어요.", say: ["미추", "문틈으로 들여다보자. 다들 무슨 말로 이야기하는 걸까?"], image: "./assets/story/q-club-social.jpg" },
     "club-concession": { when: "1890년대 · 조계지 경계 계단", text: "돌계단을 가운데 두고 왼쪽과 오른쪽의 집 모양이 전혀 다릅니다. 나라마다 사는 구역이 나뉘어 있어요.", image: "./assets/story/q-club-concession.jpg" },
