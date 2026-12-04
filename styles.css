@@ -2050,3 +2050,13 @@ button.ember.mine { font: inherit; color: inherit; cursor: pointer; border: 0; b
 .sound-seg button { flex: 1; padding: 8px 4px; border: 0; border-radius: 8px; background: transparent; color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .sound-seg button.on { background: var(--lime, #c8f560); color: #07110f; }
 .story-voice[hidden], .story-voice-auto[hidden], .quiz-voice[hidden] { display: none !important; }
+
+/* ── 지도 탐정: 지도를 넓게 쓰도록 다른 창은 잠시 숨김 (휴대폰에서 미션 창이 지도를 덮던 문제) ── */
+body.map-pick .mission-panel, body.map-pick .field-hud, body.map-pick .walk-hud { display: none !important; }
+@media (max-width: 760px) {
+  body.map-pick .bottom-bar { display: none; }
+  .pick-bar { bottom: max(12px, env(safe-area-inset-bottom)); padding: 11px 13px; gap: 4px; }
+  .pick-bar .pick-question { font-size: 14.5px; }
+  .pick-bar .pick-message { font-size: 12.5px; }
+  .pick-actions button { padding: 9px 13px; font-size: 12.5px; }
+}
