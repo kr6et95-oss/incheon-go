@@ -179,7 +179,7 @@ function loadSave(saveKey = SAVE_KEY) {
         if (Array.isArray(saved.badges)) fresh.badges = saved.badges.filter((id) => typeof id === "string");
         if (typeof saved.title === "string") fresh.title = saved.title;
         // 여섯 번째 불씨: 학생이 가족에게 들은 이야기. 이 기기에만 저장하고 어디로도 보내지 않습니다.
-        if (saved.myEmber && typeof saved.myEmber.text === "string") fresh.myEmber = { text: saved.myEmber.text.slice(0, 200), from: String(saved.myEmber.from || "").slice(0, 12), at: Number(saved.myEmber.at) || 0 };
+        if (saved.myEmber && typeof saved.myEmber.text === "string") fresh.myEmber = { text: saved.myEmber.text.slice(0, 200), from: String(saved.myEmber.from || "").slice(0, 12), when: String(saved.myEmber.when || "").slice(0, 20), where: String(saved.myEmber.where || "").slice(0, 20), at: Number(saved.myEmber.at) || 0 };
         if (Array.isArray(saved.storySeen)) fresh.storySeen = saved.storySeen.filter((key) => typeof key === "string");
         if (chapterById.has(saved.chapter)) fresh.chapter = saved.chapter;
         if (saved.player && typeof saved.player === "object") {
@@ -500,6 +500,7 @@ function renderCardBackHtml(landmark, state) {
       <div class="back-scroll">
         ${notes ? `<h5>📜 역사 노트</h5><ul>${notes}</ul>` : ""}
         ${lines ? `<h5>✦ 그날의 이야기</h5><div class="back-story">${lines}</div>` : ""}
+        <div data-field-photo="${landmark.id}"></div>
       </div>
     </div>`;
 }
@@ -633,6 +634,8 @@ const BADGES = [
   { id: "review-5", icon: "📝", title: "오답 정복자", desc: "오답 노트에서 기억 5번 회복하기", test: () => (save.recovered || 0) >= 5 },
   { id: "stories-50", icon: "📖", title: "이야기꾼", desc: "이야기 50편 보기", test: () => new Set(save.storySeen.map((k) => k.replace(/^(map|field):/, ""))).size >= 50 },
   { id: "my-ember", icon: "💌", title: "여섯 번째 불씨", desc: "가족에게 들은 이야기를 불씨로 남기기", test: () => Boolean(save.myEmber) },
+  { id: "observe-3", icon: "📸", title: "현장 관찰가", desc: "현장 관찰 미션 3곳에서 사진과 생각 남기기", test: () => (window.IncheonFieldNotes?.count() || 0) >= 3 },
+  { id: "observe-10", icon: "🔭", title: "눈 밝은 탐험대원", desc: "현장 관찰 미션 10곳 끝내기", test: () => (window.IncheonFieldNotes?.count() || 0) >= 10 },
 ];
 
 function titleLabel() {
@@ -757,14 +760,15 @@ function renderJournal() {
     return `<div class="ember ${open ? "on" : ""}" title="${chapter.name}">
       <span class="ember-dot">${open ? (person?.icon || "🔥") : "·"}</span>
       <small>${chapter.name}</small><b>${open && person ? escapeHtml(person.name) : "???"}</b></div>`;
-  }).join("") + `<div class="ember mine ${save.myEmber ? "on" : ""}" title="여섯 번째 불씨">
-      <span class="ember-dot">${save.myEmber ? "🔥" : "?"}</span><small>여섯 번째</small><b>${save.myEmber ? "나의 이야기" : "???"}</b></div>`;
+  }).join("") + `<button type="button" class="ember mine ${save.myEmber ? "on" : ""}" title="여섯 번째 불씨" data-my-ember>
+      <span class="ember-dot">${save.myEmber ? "🔥" : "?"}</span><small>여섯 번째</small><b>${save.myEmber ? "나의 이야기" : "가족 인터뷰"}</b></button>`;
   albumJournal.innerHTML = `
     <div class="journal-banner ${embers.length === chapters.length ? "complete" : ""}">
       <img src="./assets/story/embers-ring.jpg" alt="" />
       <p>${embers.length === chapters.length ? "다섯 불씨가 모두 모였어요! 미추의 등불이 가장 밝게 빛나요." : `불씨 다섯 개를 모으면 안개의 비밀이 밝혀져요. (지금 ${embers.length}개)`}</p>
     </div>
     <div class="journal-embers">${embersHtml}</div>
+    ${save.myEmber ? "" : `<button type="button" class="my-ember-cta" data-my-ember>💬 여섯 번째 불씨는 <b>가족 인터뷰</b>로 얻어요. 가족에게 옛 인천 이야기를 여쭤보고 적어 보세요 →</button>`}
     ${clues.length ? `<div class="journal-clues"><h4>🔍 안개의 단서 ${clues.filter((c) => c.open).length}/${clues.length}</h4>
       ${clues.map((c) => `<p class="${c.open ? "on" : ""}"><b>${c.chapter.name}</b> ${c.open ? escapeHtml(fillStory(c.line[1])) : "아직 찾지 못한 단서예요."}</p>`).join("")}</div>` : ""}
     ${sections.map((section) => {
@@ -804,31 +808,119 @@ function renderLetter({ edit = false } = {}) {
   albumDetail.hidden = true;
   albumJournal.hidden = false;
   setAlbumTab("journal");
-  const mine = save.myEmber;
   albumJournal.innerHTML = `
     <article class="letter-paper">
       <p class="letter-greeting">${escapeHtml(fillStory(letter.greeting))}</p>
       ${letter.body.map((para) => `<p>${escapeHtml(fillStory(para))}</p>`).join("")}
       <p class="letter-sign">${escapeHtml(fillStory(letter.sign))}</p>
     </article>
-    <section class="my-ember">
-      <h4>🔥 여섯 번째 불씨 · 나의 이야기</h4>
-      ${mine && !edit ? `
-        <div class="my-ember-card">
-          <span class="ember-dot big">🔥</span>
-          <blockquote>${escapeHtml(mine.text)}</blockquote>
-          <small>${mine.from ? `${escapeHtml(mine.from)}에게 들은 이야기 · ` : ""}${new Date(mine.at).toLocaleDateString("ko-KR")}</small>
-          <button type="button" class="journal-mini" data-ember-edit>고쳐 쓰기</button>
-        </div>` : `
-        <p class="my-ember-help">가족이나 이웃에게 "어렸을 때 인천(또는 우리 동네)은 어땠어요?" 하고 물어보고, 들은 이야기를 한두 줄로 적어 보세요. 이 글은 이 기기에만 저장돼요.</p>
-        <form class="my-ember-form" data-ember-form>
-          <label>누구에게 들었나요? <input name="from" maxlength="12" placeholder="예: 할머니" value="${escapeHtml(mine?.from || "")}" /></label>
-          <label>들은 이야기 <textarea name="text" maxlength="200" rows="3" required placeholder="예: 할머니가 어릴 때는 동네 앞까지 바닷물이 들어와서 조개를 주웠대요.">${escapeHtml(mine?.text || "")}</textarea></label>
-          <p class="gallery-error" aria-live="polite"></p>
-          <button type="submit" class="journal-mini primary">불씨로 남기기</button>
-        </form>`}
-    </section>
+    ${renderMyEmberSection({ edit, where: "letter" })}
     <div class="detail-actions"><button type="button" data-album-back-journal>기억 일지로</button><button type="button" class="primary" data-album-close>닫기</button></div>`;
+}
+
+// 여섯 번째 불씨: 가족 인터뷰. 기억 일지에서 언제든 쓸 수 있고, 편지 아래에서도 보여요.
+const EMBER_QUESTIONS = [
+  "어렸을 때 살던 동네는 어떤 모습이었어요?",
+  "그때 인천(우리 동네)에서 가장 자주 가던 곳은 어디예요?",
+  "지금은 사라졌지만 그리운 것이 있어요?",
+  "그때 아이들은 무엇을 하며 놀았어요?",
+  "처음 보고 깜짝 놀랐던 새로운 것이 있었어요?",
+];
+function renderMyEmberSection({ edit = false, where = "page" } = {}) {
+  const mine = save.myEmber;
+  if (mine && !edit) {
+    return `<section class="my-ember">
+      <h4>🔥 여섯 번째 불씨 · 나의 이야기</h4>
+      <div class="my-ember-card">
+        <span class="ember-dot big">🔥</span>
+        ${mine.when || mine.where ? `<p class="my-ember-meta">${escapeHtml([mine.when, mine.where].filter(Boolean).join(" · "))}</p>` : ""}
+        <blockquote>${escapeHtml(mine.text)}</blockquote>
+        <small>${mine.from ? `${escapeHtml(mine.from)}에게 들은 이야기 · ` : ""}${new Date(mine.at).toLocaleDateString("ko-KR")}</small>
+        <div class="my-ember-actions">
+          <button type="button" class="journal-mini primary" data-ember-card>🖼️ 불씨 카드 저장하기</button>
+          <button type="button" class="journal-mini" data-ember-edit="${where}">고쳐 쓰기</button>
+        </div>
+        <small class="my-ember-help">카드 그림을 저장해 학급 게시판에 붙이거나 가족에게 보여 주세요.</small>
+      </div>
+    </section>`;
+  }
+  return `<section class="my-ember">
+    <h4>🔥 여섯 번째 불씨 · 가족 인터뷰</h4>
+    <p class="my-ember-help">미추의 등불은 사람에게서 사람에게로 건네졌어요. 이번엔 여러분 차례예요! 가족이나 이웃 어른께 옛날 인천(또는 우리 동네) 이야기를 여쭤보고, 들은 이야기를 불씨로 남겨요. 이 글은 이 기기에만 저장돼요.</p>
+    <details class="my-ember-qs"><summary>💬 이렇게 여쭤봐요 (질문 예시)</summary><ul>${EMBER_QUESTIONS.map((q) => `<li>${escapeHtml(q)}</li>`).join("")}</ul></details>
+    <form class="my-ember-form" data-ember-form data-where="${where}">
+      <div class="my-ember-row">
+        <label>누구에게 들었나요? <input name="from" maxlength="12" placeholder="예: 할머니" value="${escapeHtml(mine?.from || "")}" /></label>
+        <label>언제 이야기예요? <input name="when" maxlength="20" placeholder="예: 1980년대" value="${escapeHtml(mine?.when || "")}" /></label>
+      </div>
+      <label>어디 이야기예요? <input name="where" maxlength="20" placeholder="예: 송도 바닷가, 우리 동네 시장" value="${escapeHtml(mine?.where || "")}" /></label>
+      <label>들은 이야기 <textarea name="text" maxlength="200" rows="4" required placeholder="예: 할머니가 어릴 때는 동네 앞까지 바닷물이 들어와서 조개를 주웠대요.">${escapeHtml(mine?.text || "")}</textarea></label>
+      <p class="gallery-error" aria-live="polite"></p>
+      <button type="submit" class="journal-mini primary">🔥 불씨로 남기기</button>
+    </form>
+  </section>`;
+}
+function renderMyEmberPage({ edit = false } = {}) {
+  albumKicker.textContent = "THE SIXTH EMBER";
+  albumTitle.textContent = "여섯 번째 불씨";
+  albumSummary.innerHTML = "다섯 개의 불씨는 옛사람들이 남겼어요. 여섯 번째 불씨는 <b>여러분이 가족에게 들은 이야기</b>예요.";
+  albumGrid.hidden = true;
+  albumDetail.hidden = true;
+  albumJournal.hidden = false;
+  setAlbumTab("journal");
+  albumJournal.innerHTML = `${renderMyEmberSection({ edit, where: "page" })}
+    <div class="detail-actions"><button type="button" data-album-back-journal>기억 일지로</button><button type="button" class="primary" data-album-close>닫기</button></div>`;
+}
+// 미추가 학생의 이야기를 듣고 하는 말
+function emberReactionLines(mine) {
+  const who = mine.from || "어른";
+  const place = mine.where ? `${mine.where}의 ` : "";
+  return [
+    ["surprised", `우와, ${who}에게 이런 이야기를 들었구나!`],
+    ["normal", `“${mine.text}”`],
+    ["happy", `${place}이 기억은 아무 책에도 안 나오는, ${who}만 아는 이야기야. 그래서 더 소중해.`],
+    ["surprised", "봐, 등불 속에 새 불씨가 하나 켜졌어! 여섯 번째 불씨야."],
+    ["happy", "{name}, 네가 물어봐 줬기 때문에 이 이야기는 안개에 덮이지 않을 거야. 이번엔 네가 친구들에게 들려줄 차례야!"],
+  ];
+}
+// 불씨 카드 그림(1080×1350) 만들기
+function wrapLines(ctx, text, maxWidth) {
+  const out = []; let line = "";
+  for (const ch of [...text]) {
+    if (ch === "\n") { out.push(line); line = ""; continue; }
+    const test = line + ch;
+    if (ctx.measureText(test).width > maxWidth && line) { out.push(line); line = ch.trim() ? ch : ""; } else line = test;
+  }
+  if (line) out.push(line);
+  return out;
+}
+async function downloadEmberCard() {
+  const mine = save.myEmber; if (!mine) return;
+  await document.fonts?.ready;
+  const W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d");
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#1b2f27"); g.addColorStop(1, "#0b1512"); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const glow = x.createRadialGradient(W / 2, 330, 10, W / 2, 330, 330); glow.addColorStop(0, "rgba(255,196,92,.85)"); glow.addColorStop(.45, "rgba(255,140,60,.25)"); glow.addColorStop(1, "rgba(255,140,60,0)");
+  x.fillStyle = glow; x.fillRect(0, 0, W, 700);
+  x.strokeStyle = "rgba(242,201,76,.7)"; x.lineWidth = 6; x.strokeRect(40, 40, W - 80, H - 80);
+  const font = (w, size) => `${w} ${size}px Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
+  x.textAlign = "center"; x.fillStyle = "#c8f560"; x.font = font(800, 34); x.fillText("INCHEON GO!  ·  여섯 번째 불씨", W / 2, 120);
+  x.font = font(400, 150); x.fillText("🔥", W / 2, 400);
+  x.fillStyle = "#fff4d6"; x.font = font(800, 56); x.fillText(`${getCurrentProfile().name || "탐험대원"}의 불씨`, W / 2, 520);
+  const meta = [mine.when, mine.where].filter(Boolean).join("  ·  ");
+  if (meta) { x.fillStyle = "#f2c94c"; x.font = font(700, 36); x.fillText(meta, W / 2, 585); }
+  x.fillStyle = "#eef6ef"; x.font = font(500, 44);
+  const lines = wrapLines(x, `“${mine.text}”`, W - 220).slice(0, 9);
+  const top = Math.max(660, 880 - (lines.length - 1) * 33);
+  lines.forEach((l, i) => x.fillText(l, W / 2, top + i * 66));
+  x.fillStyle = "#9fb3a8"; x.font = font(600, 34);
+  x.fillText(`${mine.from ? `${mine.from}에게 들은 이야기` : "가족에게 들은 이야기"}  ·  ${new Date(mine.at).toLocaleDateString("ko-KR")}`, W / 2, H - 170);
+  x.fillStyle = "#c8f560"; x.font = font(700, 30); x.fillText("잊지 않고, 묻고, 들려주는 것. 그게 색을 지키는 방법이야. — 미추", W / 2, H - 110);
+  c.toBlob((blob) => {
+    if (!blob) return;
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "my-ember-card.png";
+    document.body.append(a); a.click(); a.remove(); window.setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }, "image/png");
 }
 
 function replayJournal(key) {
@@ -873,11 +965,13 @@ function showCardDetail(id, { earned = false, gold = false, rainbow = false } = 
       <div>
         <h3>아직 찾지 못한 카드</h3>
         <p class="detail-caption">${chapter.name} 지역의 랜드마크를 해방하면 이 카드를 얻을 수 있어요.</p>
+        <div class="field-note-slot" data-field-note="${landmark.id}"></div>
         <div class="detail-actions">
           <button class="primary" data-album-chapter="${chapter.id}" type="button">${chapter.name} 탐험하러 가기 →</button>
           <button data-album-back type="button">도감으로</button>
         </div>
       </div>`;
+    window.dispatchEvent(new CustomEvent("incheon-go:card-detail", { detail: { id, owned: false } }));
     return;
   }
   const badge = (on, label) => `<span class="${on ? "on" : ""}">${on ? "★" : "☆"} ${label}</span>`;
@@ -903,12 +997,14 @@ function showCardDetail(id, { earned = false, gold = false, rainbow = false } = 
         <span class="gold-badge ${state.gold ? "on" : ""}">${state.gold ? "✦ 골드 카드!" : "✦ 골드 카드: 난이도를 '심화'로 바꾸고 필수 미션을 모두 한 번에 맞히거나, 별 3개를 모으면 돼요"}</span>
         <span class="gold-badge rainbow-badge ${state.rainbow ? "on" : ""}">${state.rainbow ? "🌈 레인보우 카드!" : "🌈 레인보우 카드: 별 3개(한 번에 정답 + 현장 방문)에 '심화' 난이도로 필수 미션을 모두 한 번에 맞히면 돼요"}</span>
       </div>
+      ${earned ? "" : `<div class="field-note-slot" data-field-note="${landmark.id}"></div>`}
       <div class="detail-actions">
         ${earned
           ? '<button class="primary" data-album-close type="button">도감에 넣기 ✓</button>'
           : `<button class="primary" data-album-visit="${landmark.id}" type="button">지도에서 보기 →</button><button data-album-back type="button">도감으로</button>`}
       </div>
     </div>`;
+  window.dispatchEvent(new CustomEvent("incheon-go:card-detail", { detail: { id, owned: true } }));
 }
 
 // 새 카드를 얻는 순간. 닫으면 onDone 을 부릅니다.
@@ -1047,6 +1143,8 @@ function renderStoryLine() {
     }, 28);
   }
   storyNextButton.textContent = storyState.index === storyState.lines.length - 1 ? "좋아! ▶" : "다음 ▶";
+  // 목소리(voice.js)가 이 대사를 읽을 수 있게 알려 줍니다.
+  window.dispatchEvent(new CustomEvent("incheon-go:story-line", { detail: { text, who: who || "michu", mood, name: storyName.textContent } }));
 }
 
 function playStory(key, lines, onDone, { replay = false } = {}) {
@@ -1091,6 +1189,7 @@ function advanceStory({ skip = false } = {}) {
   storyArt.hidden = true;
   storyVideo.pause();
   storyVideo.hidden = true;
+  window.dispatchEvent(new CustomEvent("incheon-go:story-end"));
   onDone?.();
 }
 
@@ -1179,6 +1278,8 @@ function describeFieldError() {
 }
 
 function renderFieldHud() {
+  // 현장 관찰 미션(field-notes.js)이 '지금 도착한 곳'을 다시 확인하게 알려 줍니다.
+  window.setTimeout(() => window.dispatchEvent(new CustomEvent("incheon-go:field-update")), 0);
   const active = gameMode === "field" && document.body.classList.contains("game-active");
   fieldHud.hidden = !active;
   if (!active) return;
@@ -1355,6 +1456,16 @@ const colorMap = new maplibregl.Map({
 
 // landmarks-3d.js 가 사용하는 연결점
 window.incheonGo = {
+  // 현장 관찰 미션(field-notes.js): 지금 대원 id, 지금 도착해 있는 랜드마크, 카드 바로 열기
+  getProfileId: () => profiles.current,
+  landmarksHere: () => {
+    if (gameMode !== "field" || !fieldPosition) return [];
+    return landmarks.filter((l) => checkFieldSite(getMissionSite({ landmark: l.id })).inRange).map((l) => l.id);
+  },
+  openCard: (id) => { if (quizState || storyState) return; openAlbum(); showCardDetail(id); },
+  // 모둠 결과 코드(share.js): 지역별로 푼 미션 수, 자주 틀린 미션(오답 노트)
+  getChapterCounts: () => Object.fromEntries(chapters.map((c) => [c.id, getChapterMissions(c.id).filter((m) => completedByMode.map.has(m.id) || completedByMode.field.has(m.id)).length])),
+  getWrongTop: (n = 5) => Object.entries(save.wrongNotes || {}).sort((a, b) => (b[1].n || 0) - (a[1].n || 0)).slice(0, n).map(([id, v]) => ({ id, n: v.n || 1 })),
   map,
   colorMap,
   landmarks,
@@ -1371,6 +1482,9 @@ window.incheonGo = {
     embers: chapters.filter((c) => isStorySeen(`epilogue:${c.id}`)).length,
     stars: landmarks.reduce((sum, landmark) => sum + getCardState(landmark).stars, 0),
     events: missions.filter((m) => m.event && (completedByMode.map.has(m.id) || completedByMode.field.has(m.id))).length,
+    rainbow: getRainbowCardCount(),
+    observations: window.IncheonFieldNotes?.count() || 0,
+    myEmber: Boolean(save.myEmber),
   }),
   // 이어하기 코드(share.js): 지금 대원의 이름, 받은 기록으로 대원을 만들거나 바꿉니다.
   getProfileName: () => getCurrentProfile().name || "",
@@ -2969,11 +3083,15 @@ albumModal.addEventListener("submit", (event) => {
   event.preventDefault();
   const text = form.text.value.trim();
   if (text.length < 5) { form.querySelector(".gallery-error").textContent = "들은 이야기를 조금만 더 적어 주세요."; return; }
-  save.myEmber = { text: text.slice(0, 200), from: form.from.value.trim().slice(0, 12), at: Date.now() };
+  save.myEmber = { text: text.slice(0, 200), from: form.from.value.trim().slice(0, 12), when: (form.when?.value || "").trim().slice(0, 20), where: (form.where?.value || "").trim().slice(0, 20), at: Date.now() };
   persist();
   sfx("ember");
-  renderLetter();
+  const back = form.dataset.where === "letter" ? () => renderLetter() : () => renderMyEmberPage();
+  // 미추가 이야기를 듣고 한마디 합니다. 이야기 상자가 도감 위에 오도록 잠깐 도감을 내려요.
+  albumModal.hidden = true;
+  playStory("my-ember", emberReactionLines(save.myEmber), () => { albumModal.hidden = false; back(); checkAchievements(); }, { replay: true });
 });
+window.addEventListener("incheon-go:field-note-saved", () => { window.setTimeout(checkAchievements, 600); });
 albumTabCards.addEventListener("click", () => { sfx("tap"); renderAlbumGrid(); });
 albumTabJournal.addEventListener("click", () => { sfx("page"); renderJournal(); });
 $("#album-tab-notes")?.addEventListener("click", () => { sfx("page"); renderWrongNotes(); });
@@ -2991,7 +3109,10 @@ albumModal.addEventListener("click", (event) => {
   const wear = event.target.closest("[data-wear]");
   if (wear) { save.title = save.title === wear.dataset.wear ? "" : wear.dataset.wear; persist(); sfx("stamp"); renderBadges(); return; }
   if (event.target.closest("[data-album-back-journal]")) { renderJournal(); return; }
-  if (event.target.closest("[data-ember-edit]")) { renderLetter({ edit: true }); return; }
+  const emberEdit = event.target.closest("[data-ember-edit]");
+  if (emberEdit) { if (emberEdit.dataset.emberEdit === "letter") renderLetter({ edit: true }); else renderMyEmberPage({ edit: true }); return; }
+  if (event.target.closest("[data-my-ember]")) { sfx("page"); renderMyEmberPage(); return; }
+  if (event.target.closest("[data-ember-card]")) { sfx("tap"); downloadEmberCard(); return; }
   const journalButton = event.target.closest("[data-journal]");
   if (journalButton) {
     replayJournal(journalButton.dataset.journal);

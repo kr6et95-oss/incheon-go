@@ -54,7 +54,9 @@
     w.u8(s.player?.mode === "auto" ? 0 : Number(s.player?.mode) || 0);
     w.u8(Math.max(0, IDS.chapters.indexOf(s.chapter))); w.u16(Math.min(65535, s.recovered || 0));
     w.str(name, 40); w.str(s.title || "", 40);
-    w.str(s.myEmber?.from || "", 40); w.str16(s.myEmber?.text || "");
+    w.str(s.myEmber?.from || "", 40);
+    // 언제·어디는 글 앞에 구분 문자(\u001f)로 붙여 넣습니다. 예전 코드는 글만 들어 있어요.
+    const em = s.myEmber; w.str16(em ? (em.when || em.where ? `${em.when || ""}\u001f${em.where || ""}\u001f${em.text}` : em.text) : "");
     w.bits(IDS.missions, new Set(s.completed)); w.bits(IDS.missions, new Set(s.completedField));
     w.bits(IDS.missions, new Set(s.perfect)); w.bits(IDS.missions, new Set(s.gold || []));
     const keys = storyKeys(), seen = new Set(s.storySeen || []);
@@ -77,7 +79,7 @@
       chapter: IDS.chapters[ci] || IDS.chapters[0],
       player: { grade: GRADE_IDS[gi - 1] || null, baseLevel, level, mode: pm ? pm : "auto", recent: [] },
       storySeen: [...seenMap.map((k) => `map:${k}`), ...seenField.map((k) => `field:${k}`)], history: [] };
-    if (emberText) data.myEmber = { text: emberText, from: emberFrom, at: Date.now() };
+    if (emberText) { const parts = emberText.split("\u001f"); data.myEmber = parts.length === 3 ? { when: parts[0], where: parts[1], text: parts[2], from: emberFrom, at: Date.now() } : { text: emberText, from: emberFrom, at: Date.now() }; }
     return { name, data };
   }
 
@@ -86,8 +88,14 @@
   function toB32(u8) { let bits = 0, val = 0, out = ""; u8.forEach((v) => { val = (val << 8) | v; bits += 8; while (bits >= 5) { out += B32[(val >> (bits - 5)) & 31]; bits -= 5; } }); if (bits) out += B32[(val << (5 - bits)) & 31]; return out; }
   function makeTeamCode(team) {
     const p = window.incheonGo.getProgressSummary(); const name = window.incheonGo.getProfileName?.() || "대원";
-    const w = new W(); w.u8(2); w.u8(team);
-    [p.missions, p.cards, p.stars, p.gold, p.embers, p.events].forEach((v) => w.u8(Math.min(255, v | 0)));
+    // 3판: 2판 숫자 + 관찰 미션 수, 레인보우 카드, 여섯 번째 불씨, 지역별 푼 미션 수, 자주 틀린 미션(최대 5개)
+    const w = new W(); w.u8(3); w.u8(team);
+    [p.missions, p.cards, p.stars, p.gold, p.embers, p.events, p.observations, p.rainbow].forEach((v) => w.u8(Math.min(255, v | 0)));
+    w.u8(p.myEmber ? 1 : 0);
+    const ch = window.incheonGo.getChapterCounts?.() || {};
+    w.u8(IDS.chapters.length); IDS.chapters.forEach((id) => w.u8(Math.min(255, ch[id] | 0)));
+    const wrong = (window.incheonGo.getWrongTop?.(5) || []).map((x) => ({ i: IDS.missions.indexOf(x.id), n: x.n })).filter((x) => x.i >= 0);
+    w.u8(wrong.length); wrong.forEach((x) => { w.u16(x.i); w.u8(Math.min(255, x.n)); });
     w.str(name, 24);
     return toB32(w.done()).match(/.{1,4}/g).join("-");
   }
@@ -140,7 +148,7 @@
         <div class="share-teams">${teams.map((t) => `<button type="button" class="share-team ${t === team ? "active" : ""}" data-team="${t}">${t}모둠</button>`).join("")}</div>
         ${code ? `<div class="share-grid"><div class="share-qr">${qrSvg("INCHEONGO-TEAM:" + code)}</div>
           <div class="share-side"><p>결과 코드</p><code class="share-code">${code}</code>
-          <ul class="share-stats"><li>미션 <b>${p.missions}</b></li><li>카드 <b>${p.cards}</b></li><li>별 <b>${p.stars}</b></li><li>골드 <b>${p.gold}</b></li><li>불씨 <b>${p.embers}</b></li><li>사건 <b>${p.events}</b></li></ul>
+          <ul class="share-stats"><li>미션 <b>${p.missions}</b></li><li>카드 <b>${p.cards}</b></li><li>별 <b>${p.stars}</b></li><li>골드 <b>${p.gold}</b></li><li>불씨 <b>${p.embers}</b></li><li>사건 <b>${p.events}</b></li><li>관찰 <b>${p.observations}</b></li><li>나의 불씨 <b>${p.myEmber ? "🔥" : "–"}</b></li></ul>
           <small>미션을 더 풀고 다시 찍으면 점수가 새로 바뀌어요.</small></div></div>` : ""}
         <p class="share-teacher">선생님: <a href="./team.html" target="_blank" rel="noopener">모둠 대결판 열기 ↗</a></p>`;
     }

@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>INCHEON GO! 모둠 대결판</title>
+  <title>INCHEON GO! 모둠 대결판 · 학급 협동 · 학습 리포트</title>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
   <style>
     :root { --bg: #0b1512; --panel: rgba(255,255,255,.06); --line: rgba(255,255,255,.12); --ink: #eef6ef; --muted: #9fb3a8; --lime: #c8f560; --gold: #f2c94c; }
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; } [hidden] { display: none !important; }
     body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 20% 0%, #1d3a2e, var(--bg) 60%); color: var(--ink); font-family: Pretendard, system-ui, sans-serif; }
     header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 18px 24px; border-bottom: 1px solid var(--line); }
     header h1 { margin: 0; font-size: 22px; letter-spacing: -.02em; } header h1 span { color: var(--lime); }
@@ -44,17 +44,46 @@
     .pop { animation: pop .7s ease; } @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.03); } 100% { transform: scale(1); } }
     body.big header, body.big aside { display: none; } body.big main { grid-template-columns: 1fr; padding: 28px 40px; } body.big .team { padding: 20px 26px; } body.big .tname { font-size: 28px; } body.big .score { font-size: 44px; }
     #fs-exit { display: none; position: fixed; right: 16px; top: 16px; } body.big #fs-exit { display: block; }
+    .views { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; } .views button { border: 0; background: none; color: var(--muted); padding: 8px 14px; cursor: pointer; font-weight: 700; } .views button.on { background: var(--gold); color: #2a1c00; }
+    body[data-view="coop"] .seg, body[data-view="report"] .seg { display: none; }
+    .fog-stage { position: relative; height: 260px; border-radius: 22px; overflow: hidden; background: linear-gradient(#253f5c, #0e2230 70%, #0b1512); border: 1px solid var(--line); }
+    .fog-city { position: absolute; inset: auto 0 34px 0; text-align: center; font-size: 46px; letter-spacing: 14px; filter: saturate(calc(.2 + var(--clear) * .8)) brightness(calc(.6 + var(--clear) * .5)); }
+    .fog-layer { position: absolute; inset: -20% -10%; background: radial-gradient(ellipse at 30% 60%, rgba(200,210,215,.9), transparent 60%), radial-gradient(ellipse at 75% 40%, rgba(190,200,205,.85), transparent 55%); opacity: calc(1 - var(--clear)); animation: drift 18s ease-in-out infinite alternate; }
+    .fog-layer.l2 { animation-duration: 26s; animation-direction: alternate-reverse; transform: scale(1.2); }
+    .fog-layer.l3 { animation-duration: 34s; opacity: calc((1 - var(--clear)) * .7); }
+    @keyframes drift { from { translate: -6% 0; } to { translate: 6% 2%; } }
+    .fog-lantern { position: absolute; left: 50%; top: 22px; translate: -50% 0; display: grid; justify-items: center; font-size: 54px; filter: drop-shadow(0 0 calc(10px + var(--clear) * 40px) rgba(255,190,80,.9)); }
+    .fog-lantern b { font-size: 22px; color: var(--gold); }
+    .coop-goal { margin-top: 16px; padding: 18px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); }
+    .coop-num { margin: 0; font-size: 18px; } .coop-num b { font-size: 40px; color: var(--lime); } .coop-num small { display: block; color: var(--muted); font-size: 13px; }
+    .coop-bar { position: relative; height: 18px; margin: 16px 0 10px; border-radius: 999px; background: rgba(255,255,255,.08); }
+    .coop-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #6fd3a0, var(--lime), var(--gold)); transition: width 1s; }
+    .coop-bar span { position: absolute; top: -8px; translate: -50% 0; font-size: 20px; opacity: .35; } .coop-bar span.on { opacity: 1; }
+    .coop-msg { font-size: 18px; font-weight: 700; margin: 10px 0; } .coop-stats { display: flex; flex-wrap: wrap; gap: 8px; } .coop-stats span { padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.07); font-size: 14px; } .coop-stats b { color: var(--lime); }
+    .coop-set { display: flex; gap: 8px; align-items: center; margin-top: 14px; color: var(--muted); font-size: 14px; } .coop-set input { width: 90px; padding: 6px 9px; border-radius: 10px; border: 1px solid var(--line); background: rgba(0,0,0,.25); color: var(--ink); }
+    body.big .coop-set { display: none; } body.big .fog-stage { height: 46vh; } body.big .coop-num b { font-size: 60px; } body.big .coop-msg { font-size: 26px; }
+    .rep-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; } .rep-cards div { padding: 14px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); } .rep-cards small { display: block; color: var(--muted); } .rep-cards b { font-size: 26px; }
+    .rep-sec { margin-top: 16px; padding: 16px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); } .rep-sec h3 { margin: 0 0 12px; font-size: 17px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; } .rep-sec h3 small { color: var(--muted); font-weight: 500; font-size: 13px; }
+    .rep-ch { display: grid; grid-template-columns: 70px 1fr 50px; gap: 10px; align-items: center; margin: 6px 0; } .rep-ch .bar { margin: 0; } .rep-ch b { text-align: right; }
+    .rep-wrong { margin: 0; padding-left: 22px; display: grid; gap: 6px; } .rep-wrong li small { color: var(--muted); margin-left: 6px; } .rep-wrong li span { float: right; color: #ffb3a3; font-size: 14px; }
+    .rep-table-wrap { overflow-x: auto; } .rep-table { width: 100%; border-collapse: collapse; font-size: 14px; } .rep-table th, .rep-table td { padding: 7px 8px; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; } .rep-table th { color: var(--muted); font-weight: 600; } .rep-table td:nth-child(2) { text-align: left; }
+    @media print { header, aside, #fs-exit { display: none !important; } body { background: #fff; color: #000; } main { grid-template-columns: 1fr; } .rep-sec, .rep-cards div { background: #fff; border-color: #ccc; } }
   </style>
 </head>
 <body>
   <header>
     <h1>INCHEON <span>GO!</span> 모둠 대결판</h1>
+    <div class="views" role="tablist"><button type="button" data-view="battle" class="on">🏆 모둠 대결</button><button type="button" data-view="coop">🌫️ 학급 협동</button><button type="button" data-view="report">📊 학습 리포트</button></div>
     <span class="sp"></span>
     <div class="seg" role="group" aria-label="점수 기준"><button type="button" data-basis="avg" class="on">모둠 평균</button><button type="button" data-basis="sum">모둠 합계</button></div>
     <button class="btn" type="button" id="big">📺 크게 보기</button>
   </header>
   <main>
-    <section class="board" id="board" aria-live="polite"></section>
+    <div>
+      <section class="board" id="board" aria-live="polite"></section>
+      <section id="coop" hidden></section>
+      <section id="report" hidden></section>
+    </div>
     <aside>
       <div class="card">
         <h2>📷 결과 QR 찍기</h2>
@@ -70,7 +99,7 @@
       </div>
       <div class="card">
         <h2>점수 계산</h2>
-        <ul class="rules"><li>푼 미션 1개 = 10점</li><li>랜드마크 카드 1장 = 20점</li><li>카드 별 1개 = 5점</li><li>골드 카드 1장 = 15점</li><li>되찾은 불씨 1개 = 30점</li><li>사건 카드 1장 = 15점</li></ul>
+        <ul class="rules"><li>푼 미션 1개 = 10점</li><li>랜드마크 카드 1장 = 20점</li><li>카드 별 1개 = 5점</li><li>골드 카드 1장 = 15점</li><li>되찾은 불씨 1개 = 30점</li><li>사건 카드 1장 = 15점</li><li>현장 관찰 1곳 = 10점</li><li>레인보우 카드 1장 = 25점</li><li>여섯 번째 불씨(가족 인터뷰) = 30점</li></ul>
         <p class="rules" style="padding:8px 0 0">학생이 다시 찍으면 그 학생 점수만 새로 바뀌어요. 기록은 이 기기에만 저장돼요.</p>
         <div class="row" style="margin-top:10px"><button class="btn" type="button" id="reset">대결판 비우기</button></div>
       </div>
@@ -78,6 +107,9 @@
   </main>
   <button class="btn" id="fs-exit" type="button">작게 보기</button>
   <script src="./vendor/jsQR.js"></script>
-  <script src="./team.js?v=1"></script>
+  <script src="./data/world.js?v=2"></script>
+  <script src="./data/missions.js?v=2"></script>
+  <script src="./data/save-ids.js?v=2"></script>
+  <script src="./team.js?v=2"></script>
 </body>
 </html>

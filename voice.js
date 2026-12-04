@@ -1,0 +1,159 @@
+// INCHEON GO! — 미추 목소리 (대사 읽어 주기)
+// ---------------------------------------------------------------------------
+// 브라우저에 들어 있는 한국어 음성(Web Speech API)으로 이야기 대사와 문제를 읽어 줍니다.
+//   · 엣지의 '자연 음성(Natural)'이나 크롬의 '구글 한국어' 음성이 있으면 그것부터 고릅니다.
+//   · 인물마다 높낮이와 빠르기를 조금씩 바꿔 누가 말하는지 구별되게 합니다.
+//   · 소리는 기기 밖으로 보내지 않습니다. 설정은 이 기기에만 저장돼요.
+// app.js 가 보내는 'incheon-go:story-line' / 'incheon-go:story-end' 신호를 듣습니다.
+// ---------------------------------------------------------------------------
+(() => {
+  const synth = window.speechSynthesis;
+  const KEY = "incheonGo.voice";
+  const $ = (s, r = document) => r.querySelector(s);
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+  const settings = Object.assign({ auto: false }, load());
+  const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* 저장이 안 돼도 이번 접속에서는 돼요 */ } };
+  const supported = Boolean(synth && window.SpeechSynthesisUtterance);
+
+  // ── 음성 고르기 ───────────────────────────────────────────────────────
+  let voices = [];
+  const rank = (v) => {
+    const n = `${v.name} ${v.voiceURI}`;
+    if (/natural|online|neural/i.test(n)) return 0;   // 엣지 자연 음성
+    if (/google/i.test(n)) return 1;                  // 크롬 구글 음성
+    if (/yuna|sora|minsu|jian/i.test(n)) return 2;    // 애플 기기 음성
+    return 3;
+  };
+  const isMale = (v) => /injoon|hyunsu|minsu|bongjin|gookmin|male|남/i.test(`${v.name}`);
+  function refreshVoices() {
+    voices = (synth?.getVoices() || []).filter((v) => /^ko/i.test(v.lang)).sort((a, b) => rank(a) - rank(b));
+  }
+  refreshVoices();
+  synth?.addEventListener?.("voiceschanged", refreshVoices);
+  const female = () => voices.find((v) => !isMale(v)) || voices[0];
+  const male = () => voices.find(isMale) || female();
+
+  // 인물별 목소리: [남성 음성 여부, 높낮이, 빠르기]
+  // 자연 음성은 높낮이를 크게 바꾸면 어색해지므로, 그때는 변화 폭을 줄입니다.
+  const CAST = {
+    michu: [false, 1.18, 1.04], halmae: [false, 0.86, 0.9], dori: [true, 1.25, 1.08], aran: [false, 1.16, 1.03],
+    keeper: [true, 0.88, 0.93], mother: [false, 0.98, 0.95],
+  };
+  function profileFor(who, name) {
+    if (CAST[who]) return CAST[who];
+    const n = `${who} ${name}`;
+    if (/할머니|할매|어머니|아주머니|엄마|해설사|선생님|복례|순이|딸|손녀|공무원|학예사|안내원|여행자/.test(n)) {
+      if (/할머니/.test(n)) return [false, 0.86, 0.9];
+      if (/어린|아이|손녀|소녀|딸/.test(n) && !/어른이 된|스무 살/.test(n)) return [false, 1.25, 1.05];
+      return [false, 1.0, 0.98];
+    }
+    if (/할아버지|노인|늙은/.test(n)) return [true, 0.8, 0.88];
+    if (/소년|아이|손주|학생|꼬마/.test(n)) return [true, 1.28, 1.06];
+    if (/안개/.test(n)) return [false, 0.7, 0.82];
+    if (/군사|아저씨|선장|기술자|감독|석공|일꾼|농부|상인|아전|제관|산지기|지도자|뱃사공|주민|신자|선교사|주인|구경꾼|책지기|어부|정원사|설계자|직원|마을 사람/.test(n)) return [true, 0.95, 0.97];
+    return [false, 1.05, 1.0];
+  }
+
+  // 읽기 좋게 다듬기: 괄호 속 무대 설명, 이모지, 말줄임표 정리
+  function clean(text) {
+    return String(text || "")
+      .replace(/^\([^)]*\)\s*/, "")
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}✦★☆▶↻]/gu, "")
+      .replace(/…+/g, ", ")
+      .replace(/~/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  let speakingToken = 0;
+  function speak(text, { who = "", name = "" } = {}) {
+    if (!supported) return;
+    refreshVoices();
+    const words = clean(text);
+    synth.cancel();
+    if (!words || voices.length === 0) return;
+    const [wantMale, pitch, rate] = profileFor(who, name);
+    const voice = wantMale ? male() : female();
+    const natural = voice && rank(voice) === 0;
+    const u = new SpeechSynthesisUtterance(words);
+    u.lang = "ko-KR";
+    if (voice) u.voice = voice;
+    // 자연 음성은 기본 높낮이가 이미 자연스러우니 조금만 바꿉니다.
+    u.pitch = natural ? 1 + (pitch - 1) * 0.5 : pitch;
+    u.rate = natural ? 1 + (rate - 1) * 0.6 : rate;
+    u.volume = 1;
+    const token = ++speakingToken;
+    u.onend = () => { if (token === speakingToken) setButtons(false); };
+    u.onerror = () => { if (token === speakingToken) setButtons(false); };
+    // 크롬은 cancel 직후 바로 speak 하면 가끔 무시해서 한 박자 쉽니다.
+    window.setTimeout(() => { if (token === speakingToken) { synth.speak(u); setButtons(true); } }, 60);
+  }
+  function stop() { speakingToken++; synth?.cancel(); setButtons(false); }
+
+  // ── 이야기 상자 ───────────────────────────────────────────────────────
+  let lastLine = null;
+  const storyActions = $(".story-actions");
+  const storyBtn = document.createElement("button");
+  storyBtn.type = "button";
+  storyBtn.className = "story-voice";
+  storyBtn.title = "대사 읽어 주기";
+  storyBtn.setAttribute("aria-label", "대사 읽어 주기");
+  const autoBtn = document.createElement("button");
+  autoBtn.type = "button";
+  autoBtn.className = "story-voice-auto";
+  if (supported && storyActions) { storyActions.prepend(autoBtn); storyActions.prepend(storyBtn); }
+
+  function setButtons(speaking) {
+    storyBtn.classList.toggle("speaking", speaking);
+    storyBtn.textContent = speaking ? "⏹" : "🔈";
+    quizBtn.classList.toggle("speaking", speaking);
+    quizBtn.textContent = speaking ? "⏹ 그만" : "🔈 읽어 주기";
+  }
+  function renderAuto() {
+    autoBtn.textContent = settings.auto ? "자동 읽기 켬" : "자동 읽기 끔";
+    autoBtn.classList.toggle("on", settings.auto);
+    autoBtn.setAttribute("aria-pressed", String(settings.auto));
+  }
+  storyBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (storyBtn.classList.contains("speaking")) { stop(); return; }
+    if (lastLine) speak(lastLine.text, lastLine);
+  });
+  autoBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    settings.auto = !settings.auto; persist(); renderAuto();
+    if (settings.auto && lastLine) speak(lastLine.text, lastLine); else if (!settings.auto) stop();
+  });
+
+  window.addEventListener("incheon-go:story-line", (e) => {
+    lastLine = e.detail || null;
+    if (settings.auto && lastLine) speak(lastLine.text, lastLine);
+    else stop();
+  });
+  window.addEventListener("incheon-go:story-end", stop);
+
+  // ── 문제 읽기 ────────────────────────────────────────────────────────
+  const quizTitle = $("#quiz-title");
+  const quizBtn = document.createElement("button");
+  quizBtn.type = "button";
+  quizBtn.className = "quiz-voice";
+  if (supported && quizTitle) quizTitle.after(quizBtn);
+  quizBtn.addEventListener("click", () => {
+    if (quizBtn.classList.contains("speaking")) { stop(); return; }
+    const modal = $("#quiz-modal");
+    const question = clean(quizTitle.textContent);
+    const choices = [...modal.querySelectorAll(".answer-button, .quiz-answer, [data-answer]")]
+      .map((b) => clean(b.textContent).replace(/^[A-D]\s*/, "")).filter(Boolean).slice(0, 6);
+    const labels = ["첫째", "둘째", "셋째", "넷째", "다섯째", "여섯째"];
+    const text = choices.length ? `${question}. ${choices.map((c, i) => `${labels[i]}, ${c}.`).join(" ")}` : question;
+    speak(text, { who: "michu" });
+  });
+  // 문제 창이 닫히면 멈춥니다.
+  const quizModal = $("#quiz-modal");
+  if (quizModal) new MutationObserver(() => { if (quizModal.hidden) stop(); }).observe(quizModal, { attributes: true, attributeFilter: ["hidden"] });
+
+  renderAuto();
+  setButtons(false);
+  if (!supported) { storyBtn.remove(); autoBtn.remove(); quizBtn.remove(); }
+  window.IncheonVoice = { speak, stop, settings, get voices() { return voices.map((v) => v.name); } };
+})();
