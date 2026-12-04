@@ -1942,3 +1942,17 @@ body:not(.game-active) .gallery-button { display: none; }
   animation: gemSpin 3s ease-in-out infinite !important;
 }
 @keyframes gemSpin { 0%, 100% { transform: rotate(-8deg) scale(1); } 50% { transform: rotate(8deg) scale(1.18); } }
+
+/* 미션 목록 보기 버튼과 놀이(미니게임) 칸 */
+.mission-filter { display: flex; gap: 6px; margin: 0 0 10px; }
+.mission-filter button { flex: 1; padding: 7px 4px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.mission-filter button small { font-weight: 500; opacity: .8; }
+.mission-filter button.on { background: var(--lime, #c8f560); color: #10200f; border-color: transparent; }
+.game-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.game-tile.mission-item { display: grid !important; grid-template-columns: none !important; justify-items: center; gap: 3px; padding: 12px 8px !important; text-align: center; border-radius: 16px; min-height: 118px; }
+.game-tile .game-icon { font-size: 30px; line-height: 1; margin-bottom: 2px; }
+.game-tile b { font-size: 13px; line-height: 1.3; word-break: keep-all; }
+.game-tile small { font-size: 11px; color: var(--lime, #c8f560); }
+.game-tile em { font-style: normal; font-size: 10.5px; color: var(--muted); line-height: 1.35; word-break: keep-all; }
+.game-tile:disabled { opacity: .55; }
+.game-tile.complete .game-icon { color: var(--lime, #c8f560); }

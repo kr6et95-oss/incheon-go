@@ -234,6 +234,12 @@ function persist() {
 // ---------------------------------------------------------------------------
 // 진행 상태 계산
 // ---------------------------------------------------------------------------
+let missionFilter = "all"; // 미션 목록 보기: all | games | events
+const GAME_KINDS = {
+  order: { icon: "🧭", name: "연표 잇기" }, map: { icon: "🗺️", name: "지도 탐정" }, match: { icon: "🃏", name: "카드 짝 맞추기" },
+  sort: { icon: "🗂️", name: "시대 나누기" }, ox: { icon: "⭕", name: "OX 스피드" }, spot: { icon: "🔍", name: "그림 속 찾기" },
+  beacon: { icon: "🗼", name: "등대 불빛 게임" }, word: { icon: "🔤", name: "글자 퍼즐" }, puzzle: { icon: "🧩", name: "그림 조각 퍼즐" }, year: { icon: "🔐", name: "연도 금고" },
+};
 let currentMode = "overview";
 let currentPlace = overviewPlace;
 let activeChapterId = save.chapter;
@@ -2125,7 +2131,29 @@ function renderMissionUI() {
     `;
   }).join("");
 
-  missionList.innerHTML = getMissionGroups(chapter).map((group) => {
+  // 미션 목록 위의 보기 버튼: 전체 / 🎮 놀이(미니게임) / 📜 사건 속으로
+  const chapterMissions = getChapterMissions(chapter.id);
+  const gameList = chapterMissions.filter((m) => m.levels?.[1]?.type && m.levels[1].type !== "event");
+  const eventList = chapterMissions.filter((m) => m.event);
+  const filterBar = `<div class="mission-filter" role="tablist">
+      <button type="button" data-mission-filter="all" class="${missionFilter === "all" ? "on" : ""}">전체</button>
+      <button type="button" data-mission-filter="games" class="${missionFilter === "games" ? "on" : ""}">🎮 놀이 <small>${countComplete(gameList)}/${gameList.length}</small></button>
+      ${eventList.length ? `<button type="button" data-mission-filter="events" class="${missionFilter === "events" ? "on" : ""}">📜 사건 <small>${countComplete(eventList)}/${eventList.length}</small></button>` : ""}
+    </div>`;
+  if (missionFilter === "events" && !eventList.length) missionFilter = "all";
+  if (missionFilter !== "all") {
+    const list = missionFilter === "games" ? gameList : eventList;
+    missionList.innerHTML = filterBar + `<div class="game-grid">${list.map((m) => {
+      const index = missions.indexOf(m); const complete = isMissionComplete(m.id); const unlocked = isMissionUnlocked(m);
+      const kind = m.event ? { icon: "📜", name: `${m.event.year} 사건 속으로` } : (GAME_KINDS[m.levels[1].type] || { icon: "🎮", name: "미니게임" });
+      const need = (m.requires || []).map((id) => missionById.get(id)).filter((x) => x && !isMissionComplete(x.id)).map((x) => `'${x.title}'`).join(", ");
+      return `<button class="game-tile mission-item ${complete ? "complete" : ""}" data-mission="${index}" type="button" ${unlocked ? "" : "disabled"}>
+        <span class="game-icon">${complete ? "✓" : unlocked ? kind.icon : "🔒"}</span>
+        <b>${escapeHtml(m.title)}</b><small>${kind.name}</small>
+        <em>${complete ? "다시 하기" : unlocked ? "지금 할 수 있어요" : `${escapeHtml(need)} 미션을 풀면 열려요`}</em>
+      </button>`;
+    }).join("")}</div>`;
+  } else missionList.innerHTML = filterBar + getMissionGroups(chapter).map((group) => {
     const required = group.missions.filter((mission) => mission.required);
     const groupComplete = countComplete(required);
     const items = group.missions.map((mission, groupIndex) => {
@@ -2816,6 +2844,8 @@ missionAction.addEventListener("click", () => {
   goToPlace(overviewPlace);
 });
 missionList.addEventListener("click", (event) => {
+  const filter = event.target.closest("[data-mission-filter]");
+  if (filter) { missionFilter = filter.dataset.missionFilter; sfx("page"); renderMissionUI(); return; }
   const button = event.target.closest(".mission-item");
   if (!button || button.disabled) return;
   openMission(Number(button.dataset.mission));
