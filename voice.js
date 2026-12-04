@@ -11,7 +11,9 @@
   const KEY = "incheonGo.voice";
   const $ = (s, r = document) => r.querySelector(s);
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
-  const settings = Object.assign({ auto: false }, load());
+  // ui: 읽어 주기 버튼을 화면에 보일지 (소리 설정 메뉴에서 바꿈). 처음엔 숨김, 예전에 자동 읽기를 켜 둔 사람은 보임.
+  const saved = load();
+  const settings = Object.assign({ auto: false, ui: saved.auto === true }, saved);
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* 저장이 안 돼도 이번 접속에서는 돼요 */ } };
   const supported = Boolean(synth && window.SpeechSynthesisUtterance);
 
@@ -127,7 +129,7 @@
 
   window.addEventListener("incheon-go:story-line", (e) => {
     lastLine = e.detail || null;
-    if (settings.auto && lastLine) speak(lastLine.text, lastLine);
+    if (settings.ui && settings.auto && lastLine) speak(lastLine.text, lastLine);
     else stop();
   });
   window.addEventListener("incheon-go:story-end", stop);
@@ -152,8 +154,16 @@
   const quizModal = $("#quiz-modal");
   if (quizModal) new MutationObserver(() => { if (quizModal.hidden) stop(); }).observe(quizModal, { attributes: true, attributeFilter: ["hidden"] });
 
+  // 읽어 주기 버튼 보이기/숨기기. 숨기면 자동 읽기도 쉬어요.
+  function applyUi() {
+    storyBtn.hidden = autoBtn.hidden = quizBtn.hidden = !settings.ui;
+    if (!settings.ui) stop();
+  }
+  function setUi(on) { settings.ui = Boolean(on); persist(); applyUi(); }
+
   renderAuto();
   setButtons(false);
+  applyUi();
   if (!supported) { storyBtn.remove(); autoBtn.remove(); quizBtn.remove(); }
-  window.IncheonVoice = { speak, stop, settings, get voices() { return voices.map((v) => v.name); } };
+  window.IncheonVoice = { speak, stop, settings, setUi, supported, get voices() { return voices.map((v) => v.name); } };
 })();

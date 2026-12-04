@@ -3069,7 +3069,7 @@ albumModal.addEventListener("keydown", (event) => {
   const flip = event.target.closest?.("[data-flip]");
   if (flip && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); flip.click(); }
 });
-// 소리 버튼: 음악+효과음 → 효과음만 → 모두 끄기
+// 소리 버튼: 지금 소리 상태를 아이콘으로 보여 줍니다.
 const soundButton = $("#sound-button");
 function renderSoundButton() {
   const st = window.IncheonSound?.settings;
@@ -3079,14 +3079,60 @@ function renderSoundButton() {
   soundButton.querySelector("span").textContent = mode === "all" ? "🔊" : mode === "sfx" ? "🔉" : "🔇";
   soundButton.querySelector("b").textContent = mode === "all" ? "소리" : mode === "sfx" ? "효과음만" : "소리 끔";
 }
-soundButton?.addEventListener("click", () => {
-  const st = window.IncheonSound?.settings;
-  if (!st) return;
-  if (st.music && st.sfx) window.IncheonSound.setMusic(false);
-  else if (st.sfx) window.IncheonSound.setSfx(false);
-  else { window.IncheonSound.setSfx(true); window.IncheonSound.setMusic(true); sfx("tap"); }
-  renderSoundButton();
+// 소리 버튼을 누르면 작은 설정 메뉴: 소리(음악+효과음 / 효과음만 / 끄기), 대사 읽어 주기 버튼(보이기 / 숨기기)
+const soundMenu = document.createElement("div");
+soundMenu.className = "sound-menu glass";
+soundMenu.hidden = true;
+soundMenu.setAttribute("role", "dialog");
+soundMenu.setAttribute("aria-label", "소리 설정");
+soundMenu.innerHTML = `
+  <p>소리</p>
+  <div class="sound-seg">
+    <button type="button" data-sound="all">음악+효과음</button>
+    <button type="button" data-sound="sfx">효과음만</button>
+    <button type="button" data-sound="off">끄기</button>
+  </div>
+  <div data-voice-row>
+    <p>대사 읽어 주기 버튼</p>
+    <div class="sound-seg">
+      <button type="button" data-voice="on">보이기</button>
+      <button type="button" data-voice="off">숨기기</button>
+    </div>
+  </div>`;
+document.body.append(soundMenu);
+function renderSoundMenu() {
+  const mode = soundButton?.dataset.mode;
+  soundMenu.querySelectorAll("[data-sound]").forEach((b) => b.classList.toggle("on", b.dataset.sound === mode));
+  const voice = window.IncheonVoice;
+  soundMenu.querySelector("[data-voice-row]").hidden = !voice?.supported;
+  soundMenu.querySelectorAll("[data-voice]").forEach((b) => b.classList.toggle("on", (b.dataset.voice === "on") === Boolean(voice?.settings.ui)));
+}
+function toggleSoundMenu(open = soundMenu.hidden) {
+  soundMenu.hidden = !open;
+  soundButton?.setAttribute("aria-expanded", String(open));
+  if (!open || !soundButton) return;
+  const rect = soundButton.getBoundingClientRect();
+  soundMenu.style.top = `${Math.round(rect.bottom + 8)}px`;
+  soundMenu.style.right = `${Math.max(8, Math.round(window.innerWidth - rect.right))}px`;
+  renderSoundMenu();
+}
+soundButton?.addEventListener("click", (event) => { event.stopPropagation(); toggleSoundMenu(); });
+soundMenu.addEventListener("click", (event) => {
+  event.stopPropagation();
+  const sound = event.target.closest("[data-sound]")?.dataset.sound;
+  const voice = event.target.closest("[data-voice]")?.dataset.voice;
+  if (sound && window.IncheonSound) {
+    window.IncheonSound.setSfx(sound !== "off");
+    window.IncheonSound.setMusic(sound === "all");
+    if (sound !== "off") sfx("tap");
+    renderSoundButton();
+  }
+  if (voice) window.IncheonVoice?.setUi(voice === "on");
+  renderSoundMenu();
 });
+document.addEventListener("click", () => { if (!soundMenu.hidden) toggleSoundMenu(false); });
+document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !soundMenu.hidden) toggleSoundMenu(false); });
+window.addEventListener("resize", () => { if (!soundMenu.hidden) toggleSoundMenu(false); });
 renderSoundButton();
 albumModal.addEventListener("submit", (event) => {
   const form = event.target.closest("[data-ember-form]");
