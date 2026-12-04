@@ -2647,6 +2647,9 @@ function finishMission({ message } = {}) {
     const episode = story.episodes?.[mission.chapter]?.[n - 1];
     playStory(`episode:${mission.chapter}:${n}`, episode?.lines, next);
   });
+  // 보상 장면(three.js): 처음 받는 카드면 랜드마크에 색이 차오르는 쇼케이스, 골드·레인보우면 빙글 도는 3D 카드
+  if (cardEarned) sequence.push((next) => playCinematic("playLandmarkShowcase", landmark.id, next));
+  if (goldEarned || rainbowEarned) sequence.push((next) => playCinematic("playCardUpgrade", { id: landmark.id, tier: rainbowEarned ? "rainbow" : "gold" }, next));
   if (cardEarned || goldEarned || rainbowEarned) sequence.push((next) => showCardEarned(landmark.id, next, { gold: goldEarned, rainbow: rainbowEarned }));
   // 색 복원 장면(restore-cinematic.js): 처음 지역을 끝냈을 때 불씨 이야기 바로 앞에서 한 번
   if (chapterFinished && !save.storySeen.includes(`${gameMode}:epilogue:${mission.chapter}`)) sequence.push((next) => playRestoreCinematic(mission.chapter, next));

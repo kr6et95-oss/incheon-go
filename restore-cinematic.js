@@ -13,6 +13,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 const MAX_LANDMARKS = 6;          // 색 복원 장면에 올리는 랜드마크 수 (휴대폰 성능)
 const LOAD_TIMEOUT_MS = 7000;     // 이 시간 안에 못 받은 모델은 빼고 시작
@@ -58,9 +59,10 @@ function withTimeout(promise, ms) {
 //   uColor  0 = 회색, 1 = 원래 색
 //   uSweep  이 x 좌표보다 서쪽은 회색 (안개가 서쪽 바다에서 밀려오는 모습). 아주 작은 값이면 꺼짐
 //   uLampPos/uLampR  등불 둘레 반지름 안은 원래 색 (색 복원 원)
+//   uRise   이 높이(y)보다 아래는 원래 색 (아래에서 위로 색이 차오르는 모습). 아주 작은 값이면 꺼짐
 // ---------------------------------------------------------------------------
 function makeColorUniforms(initial = 0) {
-  return { uColor: { value: initial }, uSweep: { value: -1e4 }, uLampPos: { value: new THREE.Vector3() }, uLampR: { value: 0 } };
+  return { uColor: { value: initial }, uSweep: { value: -1e4 }, uLampPos: { value: new THREE.Vector3() }, uLampR: { value: 0 }, uRise: { value: -1e4 } };
 }
 function addColorControl(root, uniforms = makeColorUniforms()) {
   root.traverse((object) => {
@@ -78,14 +80,15 @@ function addColorControl(root, uniforms = makeColorUniforms()) {
   #endif
   vRestoreWorld = (modelMatrix * restoreW).xyz;`);
         shader.fragmentShader = shader.fragmentShader
-          .replace("void main() {", "uniform float uColor;\nuniform float uSweep;\nuniform vec3 uLampPos;\nuniform float uLampR;\nvarying vec3 vRestoreWorld;\nvoid main() {")
+          .replace("void main() {", "uniform float uColor;\nuniform float uSweep;\nuniform vec3 uLampPos;\nuniform float uLampR;\nuniform float uRise;\nvarying vec3 vRestoreWorld;\nvoid main() {")
           .replace("#include <dithering_fragment>", `#include <dithering_fragment>
   float restoreAmt = min(uColor, smoothstep(uSweep - 4.0, uSweep + 4.0, vRestoreWorld.x));
   if (uLampR > 0.0) restoreAmt = max(restoreAmt, 1.0 - smoothstep(uLampR * 0.55, uLampR, distance(vRestoreWorld.xz, uLampPos.xz)));
+  restoreAmt = max(restoreAmt, 1.0 - smoothstep(uRise - 0.12, uRise + 0.12, vRestoreWorld.y));
   float restoreGrey = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
   gl_FragColor.rgb = mix(vec3(restoreGrey) * vec3(0.8, 0.85, 0.83), gl_FragColor.rgb, restoreAmt);`);
       };
-      material.customProgramCacheKey = () => "incheon-restore-grey-v2";
+      material.customProgramCacheKey = () => "incheon-restore-grey-v3";
       return material;
     });
     object.material = list.length === 1 ? list[0] : list;
@@ -253,6 +256,7 @@ function createShell({ ariaLabel, className = "", options = {}, tapToSkip = fals
         });
       });
       shell.composer?.dispose?.();
+      shell.scene.environment?.dispose?.();
       renderer.dispose();
       renderer.forceContextLoss();
       overlay.remove();
@@ -1460,4 +1464,292 @@ async function playLanternRelay({ id, title: name = "", from = "", to = "" } = {
   return shell.done;
 }
 
-window.IncheonRestoreCinematic = { play, playOpening, playFinale, playTimePortal, playRegionFlyover, playLanternRelay };
+// ===========================================================================
+// 보상 장면 두 가지
+//   · 랜드마크 복원 쇼케이스(playLandmarkShowcase): 카드를 처음 받을 때, 그 랜드마크 3D 모델이 회색으로
+//     받침대 위에 서 있고, 미추가 나선을 그리며 날아오르면 아래에서 위로 색이 차올라요.
+//   · 카드 업그레이드(playCardUpgrade): 골드·레인보우 카드가 되면 3D 카드가 빙글빙글 내려와 금박/무지개빛이 흘러요.
+// ===========================================================================
+const SHOW = { rise: 0.9, riseLen: 2.4, done: 3.4, title: 3.7, end: 6.4 };
+
+function addStageLights(scene) {
+  scene.add(new THREE.HemisphereLight(0xfff6e0, 0x2a3a34, 0.9));
+  const key = new THREE.DirectionalLight(0xfff0d8, 1.7);
+  key.position.set(3, 6, 4);
+  const rim = new THREE.DirectionalLight(0x9fe8ff, 1.1);
+  rim.position.set(-4, 3, -4);
+  scene.add(key, rim);
+}
+
+// 뒤쪽 후광: 은은한 빛 + 천천히 도는 빛살
+function addHalo(shell, center, color, size) {
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: shell.dot, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, toneMapped: false }));
+  halo.position.copy(center);
+  halo.scale.setScalar(size);
+  const rays = new THREE.Group();
+  rays.position.copy(center);
+  for (let i = 0; i < 12; i += 1) {
+    const ray = new THREE.Mesh(new THREE.PlaneGeometry(size * 0.035, size * 1.1), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    ray.rotation.z = (i / 12) * Math.PI;
+    rays.add(ray);
+  }
+  shell.scene.add(halo, rays);
+  return {
+    set(opacity, t) {
+      halo.material.opacity = opacity * 0.55;
+      rays.rotation.z = t * 0.15;
+      rays.children.forEach((ray, i) => { ray.material.opacity = opacity * (0.06 + 0.05 * Math.sin(t * 2 + i)); });
+    },
+    setColor(c) { halo.material.color.copy(c); rays.children.forEach((ray) => ray.material.color.copy(c)); },
+  };
+}
+
+async function playLandmarkShowcase(landmarkId, options = {}) {
+  if (reducedMotion()) return;
+  const def = (window.incheonGo?.landmarks || []).find((l) => l.id === landmarkId);
+  if (!def?.model?.url) return;
+  const shell = createShell({ ariaLabel: `${def.name} 복원`, className: "showcase", options });
+  if (!shell) return;
+  shell.label.textContent = "기억을 불러오는 중…";
+  const [gltf, michuGltf] = await Promise.all([
+    withTimeout(loadGLB(def.model.url).catch(() => null), LOAD_TIMEOUT_MS),
+    withTimeout(loadGLB(MICHU_URL).catch(() => null), LOAD_TIMEOUT_MS),
+  ]);
+  shell.label.textContent = "";
+  if (shell.finished) return shell.done;
+  if (!gltf) { shell.close(); return shell.done; }
+  const { scene, title, sound } = shell;
+  // 쇼케이스는 빛 번짐 없이: 처음 받는 모델과 함께 켜면 첫 몇 초가 까맣게 비는 기기가 있어요. 후광·빛살로 충분히 빛나요.
+  addStageLights(scene);
+
+  // 은은한 반사광(실내 환경)으로 재질이 살아 보이게
+  const pmrem = new THREE.PMREMGenerator(shell.renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.55;
+  pmrem.dispose();
+
+  // 랜드마크: 회색으로 시작해 아래에서 위로 색이 차올라요
+  (def.model.removeNodes || []).forEach((name) => gltf.scene.getObjectByName(name)?.removeFromParent());
+  const uniforms = makeColorUniforms(0);
+  uniforms.uRise.value = -0.5;
+  addColorControl(gltf.scene, uniforms);
+  const { holder, height } = fitModel(gltf.scene, 2.2, 2.4);
+  scene.add(holder);
+  const box = new THREE.Box3().setFromObject(holder);
+  const radius = Math.max(0.5, Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2);
+
+  // 받침대와 연두빛 테두리 (모델 크기에 맞춰서)
+  const pr = Math.max(0.9, radius + 0.3);
+  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(pr, pr * 1.12, 0.3, 48), new THREE.MeshStandardMaterial({ color: 0x2c3a35, roughness: 0.5, metalness: 0.3 }));
+  pedestal.position.y = -0.15;
+  const rimRing = new THREE.Mesh(new THREE.TorusGeometry(pr + 0.02, 0.022, 8, 96), new THREE.MeshBasicMaterial({ color: 0xc7ff58, transparent: true, opacity: 0.4, toneMapped: false }));
+  rimRing.rotation.x = Math.PI / 2;
+  scene.add(pedestal, rimRing);
+  const halo = addHalo(shell, new THREE.Vector3(0, height * 0.55, -1.6), new THREE.Color(0xffd36b), Math.max(5, height * 2.6));
+
+  const { michu } = buildMichu(shell, michuGltf, { height: 0.42, glowScale: 0.8, lampDistance: 3.5, lampIntensity: 6 });
+
+  shell.lookAt.set(0, height * 0.5, 0);
+  shell.camDir = () => new THREE.Vector3(0, 0.22, 1).normalize();
+  shell.frame(new THREE.Box3(new THREE.Vector3(-pr, -0.3, -radius), new THREE.Vector3(pr, height + 0.45, radius)), 0.15);
+
+  // 셰이더를 미리 준비해 첫 화면이 끊기거나 까맣게 비지 않게
+  try { shell.renderer.compile(scene, shell.camera); } catch { /* 준비 못 해도 그리면서 만들어요 */ }
+  let nextSpark = SHOW.rise;
+  let donePlayed = false;
+  const say = makeSay(shell);
+
+  shell.run(SHOW.end, (t) => {
+    const rise = easeInOut(phase(t, SHOW.rise, SHOW.riseLen));
+    const riseY = -0.2 + rise * (height + 0.5);
+    uniforms.uRise.value = riseY;
+    holder.rotation.y = t * 0.3;
+    // 미추: 나선을 그리며 색이 차오르는 높이를 따라 올라가요
+    const a = t * 2.6;
+    const r = radius + 0.4;
+    const settle = easeInOut(phase(t, SHOW.done, 0.8));
+    const spiral = new THREE.Vector3(Math.cos(a) * r, Math.max(0.25, riseY) + 0.08, Math.sin(a) * r);
+    const rest = new THREE.Vector3(r * 0.85, height + 0.25, r * 0.5);
+    michu.position.copy(spiral.lerp(rest, settle));
+    michu.position.y += Math.sin(t * 3) * 0.04;
+    michu.rotation.y = settle > 0 ? -0.6 : -a;
+    // 색이 차오르는 선을 따라 반짝이
+    if (t >= nextSpark && t < SHOW.rise + SHOW.riseLen) {
+      const b = Math.random() * Math.PI * 2;
+      shell.spawnBurst(new THREE.Vector3(Math.cos(b) * radius * 0.8, riseY, Math.sin(b) * radius * 0.8), 0.05, { ring: false, scale: 0.35 });
+      nextSpark += 0.11;
+    }
+    rimRing.material.opacity = 0.4 + 0.6 * rise;
+    halo.set(easeOutCubic(phase(t, SHOW.done - 0.3, 0.9)), t);
+    if (!donePlayed && t >= SHOW.done) {
+      donePlayed = true;
+      shell.spawnBurst(new THREE.Vector3(0, 0, 0), height * 0.8, { ring: true, scale: 1.2 });
+      sound?.play("unlock");
+    }
+    if (t >= SHOW.rise && t < SHOW.title) say("✦ 색을 되찾는 중…");
+    else if (t >= SHOW.title && title.hidden) shell.showTitle("LANDMARK RESTORED", def.name, def.caption || def.englishName || "");
+  });
+  return shell.done;
+}
+
+// ── 카드 업그레이드 ─────────────────────────────────────────────────────────
+const CARD = { spinEnd: 1.4, title: 1.9, end: 4.8 };
+
+function loadCardImage(id) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = `./assets/cards/${id}.png`;
+  });
+}
+
+// 둥근 사각형(오래된 브라우저는 그냥 사각형)
+function roundedRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h);
+}
+
+function rainbowGradient(ctx, x0, y0, x1, y1) {
+  const g = ctx.createLinearGradient(x0, y0, x1, y1);
+  ["#ff7b7b", "#ffc46b", "#fff27a", "#9dff8a", "#7fd6ff", "#a98bff", "#ff8fd8"].forEach((c, i, list) => g.addColorStop(i / (list.length - 1), c));
+  return g;
+}
+
+// 카드 앞면: 금박/무지개 테두리 + 카드 그림 + 이름 + 별
+function cardFaceTexture(img, def, tier) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512; canvas.height = 716;
+  const ctx = canvas.getContext("2d");
+  if (tier === "rainbow") ctx.fillStyle = rainbowGradient(ctx, 0, 0, 512, 716);
+  else {
+    const g = ctx.createLinearGradient(0, 0, 512, 716);
+    g.addColorStop(0, "#fff3b8"); g.addColorStop(0.35, "#e0ad2c"); g.addColorStop(0.6, "#fff0a8"); g.addColorStop(1, "#b8860b");
+    ctx.fillStyle = g;
+  }
+  ctx.fillRect(0, 0, 512, 716);
+  ctx.fillStyle = "#0f1f1b";
+  roundedRect(ctx, 22, 22, 468, 672, 22); ctx.fill();
+  ctx.save();
+  roundedRect(ctx, 40, 40, 432, 324, 14); ctx.clip();
+  if (img) {
+    const scale = Math.max(432 / img.naturalWidth, 324 / img.naturalHeight);
+    const sw = 432 / scale, sh = 324 / scale;
+    ctx.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, 40, 40, 432, 324);
+  } else {
+    ctx.fillStyle = "#1d3a33"; ctx.fillRect(40, 40, 432, 324);
+  }
+  ctx.restore();
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "800 46px system-ui, sans-serif";
+  ctx.fillText(def.name, 256, 440, 440);
+  ctx.fillStyle = "rgba(255,255,255,.6)";
+  ctx.font = "600 20px system-ui, sans-serif";
+  ctx.fillText(def.englishName || "", 256, 476, 440);
+  ctx.fillStyle = tier === "rainbow" ? rainbowGradient(ctx, 150, 0, 362, 0) : "#ffd36b";
+  ctx.font = "700 52px system-ui, sans-serif";
+  ctx.fillText("★ ★ ★", 256, 560);
+  ctx.fillStyle = tier === "rainbow" ? rainbowGradient(ctx, 176, 0, 336, 0) : "#ffd36b";
+  roundedRect(ctx, 176, 600, 160, 48, 24); ctx.fill();
+  ctx.fillStyle = "#1a1206";
+  ctx.font = "900 24px system-ui, sans-serif";
+  ctx.fillText(tier === "rainbow" ? "RAINBOW" : "GOLD", 256, 633);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+function cardBackTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256; canvas.height = 358;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#10231e"; ctx.fillRect(0, 0, 256, 358);
+  ctx.strokeStyle = "rgba(199,255,88,.5)"; ctx.lineWidth = 6; ctx.strokeRect(14, 14, 228, 330);
+  ctx.fillStyle = "#c7ff58"; ctx.textAlign = "center"; ctx.font = "900 34px system-ui, sans-serif";
+  ctx.fillText("INCHEON", 128, 170); ctx.fillText("GO!", 128, 210);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+// 카드 위를 흘러가는 금박/무지개 빛줄기
+function sheenTexture(tier) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256; canvas.height = 8;
+  const ctx = canvas.getContext("2d");
+  const g = ctx.createLinearGradient(0, 0, 256, 0);
+  g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.42, "rgba(0,0,0,0)");
+  g.addColorStop(0.5, tier === "rainbow" ? "rgba(255,190,255,.9)" : "rgba(255,240,190,.95)");
+  g.addColorStop(0.58, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 8);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.rotation = -0.5;
+  texture.center.set(0.5, 0.5);
+  return texture;
+}
+
+async function playCardUpgrade({ id, tier = "gold" } = {}, options = {}) {
+  if (reducedMotion()) return;
+  const def = (window.incheonGo?.landmarks || []).find((l) => l.id === id);
+  if (!def) return;
+  const shell = createShell({ ariaLabel: `${def.name} ${tier === "rainbow" ? "레인보우" : "골드"} 카드`, className: "showcase card-upgrade", options });
+  if (!shell) return;
+  const img = await withTimeout(loadCardImage(id), 3000);
+  if (shell.finished) return shell.done;
+  const { scene, title, sound, renderer } = shell;
+  shell.enableBloom({ strength: 0.4, radius: 0.4, threshold: 0.9, background: 0x050d0b });
+  addStageLights(scene);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  pmrem.dispose();
+
+  const rainbow = tier === "rainbow";
+  const edge = new THREE.MeshStandardMaterial({ color: rainbow ? 0xf2e9ff : 0xe0ad2c, metalness: 0.9, roughness: 0.25 });
+  // 앞면은 그림이 또렷하게: 반사는 조금만
+  const front = new THREE.MeshStandardMaterial({ map: cardFaceTexture(img, def, tier), metalness: 0, roughness: 0.55, envMapIntensity: 0.35 });
+  const back = new THREE.MeshStandardMaterial({ map: cardBackTexture(), metalness: 0.1, roughness: 0.6 });
+  const card = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.24, 0.035), [edge, edge, edge, edge, front, back]);
+  const sheenMap = sheenTexture(tier);
+  const sheen = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 2.24), new THREE.MeshBasicMaterial({ map: sheenMap, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  sheen.position.z = 0.019;
+  card.add(sheen);
+  scene.add(card);
+  const halo = addHalo(shell, new THREE.Vector3(0, 0, -1.2), new THREE.Color(rainbow ? 0xff9ff0 : 0xffd36b), 6);
+  const hue = new THREE.Color();
+
+  shell.lookAt.set(0, 0, 0);
+  shell.camDir = () => new THREE.Vector3(0, 0.08, 1).normalize();
+  shell.frame(new THREE.Box3(new THREE.Vector3(-0.85, -1.2, -0.1), new THREE.Vector3(0.85, 1.2, 0.1)), 0.15);
+
+  try { renderer.compile(scene, shell.camera); } catch { /* 준비 못 해도 그리면서 만들어요 */ }
+  let landed = false;
+  let nextSpark = CARD.spinEnd;
+  shell.run(CARD.end, (t) => {
+    // 위에서 빙글빙글 내려와 앞면을 보여 줘요
+    const k = easeOutCubic(phase(t, 0, CARD.spinEnd));
+    card.position.y = (1 - k) * 3.2;
+    card.rotation.y = (1 - k) * Math.PI * 5 + (t > CARD.spinEnd ? Math.sin((t - CARD.spinEnd) * 1.3) * 0.32 : 0);
+    card.rotation.x = Math.sin(t * 0.9) * 0.1;
+    sheenMap.offset.x = -((t * 0.55) % 1.6) + 0.8;
+    if (rainbow) { hue.setHSL((t * 0.25) % 1, 0.8, 0.7); halo.setColor(hue); }
+    halo.set(easeOutCubic(phase(t, CARD.spinEnd - 0.4, 0.8)), t);
+    if (!landed && t >= CARD.spinEnd) {
+      landed = true;
+      shell.spawnBurst(new THREE.Vector3(0, -1.2, 0), 2.4, { ring: true, scale: 1.1 });
+      sound?.play("gold");
+    }
+    if (t >= nextSpark && t < CARD.end - 0.5) {
+      shell.spawnBurst(new THREE.Vector3((Math.random() - 0.5) * 2.4, -1.3, (Math.random() - 0.5) * 0.6), 1.6 + Math.random(), { ring: false, scale: 0.45 });
+      nextSpark += 0.35;
+    }
+    if (t >= CARD.title && title.hidden) {
+      shell.showTitle(rainbow ? "RAINBOW CARD" : "GOLD CARD", def.name, rainbow ? "모든 빛을 모은 전설의 카드가 되었어요" : "별을 가득 모아 빛나는 카드가 되었어요");
+    }
+  });
+  return shell.done;
+}
+
+window.IncheonRestoreCinematic = { play, playOpening, playFinale, playTimePortal, playRegionFlyover, playLanternRelay, playLandmarkShowcase, playCardUpgrade };
