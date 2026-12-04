@@ -144,6 +144,17 @@ window.INCHEON_GO_STORY = {
     "epilogue:ganghwa": "./assets/video/ganghwa.mp4",
     "epilogue:yeongjong": "./assets/video/yeongjong.mp4",
     "epilogue:bupyeong": "./assets/video/bupyeong.mp4",
+    "chapter:songdo": "./assets/video/chapter-songdo.mp4",
+    "chapter:port": "./assets/video/chapter-port.mp4",
+    "chapter:ganghwa": "./assets/video/chapter-ganghwa.mp4",
+    "chapter:yeongjong": "./assets/video/chapter-yeongjong.mp4",
+    "chapter:bupyeong": "./assets/video/chapter-bupyeong.mp4",
+    "bridge:b1": "./assets/video/bridge-b1.mp4",
+    "bridge:b2": "./assets/video/bridge-b2.mp4",
+    "bridge:b3": "./assets/video/chapter-port.mp4",
+    "bridge:b4": "./assets/video/ev-1902.mp4",
+    "bridge:b5": "./assets/video/bridge-b5.mp4",
+    "bridge:b6": "./assets/video/chapter-songdo.mp4",
   },
   // 얼굴 그림의 표정 바꾸기: 대사 첫 칸(표정)이 happy·worried·surprised 이면 이 그림을 씁니다.
   faceMoods: {
@@ -1700,14 +1711,14 @@ window.INCHEON_GO_STORY = {
 
   scenes: {
     // 사건 속으로 (2026-12-03)
-    "ev-1866": { when: "1866년 가을 · 강화 정족산성", text: "단풍 든 산성 위, 군사들이 바다 쪽을 살핍니다. 멀리 낯선 군함들이 보여요.", image: "./assets/story/ev-1866.jpg" },
-    "ev-1871": { when: "1871년 6월 · 강화 광성보", text: "돌로 쌓은 보루 위로 커다란 깃발이 펄럭입니다. 해협에는 연기를 뿜는 군함들이 들어와요.", image: "./assets/story/ev-1871.jpg" },
-    "ev-1876": { when: "1876년 2월 · 강화 연무당", text: "넓은 마루에 두 나라 대표가 마주 앉았습니다. 창밖 바다에는 군함이 떠 있어요.", image: "./assets/story/ev-1876.jpg" },
-    "ev-1883": { when: "1883년 · 제물포 부두", text: "작은 나무 부두에 돛배와 증기선이 들어옵니다. 짐꾼과 아이들이 신기한 듯 바라봐요.", image: "./assets/story/ev-1883.jpg" },
-    "ev-1899": { when: "1899년 9월 18일 · 인천역", text: "하얀 김을 내뿜는 기관차 앞에 흰 옷 입은 사람들이 몰려 있습니다.", image: "./assets/story/ev-1899.jpg" },
-    "ev-1902": { when: "1902년 12월 22일 · 제물포", text: "노을 진 부두에서 한 가족이 큰 배를 향해 손을 흔듭니다.", image: "./assets/story/ev-1902.jpg" },
-    "ev-1903": { when: "1903년 6월 1일 · 팔미도", text: "해 질 녘, 섬 꼭대기 하얀 등대에 첫 불이 켜지려 합니다.", image: "./assets/story/ev-1903.jpg" },
-    "ev-1950": { when: "1950년 9월 15일 · 인천 앞바다", text: "깜깜한 밤바다 위로 등대 불빛이 한 줄기 뻗어 나갑니다.", image: "./assets/story/ev-1950.jpg" },
+    "ev-1866": { when: "1866년 가을 · 강화 정족산성", text: "단풍 든 산성 위, 군사들이 바다 쪽을 살핍니다. 멀리 낯선 군함들이 보여요.", image: "./assets/story/ev-1866.jpg", video: "./assets/video/ev-1866.mp4" },
+    "ev-1871": { when: "1871년 6월 · 강화 광성보", text: "돌로 쌓은 보루 위로 커다란 깃발이 펄럭입니다. 해협에는 연기를 뿜는 군함들이 들어와요.", image: "./assets/story/ev-1871.jpg", video: "./assets/video/ev-1871.mp4" },
+    "ev-1876": { when: "1876년 2월 · 강화 연무당", text: "넓은 마루에 두 나라 대표가 마주 앉았습니다. 창밖 바다에는 군함이 떠 있어요.", image: "./assets/story/ev-1876.jpg", video: "./assets/video/ev-1876.mp4" },
+    "ev-1883": { when: "1883년 · 제물포 부두", text: "작은 나무 부두에 돛배와 증기선이 들어옵니다. 짐꾼과 아이들이 신기한 듯 바라봐요.", image: "./assets/story/ev-1883.jpg", video: "./assets/video/ev-1883.mp4" },
+    "ev-1899": { when: "1899년 9월 18일 · 인천역", text: "하얀 김을 내뿜는 기관차 앞에 흰 옷 입은 사람들이 몰려 있습니다.", image: "./assets/story/ev-1899.jpg", video: "./assets/video/ev-1899.mp4" },
+    "ev-1902": { when: "1902년 12월 22일 · 제물포", text: "노을 진 부두에서 한 가족이 큰 배를 향해 손을 흔듭니다.", image: "./assets/story/ev-1902.jpg", video: "./assets/video/ev-1902.mp4" },
+    "ev-1903": { when: "1903년 6월 1일 · 팔미도", text: "해 질 녘, 섬 꼭대기 하얀 등대에 첫 불이 켜지려 합니다.", image: "./assets/story/ev-1903.jpg", video: "./assets/video/ev-1903.mp4" },
+    "ev-1950": { when: "1950년 9월 15일 · 인천 앞바다", text: "깜깜한 밤바다 위로 등대 불빛이 한 줄기 뻗어 나갑니다.", image: "./assets/story/ev-1950.jpg", video: "./assets/video/ev-1950.mp4" },
     // 새 미니게임 보너스 미션 (2026-12-03)
     "songdo-word": { when: "아주 먼 옛날 · 문학산", text: "산 위에서 바라본 바닷가에 안개가 깔립니다. 흩어진 글자 조각들이 반딧불처럼 떠다녀요.", image: "./assets/story/q-munhak-michu.jpg" },
     "port-word": { when: "1899년 · 제물포 부두", text: "부두 안내판의 나무 글자가 떨어져 나뒹굽니다. 증기선 굴뚝에서 연기가 피어올라요.", image: "./assets/story/q-museum-bank.jpg" },

@@ -977,6 +977,12 @@ quizArt.hidden = true;
 quizArt.style.cssText = "display:block;width:100%;max-height:210px;object-fit:cover;margin:10px 0 2px;border-radius:14px;border:1px solid rgba(199,255,88,.35)";
 quizEra.before(quizArt);
 quizArt.addEventListener("error", () => { quizArt.hidden = true; });
+// 퀴즈 장면 영상: story.scenes[미션].video 가 있으면 장면 그림 자리에 짧은 영상을 한 번 재생합니다.
+const quizVideo = document.createElement("video");
+quizVideo.hidden = true; quizVideo.muted = true; quizVideo.playsInline = true; quizVideo.setAttribute("playsinline", ""); quizVideo.preload = "auto";
+quizVideo.style.cssText = quizArt.style.cssText + ";background:#0b1512";
+quizArt.before(quizVideo);
+quizVideo.addEventListener("error", () => { quizVideo.hidden = true; if (quizVideo.poster) showArt(quizArt, quizVideo.poster); });
 
 function showArt(element, src) {
   element.hidden = !src;
@@ -2285,7 +2291,12 @@ function openMission(index) {
   quizIcon.textContent = mission.icon;
   quizTitle.textContent = picked.variant.question;
   const scene = story.scenes?.[mission.id];
-  showArt(quizArt, scene?.image || "");
+  quizVideo.pause();
+  if (scene?.video && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    quizArt.hidden = true; quizVideo.poster = scene.image || "";
+    if (quizVideo.getAttribute("src") !== scene.video) quizVideo.src = scene.video;
+    quizVideo.currentTime = 0; quizVideo.hidden = false; quizVideo.play().catch(() => {});
+  } else { quizVideo.hidden = true; showArt(quizArt, scene?.image || ""); }
   quizEra.hidden = !scene?.when;
   quizEra.textContent = scene?.when || "";
   // 장면 글 아래에 그 자리에 있던 사람의 한마디(scene.say = [누가, 말])를 덧붙입니다.
@@ -2488,6 +2499,7 @@ function closeQuiz() {
   endMapPick();
   if (pickMarkers.length) window.setTimeout(clearPickMarkers, 2500);
   quizModal.hidden = true;
+  quizVideo.pause();
   const afterClose = quizState?.afterClose;
   quizState = null;
   afterClose?.();
