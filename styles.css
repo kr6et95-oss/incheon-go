@@ -2068,3 +2068,23 @@ body.map-pick .mission-panel, body.map-pick .field-hud, body.map-pick .walk-hud 
 .restore-cine.opening .restore-cine-title b { color: #c7ff58; letter-spacing: .02em; }
 .restore-cine-tags { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .restore-cine-tag { position: absolute; left: 0; top: 0; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.85); color: #17302a; font-size: 12.5px; font-weight: 800; white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,.18); transition: opacity .3s; }
+
+/* ── 마지막 장면: 노을빛 하늘 ── */
+.restore-cine.finale .restore-cine-sky { opacity: 0; background: linear-gradient(180deg, #3a5aa8 0%, #8a7fd0 35%, #ff9fb0 66%, #ffd59a 100%); }
+
+/* ── 시간의 문 ── */
+.restore-cine.portal { background: radial-gradient(ellipse at 50% 50%, #0f2722 0%, #061110 55%, #030807 100%); }
+.restore-cine.portal::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 50%, transparent 45%, rgba(0,0,0,.55) 100%); }
+.restore-cine.portal .restore-cine-sky { opacity: 0; z-index: 2; background: radial-gradient(ellipse at 50% 45%, #fdf6e6 0%, #efdcb6 55%, #c9a571 100%); }
+.restore-cine.portal .restore-cine-title { z-index: 3; top: 50%; transform: translateY(-50%); animation: none; gap: 10px; }
+.restore-cine.portal .restore-cine-title small { color: #ffd36b; font-size: 11px; letter-spacing: .32em; }
+.restore-cine.portal .restore-cine-title b { font-size: clamp(52px, 15vw, 92px); font-weight: 800; letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; color: #fff; text-shadow: 0 0 22px rgba(199,255,88,.5), 0 0 48px rgba(255,211,107,.35); }
+.restore-cine.portal .restore-cine-title span { color: #fff; font-size: 15px; font-weight: 700; }
+.restore-cine.portal .restore-cine-title span:empty { display: none; }
+.restore-cine.portal .restore-cine-skip { z-index: 4; }
+.restore-cine.portal.arrived::after { background: radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(80,50,20,.35) 100%); z-index: 2; }
+.restore-cine.portal.arrived .restore-cine-title { animation: portalArrive .55s ease-out; }
+.restore-cine.portal.arrived .restore-cine-title small { color: #9a6a35; }
+.restore-cine.portal.arrived .restore-cine-title b { color: #3b2412; text-shadow: 0 1px 0 rgba(255,255,255,.6); font-size: clamp(56px, 16vw, 100px); }
+.restore-cine.portal.arrived .restore-cine-title span { color: #5a3a1e; padding: 6px 16px; border: 1px solid rgba(90,58,30,.35); border-radius: 999px; background: rgba(255,255,255,.35); }
+@keyframes portalArrive { from { opacity: 0; transform: translateY(-50%) scale(.94); } to { opacity: 1; transform: translateY(-50%) scale(1); } }

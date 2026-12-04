@@ -933,6 +933,8 @@ function replayJournal(key) {
   }, { replay: true });
   if (key.startsWith("epilogue:")) playRestoreCinematic(key.slice("epilogue:".length), replayLines);
   else if (key === "intro") playOpeningCinematic(replayLines);
+  else if (key === "finale") playFinaleCinematic(replayLines);
+  else if (key.startsWith("meet:")) playTimePortal(key.slice("meet:".length), replayLines);
   else replayLines();
 }
 
@@ -948,6 +950,21 @@ function playOpeningCinematic(next) {
   const cinematic = window.IncheonRestoreCinematic;
   if (!cinematic?.playOpening) { next(); return; }
   cinematic.playOpening().catch(() => {}).then(() => next());
+}
+
+// 마지막 장면(three.js): 다섯 불씨가 모여 인천 전체에 색이 번집니다.
+function playFinaleCinematic(next) {
+  const cinematic = window.IncheonRestoreCinematic;
+  if (!cinematic?.playFinale) { next(); return; }
+  cinematic.playFinale().catch(() => {}).then(() => next());
+}
+
+// 시간의 문(three.js, 도트 그림): 옛날 사람을 만나러 갈 때만. '오늘' 장면이면 바로 넘어갑니다.
+function playTimePortal(missionId, next) {
+  const cinematic = window.IncheonRestoreCinematic;
+  const when = story.scenes?.[missionId]?.when || "";
+  if (!cinematic?.playTimePortal || !when || /^오늘/.test(when)) { next(); return; }
+  cinematic.playTimePortal({ when }).catch(() => {}).then(() => next());
 }
 
 function openAlbum() {
@@ -2392,7 +2409,8 @@ function openMission(index) {
   // 그 시대 사람을 만나는 장면(story.encounters)이 있으면 퀴즈 앞에 한 번 보여 줍니다.
   const encounter = story.encounters?.[mission.id];
   if (Array.isArray(encounter) && encounter.length > 0 && !storyState && !save.storySeen.includes(`${gameMode}:meet:${mission.id}`)) {
-    playStory(`meet:${mission.id}`, encounter, () => openMission(index));
+    // 옛날로 가는 만남이면 짧은 '시간의 문'(restore-cinematic.js)을 지나서 만납니다.
+    playTimePortal(mission.id, () => playStory(`meet:${mission.id}`, encounter, () => openMission(index)));
     return;
   }
 
@@ -2606,6 +2624,8 @@ function finishMission({ message } = {}) {
   });
   // 등불의 계보: 이번에 새로 조건이 맞은 연결 이야기를 차례로 들려줍니다.
   sequence.push((next) => playBridges(next));
+  // 마지막 장면(three.js): 다섯 불씨가 모여 인천 전체에 색이 번지는 장면을 마지막 이야기 앞에 한 번
+  if (everythingFinished && !save.storySeen.includes(`${gameMode}:finale`)) sequence.push((next) => playFinaleCinematic(next));
   if (everythingFinished) sequence.push((next) => playStory("finale", story.finale, next));
   if (everythingFinished) sequence.push((next) => openLetter(next));
 
