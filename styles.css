@@ -1745,3 +1745,28 @@ body:not(.game-active) .gallery-button { display: none; }
 .artifact-loading[hidden] { display: none; }
 .artifact-hint { margin: 8px 0 4px; font-size: 12px; color: var(--muted); }
 .artifact-desc { margin: 0; line-height: 1.6; }
+
+/* 지도 위 미추 말풍선 (michu-3d.js) */
+.michu-bubble { position: absolute; left: 0; top: 0; z-index: 4; display: grid; gap: 1px; max-width: 220px; padding: 7px 12px; border-radius: 14px; border: 1px solid rgba(199,255,88,.55); background: rgba(10,22,18,.88); color: var(--ink); font: inherit; text-align: center; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,.35); pointer-events: auto; animation: michuBob 2.4s ease-in-out infinite; }
+.michu-bubble::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 12px; height: 12px; background: inherit; border-right: 1px solid rgba(199,255,88,.55); border-bottom: 1px solid rgba(199,255,88,.55); transform: translateX(-50%) rotate(45deg); }
+.michu-bubble small { font-size: 11px; color: var(--lime, #c8f560); } .michu-bubble b { font-size: 14px; }
+.michu-bubble[hidden] { display: none; }
+@keyframes michuBob { 0%, 100% { margin-top: 0; } 50% { margin-top: -4px; } }
+
+/* 레인보우 카드: 별 3개 + 심화 한 번에 정답 (가장 귀한 카드) */
+.lm-card.rainbow {
+  background: linear-gradient(135deg, #ff9a9e, #fad0c4 14%, #fbc2eb 28%, #a1c4fd 44%, #c2e9fb 56%, #d4fc79 70%, #96e6a1 84%, #fdcbf1 100%) !important;
+  background-size: 300% 300% !important;
+  animation: rainbowFlow 6s ease-in-out infinite;
+  color: #1f1a33;
+  box-shadow: 0 12px 38px rgba(170,140,255,.55), inset 0 0 0 3px rgba(255,255,255,.9), inset 0 0 0 5px rgba(90,70,160,.45) !important;
+}
+.lm-card.rainbow .card-top, .lm-card.rainbow .card-name, .lm-card.rainbow .card-sub { color: #1f1a33; text-shadow: 0 1px 0 rgba(255,255,255,.6); }
+.lm-card.rainbow .card-stars { color: #6b3fd1; }
+.lm-card.rainbow::after { background: linear-gradient(115deg, transparent 25%, rgba(255,255,255,.85) 42%, rgba(200,230,255,.6) 50%, rgba(255,210,250,.5) 56%, transparent 68%); background-size: 260% 100%; }
+.lm-card.rainbow::before { content: "🌈"; text-shadow: 0 0 12px rgba(255,255,255,.95); }
+@keyframes rainbowFlow { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+.rainbow-tag { background: linear-gradient(90deg, #ff6b6b, #ffd93d, #6bcb77, #4d96ff, #b06bff) !important; color: #fff !important; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
+.rainbow-text { background: linear-gradient(90deg, #ff8a8a, #ffd93d, #7be495, #6fb1ff, #c38bff); -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 700; }
+.rainbow-badge.on { background: linear-gradient(120deg, rgba(255,140,140,.25), rgba(140,200,255,.25), rgba(200,140,255,.25)); color: #e6d6ff !important; }
+@media (prefers-reduced-motion: reduce) { .lm-card.rainbow { animation: none; } }

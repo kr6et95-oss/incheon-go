@@ -48,7 +48,32 @@ if (map) {
       this.map.triggerRepaint();
     },
   };
-  const update = () => { target = api.getGuideTarget?.() || null; map.triggerRepaint(); };
+  // 말풍선: 다음에 풀 기억(미션) 이름을 보여 주고, 누르면 그 미션을 엽니다.
+  const bubble = document.createElement("button");
+  bubble.type = "button";
+  bubble.className = "michu-bubble";
+  bubble.hidden = true;
+  map.getContainer().appendChild(bubble);
+  let info = null;
+  bubble.addEventListener("click", (e) => { e.stopPropagation(); if (info) api.openGuideMission?.(info.id); });
+  const placeBubble = () => {
+    const show = Boolean(target && info && document.body.classList.contains("game-active") && !document.querySelector(".quiz-modal:not([hidden]), #story-box:not([hidden])"));
+    bubble.hidden = !show;
+    if (!show) return;
+    const p = map.project(target);
+    const rect = map.getContainer().getBoundingClientRect();
+    const inView = p.x > 20 && p.y > 60 && p.x < rect.width - 20 && p.y < rect.height + 40;
+    bubble.hidden = !inView;
+    bubble.style.transform = `translate(${Math.round(p.x)}px, ${Math.round(p.y - PIXELS_TALL * 2.35)}px) translate(-50%, -100%)`;
+  };
+  map.on("move", placeBubble);
+  const update = () => {
+    target = api.getGuideTarget?.() || null;
+    info = api.getGuideInfo?.() || null;
+    if (info) bubble.innerHTML = `<small>다음 기억 · ${info.place}</small><b>${info.title.replace(/[<>&]/g, "")}</b>`;
+    placeBubble();
+    map.triggerRepaint();
+  };
   const install = () => { if (!map.getLayer(LAYER_ID)) map.addLayer(layer); update(); };
   if (map.loaded()) install(); else map.once("load", install);
   window.addEventListener("incheon-go:progress", update);
