@@ -2060,3 +2060,11 @@ body.map-pick .mission-panel, body.map-pick .field-hud, body.map-pick .walk-hud 
   .pick-bar .pick-message { font-size: 12.5px; }
   .pick-actions button { padding: 9px 13px; font-size: 12.5px; }
 }
+
+/* ── 여는 장면 (restore-cinematic.js playOpening): 맑은 낮 하늘 → 어둠 ── */
+.restore-cine.opening { background: radial-gradient(ellipse at 50% 35%, #1d2424, #070a0a 75%); }
+.restore-cine.opening .restore-cine-sky { opacity: 1; background: linear-gradient(180deg, #5fb4ff 0%, #9fd6ff 45%, #e6f6ff 75%, #fff1cf 100%); }
+.restore-cine.opening .restore-cine-label { color: #fff; background: rgba(0,0,0,.4); white-space: normal; text-align: center; width: max-content; max-width: calc(100% - 40px); word-break: keep-all; }
+.restore-cine.opening .restore-cine-title b { color: #c7ff58; letter-spacing: .02em; }
+.restore-cine-tags { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.restore-cine-tag { position: absolute; left: 0; top: 0; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.85); color: #17302a; font-size: 12.5px; font-weight: 800; white-space: nowrap; box-shadow: 0 4px 14px rgba(0,0,0,.18); transition: opacity .3s; }

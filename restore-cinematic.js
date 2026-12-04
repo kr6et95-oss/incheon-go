@@ -1,21 +1,21 @@
-// INCHEON GO! — 색 복원 장면 (three.js 로 실시간으로 그리는 컷신)
-// 한 지역의 기억을 모두 되찾으면, 안개 낀 회색 무대 위로 미추가 등불을 들고 날아가
-// 그 지역 랜드마크를 하나씩 비추고, 빛이 닿은 건물부터 색이 돌아옵니다.
-// 영상 파일 없이 이미 있는 GLB(랜드마크·미추)로 그리므로 데이터를 거의 쓰지 않습니다.
+// INCHEON GO! — three.js 로 실시간으로 그리는 컷신 두 가지
+//   · 여는 장면(playOpening): 바다와 섬, 공항, 다리, 항구, 도시가 어우러진 인천 전체를 작은 입체 지도로
+//     보여 준 뒤, 서해에서 '망각의 안개'가 밀려와 도시의 색을 서쪽부터 지워 갑니다. 어둠 속에서
+//     개항장 위로 미추의 등불이 켜지면, 등불 둘레만 동그랗게 색이 돌아와요(게임의 색 복원 원과 같은 모습).
+//   · 색 복원 장면(play): 한 지역의 기억을 모두 되찾으면, 미추가 등불을 들고 날아가
+//     그 지역 랜드마크를 하나씩 비추고, 빛이 닿은 건물부터 색이 돌아옵니다.
+// 영상 파일 없이 그때그때 그리므로 데이터를 거의 쓰지 않습니다(여는 장면은 미추 모델 하나만 받음).
 //
-// 쓰는 법: window.IncheonRestoreCinematic.play("songdo") → 장면이 끝나면 resolve 되는 Promise
+// 쓰는 법: window.IncheonRestoreCinematic.play("songdo") / .playOpening()
+//          → 장면이 끝나면 resolve 되는 Promise
 // WebGL 을 못 쓰거나, 움직임 줄이기 설정이면 바로 끝납니다(기존 이야기만 나옴).
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
-const MAX_LANDMARKS = 6;          // 한 장면에 올리는 랜드마크 수 (휴대폰 성능)
+const MAX_LANDMARKS = 6;          // 색 복원 장면에 올리는 랜드마크 수 (휴대폰 성능)
 const LOAD_TIMEOUT_MS = 7000;     // 이 시간 안에 못 받은 모델은 빼고 시작
-const INTRO_S = 1.4;              // 미추가 나타나는 시간
-const STEP_S = 1.25;              // 랜드마크 하나를 비추는 시간
-const FLY_S = 0.8;                //  └ 그중 날아가는 시간
-const OUTRO_S = 3.4;              // 모두 밝아진 뒤 제목을 보여 주는 시간
 const MICHU_URL = "./assets/michu/michu.glb?v=1"; // michu-3d.js 와 같은 주소(캐시 재사용)
 
 let gltfLoader = null;
@@ -28,38 +28,53 @@ function getLoader() {
   gltfLoader.setMeshoptDecoder(MeshoptDecoder);
   return gltfLoader;
 }
-
 function loadGLB(url) {
   return new Promise((resolve, reject) => {
     getLoader().load(new URL(url, document.baseURI).href, resolve, undefined, reject);
   });
 }
-
 function withTimeout(promise, ms) {
   return Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(null), ms))]);
 }
 
-// 재질마다 '색 되찾기' 손잡이(uColor: 0 = 회색, 1 = 원래 색)를 붙입니다.
-function addColorControl(root) {
-  const uniform = { value: 0 };
+// ---------------------------------------------------------------------------
+// 색 손잡이: 재질의 마지막 색을 회색 ↔ 원래 색으로 섞습니다.
+//   uColor  0 = 회색, 1 = 원래 색
+//   uSweep  이 x 좌표보다 서쪽은 회색 (안개가 서쪽 바다에서 밀려오는 모습). 아주 작은 값이면 꺼짐
+//   uLampPos/uLampR  등불 둘레 반지름 안은 원래 색 (색 복원 원)
+// ---------------------------------------------------------------------------
+function makeColorUniforms(initial = 0) {
+  return { uColor: { value: initial }, uSweep: { value: -1e4 }, uLampPos: { value: new THREE.Vector3() }, uLampR: { value: 0 } };
+}
+function addColorControl(root, uniforms = makeColorUniforms()) {
   root.traverse((object) => {
     if (!object.isMesh) return;
     const list = (Array.isArray(object.material) ? object.material : [object.material]).map((source) => {
       const material = source.clone();
       material.onBeforeCompile = (shader) => {
-        shader.uniforms.uColor = uniform;
+        Object.assign(shader.uniforms, uniforms);
+        shader.vertexShader = shader.vertexShader
+          .replace("void main() {", "varying vec3 vRestoreWorld;\nvoid main() {")
+          .replace("#include <project_vertex>", `#include <project_vertex>
+  vec4 restoreW = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+  restoreW = instanceMatrix * restoreW;
+  #endif
+  vRestoreWorld = (modelMatrix * restoreW).xyz;`);
         shader.fragmentShader = shader.fragmentShader
-          .replace("void main() {", "uniform float uColor;\nvoid main() {")
+          .replace("void main() {", "uniform float uColor;\nuniform float uSweep;\nuniform vec3 uLampPos;\nuniform float uLampR;\nvarying vec3 vRestoreWorld;\nvoid main() {")
           .replace("#include <dithering_fragment>", `#include <dithering_fragment>
+  float restoreAmt = min(uColor, smoothstep(uSweep - 4.0, uSweep + 4.0, vRestoreWorld.x));
+  if (uLampR > 0.0) restoreAmt = max(restoreAmt, 1.0 - smoothstep(uLampR * 0.55, uLampR, distance(vRestoreWorld.xz, uLampPos.xz)));
   float restoreGrey = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
-  gl_FragColor.rgb = mix(vec3(restoreGrey) * vec3(0.8, 0.85, 0.83), gl_FragColor.rgb, uColor);`);
+  gl_FragColor.rgb = mix(vec3(restoreGrey) * vec3(0.8, 0.85, 0.83), gl_FragColor.rgb, restoreAmt);`);
       };
-      material.customProgramCacheKey = () => "incheon-restore-grey";
+      material.customProgramCacheKey = () => "incheon-restore-grey-v2";
       return material;
     });
     object.material = list.length === 1 ? list[0] : list;
   });
-  return uniform;
+  return uniforms.uColor;
 }
 
 // 모델을 바닥 가운데에 세우고, 높이 targetH(가로는 maxW 이하)에 맞춥니다.
@@ -90,6 +105,259 @@ function softDotTexture() {
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
 }
+function radialFadeTexture(inner = 20) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  const gradient = ctx.createRadialGradient(64, 64, inner, 64, 64, 64);
+  gradient.addColorStop(0, "#fff");
+  gradient.addColorStop(1, "#000");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(canvas);
+}
+
+function easeInOut(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+const clamp01 = (t) => Math.min(1, Math.max(0, t));
+const phase = (t, start, length) => clamp01((t - start) / length);
+const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+// ---------------------------------------------------------------------------
+// 껍데기: 화면 덮개, 렌더러, 카메라, 불꽃, 안개 구름, 지명 표, 돌리기·닫기. 두 장면이 함께 씁니다.
+// ---------------------------------------------------------------------------
+function createShell({ ariaLabel, className = "", options = {} }) {
+  const overlay = document.createElement("div");
+  overlay.className = `restore-cine ${className}`.trim();
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-label", ariaLabel);
+  overlay.innerHTML = `
+    <div class="restore-cine-sky" aria-hidden="true"></div>
+    <canvas></canvas>
+    <div class="restore-cine-tags" aria-hidden="true"></div>
+    <p class="restore-cine-label" aria-live="polite"></p>
+    <div class="restore-cine-title" hidden><small></small><b></b><span></span></div>
+    <button class="restore-cine-skip" type="button">건너뛰기 ▶▶</button>`;
+  document.body.append(overlay);
+
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas: overlay.querySelector("canvas"), antialias: true, alpha: true, powerPreference: "high-performance" });
+  } catch {
+    overlay.remove();
+    return null;
+  }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.setClearColor(0x000000, 0);
+  const sound = window.IncheonSound;
+  sound?.duck(true);
+
+  const shell = {
+    overlay, renderer, sound,
+    label: overlay.querySelector(".restore-cine-label"),
+    title: overlay.querySelector(".restore-cine-title"),
+    sky: overlay.querySelector(".restore-cine-sky"),
+    scene: new THREE.Scene(),
+    camera: new THREE.PerspectiveCamera(40, 1, 0.05, 600),
+    dot: softDotTexture(),
+    finished: false,
+    lookAt: new THREE.Vector3(),
+    camDistance: 10,
+    camDir: () => new THREE.Vector3(0, 0.6, 1).normalize(),
+    focus: null,       // { point, amount 0~1, zoom } 이면 그곳으로 다가갑니다
+    tagOpacity: 1,
+  };
+  let raf = 0;
+  let finish;
+  shell.done = new Promise((resolve) => { finish = resolve; });
+
+  // ── 카메라: corners 가 모두 화면 안에 들어오는 가장 가까운 거리 ──
+  let corners = [];
+  const resize = () => {
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    const { camera } = shell;
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    let lo = 0.5, hi = 300;
+    for (let k = 0; k < 26; k += 1) {
+      const d = (lo + hi) / 2;
+      camera.position.copy(shell.lookAt).addScaledVector(shell.camDir(), d);
+      camera.lookAt(shell.lookAt);
+      camera.updateMatrixWorld();
+      const fits = corners.every((c) => { const p = c.clone().project(camera); return Math.abs(p.x) < 0.92 && Math.abs(p.y) < 0.8 && p.z < 1; });
+      if (fits) hi = d; else lo = d;
+    }
+    shell.camDistance = hi;
+  };
+  shell.frame = (box, margin = 0) => {
+    corners = [];
+    for (const x of [box.min.x - margin, box.max.x + margin]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z - margin, box.max.z + margin]) corners.push(new THREE.Vector3(x, y, z));
+    resize();
+  };
+  window.addEventListener("resize", resize);
+
+  shell.close = () => {
+    if (shell.finished) return;
+    shell.finished = true;
+    cancelAnimationFrame(raf);
+    window.removeEventListener("resize", resize);
+    sound?.duck(false);
+    overlay.classList.add("leaving");
+    setTimeout(() => {
+      shell.scene.traverse((object) => {
+        object.geometry?.dispose?.();
+        const materials = Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
+        materials.forEach((material) => {
+          Object.values(material).forEach((value) => value?.isTexture && value.dispose());
+          material.dispose();
+        });
+      });
+      renderer.dispose();
+      renderer.forceContextLoss();
+      overlay.remove();
+      finish();
+    }, 350);
+  };
+  overlay.querySelector(".restore-cine-skip").addEventListener("click", (event) => { event.stopPropagation(); shell.close(); });
+  overlay.addEventListener("click", () => { if (!shell.title.hidden) shell.close(); });
+
+  // ── 불꽃(빛 고리 + 반짝이). scale 로 장면 크기에 맞춥니다 ──
+  const bursts = [];
+  const sparkColors = [new THREE.Color(0xc7ff58), new THREE.Color(0xffd36b), new THREE.Color(0xff8fb1), new THREE.Color(0x7fd6ff)];
+  shell.spawnBurst = (center, height, { ring: withRing = true, scale = 1 } = {}) => {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.85, 1, 64),
+      new THREE.MeshBasicMaterial({ color: 0xc7ff58, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.copy(center).setY(center.y + 0.03);
+    ring.visible = withRing;
+    const count = 90;
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const velocities = [];
+    for (let k = 0; k < count; k += 1) {
+      positions.set([center.x, center.y + height * (0.3 + Math.random() * 0.7), center.z], k * 3);
+      const c = sparkColors[k % sparkColors.length];
+      colors.set([c.r, c.g, c.b], k * 3);
+      const a = Math.random() * Math.PI * 2;
+      const s = (0.6 + Math.random() * 1.4) * scale;
+      velocities.push(new THREE.Vector3(Math.cos(a) * s, (1 + Math.random() * 2.2) * scale, Math.sin(a) * s));
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    const points = new THREE.Points(geometry, new THREE.PointsMaterial({ map: shell.dot, size: 0.13 * scale, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    shell.scene.add(ring, points);
+    bursts.push({ ring, points, velocities, age: 0, scale, floor: center.y + 0.02 });
+  };
+  function updateBursts(dt) {
+    for (let b = bursts.length - 1; b >= 0; b -= 1) {
+      const burst = bursts[b];
+      burst.age += dt;
+      const k = burst.age / 1.4;
+      burst.ring.scale.setScalar((0.3 + k * 3.2) * burst.scale);
+      burst.ring.material.opacity = Math.max(0, 1 - k);
+      const attr = burst.points.geometry.attributes.position;
+      burst.velocities.forEach((v, idx) => {
+        v.y -= 2.4 * burst.scale * dt;
+        attr.array[idx * 3] += v.x * dt;
+        attr.array[idx * 3 + 1] = Math.max(burst.floor, attr.array[idx * 3 + 1] + v.y * dt);
+        attr.array[idx * 3 + 2] += v.z * dt;
+      });
+      attr.needsUpdate = true;
+      burst.points.material.opacity = Math.max(0, 1 - k * 0.8);
+      if (k >= 1.25) {
+        shell.scene.remove(burst.ring, burst.points);
+        burst.ring.geometry.dispose(); burst.ring.material.dispose();
+        burst.points.geometry.dispose(); burst.points.material.dispose();
+        bursts.splice(b, 1);
+      }
+    }
+  }
+
+  // ── 지명 표: 3D 위치를 따라다니는 글자 ──
+  const tags = [];
+  const tagLayer = overlay.querySelector(".restore-cine-tags");
+  shell.addTag = (text, position) => {
+    const el = document.createElement("span");
+    el.className = "restore-cine-tag";
+    el.textContent = text;
+    tagLayer.append(el);
+    tags.push({ el, position });
+  };
+  function updateTags() {
+    tags.forEach(({ el, position }) => {
+      const p = position.clone().project(shell.camera);
+      const visible = p.z < 1 && Math.abs(p.x) < 1.1 && Math.abs(p.y) < 1.1;
+      el.style.opacity = visible ? String(shell.tagOpacity) : "0";
+      el.style.transform = `translate(${((p.x + 1) / 2) * window.innerWidth}px, ${((1 - p.y) / 2) * window.innerHeight}px) translate(-50%, -100%)`;
+    });
+  }
+
+  // ── 장면마다 update(t, dt) 만 정해 주면 됩니다. total 초가 지나면 저절로 닫혀요 ──
+  shell.run = (total, update) => {
+    const clock = new THREE.Clock();
+    const { camera, scene } = shell;
+    const frame = () => {
+      if (shell.finished) return;
+      raf = requestAnimationFrame(frame);
+      let dt = Math.min(clock.getDelta(), 0.05);
+      let t = clock.elapsedTime;
+      if (options.freezeAt !== undefined) { t = options.freezeAt; dt = 0.05; }
+      update(t, dt);
+      updateBursts(dt);
+      // 카메라: 천천히 돌며 조금씩 다가갑니다.
+      const orbit = -0.35 + (t / total) * 0.7;
+      const amount = shell.focus?.amount || 0;
+      const target = amount ? shell.lookAt.clone().lerp(shell.focus.point, amount) : shell.lookAt;
+      const dist = shell.camDistance * (1.12 - 0.12 * clamp01(t / total)) * (1 - (shell.focus?.zoom ?? 0.62) * amount);
+      camera.position.copy(target).addScaledVector(shell.camDir().applyAxisAngle(new THREE.Vector3(0, 1, 0), orbit), dist);
+      camera.lookAt(target);
+      renderer.render(scene, camera);
+      updateTags();
+      if (t >= total && options.freezeAt === undefined) shell.close();
+    };
+    raf = requestAnimationFrame(frame);
+  };
+  shell.popLabel = (text) => {
+    shell.label.textContent = text;
+    shell.label.classList.remove("pop");
+    void shell.label.offsetWidth;
+    shell.label.classList.add("pop");
+  };
+  shell.showTitle = (small, big, sub) => {
+    shell.title.querySelector("small").textContent = small;
+    shell.title.querySelector("b").textContent = big;
+    shell.title.querySelector("span").textContent = sub;
+    shell.title.hidden = false;
+    shell.label.textContent = "";
+  };
+  return shell;
+}
+
+// 미추 + 등불 빛. 모델을 못 받으면 빛 구슬로 대신합니다.
+function buildMichu(shell, gltf, { height, glowScale, lampDistance, lampIntensity }) {
+  const michu = new THREE.Group();
+  if (gltf) michu.add(fitModel(gltf.scene, height, height * 1.1).holder);
+  else michu.add(new THREE.Mesh(new THREE.SphereGeometry(height * 0.3, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffe08a })));
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: shell.dot, color: 0xffd36b, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.9, fog: false }));
+  glow.scale.setScalar(glowScale);
+  glow.position.set(0, height * 0.55, height * 0.22);
+  const lamp = new THREE.PointLight(0xffc96b, lampIntensity, lampDistance, 1.3);
+  lamp.position.copy(glow.position);
+  michu.add(glow, lamp);
+  shell.scene.add(michu);
+  return { michu, glow, lamp };
+}
+
+// ===========================================================================
+// 색 복원 장면
+// ===========================================================================
+const INTRO_S = 1.4;   // 미추가 나타나는 시간
+const STEP_S = 1.25;   // 랜드마크 하나를 비추는 시간
+const FLY_S = 0.8;     //  └ 그중 날아가는 시간
+const OUTRO_S = 3.4;   // 모두 밝아진 뒤 제목을 보여 주는 시간
 
 // 지역 랜드마크 가운데 모델이 있는 것을 최대 MAX_LANDMARKS 개, 고르게 고릅니다.
 function pickLandmarks(chapterId) {
@@ -98,76 +366,27 @@ function pickLandmarks(chapterId) {
   return Array.from({ length: MAX_LANDMARKS }, (_, i) => all[Math.round((i * (all.length - 1)) / (MAX_LANDMARKS - 1))]);
 }
 
-function buildOverlay(chapterName) {
-  const root = document.createElement("div");
-  root.className = "restore-cine";
-  root.setAttribute("role", "dialog");
-  root.setAttribute("aria-label", `${chapterName} 색 복원 장면`);
-  root.innerHTML = `
-    <div class="restore-cine-sky" aria-hidden="true"></div>
-    <canvas></canvas>
-    <p class="restore-cine-label" aria-live="polite">기억을 모으는 중…</p>
-    <div class="restore-cine-title" hidden>
-      <small>COLOR RESTORED</small>
-      <b></b>
-      <span></span>
-    </div>
-    <button class="restore-cine-skip" type="button">건너뛰기 ▶▶</button>`;
-  document.body.append(root);
-  return root;
-}
-
-function easeInOut(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
-const clamp01 = (t) => Math.min(1, Math.max(0, t));
-
 // options.freezeAt(초): 그 순간에서 멈춰 보여 줍니다 (화면 점검용).
 async function play(chapterId, options = {}) {
-  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  if (reducedMotion()) return;
   const chapter = (window.INCHEON_GO_WORLD?.chapters || []).find((c) => c.id === chapterId);
   const defs = pickLandmarks(chapterId);
   if (!chapter || defs.length === 0) return;
+  const shell = createShell({ ariaLabel: `${chapter.name} 색 복원 장면`, options });
+  if (!shell) return;
+  const { scene, sky, title, sound } = shell;
+  shell.label.textContent = "기억을 모으는 중…";
 
-  const overlay = buildOverlay(chapter.name);
-  const canvas = overlay.querySelector("canvas");
-  const label = overlay.querySelector(".restore-cine-label");
-  const title = overlay.querySelector(".restore-cine-title");
-  const sky = overlay.querySelector(".restore-cine-sky");
-  const sound = window.IncheonSound;
-
-  let renderer;
-  try {
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
-  } catch {
-    overlay.remove();
-    return;
-  }
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.setClearColor(0x000000, 0);
-  sound?.duck(true);
-
-  let finished = false;
-  let finish;
-  let raf = 0;
-  let scene = null;
-  const done = new Promise((resolve) => { finish = resolve; });
-  overlay.querySelector(".restore-cine-skip").addEventListener("click", (event) => { event.stopPropagation(); close(); });
-  overlay.addEventListener("click", () => { if (!title.hidden) close(); });
-
-  // ── 모델 받기 ──
   const [michuGltf, ...landmarkGltfs] = await Promise.all([
     withTimeout(loadGLB(MICHU_URL).catch(() => null), LOAD_TIMEOUT_MS),
     ...defs.map((def) => withTimeout(loadGLB(def.model.url).catch(() => null), LOAD_TIMEOUT_MS)),
   ]);
-  if (finished) return done;
+  shell.label.textContent = "";
+  if (shell.finished) return shell.done;
   const loaded = defs.map((def, i) => ({ def, gltf: landmarkGltfs[i] })).filter((x) => x.gltf);
-  if (loaded.length === 0) { close(); return done; }
+  if (loaded.length === 0) { shell.close(); return shell.done; }
 
-  // ── 무대 ──
-  scene = new THREE.Scene();
-  const fogGrey = new THREE.Color(0x8d9894);
-  const fogClear = new THREE.Color(0x35506a);
-  scene.fog = new THREE.FogExp2(fogGrey.clone(), 0.1);
+  scene.fog = new THREE.FogExp2(0x8d9894, 0.1);
   const hemi = new THREE.HemisphereLight(0xfff6e0, 0x3a4a44, 0.4);
   const sun = new THREE.DirectionalLight(0xffe2b8, 0.3);
   sun.position.set(-3, 6, 4);
@@ -175,67 +394,41 @@ async function play(chapterId, options = {}) {
 
   // 휴대폰처럼 세로로 긴 화면은 앞뒤로 지그재그, 가로 화면은 둥글게 늘어놓습니다.
   const n = loaded.length;
-  const portrait = () => window.innerWidth / window.innerHeight < 1;
-  const layoutPortrait = portrait();
+  const portrait = window.innerWidth / window.innerHeight < 1;
   const spots = loaded.map((_, i) => {
-    if (layoutPortrait) return new THREE.Vector3(n === 1 ? 0 : (i % 2 ? 0.7 : -0.7), 0, (n - 1) * 0.6 - i * 1.2);
+    if (portrait) return new THREE.Vector3(n === 1 ? 0 : (i % 2 ? 0.7 : -0.7), 0, (n - 1) * 0.6 - i * 1.2);
     const a = n === 1 ? 0 : -0.95 + (1.9 * i) / (n - 1);
     const r = 2.2 + n * 0.3;
     return new THREE.Vector3(r * Math.sin(a), 0, -r * Math.cos(a) + r * 0.7);
   });
-
   const items = loaded.map(({ def, gltf }, i) => {
     (def.model.removeNodes || []).forEach((name) => gltf.scene.getObjectByName(name)?.removeFromParent());
     const color = addColorControl(gltf.scene);
-    const { holder, height } = fitModel(gltf.scene, 1.55, layoutPortrait ? 1.3 : 1.7);
+    const { holder, height } = fitModel(gltf.scene, 1.55, portrait ? 1.3 : 1.7);
     holder.position.copy(spots[i]);
-    holder.rotation.y = (layoutPortrait ? (i % 2 ? -0.5 : 0.5) : -spots[i].x * 0.18);
+    holder.rotation.y = portrait ? (i % 2 ? -0.5 : 0.5) : -spots[i].x * 0.18;
     scene.add(holder);
     return { def, holder, height, color, restoredAt: null };
   });
 
-  // 바닥: 회색에서 초록빛으로
+  // 바닥: 회색에서 초록빛으로, 가장자리는 하늘로 부드럽게 사라지게
   const bounds = new THREE.Box3();
   items.forEach((item) => bounds.expandByObject(item.holder));
   const sphere = bounds.getBoundingSphere(new THREE.Sphere());
-  // 가장자리는 하늘로 부드럽게 사라지게(알파 그라데이션)
-  const fade = document.createElement("canvas");
-  fade.width = fade.height = 128;
-  const fadeCtx = fade.getContext("2d");
-  const fadeGradient = fadeCtx.createRadialGradient(64, 64, 20, 64, 64, 64);
-  fadeGradient.addColorStop(0, "#fff");
-  fadeGradient.addColorStop(1, "#000");
-  fadeCtx.fillStyle = fadeGradient;
-  fadeCtx.fillRect(0, 0, 128, 128);
   const ground = new THREE.Mesh(
     new THREE.CircleGeometry(sphere.radius * 2.6, 64),
-    new THREE.MeshStandardMaterial({ color: 0x2f6a55, roughness: 0.95, transparent: true, alphaMap: new THREE.CanvasTexture(fade), depthWrite: false })
+    new THREE.MeshStandardMaterial({ color: 0x2f6a55, roughness: 0.95, transparent: true, alphaMap: radialFadeTexture(), depthWrite: false })
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(sphere.center.x, -0.01, sphere.center.z);
   const groundColor = addColorControl(ground);
   scene.add(ground);
 
-  // 미추 (모델을 못 받으면 빛 구슬)
-  const michu = new THREE.Group();
-  if (michuGltf) {
-    const { holder } = fitModel(michuGltf.scene, 0.55, 0.6);
-    michu.add(holder);
-  } else {
-    michu.add(new THREE.Mesh(new THREE.SphereGeometry(0.16, 24, 16), new THREE.MeshBasicMaterial({ color: 0xffe08a })));
-  }
-  const dot = softDotTexture();
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: 0xffd36b, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.9, fog: false }));
-  glow.scale.setScalar(0.9);
-  glow.position.set(0, 0.3, 0.12);
-  const lamp = new THREE.PointLight(0xffc96b, 7, 4.5, 1.4);
-  lamp.position.copy(glow.position);
-  michu.add(glow, lamp);
-  scene.add(michu);
+  const { michu } = buildMichu(shell, michuGltf, { height: 0.55, glowScale: 0.9, lampDistance: 4.5, lampIntensity: 7 });
 
   // 안개 구름: 색이 돌아올수록 걷힙니다.
   const mist = Array.from({ length: 14 }, (_, i) => {
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: 0xb9c2be, transparent: true, depthWrite: false, opacity: 0.22 }));
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: shell.dot, color: 0xb9c2be, transparent: true, depthWrite: false, opacity: 0.22 }));
     const angle = (i / 14) * Math.PI * 2;
     const r = sphere.radius * (0.5 + (i % 3) * 0.35);
     sprite.position.set(sphere.center.x + Math.cos(angle) * r, 0.5 + (i % 4) * 0.35, sphere.center.z + Math.sin(angle) * r);
@@ -245,109 +438,41 @@ async function play(chapterId, options = {}) {
     return sprite;
   });
 
-  // 색이 돌아올 때의 빛 고리와 불꽃
-  const bursts = [];
-  const sparkColors = [new THREE.Color(0xc7ff58), new THREE.Color(0xffd36b), new THREE.Color(0xff8fb1), new THREE.Color(0x7fd6ff)];
-  function spawnBurst(item) {
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.85, 1, 64),
-      new THREE.MeshBasicMaterial({ color: 0xc7ff58, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.copy(item.holder.position).setY(0.03);
-    const count = 90;
-    const positions = new Float32Array(count * 3);
-    const colors = new Float32Array(count * 3);
-    const velocities = [];
-    for (let k = 0; k < count; k += 1) {
-      positions.set([item.holder.position.x, item.height * (0.3 + Math.random() * 0.7), item.holder.position.z], k * 3);
-      const c = sparkColors[k % sparkColors.length];
-      colors.set([c.r, c.g, c.b], k * 3);
-      const a = Math.random() * Math.PI * 2;
-      const s = 0.6 + Math.random() * 1.4;
-      velocities.push(new THREE.Vector3(Math.cos(a) * s, 1 + Math.random() * 2.2, Math.sin(a) * s));
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    const points = new THREE.Points(geometry, new THREE.PointsMaterial({ map: dot, size: 0.13, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-    scene.add(ring, points);
-    bursts.push({ ring, points, velocities, age: 0 });
-  }
+  shell.lookAt.copy(sphere.center).setY(0.7);
+  shell.camDir = () => new THREE.Vector3(0, portrait ? 0.95 : 0.6, 1).normalize();
+  shell.frame(new THREE.Box3(new THREE.Vector3(bounds.min.x, 0, bounds.min.z), new THREE.Vector3(bounds.max.x, bounds.max.y + 0.9, bounds.max.z)), 0.3);
 
-  // ── 카메라 ──
-  const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 200);
-  const lookAt = sphere.center.clone().setY(0.7);
-  let camDistance = 10;
-  const camDir = () => new THREE.Vector3(0, layoutPortrait ? 0.95 : 0.6, 1).normalize();
-  const corners = [];
-  for (const x of [bounds.min.x - 0.3, bounds.max.x + 0.3]) for (const y of [0, bounds.max.y + 0.9]) for (const z of [bounds.min.z - 0.3, bounds.max.z + 0.3]) corners.push(new THREE.Vector3(x, y, z));
-  function resize() {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    // 무대 전체(가장자리 여유 포함)가 화면 안에 들어오는 가장 가까운 거리를 찾습니다.
-    let lo = 1, hi = 80;
-    for (let k = 0; k < 24; k += 1) {
-      const d = (lo + hi) / 2;
-      camera.position.copy(lookAt).addScaledVector(camDir(), d);
-      camera.lookAt(lookAt);
-      camera.updateMatrixWorld();
-      const fits = corners.every((c) => { const p = c.clone().project(camera); return Math.abs(p.x) < 0.92 && Math.abs(p.y) < 0.8 && p.z < 1; });
-      if (fits) hi = d; else lo = d;
-    }
-    camDistance = hi;
-  }
-  resize();
-  window.addEventListener("resize", resize);
-
-  // 미추가 날아갈 길: 위 → 각 랜드마크 머리 위 → 하늘 가운데
+  const fogGrey = new THREE.Color(0x8d9894);
+  const fogClear = new THREE.Color(0x35506a);
   const above = (item) => item.holder.position.clone().setY(item.height + 0.45);
-  const startPoint = lookAt.clone().add(new THREE.Vector3(0, -0.4, sphere.radius * 0.6));
-  const endPoint = lookAt.clone().add(new THREE.Vector3(0, 1.5, sphere.radius * 0.25));
+  const startPoint = shell.lookAt.clone().add(new THREE.Vector3(0, -0.4, sphere.radius * 0.6));
+  const endPoint = shell.lookAt.clone().add(new THREE.Vector3(0, 1.5, sphere.radius * 0.25));
   const outroAt = INTRO_S + n * STEP_S + 0.3;
   const total = outroAt + OUTRO_S;
-
-  title.querySelector("b").textContent = `${chapter.name}의 색이 돌아왔어요!`;
-  title.querySelector("span").textContent = items.map((item) => item.def.name).join(" · ");
-  label.textContent = "";
-
-  const clock = new THREE.Clock();
-  const fogTint = new THREE.Color();
   let restoredCount = 0;
   let progress = 0;
   let lastItem = null;
 
-  function frame() {
-    if (finished) return;
-    raf = requestAnimationFrame(frame);
-    let dt = Math.min(clock.getDelta(), 0.05);
-    let t = clock.elapsedTime;
-    if (options.freezeAt !== undefined) { t = options.freezeAt; dt = 0.05; }
-
-    // 미추 위치
+  shell.run(total, (t, dt) => {
+    // 미추 위치: 위 → 각 랜드마크 머리 위 → 하늘 가운데
     const step = Math.floor((t - INTRO_S) / STEP_S);
     let pos;
     if (t < INTRO_S) {
       const k = easeInOut(clamp01(t / INTRO_S));
-      pos = startPoint.clone().lerp(lookAt.clone().setY(1.6), k);
+      pos = startPoint.clone().lerp(shell.lookAt.clone().setY(1.6), k);
       michu.scale.setScalar(0.2 + 0.8 * k);
     } else if (step < n) {
       const local = t - INTRO_S - step * STEP_S;
-      const from = step === 0 ? lookAt.clone().setY(1.6) : above(items[step - 1]);
-      const to = above(items[step]);
+      const from = step === 0 ? shell.lookAt.clone().setY(1.6) : above(items[step - 1]);
       const k = easeInOut(clamp01(local / FLY_S));
-      pos = from.clone().lerp(to, k);
+      pos = from.clone().lerp(above(items[step]), k);
       pos.y += Math.sin(k * Math.PI) * 0.6;
       michu.scale.setScalar(1);
     } else {
       const k = easeInOut(clamp01((t - outroAt) / 1.2));
-      pos = (lastItem ? above(lastItem) : lookAt).clone().lerp(endPoint, k);
+      pos = (lastItem ? above(lastItem) : shell.lookAt).clone().lerp(endPoint, k);
       if (title.hidden && t >= outroAt) {
-        title.hidden = false;
-        label.textContent = "";
+        shell.showTitle("COLOR RESTORED", `${chapter.name}의 색이 돌아왔어요!`, items.map((item) => item.def.name).join(" · "));
         sound?.play("ember");
       }
     }
@@ -362,92 +487,381 @@ async function play(chapterId, options = {}) {
       if (item.restoredAt !== null || t < at) return;
       item.restoredAt = at;
       restoredCount += 1;
-      spawnBurst(item);
-      if (title.hidden) label.textContent = `✦ ${item.def.name}`;
-      label.classList.remove("pop");
-      void label.offsetWidth;
-      label.classList.add("pop");
+      shell.spawnBurst(item.holder.position, item.height);
+      if (title.hidden) shell.popLabel(`✦ ${item.def.name}`);
       sound?.play("blip");
     });
-    // 색이 돌아오는 정도
     items.forEach((item) => {
       if (item.restoredAt !== null) item.color.value = easeInOut(clamp01((t - item.restoredAt) / 0.9));
     });
-    const target = restoredCount / n;
-    progress += (target - progress) * Math.min(1, dt * 2.5);
+    progress += (restoredCount / n - progress) * Math.min(1, dt * 2.5);
     groundColor.value = progress;
     hemi.intensity = 0.4 + progress * 1.4;
     sun.intensity = 0.3 + progress * 1.9;
-    scene.fog.density = (0.75 - progress * 0.65) / camDistance;
-    fogTint.copy(fogGrey).lerp(fogClear, progress);
-    scene.fog.color.copy(fogTint);
+    scene.fog.density = (0.75 - progress * 0.65) / shell.camDistance;
+    scene.fog.color.copy(fogGrey).lerp(fogClear, progress);
     sky.style.opacity = String(progress);
     mist.forEach((sprite, i) => {
       sprite.material.opacity = 0.22 * (1 - progress);
       sprite.position.x += Math.sin(t * 0.3 + i) * sprite.userData.drift * dt;
     });
-
-    // 빛 고리와 불꽃
-    for (let b = bursts.length - 1; b >= 0; b -= 1) {
-      const burst = bursts[b];
-      burst.age += dt;
-      const k = burst.age / 1.4;
-      burst.ring.scale.setScalar(0.3 + k * 3.2);
-      burst.ring.material.opacity = Math.max(0, 1 - k);
-      const attr = burst.points.geometry.attributes.position;
-      burst.velocities.forEach((v, idx) => {
-        v.y -= 2.4 * dt;
-        attr.array[idx * 3] += v.x * dt;
-        attr.array[idx * 3 + 1] = Math.max(0.02, attr.array[idx * 3 + 1] + v.y * dt);
-        attr.array[idx * 3 + 2] += v.z * dt;
-      });
-      attr.needsUpdate = true;
-      burst.points.material.opacity = Math.max(0, 1 - k * 0.8);
-      if (k >= 1.25) {
-        scene.remove(burst.ring, burst.points);
-        burst.ring.geometry.dispose(); burst.ring.material.dispose();
-        burst.points.geometry.dispose(); burst.points.material.dispose();
-        bursts.splice(b, 1);
-      }
-    }
-
-    // 카메라: 천천히 돌며 조금씩 다가갑니다.
-    const orbit = -0.35 + (t / total) * 0.7;
-    const dist = camDistance * (1.12 - 0.12 * clamp01(t / total));
-    const dir = camDir().applyAxisAngle(new THREE.Vector3(0, 1, 0), orbit);
-    camera.position.copy(lookAt).addScaledVector(dir, dist);
-    camera.lookAt(lookAt);
-
-    renderer.render(scene, camera);
-    if (t >= total && options.freezeAt === undefined) close();
-  }
-  raf = requestAnimationFrame(frame);
-  return done;
-
-  function close() {
-    if (finished) return;
-    finished = true;
-    cancelAnimationFrame(raf);
-    window.removeEventListener("resize", resize);
-    sound?.duck(false);
-    overlay.classList.add("leaving");
-    setTimeout(() => {
-      if (scene) {
-        scene.traverse((object) => {
-          object.geometry?.dispose?.();
-          const materials = Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
-          materials.forEach((material) => {
-            Object.values(material).forEach((value) => value?.isTexture && value.dispose());
-            material.dispose();
-          });
-        });
-      }
-      renderer.dispose();
-      renderer.forceContextLoss();
-      overlay.remove();
-      finish();
-    }, 350);
-  }
+  });
+  return shell.done;
 }
 
-window.IncheonRestoreCinematic = { play };
+// ===========================================================================
+// 여는 장면: 인천 전체를 담은 작은 입체 지도
+// 단위: 1 = 1 km. x = 동쪽, z = 남쪽, y = 위. 산·건물 높이는 보기 좋게 과장했습니다.
+// 해안선은 실제 지도를 단순하게 따라 그린 것이라 정확한 경계는 아니에요.
+// ===========================================================================
+const LNG0 = 126.55, LAT0 = 37.55;
+const KM_PER_LNG = 88.2, KM_PER_LAT = 111.0;
+const toXY = ([lng, lat]) => [(lng - LNG0) * KM_PER_LNG, (lat - LAT0) * KM_PER_LAT];       // 지도 평면(북쪽 = +y)
+const toWorld = (lng, lat, y = 0) => new THREE.Vector3((lng - LNG0) * KM_PER_LNG, y, -(lat - LAT0) * KM_PER_LAT);
+const LAND_TOP = 0.3;
+
+const LANDS = {
+  // 인천 내륙(서구·계양·부평·중구·미추홀·남동·연수)과 그 너머
+  mainland: [[126.585, 37.84], [126.575, 37.75], [126.59, 37.68], [126.60, 37.61], [126.615, 37.57], [126.61, 37.53], [126.62, 37.495], [126.61, 37.475], [126.618, 37.455], [126.635, 37.44], [126.65, 37.415], [126.70, 37.40], [126.74, 37.36], [126.80, 37.33], [126.90, 37.25], [127.20, 37.25], [127.20, 37.84]],
+  // 한강 하구 건너 북쪽 땅
+  north: [[126.05, 37.86], [126.30, 37.84], [126.45, 37.85], [126.60, 37.86], [127.20, 37.86], [127.20, 38.30], [126.05, 38.30]],
+  ganghwa: [[126.38, 37.78], [126.45, 37.80], [126.52, 37.775], [126.545, 37.72], [126.535, 37.66], [126.52, 37.61], [126.47, 37.595], [126.41, 37.60], [126.37, 37.64], [126.36, 37.70]],
+  seokmo: [[126.29, 37.69], [126.33, 37.72], [126.355, 37.68], [126.33, 37.64], [126.30, 37.65]],
+  gyodong: [[126.24, 37.785], [126.30, 37.80], [126.32, 37.77], [126.27, 37.75]],
+  yeongjong: [[126.37, 37.47], [126.40, 37.50], [126.45, 37.52], [126.52, 37.53], [126.57, 37.52], [126.60, 37.49], [126.59, 37.46], [126.56, 37.43], [126.50, 37.42], [126.44, 37.42], [126.40, 37.43], [126.36, 37.445]],
+  muui: [[126.40, 37.405], [126.43, 37.41], [126.44, 37.38], [126.41, 37.37]],
+  songdo: [[126.612, 37.41], [126.64, 37.42], [126.68, 37.40], [126.67, 37.355], [126.63, 37.35], [126.60, 37.38]],
+  wolmi: [[126.592, 37.469], [126.603, 37.473], [126.606, 37.462], [126.595, 37.459]],
+  palmi: [[126.508, 37.363], [126.517, 37.364], [126.518, 37.356], [126.509, 37.355]],
+};
+const MOUNTAINS = [
+  [126.435, 37.615, 1.8, 1.8], // 마니산
+  [126.445, 37.75, 1.2, 1.5],  // 고려산
+  [126.38, 37.70, 0.9, 1.3],   // 강화 서쪽 산줄기
+  [126.705, 37.548, 1.5, 1.6], // 계양산
+  [126.67, 37.438, 0.8, 1.0],  // 문학산
+  [126.53, 37.48, 0.9, 1.2],   // 영종 백운산
+  [126.40, 37.39, 0.7, 0.9],   // 무의도 호룡곡산
+  [126.32, 37.68, 0.8, 1.0],   // 석모도 해명산
+];
+// 도시 구역: [경도, 위도, 반지름 km, 건물 수, 최저 높이, 최고 높이, 고층(가는 탑)?]
+const CITY_ZONES = [
+  [126.625, 37.472, 1.7, 130, 0.12, 0.4, false],  // 중구 · 개항장
+  [126.675, 37.462, 2.6, 190, 0.18, 0.6, false],  // 미추홀
+  [126.722, 37.492, 3.0, 240, 0.2, 0.8, false],   // 부평
+  [126.735, 37.443, 2.6, 170, 0.18, 0.6, false],  // 남동 · 연수
+  [126.69, 37.545, 2.8, 170, 0.18, 0.7, false],   // 서구 · 계양
+  [126.66, 37.595, 2.0, 70, 0.15, 0.5, false],    // 검단
+  [126.64, 37.535, 1.4, 80, 0.6, 1.4, true],      // 청라
+  [126.645, 37.385, 2.2, 150, 0.7, 2.4, true],    // 송도
+  [126.495, 37.495, 1.2, 60, 0.1, 0.3, false],    // 영종 운서
+  [126.53, 37.445, 1.0, 40, 0.15, 0.45, true],    // 영종 하늘도시
+  [126.49, 37.745, 1.1, 60, 0.08, 0.22, false],   // 강화읍
+  [126.46, 37.68, 5.0, 60, 0.06, 0.16, false],    // 강화 마을
+];
+const PALETTE = [0xf6ead8, 0xffd6a5, 0xffadad, 0xa0c4ff, 0xbdb2ff, 0xcaffbf, 0xfdffb6, 0x9bf6ff, 0xffffff, 0xffc8dd];
+const TAGS = [["강화", 126.45, 37.705], ["영종 · 공항", 126.47, 37.47], ["송도", 126.645, 37.385], ["개항장", 126.622, 37.472], ["부평", 126.722, 37.493]];
+const LAMP_SPOT = [126.622, 37.472]; // 미추의 등불이 켜지는 곳: 개항장
+const OPEN = { fogIn: 3.0, fogLen: 3.6, dark: 6.8, lampOn: 7.8, title: 9.8, end: 13 };
+
+function seeded(seed) {
+  return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function insidePolygon([x, y], polygon) {
+  let inside = false;
+  for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
+    const [xi, yi] = polygon[i]; const [xj, yj] = polygon[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function buildIncheon(scene, uniforms) {
+  const root = new THREE.Group();
+  const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...extra });
+  const landXY = Object.values(LANDS).map((poly) => poly.map(toXY));
+
+  // 바다: 가장자리는 하늘로 부드럽게
+  const sea = new THREE.Mesh(new THREE.CircleGeometry(110, 72), new THREE.MeshStandardMaterial({ color: 0x3f9fd0, roughness: 0.35, metalness: 0.1, transparent: true, alphaMap: radialFadeTexture(40), depthWrite: false }));
+  sea.rotation.x = -Math.PI / 2;
+  sea.position.set(0, 0, 0);
+  root.add(sea);
+
+  // 갯벌: 해안선 바깥으로 넓게 깔린 갈색 띠 (인천 바다의 큰 특징)
+  landXY.forEach((poly) => {
+    const shape = new THREE.Shape(poly.map(([x, y]) => new THREE.Vector2(x, y)));
+    const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.02, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.9, bevelSegments: 1 });
+    geometry.rotateX(-Math.PI / 2);
+    const flat = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0xc9b083, roughness: 1 }));
+    flat.position.y = -0.03;
+    root.add(flat);
+  });
+
+  // 땅: 해안선을 따라 그린 판을 살짝 두껍게
+  landXY.forEach((poly) => {
+    const shape = new THREE.Shape(poly.map(([x, y]) => new THREE.Vector2(x, y)));
+    const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.22, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.18, bevelSegments: 1 });
+    geometry.rotateX(-Math.PI / 2);
+    const land = new THREE.Mesh(geometry, flat(0x9fd58a));
+    land.position.y = -0.02;
+    root.add(land);
+  });
+
+  // 산
+  MOUNTAINS.forEach(([lng, lat, h, r]) => {
+    [[0, 0, 1], [r * 0.6, r * 0.3, 0.7], [-r * 0.5, -r * 0.4, 0.6]].forEach(([dx, dz, k]) => {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(r * k, h * k, 7), flat(0x5f9f58));
+      cone.position.copy(toWorld(lng, lat, LAND_TOP + (h * k) / 2)).add(new THREE.Vector3(dx, 0, dz));
+      root.add(cone);
+    });
+  });
+
+  // 도시: 구역마다 땅 위에만 건물을 세웁니다 (한 번에 그리는 InstancedMesh)
+  const random = seeded(20261204);
+  const boxes = [];
+  CITY_ZONES.forEach(([lng, lat, radius, count, hMin, hMax, tower]) => {
+    const [cx, cy] = toXY([lng, lat]);
+    let placed = 0;
+    for (let tries = 0; placed < count && tries < count * 6; tries += 1) {
+      const a = random() * Math.PI * 2;
+      const d = Math.sqrt(random()) * radius;
+      const x = cx + Math.cos(a) * d;
+      const y = cy + Math.sin(a) * d;
+      if (!landXY.some((poly) => insidePolygon([x, y], poly))) continue;
+      const near = 1 - d / radius;
+      const h = hMin + (hMax - hMin) * (tower ? 0.4 + 0.6 * random() * (0.5 + near) : random() * (0.6 + near * 0.6));
+      const w = tower ? 0.12 + random() * 0.08 : 0.14 + random() * 0.16;
+      boxes.push({ x, z: -y, h, w, d: tower ? w : 0.14 + random() * 0.16, rot: random() * 0.5, color: PALETTE[Math.floor(random() * PALETTE.length)] });
+      placed += 1;
+    }
+  });
+  const boxGeometry = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+  const city = new THREE.InstancedMesh(boxGeometry, flat(0xffffff, { roughness: 0.7 }), boxes.length);
+  const m = new THREE.Matrix4(); const q = new THREE.Quaternion(); const color = new THREE.Color();
+  boxes.forEach((b, i) => {
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.rot);
+    m.compose(new THREE.Vector3(b.x, LAND_TOP, b.z), q, new THREE.Vector3(b.w, b.h, b.d));
+    city.setMatrixAt(i, m);
+    city.setColorAt(i, color.setHex(b.color));
+  });
+  root.add(city);
+
+  // 나무숲: 도시가 아닌 땅에 작은 나무를 흩뿌립니다.
+  const trees = [];
+  for (let tries = 0; trees.length < 520 && tries < 6000; tries += 1) {
+    const x = -24 + random() * 48;
+    const y = -24 + random() * 52;
+    if (!landXY.some((poly) => insidePolygon([x, y], poly))) continue;
+    if (boxes.some((b) => Math.abs(b.x - x) < 0.5 && Math.abs(-b.z - y) < 0.5)) continue;
+    trees.push({ x, z: -y, s: 0.12 + random() * 0.16, c: [0x4f9a4c, 0x5fae55, 0x3f8a48, 0x76b85a][Math.floor(random() * 4)] });
+  }
+  const forest = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 2.2, 6).translate(0, 1.1, 0), flat(0xffffff), trees.length);
+  trees.forEach((tr, i) => {
+    m.compose(new THREE.Vector3(tr.x, LAND_TOP, tr.z), new THREE.Quaternion(), new THREE.Vector3(tr.s, tr.s, tr.s));
+    forest.setMatrixAt(i, m);
+    forest.setColorAt(i, color.setHex(tr.c));
+  });
+  root.add(forest);
+
+  // 공항 활주로와 여객터미널
+  [[126.425, 37.465], [126.437, 37.463], [126.449, 37.461]].forEach(([lng, lat]) => {
+    const runway = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.02, 3.6), flat(0x5b6168));
+    runway.position.copy(toWorld(lng, lat, LAND_TOP + 0.01));
+    runway.rotation.y = 0.45;
+    root.add(runway);
+  });
+  const terminal = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.12, 0.35), flat(0xf2f4f7));
+  terminal.position.copy(toWorld(126.462, 37.452, LAND_TOP + 0.06));
+  terminal.rotation.y = 0.45;
+  root.add(terminal);
+
+  // 다리: 인천대교(송도 ↔ 영종), 영종대교(영종 ↔ 서구)
+  function bridge(a, b, pylonAt, pylonH) {
+    const p1 = toWorld(a[0], a[1], 0.28); const p2 = toWorld(b[0], b[1], 0.28);
+    const length = p1.distanceTo(p2);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(length, 0.05, 0.09), flat(0xeeeeee));
+    deck.position.copy(p1).add(p2).multiplyScalar(0.5);
+    deck.rotation.y = -Math.atan2(p2.z - p1.z, p2.x - p1.x);
+    root.add(deck);
+    pylonAt.forEach((k) => {
+      const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.06, pylonH, 0.06), flat(0xfafafa));
+      pylon.position.copy(p1.clone().lerp(p2, k)).setY(0.28 + pylonH / 2);
+      root.add(pylon);
+    });
+  }
+  bridge([126.612, 37.398], [126.54, 37.426], [0.42, 0.5], 0.75);
+  bridge([126.588, 37.508], [126.622, 37.548], [0.5], 0.4);
+
+  // 팔미도 등대와 돌아가는 불빛
+  const lighthouse = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.4, 10), flat(0xffffff));
+  lighthouse.position.copy(toWorld(126.513, 37.36, LAND_TOP + 0.2));
+  root.add(lighthouse);
+  const beamPivot = new THREE.Group();
+  beamPivot.position.copy(toWorld(126.513, 37.36, LAND_TOP + 0.38));
+  const beam = new THREE.Mesh(new THREE.ConeGeometry(0.5, 5, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff1a8, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  beam.rotation.z = Math.PI / 2;
+  beam.position.x = 2.5;
+  beamPivot.add(beam);
+  root.add(beamPivot);
+
+  // 배: 바닷길을 따라 오가요
+  const lanes = [
+    [[126.595, 37.452], [126.50, 37.395]], [[126.60, 37.442], [126.555, 37.405]], [[126.55, 37.385], [126.40, 37.32]],
+    [[126.33, 37.56], [126.29, 37.44]], [[126.42, 37.585], [126.33, 37.555]], [[126.585, 37.43], [126.47, 37.34]],
+  ];
+  const ships = lanes.map(([a, b], i) => {
+    const ship = new THREE.Group();
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.12), flat([0xe63946, 0x1d3557, 0xf4a261, 0x2a9d8f][i % 4]));
+    hull.position.y = 0.04;
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.1), flat(0xffffff));
+    cabin.position.set(-0.1, 0.12, 0);
+    ship.add(hull, cabin);
+    root.add(ship);
+    return { ship, a: toWorld(a[0], a[1], 0.02), b: toWorld(b[0], b[1], 0.02), offset: i * 0.37, speed: 0.05 + (i % 3) * 0.015 };
+  });
+
+  // 비행기: 공항에서 떠올라 바다 위를 크게 돌아요
+  const plane = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.08, 0.08), flat(0xffffff));
+  const wing = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.7), flat(0xdfe7ef));
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.16, 0.02), flat(0x3a86ff));
+  tail.position.set(-0.26, 0.09, 0);
+  plane.add(body, wing, tail);
+  root.add(plane);
+  const planeCenter = toWorld(126.40, 37.46, 0);
+
+  addColorControl(root, uniforms);
+  scene.add(root);
+
+  // speed: 1 = 평소, 0 = 멈춤 (안개가 덮으면 도시가 멈춥니다)
+  let shipClock = 0;
+  let planeAngle = -0.6;
+  return {
+    beam,
+    update(t, dt, speed) {
+      shipClock += dt * speed;
+      ships.forEach((s) => {
+        const k = (shipClock * s.speed + s.offset) % 2;
+        const forward = k < 1;
+        const p = forward ? k : 2 - k;
+        s.ship.position.copy(s.a).lerp(s.b, p);
+        s.ship.rotation.y = -Math.atan2(s.b.z - s.a.z, s.b.x - s.a.x) + (forward ? 0 : Math.PI);
+      });
+      planeAngle += dt * 0.22 * speed;
+      const r = 7;
+      plane.position.set(planeCenter.x + Math.cos(planeAngle) * r, 1.6 + Math.sin(planeAngle * 2) * 0.3, planeCenter.z + Math.sin(planeAngle) * r);
+      plane.rotation.set(0, -planeAngle - Math.PI / 2, -0.35);
+      beamPivot.rotation.y += dt * 1.6 * speed;
+    },
+  };
+}
+
+async function playOpening(options = {}) {
+  if (reducedMotion()) return;
+  const shell = createShell({ ariaLabel: "INCHEON GO! 여는 장면", className: "opening", options });
+  if (!shell) return;
+  const { scene, sky, title, sound } = shell;
+  shell.label.textContent = "등불을 준비하는 중…";
+  const michuGltf = await withTimeout(loadGLB(MICHU_URL).catch(() => null), LOAD_TIMEOUT_MS);
+  shell.label.textContent = "";
+  if (shell.finished) return shell.done;
+
+  const portrait = window.innerWidth / window.innerHeight < 1;
+  const uniforms = makeColorUniforms(1);
+  const world = buildIncheon(scene, uniforms);
+  scene.fog = new THREE.FogExp2(0xcfe6f2, 0.01);
+  const hemi = new THREE.HemisphereLight(0xfff6e0, 0x5a7a66, 1.8);
+  const sun = new THREE.DirectionalLight(0xffe7c4, 2.2);
+  sun.position.set(-20, 40, 15);
+  scene.add(hemi, sun);
+
+  const lampSpot = toWorld(LAMP_SPOT[0], LAMP_SPOT[1], LAND_TOP + 1.3);
+  uniforms.uLampPos.value.copy(lampSpot);
+  const { michu, glow, lamp } = buildMichu(shell, michuGltf, { height: 1.5, glowScale: 3, lampDistance: 8, lampIntensity: 0 });
+  michu.position.copy(lampSpot);
+  michu.visible = false;
+
+  // 서해에서 밀려오는 안개 구름
+  const random = seeded(7);
+  const mist = Array.from({ length: 22 }, () => {
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: shell.dot, color: 0xc4ccc9, transparent: true, depthWrite: false, opacity: 0 }));
+    sprite.position.set(-24 + random() * 46, 1 + random() * 2.5, -26 + random() * 50);
+    sprite.scale.setScalar(9 + random() * 8);
+    scene.add(sprite);
+    return sprite;
+  });
+
+  TAGS.forEach(([name, lng, lat]) => shell.addTag(name, toWorld(lng, lat, LAND_TOP + 0.9)));
+
+  // 카메라: 강화도부터 송도까지 인천 전체가 화면에 들어오게
+  // 세로 화면은 양옆을 조금 잘라 내고 더 가까이 봅니다.
+  shell.lookAt.copy(toWorld(portrait ? 126.57 : 126.55, portrait ? 37.54 : 37.555, 0));
+  shell.camDir = () => new THREE.Vector3(0, portrait ? 0.72 : 0.62, 1).normalize();
+  shell.frame(portrait
+    ? new THREE.Box3(toWorld(126.42, 37.76, 0), toWorld(126.73, 37.37, 1.5))
+    : new THREE.Box3(toWorld(126.32, 37.78, 0), toWorld(126.76, 37.36, 1.5)));
+  // 미추가 화면 가운데보다 조금 아래에 오도록, 미추 머리 위를 바라봅니다(제목과 겹치지 않게).
+  shell.focus = { point: lampSpot.clone().setY(lampSpot.y + 0.9), amount: 0, zoom: 0.8 };
+
+  const fogDay = new THREE.Color(0xcfe6f2);
+  const fogNight = new THREE.Color(0x2b3434);
+  const mistDay = new THREE.Color(0xc4ccc9);
+  const mistNight = new THREE.Color(0x3c4646);
+  let litPlayed = false;
+  let lastLabel = "";
+  const say = (text) => { if (text !== lastLabel) { lastLabel = text; shell.popLabel(text); } };
+
+  shell.run(OPEN.end, (t, dt) => {
+    // 1) 안개가 서쪽 바다에서 밀려오며 도시의 색을 서쪽부터 지웁니다. 도시도 점점 멈춰요.
+    const fog = easeInOut(phase(t, OPEN.fogIn, OPEN.fogLen));
+    const front = -34 + fog * 80;
+    uniforms.uSweep.value = t < OPEN.fogIn ? -1e4 : front;
+    world.update(t, dt, 1 - fog);
+    const night = easeInOut(phase(t, OPEN.fogIn + 1.2, OPEN.fogLen));
+    mist.forEach((sprite) => {
+      sprite.material.opacity = 0.42 * clamp01((front - sprite.position.x) / 10);
+      sprite.material.color.copy(mistDay).lerp(mistNight, night);
+    });
+    scene.fog.density = (0.15 + fog * 0.75) / shell.camDistance;
+    scene.fog.color.copy(fogDay).lerp(fogNight, night);
+    sky.style.opacity = String(1 - fog);
+    shell.tagOpacity = 1 - fog;
+    world.beam.material.opacity = 0.35 * (1 - fog);
+
+    // 2) 빛이 꺼지고, 어둠 속 개항장 위로 등불 하나가 깜박이며 켜집니다. 그 둘레만 색이 돌아와요.
+    const lampOn = phase(t, OPEN.lampOn, 1.2);
+    hemi.intensity = 1.8 * (1 - fog) + 0.03 + lampOn * 0.05;
+    sun.intensity = 2.2 * (1 - fog) + 0.01;
+    michu.visible = t >= OPEN.lampOn;
+    const glowUp = easeInOut(lampOn);
+    uniforms.uLampR.value = t >= OPEN.lampOn ? 0.01 + glowUp * 3.2 + Math.sin(t * 2.4) * 0.08 * glowUp : 0;
+    if (michu.visible) {
+      const flicker = lampOn < 1 ? (Math.sin(t * 38) > 0.2 ? 1 : 0.25) : 1;
+      michu.scale.setScalar(0.7 + 0.3 * glowUp);
+      michu.position.y = lampSpot.y + Math.sin(t * 2.2) * 0.08;
+      michu.rotation.y = Math.sin(t * 0.8) * 0.4;
+      glow.material.opacity = 0.95 * flicker;
+      glow.scale.setScalar((1.6 + 2.4 * glowUp) * (1 + Math.sin(t * 2.4) * 0.08));
+      lamp.intensity = 28 * flicker * glowUp;
+      if (!litPlayed && lampOn >= 1) {
+        litPlayed = true;
+        shell.spawnBurst(lampSpot.clone().setY(LAND_TOP), 1.4, { ring: true, scale: 3 });
+        sound?.play("blip");
+      }
+    }
+    shell.focus.amount = easeInOut(phase(t, OPEN.lampOn - 0.4, 2.4));
+
+    // 3) 글자
+    if (t < OPEN.fogIn) say("20XX년 7월 13일, 인천");
+    else if (t < OPEN.dark) say("서해에서 '망각의 안개'가 밀려왔어요…");
+    else if (t < OPEN.lampOn) say("인천의 색과 기억이 모두 사라졌어요");
+    else if (t < OPEN.title) say("…그런데, 꺼지지 않은 불빛이 하나 있었어요");
+    else if (title.hidden) {
+      shell.showTitle("INCHEON EDUCATION ADVENTURE", "INCHEON GO!", "등불을 들고 인천의 색과 기억을 되찾아 주세요");
+      sound?.play("ember");
+    }
+  });
+  return shell.done;
+}
+
+window.IncheonRestoreCinematic = { play, playOpening };

@@ -932,6 +932,7 @@ function replayJournal(key) {
     renderJournal();
   }, { replay: true });
   if (key.startsWith("epilogue:")) playRestoreCinematic(key.slice("epilogue:".length), replayLines);
+  else if (key === "intro") playOpeningCinematic(replayLines);
   else replayLines();
 }
 
@@ -940,6 +941,13 @@ function playRestoreCinematic(chapterId, next) {
   const cinematic = window.IncheonRestoreCinematic;
   if (!cinematic) { next(); return; }
   cinematic.play(chapterId).catch(() => {}).then(() => next());
+}
+
+// 여는 장면(three.js): 안개에 색을 잃은 인천과 미추의 등불.
+function playOpeningCinematic(next) {
+  const cinematic = window.IncheonRestoreCinematic;
+  if (!cinematic?.playOpening) { next(); return; }
+  cinematic.playOpening().catch(() => {}).then(() => next());
 }
 
 function openAlbum() {
@@ -2196,7 +2204,10 @@ function startGameExperience(moveToChapter = true) {
   renderMissionUI();
   renderFieldHud();
   positionSiteMarkers();
-  playStory("intro", story.intro, playChapterPrologue);
+  // 처음 시작할 때는 three.js 여는 장면(restore-cinematic.js) 뒤에 미추의 첫 대사가 이어집니다.
+  const playIntro = () => playStory("intro", story.intro, playChapterPrologue);
+  if (story.intro?.length && !save.storySeen.includes(`${gameMode}:intro`)) playOpeningCinematic(playIntro);
+  else playIntro();
 
   if (!moveToChapter) return;
   const launch = () => goToPlace(placeById.get(getActiveChapter().place), 2800);
