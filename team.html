@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>INCHEON GO! 모둠 대결판</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <style>
+    :root { --bg: #0b1512; --panel: rgba(255,255,255,.06); --line: rgba(255,255,255,.12); --ink: #eef6ef; --muted: #9fb3a8; --lime: #c8f560; --gold: #f2c94c; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 20% 0%, #1d3a2e, var(--bg) 60%); color: var(--ink); font-family: Pretendard, system-ui, sans-serif; }
+    header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 18px 24px; border-bottom: 1px solid var(--line); }
+    header h1 { margin: 0; font-size: 22px; letter-spacing: -.02em; } header h1 span { color: var(--lime); }
+    header .sp { flex: 1; }
+    button, select, input { font: inherit; }
+    .btn { border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px; padding: 8px 14px; cursor: pointer; }
+    .btn.primary { background: var(--lime); color: #10200f; border-color: transparent; font-weight: 700; }
+    .btn:disabled { opacity: .5; }
+    main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; padding: 20px 24px 40px; }
+    @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+    .board { display: grid; gap: 12px; align-content: start; }
+    .team { position: relative; display: grid; grid-template-columns: 56px 1fr auto; gap: 14px; align-items: center; padding: 14px 18px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); transition: transform .5s; }
+    .team.first { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(242,201,76,.25), 0 10px 30px rgba(242,201,76,.12); }
+    .rank { font-size: 30px; text-align: center; font-weight: 800; }
+    .tname { font-size: 20px; font-weight: 800; display: flex; gap: 8px; align-items: baseline; } .tname small { font-size: 13px; color: var(--muted); font-weight: 500; }
+    .bar { height: 14px; border-radius: 999px; background: rgba(255,255,255,.08); overflow: hidden; margin-top: 8px; }
+    .bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #6fd3a0, var(--lime)); transition: width .9s cubic-bezier(.2,.8,.2,1); }
+    .team.first .bar i { background: linear-gradient(90deg, #f6d365, var(--gold)); }
+    .score { font-size: 32px; font-weight: 800; text-align: right; } .score small { display: block; font-size: 12px; color: var(--muted); font-weight: 500; }
+    .members { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip { display: inline-flex; gap: 6px; align-items: center; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.07); font-size: 13px; }
+    .chip b { color: var(--lime); } .chip button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 0 0 2px; }
+    aside { display: grid; gap: 14px; align-content: start; }
+    .card { padding: 16px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); }
+    .card h2 { margin: 0 0 10px; font-size: 16px; }
+    video { width: 100%; border-radius: 12px; background: #000; display: none; } video.on { display: block; }
+    .row { display: flex; gap: 8px; } .row input { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(0,0,0,.25); color: var(--ink); }
+    .msg { min-height: 20px; margin: 8px 0 0; font-size: 14px; color: var(--lime); } .msg.err { color: #ff9b8a; }
+    .rules { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.7; }
+    .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; } .seg button { border: 0; background: none; color: var(--muted); padding: 7px 12px; cursor: pointer; } .seg button.on { background: var(--lime); color: #10200f; font-weight: 700; }
+    .names { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .names input { width: 100%; padding: 6px 9px; border-radius: 10px; border: 1px solid var(--line); background: rgba(0,0,0,.25); color: var(--ink); }
+    .empty { color: var(--muted); padding: 30px; text-align: center; border: 1px dashed var(--line); border-radius: 18px; }
+    .pop { animation: pop .7s ease; } @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.03); } 100% { transform: scale(1); } }
+    body.big header, body.big aside { display: none; } body.big main { grid-template-columns: 1fr; padding: 28px 40px; } body.big .team { padding: 20px 26px; } body.big .tname { font-size: 28px; } body.big .score { font-size: 44px; }
+    #fs-exit { display: none; position: fixed; right: 16px; top: 16px; } body.big #fs-exit { display: block; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>INCHEON <span>GO!</span> 모둠 대결판</h1>
+    <span class="sp"></span>
+    <div class="seg" role="group" aria-label="점수 기준"><button type="button" data-basis="avg" class="on">모둠 평균</button><button type="button" data-basis="sum">모둠 합계</button></div>
+    <button class="btn" type="button" id="big">📺 크게 보기</button>
+  </header>
+  <main>
+    <section class="board" id="board" aria-live="polite"></section>
+    <aside>
+      <div class="card">
+        <h2>📷 결과 QR 찍기</h2>
+        <video id="cam" playsinline muted></video>
+        <div class="row" style="margin-top:8px"><button class="btn primary" type="button" id="scan">카메라 켜기</button></div>
+        <div class="row" style="margin-top:10px"><input id="code" placeholder="결과 코드 직접 입력 (예: 2A0B-…)" autocomplete="off" /><button class="btn" type="button" id="add">더하기</button></div>
+        <p class="msg" id="msg" role="status"></p>
+      </div>
+      <div class="card">
+        <h2>모둠 수와 이름</h2>
+        <div class="row" style="margin-bottom:8px;align-items:center"><label for="count">모둠 수</label><select id="count"></select></div>
+        <div class="names" id="names"></div>
+      </div>
+      <div class="card">
+        <h2>점수 계산</h2>
+        <ul class="rules"><li>푼 미션 1개 = 10점</li><li>랜드마크 카드 1장 = 20점</li><li>카드 별 1개 = 5점</li><li>골드 카드 1장 = 15점</li><li>되찾은 불씨 1개 = 30점</li><li>사건 카드 1장 = 15점</li></ul>
+        <p class="rules" style="padding:8px 0 0">학생이 다시 찍으면 그 학생 점수만 새로 바뀌어요. 기록은 이 기기에만 저장돼요.</p>
+        <div class="row" style="margin-top:10px"><button class="btn" type="button" id="reset">대결판 비우기</button></div>
+      </div>
+    </aside>
+  </main>
+  <button class="btn" id="fs-exit" type="button">작게 보기</button>
+  <script src="./vendor/jsQR.js"></script>
+  <script src="./team.js?v=1"></script>
+</body>
+</html>

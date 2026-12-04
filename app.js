@@ -1318,7 +1318,25 @@ window.incheonGo = {
     cards: getOwnedCardCount(),
     gold: getGoldCardCount(),
     embers: chapters.filter((c) => isStorySeen(`epilogue:${c.id}`)).length,
+    stars: landmarks.reduce((sum, landmark) => sum + getCardState(landmark).stars, 0),
+    events: missions.filter((m) => m.event && (completedByMode.map.has(m.id) || completedByMode.field.has(m.id))).length,
   }),
+  // 이어하기 코드(share.js): 지금 대원의 이름, 받은 기록으로 대원을 만들거나 바꿉니다.
+  getProfileName: () => getCurrentProfile().name || "",
+  importProfile(name, data) {
+    const clean = String(name || "").trim().slice(0, 12) || "이어온 대원";
+    let profile = profiles.list.find((p) => p.name === clean);
+    if (!profile) {
+      const current = getCurrentProfile();
+      profile = !current.name && !hasAnyProgress() ? current : { id: `p${Date.now().toString(36)}`, name: clean };
+      profile.name = clean;
+      if (!profiles.list.includes(profile)) profiles.list.push(profile);
+    }
+    try { localStorage.setItem(getSaveKey(profile.id), JSON.stringify(data)); } catch { /* 저장할 수 없으면 이번 접속에서만 적용됩니다 */ }
+    persistProfiles();
+    switchProfile(profile.id);
+    return clean;
+  },
 };
 
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showCompass: true }), "top-right");

@@ -1700,3 +1700,28 @@ body:not(.game-active) .gallery-button { display: none; }
 .ev-today { justify-self: start; font-size: 12px; padding: 2px 8px; border-radius: 99px; background: #ffd166; color: #222; font-weight: 800; }
 .mission-item.anniv { box-shadow: inset 0 0 0 2px #ffd166; }
 .ev-step-img { display: block; width: 100%; max-height: 160px; object-fit: cover; border-radius: 12px; margin-bottom: 8px; }
+
+/* 이어하기 · 모둠 대결 (share.js) */
+.share-modal { z-index: 90; }
+.share-tabs { display: flex; gap: 6px; margin: 4px 0 12px; }
+.share-tabs button { border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); color: var(--muted); border-radius: 999px; padding: 7px 14px; font: inherit; cursor: pointer; }
+.share-tabs button.active { background: var(--lime, #c8f560); color: #10200f; font-weight: 700; border-color: transparent; }
+.share-grid { display: grid; grid-template-columns: 190px 1fr; gap: 14px; align-items: center; }
+@media (max-width: 520px) { .share-grid { grid-template-columns: 1fr; justify-items: center; text-align: center; } }
+.share-qr { width: 190px; aspect-ratio: 1; background: #fff; border-radius: 14px; padding: 8px; display: grid; place-items: center; }
+.share-qr svg { width: 100%; height: 100%; }
+.share-side { display: grid; gap: 8px; } .share-side p { margin: 0; line-height: 1.55; } .share-side small, .share-load small { color: var(--muted); }
+.share-btn { border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: var(--ink); border-radius: 999px; padding: 9px 14px; font: inherit; cursor: pointer; }
+.share-btn.primary { background: var(--lime, #c8f560); color: #10200f; border-color: transparent; font-weight: 700; }
+.share-load { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.1); display: grid; gap: 8px; }
+.share-row { display: flex; gap: 8px; flex-wrap: wrap; } .share-row input { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.16); background: rgba(0,0,0,.25); color: var(--ink); font: inherit; }
+.share-msg { margin: 0; min-height: 18px; font-size: 13px; color: #ffb4a6; }
+.share-lead { margin: 0 0 10px; line-height: 1.55; }
+.share-teams { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 14px; }
+.share-team { border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.05); color: var(--ink); border-radius: 12px; padding: 10px 0; font: inherit; font-weight: 700; cursor: pointer; }
+.share-team.active { background: var(--lime, #c8f560); color: #10200f; border-color: transparent; }
+.share-code { font-size: 15px; letter-spacing: .04em; word-break: break-all; background: rgba(0,0,0,.25); padding: 6px 10px; border-radius: 10px; }
+.share-stats { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0; padding: 0; } .share-stats li { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: rgba(255,255,255,.07); } .share-stats b { color: var(--lime, #c8f560); }
+.share-teacher { margin: 14px 0 0; font-size: 13px; color: var(--muted); } .share-teacher a { color: var(--lime, #c8f560); }
+.share-confirm { display: grid; gap: 10px; text-align: center; padding: 12px 0; } .share-confirm p { margin: 0; line-height: 1.6; } .share-confirm .share-row { justify-content: center; }
+.intro-continue { display: inline-block; margin-top: 6px; font-size: 13px; color: var(--muted); background: none; border: 0; text-decoration: underline; cursor: pointer; font: inherit; }
