@@ -16,4 +16,11 @@ window.INCHEON_GO_ARTIFACTS = [
   { id: "gate-lantern", landmark: "camp-market", name: "순이 어머니의 등", era: "1941년 · 부평", desc: "공장에 간 딸이 길을 잃지 않도록 어머니가 대문 앞에 걸어 두던 등이에요. 기다림과 기억을 지켜 온 불빛이에요." },
   { id: "mokgan", landmark: "gyeyang-fortress", name: "『논어』 목간", era: "삼국시대 · 계양산성", desc: "종이가 귀하던 때 나무 조각에 글을 썼어요. 계양산성의 우물에서 『논어』 구절이 적힌 목간이 나왔어요." },
   { id: "gramophone", landmark: "jemulpo-club", name: "제물포구락부의 축음기", era: "1900년대 · 제물포구락부", desc: "개항장의 외국인들이 모이던 사교 클럽에서는 축음기로 음악을 들었을 거예요. 새 문물이 처음 들어오던 인천의 분위기를 떠올리게 해요." },
+  { id: "cotton-armor", landmark: "gwangseongbo", name: "무명 갑옷(면제배갑)", era: "1871년 · 광성보", desc: "무명천을 여러 겹 겹쳐 만든 조선군의 갑옷이에요. 총알을 막으려고 만들었지만 무겁고 더웠대요. 신미양요 때 광성보를 지킨 군사들을 떠올리게 해요." },
+  { id: "hongipo", landmark: "chojijin", name: "초지진의 대포", era: "1870년대 · 초지진", desc: "강화 바닷길을 지키던 조선의 대포를 떠올리며 만든 모형이에요. 초지진 성벽 옆 소나무에는 그때의 포탄 자국이 남아 있어요." },
+  { id: "slate-satchel", landmark: "changyeong-school", name: "석판과 책보", era: "1907년 · 창영학교", desc: "공책이 귀하던 때에는 석판에 석필로 쓰고 지우며 공부했어요. 책은 보자기(책보)에 싸서 들고 다녔대요." },
+  { id: "water-yoke", landmark: "sudoguksan-museum", name: "달동네 물지게", era: "1960년대 · 수도국산", desc: "집에 수도가 없던 언덕 동네에서는 공동 수도에서 받은 물을 물지게로 날랐어요. 서로 기대어 살던 달동네의 하루가 담겨 있어요." },
+  { id: "altar-model", landmark: "chamseongdan", name: "참성단 돌 제단 모형", era: "아주 먼 옛날 · 마니산", desc: "아래는 둥글고 위는 네모난 참성단을 작게 만든 모형이에요. 지금도 개천절 행사가 열리고 전국체전 성화를 피우는 곳이에요." },
+  { id: "mason-tools", landmark: "hongyemun", name: "석공의 정과 메", era: "1908년 · 홍예문", desc: "단단한 화강암을 정과 메로 쪼아 다듬었어요. 무지개 모양 홍예문의 돌 하나하나에 일꾼들의 손길이 남아 있어요." },
+  { id: "church-bell", landmark: "dapdong", name: "답동성당의 종", era: "1897년 · 답동", desc: "종소리로 사람들을 불러 모으던 성당의 종을 떠올리며 만든 모형이에요. 언덕 위 종탑에서 울린 소리가 항구까지 퍼졌을 거예요." },
 ].map((a) => ({ ...a, model: `./assets/artifacts/${a.id}.glb?v=1`, image: `./assets/artifacts/${a.id}.jpg` }));
