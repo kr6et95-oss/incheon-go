@@ -910,6 +910,8 @@ function showCardEarned(id, onDone, { gold = false, rainbow = false } = {}) {
   sfx(gold || rainbow ? "gold" : "card");
   albumKicker.textContent = rainbow ? "RAINBOW CARD" : gold ? "GOLD CARD" : "LANDMARK CARDS";
   albumTitle.textContent = rainbow ? "🌈 레인보우 카드 획득! 🌈" : gold ? "✦ 골드 카드 획득! ✦" : "새 카드 획득!";
+  albumModal.classList.toggle("rainbow-reveal", rainbow);
+  if (rainbow) window.setTimeout(() => albumModal.classList.remove("rainbow-reveal"), 9000);
   albumSummary.innerHTML = `지금까지 모은 카드 <b>${getOwnedCardCount()}/${landmarks.length}</b>장 · 골드 카드 <b>${getGoldCardCount()}</b>장 · 레인보우 카드 <b>${getRainbowCardCount()}</b>장`;
   showCardDetail(id, { earned: true, gold: gold || rainbow, rainbow });
   albumAfterClose = onDone || null;

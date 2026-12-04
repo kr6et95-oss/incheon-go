@@ -1770,3 +1770,153 @@ body:not(.game-active) .gallery-button { display: none; }
 .rainbow-text { background: linear-gradient(90deg, #ff8a8a, #ffd93d, #7be495, #6fb1ff, #c38bff); -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 700; }
 .rainbow-badge.on { background: linear-gradient(120deg, rgba(255,140,140,.25), rgba(140,200,255,.25), rgba(200,140,255,.25)); color: #e6d6ff !important; }
 @media (prefers-reduced-motion: reduce) { .lm-card.rainbow { animation: none; } }
+
+/* ───────────────────────────────────────────────────────────────────────
+   레인보우 카드 2판: 골드보다 한눈에 '급이 다른' 카드
+   - 어두운 흑요석 바탕 위에 프리즘 홀로그램 포일 (카드를 기울이면 빛이 따라 움직임)
+   - 계속 도는 무지개 테두리, 반짝이는 별가루, 무지개 이름과 별
+   - 처음 얻을 때: 빛줄기가 도는 특별 연출
+   ─────────────────────────────────────────────────────────────────────── */
+@property --rb-angle { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.lm-card.rainbow {
+  border: 3px solid transparent !important;
+  color: #fff;
+  background:
+    radial-gradient(circle at var(--glare-x, 50%) var(--glare-y, 30%), rgba(255,255,255,.38), transparent 42%) padding-box,
+    repeating-linear-gradient(115deg, rgba(255,60,140,.26) 0 5%, rgba(255,190,40,.24) 5% 10%, rgba(60,255,170,.22) 10% 15%, rgba(40,180,255,.26) 15% 20%, rgba(170,80,255,.26) 20% 25%) padding-box,
+    radial-gradient(120% 90% at 50% 0%, #2c1a5e 0%, #120c2c 55%, #07061a 100%) padding-box,
+    conic-gradient(from var(--rb-angle), #ff4d6d, #ffb703, #fbff12, #3cf0a0, #3bc9ff, #7b5cff, #ff4dd8, #ff4d6d) border-box !important;
+  background-size: 100% 100%, 320% 320%, 100% 100%, 100% 100% !important;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.25), 0 0 16px rgba(255,77,216,.6), 0 0 32px rgba(59,201,255,.5), 0 16px 44px rgba(123,92,255,.6) !important;
+  animation: rbSpin 3.2s linear infinite, rbHolo 5s ease-in-out infinite, rbAura 2.6s ease-in-out infinite !important;
+}
+@keyframes rbSpin { to { --rb-angle: 360deg; } }
+@keyframes rbHolo { 0%, 100% { background-position: 0 0, 0% 30%, 0 0, 0 0; } 50% { background-position: 0 0, 100% 70%, 0 0, 0 0; } }
+@keyframes rbAura {
+  0%, 100% { filter: drop-shadow(0 0 6px rgba(255,77,216,.55)) saturate(1.05); }
+  33% { filter: drop-shadow(0 0 9px rgba(59,201,255,.65)) saturate(1.2); }
+  66% { filter: drop-shadow(0 0 9px rgba(251,255,18,.5)) saturate(1.15); }
+}
+.lm-card.rainbow:hover { transform: translateY(-6px) rotate(-1.5deg) scale(1.03); }
+.lm-card.rainbow .card-top, .lm-card.rainbow .card-sub { color: rgba(255,255,255,.92) !important; text-shadow: 0 0 6px rgba(140,120,255,.8) !important; }
+.lm-card.rainbow .card-name {
+  background: linear-gradient(90deg, #ff8fab, #ffd166, #f9ff8a, #7cf5c4, #7fd8ff, #b79cff, #ff9ff3, #ff8fab);
+  background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent !important;
+  text-shadow: none !important; font-weight: 800;
+  filter: drop-shadow(0 0 6px rgba(255,255,255,.45));
+  animation: rbText 3s linear infinite;
+}
+.lm-card.rainbow .card-stars {
+  background: linear-gradient(90deg, #ff6b6b, #ffd93d, #6bcb77, #4d96ff, #c77dff, #ff6b6b);
+  background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent !important;
+  filter: drop-shadow(0 0 4px rgba(255,255,255,.8));
+  animation: rbText 2s linear infinite;
+}
+@keyframes rbText { to { background-position: 200% 0; } }
+.lm-card.rainbow .card-art {
+  overflow: hidden;
+  box-shadow: 0 0 0 2px rgba(255,255,255,.95), 0 0 0 4px rgba(123,92,255,.55), 0 0 18px rgba(59,201,255,.55) !important;
+}
+.lm-card.rainbow .card-art::after {
+  content: "";
+  position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background:
+    linear-gradient(125deg, transparent 28%, rgba(255,255,255,.6) 42%, rgba(120,220,255,.45) 48%, rgba(255,120,240,.4) 54%, rgba(255,240,120,.35) 58%, transparent 70%),
+    repeating-linear-gradient(115deg, rgba(255,80,160,.14) 0 4%, rgba(80,200,255,.14) 4% 8%, rgba(200,255,120,.12) 8% 12%);
+  background-size: 260% 100%, 300% 300%;
+  mix-blend-mode: color-dodge;
+  animation: rbArt 3.4s linear infinite;
+}
+@keyframes rbArt { from { background-position: 140% 0, 0% 0%; } to { background-position: -140% 0, 100% 100%; } }
+/* 별가루: 카드 위에서 반짝이는 작은 빛 */
+.lm-card.rainbow::after {
+  content: "" !important;
+  position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background:
+    radial-gradient(circle at 12% 18%, #fff 0 1.2px, transparent 2px),
+    radial-gradient(circle at 84% 12%, #fff 0 1.5px, transparent 2.4px),
+    radial-gradient(circle at 70% 46%, #fff 0 1px, transparent 1.8px),
+    radial-gradient(circle at 22% 62%, #fff 0 1.4px, transparent 2.2px),
+    radial-gradient(circle at 90% 78%, #fff 0 1.2px, transparent 2px),
+    radial-gradient(circle at 46% 88%, #fff 0 1px, transparent 1.8px),
+    radial-gradient(circle at 8% 90%, #fff 0 1.6px, transparent 2.6px) !important;
+  background-size: 100% 100% !important;
+  animation: rbSparkle 1.8s ease-in-out infinite alternate !important;
+}
+@keyframes rbSparkle { from { opacity: .25; transform: scale(1); } to { opacity: 1; transform: scale(1.02); } }
+.lm-card.rainbow::before {
+  content: "✦" !important;
+  position: absolute; right: 10px; bottom: 8px; z-index: 3;
+  font-size: 20px;
+  background: linear-gradient(90deg, #ff8fab, #ffd166, #7cf5c4, #7fd8ff, #b79cff);
+  -webkit-background-clip: text; background-clip: text; color: transparent !important;
+  text-shadow: none !important;
+  filter: drop-shadow(0 0 6px #fff);
+  animation: goldTwinkle 1.4s ease-in-out infinite !important;
+}
+.lm-card .rainbow-tag {
+  background: linear-gradient(90deg, #ff4d6d, #ffb703, #3cf0a0, #3bc9ff, #7b5cff, #ff4dd8) !important;
+  background-size: 200% 100% !important;
+  color: #fff !important; font-weight: 800; letter-spacing: .14em;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.85), 0 0 12px rgba(255,255,255,.7) !important;
+  text-shadow: 0 1px 2px rgba(0,0,0,.5);
+  animation: rbText 2.4s linear infinite;
+}
+/* 큰 카드(도감 상세·획득 화면)는 더 강하게 */
+.lm-card.rainbow.big { box-shadow: 0 0 0 1px rgba(255,255,255,.3), 0 0 26px rgba(255,77,216,.7), 0 0 54px rgba(59,201,255,.6), 0 0 90px rgba(123,92,255,.55) !important; }
+.lm-card.rainbow.big .card-name { font-size: 21px; }
+.lm-card.rainbow.earned { animation: rbReveal 1.6s cubic-bezier(.2,.9,.25,1) both, rbSpin 3.2s linear infinite, rbHolo 5s ease-in-out infinite !important; }
+@keyframes rbReveal {
+  0% { opacity: 0; transform: scale(.25) rotateY(720deg); filter: brightness(4) saturate(0); }
+  55% { opacity: 1; transform: scale(1.12) rotateY(0deg); filter: brightness(2.2) saturate(1.6); }
+  100% { transform: scale(1); filter: brightness(1) saturate(1); }
+}
+/* 획득 연출: 앨범 창 뒤로 무지개 빛줄기가 돌고, 화면이 한 번 반짝입니다 */
+@property --rb-ray { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.album-modal.rainbow-reveal { overflow: hidden; }
+.album-modal.rainbow-reveal::before {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: repeating-conic-gradient(from var(--rb-ray) at 50% 50%, rgba(255,77,109,.28) 0 5deg, transparent 5deg 15deg, rgba(59,201,255,.28) 15deg 20deg, transparent 20deg 30deg, rgba(251,255,18,.22) 30deg 35deg, transparent 35deg 45deg);
+  mask: radial-gradient(circle at 50% 50%, #000 0 22%, transparent 62%);
+  -webkit-mask: radial-gradient(circle at 50% 50%, #000 0 22%, transparent 62%);
+  animation: rbRays 16s linear infinite;
+}
+.album-modal.rainbow-reveal::after {
+  content: ""; position: absolute; inset: 0; z-index: 5; pointer-events: none;
+  background: radial-gradient(circle, rgba(255,255,255,.95), rgba(255,200,255,.5) 30%, transparent 70%);
+  animation: rbFlash 1.1s ease-out forwards;
+}
+.album-modal.rainbow-reveal .album-sheet { position: relative; z-index: 1; }
+@keyframes rbRays { to { --rb-ray: 360deg; } }
+@keyframes rbFlash { from { opacity: 1; } to { opacity: 0; } }
+.rainbow-text { animation: rbText 3s linear infinite; background-size: 200% 100% !important; }
+.earned-title.rainbow-text { font-size: 16px; letter-spacing: .06em; }
+@media (prefers-reduced-motion: reduce) {
+  .lm-card.rainbow, .lm-card.rainbow::after, .lm-card.rainbow::before, .lm-card.rainbow .card-art::after, .lm-card.rainbow .card-name, .lm-card.rainbow .card-stars, .album-modal.rainbow-reveal::before { animation: none !important; }
+}
+/* 레인보우 카드 강화: 더 두꺼운 무지개 테두리, 진한 홀로그램, 카드 전체를 쓸고 가는 프리즘 빛 */
+.lm-card.rainbow {
+  border-width: 4px !important;
+  z-index: 2;
+  transform: scale(1.03);
+  background:
+    linear-gradient(115deg, transparent 20%, rgba(255,255,255,.0) 30%, rgba(255,255,255,.55) 40%, rgba(255,150,230,.45) 45%, rgba(130,220,255,.45) 50%, rgba(255,250,140,.4) 55%, transparent 66%) padding-box,
+    radial-gradient(circle at var(--glare-x, 50%) var(--glare-y, 30%), rgba(255,255,255,.45), transparent 42%) padding-box,
+    repeating-linear-gradient(115deg, rgba(255,60,140,.42) 0 5%, rgba(255,190,40,.38) 5% 10%, rgba(60,255,170,.36) 10% 15%, rgba(40,180,255,.42) 15% 20%, rgba(170,80,255,.42) 20% 25%) padding-box,
+    radial-gradient(120% 90% at 50% 0%, #34206e 0%, #150d34 55%, #07061a 100%) padding-box,
+    conic-gradient(from var(--rb-angle), #ff4d6d, #ffb703, #fbff12, #3cf0a0, #3bc9ff, #7b5cff, #ff4dd8, #ff4d6d) border-box !important;
+  background-size: 300% 100%, 100% 100%, 320% 320%, 100% 100%, 100% 100% !important;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.35), 0 0 14px 2px rgba(255,77,216,.75), 0 0 30px 6px rgba(59,201,255,.55), 0 0 54px 10px rgba(123,92,255,.45), 0 16px 44px rgba(0,0,0,.5) !important;
+  animation: rbSpin 2.6s linear infinite, rbHolo2 4.2s linear infinite, rbAura 2.6s ease-in-out infinite !important;
+}
+@keyframes rbHolo2 { from { background-position: 160% 0, 0 0, 0% 30%, 0 0, 0 0; } to { background-position: -160% 0, 0 0, 100% 70%, 0 0, 0 0; } }
+.lm-card.rainbow:hover { transform: translateY(-6px) rotate(-1.5deg) scale(1.07); }
+.lm-card.rainbow .card-name { font-size: 15.5px; letter-spacing: .01em; }
+.lm-card.rainbow.big { transform: none; }
+.lm-card.rainbow.earned { animation: rbReveal 1.6s cubic-bezier(.2,.9,.25,1) both, rbSpin 2.6s linear infinite, rbHolo2 4.2s linear infinite !important; }
+.album-modal.rainbow-reveal::before {
+  mask: radial-gradient(circle at 50% 50%, #000 0 40%, transparent 80%) !important;
+  -webkit-mask: radial-gradient(circle at 50% 50%, #000 0 40%, transparent 80%) !important;
+}
