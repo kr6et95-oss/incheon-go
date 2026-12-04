@@ -103,7 +103,7 @@ window.INCHEON_GO_STORY = {
     "아저씨의 딸|1900년대 · 팔미도|🍱": "./assets/story/faces/f22-girl.jpg",
     "어른이 된 딸|1910년대 · 팔미도|🌸": "./assets/story/faces/f22-bride.jpg",
     "선생님이 된 순이|1950년대 · 부평초등학교|👩": "./assets/story/faces/f23-happy.jpg",
-    "어린 복례|1950년대 · 부평초등학교|📖": "./assets/story/faces/f-bokrye-child.jpg",
+    "어린 복례|1950년대 · 부평초등학교|📖": "./assets/story/faces/f-bokrye-child2.jpg",
     "스무 살 복례|1960년 · 부평|🏮": "./assets/story/faces/f-bokrye-bride.jpg",
     "순이|1945년 · 부평|👧": "./assets/story/faces/f23.jpg",
     "어부|1950년 · 인천 앞바다|🎣": "./assets/story/faces/f24.jpg",
