@@ -2957,7 +2957,7 @@ chapterTabs.addEventListener("click", (event) => {
 missionToggle.addEventListener("click", () => {
   const collapsed = missionPanel.classList.toggle("collapsed");
   missionToggle.setAttribute("aria-expanded", String(!collapsed));
-  missionToggle.textContent = collapsed ? "펼치기" : "접기";
+  missionToggle.textContent = collapsed ? "▲ 미션 · 🎮 놀이 목록 펼치기" : "접기";
 });
 missionAction.addEventListener("click", () => {
   const next = getNextRequiredMission(activeChapterId);
