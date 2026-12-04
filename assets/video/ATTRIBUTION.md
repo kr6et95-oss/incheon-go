@@ -2,3 +2,4 @@
 
 - intro, finale, songdo, port, ganghwa, yeongjong, bupyeong.mp4: 이 게임의 장면 그림(assets/story/scene-*.jpg, epilogue-*.jpg)을 Grok Imagine 으로 움직이게 만든 짧은 영상입니다 (2026-12-04). 소리는 빼고 720px 로 줄였습니다.
 - 상상해서 그린 장면이며 사진이나 기록 영상이 아닙니다.
+- meet-neung-envoy, meet-jajang-origin, meet-gapgot-crossing, meet-yj-open, meet-julsa-row.mp4: 퀴즈 만남 장면 그림(assets/story/q-*.jpg)을 Grok Imagine 으로 움직이게 만든 짧은 영상입니다 (2026-12-05). 소리는 빼고 720px 로 줄였습니다.

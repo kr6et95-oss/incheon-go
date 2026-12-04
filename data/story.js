@@ -1753,7 +1753,7 @@ window.INCHEON_GO_STORY = {
     "ganghwa-year": { when: "1866년 · 정족산성", text: "성벽 아래 막사, 녹슨 자물쇠가 달린 금고가 조용히 기다리고 있어요.", image: "./assets/story/ev-chest.jpg" },
     "yeongjong-year": { when: "2001년 · 인천국제공항 관제실", text: "활주로가 내려다보이는 창가에 반짝이는 금고가 있습니다.", image: "./assets/story/ev-chest.jpg" },
     "bupyeong-year": { when: "2019년 · 캠프마켓 정문", text: "오랫동안 닫혀 있던 정문이 열리던 날, 그 옆에 작은 금고가 묻혀 있었어요.", image: "./assets/story/ev-chest.jpg" },
-    "neung-envoy": { when: "372년 무렵 · 한나루", text: "해가 뜨기 전 나루터에 큰 돛을 단 배가 서 있습니다. 비단옷을 입은 사신들이 바람의 방향을 살피고 있어요.", say: ["나루 소년", "바람이 바뀌었어요! 이제 떠날 수 있어요!"], image: "./assets/story/q-neung-envoy.jpg" },
+    "neung-envoy": { when: "372년 무렵 · 한나루", text: "해가 뜨기 전 나루터에 큰 돛을 단 배가 서 있습니다. 비단옷을 입은 사신들이 바람의 방향을 살피고 있어요.", say: ["나루 소년", "바람이 바뀌었어요! 이제 떠날 수 있어요!"], image: "./assets/story/q-neung-envoy.jpg", video: "./assets/video/meet-neung-envoy.mp4" },
     "neung-name": { when: "오늘 · 능허대 공원", text: "아파트 사이 작은 언덕에 정자와 연못이 있습니다. 표석 앞에서 아이들이 옛 나루 이야기를 읽어요.", say: ["미추", "여기가 옛날엔 바닷가였다니, 믿어져?"], image: "./assets/story/q-neung-name.jpg" },
     "park-sea": { when: "2009년 8월 · 송도 센트럴파크", text: "막 문을 연 공원에 사람들이 모여듭니다. 빌딩 사이 수로에 바닷물이 찰랑거려요.", say: ["미추", "공원 한가운데 바다가 있어!"], image: "./assets/story/q-park-sea.jpg" },
     "park-taxi": { when: "오늘 · 웨스트보트하우스", text: "작은 배가 손님을 태우고 수로를 따라 미끄러져 갑니다. 물 위로 빌딩 그림자가 일렁여요.", say: ["수상택시 선장", "출발합니다! 꽉 잡으세요!"], image: "./assets/story/q-park-taxi.jpg" },
@@ -1764,7 +1764,7 @@ window.INCHEON_GO_STORY = {
     "flat-spoonbill": { when: "봄 · 송도 갯벌", text: "주걱 같은 부리를 가진 하얀 새들이 얕은 물을 휘휘 저으며 먹이를 찾습니다.", say: ["미추", "쉿, 조용히. 저어새가 놀라면 안 돼."], image: "./assets/story/q-flat-spoonbill.jpg" },
     "munhak-michu": { when: "아주 먼 옛날 · 문학산", text: "바다를 건너온 사람들이 산 위에 올라 넓은 바다와 들을 내려다봅니다. 한 젊은이가 이곳에 나라를 세우자고 말해요.", say: ["미추", "미추홀… 내 이름이랑 똑같아!"], image: "./assets/story/q-munhak-michu.jpg" },
     "munhak-open": { when: "2015년 10월 · 문학산 정상", text: "오랫동안 닫혀 있던 정상에 사람들이 줄지어 올라옵니다. 봉수대 자리에서 다시 불꽃이 피어올라요.", say: ["등산객", "드디어 꼭대기에서 인천을 내려다보는구나!"], image: "./assets/story/q-munhak-open.jpg" },
-    "gapgot-crossing": { when: "1232년 · 갑곶 나루", text: "좁은 바다 건너편에 말을 탄 군대가 멈춰 섰습니다. 거센 물살 때문에 아무도 건너오지 못해요.", say: ["아란", "물살이 우리 편이야. 저쪽에선 못 건너와!"], image: "./assets/story/q-gapgot-crossing.jpg" },
+    "gapgot-crossing": { when: "1232년 · 갑곶 나루", text: "좁은 바다 건너편에 말을 탄 군대가 멈춰 섰습니다. 거센 물살 때문에 아무도 건너오지 못해요.", say: ["아란", "물살이 우리 편이야. 저쪽에선 못 건너와!"], image: "./assets/story/q-gapgot-crossing.jpg", video: "./assets/video/meet-gapgot-crossing.mp4" },
     "gapgot-french": { when: "1866년 · 갑곶돈대", text: "낯선 깃발을 단 배들이 해협에 나타납니다. 돈대 위의 군사들이 대포 곁으로 모여들어요.", say: ["군사", "저 배들이 나루로 다가온다!"], image: "./assets/story/q-gapgot-french.jpg" },
     "palmido-first": { when: "1903년 6월 1일 · 팔미도", text: "작은 섬 꼭대기의 하얀 탑에 처음으로 불이 켜집니다. 지나가던 배의 선원들이 손을 흔들어요.", say: ["팔미도 아저씨", "오늘부터 이 바다는 어둡지 않을 걸세."], image: "./assets/story/q-palmido-first.jpg" },
     "palmido-landing": { when: "1950년 9월 · 팔미도", text: "깜깜한 새벽 바다 위로 등대 불빛이 길게 뻗어 나갑니다. 멀리서 수많은 배가 그 빛을 따라 움직여요.", say: ["미추", "저 작은 불빛 하나가 길을 열어 주고 있어."], image: "./assets/story/q-palmido-landing.jpg" },
@@ -1805,7 +1805,7 @@ window.INCHEON_GO_STORY = {
     "gyeyang-mokgan": { when: "삼국시대 · 계양산성 우물가", text: "둥근 돌 우물 옆에서 한 소년이 길쭉한 나무 조각을 들고 글을 소리 내어 읽습니다.", say: ["글 읽는 소년", "배우고 때때로 익히면…"], image: "./assets/story/q-gyeyang-mokgan.jpg" },
     "dohobu-office": { when: "조선 시대 · 부평도호부", text: "기와지붕이 줄지어 선 관아 앞으로 사람들이 곡식 자루를 지고 들어옵니다. 뒤로 누런 들판이 끝없이 펼쳐져요.", image: "./assets/story/q-dohobu-office.jpg" },
     "dohobu-ginkgo": { when: "오늘 · 부평초등학교", text: "운동장 한쪽, 오래된 기와집 옆에 커다란 은행나무가 노랗게 물들었습니다. 네모난 돌 연못 곁을 아이들이 지나가요.", say: ["미추", "학교 안에 조선 시대 관청이 있다니!"], image: "./assets/story/q-dohobu-ginkgo.jpg" },
-    "julsa-row": { when: "1944년 · 부평 줄사택", text: "해 질 녘, 한 지붕 아래 작은 문들이 길게 늘어선 골목으로 지친 일꾼들이 돌아옵니다. 한 아이가 문 앞에서 등을 들고 기다려요.", image: "./assets/story/q-julsa-row.jpg" },
+    "julsa-row": { when: "1944년 · 부평 줄사택", text: "해 질 녘, 한 지붕 아래 작은 문들이 길게 늘어선 골목으로 지친 일꾼들이 돌아옵니다. 한 아이가 문 앞에서 등을 들고 기다려요.", image: "./assets/story/q-julsa-row.jpg", video: "./assets/video/meet-julsa-row.mp4" },
     "julsa-keep": { when: "오늘 · 미쓰비시 줄사택", text: "남은 줄사택 앞에 안내판이 섰습니다. 선생님과 학생들이 귀 기울여 이야기를 듣고 있어요.", image: "./assets/story/q-julsa-keep.jpg" },
     "tunnel-dig": { when: "1945년 · 함봉산", text: "산비탈에 나무 기둥으로 받친 굴 입구가 뚫려 있습니다. 돌을 실은 수레가 천천히 굴 밖으로 나와요.", image: "./assets/story/q-tunnel-dig.jpg" },
     "tunnel-light": { when: "오늘 · 부평 지하호", text: "철문이 달린 굴 앞에서 해설사가 손전등을 켭니다. 학생들이 조심스럽게 안을 들여다봐요.", say: ["해설사", "여기서부터는 함께 천천히 들어가요."], image: "./assets/story/q-tunnel-light.jpg" },
@@ -1848,7 +1848,7 @@ window.INCHEON_GO_STORY = {
     "club-social": { when: "1901년 · 언덕 위의 새 건물", text: "하얀 건물 안에서 피아노 소리와 웃음소리가 새어 나옵니다. 문패에는 낯선 한자 세 글자가 적혀 있어요.", say: ["미추", "문틈으로 들여다보자. 다들 무슨 말로 이야기하는 걸까?"], image: "./assets/story/q-club-social.jpg" },
     "club-concession": { when: "1890년대 · 조계지 경계 계단", text: "돌계단을 가운데 두고 왼쪽과 오른쪽의 집 모양이 전혀 다릅니다. 나라마다 사는 구역이 나뉘어 있어요.", image: "./assets/story/q-club-concession.jpg" },
     "club-firsts": { when: "개항기 · 부두 앞 큰길", text: "부두에서 내린 여행자들이 3층짜리 서양식 건물로 들어갑니다. 미추가 수첩에 '최초'라고 적고 또 적어요.", image: "./assets/story/q-club-firsts.jpg" },
-    "jajang-origin": { when: "1900년대 초 · 청국 조계 거리", text: "부두 일을 마친 사람들이 국수 한 그릇을 받아 들고 볶은 장에 쓱쓱 비빕니다. 고소한 냄새가 골목에 가득해요.", say: ["일꾼", "고된 하루 끝에 이 한 그릇이면 힘이 나지!"], image: "./assets/story/q-jajang-origin.jpg" },
+    "jajang-origin": { when: "1900년대 초 · 청국 조계 거리", text: "부두 일을 마친 사람들이 국수 한 그릇을 받아 들고 볶은 장에 쓱쓱 비빕니다. 고소한 냄새가 골목에 가득해요.", say: ["일꾼", "고된 하루 끝에 이 한 그릇이면 힘이 나지!"], image: "./assets/story/q-jajang-origin.jpg", video: "./assets/video/meet-jajang-origin.mp4" },
     "jajang-hwagyo": { when: "1880년대 · 인천항 부두", text: "서해를 건너온 배에서 짐을 진 사람들이 내립니다. 가까운 고향을 떠나 새 일터를 찾아온 사람들이에요.", image: "./assets/story/q-jajang-hwagyo.jpg" },
 
     // 강화도
@@ -1863,7 +1863,7 @@ window.INCHEON_GO_STORY = {
 
     // 영종도
     "yj-island": { when: "1990년대 · 두 섬 사이의 바다", text: "섬과 섬 사이에 둑이 놓이고 바닷물이 빠지기 시작합니다. 넓디넓은 새 땅이 모습을 드러내요.", say: ["미추", "바다였던 자리에 땅이 생기고 있어. 여기에 뭘 지으려는 걸까?"], image: "./assets/story/q-yj-island.jpg" },
-    "yj-open": { when: "2001년 3월 29일 · 첫 비행기가 내리는 날", text: "새벽 활주로에 불이 켜지고, 첫 비행기가 구름을 뚫고 내려옵니다. 사람들이 숨죽여 지켜봐요.", say: ["미추", "두근두근해. 이 섬의 첫 손님이야!"], image: "./assets/story/q-yj-open.jpg" },
+    "yj-open": { when: "2001년 3월 29일 · 첫 비행기가 내리는 날", text: "새벽 활주로에 불이 켜지고, 첫 비행기가 구름을 뚫고 내려옵니다. 사람들이 숨죽여 지켜봐요.", say: ["미추", "두근두근해. 이 섬의 첫 손님이야!"], image: "./assets/story/q-yj-open.jpg", video: "./assets/video/meet-yj-open.mp4" },
     "yj-lighthouse": { when: "1903년 · 팔미도", text: "작은 섬 꼭대기에 하얀 탑이 섰습니다. 해가 지자 처음으로 불빛이 바다를 비춰요. 섬지기 아저씨가 작은 등을 들고 계단을 올라갑니다.", say: ["팔미도 아저씨", "자, 불을 올리네. 오늘 밤부터 이 바다는 어둡지 않을 걸세."], image: "./assets/story/scene-yeongjong.jpg" },
     "bridge-length": { when: "2009년 · 개통을 앞둔 인천대교", text: "미추가 다리 끝에서 끝까지 날아 보기로 합니다. 한참을 날았는데도 아직 반도 못 왔어요.", say: ["미추", "헉헉… 이 다리, 도대체 끝이 어디야?"], image: "./assets/story/q-bridge-length.jpg" },
     "bridge-tower": { when: "2000년대 · 주탑 공사 현장", text: "바다 한가운데에서 탑이 하루하루 높아집니다. 아래로는 커다란 화물선이 지나가요.", image: "./assets/story/q-bridge-tower.jpg" },
