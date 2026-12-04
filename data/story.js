@@ -73,7 +73,7 @@ window.INCHEON_GO_STORY = {
     "bridge:b2": "./assets/story/q-gapgot-crossing.jpg",
     "bridge:b3": "./assets/story/q-port-landing.jpg",
     "bridge:b4": "./assets/story/ev-1902.jpg",
-    "bridge:b5": "./assets/story/q-palmido-first.jpg",
+    "bridge:b5": "./assets/story/bridge-b5.jpg",
     "bridge:b6": "./assets/story/scene-songdo.jpg",
   },
 
@@ -100,7 +100,7 @@ window.INCHEON_GO_STORY = {
     "음식점 주인|1900년대 초 · 청국 조계|🍜": "./assets/story/faces/f19.jpg",
     "아이|1907년 · 창영학교|📖": "./assets/story/faces/f20.jpg",
     "석공|1908년 · 응봉산|⛏️": "./assets/story/faces/f21.jpg",
-    "아저씨의 아이|1910년대 · 팔미도|🍱": "./assets/story/faces/f22.jpg",
+    "아저씨의 딸|1910년대 · 팔미도|🍱": "./assets/story/faces/f22-girl.jpg",
     "순이|1945년 · 부평|👧": "./assets/story/faces/f23.jpg",
     "어부|1950년 · 인천 앞바다|🎣": "./assets/story/faces/f24.jpg",
     "물지게 아이|1960년대 · 수도국산|🪣": "./assets/story/faces/f25.jpg",
@@ -153,7 +153,7 @@ window.INCHEON_GO_STORY = {
     "bridge:b2": "./assets/video/bridge-b2.mp4",
     "bridge:b3": "./assets/video/chapter-port.mp4",
     "bridge:b4": "./assets/video/ev-1902.mp4",
-    "bridge:b5": "./assets/video/bridge-b5.mp4",
+    "bridge:b5": "./assets/video/bridge-b5-farewell.mp4",
     "bridge:b6": "./assets/video/chapter-songdo.mp4",
   },
   // 얼굴 그림의 표정 바꾸기: 대사 첫 칸(표정)이 happy·worried·surprised 이면 이 그림을 씁니다.
@@ -302,12 +302,12 @@ window.INCHEON_GO_STORY = {
       "lines": [
         [
           "normal",
-          "팔미도 등대 꼭대기에 도시락을 들고 올라왔던 아이, 기억나? 그 아이가 어른이 됐어."
+          "팔미도 등대 꼭대기에 도시락을 들고 올라왔던 아저씨의 딸, 기억나? 그 아이가 어른이 됐어."
         ],
         [
           "happy",
           "아버지, 저 부평으로 시집가요. 넓은 들판이 있는 곳이래요.",
-          "@아저씨의 아이|1910년대 · 팔미도|🍱"
+          "@아저씨의 딸|1910년대 · 팔미도|🍱"
         ],
         [
           "normal",
@@ -601,7 +601,7 @@ window.INCHEON_GO_STORY = {
     ],
     "yeongjong-puzzle": [
       ["worried", "파도가 등대 그림을 덮쳐서 조각이 흩어졌어!"],
-      ["happy", "우리 아버지 등대예요! 도시락 들고 갈 때마다 보던 그 모습 그대로 맞춰 주세요.", "@아저씨의 아이|1910년대 · 팔미도|🍱"],
+      ["happy", "우리 아버지 등대예요! 도시락 들고 갈 때마다 보던 그 모습 그대로 맞춰 주세요.", "@아저씨의 딸|1910년대 · 팔미도|🍱"],
       ["normal", "하얀 탑 꼭대기에 불빛이 오도록, 조각을 맞춰 보자."],
     ],
     "bupyeong-puzzle": [
@@ -1427,7 +1427,7 @@ window.INCHEON_GO_STORY = {
       ] },
       { title: "도시락을 든 아이", lines: [
         ["happy", "아저씨의 기억 중에 제일 따뜻한 날이야."],
-        ["happy", "아버지! 어머니가 도시락 싸 주셨어요. 저도 등대 꼭대기 올라가 봐도 돼요?", "@아저씨의 아이|1910년대 · 팔미도|🍱"],
+        ["happy", "아버지! 어머니가 도시락 싸 주셨어요. 저도 등대 꼭대기 올라가 봐도 돼요?", "@아저씨의 딸|1910년대 · 팔미도|🍱"],
         ["normal", "그래, 올라오너라. 이 불이 왜 꺼지면 안 되는지 직접 보려무나.", "keeper"],
         ["normal", "아이는 그날 등대 꼭대기에서 바다를 오래오래 내려다봤대."],
       ] },
