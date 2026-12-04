@@ -935,6 +935,8 @@ function replayJournal(key) {
   else if (key === "intro") playOpeningCinematic(replayLines);
   else if (key === "finale") playFinaleCinematic(replayLines);
   else if (key.startsWith("meet:")) playTimePortal(key.slice("meet:".length), replayLines);
+  else if (key.startsWith("chapter:")) playCinematic("playRegionFlyover", key.slice("chapter:".length), replayLines);
+  else if (key.startsWith("bridge:")) playCinematic("playLanternRelay", (story.bridges || []).find((b) => `bridge:${b.id}` === key), replayLines);
   else replayLines();
 }
 
@@ -950,6 +952,13 @@ function playOpeningCinematic(next) {
   const cinematic = window.IncheonRestoreCinematic;
   if (!cinematic?.playOpening) { next(); return; }
   cinematic.playOpening().catch(() => {}).then(() => next());
+}
+
+// three.js 장면 하나를 틀고, 끝나면(또는 못 틀면) next 로 넘어갑니다.
+function playCinematic(method, arg, next) {
+  const play = window.IncheonRestoreCinematic?.[method];
+  if (!play || !arg) { next(); return; }
+  play(arg).catch(() => {}).then(() => next());
 }
 
 // 마지막 장면(three.js): 다섯 불씨가 모여 인천 전체에 색이 번집니다.
@@ -1260,7 +1269,12 @@ function playStoryChain(steps, onDone) {
 function playChapterPrologue() {
   if (!document.body.classList.contains("game-active")) return;
   const chapter = getActiveChapter();
-  playStory(`chapter:${chapter.id}`, story.chapters?.[chapter.id]?.prologue);
+  const key = `chapter:${chapter.id}`;
+  const lines = story.chapters?.[chapter.id]?.prologue;
+  const tell = () => playStory(key, lines);
+  // 처음 가는 지역이면 미추가 그 지역으로 날아가는 장면(three.js) 뒤에 첫 이야기
+  if (lines?.length && !storyState && !save.storySeen.includes(`${gameMode}:${key}`)) playCinematic("playRegionFlyover", chapter.id, tell);
+  else tell();
 }
 
 // ---------------------------------------------------------------------------
@@ -4211,5 +4225,10 @@ function playBridges(onDone) {
   const ready = (story.bridges || []).filter((b) => isBridgeReady(b) && !save.storySeen.includes(`${gameMode}:bridge:${b.id}`));
   if (!ready.length) { onDone?.(); return; }
   showToast("🏮 등불의 계보가 이어졌어요", `${ready[0].from} → ${ready[0].to}`, { duration: 3000 });
-  playStoryChain(ready.map((b) => [`bridge:${b.id}`, b.lines]), onDone);
+  // 이야기마다 앞에 '등불 잇기' 장면(three.js): 등불이 지도 위를 건너가요
+  const chain = ([bridge, ...rest]) => {
+    if (!bridge) { onDone?.(); return; }
+    playCinematic("playLanternRelay", bridge, () => playStory(`bridge:${bridge.id}`, bridge.lines, () => chain(rest)));
+  };
+  chain(ready);
 }

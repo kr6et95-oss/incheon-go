@@ -1260,4 +1260,204 @@ function playTimePortal({ when = "", image = "", memories = [] } = {}, options =
   return shell.done;
 }
 
-window.IncheonRestoreCinematic = { play, playOpening, playFinale, playTimePortal };
+// ===========================================================================
+// 지도 위 짧은 장면 두 가지 (여는 장면과 같은 인천 입체 지도를 다시 씁니다)
+//   · 지역으로 날아가기(playRegionFlyover): 새 지역을 처음 시작할 때, 미추가 서해 위에서 그 지역으로
+//     날아가고 카메라가 따라 내려앉은 뒤 지역 제목 카드가 떠요. 등불이 지나는 자리만 잠깐 색이 돌아와요.
+//   · 등불 잇기(playLanternRelay): '등불의 계보' 이야기가 열릴 때, 등불이 한 지역에서 다른 지역으로
+//     빛 꼬리를 남기며 건너가요.
+// ===========================================================================
+const REGION_SPOTS = { songdo: [126.648, 37.39], port: [126.622, 37.472], ganghwa: [126.47, 37.70], yeongjong: [126.47, 37.47], bupyeong: [126.722, 37.492] };
+// 등불의 계보: 어디서 어디로 건너가는지 (이야기 속 장소 기준)
+const RELAY_ROUTES = {
+  b1: { from: [126.670, 37.438], to: [126.657, 37.418], colors: ["songdo", "songdo"] },   // 문학산 → 능허대
+  b2: { from: [126.657, 37.418], to: [126.47, 37.70], colors: ["songdo", "ganghwa"] },    // 능허대 → 강화
+  b3: { from: [126.47, 37.70], to: [126.618, 37.474], colors: ["ganghwa", "port"] },      // 강화 → 제물포
+  b4: { from: [126.618, 37.474], to: [126.513, 37.36], colors: ["port", "yeongjong"] },   // 제물포 → 팔미도
+  b5: { from: [126.513, 37.36], to: [126.722, 37.492], colors: ["yeongjong", "bupyeong"] }, // 팔미도 → 부평
+  b6: { from: [126.722, 37.492], to: [126.645, 37.385], colors: ["bupyeong", "songdo"] }, // 부평 → 송도
+};
+
+// 해 질 녘 같은 회색 인천: 색은 빠졌지만 지도는 또렷하게
+function duskMood(shell, stage) {
+  shell.scene.fog.color.set(0x56605e);
+  stage.hemi.intensity = 0.95;
+  stage.sun.intensity = 0.7;
+  stage.world.beam.material.opacity = 0;
+  stage.mist.forEach((sprite) => { sprite.material.opacity = 0.16; sprite.material.color.set(0x8a9491); });
+  shell.sky.style.opacity = "0";
+}
+
+// 땅 위에서 깜박이는 목적지 고리
+function addSpotRing(shell, position, color) {
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.5, 1.68, 64), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.copy(position).setY(LAND_TOP + 0.06);
+  shell.scene.add(ring);
+  return ring;
+}
+
+const FLY = { start: 0.9, arrive: 3.6, title: 4.1, end: 6.8 };
+
+async function playRegionFlyover(chapterId, options = {}) {
+  if (reducedMotion()) return;
+  const chapter = (window.INCHEON_GO_WORLD?.chapters || []).find((c) => c.id === chapterId);
+  if (!chapter) return;
+  const shell = createShell({ ariaLabel: `${chapter.name}(으)로 가는 길`, className: "opening flyover", options });
+  if (!shell) return;
+  shell.label.textContent = "지도를 펼치는 중…";
+  const stage = await setupIncheon(shell, { startColor: 0 });
+  if (!stage) return shell.done;
+  duskMood(shell, stage);
+  const { scene, title, sound } = shell;
+  const { uniforms, world, michu, glow, lamp } = stage;
+  const color = EMBER_COLORS[chapterId] ?? 0xffd36b;
+  const spot = REGION_SPOTS[chapterId] || chapter.center;
+  const target = toWorld(spot[0], spot[1], LAND_TOP + 1.3);
+  const start = toWorld(126.34, 37.52, LAND_TOP + 2.4); // 서해 먼바다 위 하늘
+  const ring = addSpotRing(shell, target, color);
+  michu.position.copy(start);
+  michu.scale.setScalar(0.01);
+  glow.material.color.set(color).lerp(new THREE.Color(0xffd36b), 0.5);
+  shell.focus = { point: target.clone().setY(LAND_TOP + 1.6), amount: 0, zoom: 0.72 };
+  let arrivedPlayed = false;
+  const say = makeSay(shell);
+
+  shell.run(FLY.end, (t, dt) => {
+    world.update(t, dt, 0.35);
+    scene.fog.density = 0.35 / shell.camDistance;
+    // 미추: 서해 위에 나타나 둥글게 날아가요
+    michu.scale.setScalar(easeOutCubic(phase(t, 0, 0.6)));
+    const k = easeInOut(phase(t, FLY.start, FLY.arrive - FLY.start));
+    const pos = start.clone().lerp(target, k);
+    pos.y += Math.sin(k * Math.PI) * 3 + Math.sin(t * 2.2) * 0.08;
+    michu.position.copy(pos);
+    michu.rotation.y = Math.sin(t * 0.9) * 0.4;
+    glow.material.opacity = 0.95;
+    glow.scale.setScalar(3 * (1 + Math.sin(t * 2.4) * 0.08));
+    lamp.intensity = 22;
+    // 등불이 지나는 자리만 색이 돌아오고, 도착하면 그 지역에 동그랗게 번져요
+    uniforms.uLampPos.value.copy(pos);
+    uniforms.uLampR.value = 2.2 + easeOutCubic(phase(t, FLY.arrive, 1.3)) * 3.6;
+    ring.material.opacity = (0.45 + 0.35 * Math.sin(t * 5)) * (1 - phase(t, FLY.arrive, 0.6));
+    ring.scale.setScalar(1 + 0.08 * Math.sin(t * 5));
+    shell.focus.amount = easeInOut(phase(t, FLY.start + 0.4, FLY.arrive - FLY.start));
+    shell.tagOpacity = 0.85 * (1 - shell.focus.amount);
+    if (!arrivedPlayed && t >= FLY.arrive) {
+      arrivedPlayed = true;
+      shell.spawnBurst(target.clone().setY(LAND_TOP), 1.6, { ring: true, scale: 3 });
+      sound?.play("blip");
+    }
+    if (t < FLY.title) say(`다음 목적지 · ${chapter.name}`);
+    else if (title.hidden) {
+      shell.showTitle(chapter.english || "NEXT AREA", chapter.name, [chapter.title, chapter.theme].filter(Boolean).join(" · "));
+      sound?.play("open");
+    }
+  });
+  return shell.done;
+}
+
+const RELAY = { lift: 0.8, arrive: 3.8, title: 4.4, end: 7.2 };
+
+async function playLanternRelay({ id, title: name = "", from = "", to = "" } = {}, options = {}) {
+  if (reducedMotion()) return;
+  const route = RELAY_ROUTES[id];
+  if (!route) return;
+  const shell = createShell({ ariaLabel: `등불의 계보 · ${name}`, className: "opening relay", options });
+  if (!shell) return;
+  shell.label.textContent = "등불을 건네는 중…";
+  const stage = await setupIncheon(shell, { startColor: 0 });
+  if (!stage) return shell.done;
+  duskMood(shell, stage);
+  const { scene, title, sound } = shell;
+  const { uniforms, world, michu, lamp } = stage;
+  michu.visible = false; // 이번에는 사람에서 사람으로 건너가는 등불만
+  lamp.intensity = 0;
+  const colorA = new THREE.Color(EMBER_COLORS[route.colors[0]] ?? 0xffd36b);
+  const colorB = new THREE.Color(EMBER_COLORS[route.colors[1]] ?? 0xffd36b);
+  const A = toWorld(route.from[0], route.from[1], LAND_TOP + 0.7);
+  const B = toWorld(route.to[0], route.to[1], LAND_TOP + 0.7);
+  const ringA = addSpotRing(shell, A, colorA);
+  const ringB = addSpotRing(shell, B, colorB);
+  const distance = A.distanceTo(B);
+
+  // 등불 (빛 + 하얀 심지)
+  const lantern = new THREE.Sprite(new THREE.SpriteMaterial({ map: shell.dot, color: 0xffd36b, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, toneMapped: false, fog: false }));
+  lantern.renderOrder = 10;
+  lantern.scale.setScalar(2.6);
+  const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: shell.dot, color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, toneMapped: false, fog: false }));
+  core.renderOrder = 11;
+  core.scale.setScalar(0.3);
+  lantern.add(core);
+  lantern.position.copy(A);
+  scene.add(lantern);
+  const light = new THREE.PointLight(0xffc96b, 0, 6, 1.3);
+  scene.add(light);
+
+  // 빛 꼬리: 지나온 자리를 점으로 남기고 점점 흐려져요
+  const TRAIL = 90;
+  const trailPos = new Float32Array(TRAIL * 3);
+  const trailCol = new Float32Array(TRAIL * 3);
+  for (let i = 0; i < TRAIL; i += 1) trailPos.set([A.x, A.y, A.z], i * 3);
+  const trailGeometry = new THREE.BufferGeometry();
+  trailGeometry.setAttribute("position", new THREE.BufferAttribute(trailPos, 3));
+  trailGeometry.setAttribute("color", new THREE.BufferAttribute(trailCol, 3));
+  const trail = new THREE.Points(trailGeometry, new THREE.PointsMaterial({ map: shell.dot, size: 0.55, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, toneMapped: false, fog: false }));
+  trail.renderOrder = 9;
+  scene.add(trail);
+  let head = 0;
+  const tint = new THREE.Color();
+
+  shell.focus = { point: A.clone().lerp(B, 0.5).setY(LAND_TOP + 1), amount: 0, zoom: 0.75 };
+  const zoomTo = Math.min(0.85, Math.max(0.3, 1 - distance / 32));
+  let arrivedPlayed = false;
+  const say = makeSay(shell);
+
+  shell.run(RELAY.end, (t, dt) => {
+    world.update(t, dt, 0.35);
+    scene.fog.density = 0.35 / shell.camDistance;
+    // 등불: 떠올랐다가 둥근 길로 건너가요
+    const k = easeInOut(phase(t, RELAY.lift, RELAY.arrive - RELAY.lift));
+    const pos = A.clone().lerp(B, k);
+    pos.y += easeOutCubic(phase(t, 0.2, 0.6)) * 0.6 + Math.sin(k * Math.PI) * Math.min(5, 1 + distance * 0.18);
+    lantern.position.copy(pos);
+    tint.copy(colorA).lerp(colorB, k).lerp(new THREE.Color(0xffd36b), 0.45);
+    lantern.material.color.copy(tint);
+    lantern.scale.setScalar(2.6 * (1 + Math.sin(t * 6) * 0.08));
+    light.position.copy(pos);
+    light.intensity = 18 * easeOutCubic(phase(t, 0, 0.6));
+    // 빛 꼬리 기록
+    if (t >= RELAY.lift && t <= RELAY.arrive + 0.2) {
+      trailPos.set([pos.x, pos.y, pos.z], head * 3);
+      head = (head + 1) % TRAIL;
+    }
+    for (let i = 0; i < TRAIL; i += 1) {
+      const age = ((head - 1 - i + TRAIL) % TRAIL) / TRAIL; // 0 = 방금
+      const fade = Math.max(0, 1 - age) * (1 - phase(t, RELAY.arrive + 0.6, 1.4));
+      trailCol.set([tint.r * fade, tint.g * fade, tint.b * fade], ((head - 1 - i + TRAIL) % TRAIL) * 3);
+    }
+    trailGeometry.attributes.position.needsUpdate = true;
+    trailGeometry.attributes.color.needsUpdate = true;
+    // 등불 둘레만 색이 돌아오고, 도착하면 그 자리에 번져요
+    uniforms.uLampPos.value.copy(pos);
+    uniforms.uLampR.value = 2 + easeOutCubic(phase(t, RELAY.arrive, 1.2)) * 3;
+    ringA.material.opacity = (0.45 + 0.3 * Math.sin(t * 5)) * (1 - phase(t, RELAY.lift + 0.6, 0.8));
+    ringB.material.opacity = (0.45 + 0.3 * Math.sin(t * 5)) * phase(t, RELAY.lift, 1) * (1 - phase(t, RELAY.arrive + 0.2, 0.6));
+    shell.focus.amount = zoomTo * easeInOut(phase(t, 0.3, RELAY.arrive));
+    shell.tagOpacity = 0.85 * (1 - phase(t, 0.3, 2));
+    if (!arrivedPlayed && t >= RELAY.arrive) {
+      arrivedPlayed = true;
+      shell.spawnBurst(B.clone().setY(LAND_TOP), 1.2, { ring: true, scale: 2.4 });
+      sound?.play("blip");
+    }
+    if (t < RELAY.lift) say(from);
+    else if (t < RELAY.title) say(`${from} → ${to}`);
+    else if (title.hidden) {
+      shell.showTitle("등불의 계보", name, `${from} → ${to}`);
+      sound?.play("ember");
+    }
+  });
+  return shell.done;
+}
+
+window.IncheonRestoreCinematic = { play, playOpening, playFinale, playTimePortal, playRegionFlyover, playLanternRelay };
