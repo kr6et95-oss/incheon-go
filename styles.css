@@ -1956,3 +1956,6 @@ body:not(.game-active) .gallery-button { display: none; }
 .game-tile em { font-style: normal; font-size: 10.5px; color: var(--muted); line-height: 1.35; word-break: keep-all; }
 .game-tile:disabled { opacity: .55; }
 .game-tile.complete .game-icon { color: var(--lime, #c8f560); }
+
+/* 숨김(hidden) 속성이 인라인 display 에 덮이지 않게: 문제 창의 빈 영상 칸 방지 */
+video[hidden], img[hidden] { display: none !important; }
