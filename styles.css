@@ -2088,3 +2088,19 @@ body.map-pick .mission-panel, body.map-pick .field-hud, body.map-pick .walk-hud 
 .restore-cine.portal.arrived .restore-cine-title b { color: #3b2412; text-shadow: 0 1px 0 rgba(255,255,255,.6); font-size: clamp(56px, 16vw, 100px); }
 .restore-cine.portal.arrived .restore-cine-title span { color: #5a3a1e; padding: 6px 16px; border: 1px solid rgba(90,58,30,.35); border-radius: 999px; background: rgba(255,255,255,.35); }
 @keyframes portalArrive { from { opacity: 0; transform: translateY(-50%) scale(.94); } to { opacity: 1; transform: translateY(-50%) scale(1); } }
+
+/* 시간의 문: 필름 입자 */
+.restore-cine-grain { position: absolute; inset: -50%; z-index: 3; pointer-events: none; opacity: .09; mix-blend-mode: overlay; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); animation: grainShift .35s steps(3) infinite; }
+@keyframes grainShift { 0% { transform: translate(0, 0); } 33% { transform: translate(-6%, 4%); } 66% { transform: translate(5%, -5%); } 100% { transform: translate(-3%, 6%); } }
+.restore-cine.portal.arrived .restore-cine-grain { opacity: .14; mix-blend-mode: multiply; }
+
+/* 시간의 문: 도착 — 그 장면 그림이 옛날 사진처럼 현상돼요 */
+.portal-photo { position: absolute; z-index: 3; left: 50%; top: 50%; width: min(78vw, 400px); margin: 0; padding: 12px 12px 0; background: #f6eedc; border-radius: 3px; box-shadow: 0 18px 50px rgba(60,35,10,.35), 0 2px 6px rgba(60,35,10,.25); transform: translate(-50%, -54%) rotate(-2.5deg); animation: photoDrop .6s cubic-bezier(.2,.9,.3,1.2) both; }
+.portal-photo[hidden] { display: none; }
+.portal-photo img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 1px; animation: photoDevelop 1.3s ease-out both; }
+.portal-photo figcaption { display: grid; justify-items: center; gap: 2px; padding: 10px 6px 14px; color: #4a2e15; text-align: center; }
+.portal-photo figcaption b { font-family: 'Gaegu', 'Nanum Pen Script', 'Comic Sans MS', cursive; font-size: clamp(30px, 8vw, 40px); line-height: 1; }
+.portal-photo figcaption span { font-size: 14px; font-weight: 700; color: #6b4825; }
+.portal-photo figcaption span:empty { display: none; }
+@keyframes photoDrop { from { opacity: 0; transform: translate(-50%, -48%) rotate(4deg) scale(.86); } to { opacity: 1; transform: translate(-50%, -54%) rotate(-2.5deg) scale(1); } }
+@keyframes photoDevelop { 0% { filter: sepia(1) brightness(1.9) contrast(.45) blur(3px); } 55% { filter: sepia(.8) brightness(1.15) contrast(.85) blur(.5px); } 100% { filter: sepia(.25) brightness(1) contrast(1) blur(0); } }

@@ -33,6 +33,22 @@ function loadGLB(url) {
     getLoader().load(new URL(url, document.baseURI).href, resolve, undefined, reject);
   });
 }
+// 빛 번짐(블룸): 성능이 넉넉한 기기에서만, 게임이 뜬 뒤 조용히 미리 받아 둡니다.
+let bloomModules = null;
+const strongDevice = () => (navigator.hardwareConcurrency || 4) >= 6 && !(navigator.deviceMemory && navigator.deviceMemory < 4);
+function preloadBloom() {
+  if (bloomModules || !strongDevice()) return;
+  Promise.all([
+    import("three/addons/postprocessing/EffectComposer.js"),
+    import("three/addons/postprocessing/RenderPass.js"),
+    import("three/addons/postprocessing/UnrealBloomPass.js"),
+    import("three/addons/postprocessing/OutputPass.js"),
+  ]).then(([a, b, c, d]) => {
+    bloomModules = { EffectComposer: a.EffectComposer, RenderPass: b.RenderPass, UnrealBloomPass: c.UnrealBloomPass, OutputPass: d.OutputPass };
+  }).catch(() => {});
+}
+setTimeout(preloadBloom, 3000);
+
 function withTimeout(promise, ms) {
   return Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(null), ms))]);
 }
@@ -189,6 +205,29 @@ function createShell({ ariaLabel, className = "", options = {}, tapToSkip = fals
       if (fits) hi = d; else lo = d;
     }
     shell.camDistance = hi;
+    if (shell.composer) {
+      shell.composer.setPixelRatio(renderer.getPixelRatio());
+      shell.composer.setSize(window.innerWidth, window.innerHeight);
+    }
+  };
+  // 빛 번짐 켜기. 미리 받아 둔 모듈이 없으면(약한 기기 등) false 를 돌려주고 그냥 그립니다.
+  shell.enableBloom = ({ strength = 1, radius = 0.5, threshold = 0.5, background = 0x000000 } = {}) => {
+    if (!bloomModules) return false;
+    try {
+      const { EffectComposer, RenderPass, UnrealBloomPass, OutputPass } = bloomModules;
+      renderer.setClearColor(background, 1);
+      const composer = new EffectComposer(renderer);
+      composer.addPass(new RenderPass(shell.scene, shell.camera));
+      composer.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth / 2, window.innerHeight / 2), strength, radius, threshold));
+      composer.addPass(new OutputPass());
+      shell.composer = composer;
+      resize();
+      return true;
+    } catch {
+      shell.composer = null;
+      renderer.setClearColor(0x000000, 0);
+      return false;
+    }
   };
   shell.frame = (box, margin = 0) => {
     corners = [];
@@ -213,6 +252,7 @@ function createShell({ ariaLabel, className = "", options = {}, tapToSkip = fals
           material.dispose();
         });
       });
+      shell.composer?.dispose?.();
       renderer.dispose();
       renderer.forceContextLoss();
       overlay.remove();
@@ -318,7 +358,7 @@ function createShell({ ariaLabel, className = "", options = {}, tapToSkip = fals
         camera.position.copy(target).addScaledVector(shell.camDir().applyAxisAngle(new THREE.Vector3(0, 1, 0), orbit), dist);
         camera.lookAt(target);
       }
-      renderer.render(scene, camera);
+      if (shell.composer) shell.composer.render(dt); else renderer.render(scene, camera);
       updateTags();
       if (t >= total && options.freezeAt === undefined) shell.close();
     };
@@ -1001,17 +1041,47 @@ async function playFinale(options = {}) {
 }
 
 // ---------------------------------------------------------------------------
-// 시간의 문: 옛날 사람을 만나러 가기 직전에 나오는 짧은 장면 (약 3초)
-//   1) 문이 열림  — 어둠 속 등불 둘레로 금빛 시계판이 그려지고, 바늘이 거꾸로 돌기 시작
-//   2) 거슬러 감  — 시계판 한가운데로 뛰어들어 빛줄기와 빛 고리의 터널을 지남.
-//                   연도가 오늘에서 그 시대로 내려가고, 빛은 지금의 연두·하늘색에서 옛날의 금빛으로
-//   3) 도착       — 따뜻하게 번쩍인 뒤, 빛바랜 종이 위에 그 시대와 장소가 떠오름
-// when 예: "1883년 · 제물포 부두", "아주 먼 옛날 · 문학산"
+// 시간의 문: 옛날 사람을 만나러 가기 직전에 나오는 짧은 장면 (약 3~4초)
+//   1) 문이 열림  — 어둠 속 등불 둘레로 금빛 시계판이 그려지고, 바늘이 째깍째깍 거꾸로 돌기 시작
+//   2) 거슬러 감  — 시계판 한가운데로 뛰어들어 빛줄기와 빛 고리의 터널을 지남. 그동안 모은 기억
+//                   사진들이 양옆으로 스쳐 가고, 연도가 오늘에서 그 시대로 내려가며 빛은 금빛으로
+//   3) 도착       — 따뜻하게 번쩍인 뒤, 그 장면 그림이 옛날 사진처럼 현상되며 시대와 장소가 적혀요
+// when 예: "1883년 · 제물포 부두". image = 도착할 장면 그림, memories = [{ year, image }] (오늘에 가까운 것부터)
 // ---------------------------------------------------------------------------
-const PORTAL = { dive: 0.7, arrive: 2.3, end: 3.1 };
+const PORTAL = { dive: 0.7, arrive: 2.3, end: 3.1, endWithPhoto: 3.8 };
 const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+const portalSpeed = (t) => (t < PORTAL.dive ? 0 : 4 + 70 * Math.pow(Math.sin(Math.PI * phase(t, PORTAL.dive, PORTAL.arrive - PORTAL.dive)), 1.4));
+// 시간마다 얼마나 왔는지 미리 계산해 둡니다(프레임이 끊겨도, 멈춰 보기에서도 같은 자리).
+const portalTravel = (() => {
+  const table = [0];
+  for (let k = 1; k <= PORTAL.endWithPhoto * 120; k += 1) table.push(table[k - 1] + portalSpeed(k / 120) / 120);
+  return (t) => table[Math.min(table.length - 1, Math.max(0, Math.round(t * 120)))];
+})();
 
-function playTimePortal({ when = "" } = {}, options = {}) {
+// 기억 사진 카드: 빛바랜 테두리 + 세피아 그림 + 손글씨 연도
+function memoryCardTexture(img, year) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256; canvas.height = 300;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#e8dcc2";
+  ctx.fillRect(0, 0, 256, 300);
+  const w = 232, h = 200;
+  const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+  const sw = w / scale, sh = h / scale;
+  ctx.save();
+  ctx.filter = "sepia(0.7) contrast(0.95) brightness(0.92)";
+  ctx.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, 12, 12, w, h);
+  ctx.restore();
+  ctx.fillStyle = "#5a3a1e";
+  ctx.font = "700 40px 'Gaegu', 'Nanum Pen Script', 'Comic Sans MS', cursive";
+  ctx.textAlign = "center";
+  ctx.fillText(String(year), 128, 270);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+function playTimePortal({ when = "", image = "", memories = [] } = {}, options = {}) {
   if (reducedMotion()) return Promise.resolve();
   const shell = createShell({ ariaLabel: "시간의 문", className: "portal", options, tapToSkip: true });
   if (!shell) return Promise.resolve();
@@ -1019,11 +1089,23 @@ function playTimePortal({ when = "" } = {}, options = {}) {
   const [era, place = ""] = String(when).split("·").map((x) => x.trim());
   const targetYear = Number(era.match(/(\d{3,4})년/)?.[1]) || null;
   const nowYear = new Date().getFullYear();
+  const portrait = window.innerWidth / window.innerHeight < 1;
   const glowMat = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
   const present = new THREE.Color(0xc7ff58);
   const presentSky = new THREE.Color(0x8fe3ff);
   const past = new THREE.Color(0xffc46b);
   const tint = new THREE.Color();
+  // 진동은 사용자가 화면을 한 번이라도 누른 뒤에만 (브라우저 규칙)
+  const vibrate = (pattern) => { try { if (navigator.userActivation?.hasBeenActive !== false) navigator.vibrate?.(pattern); } catch { /* 진동이 없는 기기 */ } };
+
+  // 빛 번짐(성능이 넉넉한 기기만) + 필름 입자
+  shell.enableBloom({ strength: 0.55, radius: 0.35, threshold: 0.72, background: 0x020807 });
+  overlay.insertAdjacentHTML("beforeend", `<div class="restore-cine-grain" aria-hidden="true"></div>
+    <figure class="portal-photo" hidden><img alt=""><figcaption><b></b><span></span></figcaption></figure>`);
+  // 도착할 장면 그림은 미리 받아 둡니다(만남 장면에서도 바로 쓰여요).
+  const photo = image ? new Image() : null;
+  if (photo) photo.src = image;
+  const total = photo ? PORTAL.endWithPhoto : PORTAL.end;
 
   // ── 1) 금빛 시계판: 테두리 두 줄, 눈금 12개, 바늘 두 개 ──
   const dial = new THREE.Group();
@@ -1044,7 +1126,6 @@ function playTimePortal({ when = "" } = {}, options = {}) {
   dial.children.forEach((child) => { child.userData.base = child.material.opacity; });
   scene.add(dial);
 
-  // 한가운데 등불 빛 (멀리 터널 끝까지 따라가요)
   const lanternGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: shell.dot, color: 0xffd36b, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }));
   lanternGlow.scale.setScalar(1.4);
   lanternGlow.position.z = -5.2;
@@ -1071,24 +1152,43 @@ function playTimePortal({ when = "" } = {}, options = {}) {
   const streakMaterial = new THREE.LineBasicMaterial({ color: 0x8fe3ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   scene.add(new THREE.LineSegments(streakGeometry, streakMaterial));
 
+  // 기억 사진 카드: 지나갈 시각에 맞춰 터널 양옆에 세워 둡니다.
+  const cards = memories.slice(0, 5).map((memory, j, list) => {
+    const passAt = PORTAL.dive + 0.3 + ((PORTAL.arrive - PORTAL.dive - 0.6) * (j + 0.5)) / list.length;
+    const side = j % 2 ? 1 : -1;
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.29), new THREE.MeshBasicMaterial({ color: 0xd8d2c4, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }));
+    mesh.position.set(side * (portrait ? 1.05 : 1.6), (j % 3 - 1) * 0.45, -(portalTravel(passAt) + 1.5));
+    mesh.rotation.set(0, -side * 0.45, side * 0.08);
+    mesh.visible = false;
+    scene.add(mesh);
+    const img = new Image();
+    img.onload = () => {
+      if (shell.finished) return;
+      mesh.material.map = memoryCardTexture(img, memory.year);
+      mesh.material.needsUpdate = true;
+      mesh.visible = true;
+    };
+    img.src = memory.image;
+    return mesh;
+  });
+
   camera.fov = 60;
   shell.frame(new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1)));
   title.hidden = false;
   title.querySelector("small").textContent = "TIME GATE · 시간의 문";
   title.querySelector("b").textContent = targetYear ? String(nowYear) : "· · ·";
   title.querySelector("span").textContent = "";
-  sound?.play("open");
-  let travel = 0;
+  sound?.play("gateTick");
+  let dived = false;
   let arrived = false;
 
-  shell.run(PORTAL.end, (t, dt) => {
+  shell.run(total, (t, dt) => {
     const open = easeOutCubic(phase(t, 0, 0.55));
     const journey = phase(t, PORTAL.dive, PORTAL.arrive - PORTAL.dive);
-    // 출발할 때 빠르게, 도착에 가까워지면 천천히
     const rush = Math.pow(Math.sin(Math.PI * journey), 1.4);
-    const speed = t < PORTAL.dive ? 0 : 4 + 70 * rush;
-    travel += speed * dt;
-    if (options.freezeAt !== undefined) travel = t < PORTAL.dive ? 0 : 4 * (t - PORTAL.dive) + 70 * (PORTAL.arrive - PORTAL.dive) * (0.5 - Math.cos(Math.PI * journey) / 2) * 0.85;
+    const speed = portalSpeed(t);
+    const travel = portalTravel(t);
+    if (!dived && t >= PORTAL.dive) { dived = true; sound?.play("gateWarp"); vibrate(25); }
 
     // 카메라: 시계판 쪽으로 뛰어들며, 빨라질수록 화면이 넓어지고 살짝 기울어요
     camera.position.set(Math.sin(t * 2.1) * 0.05 * rush, Math.cos(t * 1.7) * 0.05 * rush, -travel);
@@ -1102,7 +1202,7 @@ function playTimePortal({ when = "" } = {}, options = {}) {
     dial.children.forEach((child) => { child.material.opacity = open * child.userData.base; });
     const spin = 1.5 + Math.pow(t * 2.2, 3);
     minuteHand.rotation.z += spin * dt;
-    hourHand.rotation.z += spin * dt / 12;
+    hourHand.rotation.z += (spin * dt) / 12;
     dial.rotation.z = -t * 0.15;
     lanternGlow.position.z = Math.min(-5.2, -travel - 30 * journey - 5.2);
     lanternGlow.scale.setScalar((1.4 + 0.3 * Math.sin(t * 8)) * (1 + journey * 9));
@@ -1125,22 +1225,36 @@ function playTimePortal({ when = "" } = {}, options = {}) {
       streakPositions.set([p.x, p.y, p.z, p.x, p.y, p.z + len], i * 6);
     });
     streakGeometry.attributes.position.needsUpdate = true;
+    // 기억 사진: 앞쪽에서 나타나 옆으로 스쳐 지나가요
+    cards.forEach((card) => {
+      const d = camera.position.z - card.position.z;
+      card.material.opacity = clamp01((28 - d) / 8) * clamp01((d + 0.3) / 1.2) * 0.95;
+    });
 
     // 연도: 오늘 → 그 시대 (끝에서 천천히 멈춰요)
     const k = easeOutCubic(phase(t, PORTAL.dive - 0.15, PORTAL.arrive - PORTAL.dive + 0.1));
-    if (!arrived) {
-      title.querySelector("b").textContent = targetYear ? String(Math.round(nowYear + (targetYear - nowYear) * k)) : "· · ·";
-    }
+    if (!arrived) title.querySelector("b").textContent = targetYear ? String(Math.round(nowYear + (targetYear - nowYear) * k)) : "· · ·";
 
-    // 3) 도착: 따뜻한 빛 → 빛바랜 종이 위의 시대와 장소
+    // 3) 도착: 따뜻한 빛 → 옛날 사진(그림이 있으면) 또는 빛바랜 종이 위의 시대와 장소
     sky.style.opacity = String(easeInOut(phase(t, PORTAL.arrive - 0.2, 0.3)));
     if (!arrived && t >= PORTAL.arrive + 0.05) {
       arrived = true;
       overlay.classList.add("arrived");
-      title.querySelector("small").textContent = "도착";
-      title.querySelector("b").textContent = targetYear ? `${targetYear}년` : era;
-      title.querySelector("span").textContent = place;
-      sound?.play("page");
+      sound?.play("gateChime");
+      vibrate([30, 50, 40]);
+      const yearText = targetYear ? `${targetYear}년` : era;
+      if (photo?.complete && photo.naturalWidth) {
+        const figure = overlay.querySelector(".portal-photo");
+        figure.querySelector("img").src = photo.src;
+        figure.querySelector("b").textContent = yearText;
+        figure.querySelector("span").textContent = place;
+        figure.hidden = false;
+        title.hidden = true;
+      } else {
+        title.querySelector("small").textContent = "도착";
+        title.querySelector("b").textContent = yearText;
+        title.querySelector("span").textContent = place;
+      }
     }
   }, { moveCamera: false });
   return shell.done;

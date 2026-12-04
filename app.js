@@ -959,12 +959,32 @@ function playFinaleCinematic(next) {
   cinematic.playFinale().catch(() => {}).then(() => next());
 }
 
-// 시간의 문(three.js, 도트 그림): 옛날 사람을 만나러 갈 때만. '오늘' 장면이면 바로 넘어갑니다.
+// 시간의 문(three.js): 옛날 사람을 만나러 갈 때만. '오늘' 장면이면 바로 넘어갑니다.
+// 터널에는 그 사이 시대의 '기억 사진'이 스쳐 가요: 역사 사건 장면 + 이미 만나 본 장면.
 function playTimePortal(missionId, next) {
   const cinematic = window.IncheonRestoreCinematic;
-  const when = story.scenes?.[missionId]?.when || "";
+  const scene = story.scenes?.[missionId];
+  const when = scene?.when || "";
   if (!cinematic?.playTimePortal || !when || /^오늘/.test(when)) { next(); return; }
-  cinematic.playTimePortal({ when }).catch(() => {}).then(() => next());
+  cinematic.playTimePortal({ when, image: scene.image || "", memories: getTimeMemories(missionId, when) }).catch(() => {}).then(() => next());
+}
+
+function getTimeMemories(missionId, when) {
+  const yearOf = (text) => Number(String(text || "").match(/(\d{3,4})년/)?.[1]) || null;
+  const target = yearOf(when);
+  const now = new Date().getFullYear();
+  const byYear = new Map();
+  Object.entries(story.scenes || {}).forEach(([key, item]) => {
+    const year = yearOf(item?.when);
+    if (!year || !item.image || key === missionId) return;
+    if (target && !(year > target && year < now)) return;
+    const known = key.startsWith("ev-") || save.storySeen.includes(`${gameMode}:meet:${key}`);
+    if (known && !byYear.has(year)) byYear.set(year, { year, image: item.image });
+  });
+  // 오늘에 가까운 것부터, 고르게 최대 5장
+  const list = [...byYear.values()].sort((a, b) => b.year - a.year);
+  if (list.length <= 5) return list;
+  return Array.from({ length: 5 }, (_, i) => list[Math.round((i * (list.length - 1)) / 4)]);
 }
 
 function openAlbum() {

@@ -86,6 +86,32 @@
     tick(t) { tone(1500, t, { dur: 0.03, type: "square", gain: 0.03 }); },
     ember(t) { pad([midi(57), midi(64), midi(69)], t, 3, 0.05); [69, 76, 81, 88].forEach((n, i) => pluck(midi(n), t + 0.3 + i * 0.25, 0.18, sfxBus)); },
     stamp(t) { noise(t, { dur: 0.12, gain: 0.35, freq: 180, q: 0.7, type: "lowpass" }); tone(90, t, { dur: 0.15, type: "sine", gain: 0.3 }); },
+    // 시간의 문: 째깍째깍(점점 빠르게) → 휘잉(점점 높게) → 맑은 종소리
+    gateTick(t) {
+      let at = t;
+      for (let i = 0; i < 9; i += 1) {
+        tone(i % 2 ? 1900 : 1500, at, { dur: 0.035, type: "square", gain: 0.035, filter: 5000 });
+        at += 0.16 * Math.pow(0.8, i);
+      }
+    },
+    gateWarp(t) {
+      const dur = 1.7;
+      const src = ctx.createBufferSource(); src.buffer = noiseBuffer; src.loop = true;
+      const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 1.4;
+      f.frequency.setValueAtTime(260, t); f.frequency.exponentialRampToValueAtTime(4200, t + dur * 0.8); f.frequency.exponentialRampToValueAtTime(1800, t + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.16, t + dur * 0.55); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      src.connect(f); f.connect(g); g.connect(sfxBus); src.start(t); src.stop(t + dur + 0.05);
+      tone(110, t, { dur, type: "sine", gain: 0.08, attack: 0.4, glideTo: 660 });
+      tone(165, t + 0.1, { dur: dur - 0.1, type: "triangle", gain: 0.03, attack: 0.5, glideTo: 990, filter: 2000 });
+    },
+    gateChime(t) {
+      [[84, 0], [91, 0.06], [96, 0.12]].forEach(([n, d]) => {
+        tone(midi(n), t + d, { dur: 1.6, type: "sine", gain: 0.12, attack: 0.004 });
+        tone(midi(n) * 2.76, t + d, { dur: 0.5, type: "sine", gain: 0.025, attack: 0.002 });
+      });
+      noise(t, { dur: 0.5, gain: 0.04, freq: 7000, type: "highpass" });
+    },
   };
 
   let lastBlip = 0;
