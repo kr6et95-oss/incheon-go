@@ -1920,3 +1920,25 @@ body:not(.game-active) .gallery-button { display: none; }
   mask: radial-gradient(circle at 50% 50%, #000 0 40%, transparent 80%) !important;
   -webkit-mask: radial-gradient(circle at 50% 50%, #000 0 40%, transparent 80%) !important;
 }
+/* 카드 오른쪽 아래 표식: 반짝이(✦) 대신 게임 상징으로 바꿈
+   골드 = 미추의 작은 등불, 레인보우 = 무지개 프리즘 보석 */
+.lm-card.gold::before, .flip-face.front .lm-card.gold::before {
+  content: "" !important;
+  width: 18px; height: 22px; right: 9px; bottom: 7px; left: auto; top: auto; inset: auto 9px 7px auto;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 30'%3E%3Ccircle cx='12' cy='4' r='3' fill='none' stroke='%237a4a00' stroke-width='2'/%3E%3Cpath d='M5 9h14l-2 3H7z' fill='%237a4a00'/%3E%3Cellipse cx='12' cy='19' rx='8' ry='8' fill='%23fff4c2' stroke='%237a4a00' stroke-width='1.6'/%3E%3Cpath d='M12 14c2 3 3 4 3 6a3 3 0 0 1-6 0c0-2 1-3 3-6z' fill='%23ff9f1c'/%3E%3Cpath d='M8 27h8' stroke='%237a4a00' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat !important;
+  -webkit-background-clip: border-box !important; background-clip: border-box !important;
+  color: transparent !important; text-shadow: none !important;
+  filter: drop-shadow(0 0 5px rgba(255,220,120,.95));
+  animation: lanternGlow 1.8s ease-in-out infinite !important;
+}
+@keyframes lanternGlow { 50% { filter: drop-shadow(0 0 10px rgba(255,200,80,1)); transform: translateY(-1px); } }
+.lm-card.rainbow::before, .flip-face.front .lm-card.rainbow::before {
+  content: "" !important;
+  width: 22px; height: 22px; inset: auto 8px 6px auto;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23ff4d6d'/%3E%3Cstop offset='.25' stop-color='%23ffd166'/%3E%3Cstop offset='.5' stop-color='%233cf0a0'/%3E%3Cstop offset='.75' stop-color='%233bc9ff'/%3E%3Cstop offset='1' stop-color='%23b06bff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M6 3h12l4 6-10 13L2 9z' fill='url(%23g)' stroke='%23fff' stroke-width='1.2'/%3E%3Cpath d='M2 9h20M8 3l-2 6 6 13 6-13-2-6M6 9l6-6 6 6' fill='none' stroke='%23fff' stroke-opacity='.8' stroke-width='.9'/%3E%3C/svg%3E") center / contain no-repeat !important;
+  -webkit-background-clip: border-box !important; background-clip: border-box !important;
+  color: transparent !important;
+  filter: drop-shadow(0 0 6px #fff) drop-shadow(0 0 10px rgba(180,140,255,.9));
+  animation: gemSpin 3s ease-in-out infinite !important;
+}
+@keyframes gemSpin { 0%, 100% { transform: rotate(-8deg) scale(1); } 50% { transform: rotate(8deg) scale(1.18); } }
