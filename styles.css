@@ -2022,3 +2022,21 @@ button.ember.mine { font: inherit; color: inherit; cursor: pointer; border: 0; b
   body.field-mode .mission-panel { max-height: calc(100vh - 290px); }
   body.field-mode .mission-list { max-height: max(150px, calc(100vh - 570px)); }
 }
+
+/* ── 색 복원 장면 (restore-cinematic.js) ── */
+.restore-cine { position: fixed; inset: 0; z-index: 95; overflow: hidden; background: radial-gradient(ellipse at 50% 30%, #4a5350, #1b201f 75%); animation: restoreCineIn .45s ease-out; cursor: pointer; }
+.restore-cine.leaving { opacity: 0; transition: opacity .35s; }
+@keyframes restoreCineIn { from { opacity: 0; } }
+.restore-cine-sky { position: absolute; inset: 0; opacity: 0; background: linear-gradient(180deg, #1c2f5a 0%, #4a4f8f 38%, #d2708c 72%, #ffcf7f 100%); }
+.restore-cine canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.restore-cine-label { position: absolute; left: 50%; bottom: max(56px, 9vh); transform: translateX(-50%); margin: 0; padding: 8px 18px; border-radius: 999px; background: rgba(4,16,14,.55); color: #c7ff58; font-size: 17px; font-weight: 800; white-space: nowrap; pointer-events: none; }
+.restore-cine-label:empty { display: none; }
+.restore-cine-label.pop { animation: restoreLabelPop .5s ease-out; }
+@keyframes restoreLabelPop { from { transform: translateX(-50%) scale(.7); opacity: 0; } }
+.restore-cine-title { position: absolute; left: 0; right: 0; top: max(70px, 12vh); display: grid; justify-items: center; gap: 6px; padding: 0 20px; text-align: center; pointer-events: none; animation: restoreTitleIn .8s ease-out; text-shadow: 0 2px 18px rgba(0,0,0,.45); }
+.restore-cine-title[hidden] { display: none; }
+.restore-cine-title small { color: #c7ff58; font-size: 11px; font-weight: 700; letter-spacing: .22em; }
+.restore-cine-title b { color: #fff; font-size: clamp(24px, 6vw, 40px); line-height: 1.25; word-break: keep-all; }
+.restore-cine-title span { color: rgba(255,255,255,.85); font-size: 13.5px; line-height: 1.5; word-break: keep-all; max-width: 520px; }
+@keyframes restoreTitleIn { from { opacity: 0; transform: translateY(12px); } }
+.restore-cine-skip { position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; padding: 8px 14px; border: 1px solid rgba(255,255,255,.25); border-radius: 999px; background: rgba(0,0,0,.3); color: #fff; font: inherit; font-size: 13px; cursor: pointer; }

@@ -927,10 +927,19 @@ function replayJournal(key) {
   const item = journalItems.get(key);
   if (!item) return;
   albumModal.hidden = true;
-  playStory(key, item.lines, () => {
+  const replayLines = () => playStory(key, item.lines, () => {
     albumModal.hidden = false;
     renderJournal();
   }, { replay: true });
+  if (key.startsWith("epilogue:")) playRestoreCinematic(key.slice("epilogue:".length), replayLines);
+  else replayLines();
+}
+
+// 색 복원 장면(three.js). 모듈이 없거나 실패하면 바로 다음으로 넘어갑니다.
+function playRestoreCinematic(chapterId, next) {
+  const cinematic = window.IncheonRestoreCinematic;
+  if (!cinematic) { next(); return; }
+  cinematic.play(chapterId).catch(() => {}).then(() => next());
 }
 
 function openAlbum() {
@@ -2576,6 +2585,8 @@ function finishMission({ message } = {}) {
     playStory(`episode:${mission.chapter}:${n}`, episode?.lines, next);
   });
   if (cardEarned || goldEarned || rainbowEarned) sequence.push((next) => showCardEarned(landmark.id, next, { gold: goldEarned, rainbow: rainbowEarned }));
+  // 색 복원 장면(restore-cinematic.js): 처음 지역을 끝냈을 때 불씨 이야기 바로 앞에서 한 번
+  if (chapterFinished && !save.storySeen.includes(`${gameMode}:epilogue:${mission.chapter}`)) sequence.push((next) => playRestoreCinematic(mission.chapter, next));
   if (chapterFinished) sequence.push((next) => playStory(`epilogue:${mission.chapter}`, chapterStory.epilogue, next));
   // 불씨를 n개 모았을 때의 막간 이야기 (다섯 개째는 finale)
   if (chapterFinished && !everythingFinished) sequence.push((next) => {
