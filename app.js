@@ -567,6 +567,7 @@ function setAlbumTab(tab) {
   $("#album-tab-notes")?.classList.toggle("active", tab === "notes");
   $("#album-tab-badges")?.classList.toggle("active", tab === "badges");
   $("#album-tab-events")?.classList.toggle("active", tab === "events");
+  $("#album-tab-artifacts")?.classList.toggle("active", tab === "artifacts");
 }
 
 // ---------------------------------------------------------------------------
@@ -931,6 +932,26 @@ storyBox.style.alignItems = "center";
 storyBox.style.justifyContent = "flex-end";
 storyBox.prepend(storyArt);
 storyArt.addEventListener("error", () => { storyArt.hidden = true; });
+// 컷신 영상: story.videos[장면 키] 가 있으면 그림 대신 짧은 영상을 한 번 재생합니다(소리 없음, 마지막 장면에서 멈춤).
+const storyVideo = document.createElement("video");
+storyVideo.hidden = true;
+storyVideo.muted = true;
+storyVideo.playsInline = true;
+storyVideo.setAttribute("playsinline", "");
+storyVideo.preload = "auto";
+storyVideo.style.cssText = storyArt.style.cssText + ";background:#0b1512;aspect-ratio:3/2";
+storyBox.prepend(storyVideo);
+storyVideo.addEventListener("error", () => { storyVideo.hidden = true; if (storyVideo.poster) showArt(storyArt, storyVideo.poster); });
+function showStoryVideo(src, poster) {
+  storyVideo.pause();
+  if (!src || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { storyVideo.hidden = true; return false; }
+  storyVideo.poster = poster || "";
+  if (storyVideo.getAttribute("src") !== src) storyVideo.src = src;
+  storyVideo.currentTime = 0;
+  storyVideo.hidden = false;
+  storyVideo.play().catch(() => {});
+  return true;
+}
 
 const quizArt = document.createElement("img");
 quizArt.alt = "";
@@ -963,15 +984,17 @@ function stopStoryTyping({ finish = false } = {}) {
 function parseExtra(who) {
   if (typeof who !== "string" || !who.startsWith("@")) return null;
   const [name, role, icon] = who.slice(1).split("|");
-  return { name, role: role || "", icon: icon || "👤", image: story.faces?.[who.slice(1)] || "" };
+  return { name, role: role || "", icon: icon || "👤", image: story.faces?.[who.slice(1)] || "", moods: story.faceMoods?.[who.slice(1)] };
 }
 
 function renderStoryLine() {
   const [mood, rawText, who] = storyState.lines[storyState.index];
   const cast = who ? story.cast?.[who] || parseExtra(who) : null;
   if (cast) {
-    storyPortrait.innerHTML = cast.image
-      ? `<img src="${cast.image}" alt="${escapeHtml(cast.name || "")}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;border:3px solid #16302a;background:#fdf3e1" />`
+    // 표정 그림(cast.moods / story.faceMoods)이 있으면 대사의 표정에 맞춰 바꿉니다.
+    const castImage = cast.moods?.[mood] || cast.image;
+    storyPortrait.innerHTML = castImage
+      ? `<img src="${castImage}" alt="${escapeHtml(cast.name || "")}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;border:3px solid #16302a;background:#fdf3e1" />`
       : `<div style="width:100%;height:100%;display:grid;place-items:center;font-size:62px;line-height:1;border-radius:50%;background:radial-gradient(circle,#fff6c2 0,#ffd166 52%,rgba(255,209,102,0) 72%)">${cast.icon || "🙂"}</div>`;
     storyName.textContent = cast.name || "";
     storyRole.textContent = cast.role || "";
@@ -1015,7 +1038,9 @@ function playStory(key, lines, onDone, { replay = false } = {}) {
   storyState = { lines, index: 0, onDone };
   // 만남 장면(meet:미션 id)에 따로 정한 그림이 없으면 그 미션의 장면 그림을 씁니다.
   const meetArt = /^(meet|after):/.test(key) ? story.scenes?.[key.slice(key.indexOf(":") + 1)]?.image : "";
-  showArt(storyArt, story.art?.[key] || meetArt || "");
+  const artSrc = story.art?.[key] || meetArt || "";
+  if (showStoryVideo(story.videos?.[key], artSrc)) storyArt.hidden = true;
+  else showArt(storyArt, artSrc);
   renderStoryLine();
   storyBox.hidden = false;
   window.IncheonSound?.duck(true);
@@ -1040,6 +1065,8 @@ function advanceStory({ skip = false } = {}) {
   window.IncheonSound?.duck(false);
   window.setTimeout(checkAchievements, 800);
   storyArt.hidden = true;
+  storyVideo.pause();
+  storyVideo.hidden = true;
   onDone?.();
 }
 
@@ -1323,6 +1350,13 @@ window.incheonGo = {
   }),
   // 이어하기 코드(share.js): 지금 대원의 이름, 받은 기록으로 대원을 만들거나 바꿉니다.
   getProfileName: () => getCurrentProfile().name || "",
+  // 3D 미추(michu-3d.js)가 떠 있을 자리: 지금 지역에서 다음에 풀 수 있는 미션의 랜드마크, 없으면 지역 가운데.
+  getGuideTarget: () => {
+    const chapter = getActiveChapter();
+    const open = getChapterMissions(chapter.id).filter((m) => !isMissionComplete(m.id) && isMissionUnlocked(m));
+    const next = open.find((m) => m.required && m.landmark) || open.find((m) => m.landmark);
+    return (next && landmarkById.get(next.landmark)?.center) || chapter.center;
+  },
   importProfile(name, data) {
     const clean = String(name || "").trim().slice(0, 12) || "이어온 대원";
     let profile = profiles.list.find((p) => p.name === clean);
@@ -2349,6 +2383,12 @@ function finishMission({ message } = {}) {
   if (isNewCompletion && story.after?.[mission.id]) sequence.push((next) => playStory(`after:${mission.id}`, story.after[mission.id], next));
   if (areaJustRestored) sequence.push((next) => playStory(`area:${mission.chapter}`, chapterStory.areaDone, next));
   if (landmarkUnlocked) sequence.push((next) => playStory(`landmark:${landmark.id}`, story.landmarks?.[landmark.id], next));
+  // 유물 진열장: 이 랜드마크와 이어진 유물을 받았다고 알려 줍니다.
+  if (landmarkUnlocked) sequence.push((next) => {
+    const art = (window.INCHEON_GO_ARTIFACTS || []).find((x) => x.landmark === landmark.id);
+    if (art) showToast(`🏺 유물을 얻었어요: ${art.name}`, "앨범 > 유물 진열장에서 3D 로 돌려 볼 수 있어요", { duration: 3800 });
+    next();
+  });
   // 인물 이야기: 이 지역에서 n번째로 되살린 랜드마크면 n화
   if (landmarkUnlocked) sequence.push((next) => {
     const n = getChapterLandmarks(mission.chapter).filter((l) => isLandmarkRestored(l.id)).length;
@@ -2868,6 +2908,7 @@ albumTabJournal.addEventListener("click", () => { sfx("page"); renderJournal(); 
 $("#album-tab-notes")?.addEventListener("click", () => { sfx("page"); renderWrongNotes(); });
 $("#album-tab-badges")?.addEventListener("click", () => { sfx("tap"); checkAchievements(); renderBadges(); });
 $("#album-tab-events")?.addEventListener("click", () => { sfx("page"); renderEventCards(); });
+$("#album-tab-artifacts")?.addEventListener("click", () => { sfx("page"); renderArtifacts(); });
 albumModal.addEventListener("click", (event) => {
   if (event.target === albumModal) {
     closeAlbum();
@@ -3833,3 +3874,29 @@ function announceAnniversary() {
   save.storySeen.push(key); persist();
   window.setTimeout(() => showToast("🎉 오늘의 역사", `${m.event.year}년 오늘, ${m.event.name}! '${m.title}' 미션이 특별히 열려 있어요.`, { duration: 6000 }), 2500);
 }
+
+// ---------------------------------------------------------------------------
+// 유물 진열장: 랜드마크 카드를 얻으면 그곳의 유물이 열립니다. 누르면 3D 로 돌려 봐요(artifact-viewer.js).
+// ---------------------------------------------------------------------------
+function renderArtifacts() {
+  const list = window.INCHEON_GO_ARTIFACTS || [];
+  const owned = (a) => { const l = landmarkById.get(a.landmark); return Boolean(l && getCardState(l).owned); };
+  const got = list.filter(owned).length;
+  albumKicker.textContent = "ARTIFACT SHOWCASE";
+  albumTitle.textContent = "유물 진열장";
+  albumSummary.innerHTML = `모은 유물 <b>${got}/${list.length}</b>점<br>랜드마크 카드를 얻으면 그곳의 유물이 진열장에 놓여요. 유물을 누르면 3D 로 돌려 볼 수 있어요.`;
+  albumGrid.hidden = true; albumDetail.hidden = true; albumJournal.hidden = false;
+  setAlbumTab("artifacts");
+  albumJournal.innerHTML = `<div class="artifact-grid">${list.map((a) => {
+    const on = owned(a); const l = landmarkById.get(a.landmark);
+    return `<button type="button" class="artifact-card ${on ? "on" : ""}" ${on ? `data-artifact="${a.id}"` : "disabled"}>
+      <span class="artifact-thumb"><img src="${a.image}" alt="" loading="lazy" /></span>
+      <b>${on ? escapeHtml(a.name) : "??? 유물"}</b><small>${on ? escapeHtml(a.era) : `${escapeHtml(l?.name || "")} 카드를 얻으면 열려요`}</small></button>`;
+  }).join("")}</div>`;
+}
+albumJournal.addEventListener("click", (event) => {
+  const card = event.target.closest("[data-artifact]");
+  if (!card) return;
+  sfx("page");
+  window.dispatchEvent(new CustomEvent("incheon-go:artifact-view", { detail: { id: card.dataset.artifact } }));
+});

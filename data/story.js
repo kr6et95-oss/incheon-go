@@ -126,13 +126,28 @@ window.INCHEON_GO_STORY = {
     "옆집 아이|1944년 · 부평 줄사택|🏠": "./assets/story/faces/f51.jpg",
     "해설사|오늘 · 부평 지하호|🔦": "./assets/story/faces/f52.jpg",
   },
+  // 컷신 영상(장면 키 → mp4): 그 장면이 시작될 때 그림 대신 짧은 영상이 한 번 재생됩니다.
+  // Grok Imagine 으로 이 게임의 장면 그림을 움직이게 만든 영상입니다 (assets/video/ATTRIBUTION.md).
+  videos: {
+    intro: "./assets/video/intro.mp4",
+    finale: "./assets/video/finale.mp4",
+    "epilogue:songdo": "./assets/video/songdo.mp4",
+    "epilogue:port": "./assets/video/port.mp4",
+    "epilogue:ganghwa": "./assets/video/ganghwa.mp4",
+    "epilogue:yeongjong": "./assets/video/yeongjong.mp4",
+    "epilogue:bupyeong": "./assets/video/bupyeong.mp4",
+  },
+  // 얼굴 그림의 표정 바꾸기: 대사 첫 칸(표정)이 happy·worried·surprised 이면 이 그림을 씁니다.
+  faceMoods: {
+    "순이|1945년 · 부평|👧": {"happy": "./assets/story/faces/f23-happy.jpg", "worried": "./assets/story/faces/f23-worried.jpg", "surprised": "./assets/story/faces/f23-surprised.jpg"},
+  },
   // 등장인물 (모두 지어낸 인물입니다). icon 은 얼굴 대신 그 사람을 떠올리게 하는 물건입니다. 대사 세 번째 칸에 id 를 쓰면 그 사람이 말합니다.
   cast: {
-    halmae: {"name": "복례 할머니", "role": "1990년대 · 송도 갯벌", "icon": "🐚", "image": "./assets/story/cast-halmae.jpg"},
-    dori: {"name": "돌이", "role": "1883년 · 제물포 부두", "icon": "⚓", "image": "./assets/story/cast-dori.jpg"},
-    aran: {"name": "아란", "role": "1232년 · 강화 뱃길", "icon": "⛵", "image": "./assets/story/cast-aran.jpg"},
-    keeper: {"name": "팔미도 아저씨", "role": "1903년 · 팔미도", "icon": "🕯️", "image": "./assets/story/cast-keeper.jpg"},
-    mother: {"name": "순이 어머니", "role": "1941년 · 부평", "icon": "🏮", "image": "./assets/story/cast-mother.jpg"},
+    halmae: {"name": "복례 할머니", "role": "1990년대 · 송도 갯벌", "icon": "🐚", "image": "./assets/story/cast-halmae.jpg", "moods": {"happy": "./assets/story/cast-halmae-happy.jpg", "worried": "./assets/story/cast-halmae-worried.jpg", "surprised": "./assets/story/cast-halmae-surprised.jpg"}},
+    dori: {"name": "돌이", "role": "1883년 · 제물포 부두", "icon": "⚓", "image": "./assets/story/cast-dori.jpg", "moods": {"happy": "./assets/story/cast-dori-happy.jpg", "worried": "./assets/story/cast-dori-worried.jpg", "surprised": "./assets/story/cast-dori-surprised.jpg"}},
+    aran: {"name": "아란", "role": "1232년 · 강화 뱃길", "icon": "⛵", "image": "./assets/story/cast-aran.jpg", "moods": {"happy": "./assets/story/cast-aran-happy.jpg", "worried": "./assets/story/cast-aran-worried.jpg", "surprised": "./assets/story/cast-aran-surprised.jpg"}},
+    keeper: {"name": "팔미도 아저씨", "role": "1903년 · 팔미도", "icon": "🕯️", "image": "./assets/story/cast-keeper.jpg", "moods": {"happy": "./assets/story/cast-keeper-happy.jpg", "worried": "./assets/story/cast-keeper-worried.jpg", "surprised": "./assets/story/cast-keeper-surprised.jpg"}},
+    mother: {"name": "순이 어머니", "role": "1941년 · 부평", "icon": "🏮", "image": "./assets/story/cast-mother.jpg", "moods": {"happy": "./assets/story/cast-mother-happy.jpg", "worried": "./assets/story/cast-mother-worried.jpg", "surprised": "./assets/story/cast-mother-surprised.jpg"}},
   },
 
   chapters: {

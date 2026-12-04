@@ -1725,3 +1725,23 @@ body:not(.game-active) .gallery-button { display: none; }
 .share-teacher { margin: 14px 0 0; font-size: 13px; color: var(--muted); } .share-teacher a { color: var(--lime, #c8f560); }
 .share-confirm { display: grid; gap: 10px; text-align: center; padding: 12px 0; } .share-confirm p { margin: 0; line-height: 1.6; } .share-confirm .share-row { justify-content: center; }
 .intro-continue { display: inline-block; margin-top: 6px; font-size: 13px; color: var(--muted); background: none; border: 0; text-decoration: underline; cursor: pointer; font: inherit; }
+
+/* 유물 진열장 */
+.artifact-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.artifact-card { display: grid; gap: 4px; padding: 10px; border-radius: 16px; border: 1px solid rgba(255,255,255,.1); background: rgba(255,255,255,.04); color: var(--ink); text-align: left; font: inherit; cursor: pointer; transition: transform .2s, border-color .2s; }
+.artifact-card.on:hover { transform: translateY(-3px); border-color: rgba(199,255,88,.6); }
+.artifact-card:disabled { cursor: default; opacity: .75; }
+.artifact-thumb { display: block; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: radial-gradient(circle at 50% 40%, #fffbea, #e9e2cf); }
+.artifact-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.artifact-card:not(.on) .artifact-thumb img { filter: brightness(0) opacity(.35); }
+.artifact-card b { font-size: 14px; } .artifact-card small { font-size: 12px; color: var(--muted); }
+.artifact-viewer { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; padding: 16px; background: rgba(1,7,6,.8); backdrop-filter: blur(8px); }
+.artifact-viewer[hidden] { display: none; }
+.artifact-stage { position: relative; width: min(560px, 100%); max-height: 100%; overflow: auto; padding: 18px; border-radius: 22px; }
+.artifact-stage h2 { margin: 4px 0 8px; }
+.artifact-canvas { position: relative; width: 100%; aspect-ratio: 1; max-height: 60vh; border-radius: 16px; background: radial-gradient(circle at 50% 35%, rgba(199,255,88,.16), rgba(0,0,0,.35) 70%); overflow: hidden; }
+.artifact-canvas canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+.artifact-loading { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--muted); }
+.artifact-loading[hidden] { display: none; }
+.artifact-hint { margin: 8px 0 4px; font-size: 12px; color: var(--muted); }
+.artifact-desc { margin: 0; line-height: 1.6; }
