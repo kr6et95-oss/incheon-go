@@ -568,6 +568,19 @@ window.INCHEON_GO_WORLD = {
       height: 11,
       camera: { zoom: 18.6, pitch: 62, bearing: -90 },
       model: { url: "./assets/gwangseongbo/gwangseongbo.glb", base: "./assets/gwangseongbo/gwangseongbo-base.glb?v=20261205mo", headingDeg: -90, brightness: 0.85 },
+      // 걸어 보기: 코드로 만든 광성보 장면 (tools/make_walk_gwangseongbo.py, 사진을 보고 맞춘 어림 모형)
+      walk: {
+        start: "start",
+        ambience: "해협 바다 바람 숲",
+        model: { url: "./assets/walk/gwangseongbo.glb?v=20261206c", parts: "./assets/walk/gwangseongbo-movers.glb?v=20261206c", brightness: 0.95 },
+        fragments: [
+          { spot: "gate", title: "광성보와 안해루", text: "광성보는 조선 효종 때(1658년) 강화도 바닷길을 지키려고 만든 요새예요. 성문 위 누각 '안해루'에는 바다를 다스려 지킨다는 뜻이 담겨 있어요.", michu: "성문 위 누각 좀 봐! 처마 끝이 버선코처럼 올라갔어." },
+          { spot: "cannon", title: "광성돈대와 대포", text: "돈대는 바닷가 언덕에 돌로 쌓은 작은 요새예요. 광성돈대 안에는 옛날 대포인 홍이포와 불랑기가 놓여 있어요.", michu: "대포가 바다 쪽을 보고 있어. 쇠사슬 안으로는 들어가지 말자!" },
+          { spot: "graves", title: "신미순의총", text: "1871년 신미양요 때 미국 군함이 강화도를 공격했어요. 광성보에서 끝까지 싸우다 숨진 이름 모를 병사 51명을 무덤 일곱 기에 모셨어요.", michu: "나라를 지킨 분들께 잠깐 고개 숙여 인사하자." },
+          { spot: "flag", title: "어재연 장군의 수자기", text: "어재연 장군이 세웠던 '수(帥)' 자 깃발이에요. 전투 뒤 미군이 가져갔다가 2007년에 빌려 오는 방식으로 136년 만에 우리나라에 돌아왔어요.", michu: "바람에 펄럭이는 큰 깃발! 가운데 글자가 '장수 수' 자래." },
+          { spot: "yongdu", title: "용두돈대와 손돌목", text: "용머리처럼 바다로 툭 튀어나온 돈대예요. 앞바다 '손돌목'은 물살이 아주 세고 빨라서 옛날부터 배가 지나가기 어려운 곳이었어요.", michu: "바다 한가운데 서 있는 것 같아! 물살이 빙글빙글 도는 게 보여?" },
+        ],
+      },
     },
     {
       id: "jeondeungsa",
@@ -686,6 +699,19 @@ window.INCHEON_GO_WORLD = {
       camera: { zoom: 18.6, pitch: 62, bearing: 90 },
       // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/paeru/ATTRIBUTION.md 참고. 위치는 카카오맵의 "중화가" 지점(인천역 맞은편 큰길 동쪽, 골목 들머리)에 맞췄고 정면이 서쪽(인천역)을 봅니다.
       model: { url: "./assets/paeru/paeru.glb", headingDeg: 90, brightness: 0.9 },
+      // 걸어 보기: 코드로 만든 차이나타운·개항장 거리 장면 (tools/make_walk_chinatown.py, 사진을 보고 맞춘 어림 모형)
+      walk: {
+        start: "start",
+        ambience: "차이나타운 골목 사람들",
+        model: { url: "./assets/walk/chinatown.glb?v=20261206b", parts: "./assets/walk/chinatown-movers.glb?v=20261206b", brightness: 0.95 },
+        fragments: [
+          { spot: "gate", title: "차이나타운의 문, 패루", text: "패루는 중국식 전통 대문이에요. 1884년 이곳에 청나라 조계가 생기면서 중국 사람들이 모여 살기 시작했고, 지금의 차이나타운이 되었어요.", michu: "현판 글씨 '중화가'는 중국 사람들의 거리라는 뜻이래!" },
+          { spot: "lantern", title: "빨간 등과 금색 글씨", text: "중국에서 빨간색은 복과 행운을 뜻해요. 그래서 가게마다 빨간 등을 달고, 간판에 금색 글씨를 써요.", michu: "길 위에 등이 줄줄이 흔들려. 밤에 불이 켜지면 정말 예쁘겠다!" },
+          { spot: "jjajang", title: "짜장면박물관", text: "옛 중국 음식점 '공화춘' 건물이에요. 인천항에서 일하던 중국 사람들이 즐겨 먹던 볶은 춘장 국수가 우리 입맛에 맞게 바뀌어 지금의 짜장면이 되었어요.", michu: "짜장면이 여기서 태어났대! 갑자기 배가 고파져." },
+          { spot: "stairs", title: "청일조계지 경계계단", text: "이 계단을 사이에 두고 왼쪽은 청나라, 오른쪽은 일본의 조계지였어요. 그래서 왼쪽에는 중국식, 오른쪽에는 일본식 석등이 서 있어요. 계단 위에는 공자상이 있어요.", michu: "석등 모양이 양쪽이 달라! 어떤 점이 다른지 찾아볼까?" },
+          { spot: "museum", title: "인천 개항박물관", text: "1899년에 지은 옛 일본제1은행 인천지점 건물이에요. 돌로 튼튼하게 지은 은행이었고, 지금은 개항 뒤 처음 들어온 물건과 이야기를 보여 주는 박물관이에요.", michu: "돌로 지은 건물이라 백 년이 넘었는데도 튼튼해!" },
+        ],
+      },
     },
     {
       id: "incheon-station",
@@ -1067,6 +1093,19 @@ window.INCHEON_GO_WORLD = {
       // 코드로 직접 만든 모델. 물 빠진 갯골의 고깃배, 협궤 철교, 어시장과 천막 가게를 단순하게 나타냈습니다.
       model: { url: "./assets/sorae-port/sorae-port.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: -39, brightness: 0.95 },
       map: { clearing: [126.736645, 37.398282, 126.737662, 37.399201] },
+      // 걸어 보기: 코드로 만든 소래포구 장면 (tools/make_walk_sorae.py, 사진을 보고 맞춘 어림 모형)
+      walk: {
+        start: "start",
+        ambience: "소래포구 어시장 사람들",
+        model: { url: "./assets/walk/sorae.glb?v=20261206c", parts: "./assets/walk/sorae-movers.glb?v=20261206c", brightness: 0.95 },
+        fragments: [
+          { spot: "train", title: "수인선 꼬마기차", text: "1937년부터 1995년까지 수원과 인천을 오가던 수인선 기차가 소래역에 섰어요. 철길 폭이 76.2cm로 좁아서 '꼬마기차'라고 불렀어요. 소금과 젓갈도 실어 날랐답니다.", michu: "칙칙폭폭! 이렇게 작은 기차에 사람도 짐도 가득 탔대!" },
+          { spot: "bridge", title: "소래철교", text: "꼬마기차가 바다 위 갯골을 건너던 다리예요. 기차가 다니지 않게 된 뒤로는 사람이 걸어서 건너는 다리가 되었어요. 건너편은 시흥 월곶이에요.", michu: "바닥에 철길 자국이 남아 있어! 옛날엔 여기로 기차가 지나갔대." },
+          { spot: "market", title: "소래포구 어시장", text: "갓 잡은 꽃게와 새우, 생선이 가득해요. 새우로 담근 새우젓은 소래포구의 자랑이에요. 봄과 가을 꽃게철이면 사람들이 몰려와요.", michu: "꽃게가 집게를 번쩍 들었어! 손가락 조심!" },
+          { spot: "port", title: "밀물과 썰물", text: "소래포구는 바다와 이어진 물길인 '갯골' 안에 있어요. 썰물 때는 물이 빠져 배가 갯벌 위에 내려앉고, 밀물이 들어오면 다시 떠올라 바다로 나가요.", michu: "갯벌에 기우뚱 앉은 배 보여? 물이 들어오길 기다리는 중이야." },
+          { spot: "saltpan", title: "소래염전과 풍차", text: "옛날 이곳은 바닷물을 햇볕과 바람에 말려 소금을 만드는 넓은 염전이었어요. 지금은 소래습지생태공원이 되어 풍차와 소금창고, 갈대숲을 볼 수 있어요.", michu: "바닷물이 마르면 하얀 소금이 남는대. 소금 더미가 눈처럼 하얘!" },
+        ],
+      },
     },
     {
       id: "incheon-lock",

@@ -1,0 +1,331 @@
+"""강화 광성보 '걸어 보기' 장면을 코드로 만듭니다. (AI 생성 아님, 2026-12-06)
+
+인터넷 사진을 보고 모양을 맞춘 어림 모형이에요(실제 배치·거리와 다를 수 있어요).
+- 안해루: 네모난 화강암 성문(홍예 문)과 여장, 위의 붉은 기둥·단청·팔작지붕 누각, 양옆으로 이어지는 성벽
+- 광성돈대: 둥근 돌담 안 잔디밭과 돌길, 홍이포·불랑기 대포, 쇠사슬 울타리와 안내판
+- 손돌목돈대: 언덕 위 둥근 돈대와 어재연 장군 '수(帥)'자기
+- 용두돈대: 바다(염하)로 용머리처럼 뻗은 바위 능선 위 성벽길과 끝의 둥근 돈대·기념비
+- 신미순의총(봉분 일곱 기와 곡장), 쌍충비각(홍살 비각), 소나무 숲, 해협을 오가는 배, 갈매기
+움직이는 것(gwangseongbo-movers.glb): 수자기·깃발, 배 2척, 갈매기.
+좌표: x = 동쪽(바다 쪽), z = 남쪽, 미터. 바다 높이 WY = 0.
+사용: python make_walk_gwangseongbo.py ../assets/walk/gwangseongbo.glb
+"""
+import os, sys, numpy as np
+from glbkit import Mesh, hexcol, mix, save_parts, ribbon, smooth_path
+from figures import standing_person, sphere, lathe, ellipsoid, tube, flat, frame, SKIN, HAIR
+from walkkit import (Rand, shade, tint, tree, reeds, crowd_person, fishing_boat, gull_body, gull_wing, place, scaled,
+                     cloth_flag, hanok_roof, pavilion, castle_piece, castle_wall, cannon_big, cannon_small, chain_fence,
+                     plaque, stele, mound, sujagi, GRANITE, PILLAR, DAN_G)
+
+rnd = Rand(21)
+m = Mesh(); PARTS = []
+def build(fn, *a, **kw):
+    out = Mesh(); fn(out, *a, **kw); return out
+
+WY = 0.0
+X0, X1, Z0, Z1 = -150.0, 46.0, -112.0, 112.0
+def xs(z): return 30.0 + 5.0 * np.sin(z / 23.0) + 3.0 * np.cos(z / 41.0)        # 바닷가 선
+def sstep(a, b, t):
+    t = np.clip((t - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
+
+FORTS = {"gwangseong": ((0.0, -35.0), 12.0), "sondolmok": ((5.0, 30.0), 14.0)}
+def raw(x, z):
+    h = 4.0 + 2.2 * sstep(-20, -140, x) + 0.6 * np.sin(x / 17.0) * np.cos(z / 23.0)
+    h += 6.0 * np.exp(-((x - 5) ** 2 + (z - 30) ** 2) / (2 * 15.0 ** 2))              # 손돌목 언덕
+    h += 1.5 * np.exp(-((x + 60) ** 2 + (z + 50) ** 2) / (2 * 30.0 ** 2))
+    return h
+FLAT = [((-95.0, 0.0), 9.0, raw(-95, 0), 3.0), ((-30.0, 33.0), 9.0, raw(-30, 33) + 0.3, 3.0)]
+for k, ((cx, cz), R) in FORTS.items(): FLAT.append(((cx, cz), R + 0.8, raw(cx, cz) + 1.2, 2.6))
+def H(x, z):
+    h = raw(x, z)
+    for (cx, cz), R, hc, band in FLAT:
+        w = 1 - sstep(R, R + band, np.hypot(x - cx, z - cz)); h = h * (1 - w) + hc * w
+    f = sstep(-2.0, 10.0, xs(z) - x)
+    return WY - 1.6 + (h - WY + 1.6) * f
+
+# ── 땅 (높낮이 있는 풀밭 · 바닷가 바위) ───────────────────────────────────
+G = [hexcol(c) for c in ("#7ea259", "#789d55", "#83a75e", "#749a52")]
+ROCK, ROCK2, SAND, MUD = hexcol("#8a7f70"), hexcol("#7a7064"), hexcol("#b8a98a"), hexcol("#6b5d4c")
+STEP = 2.0
+gx = np.arange(X0, X1 + 0.01, STEP); gz = np.arange(Z0, Z1 + 0.01, STEP)
+HG = np.array([[H(x, z) for x in gx] for z in gz])
+for j in range(len(gz) - 1):
+    for i in range(len(gx) - 1):
+        ys = (HG[j, i], HG[j, i + 1], HG[j + 1, i + 1], HG[j + 1, i])
+        if max(ys) < WY - 1.0: continue
+        x, z = gx[i] + 1, gz[j] + 1; s = xs(z) - x; hm = np.mean(ys)
+        if hm < WY + 0.15: col = MUD
+        elif s < 7.5: col = ROCK if (i + j) % 2 else ROCK2
+        elif s < 9.5: col = SAND
+        else:
+            nz_ = np.sin(x * 0.11) + np.cos(z * 0.09) + 0.6 * np.sin((x + z) * 0.23) + 0.35 * np.sin(x * 0.7 + z * 1.3)
+            col = G[int(np.clip((nz_ + 2.2) / 4.4 * 4, 0, 3.999))]
+        a, b, c, d = [np.array(p) for p in ((gx[i], ys[0], gz[j]), (gx[i + 1], ys[1], gz[j]), (gx[i + 1], ys[2], gz[j + 1]), (gx[i], ys[3], gz[j + 1]))]
+        m.tri(a, b, c, col); m.tri(a, c, d, col)
+EDGE_Y = 0.3
+for pts in ([(X0, z) for z in gz], [(x, Z0) for x in gx], [(x, Z1) for x in gx]):          # 모형 끝 흙벽
+    for p, q in zip(pts[:-1], pts[1:]):
+        ya, yb = H(*p), H(*q)
+        if max(ya, yb) <= EDGE_Y: continue
+        m.quad((p[0], ya, p[1]), (q[0], yb, q[1]), (q[0], EDGE_Y - 0.4, q[1]), (p[0], EDGE_Y - 0.4, p[1]), hexcol("#6a5a46"))
+for _ in range(150):                                                                       # 바닷가 바위
+    z = rnd.u(Z0 + 2, Z1 - 2); x = xs(z) + rnd.u(-7, 2)
+    y = H(x, z); r = rnd.u(0.6, 2.0)
+    ellipsoid(m, (x, y - r * 0.2, z), (r * rnd.u(0.8, 1.4), r * rnd.u(0.45, 0.8), r), rnd.u(0, 3), rnd.pick([ROCK, ROCK2, hexcol("#958a7a")]), n=8, k=5)
+
+# ── 길 (흙길) ──────────────────────────────────────────────────────────
+PATH, PATH2, FLAG_STONE = hexcol("#cdbf9e"), hexcol("#c3b493"), hexcol("#a9a49a")
+def road(pts, w=3.0, col=PATH, col2=PATH2, lift=0.12):
+    P = smooth_path(pts, n=max(8, int(sum(np.hypot(*(np.subtract(b, a))) for a, b in zip(pts[:-1], pts[1:])) / 1.5)))
+    ribbon(m, P, w, lift, col, col2, hfun=H)
+    return P
+road([(-150, 0), (-120, 1), (-100, 0), (-90, 0), (-70, 0), (-50, -2), (-44, -12), (-30, -30), (-13, -35)])   # 입구 → 안해루 → 광성돈대
+road([(-50, -2), (-40, 8), (-34, 20), (-30, 26)])                                                         # → 신미순의총
+road([(-40, 8), (-25, 18), (-12, 26), (-8.5, 29)])                                                        # → 손돌목돈대
+road([(5, 44.5), (8, 50), (16, 56), (22, 58.5)])                                                          # 손돌목 → 용두돈대
+road([(11, -29), (20, -14), (24, 2), (20, 18)], w=2.4)                                                    # 해안 산책길
+road([(-60, -40), (-75, -70), (-60, -95)], w=2.2); road([(-62, 40), (-78, 72), (-62, 96)], w=2.2)
+
+# ── 안해루 (성문 + 누각) ─────────────────────────────────────────────────
+GX, GZ = -95.0, 0.0; GY = H(GX, GZ)
+GW, GD, GH = 16.0, 8.0, 6.4                     # 폭(z), 깊이(x), 높이
+AR, SPRING = 1.8, 2.7                           # 홍예 반지름, 홍예 시작 높이
+def gate_block():
+    for s in (-1, 1):                           # 양쪽 기둥 몸
+        zc_ = GZ + s * (AR + (GW / 2 - AR) / 2)
+        m.box((GX, GY - 0.6, zc_), (GD, GH + 0.6, GW / 2 - AR), GRANITE[0])
+    n = 12
+    for k in range(n):                          # 홍예 위 (반원 모양으로 비워 둠)
+        z0, z1 = GZ - AR + 2 * AR * k / n, GZ - AR + 2 * AR * (k + 1) / n; zm = (z0 + z1) / 2
+        yb = GY + SPRING + np.sqrt(max(0.0, AR ** 2 - (zm - GZ) ** 2))
+        m.box((GX, yb, zm), (GD, GY + GH - yb, z1 - z0), GRANITE[0])
+    for face in (-1, 1):                        # 앞뒤 면 돌 무늬 · 홍예석
+        fx = GX + face * (GD / 2 + 0.02)
+        for r in range(int(GH / 0.55)):
+            y = GY + r * 0.55; off = 0.55 * (r % 2)
+            z = GZ - GW / 2 + off - 0.55
+            while z < GZ + GW / 2:
+                z0, z1 = max(z, GZ - GW / 2), min(z + 1.15, GZ + GW / 2)
+                zm = (z0 + z1) / 2
+                if abs(zm - GZ) < AR + 0.2 and y < GY + SPRING + np.sqrt(max(0, AR ** 2 - min(AR, abs(zm - GZ)) ** 2)) + 0.2:
+                    z += 1.15; continue
+                m.box((fx, y + 0.02, zm), (0.06, 0.5, z1 - z0 - 0.05), GRANITE[(r + int(z * 3)) % 4])
+                z += 1.15
+        for k in range(11):                     # 홍예석 (부채꼴로 쌓은 돌)
+            a0, a1 = np.pi * k / 11, np.pi * (k + 1) / 11
+            p = lambda a, rr: (fx + face * 0.03, GY + SPRING + rr * np.sin(a), GZ + rr * np.cos(a))
+            m.quad(p(a0, AR), p(a1, AR), p(a1, AR + 0.55), p(a0, AR + 0.55), GRANITE[2] if k % 2 else GRANITE[3])
+        for s in (-1, 1): m.box((fx, GY, GZ + s * (AR + 0.27)), (0.08, SPRING, 0.55), GRANITE[2])
+    for s in (-1, 1):                           # 열린 나무 문짝
+        m.box((GX + 1.2, GY, GZ + s * (AR - 0.12)), (1.8, SPRING + 1.1, 0.12), hexcol("#7a3b2a"))
+        for k in range(4):
+            for j in range(3): sphere(m, GX + 0.6 + j * 0.6, GY + 0.6 + k * 0.85, GZ + s * (AR - 0.2), 0.04, hexcol("#2a2a2a"), seg=5, rings=2)
+    m.box((GX, GY + GH, GZ), (GD + 0.2, 0.25, GW + 0.2), hexcol("#a9a294"))           # 윗면
+    ring = [(GX - GD / 2 + 0.4, GZ - GW / 2 + 0.4), (GX + GD / 2 - 0.4, GZ - GW / 2 + 0.4), (GX + GD / 2 - 0.4, GZ + GW / 2 - 0.4), (GX - GD / 2 + 0.4, GZ + GW / 2 - 0.4)]
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        L = np.hypot(b[0] - a[0], b[1] - a[1]); n = max(1, int(round(L / 2.2)))
+        for k in range(n):
+            p = (a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n); q = (a[0] + (b[0] - a[0]) * (k + 1) / n, a[1] + (b[1] - a[1]) * (k + 1) / n)
+            castle_piece(m, p, q, GY + GH + 0.25, GY + GH + 0.25, thick=0.8, para=1.1, pthick=0.7, rnd=rnd)
+gate_block()
+pavilion(m, GX, GY + GH + 0.25, GZ, -np.pi / 2, 9.6, 4.8, nL=3, nD=2, col_h=2.9, rail=True, roof_kw=dict(oh=1.4))
+m.box((GX - 2.5, GY + GH + 3.2, GZ), (0.1, 0.9, 2.6), hexcol("#2a2a2a"))               # 현판(안해루)
+m.box((GX - 2.56, GY + GH + 3.3, GZ), (0.04, 0.7, 2.3), hexcol("#f2efe6"))
+# 성벽: 안해루 양옆에서 둘레를 감싸며 바닷가로
+top = lambda x, z: H(x, z) + 3.6
+for s in (-1, 1):
+    pts = [(GX - 0.5, GZ + s * GW / 2), (-93, s * 22), (-86, s * 44), (-70, s * 66), (-48, s * 84), (-22, s * 98), (4, s * 106)]
+    castle_wall(m, pts, H, top, thick=1.8, para=1.4, pthick=0.8, rnd=rnd, para_side=-0.45 * s * 0 + 0.0)
+
+# ── 광성돈대 ──────────────────────────────────────────────────────────
+def fort_ring(c, R, gates, hc, para=1.5):
+    """둥근 돈대 담: gates = 문 자리 각도(라디안) 목록. 안쪽 바닥 hc."""
+    n = int(2 * np.pi * R / 2.2)
+    for k in range(n):
+        a0, a1 = 2 * np.pi * k / n, 2 * np.pi * (k + 1) / n; am = (a0 + a1) / 2
+        if any(abs(np.angle(np.exp(1j * (am - g)))) < 1.6 / R for g in gates): continue
+        p = (c[0] + R * np.cos(a0), c[1] + R * np.sin(a0)); q = (c[0] + R * np.cos(a1), c[1] + R * np.sin(a1))
+        y0 = min(H(c[0] + (R + 1.5) * np.cos(am), c[1] + (R + 1.5) * np.sin(am)), hc) - 0.8
+        castle_piece(m, p, q, y0, hc, thick=1.8, para=para, pthick=0.85, rnd=rnd)
+    for g in gates:                                                                      # 문 옆 돌기둥
+        for s in (-1, 1):
+            a = g + s * 1.7 / R; px, pz = c[0] + R * np.cos(a), c[1] + R * np.sin(a)
+            m.box((px, hc - 0.5, pz), (1.0, para + 0.9, 1.0), GRANITE[2], yaw=-a)
+(c1, R1) = FORTS["gwangseong"]; HC1 = H(*c1)
+fort_ring(c1, R1, [np.pi], HC1)
+for (a, b) in (((c1[0] - R1 + 0.9, c1[1]), (c1[0] + R1 - 1.5, c1[1])), ((c1[0], c1[1] - R1 + 1.5), (c1[0], c1[1] + R1 - 1.5))):
+    ribbon(m, [a, b], 2.0, HC1 + 0.06, FLAG_STONE, hexcol("#b3ada2"))                 # 십자 돌길
+for k in range(14):                                                                     # 담 안쪽 흙 비탈
+    a0, a1 = 2 * np.pi * k / 14, 2 * np.pi * (k + 1) / 14
+    if abs(np.angle(np.exp(1j * ((a0 + a1) / 2 - np.pi)))) < 0.35: continue
+    for rr, dr in ((R1 - 0.9, -1.6),):
+        P = lambda a, r_, y: (c1[0] + r_ * np.cos(a), y, c1[1] + r_ * np.sin(a))
+        m.quad(P(a0, rr, HC1 + 0.9), P(a1, rr, HC1 + 0.9), P(a1, rr + dr, HC1 + 0.02), P(a0, rr + dr, HC1 + 0.02), hexcol("#8aa865"))
+cannon_big(m, c1[0] - 3.5, HC1, c1[1] - 3.5, 0.6)
+cannon_big(m, c1[0] + 3.5, HC1, c1[1] + 3.0, -0.3, scale=0.9)
+cannon_small(m, c1[0] + 4.0, HC1, c1[1] - 4.0, 0.2); cannon_small(m, c1[0] - 4.0, HC1, c1[1] + 4.0, -0.5)
+for (dx, dz, w, d) in ((-3.5, -3.5, 3.8, 2.6), (3.5, 3.0, 3.6, 2.4), (4.0, -4.0, 2.4, 1.6), (-4.0, 4.0, 2.4, 1.6)):
+    cx, cz = c1[0] + dx, c1[1] + dz
+    chain_fence(m, [(cx - w / 2, cz - d / 2), (cx + w / 2, cz - d / 2), (cx + w / 2, cz + d / 2), (cx - w / 2, cz + d / 2)], lambda x, z: HC1)
+    plaque(m, cx - w / 2 - 0.6, HC1, cz, np.pi)
+# ── 쌍충비각 (홍살 비각) ─────────────────────────────────────────────────
+BX_, BZ_ = -44.0, -18.0; BY_ = H(BX_, BZ_)
+m.box((BX_, BY_ - 0.4, BZ_), (6.0, 0.62, 4.6), hexcol("#b3ab9b"))
+pavilion(m, BX_, BY_ + 0.22, BZ_, 0.4, 4.4, 2.8, nL=2, nD=1, col_h=2.7, rail=False, lattice=True)
+for s in (-1, 1): stele(m, BX_ + s * 0.9 * np.cos(0.4), BY_ + 0.22, BZ_ - s * 0.9 * np.sin(0.4), 0.4, h=1.6, w=0.6, cap=True)
+
+# ── 신미순의총 (봉분 일곱 기 · 곡장 · 비석) ──────────────────────────────
+SX, SZ = -30.0, 33.0; SY = H(SX, SZ)
+m.box((SX, SY - 0.5, SZ + 1.0), (16, 0.55, 9), hexcol("#7fa35a"), top=hexcol("#86aa60"))
+for k in range(7):
+    a = np.pi * (0.2 + 0.6 * k / 6); px, pz = SX - np.cos(a) * 6.0, SZ + 4.4 - np.sin(a) * 2.6
+    mound(m, px, SY + 0.05, pz, 1.25, 1.0)
+    m.cyl((px, pz), 1.3, 1.3, SY + 0.02, SY + 0.22, hexcol("#bdb6a6"), seg=14, cap=False)
+arc = [(SX + 8.5 * np.cos(a), SZ + 2.0 + 5.5 * np.sin(a)) for a in np.linspace(0.05 * np.pi, 0.95 * np.pi, 12)]
+for p, q in zip(arc[:-1], arc[1:]):                                                     # 곡장 (기와 얹은 낮은 담)
+    castle_piece(m, p, q, SY - 0.3, SY + 1.2, thick=0.6, para=0, rnd=rnd)
+    m.beam((p[0], SY + 1.35, p[1]), (q[0], SY + 1.35, q[1]), 0.9, 0.3, hexcol("#4a4e54"))
+stele(m, SX, SY + 0.05, SZ - 1.6, 0.0, h=1.9, w=0.9, cap=True)
+m.box((SX, SY + 0.05, SZ - 0.6), (1.6, 0.45, 0.8), hexcol("#a7a197"))                 # 상석
+m.box((SX, SY - 0.3, SZ - 2.8), (3.2, 0.35, 1.0), hexcol("#b3ab9b"))                   # 계단
+for s in (-1, 1): m.box((SX + s * 2.2, SY + 0.05, SZ - 1.4), (0.35, 1.3, 0.35), hexcol("#a7a197"))   # 망주석
+
+# ── 손돌목돈대 · 수자기 ──────────────────────────────────────────────────
+(c2, R2) = FORTS["sondolmok"]; HC2 = H(*c2)
+fort_ring(c2, R2, [np.pi, np.pi / 2], HC2)
+for k in range(16):
+    a0, a1 = 2 * np.pi * k / 16, 2 * np.pi * (k + 1) / 16
+    P = lambda a, r_, y: (c2[0] + r_ * np.cos(a), y, c2[1] + r_ * np.sin(a))
+    if any(abs(np.angle(np.exp(1j * ((a0 + a1) / 2 - g)))) < 0.3 for g in (np.pi, np.pi / 2)): continue
+    m.quad(P(a0, R2 - 0.9, HC2 + 0.9), P(a1, R2 - 0.9, HC2 + 0.9), P(a1, R2 - 2.6, HC2 + 0.02), P(a0, R2 - 2.6, HC2 + 0.02), hexcol("#8aa865"))
+ribbon(m, [(c2[0] - R2 + 0.9, c2[1]), (c2[0], c2[1])], 2.0, HC2 + 0.06, FLAG_STONE, hexcol("#b3ada2"))
+ribbon(m, [(c2[0], c2[1]), (c2[0], c2[1] + R2 - 0.9)], 2.0, HC2 + 0.06, FLAG_STONE, hexcol("#b3ada2"))
+FPX, FPZ = c2[0] + 1.5, c2[1] - 1.5
+m.box((FPX, HC2, FPZ), (1.2, 0.5, 1.2), GRANITE[1])
+m.cyl((FPX, FPZ), 0.11, 0.08, HC2 + 0.5, HC2 + 11.0, hexcol("#6b4a32"), seg=8)
+sphere(m, FPX, HC2 + 11.1, FPZ, 0.16, hexcol("#c9a24a"), seg=8, rings=4)
+SUJA = build(sujagi, 4.0, 4.4)
+PARTS.append(("sujagi", "sujagi", SUJA, (FPX, HC2 + 10.8, FPZ), 0.5, {"kind": "flag", "len": 4.0, "phase": 0.3}))
+plaque(m, c2[0] - 2.5, HC2, c2[1] + 3.0, np.pi / 2)
+# 담 위 오방색 깃발
+BAN = {c: build(cloth_flag, 1.0, 1.6, [hexcol(c)] * 3, cols=4) for c in ("#c8312c", "#2f5f8f", "#e0b23a", "#f2efe6", "#2a2a2a")}
+for k, (ang, col) in enumerate(zip(np.linspace(-1.2, 1.2, 5), BAN)):
+    px, pz = c2[0] + (R2 + 0.0) * np.cos(ang), c2[1] + (R2 + 0.0) * np.sin(ang)
+    m.cyl((px, pz), 0.05, 0.05, HC2 + 1.6, HC2 + 4.6, hexcol("#6b4a32"), seg=6)
+    PARTS.append((f"ban{k}", f"ban{col}", BAN[col], (px, HC2 + 4.5, pz), rnd.u(-0.5, 0.5), {"kind": "flag", "len": 1.0, "phase": k * 1.1}))
+for k, col in enumerate(("#c8312c", "#e0b23a")):                                         # 안해루 위 깃발
+    px, pz = GX + 3.2, GZ + (-1 if k else 1) * 6.5
+    m.cyl((px, pz), 0.05, 0.05, GY + GH, GY + GH + 4.5, hexcol("#6b4a32"), seg=6)
+    PARTS.append((f"gban{k}", f"ban{col}", BAN[col], (px, GY + GH + 4.4, pz), 0.4, {"kind": "flag", "len": 1.0, "phase": k * 2.0}))
+
+# ── 용두돈대 (바다로 뻗은 바위 능선 + 끝의 둥근 돈대) ─────────────────────────
+SP = [(20.0, 58.5), (30.0, 60.0), (40.0, 59.0), (50.0, 61.5), (58.0, 62.5)]
+SPS = smooth_path(SP, n=40); Y_END = 3.2
+def spine_y(t): return H(*SP[0]) * (1 - t) + Y_END * t
+TOPW = 3.2
+rings = []
+for k, p in enumerate(SPS):
+    t = k / (len(SPS) - 1); q = SPS[min(k + 1, len(SPS) - 1)]; o = SPS[max(k - 1, 0)]
+    d = np.subtract(q, o); d = d / np.linalg.norm(d); nrm = np.array([-d[1], d[0]]); y = spine_y(t)
+    prof = [(-TOPW / 2 - 6.5, WY - 1.5), (-TOPW / 2 - 3.5, WY + 0.4), (-TOPW / 2 - 1.2, y - 0.9), (-TOPW / 2, y), (TOPW / 2, y),
+            (TOPW / 2 + 1.2, y - 0.9), (TOPW / 2 + 3.5, WY + 0.4), (TOPW / 2 + 6.5, WY - 1.5)]
+    rings.append(np.array([(p[0] + nrm[0] * v, h, p[1] + nrm[1] * v) for v, h in prof]))
+RC = [ROCK2, ROCK, ROCK2, PATH, ROCK2, ROCK, ROCK2]
+from figures import loft
+loft(m, rings, lambda s, j: RC[j], closed=False)
+for side in (-1, 1):                                                                      # 능선 위 성벽길 담
+    for k in range(0, len(SPS) - 1, 2):
+        k2 = min(k + 2, len(SPS) - 1)
+        p, q = rings[k][3 if side < 0 else 4], rings[k2][3 if side < 0 else 4]
+        pa, qa = (p[0], p[2]), (q[0], q[2])
+        castle_piece(m, pa, qa, min(p[1], q[1]) - 1.4, max(p[1], q[1]), thick=0.7, para=1.1, pthick=0.6, rnd=rnd)
+YC = (62.5 + 0, 0)
+c3 = (62.5, 63.0); R3 = 6.5
+lathe(m, c3[0], c3[1], [(R3 + 4.0, WY - 1.5), (R3 + 2.6, WY + 0.6), (R3 + 1.0, Y_END - 0.9), (R3 + 0.6, Y_END)], ROCK, seg=18, cols=[ROCK2, ROCK, ROCK2])
+m.cyl(c3, R3 + 0.6, R3 + 0.6, Y_END - 0.01, Y_END, PATH, seg=18)
+for _ in range(16):
+    a = rnd.u(0, 2 * np.pi); rr = R3 + rnd.u(2.5, 4.2)
+    ellipsoid(m, (c3[0] + np.cos(a) * rr, WY + rnd.u(-0.2, 0.6), c3[1] + np.sin(a) * rr), (rnd.u(0.8, 1.8), rnd.u(0.5, 1.0), rnd.u(0.8, 1.5)), a, rnd.pick([ROCK, ROCK2]), n=8, k=5)
+fort_ring(c3, R3, [np.pi], Y_END, para=1.3)
+for k in range(12):
+    a0, a1 = 2 * np.pi * k / 12, 2 * np.pi * (k + 1) / 12
+    P = lambda a, r_: (c3[0] + r_ * np.cos(a), Y_END + 0.04, c3[1] + r_ * np.sin(a))
+    m.tri((c3[0], Y_END + 0.04, c3[1]), P(a0, R3 - 0.9), P(a1, R3 - 0.9), FLAG_STONE if k % 2 else hexcol("#b3ada2"))
+stele(m, c3[0] + 1.5, Y_END + 0.04, c3[1], np.pi / 2, h=3.2, w=1.1, cap=False, col=hexcol("#9a968e"))
+
+# ── 소나무 숲 ─────────────────────────────────────────────────────────
+ROADS = [[(-150, 0), (-70, 0), (-50, -2), (-44, -12), (-30, -30), (-13, -35)], [(-50, -2), (-40, 8), (-34, 20), (-30, 26)],
+         [(-40, 8), (-25, 18), (-12, 26), (-8.5, 29)], [(5, 44.5), (16, 56), (22, 58.5)], [(11, -29), (20, -14), (24, 2), (20, 18)]]
+def near_road(x, z, d=3.5):
+    for pts in ROADS:
+        for a, b in zip(pts[:-1], pts[1:]):
+            a, b = np.array(a, float), np.array(b, float); ab = b - a; t = np.clip(np.dot([x, z] - a, ab) / np.dot(ab, ab), 0, 1)
+            if np.hypot(*(a + ab * t - [x, z])) < d: return True
+    return False
+def blocked(x, z):
+    if xs(z) - x < 9: return True
+    if abs(x - GX) < 9 and abs(z - GZ) < 12: return True
+    for (cx, cz), R in FORTS.values():
+        if np.hypot(x - cx, z - cz) < R + 3: return True
+    if abs(x - SX) < 11 and abs(z - SZ - 1) < 8: return True
+    if np.hypot(x - BX_, z - BZ_) < 5: return True
+    return near_road(x, z)
+trees = []
+while len(trees) < 150:
+    x, z = rnd.u(X0 + 2, X1 - 2), rnd.u(Z0 + 2, Z1 - 2)
+    if blocked(x, z) or any(np.hypot(x - a, z - b) < 4.2 for a, b in trees): continue
+    trees.append((x, z)); tree(m, x, z, rnd, kind="pine" if rnd.chance(0.82) else "round", y=H(x, z) - 0.1, scale=rnd.u(0.85, 1.2))
+for k in range(8):                                                                         # 용두 능선 옆 바위 위 소나무
+    t = rnd.u(0.15, 0.8); i = int(t * (len(SPS) - 1)); p = rings[i][1]
+    tree(m, p[0], p[2], rnd, kind="pine", y=p[1] + 0.3, scale=0.7)
+for _ in range(50):
+    x, z = rnd.u(X0 + 2, X1 - 2), rnd.u(Z0 + 2, Z1 - 2)
+    if blocked(x, z): continue
+    ellipsoid(m, (x, H(x, z), z), (rnd.u(0.6, 1.2), rnd.u(0.35, 0.6), rnd.u(0.6, 1.1)), rnd.u(0, 3), hexcol(rnd.pick(["#5e8a45", "#6e9a4e", "#557d3f"])), n=8, k=4)   # 덤불
+
+# ── 사람들 ────────────────────────────────────────────────────────────
+for pts in ROADS:
+    for k in range(4 if len(pts) > 3 else 2):
+        i = rnd.i(len(pts) - 1); t = rnd.u(0.1, 0.9); a, b = np.array(pts[i], float), np.array(pts[i + 1], float); p = a + (b - a) * t
+        d = b - a; yaw = -np.arctan2(d[1], d[0]) + (np.pi if rnd.chance(0.5) else 0); nrm = np.array([-d[1], d[0]]) / np.linalg.norm(d)
+        p = p + nrm * rnd.u(-0.8, 0.8)
+        if abs(p[0] - GX) < 6: continue
+        crowd_person(m, p[0], p[1], yaw, rnd, y=H(*p) + 0.12)
+for k in range(4): crowd_person(m, c1[0] + rnd.u(-6, 6), c1[1] + rnd.u(-6, 6) * 0 + rnd.pick([-6.5, 6.5]), rnd.u(0, 6), rnd, y=HC1)
+for k in range(3): crowd_person(m, c2[0] - rnd.u(3, 7), c2[1] + rnd.u(-5, 5), rnd.u(0, 6), rnd, y=HC2)
+crowd_person(m, c3[0] - 2.5, c3[1] + 2.0, 0.0, rnd, y=Y_END + 0.04, pose=1)
+crowd_person(m, 44.0, 59.4, 0.0, rnd, y=spine_y(0.6) + 0.0)
+
+out = sys.argv[1] if len(sys.argv) > 1 else "gwangseongbo.glb"
+os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
+m.save(out, "gwangseongbo-walk")
+
+# ── 움직이는 것: 해협을 오가는 배, 갈매기 ──────────────────────────────────
+B1 = build(lambda mm: fishing_boat(mm, 0.0, stripe=hexcol("#2c5fa8"), rnd=rnd))
+B2 = build(lambda mm: fishing_boat(mm, 0.0, stripe=hexcol("#b8322a"), rnd=rnd, flags=False))
+PARTS.append(("ship0", "ship0", B1, (95.0, WY, -150.0), -np.pi / 2, {"kind": "cruise", "len": 300.0, "speed": 3.0, "phase": 0.3}))
+PARTS.append(("ship1", "ship1", B2, (150.0, WY, 160.0), np.pi / 2, {"kind": "cruise", "len": 320.0, "speed": 2.4, "phase": 1.1}))
+GB = scaled(build(gull_body), 1.4); GW = {s: scaled(build(gull_wing, s), 1.4) for s in (-1, 1)}
+for k, (x, z, r, h) in enumerate([(55, 40, 16, 12), (70, -20, 20, 14), (45, 80, 12, 10), (90, 10, 18, 16)]):
+    PARTS.append((f"gull{k}", "gull", GB, (x, WY, z), 0.0, {"kind": "fly", "r": r, "h": h, "speed": 0.25 + 0.05 * (k % 2), "phase": k * 0.41}))
+    for s in (-1, 1):
+        PARTS.append((f"gull{k}w{s}", f"wing{s}", GW[s], (x, WY, z), 0.0, {"kind": "flap", "boat": f"gull{k}", "pivot": [0.03, 0.06, 0.1 * s], "phase": k + (np.pi if s < 0 else 0)}))
+
+def sp(x, y, z): return [round(float(x), 2), round(float(y), 2), round(float(z), 2)]
+SPOTS = {
+    "start": sp(-140.0, H(-140, 0) + 0.12, 0.0),
+    "gate": sp(-103.0, H(-103, 0) + 0.12, 0.0),
+    "cannon": sp(c1[0] - 1.0, HC1 + 0.06, c1[1] + 0.0),
+    "graves": sp(SX, H(SX, SZ - 4.2) + 0.12, SZ - 4.2),
+    "flag": sp(c2[0] - 4.0, HC2 + 0.06, c2[1] + 0.0),
+    "yongdu": sp(c3[0] - 2.0, Y_END + 0.04, c3[1] - 2.0),
+}
+SEA = [X1 - 6, -700.0, 900.0, 700.0]
+coast_n = [[round(float(xs(z) + 6), 2), float(z)] for z in np.arange(Z0, -700.0 - 1, -40.0)]
+coast_s = [[round(float(xs(z) + 6), 2), float(z)] for z in np.arange(700.0, Z1 - 1, -40.0)]
+hole = [[X0, Z0], [X1, Z0]] + coast_n[1:] + [[900.0, -700.0], [900.0, 700.0]] + coast_s[:-1] + [[X1, Z1], [X0, Z1]]
+extras = {"water": WY, "minWalkY": 0.3, "spots": SPOTS, "backdrop": "hills",
+          "ground": {"y": EDGE_Y - 0.05, "color": "#6f9450", "hole": hole},
+          "sea": {"rect": [30.0, -700.0, 900.0, 700.0], "y": WY, "color": "#5d8597"}}
+save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "gwangseongbo-movers.glb"), "gwangseongbo movers", extras)
+print("spots", SPOTS)

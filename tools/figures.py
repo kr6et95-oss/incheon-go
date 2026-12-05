@@ -158,7 +158,7 @@ def seated_person(m, x, y, z, yaw, shirt, pants, skin=None, hair=None, vest=None
 
 
 def standing_person(m, x, y, z, yaw, shirt, pants, skin=None, hair=None, scale=1.0, pose=0, skirt=False,
-                    style="short", sleeve="short", bag=None):
+                    style="short", sleeve="short", bag=None, apron=None, boots=None, cap=None):
     """서 있는 사람. (x, y, z) = 발바닥 가운데. pose: 0 차렷, 1 한 손 흔들기, 2 걷는 자세."""
     skin = SKIN[0] if skin is None else skin; hair = HAIR[0] if hair is None else hair
     k = scale; R = frame(x, z, yaw)
@@ -168,15 +168,21 @@ def standing_person(m, x, y, z, yaw, shirt, pants, skin=None, hair=None, scale=1
     for v, s in ((-0.09, 1), (0.09, -1)):                                                    # 다리·신발
         hip, knee, foot = P(0, v, 0.86), P(s * step * 0.5, v, 0.46), P(s * step, v, 0.08)
         limb(m, hip, knee, 0.13 * k, pants, joint=pants)
-        limb(m, knee, foot, 0.11 * k, pants if not skirt else skin)
+        limb(m, knee, foot, 0.11 * k, boots if boots is not None else (pants if not skirt else skin))
         fx, fz = R((s * step + 0.05) * k, v * k)
-        m.box((fx, y + 0.012 * k, fz), (0.26 * k, 0.08 * k, 0.11 * k), SHOE, yaw=yaw)
+        m.box((fx, y + 0.012 * k, fz), (0.26 * k, 0.08 * k, 0.11 * k), boots if boots is not None else SHOE, yaw=yaw)
+        if boots is not None:                                                                 # 장화 목
+            sphere(m, knee[0], knee[1] - 0.05 * k, knee[2], 0.08 * k, boots, seg=6, rings=3)
         m.box((fx, y, fz), (0.27 * k, 0.014 * k, 0.12 * k), hexcol("#f2f2f2"), yaw=yaw)   # 밑창
     if skirt:
         lathe(m, x, z, [(0.27 * k, y + 0.5 * k), (0.2 * k, y + 0.92 * k)], shirt, seg=12)
     torso(m, x, z, y + 0.86 * k, k, shirt, pants, collar=mix(shirt, np.array([1.0, 1.0, 1.0]), 0.5))
     lathe(m, x, z, [(0.055 * k, y + 1.45 * k), (0.055 * k, y + 1.53 * k)], skin, seg=8)          # 목
-    head(m, x, y + 1.65 * k, z, yaw, skin, hair, r=0.12 * k, style=style)
+    head(m, x, y + 1.65 * k, z, yaw, skin, hair, r=0.12 * k, style=style, cap=cap)
+    if apron is not None:                                                                     # 앞치마 (어시장 상인)
+        ax, az = R(0.17 * k, 0); m.box((ax, y + 0.62 * k, az), (0.05 * k, 0.78 * k, 0.4 * k), apron, yaw=yaw)
+        for v in (-1, 1):
+            m.beam(P(0.17, 0.17 * v, 1.38), P(0.05, 0.12 * v, 1.47), 0.025 * k, 0.025 * k, apron)
     for v in (-1, 1):                                                                         # 팔
         sh = P(0, 0.21 * v, 1.39)
         if pose == 1 and v == 1:

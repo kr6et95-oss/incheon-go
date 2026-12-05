@@ -24,6 +24,8 @@ const PICK_RADIUS = 3.4;  // 기억 조각을 줍는 거리 (m)
 
 const landmarks = () => window.incheonGo?.landmarks || window.INCHEON_GO_WORLD?.landmarks || [];
 const byId = (id) => landmarks().find((l) => l.id === id);
+// 걸어 보기용 모형: 지도 모형보다 넓고 자세한 걷기 전용 모형이 있으면 그것을 써요 (walk.model = { url, parts, brightness })
+const walkModel = (def) => def?.walk?.model || def?.model;
 const sound = (name) => { try { window.IncheonSound?.play(name); } catch { /* 소리가 없어도 계속 */ } };
 
 // ── 저장: 대원(프로필)마다 랜드마크별로 찾은 조각 자리 이름 ─────────────────────
@@ -96,7 +98,7 @@ if (walkWater > 0.5) normal = normalize((viewMatrix * vec4(normalize(vec3(-walkG
 
 // ── 걸을 수 있는 곳 지도 ────────────────────────────────────────────────────
 // 칸마다 위를 보는 면의 높이(층)를 LAYERS 개까지, 세로 벽이 차지하는 높이 범위를 적어 둡니다.
-function buildWalkGrid(root) {
+function buildWalkGrid(root, minWalkY = MIN_WALK_Y) {
   root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root);
   const x0 = box.min.x - 1, z0 = box.min.z - 1;
@@ -168,7 +170,7 @@ function buildWalkGrid(root) {
     const cell = j * W + i; let best = null;
     for (let k = 0; k < LAYERS; k++) {
       const y = layers[cell * LAYERS + k];
-      if (Number.isNaN(y) || y > h + STEP_UP || y < h - STEP_DOWN || y < MIN_WALK_Y) continue;
+      if (Number.isNaN(y) || y > h + STEP_UP || y < h - STEP_DOWN || y < minWalkY) continue;
       if (wallLo[cell] < y + 1.2 && wallHi[cell] > y + 0.3) continue; // 벽·나무줄기·울타리·사람
       if (best === null || y > best) best = y;
     }
@@ -214,7 +216,7 @@ function buildWalkGrid(root) {
     let best = -1, by = -Infinity;
     for (let k = 0; k < LAYERS; k++) {
       const y = layers[cell * LAYERS + k];
-      if (Number.isNaN(y) || y > h + STEP_UP || y < h - STEP_DOWN || y < MIN_WALK_Y) continue;
+      if (Number.isNaN(y) || y > h + STEP_UP || y < h - STEP_DOWN || y < minWalkY) continue;
       if (wallLo[cell] < y + 1.2 && wallHi[cell] > y + 0.3) continue;
       if (y > by) { by = y; best = k; }
     }
@@ -467,14 +469,15 @@ function makeFragment(spotPos) {
 async function loadWorld(def) {
   if (cache.has(def.id)) return cache.get(def.id);
   const url = (u) => new URL(u, document.baseURI).href;
-  const [statics, movers] = await Promise.all([loader.loadAsync(url(def.model.url)), def.model.parts ? loader.loadAsync(url(def.model.parts)) : null]);
+  const wm = walkModel(def);
+  const [statics, movers] = await Promise.all([loader.loadAsync(url(wm.url)), wm.parts ? loader.loadAsync(url(wm.parts)) : null]);
   const root = new THREE.Group();
   root.add(statics.scene);
   // 여러 조각이 같은 재질을 나눠 쓰니, 밝기는 재질마다 한 번만 바꿔요 (조각마다 바꾸면 배가 점점 어두워져요).
   const tuned = new Set();
   const tune = (m, water) => {
     if (tuned.has(m)) return; tuned.add(m);
-    m.side = THREE.DoubleSide; if (def.model.brightness) m.color.multiplyScalar(def.model.brightness); if (water) addWaterShader(m);
+    m.side = THREE.DoubleSide; if (wm.brightness) m.color.multiplyScalar(wm.brightness); if (water) addWaterShader(m);
   };
   statics.scene.traverse((o) => {
     if (!o.isMesh) return;
@@ -490,21 +493,35 @@ async function loadWorld(def) {
       [].concat(o.material).forEach((m) => tune(m, false));
     });
   }
-  if (typeof extras.water === "number") waterUniforms.uWaterY.value = extras.water;
-  const grid = buildWalkGrid(statics.scene);
-  // 공원 밖: 잔디 들판과 송도의 높은 빌딩 숲(멀리 보이는 배경). 들판은 공원 자리를 비워 둬야 땅보다 낮은 수로가 가려지지 않아요.
-  const field = new THREE.Mesh(makeFieldGeometry(extras.canal), new THREE.MeshStandardMaterial({ color: 0x7fa35e, roughness: 1 }));
-  field.position.y = -0.3; field.receiveShadow = true; root.add(field);
-  root.add(makeSkyline(new THREE.Box3().setFromObject(statics.scene)));
+  const water = typeof extras.water === "number" ? extras.water : -0.75;
+  const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y);
+  // 모형 밖: 둘레 땅(들판·갯벌·바다)과 멀리 보이는 배경(빌딩 숲·마을·산). 모형 자리는 비워 둬야 땅보다 낮은 물이 가려지지 않아요.
+  const ground = extras.ground || {};
+  if (ground !== false && extras.ground !== false) {
+    const field = new THREE.Mesh(makeFieldGeometry(extras.canal, ground.hole), new THREE.MeshStandardMaterial({ color: new THREE.Color(ground.color || "#7fa35e"), roughness: 1 }));
+    field.position.y = typeof ground.y === "number" ? ground.y : -0.3; field.receiveShadow = true; root.add(field);
+    if (ground.water) addWaterShader(field.material); // 둘레가 바다면 바다도 일렁여요
+  }
+  // 넓은 바다: 모형 밖으로 멀리 이어지는 물 (extras.sea = { rect: [x0, z0, x1, z1], y, color })
+  if (extras.sea?.rect) {
+    const [x0, z0, x1, z1] = extras.sea.rect;
+    const geo = new THREE.PlaneGeometry(x1 - x0, z1 - z0, 1, 1); geo.rotateX(-Math.PI / 2);
+    geo.translate((x0 + x1) / 2, typeof extras.sea.y === "number" ? extras.sea.y : water, (z0 + z1) / 2);
+    const sea = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: new THREE.Color(extras.sea.color || "#5f8796"), roughness: 0.4 }));
+    sea.receiveShadow = true; addWaterShader(sea.material); root.add(sea);
+  }
+  const box = new THREE.Box3().setFromObject(statics.scene);
+  for (const kind of [].concat(extras.backdrop || "towers")) root.add(makeBackdrop(kind, box, extras));
   const movers3d = setupMovers(movers?.scene, extras.canal);
-  const data = { root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {} };
+  const data = { root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water };
   cache.set(def.id, data);
   return data;
 }
 
 // 공원 둘레 들판: 큰 네모에서 공원 모양(수로 중심선 양쪽으로 잔디밭 끝까지)을 오려 낸 판
-function makeFieldGeometry(canal) {
+function makeFieldGeometry(canal, hole) {
   const outer = new THREE.Shape([[-2000, -2000], [2000, -2000], [2000, 2000], [-2000, 2000]].map(([x, y]) => new THREE.Vector2(x, y)));
+  if (hole?.length > 2) outer.holes.push(new THREE.Path(hole.map(([x, z]) => new THREE.Vector2(x, -z))));
   if (canal) {
     const X = canal.x, Z = canal.z, HW = canal.hw, n = X.length, edge = 28.4;
     const side = (i, s) => {
@@ -521,6 +538,62 @@ function makeFieldGeometry(canal) {
   return geo;
 }
 
+// 멀리 보이는 배경: towers(송도 빌딩 숲) · town(낮은 마을 건물) · hills(초록 산) · 그 밖은 없음.
+// extras.backdropArc = [시작각, 끝각] (라디안, x 축에서 -z 쪽으로) 을 주면 그 방향에만 놓아요(바다 쪽은 비우기).
+function makeBackdrop(kind, box, extras = {}) {
+  if (kind === "towers") return makeSkyline(box, extras);
+  if (kind === "town") return makeTown(box, extras);
+  if (kind === "hills") return makeHills(box, extras);
+  return new THREE.Group();
+}
+function inArc(a, arc) {
+  if (!arc) return true;
+  const [a0, a1] = arc; const t = (x) => ((x % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  const A = t(a), A0 = t(a0), A1 = t(a1);
+  return A0 <= A1 ? A >= A0 && A <= A1 : A >= A0 || A <= A1;
+}
+// 낮은 마을: 3~8층 건물, 지붕 색이 다른 집들
+function makeTown(box, extras) {
+  const rnd = (() => { let s = 13; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+  const geo = new THREE.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);
+  const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.8 }), 260);
+  const roofGeo = new THREE.ConeGeometry(0.75, 1, 4, 1); roofGeo.rotateY(Math.PI / 4); roofGeo.translate(0, 0.5, 0);
+  const roofs = new THREE.InstancedMesh(roofGeo, new THREE.MeshStandardMaterial({ roughness: 0.7 }), 260);
+  const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
+  const hx = (box.max.x - box.min.x) / 2 + 25, hz = (box.max.z - box.min.z) / 2 + 25;
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color(); let n = 0, nr = 0;
+  for (let k = 0; k < 900 && n < 260; k++) {
+    const a = rnd() * Math.PI * 2, r = 1 + rnd() * 1.2;
+    if (!inArc(-a, extras.backdropArc)) continue;
+    const x = cx + Math.cos(a) * hx * r, z = cz + Math.sin(a) * hz * r;
+    const w = 10 + rnd() * 16, d = 10 + rnd() * 14, h = 8 + rnd() * rnd() * 30, c = rnd();
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.round(rnd() * 4) * 0.4);
+    m.compose(new THREE.Vector3(x, -0.3, z), q, new THREE.Vector3(w, h, d)); mesh.setMatrixAt(n, m);
+    mesh.setColorAt(n, col.setHSL(0.08 + c * 0.5, 0.12 + c * 0.1, 0.7 + c * 0.12)); n++;
+    if (h < 18 && nr < 260) {
+      m.compose(new THREE.Vector3(x, h - 0.3, z), q, new THREE.Vector3(w * 1.05, 3 + rnd() * 2, d * 1.05)); roofs.setMatrixAt(nr, m);
+      roofs.setColorAt(nr, col.setHSL(rnd() < 0.5 ? 0.02 : 0.55, 0.35, 0.42)); nr++;
+    }
+  }
+  mesh.count = n; roofs.count = nr;
+  const g = new THREE.Group(); g.add(mesh, roofs); return g;
+}
+// 초록 산: 둘레 멀리에 낮고 둥근 산줄기
+function makeHills(box, extras) {
+  const rnd = (() => { let s = 29; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+  const geo = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+  const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), 60);
+  const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
+  const R = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2 + 220;
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color(); let n = 0;
+  for (let k = 0; k < 400 && n < 60; k++) {
+    const a = rnd() * Math.PI * 2; if (!inArc(-a, extras.backdropArc)) continue;
+    const r = R * (1.1 + rnd() * 0.8), w = 120 + rnd() * 220;
+    m.compose(new THREE.Vector3(cx + Math.cos(a) * r, -2, cz + Math.sin(a) * r), q, new THREE.Vector3(w, 14 + rnd() * 40, w * (0.6 + rnd() * 0.5)));
+    mesh.setMatrixAt(n, m); mesh.setColorAt(n, col.setHSL(0.27 + rnd() * 0.06, 0.32, 0.36 + rnd() * 0.1)); n++;
+  }
+  mesh.count = n; return mesh;
+}
 // 송도 빌딩 숲: 공원 둘레(조금 떨어진 곳)에 높고 낮은 유리 빌딩을 늘어놓습니다. 모양은 어림으로 만든 배경이에요.
 function makeSkyline(box) {
   const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
@@ -569,6 +642,22 @@ function setupMovers(scene, canal) {
     const yaw = 2 * Math.atan2(obj.quaternion.y, obj.quaternion.w);
     const item = { obj, kind: ex.kind, phase: ex.phase || 0, base: obj.position.clone(), yaw };
     if (item.kind === "taxi") { item.u = (taxiCount++ * 0.25 + 0.05) % 1; item.yawNow = yaw; }
+    if (item.kind === "cruise") { item.len = ex.len || 40; item.speed = ex.speed || 2.5; item.yawNow = yaw; }
+    if (item.kind === "fly") { item.r = ex.r || 12; item.speed = ex.speed || 0.35; item.hgt = ex.h || 8; }
+    if (item.kind === "spin") item.speed = ex.speed || 0.8;
+    if (item.kind === "flag") {
+      // 깃발: 조각마다 모양을 따로 갖고, 깃대에서 멀수록 크게 물결쳐요 (깃발 앞 = +x)
+      // 모형은 점 좌표가 압축(정수)되어 있어, 조각 기준 미터 좌표(소수)로 풀어 둔 뒤 움직여요.
+      obj.traverse((o) => {
+        if (!o.isMesh) return;
+        o.updateMatrix(); const src = o.geometry.attributes.position, arr = new Float32Array(src.count * 3), v = new THREE.Vector3();
+        for (let i = 0; i < src.count; i++) { v.fromBufferAttribute(src, i).applyMatrix4(o.matrix); arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z; }
+        o.geometry = o.geometry.clone(); o.geometry.setAttribute("position", new THREE.BufferAttribute(arr, 3));
+        o.position.set(0, 0, 0); o.quaternion.identity(); o.scale.set(1, 1, 1); o.frustumCulled = false;
+        o.userData.rest = arr.slice();
+      });
+      item.len = ex.len || 2;
+    }
     if (ex.boat) {
       // 노·팔·유리는 지도용으로 제자리에 놓여 있어요. 걸어 보기에서는 배에 붙여 함께 떠다녀요(노는 젓기도 해요).
       const boat = scene.getObjectByName(ex.boat);
@@ -651,6 +740,35 @@ function animateMovers(movers, t, dt) {
       const s = 0.8 + 0.2 * Math.sin(t * 1.6 + phase) + 0.04 * Math.sin(t * 7.3 + phase * 3);
       obj.scale.set(1 + (1 - s) * 0.3, s, 1 + (1 - s) * 0.3);
       if (it.spray) updateSpray(it.spray, t);
+    } else if (it.kind === "cruise") {
+      // 정해진 길(처음 뱃머리 방향으로 len m)을 오가요. 끝에서 천천히 돌아서요.
+      const u = ((t * it.speed) / it.len + phase) % 2, fwd = u < 1;
+      const s = it.len * (fwd ? u : 2 - u), want = it.yaw + (fwd ? 0 : Math.PI);
+      let diff = want - it.yawNow; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); it.yawNow += diff * Math.min(1, dt * 1.2);
+      obj.position.set(it.base.x + Math.cos(it.yaw) * s, it.base.y + Math.sin(t * 1.2 + phase) * 0.05, it.base.z - Math.sin(it.yaw) * s);
+      obj.rotation.set(Math.sin(t * 0.9 + phase) * 0.03, it.yawNow, Math.sin(t * 1.1 + phase) * 0.04, "YXZ");
+    } else if (it.kind === "fly") {
+      // 갈매기: 둘레를 빙빙 돌며 오르내려요
+      const a = t * it.speed + phase * 6;
+      obj.position.set(it.base.x + Math.cos(a) * it.r, it.base.y + it.hgt + Math.sin(t * 0.7 + phase) * 1.5, it.base.z - Math.sin(a) * it.r);
+      obj.rotation.set(0, a + Math.PI / 2, -0.25, "YXZ");
+    } else if (it.kind === "spin") {
+      // 풍차 날개: 조각의 x 축(날개 축)으로 돌아요
+      obj.rotation.set(t * it.speed + phase, it.yaw, 0, "YXZ");
+    } else if (it.kind === "flap") {
+      obj.rotation.set(Math.sin(t * 9 + phase) * 0.6, 0, 0);
+    } else if (it.kind === "sway") {
+      obj.rotation.set(Math.sin(t * 1.3 + phase) * 0.07, it.yaw, Math.sin(t * 1.7 + phase) * 0.05, "YXZ");
+    } else if (it.kind === "flag") {
+      obj.traverse((o) => {
+        const rest = o.userData.rest; if (!rest) return;
+        const a = o.geometry.attributes.position.array;
+        for (let i = 0; i < a.length; i += 3) {
+          const x = rest[i], k = Math.max(0, x) / it.len;
+          a[i + 2] = rest[i + 2] + Math.sin(x * 2.2 - t * 5 + phase) * 0.18 * k + Math.sin(rest[i + 1] * 1.5 - t * 3.1) * 0.05 * k;
+        }
+        o.geometry.attributes.position.needsUpdate = true;
+      });
     } else if (it.kind === "paddle") {
       // 노 젓기: 앞뒤 축으로 번갈아 기울이며(한쪽 날이 물에 잠김) 살짝 앞뒤로 젓기
       const a = t * 2.4 + phase;
@@ -661,14 +779,14 @@ function animateMovers(movers, t, dt) {
 
 async function open(id) {
   const def = byId(id);
-  if (!def?.walk || !def.model?.url) return;
+  if (!def?.walk || !walkModel(def)?.url) return;
   if (!ui) build();
   ui.wrap.hidden = false; document.body.classList.add("walk-open");
   ui.name.textContent = def.name; ui.count.textContent = ""; ui.loading.hidden = false; ui.card.hidden = true;
   ui.hint.classList.remove("faded");
   resize();
   sound("open");
-  try { window.IncheonSound?.ambience("수로 공원 새들"); } catch { /* 소리 없음 */ }
+  try { window.IncheonSound?.ambience(def.walk.ambience || "수로 공원 새들"); } catch { /* 소리 없음 */ }
   let data;
   try { data = await loadWorld(def); } catch (error) {
     console.error("걸어 보기 모형을 불러오지 못했습니다.", error);
@@ -677,6 +795,7 @@ async function open(id) {
   if (ui.wrap.hidden) return; // 불러오는 사이 닫았어요
   if (world) scene.remove(world.root, ...world.frags.map((f) => f.group));
   scene.add(data.root);
+  waterUniforms.uWaterY.value = data.water;
   const found = foundSet(id);
   const frags = def.walk.fragments.map((f, i) => {
     const s = data.spots[f.spot]; if (!s) return null;
