@@ -904,6 +904,13 @@ body:not(.game-active) .site-markers { display: none; }
   word-break: keep-all;
 }
 .quiz-explain[hidden] { display: none; }
+/* 낱말 풀이: 문제 아래, 알아두기 아래에 작게 */
+.quiz-words { display: grid; gap: 3px; margin: -8px 0 14px; padding: 7px 10px; border-radius: 9px; background: rgba(255,255,255,.04); color: var(--muted); font-size: 12.5px; line-height: 1.6; word-break: keep-all; }
+.quiz-words[hidden] { display: none; }
+.quiz-words span::before { content: "📖 "; }
+.quiz-words b { margin-right: 6px; color: var(--ink); font-weight: 700; }
+.quiz-explain .quiz-words { margin: 9px 0 0; background: rgba(0,0,0,.14); }
+.quiz-explain .quiz-words b { display: inline; margin: 0 6px 0 0; color: var(--ink); font-size: inherit; letter-spacing: 0; }
 .quiz-explain b { display: block; margin-bottom: 3px; color: var(--lime); font-size: 10.5px; letter-spacing: .08em; }
 .quiz-source { font-size: 9.5px; }
 .restore-toast b { font-size: 13px; }

@@ -80,6 +80,7 @@ const quizStory = $("#quiz-story");
 const answerOptions = $("#answer-options");
 const quizFeedback = $("#quiz-feedback");
 const quizExplain = $("#quiz-explain");
+const quizWords = $("#quiz-words");
 const quizSource = $("#quiz-source");
 const fieldHud = $("#field-hud");
 const fieldTitle = $("#field-title");
@@ -422,6 +423,35 @@ function renderExplorerUI() {
       `).join("")
     : "";
 }
+
+// 낱말 풀이 (data/glossary.js): 문제와 '알아두기'에 나온 어려운 낱말을 밑에 짧게 풀어 줍니다.
+// 풀이가 정답과 같은 말을 담고 있으면(= 정답을 알려 주게 되면) 그 낱말은 보여 주지 않아요.
+const GLOSSARY = window.INCHEON_GO_GLOSSARY || {};
+const GLOSSARY_TERMS = Object.keys(GLOSSARY).sort((a, b) => b.length - a.length);
+const GLOSS_STOP = new Set(["조선", "고려", "시대", "사람", "나라", "옛날", "지금", "있는", "하는", "하던", "있던", "있게", "다른"]);
+function glossTokens(text) {
+  return new Set(String(text || "").replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/)
+    .map((w) => w.replace(/(으로|에서|에는|이에요|예요|은|는|이|가|을|를|에|의|도|로|와|과|만)$/, ""))
+    .filter((w) => w.length >= 2 && !GLOSS_STOP.has(w)));
+}
+function findGlossary(text, { avoid = "", skip = [], max = 2 } = {}) {
+  const avoidTokens = glossTokens(avoid);
+  const taken = [];
+  const found = [];
+  for (const term of GLOSSARY_TERMS) {
+    if (found.length >= max) break;
+    const at = text.indexOf(term);
+    if (at < 0 || taken.some(([a, b]) => at < b && at + term.length > a)) continue;
+    taken.push([at, at + term.length]);
+    if (skip.includes(term)) continue;
+    // "~는 무슨 뜻일까요?", "~는 무엇을 하던 곳일까요?" 같은 문제는 풀이가 곧 정답이라 숨겨요.
+    if (/뜻|무엇을 하(던|는) 곳|어떤 (곳|책|건물|사람|집)일까/.test(text)) continue;
+    if ([...glossTokens(GLOSSARY[term])].some((w) => avoidTokens.has(w))) continue;
+    found.push([at, term]);
+  }
+  return found.sort((a, b) => a[0] - b[0]).map(([, term]) => term);
+}
+const glossaryHtml = (terms) => terms.map((t) => `<span><b>${escapeHtml(t)}</b>${escapeHtml(GLOSSARY[t])}</span>`).join("");
 
 function escapeHtml(text) {
   return String(text).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
@@ -1231,6 +1261,8 @@ function playStory(key, lines, onDone, { replay = false } = {}) {
   const artSrc = story.art?.[key] || meetArt || "";
   if (showStoryVideo(story.videos?.[key], artSrc)) storyArt.hidden = true;
   else showArt(storyArt, artSrc);
+  // scene.focus: 그림이 넓게 잘려 보일 때 꼭 보여야 할 곳 (예: "center 15%" = 위쪽을 살림)
+  storyArt.style.objectPosition = (meetArt && story.scenes?.[key.slice(key.indexOf(":") + 1)]?.focus) || "";
   // 만남·뒷이야기 장면은 그 장면 글에 맞는 배경 소리(파도, 기차, 사람들 소리 …)를 깝니다.
   const sceneForSound = /^(meet|after):/.test(key) ? story.scenes?.[key.slice(key.indexOf(":") + 1)] : null;
   window.IncheonSound?.ambience(sceneForSound ? `${sceneForSound.when || ""} ${sceneForSound.text || ""}` : null);
@@ -2493,11 +2525,16 @@ function openMission(index) {
     if (quizVideo.getAttribute("src") !== scene.video) quizVideo.src = scene.video;
     quizVideo.currentTime = 0; quizVideo.hidden = false; quizVideo.play().catch(() => {});
   } else { quizVideo.hidden = true; showArt(quizArt, scene?.image || ""); }
+  quizArt.style.objectPosition = scene?.focus || "";
   quizEra.hidden = !scene?.when;
   quizEra.textContent = scene?.when || "";
   // 장면 글 아래에 그 자리에 있던 사람의 한마디(scene.say = [누가, 말])를 덧붙입니다.
   const sceneSay = Array.isArray(scene?.say) ? `<br /><b>${escapeHtml(fillStory(scene.say[0]))}</b> “${escapeHtml(fillStory(scene.say[1]))}”` : "";
   quizStory.innerHTML = escapeHtml(fillStory(scene?.text || mission.story)) + sceneSay;
+  const variantAnswer = picked.variant.type ? JSON.stringify({ ...picked.variant, question: "" }) : picked.variant.answers?.[0];
+  quizState.words = findGlossary(picked.variant.question || "", { avoid: variantAnswer });
+  quizWords.innerHTML = glossaryHtml(quizState.words);
+  quizWords.hidden = !quizState.words.length;
   quizFeedback.textContent = "";
   quizFeedback.classList.remove("ok");
   quizExplain.hidden = true;
@@ -2614,7 +2651,8 @@ function finishMission({ message } = {}) {
         : "정답입니다! 보너스 탐험 배지를 획득했습니다.";
   quizFeedback.classList.add("ok");
   if (mission.explain) {
-    quizExplain.innerHTML = `<b>알아두기</b>${mission.explain}`;
+    const explainWords = findGlossary(mission.explain, { skip: quizState.words || [], max: 3 });
+    quizExplain.innerHTML = `<b>알아두기</b>${mission.explain}${explainWords.length ? `<span class="quiz-words">${glossaryHtml(explainWords)}</span>` : ""}`;
     quizExplain.hidden = false;
   }
   answerOptions.insertAdjacentHTML(

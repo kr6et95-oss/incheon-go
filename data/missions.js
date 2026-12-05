@@ -701,7 +701,7 @@
       requires: ["club-social"],
       title: "세 갈래의 거리",
       subtitle: "제물포구락부 최종 해방 미션",
-      icon: "⛩",
+      icon: "🏘️",
       story: "구락부 창밖으로 서로 다른 모습의 거리가 보입니다. 개항장을 나누어 쓰던 나라들을 찾아 마지막 봉인을 풀어 주세요.",
       levels: {
         1: lv(
@@ -1707,7 +1707,7 @@
       requires: ["port-park"],
       title: "붉은 문 너머",
       subtitle: "차이나타운 패루 기억 조각 1/2",
-      icon: "⛩",
+      icon: "🏮",
       story: "인천역 맞은편의 커다란 문이 색을 잃었습니다. 이 문이 어디로 들어가는 문인지 밝혀 주세요.",
       levels: {
         1: lv(
@@ -4363,7 +4363,7 @@
       requires: ["munhak-michu"],
       title: "홍살문을 지나면",
       subtitle: "인천향교 기억 조각 1/2",
-      icon: "⛩️",
+      icon: "📚",
       story: "향교 입구의 붉은 문과 비석이 잿빛입니다. 이곳이 어떤 배움터였는지 찾아 주세요.",
       levels: {
         1: lv(
