@@ -64,6 +64,18 @@ window.INCHEON_GO_CARDS = {
     gwangseongbo: '<path d="M10 86V44h12v10h12V44h12v10h12V44h12v10h10v32z"/><path d="M40 86V72a10 10 0 0 1 20 0v14"/>',
     "incheon-bridge": '<path d="M30 88V14M70 88V14M4 66h92"/><path d="M30 18L8 66M30 18l16 48M70 18l22 48M70 18L54 66"/>',
     "icn-terminal": '<path d="M50 10q6 6 6 18v14l32 20v8L56 60v16l10 8v6l-16-5-16 5v-6l10-8V60L12 70v-8l32-20V28q0-12 6-18z"/>',
+    // 새 랜드마크 11곳 (2026-12-05)
+    "incheon-dohobu": '<path d="M4 40l20-18 16 12 14-16 22 22"/><path d="M14 58q36-18 72 0"/><path d="M22 58v26h56V58"/><path d="M42 84V68h16v16"/>',
+    "incheon-hyanggyo": '<path d="M16 30h68M16 38h68"/><path d="M22 30v56M78 30v56"/><path d="M32 38V24M42 38V24M52 38V24M62 38V24M72 38V24"/><path d="M8 88h84"/>',
+    woninjae: '<path d="M10 56q30-16 60 0"/><path d="M18 56v28h44V56"/><path d="M36 84V68h10v16"/><path d="M84 84V40M76 52l8-14 8 14M74 64l10-14 10 14"/>',
+    gulpocheon: '<path d="M6 62q22-10 44 0t44 0M6 76q22-10 44 0t44 0"/><path d="M28 48l20-26M42 18l12 8"/><path d="M62 30l6 8 6-8 6 8 6-8"/>',
+    "bupyeong-hyanggyo": '<path d="M10 46q40-20 80 0"/><path d="M20 46v30h60V46"/><path d="M34 58h32v12H34zM50 58v12"/><path d="M8 84h84"/>',
+    yeongjongjin: '<path d="M10 84V54h80v30z"/><path d="M10 54v-8h8v8h8v-8h8v8h8v-8h8v8h8v-8h8v8h8v-8h8v8"/><path d="M34 46V34h32v12M30 34l20-12 20 12"/><path d="M6 92q22-6 44 0t44 0"/>',
+    yonggungsa: '<path d="M38 60q12-8 24 0"/><path d="M42 60v22h16V60"/><path d="M8 84h84"/><path d="M20 84V44M12 52q8-20 16 0M80 84V44M72 52q8-20 16 0"/>',
+    mulchido: '<path d="M10 66q20-30 40-30t40 30z"/><path d="M28 52l4-8 4 8M48 44l4-8 4 8M66 52l4-8 4 8"/><path d="M4 76q24-8 46 0t46 0"/><path d="M84 40v-14M82 26h4"/>',
+    yeonmudang: '<path d="M38 84V34q12-14 24 0v50z"/><path d="M30 84h40"/><path d="M45 44h10M45 54h10M45 64h10"/><path d="M8 90h84"/>',
+    deokjinjin: '<path d="M12 84V50h76v34z"/><path d="M40 84V68a10 10 0 0 1 20 0v16"/><path d="M26 50l24-16 24 16"/><path d="M6 92q22-6 44 0t44 0"/>',
+    yongheunggung: '<path d="M8 50q42-24 84 0"/><path d="M18 50v34h64V50"/><path d="M42 84V64h16v20"/><path d="M26 58h10v10H26zM64 58h10v10H64z"/><path d="M8 88h84"/>',
   },
 
   customImages: {},
