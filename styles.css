@@ -1189,6 +1189,20 @@ body:not(.game-active) .album-button { display: none; }
 .album-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
 .album-detail { display: grid; grid-template-columns: minmax(200px, 260px) 1fr; gap: 22px; align-items: center; }
 .album-detail[hidden] { display: none; }
+/* 카드 세트 */
+.lm-card .set-tag { position: absolute; right: 14px; top: 30px; font-style: normal; font-size: 13px; line-height: 1; padding: 3px; border-radius: 7px; background: rgba(0,0,0,.42); }
+.lm-card.big .set-tag { font-size: 18px; top: 36px; right: 18px; }
+.lm-card.locked .set-tag { opacity: .7; }
+.set-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.set-chip { font: inherit; font-size: 12px; line-height: 1.3; color: #e8efe9; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.16); border-radius: 999px; padding: 4px 10px; cursor: pointer; }
+.set-chip b { color: var(--muted); font-weight: 700; }
+.set-chip.done { border-color: rgba(255,209,102,.75); background: rgba(255,209,102,.14); }
+.set-chip.done b { color: #ffd166; }
+.set-chip.on { border-color: var(--lime); background: rgba(199,255,88,.18); }
+.set-line { color: #e8efe9; }
+.set-complete { grid-column: 1 / -1; display: grid; gap: 14px; justify-items: center; text-align: center; }
+.set-cards { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 120px)); justify-content: center; gap: 10px; }
+.set-cards .lm-card { pointer-events: none; animation: storyIn .5s ease-out both; }
 .album-detail h3 { margin: 0 0 4px; font-size: 22px; }
 .album-detail .detail-caption { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
 .album-detail ul { margin: 0 0 14px; padding: 0; list-style: none; display: grid; gap: 7px; font-size: 14px; line-height: 1.55; }

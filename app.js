@@ -548,8 +548,26 @@ function getOwnedCardCount() {
   return landmarks.filter((landmark) => getCardState(landmark).owned).length;
 }
 
+// 카드 세트(data/sets.js): 주제별로 묶은 카드를 모두 모으면 칭호와 미추의 이야기를 받아요.
+const CARD_SETS = (window.INCHEON_GO_SETS || []).filter((set) => set.landmarks.every((id) => landmarkById.has(id)));
+const setByLandmark = new Map(CARD_SETS.flatMap((set) => set.landmarks.map((id) => [id, set])));
+function getSetProgress(set) {
+  const have = set.landmarks.filter((id) => getCardState(landmarkById.get(id)).owned).length;
+  return { have, total: set.landmarks.length, done: have === set.landmarks.length };
+}
+let albumSetFilter = "";
+function setStripHtml() {
+  if (!CARD_SETS.length) return "";
+  return `<span class="set-strip">${CARD_SETS.map((set) => {
+    const p = getSetProgress(set);
+    return `<button type="button" class="set-chip ${p.done ? "done" : ""} ${albumSetFilter === set.id ? "on" : ""}" data-set="${set.id}" title="${p.done ? `칭호 [${escapeHtml(set.title)}]` : `다 모으면 칭호 [${escapeHtml(set.title)}]`}">${set.icon} ${escapeHtml(set.name)} <b>${p.have}/${p.total}</b></button>`;
+  }).join("")}</span>`;
+}
+
 function renderCardHtml(landmark, { big = false, earned = false } = {}) {
   const state = getCardState(landmark);
+  const set = setByLandmark.get(landmark.id);
+  const setTag = set ? `<em class="set-tag" title="${escapeHtml(set.name)} 세트">${set.icon}</em>` : "";
   const number = String(landmarks.indexOf(landmark) + 1).padStart(2, "0");
   const chapter = chapterById.get(landmark.chapter);
   const [c1, c2] = cards.themes?.[landmark.chapter] || ["#1f8a8a", "#0d3b4a"];
@@ -558,7 +576,7 @@ function renderCardHtml(landmark, { big = false, earned = false } = {}) {
     return `
       <${tag} class="lm-card locked ${big ? "big" : ""}" data-card="${landmark.id}" ${big ? "" : 'type="button"'}>
         <span class="card-top"><span>No.${number}</span><span>${chapter.name}</span></span>
-        <span class="card-art">${cards.customImages?.[landmark.id] ? `<img class="locked-art" src="${cards.customImages[landmark.id]}" alt="" /><b class="locked-mark">?</b>` : "?"}</span>
+        <span class="card-art">${cards.customImages?.[landmark.id] ? `<img class="locked-art" src="${cards.customImages[landmark.id]}" alt="" /><b class="locked-mark">?</b>` : "?"}${setTag}</span>
         <span class="card-name">???</span>
         <span class="card-sub">${chapter.name}에서 찾을 수 있어요</span>
       </${tag}>`;
@@ -568,7 +586,7 @@ function renderCardHtml(landmark, { big = false, earned = false } = {}) {
     <${tag} class="lm-card stars-${state.stars} ${state.gold ? "gold" : ""} ${state.rainbow ? "rainbow" : ""} ${big ? "big" : ""} ${earned ? "earned" : ""}" data-card="${landmark.id}"
       style="--c1:${c1};--c2:${c2}" ${big ? "" : 'type="button"'}>
       <span class="card-top"><span>No.${number} · ${chapter.name}</span><span class="card-stars">${stars}</span></span>
-      <span class="card-art">${cards.art(landmark.id)}${state.rainbow ? '<em class="gold-tag rainbow-tag">RAINBOW</em>' : state.gold ? '<em class="gold-tag">GOLD</em>' : ""}</span>
+      <span class="card-art">${cards.art(landmark.id)}${state.rainbow ? '<em class="gold-tag rainbow-tag">RAINBOW</em>' : state.gold ? '<em class="gold-tag">GOLD</em>' : ""}${setTag}</span>
       <span class="card-name">${landmark.name}</span>
       <span class="card-sub">${landmark.caption || landmark.englishName}</span>
     </${tag}>`;
@@ -591,8 +609,9 @@ function renderAlbumGrid() {
   albumSummary.innerHTML = `카드 <b>${owned}/${landmarks.length}</b>장 · 별 <b>${totalStars}/${landmarks.length * 3}</b>개 · <span class="gold-text">골드 카드 <b>${getGoldCardCount()}</b>장</span> · <span class="rainbow-text">레인보우 <b>${getRainbowCardCount()}</b>장</span><br>
     ★ 랜드마크 해방 &nbsp; ★ 필수 미션을 모두 한 번에 정답 &nbsp; ★ 현장 탐험으로 직접 방문<br>
     <span class="gold-text">✦ 골드 카드: '심화' 난이도로 필수 미션을 모두 한 번에 맞히거나, 별 3개를 모두 모으기</span><br>
-    <span class="rainbow-text">🌈 레인보우 카드: 별 3개 + '심화' 난이도 한 번에 정답, 두 가지를 모두 해내기</span>`;
-  albumGrid.innerHTML = landmarks.map((landmark) => renderCardHtml(landmark)).join("");
+    <span class="rainbow-text">🌈 레인보우 카드: 별 3개 + '심화' 난이도 한 번에 정답, 두 가지를 모두 해내기</span>${setStripHtml()}`;
+  const shown = albumSetFilter ? landmarks.filter((landmark) => setByLandmark.get(landmark.id)?.id === albumSetFilter) : landmarks;
+  albumGrid.innerHTML = shown.map((landmark) => renderCardHtml(landmark)).join("");
   albumGrid.hidden = false;
   albumDetail.hidden = true;
   albumJournal.hidden = true;
@@ -669,6 +688,9 @@ const BADGES = [
   { id: "observe-3", icon: "📸", title: "현장 관찰가", desc: "현장 관찰 미션 3곳에서 사진과 생각 남기기", test: () => (window.IncheonFieldNotes?.count() || 0) >= 3 },
   { id: "observe-10", icon: "🔭", title: "눈 밝은 탐험대원", desc: "현장 관찰 미션 10곳 끝내기", test: () => (window.IncheonFieldNotes?.count() || 0) >= 10 },
 ];
+
+// 세트를 다 모으면 받는 칭호
+CARD_SETS.forEach((set) => BADGES.push({ id: `set-${set.id}`, icon: set.icon, title: set.title, desc: `'${set.name}' 카드 세트 모두 모으기`, test: () => getSetProgress(set).done }));
 
 function titleLabel() {
   const badge = BADGES.find((b) => b.id === save.title && (save.badges || []).includes(b.id));
@@ -1030,6 +1052,7 @@ function getTimeMemories(missionId, when) {
 
 function openAlbum() {
   sfx("open");
+  albumSetFilter = "";
   cards.probeCustomImages?.(landmarks.map((landmark) => landmark.id), () => {
     if (!albumModal.hidden && !albumGrid.hidden) renderAlbumGrid();
   });
@@ -1109,9 +1132,33 @@ function showCardEarned(id, onDone, { gold = false, rainbow = false } = {}) {
   albumTitle.textContent = rainbow ? "🌈 레인보우 카드 획득! 🌈" : gold ? "✦ 골드 카드 획득! ✦" : "새 카드 획득!";
   albumModal.classList.toggle("rainbow-reveal", rainbow);
   if (rainbow) window.setTimeout(() => albumModal.classList.remove("rainbow-reveal"), 9000);
-  albumSummary.innerHTML = `지금까지 모은 카드 <b>${getOwnedCardCount()}/${landmarks.length}</b>장 · 골드 카드 <b>${getGoldCardCount()}</b>장 · 레인보우 카드 <b>${getRainbowCardCount()}</b>장`;
+  const set = setByLandmark.get(id);
+  const sp = set && getSetProgress(set);
+  albumSummary.innerHTML = `지금까지 모은 카드 <b>${getOwnedCardCount()}/${landmarks.length}</b>장 · 골드 카드 <b>${getGoldCardCount()}</b>장 · 레인보우 카드 <b>${getRainbowCardCount()}</b>장`
+    + (set ? `<br><span class="set-line">${set.icon} '${escapeHtml(set.name)}' 세트 <b>${sp.have}/${sp.total}</b>${sp.done ? " · 세트 완성!" : ` · ${sp.total - sp.have}장 더 모으면 칭호 [${escapeHtml(set.title)}]`}</span>` : "");
   showCardDetail(id, { earned: true, gold: gold || rainbow, rainbow });
   albumAfterClose = onDone || null;
+  albumModal.hidden = false;
+  renderAlbumButton({ bump: true });
+}
+
+// 카드 세트를 다 모은 순간: 세트 카드를 펼쳐 보여 주고, 닫으면 미추의 세트 이야기를 들려준 뒤 onDone 을 부릅니다.
+function showSetComplete(set, onDone) {
+  sfx("gold");
+  albumModal.classList.remove("rainbow-reveal");
+  albumKicker.textContent = "CARD SET COMPLETE";
+  albumTitle.textContent = `${set.icon} 세트 완성! ${set.icon}`;
+  albumSummary.innerHTML = `'<b>${escapeHtml(set.name)}</b>' 카드 <b>${set.landmarks.length}</b>장을 모두 모았어요!`;
+  albumGrid.hidden = true;
+  albumJournal.hidden = true;
+  setAlbumTab("cards");
+  albumDetail.hidden = false;
+  albumDetail.innerHTML = `<div class="set-complete">
+      <div class="set-cards">${set.landmarks.map((id, i) => renderCardHtml(landmarkById.get(id)).replace("<button ", `<button style="animation-delay:${i * 0.12}s" tabindex="-1" `)).join("")}</div>
+      <p class="earned-title">🏅 새 칭호 [${escapeHtml(set.title)}] · 도감의 '칭호'에서 이름 앞에 달 수 있어요</p>
+      <div class="detail-actions"><button class="primary" data-album-close type="button">좋아요 ✓</button></div>
+    </div>`;
+  albumAfterClose = () => playStory(`set:${set.id}`, set.story, onDone);
   albumModal.hidden = false;
   renderAlbumButton({ bump: true });
 }
@@ -2706,6 +2753,14 @@ function finishMission({ message } = {}) {
     sfx("card");
     window.dispatchEvent(new CustomEvent("incheon-go:artifact-view", { detail: { id: art.id, earned: true, then: tell } }));
   });
+  // 카드 세트: 이번 카드로 세트를 다 모았으면 "세트 완성!" 팝업 → 칭호 → 미추의 이야기
+  const doneSet = cardEarned ? setByLandmark.get(landmark.id) : null;
+  if (doneSet && getSetProgress(doneSet).done) {
+    // 칭호는 팝업에서 알려 주므로, 그 전에 '새 칭호' 알림이 먼저 뜨지 않게 미리 적어 둡니다.
+    save.badges ||= [];
+    if (!save.badges.includes(`set-${doneSet.id}`)) { save.badges.push(`set-${doneSet.id}`); persist(); }
+    sequence.push((next) => showSetComplete(doneSet, next));
+  }
   // 색 복원 장면(restore-cinematic.js): 처음 지역을 끝냈을 때 불씨 이야기 바로 앞에서 한 번
   if (chapterFinished && !save.storySeen.includes(`${gameMode}:epilogue:${mission.chapter}`)) sequence.push((next) => playRestoreCinematic(mission.chapter, next));
   if (chapterFinished) sequence.push((next) => playStory(`epilogue:${mission.chapter}`, chapterStory.epilogue, next));
@@ -3299,6 +3354,8 @@ albumModal.addEventListener("click", (event) => {
     replayJournal(journalButton.dataset.journal);
     return;
   }
+  const setChip = event.target.closest("[data-set]");
+  if (setChip) { sfx("tap"); albumSetFilter = albumSetFilter === setChip.dataset.set ? "" : setChip.dataset.set; renderAlbumGrid(); return; }
   const card = event.target.closest(".album-grid .lm-card");
   if (card) {
     showCardDetail(card.dataset.card);
