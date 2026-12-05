@@ -173,3 +173,44 @@ def smooth_path(pts, n=40):
         for t in np.linspace(0, 1, max(2, n // (len(P) - 3)), endpoint=False):
             out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
     out.append(P[-2]); return out
+
+
+# ── 작은 GLB 로 저장 (2026-12-05 추가) ───────────────────────────────────
+def save_small(mesh, path, name):
+    """같은 자리·같은 색 꼭짓점을 하나로 묶고(인덱스), 위치를 16비트 정수로 줄여(KHR_mesh_quantization) 저장합니다.
+    법선은 넣지 않아 뷰어가 면마다 평평하게 칠합니다. Mesh.save(compact=True) 보다 파일이 3~4배 작아요."""
+    P = np.array(mesh.p, float); I = np.array(mesh.i, np.int64)
+    Cl = np.clip(np.array(mesh.c, float), 0, 1) ** 2.2
+    Cb = np.concatenate([np.round(Cl * 255).astype(np.uint8), np.full((len(Cl), 1), 255, np.uint8)], 1)
+    lo, hi = P.min(0), P.max(0); c = (lo + hi) / 2; step = max((hi - lo).max() / 2, 1e-6) / 32767
+    Q = np.round((P - c) / step).astype(np.int16)
+    key = np.concatenate([Q.view(np.uint16).astype(np.uint64)[:, :1] << np.uint64(48) | Q.view(np.uint16).astype(np.uint64)[:, 1:2] << np.uint64(32)
+                          | Q.view(np.uint16).astype(np.uint64)[:, 2:3] << np.uint64(16), Cb.view(np.uint32).astype(np.uint64)], 1)
+    _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    inv = inv.reshape(-1); Qu, Cu = Q[first], Cb[first]; idx = inv[I]
+    tri = idx.reshape(-1, 3); tri = tri[(tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])]
+    nv = len(Qu); itype, ict = (np.uint16, 5123) if nv < 65536 else (np.uint32, 5125)
+    Pb = np.concatenate([Qu, np.zeros((nv, 1), np.int16)], 1).tobytes()           # 꼭짓점마다 8바이트 (4바이트 맞춤)
+    Ib = tri.astype(itype).tobytes(); Ib += b"\0" * ((4 - len(Ib) % 4) % 4)
+    chunks = [Pb, Cu.tobytes(), Ib]; offs = np.cumsum([0] + [len(x) for x in chunks])
+    js = {
+        "asset": {"version": "2.0", "generator": "glbkit.py save_small"}, "scene": 0, "scenes": [{"nodes": [0]}],
+        "extensionsUsed": ["KHR_mesh_quantization"], "extensionsRequired": ["KHR_mesh_quantization"],
+        "nodes": [{"name": name, "mesh": 0, "translation": c.tolist(), "scale": [step] * 3}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "COLOR_0": 1}, "indices": 2, "material": 0}]}],
+        "materials": [{"name": name, "doubleSided": True, "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0.0, "roughnessFactor": 0.85}}],
+        "accessors": [
+            {"bufferView": 0, "componentType": 5122, "count": nv, "type": "VEC3", "min": Qu.min(0).tolist(), "max": Qu.max(0).tolist()},
+            {"bufferView": 1, "componentType": 5121, "normalized": True, "count": nv, "type": "VEC4"},
+            {"bufferView": 2, "componentType": ict, "count": int(tri.size), "type": "SCALAR"}],
+        "bufferViews": [{"buffer": 0, "byteOffset": int(offs[0]), "byteLength": len(Pb), "byteStride": 8, "target": 34962},
+                        {"buffer": 0, "byteOffset": int(offs[1]), "byteLength": len(chunks[1]), "byteStride": 4, "target": 34962},
+                        {"buffer": 0, "byteOffset": int(offs[2]), "byteLength": len(Ib), "target": 34963}],
+        "buffers": [{"byteLength": int(offs[-1])}],
+    }
+    jb = json.dumps(js, separators=(",", ":")).encode(); jb += b" " * ((4 - len(jb) % 4) % 4); bb = b"".join(chunks)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<4sII", b"glTF", 2, 28 + len(jb) + len(bb)))
+        f.write(struct.pack("<I4s", len(jb), b"JSON")); f.write(jb)
+        f.write(struct.pack("<I4s", len(bb), b"BIN\x00")); f.write(bb)
+    print(name, "tris", len(tri), "verts", nv, "bytes", 28 + len(jb) + len(bb), "size", (hi - lo).round(1))

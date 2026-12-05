@@ -839,7 +839,7 @@ window.INCHEON_GO_WORLD = {
       model: { url: "./assets/bupyeong-tunnel/bupyeong-tunnel.glb?v=20261203f", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.701716, 37.493537, 126.702316, 37.494037] },
     },
-    // ── 새 랜드마크 11곳 (2026-12-05) — 3D 모델은 아직 없어서 "기억 결정" 모양으로 표시돼요 ──
+    // ── 새 랜드마크 11곳 (2026-12-05) — 3D 모델은 tools/make_new_landmarks.py 로 만든 단순한 모델이에요 ──
     // ── 송도(문학·연수) ──
     {
       id: "incheon-dohobu",
@@ -853,6 +853,9 @@ window.INCHEON_GO_WORLD = {
       center: [126.687803, 37.439069],
       height: 8,
       camera: { zoom: 18.4, pitch: 60, bearing: 0 },
+      // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 재현 관아의 삼문·객사·마당 양옆 건물을 단순하게 나타냈고, 배치는 어림값입니다.
+      model: { url: "./assets/incheon-dohobu/incheon-dohobu.glb?v=20261205q", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      map: { clearing: [126.687503, 37.438819, 126.688103, 37.439319] },
     },
     {
       id: "incheon-hyanggyo",
@@ -866,6 +869,9 @@ window.INCHEON_GO_WORLD = {
       center: [126.686954, 37.439534],
       height: 7,
       camera: { zoom: 18.6, pitch: 60, bearing: 0 },
+      // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 홍살문·하마비·외삼문·명륜당·높은 단 위 대성전(전학후묘)을 단순하게 나타냈고, 배치는 어림값입니다.
+      model: { url: "./assets/incheon-hyanggyo/incheon-hyanggyo.glb?v=20261205q", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      map: { clearing: [126.686654, 37.439284, 126.687254, 37.439784] },
     },
     {
       id: "woninjae",
@@ -879,6 +885,9 @@ window.INCHEON_GO_WORLD = {
       center: [126.691208, 37.414417],
       height: 6,
       camera: { zoom: 18.6, pitch: 60, bearing: 0 },
+      // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 돌 축대 위 재실과 좌우 곁채, 소나무를 단순하게 나타냈고, 배치는 어림값입니다.
+      model: { url: "./assets/woninjae/woninjae.glb?v=20261205q", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      map: { clearing: [126.690908, 37.414167, 126.691508, 37.414667] },
     },
     // ── 영종 ──
     {
@@ -893,6 +902,9 @@ window.INCHEON_GO_WORLD = {
       center: [126.576337, 37.489243],
       height: 7,
       camera: { zoom: 18.2, pitch: 60, bearing: 0 },
+      // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 재현 성곽과 무지개 문 위 태평루를 단순하게 나타냈습니다. 위치(역사관 앞)와 성벽 방향은 어림값입니다.
+      model: { url: "./assets/yeongjongjin/yeongjongjin.glb?v=20261205q", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      map: { clearing: [126.576037, 37.488993, 126.576637, 37.489493] },
     },
     {
       id: "yonggungsa",
@@ -906,6 +918,9 @@ window.INCHEON_GO_WORLD = {
       center: [126.528004, 37.497184],
       height: 9,
       camera: { zoom: 18.4, pitch: 60, bearing: 0 },
+      // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 언덕 위 법당과 입구의 느티나무 두 그루를 단순하게 나타냈고, 건물 배치는 어림값입니다.
+      model: { url: "./assets/yonggungsa/yonggungsa.glb?v=20261205q", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      map: { clearing: [126.527704, 37.496934, 126.528304, 37.497434] },
     },
     {
       id: "mulchido",
@@ -920,6 +935,9 @@ window.INCHEON_GO_WORLD = {
       center: [126.588766, 37.497555],
       height: 14,
       camera: { zoom: 16.4, pitch: 55, bearing: 0 },
+      // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 숲이 덮인 섬(동서 약 470m)과 갯바위, 작은 등대를 실제 크기에 가깝게 나타냈고, 섬의 기울어진 방향에 맞춰 12° 돌렸습니다. 섬 모양과 높이는 어림값입니다.
+      model: { url: "./assets/mulchido/mulchido.glb?v=20261205r", fit: "none", recenter: false, headingDeg: 12, brightness: 0.95 },
+      map: { clearing: [126.585966, 37.496355, 126.591566, 37.498755] },
     },
     // ── 강화 ──
     {
@@ -934,6 +952,9 @@ window.INCHEON_GO_WORLD = {
       center: [126.476715, 37.747643],
       height: 5,
       camera: { zoom: 18.6, pitch: 60, bearing: 0 },
+      // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 건물 없이 남은 옛터 비석과 작은 박석 마당만 나타냈습니다. 비석 모양은 확인하지 못해 단순한 돌기둥으로 했어요.
+      model: { url: "./assets/yeonmudang/yeonmudang.glb?v=20261205q", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      map: { clearing: [126.476595, 37.747543, 126.476835, 37.747743] },
     },
     {
       id: "deokjinjin",
@@ -947,6 +968,9 @@ window.INCHEON_GO_WORLD = {
       center: [126.524394, 37.649317],
       height: 9,
       camera: { zoom: 18.4, pitch: 62, bearing: -90 },
+      // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 공조루가 선 무지개 문(동쪽을 봄), 바닷가 남장포대와 대포, 경고비를 단순하게 나타냈고, 배치는 어림값입니다.
+      model: { url: "./assets/deokjinjin/deokjinjin.glb?v=20261205q", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      map: { clearing: [126.524094, 37.649067, 126.524694, 37.649567] },
     },
     {
       id: "yongheunggung",
@@ -960,6 +984,9 @@ window.INCHEON_GO_WORLD = {
       center: [126.485143, 37.748851],
       height: 7,
       camera: { zoom: 18.8, pitch: 60, bearing: 0 },
+      // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 단청 없는 안채·행랑채·비각과 돌담을 단순하게 나타냈고, 배치는 어림값입니다.
+      model: { url: "./assets/yongheunggung/yongheunggung.glb?v=20261205q", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      map: { clearing: [126.484843, 37.748601, 126.485443, 37.749101] },
     },
     // ── 부평 ──
     {
@@ -974,6 +1001,9 @@ window.INCHEON_GO_WORLD = {
       center: [126.720511, 37.499525],
       height: 4,
       camera: { zoom: 17.8, pitch: 58, bearing: 0 },
+      // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 남북으로 흐르는 복원 물길 약 100m(돌 둑·징검다리·작은 보·버드나무·보행교)를 나타냈습니다. 물길 굽이는 어림값입니다.
+      model: { url: "./assets/gulpocheon/gulpocheon.glb?v=20261205q", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      map: { clearing: [126.720431, 37.499125, 126.720591, 37.499925] },
     },
     {
       id: "bupyeong-hyanggyo",
@@ -987,6 +1017,9 @@ window.INCHEON_GO_WORLD = {
       center: [126.719832, 37.540092],
       height: 7,
       camera: { zoom: 18.6, pitch: 60, bearing: 0 },
+      // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 외삼문·명륜당·높은 단 위 대성전과 동무·서무, 은행나무를 단순하게 나타냈고, 배치는 어림값입니다.
+      model: { url: "./assets/bupyeong-hyanggyo/bupyeong-hyanggyo.glb?v=20261205q", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      map: { clearing: [126.719532, 37.539842, 126.720132, 37.540342] },
     },
   ],
 };
