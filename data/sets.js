@@ -66,9 +66,9 @@ window.INCHEON_GO_SETS = [
   },
   {
     id: "water", icon: "🦀", name: "물길과 섬", title: "물길 탐험가",
-    landmarks: ["songdo-tidalflat", "central-park", "gulpocheon", "mulchido"],
+    landmarks: ["songdo-tidalflat", "central-park", "gulpocheon", "mulchido", "incheon-lock", "ara-waterway"],
     story: [
-      ["happy", "넓은 갯벌, 바닷물을 끌어온 공원, 다시 흐르는 굴포천, 숲의 섬 물치도까지!"],
+      ["happy", "넓은 갯벌, 바닷물을 끌어온 공원, 다시 흐르는 굴포천, 숲의 섬 물치도, 배를 들어 올리는 갑문, 800년 만에 열린 아라뱃길까지!"],
       ["normal", "인천은 바다와 물길과 함께 살아온 도시야. 물이 살아야 도시도 살아."],
     ],
   },
@@ -86,6 +86,14 @@ window.INCHEON_GO_SETS = [
     story: [
       ["surprised", "바다를 메워 만든 땅 위에 높은 건물과 공연장, 박물관이 들어섰어."],
       ["happy", "옛 인천을 다 둘러보고 나니 알겠어. 이 미래 도시도 언젠가는 누군가의 '옛이야기'가 되겠지?"],
+    ],
+  },
+  {
+    id: "citizens", icon: "🎈", name: "오늘의 인천", title: "함께 사는 이웃",
+    landmarks: ["munhak-stadium", "incheon-city-hall", "incheon-grand-park", "sorae-port"],
+    story: [
+      ["happy", "온 시민이 함께 응원한 경기장, 담장을 허문 시청 마당, 봄마다 붐비는 공원, 그리고 북적이는 포구!"],
+      ["normal", "옛이야기만 기억이 되는 건 아니야. 오늘 우리가 함께 보내는 하루도 언젠가 인천의 소중한 기억이 될 거야."],
     ],
   },
 ];

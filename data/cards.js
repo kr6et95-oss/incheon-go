@@ -75,6 +75,12 @@ window.INCHEON_GO_CARDS = {
     mulchido: '<path d="M10 66q20-30 40-30t40 30z"/><path d="M28 52l4-8 4 8M48 44l4-8 4 8M66 52l4-8 4 8"/><path d="M4 76q24-8 46 0t46 0"/><path d="M84 40v-14M82 26h4"/>',
     yeonmudang: '<path d="M38 84V34q12-14 24 0v50z"/><path d="M30 84h40"/><path d="M45 44h10M45 54h10M45 64h10"/><path d="M8 90h84"/>',
     deokjinjin: '<path d="M12 84V50h76v34z"/><path d="M40 84V68a10 10 0 0 1 20 0v16"/><path d="M26 50l24-16 24 16"/><path d="M6 92q22-6 44 0t44 0"/>',
+    "munhak-stadium": '<path d="M8 74q42 22 84 0V60q-42 22-84 0z"/><path d="M8 60q42-22 84 0"/><path d="M20 52V22M40 46V18M60 46V18M80 52V22"/><path d="M20 22l20 22M40 18l20 26M60 18l20 30"/>',
+    "incheon-city-hall": '<path d="M18 84V34h64v50"/><path d="M18 46h64M18 58h64M18 70h64"/><path d="M40 84V72h20v12"/><path d="M8 88h84"/><path d="M90 88V60M90 60l-8 4 8 4"/>',
+    "incheon-grand-park": '<path d="M4 50l18-20 14 12 16-22 22 26 22-14"/><path d="M14 74q36-14 72 0q-36 14-72 0z"/><path d="M50 74V58M44 62q6-10 12 0"/><path d="M20 86h60"/>',
+    "sorae-port": '<path d="M12 70h44l-8 12H20z"/><path d="M34 70V44l14 22"/><path d="M60 50h36M64 50v24M74 50v24M84 50v24"/><path d="M4 88q22-6 46 0t46 0"/><path d="M76 34a6 6 0 1 0 12 0a6 6 0 1 0-12 0M74 30l-4-4M90 30l4-4"/>',
+    "incheon-lock": '<path d="M10 30v54M90 30v54"/><path d="M10 84h80"/><path d="M10 54q20-6 40 0t40 0"/><path d="M28 54l6-12h32l6 12"/><path d="M44 42V32h12v10"/><path d="M4 30h12M84 30h12"/>',
+    "ara-waterway": '<path d="M34 70a20 26 0 1 1 32 0a20 6 0 0 1-32 0z"/><path d="M42 50a8 10 0 1 0 16 0a8 10 0 1 0-16 0"/><path d="M80 80V20h10v60"/><path d="M4 88q22-6 46 0t46 0"/>',
     yongheunggung: '<path d="M8 50q42-24 84 0"/><path d="M18 50v34h64V50"/><path d="M42 84V64h16v20"/><path d="M26 58h10v10H26zM64 58h10v10H64z"/><path d="M8 88h84"/>',
   },
 

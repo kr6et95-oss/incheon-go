@@ -14,3 +14,5 @@
 - 본당이 실제(약 49m)보다 짧게 나와서, `tools/extend_dapdong.py`로 모델 자신의 창 한 칸을 5번 복사해 끼워 넣어 길이를 맞췄습니다. 늘리기 전 모델은 `dapdong-tripo-short.glb`로 남겨 두었습니다.
 
 사진은 한 방향에서 찍은 한 장뿐이라 뒷면과 옆면은 AI가 추정한 모양입니다.
+
+- `dapdong-base.glb`: 건물 둘레 받침(잔디 섬·마당·길·나무)은 `tools/make_tripo_bases.py` 로 코드로 만들었어요(AI 생성 아님, 2026-12-05).

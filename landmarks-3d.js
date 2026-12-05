@@ -17,6 +17,13 @@ const LAYER_ID = "incheon-go-landmarks-3d";
 const RENDER_RANGE_KM = 30;
 const PRELOAD_RANGE_KM = 7;
 const PRELOAD_MIN_ZOOM = 12;
+const RESTORED_LOAD_MIN_ZOOM = 11; // 이보다 멀리서 보면 모델이 몇 픽셀이라 받지 않습니다
+// 해 그림자: 이 거리·확대 안의 랜드마크만 진짜 그림자를 그립니다(멀리 있는 건 작게 보여 차이가 없음).
+const SUN_DIRECTION = new THREE.Vector3(-90, 130, 95).normalize(); // 해 방향(남서쪽 위에서 비춤)
+// 휴대폰·태블릿은 그림자 지도를 작게, 그리는 거리를 짧게 해서 느려지지 않게 합니다.
+const LOW_POWER = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700;
+const SHADOW_RANGE_KM = LOW_POWER ? 1.2 : 3;
+const SHADOW_MIN_ZOOM = LOW_POWER ? 15 : 14;
 
 const dracoLoader = new DRACOLoader();
 dracoLoader.setDecoderPath("https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/libs/draco/gltf/");
@@ -180,8 +187,138 @@ function updateRevealFx(fx, progress) {
   sparks.geometry.attributes.color.needsUpdate = true;
 }
 
+// AI(Tripo)로 만든 모델은 그림 한 장에 색만 있고 모든 면이 똑같이 무광입니다.
+// 그림 색과 면 방향을 보고 '반짝임 지도'(거칠기·금속)를 만들어 붙입니다. 파일은 그대로 둡니다.
+//  - 늘: 위를 보는 회색·청회색 면(기와·슬레이트 지붕)에 은은한 윤기
+//  - "glass": 벽(세로 면)의 하늘빛·검푸른 부분(창문)을 유리처럼
+//  - "bronze": 어두운 청동색을 금속처럼(동상)
+const SHINE_SIZE = 512;
+function addTextureShine(mesh, material, modes) {
+  const image = material.map?.image;
+  const geometry = mesh.geometry;
+  const uv = geometry?.attributes.uv;
+  const normal = geometry?.attributes.normal;
+  if (!image || !uv || !normal || !image.width) return;
+  const S = SHINE_SIZE;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = S;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(image, 0, 0, S, S);
+  const color = ctx.getImageData(0, 0, S, S).data;
+
+  // 그림의 어느 곳이 벽·지붕에 붙는지, 면을 그림 좌표 위에 직접 칠해서 알아냅니다.
+  // (캔버스 Path2D 로 수만 개를 그리면 몇 초씩 걸려서 직접 칠합니다.)
+  const wallMask = new Uint8Array(S * S);
+  const roofMask = new Uint8Array(S * S);
+  const normalMatrix = new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
+  const n = new THREE.Vector3();
+  const index = geometry.index;
+  const count = index ? index.count : uv.count;
+  for (let i = 0; i < count; i += 3) {
+    const a = index ? index.getX(i) : i, b = index ? index.getX(i + 1) : i + 1, c = index ? index.getX(i + 2) : i + 2;
+    n.set(normal.getX(a) + normal.getX(b) + normal.getX(c), normal.getY(a) + normal.getY(b) + normal.getY(c),
+      normal.getZ(a) + normal.getZ(b) + normal.getZ(c)).applyMatrix3(normalMatrix).normalize();
+    const target = Math.abs(n.y) < 0.45 ? wallMask : n.y > 0.35 ? roofMask : null;
+    if (target) fillUvTriangle(target, S, uv.getX(a) * S, uv.getY(a) * S, uv.getX(b) * S, uv.getY(b) * S, uv.getX(c) * S, uv.getY(c) * S);
+  }
+  dilateMask(wallMask, S);
+  dilateMask(roofMask, S);
+  const out = ctx.createImageData(S, S);
+  const mask = out.data;
+  const glass = modes.includes("glass");
+  const bronze = modes.includes("bronze");
+  const baseRough = material.roughness ?? 0.92;
+
+  for (let p = 0; p < mask.length; p += 4) {
+    const r = color[p] / 255, g = color[p + 1] / 255, b = color[p + 2] / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    const sat = mx > 0 ? (mx - mn) / mx : 0;
+    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const wall = wallMask[p >> 2], roof = roofMask[p >> 2];
+    let rough = baseRough, metal = 0;
+    // 기와·슬레이트: 어둡거나 중간 밝기의 회색·청회색 지붕
+    if (roof > 0 && sat < 0.28 && lum < 0.55 && b >= r - 0.04) rough -= (baseRough - 0.5) * roof;
+    if (glass && wall > 0) {
+      const sky = b > r + 0.03 && b >= g - 0.03 && sat > 0.1 && lum < 0.8;
+      if (sky) { rough -= (baseRough - 0.16) * wall; metal = 0.12 * wall; }
+      else if (lum < 0.16 && sat < 0.45) rough -= (baseRough - 0.32) * wall;
+    }
+    if (bronze && lum < 0.32 && (r > b || g > b) && sat > 0.08) { rough = 0.42; metal = 0.75; }
+    mask[p] = 0;
+    mask[p + 1] = Math.round(rough * 255);
+    mask[p + 2] = Math.round(metal * 255);
+    mask[p + 3] = 255;
+  }
+  ctx.putImageData(out, 0, 0);
+  const shine = new THREE.CanvasTexture(canvas);
+  shine.flipY = false;
+  shine.colorSpace = THREE.NoColorSpace;
+  shine.channel = material.map.channel;
+  shine.anisotropy = material.map.anisotropy;
+  material.roughnessMap = material.metalnessMap = shine;
+  material.roughness = 1;
+  material.metalness = 1;
+}
+
+// 유리·물·기와에 비칠 하늘: 위는 파란 하늘, 지평선은 밝게, 아래는 땅색, 해 자리는 아주 밝게.
+function createSkyEnvironment() {
+  const scene = new THREE.Scene();
+  const geometry = new THREE.SphereGeometry(50, 48, 24);
+  const position = geometry.attributes.position;
+  const colors = [];
+  const zenith = new THREE.Color(0x3f7fd6), horizon = new THREE.Color(0xe6eef4), ground = new THREE.Color(0x6d7166);
+  const c = new THREE.Color();
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i) / 50;
+    if (y >= 0) c.copy(horizon).lerp(zenith, Math.pow(y, 0.6));
+    else c.copy(horizon).lerp(ground, Math.min(1, -y * 4));
+    colors.push(c.r, c.g, c.b);
+  }
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  scene.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
+  const sun = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(14, 12.5, 10) }));
+  sun.position.copy(SUN_DIRECTION).multiplyScalar(44);
+  scene.add(sun);
+  return scene;
+}
+
+// 그림 좌표(픽셀) 위 삼각형 하나를 mask 에 1 로 칠합니다. 픽셀보다 작은 삼각형도 꼭짓점 자리는 칠합니다.
+function fillUvTriangle(mask, S, x0, y0, x1, y1, x2, y2) {
+  const minX = Math.max(0, Math.floor(Math.min(x0, x1, x2))), maxX = Math.min(S - 1, Math.floor(Math.max(x0, x1, x2)));
+  const minY = Math.max(0, Math.floor(Math.min(y0, y1, y2))), maxY = Math.min(S - 1, Math.floor(Math.max(y0, y1, y2)));
+  const area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+  if (Math.abs(area) > 1e-6 && (maxX - minX) * (maxY - minY) <= 65536) {
+    for (let y = minY; y <= maxY; y++) {
+      const py = y + 0.5;
+      for (let x = minX; x <= maxX; x++) {
+        const px = x + 0.5;
+        const w0 = (x1 - px) * (y2 - py) - (x2 - px) * (y1 - py);
+        const w1 = (x2 - px) * (y0 - py) - (x0 - px) * (y2 - py);
+        const w2 = (x0 - px) * (y1 - py) - (x1 - px) * (y0 - py);
+        if ((w0 >= 0 && w1 >= 0 && w2 >= 0) || (w0 <= 0 && w1 <= 0 && w2 <= 0)) mask[y * S + x] = 1;
+      }
+    }
+  }
+  for (const [x, y] of [[x0, y0], [x1, y1], [x2, y2]]) {
+    const ix = Math.min(S - 1, Math.max(0, Math.floor(x))), iy = Math.min(S - 1, Math.max(0, Math.floor(y)));
+    mask[iy * S + ix] = 1;
+  }
+}
+
+// 칠한 곳을 한 칸씩 넓혀 그림 이음매에서 반짝임이 끊기지 않게 합니다.
+function dilateMask(mask, S) {
+  const copy = mask.slice();
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const i = y * S + x;
+      if (copy[i]) continue;
+      if ((x > 0 && copy[i - 1]) || (x < S - 1 && copy[i + 1]) || (y > 0 && copy[i - S]) || (y < S - 1 && copy[i + S])) mask[i] = 1;
+    }
+  }
+}
+
 // GLB 를 설정(def.model)에 따라 크기·방향·위치를 맞춰 Group 으로 돌려줍니다.
-function prepareModel(gltf, def, renderer) {
+function prepareModel(gltf, def, renderer, baseGltf = null) {
   const options = def.model;
   const source = gltf.scene;
   source.name = `${def.englishName || def.id} · source GLB`;
@@ -194,10 +331,14 @@ function prepareModel(gltf, def, renderer) {
   });
 
   const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const shineModes = options.shine === false ? null : [].concat(options.shine || []);
+  source.updateMatrixWorld(true);
   source.traverse((object) => {
     if (!object.isMesh) return;
-    object.castShadow = false;
-    object.receiveShadow = false;
+    // 해 그림자를 드리우고 받습니다. 법선이 없는(코드로 만든, 면마다 평평한) 모델은 그림자 계산용 법선만 만들어 둡니다.
+    object.castShadow = options.castShadow !== false;
+    object.receiveShadow = options.receiveShadow !== false;
+    if (object.geometry && !object.geometry.attributes.normal) object.geometry.computeVertexNormals();
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     materials.forEach((material) => {
       if (!material) return;
@@ -210,6 +351,13 @@ function prepareModel(gltf, def, renderer) {
       }
       for (const key of ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap"]) {
         if (material[key]) material[key].anisotropy = maxAnisotropy;
+      }
+      if (shineModes && material.isMeshStandardMaterial && material.map && !material.roughnessMap && !material.metalnessMap) {
+        try {
+          addTextureShine(object, material, shineModes);
+        } catch (error) {
+          console.warn(`${def.name} 반짝임 지도를 만들지 못했습니다.`, error);
+        }
       }
       material.needsUpdate = true;
     });
@@ -246,7 +394,22 @@ function prepareModel(gltf, def, renderer) {
   const root = new THREE.Group();
   root.name = `${def.englishName || def.id} · fitted landmark`;
   root.add(source);
-  if (options.groundShadow !== false) {
+  // Tripo 건물 둘레에 코드로 만든 받침(잔디 섬·마당·나무)을 깝니다. 받침은 실제 지도 방향으로 만들어서 건물 회전을 되돌려 둡니다.
+  let base = null;
+  if (baseGltf) {
+    base = baseGltf.scene;
+    base.name = `${def.englishName || def.id} · base`;
+    base.rotation.y = THREE.MathUtils.degToRad(options.headingDeg || 0);
+    base.traverse((object) => {
+      if (!object.isMesh) return;
+      object.castShadow = object.receiveShadow = true;
+      if (!object.geometry.attributes.normal) object.geometry.computeVertexNormals();
+      const materials = Array.isArray(object.material) ? object.material : [object.material];
+      materials.forEach((material) => { if (material) material.side = THREE.DoubleSide; });
+    });
+    root.add(base);
+  }
+  if (options.groundShadow !== false && !base) {
     // 건물이 지도 위에 떠 보이지 않도록 바닥에 부드러운 그림자를 깝니다.
     const placed = measure(source);
     const shadow = new THREE.Mesh(
@@ -257,6 +420,27 @@ function prepareModel(gltf, def, renderer) {
     shadow.position.set(placed.center.x, 0.25, placed.center.z);
     shadow.renderOrder = -1;
     root.add(shadow);
+  }
+  // 건물 그림자가 모델 바깥 지도 위로도 떨어지도록, 그림자만 보이는 투명한 바닥을 깝니다.
+  // 코드로 만든 모델(glbkit)은 자기 바닥(섬)이 있어 그 위에 그림자가 지므로 깔지 않습니다(섬 자체 그림자가 번져 보임).
+  const generator = gltf.parser?.json?.asset?.generator || "";
+  const wantCatcher = options.groundCatcher ?? (!/glbkit/.test(generator) && !base);
+  {
+    const placed = measure(source);
+    const reach = Math.max(placed.size.x, placed.size.z) + placed.size.y * 2.4;
+    const catcher = new THREE.Mesh(new THREE.PlaneGeometry(reach, reach), new THREE.ShadowMaterial({ opacity: 0.32, depthWrite: false }));
+    catcher.rotation.x = -Math.PI / 2;
+    catcher.position.set(placed.center.x, 0.04, placed.center.z);
+    catcher.receiveShadow = true;
+    catcher.renderOrder = -1;
+    catcher.userData.shadowCatcher = true;
+    if (wantCatcher) root.add(catcher);
+    let radius = Math.hypot(placed.size.x, placed.size.z) / 2 + placed.size.y * 0.5;
+    if (base) {
+      const baseSize = measure(base).size;
+      radius = Math.max(radius, Math.max(baseSize.x, baseSize.z) / 2 + 2);
+    }
+    root.userData.shadowFit = { center: placed.center.clone().setY(placed.size.y * 0.3), radius };
   }
   root.rotation.y = -THREE.MathUtils.degToRad(options.headingDeg || 0);
   const [east, north] = options.offsetMeters || [0, 0];
@@ -323,11 +507,17 @@ const landmarkLayer = {
     this.camera = new THREE.Camera();
     this.scene = new THREE.Scene();
 
-    this.scene.add(new THREE.AmbientLight(0xe2ece8, 1.8));
-    this.scene.add(new THREE.HemisphereLight(0xecf9ff, 0x59615a, 2));
-    const keyLight = new THREE.DirectionalLight(0xfff5df, 2.25);
-    keyLight.position.set(-90, 130, 95);
+    this.scene.add(new THREE.AmbientLight(0xe2ece8, 0.55));
+    this.scene.add(new THREE.HemisphereLight(0xecf9ff, 0x6b7268, 1.15));
+    const keyLight = new THREE.DirectionalLight(0xfff5df, 3.8);
+    keyLight.position.copy(SUN_DIRECTION).multiplyScalar(160);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(LOW_POWER ? 1024 : 2048, LOW_POWER ? 1024 : 2048);
+    keyLight.shadow.bias = -0.0004;
+    keyLight.shadow.intensity = 0;
     this.scene.add(keyLight);
+    this.scene.add(keyLight.target);
+    this.keyLight = keyLight;
     const fillLight = new THREE.DirectionalLight(0x9fd8ef, 1.05);
     fillLight.position.set(75, 45, -80);
     this.scene.add(fillLight);
@@ -341,6 +531,9 @@ const landmarkLayer = {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.25;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
 
     entries.forEach((entry) => {
       if (entry.root) this.scene.add(entry.root);
@@ -351,8 +544,11 @@ const landmarkLayer = {
     const matrixArray = args.defaultProjectionData?.mainMatrix || args.projectionMatrix;
     if (!matrixArray) return;
     const mapCenter = this.map.getCenter().toArray();
+    // 화면 밖(여유를 둔 지도 범위 밖)에 있는 랜드마크는 그리지 않습니다.
+    const view = paddedBounds(this.map);
     const visible = entries.filter(
-      (entry) => entry.root && entry.restored && distanceKm(mapCenter, entry.def.center) <= RENDER_RANGE_KM
+      (entry) => entry.root && entry.restored && distanceKm(mapCenter, entry.def.center) <= RENDER_RANGE_KM &&
+        inBounds(view, entry.def.center)
     );
     entries.forEach((entry) => {
       if (entry.root) entry.root.visible = false;
@@ -361,7 +557,21 @@ const landmarkLayer = {
 
     const mapMatrix = new THREE.Matrix4().fromArray(matrixArray);
     const now = performance.now();
+    const zoom = this.map.getZoom();
     this.renderer.resetState();
+    if (!this.scene.environment) {
+      // 하늘·주변 빛 반사(유리·물·금속이 살아나도록). 처음 그릴 때 한 번만 만듭니다.
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const sky = createSkyEnvironment();
+      this.scene.environment = pmrem.fromScene(sky, 0.02).texture;
+      sky.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+      this.scene.environmentIntensity = 0.45;
+      pmrem.dispose();
+      this.renderer.resetState();
+    }
+    // 그림자 그리기가 화면 크기를 바꿔 놓으므로, 지도가 쓰는 화면 크기를 알려 둡니다.
+    const viewport = gl.getParameter(gl.VIEWPORT);
+    this.renderer.setViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
     // 랜드마크 자리에 남은 지도 깊이값을 지워 모델이 가려지지 않게 합니다.
     this.renderer.clearDepth();
 
@@ -409,6 +619,26 @@ const landmarkLayer = {
       }
 
       root.visible = true;
+      const fit = root.userData.shadowFit;
+      const shadowed = Boolean(fit) && zoom >= SHADOW_MIN_ZOOM && distanceKm(mapCenter, def.center) <= SHADOW_RANGE_KM;
+      const key = this.keyLight;
+      if (shadowed) {
+        root.updateMatrixWorld();
+        const center = fit.center.clone().applyMatrix4(root.matrixWorld);
+        key.target.position.copy(center);
+        key.position.copy(center).addScaledVector(SUN_DIRECTION, fit.radius * 2);
+        key.target.updateMatrixWorld();
+        key.updateMatrixWorld();
+        const cam = key.shadow.camera;
+        cam.left = cam.bottom = -fit.radius;
+        cam.right = cam.top = fit.radius;
+        cam.near = 0.5;
+        cam.far = fit.radius * 4;
+        cam.updateProjectionMatrix();
+        key.shadow.normalBias = (fit.radius * 2) / key.shadow.mapSize.x * 1.2;
+      }
+      key.shadow.intensity = shadowed ? 0.9 : 0;
+      this.renderer.shadowMap.needsUpdate = shadowed;
       this.camera.projectionMatrix.copy(mapMatrix).multiply(entry.matrix);
       this.renderer.toneMappingExposure = exposure;
       this.renderer.render(this.scene, this.camera);
@@ -446,17 +676,23 @@ function loadLandmark(entry) {
     return;
   }
   entry.status = "loading";
-  gltfLoader.load(
-    new URL(def.model.url, document.baseURI).href,
-    (gltf) => {
+  const load = (url) => gltfLoader.loadAsync(new URL(url, document.baseURI).href);
+  // 받침(model.base)은 없어도 건물은 보여야 하므로, 받침을 못 받으면 건물만 세웁니다.
+  const baseLoad = def.model.base
+    ? load(def.model.base).catch((error) => {
+        console.warn(`${def.name} 받침을 불러오지 못했습니다.`, error);
+        return null;
+      })
+    : Promise.resolve(null);
+  Promise.all([load(def.model.url), baseLoad]).then(
+    ([gltf, baseGltf]) => {
       try {
-        attachRoot(entry, prepareModel(gltf, def, landmarkLayer.renderer), "ready");
+        attachRoot(entry, prepareModel(gltf, def, landmarkLayer.renderer, baseGltf), "ready");
       } catch (error) {
         console.error(`${def.name} 모델을 배치하지 못했습니다.`, error);
         attachRoot(entry, createPlaceholder(def), "placeholder");
       }
     },
-    undefined,
     (error) => {
       console.error(`${def.name} GLB 를 불러오지 못했습니다. 임시 표시로 대신합니다.`, error);
       attachRoot(entry, createPlaceholder(def), "placeholder");
@@ -464,17 +700,32 @@ function loadLandmark(entry) {
   );
 }
 
-// 해방된 랜드마크는 바로, 잠긴 랜드마크는 카메라가 가까이 왔을 때 미리 받아 둡니다.
-// (휴대폰·태블릿에서 처음부터 수십 MB 를 받지 않도록)
+// 지도 범위를 사방으로 조금 넓힌 것. 기울인 화면 가장자리의 건물이 갑자기 사라지지 않게 합니다.
+function paddedBounds(targetMap) {
+  const b = targetMap.getBounds();
+  const padLng = (b.getEast() - b.getWest()) * 0.35 + 0.004;
+  const padLat = (b.getNorth() - b.getSouth()) * 0.35 + 0.004;
+  return [b.getWest() - padLng, b.getSouth() - padLat, b.getEast() + padLng, b.getNorth() + padLat];
+}
+
+function inBounds([w, s, e, n], [lng, lat]) {
+  return lng >= w && lng <= e && lat >= s && lat <= n;
+}
+
+// 모델은 카메라가 가까이 왔을 때만 받습니다. 해방된 랜드마크도 화면에 들어온 것부터 받아서,
+// 여러 곳을 되찾은 플레이어도 처음부터 수십 MB 를 한꺼번에 받지 않게 합니다.
+function shouldLoad(entry, mapCenter, zoom, view) {
+  if (zoom >= PRELOAD_MIN_ZOOM && distanceKm(mapCenter, entry.def.center) <= PRELOAD_RANGE_KM) return true;
+  return entry.restored && zoom >= RESTORED_LOAD_MIN_ZOOM && inBounds(view, entry.def.center);
+}
+
 function preloadNearbyModels() {
   if (!landmarkLayer.renderer) return;
   const mapCenter = map.getCenter().toArray();
   const zoom = map.getZoom();
+  const view = paddedBounds(map);
   entries.forEach((entry) => {
-    if (entry.status !== "idle") return;
-    const near = zoom >= PRELOAD_MIN_ZOOM && distanceKm(mapCenter, entry.def.center) <= PRELOAD_RANGE_KM;
-    const nearAndVisible = distanceKm(mapCenter, entry.def.center) <= RENDER_RANGE_KM;
-    if ((entry.restored && nearAndVisible) || near) loadLandmark(entry);
+    if (entry.status === "idle" && shouldLoad(entry, mapCenter, zoom, view)) loadLandmark(entry);
   });
 }
 
@@ -483,7 +734,9 @@ function setLandmarkState(id, restored, reveal) {
   if (!entry) return;
   entry.restored = Boolean(restored);
   entry.revealStartedAt = entry.restored && reveal ? performance.now() : null;
-  if (entry.restored) loadLandmark(entry);
+  if (entry.restored && (reveal || shouldLoad(entry, map.getCenter().toArray(), map.getZoom(), paddedBounds(map)))) {
+    loadLandmark(entry);
+  }
   map.triggerRepaint();
 }
 

@@ -13,3 +13,5 @@
 - Tripo 원본(약 147 MB)을 `tools/shrink_glb.py`로 줄였습니다.
 
 사진은 모서리에서 본 한 장뿐이라 보이지 않는 두 면은 AI가 추정한 모양입니다.
+
+- `jemulpo-club-base.glb`: 건물 둘레 받침(잔디 섬·마당·길·나무)은 `tools/make_tripo_bases.py` 로 코드로 만들었어요(AI 생성 아님, 2026-12-05).
