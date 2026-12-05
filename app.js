@@ -460,7 +460,9 @@ function commitExplorerName() {
   if (chosenMode !== gameMode) setGameMode(chosenMode);
 }
 
-const sfx = (name) => window.IncheonSound?.play(name);
+const sfx = (name, opts) => window.IncheonSound?.play(name, opts);
+// 연속으로 한 번에 맞힌 미션 수: 이어질수록 성공 소리가 한 계단씩 높아집니다.
+let answerStreak = 0;
 
 // ---------------------------------------------------------------------------
 // 랜드마크 카드
@@ -1172,6 +1174,9 @@ function parseExtra(who) {
 
 function renderStoryLine() {
   const [mood, rawText, who] = storyState.lines[storyState.index];
+  // 표정이 바뀌면 짧은 소리로 분위기를 알려 줍니다(기쁨·놀람·걱정).
+  if (mood !== storyState.lastMood && mood !== "normal") window.IncheonSound?.sting(mood);
+  storyState.lastMood = mood;
   const cast = who ? story.cast?.[who] || parseExtra(who) : null;
   if (cast) {
     // 표정 그림(cast.moods / story.faceMoods)이 있으면 대사의 표정에 맞춰 바꿉니다.
@@ -1226,6 +1231,9 @@ function playStory(key, lines, onDone, { replay = false } = {}) {
   const artSrc = story.art?.[key] || meetArt || "";
   if (showStoryVideo(story.videos?.[key], artSrc)) storyArt.hidden = true;
   else showArt(storyArt, artSrc);
+  // 만남·뒷이야기 장면은 그 장면 글에 맞는 배경 소리(파도, 기차, 사람들 소리 …)를 깝니다.
+  const sceneForSound = /^(meet|after):/.test(key) ? story.scenes?.[key.slice(key.indexOf(":") + 1)] : null;
+  window.IncheonSound?.ambience(sceneForSound ? `${sceneForSound.when || ""} ${sceneForSound.text || ""}` : null);
   renderStoryLine();
   storyBox.hidden = false;
   window.IncheonSound?.duck(true);
@@ -1248,6 +1256,7 @@ function advanceStory({ skip = false } = {}) {
   storyState = null;
   storyBox.hidden = true;
   window.IncheonSound?.duck(false);
+  window.IncheonSound?.ambience(null);
   window.setTimeout(checkAchievements, 800);
   storyArt.hidden = true;
   storyVideo.pause();
@@ -2477,6 +2486,7 @@ function openMission(index) {
   quizIcon.textContent = mission.icon;
   quizTitle.textContent = picked.variant.question;
   const scene = story.scenes?.[mission.id];
+  window.IncheonSound?.ambience(scene ? `${scene.when || ""} ${scene.text || ""}` : null);
   quizVideo.pause();
   if (scene?.video && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
     quizArt.hidden = true; quizVideo.poster = scene.image || "";
@@ -2555,7 +2565,8 @@ function finishMission({ message } = {}) {
   if (!quizState || quizState.solved) return;
   const mission = missions[quizState.index];
   quizState.solved = true;
-  sfx("mission");
+  answerStreak = quizState.wrong ? 0 : answerStreak + 1;
+  sfx("mission", { streak: answerStreak });
   answerOptions.querySelectorAll("button").forEach((answerButton) => {
     answerButton.disabled = true;
   });
@@ -2693,6 +2704,7 @@ function closeQuiz() {
   if (pickMarkers.length) window.setTimeout(clearPickMarkers, 2500);
   quizModal.hidden = true;
   quizVideo.pause();
+  window.IncheonSound?.ambience(null);
   const afterClose = quizState?.afterClose;
   quizState = null;
   afterClose?.();

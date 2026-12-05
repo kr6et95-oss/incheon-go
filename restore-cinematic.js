@@ -423,6 +423,7 @@ async function play(chapterId, options = {}) {
   const shell = createShell({ ariaLabel: `${chapter.name} 색 복원 장면`, options });
   if (!shell) return;
   const { scene, sky, title, sound } = shell;
+  sound?.play("whoosh");
   shell.label.textContent = "기억을 모으는 중…";
 
   const [michuGltf, ...landmarkGltfs] = await Promise.all([
@@ -868,6 +869,7 @@ async function playOpening(options = {}) {
   const stage = await setupIncheon(shell, { startColor: 1 });
   if (!stage) return shell.done;
   const { scene, sky, title, sound } = shell;
+  sound?.play("whoosh");
   const { uniforms, world, hemi, sun, michu, glow, lamp, lampSpot, mist, fogDay, fogNight, mistDay, mistNight } = stage;
   michu.visible = false;
   let litPlayed = false;
@@ -941,6 +943,7 @@ async function playFinale(options = {}) {
   const stage = await setupIncheon(shell, { startColor: 0 });
   if (!stage) return shell.done;
   const { scene, sky, title, sound } = shell;
+  sound?.play("whoosh");
   const { uniforms, world, hemi, sun, michu, glow, lamp, lampSpot, mist, fogDay, fogNight, mistDay, mistNight } = stage;
 
   // 지역마다 불씨 하나
@@ -1314,6 +1317,7 @@ async function playRegionFlyover(chapterId, options = {}) {
   if (!stage) return shell.done;
   duskMood(shell, stage);
   const { scene, title, sound } = shell;
+  sound?.play("whoosh");
   const { uniforms, world, michu, glow, lamp } = stage;
   const color = EMBER_COLORS[chapterId] ?? 0xffd36b;
   const spot = REGION_SPOTS[chapterId] || chapter.center;
@@ -1374,6 +1378,7 @@ async function playLanternRelay({ id, title: name = "", from = "", to = "" } = {
   if (!stage) return shell.done;
   duskMood(shell, stage);
   const { scene, title, sound } = shell;
+  sound?.play("whoosh");
   const { uniforms, world, michu, lamp } = stage;
   michu.visible = false; // 이번에는 사람에서 사람으로 건너가는 등불만
   lamp.intensity = 0;
@@ -1519,6 +1524,7 @@ async function playLandmarkShowcase(landmarkId, options = {}) {
   if (shell.finished) return shell.done;
   if (!gltf) { shell.close(); return shell.done; }
   const { scene, title, sound } = shell;
+  sound?.play("whoosh");
   // 쇼케이스는 빛 번짐 없이: 처음 받는 모델과 함께 켜면 첫 몇 초가 까맣게 비는 기기가 있어요. 후광·빛살로 충분히 빛나요.
   addStageLights(scene);
 
@@ -1700,6 +1706,7 @@ async function playCardUpgrade({ id, tier = "gold" } = {}, options = {}) {
   const img = await withTimeout(loadCardImage(id), 3000);
   if (shell.finished) return shell.done;
   const { scene, title, sound, renderer } = shell;
+  sound?.play("riser");
   shell.enableBloom({ strength: 0.4, radius: 0.4, threshold: 0.9, background: 0x050d0b });
   addStageLights(scene);
   const pmrem = new THREE.PMREMGenerator(renderer);
