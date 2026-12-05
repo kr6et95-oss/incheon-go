@@ -1752,6 +1752,9 @@ body:not(.game-active) .gallery-button { display: none; }
 .artifact-loading[hidden] { display: none; }
 .artifact-hint { margin: 8px 0 4px; font-size: 12px; color: var(--muted); }
 .artifact-desc { margin: 0; line-height: 1.6; }
+.artifact-viewer.earned .artifact-stage { border-color: rgba(199,255,88,.6); box-shadow: 0 0 0 1px rgba(199,255,88,.35), 0 0 60px rgba(199,255,88,.25); animation: storyIn .45s ease-out; }
+.artifact-viewer.earned [data-av-era] { font-size: 13px; font-weight: 800; }
+.artifact-stage [data-av-ok] { margin-top: 12px; width: 100%; }
 
 /* 지도 위 미추 말풍선 (michu-3d.js) */
 .michu-bubble { position: absolute; left: 0; top: 0; z-index: 4; display: grid; gap: 1px; max-width: 220px; padding: 7px 12px; border-radius: 14px; border: 1px solid rgba(199,255,88,.55); background: rgba(10,22,18,.88); color: var(--ink); font: inherit; text-align: center; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,.35); pointer-events: auto; animation: michuBob 2.4s ease-in-out infinite; }

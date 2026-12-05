@@ -9,7 +9,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 const list = window.INCHEON_GO_ARTIFACTS || [];
 const byId = new Map(list.map((a) => [a.id, a]));
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-let ui = null, renderer, scene, camera, controls, current = null, raf = 0, spin = true;
+let ui = null, renderer, scene, camera, controls, current = null, raf = 0, spin = true, onClose = null;
 
 function build() {
   const wrap = document.createElement("div");
@@ -22,6 +22,7 @@ function build() {
       <div class="artifact-canvas"><canvas></canvas><p class="artifact-loading" data-av-loading>유물을 꺼내는 중…</p></div>
       <p class="artifact-hint">손가락(마우스)으로 돌려 보고, 두 손가락(휠)으로 크게 볼 수 있어요.</p>
       <p class="artifact-desc" data-av-desc></p>
+      <button class="answer-button continue" type="button" data-av-close data-av-ok hidden>진열장에 넣기 →</button>
     </section>`;
   document.body.appendChild(wrap);
   const canvas = wrap.querySelector("canvas");
@@ -58,13 +59,19 @@ function loop() {
 }
 function close() {
   ui.wrap.hidden = true; cancelAnimationFrame(raf);
+  ui.wrap.classList.remove("earned");
   if (current) { scene.remove(current); current.traverse((o) => { o.geometry?.dispose(); [].concat(o.material || []).forEach((m) => { m.map?.dispose(); m.dispose?.(); }); }); current = null; }
+  const done = onClose; onClose = null; done?.();
 }
-function open(id) {
-  const a = byId.get(id); if (!a) return;
+// earned = 방금 얻은 유물이면 "새 유물 획득!" 팝업으로 보여 주고, 닫으면 then() 을 부릅니다.
+function open(id, { earned = false, then = null } = {}) {
+  const a = byId.get(id); if (!a) { then?.(); return; }
   if (!ui) build();
+  onClose = then;
   ui.wrap.hidden = false; spin = true;
-  ui.wrap.querySelector("[data-av-era]").textContent = a.era || "";
+  ui.wrap.classList.toggle("earned", earned);
+  ui.wrap.querySelector("[data-av-ok]").hidden = !earned;
+  ui.wrap.querySelector("[data-av-era]").textContent = earned ? `🏺 새 유물 획득! · ${a.era || ""}` : a.era || "";
   ui.wrap.querySelector("[data-av-name]").textContent = a.name;
   ui.wrap.querySelector("[data-av-desc]").textContent = a.desc || "";
   const loading = ui.wrap.querySelector("[data-av-loading]"); loading.hidden = false; loading.textContent = "유물을 꺼내는 중…";
@@ -83,4 +90,5 @@ function open(id) {
 }
 
 window.addEventListener("resize", () => { if (ui && !ui.wrap.hidden) resize(); });
-window.addEventListener("incheon-go:artifact-view", (e) => open(e.detail?.id));
+window.addEventListener("incheon-go:artifact-view", (e) => open(e.detail?.id, e.detail || {}));
+window.INCHEON_GO_ARTIFACT_VIEWER = true;

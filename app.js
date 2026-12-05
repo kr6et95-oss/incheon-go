@@ -2683,13 +2683,6 @@ function finishMission({ message } = {}) {
   if (isNewCompletion && story.after?.[mission.id]) sequence.push((next) => playStory(`after:${mission.id}`, story.after[mission.id], next));
   if (areaJustRestored) sequence.push((next) => playStory(`area:${mission.chapter}`, chapterStory.areaDone, next));
   if (landmarkUnlocked) sequence.push((next) => playStory(`landmark:${landmark.id}`, story.landmarks?.[landmark.id], next));
-  // 유물 진열장: 이 랜드마크와 이어진 유물을 받았다고 알려 줍니다.
-  if (landmarkUnlocked) sequence.push((next) => {
-    const art = (window.INCHEON_GO_ARTIFACTS || []).find((x) => x.landmark === landmark.id);
-    if (!art) { next(); return; }
-    showToast(`🏺 유물을 얻었어요: ${art.name}`, "앨범 > 유물 진열장에서 3D 로 돌려 볼 수 있어요", { duration: 3800 });
-    playStory(`artifact:${art.id}`, story.artifacts?.[art.id], next);
-  });
   // 인물 이야기: 이 지역에서 n번째로 되살린 랜드마크면 n화
   if (landmarkUnlocked) sequence.push((next) => {
     const n = getChapterLandmarks(mission.chapter).filter((l) => isLandmarkRestored(l.id)).length;
@@ -2700,6 +2693,19 @@ function finishMission({ message } = {}) {
   if (cardEarned) sequence.push((next) => playCinematic("playLandmarkShowcase", landmark.id, next));
   if (goldEarned || rainbowEarned) sequence.push((next) => playCinematic("playCardUpgrade", { id: landmark.id, tier: rainbowEarned ? "rainbow" : "gold" }, next));
   if (cardEarned || goldEarned || rainbowEarned) sequence.push((next) => showCardEarned(landmark.id, next, { gold: goldEarned, rainbow: rainbowEarned }));
+  // 유물: 카드 다음에 "새 유물 획득!" 팝업(3D 로 돌려 보기)을 띄우고, 닫으면 유물 이야기를 들려줍니다.
+  if (landmarkUnlocked) sequence.push((next) => {
+    const art = (window.INCHEON_GO_ARTIFACTS || []).find((x) => x.landmark === landmark.id);
+    if (!art) { next(); return; }
+    const tell = () => playStory(`artifact:${art.id}`, story.artifacts?.[art.id], next);
+    if (!window.INCHEON_GO_ARTIFACT_VIEWER) {
+      showToast(`🏺 유물을 얻었어요: ${art.name}`, "앨범 > 유물 진열장에서 3D 로 돌려 볼 수 있어요", { duration: 3800 });
+      tell();
+      return;
+    }
+    sfx("card");
+    window.dispatchEvent(new CustomEvent("incheon-go:artifact-view", { detail: { id: art.id, earned: true, then: tell } }));
+  });
   // 색 복원 장면(restore-cinematic.js): 처음 지역을 끝냈을 때 불씨 이야기 바로 앞에서 한 번
   if (chapterFinished && !save.storySeen.includes(`${gameMode}:epilogue:${mission.chapter}`)) sequence.push((next) => playRestoreCinematic(mission.chapter, next));
   if (chapterFinished) sequence.push((next) => playStory(`epilogue:${mission.chapter}`, chapterStory.epilogue, next));
