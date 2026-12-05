@@ -271,7 +271,7 @@ window.INCHEON_GO_WORLD = {
       height: 6,
       camera: { zoom: 17.2, pitch: 58, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_songdo_tidalflat.py). 위치는 아암도 해안공원 앞 물가로 잡은 어림값입니다.
-      model: { url: "./assets/songdo-tidalflat/songdo-tidalflat.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/songdo-tidalflat/songdo-tidalflat.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
     },
     {
       id: "munhaksan",
@@ -285,7 +285,7 @@ window.INCHEON_GO_WORLD = {
       height: 16,
       camera: { zoom: 17.0, pitch: 55, bearing: 10 },
       // 코드로 직접 만든 모델 (tools/make_munhaksan.py). 산꼭대기의 산성 터, 봉수대, 전망 데크를 단순하게 나타냈습니다.
-      model: { url: "./assets/munhaksan/munhaksan.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/munhaksan/munhaksan.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.6762, 37.4307, 126.6786, 37.4323], hideFeatureIds: [23491010] },
     },
     {
@@ -300,7 +300,7 @@ window.INCHEON_GO_WORLD = {
       height: 8,
       camera: { zoom: 18.0, pitch: 58, bearing: 20 },
       // 코드로 직접 만든 모델 (tools/make_neungheodae.py). 위치는 카카오맵 '능허대' 기준입니다.
-      model: { url: "./assets/neungheodae/neungheodae.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/neungheodae/neungheodae.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
     },
     {
       id: "central-park",
@@ -314,7 +314,7 @@ window.INCHEON_GO_WORLD = {
       height: 6,
       camera: { center: [126.6322, 37.39452], zoom: 16.5, pitch: 55, bearing: -12 },
       // 코드로 직접 만든 모델 (tools/make_central_park.py). 위치는 수상택시를 타는 웨스트보트하우스 기준입니다.
-      model: { url: "./assets/central-park/central-park.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/central-park/central-park.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
     },
     {
       id: "city-museum",
@@ -328,7 +328,7 @@ window.INCHEON_GO_WORLD = {
       height: 14,
       camera: { zoom: 18.0, pitch: 58, bearing: -20 },
       // 코드로 직접 만든 모델 (tools/make_city_museum.py). 모양은 단순하게 나타낸 어림값입니다.
-      model: { url: "./assets/city-museum/city-museum.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/city-museum/city-museum.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
     },
 
     // ---- 아래 랜드마크는 3D 모델을 기다리는 자리입니다. -----------------------
@@ -347,7 +347,7 @@ window.INCHEON_GO_WORLD = {
       height: 12,
       camera: { zoom: 18.4, pitch: 62, bearing: 70 },
       model: {
-        url: "./assets/jemulpo-club/jemulpo-club.glb", base: "./assets/jemulpo-club/jemulpo-club-base.glb?v=20261205b", shine: "glass",
+        url: "./assets/jemulpo-club/jemulpo-club.glb", base: "./assets/jemulpo-club/jemulpo-club-base.glb?v=20261205mo", shine: "glass",
         fit: "footprint",
         footprint: [18, 24],
         headingDeg: -60,
@@ -390,7 +390,7 @@ window.INCHEON_GO_WORLD = {
       camera: { zoom: 17.8, pitch: 60, bearing: 50 },
       // 위키미디어 공용 사진으로 Tripo 에서 만든 모델의 본당을 실제 길이로 늘린 것. assets/dapdong/ATTRIBUTION.md 참고.
       // 정면(종탑)이 서쪽을 봅니다.
-      model: { url: "./assets/dapdong/dapdong.glb?v=2", base: "./assets/dapdong/dapdong-base.glb?v=20261205b", shine: "glass", headingDeg: 96, brightness: 0.85 },
+      model: { url: "./assets/dapdong/dapdong.glb?v=2", base: "./assets/dapdong/dapdong-base.glb?v=20261205mo", shine: "glass", headingDeg: 96, brightness: 0.85 },
       // 지도에 그려지는 회색 성당 상자를 숨깁니다. (여러 건물이 한 id 로 묶여 있어 범위로 지정)
       map: { clearing: [126.629645, 37.470971, 126.630246, 37.471205], groupedFeatureIds: [56445860] },
     },
@@ -452,7 +452,7 @@ window.INCHEON_GO_WORLD = {
       height: 32,
       camera: { zoom: 17.5, pitch: 60, bearing: -137 },
       // 코드로 직접 만든 모델 (tools/make_dongincheon_station.py). 지도의 건물 윤곽(약 82×42m)에 맞췄고 유리 출입구 쪽이 북광장(북동)을 봅니다.
-      model: { url: "./assets/dongincheon-station/dongincheon-station.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: -137, brightness: 0.95 },
+      model: { url: "./assets/dongincheon-station/dongincheon-station.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: -137, brightness: 0.95 },
       map: { clearing: [126.63145, 37.47518, 126.6325, 37.47602], groupedFeatureIds: [165347460, 56445860] },
     },
     {
@@ -467,7 +467,7 @@ window.INCHEON_GO_WORLD = {
       height: 19,
       camera: { zoom: 18.8, pitch: 58, bearing: 60 },
       // 코드로 직접 만든 모델 (tools/make_naedong_anglican.py). 위치는 카카오맵 기준이고, 탑이 서쪽 길을 보도록 둔 방향은 어림값입니다.
-      model: { url: "./assets/naedong-anglican/naedong-anglican.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 90, brightness: 0.95 },
+      model: { url: "./assets/naedong-anglican/naedong-anglican.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 90, brightness: 0.95 },
     },
     {
       id: "hwadojin",
@@ -495,7 +495,7 @@ window.INCHEON_GO_WORLD = {
       height: 9,
       camera: { zoom: 19.2, pitch: 55, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_baedari.py). 위치는 카카오맵 기준이고 정면이 남쪽 길을 봅니다.
-      model: { url: "./assets/baedari/baedari.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/baedari/baedari.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.63641, 37.47256, 126.63681, 37.47281], groupedFeatureIds: [8595078220, 13667600700, 56445860, 3014365760, 5110764090] },
     },
     {
@@ -525,7 +525,7 @@ window.INCHEON_GO_WORLD = {
       height: 27,
       camera: { zoom: 18.3, pitch: 55, bearing: 10 },
       // 코드로 직접 만든 모델 (tools/make_sudoguksan_museum.py). 2026년 증축·재개관 뒤의 모습. 평면을 지도 윤곽에 맞췄고, 뾰족한 쐐기 벽이 남쪽을, 둥근 벽이 서쪽을 봅니다.
-      model: { url: "./assets/sudoguksan-museum/sudoguksan-museum.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 90, brightness: 0.95 },
+      model: { url: "./assets/sudoguksan-museum/sudoguksan-museum.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 90, brightness: 0.95 },
       map: { hideFeatureIds: [209909960, 209909970, 4720445550, 13710192950], clearing: [126.63885, 37.47722, 126.6394, 37.47765], groupedFeatureIds: [165347460] },
     },
     {
@@ -554,7 +554,7 @@ window.INCHEON_GO_WORLD = {
       center: [126.52994, 37.66479],
       height: 11,
       camera: { zoom: 18.6, pitch: 62, bearing: -90 },
-      model: { url: "./assets/gwangseongbo/gwangseongbo.glb", base: "./assets/gwangseongbo/gwangseongbo-base.glb?v=20261205b", headingDeg: -90, brightness: 0.85 },
+      model: { url: "./assets/gwangseongbo/gwangseongbo.glb", base: "./assets/gwangseongbo/gwangseongbo-base.glb?v=20261205mo", headingDeg: -90, brightness: 0.85 },
     },
     {
       id: "jeondeungsa",
@@ -568,7 +568,7 @@ window.INCHEON_GO_WORLD = {
       height: 11,
       camera: { zoom: 18.6, pitch: 62, bearing: -20 },
       // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/jeondeungsa/ATTRIBUTION.md 참고. 방향(headingDeg)은 어림값입니다.
-      model: { url: "./assets/jeondeungsa/jeondeungsa.glb", base: "./assets/jeondeungsa/jeondeungsa-base.glb?v=20261205b", headingDeg: -20, brightness: 0.85 },
+      model: { url: "./assets/jeondeungsa/jeondeungsa.glb", base: "./assets/jeondeungsa/jeondeungsa-base.glb?v=20261205mo", headingDeg: -20, brightness: 0.85 },
     },
     {
       id: "chojijin",
@@ -628,7 +628,7 @@ window.INCHEON_GO_WORLD = {
       height: 33,
       camera: { zoom: 14.9, pitch: 58, bearing: -35 },
       // 코드로 만든 모델(tools/make_icn_terminal.py). 실제 미터 좌표라 회전·크기 조절 없이 놓습니다.
-      model: { url: "./assets/icn-terminal/icn-terminal.glb?v=20261205hq", fit: "none", recenter: false, groundShadow: false, brightness: 0.85 },
+      model: { url: "./assets/icn-terminal/icn-terminal.glb?v=20261205mo", fit: "none", recenter: false, groundShadow: false, brightness: 0.85 },
       // 지도에 그려지는 터미널 건물 면을 숨깁니다. (여러 건물이 한 id 로 묶여 있어 범위로 지정)
       map: { clearing: [126.446236, 37.445696, 126.456646, 37.453354], groupedFeatureIds: [1792637920, 39174663, 63096960] },
     },
@@ -644,7 +644,7 @@ window.INCHEON_GO_WORLD = {
       height: 107,
       camera: { zoom: 14.3, pitch: 66, bearing: 160 },
       // 코드로 만든 모델(tools/make_yeongjong_bridge.py). 방향·길이는 지도의 다리 선에 맞췄고, 현수교 구간 위치는 어림입니다.
-      model: { url: "./assets/yeongjong-bridge/yeongjong-bridge.glb?v=20261205hq", fit: "none", recenter: false, groundShadow: false, brightness: 0.8 },
+      model: { url: "./assets/yeongjong-bridge/yeongjong-bridge.glb?v=20261205mo", fit: "none", recenter: false, groundShadow: false, brightness: 0.8 },
     },
     {
       id: "palmido-lighthouse",
@@ -658,7 +658,7 @@ window.INCHEON_GO_WORLD = {
       height: 26,
       camera: { zoom: 18.4, pitch: 58, bearing: 20 },
       // 코드로 직접 만든 모델 (tools/make_palmido_lighthouse.py). 옛 등대(7.9m)와 새 등대(26m)를 함께 나타냈습니다.
-      model: { url: "./assets/palmido-lighthouse/palmido-lighthouse.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/palmido-lighthouse/palmido-lighthouse.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
     },
     {
       id: "paeru",
@@ -701,7 +701,7 @@ window.INCHEON_GO_WORLD = {
       height: 26,
       camera: { zoom: 18.2, pitch: 64, bearing: 30 },
       // 코드로 만든 모델(tools/make_wolmi_observatory.py). 치수는 어림값입니다.
-      model: { url: "./assets/wolmi-observatory/wolmi-observatory.glb?v=20261205hq", fit: "none", recenter: false, brightness: 0.9 },
+      model: { url: "./assets/wolmi-observatory/wolmi-observatory.glb?v=20261205mo", fit: "none", recenter: false, brightness: 0.9 },
       map: { clearing: [126.605218, 37.469519, 126.605422, 37.469681], groupedFeatureIds: [211879260] },
     },
     {
@@ -716,7 +716,7 @@ window.INCHEON_GO_WORLD = {
       height: 14,
       camera: { zoom: 19.2, pitch: 60, bearing: 0 },
       // 코드로 만든 모델(tools/make_chamseongdan.py). 제단 크기는 알려진 수치, 바위 둔덕은 덧붙인 것입니다.
-      model: { url: "./assets/chamseongdan/chamseongdan.glb?v=20261205hq", fit: "none", recenter: false, brightness: 0.9 },
+      model: { url: "./assets/chamseongdan/chamseongdan.glb?v=20261205mo", fit: "none", recenter: false, brightness: 0.9 },
       // 지도에 그려지는 네모 상자(제단 자리)를 숨깁니다.
       map: { clearing: [126.42935, 37.61518, 126.43025, 37.6159], groupedFeatureIds: [4809932340] },
     },
@@ -747,7 +747,7 @@ window.INCHEON_GO_WORLD = {
       height: 6,
       camera: { zoom: 18.0, pitch: 58, bearing: 60 },
       // 코드로 직접 만든 모델 (tools/make_gapgotdon.py). 위치는 카카오맵 '강화 갑곶돈' 기준이고 방향은 어림값입니다.
-      model: { url: "./assets/gapgotdon/gapgotdon.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/gapgotdon/gapgotdon.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.5163, 37.7329, 126.5168, 37.7333] },
     },
     {
@@ -777,7 +777,7 @@ window.INCHEON_GO_WORLD = {
       height: 14,
       camera: { zoom: 17.4, pitch: 58, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_camp_market.py). 옛 벽돌 건물과 굴뚝, 열린 담장을 단순하게 나타냈습니다.
-      model: { url: "./assets/camp-market/camp-market.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/camp-market/camp-market.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
     },
     {
       id: "gyeyang-fortress",
@@ -791,7 +791,7 @@ window.INCHEON_GO_WORLD = {
       height: 12,
       camera: { zoom: 17.6, pitch: 60, bearing: 10 },
       // 코드로 직접 만든 모델 (tools/make_gyeyang_fortress.py). 위치는 구글 지도 '계양산성박물관' 기준이고, 뒤쪽 성벽은 산 위의 실제 산성을 줄여서 가까이 나타낸 것입니다.
-      model: { url: "./assets/gyeyang-fortress/gyeyang-fortress.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/gyeyang-fortress/gyeyang-fortress.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.726747, 37.547737, 126.727347, 37.548237] },
     },
     {
@@ -806,7 +806,7 @@ window.INCHEON_GO_WORLD = {
       height: 8,
       camera: { zoom: 18.6, pitch: 60, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_bupyeong_dohobu.py). 위치는 구글 지도 '부평도호부관아' 기준이고 방향과 연못·은행나무 자리는 어림값입니다.
-      model: { url: "./assets/bupyeong-dohobu/bupyeong-dohobu.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/bupyeong-dohobu/bupyeong-dohobu.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.724622, 37.541387, 126.725222, 37.541887] },
     },
     {
@@ -821,7 +821,7 @@ window.INCHEON_GO_WORLD = {
       height: 6,
       camera: { zoom: 18.4, pitch: 60, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_mitsubishi_houses.py). 위치는 구글 지도 '미쓰비시 줄사택' 기준이고 집의 배치는 어림값입니다.
-      model: { url: "./assets/mitsubishi-houses/mitsubishi-houses.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/mitsubishi-houses/mitsubishi-houses.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.716591, 37.486787, 126.717191, 37.487287] },
     },
     {
@@ -836,7 +836,7 @@ window.INCHEON_GO_WORLD = {
       height: 10,
       camera: { zoom: 17.8, pitch: 58, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_bupyeong_tunnel.py). 위치는 구글 지도 '부평토굴 C1' 기준이고 굴의 수와 방향은 어림값입니다.
-      model: { url: "./assets/bupyeong-tunnel/bupyeong-tunnel.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/bupyeong-tunnel/bupyeong-tunnel.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.701716, 37.493537, 126.702316, 37.494037] },
     },
     // ── 새 랜드마크 11곳 (2026-12-05) — 3D 모델은 tools/make_new_landmarks.py 로 만든 단순한 모델이에요 ──
@@ -854,7 +854,7 @@ window.INCHEON_GO_WORLD = {
       height: 8,
       camera: { zoom: 18.4, pitch: 60, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 재현 관아의 삼문·객사·마당 양옆 건물을 단순하게 나타냈고, 배치는 어림값입니다.
-      model: { url: "./assets/incheon-dohobu/incheon-dohobu.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/incheon-dohobu/incheon-dohobu.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.687503, 37.438819, 126.688103, 37.439319] },
     },
     {
@@ -870,7 +870,7 @@ window.INCHEON_GO_WORLD = {
       height: 7,
       camera: { zoom: 18.6, pitch: 60, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 홍살문·하마비·외삼문·명륜당·높은 단 위 대성전(전학후묘)을 단순하게 나타냈고, 배치는 어림값입니다.
-      model: { url: "./assets/incheon-hyanggyo/incheon-hyanggyo.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/incheon-hyanggyo/incheon-hyanggyo.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.686654, 37.439284, 126.687254, 37.439784] },
     },
     {
@@ -886,7 +886,7 @@ window.INCHEON_GO_WORLD = {
       height: 6,
       camera: { zoom: 18.6, pitch: 60, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 돌 축대 위 재실과 좌우 곁채, 소나무를 단순하게 나타냈고, 배치는 어림값입니다.
-      model: { url: "./assets/woninjae/woninjae.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/woninjae/woninjae.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.690908, 37.414167, 126.691508, 37.414667] },
     },
     // ── 영종 ──
@@ -903,7 +903,7 @@ window.INCHEON_GO_WORLD = {
       height: 7,
       camera: { zoom: 18.2, pitch: 60, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 재현 성곽과 무지개 문 위 태평루를 단순하게 나타냈습니다. 위치(역사관 앞)와 성벽 방향은 어림값입니다.
-      model: { url: "./assets/yeongjongjin/yeongjongjin.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/yeongjongjin/yeongjongjin.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.576037, 37.488993, 126.576637, 37.489493] },
     },
     {
@@ -919,7 +919,7 @@ window.INCHEON_GO_WORLD = {
       height: 9,
       camera: { zoom: 18.4, pitch: 60, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 언덕 위 법당과 입구의 느티나무 두 그루를 단순하게 나타냈고, 건물 배치는 어림값입니다.
-      model: { url: "./assets/yonggungsa/yonggungsa.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/yonggungsa/yonggungsa.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.527704, 37.496934, 126.528304, 37.497434] },
     },
     {
@@ -936,7 +936,7 @@ window.INCHEON_GO_WORLD = {
       height: 14,
       camera: { zoom: 16.4, pitch: 55, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 숲이 덮인 섬(동서 약 470m)과 갯바위, 작은 등대를 실제 크기에 가깝게 나타냈고, 섬의 기울어진 방향에 맞춰 12° 돌렸습니다. 섬 모양과 높이는 어림값입니다.
-      model: { url: "./assets/mulchido/mulchido.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 12, brightness: 0.95 },
+      model: { url: "./assets/mulchido/mulchido.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 12, brightness: 0.95 },
       map: { clearing: [126.585966, 37.496355, 126.591566, 37.498755] },
     },
     // ── 강화 ──
@@ -953,7 +953,7 @@ window.INCHEON_GO_WORLD = {
       height: 5,
       camera: { zoom: 18.6, pitch: 60, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 건물 없이 남은 옛터 비석과 작은 박석 마당만 나타냈습니다. 비석 모양은 확인하지 못해 단순한 돌기둥으로 했어요.
-      model: { url: "./assets/yeonmudang/yeonmudang.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/yeonmudang/yeonmudang.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.476595, 37.747543, 126.476835, 37.747743] },
     },
     {
@@ -969,7 +969,7 @@ window.INCHEON_GO_WORLD = {
       height: 9,
       camera: { zoom: 18.4, pitch: 62, bearing: -90 },
       // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 공조루가 선 무지개 문(동쪽을 봄), 바닷가 남장포대와 대포, 경고비를 단순하게 나타냈고, 배치는 어림값입니다.
-      model: { url: "./assets/deokjinjin/deokjinjin.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/deokjinjin/deokjinjin.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.524094, 37.649067, 126.524694, 37.649567] },
     },
     {
@@ -985,7 +985,7 @@ window.INCHEON_GO_WORLD = {
       height: 7,
       camera: { zoom: 18.8, pitch: 60, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 단청 없는 안채·행랑채·비각과 돌담을 단순하게 나타냈고, 배치는 어림값입니다.
-      model: { url: "./assets/yongheunggung/yongheunggung.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/yongheunggung/yongheunggung.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.484843, 37.748601, 126.485443, 37.749101] },
     },
     // ── 부평 ──
@@ -1002,7 +1002,7 @@ window.INCHEON_GO_WORLD = {
       height: 4,
       camera: { zoom: 17.8, pitch: 58, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 남북으로 흐르는 복원 물길 약 100m(돌 둑·징검다리·작은 보·버드나무·보행교)를 나타냈습니다. 물길 굽이는 어림값입니다.
-      model: { url: "./assets/gulpocheon/gulpocheon.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/gulpocheon/gulpocheon.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.720431, 37.499125, 126.720591, 37.499925] },
     },
     {
@@ -1018,7 +1018,7 @@ window.INCHEON_GO_WORLD = {
       height: 7,
       camera: { zoom: 18.6, pitch: 60, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 외삼문·명륜당·높은 단 위 대성전과 동무·서무, 은행나무를 단순하게 나타냈고, 배치는 어림값입니다.
-      model: { url: "./assets/bupyeong-hyanggyo/bupyeong-hyanggyo.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/bupyeong-hyanggyo/bupyeong-hyanggyo.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.719532, 37.539842, 126.720132, 37.540342] },
     },
     // ── 오늘의 인천 6곳 (2026-12-05) — 3D 모델은 tools/make_civic_landmarks.py 로 만든 단순한 모델이에요 ──
@@ -1036,7 +1036,7 @@ window.INCHEON_GO_WORLD = {
       height: 45,
       camera: { zoom: 16.4, pitch: 58, bearing: 0 },
       // 코드로 직접 만든 모델. 트랙·관중석·돛처럼 부푼 막 지붕과 돛대 24개를 단순하게 나타냈고, 높이는 어림값입니다.
-      model: { url: "./assets/munhak-stadium/munhak-stadium.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/munhak-stadium/munhak-stadium.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.689332, 37.433892, 126.692171, 37.436235] },
     },
     {
@@ -1052,7 +1052,7 @@ window.INCHEON_GO_WORLD = {
       height: 10,
       camera: { zoom: 17.0, pitch: 58, bearing: 0 },
       // 코드로 직접 만든 모델. 물 빠진 갯골의 고깃배, 협궤 철교, 어시장과 천막 가게를 단순하게 나타냈습니다.
-      model: { url: "./assets/sorae-port/sorae-port.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: -39, brightness: 0.95 },
+      model: { url: "./assets/sorae-port/sorae-port.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: -39, brightness: 0.95 },
       map: { clearing: [126.736645, 37.398282, 126.737662, 37.399201] },
     },
     {
@@ -1069,7 +1069,7 @@ window.INCHEON_GO_WORLD = {
       height: 30,
       camera: { zoom: 16.2, pitch: 56, bearing: 0 },
       // 코드로 직접 만든 모델. 큰 갑거(약 366 × 36 m)와 작은 갑거, 미닫이 문, 배를 단순하게 나타냈습니다.
-      model: { url: "./assets/incheon-lock/incheon-lock.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 13, brightness: 0.95 },
+      model: { url: "./assets/incheon-lock/incheon-lock.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 13, brightness: 0.95 },
       map: { clearing: [126.6005, 37.4648, 126.6047, 37.4662] },
     },
     {
@@ -1085,7 +1085,7 @@ window.INCHEON_GO_WORLD = {
       height: 22,
       camera: { zoom: 17.2, pitch: 58, bearing: 0 },
       // 코드로 직접 만든 모델. 가운데 안마당이 있는 5층 본관과 앞의 잔디마당(인천애뜰)을 단순하게 나타냈고, 안마당과 광장 배치는 어림값입니다.
-      model: { url: "./assets/incheon-city-hall/incheon-city-hall.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 6, brightness: 0.95 },
+      model: { url: "./assets/incheon-city-hall/incheon-city-hall.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 6, brightness: 0.95 },
       map: { clearing: [126.704729, 37.455716, 126.705752, 37.456528] },
     },
     {
@@ -1101,7 +1101,7 @@ window.INCHEON_GO_WORLD = {
       height: 15,
       camera: { zoom: 16.8, pitch: 58, bearing: 0 },
       // 코드로 직접 만든 모델. 호수와 분수, 벚꽃길, 정자, 뒤쪽 산을 줄여서 단순하게 나타냈습니다 (실제 호수는 약 340 × 170 m).
-      model: { url: "./assets/incheon-grand-park/incheon-grand-park.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/incheon-grand-park/incheon-grand-park.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.758105, 37.458501, 126.758705, 37.459001] },
     },
     {
@@ -1117,7 +1117,7 @@ window.INCHEON_GO_WORLD = {
       height: 78,
       camera: { zoom: 16.3, pitch: 58, bearing: 0 },
       // 코드로 직접 만든 모델. 아라타워(약 76~80 m), 여객터미널과 유람선, 넓은 뱃길, 노을종을 단순하게 나타냈습니다.
-      model: { url: "./assets/ara-waterway/ara-waterway.glb?v=20261205hq", fit: "none", recenter: false, headingDeg: -20, brightness: 0.95 },
+      model: { url: "./assets/ara-waterway/ara-waterway.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: -20, brightness: 0.95 },
       map: { clearing: [126.606391, 37.558020, 126.607380, 37.558626] },
     },
   ],

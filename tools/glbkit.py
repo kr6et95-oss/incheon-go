@@ -3,7 +3,7 @@
 좌표는 미터, x = 동쪽, y = 위, z = 남쪽입니다. 그래서 지도의 (동, 북) 은 (x, -z) 가 됩니다.
 색은 꼭짓점 색(COLOR_0)으로 넣고, 면은 양면으로 그립니다.
 """
-import json, struct
+import json, os, struct
 import numpy as np
 
 class Mesh:
@@ -182,7 +182,7 @@ def smooth_path(pts, n=40):
 # ── 작은 GLB 로 저장 (2026-12-05 추가) ───────────────────────────────────
 def save_small(mesh, path, name):
     """저장 전에 tools/bake.py 로 손질(큰 면 나누기·그늘 굽기·유리 나누기)한 뒤,
-    같은 자리·같은 색 꼭짓점을 하나로 묶고(인덱스), 위치를 16비트 정수로 줄여(KHR_mesh_quantization) 저장합니다.
+    같은 자리·같은 색 꼭짓점을 하나로 묶고(인덱스), 위치를 16비트 정수로 줄여(KHR_mesh_quantization) 저장하고, meshopt 방식으로 압축합니다.
     법선은 넣지 않아 뷰어가 면마다 평평하게 칠합니다. 재질은 두 가지: 0 = 보통(무광), 1 = 유리·물(반짝임)."""
     from bake import bake
     T, C, gl = bake(mesh.p, mesh.i, mesh.c, name)
@@ -229,3 +229,6 @@ def save_small(mesh, path, name):
         f.write(struct.pack("<I4s", len(jb), b"JSON")); f.write(jb)
         f.write(struct.pack("<I4s", len(bb), b"BIN" + bytes(1))); f.write(bb)
     print(name, "tris", len(tri), "verts", nv, "bytes", 28 + len(jb) + len(bb), "size", (hi - lo).round(1))
+    if os.environ.get("GLB_MESHOPT", "1") != "0":                                  # meshopt 압축 (tools/meshopt_enc.py)
+        from meshopt_enc import compress_file
+        compress_file(path)

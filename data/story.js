@@ -78,7 +78,7 @@ window.INCHEON_GO_STORY = {
     // 지역 에피소드와 안개의 막간 이야기 그림 (ChatGPT 이미지 생성, 2026-12-05)
     "episode:songdo:1": "./assets/story/q-ep-songdo-1.jpg",
     "episode:songdo:3": "./assets/story/q-ep-songdo-3.jpg",
-    "episode:songdo:4": "./assets/story/q-ep-songdo-4.jpg",
+    "episode:songdo:4": "./assets/story/q-ep-songdo-4.jpg?v=20261205n",
     "episode:songdo:5": "./assets/story/q-ep-songdo-5.jpg",
     "episode:songdo:6": "./assets/story/q-ep-songdo-6.jpg",
     "episode:port:1": "./assets/story/q-ep-port-1.jpg",
