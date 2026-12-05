@@ -180,10 +180,9 @@ def smooth_path(pts, n=40):
 
 
 # ── 작은 GLB 로 저장 (2026-12-05 추가) ───────────────────────────────────
-def save_small(mesh, path, name):
-    """저장 전에 tools/bake.py 로 손질(큰 면 나누기·그늘 굽기·유리 나누기)한 뒤,
-    같은 자리·같은 색 꼭짓점을 하나로 묶고(인덱스), 위치를 16비트 정수로 줄여(KHR_mesh_quantization) 저장하고, meshopt 방식으로 압축합니다.
-    법선은 넣지 않아 뷰어가 면마다 평평하게 칠합니다. 재질은 두 가지: 0 = 보통(무광), 1 = 유리·물(반짝임)."""
+def _pack(mesh, name):
+    """bake.py 로 손질한 뒤 같은 자리·같은 색 꼭짓점을 묶고 위치를 16비트 정수로 줄입니다.
+    돌려주는 값: (위치 int16 (n,3), 색 uint8 (n,4), 삼각형 묶음 [보통, 유리], 재질 번호, 가운데, 눈금, 크기)."""
     from bake import bake
     T, C, gl = bake(mesh.p, mesh.i, mesh.c, name)
     P = T.reshape(-1, 3); I = np.arange(len(P), dtype=np.int64)
@@ -199,36 +198,71 @@ def save_small(mesh, path, name):
     tri, gl = tri[ok], gl[ok]
     groups = [g for g in (tri[~gl], tri[gl]) if len(g)]
     mats = [0, 1] if len(groups) == 2 else ([1] if gl.all() else [0])
-    nv = len(Qu); itype, ict = (np.uint16, 5123) if nv < 65536 else (np.uint32, 5125)
-    Pb = np.concatenate([Qu, np.zeros((nv, 1), np.int16)], 1).tobytes()           # 꼭짓점마다 8바이트 (4바이트 맞춤)
-    Ibs = []
-    for g in groups:
-        b = g.astype(itype).tobytes(); b += bytes((4 - len(b) % 4) % 4); Ibs.append(b)
-    chunks = [Pb, Cu.tobytes()] + Ibs; offs = np.cumsum([0] + [len(x) for x in chunks])
-    accessors = [{"bufferView": 0, "componentType": 5122, "count": nv, "type": "VEC3", "min": Qu.min(0).tolist(), "max": Qu.max(0).tolist()},
-                 {"bufferView": 1, "componentType": 5121, "normalized": True, "count": nv, "type": "VEC4"}]
-    views = [{"buffer": 0, "byteOffset": int(offs[0]), "byteLength": len(Pb), "byteStride": 8, "target": 34962},
-             {"buffer": 0, "byteOffset": int(offs[1]), "byteLength": len(chunks[1]), "byteStride": 4, "target": 34962}]
-    prims = []
-    for k, g in enumerate(groups):
-        accessors.append({"bufferView": 2 + k, "componentType": ict, "count": int(g.size), "type": "SCALAR"})
-        views.append({"buffer": 0, "byteOffset": int(offs[2 + k]), "byteLength": len(Ibs[k]), "target": 34963})
-        prims.append({"attributes": {"POSITION": 0, "COLOR_0": 1}, "indices": 2 + k, "material": mats[k]})
+    return Qu, Cu, groups, mats, c, step, hi - lo
+
+
+def _write_packed(path, name, packs, nodes, scene_nodes, extras=None):
+    """packs: _pack 결과 목록(메시 하나씩). nodes: glTF 노드 목록(메시 번호는 packs 순서)."""
+    chunks, views, accessors, meshes = [], [], [], []
+    def add_view(b, stride=None, target=34962):
+        off = sum(len(x) for x in chunks); b += bytes((4 - len(b) % 4) % 4); chunks.append(b)
+        v = {"buffer": 0, "byteOffset": off, "byteLength": len(b), "target": target}
+        if stride: v["byteStride"] = stride
+        views.append(v); return len(views) - 1
+    for Qu, Cu, groups, mats, c, step, size in packs:
+        nv = len(Qu); itype, ict = (np.uint16, 5123) if nv < 65536 else (np.uint32, 5125)
+        Pb = np.concatenate([Qu, np.zeros((nv, 1), np.int16)], 1).tobytes()           # 꼭짓점마다 8바이트 (4바이트 맞춤)
+        accessors.append({"bufferView": add_view(Pb, 8), "componentType": 5122, "count": nv, "type": "VEC3", "min": Qu.min(0).tolist(), "max": Qu.max(0).tolist()})
+        accessors.append({"bufferView": add_view(Cu.tobytes(), 4), "componentType": 5121, "normalized": True, "count": nv, "type": "VEC4"})
+        pa, ca = len(accessors) - 2, len(accessors) - 1; prims = []
+        for k, g in enumerate(groups):
+            # 인덱스 길이를 실제 바이트로 적어야 해서 채우기 전 길이를 따로 둡니다.
+            b = g.astype(itype).tobytes(); vi = add_view(b, None, 34963); views[vi]["byteLength"] = len(b)
+            accessors.append({"bufferView": vi, "componentType": ict, "count": int(g.size), "type": "SCALAR"})
+            prims.append({"attributes": {"POSITION": pa, "COLOR_0": ca}, "indices": len(accessors) - 1, "material": mats[k]})
+        meshes.append({"primitives": prims})
+    bb = b"".join(chunks)
     js = {
-        "asset": {"version": "2.0", "generator": "glbkit.py save_small + bake.py"}, "scene": 0, "scenes": [{"nodes": [0]}],
+        "asset": {"version": "2.0", "generator": "glbkit.py save_small + bake.py"}, "scene": 0, "scenes": [{"nodes": scene_nodes}],
         "extensionsUsed": ["KHR_mesh_quantization"], "extensionsRequired": ["KHR_mesh_quantization"],
-        "nodes": [{"name": name, "mesh": 0, "translation": c.tolist(), "scale": [step] * 3}],
-        "meshes": [{"primitives": prims}],
+        "nodes": nodes, "meshes": meshes,
         "materials": [{"name": name, "doubleSided": True, "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0.0, "roughnessFactor": 0.85}},
                       {"name": name + " glass", "doubleSided": True, "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0.15, "roughnessFactor": 0.18}}],
-        "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": int(offs[-1])}],
+        "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(bb)}],
     }
-    jb = json.dumps(js, separators=(",", ":")).encode(); jb += b" " * ((4 - len(jb) % 4) % 4); bb = b"".join(chunks)
+    if extras: js["scenes"][0]["extras"] = extras
+    jb = json.dumps(js, separators=(",", ":")).encode(); jb += b" " * ((4 - len(jb) % 4) % 4)
     with open(path, "wb") as f:
         f.write(struct.pack("<4sII", b"glTF", 2, 28 + len(jb) + len(bb)))
         f.write(struct.pack("<I4s", len(jb), b"JSON")); f.write(jb)
         f.write(struct.pack("<I4s", len(bb), b"BIN" + bytes(1))); f.write(bb)
-    print(name, "tris", len(tri), "verts", nv, "bytes", 28 + len(jb) + len(bb), "size", (hi - lo).round(1))
     if os.environ.get("GLB_MESHOPT", "1") != "0":                                  # meshopt 압축 (tools/meshopt_enc.py)
         from meshopt_enc import compress_file
         compress_file(path)
+
+
+def save_small(mesh, path, name):
+    """저장 전에 tools/bake.py 로 손질(큰 면 나누기·그늘 굽기·유리 나누기)한 뒤,
+    같은 자리·같은 색 꼭짓점을 하나로 묶고(인덱스), 위치를 16비트 정수로 줄여(KHR_mesh_quantization) 저장하고, meshopt 방식으로 압축합니다.
+    법선은 넣지 않아 뷰어가 면마다 평평하게 칠합니다. 재질은 두 가지: 0 = 보통(무광), 1 = 유리·물(반짝임)."""
+    pk = _pack(mesh, name); Qu, Cu, groups, mats, c, step, size = pk
+    print(name, "tris", sum(len(g) for g in groups), "verts", len(Qu), "size", size.round(1))
+    _write_packed(path, name, [pk], [{"name": name, "mesh": 0, "translation": c.tolist(), "scale": [step] * 3}], [0])
+
+
+def save_parts(parts, path, name, extras=None):
+    """움직이는 조각(배·분수 물줄기 등)을 노드 하나씩 저장합니다. 게임이 노드를 따로 움직일 수 있어요.
+    parts: [(이름, 모양 키, Mesh(제자리 기준 좌표), (x, y, z), yaw, extras)] — 모양 키가 같으면 메시를 한 번만 저장합니다.
+    노드마다: 부모 노드(이름·위치·회전·extras) 아래에 압축용 자식 노드(가운데·눈금)가 붙습니다."""
+    packs, mesh_of, nodes, top = [], {}, [], []
+    for pname, key, mesh, pos, yaw, ex in parts:
+        if key not in mesh_of:
+            packs.append(_pack(mesh, f"{name} {key}")); mesh_of[key] = len(packs) - 1
+        pk = packs[mesh_of[key]]
+        nodes.append({"mesh": mesh_of[key], "translation": pk[4].tolist(), "scale": [pk[5]] * 3})
+        parent = {"name": pname, "children": [len(nodes) - 1], "translation": [float(v) for v in pos],
+                  "rotation": [0.0, float(np.sin(yaw / 2)), 0.0, float(np.cos(yaw / 2))]}
+        if ex: parent["extras"] = ex
+        nodes.append(parent); top.append(len(nodes) - 1)
+    print(name, "parts", len(parts), "meshes", len(packs))
+    _write_packed(path, name, packs, nodes, top, extras)

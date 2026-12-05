@@ -333,6 +333,7 @@ function prepareModel(gltf, def, renderer, baseGltf = null) {
   const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const shineModes = options.shine === false ? null : [].concat(options.shine || []);
   source.updateMatrixWorld(true);
+  const brightened = new Set(); // 여러 조각이 나눠 쓰는 재질은 밝기를 한 번만 바꿔요
   source.traverse((object) => {
     if (!object.isMesh) return;
     // 해 그림자를 드리우고 받습니다. 법선이 없는(코드로 만든, 면마다 평평한) 모델은 그림자 계산용 법선만 만들어 둡니다.
@@ -343,7 +344,7 @@ function prepareModel(gltf, def, renderer, baseGltf = null) {
     materials.forEach((material) => {
       if (!material) return;
       if (options.doubleSided !== false) material.side = THREE.DoubleSide;
-      if (options.brightness && material.color) material.color.multiplyScalar(options.brightness);
+      if (options.brightness && material.color && !brightened.has(material)) { brightened.add(material); material.color.multiplyScalar(options.brightness); }
       if (options.forceOpaque) {
         material.transparent = false;
         material.opacity = 1;
@@ -684,9 +685,17 @@ function loadLandmark(entry) {
         return null;
       })
     : Promise.resolve(null);
-  Promise.all([load(def.model.url), baseLoad]).then(
-    ([gltf, baseGltf]) => {
+  // 움직이는 조각(model.parts: 배·분수 물줄기 등)은 지도에서는 제자리에 붙여 한 모형처럼 보입니다. 걸어 보기(walk-3d.js)가 움직여요.
+  const partsLoad = def.model.parts
+    ? load(def.model.parts).catch((error) => {
+        console.warn(`${def.name} 움직이는 조각을 불러오지 못했습니다.`, error);
+        return null;
+      })
+    : Promise.resolve(null);
+  Promise.all([load(def.model.url), baseLoad, partsLoad]).then(
+    ([gltf, baseGltf, partsGltf]) => {
       try {
+        if (partsGltf) gltf.scene.add(partsGltf.scene);
         attachRoot(entry, prepareModel(gltf, def, landmarkLayer.renderer, baseGltf), "ready");
       } catch (error) {
         console.error(`${def.name} 모델을 배치하지 못했습니다.`, error);

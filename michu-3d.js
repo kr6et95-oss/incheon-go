@@ -68,6 +68,7 @@ if (map) {
     render(gl, args) {
       const matrixArray = args.defaultProjectionData?.mainMatrix || args.projectionMatrix;
       if (!model || !target || !matrixArray || !document.body.classList.contains("game-active")) return;
+      if (document.body.classList.contains("walk-open")) return; // 걸어 보기 화면이 지도를 덮는 동안은 쉬어요(닫을 때 다시 그림)
       const zoom = this.map.getZoom(); const lat = target[1];
       const metersPerPixel = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (512 * 2 ** zoom);
       const height = PIXELS_TALL * metersPerPixel; const t = performance.now() / 1000;

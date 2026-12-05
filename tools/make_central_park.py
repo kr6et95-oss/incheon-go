@@ -6,11 +6,21 @@
 - 웨스트보트하우스(물결 지붕)와 선착장·카약, 수상택시, 달 보트, 토끼섬, 분수, 물가 계단 테라스
 - 아치 다리 2개, 가로등·벤치·갈대·수련, 줄지은 벚나무와 숲, 꽃밭, 사슴 우리, 산책하는 시민
 좌표: x = 동쪽, z = 남쪽 (미터), 원점 = 지도 위 기준점(웨스트보트하우스 부근).
+배(카약·수상택시·달 보트)와 분수 물줄기는 '걸어 보기'에서 움직이도록 따로 central-park-movers.glb 에 노드 하나씩 저장합니다(2026-12-06).
+지도에서는 두 파일을 함께 붙여 예전과 같은 모습으로 보이고, 걸어 보기(walk-3d.js)는 노드를 움직입니다.
+movers 파일의 extras 에는 수로 중심선(canal)과 걸어 보기 장소(spots)도 들어 있어요.
 사용: python3 tools/make_central_park.py assets/central-park/central-park.glb
 """
-import sys, numpy as np
-from glbkit import Mesh, hexcol
+import os, sys, numpy as np
+from glbkit import Mesh, hexcol, save_parts
+from figures import (standing_person, seated_person, paddle_arms, kayak_hull, canoe_shell, canoe_trim, moon_boat,
+                     water_taxi, water_taxi_glass, family_boat, fountain_jet, deer as deer_model, rabbit as rabbit_model, sphere, lathe, HAIR, SKIN, HAIR_STYLES)
 m = Mesh(); rng = np.random.default_rng(11)
+PARTS = []                                                        # 움직이는 조각: (이름, 모양 키, Mesh, 위치, yaw, extras)
+def build(fn, *a):
+    """fn 이 그리는 모양을 공원(m) 대신 새 Mesh 에 그려 돌려줍니다(제자리 기준 좌표로)."""
+    global m
+    keep, m = m, Mesh(); fn(*a); out = m; m = keep; return out
 C = {k: hexcol(v) for k, v in dict(
     grass="#8cc063", grass2="#7db456", deep="#2f7fa8", water="#4597bf", shallow="#6bb3cf", foam="#d9eef5",
     stone="#b9b2a4", stone2="#a39c8f", coping="#dcd6c9", path="#e2d8c2", path2="#d3c7ae", deck="#9a7350", deck2="#7e5c3f",
@@ -93,12 +103,45 @@ def lamp(x, z):
     m.cyl((x, z), 0.09, 0.07, 0, 3.6, C["lamp"], seg=5); m.box((x, 3.6, z), (0.45, 0.35, 0.45), C["light"]); m.box((x, 3.95, z), (0.6, 0.08, 0.6), C["lamp"])
 def bench(x, z, yaw):
     m.box((x, 0.4, z), (1.8, 0.08, 0.5), C["bench"], yaw=yaw); m.box((x, 0, z), (1.6, 0.4, 0.35), C["lamp"], yaw=yaw)
-def person(x, z, col, y=0.0):
-    m.cyl((x, z), 0.3, 0.26, y, y + 1.15, hexcol(col), seg=6); blob(x, y + 1.5, z, 0.28, hexcol("#f1c9a5"), seg=5)
-def kayak(x, z, yaw, col):
-    c, s = np.cos(yaw), np.sin(yaw); R = lambda u, v: (x + u * c + v * s, z - u * s + v * c)
-    m.prism([R(-1.7, 0), R(-1.0, -0.32), R(1.0, -0.32), R(1.7, 0), R(1.0, 0.32), R(-1.0, 0.32)], WY - 0.05, WY + 0.25, col, top=col)
-    blob(*R(0, 0)[:1], WY + 0.55, R(0, 0)[1], 0.22, hexcol("#f1c9a5"), seg=5)
+PANT_COLS = [hexcol(c) for c in ("#2f3b4c", "#4a5568", "#6b4f3a", "#2b4a6b", "#c9b79c")]
+def person(x, z, col, y=0.0, sit=False, face=None):
+    """산책하는 시민 (figures.standing_person). sit=True 면 돗자리·계단에 앉은 사람."""
+    yaw = rng.uniform(0, 2 * np.pi) if face is None else np.arctan2(-(face[1] - z), face[0] - x) + rng.uniform(-0.3, 0.3); kid = rng.random() < 0.25; sc = rng.uniform(0.68, 0.76) if kid else rng.uniform(0.95, 1.05)
+    skin, hair, pants = SKIN[rng.integers(0, 3)], HAIR[rng.integers(0, 4)], PANT_COLS[rng.integers(0, 5)]
+    style = str(rng.choice(HAIR_STYLES)); sleeve = "long" if rng.random() < 0.4 else "short"
+    if sit:
+        seated_person(m, x, y, z, yaw, hexcol(col), pants, skin=skin, hair=hair, scale=sc, style=style, sleeve=sleeve)
+    else:
+        bag = hexcol(str(rng.choice(["#6b4f3a", "#2f2f35", "#c7a27c"]))) if rng.random() < 0.3 else None
+        standing_person(m, x, y, z, yaw, hexcol(col), pants, skin=skin, hair=hair, scale=sc,
+                        pose=int(rng.choice([0, 0, 1, 2, 2])), skirt=bool(style in ("long", "pony") and rng.random() < 0.5),
+                        style=style, sleeve=sleeve, bag=bag)
+# ── 배에 탄 사람·배 모양 (tools/figures.py, 2026-12-06 다시 만듦) ──────────────
+PADDLE_BLADE = hexcol("#f2c230"); PANTS = hexcol("#2f3b4c")                # 사진처럼 노란 노 날, 검은 자루
+CANOE_GLASS, CANOE_RIM, CANOE_SEAT = hexcol("#cdeaf2"), hexcol("#2c3036"), hexcol("#3a3f46")
+def kayak_empty(col):
+    """선착장에 묶인 빈 카약: 갑판 위에 노가 비스듬히 놓여 있어요."""
+    kayak_hull(m, col, y0=WY)
+    m.beam((-0.95, WY + 0.31, 0.16), (0.95, WY + 0.31, -0.16), 0.04, 0.04, hexcol("#2a2d31"))
+    for u, v in ((-1.15, 0.2), (1.15, -0.2)):
+        m.box((u, WY + 0.29, v), (0.42, 0.025, 0.15), PADDLE_BLADE, yaw=0.17)
+def canoe_empty():
+    """선착장에 묶인 빈 투명 카약의 테두리·좌석 (투명 몸통은 따로)."""
+    canoe_trim(m, CANOE_RIM, CANOE_SEAT, WY)
+    m.beam((-1.0, WY + 0.04, 0.12), (1.0, WY + 0.04, -0.12), 0.04, 0.04, hexcol("#2a2d31"))
+    for u, v in ((-1.2, 0.15), (1.2, -0.15)):
+        m.box((u, WY + 0.03, v), (0.42, 0.02, 0.16), PADDLE_BLADE, yaw=0.12)
+CANOE_SEATS = (-0.8, 0.55)
+def canoe_paddlers(riders):
+    """두 사람이 탄 투명 카약: 테두리·좌석·사람(다리까지 비쳐 보여요). riders = [(옷색, 조끼색, 머리색, 머리모양, 모자), ...] 뒤→앞."""
+    canoe_trim(m, CANOE_RIM, CANOE_SEAT, WY, seats=CANOE_SEATS)
+    for u, (shirt, vest, hair, style, cap) in zip(CANOE_SEATS, riders):
+        seated_person(m, u, WY + 0.03, 0.0, 0.0, shirt, PANTS, hair=hair, vest=vest, cap=cap, arms=None, legs="out", style=style)
+def kayak_paddler(col, shirt, vest, hair, cap):
+    """노 젓는 사람이 탄 카약 (노와 팔은 따로 움직이는 조각)."""
+    kayak_hull(m, col, y0=WY, cockpit=-0.1)
+    seated_person(m, -0.1, WY + 0.1, 0.0, 0.0, shirt, PANTS, hair=hair, vest=vest, cap=cap, arms=None, legs=False, style="short")
+PADDLE_PIVOT = (-0.1, WY + 0.1 + 0.45, 0.0)                     # 노 젓는 팔이 도는 자리 (카약 기준: 앞, 높이, 옆)
 
 # ── 산책로: 가로등, 벤치, 갈대, 수련, 시민, 자전거 ─────────────────
 for i in range(0, NS, 6):
@@ -137,31 +180,69 @@ dc = at(ib, HWs[ib] - 1.0)                                          # 물 위로
 m.box((dc[0], -0.1, dc[1]), (16, 0.22, 3.6), C["deck"], yaw=yb)
 for k in range(17):
     q = dc + tb * (-8 + k) - nb * 1.7; m.box((q[0], 0.12, q[1]), (0.06, 0.8, 0.06), C["deck2"])
-for k, col in enumerate([C["kayakR"], C["kayakY"], C["kayakR"], C["kayakY"], C["kayakR"]]):
-    q = dc + tb * (-5 + k * 1.3) - nb * 4.2; kayak(q[0], q[1], yb + np.pi / 2 + 0.1 * k, col)
+KAYAK = {"r": build(kayak_empty, C["kayakR"]), "y": build(kayak_empty, C["kayakY"]), "c": build(canoe_empty)}
+CANOE_SHELL = build(lambda: canoe_shell(m, CANOE_GLASS, WY))
+for k, ck in enumerate("rcycc"):
+    q = dc + tb * (-5.2 + k * 1.45) - nb * 4.2; yw = yb + np.pi / 2 + 0.1 * k
+    PARTS.append((f"kayak-dock-{k}", f"kayak-{ck}", KAYAK[ck], (q[0], 0, q[1]), yw, {"kind": "bob", "phase": k * 0.9}))
+    if ck == "c":
+        PARTS.append((f"kayak-dock-{k}-glass", "canoe-glass", CANOE_SHELL, (q[0], 0, q[1]), yw,
+                      {"kind": "glass", "boat": f"kayak-dock-{k}", "pivot": [0, 0, 0]}))
 
 # ── 수상택시 ───────────────────────────────────────────────
-def taxi(i, side, rev=False):
-    q = at(i, side); yaw = yaw_at(i) + (np.pi if rev else 0); c, s = np.cos(yaw), np.sin(yaw)
-    R = lambda u, v: (q[0] + u * c + v * s, q[1] - u * s + v * c)
-    hull = [(4.2, 0), (3.2, -1.25), (-3.0, -1.3), (-3.4, -0.9), (-3.4, 0.9), (-3.0, 1.3), (3.2, 1.25)]
-    m.prism([R(u, v) for u, v in hull], WY - 0.3, WY + 0.55, C["hull"], top=C["white"])
-    m.prism([R(u * 1.02, v * 1.08) for u, v in hull], WY + 0.25, WY + 0.4, C["stripe"])
-    cab = [(2.0, 0), (1.4, -0.95), (-2.4, -0.95), (-2.4, 0.95), (1.4, 0.95)]
-    m.prism([R(u, v) for u, v in cab], WY + 0.55, WY + 1.0, C["white"])
-    m.prism([R(u * 0.98, v * 0.98) for u, v in cab], WY + 1.0, WY + 1.85, C["glass2"])
-    m.prism([R(u * 1.06, v * 1.12) for u, v in cab], WY + 1.85, WY + 2.05, C["white"])
-    for k in range(6):
-        for v in (-1, 1):
-            w = R(-3.8 - k * 1.1, v * (0.6 + k * 0.35)); m.box((w[0], WY + 0.01, w[1]), (1.0, 0.01, 0.22), C["foam"], yaw=yaw + v * 0.35)
-taxi(near(-60), 6); taxi(near(90), -5, rev=True); taxi(near(260), 3); taxi(near(380), -4, rev=True)
-for x, f, a, col in [(-110, -0.4, 0.2, C["kayakY"]), (-100, -0.2, -0.1, C["kayakR"]), (140, 0.3, 3.0, C["kayakR"]), (200, -0.3, 0.1, C["kayakY"]), (330, 0.2, 0.3, C["kayakR"])]:
-    i = near(x); q = at(i, f * HWs[i]); kayak(q[0], q[1], yaw_at(i) + a, col)
-def moonboat(x, z, col):
-    m.cyl((x, z), 1.3, 1.5, WY - 0.05, WY + 0.45, C["white"], seg=10, top=col)
-    m.cyl((x, z), 1.55, 1.55, WY + 0.25, WY + 0.4, C["stripe"], seg=10, cap=False); person(x, z, "#e07a5f", y=WY + 0.4)
-for x, f, col in [(-40, -0.55, "#fff3b0"), (-25, -0.2, "#bde0fe"), (-50, 0.3, "#ffc8dd")]:
-    i = near(x); q = at(i, f * HWs[i]); moonboat(q[0], q[1], hexcol(col))
+TAXI_PEOPLE = [(-2.2, -0.42, hexcol("#e07a5f"), HAIR[1], "long"), (-2.2, 0.42, hexcol("#3f6fb5"), HAIR[0], "short"),
+               (-1.45, 0.82, hexcol("#2a9d8f"), HAIR[3], "short"), (-0.7, -0.82, hexcol("#f2cc8f"), HAIR[2], "pony"),
+               (-0.7, -0.42, hexcol("#6d597a"), HAIR[0], "short"), (0.05, 0.42, hexcol("#e9edf2"), HAIR[1], "bun"),
+               (0.8, -0.82, hexcol("#81b29a"), HAIR[0], "short")]
+TAXI = build(lambda: water_taxi(m, WY, TAXI_PEOPLE)); TAXI_GLASS = build(lambda: water_taxi_glass(m, WY))
+for k, (x, side, rev) in enumerate([(-60, 6, False), (90, -5, True), (260, 3, False), (380, -4, True)]):
+    i = near(x); q = at(i, side)
+    PARTS.append((f"taxi-{k}", "taxi", TAXI, (q[0], 0, q[1]), yaw_at(i) + (np.pi if rev else 0), {"kind": "taxi", "i": i, "side": side, "rev": rev}))
+    PARTS.append((f"taxi-{k}-glass", "taxi-glass", TAXI_GLASS, (q[0], 0, q[1]), yaw_at(i) + (np.pi if rev else 0),
+                  {"kind": "glass", "boat": f"taxi-{k}", "pivot": [0, 0, 0]}))
+VESTS = [hexcol("#25282d"), hexcol("#f28c28"), hexcol("#25282d"), hexcol("#e4533f")]      # 사진 속 구명조끼는 대부분 검은색
+SHIRTS = [hexcol(c) for c in ("#3f6fb5", "#2a9d8f", "#6d597a", "#e9edf2", "#81b29a", "#e07a5f", "#f2cc8f")]
+def paddle_part(name, boat, pivot, yaw, q, shirt, sleeve, phase):
+    """노와 팔: 지도에서는 제자리에 보이도록 실제 자리에, 걸어 보기는 배에 붙여 노를 저어요."""
+    pu, py, pv = pivot; c_, s_ = np.cos(yaw), np.sin(yaw)
+    PARTS.append((name, name, build(lambda: paddle_arms(m, shirt, SKIN[0], PADDLE_BLADE, sleeve)),
+                  (q[0] + pu * c_ + pv * s_, py, q[1] - pu * s_ + pv * c_), yaw,
+                  {"kind": "paddle", "boat": boat, "pivot": [pu, py, pv], "phase": phase}))
+kk = 0
+for k, (x, f, a, kind) in enumerate([(-110, -0.4, 0.2, "c"), (-100, -0.2, -0.1, "r"), (140, 0.3, 3.0, "c"), (200, -0.3, 0.1, "c"), (330, 0.2, 0.3, "y")]):
+    i = near(x); q = at(i, f * HWs[i]); yaw = yaw_at(i) + a
+    if kind == "c":                                                         # 투명 카약에 두 사람
+        riders = []
+        for j in range(2):
+            riders.append((SHIRTS[kk % 7], VESTS[kk % 4], HAIR[kk % 4], HAIR_STYLES[(kk * 3) % 5], hexcol("#f2f2f2") if kk % 3 == 1 else None)); kk += 1
+        PARTS.append((f"kayak-{k}", f"canoe-{k}", build(canoe_paddlers, riders), (q[0], 0, q[1]), yaw, {"kind": "drift", "phase": k * 1.7}))
+        PARTS.append((f"kayak-{k}-glass", "canoe-glass", CANOE_SHELL, (q[0], 0, q[1]), yaw, {"kind": "glass", "boat": f"kayak-{k}", "pivot": [0, 0, 0]}))
+        for j, u in enumerate(CANOE_SEATS):
+            paddle_part(f"paddle-{k}-{j}", f"kayak-{k}", (u, WY + 0.03 + 0.45, 0.0), yaw, q, riders[j][0], "long" if (k + j) % 2 else "short", k * 0.8 + j * 0.35)
+    else:                                                                   # 1인 카약
+        shirt, vest, hair = SHIRTS[kk % 7], VESTS[(kk + 1) % 4], HAIR[kk % 4]; kk += 1
+        PARTS.append((f"kayak-{k}", f"kayak-paddler-{k}", build(kayak_paddler, C["kayakR"] if kind == "r" else C["kayakY"], shirt, vest, hair, None),
+                      (q[0], 0, q[1]), yaw, {"kind": "drift", "phase": k * 1.7}))
+        paddle_part(f"paddle-{k}", f"kayak-{k}", PADDLE_PIVOT, yaw, q, shirt, "short", k * 0.8)
+def moonboat(outer, people):
+    """문보트(송도 센트럴파크 사진 참고): 초승달 모양 배. 안쪽은 주황빛 나무, 받침배 위에 떠 있어요."""
+    seat = moon_boat(m, WY, outer, hexcol("#d08a4e"), hexcol("#5d6670"))
+    for v, shirt, sc, hair, style in people:
+        seated_person(m, -0.12, seat + 0.01, v, 0.0, hexcol(shirt), PANTS, hair=hair, scale=sc, style=style, legs="up")
+MOON_PEOPLE = [[(-0.3, "#e07a5f", 1.0, HAIR[1], "long"), (0.3, "#3f6fb5", 1.0, HAIR[0], "short")],
+               [(-0.3, "#2a9d8f", 1.0, HAIR[3], "short"), (0.28, "#ffb703", 0.72, HAIR[2], "pony")],
+               [(-0.3, "#6d597a", 1.0, HAIR[0], "bun"), (0.3, "#f2cc8f", 0.95, HAIR[1], "short")]]
+for k, (x, f, col, rot) in enumerate([(-40, -0.55, "#f6eedb", 0.6), (-25, -0.2, "#fbe7a1", 2.4), (-50, 0.3, "#f7d6de", 4.0)]):
+    i = near(x); q = at(i, f * HWs[i])
+    PARTS.append((f"moonboat-{k}", f"moonboat-{k}", build(moonboat, hexcol(col), MOON_PEOPLE[k]), (q[0], 0, q[1]), rot, {"kind": "drift", "phase": 2 + k * 2.3}))
+# 패밀리보트 (흰 차양 페달 보트)
+FAMILY = [[(-0.45, -0.3, hexcol("#3f6fb5"), 1.0, HAIR[0], "short"), (-0.45, 0.3, hexcol("#e07a5f"), 1.0, HAIR[1], "long"),
+           (0.35, 0.0, hexcol("#ffb703"), 0.7, HAIR[2], "pony")],
+          [(-0.45, -0.3, hexcol("#2a9d8f"), 1.0, HAIR[3], "short"), (-0.45, 0.3, hexcol("#f2cc8f"), 0.72, HAIR[0], "bun")]]
+for k, (x, f, a) in enumerate([(60, 0.35, 0.4), (255, -0.3, 2.8)]):
+    i = near(x); q = at(i, f * HWs[i])
+    PARTS.append((f"family-{k}", f"family-{k}", build(lambda k=k: family_boat(m, WY, hexcol("#f6f6f3"), FAMILY[k])),
+                  (q[0], 0, q[1]), yaw_at(i) + a, {"kind": "drift", "phase": 5 + k * 1.9}))
 
 # ── 토끼섬 (넓은 서쪽 물에 있는 작은 섬) ─────────────────────────
 ii = near(-75); ic = at(ii, -0.35 * HWs[ii])
@@ -173,17 +254,15 @@ for j in range(len(_rr)):
     A2 = np.array([ic[0] + r0 * 0.85 * np.cos(a0), 0.15, ic[1] + r0 * 0.6 * np.sin(a0)]); B2 = np.array([ic[0] + r1 * 0.85 * np.cos(a1), 0.15, ic[1] + r1 * 0.6 * np.sin(a1)])
     m.quad(A_, B_, B2, A2, C["stone"] if j % 2 else C["stone2"]); m.tri(np.array([ic[0], 0.5, ic[1]]), A2, B2, C["grass"] if j % 3 else C["grass2"])
 for dx, dz, k in [(-1.5, -0.3, "cherry"), (2, 0.6, "round")]: tree(ic[0] + dx, ic[1] + dz, k)
-def rabbit(x, z, yaw, col):
-    c_, s_ = np.cos(yaw), np.sin(yaw)
-    blob(x, 0.75, z, 0.42, col); blob(x + 0.45 * c_, 1.05, z - 0.45 * s_, 0.26, col)
-    for v in (-0.09, 0.09): m.beam((x + 0.45 * c_ + v * s_, 1.2, z - 0.45 * s_ + v * c_), (x + 0.4 * c_ + v * s_, 1.75, z - 0.4 * s_ + v * c_), 0.08, 0.05, col)
 for x, z, a, col in [(1, 1.6, 0.3, C["white"]), (-2.5, 1.8, 2.0, hexcol("#c9b49a")), (3.0, -1.5, 4.0, C["white"]), (0, -2.0, 1.0, hexcol("#8a6a4f"))]:
-    rabbit(ic[0] + x, ic[1] + z, a, col)
+    rabbit_model(m, ic[0] + x, 0.5 - 0.35 * min(1.0, np.hypot(x, z / 0.7) / 4.7) - 0.02, ic[1] + z, a, col, scale=1.8)
 
 # ── 분수: 물줄기가 줄지어 솟음 ─────────────────────────────────
 for k, x in enumerate(np.arange(150, 230, 8)):
     i = near(x); h = 3.5 + 1.8 * np.sin(k * 1.3)
-    m.cyl((PX[i], PZ[i]), 0.5, 0.06, WY, WY + h, C["foam"], seg=5, cap=False); blob(PX[i], WY + h, PZ[i], 0.7, C["foam"])
+    R = 1.0 + 0.25 * h
+    PARTS.append((f"jet-{k}", f"jet-{k}", build(lambda h=h, R=R: fountain_jet(m, h, R)), (PX[i], WY, PZ[i]), 0.0,
+                  {"kind": "jet", "phase": k * 0.7, "h": round(float(h), 2), "R": round(float(R), 2)}))
     m.cyl((PX[i], PZ[i]), 2.0, 2.0, WY + 0.01, WY + 0.03, C["shallow"], seg=10)
 
 # ── 남쪽 물가 계단 테라스 ───────────────────────────────────────
@@ -191,7 +270,7 @@ for i in range(near(20), near(70)):
     for st in range(4):
         q = at(i, HWs[i] + 1.2 - st * 0.9)
         m.box((q[0], WY + 0.05 + (3 - st) * 0.25 - 0.4, q[1]), (4.1, 0.45, 0.9), C["coping"] if st % 2 else C["stone"], yaw=yaw_at(i))
-    if rng.random() < 0.5: q = at(i, HWs[i] + 0.3); person(q[0], q[1], COLS[rng.integers(0, 8)], y=-0.3)
+    if rng.random() < 0.5: q = at(i, HWs[i] + 0.3); person(q[0], q[1], COLS[rng.integers(0, 8)], y=WY + 0.375, sit=True, face=at(i, 0))
 
 # ── 아치 다리 2개 ────────────────────────────────────────────
 def bridge(i, W2=2.4):
@@ -220,14 +299,8 @@ for k in range(4):
     for t in np.linspace(0, 1, n_ + 1): q = a + (b - a) * t; m.box((q[0], 0, q[1]), (0.1, 1.1, 0.1), C["fence"])
     for y in (0.45, 0.95): m.beam((a[0], y, a[1]), (b[0], y, b[1]), 0.07, 0.07, C["fence"])
 m.box((fc[0], 0.01, fc[1]), (FW - 0.2, 0.02, FD - 0.2), C["path2"], yaw=yf)
-def deer(x, z, yaw):
-    c, s = np.cos(yaw), np.sin(yaw); R = lambda u, v, y: (x + u * c + v * s, y, z - u * s + v * c)
-    m.box((x, 0.75, z), (1.2, 0.55, 0.45), C["deer"], yaw=yaw)
-    for u in (-0.45, 0.45):
-        for v in (-0.15, 0.15): m.beam(R(u, v, 0), R(u, v, 0.8), 0.1, 0.1, C["deer2"])
-    m.beam(R(0.5, 0, 1.1), R(0.8, 0, 1.75), 0.18, 0.18, C["deer"]); m.box(R(0.95, 0, 1.65), (0.45, 0.25, 0.25), C["deer"], yaw=yaw)
-    for v in (-0.08, 0.08): m.beam(R(0.85, v, 1.9), R(0.75, v * 3, 2.4), 0.05, 0.05, C["deer2"])
-deer(fc[0] - 2, fc[1], 0.4); deer(fc[0] + 2.5, fc[1] + 1, 2.6); deer(fc[0], fc[1] - 2, 1.4)
+deer_model(m, fc[0] - 2, 0.0, fc[1], 0.4, antlers=True); deer_model(m, fc[0] + 2.5, 0.0, fc[1] + 1, 2.6, scale=0.92, graze=True)
+deer_model(m, fc[0], 0.0, fc[1] - 2, 1.4, scale=0.9); deer_model(m, fc[0] + 1.2, 0.0, fc[1] + 2.4, 4.2, scale=0.62, col=hexcol("#b77a48"))  # 아기 사슴
 
 # ── 나무: 남쪽 산책로의 벚나무 줄, 북쪽 둥근 나무 줄, 잔디밭 숲 ─────────
 for i in range(1, NS, 3):
@@ -244,5 +317,22 @@ while len(spots) < 70:
 # 잔디밭 돗자리 소풍
 for x, f, col in [(-90, 20, "#e76f51"), (-20, 26, "#2a9d8f"), (70, -20, "#f4a261"), (180, 20, "#e9c46a"), (280, 24, "#e76f51")]:
     i = near(x); q = at(i, np.sign(f) * (HWs[i] + abs(f)))
-    m.box((q[0], 0.02, q[1]), (3.2, 0.04, 2.4), hexcol(col), yaw=yaw_at(i)); person(q[0] - 0.6, q[1], "#457b9d", y=-0.5); person(q[0] + 0.7, q[1] + 0.3, "#ffb4a2", y=-0.5)
-m.save(sys.argv[1] if len(sys.argv) > 1 else "central-park.glb", "central-park")
+    m.box((q[0], 0.02, q[1]), (3.2, 0.04, 2.4), hexcol(col), yaw=yaw_at(i)); person(q[0] - 0.6, q[1], "#457b9d", y=0.04, sit=True); person(q[0] + 0.7, q[1] + 0.3, "#ffb4a2", y=0.04, sit=True)
+out = sys.argv[1] if len(sys.argv) > 1 else "central-park.glb"
+m.save(out, "central-park")
+
+# ── 걸어 보기 장소 (x, y, z): 출발점과 기억 조각 자리 ─────────────────────
+def spot(q, y=0.1): return [round(float(q[0]), 2), y, round(float(q[1]), 2)]
+ibr = near(120)
+SPOTS = {
+    "start": spot(at(near(-120), HWs[near(-120)] + 4)),
+    "intake": spot(np.array([PX[0], PZ[0]]) - np.array([TX[0], TZ[0]]) * 6),
+    "boathouse": spot(at(ib, HWs[ib] + 4.5)),
+    "rabbit": spot(at(ii, -(HWs[ii] + 4))),
+    "bridge": spot(at(ibr, 0), 4.3),
+    "deer": spot(fc + nf * (FD / 2 + 2.5)),
+    "fountain": spot(at(near(190), HWs[near(190)] + 4)),
+}
+extras = {"water": WY, "spots": SPOTS,
+          "canal": {"x": PX.round(2).tolist(), "z": PZ.round(2).tolist(), "hw": HWs.round(2).tolist()}}
+save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "central-park-movers.glb"), "central-park movers", extras)

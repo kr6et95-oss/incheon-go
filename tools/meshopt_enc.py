@@ -93,27 +93,6 @@ def compress_file(path, quiet=False):
         if not quiet: print("  skip (already compressed)", path)
         return None
     acc, views = js["accessors"], js["bufferViews"]
-    prims = [p for m in js["meshes"] for p in m["primitives"]]
-    ai = sorted({a for p in prims for a in p["attributes"].values()})
-    # 꼭짓점 속성 읽기
-    attrs = {}
-    nv = acc[ai[0]]["count"]
-    for a in ai:
-        bv = views[acc[a]["bufferView"]]; st = bv["byteStride"]
-        assert acc[a]["count"] == nv and acc[a].get("byteOffset", 0) == 0
-        raw = np.frombuffer(bin_, np.uint8, bv["byteLength"], bv.get("byteOffset", 0))
-        attrs[a] = raw[:nv * st].reshape(nv, st)
-    idx = []
-    for p in prims:
-        a = acc[p["indices"]]; bv = views[a["bufferView"]]
-        dt = np.uint16 if a["componentType"] == 5123 else np.uint32
-        idx.append(np.frombuffer(bin_, dt, a["count"], bv.get("byteOffset", 0) + a.get("byteOffset", 0)).astype(np.int64))
-    # 꼭짓점 순서를 처음 쓰이는 순서로 (삼각형 순서는 그대로가 가장 작았어요)
-    allI = np.concatenate(idx)
-    _, first = np.unique(allI, return_index=True)
-    used = np.unique(allI)[np.argsort(first)]
-    order = np.concatenate([used, np.setdiff1d(np.arange(nv), used)])
-    remap = np.empty(nv, np.int64); remap[order] = np.arange(nv)
     # 새 버퍼 만들기: buffer 0 = 압축본(GLB BIN), buffer 1 = 풀었을 때 모양(파일에는 없음)
     comp, fb_len, new_views = [], 0, []
     def add(raw, ext):
@@ -123,16 +102,38 @@ def compress_file(path, quiet=False):
              "extensions": {"EXT_meshopt_compression": {"buffer": 0, "byteOffset": off, "byteLength": len(raw), **ext}}}
         fb_len += (v["byteLength"] + 3) & ~3
         new_views.append(v); return len(new_views) - 1
-    for a in ai:
-        V = attrs[a][order]; st = V.shape[1]
-        acc[a]["bufferView"] = add(encode_vertex_buffer(V), {"_len": nv * st, "_extra": {"byteStride": st, "target": 34962},
-                                                             "byteStride": st, "count": nv, "mode": "ATTRIBUTES"})
-        acc[a].pop("byteOffset", None)
-    for p, I in zip(prims, idx):
-        a = acc[p["indices"]]; isz = 2 if a["componentType"] == 5123 else 4
-        a["bufferView"] = add(encode_index_sequence(remap[I]), {"_len": len(I) * isz, "_extra": {"target": 34963},
-                                                                 "byteStride": isz, "count": len(I), "mode": "INDICES"})
-        a.pop("byteOffset", None)
+    for mesh in js["meshes"]:                                                # 메시마다 따로 (움직이는 조각 파일은 메시가 여러 개)
+        prims = mesh["primitives"]
+        ai = sorted({a for p in prims for a in p["attributes"].values()})
+        # 꼭짓점 속성 읽기
+        attrs = {}
+        nv = acc[ai[0]]["count"]
+        for a in ai:
+            bv = views[acc[a]["bufferView"]]; st = bv["byteStride"]
+            assert acc[a]["count"] == nv and acc[a].get("byteOffset", 0) == 0
+            raw = np.frombuffer(bin_, np.uint8, bv["byteLength"], bv.get("byteOffset", 0))
+            attrs[a] = raw[:nv * st].reshape(nv, st)
+        idx = []
+        for p in prims:
+            a = acc[p["indices"]]; bv = views[a["bufferView"]]
+            dt = np.uint16 if a["componentType"] == 5123 else np.uint32
+            idx.append(np.frombuffer(bin_, dt, a["count"], bv.get("byteOffset", 0) + a.get("byteOffset", 0)).astype(np.int64))
+        # 꼭짓점 순서를 처음 쓰이는 순서로 (삼각형 순서는 그대로가 가장 작았어요)
+        allI = np.concatenate(idx)
+        _, first = np.unique(allI, return_index=True)
+        used = np.unique(allI)[np.argsort(first)]
+        order = np.concatenate([used, np.setdiff1d(np.arange(nv), used)])
+        remap = np.empty(nv, np.int64); remap[order] = np.arange(nv)
+        for a in ai:
+            V = attrs[a][order]; st = V.shape[1]
+            acc[a]["bufferView"] = add(encode_vertex_buffer(V), {"_len": nv * st, "_extra": {"byteStride": st, "target": 34962},
+                                                                 "byteStride": st, "count": nv, "mode": "ATTRIBUTES"})
+            acc[a].pop("byteOffset", None)
+        for p, I in zip(prims, idx):
+            a = acc[p["indices"]]; isz = 2 if a["componentType"] == 5123 else 4
+            a["bufferView"] = add(encode_index_sequence(remap[I]), {"_len": len(I) * isz, "_extra": {"target": 34963},
+                                                                     "byteStride": isz, "count": len(I), "mode": "INDICES"})
+            a.pop("byteOffset", None)
     js["bufferViews"] = new_views
     bb = b"".join(comp)
     js["buffers"] = [{"byteLength": len(bb)}, {"byteLength": fb_len, "extensions": {"EXT_meshopt_compression": {"fallback": True}}}]

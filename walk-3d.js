@@ -1,0 +1,847 @@
+// INCHEON GO! — 랜드마크 걸어 보기 (2026-12-06)
+// 복원한 랜드마크 카드에서 '걸어 보기'를 누르면, 그 랜드마크 모형 안을 미추와 함께 걸으며 '기억 조각'을 찾아요.
+// app.js 가 incheon-go:walk 이벤트로 { id } 를 보냅니다. 설정: data/world.js 의 landmark.walk
+//  - 움직이기: 가고 싶은 곳을 누르면 미추가 그쪽으로 가요. 끌면 둘러보고, 휠·두 손가락으로 멀리/가까이. 키보드 W A S D·화살표도 돼요.
+//  - 걸을 수 있는 곳: 모형의 위를 보는 면(땅·길·다리)을 칸(0.5m)마다 높이로 적어 두고, 물·벽·높은 턱은 막습니다.
+//  - 살아 있는 공원: 물결이 일렁이고(물 면만 셰이더로), model.parts 의 배·분수 물줄기가 움직여요.
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const LOW_POWER = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700;
+const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+const SAVE_KEY = "incheongo.walk.v1";
+const SUN = new THREE.Vector3(-90, 130, 95).normalize(); // 지도와 같은 해 방향
+const SPEED = 6.5;        // 미추가 가는 빠르기 (m/s)
+const HOVER = 1.3;       // 미추가 땅 위에 떠 있는 높이 (m)
+const MICHU_SIZE = 1.7;   // 미추 키 (m)
+const CELL = 0.5;         // 걸을 곳 칸 크기 (m)
+const LAYERS = 4;         // 한 칸에 적어 두는 높이(층) 수: 땅, 다리, 나무 위 등
+const STEP_UP = 0.6, STEP_DOWN = 1.6; // 한 번에 오를 수 있는 턱 / 내려갈 수 있는 높이
+const MIN_WALK_Y = -0.3;  // 이보다 낮은 곳(물가 돌 비탈·물)은 내려가지 않아요. 미추가 수로에 빠져 보이지 않게.
+const PICK_RADIUS = 3.4;  // 기억 조각을 줍는 거리 (m)
+
+const landmarks = () => window.incheonGo?.landmarks || window.INCHEON_GO_WORLD?.landmarks || [];
+const byId = (id) => landmarks().find((l) => l.id === id);
+const sound = (name) => { try { window.IncheonSound?.play(name); } catch { /* 소리가 없어도 계속 */ } };
+
+// ── 저장: 대원(프로필)마다 랜드마크별로 찾은 조각 자리 이름 ─────────────────────
+function saveKey() { return `${SAVE_KEY}:${window.incheonGo?.getProfileId?.() ?? "default"}`; }
+function loadSave() { try { return JSON.parse(localStorage.getItem(saveKey())) || {}; } catch { return {}; } }
+function foundSet(id) { return new Set(loadSave()[id] || []); }
+function markFound(id, spot) {
+  const all = loadSave(); const list = new Set(all[id] || []); list.add(spot); all[id] = [...list];
+  try { localStorage.setItem(saveKey(), JSON.stringify(all)); } catch { /* 저장 못 해도 계속 */ }
+}
+// stats: 걸어 보기 한 장면을 그리는 데 걸린 시간(ms, 평균)과 초당 장면 수 — 느린 기기 확인용
+const stats = { frameMs: 0, fps: 0 };
+window.IncheonWalk = { found: (id) => foundSet(id).size, stats, debug: () => ({ me, world, view, michu, stepToward, walkTo }) };
+
+function radialTexture(stops) {
+  const c = document.createElement("canvas"); c.width = c.height = 128;
+  const ctx = c.getContext("2d"); const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  stops.forEach(([at, color]) => g.addColorStop(at, color));
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+
+// 하늘(배경·반사): 위는 파랗고 지평선은 밝게. 지도(landmarks-3d.js)와 같은 색.
+const ZENITH = new THREE.Color(0x3f7fd6), HORIZON = new THREE.Color(0xe6eef4), GROUND = new THREE.Color(0x6d7166);
+function skyDome(radius, withSun) {
+  const geo = new THREE.SphereGeometry(radius, 48, 24); const pos = geo.attributes.position; const colors = []; const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i) / radius;
+    if (y >= 0) c.copy(HORIZON).lerp(ZENITH, Math.pow(y, 0.6)); else c.copy(HORIZON).lerp(GROUND, Math.min(1, -y * 4));
+    colors.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  const group = new THREE.Group();
+  group.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })));
+  if (withSun) {
+    const sun = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.064, 16, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(14, 12.5, 10) }));
+    sun.position.copy(SUN).multiplyScalar(radius * 0.88); group.add(sun);
+  }
+  return group;
+}
+
+// ── 물결 셰이더: 물 높이 근처의 파란 면만 골라, 시간에 따라 일렁이는 법선과 매끈한 반사를 줍니다 ──────
+const waterUniforms = { uTime: { value: 0 }, uWaterY: { value: -0.75 } };
+function addWaterShader(material) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = waterUniforms.uTime; shader.uniforms.uWaterY = waterUniforms.uWaterY;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vWalkPos;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvWalkPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>
+varying vec3 vWalkPos; uniform float uTime; uniform float uWaterY; float walkWater = 0.0; vec2 walkG = vec2(0.0);
+vec2 walkWave(vec2 p, vec2 d, float k, float s, float a) { return a * k * d * cos(dot(p, d) * k + uTime * s); }`)
+      .replace("#include <color_fragment>", `#include <color_fragment>
+walkWater = step(abs(vWalkPos.y - uWaterY), 0.07) * step(diffuseColor.r + 0.08, diffuseColor.b);
+if (walkWater > 0.5) {
+  vec2 p = vWalkPos.xz;
+  walkG = walkWave(p, vec2(0.8, 0.6), 0.9, 1.5, 0.11) + walkWave(p, vec2(-0.5, 0.866), 1.7, 2.0, 0.06)
+        + walkWave(p, vec2(0.95, -0.31), 3.1, 2.8, 0.03) + walkWave(p, vec2(-0.2, -0.98), 5.3, 3.6, 0.016);
+  diffuseColor.rgb *= 1.0 + 0.35 * (walkG.x + walkG.y);
+}`)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nif (walkWater > 0.5) roughnessFactor = 0.1;")
+      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nif (walkWater > 0.5) metalnessFactor = 0.0;")
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+if (walkWater > 0.5) normal = normalize((viewMatrix * vec4(normalize(vec3(-walkG.x, 1.0, -walkG.y)), 0.0)).xyz);`);
+  };
+  material.customProgramCacheKey = () => "walk-water";
+  material.needsUpdate = true;
+}
+
+// ── 걸을 수 있는 곳 지도 ────────────────────────────────────────────────────
+// 칸마다 위를 보는 면의 높이(층)를 LAYERS 개까지, 세로 벽이 차지하는 높이 범위를 적어 둡니다.
+function buildWalkGrid(root) {
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root);
+  const x0 = box.min.x - 1, z0 = box.min.z - 1;
+  const W = Math.ceil((box.max.x + 1 - x0) / CELL), H = Math.ceil((box.max.z + 1 - z0) / CELL);
+  const layers = new Float32Array(W * H * LAYERS).fill(NaN);
+  const wallLo = new Float32Array(W * H).fill(Infinity), wallHi = new Float32Array(W * H).fill(-Infinity);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3();
+  const addLayer = (cell, y) => {
+    const o = cell * LAYERS; let free = -1;
+    for (let k = 0; k < LAYERS; k++) {
+      const v = layers[o + k];
+      if (Number.isNaN(v)) { if (free < 0) free = k; continue; }
+      if (Math.abs(v - y) < 0.25) { if (y > v) layers[o + k] = y; return; }
+    }
+    if (free >= 0) layers[o + free] = y;
+  };
+  const addWall = (x, z, lo, hi) => {
+    const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
+    if (i < 0 || j < 0 || i >= W || j >= H) return;
+    const cell = j * W + i; wallLo[cell] = Math.min(wallLo[cell], lo); wallHi[cell] = Math.max(wallHi[cell], hi);
+  };
+  root.traverse((mesh) => {
+    if (!mesh.isMesh) return;
+    const pos = mesh.geometry.attributes.position, col = mesh.geometry.attributes.color, index = mesh.geometry.index;
+    const count = index ? index.count : pos.count;
+    for (let t = 0; t < count; t += 3) {
+      const ia = index ? index.getX(t) : t, ib = index ? index.getX(t + 1) : t + 1, ic = index ? index.getX(t + 2) : t + 2;
+      a.fromBufferAttribute(pos, ia).applyMatrix4(mesh.matrixWorld);
+      b.fromBufferAttribute(pos, ib).applyMatrix4(mesh.matrixWorld);
+      c.fromBufferAttribute(pos, ic).applyMatrix4(mesh.matrixWorld);
+      n.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a));
+      const len = n.length(); if (len < 1e-9) continue;
+      const ny = Math.abs(n.y / len);
+      if (ny > 0.6) {
+        // 물(파란 면)은 걷지 못하는 곳이라 적지 않습니다.
+        if (col) {
+          const r = col.getX(ia) + col.getX(ib) + col.getX(ic), bl = col.getZ(ia) + col.getZ(ib) + col.getZ(ic);
+          if (bl > r + 0.3 && Math.max(a.y, b.y, c.y) < 0) continue;
+        }
+        const minI = Math.max(0, Math.floor((Math.min(a.x, b.x, c.x) - x0) / CELL)), maxI = Math.min(W - 1, Math.floor((Math.max(a.x, b.x, c.x) - x0) / CELL));
+        const minJ = Math.max(0, Math.floor((Math.min(a.z, b.z, c.z) - z0) / CELL)), maxJ = Math.min(H - 1, Math.floor((Math.max(a.z, b.z, c.z) - z0) / CELL));
+        const det = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+        if (Math.abs(det) < 1e-9) continue;
+        for (let j = minJ; j <= maxJ; j++) {
+          const pz = z0 + (j + 0.5) * CELL;
+          for (let i = minI; i <= maxI; i++) {
+            const px = x0 + (i + 0.5) * CELL;
+            const u = ((px - a.x) * (c.z - a.z) - (c.x - a.x) * (pz - a.z)) / det;
+            const v = ((b.x - a.x) * (pz - a.z) - (px - a.x) * (b.z - a.z)) / det;
+            if (u < -0.02 || v < -0.02 || u + v > 1.02) continue;
+            addLayer(j * W + i, a.y + u * (b.y - a.y) + v * (c.y - a.y));
+          }
+        }
+      } else if (ny < 0.35) {
+        // 세로 벽: 바닥에서 본 자리는 선이라, 세 변을 따라 점을 찍어 칸에 높이 범위를 적습니다.
+        const lo = Math.min(a.y, b.y, c.y), hi = Math.max(a.y, b.y, c.y);
+        if (hi - lo < 0.05) continue;
+        for (const [p, q] of [[a, b], [b, c], [c, a]]) {
+          const steps = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / (CELL * 0.5)));
+          for (let s = 0; s <= steps; s++) addWall(p.x + ((q.x - p.x) * s) / steps, p.z + ((q.z - p.z) * s) / steps, lo, hi);
+        }
+      }
+    }
+  });
+  // 높이 h 에서 (x, z) 로 갈 때 디딜 높이. 오를 수 있는 가장 높은 층을 고릅니다(그래야 다리 끝에서 다리 위로 올라가요). 못 가면 null.
+  const surface = (x, z, h) => {
+    const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
+    if (i < 0 || j < 0 || i >= W || j >= H) return null;
+    const cell = j * W + i; let best = null;
+    for (let k = 0; k < LAYERS; k++) {
+      const y = layers[cell * LAYERS + k];
+      if (Number.isNaN(y) || y > h + STEP_UP || y < h - STEP_DOWN || y < MIN_WALK_Y) continue;
+      if (wallLo[cell] < y + 1.2 && wallHi[cell] > y + 0.3) continue; // 벽·나무줄기·울타리·사람
+      if (best === null || y > best) best = y;
+    }
+    return best;
+  };
+  // 처음 설 곳: (x, z) 에서 높이 hint 에 가장 가까운 디딜 곳(벽 없는 곳)
+  const dropAt = (x, z, hint = 0) => {
+    const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
+    if (i < 0 || j < 0 || i >= W || j >= H) return hint;
+    const cell = j * W + i; let best = null;
+    for (let k = 0; k < LAYERS; k++) {
+      const y = layers[cell * LAYERS + k];
+      if (Number.isNaN(y) || (wallLo[cell] < y + 1.2 && wallHi[cell] > y + 0.3)) continue;
+      if (best === null || Math.abs(y - hint) < Math.abs(best - hint)) best = y;
+    }
+    return best ?? hint;
+  };
+
+  // ── 길 찾기(A*): 칸 + 층을 한 자리로 보고, 이웃 칸으로 오를 수 있는 높이면 이어요. 다리처럼 돌아가는 길도 찾아요.
+  // 목표가 물 위처럼 갈 수 없는 곳이면, 목표에 가장 가까이 갈 수 있는 곳까지 가요.
+  const N = W * H * LAYERS;
+  const gScore = new Float32Array(N), parent = new Int32Array(N), stamp = new Uint16Array(N), closed = new Uint16Array(N);
+  let curStamp = 0;
+  const heapS = new Int32Array(1 << 20), heapF = new Float32Array(1 << 20); let heapN = 0;
+  const push = (s, f) => {
+    if (heapN >= heapS.length) return;
+    let i = heapN++;
+    while (i > 0) { const p = (i - 1) >> 1; if (heapF[p] <= f) break; heapS[i] = heapS[p]; heapF[i] = heapF[p]; i = p; }
+    heapS[i] = s; heapF[i] = f;
+  };
+  const pop = () => {
+    const top = heapS[0]; const s = heapS[--heapN], f = heapF[heapN]; let i = 0;
+    while (true) {
+      let c = 2 * i + 1; if (c >= heapN) break;
+      if (c + 1 < heapN && heapF[c + 1] < heapF[c]) c++;
+      if (heapF[c] >= f) break;
+      heapS[i] = heapS[c]; heapF[i] = heapF[c]; i = c;
+    }
+    heapS[i] = s; heapF[i] = f; return top;
+  };
+  // 칸 cell 로 높이 h 에서 디딜 층 번호(가장 높은 것), 없으면 -1
+  const layerFor = (cell, h) => {
+    let best = -1, by = -Infinity;
+    for (let k = 0; k < LAYERS; k++) {
+      const y = layers[cell * LAYERS + k];
+      if (Number.isNaN(y) || y > h + STEP_UP || y < h - STEP_DOWN || y < MIN_WALK_Y) continue;
+      if (wallLo[cell] < y + 1.2 && wallHi[cell] > y + 0.3) continue;
+      if (y > by) { by = y; best = k; }
+    }
+    return best;
+  };
+  const NB = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+  const center = (cell) => [x0 + ((cell % W) + 0.5) * CELL, z0 + (Math.floor(cell / W) + 0.5) * CELL];
+  // (ax, az, ah) 에서 (bx, bz) 까지 곧장 걸어갈 수 있는지 (길을 곧게 펴는 데 씀). 미추 몸 폭만큼 양옆도 봐요.
+  const straight = (ax, az, ah, bx, bz, by) => {
+    const d = Math.hypot(bx - ax, bz - az); if (d < 1e-6) return true;
+    const n = Math.max(1, Math.ceil(d / (CELL * 0.4))), px = (-(bz - az) / d) * 0.35, pz = ((bx - ax) / d) * 0.35;
+    for (const o of [0, 1, -1]) {
+      let h = ah;
+      for (let s = 1; s <= n; s++) {
+        const y = surface(ax + ((bx - ax) * s) / n + px * o, az + ((bz - az) * s) / n + pz * o, h);
+        if (y === null) return false; h = y;
+      }
+      if (o === 0 && Math.abs(h - by) >= 0.35) return false;
+    }
+    return true;
+  };
+  const findPath = (sx, sz, sh, tx, tz) => {
+    const si = Math.floor((sx - x0) / CELL), sj = Math.floor((sz - z0) / CELL);
+    if (si < 0 || sj < 0 || si >= W || sj >= H) return null;
+    let sk = layerFor(sj * W + si, sh);
+    if (sk < 0) return null;
+    const ti = Math.floor((tx - x0) / CELL), tj = Math.floor((tz - z0) / CELL);
+    const hfun = (i, j) => { const dx = Math.abs(i - ti), dz = Math.abs(j - tj); return Math.max(dx, dz) + (Math.SQRT2 - 1) * Math.min(dx, dz); };
+    curStamp = (curStamp + 1) & 0xffff; if (curStamp === 0) { stamp.fill(0); closed.fill(0); curStamp = 1; }
+    heapN = 0;
+    const start = (sj * W + si) * LAYERS + sk;
+    stamp[start] = curStamp; gScore[start] = 0; parent[start] = -1; push(start, hfun(si, sj));
+    let bestS = start, bestH = hfun(si, sj), expanded = 0;
+    while (heapN > 0 && expanded < 250000) {
+      const s = pop();
+      if (closed[s] === curStamp) continue; // 더 짧은 길로 이미 다녀간 자리
+      closed[s] = curStamp; expanded++;
+      const cell = (s / LAYERS) | 0, k = s % LAYERS, i = cell % W, j = (cell / W) | 0, y = layers[s];
+      const hh = hfun(i, j);
+      if (hh < bestH) { bestH = hh; bestS = s; }
+      if (i === ti && j === tj) { bestS = s; break; }
+      const g0 = gScore[s];
+      for (const [di, dj, cost] of NB) {
+        const ni = i + di, nj = j + dj;
+        if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
+        const ncell = nj * W + ni; const nk = layerFor(ncell, y);
+        if (nk < 0) continue;
+        if (di && dj && (layerFor(j * W + ni, y) < 0 || layerFor(nj * W + i, y) < 0)) continue; // 모서리 가로지르기 금지
+        const ns = ncell * LAYERS + nk; if (closed[ns] === curStamp) continue;
+        const ng = g0 + cost + Math.abs(layers[ns] - y) * 2;
+        if (stamp[ns] === curStamp && gScore[ns] <= ng) continue;
+        stamp[ns] = curStamp; gScore[ns] = ng; parent[ns] = s; push(ns, ng + hfun(ni, nj));
+      }
+    }
+    // 거꾸로 따라가 칸 가운데 점들을 모으고, 곧장 갈 수 있는 곳은 건너뛰어 길을 곧게 폅니다.
+    const raw = [];
+    for (let s = bestS; s >= 0; s = parent[s]) { const c = center((s / LAYERS) | 0); raw.push([c[0], c[1], layers[s]]); if (s === start) break; }
+    raw.reverse();
+    if (((bestS / LAYERS) | 0) === tj * W + ti) raw[raw.length - 1] = [tx, tz, raw[raw.length - 1][2]]; // 목표 칸에 닿았으면 누른 자리 그대로
+    const out = []; let a = [sx, sz, sh], i = 0;
+    while (i < raw.length - 1) {
+      let j = Math.min(raw.length - 1, i + 60);
+      while (j > i + 1 && !straight(a[0], a[1], a[2], raw[j][0], raw[j][1], raw[j][2])) j--;
+      out.push(raw[j]); a = raw[j]; i = j;
+    }
+    return out;
+  };
+  return { surface, dropAt, findPath };
+}
+
+// ── 화면 ─────────────────────────────────────────────────────────────────────
+let ui = null, renderer, scene, camera, sunLight, raf = 0, lastTime = 0;
+let world = null;        // 지금 열린 랜드마크: { id, def, root, statics, movers, grid, frags, spots }
+let michu = null, michuShadow = null, michuGlow = null;
+const cache = new Map(); // 랜드마크 id → 불러온 gltf 들 (다시 열 때 빠르게)
+const keys = new Set();
+const view = { yaw: 0.6, pitch: 0.5, dist: 17, target: new THREE.Vector3(), lastDrag: -10 };
+const me = { pos: new THREE.Vector3(), h: 0, goal: null, dir: new THREE.Vector3(0, 0, 1), moving: false, bump: 0 };
+
+function build() {
+  const wrap = document.createElement("div");
+  wrap.className = "walk-view"; wrap.hidden = true;
+  wrap.innerHTML = `<canvas aria-label="걸어 보기 화면"></canvas>
+    <div class="walk-top glass"><b data-w-name></b><span data-w-count></span></div>
+    <button class="close-quiz walk-close" type="button" data-w-close aria-label="걸어 보기 닫기">×</button>
+    <p class="walk-hint" data-w-hint>가고 싶은 곳을 눌러요 · 끌어서 둘러보기</p>
+    <p class="walk-loading" data-w-loading>가는 중…</p>
+    <section class="walk-card glass" data-w-card hidden role="dialog" aria-live="polite">
+      <span class="quiz-step" data-w-step></span>
+      <h3 data-w-title></h3>
+      <p data-w-text></p>
+      <p class="walk-michu"><img src="./assets/michu/happy.png" alt=""><span data-w-michu></span></p>
+      <button class="answer-button continue" type="button" data-w-ok>계속 걷기 →</button>
+    </section>`;
+  document.body.appendChild(wrap);
+  const $ = (s) => wrap.querySelector(s);
+  ui = { wrap, canvas: $("canvas"), name: $("[data-w-name]"), count: $("[data-w-count]"), hint: $("[data-w-hint]"), loading: $("[data-w-loading]"),
+    card: $("[data-w-card]"), step: $("[data-w-step]"), title: $("[data-w-title]"), text: $("[data-w-text]"), michu: $("[data-w-michu]"), ok: $("[data-w-ok]") };
+  $("[data-w-close]").addEventListener("click", close);
+  ui.ok.addEventListener("click", () => { ui.card.hidden = true; sound("close"); if (world?.done) close(); });
+
+  renderer = new THREE.WebGLRenderer({ canvas: ui.canvas, antialias: !LOW_POWER, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(LOW_POWER ? 1.5 : 2, window.devicePixelRatio || 1));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  renderer.shadowMap.enabled = !LOW_POWER;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(HORIZON.clone(), 160, 900);
+  camera = new THREE.PerspectiveCamera(50, 1, 0.3, 2400);
+  scene.add(camera);
+  scene.add(new THREE.AmbientLight(0xe2ece8, 0.3));
+  scene.add(new THREE.HemisphereLight(0xecf9ff, 0x6b7268, 0.9));
+  sunLight = new THREE.DirectionalLight(0xfff5df, 2.8);
+  sunLight.castShadow = !LOW_POWER;
+  sunLight.shadow.mapSize.set(2048, 2048);
+  Object.assign(sunLight.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 400 });
+  sunLight.shadow.camera.updateProjectionMatrix();
+  sunLight.shadow.bias = -0.0005; sunLight.shadow.normalBias = 0.04;
+  scene.add(sunLight, sunLight.target);
+  const fill = new THREE.DirectionalLight(0x9fd8ef, 0.9); fill.position.set(75, 45, -80); scene.add(fill);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene(); envScene.add(skyDome(50, true));
+  scene.environment = pmrem.fromScene(envScene, 0.02).texture;
+  scene.environmentIntensity = 0.5;
+  scene.add(skyDome(2000, false));
+
+  // 미추: 등불지기. 몸은 assets/michu/michu.glb, 발밑에 둥근 그림자, 따뜻한 빛.
+  michu = new THREE.Group(); michu.rotation.order = "YXZ"; scene.add(michu);
+  michuShadow = new THREE.Mesh(new THREE.CircleGeometry(0.8, 32), new THREE.MeshBasicMaterial({
+    map: radialTexture([[0, "rgba(20,30,20,.45)"], [1, "rgba(20,30,20,0)"]]), transparent: true, depthWrite: false }));
+  michuShadow.rotation.x = -Math.PI / 2; scene.add(michuShadow);
+  michuGlow = new THREE.PointLight(0xffc860, LOW_POWER ? 0 : 6, 7, 1.6); michuGlow.position.y = 0.55; michu.add(michuGlow);
+  loader.load(new URL("./assets/michu/michu.glb?v=1", document.baseURI).href, (gltf) => {
+    const root = gltf.scene; const box = new THREE.Box3().setFromObject(root);
+    const size = box.getSize(new THREE.Vector3()); const center = box.getCenter(new THREE.Vector3());
+    root.position.sub(center); root.position.y += size.y / 2;
+    const holder = new THREE.Group(); holder.scale.setScalar(MICHU_SIZE / size.y); holder.add(root);
+    holder.rotation.y = Math.PI / 2; // 미추 모형의 얼굴은 -x 쪽이라, 얼굴이 가는 쪽(+z)을 보게 돌려요
+    root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    michu.add(holder);
+  });
+
+  bindInput();
+  window.addEventListener("resize", resize);
+}
+
+function resize() {
+  if (!ui || ui.wrap.hidden) return;
+  const w = ui.wrap.clientWidth, h = ui.wrap.clientHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
+}
+
+// ── 조작: 누르면 그곳으로, 끌면 둘러보기, 휠·두 손가락으로 거리 ─────────────────────
+function bindInput() {
+  const pointers = new Map(); let downAt = null, pinch = null;
+  const c = ui.canvas;
+  c.addEventListener("pointerdown", (e) => {
+    c.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    downAt = pointers.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now(), moved: false } : null;
+    if (pointers.size === 2) { const [p, q] = [...pointers.values()]; pinch = { d: Math.hypot(p.x - q.x, p.y - q.y), dist: view.dist }; }
+  });
+  c.addEventListener("pointermove", (e) => {
+    const prev = pointers.get(e.pointerId); if (!prev) return;
+    const dx = e.clientX - prev.x, dy = e.clientY - prev.y; pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2 && pinch) {
+      const [p, q] = [...pointers.values()]; const d = Math.hypot(p.x - q.x, p.y - q.y);
+      view.dist = THREE.MathUtils.clamp(pinch.dist * pinch.d / Math.max(20, d), 7, 45); return;
+    }
+    if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 8) downAt.moved = true;
+    if (downAt?.moved) {
+      view.yaw -= dx * 0.006; view.pitch = THREE.MathUtils.clamp(view.pitch + dy * 0.004, 0.12, 1.25); view.lastDrag = performance.now() / 1000;
+    }
+  });
+  const up = (e) => {
+    pointers.delete(e.pointerId); if (pointers.size < 2) pinch = null;
+    if (downAt && !downAt.moved && performance.now() - downAt.t < 600) tapAt(e.clientX, e.clientY);
+    downAt = null;
+  };
+  c.addEventListener("pointerup", up); c.addEventListener("pointercancel", (e) => { pointers.delete(e.pointerId); downAt = null; pinch = null; });
+  c.addEventListener("wheel", (e) => { e.preventDefault(); view.dist = THREE.MathUtils.clamp(view.dist * Math.exp(e.deltaY * 0.0012), 7, 45); }, { passive: false });
+  window.addEventListener("keydown", (e) => {
+    if (!ui || ui.wrap.hidden) return;
+    if (e.key === "Escape") { if (!ui.card.hidden) ui.card.hidden = true; else close(); return; }
+    const k = { w: "f", arrowup: "f", s: "b", arrowdown: "b", a: "l", arrowleft: "l", d: "r", arrowright: "r", q: "tl", e: "tr" }[e.key.toLowerCase()];
+    if (k) { keys.add(k); e.preventDefault(); }
+  });
+  window.addEventListener("keyup", (e) => {
+    const k = { w: "f", arrowup: "f", s: "b", arrowdown: "b", a: "l", arrowleft: "l", d: "r", arrowright: "r", q: "tl", e: "tr" }[e.key.toLowerCase()];
+    if (k) keys.delete(k);
+  });
+}
+
+function setGoal(x, z) { me.goal = new THREE.Vector3(x, 0, z); me.bestDist = Infinity; me.stuckAt = performance.now() / 1000; }
+// 누른 곳까지 길을 찾아 들를 점(route)을 차례로 목표로 삼아요.
+function walkTo(x, z, replan = false) {
+  if (!replan) me.replans = 0;
+  me.final = [x, z];
+  const route = world.grid.findPath(me.pos.x, me.pos.z, me.h, x, z) || [[x, z]];
+  me.route = route.slice(1);
+  if (route.length) setGoal(route[0][0], route[0][1]); else me.goal = null;
+}
+const raycaster = new THREE.Raycaster();
+function tapAt(clientX, clientY) {
+  if (!world || !ui.card.hidden) return;
+  const r = ui.canvas.getBoundingClientRect();
+  raycaster.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
+  const hit = raycaster.intersectObject(world.statics, true)[0];
+  if (!hit) return;
+  walkTo(hit.point.x, hit.point.z);
+  showGoalMark(hit.point);
+  ui.hint.classList.add("faded");
+}
+
+// 누른 곳에 잠깐 퍼지는 고리
+let goalMark = null;
+function showGoalMark(p) {
+  if (!goalMark) {
+    goalMark = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.8, 40), new THREE.MeshBasicMaterial({ color: 0xffe27a, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+    goalMark.rotation.x = -Math.PI / 2; goalMark.renderOrder = 5; scene.add(goalMark);
+  }
+  goalMark.position.set(p.x, p.y + 0.06, p.z); goalMark.userData.born = performance.now() / 1000; goalMark.visible = true;
+}
+
+// ── 기억 조각: 빛기둥과 떠 있는 빛 구슬 ──────────────────────────────────────
+const orbTexture = () => radialTexture([[0, "rgba(255,250,220,1)"], [0.25, "rgba(255,214,110,.85)"], [1, "rgba(255,190,60,0)"]]);
+const beamTexture = () => {
+  const c = document.createElement("canvas"); c.width = 4; c.height = 128; const ctx = c.getContext("2d");
+  const g = ctx.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, "rgba(255,220,120,0)"); g.addColorStop(1, "rgba(255,206,90,.32)");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 4, 128); return new THREE.CanvasTexture(c);
+};
+function makeFragment(spotPos) {
+  const g = new THREE.Group(); g.position.copy(spotPos);
+  const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 2), new THREE.MeshStandardMaterial({ color: 0xffe08a, emissive: 0xffb830, emissiveIntensity: 2.2, roughness: 0.3 }));
+  orb.position.y = 1.6; g.add(orb);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: orbTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  glow.scale.setScalar(3.2); orb.add(glow);
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.9, 40, 16, 1, true), new THREE.MeshBasicMaterial({
+    map: beamTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
+  beam.position.y = 20; g.add(beam);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.5, 48), new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08; g.add(ring);
+  g.userData = { orb, glow, beam, ring, phase: Math.random() * 6 };
+  return g;
+}
+
+// ── 열기 · 닫기 ────────────────────────────────────────────────────────────
+async function loadWorld(def) {
+  if (cache.has(def.id)) return cache.get(def.id);
+  const url = (u) => new URL(u, document.baseURI).href;
+  const [statics, movers] = await Promise.all([loader.loadAsync(url(def.model.url)), def.model.parts ? loader.loadAsync(url(def.model.parts)) : null]);
+  const root = new THREE.Group();
+  root.add(statics.scene);
+  // 여러 조각이 같은 재질을 나눠 쓰니, 밝기는 재질마다 한 번만 바꿔요 (조각마다 바꾸면 배가 점점 어두워져요).
+  const tuned = new Set();
+  const tune = (m, water) => {
+    if (tuned.has(m)) return; tuned.add(m);
+    m.side = THREE.DoubleSide; if (def.model.brightness) m.color.multiplyScalar(def.model.brightness); if (water) addWaterShader(m);
+  };
+  statics.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    o.receiveShadow = true; o.castShadow = true;
+    [].concat(o.material).forEach((m) => tune(m, true));
+  });
+  const extras = movers?.scene.userData || {};
+  if (movers) {
+    root.add(movers.scene);
+    movers.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true;
+      [].concat(o.material).forEach((m) => tune(m, false));
+    });
+  }
+  if (typeof extras.water === "number") waterUniforms.uWaterY.value = extras.water;
+  const grid = buildWalkGrid(statics.scene);
+  // 공원 밖: 잔디 들판과 송도의 높은 빌딩 숲(멀리 보이는 배경). 들판은 공원 자리를 비워 둬야 땅보다 낮은 수로가 가려지지 않아요.
+  const field = new THREE.Mesh(makeFieldGeometry(extras.canal), new THREE.MeshStandardMaterial({ color: 0x7fa35e, roughness: 1 }));
+  field.position.y = -0.3; field.receiveShadow = true; root.add(field);
+  root.add(makeSkyline(new THREE.Box3().setFromObject(statics.scene)));
+  const movers3d = setupMovers(movers?.scene, extras.canal);
+  const data = { root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {} };
+  cache.set(def.id, data);
+  return data;
+}
+
+// 공원 둘레 들판: 큰 네모에서 공원 모양(수로 중심선 양쪽으로 잔디밭 끝까지)을 오려 낸 판
+function makeFieldGeometry(canal) {
+  const outer = new THREE.Shape([[-2000, -2000], [2000, -2000], [2000, 2000], [-2000, 2000]].map(([x, y]) => new THREE.Vector2(x, y)));
+  if (canal) {
+    const X = canal.x, Z = canal.z, HW = canal.hw, n = X.length, edge = 28.4;
+    const side = (i, s) => {
+      const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1); const dx = X[b] - X[a], dz = Z[b] - Z[a], l = Math.hypot(dx, dz);
+      const off = s * (HW[i] + edge); return new THREE.Vector2(X[i] - (dz / l) * off, -(Z[i] + (dx / l) * off)); // 모양 y = -z
+    };
+    const pts = [];
+    for (let i = 0; i < n; i++) pts.push(side(i, 1));
+    for (let i = n - 1; i >= 0; i--) pts.push(side(i, -1));
+    outer.holes.push(new THREE.Path(pts));
+  }
+  const geo = new THREE.ShapeGeometry(outer);
+  geo.rotateX(-Math.PI / 2);
+  return geo;
+}
+
+// 송도 빌딩 숲: 공원 둘레(조금 떨어진 곳)에 높고 낮은 유리 빌딩을 늘어놓습니다. 모양은 어림으로 만든 배경이에요.
+function makeSkyline(box) {
+  const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
+  const geo = new THREE.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.2 });
+  const towers = [];
+  const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
+  const hx = (box.max.x - box.min.x) / 2 + 40, hz = (box.max.z - box.min.z) / 2 + 40;
+  for (let k = 0; k < 140; k++) {
+    const a = rnd() * Math.PI * 2, r = 1 + rnd() * 0.9;
+    const x = cx + Math.cos(a) * hx * r, z = cz + Math.sin(a) * hz * r * 1.6;
+    if (Math.abs(x - cx) < hx && Math.abs(z - cz) < hz) continue;
+    towers.push({ x, z, w: 18 + rnd() * 22, d: 18 + rnd() * 22, h: 30 + rnd() * rnd() * 150, c: rnd() });
+  }
+  const mesh = new THREE.InstancedMesh(geo, mat, towers.length);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color();
+  towers.forEach((t, i) => {
+    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 0.6 - 0.3);
+    m.compose(new THREE.Vector3(t.x, -0.3, t.z), q, new THREE.Vector3(t.w, t.h, t.d)); mesh.setMatrixAt(i, m);
+    mesh.setColorAt(i, col.setHSL(0.56 + t.c * 0.06, 0.18 + t.c * 0.15, 0.62 + t.c * 0.16));
+  });
+  return mesh;
+}
+
+// 움직이는 조각: extras.kind = bob(제자리 출렁) · drift(천천히 떠다님) · taxi(수로를 따라 한 바퀴) · jet(분수 물줄기)
+function setupMovers(scene, canal) {
+  if (!scene) return [];
+  const list = [];
+  let loop = null;
+  if (canal) {
+    // 수상택시 길: 수로 오른쪽 차선으로 가서 끝에서 반원을 그려 돌아오는 고리
+    const X = canal.x, Z = canal.z, n = X.length; const lane = 5;
+    const i0 = Math.max(2, X.findIndex((x) => x > 5)), i1 = Math.min(n - 3, X.findIndex((x) => x > 440) > 0 ? X.findIndex((x) => x > 440) : n - 3);
+    const tan = (i) => { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1); const dx = X[b] - X[a], dz = Z[b] - Z[a]; const l = Math.hypot(dx, dz); return [dx / l, dz / l]; };
+    const at = (i, off) => { const [tx, tz] = tan(i); return new THREE.Vector3(X[i] - tz * off, 0, Z[i] + tx * off); };
+    const pts = [];
+    for (let i = i0; i <= i1; i++) pts.push(at(i, lane));
+    for (let k = 1; k < 12; k++) { const a = (k / 12) * Math.PI; const [tx, tz] = tan(i1); const c = at(i1, 0); pts.push(new THREE.Vector3(c.x - tz * lane * Math.cos(a) + tx * lane * Math.sin(a), 0, c.z + tx * lane * Math.cos(a) + tz * lane * Math.sin(a))); }
+    for (let i = i1; i >= i0; i--) pts.push(at(i, -lane));
+    for (let k = 1; k < 12; k++) { const a = (k / 12) * Math.PI; const [tx, tz] = tan(i0); const c = at(i0, 0); pts.push(new THREE.Vector3(c.x + tz * lane * Math.cos(a) - tx * lane * Math.sin(a), 0, c.z - tx * lane * Math.cos(a) - tz * lane * Math.sin(a))); }
+    loop = new THREE.CatmullRomCurve3(pts, true, "centripetal");
+  }
+  let taxiCount = 0;
+  [...scene.children].forEach((obj) => {
+    const ex = obj.userData || {};
+    const yaw = 2 * Math.atan2(obj.quaternion.y, obj.quaternion.w);
+    const item = { obj, kind: ex.kind, phase: ex.phase || 0, base: obj.position.clone(), yaw };
+    if (item.kind === "taxi") { item.u = (taxiCount++ * 0.25 + 0.05) % 1; item.yawNow = yaw; }
+    if (ex.boat) {
+      // 노·팔·유리는 지도용으로 제자리에 놓여 있어요. 걸어 보기에서는 배에 붙여 함께 떠다녀요(노는 젓기도 해요).
+      const boat = scene.getObjectByName(ex.boat);
+      if (boat) { boat.add(obj); obj.position.fromArray(ex.pivot || [0, 0, 0]); obj.quaternion.identity(); }
+    }
+    if (item.kind === "glass") {
+      // 투명 카약 몸통·수상택시 창문: 안에 탄 사람이 비쳐 보이는 유리
+      obj.traverse((o) => { if (o.isMesh) { o.material = glassMaterial(o.material); o.castShadow = false; o.renderOrder = 2; } });
+    }
+    if (item.kind === "jet") {
+      // 물줄기는 살짝 비치게, 꼭대기에서 물방울이 흩어져 떨어지게
+      obj.traverse((o) => { if (o.isMesh) { o.material = jetMaterial(o.material); o.castShadow = false; } });
+      item.spray = makeSpray(ex.h || 3, ex.R || 2); obj.add(item.spray);
+    }
+    list.push(item);
+  });
+  list.loop = loop;
+  return list;
+}
+
+const jetMaterials = new Map();
+function jetMaterial(base) {
+  if (!jetMaterials.has(base)) {
+    const m = base.clone();
+    Object.assign(m, { transparent: true, opacity: 0.86, depthWrite: false, roughness: 0.3, metalness: 0, emissiveIntensity: 1 });
+    m.emissive = new THREE.Color(0x9cc4d6);
+    jetMaterials.set(base, m);
+  }
+  return jetMaterials.get(base);
+}
+const glassMaterials = new Map();
+function glassMaterial(base) {
+  if (!glassMaterials.has(base)) {
+    const m = base.clone();
+    Object.assign(m, { transparent: true, opacity: 0.32, depthWrite: false, roughness: 0.05, metalness: 0.1, side: THREE.DoubleSide });
+    glassMaterials.set(base, m);
+  }
+  return glassMaterials.get(base);
+}
+// 물방울: 물줄기와 같은 포물선을 따라 떨어지는 작은 점들 (분수 조각 기준 좌표)
+const SPRAY = 150;
+let dropTexture = null;
+function makeSpray(h, R) {
+  dropTexture = dropTexture || radialTexture([[0, "rgba(255,255,255,1)"], [0.45, "rgba(235,248,255,.75)"], [1, "rgba(235,248,255,0)"]]);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(SPRAY * 3), 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.24, map: dropTexture, transparent: true, opacity: 0.9, depthWrite: false, color: 0xf4fbff }));
+  pts.frustumCulled = false;
+  pts.userData = { h, R, seeds: Array.from({ length: SPRAY }, () => ({ th: Math.random() * Math.PI * 2, rr: R * (0.55 + Math.random() * 0.65), ph: Math.random(), sp: 0.55 + Math.random() * 0.5, up: 0.3 + Math.random() * 0.9 })) };
+  return pts;
+}
+function updateSpray(pts, t) {
+  const { h, seeds } = pts.userData; const a = pts.geometry.attributes.position.array;
+  seeds.forEach((s, i) => {
+    const q = (t * s.sp + s.ph) % 1;
+    a[i * 3] = Math.cos(s.th) * s.rr * q;
+    a[i * 3 + 1] = Math.max(0.02, h * (1 - q * q) + s.up * q * (1 - q) * 2);
+    a[i * 3 + 2] = Math.sin(s.th) * s.rr * q;
+  });
+  pts.geometry.attributes.position.needsUpdate = true;
+}
+
+function animateMovers(movers, t, dt) {
+  const loop = movers.loop;
+  for (const it of movers) {
+    const { obj, phase } = it;
+    if (it.kind === "bob" || it.kind === "drift") {
+      let x = it.base.x, z = it.base.z, yaw = it.yaw;
+      if (it.kind === "drift") { x += Math.cos(t * 0.11 + phase) * 2.6; z += Math.sin(t * 0.09 + phase) * 1.6; yaw += Math.sin(t * 0.07 + phase) * 0.5; }
+      obj.position.set(x, it.base.y + Math.sin(t * 1.4 + phase) * 0.05, z);
+      obj.rotation.set(Math.sin(t * 1.1 + phase) * 0.035, yaw, Math.sin(t * 1.3 + phase * 2) * 0.05, "YXZ");
+    } else if (it.kind === "taxi" && loop) {
+      it.u = (it.u + (dt * 3.2) / loop.getLength()) % 1;
+      const p = loop.getPointAt(it.u), d = loop.getTangentAt(it.u);
+      const want = Math.atan2(-d.z, d.x); // 뱃머리(+x)를 가는 쪽으로
+      let diff = want - it.yawNow; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); it.yawNow += diff * Math.min(1, dt * 3);
+      obj.position.set(p.x, Math.sin(t * 1.2 + phase) * 0.04, p.z);
+      obj.rotation.set(Math.sin(t * 0.9 + it.u * 40) * 0.02, it.yawNow, -diff * 0.15, "YXZ");
+    } else if (it.kind === "jet") {
+      const s = 0.8 + 0.2 * Math.sin(t * 1.6 + phase) + 0.04 * Math.sin(t * 7.3 + phase * 3);
+      obj.scale.set(1 + (1 - s) * 0.3, s, 1 + (1 - s) * 0.3);
+      if (it.spray) updateSpray(it.spray, t);
+    } else if (it.kind === "paddle") {
+      // 노 젓기: 앞뒤 축으로 번갈아 기울이며(한쪽 날이 물에 잠김) 살짝 앞뒤로 젓기
+      const a = t * 2.4 + phase;
+      obj.rotation.set(Math.sin(a) * 0.4, Math.cos(a) * 0.3, 0, "XYZ");
+    }
+  }
+}
+
+async function open(id) {
+  const def = byId(id);
+  if (!def?.walk || !def.model?.url) return;
+  if (!ui) build();
+  ui.wrap.hidden = false; document.body.classList.add("walk-open");
+  ui.name.textContent = def.name; ui.count.textContent = ""; ui.loading.hidden = false; ui.card.hidden = true;
+  ui.hint.classList.remove("faded");
+  resize();
+  sound("open");
+  try { window.IncheonSound?.ambience("수로 공원 새들"); } catch { /* 소리 없음 */ }
+  let data;
+  try { data = await loadWorld(def); } catch (error) {
+    console.error("걸어 보기 모형을 불러오지 못했습니다.", error);
+    ui.loading.textContent = "모형을 불러오지 못했어요. 잠시 뒤 다시 해 보세요."; return;
+  }
+  if (ui.wrap.hidden) return; // 불러오는 사이 닫았어요
+  if (world) scene.remove(world.root, ...world.frags.map((f) => f.group));
+  scene.add(data.root);
+  const found = foundSet(id);
+  const frags = def.walk.fragments.map((f, i) => {
+    const s = data.spots[f.spot]; if (!s) return null;
+    const p = new THREE.Vector3(s[0], data.grid.dropAt(s[0], s[2], s[1]), s[2]);
+    const group = makeFragment(p); group.visible = !found.has(f.spot); scene.add(group);
+    return { ...f, index: i, group, pos: p, taken: found.has(f.spot) };
+  }).filter(Boolean);
+  world = { id, def, ...data, frags, done: false };
+  const st = data.spots[def.walk.start] || [0, 0, 0];
+  me.pos.set(st[0], 0, st[2]); me.h = data.grid.dropAt(st[0], st[2], st[1]); me.goal = null; me.moving = false;
+  // 첫 화면: 가장 가까운 남은 조각 쪽을 바라보게
+  const next = frags.filter((f) => !f.taken).sort((a, b) => a.pos.distanceTo(me.pos) - b.pos.distanceTo(me.pos))[0];
+  if (next) view.yaw = Math.atan2(me.pos.x - next.pos.x, me.pos.z - next.pos.z);
+  view.dist = 14; view.pitch = 0.4; view.target.set(me.pos.x, me.h + HOVER, me.pos.z);
+  updateCount();
+  ui.loading.hidden = true;
+  lastTime = performance.now() / 1000;
+  cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
+}
+
+function close() {
+  if (!ui || ui.wrap.hidden) return;
+  ui.wrap.hidden = true; document.body.classList.remove("walk-open");
+  cancelAnimationFrame(raf); raf = 0; keys.clear();
+  sound("close");
+  try { window.IncheonSound?.ambience(null); } catch { /* 소리 없음 */ }
+  // 지도 쪽 그리기(미추·안개)를 다시 깨웁니다.
+  try { window.incheonGo?.map?.triggerRepaint(); window.incheonGo?.colorMap?.triggerRepaint(); } catch { /* 지도 없음 */ }
+  window.dispatchEvent(new CustomEvent("incheon-go:walk-closed", { detail: { id: world?.id } }));
+}
+
+function updateCount() {
+  const total = world.frags.length, got = world.frags.filter((f) => f.taken).length;
+  ui.count.textContent = got >= total ? `기억 조각 ${got}/${total} ✓` : `기억 조각 ${got}/${total}`;
+}
+
+function collect(f) {
+  f.taken = true; markFound(world.id, f.spot);
+  f.group.userData.fly = 0; sound("correct");
+  const total = world.frags.length, got = world.frags.filter((x) => x.taken).length;
+  world.done = got >= total;
+  updateCount();
+  ui.step.textContent = `기억 조각 ${got}/${total}`;
+  ui.title.textContent = f.title; ui.text.textContent = f.text; ui.michu.textContent = f.michu || "";
+  ui.ok.textContent = world.done ? `${world.def.name}의 기억을 모두 찾았어요! 지도로 →` : "계속 걷기 →";
+  if (world.done) setTimeout(() => sound("mission"), 400);
+  ui.card.hidden = false; me.goal = null;
+}
+
+// 한 걸음: 곧장 갈 수 없으면 비스듬히(25°, 50°, 75°, 100°) 돌아서 사람·가로등·나무를 피해 가요. 간 쪽 방향(없으면 null)
+// 한번 돈 쪽(왼쪽/오른쪽)을 기억해 계속 그쪽으로 돌아요. 번갈아 돌면 장애물 앞에서 제자리를 맴돌아요.
+const TURNS = [0.44, 0.87, 1.31, 1.75];
+function stepToward(grid, who, dir, length) {
+  let moved = null, left = length;
+  const side = who.turnSide || 1;
+  const order = [0, ...TURNS.map((a) => a * side), ...TURNS.map((a) => -a * side)];
+  while (left > 1e-4) {
+    const s = Math.min(left, CELL * 0.45); left -= s; let ok = false;
+    for (const a of order) {
+      const c = Math.cos(a), sn = Math.sin(a), dx = dir.x * c - dir.z * sn, dz = dir.x * sn + dir.z * c;
+      const h = grid.surface(who.pos.x + dx * s, who.pos.z + dz * s, who.h);
+      if (h === null) continue;
+      who.pos.x += dx * s; who.pos.z += dz * s; who.h = h; ok = true;
+      if (a !== 0) who.turnSide = Math.sign(a);
+      moved = (moved || new THREE.Vector3()).set(dx, 0, dz); break;
+    }
+    if (!ok) break;
+  }
+  return moved;
+}
+
+// ── 한 장면 그리기 ──────────────────────────────────────────────────────────
+const tmp = new THREE.Vector3();
+function frame(now) {
+  raf = requestAnimationFrame(frame);
+  const t = now / 1000, dt = Math.min(0.05, t - lastTime); const t0 = performance.now();
+  if (t > lastTime) stats.fps = stats.fps * 0.95 + (1 / (t - lastTime)) * 0.05;
+  lastTime = t;
+  if (!world) return;
+  const calm = reducedMotion();
+  waterUniforms.uTime.value = calm ? 0 : t;
+  if (!calm) animateMovers(world.movers, t, dt);
+
+  // 키보드: 카메라가 보는 쪽 기준으로 움직이기, Q/E 로 돌기
+  const fwd = new THREE.Vector3(-Math.sin(view.yaw), 0, -Math.cos(view.yaw)), right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+  if (keys.has("tl")) view.yaw += dt * 1.6;
+  if (keys.has("tr")) view.yaw -= dt * 1.6;
+  const kdir = new THREE.Vector3();
+  if (keys.has("f")) kdir.add(fwd); if (keys.has("b")) kdir.sub(fwd); if (keys.has("l")) kdir.sub(right); if (keys.has("r")) kdir.add(right);
+  if (kdir.lengthSq() > 0) { kdir.normalize(); me.route = null; me.final = null; setGoal(me.pos.x + kdir.x * 3, me.pos.z + kdir.z * 3); }
+  if (!ui.card.hidden) me.goal = null;
+
+  // 걷기: 목표 쪽으로 작은 걸음씩, 막히면 옆으로 미끄러지기, 그래도 막히면 멈춤
+  me.moving = false;
+  if (me.goal) {
+    tmp.subVectors(me.goal, me.pos).setY(0);
+    const dist = tmp.length();
+    if (dist < (me.route?.length ? 0.6 : 0.3)) {
+      const next = me.route?.shift();
+      if (next) setGoal(next[0], next[1]); else { me.goal = null; me.final = null; }
+    }
+    else {
+      const step = stepToward(world.grid, me, tmp.normalize(), Math.min(dist, SPEED * dt));
+      if (step) { me.moving = true; me.dir.lerp(step, Math.min(1, dt * 8)).normalize(); }
+      // 오래 제자리면(막다른 곳) 멈춰요
+      if (dist < me.bestDist - 0.5) { me.bestDist = dist; me.stuckAt = t; }
+      if (!step || t - me.stuckAt > 2) {
+        // 길을 따라가다 걸리면 그 자리에서 길을 다시 찾아요(세 번까지). 그래도 안 되면 멈춰요.
+        if (me.final && me.replans < 3) { me.replans++; walkTo(me.final[0], me.final[1], true); }
+        else { me.goal = null; me.route = null; me.final = null; me.bump = t; }
+      }
+    }
+  }
+
+  // 미추: 둥실둥실, 가는 쪽을 보며 살짝 기울기
+  const bob = calm ? 0 : Math.sin(t * 2.2) * 0.12;
+  const groundY = me.h;
+  michu.position.set(me.pos.x, groundY + HOVER + bob, me.pos.z);
+  const wantYaw = Math.atan2(me.dir.x, me.dir.z);
+  let dy = wantYaw - michu.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  michu.rotation.y += dy * Math.min(1, dt * 6);
+  michu.rotation.x = THREE.MathUtils.lerp(michu.rotation.x, me.moving ? 0.18 : 0, Math.min(1, dt * 5));
+  michu.rotation.z = calm ? 0 : Math.sin(t * 1.7) * 0.06 + (t - me.bump < 0.4 ? Math.sin((t - me.bump) * 40) * 0.12 : 0);
+  michuShadow.position.set(me.pos.x, groundY + 0.04, me.pos.z);
+  michuShadow.scale.setScalar(1 - bob * 0.6);
+  michuGlow.intensity = LOW_POWER ? 0 : 5 + Math.sin(t * 3) * 1.2;
+
+  // 기억 조각: 빛 구슬이 둥실, 가까이 가면 주워요
+  for (const f of world.frags) {
+    const u = f.group.userData;
+    if (u.fly !== undefined) {
+      u.fly += dt / 0.7;
+      const k = Math.min(1, u.fly);
+      u.orb.position.lerpVectors(new THREE.Vector3(0, 1.6, 0), tmp.copy(michu.position).sub(f.group.position), k * k);
+      u.orb.scale.setScalar(1 - k * 0.8); u.beam.material.opacity = 1 - k; u.ring.material.opacity = 0.6 * (1 - k);
+      if (k >= 1) { f.group.visible = false; delete u.fly; }
+      continue;
+    }
+    if (f.taken || !f.group.visible) continue;
+    u.orb.position.y = 1.6 + (calm ? 0 : Math.sin(t * 2 + u.phase) * 0.2);
+    u.orb.rotation.y = t * 0.8;
+    u.ring.scale.setScalar(1 + (calm ? 0 : 0.12 * Math.sin(t * 3 + u.phase)));
+    const near = Math.hypot(f.pos.x - me.pos.x, f.pos.z - me.pos.z) < PICK_RADIUS && Math.abs(f.pos.y - groundY) < 2.5;
+    if (near && ui.card.hidden) collect(f);
+  }
+  if (goalMark?.visible) {
+    const age = t - goalMark.userData.born;
+    goalMark.scale.setScalar(1 + age * 1.5); goalMark.material.opacity = Math.max(0, 1 - age * 1.6);
+    if (age > 0.7) goalMark.visible = false;
+  }
+
+  // 카메라: 미추 뒤를 부드럽게 따라가요. 걷는 동안(조금 전에 끌지 않았다면) 천천히 뒤쪽으로 돌아요.
+  if (me.moving && t - view.lastDrag > 1.5 && kdir.lengthSq() === 0) {
+    const behind = Math.atan2(-me.dir.x, -me.dir.z);
+    let d = behind - view.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); view.yaw += d * Math.min(1, dt * 0.9);
+  }
+  view.target.lerp(tmp.set(me.pos.x, groundY + HOVER, me.pos.z), Math.min(1, dt * 6));
+  const cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
+  camera.position.set(view.target.x + Math.sin(view.yaw) * cp * view.dist, view.target.y + sp * view.dist, view.target.z + Math.cos(view.yaw) * cp * view.dist);
+  camera.position.y = Math.max(camera.position.y, groundY + 0.8);
+  camera.lookAt(view.target);
+  // 해 그림자는 미추 둘레만 (멀리는 이미 그늘이 구워져 있어요)
+  sunLight.position.copy(view.target).addScaledVector(SUN, 200); sunLight.target.position.copy(view.target);
+  renderer.render(scene, camera);
+  stats.frameMs = stats.frameMs * 0.95 + (performance.now() - t0) * 0.05;
+}
+
+window.addEventListener("incheon-go:walk", (event) => { open(event.detail?.id); });

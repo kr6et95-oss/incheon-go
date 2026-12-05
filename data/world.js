@@ -314,7 +314,20 @@ window.INCHEON_GO_WORLD = {
       height: 6,
       camera: { center: [126.6322, 37.39452], zoom: 16.5, pitch: 55, bearing: -12 },
       // 코드로 직접 만든 모델 (tools/make_central_park.py). 위치는 수상택시를 타는 웨스트보트하우스 기준입니다.
-      model: { url: "./assets/central-park/central-park.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      // parts: 배·분수 물줄기처럼 움직이는 조각. 지도에서는 제자리에 붙고, 걸어 보기에서 움직여요.
+      model: { url: "./assets/central-park/central-park.glb?v=20261206z2", parts: "./assets/central-park/central-park-movers.glb?v=20261206z2", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      // 걸어 보기(walk-3d.js): 복원한 뒤 랜드마크 카드에서 '걸어 보기'를 누르면 공원 안을 미추와 걸으며 기억 조각을 찾아요.
+      // spot 은 tools/make_central_park.py 가 움직이는 조각 파일(extras.spots)에 적어 둔 자리 이름입니다.
+      walk: {
+        start: "start",
+        fragments: [
+          { spot: "intake", title: "바닷물이 흐르는 수로", text: "센트럴파크 수로에는 바닷물이 흘러요. 바닷물을 끌어와 만든 우리나라 첫 해수공원이에요.", michu: "물가에 서 보면 짭조름한 바다 냄새가 날 거야!" },
+          { spot: "boathouse", title: "웨스트보트하우스", text: "이곳에서 수상택시를 타요. 배를 타고 수로를 따라가며 공원을 구경할 수 있어요.", michu: "저기 지나가는 배 보여? 저게 수상택시야!" },
+          { spot: "rabbit", title: "토끼섬", text: "수로 가운데 작은 섬에는 토끼들이 살아서 '토끼섬'이라고 불러요.", michu: "깡총깡총! 섬에 사는 토끼들이 보이니?" },
+          { spot: "bridge", title: "다리 위에서 본 공원", text: "센트럴파크라는 이름은 미국 뉴욕의 센트럴파크에서 따왔어요. 높은 빌딩 숲 한가운데에 넓은 공원이 있는 모습이 닮았어요.", michu: "다리 위에 오르니 빌딩 숲이 한눈에 보여!" },
+          { spot: "deer", title: "사슴 농장", text: "공원 안에는 사슴을 가까이에서 볼 수 있는 사슴 농장도 있어요.", michu: "쉿, 사슴들이 놀라지 않게 살금살금!" },
+        ],
+      },
     },
     {
       id: "city-museum",

@@ -140,6 +140,7 @@ if (map && window.maplibregl) {
   const tick = (now) => {
     requestAnimationFrame(tick);
     if (document.hidden || reducedMotion() || now - lastFrame < 1000 / FPS) return;
+    if (document.body.classList.contains("walk-open")) return; // 걸어 보기 중에는 지도를 다시 그리지 않아요
     lastFrame = now;
     map.triggerRepaint();
   };

@@ -3035,6 +3035,7 @@ function showLandmarkCard(id) {
   quizExplain.innerHTML = `<b>되찾은 기억</b>${facts.map((fact) => `· ${fact}`).join("<br>")}`;
   answerOptions.innerHTML = `
     <button class="answer-button continue" data-orbit="${id}" type="button">한 바퀴 둘러보기 ↻</button>
+    ${landmark.walk ? `<button class="answer-button" data-walk="${id}" type="button"><span>🚶</span>걸어 보기 · 기억 조각 ${window.IncheonWalk?.found(id) ?? 0}/${landmark.walk.fragments.length}</button>` : ""}
     ${bonus ? `<button class="answer-button" data-mission-open="${missions.indexOf(bonus)}" type="button"><span>★</span>보너스 미션 · ${bonus.title}</button>` : ""}
   `;
   quizModal.hidden = false;
@@ -3263,6 +3264,12 @@ answerOptions.addEventListener("click", (event) => {
   if (button.dataset.orbit) {
     quizModal.hidden = true;
     orbitLandmark(landmarkById.get(button.dataset.orbit));
+    return;
+  }
+  if (button.dataset.walk) {
+    // 걸어 보기(walk-3d.js): 랜드마크 안을 미추와 걸으며 기억 조각을 찾아요.
+    quizModal.hidden = true;
+    window.dispatchEvent(new CustomEvent("incheon-go:walk", { detail: { id: button.dataset.walk } }));
     return;
   }
   if (button.dataset.missionOpen) {
