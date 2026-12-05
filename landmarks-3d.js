@@ -98,6 +98,88 @@ function createBeam(def) {
   return beam;
 }
 
+// 해방되는 순간: 땅을 따라 퍼지는 빛의 물결 두 겹 + 소용돌이치며 솟는 빛 알갱이
+let sparkTexture = null;
+function getSparkTexture() {
+  if (sparkTexture) return sparkTexture;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 64;
+  const context = canvas.getContext("2d");
+  const gradient = context.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gradient.addColorStop(0, "rgba(255,255,255,1)");
+  gradient.addColorStop(0.3, "rgba(255,255,255,.6)");
+  gradient.addColorStop(1, "rgba(255,255,255,0)");
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 64, 64);
+  sparkTexture = new THREE.CanvasTexture(canvas);
+  return sparkTexture;
+}
+const SPARK_COUNT = 140;
+function createRevealFx(def) {
+  const height = Math.max(def.height || 0, 40);
+  const base = Math.max(18, Math.min(90, height * 0.45));
+  const group = new THREE.Group();
+  const rings = [0, 0.18].map((delay) => {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.8, 1, 96),
+      new THREE.MeshBasicMaterial({ color: 0xa8e82a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 1;
+    ring.userData.delay = delay;
+    group.add(ring);
+    return ring;
+  });
+  const positions = new Float32Array(SPARK_COUNT * 3);
+  const colors = new Float32Array(SPARK_COUNT * 4);
+  const seeds = Array.from({ length: SPARK_COUNT }, () => ({
+    angle: Math.random() * Math.PI * 2,
+    radius: base * (0.2 + Math.random() * 0.9),
+    rise: height * (1.2 + Math.random() * 1.6),
+    delay: Math.random() * 0.35,
+    spin: (Math.random() < 0.5 ? -1 : 1) * (1.2 + Math.random() * 1.8),
+    warm: Math.random(),
+  }));
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 4)); // 네 번째 값 = 투명도
+  const sparks = new THREE.Points(geometry, new THREE.PointsMaterial({
+    // 지도 카메라에서는 거리별 크기 계산이 맞지 않아 화면 픽셀 크기로 그립니다.
+    size: 11 * Math.min(2, window.devicePixelRatio || 1), sizeAttenuation: false, map: getSparkTexture(), vertexColors: true,
+    transparent: true, depthWrite: false, toneMapped: false,
+  }));
+  group.add(sparks);
+  group.userData = { rings, sparks, seeds, base };
+  group.visible = false;
+  return group;
+}
+const lime = new THREE.Color(0xb8f03a), amber = new THREE.Color(0xffc83d), mixColor = new THREE.Color();
+function updateRevealFx(fx, progress) {
+  const { rings, sparks, seeds, base } = fx.userData;
+  rings.forEach((ring) => {
+    const p = Math.max(0, Math.min(1, (progress - ring.userData.delay) / 0.7));
+    ring.scale.setScalar(base * (0.4 + p * 4.2));
+    ring.material.opacity = p > 0 ? (1 - p) * 0.9 : 0;
+  });
+  const positions = sparks.geometry.attributes.position.array;
+  const colors = sparks.geometry.attributes.color.array;
+  seeds.forEach((s, i) => {
+    const p = Math.max(0, Math.min(1, (progress - s.delay) / (1 - s.delay)));
+    const eased = 1 - Math.pow(1 - p, 2);
+    const angle = s.angle + eased * s.spin;
+    const radius = s.radius * (1 + eased * 0.5);
+    positions[i * 3] = Math.cos(angle) * radius;
+    positions[i * 3 + 1] = eased * s.rise;
+    positions[i * 3 + 2] = Math.sin(angle) * radius;
+    const k = Math.sin(p * Math.PI);
+    // 밝은 지도 위에서도 보이도록 더하기(가산) 대신 보통 섞기 + 알갱이별 투명도
+    mixColor.copy(lime).lerp(amber, s.warm);
+    colors[i * 4] = mixColor.r; colors[i * 4 + 1] = mixColor.g; colors[i * 4 + 2] = mixColor.b; colors[i * 4 + 3] = k;
+  });
+  sparks.geometry.attributes.position.needsUpdate = true;
+  sparks.geometry.attributes.color.needsUpdate = true;
+}
+
 // GLB 를 설정(def.model)에 따라 크기·방향·위치를 맞춰 Group 으로 돌려줍니다.
 function prepareModel(gltf, def, renderer) {
   const options = def.model;
@@ -287,7 +369,9 @@ const landmarkLayer = {
       const { root, def } = entry;
       let exposure = 1.25;
       let beamOpacity = 0;
+      let fxProgress = null;
       if (entry.revealStartedAt !== null) {
+        fxProgress = Math.min(1, (now - entry.revealStartedAt) / 2600);
         // 건물이 땅에서 자라나듯 솟아오르고(살짝 넘쳤다가 제자리로), 빛기둥이 함께 사라집니다.
         const progress = Math.min(1, (now - entry.revealStartedAt) / 2600);
         const t = progress - 1;
@@ -310,6 +394,19 @@ const landmarkLayer = {
         entry.beam.material.opacity = beamOpacity;
         entry.beam.visible = true;
       }
+      if (fxProgress !== null && fxProgress < 1) {
+        if (!entry.fx) {
+          entry.fx = createRevealFx(def);
+          this.scene.add(entry.fx);
+        }
+        updateRevealFx(entry.fx, fxProgress);
+        entry.fx.visible = true;
+      } else if (entry.fx) {
+        // 연출이 끝나면 치웁니다.
+        this.scene.remove(entry.fx);
+        entry.fx.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
+        entry.fx = null;
+      }
 
       root.visible = true;
       this.camera.projectionMatrix.copy(mapMatrix).multiply(entry.matrix);
@@ -317,6 +414,7 @@ const landmarkLayer = {
       this.renderer.render(this.scene, this.camera);
       root.visible = false;
       if (entry.beam) entry.beam.visible = false;
+      if (entry.fx) entry.fx.visible = false;
     });
   },
   onRemove() {

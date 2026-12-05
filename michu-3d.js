@@ -10,8 +10,20 @@ const map = api?.colorMap;
 const LAYER_ID = "incheon-go-michu-3d";
 const PIXELS_TALL = 96; // 화면에서 미추 키(픽셀)
 
+// 둥근 빛 그림(반짝이·바닥 빛무리에 같이 씀)
+function radialTexture(stops) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  stops.forEach(([at, color]) => g.addColorStop(at, color));
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(canvas);
+}
+const SPARKLES = 26;
+
 if (map) {
-  let target = null, model = null, glow = null;
+  let target = null, model = null, glow = null, sparkles = null, ground = null;
   const layer = {
     id: LAYER_ID, type: "custom", renderingMode: "3d",
     onAdd(m, gl) {
@@ -25,8 +37,33 @@ if (map) {
         const root = gltf.scene; const box = new THREE.Box3().setFromObject(root); const size = box.getSize(new THREE.Vector3()); const c = box.getCenter(new THREE.Vector3());
         root.position.sub(c); root.position.y += size.y / 2;
         const holder = new THREE.Group(); holder.scale.setScalar(1 / size.y); holder.add(root);
-        model = new THREE.Group(); model.add(holder); this.scene.add(model); m.triggerRepaint();
+        model = new THREE.Group(); model.add(holder); this.scene.add(model);
+        // 등불 둘레를 맴도는 반짝이 (미추 키 = 1 인 좌표계)
+        const positions = new Float32Array(SPARKLES * 3), colors = new Float32Array(SPARKLES * 4);
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+        geo.setAttribute("color", new THREE.BufferAttribute(colors, 4));
+        sparkles = new THREE.Points(geo, new THREE.PointsMaterial({
+          size: 9 * Math.min(2, window.devicePixelRatio || 1), sizeAttenuation: false, vertexColors: true,
+          map: radialTexture([[0, "rgba(255,255,255,1)"], [0.35, "rgba(255,255,255,.7)"], [1, "rgba(255,255,255,0)"]]),
+          transparent: true, depthWrite: false,
+        }));
+        sparkles.userData.seeds = Array.from({ length: SPARKLES }, (_, i) => ({
+          phase: (i / SPARKLES) * Math.PI * 2, speed: 0.6 + Math.random() * 0.9, radius: 0.5 + Math.random() * 0.35,
+          y: 0.15 + Math.random() * 0.8, twinkle: 2 + Math.random() * 4, warm: Math.random(),
+        }));
+        model.add(sparkles);
+        m.triggerRepaint();
       });
+      // 바닥 빛무리: 미추가 가리키는 곳 땅 위에 은은하게 퍼지는 빛 + 퍼져 나가는 고리
+      this.groundScene = new THREE.Scene();
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 48), new THREE.MeshBasicMaterial({
+        map: radialTexture([[0, "rgba(200,245,96,.75)"], [0.45, "rgba(200,245,96,.32)"], [1, "rgba(200,245,96,0)"]]),
+        transparent: true, depthWrite: false,
+      }));
+      const pulse = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 64), new THREE.MeshBasicMaterial({ color: 0xb6ee3c, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+      [disc, pulse].forEach((mesh) => { mesh.rotation.x = -Math.PI / 2; mesh.position.y = 0.5; this.groundScene.add(mesh); });
+      ground = { disc, pulse };
     },
     render(gl, args) {
       const matrixArray = args.defaultProjectionData?.mainMatrix || args.projectionMatrix;
@@ -44,8 +81,37 @@ if (map) {
       model.rotation.y = (-this.map.getBearing() * Math.PI) / 180 + Math.sin(t * 1.3) * 0.35;
       model.rotation.z = Math.sin(t * 1.7) * 0.06;
       glow.intensity = 2.5 + Math.sin(t * 3) * 0.8; glow.position.y = 0.45 * height; glow.distance = 3 * height;
-      this.camera.projectionMatrix = new THREE.Matrix4().fromArray(matrixArray).multiply(local);
-      this.renderer.resetState(); this.renderer.clearDepth(); this.renderer.render(this.scene, this.camera);
+      if (sparkles) {
+        const pos = sparkles.geometry.attributes.position.array, col = sparkles.geometry.attributes.color.array;
+        sparkles.userData.seeds.forEach((s, i) => {
+          const a = s.phase + t * s.speed;
+          pos[i * 3] = Math.cos(a) * s.radius;
+          pos[i * 3 + 1] = s.y + Math.sin(t * 1.3 + s.phase) * 0.08;
+          pos[i * 3 + 2] = Math.sin(a) * s.radius;
+          col[i * 4] = 1; col[i * 4 + 1] = 0.72 + 0.2 * s.warm; col[i * 4 + 2] = 0.12 + 0.3 * s.warm;
+          col[i * 4 + 3] = 0.35 + 0.65 * Math.max(0, Math.sin(t * s.twinkle + s.phase * 3));
+        });
+        sparkles.geometry.attributes.position.needsUpdate = true;
+        sparkles.geometry.attributes.color.needsUpdate = true;
+      }
+      const mapMatrix = new THREE.Matrix4().fromArray(matrixArray);
+      this.renderer.resetState(); this.renderer.clearDepth();
+      // 바닥 빛무리 (땅 높이)
+      if (ground) {
+        const base = maplibregl.MercatorCoordinate.fromLngLat(target, 0);
+        const bs = base.meterInMercatorCoordinateUnits();
+        const groundLocal = new THREE.Matrix4().makeTranslation(base.x, base.y, base.z)
+          .scale(new THREE.Vector3(bs, -bs, bs)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
+        const r = height * 0.95;
+        ground.disc.scale.setScalar(r * (1 + 0.06 * Math.sin(t * 2.2)));
+        const p = (t * 0.5) % 1;
+        ground.pulse.scale.setScalar(r * (0.5 + p * 1.6));
+        ground.pulse.material.opacity = (1 - p) * 0.7;
+        this.camera.projectionMatrix = mapMatrix.clone().multiply(groundLocal);
+        this.renderer.render(this.groundScene, this.camera);
+      }
+      this.camera.projectionMatrix = mapMatrix.multiply(local);
+      this.renderer.render(this.scene, this.camera);
       this.map.triggerRepaint();
     },
   };

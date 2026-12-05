@@ -313,6 +313,33 @@ function getNextRequiredMission(chapterId) {
   );
 }
 
+// 아직 못 얻은 카드: 지금 풀 수 있는 다음 미션을 찾습니다.
+// 이 랜드마크 미션이 아직 잠겨 있으면, 먼저 풀어야 하는 앞 미션(다른 장소일 수도 있어요)을 따라가 찾아요.
+function findNextStepFor(mission, seen = new Set()) {
+  if (!mission || seen.has(mission.id) || isMissionComplete(mission.id)) return null;
+  seen.add(mission.id);
+  if (isMissionUnlocked(mission)) return mission;
+  for (const id of mission.requires || []) {
+    const step = findNextStepFor(missionById.get(id), seen);
+    if (step) return step;
+  }
+  return null;
+}
+function getCardNextStep(landmarkId) {
+  const seen = new Set();
+  for (const mission of getLandmarkRequired(landmarkId)) {
+    const step = findNextStepFor(mission, seen);
+    if (step) return step;
+  }
+  return null;
+}
+function lockedProgress(landmark) {
+  const required = getLandmarkRequired(landmark.id);
+  const done = countComplete(required);
+  const chapter = chapterById.get(landmark.chapter);
+  return done > 0 ? `미션 ${done}/${required.length} · 조금만 더!` : `${chapter.name}에서 찾을 수 있어요`;
+}
+
 function getNextLandmarkMission(landmarkId) {
   return missions.find(
     (mission) => mission.landmark === landmarkId && !isMissionComplete(mission.id) && isMissionUnlocked(mission)
@@ -578,7 +605,7 @@ function renderCardHtml(landmark, { big = false, earned = false } = {}) {
         <span class="card-top"><span>No.${number}</span><span>${chapter.name}</span></span>
         <span class="card-art">${cards.customImages?.[landmark.id] ? `<img class="locked-art" src="${cards.customImages[landmark.id]}" alt="" /><b class="locked-mark">?</b>` : "?"}${setTag}</span>
         <span class="card-name">???</span>
-        <span class="card-sub">${chapter.name}에서 찾을 수 있어요</span>
+        <span class="card-sub">${lockedProgress(landmark)}</span>
       </${tag}>`;
   }
   const stars = "★".repeat(state.stars) + `<i>${"★".repeat(3 - state.stars)}</i>`;
@@ -1078,14 +1105,30 @@ function showCardDetail(id, { earned = false, gold = false, rainbow = false } = 
   setAlbumTab("cards");
   albumDetail.hidden = false;
   if (!state.owned) {
+    const set = setByLandmark.get(landmark.id);
+    const required = getLandmarkRequired(landmark.id);
+    const done = countComplete(required);
+    const next = getCardNextStep(landmark.id);
+    // 다음 미션이 다른 곳이면 어디인지 알려 줍니다. 그곳도 아직 못 얻은 카드면 이름 대신 지역만 말해요.
+    const nextLandmark = next?.landmark && next.landmark !== landmark.id ? landmarkById.get(next.landmark) : null;
+    const nextPlace = next && next.landmark !== landmark.id
+      ? (nextLandmark && getCardState(nextLandmark).owned ? nextLandmark.name : chapterById.get(next.chapter)?.name)
+      : "";
     albumDetail.innerHTML = `
       ${renderCardHtml(landmark, { big: true })}
       <div>
         <h3>아직 찾지 못한 카드</h3>
-        <p class="detail-caption">${chapter.name} 지역의 랜드마크를 해방하면 이 카드를 얻을 수 있어요.</p>
+        <p class="detail-caption">${set ? `${set.icon} ${escapeHtml(set.name)} 세트 · ` : ""}${chapter.name} 지역</p>
+        <ul>
+          ${landmark.caption ? `<li>🔎 단서: ${escapeHtml(landmark.caption)}</li>` : ""}
+          <li>📋 필수 미션 <b>${done}/${required.length}</b>개 해결</li>
+          ${next ? `<li>👉 ${next.landmark === landmark.id ? `다음 할 일: 「${escapeHtml(next.title)}」 미션 풀기` : `먼저 「${escapeHtml(next.title)}」 미션을 풀어야 길이 열려요${nextPlace ? ` (${escapeHtml(nextPlace)})` : ""}`}</li>` : ""}
+          ${gameMode === "field" ? "<li>📍 현장 탐험에서는 그곳 가까이 가야 미션이 열려요</li>" : ""}
+        </ul>
         <div class="field-note-slot" data-field-note="${landmark.id}"></div>
         <div class="detail-actions">
-          <button class="primary" data-album-chapter="${chapter.id}" type="button">${chapter.name} 탐험하러 가기 →</button>
+          ${next ? `<button class="primary" data-album-mission="${missions.indexOf(next)}" type="button">미션 풀러 가기 →</button>` : ""}
+          <button class="${next ? "" : "primary"}" data-album-chapter="${chapter.id}" type="button">${chapter.name} 탐험하러 가기 →</button>
           <button data-album-back type="button">도감으로</button>
         </div>
       </div>`;
@@ -1126,8 +1169,31 @@ function showCardDetail(id, { earned = false, gold = false, rainbow = false } = 
 }
 
 // 새 카드를 얻는 순간. 닫으면 onDone 을 부릅니다.
-function showCardEarned(id, onDone, { gold = false, rainbow = false } = {}) {
-  sfx(gold || rainbow ? "gold" : "card");
+// 3D 카드 연출(card-3d.js)에 넘길 앞면 정보
+function cardFaceData(landmark) {
+  const state = getCardState(landmark);
+  const [c1, c2] = cards.themes?.[landmark.chapter] || ["#1f8a8a", "#0d3b4a"];
+  return {
+    number: String(landmarks.indexOf(landmark) + 1).padStart(2, "0"),
+    chapter: chapterById.get(landmark.chapter)?.name || "",
+    name: landmark.name,
+    caption: landmark.caption || landmark.englishName || "",
+    art: cards.customImages?.[landmark.id] || `./assets/cards/${landmark.id}.png?v=20261203`,
+    c1, c2,
+    stars: Math.max(1, state.stars),
+    setIcon: setByLandmark.get(landmark.id)?.icon || "",
+  };
+}
+
+function showCardEarned(id, onDone, { gold = false, rainbow = false, revealed = false } = {}) {
+  // 먼저 카드가 날아와 뒤집히는 3D 연출을 보여 주고, 끝나면 원래 카드 창을 엽니다.
+  if (!revealed && window.IncheonCard3D && landmarkById.has(id)) {
+    sfx(gold || rainbow ? "gold" : "card");
+    Promise.resolve(window.IncheonCard3D.play(cardFaceData(landmarkById.get(id)), { gold, rainbow }))
+      .finally(() => showCardEarned(id, onDone, { gold, rainbow, revealed: true }));
+    return;
+  }
+  if (!revealed) sfx(gold || rainbow ? "gold" : "card");
   albumKicker.textContent = rainbow ? "RAINBOW CARD" : gold ? "GOLD CARD" : "LANDMARK CARDS";
   albumTitle.textContent = rainbow ? "🌈 레인보우 카드 획득! 🌈" : gold ? "✦ 골드 카드 획득! ✦" : "새 카드 획득!";
   albumModal.classList.toggle("rainbow-reveal", rainbow);
@@ -1143,8 +1209,15 @@ function showCardEarned(id, onDone, { gold = false, rainbow = false } = {}) {
 }
 
 // 카드 세트를 다 모은 순간: 세트 카드를 펼쳐 보여 주고, 닫으면 미추의 세트 이야기를 들려준 뒤 onDone 을 부릅니다.
-function showSetComplete(set, onDone) {
-  sfx("gold");
+function showSetComplete(set, onDone, revealed = false) {
+  // 세트 카드가 차례로 날아와 부채꼴로 펼쳐지는 3D 연출을 먼저 보여 줍니다.
+  if (!revealed && window.IncheonCard3D) {
+    sfx("gold");
+    Promise.resolve(window.IncheonCard3D.playSet(set.landmarks.map((lid) => landmarkById.get(lid)).filter(Boolean).map(cardFaceData)))
+      .finally(() => showSetComplete(set, onDone, true));
+    return;
+  }
+  if (!revealed) sfx("gold");
   albumModal.classList.remove("rainbow-reveal");
   albumKicker.textContent = "CARD SET COMPLETE";
   albumTitle.textContent = `${set.icon} 세트 완성! ${set.icon}`;
@@ -1305,7 +1378,9 @@ function playStory(key, lines, onDone, { replay = false } = {}) {
   storyState = { lines, index: 0, onDone };
   // 만남 장면(meet:미션 id)에 따로 정한 그림이 없으면 그 미션의 장면 그림을 씁니다.
   const meetArt = /^(meet|after):/.test(key) ? story.scenes?.[key.slice(key.indexOf(":") + 1)]?.image : "";
-  const artSrc = story.art?.[key] || meetArt || "";
+  // 랜드마크가 풀린 뒤 장면(landmark:id)에 따로 정한 그림이 없으면 그 랜드마크의 카드 그림을 씁니다.
+  const landmarkArt = key.startsWith("landmark:") && landmarkById.has(key.slice(9)) ? `./assets/cards/${key.slice(9)}.png?v=20261203` : "";
+  const artSrc = story.art?.[key] || meetArt || landmarkArt || "";
   if (showStoryVideo(story.videos?.[key], artSrc)) storyArt.hidden = true;
   else showArt(storyArt, artSrc);
   // scene.focus: 그림이 넓게 잘려 보일 때 꼭 보여야 할 곳 (예: "center 15%" = 위쪽을 살림)
@@ -3374,7 +3449,10 @@ albumModal.addEventListener("click", (event) => {
   if (!button) return;
   if (button.dataset.albumBack !== undefined) renderAlbumGrid();
   else if (button.dataset.albumClose !== undefined) closeAlbum();
-  else if (button.dataset.albumChapter) {
+  else if (button.dataset.albumMission) {
+    closeAlbum();
+    openMission(Number(button.dataset.albumMission));
+  } else if (button.dataset.albumChapter) {
     closeAlbum();
     setActiveChapter(button.dataset.albumChapter);
   } else if (button.dataset.albumVisit) {
