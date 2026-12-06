@@ -578,6 +578,20 @@ for E in TB_ENTRIES:
         k = next(i for i, q in enumerate(seg) if np.linalg.norm(q - C_) <= r_out)
         tb_route([tuple(q) for q in br[:-1]] + [tuple(seg[k])], E["bw"], TBC["deck"], TBC["deck2"])
     tb_entry(E)
+# 세 그릇이 만나는 가운데 밑: 천장(그릇 아랫면)에서 물까지 내려오는 콘크리트 원뿔 기둥 (사진: 아래는 좁고 위로 갈수록
+# 부드럽게 벌어지며 천장에 녹아들어요). 자리·천장 높이는 걸어 보기에서 잰 트라이볼 아랫면(1 m 칸)으로 정했어요:
+# 가운데 (387.5, -35.5), 둘레 9 m 안 천장 높이 약 2.1 m. 천장 위로 0.8 m 더 올려 틈 없이 박아요.
+TB_CORE, TB_SOFFIT = (387.5, -35.5), 2.1
+_cy = np.linspace(TB_WY - 0.3, TB_SOFFIT + 0.8, 40)
+_cr = [1.6 + 3.9 * np.clip((y - (TB_WY - 0.3)) / (TB_SOFFIT - (TB_WY - 0.3)), 0, 1.25) ** 2.4 for y in _cy]
+_cc0, _cc1 = hexcol("#c3c1bb"), hexcol("#a7a9ab")                             # 아래는 밝은 노출 콘크리트, 위는 그늘진 빛깔
+_ca = np.linspace(0, 2 * np.pi, 49)                                            # 고리마다 꼭짓점 색을 매겨 띠 없이 부드럽게
+_ring = lambda k: [np.array([TB_CORE[0] + _cr[k] * np.cos(t), _cy[k], TB_CORE[1] + _cr[k] * np.sin(t)]) for t in _ca]
+for k in range(len(_cy) - 1):
+    A_, B_ = _ring(k), _ring(k + 1); ca_, cb_ = mix(_cc0, _cc1, k / (len(_cy) - 1)), mix(_cc0, _cc1, (k + 1) / (len(_cy) - 1))
+    for j in range(48):
+        n0 = len(m.p); m.p += [A_[j], A_[j + 1], B_[j + 1], B_[j]]; m.c += [ca_, ca_, cb_, cb_]
+        m.i += [n0, n0 + 2, n0 + 1, n0, n0 + 3, n0 + 2]                         # 바깥을 보는 면
 # 길가 가로수
 _sd = np.array([(346.9, -50.7), (362.2, -19.0), (388.4, 31.9)])
 for k in range(len(_sd) - 1):
