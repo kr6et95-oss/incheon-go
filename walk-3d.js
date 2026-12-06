@@ -210,6 +210,25 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y) {
     }
     return best ?? hint;
   };
+  // 갇혔을 때 꺼내 줄 곳: (x, z) 둘레를 점점 넓게 살펴 디딜 수 있는 가장 가까운 칸 [x, z, 높이] (없으면 null)
+  const nearest = (x, z, hint = 0, maxR = 60) => {
+    const ci = Math.floor((x - x0) / CELL), cj = Math.floor((z - z0) / CELL), R = Math.ceil(maxR / CELL);
+    for (let r = 0; r <= R; r++) {
+      let best = null, bestD = Infinity;
+      for (let j = cj - r; j <= cj + r; j++) for (let i = ci - r; i <= ci + r; i++) {
+        if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r || i < 0 || j < 0 || i >= W || j >= H) continue;
+        const cell = j * W + i;
+        for (let k = 0; k < LAYERS; k++) {
+          const y = layers[cell * LAYERS + k];
+          if (Number.isNaN(y) || y < minWalkY || (wallLo[cell] < y + 1.2 && wallHi[cell] > y + 0.3)) continue;
+          const d = (i - ci) ** 2 + (j - cj) ** 2 + Math.abs(y - hint);
+          if (d < bestD) { bestD = d; best = [x0 + (i + 0.5) * CELL, z0 + (j + 0.5) * CELL, y]; }
+        }
+      }
+      if (best) return best;
+    }
+    return null;
+  };
 
   // ── 길 찾기(A*): 칸 + 층을 한 자리로 보고, 이웃 칸으로 오를 수 있는 높이면 이어요. 다리처럼 돌아가는 길도 찾아요.
   // 목표가 물 위처럼 갈 수 없는 곳이면, 목표에 가장 가까이 갈 수 있는 곳까지 가요.
@@ -306,7 +325,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y) {
     }
     return out;
   };
-  return { surface, dropAt, findPath };
+  return { surface, dropAt, nearest, findPath };
 }
 
 // ── 화면 ─────────────────────────────────────────────────────────────────────
@@ -946,6 +965,9 @@ async function open(id) {
   world = { id, def, ...data, frags, done: false };
   const st = data.spots[def.walk.start] || [0, 0, 0];
   me.pos.set(st[0], 0, st[2]); me.h = data.grid.dropAt(st[0], st[2], st[1]); me.goal = null; me.moving = false;
+  // 시작 자리가 물·벽 속이면 가장 가까운 땅으로 옮겨요
+  if (data.grid.surface(me.pos.x, me.pos.z, me.h) === null) { const n = data.grid.nearest(st[0], st[2], st[1]); if (n) { me.pos.set(n[0], 0, n[1]); me.h = n[2]; } }
+  me.checkAt = 0;
   // 첫 화면: 가장 가까운 남은 조각 쪽을 바라보게
   const next = frags.filter((f) => !f.taken).sort((a, b) => a.pos.distanceTo(me.pos) - b.pos.distanceTo(me.pos))[0];
   if (next) view.yaw = Math.atan2(me.pos.x - next.pos.x, me.pos.z - next.pos.z);
@@ -1048,6 +1070,15 @@ function frame(now) {
         if (me.final && me.replans < 3) { me.replans++; walkTo(me.final[0], me.final[1], true); }
         else { me.goal = null; me.route = null; me.final = null; me.bump = t; }
       }
+    }
+  }
+
+  // 물·벽 속에 갇히면(디딜 곳이 없으면) 가장 가까운 땅으로 꺼내 줘요. 1초에 한 번만 살펴요
+  if (t - (me.checkAt || 0) > 1) {
+    me.checkAt = t;
+    if (world.grid.surface(me.pos.x, me.pos.z, me.h) === null) {
+      const n = world.grid.nearest(me.pos.x, me.pos.z, me.h);
+      if (n) { me.pos.set(n[0], 0, n[1]); me.h = n[2]; me.goal = null; me.route = null; me.final = null; }
     }
   }
 

@@ -705,7 +705,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start",
         ambience: "차이나타운 골목 사람들",
-        model: { url: "./assets/walk/chinatown.glb?v=20261206m", parts: "./assets/walk/chinatown-movers.glb?v=20261206m", brightness: 0.95 },
+        model: { url: "./assets/walk/chinatown.glb?v=20261206n", parts: "./assets/walk/chinatown-movers.glb?v=20261206n", brightness: 0.95 },
         fragments: [
           { spot: "gate", title: "차이나타운의 문, 패루", text: "패루는 중국식 전통 대문이에요. 1884년 이곳에 청나라 조계가 생기면서 중국 사람들이 모여 살기 시작했고, 지금의 차이나타운이 되었어요.", michu: "현판 글씨 '중화가'는 중국 사람들의 거리라는 뜻이래!" },
           { spot: "lantern", title: "빨간 등과 금색 글씨", text: "중국에서 빨간색은 복과 행운을 뜻해요. 그래서 가게마다 빨간 등을 달고, 간판에 금색 글씨를 써요.", michu: "길 위에 등이 줄줄이 흔들려. 밤에 불이 켜지면 정말 예쁘겠다!" },
@@ -819,6 +819,19 @@ window.INCHEON_GO_WORLD = {
       camera: { zoom: 17.4, pitch: 58, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_camp_market.py). 옛 벽돌 건물과 굴뚝, 열린 담장을 단순하게 나타냈습니다.
       model: { url: "./assets/camp-market/camp-market.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      // 걸어 보기: 코드로 만든 캠프마켓 장면 (tools/make_walk_campmarket.py, 보도 사진을 보고 맞춘 어림 모형)
+      walk: {
+        start: "start",
+        ambience: "열린 공원 잔디밭 사람들",
+        model: { url: "./assets/walk/campmarket.glb?v=20261206a", parts: "./assets/walk/campmarket-movers.glb?v=20261206a", brightness: 0.95 },
+        fragments: [
+          { spot: "gate", title: "옛 정문과 '정지' 표지판", text: "광복 뒤 이곳은 오랫동안 미군 기지였어요. 정문에는 한글과 영어로 '정지 STOP'이라고 쓴 표지판이 서 있었고, 허락받은 사람만 들어갈 수 있었어요.", michu: "옛날엔 여기서 꼭 멈춰야 했대. 이제는 우리도 들어갈 수 있어!" },
+          { spot: "wall", title: "허문 담장과 옛 사진", text: "높은 담장과 철조망 때문에 사람들은 80년 넘게 안을 볼 수 없었어요. 2019년부터 땅을 돌려받기 시작했고, 2020년 10월 처음으로 시민에게 문을 열었어요. 담장을 허문 자리에 옛 사진들을 걸어 두었어요.", michu: "사진 속에 옛날 공장이랑 기지 모습이 보여!" },
+          { spot: "field", title: "모두의 운동장", text: "오염된 흙을 깨끗하게 고친 뒤 2021년에 넓은 운동장이 시민에게 열렸어요. 앞으로 캠프마켓 전체를 시민공원으로 꾸밀 계획이에요.", michu: "공 차기 딱 좋은 잔디밭이야! 나도 한번 차 볼래." },
+          { spot: "bakery", title: "미군 빵 공장", text: "기지 안에는 주한미군에게 보낼 빵을 굽던 큰 빵 공장이 있었어요. 빵 공장은 2021년 무렵 평택에 새로 지은 곳으로 옮겨 갔어요.", michu: "갓 구운 빵 냄새가 날 것만 같아! 하루에 얼마나 많이 구웠을까?" },
+          { spot: "foundry", title: "조병창 주물공장과 굴뚝", text: "1939년부터 일제는 이곳에 무기를 만드는 공장 '조병창'을 세웠어요. 많은 조선 사람들이 끌려와 힘들게 일했어요. 쇠를 녹이던 주물공장과 높은 굴뚝이 지금도 남아 있어요. 이 구역은 아직 흙을 고치는 중이라 철망 밖에서만 볼 수 있어요.", michu: "굴뚝이 정말 높다… 여기서 일한 사람들을 잊지 말자." },
+        ],
+      },
     },
     {
       id: "gyeyang-fortress",
@@ -1099,7 +1112,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start",
         ambience: "소래포구 어시장 사람들",
-        model: { url: "./assets/walk/sorae.glb?v=20261206m", parts: "./assets/walk/sorae-movers.glb?v=20261206m", brightness: 0.95 },
+        model: { url: "./assets/walk/sorae.glb?v=20261206p", parts: "./assets/walk/sorae-movers.glb?v=20261206p", brightness: 0.95 },
         fragments: [
           { spot: "train", title: "수인선 꼬마기차", text: "1937년부터 1995년까지 수원과 인천을 오가던 수인선 기차가 소래역에 섰어요. 철길 폭이 76.2cm로 좁아서 '꼬마기차'라고 불렀어요. 소금과 젓갈도 실어 날랐답니다.", michu: "칙칙폭폭! 이렇게 작은 기차에 사람도 짐도 가득 탔대!" },
           { spot: "bridge", title: "소래철교", text: "꼬마기차가 바다 위 갯골을 건너던 다리예요. 기차가 다니지 않게 된 뒤로는 사람이 걸어서 건너는 다리가 되었어요. 건너편은 시흥 월곶이에요.", michu: "바닥에 철길 자국이 남아 있어! 옛날엔 여기로 기차가 지나갔대." },

@@ -15,7 +15,7 @@ from glbkit import Mesh, hexcol, mix, save_parts
 from figures import standing_person, sphere, lathe, ellipsoid, tube, flat, frame, SKIN, HAIR, HAIR_STYLES
 from walkkit import (hangul_text, car, add_walkers, Rand, shade, tint, ground_rect, skirt, railing, tree, lamp, bench, crowd_person, place, cloth_flag,
                      hanok_roof, red_lantern, stone_lantern_cn, stone_lantern_jp, stone_lion, GRANITE, PILLAR, DAN_G, DAN_R, DAN_B,
-                     GOLD, LANTERN_R)
+                     GOLD, LANTERN_R, street_row)
 
 rnd = Rand(33)
 m = Mesh(); PARTS = []
@@ -161,6 +161,28 @@ for zz in ((RZ0, -CW - 1.6), (CW + 1.6, RZ1)):
 m.box((((RX0 + RX1) / 2 + RX1) / 2, 0.0, CW + 1.2), (8.0, 0.012, 0.4), LINE_W)          # 정지선 (북쪽으로 가는 차)
 m.box((((RX0 + RX1) / 2 + RX0) / 2, 0.0, -CW - 1.2), (8.0, 0.012, 0.4), LINE_W)
 for x in np.arange(RX0 + 0.7, RX1 - 0.4, 1.0): m.box((x, 0.0, 0.0), (0.5, 0.014, 2 * CW), LINE_W)
+# 찻길은 모형 밖 멀리(북쪽 인천항 쪽 · 남쪽 신포동 쪽)까지 이어져요. 차가 먼 곳에서 자연스럽게 사라지게.
+RZ0E, RZ1E = -560.0, 540.0
+for za_, zb_ in ((RZ0E, RZ0), (RZ1, RZ1E)):
+    ground_rect(m, RX0, RX1, za_, zb_, 0.0, ASPH, ASPH2, step=8.0)
+    walkway(RX1, RX1 + 5.0, za_, zb_); walkway(RX0 - 5.0, RX0, za_, zb_)
+    for dx in (-0.18, 0.18): m.box(((RX0 + RX1) / 2 + dx, 0.0, (za_ + zb_) / 2), (0.14, 0.012, zb_ - za_), LINE_Y)
+    for lx in (RX0 + 4.0, RX1 - 4.0):
+        for z in np.arange(za_ + 2, zb_ - 3, 9.0): m.box((lx, 0.0, z + 1.5), (0.14, 0.012, 3.0), LINE_W)
+    for z in np.arange(za_ + 6, zb_ - 4, 24.0):
+        lamp(m, RX1 + 4.2, z, y=0.15); lamp(m, RX0 - 4.2, z + 12, y=0.15)
+# 길 동쪽: 북성동·신포동 쪽 낮은 상가 (앞 = 서쪽 찻길)
+walkway(X0, RX1 + 5.0, RZ0, Z0); walkway(X0, RX1 + 5.0, Z1, RZ1)
+street_row(m, rnd, lambda t: (RX1 + 5.2, t), Z1 + 4, RZ1E - 8, lambda t: -np.pi / 2, floors=(2, 4), gap=(0.0, 2.0))
+street_row(m, rnd, lambda t: (RX1 + 5.2, t), RZ0E + 8, Z0 - 4, lambda t: -np.pi / 2, floors=(2, 4), gap=(0.0, 2.0))
+# 길 서쪽: 남쪽은 상가, 북쪽은 인천항(내항) 철망 담과 긴 창고
+street_row(m, rnd, lambda t: (RX0 - 5.2, t), 46.0, RZ1E - 8, lambda t: np.pi / 2, floors=(2, 5), gap=(0.0, 2.5))
+railing(m, [(RX0 - 5.6, RZ0E + 4), (RX0 - 5.6, -46.0)], 0.15, 2.0, hexcol("#7d8389"), post=3.0, w=0.05, bars=4)
+for k, z in enumerate(np.arange(RZ0E + 20, -110.0, 70.0)):
+    L_, D_, H_ = rnd.u(50, 62), rnd.u(26, 34), rnd.u(9, 12); cx = RX0 - 12 - D_ / 2; col_ = hexcol(rnd.pick(["#8fa3b3", "#a9b0b6", "#7f98ad", "#b8b2a6"]))
+    m.box((cx, 0.0, z + L_ / 2), (D_, H_, L_), col_, top=shade(col_, 0.2))
+    for j in range(int(L_ / 4)): m.box((cx + D_ / 2 + 0.02, 0.0, z + 2 + j * 4), (0.05, H_, 0.12), shade(col_, 0.15))
+    for j in range(3): m.box((cx + D_ / 2 + 0.05, 0.0, z + 8 + j * 16), (0.06, 5.0, 6.0), hexcol("#5d6670"))
 def ped_signal(x, z, yaw):
     """보행 신호등: 회색 기둥, 검은 함 두 칸(위 빨강 꺼짐 · 아래 초록 사람 켜짐)."""
     m.cyl((x, z), 0.07, 0.07, 0.15, 3.3, hexcol("#8e9297"), seg=8)
@@ -231,11 +253,11 @@ CAR = {}
 for name, kind, col in (("car_w", "sedan", "#eceeef"), ("car_s", "sedan", "#a9aeb4"), ("car_k", "sedan", "#26292e"), ("car_b", "sedan", "#2f4f7f"),
                         ("car_r", "sedan", "#9e2b2b"), ("taxi", "taxi", "#d98a3a"), ("bus", "bus", "#2f8fd0"), ("bus_g", "bus", "#3f9a5a")):
     CAR[name] = build(car, kind, hexcol(col))
-L_RUN = RZ1 - RZ0 - 10.0
-lanes = [(RX1 - 2.0, np.pi / 2, RZ1 - 5.0, ["bus", "car_w", "taxi"], 7.0),
-         (RX1 - 6.0, np.pi / 2, RZ1 - 5.0, ["car_k", "car_s", "taxi", "car_r"], 10.0),
-         (RX0 + 6.0, -np.pi / 2, RZ0 + 5.0, ["car_b", "taxi", "car_w", "car_s"], 10.5),
-         (RX0 + 2.0, -np.pi / 2, RZ0 + 5.0, ["bus_g", "car_s", "car_k"], 7.5)]
+L_RUN = RZ1E - RZ0E - 10.0
+lanes = [(RX1 - 2.0, np.pi / 2, RZ1E - 5.0, ["bus", "car_w", "taxi", "car_s", "bus_g", "car_k", "taxi", "car_w"], 7.5),
+         (RX1 - 6.0, np.pi / 2, RZ1E - 5.0, ["car_k", "car_s", "taxi", "car_r", "car_w", "car_b", "taxi", "car_s", "car_k"], 10.5),
+         (RX0 + 6.0, -np.pi / 2, RZ0E + 5.0, ["car_b", "taxi", "car_w", "car_s", "car_r", "car_k", "taxi", "car_w", "car_s"], 11.0),
+         (RX0 + 2.0, -np.pi / 2, RZ0E + 5.0, ["bus_g", "car_s", "car_k", "taxi", "bus", "car_w", "car_r", "car_b"], 8.0)]
 for li, (x, yaw, z0, names, spd) in enumerate(lanes):
     for j, nm in enumerate(names):
         stop = (z0 - (CW + 1.2)) if yaw > 0 else ((-CW - 1.2) - z0)                       # 정지선까지 달린 거리

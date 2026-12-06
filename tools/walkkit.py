@@ -985,3 +985,54 @@ def bicycle(m, x, z, yaw, col=None, y=0.0, basket=False):
     m.beam(st, P(-0.19, 0.92), 0.03, 0.03, dark); m.box(tuple(P(-0.2, 0.92)), (0.26, 0.06, 0.12), dark, yaw=yaw)   # 안장
     m.beam(ht, P(0.33, 1.0), 0.03, 0.03, dark); m.beam(P(0.33, 1.0, -0.28), P(0.33, 1.0, 0.28), 0.03, 0.03, dark)  # 손잡이
     if basket: m.box(tuple(P(0.62, 0.78)), (0.3, 0.22, 0.36), hexcol("#c9ccd0"), yaw=yaw)
+
+
+# ── 길가 상가 건물 (찻길을 멀리까지 늘릴 때 양옆에 세워요) ───────────────────────
+SHOP_WALLS = [hexcol(c) for c in ("#d9cfbd", "#c9bca6", "#e6e1d6", "#b9a48a", "#a5644b", "#cfc6b8", "#bfc4c6", "#d6c7a8", "#9c5a44", "#e2d9c4")]
+SHOP_SIGNS = [hexcol(c) for c in ("#c8322a", "#2f62a8", "#e9b425", "#2a8a5a", "#e07a2a", "#6d4fa0", "#1f8fb0", "#f2efe6")]
+
+
+def shop_building(m, w, d, floors, rnd, wall=None, roofline=True):
+    """한국 길가 상가 건물: 1층 유리 가게와 간판 띠, 위층 창 줄(에어컨 실외기), 옥상 난간과 물탱크.
+    앞 = 로컬 +z (z = 0 이 앞면), 뒤로 d, 가운데 x = 0, 바닥 y = 0."""
+    wall = wall if wall is not None else rnd.pick(SHOP_WALLS)
+    H = 3.8 + (floors - 1) * 3.0
+    m.box((0, 0, -d / 2), (w, H, d), wall, top=shade(wall, 0.15))
+    m.box((0, 0, 0.02), (w - 0.4, 3.0, 0.06), hexcol("#33414c"))                       # 1층 유리
+    for x in np.arange(-w / 2 + 0.2, w / 2 - 0.1, 2.0): m.box((x, 0, 0.06), (0.08, 3.0, 0.04), hexcol("#c9ccd0"))
+    sc = rnd.pick(SHOP_SIGNS); m.box((0, 3.0, 0.1), (w - 0.2, 0.75, 0.16), sc)        # 간판 띠
+    txt = hexcol("#f6f4ee") if sc[0] + sc[1] + sc[2] < 1.9 else hexcol("#2b2b2b")
+    nl = rnd.i(3) + 3; lw = min(0.9, (w - 1.2) / nl * 0.8)
+    for k in range(nl):                                                                # 간판 글씨(굵은 띠)
+        m.box((-(nl - 1) * lw * 0.6 + k * lw * 1.2, 3.18, 0.19), (lw, 0.38, 0.02), txt)
+    if rnd.chance(0.4):                                                                # 천 차양
+        m.quad((-w / 2 + 0.3, 2.95, 0.12), (w / 2 - 0.3, 2.95, 0.12), (w / 2 - 0.3, 2.55, 1.2), (-w / 2 + 0.3, 2.55, 1.2), rnd.pick(SHOP_SIGNS))
+    n = max(1, int(w / 2.4)); gap = w / n
+    for f in range(1, floors):
+        y = 3.8 + (f - 1) * 3.0 + 0.8
+        for k in range(n):
+            x = -w / 2 + gap * (k + 0.5)
+            m.box((x, y - 0.06, 0.0), (gap * 0.62 + 0.12, 1.52, 0.06), tint(wall, 0.35))
+            m.box((x, y, 0.03), (gap * 0.62, 1.4, 0.05), hexcol("#3a4652") if rnd.chance(0.85) else hexcol("#e9d9a8"))
+            m.box((x, y + 0.68, 0.06), (gap * 0.62, 0.04, 0.03), tint(wall, 0.35))
+            if rnd.chance(0.3): m.box((x + gap * 0.2, y - 0.75, 0.25), (0.75, 0.55, 0.45), hexcol("#e9e9e4"))   # 실외기
+        if rnd.chance(0.25) and f == 1:                                                # 세로 돌출 간판
+            m.box((w / 2 - 0.5, 4.0, 0.6), (0.3, min(6.0, (floors - 1) * 3.0), 1.0), rnd.pick(SHOP_SIGNS))
+    if roofline:
+        m.box((0, H, -d / 2), (w, 0.6, d), shade(wall, 0.08), top=shade(wall, 0.2))
+        if rnd.chance(0.5): m.cyl((rnd.u(-w / 3, w / 3), -d * 0.6), 0.9, 0.9, H, H + 1.8, hexcol("#5a8fb5"), seg=10)
+        if rnd.chance(0.3): m.box((0, H + 0.6, -d * 0.4), (w * 0.4, 2.2, 3.0), shade(wall, 0.1))   # 계단실
+    return H
+
+
+def street_row(m, rnd, pos_fn, t0, t1, yaw_fn, floors=(2, 5), width=(7.0, 13.0), depth=(10.0, 16.0), gap=(0.0, 1.5), skip=None):
+    """pos_fn(t) = (x, z) 앞면 가운데 자리, yaw_fn(t) = 돌림(로컬 +z 가 길 쪽). t 는 길이(m) 단위로 t0~t1."""
+    t = t0
+    while t < t1:
+        w = rnd.u(*width)
+        tc = t + w / 2
+        if tc > t1: break
+        if skip is None or not skip(tc):
+            b = Mesh(); shop_building(b, w, rnd.u(*depth), rnd.i(floors[1] - floors[0] + 1) + floors[0], rnd)
+            x, z = pos_fn(tc); place(m, b, x, 0.0, z, yaw_fn(tc))
+        t += w + rnd.u(*gap)

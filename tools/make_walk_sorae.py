@@ -15,7 +15,7 @@ from glbkit import Mesh, hexcol, mix, save_parts
 from figures import standing_person, seated_person, sphere, lathe, ellipsoid, tube, flat, frame, SKIN, HAIR, HAIR_STYLES
 from walkkit import (add_walkers, car, Rand, shade, tint, ground_rect, skirt, railing, tree, reeds, lamp, bench, crowd_person, buoy, tire,
                      crab_trap, net_pile, water_wheel, water_wheel_frame, salt_cart, fishing_boat, gull_body, gull_wing, windmill_tower, windmill_sails, track,
-                     steam_loco, passenger_car, market_stall, fish, crab, basin, truck, place, scaled, cloth_flag, blob)
+                     steam_loco, passenger_car, market_stall, fish, crab, basin, truck, place, scaled, cloth_flag, blob, street_row)
 
 rnd = Rand(7)
 m = Mesh()
@@ -25,6 +25,7 @@ def build(fn, *a, **kw):
 
 WY = -1.0                     # 물높이
 X0, X1, ZN, ZS = -200.0, 240.0, -75.0, 60.0
+ZNE = -96.0                   # 동쪽(염전) 북쪽 끝
 LAND = 0.1
 def zc(x): return 5.0 * np.sin(x / 110.0)          # 갯골 가운데 줄
 HW, MUD, QUAY = 15.0, 20.0, 23.0                   # 물 · 갯벌 · 호안 끝 (가운데에서 떨어진 거리)
@@ -84,30 +85,61 @@ for x in (XA, XB):
 
 # ── 북쪽 땅: 산책로 · 도로 · 광장 (서쪽~철교 너머 105m) ───────────────────────
 XE = 105.0
-strip(N(QUAY + 0.5), N(31), LAND, C["pave"], C["pave2"], xa=X0, xb=XE, nz=2)
-strip(N(31), N(39), LAND, C["asphalt"], xa=X0, xb=XE)
+# 찻길은 모형 밖 멀리까지 이어져요(차가 먼 곳에서 자연스럽게 사라지게)
+strip(N(QUAY + 0.5), N(31), LAND, C["pave"], C["pave2"], xa=XA, xb=XB, nz=2)
+strip(N(31), N(39), LAND, C["asphalt"], xa=XA, xb=XB)
+strip(N(39), N(42), LAND, C["pave"], C["pave2"], xa=XA, xb=X0)
+strip(N(39), N(42), LAND, C["pave"], C["pave2"], xa=X1, xb=XB)
 strip(N(39), K(ZN), LAND, C["plaza"], C["plaza2"], xa=X0, xb=XE, nz=8)
-for x in np.arange(X0 + 2, XE - 2, 6.0):                                     # 도로 가운데 선
+for x in np.arange(XA + 2, XB - 2, 6.0):                                     # 도로 가운데 선
     m.box((x, LAND, zc(x) - 35), (3.0, 0.02, 0.15), C["line"], yaw=-np.arctan(5 / 110 * np.cos(x / 110)))
 # 도로 가 경계석
 for off in (31, 39):
-    strip(N(off - 0.12), N(off + 0.12), LAND + 0.12, C["coping"], xa=X0, xb=XE)
+    strip(N(off - 0.12), N(off + 0.12), LAND + 0.12, C["coping"], xa=XA, xb=XB)
 
 # ── 남쪽 땅: 산책로 · 횟집 거리 · 공원 · 갈대밭 ───────────────────────────
-strip(S(QUAY + 0.5), S(31), LAND, C["pave"], C["pave2"], nz=2)
+strip(S(QUAY + 0.5), S(31), LAND, C["pave"], C["pave2"], xa=XA, xb=XB, nz=2)
+# 모형 밖 길가: 서쪽은 논현동(북)·월곶(남) 상가 건물, 동쪽은 소래습지(갈대밭)
+TH = lambda x: -np.arctan(5.0 / 110.0 * np.cos(x / 110.0))
+street_row(m, rnd, lambda t: (t, zc(t) - 43.5), XA + 10, X0 - 6, TH, floors=(2, 6), gap=(0.0, 3.0))
+street_row(m, rnd, lambda t: (t, zc(t) + 33.5), XA + 10, X0 - 6, lambda t: TH(t) + np.pi, floors=(2, 5), gap=(0.0, 4.0))
+for x in np.arange(XA + 20, X0 - 8, 26.0):
+    lamp(m, x, zc(x) - 24.6, y=LAND); lamp(m, x + 13, zc(x + 13) + 24.6, y=LAND)
+for x in np.arange(X1 + 6, XB - 6, 5.0):
+    for v in (-1, 1):
+        if rnd.chance(0.7): reeds(m, x + rnd.u(-2, 2), zc(x) + (rnd.u(33, 50) if v > 0 else -rnd.u(43.5, 62)), rnd, n=rnd.i(5) + 6, y=LAND - 0.02, h=rnd.u(1.1, 1.7))
 strip(S(31), K(ZS), LAND, C["plaza"], C["plaza2"], xa=X0, xb=30, nz=7)
 strip(S(31), K(ZS), LAND, C["grass"], C["grass2"], xa=30, xb=XE, nz=6)
 strip(S(31), K(ZS), LAND, C["earth"], xa=XE, xb=X1, nz=6)
 
 # ── 동쪽 북쪽 땅: 소래염전 (네모 염전 · 둑 · 소금창고 · 풍차) ───────────────────
-strip(N(QUAY + 0.5), K(-27.0), LAND, C["earth"], xa=XE, xb=X1)
-PX = np.linspace(108, 236, 11); PZ = np.array([-55.0, -45.5, -36.0, -27.0])
+# 찻길 건너: 인도, 나무·갈대 띠, 낮은 나무 울타리(입구만 열림) 뒤로 염전이 있어요
+DZ = -21.0                                                                   # 염전을 찻길에서 물린 거리
+strip(N(39), N(42), LAND, C["pave"], C["pave2"], xa=XE, xb=X1, nz=1)
+strip(N(42), K(-27.0 + DZ), LAND, C["grass"], C["grass2"], xa=XE, xb=X1, nz=3)
+ENT = 150.0                                                                  # 염전 들어가는 길
+ground_rect(m, ENT - 1.6, ENT + 1.6, -27.0 + DZ, zc(ENT) - 42.0, LAND + 0.01, C["earth"])
+for xa_, xb_ in ((XE + 1, ENT - 2.2), (ENT + 2.2, X1 - 1)):
+    pts = [(x, zc(x) - 47.0) for x in np.arange(xa_, xb_ + 0.01, 2.5)]
+    railing(m, pts, LAND, 0.9, hexcol("#7a5c40"), post=2.5, w=0.09, bars=2)
+for v in (-1, 1): m.box((ENT + v * 2.2, LAND, zc(ENT) - 47.0), (0.3, 1.6, 0.3), hexcol("#6b4f37"))
+for v in (-1, 1): m.box((ENT - 4.6 + v * 1.1, LAND, zc(ENT) - 46.2), (0.14, 2.0, 0.14), hexcol("#6b4f37"))
+m.box((ENT - 4.6, LAND + 1.0, zc(ENT) - 46.12), (2.5, 1.0, 0.1), hexcol("#4e6b3a"), top=hexcol("#6b4f37"))   # 생태공원 안내판
+for k in range(3): m.box((ENT - 5.4 + k * 0.8, LAND + 1.55 - k * 0.0, zc(ENT) - 46.05), (0.55, 0.1, 0.03), hexcol("#f2efe6"))
+for x in np.arange(XE + 6, X1 - 4, 13.0):                                       # 길가 나무
+    if abs(x - ENT) < 6: continue
+    tree(m, x, zc(x) - 44.5, rnd, y=LAND)
+for _ in range(50):
+    x = rnd.u(XE + 2, X1 - 2)
+    if abs(x - ENT) < 4: continue
+    reeds(m, x, zc(x) - rnd.u(43.2, 46.4), rnd, n=rnd.i(4) + 4, y=LAND, h=rnd.u(0.9, 1.4))
+PX = np.linspace(108, 236, 11); PZ = np.array([-55.0, -45.5, -36.0, -27.0]) + DZ
 DK = 0.7                                                                     # 둑 반폭
-ground_rect(m, XE, PX[0] - 0 + DK, -55.0, -27.0, LAND, C["dike"])
-ground_rect(m, PX[-1] - DK, X1, -55.0, -27.0, LAND, C["dike"])
+ground_rect(m, XE, PX[0] - 0 + DK, PZ[0], PZ[-1], LAND, C["dike"])
+ground_rect(m, PX[-1] - DK, X1, PZ[0], PZ[-1], LAND, C["dike"])
 for i in range(len(PX) - 1):
     xa, xb = PX[i] + DK, PX[i + 1] - DK
-    if i < len(PX) - 2: ground_rect(m, xb, PX[i + 1] + DK, -55.0, -27.0, LAND, C["dike"])
+    if i < len(PX) - 2: ground_rect(m, xb, PX[i + 1] + DK, PZ[0], PZ[-1], LAND, C["dike"])
     for j in range(len(PZ) - 1):
         za, zb = PZ[j] + (0 if j == 0 else DK), PZ[j + 1] - (0 if j == len(PZ) - 2 else DK)
         if j > 0: ground_rect(m, xa, xb, PZ[j] - DK, PZ[j] + DK, LAND, C["dike"])
@@ -125,8 +157,9 @@ for i in range(len(PX) - 1):
             for k in range(rnd.i(3) + 2):
                 sx, sz = rnd.u(xa + 1.5, xb - 1.5), rnd.u(za + 1.2, zb - 1.2); r = rnd.u(0.5, 0.9)
                 lathe(m, sx, sz, [(r, -0.05), (r * 0.7, -0.05 + r * 0.45), (0.05, -0.05 + r * 0.8)], hexcol("#f6f6f2"), seg=10)
-ground_rect(m, XE, X1, ZN, -55.0, LAND, C["grass"], C["grass2"], step=5.0)
-strip(K(-55.0), K(-58.0), LAND + 0.01, C["earth"], xa=XE, xb=X1)            # 풍차 길
+ground_rect(m, XE, X1, ZNE, PZ[0], LAND, C["grass"], C["grass2"], step=5.0)
+ground_rect(m, PX[0] - DK, PX[-1] + DK, PZ[-1], PZ[-1] + 1.2, LAND, C["dike"])   # 염전 앞 둑길
+strip(K(-55.0 + DZ), K(-58.0 + DZ), LAND + 0.01, C["earth"], xa=XE, xb=X1)  # 풍차 길
 
 def salt_shed(x, z, L=18.0, D=8.0):
     """소금창고: 비바람에 바랜 검은 나무 판자벽, 낮고 긴 박공지붕, 작은 문."""
@@ -146,9 +179,9 @@ def salt_shed(x, z, L=18.0, D=8.0):
         m.box((x - 7 + k * 0.9, LAND, z + D / 2 + 0.9), (0.8, 0.5, 0.6), hexcol("#e9e3d2"))
     m.box((x + 6.5, LAND + 0.4, z + D / 2 + 1.4), (1.6, 0.35, 0.9), hexcol("#7a5c40"))
     for v in (-1, 1): m.cyl((x + 6.0, z + D / 2 + 1.4 + v * 0.5), 0.35, 0.35, LAND + 0.35, LAND + 0.38, hexcol("#2a2a2a"), seg=10)
-salt_shed(150, -67); salt_shed(198, -67)
+salt_shed(150, -67 + DZ); salt_shed(198, -67 + DZ)
 
-WINDMILLS = [(125.0, -66.0), (174.0, -66.5), (222.0, -66.0)]
+WINDMILLS = [(125.0, -66.0 + DZ), (174.0, -66.5 + DZ), (222.0, -66.0 + DZ)]
 SAIL = build(windmill_sails, 6.0)
 for k, (x, z) in enumerate(WINDMILLS):
     windmill_tower(m, x, LAND, z, -np.pi / 2, h=9.0)
@@ -163,7 +196,7 @@ def salt_worker(x, z, yaw):
     R = frame(x, z, yaw)
     a, b = R(0.45, 0.2), R(1.6, 0.0); m.beam((a[0], 0.9, a[1]), (b[0], -0.02, b[1]), 0.05, 0.05, hexcol("#8a6a4c"))
     c1, c2 = R(1.6, -0.5), R(1.6, 0.5); m.beam((c1[0], 0.0, c1[1]), (c2[0], 0.0, c2[1]), 0.08, 0.12, hexcol("#8a6a4c"))
-salt_worker(140, -40.5, 0.4); salt_worker(185, -31, 2.6); salt_worker(208, -50, -0.8)
+salt_worker(140, -40.5 + DZ, 0.4); salt_worker(185, -31 + DZ, 2.6); salt_worker(208, -50 + DZ, -0.8)
 # 나무 수차(돌아가요)와 그 위에서 날개를 밟는 사람, 둑 위 소금 수레
 WHEEL = build(water_wheel)
 for k, (x, z) in enumerate(((PX[3] + 5.0, PZ[1]), (PX[7] + 4.0, PZ[2]))):
@@ -171,7 +204,7 @@ for k, (x, z) in enumerate(((PX[3] + 5.0, PZ[1]), (PX[7] + 4.0, PZ[2]))):
     PARTS.append((f"wheel{k}", "wheel", WHEEL, (x, LAND + 1.32, z), 0.0, {"kind": "spin", "speed": -0.9, "phase": k}))
     standing_person(m, x, LAND + 2.32, z - 0.3, np.pi / 2, hexcol("#e9e5d8"), hexcol("#4a4e69"), skin=SKIN[1], hair=HAIR[0], pose=0,
                     sleeve="long", cap=hexcol("#f2efe6"))
-for x, z, yaw, full in ((PX[2], -50.0, np.pi / 2, True), (PX[5], -31.5, -np.pi / 2, True), (PX[8] + 3.0, PZ[1], 0.2, False)):
+for x, z, yaw, full in ((PX[2], -50.0 + DZ, np.pi / 2, True), (PX[5], -31.5 + DZ, -np.pi / 2, True), (PX[8] + 3.0, PZ[1], 0.2, False)):
     salt_cart(m, x, LAND, z, yaw, full)
 
 # 갈대 · 칠면초 (동쪽)
@@ -180,8 +213,8 @@ for _ in range(120):
     if rnd.chance(0.5):
         z = rnd.u(zc(x) + 32, ZS - 2)
     else:
-        z = rnd.u(ZN + 2, -59)
-        if any(np.hypot(x - a, z - b) < 4.5 for a, b in WINDMILLS) or any(abs(x - sx) < 11 and abs(z + 67) < 6 for sx in (150, 198)): continue
+        z = rnd.u(ZNE + 2, -59 + DZ)
+        if any(np.hypot(x - a, z - b) < 4.5 for a, b in WINDMILLS) or any(abs(x - sx) < 11 and abs(z - (-67 + DZ)) < 6 for sx in (150, 198)): continue
     reeds(m, x, z, rnd, n=rnd.i(5) + 6, y=LAND, h=rnd.u(1.1, 1.7))
 for _ in range(40):
     x = rnd.u(XE + 2, X1 - 2); z = rnd.u(zc(x) + 31, ZS - 2)
@@ -216,27 +249,35 @@ for k in range(-2, 3):                                                          
     for v in (-1, 1): m.cyl((BX + v * 1.0, z), 0.42, 0.42, base, DECK - 1.15, C["concrete2"], seg=10)
     m.box((BX, DECK - 1.75, z), (BW + 0.6, 0.6, 1.0), C["concrete"])
     m.cyl((BX, z), 1.6, 1.4, WY - 0.4, WY + 0.15, C["concrete2"], seg=10)           # 발판(물속)
-for v, (z0, z1) in ((-1, (za, za - 12.0)), (1, (zb, zb + 12.0))):                   # 양쪽 비탈길
-    n = 24
+def ramp(a, b, w, ya, yb, n=24):
+    """a(높은 쪽 ya) → b(낮은 쪽 yb)로 내려가는 나무 비탈길: 콘크리트 옆벽과 붉은 난간."""
+    a, b = np.array(a, float), np.array(b, float); d = b - a; L = np.hypot(*d); u = d / L; nr = np.array([-u[1], u[0]])
     for k in range(n):
         t0, t1 = k / n, (k + 1) / n
-        y0, y1 = DECK + (LAND - DECK) * t0, DECK + (LAND - DECK) * t1
-        zA, zB = z0 + (z1 - z0) * t0, z0 + (z1 - z0) * t1
-        m.quad((BX - BW / 2, y0, zA), (BX + BW / 2, y0, zA), (BX + BW / 2, y1, zB), (BX - BW / 2, y1, zB), C["plank"] if k % 2 else C["plank2"])
-        for s in (-1, 1):
-            xx = BX + s * BW / 2
-            m.quad((xx, y0, zA), (xx, y1, zB), (xx, LAND, zB), (xx, LAND, zA), C["concrete"])
-    for s in (-1, 1):
-        xx = BX + s * (BW / 2 - 0.08); pts = []
-        for k in range(0, n + 1, 4):
-            t = k / n; pts.append((xx, z0 + (z1 - z0) * t))
-        for k in range(len(pts) - 1):
-            t0, t1 = k * 4 / n, (k + 1) * 4 / n
-            ya, yb = DECK + (LAND - DECK) * t0, DECK + (LAND - DECK) * t1
-            for hh in (1.15, 0.6): m.beam((xx, ya + hh, pts[k][1]), (xx, yb + hh, pts[k + 1][1]), 0.06, 0.06, C["red"])
-            m.beam((xx, ya, pts[k][1]), (xx, ya + 1.15, pts[k][1]), 0.07, 0.07, C["red"])
+        y0, y1 = ya + (yb - ya) * t0, ya + (yb - ya) * t1
+        A, B = a + d * t0, a + d * t1
+        P = [A - nr * w / 2, A + nr * w / 2, B + nr * w / 2, B - nr * w / 2]
+        m.quad((P[0][0], y0, P[0][1]), (P[1][0], y0, P[1][1]), (P[2][0], y1, P[2][1]), (P[3][0], y1, P[3][1]), C["plank"] if k % 2 else C["plank2"])
+        for sd in (-1, 1):
+            PA, PB = A + nr * sd * w / 2, B + nr * sd * w / 2
+            m.quad((PA[0], y0, PA[1]), (PB[0], y1, PB[1]), (PB[0], LAND, PB[1]), (PA[0], LAND, PA[1]), C["concrete"])
+    for sd in (-1, 1):
+        for k in range(0, n, 4):
+            t0, t1 = k / n, min(1, (k + 4) / n)
+            PA, PB = a + d * t0 + nr * sd * (w / 2 - 0.08), a + d * t1 + nr * sd * (w / 2 - 0.08)
+            y0, y1 = ya + (yb - ya) * t0, ya + (yb - ya) * t1
+            for hh in (1.15, 0.6): m.beam((PA[0], y0 + hh, PA[1]), (PB[0], y1 + hh, PB[1]), 0.06, 0.06, C["red"])
+            m.beam((PA[0], y0, PA[1]), (PA[0], y0 + 1.15, PA[1]), 0.07, 0.07, C["red"])
+        PE = b + nr * sd * (w / 2 - 0.08); m.beam((PE[0], yb, PE[1]), (PE[0], yb + 1.15, PE[1]), 0.07, 0.07, C["red"])
+# 남쪽: 곧게 내려가는 비탈길 (뒤는 공원 풀밭)
+ramp((BX, zb), (BX, zb + 12.0), BW, DECK, LAND)
+# 북쪽: 물가 계단참에서 동쪽으로 꺾어 산책로를 따라 내려가요 (찻길까지 나오지 않게)
+LD = 3.2
+m.box((BX, LAND, za - LD / 2), (BW, DECK - LAND, LD), C["concrete2"], top=C["plank"])
+railing(m, [(BX - BW / 2 + 0.08, za), (BX - BW / 2 + 0.08, za - LD + 0.08), (BX + BW / 2, za - LD + 0.08)], DECK, 1.15, C["red"], post=1.0, w=0.06, bars=3)
+ramp((BX + BW / 2, za - LD / 2), (BX + BW / 2 + 15.0, zc(BX + BW / 2 + 15.0) - QUAY - LD / 2 - 0.35), LD, DECK, LAND, n=30)
 # 다리 위 표지판 기둥
-m.box((BX + 2.0, LAND, za - 13.5), (0.12, 2.2, 0.12), hexcol("#3b4148")); m.box((BX + 2.0, LAND + 1.6, za - 13.5), (1.4, 0.8, 0.08), hexcol("#2f5f8f"))
+m.box((BX - 3.4, LAND, za - 5.0), (0.12, 2.2, 0.12), hexcol("#3b4148")); m.box((BX - 3.4, LAND + 1.6, za - 5.0), (1.4, 0.8, 0.08), hexcol("#2f5f8f"))
 
 # ── 호안 난간 (건널다리 자리는 비움) ─────────────────────────────────────
 PONTOONS = [(-150.0, -1), (-100.0, -1), (-40.0, -1), (80.0, -1), (-120.0, 1), (-10.0, 1)]
@@ -248,7 +289,8 @@ def quay_rail(s, xa, xb, gaps):
             seg = []
         else: seg.append((x, zc(x) + s * (QUAY + 0.25)))
     if len(seg) > 1: railing(m, seg, LAND + 0.18, 1.0, C["rail"], post=3.0, w=0.06)
-quay_rail(-1, X0 + 1, X1 - 1, [p for p, s in PONTOONS if s == -1] + [BX - 1.5, BX, BX + 1.5])
+quay_rail(-1, X0 + 1, X1 - 1, [p for p, s in PONTOONS if s == -1] + list(np.arange(BX - 1.5, BX + 15.1, 1.5)))   # 북쪽 비탈길 자리는 비움
+railing(m, [(x, zc(x) - QUAY - 0.25) for x in np.arange(BX + 16.6, BX + 19.01, 0.6)], LAND + 0.18, 1.0, C["rail"], post=2.4, w=0.06)   # 비탈길 끝 ~ 난간 잇기
 quay_rail(1, X0 + 1, X1 - 1, [p for p, s in PONTOONS if s == 1] + [BX - 1.5, BX, BX + 1.5])
 
 # ── 부잔교(물 위에 뜬 다리)와 건널다리 ──────────────────────────────────
@@ -443,7 +485,7 @@ for X in np.arange(-196, XE - 2, 9.0):                                          
         for j in range(5): buoy(m, X + (j % 3) * 0.6, LAND, z + (j // 3) * 0.6, hexcol(rnd.pick(["#f06a2a", "#f2f2ee", "#f2c230"])))
     else: bench(m, X, z, 0.0, y=LAND)
 for X in np.arange(-190, XE, 18.0):                                                  # 가로등
-    if abs(X - BX) < 4: continue
+    if BX - 4 < X < BX + 20: continue
     lamp(m, X, zc(X) - 24.6, y=LAND); lamp(m, X + 9, zc(X + 9) + 24.6, y=LAND)
 for X in (-170, -60, 60): sitting_gull(X + 0.0, LAND + 1.2, zc(X) - QUAY - 0.25, 0.4)
 
@@ -511,9 +553,10 @@ m.save(out, "sorae-walk")
 # 찻길을 달리는 차 (물길을 따라 굽은 길, 오른쪽 통행: 동쪽으로 = 남쪽 차선)
 CAR = {nm: build(car, kd, hexcol(cl)) for nm, kd, cl in (("car_w", "sedan", "#eceeef"), ("car_s", "sedan", "#a9aeb4"), ("car_b", "sedan", "#2f4f7f"),
                                                        ("taxi", "taxi", "#d98a3a"), ("bus", "bus", "#3f9a5a"))}
-for li, (yaw, xs0, off, names, spd) in enumerate(((0.0, X0 + 5, 33.2, ["car_w", "bus", "taxi"], 8.0), (np.pi, XE - 5, 36.6, ["car_s", "car_b", "car_w"], 8.5))):
+RUN = ["car_w", "bus", "taxi", "car_b", "car_s", "car_w", "taxi", "car_s", "car_b"]
+for li, (yaw, xs0, off, names, spd) in enumerate(((0.0, XA + 5, 33.2, RUN, 9.0), (np.pi, XB - 5, 36.6, RUN[::-1], 9.5))):
     for j, nm in enumerate(names):
-        PARTS.append((f"drv{li}_{j}", nm, CAR[nm], (xs0, LAND, zc(xs0) - off), yaw, {"kind": "drive", "len": XE - X0 - 10, "speed": spd,
+        PARTS.append((f"drv{li}_{j}", nm, CAR[nm], (xs0, LAND, zc(xs0) - off), yaw, {"kind": "drive", "len": XB - XA - 10, "speed": spd,
                       "phase": (j + 0.3 * li) / len(names), "half": 5.5 if nm == "bus" else 2.3, "lane": li, "wave": [5.0, 110.0]}))
 # 산책로를 걷는 사람들 (팔다리를 흔들며 오가요)
 WALKS = []
@@ -527,12 +570,12 @@ SPOTS = {
     "market": sp(-52.0, LAND, -58.6),
     "port": sp(-40.0 + 3.0, PY, zc(-40) - POFF),
     "bridge": sp(BX, DECK + 0.04, BZ),
-    "saltpan": sp(174.0, LAND, -60.5),
+    "saltpan": sp(174.0, LAND, -60.5 + DZ),
 }
 # 둘레 땅(들판)에서 모형 자리와 물길(양쪽 갓돌까지)을 오려 내요
 Q = QUAY + 0.5
 xw = np.arange(XA, X0 + 0.01, 20.0); xe = np.arange(X1, XB + 0.01, 20.0)
-hole = ([[float(x), round(float(zc(x) - Q), 2)] for x in xw] + [[X0, ZN], [X1, ZN]] + [[float(x), round(float(zc(x) - Q), 2)] for x in xe]
+hole = ([[float(x), round(float(zc(x) - Q), 2)] for x in xw] + [[X0, ZN], [XE, ZN], [XE, ZNE], [X1, ZNE]] + [[float(x), round(float(zc(x) - Q), 2)] for x in xe]
         + [[float(x), round(float(zc(x) + Q), 2)] for x in xe[::-1]] + [[X1, ZS], [X0, ZS]] + [[float(x), round(float(zc(x) + Q), 2)] for x in xw[::-1]])
 extras = {"water": WY, "minWalkY": -0.55, "spots": SPOTS, "backdrop": "towers",
           "ground": {"y": LAND - 0.02, "color": "#93a873", "hole": hole}}
