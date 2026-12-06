@@ -354,6 +354,10 @@ SPOTS = {
     "graves": sp(SX, H(SX, SZ - 4.2) + 0.12, SZ - 4.2),
     "flag": sp(c2[0] - 4.0, HC2 + 0.06, c2[1] + 0.0),
     "yongdu": sp(c3[0] - 2.0, Y_END + 0.04, c3[1] - 2.0),
+    "stone": sp(-122.0, H(-122, -3) + 0.12, -3.0),
+    "ssangchung": sp(-47.0, H(-47, -11.5) + 0.12, -11.5),
+    "sondol": sp(22.5, H(22.5, 3) + 0.12, 3.0),
+    "battle": sp(7.5, H(7.5, 49) + 0.12, 49.0),
 }
 SEA = [X1 - 6, -700.0, 900.0, 700.0]
 coast_n = [[round(float(xs(z) + 6), 2), float(z)] for z in np.arange(Z0, -700.0 - 1, -40.0)]

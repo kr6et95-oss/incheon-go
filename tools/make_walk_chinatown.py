@@ -472,6 +472,10 @@ SPOTS = {
     "jjajang": sp((MX0 + MX1) / 2, 0.0, -3.6),
     "stairs": sp((SX0 + SX1) / 2, TOPY + 0.02, STAIR_TOP_Z - 2.0),
     "museum": sp(74.0, 0.0, -3.0),
+    "hwagyo": sp(3.0, 0.0, -2.5),
+    "hotel": sp(60.0, 0.0, FRONT - 3.0),
+    "rickshaw": sp(84.5, 0.0, 3.5),
+    "bank18": sp(98.0, 0.0, -2.5),
 }
 extras = {"water": -50.0, "minWalkY": -0.5, "spots": SPOTS, "backdrop": "town",
           "ground": {"y": -0.05, "color": "#a49d90", "hole": [[X0, -16], [0, -16], [0, -22], [HX0, Z0], [HX1, Z0], [HX1, -22], [X1, -22], [X1, Z1], [X0, Z1]]}}

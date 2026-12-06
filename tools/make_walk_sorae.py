@@ -571,6 +571,10 @@ SPOTS = {
     "port": sp(-40.0 + 3.0, PY, zc(-40) - POFF),
     "bridge": sp(BX, DECK + 0.04, BZ),
     "saltpan": sp(174.0, LAND, -60.5 + DZ),
+    "museum": sp(-117.0, LAND, -62.0),
+    "shrimp": sp(-150.0 + 1.0, PY, zc(-150) - POFF),
+    "muja": sp(200.0, LAND, PZ[-1] + 2.5),
+    "wetland": sp(190.0, LAND + 0.3, 44.0 - 4.0 * 30.0 / 65.0),
 }
 # 둘레 땅(들판)에서 모형 자리와 물길(양쪽 갓돌까지)을 오려 내요
 Q = QUAY + 0.5

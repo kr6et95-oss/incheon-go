@@ -927,6 +927,10 @@ SPOTS = {
     "board": sp(-30.0, 0.0, -20.0),
     "parade": sp(-20.0, 0.0, -53.0),
     "window": sp(0.0, 0.0, AZ + 9.5),
+    "security": sp(0.0, 0.0, SZ_ + 5.0),
+    "robot": sp(34.0, 0.0, -48.0),
+    "baggage": sp(45.0, 0.0, IZ0 - 3.5),
+    "tower": sp(96.0, 0.0, AZ + 8.0),
 }
 extras = {"water": -50.0, "minWalkY": -1.0, "spots": SPOTS, "backdrop": "hills", "backdropArc": [3.5, 5.9],
           "sea": {"rect": [-3000.0, -3000.0, 3000.0, -556.0], "y": AY - 2.4, "color": "#5f8796"},          # 공항을 둘러싼 바다(메운 땅 끝)

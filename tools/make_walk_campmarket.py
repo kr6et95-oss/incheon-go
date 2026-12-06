@@ -600,6 +600,10 @@ SPOTS = {
     "field": sp(FCX, 0.02, FCZ),
     "bakery": sp(DX - 6.5, 0.02, BZ + 4.5),
     "foundry": sp(0.0, 0.02, DZ_FENCE + 2.2),
+    "soil": sp(40.0, 0.02, DZ_FENCE + 3.5),
+    "dbuild": sp(-58.0, 0.02, DZ_FENCE + 3.5),
+    "ascom": sp(SX + 17.0, 0.02, SZ - 6.0),
+    "area": sp(-14.0, 0.02, 20.0),
 }
 extras = {"water": -50.0, "minWalkY": -1.0, "spots": SPOTS, "backdrop": "towers",
           "ground": {"y": -0.02, "color": "#8fa66a", "hole": [[X0, Z0], [X1, Z0], [X1, Z1], [X0, Z1]]}}

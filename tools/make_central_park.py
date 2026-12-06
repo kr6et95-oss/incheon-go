@@ -347,6 +347,10 @@ SPOTS = {
     "bridge": spot(at(ibr, 0), 4.3),
     "deer": spot(fc + nf * (FD / 2 + 2.5)),
     "fountain": spot(at(near(190), HWs[near(190)] + 4)),
+    "fish": spot(at(near(45), HWs[near(45)] + 4)),
+    "canoe": spot(at(near(145), -(HWs[near(145)] + 4))),
+    "lawn": spot(at(near(74), -(HWs[near(74)] + 15))),
+    "landfill": spot(at(near(342), HWs[near(342)] + 4)),
 }
 # 산책로를 걷는 사람들 (팔다리를 흔들며 오가요)
 WALK = []
