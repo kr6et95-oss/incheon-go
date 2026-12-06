@@ -366,7 +366,7 @@ window.INCHEON_GO_WORLD = {
       height: 12,
       camera: { zoom: 18.4, pitch: 62, bearing: 70 },
       model: {
-        url: "./assets/jemulpo-club/jemulpo-club.glb", base: "./assets/jemulpo-club/jemulpo-club-base.glb?v=20261205mo", shine: "glass",
+        url: "./assets/jemulpo-club/jemulpo-club.glb?v=20261208cl", base: "./assets/jemulpo-club/jemulpo-club-base.glb?v=20261205mo", shine: "glass",
         fit: "footprint",
         footprint: [18, 24],
         headingDeg: -60,
@@ -386,7 +386,7 @@ window.INCHEON_GO_WORLD = {
       height: 11,
       camera: { zoom: 18.4, pitch: 62, bearing: -71 },
       model: {
-        url: "./assets/jajang-museum/jajang-museum.glb", shine: "glass",
+        url: "./assets/jajang-museum/jajang-museum.glb?v=20261208cl", shine: "glass",
         fit: "footprint",
         footprint: [29, 17],
         headingDeg: -71,
@@ -426,7 +426,7 @@ window.INCHEON_GO_WORLD = {
       height: 9,
       camera: { zoom: 18.6, pitch: 62, bearing: -145 },
       // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/open-port-museum/ATTRIBUTION.md 참고.
-      model: { url: "./assets/open-port-museum/open-port-museum.glb", shine: "glass", fit: "footprint", footprint: [16, 12], headingDeg: -145, brightness: 0.85 },
+      model: { url: "./assets/open-port-museum/open-port-museum.glb?v=20261208cl", shine: "glass", fit: "footprint", footprint: [16, 12], headingDeg: -145, brightness: 0.85 },
       // 지도에 그려지는 회색 건물 상자를 숨깁니다. (여러 건물이 한 id 로 묶여 있어 범위로 지정)
       map: { clearing: [126.620467, 37.473189, 126.620682, 37.47336], groupedFeatureIds: [187729360] },
     },
@@ -443,7 +443,7 @@ window.INCHEON_GO_WORLD = {
       height: 13,
       camera: { zoom: 18.4, pitch: 62, bearing: 20 },
       // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/hongyemun/ATTRIBUTION.md 참고.
-      model: { url: "./assets/hongyemun/hongyemun.glb", headingDeg: 20, brightness: 0.85 },
+      model: { url: "./assets/hongyemun/hongyemun.glb?v=20261208cl", headingDeg: 20, brightness: 0.85 },
     },
     {
       id: "macarthur-statue",
@@ -512,10 +512,12 @@ window.INCHEON_GO_WORLD = {
       caption: "헌책방 골목",
       center: [126.63665, 37.47266],
       height: 9,
-      camera: { zoom: 19.2, pitch: 55, bearing: 0 },
-      // 코드로 직접 만든 모델 (tools/make_baedari.py). 위치는 카카오맵 기준이고 정면이 남쪽 길을 봅니다.
-      model: { url: "./assets/baedari/baedari.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
-      map: { clearing: [126.63641, 37.47256, 126.63681, 37.47281], groupedFeatureIds: [8595078220, 13667600700, 56445860, 3014365760, 5110764090] },
+      // 길 건너 남쪽 줄에 가리지 않게, 동쪽 횡단보도 쪽에서 금곡로를 따라 서쪽으로 내려다봐요.
+      camera: { center: [126.6366, 37.47263], zoom: 19.3, pitch: 62, bearing: -75 },
+      // 코드로 직접 만든 모델 (tools/make_baedari.py, AI 생성 아님). 금곡로 북쪽 책방 줄(집현전·아벨·한미·삼성서림)과
+      // 길 건너 남쪽 줄을 OSM 바닥 모양 그대로 실제 미터로 세웠고, 길·인도·전봇대까지 넣었습니다. 한미서점(금곡로 9)이 원점입니다.
+      model: { url: "./assets/baedari/baedari.glb?v=20261208bd", fit: "none", recenter: false, groundShadow: false, headingDeg: 0, brightness: 0.95 },
+      map: { clearing: [126.63602, 37.47239, 126.63696, 37.47276], groupedFeatureIds: [8595078220, 13667600700, 56445860, 3014365760, 5110764090, 5059631960] },
     },
     {
       id: "changyeong-school",
@@ -528,8 +530,8 @@ window.INCHEON_GO_WORLD = {
       center: [126.639445, 37.47184],
       height: 10,
       camera: { zoom: 18.2, pitch: 62, bearing: 0 },
-      // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/changyeong-school/ATTRIBUTION.md 참고. 지도의 긴 건물 윤곽(약 88m)에 맞췄고 정면 방향(남남서)은 어림값입니다.
-      model: { url: "./assets/changyeong-school/changyeong-school.glb", shine: "glass", fit: "footprint", footprint: [22, 82], headingDeg: -65, brightness: 0.95 },
+      // tools/make_changyeong_school.py 가 OSM 윤곽(88.4m × 11.3m)과 사진을 보고 코드로 지은 모델(실제 미터, 정면 남남서). 축대·스탠드·정원·모래 운동장까지 함께 있어요. assets/changyeong-school/ATTRIBUTION.md 참고.
+      model: { url: "./assets/changyeong-school/changyeong-school.glb?v=20261208cs", fit: "none", recenter: false, groundShadow: false, brightness: 0.92 },
       map: { clearing: [126.63928, 37.47174, 126.63962, 37.47196], groupedFeatureIds: [8595078220] },
     },
     {
@@ -618,8 +620,8 @@ window.INCHEON_GO_WORLD = {
       center: [126.532186, 37.63264],
       height: 8,
       camera: { zoom: 18.4, pitch: 62, bearing: 90 },
-      // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/chojijin/ATTRIBUTION.md 참고.
-      model: { url: "./assets/chojijin/chojijin.glb", fit: "footprint", footprint: [43, 31], headingDeg: 90, brightness: 0.85 },
+      // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/chojijin/ATTRIBUTION.md 참고. 공중에 뜬 깃발 조각은 tools/clean_tripo.py 로 지웠어요.
+      model: { url: "./assets/chojijin/chojijin.glb?v=20261208cl", fit: "footprint", footprint: [43, 31], headingDeg: 90, brightness: 0.85 },
       // 지도에 그려지는 회색 성곽 덩어리를 숨깁니다.
       map: { hideFeatureIds: [4795395450] },
     },
@@ -755,8 +757,8 @@ window.INCHEON_GO_WORLD = {
       center: [126.61698, 37.47586],
       height: 11,
       camera: { zoom: 18.2, pitch: 62, bearing: -83 },
-      // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/incheon-station/ATTRIBUTION.md 참고. 지도의 건물 윤곽(약 58×17m)에 맞췄고 정면이 동쪽(광장)을 봅니다.
-      model: { url: "./assets/incheon-station/incheon-station.glb", shine: "glass", fit: "footprint", footprint: [58, 17], headingDeg: -83, brightness: 0.9 },
+      // 코드로 만든 모델(tools/make_incheon_station.py, AI 생성 아님): OSM 건물 윤곽 + 사진 참고. 실제 지도 방향·미터 단위라 돌리거나 크기를 바꾸지 않아요. 정면이 동쪽(광장·패루)을 봅니다. assets/incheon-station/ATTRIBUTION.md 참고.
+      model: { url: "./assets/incheon-station/incheon-station.glb?v=20261208is", fit: "none", recenter: false, groundShadow: false, brightness: 0.92 },
       map: { clearing: [126.616868, 37.475587, 126.617083, 37.476119], groupedFeatureIds: [139913230] },
     },
     {
@@ -802,7 +804,7 @@ window.INCHEON_GO_WORLD = {
       height: 12,
       camera: { zoom: 18.8, pitch: 62, bearing: 43 },
       // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/ganghwa-anglican/ATTRIBUTION.md 참고. 지도의 건물 윤곽(약 10×26m)에 맞췄습니다. 정면이 남서쪽을 본다고 보고 돌렸습니다(어림).
-      model: { url: "./assets/ganghwa-anglican/ganghwa-anglican.glb", fit: "footprint", footprint: [10.5, 26], headingDeg: 43, brightness: 0.9 },
+      model: { url: "./assets/ganghwa-anglican/ganghwa-anglican.glb?v=20261208cl", fit: "footprint", footprint: [10.5, 26], headingDeg: 43, brightness: 0.9 },
       map: { clearing: [126.48604, 37.748445, 126.48637, 37.748715], groupedFeatureIds: [4709090280] },
     },
     {
@@ -830,9 +832,9 @@ window.INCHEON_GO_WORLD = {
       caption: "부평의 어제와 오늘",
       center: [126.737809, 37.51217],
       height: 14,
-      camera: { zoom: 18.2, pitch: 62, bearing: 72 },
-      // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/bupyeong-museum/ATTRIBUTION.md 참고. 모델이 실제보다 짧고 방향은 어림값입니다.
-      model: { url: "./assets/bupyeong-museum/bupyeong-museum.glb", shine: "glass", fit: "footprint", footprint: [28, 30], headingDeg: 72, brightness: 0.9 },
+      camera: { zoom: 18.3, pitch: 60, bearing: 30 },
+      // 코드로 직접 만든 모델 (tools/make_bupyeong_museum.py). 실제 미터·실제 방향이고 둘레 광장·나무까지 들어 있어요. assets/bupyeong-museum/ATTRIBUTION.md 참고.
+      model: { url: "./assets/bupyeong-museum/bupyeong-museum.glb?v=20261208bm", fit: "none", recenter: false, groundShadow: false, brightness: 0.92 },
       map: { clearing: [126.737424, 37.51199, 126.738194, 37.51235], groupedFeatureIds: [69134220] },
     },
     {

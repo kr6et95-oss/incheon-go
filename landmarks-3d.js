@@ -192,6 +192,39 @@ function updateRevealFx(fx, progress) {
 //  - 늘: 위를 보는 회색·청회색 면(기와·슬레이트 지붕)에 은은한 윤기
 //  - "glass": 벽(세로 면)의 하늘빛·검푸른 부분(창문)을 유리처럼
 //  - "bronze": 어두운 청동색을 금속처럼(동상)
+// 법선 없이 온(코드로 만든) 모델은 면 방향이 제각각이에요(평평한 지붕·마당 윗면이 아래를 보는 등).
+// 그러면 그림자 계산이 면 안쪽을 들여다봐서 지붕·바닥에 줄무늬가 생겨요. 모든 삼각형을 해 쪽으로 돌려 두고 법선을 다시 만들어요.
+// 양면 재질이라 보이는 모습·밝기는 그대로예요(해를 등진 면은 어차피 그늘이에요).
+function faceSun(root, meshes) {
+  if (!meshes.length) return;
+  root.updateMatrixWorld(true);
+  const m3 = new THREE.Matrix3(), sun = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const get = ["getX", "getY", "getZ", "getW"], set = ["setX", "setY", "setZ", "setW"];
+  const done = new Set();
+  for (const mesh of meshes) {
+    const g = mesh.geometry, pos = g?.attributes.position;
+    if (!pos || done.has(g)) continue;
+    done.add(g);
+    sun.copy(SUN_DIRECTION).applyMatrix3(m3.setFromMatrix4(mesh.matrixWorld).invert());
+    const index = g.index, count = (index ? index.count : pos.count) / 3;
+    let flipped = 0;
+    for (let t = 0; t < count; t++) {
+      const i0 = index ? index.getX(3 * t) : 3 * t, i1 = index ? index.getX(3 * t + 1) : 3 * t + 1, i2 = index ? index.getX(3 * t + 2) : 3 * t + 2;
+      a.fromBufferAttribute(pos, i0); b.fromBufferAttribute(pos, i1).sub(a); c.fromBufferAttribute(pos, i2).sub(a);
+      if (b.cross(c).dot(sun) >= 0) continue;
+      flipped++;
+      if (index) { index.setX(3 * t + 1, i2); index.setX(3 * t + 2, i1); continue; }
+      for (const attr of Object.values(g.attributes)) {
+        for (let k = 0; k < attr.itemSize; k++) { const v = attr[get[k]](i1); attr[set[k]](i1, attr[get[k]](i2)); attr[set[k]](i2, v); }
+      }
+    }
+    if (!flipped) continue;
+    if (index) index.needsUpdate = true; else for (const attr of Object.values(g.attributes)) attr.needsUpdate = true;
+    g.deleteAttribute("normal");
+    g.computeVertexNormals();
+  }
+}
+
 const SHINE_SIZE = 512;
 function addTextureShine(mesh, material, modes) {
   const image = material.map?.image;
@@ -334,12 +367,13 @@ function prepareModel(gltf, def, renderer, baseGltf = null) {
   const shineModes = options.shine === false ? null : [].concat(options.shine || []);
   source.updateMatrixWorld(true);
   const brightened = new Set(); // 여러 조각이 나눠 쓰는 재질은 밝기를 한 번만 바꿔요
+  const noNormals = [];          // 법선 없이 온 조각(코드로 만든 모델) — 다 놓은 뒤 면을 해 쪽으로 돌려요
   source.traverse((object) => {
     if (!object.isMesh) return;
     // 해 그림자를 드리우고 받습니다. 법선이 없는(코드로 만든, 면마다 평평한) 모델은 그림자 계산용 법선만 만들어 둡니다.
     object.castShadow = options.castShadow !== false;
     object.receiveShadow = options.receiveShadow !== false;
-    if (object.geometry && !object.geometry.attributes.normal) object.geometry.computeVertexNormals();
+    if (object.geometry && !object.geometry.attributes.normal) { object.geometry.computeVertexNormals(); noNormals.push(object); }
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     materials.forEach((material) => {
       if (!material) return;
@@ -404,7 +438,7 @@ function prepareModel(gltf, def, renderer, baseGltf = null) {
     base.traverse((object) => {
       if (!object.isMesh) return;
       object.castShadow = object.receiveShadow = true;
-      if (!object.geometry.attributes.normal) object.geometry.computeVertexNormals();
+      if (!object.geometry.attributes.normal) { object.geometry.computeVertexNormals(); noNormals.push(object); }
       const materials = Array.isArray(object.material) ? object.material : [object.material];
       materials.forEach((material) => { if (material) material.side = THREE.DoubleSide; });
     });
@@ -446,6 +480,7 @@ function prepareModel(gltf, def, renderer, baseGltf = null) {
   root.rotation.y = -THREE.MathUtils.degToRad(options.headingDeg || 0);
   const [east, north] = options.offsetMeters || [0, 0];
   root.position.set(east, 0, -north);
+  faceSun(root, noNormals);
   root.userData.groundY = 0;
   root.userData.fittedSize = fitted.size.toArray();
   return root;
