@@ -39,6 +39,7 @@ def subdivide(T, C, lmax, max_tris):
 
 def occlusion(T, ndirs=120, max_points=2_600_000, res_max=1600, seed=7):
     """꼭짓점(삼각형 모서리)마다 0(완전히 가림)~1(하늘이 다 보임) 값을 돌려줍니다. 모양 (n, 3)."""
+    max_points = int(os.environ.get("GLB_AO_POINTS", max_points))
     rng = np.random.default_rng(seed)
     n = len(T)
     e1, e2 = T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]

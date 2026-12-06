@@ -166,8 +166,18 @@ def ribbon(m, pts, w, y, col, col2=None, hfun=None):
     for k in range(len(P) - 1):
         a, b = P[k], P[k + 1]; d = (b - a) / max(np.linalg.norm(b - a), 1e-6); n = np.array([-d[1], d[0]]) * w / 2
         ya = y + (hfun(*a) if hfun else 0); yb = y + (hfun(*b) if hfun else 0)
-        m.quad(np.array([a[0] - n[0], ya, a[1] - n[1]]), np.array([b[0] - n[0], yb, b[1] - n[1]]),
-               np.array([b[0] + n[0], yb, b[1] + n[1]]), np.array([a[0] + n[0], ya, a[1] + n[1]]), col2 if (col2 and k % 2) else col)
+        Q = [np.array([a[0] - n[0], ya, a[1] - n[1]]), np.array([b[0] - n[0], yb, b[1] - n[1]]),
+             np.array([b[0] + n[0], yb, b[1] + n[1]]), np.array([a[0] + n[0], ya, a[1] + n[1]])]
+        if col2 is None: m.quad(*Q, col); continue
+        i0 = len(m.p); m.p += Q                     # col2 가 있으면 칸마다 번갈지 않고 꼭짓점마다 부드럽게 섞어요
+        m.c += [mix(col, col2, _soft(q[0], q[2], 2.5)) for q in Q]; m.i += [i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3]
+
+def _soft(x, z, scale=1.0):
+    """0~1 사이로 천천히 바뀌는 얼룩 (바둑판 대신 쓰는 부드러운 색 변화)."""
+    x, z = x / scale, z / scale
+    n = (0.5 + 0.22 * np.sin(x * 0.13 + z * 0.09) + 0.14 * np.sin(x * 0.29 - z * 0.23 + 1.3)
+         + 0.09 * np.sin(x * 0.61 + z * 0.53 + 2.1) + 0.06 * np.sin(x * 1.37 - z * 1.19 + 0.4))
+    return float(np.clip(n, 0, 1))
 
 def smooth_path(pts, n=40):
     """꺾인 점들을 부드러운 곡선 점들로 (Catmull-Rom)."""

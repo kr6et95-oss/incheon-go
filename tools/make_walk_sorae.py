@@ -15,7 +15,7 @@ from glbkit import Mesh, hexcol, mix, save_parts
 from figures import standing_person, seated_person, sphere, lathe, ellipsoid, tube, flat, frame, SKIN, HAIR, HAIR_STYLES
 from walkkit import (add_walkers, car, Rand, shade, tint, ground_rect, skirt, railing, tree, reeds, lamp, bench, crowd_person, buoy, tire,
                      crab_trap, net_pile, water_wheel, water_wheel_frame, salt_cart, fishing_boat, gull_body, gull_wing, windmill_tower, windmill_sails, track,
-                     steam_loco, passenger_car, market_stall, fish, crab, basin, truck, place, scaled, cloth_flag, blob, street_row)
+                     steam_loco, passenger_car, market_stall, fish, crab, basin, truck, place, scaled, cloth_flag, blob, street_row, soft_quad)
 
 rnd = Rand(7)
 m = Mesh()
@@ -39,7 +39,7 @@ C = {k: hexcol(v) for k, v in dict(
     chil="#b23a3a", chil2="#8f2f3a").items()}
 
 def strip(fa, fb, y, col, col2=None, xa=X0, xb=X1, nz=1, ya=None, yb=None):
-    """x 를 따라 z = fa(x) ~ fb(x) 사이 띠. nz 칸으로 나눠 col/col2 바둑판. ya/yb 로 양쪽 높이를 따로 줄 수 있어요."""
+    """x 를 따라 z = fa(x) ~ fb(x) 사이 띠. nz 칸으로 나눠요 (col2 가 있으면 부드럽게 섞음). ya/yb 로 양쪽 높이를 따로 줄 수 있어요."""
     xs = XS[(XS >= xa - 1e-6) & (XS <= xb + 1e-6)]
     if xs[0] > xa + 1e-6: xs = np.insert(xs, 0, xa)
     if xs[-1] < xb - 1e-6: xs = np.append(xs, xb)
@@ -51,8 +51,9 @@ def strip(fa, fb, y, col, col2=None, xa=X0, xb=X1, nz=1, ya=None, yb=None):
             zA0, zA1 = fa(xA) + (fb(xA) - fa(xA)) * t0, fa(xA) + (fb(xA) - fa(xA)) * t1
             zB0, zB1 = fa(xB) + (fb(xB) - fa(xB)) * t0, fa(xB) + (fb(xB) - fa(xB)) * t1
             yy0, yy1 = y0 + (y1 - y0) * t0, y0 + (y1 - y0) * t1
-            col_ = col2 if (col2 is not None and (i + j) % 2) else col
-            m.quad((xA, yy0, zA0), (xB, yy0, zB0), (xB, yy1, zB1), (xA, yy1, zA1), col_)
+            Q = ((xA, yy0, zA0), (xB, yy0, zB0), (xB, yy1, zB1), (xA, yy1, zA1))
+            if col2 is None: m.quad(*Q, col)
+            else: soft_quad(m, *Q, col, col2, 2.0)                 # 바둑판 대신 부드러운 얼룩
 N = lambda off: (lambda x: zc(x) - off)            # 북쪽 (가운데에서 off)
 S = lambda off: (lambda x: zc(x) + off)            # 남쪽
 K = lambda z: (lambda x: z)                        # 고정 z

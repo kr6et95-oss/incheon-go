@@ -29,8 +29,27 @@ def _tile_hash(x, z):
     return float(v - np.floor(v)) ** 1.4
 
 
+def soft_t(x, z, scale=1.0):
+    """0~1 얼룩 값: 몇 m~수십 m 크기로 부드럽게 바뀌어요. 자리(x, z)로만 정해져서 이웃 칸과 끊김 없이 이어져요(바둑판 없음)."""
+    x, z = x / scale, z / scale
+    n = (0.5 + 0.22 * np.sin(x * 0.13 + z * 0.09) + 0.14 * np.sin(x * 0.29 - z * 0.23 + 1.3)
+         + 0.09 * np.sin(x * 0.61 + z * 0.53 + 2.1) + 0.06 * np.sin(x * 1.37 - z * 1.19 + 0.4))
+    return float(np.clip(n, 0, 1))
+
+
+def vquad(m, a, b, c, d, colfn):
+    """꼭짓점마다 colfn(x, z) 색을 칠한 네모. 칸 경계에서 색이 끊기지 않고 부드럽게 이어져요."""
+    P = [np.asarray(q, float) for q in (a, b, c, d)]; n = len(m.p)
+    m.p += P; m.c += [colfn(q[0], q[2]) for q in P]; m.i += [n, n + 1, n + 2, n, n + 2, n + 3]
+
+
+def soft_quad(m, a, b, c, d, col, col2, scale=1.0):
+    """두 색 사이를 부드러운 얼룩으로 칠한 네모 (바닥·길·돌판용)."""
+    vquad(m, a, b, c, d, lambda x, z: mix(col, col2, soft_t(x, z, scale)))
+
+
 def ground_rect(m, x0, x1, z0, z1, y, col, col2=None, step=None, yfun=None):
-    """네모난 땅. step 을 주면 칸으로 나눠 두 색 사이 얼룩 색을 칸마다 달리 칠해요(보도블록·잔디 결). yfun(x, z) 로 높이를 바꿀 수 있어요."""
+    """네모난 땅. step 을 주면 칸으로 나눠 두 색 사이를 부드러운 얼룩으로 칠해요(칸마다 끊기는 바둑판 없이). yfun(x, z) 로 높이를 바꿀 수 있어요."""
     if step is None:
         P = lambda x, z: np.array([x, y if yfun is None else yfun(x, z), z])
         m.quad(P(x0, z0), P(x1, z0), P(x1, z1), P(x0, z1), col); return
@@ -40,8 +59,8 @@ def ground_rect(m, x0, x1, z0, z1, y, col, col2=None, step=None, yfun=None):
     for i in range(len(xs) - 1):
         for j in range(len(zs) - 1):
             P = lambda x, z: np.array([x, y if yfun is None else yfun(x, z), z])
-            m.quad(P(xs[i], zs[j]), P(xs[i + 1], zs[j]), P(xs[i + 1], zs[j + 1]), P(xs[i], zs[j + 1]),
-                   col if col2 is None else mix(col, col2, _tile_hash(xs[i], zs[j])))
+            if col2 is None: m.quad(P(xs[i], zs[j]), P(xs[i + 1], zs[j]), P(xs[i + 1], zs[j + 1]), P(xs[i], zs[j + 1]), col)
+            else: soft_quad(m, P(xs[i], zs[j]), P(xs[i + 1], zs[j]), P(xs[i + 1], zs[j + 1]), P(xs[i], zs[j + 1]), col, col2)
 
 
 def skirt(m, pts, y_top, y_bot, col, col2=None):
@@ -939,9 +958,9 @@ WALK_SHIRTS = ["#3f6fb5", "#e07a5f", "#81b29a", "#f2cc8f", "#6d597a", "#e63946",
 WALK_PANTS = ["#2f3b4c", "#4a5568", "#6b4f3a", "#2b4a6b", "#c9b79c"]
 
 
-def add_walkers(PARTS, paths, rnd, y=0.0, prefix="walker"):
+def add_walkers(PARTS, paths, rnd, y=0.0, prefix="walker", ground=False):
     """paths = [(x, z, yaw, len), ...]: 그 자리에서 yaw 쪽으로 len m 를 오가며 걸어요(끝에서 돌아섬).
-    PARTS 에 몸(cruise)과 팔·다리(stride, 몸에 붙음)를 넣어요."""
+    PARTS 에 몸(cruise)과 팔·다리(stride, 몸에 붙음)를 넣어요. ground=True 면 걸으면서 땅 높이(언덕·계단)를 따라가요."""
     kinds = {}
     for n, (x, z, yaw, L) in enumerate(paths):
         kid = rnd.chance(0.2); k = rnd.u(0.7, 0.76) if kid else rnd.u(0.95, 1.04)
@@ -952,7 +971,7 @@ def add_walkers(PARTS, paths, rnd, y=0.0, prefix="walker"):
                                       bag=hexcol(rnd.pick(["#6b4f3a", "#2f2f35", "#c7a27c"])) if rnd.chance(0.3) else None, k=k)
         body, arm, leg = kinds[key]; spd = rnd.u(0.9, 1.3) * (0.85 if kid else 1.0); name = f"{prefix}{n}"
         freq = spd / (0.75 * k) * np.pi                                                   # 걸음 빠르기에 맞춘 팔다리 흔들기
-        PARTS.append((name, key + "b", body, (x, y, z), yaw, {"kind": "cruise", "len": L, "speed": spd, "phase": rnd.u(0, 2), "steady": 1}))
+        PARTS.append((name, key + "b", body, (x, y, z), yaw, {"kind": "cruise", "len": L, "speed": spd, "phase": rnd.u(0, 2), "steady": 1, **({"ground": 1} if ground else {})}))
         c_, s_ = np.cos(yaw), np.sin(yaw)
         at_ = lambda pv: [x + pv[0] * c_ + pv[2] * s_, y + pv[1], z - pv[0] * s_ + pv[2] * c_]   # 지도에서는 제자리(관절 자리)에 보여요
         for s in (-1, 1):

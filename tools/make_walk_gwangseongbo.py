@@ -13,7 +13,7 @@
 import os, sys, numpy as np
 from glbkit import Mesh, hexcol, mix, save_parts, ribbon, smooth_path
 from figures import standing_person, sphere, lathe, ellipsoid, tube, flat, frame, SKIN, HAIR
-from walkkit import (Rand, shade, tint, tree, reeds, crowd_person, fishing_boat, gull_body, gull_wing, place, scaled,
+from walkkit import (Rand, shade, tint, soft_t, tree, reeds, crowd_person, fishing_boat, gull_body, gull_wing, place, scaled,
                      cloth_flag, hanok_roof, hangul_text, tuft, wildflower, pavilion, castle_piece, castle_wall, cannon_big, cannon_small, chain_fence,
                      plaque, stele, mound, sujagi, GRANITE, PILLAR, DAN_G)
 
@@ -47,22 +47,23 @@ def H(x, z):
 G = [hexcol(c) for c in ("#7ea259", "#789d55", "#83a75e", "#749a52")]
 ROCK, ROCK2, SAND, MUD = hexcol("#8a7f70"), hexcol("#7a7064"), hexcol("#b8a98a"), hexcol("#6b5d4c")
 STEP = 2.0
+def ground_col(x, y, z):
+    """땅 색: 갯벌 · 바위 · 모래 · 풀밭. 자리마다 정해져서 칸 경계 없이 부드럽게 이어져요(바둑판 없음)."""
+    s = xs(z) - x
+    if y < WY + 0.15: return MUD
+    if s < 7.5: return mix(ROCK, ROCK2, soft_t(x, z, 0.35))
+    if s < 9.5: return SAND
+    nz_ = np.sin(x * 0.11) + np.cos(z * 0.09) + 0.6 * np.sin((x + z) * 0.23) + 0.35 * np.sin(x * 0.7 + z * 1.3)
+    t_ = float(np.clip((nz_ + 2.2) / 4.4, 0, 1))
+    return mix(hexcol("#86aa60"), hexcol("#6f9550"), t_) if t_ < 0.5 else mix(hexcol("#6f9550"), hexcol("#7da259"), (t_ - 0.5) * 2)
 gx = np.arange(X0, X1 + 0.01, STEP); gz = np.arange(Z0, Z1 + 0.01, STEP)
 HG = np.array([[H(x, z) for x in gx] for z in gz])
 for j in range(len(gz) - 1):
     for i in range(len(gx) - 1):
         ys = (HG[j, i], HG[j, i + 1], HG[j + 1, i + 1], HG[j + 1, i])
         if max(ys) < WY - 1.0: continue
-        x, z = gx[i] + 1, gz[j] + 1; s = xs(z) - x; hm = np.mean(ys)
-        if hm < WY + 0.15: col = MUD
-        elif s < 7.5: col = ROCK if (i + j) % 2 else ROCK2
-        elif s < 9.5: col = SAND
-        else:
-            nz_ = np.sin(x * 0.11) + np.cos(z * 0.09) + 0.6 * np.sin((x + z) * 0.23) + 0.35 * np.sin(x * 0.7 + z * 1.3)
-            t_ = float(np.clip((nz_ + 2.2) / 4.4, 0, 1))                                    # 끊김 없이 이어지는 풀빛
-            col = mix(hexcol("#86aa60"), hexcol("#6f9550"), t_) if t_ < 0.5 else mix(hexcol("#6f9550"), hexcol("#7da259"), (t_ - 0.5) * 2)
         a, b, c, d = [np.array(p) for p in ((gx[i], ys[0], gz[j]), (gx[i + 1], ys[1], gz[j]), (gx[i + 1], ys[2], gz[j + 1]), (gx[i], ys[3], gz[j + 1]))]
-        m.tri(a, b, c, col); m.tri(a, c, d, col)
+        n = len(m.p); m.p += [a, b, c, d]; m.c += [ground_col(*q) for q in (a, b, c, d)]; m.i += [n, n + 1, n + 2, n, n + 2, n + 3]   # 꼭짓점마다 색
 EDGE_Y = 0.3
 for pts in ([(X0, z) for z in gz], [(x, Z0) for x in gx], [(x, Z1) for x in gx]):          # 모형 끝 흙벽
     for p, q in zip(pts[:-1], pts[1:]):
