@@ -76,7 +76,7 @@ function build() {
     <div class="hall-floats" data-h-floats aria-hidden="true"></div>
     <button class="hall-play" type="button" data-h-play hidden>▶ 눌러서 함께 보기</button>
     <div class="hall-bar" data-h-bar hidden>
-      <button type="button" class="hall-btn" data-h-sit>🪑 앉기</button>
+      <button type="button" class="hall-btn" data-h-sit title="빈자리 중 스크린이 잘 보이는 자리에 바로 앉아요">🪑 자리 찾기</button>
       <div class="hall-reacts" role="group" aria-label="반응 보내기">${EMOJI.map((e, i) => `<button type="button" data-h-react="${i}" aria-label="반응 ${e}">${e}</button>`).join("")}</div>
       <div class="hall-views" role="group" aria-label="보는 방법">
         <button type="button" class="hall-btn" data-h-first hidden title="내 자리에서 1인칭으로 보기">👀 1인칭</button>
@@ -124,8 +124,8 @@ function build() {
     const c = e.target.closest("[data-h-color]"); if (!c) return;
     me.color = Number(c.dataset.hColor); markColor();
   });
-  ui.asTeacher.addEventListener("click", () => { me.teacher = !me.teacher; joinTeacherMode(); });
-  ui.sit.addEventListener("click", () => { if (me.seat >= 0 || me.mode !== "walk") standUp(); else sitNearest(); });
+  ui.asTeacher.addEventListener("click", () => { me.teacher = !me.teacher; joinTeacherMode(); if (me.teacher) NET().then((n) => n.warmUp?.()); });
+  ui.sit.addEventListener("click", () => { if (me.seat >= 0 || me.mode !== "walk") standUp(); else autoSit(); });
   ui.first.addEventListener("click", () => { view.seatPref = "first"; setView("first"); });
   ui.big.addEventListener("click", () => {
     if (me.seat >= 0) { view.seatPref = "screen"; setView("screen"); }
@@ -141,6 +141,7 @@ function build() {
   $("[data-p-close]").addEventListener("click", () => { ui.panel.hidden = true; });
   wrap.querySelectorAll("[data-p-tab]").forEach((b) => b.addEventListener("click", () => { panelTab = b.dataset.pTab; renderPanel(); }));
   ui.pBody.addEventListener("click", onPanelClick); ui.pNow.addEventListener("click", onPanelClick);
+  ui.pNow.addEventListener("change", (e) => { if (e.target.matches("[data-p-seatauto]") && room) { pushSeat({ at: Number(seatCmd?.at) || 0, auto: e.target.checked }); toast(e.target.checked ? "🪑 이제 새로 들어오는 친구는 빈자리에 바로 앉아요." : "새로 들어오는 친구가 직접 자리를 골라요.", 3200); } });
 
   renderer = new THREE.WebGLRenderer({ canvas: ui.canvas, antialias: !LOW_POWER, alpha: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(LOW_POWER ? 1.25 : 2, window.devicePixelRatio || 1));
@@ -708,7 +709,10 @@ function recreateHolder(parent, attr) { parent.innerHTML = `<div ${attr}></div>`
 const contentKey = (x) => (x ? x.kind + ":" + (x.kind === "video" ? x.id : JSON.stringify(x.items)) : "");
 function applyState(s) {
   const prev = state;
-  state = s && s.kind ? s : null;
+  const raw = s && s.kind ? s : null;
+  onSeatCmd(raw?.seat || null);
+  // off: 스크린은 꺼져 있지만 자리 안내(seat)만 담은 상태
+  state = raw && !raw.off ? raw : null;
   screen3.want = state ? 1 : 0;
   houseWant = state ? LIGHTS[lightsOf(state)] : 1;
   media.lastSync = 0;
@@ -793,6 +797,7 @@ function aisleFor(i) {
 }
 function requestSit(i) {
   const s = hall.seats[i]; if (!s) return;
+  me.autoSitting = false;
   if (seatOwner.has(i) && seatOwner.get(i) !== "me") { toast("친구가 앉아 있는 자리예요."); return; }
   if (me.seat === i) return;
   if (me.seat >= 0 || me.mode !== "walk") { standUp(() => requestSit(i), true); return; }
@@ -822,14 +827,16 @@ function seatNow(i) {
   setView(view.seatPref || "first");
   if (!view.toldViews) { view.toldViews = true; toast("👀 1인칭 · 📺 스크린 중에서 보는 방법을 골라요. 끌어서 둘러보고, 휠·두 손가락으로 확대해요.", 5200); }
   sendNow();
+  checkSeatClash();
 }
 function standUp(then, quick) {
   const i = me.seat;
+  me.autoSitting = false;
   if (me.mode === "slide" || me.mode === "teleport") return;
   if (i < 0) { if (me.pending >= 0) { seatOwner.delete(me.pending); me.pending = -1; } me.route = null; me.goal = null; me.after = null; then?.(); return; }
   seatOwner.delete(i); me.seat = -1;
   setView("follow");
-  ui.sit.textContent = "🪑 앉기";
+  ui.sit.textContent = "🪑 자리 찾기";
   const ai = aisleFor(i);
   if (ai && !quick) { me.mode = "slide"; me.slide = { i, ai, from: ai.th, to: ai.a, t: 0, dur: Math.max(0.3, Math.abs(ai.th - ai.a) * ai.rl / 1.5), out: true, then }; return; }
   const s = hall.seats[i];
@@ -842,6 +849,55 @@ function sitNearest() {
   hall.seats.forEach((s, i) => { if (seatOwner.has(i)) return; const d = Math.hypot(s[0] - me.pos.x, s[2] - me.pos.z) + Math.abs(s[1] - me.h) * 3; if (d < bd) { bd = d; best = i; } });
   if (best >= 0) requestSit(best);
 }
+// ── 자동 착석 ─────────────────────────────────────────────────────────────
+// 친구가 많으면 의자를 고르다 부딪히기 쉬워요. 그래서 '스크린이 잘 보이는 순서'로 빈자리를 줄 세우고,
+// 아직 서 있는 친구들(선생님 빼고)을 아이디 순서로 줄 세워 내 차례의 자리에 '반짝' 하고 바로 앉아요.
+// 모두가 같은 규칙으로 계산하니 자리가 거의 겹치지 않고, 겹치면 다음 빈자리로 다시 앉아요.
+let seatRank = null;
+function rankSeats() {
+  if (seatRank) return seatRank;
+  const [cx, cz] = hall.info.rowCenter;
+  const floor = hall.seats.filter((x) => x[4] === 0 && x[5]);
+  const rls = floor.map((x) => x[5]).sort((a, b) => a - b);
+  const sweet = rls.length ? rls[0] + (rls[rls.length - 1] - rls[0]) * 0.4 : 20;
+  const score = (x) => {
+    if (x[4] !== 0 || !x[5]) return 1000 + Math.hypot(x[0] - cx, x[2] - cz);   // 1층이 다 차면 테라스·발코니
+    const th = Math.atan2(x[0] - cx, x[2] - cz);
+    return Math.abs(th) * x[5] * 1.1 + Math.abs(x[5] - sweet) * 0.8;
+  };
+  seatRank = hall.seats.map((x, i) => [i, score(x)]).sort((a, b) => a[1] - b[1]).map((a) => a[0]);
+  return seatRank;
+}
+let autoTry = 0;
+function autoSit({ quiet = false } = {}) {
+  if (!hall || !room || me.teacher) return;
+  if (me.mode === "slide" || me.mode === "teleport") return;
+  if (me.seat >= 0) return;
+  if (me.pending >= 0) { seatOwner.delete(me.pending); me.pending = -1; me.route = null; me.goal = null; me.after = null; }
+  const free = rankSeats().filter((i) => !seatOwner.has(i));
+  if (!free.length) { toast("빈자리가 없어요. 서서 함께 봐요!"); return; }
+  const standing = [room.uid, ...[...peers].filter(([, p]) => Number(p.data.s) < 0 && Number(p.data.c) !== TEACHER).map(([uid]) => uid)].sort();
+  const k = Math.max(0, standing.indexOf(room.uid)) + autoTry;
+  me.autoSitting = true;
+  teleportTo(free[Math.min(k, free.length - 1)]);
+  if (!quiet) ui.hint.classList.add("faded");
+}
+// 선생님이 '모두 앉히기'를 누르면 state.seat.at 이 바뀌어요. seat.auto 면 새로 들어온 친구도 바로 앉아요.
+let seatCmd = null, seatHandled = 0, seatJoinDone = false;
+function onSeatCmd(seat) {
+  seatCmd = seat || null;
+  // '들어오면 바로 앉기'는 들어와서 처음 받은 상태에서만 봐요 (도중에 켜도 이미 있던 친구는 그대로)
+  const onJoin = Boolean(seat?.auto) && !seatJoinDone;
+  if (room) seatJoinDone = true;
+  if (!seat || me.teacher || !room) return;
+  const fresh = Number(seat.at) && Number(seat.at) !== seatHandled && now() - Number(seat.at) < 120000;
+  if (!fresh && !onJoin) return;
+  seatHandled = Number(seat.at) || seatHandled;
+  if (me.seat >= 0) return;
+  // 친구들 자리 정보가 도착할 시간을 조금 두고, 모두 한꺼번에 쓰지 않게 살짝 흩어서 앉아요
+  setTimeout(() => { if (me.seat < 0) { autoTry = 0; autoSit({ quiet: true }); toast(fresh ? "🪑 선생님이 자리를 정해 줬어요!" : "🪑 빈자리에 앉았어요.", 2600); } }, (onJoin && !fresh ? 1400 : 300) + Math.random() * 500);
+}
+
 // 보는 방법: follow(뒤따라가기) · first(앉은 자리에서 1인칭) · screen(스크린 정면 크게)
 function setView(v) {
   if (v === "screen") { view.mode = "big"; view.zk = 1; }
@@ -902,11 +958,23 @@ function rebuildOwners() {
   for (const [k, v] of [...seatOwner]) if (v !== "me") seatOwner.delete(k);
   for (const [uid, p] of peers) { const s = Number(p.data.s); if (s >= 0) { if (seatOwner.get(s) === "me" && me.pending === s) { me.pending = -1; me.route = null; me.goal = null; me.after = null; toast("친구가 먼저 앉았어요."); } if (me.seat !== s) seatOwner.set(s, uid); } }
   if (me.seat >= 0) seatOwner.set(me.seat, "me");
+  checkSeatClash();
+}
+// 자동으로 앉았는데 친구와 같은 자리면, 아이디가 뒤인 쪽이 다음 빈자리로 옮겨요
+function checkSeatClash() {
+  if (me.seat < 0 || !me.autoSitting || !room) return;
+  for (const [uid, p] of peers) {
+    if (Number(p.data.s) === me.seat && uid < room.uid) {
+      const i = me.seat; me.seat = -1; me.mode = "walk"; seatOwner.set(i, uid); autoTry += 1;
+      setTimeout(() => autoSit({ quiet: true }), 250 + Math.random() * 300);
+      return;
+    }
+  }
 }
 function updatePeople() {
   const n = peers.size + 1;
   ui.people.textContent = `함께 ${n}명${room?.mode === "local" ? " · 연습 모드" : room ? ` · ${room.code}` : ""}`;
-  if (!ui.panel.hidden) ui.pInfo.textContent = `함께 ${n}명`;
+  if (!ui.panel.hidden) { ui.pInfo.textContent = `함께 ${n}명`; renderNow(); }
 }
 function updatePeers(t, dt) {
   for (const p of peers.values()) {
@@ -987,6 +1055,11 @@ async function submitJoin() {
   ui.err.textContent = "들어가는 중…"; ui.go.disabled = true;
   paUnlock();   // 누른 김에 홀 스피커를 깨워 둬요(휴대폰은 눌러야 소리가 나요)
   try {
+    // 선생님: 홀 모델을 불러오기 전에, 누른 그 순간 바로 구글 로그인 창부터 열어요 (늦게 열면 브라우저가 팝업을 막아요)
+    if (me.teacher) {
+      const n0 = await NET();
+      if (n0.hallMode() === "firebase") { ui.err.textContent = "구글 로그인 창에서 선생님 계정을 골라 주세요…"; await n0.teacherSignIn({ switchAccount: !!ui.form.dataset.switchAccount }); delete ui.form.dataset.switchAccount; ui.err.textContent = "들어가는 중…"; }
+    }
     const [net] = await Promise.all([NET(), loadHall()]);
     me.nick = nick;
     // 1층 객석 양쪽 통로 중간쯤에서 무대를 보며 나타나요 (뒤쪽 벽에 붙으면 카메라가 너무 가까워져요)
@@ -1012,6 +1085,11 @@ async function submitJoin() {
     setTimeout(() => ui.hint.classList.add("faded"), 9000);
   } catch (e) {
     console.warn(e); ui.err.textContent = e?.message || "들어가지 못했어요."; room = null;
+    // 선생님 계정이 아닌 구글 계정으로 로그인돼 있으면, 다른 계정을 고를 수 있게 해요
+    if (me.teacher && /not-teacher|permission/.test(String(e?.code || ""))) {
+      ui.err.innerHTML = `${esc(e.message)} <button type="button" class="hall-link" data-h-switch>다른 구글 계정으로 로그인</button>`;
+      ui.err.querySelector("[data-h-switch]")?.addEventListener("click", () => { ui.form.dataset.switchAccount = "1"; submitJoin(); });
+    }
   } finally { ui.go.disabled = false; }
 }
 function wireRoom() {
@@ -1038,6 +1116,7 @@ async function close() {
   if (screen3.el) screen3.ytHolder = recreateHolder(screen3.el.querySelector(".hall-scr-yt"), "data-yt");
   ui.music = recreateHolder(ui.wrap.querySelector(".hall-music"), "data-h-music");
   state = null; if (screen3.sc) { screen3.want = 0; screen3.roll = 0; } houseWant = houseK = 1;
+  seatCmd = null; seatJoinDone = false; autoTry = 0; me.autoSitting = false;
   me.seat = -1; me.mode = "walk"; ui.panel.hidden = true; ui.play.hidden = true; ui.floats.innerHTML = ""; floats.length = 0;
   try { window.IncheonSound?.hush(false); } catch { /* 소리 없음 */ }
   sound("close");
@@ -1074,10 +1153,21 @@ function renderNow() {
   if (st?.kind === "video") html = `<span class="hall-small">지금: 영상 ${st.play ? "재생 중" : "멈춤"}</span><button type="button" class="hall-mini" data-p-toggle>${st.play ? "⏸ 멈추기" : "▶ 이어 틀기"}</button><button type="button" class="hall-mini" data-p-restart>⏮ 처음부터</button><button type="button" class="hall-mini ghost" data-p-off>⏹ 스크린 끄기</button>`;
   if (st?.kind === "images") html = `<span class="hall-small">지금: 그림 ${st.items.length}장${st.music ? " · 음악" : ""}</span><button type="button" class="hall-mini" data-p-prev>◀</button><button type="button" class="hall-mini" data-p-next>▶</button><button type="button" class="hall-mini ghost" data-p-off>⏹ 스크린 끄기</button>`;
   if (st) html += `<div class="hall-lightrow"><span class="hall-small">객석 조명</span>${LIGHT_NAMES.map((t, i) => `<button type="button" class="hall-mini${lightsOf(st) === i ? " on" : ""}" data-p-light="${i}">${t}</button>`).join("")}</div>`;
+  const standing = [...peers.values()].filter((p) => Number(p.data.s) < 0 && Number(p.data.c) !== TEACHER).length;
+  html += `<div class="hall-lightrow hall-seatrow"><span class="hall-small">자리 <b>${standing}</b>명 서 있음</span><button type="button" class="hall-mini" data-p-seatall>🪑 모두 앉히기</button><label class="hall-mini hall-check"><input type="checkbox" data-p-seatauto ${seatCmd?.auto ? "checked" : ""}> 들어오면 바로 앉기</label></div>`;
   ui.pNow.innerHTML = html;
 }
 async function pushState(s) {
+  // 자리 안내(seat)는 스크린을 바꿔도 이어 가요. 스크린을 끌 때도 '바로 앉기'가 켜져 있으면 남겨 둬요.
+  const seat = s && "seat" in s ? s.seat : seatCmd;
+  if (!s && seat?.auto) s = { kind: "images", items: [], idx: 0, at: now(), auto: 0, off: true, seat };
+  else if (s && seat && !("seat" in s)) s = { ...s, seat };
   try { await room.setState(s); } catch (e) { toast(e?.message || "바꾸지 못했어요."); }
+}
+function pushSeat(seat) {
+  const base = state || { kind: "images", items: [], idx: 0, at: now(), auto: 0, off: true };
+  if (!state && !seat.auto && !seat.at) { pushState(null); return; }
+  pushState({ ...base, seat });
 }
 function readMusic() {
   const v = ui.pBody.querySelector("[data-p-music]")?.value || ""; panelMusic = v.trim();
@@ -1111,6 +1201,7 @@ function onPanelClick(e) {
     pushState({ ...st, idx: (cur + ("pNext" in d ? 1 : n - 1)) % n, at: now() });
   } else if ("pLight" in d && st) { panelLights = Number(d.pLight) || 0; pushState({ ...st, lights: panelLights }); }
   else if ("pOff" in d) pushState(null);
+  else if ("pSeatall" in d) { pushSeat({ at: now(), auto: !!seatCmd?.auto }); toast("🪑 서 있는 친구들을 빈자리에 앉혔어요. 스크린이 잘 보이는 가운데 자리부터 채워요.", 3600); }
   else if ("pCopy" in d) {
     const url = `${location.origin}${location.pathname}?hall=${encodeURIComponent(room.code)}`;
     navigator.clipboard?.writeText(url).then(() => toast("초대 링크를 복사했어요."), () => toast(url, 6000));

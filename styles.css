@@ -2301,3 +2301,7 @@ body.map-pick .mission-panel, body.map-pick .field-hud, body.map-pick .walk-hud 
 }
 @keyframes arrivedPulse { 50% { box-shadow: 0 0 0 7px rgba(199,255,88,.12), 0 8px 24px rgba(199,255,88,.25); } }
 @media (prefers-reduced-motion: reduce) { body.field-mode .mission-panel.arrived .mission-action { animation: none; } }
+/* 아트홀 자동 착석 (선생님 화면) */
+.hall-seatrow b { color: var(--lime); }
+.hall-check { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.hall-check input { accent-color: var(--lime, #c8f560); margin: 0; }

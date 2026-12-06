@@ -87,17 +87,28 @@ async function firebase() {
 }
 
 // 선생님: 구글 계정으로 로그인 (선생님 목록은 database.rules.json 이 정해요)
-export async function teacherSignIn() {
+// 로그인 창(팝업)은 '들어가기'를 누른 바로 그 순간에 열어야 브라우저가 막지 않아요.
+// 그래서 '선생님으로 들어가기'를 누를 때 warmUp() 으로 Firebase 를 미리 불러 둬요.
+export async function warmUp() { if (hallMode() === "firebase") { try { await firebase(); } catch { /* 들어갈 때 다시 해 봐요 */ } } }
+export async function teacherSignIn({ switchAccount = false } = {}) {
   const fb = await firebase();
   const u = fb.auth.currentUser;
-  if (!u || u.isAnonymous) await fb.signInWithPopup(fb.auth, new fb.GoogleAuthProvider());
+  if (switchAccount && u) { try { await fb.signOut(fb.auth); } catch { /* 무시 */ } }
+  if (switchAccount || !fb.auth.currentUser || fb.auth.currentUser.isAnonymous) {
+    const provider = new fb.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    try { await fb.signInWithPopup(fb.auth, provider); } catch (e) { throw friendly(e); }
+  }
   return fb.auth.currentUser?.email || "";
 }
+export async function currentEmail() { try { const fb = await firebase(); const u = fb.auth.currentUser; return u && !u.isAnonymous ? u.email || "" : ""; } catch { return ""; } }
 
 function friendly(e) {
   const c = String(e?.code || e?.message || "");
   if (/PERMISSION_DENIED|permission/i.test(c)) return new HallError("permission", "권한이 없어요.");
-  if (/popup/i.test(c)) return new HallError("popup", "로그인 창이 닫혔어요. 다시 해 보세요.");
+  if (/popup-blocked/i.test(c)) return new HallError("popup-blocked", "브라우저가 구글 로그인 창을 막았어요. 주소창 오른쪽의 '팝업 차단' 아이콘을 눌러 이 사이트의 팝업을 허용한 뒤 다시 눌러 주세요.");
+  if (/popup|cancelled/i.test(c)) return new HallError("popup", "구글 로그인 창이 닫혔어요. 다시 눌러 로그인해 주세요.");
+  if (/unauthorized-domain/i.test(c)) return new HallError("domain", "이 주소는 Firebase 로그인 허용 목록에 없어요. Firebase 콘솔 > Authentication > 설정 > 승인된 도메인에 이 주소를 추가해 주세요.");
   if (/operation-not-allowed/i.test(c)) return new HallError("auth", "Firebase 콘솔에서 로그인 방법(익명, Google)을 켜 주세요.");
   if (/network|unavailable/i.test(c)) return new HallError("network", "인터넷 연결을 확인해 주세요.");
   return new HallError("unknown", "연결하지 못했어요. 잠시 뒤 다시 해 보세요.");
@@ -115,7 +126,7 @@ class FirebaseRoom extends Emitter {
   async start() {
     const fb = this.fb;
     if (this.isTeacher) {
-      try { await fb.set(this.r("open"), true); } catch (e) { throw new HallError("not-teacher", "이 계정은 선생님 목록에 없어요. database.rules.json 의 선생님 이메일을 확인해 주세요."); }
+      try { await fb.set(this.r("open"), true); } catch (e) { const em = fb.auth.currentUser?.email || ""; throw new HallError("not-teacher", `${em ? `지금 로그인한 구글 계정(${em})은` : "이 계정은"} 선생님 계정으로 등록되어 있지 않아요. 아래 '다른 구글 계정으로 로그인'을 눌러 선생님 계정을 골라 주세요.`); }
     } else {
       let open = null;
       try { open = (await fb.get(this.r("open"))).val(); } catch (e) { throw friendly(e); }
