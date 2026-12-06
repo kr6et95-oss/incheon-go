@@ -11,4 +11,12 @@
 //   appId: "...",
 //   databaseURL: "https://내프로젝트-default-rtdb.asia-southeast1.firebasedatabase.app",  // 아트홀 함께 감상용 (docs/HALL_SETUP.md). 없으면 아트홀은 '연습 모드'
 // };
-window.INCHEON_GO_FIREBASE = null;
+window.INCHEON_GO_FIREBASE = {
+  apiKey: "AIzaSyCeRKikXUkqJIhesRhW-KBb3TMrZQutksg",
+  authDomain: "incehon-go.firebaseapp.com",
+  projectId: "incehon-go",
+  storageBucket: "incehon-go.firebasestorage.app",
+  messagingSenderId: "549647339622",
+  appId: "1:549647339622:web:e3da213cefb5ceeb2bdda7",
+  databaseURL: "https://incehon-go-default-rtdb.asia-southeast1.firebasedatabase.app",
+};
