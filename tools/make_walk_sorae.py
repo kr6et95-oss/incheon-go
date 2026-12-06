@@ -13,8 +13,8 @@
 import os, sys, numpy as np
 from glbkit import Mesh, hexcol, mix, save_parts
 from figures import standing_person, seated_person, sphere, lathe, ellipsoid, tube, flat, frame, SKIN, HAIR, HAIR_STYLES
-from walkkit import (Rand, shade, tint, ground_rect, skirt, railing, tree, reeds, lamp, bench, crowd_person, buoy, tire,
-                     crab_trap, net_pile, fishing_boat, gull_body, gull_wing, windmill_tower, windmill_sails, track,
+from walkkit import (add_walkers, car, Rand, shade, tint, ground_rect, skirt, railing, tree, reeds, lamp, bench, crowd_person, buoy, tire,
+                     crab_trap, net_pile, water_wheel, water_wheel_frame, salt_cart, fishing_boat, gull_body, gull_wing, windmill_tower, windmill_sails, track,
                      steam_loco, passenger_car, market_stall, fish, crab, basin, truck, place, scaled, cloth_flag, blob)
 
 rnd = Rand(7)
@@ -112,7 +112,13 @@ for i in range(len(PX) - 1):
         za, zb = PZ[j] + (0 if j == 0 else DK), PZ[j + 1] - (0 if j == len(PZ) - 2 else DK)
         if j > 0: ground_rect(m, xa, xb, PZ[j] - DK, PZ[j] + DK, LAND, C["dike"])
         salty = (i + j) % 3 == 0
-        ground_rect(m, xa, xb, za, zb, -0.05, hexcol("#c9dbe0") if salty else C["brine"])
+        if salty:                                                            # 결정지: 검은 타일 바닥에 얕은 물, 하얀 소금 알갱이
+            ground_rect(m, xa, xb, za, zb, -0.05, hexcol("#5d6b72"), hexcol("#4e5b62"), step=1.0)
+            for _ in range(36):
+                cx, cz = rnd.u(xa + 0.3, xb - 0.3), rnd.u(za + 0.3, zb - 0.3); e = rnd.u(0.08, 0.2)
+                m.box((cx, -0.05, cz), (e, 0.03, e * rnd.u(0.6, 1.4)), hexcol("#f4f4f0"), yaw=rnd.u(0, 3))
+        else:                                                                # 증발지: 바닷물이 마르는 흙바닥
+            ground_rect(m, xa, xb, za, zb, -0.05, C["brine"], hexcol("#a9c4c9"), step=2.0)
         for a, b in (((xa, za), (xb, za)), ((xb, za), (xb, zb)), ((xb, zb), (xa, zb)), ((xa, zb), (xa, za))):
             skirt(m, [a, b], LAND, -0.05, hexcol("#7e6c52"))
         if salty:                                                            # 모아 놓은 소금 더미
@@ -158,6 +164,15 @@ def salt_worker(x, z, yaw):
     a, b = R(0.45, 0.2), R(1.6, 0.0); m.beam((a[0], 0.9, a[1]), (b[0], -0.02, b[1]), 0.05, 0.05, hexcol("#8a6a4c"))
     c1, c2 = R(1.6, -0.5), R(1.6, 0.5); m.beam((c1[0], 0.0, c1[1]), (c2[0], 0.0, c2[1]), 0.08, 0.12, hexcol("#8a6a4c"))
 salt_worker(140, -40.5, 0.4); salt_worker(185, -31, 2.6); salt_worker(208, -50, -0.8)
+# 나무 수차(돌아가요)와 그 위에서 날개를 밟는 사람, 둑 위 소금 수레
+WHEEL = build(water_wheel)
+for k, (x, z) in enumerate(((PX[3] + 5.0, PZ[1]), (PX[7] + 4.0, PZ[2]))):
+    water_wheel_frame(m, x, LAND, z, 0.0)
+    PARTS.append((f"wheel{k}", "wheel", WHEEL, (x, LAND + 1.32, z), 0.0, {"kind": "spin", "speed": -0.9, "phase": k}))
+    standing_person(m, x, LAND + 2.32, z - 0.3, np.pi / 2, hexcol("#e9e5d8"), hexcol("#4a4e69"), skin=SKIN[1], hair=HAIR[0], pose=0,
+                    sleeve="long", cap=hexcol("#f2efe6"))
+for x, z, yaw, full in ((PX[2], -50.0, np.pi / 2, True), (PX[5], -31.5, -np.pi / 2, True), (PX[8] + 3.0, PZ[1], 0.2, False)):
+    salt_cart(m, x, LAND, z, yaw, full)
 
 # 갈대 · 칠면초 (동쪽)
 for _ in range(120):
@@ -415,7 +430,7 @@ for k, X in enumerate(np.arange(-88, -32, 7.0)):
         standing_person(m, X + 0.2, LAND, z - 1.4, -np.pi / 2, hexcol("#e9e5d8"), hexcol("#3a3f4a"), skin=SKIN[k % 3], hair=HAIR[k % 4],
                         style=rnd.pick(HAIR_STYLES), sleeve="long", apron=hexcol("#2f6db5"), boots=hexcol("#e8c23a"), cap=hexcol("#d9342b") if k % 4 == 0 else None)
 for k, X in enumerate((-115.0, -100.0, -20.0, 0.0, 65.0)):
-    truck(m, X, zc(X) - 37.2, np.pi if k % 2 else 0.0, col=hexcol("#2f6db5") if k != 3 else hexcol("#e9e9e4"), y=LAND)
+    truck(m, X, zc(X) - 41.6, np.pi if k % 2 else 0.0, col=hexcol("#2f6db5") if k != 3 else hexcol("#e9e9e4"), y=LAND)
 for X in np.arange(-196, XE - 2, 9.0):                                                # 산책로: 통발 더미, 그물, 부표
     if any(abs(X - p) < 4 for p, s in PONTOONS if s == -1) or abs(X - BX) < 6: continue
     z = zc(X) - 29.5
@@ -493,6 +508,18 @@ os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
 m.save(out, "sorae-walk")
 
 # ── 걸어 보기 장소 ───────────────────────────────────────────────────
+# 찻길을 달리는 차 (물길을 따라 굽은 길, 오른쪽 통행: 동쪽으로 = 남쪽 차선)
+CAR = {nm: build(car, kd, hexcol(cl)) for nm, kd, cl in (("car_w", "sedan", "#eceeef"), ("car_s", "sedan", "#a9aeb4"), ("car_b", "sedan", "#2f4f7f"),
+                                                       ("taxi", "taxi", "#d98a3a"), ("bus", "bus", "#3f9a5a"))}
+for li, (yaw, xs0, off, names, spd) in enumerate(((0.0, X0 + 5, 33.2, ["car_w", "bus", "taxi"], 8.0), (np.pi, XE - 5, 36.6, ["car_s", "car_b", "car_w"], 8.5))):
+    for j, nm in enumerate(names):
+        PARTS.append((f"drv{li}_{j}", nm, CAR[nm], (xs0, LAND, zc(xs0) - off), yaw, {"kind": "drive", "len": XE - X0 - 10, "speed": spd,
+                      "phase": (j + 0.3 * li) / len(names), "half": 5.5 if nm == "bus" else 2.3, "lane": li, "wave": [5.0, 110.0]}))
+# 산책로를 걷는 사람들 (팔다리를 흔들며 오가요)
+WALKS = []
+for x0, L, s_, off in ((-150.0, 36.0, -1, 26.0), (-92.0, 30.0, -1, 28.5), (-20.0, 34.0, -1, 27.0), (-140.0, 40.0, 1, 27.5), (55.0, 36.0, 1, 26.5), (100.0, 30.0, 1, 28.0)):
+    xm = x0 + L / 2; WALKS.append((x0, zc(xm) + s_ * off, -np.arctan2(zc(x0 + L) - zc(x0), L), L))
+add_walkers(PARTS, WALKS, rnd, y=LAND)
 def sp(x, y, z): return [round(float(x), 2), round(float(y), 2), round(float(z), 2)]
 SPOTS = {
     "start": sp(-112.0, LAND, zc(-112) - 27.0),

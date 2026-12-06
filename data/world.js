@@ -315,11 +315,13 @@ window.INCHEON_GO_WORLD = {
       camera: { center: [126.6322, 37.39452], zoom: 16.5, pitch: 55, bearing: -12 },
       // 코드로 직접 만든 모델 (tools/make_central_park.py). 위치는 수상택시를 타는 웨스트보트하우스 기준입니다.
       // parts: 배·분수 물줄기처럼 움직이는 조각. 지도에서는 제자리에 붙고, 걸어 보기에서 움직여요.
-      model: { url: "./assets/central-park/central-park.glb?v=20261206z2", parts: "./assets/central-park/central-park-movers.glb?v=20261206z2", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/central-park/central-park.glb?v=20261206z3", parts: "./assets/central-park/central-park-movers.glb?v=20261206z3", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       // 걸어 보기(walk-3d.js): 복원한 뒤 랜드마크 카드에서 '걸어 보기'를 누르면 공원 안을 미추와 걸으며 기억 조각을 찾아요.
       // spot 은 tools/make_central_park.py 가 움직이는 조각 파일(extras.spots)에 적어 둔 자리 이름입니다.
       walk: {
         start: "start",
+        // 걸어 보기 때 둘레에 함께 세우는 랜드마크 (실제 자리)
+        neighbors: [{ id: "tribowl", pool: [96, 110] }, "gtower", "writing-museum", "art-center", "city-museum", "posco-tower"],
         fragments: [
           { spot: "intake", title: "바닷물이 흐르는 수로", text: "센트럴파크 수로에는 바닷물이 흘러요. 바닷물을 끌어와 만든 우리나라 첫 해수공원이에요.", michu: "물가에 서 보면 짭조름한 바다 냄새가 날 거야!" },
           { spot: "boathouse", title: "웨스트보트하우스", text: "이곳에서 수상택시를 타요. 배를 타고 수로를 따라가며 공원을 구경할 수 있어요.", michu: "저기 지나가는 배 보여? 저게 수상택시야!" },
@@ -572,7 +574,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start",
         ambience: "해협 바다 바람 숲",
-        model: { url: "./assets/walk/gwangseongbo.glb?v=20261206c", parts: "./assets/walk/gwangseongbo-movers.glb?v=20261206c", brightness: 0.95 },
+        model: { url: "./assets/walk/gwangseongbo.glb?v=20261206j", parts: "./assets/walk/gwangseongbo-movers.glb?v=20261206j", brightness: 0.95 },
         fragments: [
           { spot: "gate", title: "광성보와 안해루", text: "광성보는 조선 효종 때(1658년) 강화도 바닷길을 지키려고 만든 요새예요. 성문 위 누각 '안해루'에는 바다를 다스려 지킨다는 뜻이 담겨 있어요.", michu: "성문 위 누각 좀 봐! 처마 끝이 버선코처럼 올라갔어." },
           { spot: "cannon", title: "광성돈대와 대포", text: "돈대는 바닷가 언덕에 돌로 쌓은 작은 요새예요. 광성돈대 안에는 옛날 대포인 홍이포와 불랑기가 놓여 있어요.", michu: "대포가 바다 쪽을 보고 있어. 쇠사슬 안으로는 들어가지 말자!" },
@@ -703,7 +705,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start",
         ambience: "차이나타운 골목 사람들",
-        model: { url: "./assets/walk/chinatown.glb?v=20261206b", parts: "./assets/walk/chinatown-movers.glb?v=20261206b", brightness: 0.95 },
+        model: { url: "./assets/walk/chinatown.glb?v=20261206m", parts: "./assets/walk/chinatown-movers.glb?v=20261206m", brightness: 0.95 },
         fragments: [
           { spot: "gate", title: "차이나타운의 문, 패루", text: "패루는 중국식 전통 대문이에요. 1884년 이곳에 청나라 조계가 생기면서 중국 사람들이 모여 살기 시작했고, 지금의 차이나타운이 되었어요.", michu: "현판 글씨 '중화가'는 중국 사람들의 거리라는 뜻이래!" },
           { spot: "lantern", title: "빨간 등과 금색 글씨", text: "중국에서 빨간색은 복과 행운을 뜻해요. 그래서 가게마다 빨간 등을 달고, 간판에 금색 글씨를 써요.", michu: "길 위에 등이 줄줄이 흔들려. 밤에 불이 켜지면 정말 예쁘겠다!" },
@@ -1097,7 +1099,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start",
         ambience: "소래포구 어시장 사람들",
-        model: { url: "./assets/walk/sorae.glb?v=20261206c", parts: "./assets/walk/sorae-movers.glb?v=20261206c", brightness: 0.95 },
+        model: { url: "./assets/walk/sorae.glb?v=20261206m", parts: "./assets/walk/sorae-movers.glb?v=20261206m", brightness: 0.95 },
         fragments: [
           { spot: "train", title: "수인선 꼬마기차", text: "1937년부터 1995년까지 수원과 인천을 오가던 수인선 기차가 소래역에 섰어요. 철길 폭이 76.2cm로 좁아서 '꼬마기차'라고 불렀어요. 소금과 젓갈도 실어 날랐답니다.", michu: "칙칙폭폭! 이렇게 작은 기차에 사람도 짐도 가득 탔대!" },
           { spot: "bridge", title: "소래철교", text: "꼬마기차가 바다 위 갯골을 건너던 다리예요. 기차가 다니지 않게 된 뒤로는 사람이 걸어서 건너는 다리가 되었어요. 건너편은 시흥 월곶이에요.", michu: "바닥에 철길 자국이 남아 있어! 옛날엔 여기로 기차가 지나갔대." },

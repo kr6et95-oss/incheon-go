@@ -67,6 +67,28 @@ function skyDome(radius, withSun) {
   return group;
 }
 
+// 뭉게구름: 납작한 공 여러 개를 뭉친 흰 구름이 하늘 높이 천천히 흘러가요. 아래쪽은 살짝 회색 그늘.
+let clouds = null;
+function makeClouds() {
+  const group = new THREE.Group(); let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const geo = new THREE.IcosahedronGeometry(1, 2); const pos = geo.attributes.position; const colors = []; const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) { c.setRGB(1, 1, 1).lerp(new THREE.Color(0xb9c6d4), Math.max(0, -pos.getY(i)) * 0.9); colors.push(c.r, c.g, c.b); }
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0.92, depthWrite: false });
+  for (let k = 0; k < 28; k++) {
+    const cloud = new THREE.Group(); const a = rnd() * Math.PI * 2, d = 520 + rnd() * 820, s = 45 + rnd() * 55;
+    cloud.position.set(Math.cos(a) * d, 150 + rnd() * 170 + d * 0.1, Math.sin(a) * d); cloud.rotation.y = rnd() * Math.PI;
+    const n = 6 + Math.floor(rnd() * 6);
+    for (let j = 0; j < n; j++) {
+      const puff = new THREE.Mesh(geo, mat); const r = s * (0.45 + rnd() * 0.55) * (1 - Math.abs(j - n / 2) / n);
+      puff.position.set((j - n / 2) * s * 0.42 + (rnd() - 0.5) * s * 0.3, r * 0.2 + rnd() * s * 0.15, (rnd() - 0.5) * s * 0.6);
+      puff.scale.set(r * 1.25, r * 0.7, r); cloud.add(puff);
+    }
+    group.add(cloud);
+  }
+  return group;
+}
+
 // ── 물결 셰이더: 물 높이 근처의 파란 면만 골라, 시간에 따라 일렁이는 법선과 매끈한 반사를 줍니다 ──────
 const waterUniforms = { uTime: { value: 0 }, uWaterY: { value: -0.75 } };
 function addWaterShader(material) {
@@ -345,6 +367,7 @@ function build() {
   scene.environment = pmrem.fromScene(envScene, 0.02).texture;
   scene.environmentIntensity = 0.5;
   scene.add(skyDome(2000, false));
+  clouds = makeClouds(); scene.add(clouds);
 
   // 미추: 등불지기. 몸은 assets/michu/michu.glb, 발밑에 둥근 그림자, 따뜻한 빛.
   michu = new THREE.Group(); michu.rotation.order = "YXZ"; scene.add(michu);
@@ -511,11 +534,67 @@ async function loadWorld(def) {
     sea.receiveShadow = true; addWaterShader(sea.material); root.add(sea);
   }
   const box = new THREE.Box3().setFromObject(statics.scene);
-  for (const kind of [].concat(extras.backdrop || "towers")) root.add(makeBackdrop(kind, box, extras));
+  const near = neighborSpots(def);
+  for (const kind of [].concat(extras.backdrop || "towers")) root.add(makeBackdrop(kind, box, { ...extras, avoid: near }));
   const movers3d = setupMovers(movers?.scene, extras.canal);
   const data = { root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water };
   cache.set(def.id, data);
+  loadNeighbors(near, root, url); // 둘레 랜드마크는 장면이 뜬 뒤 하나씩 나타나요
   return data;
+}
+
+// ── 둘레 랜드마크: walk.neighbors 에 적은 다른 랜드마크 모형을 실제 자리(경도·위도 차이 → 미터)에 세워요 ──
+function neighborSpots(def) {
+  const [lon0, lat0] = def.center || [0, 0]; const kx = 111320 * Math.cos((lat0 * Math.PI) / 180), ky = 110950;
+  // neighbors 항목: "id" 또는 { id, pool: [가로, 세로] } (pool = 건물 아래 얕은 물마당)
+  return (def.walk?.neighbors || []).map((e) => ({ e: typeof e === "string" ? { id: e } : e })).map(({ e }) => ({ e, n: byId(e.id) }))
+    .filter(({ n }) => n?.model?.url && n.center)
+    .map(({ e, n }) => ({ def: n, pool: e.pool, x: (n.center[0] - lon0) * kx, z: -(n.center[1] - lat0) * ky, r: 40 + (n.height || 20) * 0.2 }));
+}
+function fitNeighbor(n, scene) {
+  // landmarks-3d.js 가 지도에 놓는 방식과 같게: 긴 축 맞추기 → 높이·바닥 크기 맞추기 → 가운데·바닥 맞추기 → 방향
+  const o = n.model || {}; const size = new THREE.Vector3(), center = new THREE.Vector3();
+  const measure = () => { scene.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(scene); b.getSize(size); b.getCenter(center); return b; };
+  measure();
+  if ((o.alignLongAxis === "z" && size.x > size.z) || (o.alignLongAxis === "x" && size.z > size.x)) { scene.rotation.y += Math.PI / 2; measure(); }
+  const fit = o.fit || "height", hs = size.y > 0 ? (n.height || size.y) / size.y : 1;
+  if (fit === "height") scene.scale.multiplyScalar(hs);
+  else if (fit === "height-only") scene.scale.y *= hs;
+  else if (fit === "footprint") {
+    const [w, d] = o.footprint || [size.x * hs, size.z * hs]; const ps = Math.min(w / size.x, d / size.z);
+    scene.scale.set(scene.scale.x * ps, scene.scale.y * hs, scene.scale.z * ps);
+  }
+  const b = measure();
+  if (o.recenter !== false) { scene.position.x -= center.x; scene.position.z -= center.z; }
+  scene.position.y += -b.min.y + (o.groundOffset || 0);
+  const g = new THREE.Group(); g.add(scene); g.rotation.y = -THREE.MathUtils.degToRad(o.headingDeg || 0);
+  const tuned = new Set();
+  scene.traverse((m) => {
+    if (!m.isMesh) return; m.castShadow = m.receiveShadow = true;
+    [].concat(m.material).forEach((mat) => {
+      if (!mat || tuned.has(mat)) return; tuned.add(mat);
+      if (o.brightness && mat.color) mat.color.multiplyScalar(o.brightness);
+      if (o.forceOpaque) { mat.transparent = false; mat.opacity = 1; mat.depthWrite = true; }
+    });
+  });
+  return g;
+}
+function loadNeighbors(list, root, url) {
+  for (const nb of list) {
+    loader.loadAsync(url(nb.def.model.url)).then((gltf) => {
+      const g = fitNeighbor(nb.def, gltf.scene); g.position.set(nb.x, -0.25, nb.z);
+      if (nb.pool) {
+        const pool = new THREE.Mesh(new THREE.CircleGeometry(0.5, 48), new THREE.MeshStandardMaterial({ color: 0x5f9fbf, roughness: 0.08, metalness: 0.1 }));
+        pool.rotation.x = -Math.PI / 2; pool.scale.set(nb.pool[0], nb.pool[1], 1); pool.position.set(nb.x, -0.27, nb.z); pool.receiveShadow = true;
+        const rim = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.53, 48), new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.8 }));
+        rim.rotation.x = -Math.PI / 2; rim.scale.copy(pool.scale); rim.position.set(nb.x, -0.26, nb.z);
+        root.add(pool, rim);
+      }
+      // 아주 먼 높은 빌딩(포스코타워)은 안개에 묻히지 않게 해요 — 맑은 날 공원에서 또렷이 보이듯
+      if (Math.hypot(nb.x, nb.z) > 700) g.traverse((m) => { if (m.isMesh) [].concat(m.material).forEach((mat) => { if (mat) mat.fog = false; }); });
+      root.add(g);
+    }).catch(() => { /* 못 불러와도 걷기는 계속 */ });
+  }
 }
 
 // 공원 둘레 들판: 큰 네모에서 공원 모양(수로 중심선 양쪽으로 잔디밭 끝까지)을 오려 낸 판
@@ -556,7 +635,7 @@ function inArc(a, arc) {
 function makeTown(box, extras) {
   const rnd = (() => { let s = 13; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
   const geo = new THREE.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);
-  const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.8 }), 260);
+  const mesh = new THREE.InstancedMesh(geo, addWindowShader(new THREE.MeshStandardMaterial({ roughness: 0.8 }), 3.3, 3.2, 0.28, 0.72, [0.5, 0.58, 0.66]), 260);
   const roofGeo = new THREE.ConeGeometry(0.75, 1, 4, 1); roofGeo.rotateY(Math.PI / 4); roofGeo.translate(0, 0.5, 0);
   const roofs = new THREE.InstancedMesh(roofGeo, new THREE.MeshStandardMaterial({ roughness: 0.7 }), 260);
   const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
@@ -566,6 +645,7 @@ function makeTown(box, extras) {
     const a = rnd() * Math.PI * 2, r = 1 + rnd() * 1.2;
     if (!inArc(-a, extras.backdropArc)) continue;
     const x = cx + Math.cos(a) * hx * r, z = cz + Math.sin(a) * hz * r;
+    if ((extras.avoid || []).some((p) => Math.hypot(x - p.x, z - p.z) < p.r + 15)) continue;
     const w = 10 + rnd() * 16, d = 10 + rnd() * 14, h = 8 + rnd() * rnd() * 30, c = rnd();
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.round(rnd() * 4) * 0.4);
     m.compose(new THREE.Vector3(x, -0.3, z), q, new THREE.Vector3(w, h, d)); mesh.setMatrixAt(n, m);
@@ -577,6 +657,31 @@ function makeTown(box, extras) {
   }
   mesh.count = n; roofs.count = nr;
   const g = new THREE.Group(); g.add(mesh, roofs); return g;
+}
+// 배경 건물 창문: 상자(인스턴스)마다 층·창 칸을 실제 높이(m) 기준으로 그려요(높은 빌딩은 층이 많게).
+function addWindowShader(material, floorH, colW, lo, hi, tintGlass) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vWinPos; varying vec3 vWinN;")
+      .replace("#include <project_vertex>", `#include <project_vertex>
+mat4 winM = modelMatrix;
+#ifdef USE_INSTANCING
+winM = modelMatrix * instanceMatrix;
+#endif
+vWinPos = (winM * vec4(transformed, 1.0)).xyz; vWinN = normalize(mat3(winM) * objectNormal);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vWinPos; varying vec3 vWinN; float winMask = 0.0;")
+      .replace("#include <color_fragment>", `#include <color_fragment>
+if (abs(vWinN.y) < 0.5 && vWinPos.y > 1.5) {
+  float along = abs(vWinN.x) > abs(vWinN.z) ? vWinPos.z : vWinPos.x;
+  float fy = fract(vWinPos.y / ${floorH.toFixed(2)}), fx = fract(along / ${colW.toFixed(2)});
+  winMask = step(0.3, fy) * step(fy, 0.86) * step(${lo.toFixed(2)}, fx) * step(fx, ${hi.toFixed(2)});
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(${tintGlass.map((v) => v.toFixed(2)).join(", ")}), winMask);
+}`)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.15, winMask);");
+  };
+  material.customProgramCacheKey = () => `walk-win-${floorH}-${colW}-${lo}`;
+  return material;
 }
 // 초록 산: 둘레 멀리에 낮고 둥근 산줄기
 function makeHills(box, extras) {
@@ -595,10 +700,10 @@ function makeHills(box, extras) {
   mesh.count = n; return mesh;
 }
 // 송도 빌딩 숲: 공원 둘레(조금 떨어진 곳)에 높고 낮은 유리 빌딩을 늘어놓습니다. 모양은 어림으로 만든 배경이에요.
-function makeSkyline(box) {
+function makeSkyline(box, extras = {}) {
   const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
   const geo = new THREE.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);
-  const mat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.2 });
+  const mat = addWindowShader(new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.2 }), 3.6, 2.4, 0.1, 0.9, [0.62, 0.7, 0.8]);
   const towers = [];
   const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
   const hx = (box.max.x - box.min.x) / 2 + 40, hz = (box.max.z - box.min.z) / 2 + 40;
@@ -606,6 +711,7 @@ function makeSkyline(box) {
     const a = rnd() * Math.PI * 2, r = 1 + rnd() * 0.9;
     const x = cx + Math.cos(a) * hx * r, z = cz + Math.sin(a) * hz * r * 1.6;
     if (Math.abs(x - cx) < hx && Math.abs(z - cz) < hz) continue;
+    if ((extras.avoid || []).some((a) => Math.hypot(x - a.x, z - a.z) < a.r + 25)) continue;   // 진짜 랜드마크 자리는 비워요
     towers.push({ x, z, w: 18 + rnd() * 22, d: 18 + rnd() * 22, h: 30 + rnd() * rnd() * 150, c: rnd() });
   }
   const mesh = new THREE.InstancedMesh(geo, mat, towers.length);
@@ -618,7 +724,7 @@ function makeSkyline(box) {
   return mesh;
 }
 
-// 움직이는 조각: extras.kind = bob(제자리 출렁) · drift(천천히 떠다님) · taxi(수로를 따라 한 바퀴) · jet(분수 물줄기)
+// 움직이는 조각: extras.kind = bob(제자리 출렁) · drift(천천히 떠다님) · taxi(수로를 따라 한 바퀴) · jet(분수 물줄기) · drive(자동차: 앞으로 달리기)
 function setupMovers(scene, canal) {
   if (!scene) return [];
   const list = [];
@@ -642,9 +748,14 @@ function setupMovers(scene, canal) {
     const yaw = 2 * Math.atan2(obj.quaternion.y, obj.quaternion.w);
     const item = { obj, kind: ex.kind, phase: ex.phase || 0, base: obj.position.clone(), yaw };
     if (item.kind === "taxi") { item.u = (taxiCount++ * 0.25 + 0.05) % 1; item.yawNow = yaw; }
-    if (item.kind === "cruise") { item.len = ex.len || 40; item.speed = ex.speed || 2.5; item.yawNow = yaw; }
+    if (item.kind === "cruise") { item.len = ex.len || 40; item.speed = ex.speed || 2.5; item.yawNow = yaw; item.steady = !!ex.steady; }
     if (item.kind === "fly") { item.r = ex.r || 12; item.speed = ex.speed || 0.35; item.hgt = ex.h || 8; }
     if (item.kind === "spin") item.speed = ex.speed || 0.8;
+    if (item.kind === "stride") { item.speed = ex.speed || 6; item.amp = ex.amp || 0.4; }
+    if (item.kind === "drive") {
+      Object.assign(item, { len: ex.len || 100, speed: ex.speed || 8, half: ex.half || 2.4, lane: ex.lane ?? null, stop: ex.stop ?? null, zone: ex.zone || null, wave: ex.wave || null });
+      item.s = (item.phase % 1) * item.len; item.v = item.speed;
+    }
     if (item.kind === "flag") {
       // 깃발: 조각마다 모양을 따로 갖고, 깃대에서 멀수록 크게 물결쳐요 (깃발 앞 = +x)
       // 모형은 점 좌표가 압축(정수)되어 있어, 조각 기준 미터 좌표(소수)로 풀어 둔 뒤 움직여요.
@@ -745,16 +856,45 @@ function animateMovers(movers, t, dt) {
       const u = ((t * it.speed) / it.len + phase) % 2, fwd = u < 1;
       const s = it.len * (fwd ? u : 2 - u), want = it.yaw + (fwd ? 0 : Math.PI);
       let diff = want - it.yawNow; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); it.yawNow += diff * Math.min(1, dt * 1.2);
-      obj.position.set(it.base.x + Math.cos(it.yaw) * s, it.base.y + Math.sin(t * 1.2 + phase) * 0.05, it.base.z - Math.sin(it.yaw) * s);
-      obj.rotation.set(Math.sin(t * 0.9 + phase) * 0.03, it.yawNow, Math.sin(t * 1.1 + phase) * 0.04, "YXZ");
+      if (it.steady) {                                                     // 걷는 사람: 출렁이지 않고 걸음마다 살짝 통통
+        obj.position.set(it.base.x + Math.cos(it.yaw) * s, it.base.y + Math.abs(Math.sin(t * it.speed * 4.2 + phase)) * 0.035, it.base.z - Math.sin(it.yaw) * s);
+        obj.rotation.set(0, it.yawNow, 0, "YXZ");
+      } else {
+        obj.position.set(it.base.x + Math.cos(it.yaw) * s, it.base.y + Math.sin(t * 1.2 + phase) * 0.05, it.base.z - Math.sin(it.yaw) * s);
+        obj.rotation.set(Math.sin(t * 0.9 + phase) * 0.03, it.yawNow, Math.sin(t * 1.1 + phase) * 0.04, "YXZ");
+      }
     } else if (it.kind === "fly") {
       // 갈매기: 둘레를 빙빙 돌며 오르내려요
       const a = t * it.speed + phase * 6;
       obj.position.set(it.base.x + Math.cos(a) * it.r, it.base.y + it.hgt + Math.sin(t * 0.7 + phase) * 1.5, it.base.z - Math.sin(a) * it.r);
       obj.rotation.set(0, a + Math.PI / 2, -0.25, "YXZ");
+    } else if (it.kind === "drive") {
+      // 자동차: 앞(+x)으로 len m 를 달리고 처음 자리로 돌아와 다시 달려요(끝에서는 작아지며 사라져요).
+      // 미추가 횡단보도(zone)에 있으면 정지선(stop) 앞에서 서고, 같은 차선 앞차와는 거리를 둬요.
+      let room = Infinity;
+      if (it.zone && it.stop != null && me.pos.x > it.zone[0] && me.pos.x < it.zone[2] && me.pos.z > it.zone[1] && me.pos.z < it.zone[3]) {
+        const gap = it.stop - it.half - 0.6 - it.s; if (gap > -1.5 && gap < 40) room = Math.max(0, gap);
+      }
+      if (it.lane != null) for (const o of movers) {
+        if (o === it || o.kind !== "drive" || o.lane !== it.lane || o.s <= it.s) continue;
+        room = Math.min(room, Math.max(0, o.s - o.half - it.s - it.half - 2.5));
+      }
+      const want = Math.min(it.speed, room * 1.2);
+      it.v += (want - it.v) * Math.min(1, dt * (want < it.v ? 4 : 1.2));
+      it.s += Math.max(0, it.v) * dt; if (it.s > it.len) it.s -= it.len;
+      const s = it.s, k = Math.min(1, s / 6, (it.len - s) / 6);
+      let x = it.base.x + Math.cos(it.yaw) * s, z = it.base.z - Math.sin(it.yaw) * s, yaw = it.yaw;
+      if (it.wave) {                                                       // 굽은 길: z 가 A·sin(x/P) 를 따라가요
+        const [A, P] = it.wave; z += A * (Math.sin(x / P) - Math.sin(it.base.x / P)); yaw -= Math.atan((A / P) * Math.cos(x / P));
+      }
+      obj.position.set(x, it.base.y, z);
+      obj.scale.setScalar(Math.max(0.001, k)); obj.rotation.set(0, yaw, Math.sin(t * 9 + phase) * 0.004, "YXZ");
     } else if (it.kind === "spin") {
       // 풍차 날개: 조각의 x 축(날개 축)으로 돌아요
       obj.rotation.set(t * it.speed + phase, it.yaw, 0, "YXZ");
+    } else if (it.kind === "stride") {
+      // 걷는 사람의 팔·다리: 엉덩이·어깨를 축으로 앞뒤로 흔들어요(몸에 붙어 함께 움직여요)
+      obj.rotation.set(0, 0, Math.sin(t * it.speed + phase) * it.amp);
     } else if (it.kind === "flap") {
       obj.rotation.set(Math.sin(t * 9 + phase) * 0.6, 0, 0);
     } else if (it.kind === "sway") {
@@ -878,6 +1018,7 @@ function frame(now) {
   const calm = reducedMotion();
   waterUniforms.uTime.value = calm ? 0 : t;
   if (!calm) animateMovers(world.movers, t, dt);
+  if (clouds && !calm) clouds.rotation.y += dt * 0.004;
 
   // 키보드: 카메라가 보는 쪽 기준으로 움직이기, Q/E 로 돌기
   const fwd = new THREE.Vector3(-Math.sin(view.yaw), 0, -Math.cos(view.yaw)), right = new THREE.Vector3(-fwd.z, 0, fwd.x);

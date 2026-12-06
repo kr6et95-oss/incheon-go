@@ -23,8 +23,14 @@ class Rand:
 
 
 # ── 땅 ──────────────────────────────────────────────────────────
+def _tile_hash(x, z):
+    """칸마다 0~1 사이 값을 하나씩: 바둑판 대신 돌마다 조금씩 다른 얼룩 색을 내요."""
+    v = np.sin(x * 12.9898 + z * 78.233) * 43758.5453
+    return float(v - np.floor(v)) ** 1.4
+
+
 def ground_rect(m, x0, x1, z0, z1, y, col, col2=None, step=None, yfun=None):
-    """네모난 땅. step 을 주면 바둑판 칸으로 나눠 두 색을 번갈아 칠해요(보도블록·잔디 결). yfun(x, z) 로 높이를 바꿀 수 있어요."""
+    """네모난 땅. step 을 주면 칸으로 나눠 두 색 사이 얼룩 색을 칸마다 달리 칠해요(보도블록·잔디 결). yfun(x, z) 로 높이를 바꿀 수 있어요."""
     if step is None:
         P = lambda x, z: np.array([x, y if yfun is None else yfun(x, z), z])
         m.quad(P(x0, z0), P(x1, z0), P(x1, z1), P(x0, z1), col); return
@@ -35,7 +41,7 @@ def ground_rect(m, x0, x1, z0, z1, y, col, col2=None, step=None, yfun=None):
         for j in range(len(zs) - 1):
             P = lambda x, z: np.array([x, y if yfun is None else yfun(x, z), z])
             m.quad(P(xs[i], zs[j]), P(xs[i + 1], zs[j]), P(xs[i + 1], zs[j + 1]), P(xs[i], zs[j + 1]),
-                   col2 if (col2 is not None and (i + j) % 2) else col)
+                   col if col2 is None else mix(col, col2, _tile_hash(xs[i], zs[j])))
 
 
 def skirt(m, pts, y_top, y_bot, col, col2=None):
@@ -85,23 +91,44 @@ def blob(m, x, y, z, r, col, seg=6):
         m.cyl((x, z), r * rs[k] + 1e-3, r * rs[k + 1] + 1e-3, y + r * ys[k], y + r * ys[k + 1], col, seg=seg, cap=False)
 
 
-def tree(m, x, z, rnd, kind="round", y=0.0, scale=1.0):
+def tree(m, x, z, rnd, kind="round", y=0.0, scale=1.0, leaves=None, puffs=7):
     """나무: round(둥근 잎) · pine(소나무: 굽은 줄기와 층층 잎) · reed 는 따로."""
     k = scale
     if kind == "pine":                                               # 강화 해안 소나무: 붉은 줄기가 비스듬히 굽고 위에 납작한 잎 덩이
         h = rnd.u(7, 10) * k; lean = rnd.u(-0.8, 0.8); lz = rnd.u(-0.8, 0.8)
         pts = [np.array([x, y, z]), np.array([x + lean * 0.4, y + h * 0.4, z + lz * 0.4]), np.array([x + lean, y + h * 0.75, z + lz])]
-        tube(m, pts, [0.26 * k, 0.2 * k, 0.12 * k], hexcol("#8a5a3c"), n=6)
-        for j in range(4):
-            a = rnd.u(0, 2 * np.pi); rr = rnd.u(1.2, 2.2) * k
-            cx, cz = x + lean + np.cos(a) * rr * 0.6, z + lz + np.sin(a) * rr * 0.6; cy = y + h * rnd.u(0.7, 0.95)
-            ellipsoid(m, (cx, cy, cz), (rr, rr * 0.38, rr * 0.9), a, PINE[j % 3], n=8, k=5)
+        bark = hexcol("#8a5a3c")
+        tube(m, pts, [0.26 * k, 0.2 * k, 0.12 * k], bark, n=6, cols=[shade(bark, 0.25), bark, tint(bark, 0.1)])
+        # 층층 잎 덩이: 줄기 위쪽에서 가지가 뻗어 나가 끝마다 납작한 솔잎 구름이 얹혀요(아래는 그늘색).
+        a0 = rnd.u(0, 2 * np.pi); npad = 5 + rnd.i(2)
+        for j in range(npad):
+            t = 0.55 + 0.42 * j / (npad - 1); a = a0 + j * 2.4 + rnd.u(-0.3, 0.3)
+            stem = np.array([x + lean * t, y + h * t, z + lz * t])
+            rr = rnd.u(1.1, 1.9) * k * (1.15 - 0.35 * j / (npad - 1)); d = rr * (0.75 if j < npad - 1 else 0.1)
+            pad = stem + np.array([np.cos(a) * d, rnd.u(0.1, 0.5) * k, np.sin(a) * d])
+            if j < npad - 1: tube(m, [stem, pad], [0.1 * k, 0.05 * k], bark, n=4)
+            c = PINE[j % 3]
+            ellipsoid(m, tuple(pad), (rr, rr * 0.34, rr * 0.85), a, tint(c, 0.05), n=9, k=5, under=shade(c, 0.3))
         return
-    h = rnd.u(5.5, 8) * k
-    m.beam((x, y, z), (x, y + h * 0.55, z), 0.36 * k, 0.36 * k, TRUNK); r = rnd.u(1.8, 2.5) * k
-    blob(m, x, y + h * 0.72, z, r, LEAF[rnd.i(3)], seg=6)
-    for j in range(2):
-        a = rnd.u(0, 2 * np.pi); blob(m, x + np.cos(a) * r * 0.6, y + h * 0.72 + rnd.u(-0.2, 0.6), z + np.sin(a) * r * 0.6, r * 0.7, LEAF[(j + 1) % 3])
+    # 가로수(느티·벚나무 꼴): 살짝 굽은 줄기에서 가지 3개가 벌어지고, 잎 덩이 여러 개가 둥근 지붕처럼 모여요.
+    # 덩이마다 아래쪽은 그늘색, 위는 햇빛 받은 밝은 색.
+    LV = leaves if leaves is not None else LEAF
+    h = rnd.u(5.5, 8) * k; r = rnd.u(2.0, 2.7) * k; base = LV[rnd.i(len(LV))]
+    top = np.array([x + rnd.u(-0.3, 0.3) * k, y + h * 0.5, z + rnd.u(-0.3, 0.3) * k])
+    tube(m, [np.array([x, y, z]), np.array([x, y + h * 0.25, z]), top], [0.3 * k, 0.24 * k, 0.2 * k], TRUNK, n=6)
+    a0 = rnd.u(0, 2 * np.pi)
+    for j in range(3):
+        a = a0 + j * 2.1 + rnd.u(-0.3, 0.3)
+        tip = top + np.array([np.cos(a) * r * 0.55, h * 0.18, np.sin(a) * r * 0.55])
+        tube(m, [top, tip], [0.16 * k, 0.08 * k], TRUNK, n=5)
+    cy = y + h * 0.74
+    for j in range(puffs):
+        if j == 0: cx, cz, yy, rr = x, z, cy + r * 0.3, r * 0.85
+        else:
+            a = a0 + j * 0.9 + rnd.u(-0.25, 0.25); d = r * rnd.u(0.5, 0.7)
+            cx, cz, yy, rr = top[0] + np.cos(a) * d, top[2] + np.sin(a) * d, cy + rnd.u(-0.35, 0.25) * r, r * rnd.u(0.58, 0.74)
+        c = mix(base, LV[(j + 1) % len(LV)], rnd.u(0, 0.5))
+        ellipsoid(m, (cx, yy, cz), (rr, rr * 0.82, rr), rnd.u(0, np.pi), tint(c, 0.06), n=8, k=5, under=shade(c, 0.28))
 
 
 def reeds(m, x, z, rnd, n=8, y=0.0, col=None, h=1.2):
@@ -539,8 +566,15 @@ def castle_piece(m, a, b, y0, y1, thick=1.6, para=1.4, pthick=0.8, rnd=None, par
             col = GRANITE[(r * 3 + k + (rnd.i(4) if rnd else 0)) % 4]
             m.box((p[0], y0 + r * rh, p[1]), (s1 - s0 - 0.03, rh - 0.03, thick), col, yaw=yaw)
     if para > 0:
-        pc = c + nrm * para_side
-        m.box((pc[0], y1, pc[1]), (L - 0.14, para, pthick), GRANITE[1], yaw=yaw)
+        pc = c + nrm * para_side; pa_ = a + nrm * para_side
+        prow = 2 if para > 0.9 else 1; ph = para / prow                    # 여장도 돌을 엇갈려 쌓아요
+        m.box((pc[0], y1, pc[1]), (L - 0.2, para, pthick - 0.04), shade(GRANITE[1], 0.25), yaw=yaw)   # 줄눈(안쪽 심)
+        for r in range(prow):
+            cuts = [0.0, 0.34, 0.67, 1.0] if r % 2 == 0 else [0.0, 0.17, 0.5, 0.83, 1.0]
+            for k in range(len(cuts) - 1):
+                s0, s1 = cuts[k] * (L - 0.14) + 0.07, cuts[k + 1] * (L - 0.14) + 0.07; p = pa_ + u * (s0 + s1) / 2
+                col = GRANITE[(r * 5 + k + (rnd.i(4) if rnd else 0)) % 4]
+                m.box((p[0], y1 + r * ph + 0.015, p[1]), (s1 - s0 - 0.035, ph - 0.03, pthick), col, yaw=yaw)
         m.box((pc[0], y1 + para, pc[1]), (L - 0.05, 0.16, pthick + 0.16), hexcol("#8f8a7f"), yaw=yaw)   # 덮개돌
         if holes:
             for s in (-1, 1):
@@ -724,3 +758,230 @@ def stone_lion(m, x, y, z, yaw, col=None):
         sphere(m, *P(0.38, v * 0.6, 1.7), 0.05, hexcol("#3a3a3a"), seg=5, rings=2)
     sphere(m, *P(0.42, 0, 1.55), 0.09, shade(col, 0.1), seg=6, rings=3)                    # 코·입
     sphere(m, *P(0.32, 0.25, 0.92), 0.13, col, seg=8, rings=4)                              # 공
+
+
+# ── 글자 간판 · 자동차 (인천역 앞길) ─────────────────────────────────────
+# 한글 글자를 굵은 막대로 세워요. 글자 칸은 (0,0)~(1,1), 위가 y. 앞면은 +z 쪽, depth 만큼 두께.
+_GLYPHS = {
+    "인": [("o", 0.3, 0.68, 0.2), (0.72, 0.97, 0.72, 0.36), (0.18, 0.32, 0.18, 0.05), (0.18, 0.05, 0.86, 0.05)],
+    "천": [(0.3, 0.99, 0.3, 0.91), (0.08, 0.88, 0.52, 0.88), (0.3, 0.86, 0.08, 0.45), (0.28, 0.72, 0.52, 0.47),
+           (0.76, 0.99, 0.76, 0.36), (0.56, 0.67, 0.76, 0.67), (0.18, 0.32, 0.18, 0.05), (0.18, 0.05, 0.86, 0.05)],
+    "역": [("o", 0.3, 0.7, 0.2), (0.76, 0.99, 0.76, 0.4), (0.56, 0.82, 0.76, 0.82), (0.56, 0.6, 0.76, 0.6),
+           (0.14, 0.3, 0.82, 0.3), (0.82, 0.3, 0.82, 0.0)],
+}
+
+
+def hangul_text(m, text, size, col, stroke=0.13, depth=0.18, gap=0.18):
+    """한글 글자 줄(_GLYPHS 에 있는 글자만). 왼쪽 아래 = 원점, 글자는 +x 로 늘어서요."""
+    w = stroke * size
+    for n, ch in enumerate(text):
+        ox = n * size * (1 + gap)
+        for s in _GLYPHS[ch]:
+            if s[0] == "o":                                                         # ㅇ: 동그라미
+                _, cx, cy, r = s; k = 14
+                for j in range(k):
+                    a0, a1 = 2 * np.pi * j / k, 2 * np.pi * (j + 1) / k
+                    m.beam((ox + (cx + r * np.cos(a0)) * size, (cy + r * np.sin(a0) * 1.05) * size, 0),
+                           (ox + (cx + r * np.cos(a1)) * size, (cy + r * np.sin(a1) * 1.05) * size, 0), depth, w, col)
+            else:
+                x0, y0, x1, y1 = s; d = np.array([x1 - x0, y1 - y0]); d /= np.linalg.norm(d)
+                e = d * stroke * 0.5                                                 # 획 끝을 반 획만큼 늘려 이음매를 메워요
+                m.beam((ox + (x0 - e[0]) * size, (y0 - e[1]) * size, 0), (ox + (x1 + e[0]) * size, (y1 + e[1]) * size, 0), depth, w, col)
+    return len(text) * size * (1 + gap) - gap * size
+
+
+def car(m, kind="sedan", col=None):
+    """자동차(앞 = +x, 바닥 = 0). kind: sedan(승용차) · taxi(지붕 표시등) · bus(시내버스)."""
+    WH, GL, LT, TL = hexcol("#1d1e21"), hexcol("#36495a"), hexcol("#f4f1e0"), hexcol("#c22a24")
+    if kind == "bus":
+        col = col if col is not None else hexcol("#2f8fd0"); L, W, H = 11.0, 2.5, 3.1
+        m.box((0, 0.35, 0), (L, H - 0.35, W), col, top=hexcol("#e8eaec"))
+        m.box((0, 1.25, 0), (L - 0.3, 0.06, W + 0.02), hexcol("#f2f2f2"))                   # 흰 띠
+        for s in (-1, 1):
+            m.box((0.3, 1.5, s * (W / 2 + 0.01)), (L - 1.8, 1.3, 0.04), GL)                  # 옆 창 줄
+            for i in range(7): m.box((-4.6 + i * 1.5, 1.45, s * (W / 2 + 0.03)), (0.08, 1.4, 0.03), col)
+        m.box((L / 2 + 0.01, 1.1, 0), (0.04, 1.9, W - 0.2), GL)                              # 앞 유리
+        m.box((L / 2 + 0.02, 2.65, 0), (0.04, 0.32, 1.6), hexcol("#1c1c1e"))                 # 행선 표시
+        m.box((L / 2 + 0.03, 2.69, 0), (0.02, 0.2, 1.3), hexcol("#f0a83a"))
+        for s in (-1, 1): m.box((L / 2 + 0.02, 0.55, s * 0.95), (0.04, 0.18, 0.35), LT); m.box((-L / 2 - 0.02, 0.6, s * 0.95), (0.04, 0.3, 0.3), TL)
+        axles = (3.4, -3.0); r = 0.5
+    else:
+        col = col if col is not None else hexcol("#c9ccd0"); L, W = 4.6, 1.8
+        # 옆에서 본 모양을 잘라 쌓기: 아래 몸통 + 앞뒤가 비스듬한 지붕칸
+        prof = [(-2.3, 0.35), (-2.3, 0.95), (-1.9, 1.05), (2.0, 1.0), (2.3, 0.8), (2.3, 0.35)]
+        ring = lambda z: [np.array([u, h, z]) for u, h in prof]
+        Ls, Rs = ring(-W / 2), ring(W / 2)
+        for i in range(len(prof)):
+            j = (i + 1) % len(prof); m.quad(Ls[i], Ls[j], Rs[j], Rs[i], col)
+        for side in (Ls, Rs):
+            pts = side if side is Rs else side[::-1]
+            for i in range(1, len(pts) - 1): m.tri(pts[0], pts[i], pts[i + 1], col)
+        cab = [(-1.7, 1.02), (-1.25, 1.48), (0.45, 1.48), (1.25, 1.0)]                       # 지붕칸(유리 포함)
+        for i in range(3):
+            (u0, h0), (u1, h1) = cab[i], cab[i + 1]; c = GL if i != 1 else col
+            m.quad((u0, h0, -W / 2 + 0.08), (u1, h1, -W / 2 + 0.12), (u1, h1, W / 2 - 0.12), (u0, h0, W / 2 - 0.08), c)
+        for s in (-1, 1):
+            z = s * (W / 2 - 0.08)
+            m.tri((-1.7, 1.02, z), (1.25, 1.0, z), (-1.25, 1.48, z) if s < 0 else (0.45, 1.48, z), GL)
+            m.tri((-1.25, 1.48, z), (1.25, 1.0, z), (0.45, 1.48, z), GL)
+            m.box((-0.2, 1.0, z), (0.07, 0.48, 0.03), col)                                    # 문 기둥
+            m.box((2.31, 0.72, s * 0.62), (0.03, 0.14, 0.36), LT); m.box((-2.31, 0.8, s * 0.65), (0.03, 0.16, 0.3), TL)
+        m.box((2.32, 0.45, 0), (0.05, 0.16, W - 0.2), hexcol("#2a2b2e")); m.box((-2.32, 0.42, 0), (0.05, 0.16, W - 0.2), hexcol("#2a2b2e"))
+        if kind == "taxi":
+            m.box((-0.4, 1.48, 0), (0.5, 0.22, 0.28), hexcol("#f4f1e0"), top=hexcol("#f0a83a"))
+        axles = (1.45, -1.45); r = 0.33
+    for u in axles:
+        for s in (-1, 1):
+            z = s * (W / 2 - 0.12)
+            tube(m, [np.array([u, r, z - 0.12]), np.array([u, r, z + 0.12])], [r, r], WH, n=12)
+            tube(m, [np.array([u, r, z + s * 0.12]), np.array([u, r, z + s * 0.135])], [r * 0.55, r * 0.55], hexcol("#b8bcc2"), n=10)  # 휠
+
+
+# ── 풀 포기 · 들꽃 (걸음을 막지 않게 키를 0.28 m 아래로) ─────────────────────
+def tuft(m, x, y, z, rnd, col, h=0.26, n=4):
+    """풀 포기: 가는 잎 n 장이 바깥으로 살짝 벌어져요. 아래는 그늘색."""
+    dark = shade(col, 0.3)
+    for k in range(n):
+        a = rnd.u(0, 2 * np.pi); lean = rnd.u(0.05, 0.14); w = 0.035; hh = h * rnd.u(0.7, 1.0)
+        bx, bz = x + np.cos(a) * 0.04, z + np.sin(a) * 0.04; px, pz = -np.sin(a) * w, np.cos(a) * w
+        tip = (bx + np.cos(a) * lean, y + hh, bz + np.sin(a) * lean)
+        m.tri((bx - px, y, bz - pz), (bx + px, y, bz + pz), tip, mix(dark, col, rnd.u(0.6, 1.0)))
+
+
+def wildflower(m, x, y, z, rnd, col, n=3):
+    """들꽃 몇 송이: 초록 줄기 끝에 납작한 꽃잎 판(+자로 두 장)."""
+    stem = hexcol("#5b8a3e")
+    for k in range(n):
+        bx, bz = x + rnd.u(-0.15, 0.15), z + rnd.u(-0.15, 0.15); hh = rnd.u(0.16, 0.25); e = 0.06
+        m.tri((bx - 0.015, y, bz), (bx + 0.015, y, bz), (bx, y + hh, bz), stem)
+        m.quad((bx - e, y + hh - 0.02, bz), (bx, y + hh + 0.02, bz - e * 0.3), (bx + e, y + hh - 0.02, bz), (bx, y + hh + 0.02, bz + e * 0.3), col)
+        m.quad((bx, y + hh - 0.02, bz - e), (bx - e * 0.3, y + hh + 0.02, bz), (bx, y + hh - 0.02, bz + e), (bx + e * 0.3, y + hh + 0.02, bz), col)
+        m.box((bx, y + hh - 0.01, bz), (0.03, 0.03, 0.03), hexcol("#f0c43a"))
+
+
+_GLYPHS.update({
+    "광": [(0.1, 0.93, 0.46, 0.93), (0.46, 0.93, 0.42, 0.64), (0.3, 0.6, 0.3, 0.5), (0.05, 0.48, 0.6, 0.48),
+           (0.76, 0.99, 0.76, 0.4), (0.76, 0.7, 0.94, 0.7), ("o", 0.45, 0.18, 0.16)],
+    "성": [(0.3, 0.96, 0.08, 0.5), (0.27, 0.75, 0.5, 0.5), (0.78, 0.99, 0.78, 0.42), (0.56, 0.72, 0.78, 0.72), ("o", 0.45, 0.18, 0.16)],
+    "보": [(0.25, 0.95, 0.25, 0.45), (0.75, 0.95, 0.75, 0.45), (0.25, 0.72, 0.75, 0.72), (0.25, 0.45, 0.75, 0.45),
+           (0.5, 0.45, 0.5, 0.22), (0.05, 0.2, 0.95, 0.2)],
+})
+
+
+# ── 염전 도구 (사진 참고: 소래습지 염전의 나무 수차 · 소금 수레) ─────────────────
+def water_wheel(m, r=1.3, w=1.1, n=14):
+    """나무 수차(무자위): 사람이 날개를 밟아 돌려 바닷물을 퍼 올려요. 축 = x, 가운데 = 원점."""
+    wood, wood2 = hexcol("#7a5a3c"), hexcol("#8f6c48")
+    m.beam((-w / 2 - 0.35, 0, 0), (w / 2 + 0.35, 0, 0), 0.16, 0.16, shade(wood, 0.2))           # 굴대
+    for s in (-1, 1):
+        x = s * w * 0.38
+        for k in range(n):                                                                # 바퀴 테
+            a0, a1 = 2 * np.pi * k / n, 2 * np.pi * (k + 1) / n
+            m.beam((x, r * 0.72 * np.sin(a0), r * 0.72 * np.cos(a0)), (x, r * 0.72 * np.sin(a1), r * 0.72 * np.cos(a1)), 0.07, 0.09, wood)
+        for k in range(0, n, 2):                                                          # 바퀴살
+            a = 2 * np.pi * k / n; m.beam((x, 0, 0), (x, r * 0.72 * np.sin(a), r * 0.72 * np.cos(a)), 0.06, 0.06, wood)
+    for k in range(n):                                                                    # 날개 판
+        a = 2 * np.pi * (k + 0.5) / n; c, s_ = np.cos(a), np.sin(a)
+        p0, p1 = np.array([0, r * 0.45 * s_, r * 0.45 * c]), np.array([0, r * s_, r * c])
+        m.beam(p0 + [-w / 2, 0, 0], p0 + [w / 2, 0, 0], 0.05, 0.05, wood)
+        a_ = np.array([0, s_, c]); t_ = np.array([0, c, -s_]) * 0.03
+        for (u0, u1) in ((-w / 2, w / 2),):
+            m.quad(p0 + [u0, 0, 0] + t_, p0 + [u1, 0, 0] + t_, p1 + [u1, 0, 0] + t_, p1 + [u0, 0, 0] + t_, wood2 if k % 2 else wood)
+
+
+def water_wheel_frame(m, x, y, z, yaw, r=1.3, w=1.1):
+    """수차 받침: 양옆 기둥에 굴대가 걸리고, 위로 손잡이 막대(밟는 사람이 잡아요)."""
+    wood = hexcol("#6a4e34"); R = frame(x, z, yaw)
+    for s in (-1, 1):
+        px, pz = R(s * (w / 2 + 0.3), 0)
+        m.beam((px, y, pz), (px, y + r + 0.15, pz), 0.14, 0.14, wood)                      # 굴대 기둥
+        hx, hz = R(s * (w / 2 + 0.15), -0.55)
+        m.beam((hx, y, hz), (hx, y + 2 * r + 1.25, hz), 0.08, 0.08, wood)                  # 손잡이 기둥
+    a, b = R(-(w / 2 + 0.15), -0.55), R(w / 2 + 0.15, -0.55)
+    m.beam((a[0], y + 2 * r + 1.15, a[1]), (b[0], y + 2 * r + 1.15, b[1]), 0.07, 0.07, wood)
+
+
+def salt_cart(m, x, y, z, yaw, full=True):
+    """나무 소금 수레: 바퀴 하나, 손잡이 둘, 위에 흰 소금."""
+    wood = hexcol("#8a6a4a"); R = frame(x, z, yaw)
+    P = lambda u, v, h: np.array([R(u, v)[0], y + h, R(u, v)[1]])
+    m.box(tuple(P(0, 0, 0.35)), (1.2, 0.35, 0.8), wood, yaw=yaw, top=shade(wood, 0.1))
+    if full: ellipsoid(m, tuple(P(0, 0, 0.7)), (0.55, 0.2, 0.36), yaw, hexcol("#f4f3ee"), n=8, k=4)
+    for v in (-0.3, 0.3): m.beam(tuple(P(-0.5, v, 0.45)), tuple(P(-1.5, v * 1.2, 0.6)), 0.05, 0.05, wood)
+    w0, w1 = P(0.75, -0.06, 0.25), P(0.75, 0.06, 0.25)
+    tube(m, [w0, w1], [0.25, 0.25], hexcol("#4a3a2c"), n=10)
+    for v in (-0.3, 0.3): m.beam(tuple(P(0.55, v, 0.0)), tuple(P(0.55, v, 0.35)), 0.05, 0.05, wood)
+
+
+# ── 걸어 다니는 사람 (몸 · 팔 둘 · 다리 둘을 따로 만들어 게임이 흔들어요) ─────────────
+def walker_parts(shirt, pants, skin=None, hair=None, style="short", sleeve="short", cap=None, bag=None, k=1.0):
+    """앞 = +x. body 는 발바닥 = 원점, arm/leg 는 어깨·엉덩이 관절 = 원점(아래로 뻗음).
+    돌려주는 값: (body, arm, leg) — 팔·다리는 한 짝만 만들고 양쪽에 같이 써요."""
+    from figures import torso, head, arm as arm_, limb, SHOE
+    skin = SKIN[0] if skin is None else skin; hair = HAIR[0] if hair is None else hair
+    body = Mesh()
+    torso(body, 0.0, 0.0, 0.86 * k, k, shirt, pants, collar=mix(shirt, WHITE, 0.5))
+    body.cyl((0.0, 0.0), 0.055 * k, 0.055 * k, 1.45 * k, 1.53 * k, skin, seg=8, cap=False)
+    head(body, 0.0, 1.65 * k, 0.0, 0.0, skin, hair, r=0.12 * k, style=style, cap=cap)
+    if bag is not None:
+        body.beam((0.02 * k, 1.4 * k, 0.2 * k), (-0.02 * k, 0.98 * k, -0.2 * k), 0.03 * k, 0.03 * k, bag)
+        body.box((0.0, 0.92 * k, -0.24 * k), (0.26 * k, 0.22 * k, 0.08 * k), bag)
+    arm = Mesh(); arm_(arm, np.zeros(3), np.array([0.0, -0.25, 0.04]) * k, np.array([0.04, -0.49, 0.03]) * k, k, shirt, skin, sleeve)
+    leg = Mesh()
+    hip, knee, foot = np.zeros(3), np.array([0.0, -0.4, 0.0]) * k, np.array([0.0, -0.78, 0.0]) * k
+    limb(leg, hip, knee, 0.13 * k, pants, joint=pants); limb(leg, knee, foot, 0.11 * k, pants)
+    leg.box((0.05 * k, -0.848 * k, 0.0), (0.26 * k, 0.08 * k, 0.11 * k), SHOE)
+    leg.box((0.05 * k, -0.86 * k, 0.0), (0.27 * k, 0.014 * k, 0.12 * k), hexcol("#f2f2f2"))
+    return body, arm, leg
+
+
+WALK_SHIRTS = ["#3f6fb5", "#e07a5f", "#81b29a", "#f2cc8f", "#6d597a", "#e63946", "#2a9d8f", "#ffb703"]
+WALK_PANTS = ["#2f3b4c", "#4a5568", "#6b4f3a", "#2b4a6b", "#c9b79c"]
+
+
+def add_walkers(PARTS, paths, rnd, y=0.0, prefix="walker"):
+    """paths = [(x, z, yaw, len), ...]: 그 자리에서 yaw 쪽으로 len m 를 오가며 걸어요(끝에서 돌아섬).
+    PARTS 에 몸(cruise)과 팔·다리(stride, 몸에 붙음)를 넣어요."""
+    kinds = {}
+    for n, (x, z, yaw, L) in enumerate(paths):
+        kid = rnd.chance(0.2); k = rnd.u(0.7, 0.76) if kid else rnd.u(0.95, 1.04)
+        sh, pa = rnd.i(len(WALK_SHIRTS)), rnd.i(len(WALK_PANTS)); key = f"{prefix}{sh}_{pa}_{int(kid)}"
+        if key not in kinds:
+            kinds[key] = walker_parts(hexcol(WALK_SHIRTS[sh]), hexcol(WALK_PANTS[pa]), skin=SKIN[rnd.i(3)], hair=HAIR[rnd.i(4)],
+                                      style=rnd.pick(HAIR_STYLES), sleeve=rnd.pick(["short", "long"]),
+                                      bag=hexcol(rnd.pick(["#6b4f3a", "#2f2f35", "#c7a27c"])) if rnd.chance(0.3) else None, k=k)
+        body, arm, leg = kinds[key]; spd = rnd.u(0.9, 1.3) * (0.85 if kid else 1.0); name = f"{prefix}{n}"
+        freq = spd / (0.75 * k) * np.pi                                                   # 걸음 빠르기에 맞춘 팔다리 흔들기
+        PARTS.append((name, key + "b", body, (x, y, z), yaw, {"kind": "cruise", "len": L, "speed": spd, "phase": rnd.u(0, 2), "steady": 1}))
+        c_, s_ = np.cos(yaw), np.sin(yaw)
+        at_ = lambda pv: [x + pv[0] * c_ + pv[2] * s_, y + pv[1], z - pv[0] * s_ + pv[2] * c_]   # 지도에서는 제자리(관절 자리)에 보여요
+        for s in (-1, 1):
+            PARTS.append((f"{name}l{s}", key + "l", leg, at_([0.0, 0.86 * k, 0.09 * s * k]), yaw, {"kind": "stride", "boat": name, "pivot": [0.0, 0.86 * k, 0.09 * s * k],
+                                                                       "speed": freq, "amp": 0.42, "phase": 0 if s > 0 else np.pi}))
+            PARTS.append((f"{name}a{s}", key + "a" + ("r" if s > 0 else "l"), arm if s > 0 else mirror_z(arm), at_([0.0, 1.39 * k, 0.21 * s * k]), yaw,
+                          {"kind": "stride", "boat": name, "pivot": [0.0, 1.39 * k, 0.21 * s * k], "speed": freq, "amp": 0.35, "phase": np.pi if s > 0 else 0}))
+
+
+def mirror_z(src):
+    """z 를 뒤집은 복사본 (왼팔 ↔ 오른팔). 면 방향도 맞게 뒤집어요."""
+    out = Mesh(); out.p = [np.array([p[0], p[1], -p[2]]) for p in src.p]; out.c = list(src.c)
+    out.i = [v for t in range(0, len(src.i), 3) for v in (src.i[t], src.i[t + 2], src.i[t + 1])]
+    return out
+
+
+def bicycle(m, x, z, yaw, col=None, y=0.0, basket=False):
+    """자전거(앞 = +x): 가는 바퀴살, 삼각 뼈대, 안장, 손잡이. basket=True 면 앞 바구니(공공자전거)."""
+    col = col if col is not None else hexcol("#2f6db5"); R = frame(x, z, yaw); dark = hexcol("#1f2023"); r = 0.34
+    P = lambda u, h, v=0.0: np.array([R(u, v)[0], y + h, R(u, v)[1]])
+    for u in (-0.52, 0.52):
+        c = P(u, r); n = 16
+        for k in range(n):
+            a0, a1 = 2 * np.pi * k / n, 2 * np.pi * (k + 1) / n
+            m.beam(P(u + r * np.cos(a0), r + r * np.sin(a0)), P(u + r * np.cos(a1), r + r * np.sin(a1)), 0.045, 0.05, dark)
+        for k in range(6):
+            a = np.pi * k / 6; m.beam(P(u - r * 0.9 * np.cos(a), r - r * 0.9 * np.sin(a)), P(u + r * 0.9 * np.cos(a), r + r * 0.9 * np.sin(a)), 0.012, 0.012, hexcol("#b8bcc2"))
+    rh, bb, st, hb, ht, fh = P(-0.52, r), P(0.0, 0.3), P(-0.16, 0.82), P(0.4, 0.66), P(0.36, 0.86), P(0.52, r)
+    for a, b in ((rh, bb), (rh, st), (bb, st), (bb, hb), (st, ht), (hb, fh), (hb, ht)): m.beam(a, b, 0.045, 0.045, col)
+    m.beam(st, P(-0.19, 0.92), 0.03, 0.03, dark); m.box(tuple(P(-0.2, 0.92)), (0.26, 0.06, 0.12), dark, yaw=yaw)   # 안장
+    m.beam(ht, P(0.33, 1.0), 0.03, 0.03, dark); m.beam(P(0.33, 1.0, -0.28), P(0.33, 1.0, 0.28), 0.03, 0.03, dark)  # 손잡이
+    if basket: m.box(tuple(P(0.62, 0.78)), (0.3, 0.22, 0.36), hexcol("#c9ccd0"), yaw=yaw)

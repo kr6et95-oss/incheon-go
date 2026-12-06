@@ -13,7 +13,7 @@
 import os, sys, numpy as np
 from glbkit import Mesh, hexcol, mix, save_parts
 from figures import standing_person, sphere, lathe, ellipsoid, tube, flat, frame, SKIN, HAIR, HAIR_STYLES
-from walkkit import (Rand, shade, tint, ground_rect, skirt, railing, tree, lamp, bench, crowd_person, place, cloth_flag,
+from walkkit import (hangul_text, car, add_walkers, Rand, shade, tint, ground_rect, skirt, railing, tree, lamp, bench, crowd_person, place, cloth_flag,
                      hanok_roof, red_lantern, stone_lantern_cn, stone_lantern_jp, stone_lion, GRANITE, PILLAR, DAN_G, DAN_R, DAN_B,
                      GOLD, LANTERN_R)
 
@@ -37,7 +37,7 @@ for z0, z1 in ((-FRONT, -2.6), (2.6, FRONT)): ground_rect(m, XA, XB + 10, z0, z1
 ground_rect(m, XB + 10, X1, -FRONT, FRONT, 0.0, C["cobble"], C["cobble2"], step=1.2)    # 개항장 돌길
 ground_rect(m, X0, X1, FRONT, Z1, -0.01, C["back"])                                     # 뒷골목 (건물 아래)
 ground_rect(m, X0, X1, -22, -FRONT, -0.01, C["back"])
-skirt(m, [(X0, Z1), (X1, Z1)], 0.0, -2.0, hexcol("#8a8378")); skirt(m, [(X0, -16), (X0, Z1)], 0.0, -2.0, hexcol("#8a8378"))
+skirt(m, [(X0, Z1), (X1, Z1)], 0.0, -2.0, hexcol("#8a8378"))
 skirt(m, [(X1, -22), (X1, Z1)], 0.0, -2.0, hexcol("#8a8378"))
 
 # ── 건물 도우미 ─────────────────────────────────────────────────────
@@ -134,6 +134,114 @@ def paeru():
         hanok_roof(m, PX, 5.95, zc_, 3.2, 1.2, yaw=-np.pi / 2, rise=1.0, oh=0.8, tile=gold_tile, tile2=gold2, under=DAN_G, curl=0.9, ridge=hexcol("#2f7a5a"), hip=False)
     for s in (-1, 1): stone_lion(m, PX - 2.4, 0.0, s * 4.4, 0.0)
 paeru()
+
+# ── 인천역 · 역 앞 찻길 · 횡단보도 (사진 참고: 1960년 역사, 2층 세로 창 줄, 지붕 위 파란 '인천역' 글자) ──────
+RX0, RX1, RZ0, RZ1 = -112.0, -96.0, -150.0, 110.0           # 4차로 찻길 (남북)
+FX = -138.0                                                 # 역 건물 앞면 x
+ASPH, ASPH2, LINE_W, LINE_Y = hexcol("#56585c"), hexcol("#4d4f53"), hexcol("#eeeeea"), hexcol("#e2b23a")
+ground_rect(m, RX0, RX1, RZ0, RZ1, 0.0, ASPH, ASPH2, step=4.0)
+def walkway(x0, x1, z0, z1, h=0.15, col=None, col2=None):
+    """보도: 턱(연석) 높이 h 의 블록, 위는 얼룩 보도블록."""
+    col = col if col is not None else hexcol("#b9b2a4"); col2 = col2 if col2 is not None else hexcol("#aaa294")
+    m.box(((x0 + x1) / 2, 0.0, (z0 + z1) / 2), (x1 - x0, h - 0.005, z1 - z0), hexcol("#c9c6be"))
+    ground_rect(m, x0, x1, z0, z1, h, col, col2, step=1.0 if (x1 - x0) < 6 else 2.0)
+walkway(RX1, X0, RZ0, -16.0); walkway(RX1, X0, 16.0, RZ1)                                # 패루 쪽 보도
+walkway(RX1, X0, -16.0, 16.0, h=0.02)                                                   # 광장 앞은 턱 없이
+walkway(-116.0, RX0, RZ0, RZ1)                                                          # 역 쪽 보도
+ground_rect(m, FX - 2, -116.0, -40.0, 40.0, 0.02, hexcol("#bdb6a8"), hexcol("#aea798"), step=2.0)   # 역 앞 광장
+for zz in (RZ0, -40.0), (40.0, RZ1):
+    ground_rect(m, -160.0, -116.0, zz[0], zz[1], 0.0, C["back"])
+ground_rect(m, -160.0, FX - 2, -40.0, 40.0, 0.0, C["back"])
+# 차선: 가운데 노란 두 줄, 흰 점선, 정지선, 횡단보도(흰 줄무늬)
+CW = 3.2                                                                                # 횡단보도 반폭
+for zz in ((RZ0, -CW - 1.6), (CW + 1.6, RZ1)):
+    for dx in (-0.18, 0.18): m.box(((RX0 + RX1) / 2 + dx, 0.0, sum(zz) / 2), (0.14, 0.012, zz[1] - zz[0]), LINE_Y)
+    for lx in (RX0 + 4.0, RX1 - 4.0):
+        for z in np.arange(zz[0] + 2, zz[1] - 3, 9.0): m.box((lx, 0.0, z + 1.5), (0.14, 0.012, 3.0), LINE_W)
+m.box((((RX0 + RX1) / 2 + RX1) / 2, 0.0, CW + 1.2), (8.0, 0.012, 0.4), LINE_W)          # 정지선 (북쪽으로 가는 차)
+m.box((((RX0 + RX1) / 2 + RX0) / 2, 0.0, -CW - 1.2), (8.0, 0.012, 0.4), LINE_W)
+for x in np.arange(RX0 + 0.7, RX1 - 0.4, 1.0): m.box((x, 0.0, 0.0), (0.5, 0.014, 2 * CW), LINE_W)
+def ped_signal(x, z, yaw):
+    """보행 신호등: 회색 기둥, 검은 함 두 칸(위 빨강 꺼짐 · 아래 초록 사람 켜짐)."""
+    m.cyl((x, z), 0.07, 0.07, 0.15, 3.3, hexcol("#8e9297"), seg=8)
+    R = frame(x, z, yaw); cx, cz = R(0.18, 0)
+    m.box((cx, 2.3, cz), (0.32, 1.0, 0.42), hexcol("#1e1f22"), yaw=yaw)
+    fx_, fz_ = R(0.35, 0)
+    m.box((fx_, 2.85, fz_), (0.03, 0.34, 0.3), hexcol("#4a2522"), yaw=yaw)                 # 빨강(꺼짐)
+    m.box((fx_, 2.4, fz_), (0.03, 0.34, 0.3), hexcol("#7cf0a0"), yaw=yaw)                  # 초록(켜짐)
+for x, yaw in ((RX1 + 0.6, np.pi), (RX0 - 0.6, 0.0)):                                   # 길 건너 사람을 보게
+    for z in (-CW - 0.4, CW + 0.4): ped_signal(x, z, yaw)
+for z in np.arange(-60, 61, 2.2):                                                          # 보도 쪽 볼라드
+    if abs(z) > CW + 0.6 and abs(z) > 17:
+        m.cyl((RX1 + 0.35, z), 0.1, 0.11, 0.15, 0.95, hexcol("#6c7076"), seg=8)
+
+def station(S):
+    """인천역 역사 (앞면 = 로컬 +z, 가운데 = 원점, 폭 48 m · 깊이 14 m)."""
+    WT, WT2, GLS, BL = hexcol("#ecebe6"), hexcol("#d9d8d2"), hexcol("#3f5664"), hexcol("#1f5fbf")
+    S.box((0, 0.0, -7.0), (48.0, 8.2, 14.0), WT, top=hexcol("#c9c9c4"))
+    S.box((0, 8.2, -7.0), (48.4, 0.45, 14.4), WT2)                                       # 지붕 테
+    S.box((0, 0.0, 0.0), (44.0, 3.2, 0.1), hexcol("#2c3a44"))                             # 1층 유리 벽
+    for u in np.arange(-22.0, 22.1, 2.2): S.box((u, 0.0, 0.06), (0.16, 3.2, 0.12), WT)     # 1층 문살
+    for u in (-3.3, 0.0, 3.3): S.box((u, 0.0, 0.08), (2.6, 2.6, 0.06), hexcol("#1e262c"))  # 출입문
+    S.box((0, 3.2, 1.4), (46.0, 0.32, 2.9), WT, top=hexcol("#dcdbd6"))                    # 차양
+    S.box((0, 3.18, 2.84), (46.0, 0.36, 0.06), WT2)
+    S.box((0, 3.24, 2.9), (8.0, 0.28, 0.05), BL)                                         # 차양 위 작은 역 이름판
+    sm = Mesh(); wd = hangul_text(sm, "인천역", 0.22, hexcol("#ffffff"), depth=0.03)
+    place(S, sm, -wd / 2, 3.27, 2.94)
+    # 2층: 앞으로 나온 네모 틀 안에 키 큰 세로 창이 줄지어 있어요
+    S.box((0, 3.75, 0.35), (44.6, 0.35, 0.7), WT2); S.box((0, 7.25, 0.35), (44.6, 0.45, 0.7), WT2)
+    for s in (-1, 1): S.box((s * 22.1, 3.75, 0.35), (0.4, 3.9, 0.7), WT2)
+    S.box((0, 4.1, 0.02), (43.6, 3.15, 0.06), GLS)
+    n = 28
+    for i in range(n + 1):
+        u = -21.8 + i * 43.6 / n; S.box((u, 4.1, 0.25), (0.34, 3.15, 0.5), WT)          # 세로 날개벽
+    for i in range(n):
+        u = -21.8 + (i + 0.5) * 43.6 / n; S.box((u, 5.55, 0.06), (1.2, 0.06, 0.06), hexcol("#c9ccd0"))   # 창 가로살
+    # 지붕 위 파란 글자 '인천역' + 'Incheon Station 仁川驛' 띠
+    for u in (-5.6, 0.0, 5.6): S.beam((u, 8.65, -1.6), (u, 9.0, -1.6), 0.12, 0.12, hexcol("#9aa0a6"))
+    big = Mesh(); wd = hangul_text(big, "인천역", 3.0, BL, stroke=0.14, depth=0.35, gap=0.2)
+    place(S, big, -wd / 2, 9.9, -1.5)
+    S.box((0, 9.0, -1.5), (8.2, 0.62, 0.1), hexcol("#f4f4f2"))
+    for i in range(18): S.box((-3.6 + i * 0.42, 9.12, -1.43), (0.26, 0.36, 0.03), BL if i < 14 else hexcol("#2a2a2a"))
+    # 옆 날개(낮은 단층)와 뒤 지붕 시설
+    for s in (-1, 1):
+        S.box((s * 30.0, 0.0, -7.0), (12.0, 4.4, 13.0), WT2, top=hexcol("#bdbdb8"))
+        for j in range(4): S.box((s * 30.0 - 4.5 + j * 3.0, 1.0, -0.48), (2.0, 2.2, 0.06), GLS)
+    S.box((12.0, 8.6, -9.0), (4.0, 1.6, 3.0), hexcol("#b9bab6")); S.box((-14.0, 8.6, -10.0), (3.0, 1.2, 2.4), hexcol("#b9bab6"))
+ST = build(station); place(m, ST, FX, 0.0, 0.0, yaw=np.pi / 2)
+# 역 앞 광장: 가로수 · 가로등 · 벤치 · 버스 정류장
+for x in (-121.0, -131.0):
+    for z in (-34.0, -24.0, 24.0, 34.0): tree(m, x, z, rnd, y=0.02, scale=0.9)
+for z in (-30.0, -12.0, 12.0, 30.0): lamp(m, -117.0, z, y=0.15)
+for z in (-18.0, 18.0):
+    bench(m, -124.0, z, -np.pi / 2, y=0.02); bench(m, -129.0, z, np.pi / 2, y=0.02)
+for z in (-10.0, 10.0):                                                                   # 둥근 화단
+    m.cyl((-127.0, z), 1.6, 1.6, 0.02, 0.5, hexcol("#bdb6a8"), seg=16); m.cyl((-127.0, z), 1.45, 1.45, 0.5, 0.56, hexcol("#5b4a3a"), seg=16)
+    for j in range(7):
+        a = j * 0.9; ellipsoid(m, (-127.0 + np.cos(a) * 0.9, 0.75, z + np.sin(a) * 0.9), (0.4, 0.3, 0.4), a, hexcol(["#c8312c", "#e0b23a", "#4f8a45"][j % 3]), n=7, k=4)
+def bus_stop(x, z):
+    """버스 정류장: 지붕 · 뒤 유리판 · 의자 · 노선 표지."""
+    m.box((x, 2.5, z), (1.6, 0.12, 4.2), hexcol("#3d6f8f"))
+    for dz in (-1.9, 1.9): m.cyl((x - 0.6, z + dz), 0.05, 0.05, 0.15, 2.5, hexcol("#7a8088"), seg=6)
+    m.box((x - 0.65, 0.4, z), (0.05, 1.9, 3.8), hexcol("#a9c3cf")); m.box((x - 0.3, 0.55, z), (0.4, 0.06, 2.6), hexcol("#8a6a4a"))
+    m.cyl((x + 0.6, z + 2.4), 0.05, 0.05, 0.15, 2.8, hexcol("#7a8088"), seg=6); m.box((x + 0.6, 2.3, z + 2.4), (0.06, 0.6, 0.5), hexcol("#2f8fd0"))
+bus_stop(-114.5, -22.0)
+# 달리는 자동차: 한국은 오른쪽 통행. 북쪽으로 가는 차(+z → -z)는 동쪽 두 차선, 남쪽으로 가는 차는 서쪽 두 차선.
+CAR = {}
+for name, kind, col in (("car_w", "sedan", "#eceeef"), ("car_s", "sedan", "#a9aeb4"), ("car_k", "sedan", "#26292e"), ("car_b", "sedan", "#2f4f7f"),
+                        ("car_r", "sedan", "#9e2b2b"), ("taxi", "taxi", "#d98a3a"), ("bus", "bus", "#2f8fd0"), ("bus_g", "bus", "#3f9a5a")):
+    CAR[name] = build(car, kind, hexcol(col))
+L_RUN = RZ1 - RZ0 - 10.0
+lanes = [(RX1 - 2.0, np.pi / 2, RZ1 - 5.0, ["bus", "car_w", "taxi"], 7.0),
+         (RX1 - 6.0, np.pi / 2, RZ1 - 5.0, ["car_k", "car_s", "taxi", "car_r"], 10.0),
+         (RX0 + 6.0, -np.pi / 2, RZ0 + 5.0, ["car_b", "taxi", "car_w", "car_s"], 10.5),
+         (RX0 + 2.0, -np.pi / 2, RZ0 + 5.0, ["bus_g", "car_s", "car_k"], 7.5)]
+for li, (x, yaw, z0, names, spd) in enumerate(lanes):
+    for j, nm in enumerate(names):
+        stop = (z0 - (CW + 1.2)) if yaw > 0 else ((-CW - 1.2) - z0)                       # 정지선까지 달린 거리
+        PARTS.append((f"drv{li}_{j}", nm, CAR[nm], (x, 0.0, z0), yaw, {"kind": "drive", "len": L_RUN, "speed": spd, "phase": (j + 0.37 * li) / len(names),
+                      "half": 5.5 if nm.startswith("bus") else 2.3, "lane": li, "stop": round(float(stop), 2),
+                      "zone": [RX0 - 1.0, -CW - 1.0, RX1 + 1.0, CW + 1.0]}))
 
 # ── 차이나타운 거리: 가게 줄 · 짜장면박물관 ─────────────────────────────────
 MX0, MX1 = 12.0, 34.0                                       # 짜장면박물관 (북쪽)
@@ -330,9 +438,13 @@ for k, x in enumerate((-20.0, 5.0, 30.0)):                                      
 out = sys.argv[1] if len(sys.argv) > 1 else "chinatown.glb"
 os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
 m.save(out, "chinatown-walk")
+# 걸어 다니는 사람들 (팔다리를 흔들며 거리를 오가요)
+add_walkers(PARTS, [(-48.0, -5.0, 0.0, 60.0), (-40.0, 5.2, 0.0, 70.0), (-30.0, 1.4, 0.0, 50.0), (-20.0, -1.6, 0.0, 45.0), (-46.0, 3.8, 0.0, 34.0),
+                    (-92.0, -9.0, 0.0, 26.0), (-90.0, 10.0, 0.0, 24.0), (52.0, -4.2, 0.0, 62.0), (58.0, 4.4, 0.0, 56.0), (66.0, 0.6, 0.0, 42.0),
+                    (-120.0, -30.0, -np.pi / 2, 24.0), (-118.5, 20.0, np.pi / 2, 22.0)], rnd)
 def sp(x, y, z): return [round(float(x), 2), round(float(y), 2), round(float(z), 2)]
 SPOTS = {
-    "start": sp(-86.0, 0.0, 0.0),
+    "start": sp(-121.0, 0.02, 0.0),                       # 인천역에서 내려 길을 건너요
     "gate": sp(PX + 4.0, 0.0, 0.0),
     "lantern": sp(-14.0, 0.0, 0.0),
     "jjajang": sp((MX0 + MX1) / 2, 0.0, -3.6),

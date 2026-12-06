@@ -15,7 +15,8 @@ import os, sys, numpy as np
 from glbkit import Mesh, hexcol, save_parts
 from figures import (standing_person, seated_person, paddle_arms, kayak_hull, canoe_shell, canoe_trim, moon_boat,
                      water_taxi, water_taxi_glass, family_boat, fountain_jet, deer as deer_model, rabbit as rabbit_model, sphere, lathe, HAIR, SKIN, HAIR_STYLES)
-m = Mesh(); rng = np.random.default_rng(11)
+from walkkit import Rand, shade, tree as wtree, reeds as wreeds, tuft, wildflower, add_walkers, bicycle
+m = Mesh(); rng = np.random.default_rng(11); WR = Rand(77)
 PARTS = []                                                        # 움직이는 조각: (이름, 모양 키, Mesh, 위치, yaw, extras)
 def build(fn, *a):
     """fn 이 그리는 모양을 공원(m) 대신 새 Mesh 에 그려 돌려줍니다(제자리 기준 좌표로)."""
@@ -86,21 +87,23 @@ def blob(x, y, z, r, col, seg=6):
     ys = [-1, -0.55, 0.15, 0.75, 1]; rs = [0, 0.82, 1, 0.66, 0]
     for k in range(4):
         m.cyl((x, z), r * rs[k] + 1e-3, r * rs[k + 1] + 1e-3, y + r * ys[k], y + r * ys[k + 1], col, seg=seg, cap=False)
+CHERRY = [hexcol(c) for c in ("#f4c1d0", "#eeaac0", "#f8d6df")]
 def tree(x, z, kind, simple=False):
-    h = rng.uniform(5.5, 8)
+    """나무 (walkkit): 둥근 나무·벚나무는 가지가 갈라지고 잎 덩이가 모인 모양. 소나무는 층층 원뿔(아래는 그늘색)."""
     if kind == "pine":
-        m.cyl((x, z), 0.28, 0.2, 0, h * 0.4, C["trunk"], seg=5)
-        for k, (yy, rr) in enumerate([(0.3, 2.2), (0.55, 1.6), (0.78, 0.9)]):
-            m.cyl((x, z), rr, 0.05, h * yy, h * yy + 2.0, C["pine"] if k % 2 else C["leaf"], seg=7)
+        h = rng.uniform(6, 8.5)
+        m.cyl((x, z), 0.26, 0.18, 0, h * 0.35, C["trunk"], seg=6)
+        for k in range(4):
+            y0 = h * (0.2 + k * 0.17); rr = 2.4 * (1 - k * 0.21); col = C["pine"] if k % 2 else hexcol("#3a7a45")
+            m.cyl((x, z), rr, rr * 0.9, y0 - 0.25, y0, shade(col, 0.3), seg=9, cap=False)
+            m.cyl((x, z), rr, 0.05, y0, y0 + 2.2 * (1 - k * 0.12), col, seg=9)
         return
-    cols = {"round": [C["leaf"], C["leaf2"], C["leaf3"]], "cherry": [C["pink"], C["pink2"], C["pink"]]}[kind]
-    m.beam((x, 0, z), (x, h * 0.55, z), 0.38, 0.38, C["trunk"]); r = rng.uniform(1.8, 2.5)
-    blob(x, h * 0.72, z, r, cols[rng.integers(0, 3)], seg=5 if simple else 6)
-    if not simple:
-        for k in range(2):
-            a = rng.uniform(0, 2 * np.pi); blob(x + np.cos(a) * r * 0.6, h * 0.72 + rng.uniform(-0.2, 0.6), z + np.sin(a) * r * 0.6, r * 0.7, cols[k + 1])
+    wtree(m, x, z, WR, kind="round", leaves=CHERRY if kind == "cherry" else None, puffs=4 if simple else 7)
 def lamp(x, z):
-    m.cyl((x, z), 0.09, 0.07, 0, 3.6, C["lamp"], seg=5); m.box((x, 3.6, z), (0.45, 0.35, 0.45), C["light"]); m.box((x, 3.95, z), (0.6, 0.08, 0.6), C["lamp"])
+    """공원 가로등: 가늘어지는 검은 기둥, 위에 유리 등과 둥근 갓."""
+    lathe(m, x, z, [(0.11, 0.0), (0.085, 0.4), (0.065, 3.35), (0.05, 3.5)], C["lamp"], seg=8)
+    lathe(m, x, z, [(0.1, 3.45), (0.19, 3.6), (0.19, 3.95), (0.1, 4.04)], C["light"], seg=10)
+    lathe(m, x, z, [(0.05, 3.98), (0.3, 4.03), (0.28, 4.1), (0.04, 4.28)], C["lamp"], seg=10)
 def bench(x, z, yaw):
     m.box((x, 0.4, z), (1.8, 0.08, 0.5), C["bench"], yaw=yaw); m.box((x, 0, z), (1.6, 0.4, 0.35), C["lamp"], yaw=yaw)
 PANT_COLS = [hexcol(c) for c in ("#2f3b4c", "#4a5568", "#6b4f3a", "#2b4a6b", "#c9b79c")]
@@ -148,9 +151,9 @@ for i in range(0, NS, 6):
     for s in (-1, 1):
         q = at(i, s * (HWs[i] + 5.4)); lamp(q[0], q[1])
         if i % 12 == 0: q = at(i + 1 if i + 1 < NS else i, s * (HWs[i] + 6.8)); bench(q[0], q[1], yaw_at(i))
-for _ in range(90):
-    i = rng.integers(0, NS); s = rng.choice([-1, 1]); q = at(i, s * (HWs[i] + rng.uniform(2.05, 2.5)))
-    m.cyl((q[0], q[1]), 0.22, 0.02, 0, rng.uniform(0.7, 1.2), C["reed"], seg=4, cap=False)
+for _ in range(70):                                                           # 물가 갈대 무리
+    i = rng.integers(0, NS); s = rng.choice([-1, 1]); q = at(i, s * (HWs[i] + rng.uniform(2.1, 2.45)))
+    wreeds(m, q[0], q[1], WR, n=5 + int(rng.integers(0, 4)), y=0.02, col=hexcol("#c9b46a"), h=rng.uniform(0.9, 1.3))
 for _ in range(60):
     i = rng.integers(0, NS); s = rng.choice([-1, 1]); q = at(i, s * (HWs[i] - rng.uniform(0.6, 3)))
     m.cyl((q[0], q[1]), rng.uniform(0.35, 0.6), 0.5, WY + 0.01, WY + 0.04, C["leaf2"] if rng.random() < 0.5 else C["leaf"], seg=6)
@@ -158,10 +161,13 @@ for _ in range(60):
 COLS = ["#3f6fb5", "#e07a5f", "#81b29a", "#f2cc8f", "#6d597a", "#e63946", "#2a9d8f", "#ffb703"]
 for k in range(34):
     i = rng.integers(0, NS); s = rng.choice([-1, 1]); q = at(i, s * (HWs[i] + rng.uniform(3, 5.6))); person(q[0], q[1], COLS[k % 8])
-for k in range(7):
-    i = rng.integers(2, NS - 2); s = 1 if k % 2 else -1; q = at(i, s * (HWs[i] + 4.2)); c_, s_ = TX[i], TZ[i]
-    for u in (-0.55, 0.55): m.cyl((q[0] + u * c_, q[1] + u * s_), 0.35, 0.35, 0, 0.08, C["lamp"], seg=7)
-    person(q[0], q[1], COLS[(k + 3) % 8], y=0.35)
+# 자전거: 산책로 가 자전거 거치대에 세워 둔 공공자전거, 그 옆 사람
+for k, x in enumerate((-90, 60, 170, 300)):
+    i = near(x); s = 1 if k % 2 else -1; yw = yaw_at(i) + np.pi / 2
+    for j in range(4):
+        q = at(i, s * (HWs[i] + 6.6)) + np.array([TX[i], TZ[i]]) * (j * 0.75 - 1.1)
+        bicycle(m, q[0], q[1], yw, col=hexcol(["#2f8f4f", "#2f6db5"][k % 2]), y=0.0, basket=True)
+    q = at(i, s * (HWs[i] + 6.6)) + np.array([TX[i], TZ[i]]) * 2.2; person(q[0], q[1], COLS[(k + 3) % 8])
 
 # ── 웨스트보트하우스 (남쪽 물가) + 선착장 + 카약 ────────────────────
 ib = near(0); yb = yaw_at(ib); tb = np.array([TX[ib], TZ[ib]]); nb = np.array([NX[ib], NZ[ib]])
@@ -314,6 +320,15 @@ while len(spots) < 70:
     if np.linalg.norm(q - bc) < 12 or np.linalg.norm(q - fc) < 9: continue
     if any(np.hypot(q[0] - a, q[1] - b) < 5 for a, b in spots): continue
     spots.append((q[0], q[1])); tree(q[0], q[1], rng.choice(["round", "round", "pine", "cherry"]), simple=len(spots) % 3 != 0)
+# 잔디밭 풀 포기·들꽃 (걸음은 막지 않게 낮게)
+GT = [hexcol(c) for c in ("#7bb158", "#93c46a", "#6aa24c", "#a3cf78")]
+FLW = [hexcol(c) for c in ("#f7f3e8", "#f3d24a", "#e8a1c0", "#f7f3e8")]
+for _ in range(1600):
+    i = int(rng.integers(0, NS)); s = rng.choice([-1, 1]); q = at(i, s * (HWs[i] + rng.uniform(6.6, 25.5)))
+    if np.linalg.norm(q - bc) < 12 or np.linalg.norm(q - fc) < 9: continue
+    if rng.random() < 0.13: wildflower(m, q[0], 0.0, q[1], WR, FLW[int(rng.integers(0, 4))], n=2 + int(rng.integers(0, 3)))
+    else:
+        for _ in range(1 + int(rng.integers(0, 3))): tuft(m, q[0] + rng.uniform(-0.3, 0.3), 0.0, q[1] + rng.uniform(-0.3, 0.3), WR, GT[int(rng.integers(0, 4))])
 # 잔디밭 돗자리 소풍
 for x, f, col in [(-90, 20, "#e76f51"), (-20, 26, "#2a9d8f"), (70, -20, "#f4a261"), (180, 20, "#e9c46a"), (280, 24, "#e76f51")]:
     i = near(x); q = at(i, np.sign(f) * (HWs[i] + abs(f)))
@@ -333,6 +348,12 @@ SPOTS = {
     "deer": spot(fc + nf * (FD / 2 + 2.5)),
     "fountain": spot(at(near(190), HWs[near(190)] + 4)),
 }
+# 산책로를 걷는 사람들 (팔다리를 흔들며 오가요)
+WALK = []
+for k in range(12):
+    i = int(rng.integers(4, NS - 8)); s = 1 if k % 2 else -1; q = at(i, s * (HWs[i] + rng.uniform(3.4, 5.2)))
+    WALK.append((float(q[0]), float(q[1]), float(yaw_at(i)), 20.0))
+add_walkers(PARTS, WALK, WR, y=0.04)
 extras = {"water": WY, "spots": SPOTS,
           "canal": {"x": PX.round(2).tolist(), "z": PZ.round(2).tolist(), "hw": HWs.round(2).tolist()}}
 save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "central-park-movers.glb"), "central-park movers", extras)

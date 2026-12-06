@@ -14,7 +14,7 @@ import os, sys, numpy as np
 from glbkit import Mesh, hexcol, mix, save_parts, ribbon, smooth_path
 from figures import standing_person, sphere, lathe, ellipsoid, tube, flat, frame, SKIN, HAIR
 from walkkit import (Rand, shade, tint, tree, reeds, crowd_person, fishing_boat, gull_body, gull_wing, place, scaled,
-                     cloth_flag, hanok_roof, pavilion, castle_piece, castle_wall, cannon_big, cannon_small, chain_fence,
+                     cloth_flag, hanok_roof, hangul_text, tuft, wildflower, pavilion, castle_piece, castle_wall, cannon_big, cannon_small, chain_fence,
                      plaque, stele, mound, sujagi, GRANITE, PILLAR, DAN_G)
 
 rnd = Rand(21)
@@ -23,7 +23,7 @@ def build(fn, *a, **kw):
     out = Mesh(); fn(out, *a, **kw); return out
 
 WY = 0.0
-X0, X1, Z0, Z1 = -150.0, 46.0, -112.0, 112.0
+X0, X1, Z0, Z1 = -220.0, 46.0, -112.0, 112.0
 def xs(z): return 30.0 + 5.0 * np.sin(z / 23.0) + 3.0 * np.cos(z / 41.0)        # 바닷가 선
 def sstep(a, b, t):
     t = np.clip((t - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
@@ -59,7 +59,8 @@ for j in range(len(gz) - 1):
         elif s < 9.5: col = SAND
         else:
             nz_ = np.sin(x * 0.11) + np.cos(z * 0.09) + 0.6 * np.sin((x + z) * 0.23) + 0.35 * np.sin(x * 0.7 + z * 1.3)
-            col = G[int(np.clip((nz_ + 2.2) / 4.4 * 4, 0, 3.999))]
+            t_ = float(np.clip((nz_ + 2.2) / 4.4, 0, 1))                                    # 끊김 없이 이어지는 풀빛
+            col = mix(hexcol("#86aa60"), hexcol("#6f9550"), t_) if t_ < 0.5 else mix(hexcol("#6f9550"), hexcol("#7da259"), (t_ - 0.5) * 2)
         a, b, c, d = [np.array(p) for p in ((gx[i], ys[0], gz[j]), (gx[i + 1], ys[1], gz[j]), (gx[i + 1], ys[2], gz[j + 1]), (gx[i], ys[3], gz[j + 1]))]
         m.tri(a, b, c, col); m.tri(a, c, d, col)
 EDGE_Y = 0.3
@@ -79,7 +80,7 @@ def road(pts, w=3.0, col=PATH, col2=PATH2, lift=0.12):
     P = smooth_path(pts, n=max(8, int(sum(np.hypot(*(np.subtract(b, a))) for a, b in zip(pts[:-1], pts[1:])) / 1.5)))
     ribbon(m, P, w, lift, col, col2, hfun=H)
     return P
-road([(-150, 0), (-120, 1), (-100, 0), (-90, 0), (-70, 0), (-50, -2), (-44, -12), (-30, -30), (-13, -35)])   # 입구 → 안해루 → 광성돈대
+road([(-218, 2), (-180, -1), (-150, 0), (-120, 1), (-100, 0), (-90, 0), (-70, 0), (-50, -2), (-44, -12), (-30, -30), (-13, -35)])   # 입구 → 안해루 → 광성돈대
 road([(-50, -2), (-40, 8), (-34, 20), (-30, 26)])                                                         # → 신미순의총
 road([(-40, 8), (-25, 18), (-12, 26), (-8.5, 29)])                                                        # → 손돌목돈대
 road([(5, 44.5), (8, 50), (16, 56), (22, 58.5)])                                                          # 손돌목 → 용두돈대
@@ -254,7 +255,7 @@ for k in range(12):
 stele(m, c3[0] + 1.5, Y_END + 0.04, c3[1], np.pi / 2, h=3.2, w=1.1, cap=False, col=hexcol("#9a968e"))
 
 # ── 소나무 숲 ─────────────────────────────────────────────────────────
-ROADS = [[(-150, 0), (-70, 0), (-50, -2), (-44, -12), (-30, -30), (-13, -35)], [(-50, -2), (-40, 8), (-34, 20), (-30, 26)],
+ROADS = [[(-218, 2), (-180, -1), (-150, 0), (-70, 0), (-50, -2), (-44, -12), (-30, -30), (-13, -35)], [(-50, -2), (-40, 8), (-34, 20), (-30, 26)],
          [(-40, 8), (-25, 18), (-12, 26), (-8.5, 29)], [(5, 44.5), (16, 56), (22, 58.5)], [(11, -29), (20, -14), (24, 2), (20, 18)]]
 def near_road(x, z, d=3.5):
     for pts in ROADS:
@@ -271,7 +272,7 @@ def blocked(x, z):
     if np.hypot(x - BX_, z - BZ_) < 5: return True
     return near_road(x, z)
 trees = []
-while len(trees) < 150:
+while len(trees) < 200:
     x, z = rnd.u(X0 + 2, X1 - 2), rnd.u(Z0 + 2, Z1 - 2)
     if blocked(x, z) or any(np.hypot(x - a, z - b) < 4.2 for a, b in trees): continue
     trees.append((x, z)); tree(m, x, z, rnd, kind="pine" if rnd.chance(0.82) else "round", y=H(x, z) - 0.1, scale=rnd.u(0.85, 1.2))
@@ -282,6 +283,40 @@ for _ in range(50):
     x, z = rnd.u(X0 + 2, X1 - 2), rnd.u(Z0 + 2, Z1 - 2)
     if blocked(x, z): continue
     ellipsoid(m, (x, H(x, z), z), (rnd.u(0.6, 1.2), rnd.u(0.35, 0.6), rnd.u(0.6, 1.1)), rnd.u(0, 3), hexcol(rnd.pick(["#5e8a45", "#6e9a4e", "#557d3f"])), n=8, k=4)   # 덤불
+
+# 풀 포기 · 들꽃: 무리 지어 자라게(잡음 값이 높은 곳에 많이)
+GT = [hexcol(c) for c in ("#6f9a48", "#86ad5c", "#5f8a3f", "#93b86a")]
+FL = [hexcol(c) for c in ("#f4f1e6", "#f0d23a", "#c99ad8", "#f4f1e6")]
+n_t = 0
+while n_t < 3200:
+    x, z = rnd.u(X0 + 1, X1 - 1), rnd.u(Z0 + 1, Z1 - 1)
+    if xs(z) - x < 10 or near_road(x, z, 2.2) or blocked(x, z) and not near_road(x, z, 3.5): continue
+    if np.sin(x * 0.13 + 1) + np.cos(z * 0.11) + 0.7 * np.sin((x - z) * 0.3) < rnd.u(-1.2, 2.2): continue
+    n_t += 1; y = H(x, z) - 0.02
+    if rnd.chance(0.12): wildflower(m, x, y, z, rnd, FL[rnd.i(4)], n=2 + rnd.i(3))
+    else:
+        for _ in range(1 + rnd.i(3)): tuft(m, x + rnd.u(-0.3, 0.3), y, z + rnd.u(-0.3, 0.3), rnd, GT[rnd.i(4)])
+
+# ── 입구: 매표소 · '광성보' 표지석 ───────────────────────────────────────
+def ticket_booth(x, z):
+    """매표소: 흰 회벽에 나무 기둥, 앞에 작은 창, 기와 맞배지붕."""
+    y = H(x, z); L, D = 4.2, 3.0
+    m.box((x, y - 0.3, z), (D + 0.6, 0.45, L + 0.6), hexcol("#b9b2a2"))                              # 기단
+    m.box((x, y + 0.15, z), (D, 2.6, L), hexcol("#efe9dc"))
+    for u in (-L / 2, 0, L / 2):
+        for v in (-D / 2, D / 2): m.box((x + v, y + 0.15, z + u), (0.22, 2.6, 0.22), hexcol("#7a4e32"))
+    m.box((x - D / 2 - 0.02, y + 1.1, z), (0.06, 0.9, 1.6), hexcol("#4f6a78")); m.box((x - D / 2 - 0.05, y + 1.05, z), (0.4, 0.06, 1.8), hexcol("#7a4e32"))
+    m.box((x - D / 2 - 0.03, y + 2.3, z), (0.05, 0.36, 1.4), hexcol("#3a2a22"))                       # 현판
+    hanok_roof(m, x, y + 2.75, z, L, D, yaw=np.pi / 2, rise=1.0, oh=0.7, curl=0.3)
+ticket_booth(-128.0, 8.5)
+def name_stone(x, z):
+    y = H(x, z)
+    ellipsoid(m, (x + 0.2, y + 0.9, z), (0.7, 1.25, 2.1), 0.0, hexcol("#a39d92"), n=10, k=6, under=hexcol("#8a8478"))
+    m.box((x - 0.4, y + 0.55, z), (0.16, 1.2, 3.0), hexcol("#bdb8ae"))
+    tx = Mesh(); wd = hangul_text(tx, "광성보", 0.78, hexcol("#2a2624"), stroke=0.14, depth=0.05, gap=0.2)
+    place(m, tx, x - 0.49, y + 0.72, z - wd / 2, yaw=-np.pi / 2)
+    for k in range(5): ellipsoid(m, (x + rnd.u(-1, 1.2), y, z + rnd.u(-2.6, 2.6)), (0.5, 0.3, 0.5), rnd.u(0, 3), hexcol("#7f9a5a"), n=7, k=4)
+name_stone(-127.0, -7.0)
 
 # ── 사람들 ────────────────────────────────────────────────────────────
 for pts in ROADS:
