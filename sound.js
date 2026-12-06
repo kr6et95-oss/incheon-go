@@ -13,7 +13,7 @@
 
   let ctx = null, master = null, musicBus = null, ambBus = null, sfxBus = null, reverb = null;
   let noiseBuffer = null, brownBuffer = null;
-  let scene = "title", ducked = false;
+  let scene = "title", ducked = false, hushed = false;   // hushed: 아트홀에서 영상·음악을 볼 때 게임 음악·배경 소리를 끕니다
   const errors = [];
   const note = (e) => { if (errors.length < 20) errors.push(String(e?.message || e)); };
 
@@ -67,8 +67,8 @@
     if (!ctx) return;
     const t = ctx.currentTime;
     const scened = Boolean(overrideAmb && overrideAmb.length);
-    const music = !settings.music ? 0 : ducked ? 0.1 : scened ? 0.2 : 0.3;
-    const amb = !settings.music ? 0 : ducked || scened ? 0.62 : 0.38;
+    const music = !settings.music || hushed ? 0 : ducked ? 0.1 : scened ? 0.2 : 0.3;
+    const amb = !settings.music || hushed ? 0 : ducked || scened ? 0.62 : 0.38;
     musicBus.gain.setTargetAtTime(music, t, time);
     ambBus.gain.setTargetAtTime(amb, t, time);
     sfxBus.gain.setTargetAtTime(settings.sfx ? 0.9 : 0, t, Math.min(time, 0.05));
@@ -727,6 +727,10 @@
     ducked = on;
     applyLevels(0.25);
   }
+  function hush(on) {
+    hushed = Boolean(on);
+    applyLevels(0.6);
+  }
 
   function setMusic(on) {
     settings.music = on; save();
@@ -753,7 +757,7 @@
   });
 
   window.IncheonSound = {
-    play, sting, setScene, ambience, duck, setMusic, setSfx, soundscapeFor,
+    play, sting, setScene, ambience, duck, hush, setMusic, setSfx, soundscapeFor,
     get settings() { return { ...settings }; },
     get debug() { return { state: ctx?.state, scene, theme: cur?.name, layers: [...ambLayers.keys()], override: overrideAmb, errors: errors.slice() }; },
   };

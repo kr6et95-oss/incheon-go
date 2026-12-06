@@ -1,0 +1,197 @@
+// INCHEON GO! — 아트홀 함께 보기 연결 (2026-12-07)
+// 여러 학생이 같은 콘서트홀에 들어와 서로의 캐릭터·자리·반응을 보고, 선생님이 고른 영상·그림을 함께 봐요.
+//  - 선생님이 Firebase 를 연결했으면(gallery-config.js 에 databaseURL 까지): Firebase Realtime Database 로 여러 기기가 함께해요.
+//  - 아직 연결 전이면 '연습 모드': 같은 컴퓨터·같은 브라우저의 다른 창끼리만 함께해요(BroadcastChannel). 시험해 보기 좋아요.
+// 올라가는 것: 별명(12자까지), 캐릭터 색 번호, 홀 안 위치·방향·앉은 자리 번호, 이모지 반응 번호. 실제 이름·사진·글은 없어요.
+// 보안 규칙: database.rules.json, 안내: docs/HALL_SETUP.md
+const SDK = "https://www.gstatic.com/firebasejs/13.4.0";
+const CONFIG = () => window.INCHEON_GO_FIREBASE;
+
+export const hallMode = () => (CONFIG()?.databaseURL ? "firebase" : "local");
+export const cleanCode = (s) => String(s || "").trim().toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 24);
+
+export class HallError extends Error {
+  constructor(code, message) { super(message || code); this.code = code; }
+}
+
+// ── 공통: 듣는 곳 ───────────────────────────────────────────────────────────
+class Emitter {
+  constructor() { this.handlers = {}; }
+  on(ev, fn) { (this.handlers[ev] ||= []).push(fn); return this; }
+  emit(ev, ...a) { for (const fn of this.handlers[ev] || []) { try { fn(...a); } catch (e) { console.error(e); } } }
+}
+
+// ── 연습 모드: 같은 브라우저의 다른 창끼리 ──────────────────────────────────────
+class LocalRoom extends Emitter {
+  constructor(code, me, teacher) {
+    super();
+    this.mode = "local"; this.code = code || "연습"; this.isTeacher = !!teacher;
+    this.uid = "L" + Math.random().toString(36).slice(2, 10);
+    this.me = { ...me }; this.peers = new Map(); this.stateKey = `incheongo.hall.local:${this.code}`;
+    this.ch = new BroadcastChannel(`incheongo-hall:${this.code}`);
+    this.ch.onmessage = (e) => this.onMsg(e.data);
+    try { this.state = JSON.parse(localStorage.getItem(this.stateKey)) || null; } catch { this.state = null; }
+    this.post({ t: "hello", uid: this.uid, p: this.me });
+    this.timer = setInterval(() => { this.post({ t: "p", uid: this.uid, p: this.me }); this.gc(); }, 2000);
+    this.bye = () => this.post({ t: "bye", uid: this.uid });
+    window.addEventListener("pagehide", this.bye);
+    setTimeout(() => { this.emit("open", true); this.emit("state", this.state); }, 0);
+  }
+  post(m) { try { this.ch.postMessage(m); } catch { /* 창이 닫히는 중 */ } }
+  now() { return Date.now(); }
+  onMsg(m) {
+    if (!m || m.uid === this.uid) return;
+    if (m.t === "hello") { this.peer(m.uid, m.p); this.post({ t: "p", uid: this.uid, p: this.me }); }
+    else if (m.t === "p") this.peer(m.uid, m.p);
+    else if (m.t === "bye") this.drop(m.uid);
+    else if (m.t === "state") { this.state = m.s; this.emit("state", m.s); }
+    else if (m.t === "react") this.emit("react", m.uid, m.e);
+  }
+  peer(uid, p) { if (!p) return; const had = this.peers.has(uid); this.peers.set(uid, { p, seen: Date.now() }); this.emit("peer", uid, p, !had); }
+  drop(uid) { if (this.peers.delete(uid)) this.emit("peer", uid, null); }
+  gc() { const now = Date.now(); for (const [uid, v] of this.peers) if (now - v.seen > 7000) this.drop(uid); }
+  send(p) { this.me = { ...p }; this.post({ t: "p", uid: this.uid, p: this.me }); }
+  react(e) { this.post({ t: "react", uid: this.uid, e }); }
+  async setState(s) {
+    this.state = s; try { localStorage.setItem(this.stateKey, JSON.stringify(s)); } catch { /* 저장 못 해도 계속 */ }
+    this.post({ t: "state", uid: this.uid, s }); this.emit("state", s);
+  }
+  async setOpen() { /* 연습 모드는 늘 열려 있어요 */ }
+  async leave() {
+    clearInterval(this.timer); this.bye(); window.removeEventListener("pagehide", this.bye);
+    try { this.ch.close(); } catch { /* 이미 닫힘 */ }
+  }
+}
+
+// ── Firebase ───────────────────────────────────────────────────────────────
+let fbp = null;
+async function firebase() {
+  if (fbp) return fbp;
+  fbp = (async () => {
+    const [appM, authM, dbM] = await Promise.all([import(`${SDK}/firebase-app.js`), import(`${SDK}/firebase-auth.js`), import(`${SDK}/firebase-database.js`)]);
+    const app = appM.getApps().length ? appM.getApp() : appM.initializeApp(CONFIG());
+    const auth = authM.getAuth(app);
+    await new Promise((resolve) => { const stop = authM.onAuthStateChanged(auth, () => { stop(); resolve(); }); });
+    return { ...authM, ...dbM, app, auth, db: dbM.getDatabase(app) };
+  })();
+  try { return await fbp; } catch (e) { fbp = null; throw e; }
+}
+
+// 선생님: 구글 계정으로 로그인 (선생님 목록은 database.rules.json 이 정해요)
+export async function teacherSignIn() {
+  const fb = await firebase();
+  const u = fb.auth.currentUser;
+  if (!u || u.isAnonymous) await fb.signInWithPopup(fb.auth, new fb.GoogleAuthProvider());
+  return fb.auth.currentUser?.email || "";
+}
+
+function friendly(e) {
+  const c = String(e?.code || e?.message || "");
+  if (/PERMISSION_DENIED|permission/i.test(c)) return new HallError("permission", "권한이 없어요.");
+  if (/popup/i.test(c)) return new HallError("popup", "로그인 창이 닫혔어요. 다시 해 보세요.");
+  if (/operation-not-allowed/i.test(c)) return new HallError("auth", "Firebase 콘솔에서 로그인 방법(익명, Google)을 켜 주세요.");
+  if (/network|unavailable/i.test(c)) return new HallError("network", "인터넷 연결을 확인해 주세요.");
+  return new HallError("unknown", "연결하지 못했어요. 잠시 뒤 다시 해 보세요.");
+}
+
+class FirebaseRoom extends Emitter {
+  constructor(fb, code, me, teacher) {
+    super();
+    this.fb = fb; this.mode = "firebase"; this.code = code; this.isTeacher = !!teacher;
+    this.uid = fb.auth.currentUser.uid; this.me = { ...me }; this.offset = 0; this.unsubs = []; this.joinedAt = Date.now();
+    this.base = `halls/${code}`;
+  }
+  r(path) { return this.fb.ref(this.fb.db, `${this.base}/${path}`); }
+  now() { return Date.now() + this.offset; }
+  async start() {
+    const fb = this.fb;
+    if (this.isTeacher) {
+      try { await fb.set(this.r("open"), true); } catch (e) { throw new HallError("not-teacher", "이 계정은 선생님 목록에 없어요. database.rules.json 의 선생님 이메일을 확인해 주세요."); }
+    } else {
+      let open = null;
+      try { open = (await fb.get(this.r("open"))).val(); } catch (e) { throw friendly(e); }
+      if (open !== true) throw new HallError("closed", "선생님이 아직 아트홀을 열지 않았어요. 학급 코드를 확인하거나 잠시 뒤 다시 들어와 주세요.");
+    }
+    const meRef = this.r(`players/${this.uid}`), reactRef = this.r(`reacts/${this.uid}`);
+    this.meRef = meRef; this.reactRef = reactRef;
+    try { await fb.set(meRef, this.me); } catch (e) { throw friendly(e); }
+    await fb.onDisconnect(meRef).remove(); await fb.onDisconnect(reactRef).remove();
+    const u = this.unsubs;
+    u.push(fb.onValue(fb.ref(fb.db, ".info/serverTimeOffset"), (s) => { this.offset = Number(s.val()) || 0; }));
+    u.push(fb.onValue(fb.ref(fb.db, ".info/connected"), (s) => {
+      if (s.val() !== true || this.left) return;
+      // 다시 이어지면 내 자리를 다시 올리고, 끊길 때 지울 약속도 다시 해요.
+      fb.onDisconnect(meRef).remove(); fb.onDisconnect(reactRef).remove();
+      fb.set(meRef, this.me).catch(() => {});
+    }));
+    const players = this.r("players");
+    u.push(fb.onChildAdded(players, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, s.val(), true); }));
+    u.push(fb.onChildChanged(players, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, s.val(), false); }));
+    u.push(fb.onChildRemoved(players, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, null); }));
+    u.push(fb.onValue(this.r("state"), (s) => this.emit("state", s.val())));
+    u.push(fb.onValue(this.r("open"), (s) => this.emit("open", s.val() === true)));
+    const onReact = (s) => { const v = s.val(); if (s.key !== this.uid && v && Number(v.t) > this.joinedAt - 3000 + this.offset) this.emit("react", s.key, v.e); };
+    u.push(fb.onChildAdded(this.r("reacts"), onReact)); u.push(fb.onChildChanged(this.r("reacts"), onReact));
+    return this;
+  }
+  send(p) {
+    this.me = { ...p };
+    if (this.left) return;
+    this.fb.set(this.meRef, this.me).catch((e) => this.emit("error", friendly(e)));
+  }
+  react(e) { this.fb.set(this.reactRef, { e, t: this.fb.serverTimestamp() }).catch(() => {}); }
+  async setState(s) { try { await this.fb.set(this.r("state"), s ?? null); } catch (e) { throw friendly(e); } }
+  async setOpen(open) {
+    try {
+      await this.fb.set(this.r("open"), !!open);
+      if (!open) { await this.fb.set(this.r("state"), null); await this.fb.set(this.r("players"), null); }
+    } catch (e) { throw friendly(e); }
+  }
+  async leave() {
+    this.left = true;
+    for (const f of this.unsubs) { try { f(); } catch { /* 이미 끊김 */ } }
+    try { await this.fb.remove(this.meRef); await this.fb.remove(this.reactRef); } catch { /* 닫힌 홀 */ }
+  }
+}
+
+// 아트홀에 들어가요. me = { n: 별명, c: 색 번호, x, y, z, r, s, w }
+export async function joinHall({ code, me, teacher = false }) {
+  code = cleanCode(code);
+  if (hallMode() === "local") return new LocalRoom("연습", me, teacher);   // 연습 모드는 한 방뿐이에요
+  if (code.length < 3) throw new HallError("code", "학급 코드를 써 주세요.");
+  let fb;
+  try { fb = await firebase(); } catch (e) { throw friendly(e); }
+  try {
+    if (teacher) await teacherSignIn();
+    else if (!fb.auth.currentUser) await fb.signInAnonymously(fb.auth);
+  } catch (e) { throw friendly(e); }
+  return new FirebaseRoom(fb, code, me, teacher).start();
+}
+
+// ── 현장 사진 갤러리(선생님이 승인한 사진)를 홀 화면에 띄울 때 ─────────────────────────
+let fsp = null;
+async function firestore() {
+  if (fsp) return fsp;
+  fsp = (async () => { const fb = await firebase(); const fs = await import(`${SDK}/firebase-firestore.js`); return { fb, fs, db: fs.getFirestore(fb.app) }; })();
+  try { return await fsp; } catch (e) { fsp = null; throw e; }
+}
+// 승인된 사진 목록(작은 그림 포함, 최신 48장)
+export async function galleryList() {
+  const { fs, db } = await firestore();
+  const q = fs.query(fs.collection(db, "posts"), fs.where("status", "==", "approved"), fs.orderBy("createdAt", "desc"), fs.limit(48));
+  const snap = await fs.getDocs(q);
+  return snap.docs.map((d) => ({ id: d.id, thumb: d.data().thumb, cap: `${d.data().nickname || ""} · ${d.data().caption || ""}`.slice(0, 60) }));
+}
+// 사진 한 장(큰 그림). 못 읽으면 작은 그림.
+const photoCache = new Map();
+export async function galleryImage(id) {
+  if (photoCache.has(id)) return photoCache.get(id);
+  const p = (async () => {
+    const { fb, fs, db } = await firestore();
+    if (!fb.auth.currentUser) await fb.signInAnonymously(fb.auth);
+    const ok = (s) => typeof s === "string" && s.startsWith("data:image/jpeg;base64,");
+    try { const d = await fs.getDoc(fs.doc(db, "photos", id)); if (ok(d.data()?.image)) return d.data().image; } catch { /* 작은 그림으로 */ }
+    const d = await fs.getDoc(fs.doc(db, "posts", id)); return ok(d.data()?.thumb) ? d.data().thumb : "";
+  })();
+  photoCache.set(id, p); return p;
+}

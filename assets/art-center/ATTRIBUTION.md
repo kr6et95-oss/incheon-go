@@ -1,15 +1,33 @@
 # 아트센터인천 3D 모델
 
-- 파일: `art-center.glb` (약 2.9 MB, 삼각형 약 7만 5천 개, 텍스처 1024px)
-- 만든 방법: 아래 사진 한 장을 Tripo(studio.tripo3d.ai)의 이미지→3D 기능에 넣어 생성 (2026-12-01)
-- 원본 사진: "Img songdo 09 01 view.jpg", 올린이 Ko.wiki-classics, Wikimedia Commons
-  - https://commons.wikimedia.org/wiki/File:Img_songdo_09_01_view.jpg
-  - 라이선스(위키미디어 표기): Creative Commons Attribution-Share Alike 4.0 (CC BY-SA 4.0)
-  - https://creativecommons.org/licenses/by-sa/4.0/
-- 이 모델은 위 사진을 바탕으로 만든 2차 저작물이므로 같은 조건(CC BY-SA 4.0)으로 공개합니다.
+- 파일: `art-center.glb` (약 1.0 MB, 삼각형 약 7만 7천 개, 텍스처 없음 — 꼭짓점 색)
+- 만든 방법: `tools/make_art_center.py` 로 코드로 만들었습니다 (AI 생성 아님, 2026-12-06).
+  - 실행: `python tools/make_art_center.py assets/art-center/art-center.glb`
+- 좌표는 실제 미터(x = 동쪽, z = 남쪽)이고 원점은 `data/world.js` 의 `center` 입니다.
 
-## 변경 내역
+## 참고한 자료
 
-- Tripo 원본(약 153 MB, 삼각형 약 490만 개)을 `tools/shrink_glb.py`로 줄였습니다.
+- 건물 바닥 모양·높이(42.8 m)와 바닷가 선: © OpenStreetMap contributors, ODbL
+  (way 376714091 콘서트홀, way 367287220 호수) — https://www.openstreetmap.org/copyright
+- 생김새(주황빛 컬러노출콘크리트, 북동쪽 유리 로비 위로 튀어나온 '손' 모양 꼭대기, 바다 쪽 루버 띠와 창):
+  설계사 디자인캠프문박 디엠피가 공개한 사진(월간 SPACE 2018년 1월호, vmspace.com)과 위성 사진을 보고 어림했습니다.
+  사진은 모양을 보는 데만 썼고 모델에 넣지 않았습니다.
 
-사진은 바다 쪽에서 본 정면 한 장뿐이라, 뒷면과 옆면은 AI가 추정해 만든 모양이며 실제와 다릅니다.
+치수와 창 배치는 사진을 보고 잡은 어림값이라 실제와 조금 다를 수 있습니다.
+
+## 예전 모델
+
+2026-12-01 ~ 12-06 에는 위키미디어 공용 사진 "Img songdo 09 01 view.jpg"(CC BY-SA 4.0)로 Tripo 에서 만든 AI 모델을 썼습니다.
+사진이 바다 쪽 정면 한 장뿐이라 옆·뒷면이 실제와 많이 달라 코드 모델로 바꿨습니다.
+
+# 아트홀 (콘서트홀 안) 3D 모델
+
+- 파일: `hall.glb`(벽·객석·무대·오르간, 꼭짓점 색 + 위에서 내리는 빛 그늘을 구워 넣음, 약 2.2 MB),
+  `hall-ceiling.glb`(물결 띠 천장, 굽지 않음), `hall.json`(걸을 수 있는 곳·카메라 한계·의자 2,125개·스크린·액자·빛 줄 자리)
+- 만든 방법: `tools/make_art_hall.py` 로 코드로 만들었습니다 (AI 생성 아님, 2026-12-07).
+  - 실행: `python tools/make_art_hall.py assets/art-center/hall.glb`
+- 좌표는 미터(무대가 -z 쪽, y 가 위)이고, 홀 안에서만 씁니다(지도 좌표 아님). 쓰는 곳: `hall-3d.js`
+- 생김새(무대를 둘러싼 빈야드식 계단 객석, 물결치는 세로 나무 루버 벽, 무대 뒤 합창석과 파이프 오르간, 계단처럼 물러나는 흰 물결 천장과 빛 줄, 뒤쪽 2층 발코니):
+  아트센터 인천 콘서트홀 내부 사진(월간 SPACE vmspace.com, 언론 보도 사진의 검색 미리보기)을 보고 어림했습니다.
+  사진은 모양을 보는 데만 썼고 모델에 넣지 않았습니다. 객석 수·치수는 실제와 다릅니다.
+- 무대 앞 작은 계단 둘은 게임에서 무대에 올라가게 하려고 넣은 것으로 실제 홀에는 없을 수 있습니다.

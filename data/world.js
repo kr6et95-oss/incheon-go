@@ -249,10 +249,10 @@ window.INCHEON_GO_WORLD = {
       caption: "2018 개관 · 콘서트홀",
       center: [126.62612, 37.39323],
       height: 43,
-      camera: { zoom: 17.1, pitch: 62, bearing: 100 },
-      // 위키미디어 공용 사진(CC BY-SA 4.0)으로 Tripo 에서 만든 모델. assets/art-center/ATTRIBUTION.md 참고
-      // 유리 정면이 바다(서쪽)를 향하도록 돌렸습니다. 방향이 어긋나 보이면 headingDeg 를 조정하세요.
-      model: { url: "./assets/art-center/art-center.glb", shine: "glass", headingDeg: 110, brightness: 0.8 },
+      camera: { zoom: 17.5, pitch: 64, bearing: 235 },
+      // AI 생성이 아니라 tools/make_art_center.py 로 만든 모델입니다(사진·OSM 바닥 모양 참고). 실제 미터 좌표라 크기·방향을 건드리지 않습니다.
+      // 유리 로비와 손바닥처럼 튀어나온 꼭대기는 북동쪽 광장을 향해요. 카메라는 그쪽(북동)에서 바다 쪽을 봐요.
+      model: { url: "./assets/art-center/art-center.glb?v=20261208c", fit: "none", recenter: false, groundShadow: false, brightness: 0.92 },
       map: {
         clearing: [126.6255, 37.3927, 126.6268, 37.3938],
         // 지도에서는 1 km 북쪽의 다른 건물과 한 덩어리로 묶여 있습니다.

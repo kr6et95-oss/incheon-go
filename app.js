@@ -3078,8 +3078,11 @@ function showLandmarkCard(id) {
   const walkButton = walkTotal
     ? `<button class="answer-button${walkFirst ? " continue" : ""}" data-walk="${id}" type="button">🚶 ${walkFound ? "이어서 걸어 보기" : "미추와 안으로 걸어 보기"} · 기억 조각 ${walkFound}/${walkTotal}${walkFound >= walkTotal ? " ✓" : ""}</button>`
     : "";
+  // 아트홀(hall-3d.js): 아트센터 인천 콘서트홀 안에서 친구들과 선생님이 고른 영상·그림을 함께 감상해요.
+  const hallButton = id === "art-center" ? `<button class="answer-button" data-hall="1" type="button">🎵 아트홀 들어가기 · 함께 감상</button>` : "";
   answerOptions.innerHTML = `
     ${walkFirst ? walkButton + orbitButton : orbitButton + walkButton}
+    ${hallButton}
     ${bonus ? `<button class="answer-button" data-mission-open="${missions.indexOf(bonus)}" type="button"><span>★</span>보너스 미션 · ${bonus.title}</button>` : ""}
   `;
   quizModal.hidden = false;
@@ -3314,6 +3317,11 @@ answerOptions.addEventListener("click", (event) => {
     // 걸어 보기(walk-3d.js): 랜드마크 안을 미추와 걸으며 기억 조각을 찾아요.
     quizModal.hidden = true;
     window.dispatchEvent(new CustomEvent("incheon-go:walk", { detail: { id: button.dataset.walk } }));
+    return;
+  }
+  if (button.dataset.hall) {
+    quizModal.hidden = true;
+    window.dispatchEvent(new CustomEvent("incheon-go:hall", { detail: {} }));
     return;
   }
   if (button.dataset.missionOpen) {

@@ -9,5 +9,6 @@
 //   authDomain: "내프로젝트.firebaseapp.com",
 //   projectId: "내프로젝트",
 //   appId: "...",
+//   databaseURL: "https://내프로젝트-default-rtdb.asia-southeast1.firebasedatabase.app",  // 아트홀 함께 감상용 (docs/HALL_SETUP.md). 없으면 아트홀은 '연습 모드'
 // };
 window.INCHEON_GO_FIREBASE = null;
