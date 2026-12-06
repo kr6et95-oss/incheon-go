@@ -24,6 +24,10 @@ const TEACHER = 8, TEACHER_COLOR = "#2f5d86";
 const EMOJI = ["👏", "❤️", "😮", "😂", "👍", "🎵"];
 const SPEED = 3.4, STEP = 0.5, RADIUS = 0.2;
 const HINT = "바닥을 눌러 걷고, 빈 의자를 누르면 앉아요 · 끌어서 둘러보기";
+// 선생님이 고르는 객석 조명: 0 켜기, 1 어둡게(영상·그림을 틀면 처음엔 이것), 2 끄기
+const LIGHTS = [1, 0.3, 0.06], LIGHT_NAMES = ["💡 켜기", "🌗 어둡게", "🌑 끄기"];
+const lightsOf = (st) => (st && (st.lights === 0 || st.lights === 2) ? st.lights : 1);
+const SCREEN_GLOW = 9;
 const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const clamp = THREE.MathUtils.clamp;
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -64,11 +68,15 @@ function build() {
     <p class="walk-hint hall-hint" data-h-hint>${HINT}</p>
     <p class="hall-loading" data-h-loading hidden>아트홀로 가는 중…</p>
     <p class="hall-toast" data-h-toast hidden></p>
+    <div class="hall-floats" data-h-floats aria-hidden="true"></div>
     <button class="hall-play" type="button" data-h-play hidden>▶ 눌러서 함께 보기</button>
     <div class="hall-bar" data-h-bar hidden>
       <button type="button" class="hall-btn" data-h-sit>🪑 앉기</button>
       <div class="hall-reacts" role="group" aria-label="반응 보내기">${EMOJI.map((e, i) => `<button type="button" data-h-react="${i}" aria-label="반응 ${e}">${e}</button>`).join("")}</div>
-      <button type="button" class="hall-btn" data-h-big title="스크린 크게 보기">📺</button>
+      <div class="hall-views" role="group" aria-label="보는 방법">
+        <button type="button" class="hall-btn" data-h-first hidden title="내 자리에서 1인칭으로 보기">👀 1인칭</button>
+        <button type="button" class="hall-btn" data-h-big title="스크린 크게 보기">📺</button>
+      </div>
       <button type="button" class="hall-btn" data-h-sound title="소리 끄기/켜기">🔊</button>
       <button type="button" class="hall-btn teacher" data-h-teacher hidden>🎛 선생님</button>
     </div>
@@ -99,7 +107,7 @@ function build() {
   const $ = (s) => wrap.querySelector(s);
   ui = {
     wrap, css: $(".hall-css"), canvas: $(".hall-canvas"), people: $("[data-h-people]"), hint: $("[data-h-hint]"), loading: $("[data-h-loading]"),
-    toast: $("[data-h-toast]"), play: $("[data-h-play]"), bar: $("[data-h-bar]"), sit: $("[data-h-sit]"), big: $("[data-h-big]"), snd: $("[data-h-sound]"),
+    toast: $("[data-h-toast]"), play: $("[data-h-play]"), bar: $("[data-h-bar]"), sit: $("[data-h-sit]"), big: $("[data-h-big]"), first: $("[data-h-first]"), floats: $("[data-h-floats]"), snd: $("[data-h-sound]"),
     teacherBtn: $("[data-h-teacher]"), join: $("[data-h-join]"), form: $("[data-h-form]"), err: $("[data-h-err]"), note: $("[data-h-note]"),
     codeWrap: $("[data-h-codewrap]"), asTeacher: $("[data-h-asteacher]"), go: $("[data-h-go]"), panel: $("[data-h-panel]"), pBody: $("[data-p-body]"),
     pNow: $("[data-p-now]"), pInfo: $("[data-p-info]"), music: $("[data-h-music]"),
@@ -112,7 +120,11 @@ function build() {
   });
   ui.asTeacher.addEventListener("click", () => { me.teacher = !me.teacher; joinTeacherMode(); });
   ui.sit.addEventListener("click", () => { if (me.seat >= 0 || me.mode !== "walk") standUp(); else sitNearest(); });
-  ui.big.addEventListener("click", () => setBig(view.mode !== "big"));
+  ui.first.addEventListener("click", () => { view.seatPref = "first"; setView("first"); });
+  ui.big.addEventListener("click", () => {
+    if (me.seat >= 0) { view.seatPref = "screen"; setView("screen"); }
+    else setView(view.mode === "big" ? "follow" : "screen");
+  });
   ui.snd.addEventListener("click", () => { media.muted = !media.muted; ui.snd.textContent = media.muted ? "🔇" : "🔊"; applyMute(); });
   ui.play.addEventListener("click", () => { media.userKick = true; ui.play.hidden = true; media.vid?.playVideo?.(); media.mus?.playVideo?.(); applyMute(); });
   wrap.querySelectorAll("[data-h-react]").forEach((b) => b.addEventListener("click", () => sendReact(Number(b.dataset.hReact))));
@@ -175,12 +187,15 @@ function loadHall() {
     const key = new THREE.DirectionalLight(0xfff0da, 1.0); key.position.set(4, 30, 14); key.target.position.set(0, 0, -10);
     const amb = new THREE.AmbientLight(0xffffff, 0.22);
     const stage = new THREE.SpotLight(0xffe2b8, 220, 40, 0.55, 0.6, 1.6); stage.position.set(0, 16, -12); stage.target.position.set(0, 1, -22);
-    scene.add(hemi, key, key.target, amb, stage, stage.target);
+    // 스크린 빛: 객석 불을 끄면 스크린에서 나오는 푸르스름한 빛이 객석을 살짝 비춰요
+    const scr = new THREE.SpotLight(0xdfe7ff, 0, 0, 0.95, 0.85, 1.0);
+    scr.position.set(info.screen.c[0], info.screen.c[1], info.screen.c[2] + 1.0); scr.target.position.set(0, 1.5, 4);
+    scene.add(hemi, key, key.target, amb, stage, stage.target, scr, scr.target);
     // 걸을 곳 칸, 카메라 칸
     const g = info.grid, raw = b64i16(g.data), H = new Float32Array(raw.length);
     for (let i = 0; i < raw.length; i++) H[i] = raw[i] === -32768 ? NaN : raw[i] / 100;
     const c = info.cam, lo = b64i16(c.lo), hi = b64i16(c.hi);
-    hall = { info, shell, ceilMats, lineMat, downMat, lights: { hemi, key, amb, stage }, grid: { ...g, H }, cam: { ...c, lo, hi }, seats: info.seats,
+    hall = { info, shell, ceilMats, lineMat, downMat, lights: { hemi, key, amb, stage, screen: scr }, grid: { ...g, H }, cam: { ...c, lo, hi }, seats: info.seats,
       raycast: [shell] };
     buildScreen(info.screen); buildFrames(info.frames);
     return hall;
@@ -603,12 +618,15 @@ async function syncMedia(t) {
 }
 function recreateHolder(parent, attr) { parent.innerHTML = `<div ${attr}></div>`; return parent.firstElementChild; }
 
+const contentKey = (x) => (x ? x.kind + ":" + (x.kind === "video" ? x.id : JSON.stringify(x.items)) : "");
 function applyState(s) {
+  const prev = state;
   state = s && s.kind ? s : null;
   screen3.want = state ? 1 : 0;
-  houseWant = state ? 0.38 : 1;
-  media.lastSync = 0; media.userKick = false;
-  if (state && !reducedMotion()) sound("open");
+  houseWant = state ? LIGHTS[lightsOf(state)] : 1;
+  media.lastSync = 0;
+  // 조명만 바뀐 때는 소리·재생 버튼을 건드리지 않아요
+  if (contentKey(prev) !== contentKey(state)) { media.userKick = false; if (state && !reducedMotion()) sound("open"); }
   if (!ui.panel.hidden) renderNow();
 }
 
@@ -619,7 +637,7 @@ function bindInput() {
   c.addEventListener("pointerdown", (e) => {
     c.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     down = pointers.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now(), moved: false } : null;
-    if (pointers.size === 2) { const [p, q] = [...pointers.values()]; pinch = { d: Math.hypot(p.x - q.x, p.y - q.y), dist: view.dist, fov: view.fov }; }
+    if (pointers.size === 2) { const [p, q] = [...pointers.values()]; pinch = { d: Math.hypot(p.x - q.x, p.y - q.y), dist: view.dist, fov: view.fov, zk: view.zk }; }
   });
   c.addEventListener("pointermove", (e) => {
     const prev = pointers.get(e.pointerId); if (!prev) return;
@@ -642,14 +660,15 @@ function bindInput() {
   const map = { w: "f", arrowup: "f", s: "b", arrowdown: "b", a: "l", arrowleft: "l", d: "r", arrowright: "r", q: "tl", e: "tr" };
   window.addEventListener("keydown", (e) => {
     if (!ui || ui.wrap.hidden || /input|textarea|select/i.test(e.target?.tagName || "")) return;
-    if (e.key === "Escape") { if (!ui.panel.hidden) ui.panel.hidden = true; else if (view.mode === "big") setBig(false); else close(); return; }
+    if (e.key === "Escape") { if (!ui.panel.hidden) ui.panel.hidden = true; else if (view.mode === "big") setView(me.seat >= 0 ? "first" : "follow"); else close(); return; }
     const k = map[e.key.toLowerCase()]; if (k) { keys.add(k); e.preventDefault(); }
   });
   window.addEventListener("keyup", (e) => { const k = map[e.key.toLowerCase()]; if (k) keys.delete(k); });
 }
 function zoom(k, base) {
   if (view.mode === "follow") view.dist = clamp((base?.dist ?? view.dist) * k, 2.2, 16);
-  else view.fov = clamp((base?.fov ?? view.fov) * k, 18, 70);
+  else if (view.mode === "big") view.zk = clamp((base?.zk ?? view.zk ?? 1) * k, 0.35, 1.3);
+  else view.fov = clamp((base?.fov ?? view.fov) * k, 18, 90);
 }
 const ray = new THREE.Raycaster();
 function tapAt(cx, cy) {
@@ -712,8 +731,9 @@ function seatNow(i) {
   const s = hall.seats[i];
   me.seat = i; me.mode = "seated"; me.pos.set(s[0], 0, s[2]); me.h = s[1]; me.yaw = s[3]; me.route = null; me.goal = null; me.after = null; me.pending = -1;
   seatOwner.set(i, "me");
-  view.mode = view.mode === "big" ? "big" : "seat"; view.lookYaw = 0; view.lookPitch = 0;
   ui.sit.textContent = "🚶 일어나기";
+  setView(view.seatPref || "first");
+  if (!view.toldViews) { view.toldViews = true; toast("👀 1인칭 · 📺 스크린 중에서 보는 방법을 골라요. 끌어서 둘러보고, 휠·두 손가락으로 확대해요.", 5200); }
   sendNow();
 }
 function standUp(then, quick) {
@@ -721,7 +741,7 @@ function standUp(then, quick) {
   if (me.mode === "slide" || me.mode === "teleport") return;
   if (i < 0) { if (me.pending >= 0) { seatOwner.delete(me.pending); me.pending = -1; } me.route = null; me.goal = null; me.after = null; then?.(); return; }
   seatOwner.delete(i); me.seat = -1;
-  if (view.mode === "seat") { view.mode = "follow"; view.yaw = me.yaw + Math.PI; view.pitch = 0.3; view.cd = null; }
+  setView("follow");
   ui.sit.textContent = "🪑 앉기";
   const ai = aisleFor(i);
   if (ai && !quick) { me.mode = "slide"; me.slide = { i, ai, from: ai.th, to: ai.a, t: 0, dur: Math.max(0.3, Math.abs(ai.th - ai.a) * ai.rl / 1.5), out: true, then }; return; }
@@ -735,10 +755,45 @@ function sitNearest() {
   hall.seats.forEach((s, i) => { if (seatOwner.has(i)) return; const d = Math.hypot(s[0] - me.pos.x, s[2] - me.pos.z) + Math.abs(s[1] - me.h) * 3; if (d < bd) { bd = d; best = i; } });
   if (best >= 0) requestSit(best);
 }
-function setBig(on) {
-  if (on) { view.prev = view.mode; view.mode = "big"; view.fov = 50; ui.big.classList.add("on"); }
-  else { view.mode = me.seat >= 0 ? "seat" : "follow"; view.fov = 55; view.cd = null; ui.big.classList.remove("on"); }
+// 보는 방법: follow(뒤따라가기) · first(앉은 자리에서 1인칭) · screen(스크린 정면 크게)
+function setView(v) {
+  if (v === "screen") { view.mode = "big"; view.zk = 1; }
+  else if (v === "first" && me.seat >= 0) { view.mode = "seat"; view.fov = camera.aspect < 1 ? 78 : 55; }
+  else {
+    if (view.mode !== "follow") { view.yaw = me.yaw + Math.PI; view.pitch = 0.3; }
+    view.mode = "follow"; view.fov = 55; view.cd = null; view.pe = null;
+  }
   view.lookYaw = 0; view.lookPitch = 0;
+  updateViewButtons();
+}
+function updateViewButtons() {
+  if (!ui) return;
+  const seated = me.seat >= 0;
+  ui.first.hidden = !seated;
+  ui.big.textContent = seated ? "📺 스크린" : "📺";
+  ui.first.classList.toggle("on", view.mode === "seat");
+  ui.big.classList.toggle("on", view.mode === "big");
+}
+// 1인칭·스크린으로 볼 때는 친구들 반응을 화면 오른쪽 아래에 띄워요
+const floats = [];
+function floatReact(i) {
+  if (view.mode === "follow" || !ui?.floats) return;
+  if (floats.length > 14) floats.shift().el.remove();
+  const el = document.createElement("span"); el.textContent = EMOJI[i] || "👏";
+  el.style.left = `${8 + Math.random() * 64}%`; ui.floats.appendChild(el);
+  floats.push({ el, t: 0, dur: 1.6 + Math.random() * 0.6 });
+}
+// 떠오르는 반응은 3D 화면과 같은 박자로 움직여요
+function stepFloats(dt) {
+  for (let k = floats.length - 1; k >= 0; k--) {
+    const f = floats[k]; f.t += dt; const p = f.t / f.dur;
+    if (p >= 1) { f.el.remove(); floats.splice(k, 1); continue; }
+    let y, sc, op;
+    if (p < 0.15) { const q = p / 0.15; y = -22 * q; sc = 0.6 + 0.52 * q; op = q; }
+    else { const q = (p - 0.15) / 0.85, e = 1 - (1 - q) * (1 - q); y = -22 - 188 * e; sc = 1.12 - 0.12 * e; op = 1 - q * q; }
+    if (reducedMotion()) { y = 0; sc = 1; }
+    f.el.style.transform = `translateY(${y.toFixed(1)}px) scale(${sc.toFixed(3)})`; f.el.style.opacity = op.toFixed(3);
+  }
 }
 
 // ── 다른 친구들 ───────────────────────────────────────────────────────────
@@ -800,7 +855,7 @@ function maybeSend() {
 let reactAt = 0;
 function sendReact(i) {
   const t = performance.now(); if (t - reactAt < 900) return; reactAt = t;
-  showReact(myAv, i); room?.react(i);
+  showReact(myAv, i); floatReact(i); room?.react(i);
 }
 
 // ── 들어가기 ───────────────────────────────────────────────────────────────
@@ -861,6 +916,7 @@ async function submitJoin() {
     myAv = makeAvatar(me.teacher ? TEACHER : me.color, nick); myAv.userData.label.visible = false; scene.add(myAv);
     ui.err.textContent = "";
     view.mode = "follow"; view.yaw = me.yaw + Math.PI; view.pitch = 0.3; view.dist = 5.5; view.cd = null; view.pe = null; view.target.set(me.pos.x, me.h + 1, me.pos.z);
+    updateViewButtons();
     sparkle(new THREE.Vector3(me.pos.x, me.h, me.pos.z)); sound("correct");
     updatePeople();
     if (me.teacher) { ui.panel.hidden = false; renderPanel(); }
@@ -872,7 +928,7 @@ async function submitJoin() {
 function wireRoom() {
   room.on("peer", (uid, d) => onPeer(uid, d));
   room.on("state", (s) => applyState(s));
-  room.on("react", (uid, e) => { const p = peers.get(uid); if (p) showReact(p.av, Number(e) || 0); });
+  room.on("react", (uid, e) => { const p = peers.get(uid); if (p) { showReact(p.av, Number(e) || 0); floatReact(Number(e) || 0); } });
   room.on("open", (o) => { if (!o && !me.teacher) { toast("선생님이 아트홀을 닫았어요. 지도로 돌아가요.", 4000); setTimeout(close, 3500); } });
   room.on("error", (e) => { if (e?.code === "permission" && !me.teacher) { toast("아트홀이 닫혔어요.", 3000); } });
 }
@@ -889,7 +945,7 @@ async function close() {
   if (screen3.el) screen3.ytHolder = recreateHolder(screen3.el.querySelector(".hall-scr-yt"), "data-yt");
   ui.music = recreateHolder(ui.wrap.querySelector(".hall-music"), "data-h-music");
   state = null; if (screen3.sc) { screen3.want = 0; screen3.roll = 0; } houseWant = houseK = 1;
-  me.seat = -1; me.mode = "walk"; ui.panel.hidden = true; ui.play.hidden = true;
+  me.seat = -1; me.mode = "walk"; ui.panel.hidden = true; ui.play.hidden = true; ui.floats.innerHTML = ""; floats.length = 0;
   try { window.IncheonSound?.hush(false); } catch { /* 소리 없음 */ }
   sound("close");
   try { window.incheonGo?.map?.triggerRepaint(); window.incheonGo?.colorMap?.triggerRepaint(); } catch { /* 지도 없음 */ }
@@ -918,12 +974,13 @@ function renderPanel() {
   const auto = ui.pBody.querySelector("[data-p-auto]"); if (auto) auto.value = String(panelAuto);
   renderNow();
 }
-let panelMusic = "", panelAuto = 8;
+let panelMusic = "", panelAuto = 8, panelLights = 1;
 function renderNow() {
   const st = state;
   let html = `<span class="hall-small">지금 스크린: 꺼짐</span>`;
-  if (st?.kind === "video") html = `<span class="hall-small">지금: 영상 ${st.play ? "재생 중" : "멈춤"}</span><button type="button" class="hall-mini" data-p-toggle>${st.play ? "⏸ 멈추기" : "▶ 이어 틀기"}</button><button type="button" class="hall-mini" data-p-restart>⏮ 처음부터</button><button type="button" class="hall-mini ghost" data-p-off>⏹ 끄기</button>`;
-  if (st?.kind === "images") html = `<span class="hall-small">지금: 그림 ${st.items.length}장${st.music ? " · 음악" : ""}</span><button type="button" class="hall-mini" data-p-prev>◀</button><button type="button" class="hall-mini" data-p-next>▶</button><button type="button" class="hall-mini ghost" data-p-off>⏹ 끄기</button>`;
+  if (st?.kind === "video") html = `<span class="hall-small">지금: 영상 ${st.play ? "재생 중" : "멈춤"}</span><button type="button" class="hall-mini" data-p-toggle>${st.play ? "⏸ 멈추기" : "▶ 이어 틀기"}</button><button type="button" class="hall-mini" data-p-restart>⏮ 처음부터</button><button type="button" class="hall-mini ghost" data-p-off>⏹ 스크린 끄기</button>`;
+  if (st?.kind === "images") html = `<span class="hall-small">지금: 그림 ${st.items.length}장${st.music ? " · 음악" : ""}</span><button type="button" class="hall-mini" data-p-prev>◀</button><button type="button" class="hall-mini" data-p-next>▶</button><button type="button" class="hall-mini ghost" data-p-off>⏹ 스크린 끄기</button>`;
+  if (st) html += `<div class="hall-lightrow"><span class="hall-small">객석 조명</span>${LIGHT_NAMES.map((t, i) => `<button type="button" class="hall-mini${lightsOf(st) === i ? " on" : ""}" data-p-light="${i}">${t}</button>`).join("")}</div>`;
   ui.pNow.innerHTML = html;
 }
 async function pushState(s) {
@@ -939,14 +996,14 @@ function readMusic() {
 function showImages(items) {
   const music = readMusic(); if (music === undefined) return;
   if (!items.length) { toast("그림을 하나 이상 골라 주세요."); return; }
-  pushState({ kind: "images", items: items.slice(0, 40), idx: 0, at: now(), auto: panelAuto, music });
+  pushState({ kind: "images", items: items.slice(0, 40), idx: 0, at: now(), auto: panelAuto, music, lights: panelLights });
 }
 function onPanelClick(e) {
   const b = e.target.closest("button"); if (!b || !room) return;
   const d = b.dataset, st = state;
   if ("pPlayvideo" in d) {
     const id = ytId(ui.pBody.querySelector("[data-p-url]").value); if (!id) { toast("유튜브 영상 주소를 확인해 주세요."); return; }
-    pushState({ kind: "video", id, pos: 0, at: now(), play: true });
+    pushState({ kind: "video", id, pos: 0, at: now(), play: true, lights: panelLights });
   } else if ("pShowurls" in d) {
     const items = ui.pBody.querySelector("[data-p-urls]").value.split(/\n+/).map((l) => { const [u, ...c] = l.split("|"); return { src: u.trim(), cap: c.join("|").trim().slice(0, 60) }; }).filter((x) => /^https:\/\//i.test(x.src));
     showImages(items);
@@ -959,7 +1016,8 @@ function onPanelClick(e) {
   else if (("pPrev" in d || "pNext" in d) && st?.kind === "images") {
     const n = st.items.length, cur = st.auto > 0 ? (st.idx + Math.floor((now() - st.at) / 1000 / st.auto)) % n : st.idx;
     pushState({ ...st, idx: (cur + ("pNext" in d ? 1 : n - 1)) % n, at: now() });
-  } else if ("pOff" in d) pushState(null);
+  } else if ("pLight" in d && st) { panelLights = Number(d.pLight) || 0; pushState({ ...st, lights: panelLights }); }
+  else if ("pOff" in d) pushState(null);
   else if ("pCopy" in d) {
     const url = `${location.origin}${location.pathname}?hall=${encodeURIComponent(room.code)}`;
     navigator.clipboard?.writeText(url).then(() => toast("초대 링크를 복사했어요."), () => toast(url, 6000));
@@ -975,6 +1033,7 @@ function frame(nowMs) {
   const t = nowMs / 1000, dt = Math.min(0.1, Math.max(0, t - lastT)); lastT = t;
   if (!hall) { renderer.render(scene, camera); return; }
   if (!room || !myAv) { idleCamera(t); renderer.render(scene, camera); cssRenderer.render(cssScene, camera); return; }
+  if (floats.length) stepFloats(dt);
 
   // 키보드: 카메라 기준으로 걷기
   if (keys.size) {
@@ -982,8 +1041,8 @@ function frame(nowMs) {
     const f = [-Math.sin(view.yaw), -Math.cos(view.yaw)], r = [-f[1], f[0]]; let kx = 0, kz = 0;
     if (keys.has("f")) { kx += f[0]; kz += f[1]; } if (keys.has("b")) { kx -= f[0]; kz -= f[1]; }
     if (keys.has("l")) { kx -= r[0]; kz -= r[1]; } if (keys.has("r")) { kx += r[0]; kz += r[1]; }
-    if ((kx || kz) && view.mode === "seat" && me.mode === "seated") standUp();
-    if ((kx || kz) && me.mode === "walk") { me.route = null; me.after = null; me.goal = [me.pos.x + kx * 2, me.pos.z + kz * 2]; if (view.mode === "big") setBig(false); }
+    if ((kx || kz) && me.mode === "seated") standUp();
+    if ((kx || kz) && me.mode === "walk") { me.route = null; me.after = null; me.goal = [me.pos.x + kx * 2, me.pos.z + kz * 2]; if (view.mode === "big") setView("follow"); }
   }
   // 걷기
   me.walking = false;
@@ -1010,6 +1069,7 @@ function frame(nowMs) {
   const seated = me.seat >= 0 && me.mode !== "slide";
   if (seated) me.yaw = hall.seats[me.seat][3];
   placeAvatar(myAv, new THREE.Vector3(me.pos.x, me.h, me.pos.z), me.yaw, seated);
+  myAv.visible = !(seated && view.mode === "seat");   // 1인칭일 때는 내 캐릭터를 숨겨요
   animateAvatar(myAv, t, dt, me.walking, seated);
   maybeSend();
   updatePeers(t, dt);
@@ -1030,9 +1090,13 @@ function frame(nowMs) {
   // 홀 조명: 스크린이 켜지면 객석이 어두워져요
   houseK += clamp(houseWant - houseK, -dt * 0.6, dt * 0.6);
   const L = hall.lights;
-  L.hemi.intensity = 1.25 * houseK + 0.12; L.key.intensity = 1.0 * houseK; L.amb.intensity = 0.22 * houseK + 0.06; L.stage.intensity = 220 * houseK;
-  const cv = 0.32 + 0.68 * houseK; for (const m of hall.ceilMats) m.color.setRGB(0.86 * cv, 0.84 * cv, 0.8 * cv);
-  hall.lineMat.color.setScalar(0.25 + 0.75 * houseK); hall.downMat.color.setScalar(0.3 + 0.7 * houseK);
+  const k = houseK;
+  L.hemi.intensity = 1.32 * k + 0.05; L.key.intensity = 1.0 * k; L.amb.intensity = 0.25 * k + 0.03; L.stage.intensity = 220 * k;
+  L.screen.intensity = screen3.roll > 0.6 ? (1 - k) * SCREEN_GLOW : 0;
+  const cv = 0.1 + 0.9 * k; for (const m of hall.ceilMats) m.color.setRGB(0.86 * cv, 0.84 * cv, 0.8 * cv);
+  hall.lineMat.color.setScalar(0.08 + 0.92 * k); hall.downMat.color.setScalar(0.1 + 0.9 * k);
+  // 옆벽 액자 그림은 스스로 빛나 보이지 않게 객석 조명을 따라 어두워져요 (어둡게·끄기면 거의 꺼져요)
+  if (Math.abs(k - (hall.frameK ?? -1)) > 0.01) { hall.frameK = k; const f = `brightness(${(0.03 + 0.92 * k ** 1.5).toFixed(3)})`; frames3.forEach((x) => { x.el.style.filter = f; }); }
   updateScreen(dt);
   if (room) syncMedia(t);
 
@@ -1056,19 +1120,19 @@ function updateCamera(t, dt) {
   const sc = hall.info.screen; scrC.set(sc.c[0], sc.c[1], sc.c[2]);
   if (Math.abs(camera.fov - view.fov) > 0.05) { camera.fov += (view.fov - camera.fov) * Math.min(1, dt * 6); camera.updateProjectionMatrix(); }
   if (view.mode === "big") {
-    const hf = THREE.MathUtils.degToRad(camera.fov) / 2, D = Math.max(sc.h / 2 / Math.tan(hf), sc.w / 2 / Math.tan(hf) / camera.aspect) * 1.06;
+    // 스크린이 화면에 꽉 차게: 세로 화면(휴대폰)은 멀리 물러나는 대신 시야를 넓혀요 (뒤로 가면 객석에 가려요)
+    const need = Math.max(sc.h / 2, sc.w / 2 / camera.aspect) * 1.06, D = Math.min(need / Math.tan(THREE.MathUtils.degToRad(25)), 13);
+    view.fov = clamp(THREE.MathUtils.radToDeg(2 * Math.atan(need / D)) * (view.zk || 1), 12, 115);
     tmp.set(sc.c[0] + Math.sin(sc.yaw || 0) * D, sc.c[1], sc.c[2] + Math.cos(sc.yaw || 0) * D);
     camera.position.lerp(tmp, Math.min(1, dt * 4));
     const look = scrC.clone().add(new THREE.Vector3(Math.sin(view.lookYaw) * 6, Math.sin(view.lookPitch) * 6, 0));
     camera.lookAt(look); return;
   }
   if (view.mode === "seat" && me.seat >= 0) {
+    // 1인칭: 내 자리 눈높이에서 스크린 쪽을 봐요 (끌어서 둘러보기, 휠·두 손가락으로 확대)
     const s = hall.seats[me.seat];
-    // 내 머리 뒤 위에서 스크린을 봐요 (머리는 화면 아래쪽에 살짝 보이게)
-    const head = new THREE.Vector3(s[0], s[1] + 1.05, s[2]);
-    const flat = new THREE.Vector3(scrC.x - head.x, 0, scrC.z - head.z).normalize();
-    tmp.copy(head).addScaledVector(flat, -1.3).add(new THREE.Vector3(0, 0.72, 0));
-    camera.position.lerp(tmp, Math.min(1, dt * 5));
+    tmp.set(s[0] + Math.sin(s[3]) * 0.12, s[1] + 1.22, s[2] + Math.cos(s[3]) * 0.12);
+    camera.position.lerp(tmp, Math.min(1, dt * 6));
     const dir = scrC.clone().sub(tmp).normalize();
     const yaw0 = Math.atan2(dir.x, dir.z) + view.lookYaw, pit0 = Math.asin(clamp(dir.y, -1, 1)) + view.lookPitch;
     const look = new THREE.Vector3(Math.sin(yaw0) * Math.cos(pit0), Math.sin(pit0), Math.cos(yaw0) * Math.cos(pit0));

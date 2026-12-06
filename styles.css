@@ -2190,6 +2190,13 @@ body.map-pick .mission-panel, body.map-pick .field-hud, body.map-pick .walk-hud 
 .hall-btn { min-width: 44px; height: 44px; padding: 0 12px; border: 0; border-radius: 13px; background: rgba(255,255,255,.08); color: var(--ink); font-size: 15px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .hall-btn:hover, .hall-btn.on { background: rgba(255,214,110,.22); }
 .hall-btn.teacher { background: rgba(199,255,88,.16); color: var(--lime); }
+.hall-views { display: flex; gap: 2px; padding: 2px; border-radius: 15px; background: rgba(255,255,255,.05); }
+.hall-views .hall-btn[hidden] { display: none; }
+.hall-floats { position: absolute; right: 16px; bottom: 92px; width: 130px; height: 240px; pointer-events: none; }
+.hall-floats span { position: absolute; bottom: 0; font-size: 30px; opacity: 0; will-change: transform, opacity; }
+.hall-mini.on { background: rgba(255,214,110,.28); color: #ffe3a0; }
+.hall-lightrow { display: flex; align-items: center; gap: 6px; flex: 1 1 100%; flex-wrap: wrap; margin-top: 2px; }
+.hall-lightrow .hall-small { flex: none; margin-right: 2px; }
 .hall-reacts { display: flex; gap: 2px; padding: 0 4px; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
 .hall-reacts button { width: 40px; height: 44px; border: 0; border-radius: 12px; background: none; font-size: 22px; cursor: pointer; transition: transform .12s; }
 .hall-reacts button:hover { background: rgba(255,255,255,.08); }
@@ -2238,6 +2245,7 @@ body.map-pick .mission-panel, body.map-pick .field-hud, body.map-pick .walk-hud 
   .hall-btn { min-width: 42px; height: 40px; padding: 0 10px; font-size: 14px; }
   .hall-reacts button { width: 42px; height: 40px; font-size: 21px; }
   .hall-hint { bottom: 122px; font-size: 12px; }
+  .hall-floats { bottom: 130px; }
   .hall-panel { right: 8px; left: 8px; width: auto; top: auto; bottom: 118px; max-height: calc(100% - 190px); }
 }
 .hall-join label[hidden] { display: none; }
