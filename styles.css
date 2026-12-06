@@ -2259,3 +2259,45 @@ body.map-pick .mission-panel, body.map-pick .field-hud, body.map-pick .walk-hud 
   .hall-panel { right: 8px; left: 8px; width: auto; top: auto; bottom: 118px; max-height: calc(100% - 190px); }
 }
 .hall-join label[hidden] { display: none; }
+
+/* ── 휴대폰 현장 탐험 화면 정리 (2026-12) ──────────────────────────────
+   위: 상단 막대 + 위치 표시줄 / 가운데: 지도 / 아래: 미션 카드 하나.
+   지도 탐험용 도구(조감·걷기 막대, 시네마 투어)는 현장에서는 숨깁니다. */
+@media (max-width: 760px) {
+  body.field-mode.game-active .bottom-bar,
+  body.field-mode.game-active .tour-button,
+  body.field-mode.game-active .walk-hud { display: none !important; }
+  body.field-mode.game-active .mission-panel { bottom: max(10px, env(safe-area-inset-bottom)); max-height: calc(100vh - 230px); }
+
+  /* 접힌 미션 카드: 지역 이름 + 진행 + 큰 시작 버튼만 */
+  body.field-mode .mission-panel.collapsed { padding: 11px 12px 10px; }
+  body.field-mode .mission-panel.collapsed .chapter-tabs,
+  body.field-mode .mission-panel.collapsed .restore-meter,
+  body.field-mode .mission-panel.collapsed .restore-label { display: none; }
+  body.field-mode .mission-panel.collapsed .mission-head { margin-bottom: 8px; }
+  body.field-mode .mission-panel.collapsed .mission-head h2 { font-size: 17px; }
+  body.field-mode .mission-panel.collapsed .mission-count { min-width: 0; height: 32px; padding: 0 10px; font-size: 13px; }
+  body.field-mode .mission-panel.collapsed .mission-action { min-height: 50px; font-size: 15px; }
+  body.field-mode .mission-panel.collapsed .panel-foot { margin-top: 6px; }
+  body.field-mode .mission-panel.collapsed .panel-foot .panel-link:not(#mission-toggle) { display: none; }
+  body.field-mode .mission-panel.collapsed #mission-toggle { order: 0; margin: 0; padding: 7px; font-size: 12.5px; border-color: rgba(255,255,255,.14); color: var(--muted); font-weight: 600; }
+  body.field-mode .mission-panel.arrived .mission-action { box-shadow: 0 0 0 3px rgba(199,255,88,.28), 0 8px 24px rgba(199,255,88,.25); animation: arrivedPulse 1.6s ease-in-out infinite; }
+
+  /* 위치 표시줄: 한 줄로 낮게, 관찰 미션은 작은 보조 버튼 */
+  body.field-mode .field-hud { top: 78px; width: calc(100% - 24px); padding: 8px 8px 8px 12px; gap: 9px; row-gap: 7px; }
+  body.field-mode .field-hud b { font-size: 13.5px; white-space: normal; }
+  body.field-mode .field-hud small { font-size: 11.5px; }
+  body.field-mode .field-hud #field-locate { height: 32px; padding: 0 10px; background: rgba(255,255,255,.1); color: var(--ink); border: 1px solid rgba(255,255,255,.18); }
+  body.field-mode .field-hud .field-observe { padding: 8px 10px; border: 1px solid rgba(143,208,255,.55); background: rgba(143,208,255,.12); color: #bfe6ff; font-size: 12.5px; font-weight: 700; }
+
+  /* 지도 위 표지: 아직 잠긴 곳은 이름만 작게, 도착한 곳만 크게 */
+  body.field-mode .site-marker { padding: 5px 8px; border-radius: 10px; }
+  body.field-mode .site-marker.locked:not(.in-range) { padding: 3px 8px; opacity: .78; }
+  body.field-mode .site-marker.locked:not(.in-range) span,
+  body.field-mode .site-marker.locked:not(.in-range) i,
+  body.field-mode .site-marker.restored:not(.in-range) i { display: none; }
+  body.field-mode .site-marker.locked:not(.in-range) b { font-size: 11.5px; font-weight: 600; }
+  body.field-mode .site-marker.in-range { z-index: 2; }
+}
+@keyframes arrivedPulse { 50% { box-shadow: 0 0 0 7px rgba(199,255,88,.12), 0 8px 24px rgba(199,255,88,.25); } }
+@media (prefers-reduced-motion: reduce) { body.field-mode .mission-panel.arrived .mission-action { animation: none; } }

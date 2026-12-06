@@ -1513,6 +1513,7 @@ function renderFieldHud() {
   window.setTimeout(() => window.dispatchEvent(new CustomEvent("incheon-go:field-update")), 0);
   const active = gameMode === "field" && document.body.classList.contains("game-active");
   fieldHud.hidden = !active;
+  missionPanel.classList.remove("arrived");
   if (!active) return;
   fieldHud.classList.remove("located", "in-range", "error");
   fieldLocateButton.hidden = !fieldPosition;
@@ -1533,12 +1534,13 @@ function renderFieldHud() {
   const here = targets.filter((target) => target.inRange);
   if (here.length > 0) {
     fieldHud.classList.add("in-range");
+    missionPanel.classList.add("arrived");
     fieldTitle.textContent = `${here.map((target) => target.site.name).join(" · ")} 도착!`;
-    fieldDetail.textContent = "미션이 열렸어요. 아래 미션 버튼을 눌러요";
+    fieldDetail.textContent = "미션이 열렸어요. 아래 버튼을 눌러요";
   } else if (targets.length > 0) {
     fieldHud.classList.add("located");
     fieldTitle.textContent = `가장 가까운 곳 · ${targets[0].site.name}`;
-    fieldDetail.textContent = `여기서 ${formatDistance(targets[0].distance)} · 이동할 때는 주변을 먼저 살펴요`;
+    fieldDetail.textContent = `${formatDistance(targets[0].distance)} 남았어요 · 걸을 땐 앞을 봐요`;
   } else {
     fieldHud.classList.add("located");
     fieldTitle.textContent = "현장 탐험 완료";
@@ -2224,11 +2226,15 @@ function positionSiteMarkers() {
     const me = map.project(fieldPosition.center);
     meMarker.style.transform = `translate(${me.x.toFixed(1)}px, ${me.y.toFixed(1)}px)`;
   }
+  // 휴대폰 현장 탐험: 위의 표시줄·아래 미션 카드에 겹치는 이름표는 숨깁니다.
+  const phoneField = gameMode === "field" && width <= 760;
+  const topSafe = phoneField ? 175 : 60;
+  const bottomSafe = phoneField ? missionPanel.offsetHeight + 10 : -40;
   siteMarkers.forEach((marker) => {
     const minZoom = marker.chapter?.markerMinZoom ?? 13.4;
     const zoomOk = marker.kind === "chapter" ? zoom < minZoom : zoom >= minZoom;
     const point = map.project(marker.center);
-    const onScreen = point.x > -40 && point.x < width + 40 && point.y > 60 && point.y < height + 40;
+    const onScreen = point.x > -40 && point.x < width + 40 && point.y > topSafe && point.y < height - bottomSafe;
     const visible = zoomOk && onScreen;
     marker.element.classList.toggle("hidden", !visible);
     if (visible) {
