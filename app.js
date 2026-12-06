@@ -1434,7 +1434,7 @@ function playChapterPrologue() {
   const chapter = getActiveChapter();
   const key = `chapter:${chapter.id}`;
   const lines = story.chapters?.[chapter.id]?.prologue;
-  const tell = () => playStory(key, lines);
+  const tell = () => playStory(key, lines, nudgeWalk);
   // 처음 가는 지역이면 미추가 그 지역으로 날아가는 장면(three.js) 뒤에 첫 이야기
   if (lines?.length && !storyState && !save.storySeen.includes(`${gameMode}:${key}`)) playCinematic("playRegionFlyover", chapter.id, tell);
   else tell();
@@ -2201,8 +2201,14 @@ function renderSiteMarkers() {
     element.classList.toggle("restored", restored);
     element.classList.toggle("locked", !restored);
     element.classList.toggle("in-range", inRange);
+    const walk = marker.landmark.walk;
+    const walkFound = walk ? window.IncheonWalk?.found(marker.landmark.id) ?? 0 : 0;
+    const restoredNote = walk
+      ? `🚶 ${walkFound >= walk.fragments.length ? "기억 조각 다 찾음 ✓" : `걸어 보기 · 조각 ${walkFound}/${walk.fragments.length}`}`
+      : marker.landmark.caption || "";
+    element.classList.toggle("walkable", restored && Boolean(walk) && walkFound < (walk?.fragments.length ?? 0));
     element.innerHTML = restored
-      ? `<span>RESTORED · ${marker.landmark.englishName}</span><b>${marker.landmark.name}</b><i>${marker.landmark.caption || ""}</i>`
+      ? `<span>RESTORED · ${marker.landmark.englishName}</span><b>${marker.landmark.name}</b><i>${restoredNote}</i>`
       : `<span>${inRange ? "SIGNAL OPEN" : "SIGNAL LOCKED"}</span><b>${marker.landmark.name}</b><i>${lockedNote}</i>`;
   });
   positionSiteMarkers();
@@ -2828,6 +2834,9 @@ function finishMission({ message } = {}) {
     sfx("card");
     window.dispatchEvent(new CustomEvent("incheon-go:artifact-view", { detail: { id: art.id, earned: true, then: tell } }));
   });
+  // 걸어 보기 초대: 안을 걸어 볼 수 있는 랜드마크면 미추가 같이 들어가 보자고 해요. 이야기가 다 끝나면 카드를 열어 바로 걸어 볼 수 있게.
+  const walkInvite = landmarkUnlocked && landmark.walk ? landmark : null;
+  if (walkInvite) sequence.push((next) => playStory(`walk:${landmark.id}`, walkInviteLines(landmark), next));
   // 카드 세트: 이번 카드로 세트를 다 모았으면 "세트 완성!" 팝업 → 칭호 → 미추의 이야기
   const doneSet = cardEarned ? setByLandmark.get(landmark.id) : null;
   if (doneSet && getSetProgress(doneSet).done) {
@@ -2867,6 +2876,7 @@ function finishMission({ message } = {}) {
     window.setTimeout(() => {
       runSequence(sequence, () => {
         if (chapterFinished) showChapterVictory(mission.chapter);
+        else if (walkInvite) showLandmarkCard(walkInvite.id);
       });
     }, landmarkUnlocked ? 2900 : 500);
   };
@@ -3013,6 +3023,34 @@ function orbitLandmark(landmark, { turns = 3 } = {}) {
   step();
 }
 
+// 걸어 보기 초대 대사: 처음 알려 줄 때는 어떻게 걷는지까지, 그다음부터는 한마디로.
+function hasWalkedAnywhere() {
+  return save.storySeen.some((key) => key.startsWith(`${gameMode}:walk:`))
+    || landmarks.some((l) => l.walk && (window.IncheonWalk?.found(l.id) ?? 0) > 0);
+}
+function walkInviteLines(landmark) {
+  const total = landmark.walk.fragments.length;
+  if (hasWalkedAnywhere()) {
+    return [["happy", `${landmark.name}도 안으로 들어가 걸어 볼 수 있어! 기억 조각 ${total}개가 숨어 있대. 같이 찾으러 가자!`]];
+  }
+  return [
+    ["happy", `{name}, 잠깐! 이제 ${landmark.name} 안으로 직접 들어가 볼 수 있어!`],
+    ["normal", "나랑 같이 걸어 다니는 거야. 가고 싶은 곳을 콕 누르면 내가 그리로 걸어갈게."],
+    ["happy", `곳곳에 반짝이는 기억 조각 ${total}개가 숨어 있대. 다 찾으면 그곳의 옛이야기가 하나씩 돌아와!`],
+  ];
+}
+// 이미 되살린 곳 중에 걸어 볼 수 있는 곳이 있는데 한 번도 걸어 보지 않았다면, 미추가 한 번 알려 줘요.
+function nudgeWalk() {
+  if (storyState || hasWalkedAnywhere()) return;
+  const open = landmarks.filter((l) => l.walk && isLandmarkRestored(l.id));
+  if (!open.length) return;
+  const pick = open.find((l) => l.chapter === activeChapterId) || open[0];
+  playStory(`walk:${pick.id}`, [
+    ["happy", `{name}, 좋은 소식! 우리가 되살린 ${pick.name} 안으로 이제 직접 들어가 걸어 볼 수 있어.`],
+    ["normal", "지도에서 🚶 표시가 붙은 곳을 눌러 봐. 같이 걸으며 숨은 기억 조각을 찾자!"],
+  ]);
+}
+
 // 해방된 랜드마크의 정보 카드
 function showLandmarkCard(id) {
   const landmark = landmarkById.get(id);
@@ -3033,9 +3071,15 @@ function showLandmarkCard(id) {
   const facts = landmark.facts || [];
   quizExplain.hidden = facts.length === 0;
   quizExplain.innerHTML = `<b>되찾은 기억</b>${facts.map((fact) => `· ${fact}`).join("<br>")}`;
+  const walkFound = window.IncheonWalk?.found(id) ?? 0;
+  const walkTotal = landmark.walk?.fragments.length ?? 0;
+  const walkFirst = walkTotal > 0 && walkFound < walkTotal;
+  const orbitButton = `<button class="answer-button${walkFirst ? "" : " continue"}" data-orbit="${id}" type="button">한 바퀴 둘러보기 ↻</button>`;
+  const walkButton = walkTotal
+    ? `<button class="answer-button${walkFirst ? " continue" : ""}" data-walk="${id}" type="button">🚶 ${walkFound ? "이어서 걸어 보기" : "미추와 안으로 걸어 보기"} · 기억 조각 ${walkFound}/${walkTotal}${walkFound >= walkTotal ? " ✓" : ""}</button>`
+    : "";
   answerOptions.innerHTML = `
-    <button class="answer-button continue" data-orbit="${id}" type="button">한 바퀴 둘러보기 ↻</button>
-    ${landmark.walk ? `<button class="answer-button" data-walk="${id}" type="button"><span>🚶</span>걸어 보기 · 기억 조각 ${window.IncheonWalk?.found(id) ?? 0}/${landmark.walk.fragments.length}</button>` : ""}
+    ${walkFirst ? walkButton + orbitButton : orbitButton + walkButton}
     ${bonus ? `<button class="answer-button" data-mission-open="${missions.indexOf(bonus)}" type="button"><span>★</span>보너스 미션 · ${bonus.title}</button>` : ""}
   `;
   quizModal.hidden = false;
@@ -3577,6 +3621,8 @@ renderModeUI();
 renderGradeOptions();
 renderMissionUI();
 requestAnimationFrame(moveWalkCamera);
+// 걸어 보기를 닫으면 지도 표시의 찾은 조각 수를 새로 고쳐요.
+window.addEventListener("incheon-go:walk-closed", () => renderSiteMarkers());
 window.setTimeout(() => announceAnniversary(), 0);
 
 // ---------------------------------------------------------------------------

@@ -38,6 +38,19 @@ function markFound(id, spot) {
 }
 // stats: 걸어 보기 한 장면을 그리는 데 걸린 시간(ms, 평균)과 초당 장면 수 — 느린 기기 확인용
 const stats = { frameMs: 0, fps: 0 };
+// ── 처음 걸어 보는 대원에게 미추가 하나씩 알려 줘요 (대원마다 한 번) ─────────────────
+// 0: 눌러서 걷기(땅에 '여기 눌러 봐' 고리) → 1: 끌어서 둘러보기 → 2: 빛기둥 = 기억 조각
+const HINT = "가고 싶은 곳을 눌러요 · 끌어서 둘러보기";
+const coachKey = () => `incheongo.walk.coach:${window.incheonGo?.getProfileId?.() ?? "default"}`;
+const coachSeen = () => { try { return localStorage.getItem(coachKey()) === "1"; } catch { return true; } };
+const COACH = () => [
+  "가고 싶은 곳을 콕 눌러 봐! 내가 그리로 걸어갈게.",
+  window.matchMedia?.("(pointer: coarse)").matches
+    ? "잘했어! 화면을 손가락으로 끌면 빙 둘러볼 수 있어."
+    : "잘했어! 화면을 끌면 빙 둘러볼 수 있어. W A S D 키로도 걸을 수 있어.",
+  "저기 빛기둥 보여? 가까이 가면 기억 조각을 얻어. 몇 개 남았는지는 왼쪽 위에 나와!",
+];
+let coach = null, tapMark = null;
 window.IncheonWalk = { found: (id) => foundSet(id).size, stats, debug: () => ({ me, world, view, michu, stepToward, walkTo }) };
 
 function radialTexture(stops) {
@@ -454,6 +467,64 @@ function bindInput() {
   });
 }
 
+function setHint(text, michuSays = false) {
+  ui.hint.innerHTML = michuSays ? `<img src="./assets/michu/happy.png" alt="">${text}` : text;
+  ui.hint.classList.toggle("coach", michuSays);
+  ui.hint.classList.remove("faded");
+  ui.hint.style.animation = "none"; void ui.hint.offsetWidth; ui.hint.style.animation = "";
+}
+function coachStage(n) {
+  coach = { stage: n, at: performance.now() / 1000 };
+  setHint(COACH()[n], true); sound("page");
+  // "저기 빛기둥 보여?" 할 때는 카메라가 가장 가까운 조각 쪽으로 천천히 돌아봐요.
+  const f = n === 2 && world?.frags.filter((x) => !x.taken).sort((a, b) => a.pos.distanceTo(me.pos) - b.pos.distanceTo(me.pos))[0];
+  if (f) coach.look = Math.atan2(me.pos.x - f.pos.x, me.pos.z - f.pos.z);
+  if (tapMark) tapMark.visible = n === 0;
+}
+function endCoach({ fade = true } = {}) {
+  if (!coach) return;
+  coach = null; if (tapMark) tapMark.visible = false;
+  try { localStorage.setItem(coachKey(), "1"); } catch { /* 저장 못 해도 계속 */ }
+  if (fade) ui.hint.classList.add("faded");
+}
+// '여기 눌러 봐': 미추 앞, 가장 가까운 조각 쪽 땅에 숨 쉬는 고리와 통통 튀는 화살표
+function showTapMark(toward) {
+  if (!tapMark) {
+    tapMark = new THREE.Group();
+    const mat = (o) => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, ...o });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.35, 48), mat({ opacity: 0.9 })); ring.rotation.x = -Math.PI / 2;
+    const fill = new THREE.Mesh(new THREE.CircleGeometry(1.0, 48), mat({ opacity: 0.25 })); fill.rotation.x = -Math.PI / 2;
+    const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.0, 24), mat({ opacity: 0.95, color: 0xffd84a })); arrow.rotation.x = Math.PI;
+    tapMark.add(ring, fill, arrow); tapMark.renderOrder = 6;
+    tapMark.userData = { ring, arrow }; scene.add(tapMark);
+  }
+  const d = new THREE.Vector3().subVectors(toward, me.pos).setY(0);
+  const len = Math.min(12, Math.max(6, d.length() * 0.5));
+  if (d.lengthSq() < 1e-6) d.set(-Math.sin(view.yaw), 0, -Math.cos(view.yaw));
+  d.normalize();
+  const spot = world.grid.nearest(me.pos.x + d.x * len, me.pos.z + d.z * len, me.h, 12);
+  if (!spot) { tapMark.visible = false; return; }
+  tapMark.position.set(spot[0], spot[2] + 0.07, spot[1]); tapMark.visible = true;
+}
+function updateCoach(t, keyMove, dt) {
+  if (tapMark?.visible) {
+    const { ring, arrow } = tapMark.userData, k = (t * 1.4) % 1;
+    ring.scale.setScalar(1 + k * 0.5); ring.material.opacity = 0.9 * (1 - k);
+    arrow.position.y = 1.4 + Math.abs(Math.sin(t * 4)) * 0.5;
+  }
+  if (!coach) return;
+  // 조각 카드를 보는 동안은 잠깐 쉬었다가, 닫으면 이어서 알려 줘요.
+  if (!ui.card.hidden) { coach.at += dt; ui.hint.classList.add("faded"); return; }
+  ui.hint.classList.remove("faded");
+  const age = t - coach.at;
+  if (coach.look !== undefined && age < 2.5 && view.lastDrag < coach.at) {
+    let d = coach.look - view.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); view.yaw += d * Math.min(1, dt * 2.2);
+  }
+  if (coach.stage === 0 && keyMove) coachStage(1);
+  else if (coach.stage === 1 && ((view.lastDrag > coach.at + 0.3 && age > 1.5) || age > 9)) coachStage(2);
+  else if (coach.stage === 2 && age > 9) endCoach();
+}
+
 function setGoal(x, z) { me.goal = new THREE.Vector3(x, 0, z); me.bestDist = Infinity; me.stuckAt = performance.now() / 1000; }
 // 누른 곳까지 길을 찾아 들를 점(route)을 차례로 목표로 삼아요.
 function walkTo(x, z, replan = false) {
@@ -472,7 +543,8 @@ function tapAt(clientX, clientY) {
   if (!hit) return;
   walkTo(hit.point.x, hit.point.z);
   showGoalMark(hit.point);
-  ui.hint.classList.add("faded");
+  if (coach?.stage === 0) coachStage(1);
+  else if (!coach) ui.hint.classList.add("faded");
 }
 
 // 누른 곳에 잠깐 퍼지는 고리
@@ -981,6 +1053,9 @@ async function open(id) {
   view.dist = 14; view.pitch = 0.4; view.target.set(me.pos.x, me.h + HOVER, me.pos.z);
   updateCount();
   ui.loading.hidden = true;
+  // 처음 걸어 보는 대원이면 미추가 차근차근 알려 줘요. 아니면 짧은 도움말만.
+  if (coachSeen() || !next) { coach = null; if (tapMark) tapMark.visible = false; setHint(HINT); }
+  else { coachStage(0); showTapMark(next.pos); }
   lastTime = performance.now() / 1000;
   cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
 }
@@ -989,6 +1064,7 @@ function close() {
   if (!ui || ui.wrap.hidden) return;
   ui.wrap.hidden = true; document.body.classList.remove("walk-open");
   cancelAnimationFrame(raf); raf = 0; keys.clear();
+  coach = null; if (tapMark) tapMark.visible = false;
   sound("close");
   try { window.IncheonSound?.ambience(null); } catch { /* 소리 없음 */ }
   // 지도 쪽 그리기(미추·안개)를 다시 깨웁니다.
@@ -1012,6 +1088,7 @@ function collect(f) {
   ui.ok.textContent = world.done ? `${world.def.name}의 기억을 모두 찾았어요! 지도로 →` : "계속 걷기 →";
   if (world.done) setTimeout(() => sound("mission"), 400);
   ui.card.hidden = false; me.goal = null;
+  if (coach?.stage === 2) endCoach();
 }
 
 // 한 걸음: 곧장 갈 수 없으면 비스듬히(25°, 50°, 75°, 100°) 돌아서 사람·가로등·나무를 피해 가요. 간 쪽 방향(없으면 null)
@@ -1120,6 +1197,7 @@ function frame(now) {
     const near = Math.hypot(f.pos.x - me.pos.x, f.pos.z - me.pos.z) < PICK_RADIUS && Math.abs(f.pos.y - groundY) < 2.5;
     if (near && ui.card.hidden) collect(f);
   }
+  updateCoach(t, kdir.lengthSq() > 0, dt);
   if (goalMark?.visible) {
     const age = t - goalMark.userData.born;
     goalMark.scale.setScalar(1 + age * 1.5); goalMark.material.opacity = Math.max(0, 1 - age * 1.6);
