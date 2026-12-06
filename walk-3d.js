@@ -772,7 +772,7 @@ function setupMovers(scene, canal) {
     if (item.kind === "spin") item.speed = ex.speed || 0.8;
     if (item.kind === "stride") { item.speed = ex.speed || 6; item.amp = ex.amp || 0.4; }
     if (item.kind === "drive") {
-      Object.assign(item, { len: ex.len || 100, speed: ex.speed || 8, half: ex.half || 2.4, lane: ex.lane ?? null, stop: ex.stop ?? null, zone: ex.zone || null, wave: ex.wave || null });
+      Object.assign(item, { len: ex.len || 100, speed: ex.speed || 8, half: ex.half || 2.4, lane: ex.lane ?? null, stop: ex.stop ?? null, zone: ex.zone || null, wave: ex.wave || null, air: ex.air || null, edge: ex.edge || 6 });
       item.s = (item.phase % 1) * item.len; item.v = item.speed;
     }
     if (item.kind === "flag") {
@@ -898,16 +898,23 @@ function animateMovers(movers, t, dt) {
         if (o === it || o.kind !== "drive" || o.lane !== it.lane || o.s <= it.s) continue;
         room = Math.min(room, Math.max(0, o.s - o.half - it.s - it.half - 2.5));
       }
-      const want = Math.min(it.speed, room * 1.2);
+      // 비행기(air = {at, slope, up}): up 이면 at m 까지 활주로를 점점 빨리 달려 떠올라요. 아니면 at m 에서 땅에 닿아 점점 느려져요.
+      let f = 1, hgt = 0, pitch = 0;
+      if (it.air) {
+        const { at, slope, up } = it.air;
+        if (up) { f = Math.min(1, 0.3 + (0.7 * it.s) / at); hgt = Math.max(0, it.s - at) * slope; pitch = hgt > 0 ? Math.min(1, hgt / 6) * Math.atan(slope) * 1.4 : 0; }
+        else { f = it.s < at ? 1 : Math.max(0.2, 1 - (1.4 * (it.s - at)) / Math.max(1, it.len - at)); hgt = Math.max(0, at - it.s) * slope; pitch = hgt > 0 ? 0.05 : 0; }
+      }
+      const want = Math.min(it.speed * f, room * 1.2);
       it.v += (want - it.v) * Math.min(1, dt * (want < it.v ? 4 : 1.2));
       it.s += Math.max(0, it.v) * dt; if (it.s > it.len) it.s -= it.len;
-      const s = it.s, k = Math.min(1, s / 6, (it.len - s) / 6);
+      const s = it.s, k = Math.min(1, s / it.edge, (it.len - s) / it.edge);   // edge: 끝에서 작아지며 사라지는 거리(짐 벨트는 짧게)
       let x = it.base.x + Math.cos(it.yaw) * s, z = it.base.z - Math.sin(it.yaw) * s, yaw = it.yaw;
       if (it.wave) {                                                       // 굽은 길: z 가 A·sin(x/P) 를 따라가요
         const [A, P] = it.wave; z += A * (Math.sin(x / P) - Math.sin(it.base.x / P)); yaw -= Math.atan((A / P) * Math.cos(x / P));
       }
-      obj.position.set(x, it.base.y, z);
-      obj.scale.setScalar(Math.max(0.001, k)); obj.rotation.set(0, yaw, Math.sin(t * 9 + phase) * 0.004, "YXZ");
+      obj.position.set(x, it.base.y + hgt, z);
+      obj.scale.setScalar(Math.max(0.001, it.air ? Math.min(1, k * 6) : k)); obj.rotation.set(0, yaw, pitch + (it.air ? 0 : Math.sin(t * 9 + phase) * 0.004), "YXZ");
     } else if (it.kind === "spin") {
       // 풍차 날개: 조각의 x 축(날개 축)으로 돌아요
       obj.rotation.set(t * it.speed + phase, it.yaw, 0, "YXZ");
