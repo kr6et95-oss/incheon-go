@@ -305,7 +305,7 @@ window.INCHEON_GO_WORLD = {
     {
       id: "central-park",
       facts: ["2009년에 문을 연 우리나라 첫 해수공원이에요", "길이 약 1.8km 의 수로에 바닷물을 끌어와 채웠어요", "수로를 따라 수상택시가 다녀요"],
-      checkin: { radiusM: 200 },
+      checkin: { radiusM: 400, center: [126.63176, 37.39432] },   // 수로를 따라 공원이 길어서 공원 한가운데를 기준으로 넓게 (웨스트보트하우스·트라이볼 어느 쪽 끝에서도 열려요)
       chapter: "songdo",
       name: "송도 센트럴파크",
       englishName: "SONGDO CENTRAL PARK",

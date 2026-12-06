@@ -364,6 +364,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y) {
 let ui = null, renderer, scene, camera, sunLight, raf = 0, lastTime = 0;
 let world = null;        // 지금 열린 랜드마크: { id, def, root, statics, movers, grid, frags, spots }
 let michu = null, michuShadow = null, michuGlow = null;
+const michuMats = []; let michuOp = 1;   // 카메라가 바짝 붙으면 미추를 살짝 비치게 (앞을 가리지 않게)
 const cache = new Map(); // 랜드마크 id → 불러온 gltf 들 (다시 열 때 빠르게)
 const keys = new Set();
 const view = { yaw: 0.6, pitch: 0.5, dist: 17, target: new THREE.Vector3(), lastDrag: -10 };
@@ -432,7 +433,7 @@ function build() {
     root.position.sub(center); root.position.y += size.y / 2;
     const holder = new THREE.Group(); holder.scale.setScalar(MICHU_SIZE / size.y); holder.add(root);
     holder.rotation.y = Math.PI / 2; // 미추 모형의 얼굴은 -x 쪽이라, 얼굴이 가는 쪽(+z)을 보게 돌려요
-    root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    root.traverse((o) => { if (o.isMesh) { o.castShadow = true; [].concat(o.material).forEach((m) => { if (m && !michuMats.some((x) => x.m === m)) michuMats.push({ m, t: m.transparent, o: m.opacity, dw: m.depthWrite }); }); } });
     michu.add(holder);
   });
 
@@ -1393,6 +1394,12 @@ function frame(now) {
   view.lift = (view.lift ?? 0) + (lift - (view.lift ?? 0)) * Math.min(1, dt * 3);
   const allow = camAllow(view.pitch + view.lift);                     // 지금 실제 각도에서 막히지 않는 거리
   view.cd = view.cd == null ? allow : view.cd + (allow - view.cd) * Math.min(1, dt * (allow < view.cd ? 14 : 2.5));
+  // 카메라가 미추에 바짝 붙으면(벽 앞·처마 밑·가까이 당겨 볼 때) 미추를 살짝 비치게 해서 앞이 보이게: 5 m 이상 또렷, 2.5 m 이하 35%
+  const op = 0.35 + 0.65 * Math.min(1, Math.max(0, (view.cd - 2.5) / 2.5));
+  if (michuMats.length && Math.abs(op - michuOp) > 0.01) {
+    michuOp = op;
+    for (const x of michuMats) { const tr = op < 0.99 || x.t; x.m.opacity = x.o * (op < 0.99 ? op : 1); if (x.m.transparent !== tr) { x.m.transparent = tr; x.m.depthWrite = op < 0.99 ? false : x.dw; x.m.needsUpdate = true; } }   // 원래 값으로 돌아가요
+  }
   const cp = Math.cos(view.pitch + view.lift), sp = Math.sin(view.pitch + view.lift);
   camera.position.set(view.target.x + Math.sin(view.yaw) * cp * view.cd, view.target.y + sp * view.cd, view.target.z + Math.cos(view.yaw) * cp * view.cd);
   camera.position.y = Math.max(camera.position.y, groundY + 0.8);
