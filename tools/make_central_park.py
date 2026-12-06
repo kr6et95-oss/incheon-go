@@ -103,7 +103,53 @@ def tb_hit(x, z, r, y0, y1):
             if _TBH[k] != 255 and lo - 0.3 < y1 and hi > y0: return True
     return False
 TB_WATER = _offset_poly(TB_POND, [5.5, 0.0, 0.6, 0.0])                # 북동쪽은 보행로 폭만큼 물을 줄여요
-TB_CLIP = _offset_poly(TB_WATER, [-TB_RIM - 0.3] * 4)                 # 이 안의 잔디는 그리지 않아요
+TB_CLIP = _offset_poly(TB_WATER, [-TB_RIM - 0.3] * 4)                 # 나무·풀 자리를 비울 때 쓰는 넉넉한 물마당 둘레
+TB_ABUT = _offset_poly(TB_WATER, [-TB_RIM] * 4)                       # 갓돌 바깥 끝: 다리 판은 여기서 물가와 나란히 잘라 시작해요
+TB_RAILZ = _offset_poly(TB_WATER, [-TB_RIM * 0.5] * 4)                # 갓돌 가운데: 남서쪽 물가 난간 줄 = 다리 난간이 시작하는 줄
+TB_LAWN = _offset_poly(TB_WATER, [-(TB_RIM - 0.02)] * 4)              # 잔디는 갓돌 바깥 끝에 딱 맞춰 잘라요 (계단 같은 들쭉날쭉 없이)
+def _halfplanes(P):
+    """볼록 다각형 P 의 변마다 (변 위 한 점, 안쪽을 보는 법선)."""
+    c = P.mean(0); hs = []
+    for k in range(len(P)):
+        a, b = P[k], P[(k + 1) % len(P)]; t = (b - a) / np.linalg.norm(b - a); n = np.array([-t[1], t[0]])
+        hs.append((a, n if np.dot(c - a, n) > 0 else -n))
+    return hs
+HP_ABUT, HP_RAILZ, HP_LAWN = _halfplanes(TB_ABUT), _halfplanes(TB_RAILZ), _halfplanes(TB_LAWN)
+def _hclip(poly, a, n):
+    """볼록 다각형 poly(2D 점들)에서 (q - a)·n >= 0 쪽만 남겨요."""
+    out = []
+    for k in range(len(poly)):
+        p, q = poly[k], poly[(k + 1) % len(poly)]; dp, dq = np.dot(p - a, n), np.dot(q - a, n)
+        if dp >= 0: out.append(p)
+        if (dp >= 0) != (dq >= 0): out.append(p + (q - p) * (dp / (dp - dq)))
+    return out
+def _clip_in(poly, hs):
+    """poly 중 볼록 다각형(hs) 안에 드는 부분."""
+    for a, n in hs:
+        poly = _hclip(poly, a, n)
+        if len(poly) < 3: return []
+    return poly
+def _clip_out(poly, hs):
+    """poly 중 볼록 다각형(hs) 밖에 드는 부분을 겹치지 않는 볼록 조각들로 (k 번째 변 밖 ∩ 앞 변들 안)."""
+    out = []
+    for k, (a, n) in enumerate(hs):
+        pc = _hclip(poly, a, -n)
+        for a2, n2 in hs[:k]:
+            if len(pc) < 3: break
+            pc = _hclip(pc, a2, n2)
+        if len(pc) >= 3: out.append(pc)
+    return out
+def _in_hs(q, hs):
+    return all(np.dot(q - a, n) >= 0 for a, n in hs)
+def _seg_in(p, q, hs):
+    """선분 p→q 중 볼록 다각형(hs) 안에 드는 부분 (t0, t1). 없으면 None."""
+    t0, t1 = 0.0, 1.0
+    for a, n in hs:
+        dp, dq = np.dot(p - a, n), np.dot(q - a, n)
+        if dp < 0 and dq < 0: return None
+        if dp < 0: t0 = max(t0, dp / (dp - dq))
+        elif dq < 0: t1 = min(t1, dp / (dp - dq))
+    return (t0, t1) if t1 > t0 + 1e-9 else None
 LAWN_A, LAWN_B = hexcol("#7cab53"), hexcol("#8fbb63")                         # 잔디: 너무 형광이 아닌 자연스러운 초록, 둘레 들판과 같은 색
 def lawn_col(x, z):
     """잔디 얼룩: 몇 m~수십 m 크기로 천천히 바뀌는 밝기(둘레 들판의 얼룩 무늬와 같은 느낌)."""
@@ -116,7 +162,16 @@ def lawn(f0, f1, y0, y1):
         P = [np.array([a0[0], y0, a0[1]]), np.array([a1[0], y0, a1[1]]), np.array([b1[0], y1, b1[1]]), np.array([b0[0], y1, b0[1]])]
         near_pond = any(_inside(TB_CLIP, q[0], q[2], 6.0) for q in P)
         for P_ in (_split_quad(P, 8) if near_pond else [P]):
-            if near_pond and _inside(TB_CLIP, *np.mean(P_, 0)[[0, 2]]): continue            # 트라이볼 물마당 자리는 비워요
+            if near_pond:                                                                  # 트라이볼 물마당 자리는 갓돌 바깥 끝에 딱 맞춰 잘라내요
+                q2 = [np.array([q[0], q[2]]) for q in P_]; ins = [_in_hs(q, HP_LAWN) for q in q2]
+                if all(ins): continue
+                if any(ins) or _clip_in(q2, HP_LAWN):                                       # 둘레선에 걸친 칸: 바깥 부분만
+                    A_ = np.array([[q[0], q[2], 1.0] for q in P_]); cf = np.linalg.lstsq(A_, np.array([q[1] for q in P_]), rcond=None)[0]
+                    for pc in _clip_out(q2, HP_LAWN):
+                        n = len(m.p); m.p += [np.array([q[0], cf[0] * q[0] + cf[1] * q[1] + cf[2], q[1]]) for q in pc]
+                        m.c += [lawn_col(q[0], q[1]) for q in pc]
+                        for k_ in range(1, len(pc) - 1): m.i += [n, n + k_, n + k_ + 1]
+                    continue
             n = len(m.p); m.p += P_; m.c += [lawn_col(q[0], q[2]) for q in P_]; m.i += [n, n + 1, n + 2, n, n + 2, n + 3]   # 꼭짓점마다 색: 칸 경계 없이 부드럽게
 def _split_quad(P, k):
     """네 점 P 를 k×k 작은 네모로 나눠요(쌍선형)."""
@@ -372,77 +427,139 @@ bridge(near(120)); bridge(near(330))
 TBC = {k: hexcol(v) for k, v in dict(deck="#e6e3dc", deck2="#dad6cd", fascia="#c9c4ba", under="#8f8c86", pier="#bcb7ad",
        rim="#d6d0c4", rim2="#c6c0b3", pave="#dcd6c9", pave2="#cdc6b7", walk="#cfc7b6", walk2="#c2baa8",
        steel="#5d636b", glass="#a9cdd9", water="#3f86ad").items()}
-DECK_Y, LAND_Y, RAMP = 0.14, 0.04, 4.0   # 사진처럼 다리 판은 물 위로 낮게(물보다 26 cm), 물가 길과 거의 같은 높이라 경사로·턱이 없어요
+DECK_Y, LAND_Y = 0.08, 0.04    # 사진처럼 다리 판은 물 위로 아주 낮게(물보다 20 cm) — 물가 광장과 거의 같은 높이라 턱이 없어요
+SLAB = 0.17                    # 다리 판 두께 (밑면이 물보다 3 cm 위)
+RIM_Y = 0.065                  # 둘레 갓돌 윗면: 광장보다 4 cm 높고 다리 판보다 1.5 cm 낮아요 (다리가 갓돌 위에 얹혀요)
+TERR_Y = LAND_Y - 0.015        # 물가 포장 마당 (위를 지나는 길보다 1.5 cm 낮게 — 낮은 눈높이에서 봐도 겹쳐 깜빡이지 않게)
+V3 = lambda q, y: np.array([q[0], y, q[1]])
 # 물: 물마당 네모 (물결은 걸어 보기에서 셰이더가 그려요 — extras.water2)
 n0 = len(m.p); m.p += [np.array([x, TB_WY, z]) for x, z in TB_WATER]; m.c += [TBC["water"]] * 4; m.i += [n0, n0 + 1, n0 + 2, n0, n0 + 2, n0 + 3]
-# 둘레 갓돌: 물 위로 22 cm, 바깥은 들판까지 내려가는 옆면
+# 둘레 갓돌: 변마다 물가 ~ 갓돌 바깥 끝(TB_ABUT) 사다리꼴. 모서리는 비스듬히 맞물려 겹치지 않아요(깜빡임 없이)
 for k in range(4):
-    a, b = TB_WATER[k], TB_WATER[(k + 1) % 4]; t = (b - a) / np.linalg.norm(b - a); c = TB_WATER.mean(0)
-    no = np.array([-t[1], t[0]]); no = no if np.dot(a - c, no) > 0 else -no
-    a_, b_ = a - t * TB_RIM, b + t * TB_RIM; ao, bo = a_ + no * TB_RIM, b_ + no * TB_RIM
-    P3 = lambda q, y: np.array([q[0], y, q[1]])
-    soft_quad(m, P3(a_, 0.1), P3(b_, 0.1), P3(bo, 0.1), P3(ao, 0.1), TBC["rim"], TBC["rim2"], 2.0)
-    m.quad(P3(a_, TB_WY - 0.03), P3(b_, TB_WY - 0.03), P3(b_, 0.1), P3(a_, 0.1), TBC["rim2"])
-    m.quad(P3(ao, 0.1), P3(bo, 0.1), P3(bo, -0.3), P3(ao, -0.3), TBC["rim2"])
+    a, b, ao, bo = TB_WATER[k], TB_WATER[(k + 1) % 4], TB_ABUT[k], TB_ABUT[(k + 1) % 4]
+    soft_quad(m, V3(a, RIM_Y), V3(b, RIM_Y), V3(bo, RIM_Y), V3(ao, RIM_Y), TBC["rim"], TBC["rim2"], 2.0)
+    m.quad(V3(a, TB_WY - 0.03), V3(b, TB_WY - 0.03), V3(b, RIM_Y), V3(a, RIM_Y), TBC["rim2"])
+    m.quad(V3(ao, RIM_Y), V3(bo, RIM_Y), V3(bo, -0.3), V3(ao, -0.3), TBC["rim2"])
 
-def tb_route(pts, w, col, col2, deck_y=DECK_Y, rails=True, piers=True):
-    """보행로·다리 한 줄. 물 위를 지나는 곳은 얇은 콘크리트 다리(높이 deck_y, 가는 둥근 쇠 난간), 땅은 낮은 포장길.
-    다리는 물가 길과 거의 같은 높이라, 물가에서 RAMP m 동안 아주 살짝만 올라가요(땅 위에 뜬 판·짧은 난간 토막이 생기지 않게)."""
+def _route_samples(pts, step=0.5):
+    """꺾은선 pts 를 step m 마다 나눈 점 Q, 거리 S, 옆 방향 N."""
     P = np.array(pts, float); seg = np.linalg.norm(np.diff(P, axis=0), axis=1); cum = np.concatenate([[0], np.cumsum(seg)])
-    S_ = np.arange(0, cum[-1] + 1e-6, 0.5)
+    S_ = np.arange(0, cum[-1] + 1e-6, step)
     if S_[-1] < cum[-1] - 1e-3: S_ = np.append(S_, cum[-1])
     Q = np.stack([np.interp(S_, cum, P[:, 0]), np.interp(S_, cum, P[:, 1])], 1)
     T_ = np.gradient(Q, axis=0); T_ /= np.linalg.norm(T_, axis=1, keepdims=True); N_ = np.stack([-T_[:, 1], T_[:, 0]], 1)
-    over = np.array([_inside(TB_WATER, x, z) for x, z in Q])                 # 진짜 물 위만 (갓돌·풀밭은 땅)
-    if over.any():
-        ds = np.array([np.min(np.abs(S_[over] - s_)) for s_ in S_]); e = np.clip(1 - ds / RAMP, 0, 1)
-        Hh = LAND_Y + (deck_y - LAND_Y) * e * e * (3 - 2 * e)
-    else: Hh = np.full(len(S_), LAND_Y)
-    L_ = Q + N_ * (w / 2); R_ = Q - N_ * (w / 2)
-    V = lambda q, y: np.array([q[0], y, q[1]])
-    for j in range(len(S_) - 1):
-        h0, h1 = Hh[j], Hh[j + 1]; wet = over[j] or over[j + 1]
-        b0, b1 = (h0 - 0.22, h1 - 0.22) if wet else (-0.3, -0.3)              # 물 위: 22 cm 두께 판 (밑면이 물보다 조금 위)
-        soft_quad(m, V(L_[j], h0), V(L_[j + 1], h1), V(R_[j + 1], h1), V(R_[j], h0), col, col2, 1.5)
-        for E in (L_, R_): m.quad(V(E[j], h0), V(E[j + 1], h1), V(E[j + 1], b1), V(E[j], b0), TBC["fascia"])
-        if wet: m.quad(V(L_[j], b0), V(L_[j + 1], b1), V(R_[j + 1], b1), V(R_[j], b0), TBC["under"])
-    if not rails: return
-    # 가는 둥근 쇠 난간 (사진): 물 위 구간만, 기둥 1.5 m 마다, 가로 파이프 두 줄. 물가 갓돌에서 시작해요
-    wetj = [j for j in range(len(S_) - 1) if over[j] or over[j + 1]]
-    last = -9.0
-    for j in wetj:
-        for E, sgn in ((L_, -1), (R_, 1)):
-            a = E[j] + N_[j] * sgn * 0.1; b = E[j + 1] + N_[j + 1] * sgn * 0.1
-            if tb_hit(a[0], a[1], 0.3, 0.0, 1.3) or tb_hit(b[0], b[1], 0.3, 0.0, 1.3): continue
-            for yy in (0.5, 1.02): m.beam(V(a, Hh[j] + yy), V(b, Hh[j + 1] + yy), 0.045, 0.045, TBC["steel"])
-        if S_[j] - last >= 1.5 or j == wetj[0]:
-            last = S_[j]
-            for E, sgn in ((L_, -1), (R_, 1)):
-                a = E[j] + N_[j] * sgn * 0.1
-                if not tb_hit(a[0], a[1], 0.3, 0.0, 1.3): m.cyl((a[0], a[1]), 0.035, 0.035, Hh[j], Hh[j] + 1.05, TBC["steel"], seg=8)
-    if wetj:
-        j = wetj[-1] + 1
-        for E, sgn in ((L_, -1), (R_, 1)):
-            a = E[j] + N_[j] * sgn * 0.1
-            if not tb_hit(a[0], a[1], 0.3, 0.0, 1.3): m.cyl((a[0], a[1]), 0.035, 0.035, Hh[j], Hh[j] + 1.05, TBC["steel"], seg=8)
+    return S_, Q, N_, P
 
+def soft_poly(poly, y, col, col2, scale):
+    """볼록 다각형(2D 점들)을 높이 y 에 얼룩 색으로 칠해요."""
+    n0 = len(m.p); m.p += [V3(q, y) for q in poly]; m.c += [mix(col, col2, soft_t(q[0], q[1], scale)) for q in poly]
+    for k in range(1, len(poly) - 1): m.i += [n0, n0 + k, n0 + k + 1]
+
+def tb_route(pts, w, col, col2, y=LAND_Y):
+    """땅 위 보행로 한 줄 (낮은 포장길). 길끼리 겹치는 곳은 y 를 4 mm 씩 달리해 어느 길이 위인지 정해요(깜빡이지 않게).
+    갈라지는 길은 끝이 이어지는 길 밑으로 들어가 가려지고, 두 길이 끝나며 만나는 곳은 tb_node 둥근 마당이 덮어요."""
+    S_, Q, N_, _ = _route_samples(pts)
+    L_, R_ = Q + N_ * (w / 2), Q - N_ * (w / 2)
+    for j in range(len(S_) - 1):
+        soft_quad(m, V3(L_[j], y), V3(L_[j + 1], y), V3(R_[j + 1], y), V3(R_[j], y), col, col2, 1.5)
+        for E in (L_, R_): m.quad(V3(E[j], y), V3(E[j + 1], y), V3(E[j + 1], -0.3), V3(E[j], -0.3), TBC["fascia"])
+    for j in (0, -1): m.quad(V3(L_[j], y), V3(R_[j], y), V3(R_[j], -0.3), V3(L_[j], -0.3), TBC["fascia"])
+
+def tb_node(c, r, y, col, col2):
+    """길 두 줄이 끝나며 만나는 자리의 둥근 마당. 네모난 길 끝 모서리가 풀밭으로 삐져나오지 않게 덮어요.
+    60 cm 바둑판 칸을 원으로 잘라 채워요(가는 부채꼴 삼각형은 그늘 굽기에서 줄무늬가 생겨요)."""
+    c = np.array(c, float); ang = np.linspace(0, 2 * np.pi, 41)[:-1]
+    ring = [c + r * np.array([np.cos(t), np.sin(t)]) for t in ang]; hs = _halfplanes(np.array(ring))
+    g = np.arange(-r, r + 0.6, 0.6)
+    for x0 in g:
+        for z0 in g:
+            cell = [c + (x0, z0), c + (x0 + 0.6, z0), c + (x0 + 0.6, z0 + 0.6), c + (x0, z0 + 0.6)]
+            pc = _clip_in(cell, hs)
+            if pc: soft_poly(pc, y, col, col2, 1.5)
+    for k in range(len(ring)):
+        p, q = ring[k], ring[(k + 1) % len(ring)]; m.quad(V3(p, y), V3(q, y), V3(q, -0.3), V3(p, -0.3), TBC["fascia"])
+
+def tb_bridge(pts, w, y=DECK_Y, rail_stop=None):
+    """물 위 다리: 얇은 밝은 콘크리트 판(두께 SLAB) + 가는 둥근 쇠 난간 (사진).
+    - 판은 갓돌 바깥 끝(TB_ABUT)에서 물가와 나란히 잘라 시작해요(갓돌 위에 얹혀요). 그 앞에 광장 쪽으로 30 cm 동안
+      낮아지는 문턱을 달아 광장과 턱 없이 이어요. 땅 위로 길게 나온 판이나 비스듬히 삐져나온 끝이 없어요.
+    - 난간은 갓돌 가운데 줄(TB_RAILZ: 남서쪽 물가 난간과 같은 줄)에서 시작하고, rail_stop(q) 가 True 인 곳에서 멈춰요
+      (멈춘 자리 기둥은 그쪽 난간이 세워요).
+    - 물 위에서 끝나는 쪽은 둥근 데크·그늘 마당 판 밑으로 들어가 가려져요."""
+    col, col2 = TBC["deck"], TBC["deck2"]
+    S_, Q, N_, P = _route_samples(pts)
+    L_, R_ = Q + N_ * (w / 2), Q - N_ * (w / 2)
+    for j in range(len(S_) - 1):                                               # 판 윗면 · 밑면
+        poly = _clip_in([L_[j], L_[j + 1], R_[j + 1], R_[j]], HP_ABUT)
+        if not poly: continue
+        soft_poly(poly, y, col, col2, 1.5)
+        n0 = len(m.p); m.p += [V3(q, y - SLAB) for q in poly]; m.c += [TBC["under"]] * len(poly)
+        for k in range(1, len(poly) - 1): m.i += [n0, n0 + k + 1, n0 + k]
+    cuts = {}
+    for side, E in (("L", L_), ("R", R_)):                                     # 옆면, 그리고 갓돌 끝에서 잘린 자리
+        segs = [(j, _seg_in(E[j], E[j + 1], HP_ABUT)) for j in range(len(S_) - 1)]
+        segs = [(j, r) for j, r in segs if r is not None]
+        for j, (t0, t1) in segs:
+            a, b = E[j] + (E[j + 1] - E[j]) * t0, E[j] + (E[j + 1] - E[j]) * t1
+            m.quad(V3(a, y), V3(b, y), V3(b, y - SLAB), V3(a, y - SLAB), TBC["fascia"])
+        j0, (t0, _) = segs[0]; j1, (_, t1) = segs[-1]
+        cuts[side] = (E[j0] + (E[j0 + 1] - E[j0]) * t0 if (j0 > 0 or t0 > 1e-6) else None,
+                      E[j1] + (E[j1 + 1] - E[j1]) * t1 if (j1 < len(S_) - 2 or t1 < 1 - 1e-6) else None)
+    for e, (out_dir, qa, qb) in enumerate(((P[0] - P[1], L_[0], R_[0]), (P[-1] - P[-2], L_[-1], R_[-1]))):
+        pL, pR = cuts["L"][e], cuts["R"][e]; od = out_dir / np.linalg.norm(out_dir)
+        if pL is None or pR is None:                                           # 물 위 끝: 막음판
+            m.quad(V3(qa, y), V3(qb, y), V3(qb, y - SLAB), V3(qa, y - SLAB), TBC["fascia"]); continue
+        sh = pR - pL; o = np.array([-sh[1], sh[0]]) / np.linalg.norm(sh)       # 물가와 나란한 잘린 끝 → 문턱 (다리 옆선을 따라 30 cm 깊이)
+        ln = 0.3 / max(abs(np.dot(od, o)), 0.3); L2, R2 = pL + od * ln, pR + od * ln; yb = TERR_Y + 0.006
+        soft_quad(m, V3(pL, y), V3(pR, y), V3(R2, yb), V3(L2, yb), col, col2, 1.5)
+        for p, p2 in ((pL, L2), (pR, R2)): m.tri(V3(p, y), V3(p2, yb), V3(p, yb), TBC["fascia"])
+    # 가는 둥근 쇠 난간: 기둥 1.5 m 쯤마다, 가로 파이프 두 줄
+    hl = w / 2 - 0.1
+    for sgn in (1, -1):
+        E = Q + N_ * sgn * hl
+        at = lambda s: np.array([np.interp(s, S_, E[:, 0]), np.interp(s, S_, E[:, 1])])
+        ok = lambda s: _in_hs(at(s), HP_RAILZ) and not (rail_stop is not None and rail_stop(at(s)))
+        fs = np.arange(0, S_[-1] + 1e-6, 0.05); oks = [ok(s) for s in fs]
+        if not any(oks): continue
+        i0 = oks.index(True); i1 = len(oks) - 1 - oks[::-1].index(True)
+        def edge(lo_, hi_):                                                    # ok 가 바뀌는 자리 (lo_ 쪽이 ok)
+            for _ in range(30):
+                mid = (lo_ + hi_) / 2
+                if ok(mid): lo_ = mid
+                else: hi_ = mid
+            return lo_
+        s0 = edge(fs[i0], fs[i0 - 1]) if i0 > 0 else 0.0
+        stopped = i1 < len(fs) - 1; s1 = edge(fs[i1], fs[i1 + 1]) if stopped else S_[-1]
+        ss = [s0] + [s for s in S_ if s0 < s < s1] + [s1]
+        for a_s, b_s in zip(ss[:-1], ss[1:]):
+            a, b = at(a_s), at(b_s)
+            if tb_hit(a[0], a[1], 0.3, 0.0, 1.3) or tb_hit(b[0], b[1], 0.3, 0.0, 1.3): continue
+            for yy in (0.5, 1.02): m.beam(V3(a, y + yy), V3(b, y + yy), 0.045, 0.045, TBC["steel"])
+        posts = np.linspace(s0, s1, max(1, int(round((s1 - s0) / 1.5))) + 1)
+        for s in (posts[:-1] if stopped else posts):
+            q = at(s)
+            if not tb_hit(q[0], q[1], 0.3, 0.0, 1.3): m.cyl((q[0], q[1]), 0.035, 0.035, y, y + 1.05, TBC["steel"], seg=8)
+
+# 둘레 보행로 — 길끼리 겹치는 곳은 높이를 8 mm 씩 달리해요 (4 mm 로는 낮은 눈높이에서 비스듬히 볼 때 깜빡여요).
+# 위아래: 서쪽 물가 길 < 동쪽 보행로·광장 잇는 길 < 길가 인도·남동쪽 광장 < 길 끝 둥근 마당
 # 동쪽 물가 넓은 보행로 (공원 남쪽 산책로 → 물마당 동쪽 → 남동쪽 광장)
-tb_route([(393.7, -90.8), (406.2, -68.1), (422.2, -39.7), (441.1, -5.2), (455.5, 21.9), (453.5, 24.2)], 4.6, TBC["walk"], TBC["walk2"])
+tb_route([(393.7, -90.8), (406.2, -68.1), (422.2, -39.7), (441.1, -5.2), (455.5, 21.9), (453.5, 24.2)], 4.6, TBC["walk"], TBC["walk2"], LAND_Y)
 # 서쪽 물가 길 (공원 → 서쪽 인도)
-tb_route([(393.7, -90.8), (384.2, -82.8), (379.6, -78.9), (374.0, -74.1), (364.9, -66.5), (346.9, -50.7)], 3.0, TBC["walk"], TBC["walk2"])
-# 길가 인도 (인천타워대로 쪽) 와 남동쪽 광장으로 잇는 길
-tb_route([(346.9, -50.7), (362.2, -19.0), (388.4, 31.9), (394.0, 42.9)], 3.6, TBC["pave"], TBC["pave2"])
-tb_route([(388.4, 31.9), (402.4, 34.5)], 4.0, TBC["pave"], TBC["pave2"])
+tb_route([(393.7, -90.8), (384.2, -82.8), (379.6, -78.9), (374.0, -74.1), (364.9, -66.5), (346.9, -50.7)], 3.0, TBC["walk"], TBC["walk2"], LAND_Y - 0.008)
+# 길가 인도 (인천타워대로 쪽) 와 남동쪽 광장으로 잇는 길 (광장 안으로 2.5 m 들어가 끝 모서리가 광장 밑에 가려져요)
+tb_route([(346.9, -50.7), (362.2, -19.0), (388.4, 31.9), (394.0, 42.9)], 3.6, TBC["pave"], TBC["pave2"], LAND_Y + 0.008)
+tb_route([(388.4, 31.9), (402.4, 34.5), (404.85, 34.95)], 4.0, TBC["pave"], TBC["pave2"], LAND_Y)
+tb_node((393.7, -90.8), 2.32, LAND_Y + 0.008, TBC["walk"], TBC["walk2"])     # 동쪽 보행로 · 서쪽 물가 길이 만나는 곳
+tb_node((346.9, -50.7), 1.82, LAND_Y + 0.016, TBC["pave"], TBC["pave2"])     # 서쪽 물가 길 · 길가 인도가 만나는 곳
 TB_PLAZA = [(439.0, -2.9), (453.5, 24.2), (418.2, 63.1), (402.4, 34.5)]
-V3 = lambda q, y: np.array([q[0], y, q[1]])
-soft_quad(m, *[V3(q, LAND_Y) for q in TB_PLAZA], TBC["pave"], TBC["pave2"], 2.0)
-for k in range(4): a, b = TB_PLAZA[k], TB_PLAZA[(k + 1) % 4]; m.quad(V3(a, LAND_Y), V3(b, LAND_Y), V3(b, -0.3), V3(a, -0.3), TBC["pave2"])
+PLAZA_Y = LAND_Y + 0.008                                                       # 동쪽 보행로·잇는 길 끝이 광장 밑으로 들어가 가려지게 (8 mm 위)
+soft_quad(m, *[V3(q, PLAZA_Y) for q in TB_PLAZA], TBC["pave"], TBC["pave2"], 2.0)
+for k in range(4): a, b = TB_PLAZA[k], TB_PLAZA[(k + 1) % 4]; m.quad(V3(a, PLAZA_Y), V3(b, PLAZA_Y), V3(b, -0.3), V3(a, -0.3), TBC["pave2"])
 # 남서쪽 물가 산책로 (가는 쇠 난간, 사진처럼 물가를 따라)
 _sw_a, _sw_b = TB_WATER[2], TB_WATER[3]; _t = (_sw_b - _sw_a) / np.linalg.norm(_sw_b - _sw_a); _c = TB_WATER.mean(0)
 _no = np.array([-_t[1], _t[0]]); _no = _no if np.dot(_sw_a - _c, _no) > 0 else -_no
-# 물가에서 길가 인도까지 넓은 포장 마당 (항공 사진처럼 빈 풀밭 없이). 위에 지나는 길과 겹쳐 깜빡이지 않게 1.5 cm 낮게
-TERR_Y = LAND_Y - 0.015
-_terr = [_sw_a + _no * TB_RIM - _t * TB_RIM, _sw_b + _no * TB_RIM + _t * TB_RIM, np.array([346.9, -50.7]), np.array([362.2, -19.0]), np.array([388.4, 31.9])]
+# 물가에서 길가 인도까지 넓은 포장 마당 (항공 사진처럼 빈 풀밭 없이)
+_terr = [TB_ABUT[2], TB_ABUT[3], np.array([346.9, -50.7]), np.array([362.2, -19.0]), np.array([388.4, 31.9])]
 _tc = np.mean(_terr, 0)
 for k in range(len(_terr)):
     a, b = _terr[k], _terr[(k + 1) % len(_terr)]; n0 = len(m.p)
@@ -450,27 +567,41 @@ for k in range(len(_terr)):
     m.c += [mix(TBC["pave"], TBC["pave2"], soft_t(q[0], q[1], 2.0)) for q in (_tc, a, b)]; m.i += [n0, n0 + 1, n0 + 2]
     if k >= 1: m.quad(V3(a, TERR_Y), V3(b, TERR_Y), V3(b, -0.3), V3(a, -0.3), TBC["pave2"])
 _L = np.linalg.norm(_sw_b - _sw_a)
-# 그릇 사이 아치로 들어가는 다리 (아래 '기둥 둘레 둥근 데크' 에서 만들어요). 서쪽 다리가 이 난간 줄을 지나는 곳은 비우고,
-# 다리 난간 두 줄(가운데에서 1.4 m)과 만나는 자리에 기둥을 세워요
+# 이 물가를 지나 물 위로 나가는 다리 두 개: 남쪽 긴 다리(그릇 허리 밑 출입구로), 서쪽 다리(그릇 사이 아치 밑 둥근 데크로).
+# 물가 난간은 다리가 지나는 자리(다리 난간 두 줄 사이)만 비워요. 끊긴 끝은 다리 난간 첫 기둥에서 만나요.
+TB_S_BRIDGE = [(388.4, 31.9), (389.0, 18.1), (389.4, 3.7), (389.66, -1.7)]
 TB_IN_BRIDGES = [[(359.0, -30.5), (371.0, -33.0)], [(437.0, -9.5), (415.0, -12.5), (404.0, -18.5), (397.0, -24.5)]]
-_wb0 = np.array(TB_IN_BRIDGES[0][0]); _wbt = np.array(TB_IN_BRIDGES[0][1]) - _wb0; _wbt /= np.linalg.norm(_wbt)
-_wbn = np.array([-_wbt[1], _wbt[0]]); _rl0 = _sw_a + _no * (TB_RIM * 0.5)
-_gu = sorted((s_ * 1.4 - np.dot(_rl0 - _wb0, _wbn)) / np.dot(_t, _wbn) for s_ in (-1, 1))
-def _sw_rail(u0, u1):
-    for yy in (0.55, 1.03): m.beam(V3(_rl0 + _t * u0, yy), V3(_rl0 + _t * u1, yy), 0.04, 0.04, TBC["steel"])
+def _pl_dist(q, pts):
+    P = np.array(pts, float); best = 1e9
+    for a, b in zip(P[:-1], P[1:]):
+        d = b - a; t = np.clip(np.dot(q - a, d) / np.dot(d, d), 0, 1); best = min(best, np.linalg.norm(q - a - d * t))
+    return best
+_rl0 = _sw_a + _no * (TB_RIM * 0.5)
+_on_br = lambda u: any(_pl_dist(_rl0 + _t * u, b) < hw for b, hw in ((TB_S_BRIDGE, 3.6 / 2 - 0.1), (TB_IN_BRIDGES[0], 3.0 / 2 - 0.1)))
+_us = np.arange(0, _L, 0.05); _fl = [_on_br(u) for u in _us]; _edges = []
+for i in range(1, len(_us)):
+    if _fl[i] != _fl[i - 1]:
+        lo_, hi_ = _us[i - 1], _us[i]
+        for _ in range(30):
+            mid = (lo_ + hi_) / 2
+            if _on_br(mid) == _fl[i - 1]: lo_ = mid
+            else: hi_ = mid
+        _edges.append((lo_ + hi_) / 2)
+_gapu = list(zip(_edges[0::2], _edges[1::2]))
+def _free(u0, u1):
+    """[u0, u1] 에서 다리 자리를 뺀 토막들."""
+    out = [(u0, u1)]
+    for g0, g1 in _gapu:
+        out = [p for a, b in out for p in ((a, min(b, g0)), (max(a, g1), b)) if p[1] - p[0] > 1e-6]
+    return out
 for u in np.arange(1.0, _L - 0.9, 2.0):
     q = _rl0 + _t * u
-    if abs(q[0] - 389.6) < 3.5: continue                                    # 남쪽 긴 다리가 지나는 곳은 비워요
     if tb_hit(q[0], q[1], 0.5, 0.0, 1.4): continue                          # 그릇이 물가까지 내려온 곳은 난간 없이
-    if not (_gu[0] < u < _gu[1]): m.box((q[0], 0.1, q[1]), (0.05, 0.95, 0.05), TBC["steel"])
+    if not _on_br(u): m.box((q[0], RIM_Y, q[1]), (0.05, 0.95, 0.05), TBC["steel"])
     u2 = min(u + 2.0, _L - 1.0); q2 = _rl0 + _t * u2
-    if abs(q2[0] - 389.6) >= 3.5 and not tb_hit(q2[0], q2[1], 0.5, 0.0, 1.4):
-        if u < _gu[0] < u2 or u < _gu[1] < u2 or _gu[0] < u < _gu[1]:       # 서쪽 다리 자리에서 끊어요
-            if u < _gu[0]: _sw_rail(u, min(u2, _gu[0]))
-            if u2 > _gu[1]: _sw_rail(max(u, _gu[1]), u2)
-        else: _sw_rail(u, u2)
-for g_ in _gu:
-    q = _rl0 + _t * g_; m.box((q[0], 0.1, q[1]), (0.05, 0.95, 0.05), TBC["steel"])
+    if not tb_hit(q2[0], q2[1], 0.5, 0.0, 1.4):
+        for a_u, b_u in _free(u, u2):
+            for yy in (0.55, 1.03): m.beam(V3(_rl0 + _t * a_u, yy), V3(_rl0 + _t * b_u, yy), 0.04, 0.04, TBC["steel"])
 # 동쪽 물가: 갓돌부터 보행로 바깥까지 한 판으로 포장 (풀밭 틈 없이)
 _ne_a, _ne_b = TB_POND[0], TB_POND[1]; _nt = (_ne_b - _ne_a) / np.linalg.norm(_ne_b - _ne_a)
 _nn = np.array([-_nt[1], _nt[0]]); _nn = _nn if np.dot(TB_POND.mean(0) - _ne_a, _nn) > 0 else -_nn      # 안쪽
@@ -491,11 +622,11 @@ for u in np.arange(6.0, _L, 16.0):
 # prof: 유리벽 양 끝에서 그릇 가운데 쪽으로 잰 벽까지 거리(바닥부터 30 cm 마다). 그릇 벽이 밑으로 갈수록 안쪽으로 들어가
 #       유리 끝 뒤가 비어 보이므로, 그 틈을 벽 모양대로 유리 옆판으로 막아요(옆에서 봐도 유리가 떠 보이지 않게).
 TB_ENTRIES = [
-    dict(name="남쪽 긴 다리", c=(385.6, -11.82), y0=DECK_Y - 0.01, top=3.35,   # top: 잰 높이 (그릇 벽이 이 높이일 때의 둘레선)
+    dict(name="남쪽 긴 다리", c=(385.6, -11.82), y0=DECK_Y + 0.005, top=3.35,   # 마당 판이 다리 끝을 5 mm 위에서 덮어요   # top: 잰 높이 (그릇 벽이 이 높이일 때의 둘레선)
          water=True, door=(6, 8),
          pts=[(393.08, -5.51), (392.7, -4.93), (392.28, -4.37), (391.8, -3.84), (391.28, -3.36), (390.71, -2.91), (390.12, -2.5),
               (389.49, -2.11), (388.85, -1.75), (388.17, -1.4), (387.47, -1.09), (386.73, -0.81), (385.97, -0.57), (385.17, -0.38), (384.35, -0.23)],
-         bridge=[(388.4, 31.9), (389.0, 18.1), (389.4, 3.7), (389.66, -1.7)], bw=3.6,
+         bridge=TB_S_BRIDGE, bw=3.6,
          prof=([7.6, 7.94, 8.25, 8.53, 8.79, 9.02, 9.23, 9.4, 9.52, 9.62, 9.72], [8.49, 8.94, 9.37, 9.77, 10.11, 10.4, 10.66, 10.88, 11.09, 11.3, 11.51])),
     dict(name="서쪽", c=(373.42, -52.75), y0=LAND_Y + 0.01, top=2.84, water=False, door=(5, 7),
          pts=[(362.76, -60.62), (363.37, -61.31), (363.99, -61.99), (364.63, -62.66), (365.28, -63.33), (365.95, -63.99), (366.67, -64.65),
@@ -523,13 +654,13 @@ def tb_entry(E):
     for j in range(n - 1):
         c1, c2 = (TBC["deck"], TBC["deck2"]) if E["water"] else (TBC["walk"], TBC["walk2"])     # 땅 위는 둘레 보행로와 같은 빛깔(따로 뜬 판처럼 보이지 않게)
         soft_quad(m, V3(P[j], y0), V3(P[j + 1], y0), V3(Q[j + 1], y0), V3(Q[j], y0), c1, c2, 1.5)
-        lo = y0 - 0.2 if E["water"] else -0.3
+        lo = y0 - SLAB if E["water"] else -0.3
         m.quad(V3(Q[j], y0), V3(Q[j + 1], y0), V3(Q[j + 1], lo), V3(Q[j], lo), TBC["fascia"])
     for j in (0, n - 1):
-        lo = y0 - 0.2 if E["water"] else -0.3
+        lo = y0 - SLAB if E["water"] else -0.3
         m.quad(V3(P[j], y0), V3(Q[j], y0), V3(Q[j], lo), V3(P[j], lo), TBC["fascia"])
     if E["water"]:
-        for j in range(n - 1): m.quad(V3(P[j], y0 - 0.2), V3(P[j + 1], y0 - 0.2), V3(Q[j + 1], y0 - 0.2), V3(Q[j], y0 - 0.2), TBC["under"])
+        for j in range(n - 1): m.quad(V3(P[j], y0 - SLAB), V3(P[j + 1], y0 - SLAB), V3(Q[j + 1], y0 - SLAB), V3(Q[j], y0 - SLAB), TBC["under"])
     # 2) 유리벽: 바닥부터 콘크리트에 닿는 높이까지, 아래는 짙고 위로 갈수록 하늘빛이 비쳐요
     gl = P + N_ * 0.02
     for j in range(n - 1):
@@ -560,7 +691,7 @@ def tb_entry(E):
     # 3) 물 위 가장자리 난간: 가는 둥근 쇠 파이프 (다리가 닿는 곳은 비워요)
     if not E["water"]: return
     br = np.array(E["bridge"], float); ba, bb = br[-2], br[-1]; bt = (bb - ba) / np.linalg.norm(bb - ba)
-    lat = E["bw"] / 2 - 0.1                                                    # 다리 난간이 지나는 옆 거리 (tb_route 와 같은 자리)
+    lat = E["bw"] / 2 - 0.1                                                    # 다리 난간이 지나는 옆 거리 (tb_bridge 와 같은 자리)
     def inb(q):                                                                # 다리가 테라스에 닿는 띠 안쪽이면 음수
         v = q - bb; along = np.dot(v, bt)
         return abs(v[0] * bt[1] - v[1] * bt[0]) - lat if along < 1.0 else 1.0
@@ -584,12 +715,12 @@ def tb_entry(E):
 
 for E in TB_ENTRIES:
     if E["water"]:
-        # 다리 끝은 그늘 마당 바깥 가장자리(그릇 가운데에서 잰 거리)까지만: 판이 겹쳐 깜빡이지 않게 15 cm 만 겹쳐요
+        # 다리 끝은 그늘 마당 바깥 가장자리(그릇 가운데에서 잰 거리)에서 15 cm 안쪽까지: 5 mm 위 마당 판 밑으로 들어가 가려져요
         br = [np.array(q, float) for q in E["bridge"]]; C_ = np.array(E["c"]); a_, b_ = br[-2], br[-1]
         P = np.array(E["pts"], float); r_out = np.linalg.norm(P[len(P) // 2] - C_) + 3.4 - 0.15
         tt = np.linspace(0, 1, 400); seg = [a_ + (b_ - a_) * t for t in tt]
         k = next(i for i, q in enumerate(seg) if np.linalg.norm(q - C_) <= r_out)
-        tb_route([tuple(q) for q in br[:-1]] + [tuple(seg[k])], E["bw"], TBC["deck"], TBC["deck2"])
+        tb_bridge([tuple(q) for q in br[:-1]] + [tuple(seg[k])], E["bw"])
     tb_entry(E)
 # 세 그릇이 만나는 가운데 밑 (사진: 그릇 사이 아치 밑이 높게 트여 있고, 가운데에 천장에서 물까지 내려오는 콘크리트
 # 원뿔 기둥이 서 있어요). AI 트라이볼 모델의 이 천장은 tools/tribowl_vault.py 로 2.1 m → 약 5.8 m 둥근 천장으로 올렸어요.
@@ -608,31 +739,24 @@ for k in range(len(_cy) - 1):
 # 기둥 둘레 둥근 데크 (물 위, 다리와 같은 높이·빛깔) + 가는 쇠 난간. 다리 두 개가 아치를 지나 여기로 들어와요:
 #   서쪽: 남서 광장 → 서쪽·남쪽 그릇 사이 아치,  남동쪽: 동쪽 물가 길 → 남쪽·동쪽 그릇 사이 아치
 TB_RING = 5.5                                                                  # TB_IN_BRIDGES 는 위 남서쪽 물가 난간에서 정해요
-def _shore(out_pt, in_pt):                                                     # 물가 갓돌 바깥 끝에서 다리가 시작하게 (광장·물가 길에 따로 띠가 생기지 않게)
-    a_, b_ = np.array(out_pt, float), np.array(in_pt, float); lo_, hi_ = 0.0, 1.0
-    for _ in range(40):
-        t_ = (lo_ + hi_) / 2
-        if _inside(TB_WATER, *(a_ + (b_ - a_) * t_)): hi_ = t_
-        else: lo_ = t_
-    e_ = a_ + (b_ - a_) * hi_; u_ = (a_ - b_) / np.linalg.norm(a_ - b_)
-    return tuple(e_ + u_ * (TB_RIM + 0.05))
-TB_IN_BRIDGES = [[_shore(br[0], br[1])] + br[1:] for br in TB_IN_BRIDGES]
+RING_Y = DECK_Y + 0.005                                                        # 다리 끝이 데크 밑으로 들어가 가려지게 5 mm 위
 _cv = np.array(TB_CORE); _rin = _cr[int(np.searchsorted(_cy, DECK_Y))] - 0.05
+_rr = TB_RING - 0.15                                                           # 데크 난간 둘레
 _ra = np.linspace(0, 2 * np.pi, 73)
 for k in range(72):
     t0, t1 = _ra[k], _ra[k + 1]; u0, u1 = np.array([np.cos(t0), np.sin(t0)]), np.array([np.cos(t1), np.sin(t1)])
-    soft_quad(m, V3(_cv + u0 * _rin, DECK_Y), V3(_cv + u1 * _rin, DECK_Y), V3(_cv + u1 * TB_RING, DECK_Y), V3(_cv + u0 * TB_RING, DECK_Y),
+    soft_quad(m, V3(_cv + u0 * _rin, RING_Y), V3(_cv + u1 * _rin, RING_Y), V3(_cv + u1 * TB_RING, RING_Y), V3(_cv + u0 * TB_RING, RING_Y),
               TBC["deck"], TBC["deck2"], 1.5)
-    m.quad(V3(_cv + u0 * TB_RING, DECK_Y), V3(_cv + u1 * TB_RING, DECK_Y), V3(_cv + u1 * TB_RING, DECK_Y - 0.22), V3(_cv + u0 * TB_RING, DECK_Y - 0.22), TBC["fascia"])
-    m.quad(V3(_cv + u0 * _rin, DECK_Y - 0.22), V3(_cv + u1 * _rin, DECK_Y - 0.22), V3(_cv + u1 * TB_RING, DECK_Y - 0.22), V3(_cv + u0 * TB_RING, DECK_Y - 0.22), TBC["under"])
+    m.quad(V3(_cv + u0 * TB_RING, RING_Y), V3(_cv + u1 * TB_RING, RING_Y), V3(_cv + u1 * TB_RING, RING_Y - SLAB), V3(_cv + u0 * TB_RING, RING_Y - SLAB), TBC["fascia"])
+    m.quad(V3(_cv + u0 * _rin, RING_Y - SLAB), V3(_cv + u1 * _rin, RING_Y - SLAB), V3(_cv + u1 * TB_RING, RING_Y - SLAB), V3(_cv + u0 * TB_RING, RING_Y - SLAB), TBC["under"])
 _gaps = []
-for br in TB_IN_BRIDGES:                                                       # 다리 끝은 데크 가장자리에서 15 cm 겹치게
-    a_ = np.array(br[-1], float); d_ = (_cv - a_) / np.linalg.norm(_cv - a_); end = _cv - d_ * (TB_RING - 0.15)
-    tb_route(br + [tuple(end)], 3.0, TBC["deck"], TBC["deck2"])
+for br in TB_IN_BRIDGES:                                                       # 다리 끝은 데크 밑으로 60 cm 들어가요. 난간은 데크 난간 둘레에서 멈춰요
+    a_ = np.array(br[-1], float); d_ = (_cv - a_) / np.linalg.norm(_cv - a_); end = _cv - d_ * (TB_RING - 0.6)
+    tb_bridge(br + [tuple(end)], 3.0, rail_stop=lambda q: np.linalg.norm(q - _cv) < _rr)
     _gaps.append((np.arctan2(-d_[1], -d_[0]), np.arcsin((1.5 - 0.1) / (TB_RING - 0.15))))
 def _in_gap(t):
     return any(abs(np.arctan2(np.sin(t - g), np.cos(t - g))) < w for g, w in _gaps)
-_rr = TB_RING - 0.15; _rt = np.linspace(0, 2 * np.pi, 97)
+_rt = np.linspace(0, 2 * np.pi, 97)
 for k in range(96):                                                            # 난간: 다리가 닿는 곳은 비우고, 끝은 다리 난간과 한 기둥에서 만나요
     t0, t1 = _rt[k], _rt[k + 1]
     if _in_gap(t0) and _in_gap(t1): continue
@@ -643,10 +767,10 @@ for k in range(96):                                                            #
             if _in_gap(tm): lo_ = tm
             else: hi_ = tm
         t0, t1 = (hi_, t1) if _in_gap(t0) else (t0, hi_)
-        q = _cv + np.array([np.cos(hi_), np.sin(hi_)]) * _rr; m.cyl((q[0], q[1]), 0.035, 0.035, DECK_Y, DECK_Y + 1.05, TBC["steel"], seg=8)
+        q = _cv + np.array([np.cos(hi_), np.sin(hi_)]) * _rr; m.cyl((q[0], q[1]), 0.035, 0.035, RING_Y, RING_Y + 1.05, TBC["steel"], seg=8)
     a_, b_ = _cv + np.array([np.cos(t0), np.sin(t0)]) * _rr, _cv + np.array([np.cos(t1), np.sin(t1)]) * _rr
-    for yy in (0.5, 1.02): m.beam(V3(a_, DECK_Y + yy), V3(b_, DECK_Y + yy), 0.045, 0.045, TBC["steel"])
-    if k % 4 == 0 and not _in_gap(_rt[k]): m.cyl((a_[0], a_[1]), 0.035, 0.035, DECK_Y, DECK_Y + 1.05, TBC["steel"], seg=8)
+    for yy in (0.5, 1.02): m.beam(V3(a_, RING_Y + yy), V3(b_, RING_Y + yy), 0.045, 0.045, TBC["steel"])
+    if k % 4 == 0 and not _in_gap(_rt[k]): m.cyl((a_[0], a_[1]), 0.035, 0.035, RING_Y, RING_Y + 1.05, TBC["steel"], seg=8)
 # 길가 가로수
 _sd = np.array([(346.9, -50.7), (362.2, -19.0), (388.4, 31.9)])
 for k in range(len(_sd) - 1):
