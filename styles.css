@@ -2190,6 +2190,15 @@ body.map-pick .mission-panel, body.map-pick .field-hud, body.map-pick .walk-hud 
 .hall-btn { min-width: 44px; height: 44px; padding: 0 12px; border: 0; border-radius: 13px; background: rgba(255,255,255,.08); color: var(--ink); font-size: 15px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .hall-btn:hover, .hall-btn.on { background: rgba(255,214,110,.22); }
 .hall-btn.teacher { background: rgba(199,255,88,.16); color: var(--lime); }
+.hall-btn.mic { background: rgba(255,120,110,.14); color: #ffd3cc; }
+.hall-btn.mic.live { background: #d23a30; color: #fff; box-shadow: 0 0 0 calc(var(--lv, 0) * 7px) rgba(255,96,84,.42), 0 0 16px rgba(255,70,60,.5); transition: box-shadow .12s; }
+.hall-btn.mic:disabled { cursor: progress; opacity: .85; }
+.hall-btn[hidden] { display: none; }
+.hall-onair { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); margin: 0; display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 999px; background: rgba(118,22,16,.88); border: 1px solid rgba(255,150,130,.55); color: #fff; font-size: 14px; font-weight: 800; white-space: nowrap; pointer-events: none; animation: storyIn .3s ease-out; }
+.hall-onair[hidden] { display: none; }
+.hall-onair i { width: 9px; height: 9px; border-radius: 50%; background: #ff5a4e; box-shadow: 0 0 8px #ff5a4e; opacity: .5; }
+.hall-onair.talk i { opacity: 1; animation: hallOnAir .5s ease-in-out infinite alternate; }
+@keyframes hallOnAir { to { transform: scale(1.5); } }
 .hall-views { display: flex; gap: 2px; padding: 2px; border-radius: 15px; background: rgba(255,255,255,.05); }
 .hall-views .hall-btn[hidden] { display: none; }
 .hall-floats { position: absolute; right: 16px; bottom: 92px; width: 130px; height: 240px; pointer-events: none; }
@@ -2246,6 +2255,7 @@ body.map-pick .mission-panel, body.map-pick .field-hud, body.map-pick .walk-hud 
   .hall-reacts button { width: 42px; height: 40px; font-size: 21px; }
   .hall-hint { bottom: 122px; font-size: 12px; }
   .hall-floats { bottom: 130px; }
+  .hall-onair { top: 80px; font-size: 13px; padding: 7px 14px; }
   .hall-panel { right: 8px; left: 8px; width: auto; top: auto; bottom: 118px; max-height: calc(100% - 190px); }
 }
 .hall-join label[hidden] { display: none; }

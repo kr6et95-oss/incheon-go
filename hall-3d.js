@@ -3,6 +3,7 @@
 //  - 내 캐릭터(등불지기)로 걷고, 의자를 누르면 앉아요. 앉으면 무대 위 큰 스크린을 바라봐요.
 //  - 선생님이 고른 유튜브 영상, 그림(웹 주소·게임 카드 그림·갤러리 사진)과 배경 음악이 모두에게 같은 때 나와요.
 //  - 글 채팅은 없고 👏❤️😮😂👍🎵 반응만 보낼 수 있어요.
+//  - 선생님은 '🎙 방송'으로 홀 안내 방송처럼 목소리를 보낼 수 있어요(hall-voice.js).
 // 모델: tools/make_art_hall.py → assets/art-center/hall.glb · hall-ceiling.glb · hall.json
 // 연결: hall-net.js (Firebase 또는 같은 컴퓨터 창끼리 '연습 모드'), 규칙: database.rules.json, 안내: docs/HALL_SETUP.md
 import * as THREE from "three";
@@ -12,8 +13,9 @@ import { CSS3DRenderer, CSS3DObject } from "three/addons/renderers/CSS3DRenderer
 
 const VER = new URL(import.meta.url).search || "";
 const NET = () => import(`./hall-net.js${VER}`);
+const VOICE = () => import(`./hall-voice.js${VER}`);
 const ASSET = "./assets/art-center/";
-const MODEL_V = "?v=20261207a";
+const MODEL_V = "?v=20261208s";
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const LOW_POWER = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700;
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -44,7 +46,9 @@ const keys = new Set();
 const me = { pos: new THREE.Vector3(), h: 0, yaw: Math.PI, seat: -1, mode: "walk", route: null, goal: null, walking: false, nick: "", color: 0, teacher: false };
 const view = { yaw: 0, pitch: 0.32, dist: 6.5, mode: "follow", lookYaw: 0, lookPitch: 0, fov: 55, lastDrag: -10, cd: null, target: new THREE.Vector3() };
 let myAv = null, lastSend = 0, sentKey = "", houseK = 1, houseWant = 1;
-window.IncheonHall = { open: (o) => open(o), debug: () => ({ me, view, peers, room, state, hall, camera, walkTo, requestSit, standUp, setStateLocal: (s) => applyState(s) }) };
+let voiceMod = null, pa = null, caster = null;   // 방송: 소리 모듈, 홀 스피커(듣기), 마이크(선생님)
+const onAir = { known: null, since: 0, lastQ: -1, timer: 0, starting: false };
+window.IncheonHall = { open: (o) => open(o), debug: () => ({ me, view, peers, room, state, hall, camera, walkTo, requestSit, standUp, setStateLocal: (s) => applyState(s), voice: () => ({ pa, caster, onAir }) }) };
 
 // ── 프로필 ───────────────────────────────────────────────────────────────
 function loadProfile() {
@@ -64,6 +68,7 @@ function build() {
     <div class="hall-music" aria-hidden="true"><div data-h-music></div></div>
     <canvas class="hall-canvas" aria-label="아트센터 인천 콘서트홀 안"></canvas>
     <div class="hall-top glass"><b>아트센터 인천 콘서트홀</b><span data-h-people></span></div>
+    <p class="hall-onair" data-h-onair hidden><i aria-hidden="true"></i>📢 선생님 방송 중</p>
     <button class="close-quiz hall-close" type="button" data-h-close aria-label="아트홀에서 나가기">×</button>
     <p class="walk-hint hall-hint" data-h-hint>${HINT}</p>
     <p class="hall-loading" data-h-loading hidden>아트홀로 가는 중…</p>
@@ -78,6 +83,7 @@ function build() {
         <button type="button" class="hall-btn" data-h-big title="스크린 크게 보기">📺</button>
       </div>
       <button type="button" class="hall-btn" data-h-sound title="소리 끄기/켜기">🔊</button>
+      <button type="button" class="hall-btn mic" data-h-mic hidden title="홀 안내 방송처럼 내 목소리를 모두에게 보내요">🎙️ 방송</button>
       <button type="button" class="hall-btn teacher" data-h-teacher hidden>🎛 선생님</button>
     </div>
     <section class="hall-join glass" data-h-join hidden>
@@ -110,7 +116,7 @@ function build() {
     toast: $("[data-h-toast]"), play: $("[data-h-play]"), bar: $("[data-h-bar]"), sit: $("[data-h-sit]"), big: $("[data-h-big]"), first: $("[data-h-first]"), floats: $("[data-h-floats]"), snd: $("[data-h-sound]"),
     teacherBtn: $("[data-h-teacher]"), join: $("[data-h-join]"), form: $("[data-h-form]"), err: $("[data-h-err]"), note: $("[data-h-note]"),
     codeWrap: $("[data-h-codewrap]"), asTeacher: $("[data-h-asteacher]"), go: $("[data-h-go]"), panel: $("[data-h-panel]"), pBody: $("[data-p-body]"),
-    pNow: $("[data-p-now]"), pInfo: $("[data-p-info]"), music: $("[data-h-music]"),
+    pNow: $("[data-p-now]"), pInfo: $("[data-p-info]"), music: $("[data-h-music]"), mic: $("[data-h-mic]"), onair: $("[data-h-onair]"),
   };
   $("[data-h-close]").addEventListener("click", close);
   ui.form.addEventListener("submit", (e) => { e.preventDefault(); submitJoin(); });
@@ -126,7 +132,10 @@ function build() {
     else setView(view.mode === "big" ? "follow" : "screen");
   });
   ui.snd.addEventListener("click", () => { media.muted = !media.muted; ui.snd.textContent = media.muted ? "🔇" : "🔊"; applyMute(); });
-  ui.play.addEventListener("click", () => { media.userKick = true; ui.play.hidden = true; media.vid?.playVideo?.(); media.mus?.playVideo?.(); applyMute(); });
+  ui.play.addEventListener("click", () => { media.userKick = true; ui.play.hidden = true; paUnlock(); media.vid?.playVideo?.(); media.mus?.playVideo?.(); applyMute(); });
+  ui.mic.addEventListener("click", toggleMic);
+  wrap.addEventListener("pointerdown", () => { if (pa?.suspended) paUnlock(); }, true);   // 소리를 막는 기기도 한 번 누르면 방송이 들려요
+  VOICE().then((m) => { voiceMod = m; }).catch(() => { /* 방송 없이 */ });
   wrap.querySelectorAll("[data-h-react]").forEach((b) => b.addEventListener("click", () => sendReact(Number(b.dataset.hReact))));
   ui.teacherBtn.addEventListener("click", () => { ui.panel.hidden = !ui.panel.hidden; if (!ui.panel.hidden) renderPanel(); });
   $("[data-p-close]").addEventListener("click", () => { ui.panel.hidden = true; });
@@ -564,7 +573,85 @@ async function makePlayer(holder, videoId, start, onReady) {
 const now = () => (room ? room.now() : Date.now());
 function videoPos(v) { return v.play ? v.pos + (now() - v.at) / 1000 : v.pos; }
 function applyMute() {
-  for (const p of [media.vid, media.mus]) { if (!p?.mute) continue; if (media.muted) p.mute(); else { p.unMute(); p.setVolume(p === media.mus ? 55 : 90); } }
+  const duck = media.duck ? 0.35 : 1;   // 방송하는 동안은 영상·음악 소리를 줄여요
+  for (const p of [media.vid, media.mus]) { if (!p?.mute) continue; if (media.muted) p.mute(); else { p.unMute(); p.setVolume(Math.round((p === media.mus ? 55 : 90) * duck)); } }
+  pa?.setMuted(media.muted);
+}
+
+// ── 선생님 방송(홀 안내 방송처럼) ─────────────────────────────────────────────────
+function paUnlock() {
+  if (!voiceMod) return;
+  if (!pa) { pa = new voiceMod.PAPlayer(); pa.setMuted(media.muted); }
+  pa.unlock();
+}
+function setMicUi() {
+  if (!ui) return;
+  const live = !!caster;
+  ui.mic.classList.toggle("live", live);
+  ui.mic.textContent = onAir.starting === 2 ? "🔔 딩동댕동…" : onAir.starting ? "🎙️ 준비 중…" : live ? "🔴 방송 중" : "🎙️ 방송";
+  ui.mic.title = live ? "누르면 방송을 끝내요" : "홀 안내 방송처럼 내 목소리를 모두에게 보내요";
+  if (!live) ui.mic.style.removeProperty("--lv");
+}
+async function toggleMic() {
+  if (!room || !me.teacher || onAir.starting) return;
+  if (caster) { endMic(); return; }
+  onAir.starting = true; ui.mic.disabled = true; setMicUi();
+  let c = null;
+  try {
+    voiceMod ||= await VOICE(); paUnlock();
+    c = new voiceMod.MicCaster((q, d) => room?.voice(q, room.now(), d), (lv) => ui.mic.style.setProperty("--lv", lv.toFixed(2)));
+    c.holdUntil = performance.now() + 1900;   // 알림음이 끝난 뒤부터 목소리를 보내요
+    await c.start();
+    if (!room) { c.stop(); return; }
+    await room.voiceOn(true);
+    caster = c; c = null; onAir.starting = 2; setMicUi();
+    pa?.chime(true);
+    voiceTick(true);
+    await new Promise((r) => setTimeout(r, 1700));
+  } catch (e) {
+    c?.stop();
+    const denied = e?.name === "NotAllowedError" || e?.name === "SecurityError";
+    toast(denied ? "마이크를 허락해 주세요. (주소창 왼쪽 🔒 → 마이크 → 허용)" : e?.code === "permission" ? "방송 권한이 없어요. database.rules.json 의 voice 규칙을 확인해 주세요." : "마이크를 쓸 수 없어요. 마이크가 연결됐는지 확인해 주세요.", 4500);
+    if (room && !caster) room.voiceOn(false).catch(() => {});
+  } finally { onAir.starting = false; if (ui) { ui.mic.disabled = false; setMicUi(); } }
+}
+function endMic(quiet) {
+  const c = caster; caster = null; if (!c) return;
+  c.stop();
+  room?.voiceOn(false).catch(() => {});
+  if (!quiet) pa?.chime(false);
+  voiceTick(false); setMicUi();
+}
+// 학생: 방송이 켜지고 꺼질 때
+function onVoiceOn(on) {
+  const prev = onAir.known; onAir.known = on;
+  if (me.teacher) return;
+  ui.onair.hidden = !on;
+  if (on && prev !== true) {
+    onAir.lastQ = -1;
+    if (prev === false && performance.now() - onAir.since > 1500) { paUnlock(); pa?.chime(true); }   // 막 들어왔을 때는 알림음 없이
+    voiceTick(true);
+    setTimeout(() => { if (onAir.known && room && pa?.suspended) ui.play.hidden = false; }, 800);   // 소리가 막힌 기기: 한 번 눌러 주세요
+  } else if (!on && prev === true) { pa?.chime(false, true); voiceTick(false); }
+}
+function onVoice(q, t, d) {
+  if (me.teacher || onAir.known !== true) return;
+  q = Number(q);
+  if (q <= onAir.lastQ && q > onAir.lastQ - 64) return;   // 이미 받은 묶음
+  onAir.lastQ = q;
+  if (room && Math.abs(room.now() - Number(t)) > 3000) return;   // 너무 늦게 온 묶음
+  paUnlock(); pa?.push(d);
+}
+// 방송 중: 말하는 동안 영상·음악 소리 줄이기, 방송 표시 깜빡이기
+function voiceTick(on) {
+  clearInterval(onAir.timer); onAir.timer = 0;
+  const set = (duck) => { if (media.duck !== duck) { media.duck = duck; applyMute(); } };
+  if (!on) { set(false); ui?.onair.classList.remove("talk"); return; }
+  onAir.timer = setInterval(() => {
+    const talking = caster ? caster.level > 0.12 || performance.now() - (caster.lastVoiced || 0) < 900 : !!pa?.speaking;
+    set(caster ? true : talking);
+    ui.onair.classList.toggle("talk", !caster && talking);
+  }, 200);
 }
 async function syncMedia(t) {
   if (t - media.lastSync < 0.8) return; media.lastSync = t;
@@ -898,6 +985,7 @@ async function submitJoin() {
   const nick = ui.form.nick.value.trim().slice(0, 12), code = ui.form.code.value;
   if (!nick) { ui.err.textContent = "별명을 써 주세요."; return; }
   ui.err.textContent = "들어가는 중…"; ui.go.disabled = true;
+  paUnlock();   // 누른 김에 홀 스피커를 깨워 둬요(휴대폰은 눌러야 소리가 나요)
   try {
     const [net] = await Promise.all([NET(), loadHall()]);
     me.nick = nick;
@@ -908,10 +996,11 @@ async function submitJoin() {
     if (n) { me.pos.set(n[0], 0, n[1]); me.h = n[2]; } else { const sp = hall.info.spawn; me.pos.set(sp[0], 0, sp[2]); me.h = sp[1]; }
     me.yaw = Math.atan2(hall.info.stage.center[0] - me.pos.x, hall.info.stage.center[1] - me.pos.z);
     room = await net.joinHall({ code, me: presence(), teacher: me.teacher });
+    onAir.known = null; onAir.since = performance.now(); onAir.lastQ = -1;
     const prof = loadProfile(); saveProfile({ ...prof, [me.teacher ? "tn" : "n"]: nick, c: me.color, code: room.code === "연습" ? prof.code || "" : room.code });
     wireRoom();
     ui.join.hidden = true; ui.bar.hidden = false; ui.hint.hidden = false; ui.hint.classList.remove("faded"); ui.hint.textContent = HINT;
-    ui.teacherBtn.hidden = !me.teacher;
+    ui.teacherBtn.hidden = !me.teacher; ui.mic.hidden = !me.teacher; setMicUi();
     if (myAv) scene.remove(myAv);
     myAv = makeAvatar(me.teacher ? TEACHER : me.color, nick); myAv.userData.label.visible = false; scene.add(myAv);
     ui.err.textContent = "";
@@ -931,11 +1020,15 @@ function wireRoom() {
   room.on("react", (uid, e) => { const p = peers.get(uid); if (p) { showReact(p.av, Number(e) || 0); floatReact(Number(e) || 0); } });
   room.on("open", (o) => { if (!o && !me.teacher) { toast("선생님이 아트홀을 닫았어요. 지도로 돌아가요.", 4000); setTimeout(close, 3500); } });
   room.on("error", (e) => { if (e?.code === "permission" && !me.teacher) { toast("아트홀이 닫혔어요.", 3000); } });
+  room.on("voiceOn", (on) => onVoiceOn(!!on));
+  room.on("voice", (q, t, d) => onVoice(q, t, d));
 }
 async function close() {
   if (!ui || ui.wrap.hidden) return;
   ui.wrap.hidden = true; document.body.classList.remove("hall-open");
   cancelAnimationFrame(raf); raf = 0; keys.clear();
+  endMic(true); voiceTick(false); ui.onair.hidden = true; ui.mic.hidden = true; onAir.known = null;
+  try { pa?.dispose(); } catch { /* 무시 */ } pa = null;
   const r = room; room = null;
   for (const p of peers.values()) scene.remove(p.av); peers.clear(); seatOwner.clear();
   if (myAv) { scene.remove(myAv); myAv = null; }
@@ -1022,6 +1115,7 @@ function onPanelClick(e) {
     const url = `${location.origin}${location.pathname}?hall=${encodeURIComponent(room.code)}`;
     navigator.clipboard?.writeText(url).then(() => toast("초대 링크를 복사했어요."), () => toast(url, 6000));
   } else if ("pClosehall" in d) {
+    endMic(true);
     room.setOpen(false).then(() => { toast("아트홀을 닫았어요."); setTimeout(close, 1200); }).catch((er) => toast(er?.message || "닫지 못했어요."));
   }
 }

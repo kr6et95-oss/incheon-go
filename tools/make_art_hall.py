@@ -664,7 +664,8 @@ cam_hi[(np.abs(CZ + 13.2) < 1.5) | (np.abs(CZ + 17.6) < 1.5) | (np.abs(CZ + 22.0
 lo_q = np.round(np.clip(cam_lo, -300, 300) * 100).astype("<i2"); hi_q = np.round(np.clip(cam_hi, -300, 300) * 100).astype("<i2")
 
 # 스크린(오르간 앞에 내려오는 큰 스크린) · 액자(1층 옆 통로 벽)
-SCREEN = dict(c=[0.0, 9.3, -27.6], w=16.0, h=9.0, yaw=0.0, top=14.3)
+# 2026-12-08: 10% 키움(16×9 → 17.6×9.9). 아래 끝(4.8 m)은 그대로 두고 위로 넓혀서 합창석 등받이에 가리지 않아요.
+SCREEN = dict(c=[0.0, 9.75, -27.6], w=17.6, h=9.9, yaw=0.0, top=14.75)
 FRAMES = []
 for sgn in (1, -1):
     for r in (24.8, 29.2, 33.8):

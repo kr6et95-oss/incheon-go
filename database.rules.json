@@ -37,6 +37,17 @@
             "$other": { ".validate": false }
           }
         },
+        "voice": {
+          ".write": "auth != null && auth.token.email != null && auth.token.email_verified == true && auth.token.email.toLowerCase() == 'teacher@example.com'",
+          "on": { ".validate": "newData.isBoolean()" },
+          "$slot": {
+            ".validate": "$slot.matches(/^s([0-9]|1[0-5])$/) && newData.hasChildren(['q', 't', 'd'])",
+            "q": { ".validate": "newData.isNumber()" },
+            "t": { ".validate": "newData.isNumber()" },
+            "d": { ".validate": "newData.isString() && newData.val().length <= 4000" },
+            "$other": { ".validate": false }
+          }
+        },
         "$other": { ".validate": false }
       }
     }

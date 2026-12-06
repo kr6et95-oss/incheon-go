@@ -3,6 +3,7 @@
 //  - 선생님이 Firebase 를 연결했으면(gallery-config.js 에 databaseURL 까지): Firebase Realtime Database 로 여러 기기가 함께해요.
 //  - 아직 연결 전이면 '연습 모드': 같은 컴퓨터·같은 브라우저의 다른 창끼리만 함께해요(BroadcastChannel). 시험해 보기 좋아요.
 // 올라가는 것: 별명(12자까지), 캐릭터 색 번호, 홀 안 위치·방향·앉은 자리 번호, 이모지 반응 번호. 실제 이름·사진·글은 없어요.
+// 선생님 방송(🎙)을 켜면 선생님 목소리가 0.2초씩 잘게 올라갔다가 곧 덮어써져요(마지막 16묶음, 약 3초만 남아요).
 // 보안 규칙: database.rules.json, 안내: docs/HALL_SETUP.md
 const SDK = "https://www.gstatic.com/firebasejs/13.4.0";
 const CONFIG = () => window.INCHEON_GO_FIREBASE;
@@ -35,29 +36,37 @@ class LocalRoom extends Emitter {
     this.timer = setInterval(() => { this.post({ t: "p", uid: this.uid, p: this.me }); this.gc(); }, 2000);
     this.bye = () => this.post({ t: "bye", uid: this.uid });
     window.addEventListener("pagehide", this.bye);
-    setTimeout(() => { this.emit("open", true); this.emit("state", this.state); }, 0);
+    setTimeout(() => { this.emit("open", true); this.emit("state", this.state); this.emit("voiceOn", false); }, 0);
   }
   post(m) { try { this.ch.postMessage(m); } catch { /* 창이 닫히는 중 */ } }
   now() { return Date.now(); }
   onMsg(m) {
     if (!m || m.uid === this.uid) return;
-    if (m.t === "hello") { this.peer(m.uid, m.p); this.post({ t: "p", uid: this.uid, p: this.me }); }
+    if (m.t === "hello") { this.peer(m.uid, m.p); this.post({ t: "p", uid: this.uid, p: this.me }); if (this.onAir) this.post({ t: "von", uid: this.uid, on: true }); }
     else if (m.t === "p") this.peer(m.uid, m.p);
     else if (m.t === "bye") this.drop(m.uid);
     else if (m.t === "state") { this.state = m.s; this.emit("state", m.s); }
     else if (m.t === "react") this.emit("react", m.uid, m.e);
+    else if (m.t === "voice") this.emit("voice", m.q, m.at, m.d);
+    else if (m.t === "von") { this.voiceFrom = m.on ? m.uid : null; this.emit("voiceOn", !!m.on); }
   }
   peer(uid, p) { if (!p) return; const had = this.peers.has(uid); this.peers.set(uid, { p, seen: Date.now() }); this.emit("peer", uid, p, !had); }
-  drop(uid) { if (this.peers.delete(uid)) this.emit("peer", uid, null); }
+  drop(uid) {
+    if (this.peers.delete(uid)) this.emit("peer", uid, null);
+    if (uid === this.voiceFrom) { this.voiceFrom = null; this.emit("voiceOn", false); }   // 방송하던 창이 닫혔어요
+  }
   gc() { const now = Date.now(); for (const [uid, v] of this.peers) if (now - v.seen > 7000) this.drop(uid); }
   send(p) { this.me = { ...p }; this.post({ t: "p", uid: this.uid, p: this.me }); }
   react(e) { this.post({ t: "react", uid: this.uid, e }); }
+  voice(q, at, d) { this.post({ t: "voice", uid: this.uid, q, at, d }); }
+  async voiceOn(on) { this.onAir = !!on; this.post({ t: "von", uid: this.uid, on: !!on }); }
   async setState(s) {
     this.state = s; try { localStorage.setItem(this.stateKey, JSON.stringify(s)); } catch { /* 저장 못 해도 계속 */ }
     this.post({ t: "state", uid: this.uid, s }); this.emit("state", s);
   }
   async setOpen() { /* 연습 모드는 늘 열려 있어요 */ }
   async leave() {
+    if (this.onAir) this.voiceOn(false);
     clearInterval(this.timer); this.bye(); window.removeEventListener("pagehide", this.bye);
     try { this.ch.close(); } catch { /* 이미 닫힘 */ }
   }
@@ -123,6 +132,7 @@ class FirebaseRoom extends Emitter {
       // 다시 이어지면 내 자리를 다시 올리고, 끊길 때 지울 약속도 다시 해요.
       fb.onDisconnect(meRef).remove(); fb.onDisconnect(reactRef).remove();
       fb.set(meRef, this.me).catch(() => {});
+      if (this.onAir) { fb.set(this.r("voice/on"), true).catch(() => {}); fb.onDisconnect(this.r("voice")).remove(); }
     }));
     const players = this.r("players");
     u.push(fb.onChildAdded(players, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, s.val(), true); }));
@@ -132,6 +142,12 @@ class FirebaseRoom extends Emitter {
     u.push(fb.onValue(this.r("open"), (s) => this.emit("open", s.val() === true)));
     const onReact = (s) => { const v = s.val(); if (s.key !== this.uid && v && Number(v.t) > this.joinedAt - 3000 + this.offset) this.emit("react", s.key, v.e); };
     u.push(fb.onChildAdded(this.r("reacts"), onReact)); u.push(fb.onChildChanged(this.r("reacts"), onReact));
+    // 선생님 방송: 켜짐/꺼짐과 목소리 묶음(16자리를 돌려 가며 덮어써요). 선생님은 자기 목소리를 받지 않아요.
+    u.push(fb.onValue(this.r("voice/on"), (s) => this.emit("voiceOn", s.val() === true)));
+    if (!this.isTeacher) {
+      const onVoice = (s) => { const v = s.val(); if (/^s\d+$/.test(s.key) && v && typeof v.d === "string") this.emit("voice", Number(v.q), Number(v.t), v.d); };
+      u.push(fb.onChildAdded(this.r("voice"), onVoice)); u.push(fb.onChildChanged(this.r("voice"), onVoice));
+    }
     return this;
   }
   send(p) {
@@ -140,14 +156,23 @@ class FirebaseRoom extends Emitter {
     this.fb.set(this.meRef, this.me).catch((e) => this.emit("error", friendly(e)));
   }
   react(e) { this.fb.set(this.reactRef, { e, t: this.fb.serverTimestamp() }).catch(() => {}); }
+  voice(q, at, d) { if (!this.left) this.fb.set(this.r(`voice/s${q % 16}`), { q, t: at, d }).catch(() => {}); }
+  async voiceOn(on) {
+    this.onAir = !!on;
+    try {
+      if (on) { await this.fb.set(this.r("voice"), { on: true }); await this.fb.onDisconnect(this.r("voice")).remove(); }   // 선생님 연결이 끊기면 방송도 꺼져요
+      else { await this.fb.set(this.r("voice"), null); await this.fb.onDisconnect(this.r("voice")).cancel(); }
+    } catch (e) { throw friendly(e); }
+  }
   async setState(s) { try { await this.fb.set(this.r("state"), s ?? null); } catch (e) { throw friendly(e); } }
   async setOpen(open) {
     try {
       await this.fb.set(this.r("open"), !!open);
-      if (!open) { await this.fb.set(this.r("state"), null); await this.fb.set(this.r("players"), null); }
+      if (!open) { await this.fb.set(this.r("state"), null); await this.fb.set(this.r("players"), null); await this.fb.set(this.r("voice"), null); }
     } catch (e) { throw friendly(e); }
   }
   async leave() {
+    if (this.onAir) await this.voiceOn(false).catch(() => {});
     this.left = true;
     for (const f of this.unsubs) { try { f(); } catch { /* 이미 끊김 */ } }
     try { await this.fb.remove(this.meRef); await this.fb.remove(this.reactRef); } catch { /* 닫힌 홀 */ }
