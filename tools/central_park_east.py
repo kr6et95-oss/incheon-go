@@ -8,7 +8,7 @@
 # ═══════════════════════════════════════════════════════════════════════════════
 import cv2
 import cp_osm
-from cp_osm import Raster, contours, triangulate, grid_points, signed_dist, dist_out, poisson, resample, chaikin
+from cp_osm import Raster, contours, triangulate, grid_points, signed_dist, dist_out, poisson, resample, chaikin, earclip
 from walkkit import Rand as _Rand
 OSMD = cp_osm.OSM()
 ER = np.random.default_rng(2026)                     # 동쪽 전용 난수 (서쪽 배치는 그대로)
@@ -91,13 +91,14 @@ for e in OSMD.E:
     GR.stroke(CYCLE_M if h == "cycleway" else PATH_M, pts, w)
     EPATHS.append((np.array(pts), h, w, bool(t.get("bridge")), t.get("name", "")))
 EBLD = []                                                                    # (점들, 꼬리표, 이름)
+EBLD_IDS = set()                                                             # 공원 모형이 맡은 건물 (둘레 도시에 또 세우지 않게)
 for e in OSMD.E:
     t = e.get("tags", {})
     if "building" not in t or e["type"] != "way": continue
     c = _cen(e)
     if not (RX0 < c[0] < RX1 and RZ0 < c[1] < RZ1) or not GR.sample(PARK_M, [c[0]], [c[1]])[0]: continue
     if t.get("name") in NEIGHBOR_NAMES: continue
-    r = OSMD.rings(e)[0]; GR.fill(BLD_M, r); EBLD.append((np.array(r), t, t.get("name", "")))
+    r = OSMD.rings(e)[0]; GR.fill(BLD_M, r); EBLD.append((np.array(r), t, t.get("name", ""))); EBLD_IDS.add(e["id"])
 NEIGH_M = GR.blank()                                                         # 둘레 랜드마크(따로 세우는 모형) 자리: 나무·길을 비워요
 for nm in NEIGHBOR_NAMES:
     for e in _named(nm):
@@ -266,6 +267,53 @@ def _rect(r):
     yaw = -np.radians(ang)
     if w_ < d_: w_, d_ = d_, w_; yaw -= np.pi / 2
     return cx, cz, w_, d_, yaw
+def _offset_ring(P_, d):
+    """반시계(넓이 +) 다각형을 d 만큼 바깥(+)·안(-)으로 민 꼭짓점들."""
+    n = len(P_); out = []
+    for i in range(n):
+        a, b, c = P_[i - 1], P_[i], P_[(i + 1) % n]
+        e1 = (b - a) / max(np.linalg.norm(b - a), 1e-6); e2 = (c - b) / max(np.linalg.norm(c - b), 1e-6)
+        n1, n2 = np.array([e1[1], -e1[0]]), np.array([e2[1], -e2[0]]); nb = n1 + n2
+        nb = nb / max(np.linalg.norm(nb), 1e-6); out.append(b + nb * d / max(0.45, float(nb @ n1)))
+    return np.array(out)
+def _shelter(ring, yaw):
+    """쉼터(퍼걸러)를 지도 모양 그대로: 둘레를 따라 3.4 m 마다 기둥, 그 위에 같은 모양의 얇은 지붕과 나무 살.
+    물가에 걸친 쉼터(호숫가 굽은 그늘막 등)는 물가 데크 위에 세워요 — 기둥이 물에 빠지지 않게."""
+    P_ = np.asarray(ring, float)
+    if np.hypot(*(P_[0] - P_[-1])) < 1e-6: P_ = P_[:-1]
+    if 0.5 * np.sum(P_[:, 0] * np.roll(P_[:, 1], -1) - np.roll(P_[:, 0], -1) * P_[:, 1]) < 0: P_ = P_[::-1]
+    (_, _), (w_, d_), _ = cv2.minAreaRect(P_.astype(np.float32))
+    area = abs(0.5 * np.sum(P_[:, 0] * np.roll(P_[:, 1], -1) - np.roll(P_[:, 0], -1) * P_[:, 1]))
+    boxy = area > 0.82 * w_ * d_ and max(w_, d_) < 2.6 * min(w_, d_)                 # 네모난 작은 쉼터
+    sds = [float(GR.sample(SD, [q[0]], [q[1]])[0]) for q in np.vstack([P_, _offset_ring(P_, 0.6)])]
+    y0 = max(float(terr(q[0], q[1])) for q in P_)
+    if min(sds) < SH_W + 0.3:                                                    # 물가 갓돌·물에 걸쳐요: 데크를 깔아요
+        D_ = _offset_ring(P_, 0.6); yd = max(y0, 0.08) + 0.12
+        for a, b, c in earclip([tuple(q) for q in D_]): m.tri(V3(D_[a], yd), V3(D_[b], yd), V3(D_[c], yd), C["deck"])
+        for a, b in zip(D_, np.roll(D_, -1, 0)): m.quad(V3(a, yd), V3(b, yd), V3(b, WY - 0.3), V3(a, WY - 0.3), C["deck2"])
+        y0 = yd
+    PH, RT = 2.7, 0.16                                                           # 기둥 높이, 지붕 판 두께
+    I_ = _offset_ring(P_, -0.35); per = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(np.vstack([I_, I_[:1]]), axis=0), axis=1))])
+    n_p = max(4, int(np.ceil(per[-1] / 3.4)))
+    for s_ in np.linspace(0, per[-1], n_p, endpoint=False):
+        k = min(int(np.searchsorted(per, s_, side="right") - 1), len(I_) - 1); a, b = I_[k], I_[(k + 1) % len(I_)]
+        q = a + (b - a) * ((s_ - per[k]) / max(per[k + 1] - per[k], 1e-6)); m.box((q[0], y0, q[1]), (0.2, PH, 0.2), C["frame"])
+    for a, b in zip(I_, np.roll(I_, -1, 0)): m.beam(V3(a, y0 + PH - 0.1), V3(b, y0 + PH - 0.1), 0.14, 0.2, C["frame"])     # 기둥을 잇는 테두리 보
+    Rf = _offset_ring(P_, 0.3); roof, slat = (hexcol("#8c7a66"), hexcol("#a08c74")) if boxy else (hexcol("#e9e4d8"), hexcol("#d6d0c3"))
+    for a, b, c in earclip([tuple(q) for q in Rf]):
+        m.tri(V3(Rf[a], y0 + PH + RT), V3(Rf[b], y0 + PH + RT), V3(Rf[c], y0 + PH + RT), roof); m.tri(V3(Rf[a], y0 + PH), V3(Rf[b], y0 + PH), V3(Rf[c], y0 + PH), shade(roof, 0.25))
+    for a, b in zip(Rf, np.roll(Rf, -1, 0)): m.quad(V3(a, y0 + PH + RT), V3(b, y0 + PH + RT), V3(b, y0 + PH), V3(a, y0 + PH), shade(roof, 0.1))
+    if not boxy: return                                                          # 굽은·긴 그늘막은 매끈한 흰 지붕 (항공사진처럼)
+    co, si = np.cos(yaw), np.sin(yaw); U = np.array([co, -si]); Vv = np.array([si, co])   # 살: 짧은 쪽으로 걸쳐 긴 쪽을 따라 0.6 m 마다
+    pu, pv = Rf @ U, Rf @ Vv
+    for u in np.arange(pu.min() + 0.3, pu.max(), 0.6):
+        xs = []
+        for (u0, v0), (u1, v1) in zip(zip(pu, pv), zip(np.roll(pu, -1), np.roll(pv, -1))):
+            if (u0 - u) * (u1 - u) < 0: xs.append(v0 + (v1 - v0) * (u - u0) / (u1 - u0))
+        xs.sort()
+        for v0, v1 in zip(xs[0::2], xs[1::2]):
+            if v1 - v0 < 0.4: continue
+            a, b = U * u + Vv * (v0 + 0.1), U * u + Vv * (v1 - 0.1); m.beam(V3(a, y0 + PH + RT + 0.07), V3(b, y0 + PH + RT + 0.07), 0.08, 0.14, slat)
 HANOK_ZONE = (540, 730, 150, 320)                                             # 경원재 앰배서더 (한옥 호텔 여러 채)
 CITY_BLD = []                                                                 # 높은 건물은 둘레 도시 모형으로 (걷는 땅에는 넣지 않아요)
 for r, t, nm in EBLD:
@@ -277,13 +325,8 @@ for r, t, nm in EBLD:
         _hk.place(m, lambda tm, nx=nx, nz=nz, kan=kan, kz=kz: _hk.hall(tm, nx=nx, nz=nz, kan=kan, kz=kz, Hc=3.0, FY=0.7, dan=False, roof="paljak", doors="all"),
                   cx, cz, yaw, y=float(terr(cx, cz)))
         continue
-    if t.get("amenity") == "shelter" and not nm.endswith("정"):                   # 이름 없는 쉼터: 기둥 넷에 얇은 지붕(퍼걸러)
-        def _sh(tm, w_=w_, d_=d_):
-            for sx in (-1, 1):
-                for sz in (-1, 1): tm.box((sx * (w_ / 2 - 0.3), 0, sz * (d_ / 2 - 0.3)), (0.22, 2.6, 0.22), C["frame"])
-            tm.box((0, 2.6, 0), (w_ + 0.6, 0.18, d_ + 0.6), hexcol("#8c7a66"))
-            for k in range(int(w_ / 0.6)): tm.box((-w_ / 2 + 0.3 + k * 0.6, 2.8, 0), (0.08, 0.14, d_ + 0.4), hexcol("#a08c74"))
-        _hk.place(m, _sh, cx, cz, yaw, y=float(terr(cx, cz))); continue
+    if t.get("amenity") == "shelter" and not nm.endswith("정"):                   # 이름 없는 쉼터(퍼걸러): 지도 모양 그대로
+        _shelter(r, yaw); continue
     if nm.endswith("정"):                                                          # 이름 있는 정자 (명경정·송하정·청명정)
         _hk.place(m, lambda tm: _hk.hall(tm, nx=1, nz=1, kan=min(4.2, max(2.6, w_ * 0.7)), Hc=2.6, FY=0.55, open_=True, roof="paljak", dan=True),
                   cx, cz, yaw, y=float(terr(cx, cz)))
@@ -592,14 +635,19 @@ def _bld(ring, t):
         c = np.mean(np.array(ring), 0); MC.box((c[0], h, c[1]), (6.0, 3.0, 5.0), shade(col, 0.1))
     _nb += 1
 _neigh_names = set(NEIGHBOR_NAMES)
+PARK_C = CR.blank()                                                          # 공원 경계 (공원 안 작은 건물은 키를 낮게)
+for r in OSMD.rings(OSMD.by_id[("relation", 8520267)], "outer"): CR.fill(PARK_C, r)
 for e in OSMD.E:
     t = e.get("tags", {})
     if "building" not in t or t.get("name") in _neigh_names: continue
+    if e["id"] in EBLD_IDS: continue                                             # 공원 안 건물(한옥 호텔·쉼터·안내소)은 공원 모형이 세웠어요 — 큰 것만 아래 CITY_BLD 로
     rr = OSMD.rings(e, "outer") if e["type"] == "relation" else OSMD.rings(e)
     for r in rr:
         c = np.mean(np.array(r), 0)
         if not (CX0 < c[0] < CX1 and CZ0 < c[1] < CZ1): continue
         if CR.sample(COVER, [c[0]], [c[1]])[0] or CR.sample(_dcov, [c[0]], [c[1]])[0] > 700: continue      # 공원 안 낮은 건물은 공원 모형이 이미 세웠어요
+        if CR.sample(PARK_C, [c[0]], [c[1]])[0] and not any(k in t for k in ("height", "building:height", "building:levels")):
+            t = dict(t, height="4.5")                                          # 공원 안 정자·매점 같은 건물: 높이가 안 적혀 있으면 단층으로 (12 m 탑처럼 솟지 않게)
         _bld(r, t)
 for r, t, nm in CITY_BLD: _bld(r.tolist(), t)
 print("city buildings", _nb)
