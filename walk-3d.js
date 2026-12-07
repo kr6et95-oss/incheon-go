@@ -836,7 +836,7 @@ function loadNeighbors(list, root, url) {
         if (sz.y < 0.6 && Math.max(sz.x, sz.z) > 60) o.visible = false;
       });
       const g = fitNeighbor(nb.def, gltf.scene); g.position.set(nb.x, -0.25 - nb.sink, nb.z);   // sink: 모형 밑받침(모형에 붙은 물)을 물마당 아래로 내려요
-      softenNeighbor(g);
+      softenNeighbor(g, nb.def, g.position.y);
       addNeighborCols(root, g);
       const fade = [g];
       if (nb.pool) {
@@ -857,21 +857,45 @@ function loadNeighbors(list, root, url) {
 
 // 사진·AI 질감 모형(트라이볼·G타워 등)을 공원의 낮은 다각형 그림체에 맞춰요:
 // 금속 반사를 빼서(반사할 하늘 지도가 없어 시커멓게 보임) 무광으로, 대기 빛을 살짝 섞어 둘레 빌딩처럼 은은하게
-function softenNeighbor(g) {
-  const done = new Set();
+function softenNeighbor(g, def = {}, baseY = 0) {
+  // 밤에는 대기 빛(낮 하늘색)을 섞지 않아요 — 섞으면 밤에도 하얀 찰흙처럼 떠 보여요.
+  // 그리고 밤이 되면: 높은 빌딩(80 m 이상)은 층마다 창문에 불이 켜지고, 낮은 문화 건물은 아래에서 따뜻한 조명이 벽을 비춰요.
+  const done = new Set(), H = def.height || 20, tall = H >= 80;
   g.traverse((m) => {
     if (!m.isMesh) return;
     [].concat(m.material).forEach((mat) => {
-      if (!mat || !mat.map || done.has(mat)) return; done.add(mat);
-      mat.metalness = 0; mat.metalnessMap = null; mat.roughness = Math.max(mat.roughness ?? 1, 0.8); mat.roughnessMap = null;
-      if (mat.normalScale) mat.normalScale.multiplyScalar(0.4);
+      if (!mat || done.has(mat)) return; done.add(mat);
+      const haze = !!mat.map;
+      if (haze) {
+        mat.metalness = 0; mat.metalnessMap = null; mat.roughness = Math.max(mat.roughness ?? 1, 0.8); mat.roughnessMap = null;
+        if (mat.normalScale) mat.normalScale.multiplyScalar(0.4);
+      }
+      const night = tall ? `
+    float along = abs(nN.x) > abs(nN.z) ? vNbPos.z : vNbPos.x;
+    vec2 cell = floor(vec2(along / 3.2, hy / 4.0));
+    float fy = fract(hy / 4.0), fx = fract(along / 3.2);
+    float win = step(0.22, fy) * step(fy, 0.86) * step(0.08, fx) * step(fx, 0.92) * step(4.5, hy) * step(hy, ${(H - 5).toFixed(1)});
+    float on = step(0.42, fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453));
+    vec3 lamp = mix(vec3(1.0, 0.82, 0.55), vec3(0.82, 0.92, 1.0), step(0.55, fract(sin(cell.y * 7.13) * 91.7)));
+    totalEmissiveRadiance += lamp * win * on * uNight * 1.15;
+    diffuseColor.rgb *= 1.0 - 0.55 * uNight;` : `
+    totalEmissiveRadiance += vec3(1.0, 0.84, 0.6) * (0.35 + 0.65 * diffuseColor.rgb) * uNight * 0.5 * (1.0 - smoothstep(0.0, ${(Math.max(8, H) * 1.15).toFixed(1)}, hy));`;
       mat.onBeforeCompile = (sh) => {
-        sh.uniforms.uHaze = { value: HORIZON };
+        sh.uniforms.uHaze = { value: HORIZON }; sh.uniforms.uNight = waterUniforms.uNight;
+        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vNbPos;")
+          .replace("#include <project_vertex>", "#include <project_vertex>\nvNbPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
         sh.fragmentShader = sh.fragmentShader
-          .replace("#include <common>", "#include <common>\nuniform vec3 uHaze;")
-          .replace("#include <dithering_fragment>", "#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb * 1.15 + 0.04, uHaze, 0.28);");
+          .replace("#include <common>", "#include <common>\nuniform vec3 uHaze; uniform float uNight; varying vec3 vNbPos;")
+          .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+{
+  vec3 nN = normalize(cross(dFdx(vNbPos), dFdy(vNbPos)));
+  float hy = vNbPos.y - (${baseY.toFixed(2)});
+  if (abs(nN.y) < 0.5) {${night}
+  }
+}`)
+          .replace("#include <dithering_fragment>", haze ? "#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb * (1.0 + 0.15 * (1.0 - uNight)) + 0.04 * (1.0 - uNight), uHaze, 0.28 * (1.0 - uNight));" : "#include <dithering_fragment>");
       };
-      mat.customProgramCacheKey = () => "walk-neighbor-soft"; mat.needsUpdate = true;
+      mat.customProgramCacheKey = () => `walk-nb-${haze ? 1 : 0}-${tall ? 1 : 0}-${Math.round(H)}-${Math.round(baseY * 100)}`; mat.needsUpdate = true;
     });
   });
 }
@@ -1028,6 +1052,14 @@ function addCityWindows(material) {
     cityWin = step(0.32, fy) * step(fy, 0.82) * step(0.14, fx) * step(fx, 0.86);
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.58, 0.68), cityWin);
     cityLit = cityWin * step(0.5, fract(sin(dot(floor(vec2(along / 2.6, vCityPos.y / 3.0)), vec2(12.9898, 78.233))) * 43758.5453));
+  } else if (abs(vCityN.y) < 0.4 && vCityPos.y > 3.2) {
+    // 어두운 유리 빌딩·색 벽 빌딩: 통유리 칸(가는 창틀)으로 나누고, 밤엔 사무실 불이 층마다 듬성듬성 켜져요
+    float along = abs(vCityN.x) > abs(vCityN.z) ? vCityPos.z : vCityPos.x;
+    float fy = fract(vCityPos.y / 3.6), fx = fract(along / 1.8);
+    cityWin = step(0.12, fy) * step(fy, 0.9) * step(0.06, fx) * step(fx, 0.94);
+    diffuseColor.rgb = mix(diffuseColor.rgb * 1.25 + 0.03, diffuseColor.rgb * vec3(0.75, 0.85, 1.0), cityWin);
+    vec2 cell = floor(vec2(along / 5.4, vCityPos.y / 3.6));
+    cityLit = cityWin * step(0.55, fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453)) * 0.85;
   }
 }`)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.18, cityWin);")
