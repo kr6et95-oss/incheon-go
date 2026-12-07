@@ -2317,3 +2317,15 @@ body.map-pick .mission-panel, body.map-pick .field-hud, body.map-pick .walk-hud 
 .sound-vols input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%; background: #fff; border: 3px solid var(--lime, #c8f560); box-shadow: 0 2px 6px rgba(0,0,0,.35); }
 .sound-vols input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid var(--lime, #c8f560); }
 .sound-vols input[type=range]:focus-visible { outline: 2px solid var(--lime, #c8f560); outline-offset: 2px; border-radius: 6px; }
+
+/* 걸어 보기 체험 단추 (센트럴파크: 수상택시·카약·밤·불꽃놀이) */
+.walk-actions { position: absolute; right: 14px; bottom: 64px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; z-index: 2; }
+.walk-actions[hidden] { display: none; }
+.walk-act { padding: 9px 14px; border-radius: 999px; border: 1px solid rgba(255,214,110,.5); background: rgba(10,22,18,.82); color: var(--ink); font-size: 14px; font-weight: 700; line-height: 1.2; box-shadow: 0 6px 18px rgba(0,0,0,.25); cursor: pointer; white-space: nowrap; }
+.walk-act:hover { border-color: rgba(255,214,110,.9); }
+.walk-act[hidden] { display: none; }
+.walk-act:active { transform: scale(.97); }
+@media (max-width: 700px) {
+  .walk-actions { right: 10px; bottom: 58px; gap: 6px; }
+  .walk-act { padding: 7px 11px; font-size: 13px; }
+}

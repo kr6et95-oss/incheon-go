@@ -804,3 +804,21 @@ SOUND_MAP = {"x0": -220, "z0": -280, "cell": 10, "w": 149, "h": 76,
              "water": _chan(np.clip(1 - (_dw - 2) / 22, 0, 1)), "crowd": _chan(np.clip(1 - _dc / 35, 0, 1)),
              "city": _chan(np.clip(1 - (_dr - 8) / 70, 0, 1)), "forest": _chan(np.clip(1 - _df / 18, 0, 1))}
 print("sound map", {k: (v[:12] if isinstance(v, str) else v) for k, v in SOUND_MAP.items()})
+
+# ═══ 17) 체험 자료 (걸어 보기): 물 지도(카약), 수상택시 타는 곳, 밤 불빛, 불꽃 자리 ═══════════════
+import base64 as _b64
+_wm2 = _HR.blank()
+for r in OSMD.rings(_rel, "outer"): _HR.fill(_wm2, r)
+for r in OSMD.rings(_rel, "inner"): _HR.fill(_wm2, r, 0)
+_wm2 = cv2.erode(_wm2, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))           # 물가에서 2 m 안쪽만 (카약이 돌 둔치에 올라가지 않게)
+_wm2 = cv2.resize(_wm2, (_HR.W // 2, _HR.H // 2), interpolation=cv2.INTER_NEAREST) > 0
+WATER_BITS = {"x0": -220.0, "z0": -280.0, "cell": 2.0, "w": int(_wm2.shape[1]), "h": int(_wm2.shape[0]),
+              "b64": _b64.b64encode(np.packbits(_wm2.ravel()).tobytes()).decode()}
+# 밤 불빛: 호숫가를 따라 줄 전구, 호숫가 나무에 감은 전구 (송도 불빛축제 느낌)
+_shore_lights = []
+for c in contours((REGION & (SD < SH_W + 0.4)).astype(np.uint8), GR, step=2.5, min_len=40):
+    seg = [[round(float(x), 1), round(float(z), 1)] for x, z in c]; _shore_lights.append(seg)
+_tree_lights = [[round(float(x), 1), round(float(terr(x, z)) + 4.6, 1), round(float(z), 1)] for x, z, nm in ETREES if nm == "shore"][:160]
+# 불꽃 자리: 호수 가운데 줄에서 고르게
+_fw = [[round(float(q[0]), 1), round(float(q[1]), 1)] for q in _lp[::12]] + [[round(float(PX[i]), 1), round(float(PZ[i]), 1)] for i in range(0, NS, 14)]
+print("fun: water", WATER_BITS["w"], "x", WATER_BITS["h"], "shore strings", len(_shore_lights), "tree lights", len(_tree_lights), "fireworks", len(_fw))

@@ -291,6 +291,17 @@
       noise(t, { dur: 0.35, gain: 0.09 * gain, freq: 1400, q: 0.6, pan, sweepTo: 500 });
       tone(rand(420, 520), t + 0.02, { dur: 0.12, type: "sine", gain: 0.03 * gain, pan, glideTo: 900 });
     },
+    // 불꽃놀이: 피유우~ (올라가는 소리) / 펑! (터지는 소리, 멀수록 작고 둥글게) / 타닥타닥
+    fwLaunch(t, { gain = 1, pan = 0 } = {}) {
+      tone(rand(500, 700), t, { dur: 1.1, type: "sine", gain: 0.035 * gain, attack: 0.08, pan, glideTo: rand(1500, 2100), filter: 3000 });
+      noise(t, { dur: 1.0, gain: 0.025 * gain, freq: 1800, q: 1.5, pan, sweepTo: 3600, attack: 0.2 });
+    },
+    fwBoom(t, { gain = 1, pan = 0 } = {}) {
+      tone(rand(70, 95), t, { dur: 1.3, type: "sine", gain: 0.22 * gain, pan, glideTo: 40 });
+      noise(t, { dur: 1.1, gain: 0.2 * gain, freq: 420, type: "lowpass", pan, buffer: brownBuffer });
+      const n = 10 + Math.floor(Math.random() * 10);
+      for (let i = 0; i < n; i += 1) noise(t + 0.35 + Math.random() * 1.1, { dur: 0.03, gain: 0.03 * gain, freq: rand(2500, 5000), q: 2, pan: pan + rand(-0.4, 0.4) });
+    },
     gateChime(t) {
       [[84, 0], [91, 0.06], [96, 0.12]].forEach(([n, d], i) => {
         bell(midi(n), t + d, { dur: 2, gain: 0.09, bus: sfxBus, pan: (i - 1) * 0.4, ratio: 2, index: 1.1 });

@@ -969,7 +969,12 @@ for k, x in enumerate([-132, -74, 2, 38, 52, 112, 186, 262, 330]):
     PARTS.append((f"mullet{k}", "mullet", FISH, (q[0], WY, q[1]), float(yaw_at(i) + (np.pi if BR.random() < 0.5 else 0.0)), {"kind": "leap", "r": 6.0, "phase": float(k * 1.37 + BR.uniform(0, 1))}))
 for k, (x, z, yw) in enumerate(EAST_FISH):
     PARTS.append((f"emullet{k}", "mullet", FISH, (x, WY, z), yw, {"kind": "leap", "r": 7.0, "phase": float(k * 1.91 + 0.3)}))
-extras = {"water": WY, "water2": TB_WY, "spots": SPOTS, "taxi": TAXI_ROUTE, "sound": SOUND_MAP,
+# 체험: 수상택시 타는 곳(웨스트보트하우스 데크·이스트보트하우스 데크), 카약 빌리는 곳, 밤 불빛, 불꽃놀이 자리 (central_park_east.py)
+FUN = {"water": WATER_BITS, "taxiStops": [[round(float(dc[0]), 1), round(float(dc[1]), 1)], [round(float(_dk[0]), 1), round(float(_dk[1]), 1)]],
+       "kayak": {"dock": [round(float(_dk[0]), 1), round(float(_dk[1]), 1)], "start": [round(float((_dk + _dir * 9)[0]), 1), round(float((_dk + _dir * 9)[1]), 1)]},
+       "lights": {"shore": _shore_lights + [[[round(float(q[0]), 1), round(float(q[1]), 1)] for q in (at(i, sd * (HWs[i] + 1.7)) for i in range(0, near(430), 1))] for sd in (-1, 1)],
+                  "trees": _tree_lights}, "fireworks": _fw}
+extras = {"water": WY, "water2": TB_WY, "spots": SPOTS, "taxi": TAXI_ROUTE, "sound": SOUND_MAP, "fun": FUN,
           "cityBox": [-560, -1200, 1890, 660],                                 # 둘레 도시 모형이 있는 곳: 먼 빌딩 숲은 이 밖에만
           "sway": 1.5,                                                         # 잎·풀이 바람에 살랑여요(걸어 보기 셰이더)
           "cell": 0.7,                                                         # 걸을 곳 칸 크기(공원 전체가 넓어서 0.7 m)

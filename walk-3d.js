@@ -52,7 +52,7 @@ const COACH = () => [
 ];
 let coach = null, tapMark = null;
 let lastHint = null;   // 조각이 하나만 남았을 때 미추가 그쪽을 알려 주는 중: { at, look, f }
-window.IncheonWalk = { found: (id) => foundSet(id).size, stats, debug: () => ({ me, world, view, michu, stepToward, walkTo, waterUniforms }) };
+window.IncheonWalk = { found: (id) => foundSet(id).size, stats, debug: () => ({ me, world, view, michu, stepToward, walkTo, waterUniforms, fun }) };
 
 function radialTexture(stops) {
   const c = document.createElement("canvas"); c.width = c.height = 128;
@@ -104,7 +104,7 @@ function makeClouds() {
 }
 
 // ── 물결 셰이더: 물 높이 근처의 파란 면만 골라, 시간에 따라 일렁이는 법선과 매끈한 반사를 줍니다 ──────
-const waterUniforms = { uTime: { value: 0 }, uWaterY: { value: -0.75 }, uWaterY2: { value: -999 }, uSway: { value: 0 } };   // uSway: 잎·풀 살랑임 세기(장면 extras.sway)   // uWaterY2: 둘째 물 높이(트라이볼 물마당 등)
+const waterUniforms = { uTime: { value: 0 }, uWaterY: { value: -0.75 }, uWaterY2: { value: -999 }, uSway: { value: 0 }, uNight: { value: 0 } };   // uSway: 잎·풀 살랑임 세기(장면 extras.sway)   // uWaterY2: 둘째 물 높이(트라이볼 물마당 등)
 // 바람: 초록 잎(과 분홍 벚꽃)·풀 포기의 꼭짓점을 높이에 따라 조금씩 흔들어요. 자리마다 박자가 달라 숲이 물결치듯 살랑여요.
 // 꼭짓점 색으로 고르니 땅(낮은 곳)·건물은 그대로예요. 같은 자리 꼭짓점은 같이 움직여 틈이 벌어지지 않아요.
 const SWAY_VERTEX = `#include <begin_vertex>
@@ -126,13 +126,14 @@ function addWaterShader(material, fixedY = null) {   // fixedY: 장면 물 높�
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = waterUniforms.uTime; shader.uniforms.uWaterY = waterY; shader.uniforms.uWaterY2 = waterY2;
     shader.uniforms.uSway = fixedY == null ? waterUniforms.uSway : { value: 0 };
+    shader.uniforms.uNight = waterUniforms.uNight;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWalkPos; uniform float uTime; uniform float uSway;")
       .replace("#include <begin_vertex>", SWAY_VERTEX)
       .replace("#include <project_vertex>", "#include <project_vertex>\nvWalkPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
-varying vec3 vWalkPos; uniform float uTime; uniform float uWaterY; uniform float uWaterY2; float walkWater = 0.0; vec2 walkG = vec2(0.0);
+varying vec3 vWalkPos; uniform float uTime; uniform float uWaterY; uniform float uWaterY2; uniform float uNight; float walkWater = 0.0; vec2 walkG = vec2(0.0);
 vec2 walkWave(vec2 p, vec2 d, float k, float s, float a) { return a * k * d * cos(dot(p, d) * k + uTime * s); }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
 walkWater = max(step(abs(vWalkPos.y - uWaterY), 0.07), step(abs(vWalkPos.y - uWaterY2), 0.03)) * step(diffuseColor.r + 0.08, diffuseColor.b);
@@ -144,6 +145,13 @@ if (walkWater > 0.5) {
 }`)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nif (walkWater > 0.5) roughnessFactor = 0.1;")
       .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nif (walkWater > 0.5) metalnessFactor = 0.0;")
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+if (uNight > 0.0) {   // 밤: 가로등 유리(연노랑)는 환하게, 한옥 창호지(밝은 미색)는 은은하게
+  vec3 dc = diffuseColor.rgb; float mx = max(dc.r, 1e-3);
+  float lampC = step(0.35, dc.r) * step(0.8, dc.g / mx) * step(dc.g / mx, 0.97) * step(0.25, dc.b / mx) * step(dc.b / mx, 0.6);
+  float paper = step(0.45, dc.r) * step(0.9, dc.g / mx) * step(0.78, dc.b / mx) * step(dc.b / mx, 0.93) * step(vWalkPos.y, 4.0) * step(0.3, vWalkPos.y);
+  totalEmissiveRadiance += (vec3(1.0, 0.8, 0.45) * lampC * 3.5 + vec3(1.0, 0.78, 0.5) * paper * 0.35) * uNight;
+}`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
 if (walkWater > 0.5) normal = normalize((viewMatrix * vec4(normalize(vec3(-walkG.x, 1.0, -walkG.y)), 0.0)).xyz);`);
   };
@@ -395,7 +403,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL) {
 }
 
 // ── 화면 ─────────────────────────────────────────────────────────────────────
-let ui = null, renderer, scene, camera, sunLight, raf = 0, lastTime = 0;
+let ui = null, renderer, scene, camera, sunLight, raf = 0, lastTime = 0, ambLight = null, hemiLight = null, fillLight = null;
 let world = null;        // 지금 열린 랜드마크: { id, def, root, statics, movers, grid, frags, spots }
 let michu = null, michuShadow = null, michuGlow = null;
 const michuMats = []; let michuOp = 1;   // 카메라가 바짝 붙으면 미추를 살짝 비치게 (앞을 가리지 않게)
@@ -412,6 +420,7 @@ function build() {
     <button class="close-quiz walk-close" type="button" data-w-close aria-label="걸어 보기 닫기">×</button>
     <p class="walk-hint" data-w-hint>가고 싶은 곳을 눌러요 · 끌어서 둘러보기</p>
     <p class="walk-loading" data-w-loading>가는 중…</p>
+    <div class="walk-actions" data-w-actions hidden></div>
     <section class="walk-card glass" data-w-card hidden role="dialog" aria-live="polite">
       <span class="quiz-step" data-w-step></span>
       <h3 data-w-title></h3>
@@ -422,7 +431,8 @@ function build() {
   document.body.appendChild(wrap);
   const $ = (s) => wrap.querySelector(s);
   ui = { wrap, canvas: $("canvas"), name: $("[data-w-name]"), count: $("[data-w-count]"), hint: $("[data-w-hint]"), loading: $("[data-w-loading]"),
-    card: $("[data-w-card]"), step: $("[data-w-step]"), title: $("[data-w-title]"), text: $("[data-w-text]"), michu: $("[data-w-michu]"), ok: $("[data-w-ok]") };
+    card: $("[data-w-card]"), step: $("[data-w-step]"), title: $("[data-w-title]"), text: $("[data-w-text]"), michu: $("[data-w-michu]"), ok: $("[data-w-ok]"),
+    actions: $("[data-w-actions]") };
   $("[data-w-close]").addEventListener("click", close);
   ui.ok.addEventListener("click", () => { ui.card.hidden = true; sound("close"); if (world?.done) close(); else hintLast(); });
 
@@ -438,8 +448,8 @@ function build() {
   scene.fog = new THREE.Fog(HORIZON.clone(), LOW_POWER ? 120 : 160, LOW_POWER ? 520 : 900);   // 휴대폰은 먼 곳을 안 그려서 안개도 가깝게
   camera = new THREE.PerspectiveCamera(50, 1, 0.3, 2400);
   scene.add(camera);
-  scene.add(new THREE.AmbientLight(0xe2ece8, 0.3));
-  scene.add(new THREE.HemisphereLight(0xecf9ff, 0x6b7268, 0.9));
+  ambLight = new THREE.AmbientLight(0xe2ece8, 0.3); scene.add(ambLight);
+  hemiLight = new THREE.HemisphereLight(0xecf9ff, 0x6b7268, 0.9); scene.add(hemiLight);
   sunLight = new THREE.DirectionalLight(0xfff5df, 2.8);
   sunLight.castShadow = !LOW_POWER;
   sunLight.shadow.mapSize.set(2048, 2048);
@@ -447,7 +457,7 @@ function build() {
   sunLight.shadow.camera.updateProjectionMatrix();
   sunLight.shadow.bias = -0.0005; sunLight.shadow.normalBias = 0.04;
   scene.add(sunLight, sunLight.target);
-  const fill = new THREE.DirectionalLight(0x9fd8ef, 0.9); fill.position.set(75, 45, -80); scene.add(fill);
+  fillLight = new THREE.DirectionalLight(0x9fd8ef, 0.9); fillLight.position.set(75, 45, -80); scene.add(fillLight);
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene(); envScene.add(skyDome(50, true));
   scene.environment = pmrem.fromScene(envScene, 0.02).texture;
@@ -615,6 +625,12 @@ function tapAt(clientX, clientY) {
   if (!world || !ui.card.hidden) return;
   const r = ui.canvas.getBoundingClientRect();
   raycaster.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
+  if (fun.ride) {                                                            // 탄 동안: 카약은 누른 물 위로 저어 가요 (수상택시는 그대로)
+    if (fun.ride.kind === "kayak") {
+      const hitW = new THREE.Vector3(); if (raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -WATER_Y()), hitW)) { fun.ride.target = hitW; showGoalMark(hitW); }
+    }
+    return;
+  }
   const hit = raycaster.intersectObject(world.statics, true)[0];
   if (!hit) return;
   walkTo(hit.point.x, hit.point.z);
@@ -728,7 +744,7 @@ async function loadWorld(def) {
     sc.updateMatrixWorld(true);
     sc.traverse((o) => { if (o.isMesh) { o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld); tiles.push({ o, c: bs.center, r: bs.radius, far }); } });
   }
-  const data = { root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null };
+  const data = { root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null };
   cache.set(def.id, data);
   loadNeighbors(near, root, url); // 둘레 랜드마크는 장면이 뜬 뒤 하나씩 나타나요
   return data;
@@ -999,7 +1015,7 @@ function addCityWindows(material) {
       .replace("#include <common>", "#include <common>\nvarying vec3 vCityPos;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvCityPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vCityPos; float cityWin = 0.0;")
+      .replace("#include <common>", "#include <common>\nvarying vec3 vCityPos; uniform float uNight; float cityWin = 0.0; float cityLit = 0.0;")
       .replace("#include <color_fragment>", `#include <color_fragment>
 {
   vec3 vCityN = normalize(cross(dFdx(vCityPos), dFdy(vCityPos)));   // 모형에 법선이 없어 화면 기울기로 면 방향을 구해요
@@ -1009,9 +1025,12 @@ function addCityWindows(material) {
     float fy = fract(vCityPos.y / 3.0), fx = fract(along / 2.6);
     cityWin = step(0.32, fy) * step(fy, 0.82) * step(0.14, fx) * step(fx, 0.86);
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.58, 0.68), cityWin);
+    cityLit = cityWin * step(0.5, fract(sin(dot(floor(vec2(along / 2.6, vCityPos.y / 3.0)), vec2(12.9898, 78.233))) * 43758.5453));
   }
 }`)
-      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.18, cityWin);");
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.18, cityWin);")
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.82, 0.52) * cityLit * uNight * 1.3;");   // 밤: 창문 절반쯤 불이 켜져요
+    shader.uniforms.uNight = waterUniforms.uNight;
   };
   material.customProgramCacheKey = () => "walk-city-win";
   material.needsUpdate = true;
@@ -1235,7 +1254,7 @@ function animateMovers(movers, t, dt) {
       obj.position.set(x, it.base.y + Math.sin(t * 1.4 + phase) * 0.05, z);
       obj.rotation.set(Math.sin(t * 1.1 + phase) * 0.035, yaw, Math.sin(t * 1.3 + phase * 2) * 0.05, "YXZ");
     } else if (it.kind === "taxi" && loop) {
-      it.u = (it.u + (dt * 3.2) / loop.getLength()) % 1;
+      it.u = (it.u + (dt * 3.2 * (it.boost || 1)) / loop.getLength()) % 1;
       const p = loop.getPointAt(it.u), d = loop.getTangentAt(it.u);
       const want = Math.atan2(-d.z, d.x); // 뱃머리(+x)를 가는 쪽으로
       let diff = want - it.yawNow; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); it.yawNow += diff * Math.min(1, dt * 3);
@@ -1409,6 +1428,7 @@ async function open(id) {
     return { ...f, index: i, group, pos: p, taken: found.has(f.spot) };
   }).filter(Boolean);
   world = { id, def, ...data, frags, done: false };
+  setupFun(data);
   const st = data.spots[def.walk.start] || [0, 0, 0];
   me.pos.set(st[0], 0, st[2]); me.h = data.grid.dropAt(st[0], st[2], st[1]); me.goal = null; me.moving = false;
   // 시작 자리가 물·벽 속이면 가장 가까운 땅으로 옮겨요
@@ -1432,6 +1452,8 @@ function close() {
   if (!ui || ui.wrap.hidden) return;
   ui.wrap.hidden = true; document.body.classList.remove("walk-open");
   cancelAnimationFrame(raf); raf = 0; keys.clear();
+  if (fun.ride) { if (fun.ride.kind === "taxi") fun.ride.it.boost = 1; if (fun.ride.kind === "kayak") fun.ride.obj.removeFromParent(); fun.ride = null; }
+  fun.fwUntil = 0; fun.bursts.forEach((b) => b.obj.removeFromParent()); fun.bursts = [];
   coach = null; lastHint = null; if (tapMark) tapMark.visible = false;
   sound("close");
   try { window.IncheonSound?.ambience(null); } catch { /* 소리 없음 */ }
@@ -1483,6 +1505,177 @@ function stepToward(grid, who, dir, length) {
 
 // ── 한 장면 그리기 ──────────────────────────────────────────────────────────
 const tmp = new THREE.Vector3();
+// ═══ 체험 (extras.fun 이 있는 장면 — 센트럴파크): 수상택시 타기 · 카약 · 밤 불빛 · 불꽃놀이 ═══════════════════
+// 진짜 센트럴파크처럼: 웨스트·이스트보트하우스에서 수상택시를 타고 호수를 돌고, 이스트보트하우스에서 카약을 빌려 노를 저어요.
+// 밤에는 가로등·한옥 창호지·빌딩 창문·호숫가 전구에 불이 켜지고(송도 불빛축제 느낌), 불꽃놀이도 볼 수 있어요.
+const fun = { data: null, water: null, night: 0, nightOn: false, lights: null, bursts: [], fwUntil: 0, nextFw: 0, ride: null, checkAt: 0, btn: {} };
+const NIGHT_FOG = new THREE.Color(0x0d1726), NIGHT_SKY = new THREE.Color(0.1, 0.13, 0.3);
+function isWater(x, z) {
+  const W = fun.water; if (!W) return false;
+  const i = Math.floor((x - W.x0) / W.cell), j = Math.floor((z - W.z0) / W.cell);
+  if (i < 0 || j < 0 || i >= W.w || j >= W.h) return false;
+  const k = j * W.w + i; return (W.bits[k >> 3] >> (7 - (k & 7))) & 1;
+}
+let glowTex = null;
+const glowTexture = () => (glowTex = glowTex || radialTexture([[0, "rgba(255,255,255,1)"], [0.3, "rgba(255,255,255,.7)"], [1, "rgba(255,255,255,0)"]]));
+function makeFestivalLights(L) {
+  const pos = [], col = [], c = new THREE.Color();
+  const PAL = [0xff5fb4, 0x5fe6ff, 0xffd34f, 0xa98bff, 0xffffff];
+  (L.shore || []).forEach((line, li) => line.forEach(([x, z], k) => { pos.push(x, 0.95, z); c.setHex(PAL[(k + li) % PAL.length]); col.push(c.r, c.g, c.b); }));
+  (L.trees || []).forEach(([x, y, z], ti) => {
+    for (let k = 0; k < 34; k++) {
+      const a = k * 2.399 + ti, h = (k / 34) * 2 - 1, r = Math.sqrt(1 - h * h);
+      pos.push(x + Math.cos(a) * r * 2.4, y + h * 1.6, z + Math.sin(a) * r * 2.4); c.setHex(k % 3 ? 0xffe2a0 : 0xfff6e0); col.push(c.r, c.g, c.b);
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  const p = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.55, map: glowTexture(), vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  p.visible = false; p.frustumCulled = false; return p;
+}
+function setupFun(data) {
+  fun.data = data.fun || null; fun.ride = null; fun.bursts.forEach((b) => b.obj.removeFromParent()); fun.bursts = []; fun.fwUntil = 0;
+  ui.actions.hidden = !fun.data; ui.actions.innerHTML = "";
+  if (!fun.data) { applyNight(0); return; }
+  const W = fun.data.water; fun.water = W ? { ...W, bits: Uint8Array.from(atob(W.b64), (ch) => ch.charCodeAt(0)) } : null;
+  if (!fun.lights) { fun.lights = makeFestivalLights(fun.data.lights || {}); }
+  data.root.add(fun.lights);
+  // 수상택시 타는 곳: 고리 길에서 가장 가까운 자리(u)를 미리 재 둬요
+  const loop = data.movers.loop;
+  fun.stops = (fun.data.taxiStops || []).map(([x, z], k) => {
+    let best = 0, bd = Infinity; const v = new THREE.Vector3();
+    for (let i = 0; i < 800; i++) { loop?.getPointAt(i / 800, v); const d = Math.hypot(v.x - x, v.z - z); if (d < bd) { bd = d; best = i / 800; } }
+    return { x, z, u: best, land: data.spots[k === 0 ? "boathouse" : "canoe"] };
+  });
+  const mk = (key, label, onClick) => { const b = document.createElement("button"); b.type = "button"; b.className = "walk-act"; b.textContent = label; b.addEventListener("click", (e) => { e.stopPropagation(); onClick(); }); ui.actions.appendChild(b); fun.btn[key] = b; return b; };
+  mk("taxi", "⛴ 수상택시 타기", boardTaxi); mk("kayak", "🛶 카약 타기", boardKayak); mk("leave", "⬆ 내리기", leaveRide);
+  mk("night", "🌙 밤으로", () => toggleNight()); mk("fw", "🎆 불꽃놀이", startFireworks);
+  fun.btn.taxi.hidden = fun.btn.kayak.hidden = fun.btn.leave.hidden = true;
+  applyNight(fun.nightOn ? 1 : 0);
+}
+function updateFunButtons(t) {
+  if (!fun.data || t < fun.checkAt) return; fun.checkAt = t + 0.3;
+  const R = fun.ride, d = (q) => (q ? Math.hypot(q[0] - me.pos.x, q[1] - me.pos.z) : Infinity);
+  const nearStop = fun.stops?.some((s) => d([s.x, s.z]) < 28);
+  fun.btn.taxi.hidden = !!R || !nearStop;
+  fun.btn.kayak.hidden = !!R || d(fun.data.kayak?.dock) > 30;
+  fun.btn.leave.hidden = !R;
+  fun.btn.leave.textContent = R?.kind === "kayak" ? "🛶 카약에서 내리기" : "⛴ 배에서 내리기";
+  fun.btn.night.textContent = fun.nightOn ? "☀ 낮으로" : "🌙 밤으로";
+}
+function boardTaxi() {
+  const taxis = world.movers.filter((m) => m.kind === "taxi"); if (!taxis.length || !fun.stops?.length) return;
+  const stop = fun.stops.slice().sort((a, b) => Math.hypot(a.x - me.pos.x, a.z - me.pos.z) - Math.hypot(b.x - me.pos.x, b.z - me.pos.z))[0];
+  const it = taxis.slice().sort((a, b) => ((stop.u - a.u + 1) % 1) - ((stop.u - b.u + 1) % 1))[taxis.length - 1];   // 막 지나간 배 말고, 곧 올 배를 불러요
+  it.u = stop.u; it.boost = 3;
+  fun.ride = { kind: "taxi", it, y: 0.3 };                                   // 미추는 배 지붕 위에서 둥실 (구경하기 좋게) me.goal = null; me.route = null; me.final = null;
+  setHint("수상택시에 탔어! 호수를 한 바퀴 돌아 볼까? 내리고 싶으면 '배에서 내리기'를 눌러.", true); sound("open");
+  fun.checkAt = 0;
+}
+function boardKayak() {
+  const src = world.movers.find((m) => m.obj.name === "kayak-dock-0")?.obj; const st = fun.data.kayak?.start; if (!src || !st) return;
+  const obj = src.clone(true); obj.name = "my-kayak"; world.root.add(obj);
+  me.pos.set(st[0], 0, st[1]);
+  const dir = new THREE.Vector3(st[0] - fun.data.kayak.dock[0], 0, st[1] - fun.data.kayak.dock[1]).normalize();
+  fun.ride = { kind: "kayak", obj, dir, speed: 0, target: null, y: WATER_Y() - HOVER + 0.62 }; me.goal = null; me.route = null; me.final = null;
+  setHint("카약을 빌렸어! 물 위를 눌러서 저어 가 봐. (키보드 방향키도 돼)", true); sound("open");
+  fun.checkAt = 0;
+}
+function WATER_Y() { return world?.water ?? -0.75; }
+function leaveRide() {
+  const R = fun.ride; if (!R) return;
+  if (R.kind === "taxi") R.it.boost = 1;
+  if (R.kind === "kayak") R.obj.removeFromParent();
+  fun.ride = null;
+  // 타는 곳 가까이면 그 보트하우스 앞에, 아니면 가장 가까운 물가 땅으로 내려 줘요
+  const stop = fun.stops?.find((s) => Math.hypot(s.x - me.pos.x, s.z - me.pos.z) < 70);
+  let p = stop?.land ? [stop.land[0], stop.land[2], world.grid.dropAt(stop.land[0], stop.land[2], 0)] : null;
+  if (R.kind === "kayak" && Math.hypot(fun.data.kayak.dock[0] - me.pos.x, fun.data.kayak.dock[1] - me.pos.z) < 70) { const s = world.spots.canoe; if (s) p = [s[0], s[2], world.grid.dropAt(s[0], s[2], 0)]; }
+  if (!p) { const n = world.grid.nearest(me.pos.x, me.pos.z, 0, 80); if (n) p = n; }
+  if (p) { me.pos.set(p[0], 0, p[1]); me.h = p[2]; }
+  setHint(HINT); sound("close"); fun.checkAt = 0;
+}
+// 탄 동안: 미추는 배 위에 앉아 함께 가요(카약은 직접 저어요). 걷기는 쉬어요.
+function updateRide(t, dt, kdir) {
+  const R = fun.ride; if (!R) return false;
+  if (R.kind === "taxi") {
+    const o = R.it.obj, yaw = R.it.yawNow ?? o.rotation.y, fx = Math.cos(yaw), fz = -Math.sin(yaw);
+    me.pos.set(o.position.x - fx * 2.6, 0, o.position.z - fz * 2.6); me.dir.set(fx, 0, fz); me.moving = true;
+  } else {
+    let dir = null;
+    if (kdir.lengthSq() > 0) { dir = kdir.clone(); R.target = null; }
+    else if (R.target) { const d = tmp.copy(R.target).sub(me.pos).setY(0); if (d.length() < 1.0) R.target = null; else dir = d.normalize().clone(); }
+    R.speed += ((dir ? 3.4 : 0) - R.speed) * Math.min(1, dt * (dir ? 1.2 : 0.8));
+    if (dir) R.dir.lerp(dir, Math.min(1, dt * 2.5)).normalize();
+    const nx = me.pos.x + R.dir.x * R.speed * dt, nz = me.pos.z + R.dir.z * R.speed * dt;
+    if (isWater(nx, nz)) { me.pos.x = nx; me.pos.z = nz; } else { R.speed *= 0.2; R.target = null; me.bump = t; }
+    me.dir.copy(R.dir); me.moving = R.speed > 0.3;
+    R.obj.position.set(me.pos.x, Math.sin(t * 1.4) * 0.04, me.pos.z);
+    R.obj.rotation.set(Math.sin(t * 1.1) * 0.03, Math.atan2(-R.dir.z, R.dir.x), Math.sin(t * 1.3) * 0.04 + (me.moving ? Math.sin(t * 5) * 0.03 : 0), "YXZ");
+  }
+  return true;
+}
+function toggleNight(on) { fun.nightOn = on ?? !fun.nightOn; fun.checkAt = 0; sound(fun.nightOn ? "open" : "close"); }
+const _skyBase = new THREE.Color(1, 1, 1), _c = new THREE.Color();
+function applyNight(k) {
+  fun.night = k; waterUniforms.uNight.value = k;
+  if (skyMesh) skyMesh.traverse((o) => { if (o.isMesh && o.material?.color) o.material.color.copy(_skyBase).lerp(NIGHT_SKY, k); });
+  if (scene?.fog) scene.fog.color.copy(HORIZON).lerp(NIGHT_FOG, k);
+  if (clouds) clouds.traverse((o) => { if (o.isMesh) { o.material.color.setScalar(1 - 0.8 * k); o.material.opacity = 0.92 - 0.5 * k; } });
+  if (sunLight) { sunLight.intensity = 2.8 - 2.45 * k; sunLight.color.setHex(0xfff5df).lerp(_c.setHex(0x9fb6ff), k); }
+  if (hemiLight) hemiLight.intensity = 0.9 - 0.62 * k;
+  if (ambLight) ambLight.intensity = 0.3 - 0.14 * k;
+  if (fillLight) fillLight.intensity = 0.9 - 0.75 * k;
+  if (scene) scene.environmentIntensity = 0.5 - 0.36 * k;
+  if (fun.lights) { fun.lights.visible = k > 0.02; fun.lights.material.opacity = k; }
+}
+function updateNight(dt) {
+  const want = fun.data && fun.nightOn ? 1 : 0;
+  if (Math.abs(fun.night - want) > 1e-3) applyNight(fun.night + Math.sign(want - fun.night) * Math.min(Math.abs(want - fun.night), dt / 2.5));
+}
+// 불꽃놀이: 호수 위 여기저기서 피유우~ 펑! (소리는 거리만큼 늦게 들려요)
+function startFireworks() {
+  const t = performance.now() / 1000;
+  fun.fwUntil = t + 30; fun.nextFw = t + 0.4;
+  if (!fun.nightOn) toggleNight(true);
+  setHint("불꽃놀이 시작! 호수 위 하늘을 봐!", true);
+}
+const FW_COLORS = [0xff4d6d, 0xffd166, 0x4cc9f0, 0x90f1a8, 0xc77dff, 0xffffff, 0xff9f1c];
+function spawnBurst(t) {
+  const list = fun.data.fireworks || []; camera.getWorldDirection(_fwd);
+  const cand = list.filter(([x, z]) => { const dx = x - me.pos.x, dz = z - me.pos.z, d = Math.hypot(dx, dz); return d > 45 && d < 200 && (dx * _fwd.x + dz * _fwd.z) / d > 0.45; });
+  const pick = cand.length ? cand[Math.floor(Math.random() * cand.length)] : [me.pos.x + _fwd.x * 140, me.pos.z + _fwd.z * 140];
+  const x = pick[0] + (Math.random() - 0.5) * 30, z = pick[1] + (Math.random() - 0.5) * 30, h = 40 + Math.random() * 35;
+  const N = LOW_POWER ? 120 : 220, pos = new Float32Array(N * 3), vel = [];
+  for (let i = 0; i < N; i++) { const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u), s = 22 + Math.random() * 9; vel.push([Math.cos(a) * r * s, u * s, Math.sin(a) * r * s]); pos.set([x, WATER_Y(), z], i * 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  const col = FW_COLORS[Math.floor(Math.random() * FW_COLORS.length)];
+  const obj = new THREE.Points(g, new THREE.PointsMaterial({ size: 1.6, map: glowTexture(), color: col, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  obj.frustumCulled = false; world.root.add(obj);
+  const d = Math.hypot(x - me.pos.x, z - me.pos.z), gain = Math.max(0.25, 1 - d / 320), pan = panOf(x, z);
+  try { window.IncheonSound?.play("fwLaunch", { gain: gain * 0.8, pan }); } catch { /* 소리 없음 */ }
+  fun.bursts.push({ obj, vel, x, z, h, t0: t, boomed: false, delay: d / 340, gain, pan });
+}
+function updateFireworks(t, dt) {
+  if (!fun.data) return;
+  if (t < fun.fwUntil && t > fun.nextFw) { spawnBurst(t); fun.nextFw = t + 0.6 + Math.random() * 1.1; if (Math.random() < 0.25) fun.nextFw = t + 0.15; }
+  for (let i = fun.bursts.length - 1; i >= 0; i--) {
+    const b = fun.bursts[i], age = t - b.t0, p = b.obj.geometry.attributes.position, N = p.count, RISE = 1.3;
+    if (age < RISE) {                                                       // 올라가는 불꽃 꼬리: 점들이 한 줄로
+      for (let k = 0; k < N; k++) { const f = Math.min(1, (age - (k % 12) * 0.03) / RISE); p.setXYZ(k, b.x, WATER_Y() + Math.max(0, f) * b.h, b.z); }
+      b.obj.material.size = 1.8;
+    } else {
+      const a = age - RISE;
+      if (!b.boomed) { b.boomed = true; setTimeout(() => { try { window.IncheonSound?.play("fwBoom", { gain: b.gain, pan: b.pan }); } catch { /* 소리 없음 */ } }, b.delay * 1000); }
+      const drag = Math.exp(-a * 1.1), fall = 4.5 * a * a;
+      for (let k = 0; k < N; k++) { const v = b.vel[k]; const s = (1 - drag) / 1.1; p.setXYZ(k, b.x + v[0] * s, WATER_Y() + b.h + v[1] * s - fall, b.z + v[2] * s); }
+      b.obj.material.size = 3.4 * (1 - a / 3.5); b.obj.material.opacity = Math.max(0, 1 - a / 2.4);
+      if (a > 2.5) { b.obj.removeFromParent(); b.obj.geometry.dispose(); b.obj.material.dispose(); fun.bursts.splice(i, 1); continue; }
+    }
+    p.needsUpdate = true;
+  }
+}
+
 function frame(now) {
   raf = requestAnimationFrame(frame);
   const t = now / 1000, dt = Math.min(0.05, t - lastTime); const t0 = performance.now();
@@ -1507,12 +1700,15 @@ function frame(now) {
   if (keys.has("tr")) view.yaw -= dt * 1.6;
   const kdir = new THREE.Vector3();
   if (keys.has("f")) kdir.add(fwd); if (keys.has("b")) kdir.sub(fwd); if (keys.has("l")) kdir.sub(right); if (keys.has("r")) kdir.add(right);
-  if (kdir.lengthSq() > 0) { kdir.normalize(); me.route = null; me.final = null; setGoal(me.pos.x + kdir.x * 3, me.pos.z + kdir.z * 3); }
+  if (kdir.lengthSq() > 0 && !fun.ride) { kdir.normalize(); me.route = null; me.final = null; setGoal(me.pos.x + kdir.x * 3, me.pos.z + kdir.z * 3); }
+  if (kdir.lengthSq() > 0) kdir.normalize();
   if (!ui.card.hidden) me.goal = null;
+  updateFunButtons(t); updateNight(dt); updateFireworks(t, dt);
+  const riding = updateRide(t, dt, kdir);
 
   // 걷기: 목표 쪽으로 작은 걸음씩, 막히면 옆으로 미끄러지기, 그래도 막히면 멈춤
-  me.moving = false;
-  if (me.goal) {
+  if (!riding) me.moving = false;
+  if (!riding && me.goal) {
     tmp.subVectors(me.goal, me.pos).setY(0);
     const dist = tmp.length();
     if (dist < (me.route?.length ? 0.6 : 0.3)) {
@@ -1533,7 +1729,7 @@ function frame(now) {
   }
 
   // 물·벽 속에 갇히면(디딜 곳이 없으면) 가장 가까운 땅으로 꺼내 줘요. 1초에 한 번만 살펴요
-  if (t - (me.checkAt || 0) > 1) {
+  if (!riding && t - (me.checkAt || 0) > 1) {
     me.checkAt = t;
     if (world.grid.surface(me.pos.x, me.pos.z, me.h) === null) {
       const n = world.grid.nearest(me.pos.x, me.pos.z, me.h);
@@ -1543,8 +1739,8 @@ function frame(now) {
 
   // 미추: 둥실둥실, 가는 쪽을 보며 살짝 기울기
   const bob = calm ? 0 : Math.sin(t * 2.2) * 0.12;
-  const groundY = me.h;
-  michu.position.set(me.pos.x, groundY + HOVER + bob, me.pos.z);
+  const groundY = riding ? fun.ride.y : me.h;
+  michu.position.set(me.pos.x, groundY + HOVER + (riding ? bob * 0.3 : bob), me.pos.z);
   const wantYaw = Math.atan2(me.dir.x, me.dir.z);
   let dy = wantYaw - michu.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
   michu.rotation.y += dy * Math.min(1, dt * 6);
@@ -1552,7 +1748,7 @@ function frame(now) {
   michu.rotation.z = calm ? 0 : Math.sin(t * 1.7) * 0.06 + (t - me.bump < 0.4 ? Math.sin((t - me.bump) * 40) * 0.12 : 0);
   michuShadow.position.set(me.pos.x, groundY + 0.04, me.pos.z);
   michuShadow.scale.setScalar(1 - bob * 0.6);
-  michuGlow.intensity = LOW_POWER ? 0 : 5 + Math.sin(t * 3) * 1.2;
+  michuGlow.intensity = LOW_POWER ? 0 : (5 + Math.sin(t * 3) * 1.2) * (1 + fun.night * 1.5);
 
   // 기억 조각: 빛 구슬이 둥실, 가까이 가면 주워요
   for (const f of world.frags) {
