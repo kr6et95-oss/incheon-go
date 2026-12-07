@@ -798,17 +798,18 @@ window.INCHEON_GO_WORLD = {
     },
     {
       id: "wolmi-theme-park",
-      facts: ["월미도 바닷가 문화의거리에 있는 놀이공원이에요", "1992년 '마이랜드'로 문을 열고 2009년 월미테마파크로 새로 열었어요", "집 모양 곤돌라를 단 알록달록한 대관람차가 월미도의 상징이에요"],
+      facts: ["바다를 마주한 월미도 문화의거리 산책로 옆에 있는 놀이공원이에요", "1992년 '마이랜드'로 문을 열고 2009년 월미테마파크로 새로 열었어요", "DJ가 입담으로 흥을 돋우는 디스코팡팡과 알록달록한 대관람차가 월미도의 명물이에요"],
       checkin: { radiusM: 150 },
       chapter: "port",
       name: "월미테마파크",
       englishName: "WOLMI THEME PARK",
-      caption: "바닷가 놀이공원 · 대관람차",
+      caption: "바닷가 놀이공원 · 디스코팡팡 · 산책로",
       center: [126.596567, 37.471462],
       height: 52,
-      camera: { zoom: 18.3, pitch: 64, bearing: 60 },
+      camera: { zoom: 18.8, pitch: 64, bearing: 70 },
       // 코드로 만든 모델(tools/make_wolmi_theme_park.py, AI 생성 아님): OSM 놀이공원 자리 + 사진 참고. 대관람차 지름 약 30 m(사진으로 어림).
-      model: { url: "./assets/wolmi-theme-park/wolmi-theme-park.glb?v=20261207tp", fit: "none", recenter: false, groundShadow: false, brightness: 0.95 },
+      // 디스코팡팡(타가다)과 놀이공원 서쪽~북쪽 바닷가 산책로(OSM 해안선·월미문화로, 약 430 m)도 같이 들어 있어 extentM 을 넉넉히 줘요.
+      model: { url: "./assets/wolmi-theme-park/wolmi-theme-park.glb?v=20261208dp", fit: "none", recenter: false, groundShadow: false, brightness: 0.95, extentM: 360 },
     },
     {
       id: "chamseongdan",
