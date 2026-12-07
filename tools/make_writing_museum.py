@@ -54,7 +54,7 @@ class Mesh:
         self.t += uvs if uvs else [(0, 0)] * 3
         self.i += [k, k + 1, k + 2]
 
-wall, roof, ground, slate, glass, grass, rail, water, stone = (Mesh() for _ in range(9))
+wall, roof, ground, slate, glass, grass, rail, water, stone, paver = (Mesh() for _ in range(10))
 UP = np.array([0, 1.0, 0])
 def P3(x, z, h): return np.array([x, h, z], float)
 
@@ -145,6 +145,35 @@ def box(p0, p1, width, h0, h1, mesh):
         mesh.quad(P3(*a, y0), P3(*b, y0), P3(*b, y1), P3(*a, y1), np.array([o[0], 0, o[1]]))
     mesh.quad(*[P3(*v, y1) for v in q], UP)
 
+def slab(p, ang, size, h=0.07, mesh=None, jitter=0.0):
+    """디딤돌: 네모난 얇은 판(위가 살짝 둥글게 깎인 듯 테두리를 낮춰요)."""
+    mesh = mesh or paver
+    c, s_ = math.cos(ang), math.sin(ang); hs = size / 2
+    def at(u, v, y): return P3(p[0] + u * c - v * s_, p[1] + u * s_ + v * c, GROUND + y)
+    q = [(-hs, -hs), (hs, -hs), (hs, hs), (-hs, hs)]; e = 0.05
+    qi = [(u - math.copysign(e, u), v - math.copysign(e, v)) for u, v in q]
+    for k in range(4):
+        (u0, v0), (u1, v1) = q[k], q[(k + 1) % 4]; (i0, j0), (i1, j1) = qi[k], qi[(k + 1) % 4]
+        o = at((u0 + u1) / 2, (v0 + v1) / 2, 0) - at(0, 0, 0)
+        mesh.quad(at(u0, v0, -0.02), at(u1, v1, -0.02), at(u1, v1, h - 0.025), at(u0, v0, h - 0.025), o)
+        mesh.quad(at(u0, v0, h - 0.025), at(u1, v1, h - 0.025), at(i1, j1, h), at(i0, j0, h), o + UP * 1.2)
+    mesh.quad(*[at(u, v, h) for u, v in qi], UP)
+
+def pebble(p, rx, rz, h, ang=0.0, mesh=None, nu=18, nv=6):
+    """둥근 조약돌 모양 의자(위 반쪽 타원체)."""
+    mesh = mesh or stone
+    c, s_ = math.cos(ang), math.sin(ang)
+    def at(t, f):
+        x, z = rx * math.cos(t) * math.cos(f), rz * math.sin(t) * math.cos(f)
+        return P3(p[0] + x * c - z * s_, p[1] + x * s_ + z * c, GROUND + h * math.sin(f)), np.array([math.cos(t) * math.cos(f) / rx * c - math.sin(t) * math.cos(f) / rz * s_, math.sin(f) / h, math.cos(t) * math.cos(f) / rx * s_ + math.sin(t) * math.cos(f) / rz * c])
+    for i in range(nu):
+        t0, t1 = 2 * math.pi * i / nu, 2 * math.pi * (i + 1) / nu
+        for j in range(nv):
+            f0, f1 = (math.pi / 2) * j / nv, (math.pi / 2) * (j + 1) / nv
+            (a, na), (b, nb), (cc, nc), (dd, nd) = at(t0, f0), at(t1, f0), at(t1, f1), at(t0, f1)
+            if j == nv - 1: mesh.tri(a, b, cc, na + nb + nc)
+            else: mesh.quad4(a, b, cc, dd, na, nb, nc, nd)
+
 def door(curve, at, toward, width=1.8, height=2.6, closed=False):
     """벽 밑동에 어두운 유리문(사진: 흰 벽 아래 네모난 출입구). at: 문 자리(지도 m), toward: 문이 바라보는 쪽의 한 점."""
     c = np.array(curve, float)
@@ -180,7 +209,7 @@ OUT = [((q['lon'] - 126.63828) * _kx, -(q['lat'] - 37.39443) * 110950) for q in 
 if np.allclose(OUT[0], OUT[-1]): OUT = OUT[:-1]
 TX0, TX1 = min(p[0] for p in OUT) - 1, max(p[0] for p in OUT) + 1
 TZ0, TZ1 = min(p[1] for p in OUT) - 1, max(p[1] for p in OUT) + 1
-PPM = 10                                                        # 바닥 그림: 1 m = 10 px
+PPM = 13                                                        # 바닥 그림: 1 m = 13 px
 TW, TH = int((TX1 - TX0) * PPM), int((TZ1 - TZ0) * PPM)
 def uv_of(x, z): return ((x - TX0) / (TX1 - TX0), (z - TZ0) / (TZ1 - TZ0))
 
@@ -263,13 +292,29 @@ for a, b, c in earclip([tuple(p) for p in _pin]):
     water.tri(P3(*_pin[a], GROUND + 0.08), P3(*_pin[b], GROUND + 0.08), P3(*_pin[c], GROUND + 0.08), UP)
 box(img2w(824, 249), img2w(763, 345), 0.9, 0.0, 0.32, rail)
 
+# 5-1) 글자 광장의 낮은 어두운 상자(빛 틈 위쪽 끝)
+box(img2w(404, 318), img2w(410, 309), 1.1, 0.0, 0.75, rail)
+
 # 6) 아래 잔디 고리 안의 흰 돌 의자
-for u, v in ((812, 396), (868, 380), (864, 400), (836, 414)):
-    p = np.array(img2w(u, v)); box(p - [0.45, 0.2], p + [0.45, 0.2], 0.7, 0.0, 0.42, stone)
+for (u, v), r, a in (((812, 396), 0.75, 0.3), ((868, 380), 0.6, 1.2), ((864, 400), 0.9, 2.0), ((836, 414), 0.55, 0.8)):
+    pebble(img2w(u, v), r, r * 0.62, 0.42, a)
 
 # 7) 북쪽 낮은 담·가라앉은 마당(빛 우물)·계단 옆 담
 ribbon(spline(Wimg([(0, 12), (90, 12), (180, 12), (270, 12)])), 1.0, thick=0.5)
-ribbon(spline(Wimg([(205, 541), (285, 541), (285, 620), (205, 620)]), closed=True, step=0.4), 1.0, closed=True, thick=0.6)
+WELL = [img2w(*q) for q in ((206, 542), (284, 542), (284, 619), (206, 619))]
+_wc = np.mean(WELL, 0)
+_wi = [tuple(_wc + (np.array(q) - _wc) * 0.86) for q in WELL]                    # 안쪽 바닥(벽 두께만큼 안으로)
+for k in range(4):                                                               # 두툼한 흰 테두리(위가 넓적한 난간벽)
+    a, b = np.array(WELL[k]), np.array(WELL[(k + 1) % 4]); ai, bi = np.array(_wi[k]), np.array(_wi[(k + 1) % 4])
+    y0, y1 = GROUND - 0.35, GROUND + 1.05
+    o = (a + b) / 2 - _wc; o = np.array([o[0], 0, o[1]])
+    wall.quad(P3(*a, y0), P3(*b, y0), P3(*b, y1), P3(*a, y1), o)
+    wall.quad(P3(*ai, GROUND), P3(*bi, GROUND), P3(*bi, y1), P3(*ai, y1), -o)
+    wall.quad(P3(*a, y1), P3(*b, y1), P3(*bi, y1), P3(*ai, y1), UP)
+    RIBBONS.append((np.array([a, b]), False, 0.4))
+for a, b, c in ((0, 1, 2), (0, 2, 3)):                                           # 우물 바닥(바닥 그림의 깊은 그늘 무늬를 씌워요)
+    A, B, C = _wi[a], _wi[b], _wi[c]
+    ground.tri(P3(*A, GROUND + 0.03), P3(*B, GROUND + 0.03), P3(*C, GROUND + 0.03), UP, uvs=[uv_of(*A), uv_of(*B), uv_of(*C)])
 ribbon(spline(Wimg([(650, 112), (690, 102), (719, 85), (751, 53), (773, 21), (789, 0)])), 1.1, thick=0.45)
 # 남쪽 정원의 낮은 고리 담들(위성 사진)
 # (서쪽 끝 8자 고리 둘은 뺐어요 — 공원 터 밖 호수 쪽 길 위로 걸쳐 툭 튀어나와 보여요)
@@ -348,17 +393,38 @@ for k in range(0, 120, 8): d.line([T(img2w(299, 78 - k)), T(img2w(358, 78 - k))]
 _arc = [(335 + 86 * math.cos(t), 237 + 86 * math.sin(t)) for t in np.linspace(math.radians(25), math.radians(100), 12)]
 _lobe = WALLS['lobe_left'][1] + [(455, 415), (458, 404), (471, 388), (501, 358), (537, 336), (501, 330), (471, 312), (445, 286), (425, 260)] + _arc
 _lc = np.array(img2w(360, 395))
-_lay = Image.new('RGB', (TW, TH), (178, 176, 170)); _ld = ImageDraw.Draw(_lay)
-for k in range(-14, 15):                                                                # 판석 줄눈
-    _ld.line([T(_lc + [k * 1.6, -20]), T(_lc + [k * 1.6, 20])], fill=(156, 154, 148), width=1)
-    _ld.line([T(_lc + [-20, k * 1.6]), T(_lc + [20, k * 1.6])], fill=(156, 154, 148), width=1)
+_lay = Image.new('RGB', (TW, TH), (196, 191, 182)); _ld = ImageDraw.Draw(_lay)
 rs = np.random.default_rng(7)
-for k in range(16):                                                                     # 글자 같은 선 그림
-    p = np.array(img2w(rs.uniform(320, 440), rs.uniform(330, 420)))
-    pts = [p]
-    for _ in range(rs.integers(4, 9)): pts.append(pts[-1] + rs.normal(0, 1.1, 2))
-    c = spline(pts, step=0.15)
-    _ld.line([T(q) for q in c], fill=(60, 60, 64), width=2, joint='curve')
+# 큼직한 막돌 판석 줄눈(사진: 불규칙한 가는 줄)
+_g = 2.3; _n = 13
+_gv = {(i, j): _lc + np.array([i * _g, j * _g]) + rs.uniform(-0.75, 0.75, 2) for i in range(-_n, _n + 1) for j in range(-_n, _n + 1)}
+for (i, j), p in _gv.items():
+    for q in (_gv.get((i + 1, j)), _gv.get((i, j + 1))):
+        if q is None: continue
+        mid = (p + q) / 2 + rs.normal(0, 0.18, 2)
+        _ld.line([T(x) for x in spline([p, mid, q], step=0.2)], fill=(166, 161, 152), width=1)
+# 세계 여러 글자를 가는 선으로 그려 둔 바닥 그림(문자박물관 앞마당)
+from PIL import ImageFont, ImageFilter as _IF
+_fonts = {'cjk': '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', 'dv': '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'}
+def _font(kind, px):
+    try: return ImageFont.truetype(_fonts[kind], px, index=1 if kind == 'cjk' else 0)   # index 1 = 한국어
+    except Exception: return ImageFont.load_default()
+_glyphs = [('글', 'cjk'), ('文', 'cjk'), ('A', 'dv'), ('あ', 'cjk'), ('Ω', 'dv'), ('ש', 'dv'), ('ж', 'dv'), ('字', 'cjk'), ('ㅎ', 'cjk'), ('ك', 'dv')]
+_spots = [(338, 352), (360, 330), (395, 318), (420, 335), (345, 385), (318, 410), (350, 432), (385, 445), (420, 372), (300, 372)]
+for (ch, kind), (u, v) in zip(_glyphs, _spots):
+    size_m = rs.uniform(1.6, 2.4); px = int(size_m * PPM * 1.25)
+    gl = Image.new('L', (px * 2, px * 2), 0); ImageDraw.Draw(gl).text((px * 0.5, px * 0.3), ch, fill=255, font=_font(kind, px))
+    gl = gl.rotate(rs.uniform(-35, 35), resample=Image.BICUBIC)
+    edge = Image.eval(gl.point(lambda x: 255 if x > 110 else 0), lambda x: x)
+    inner = edge.filter(_IF.MinFilter(3)); ol = Image.fromarray(np.clip(np.asarray(edge, int) - np.asarray(inner, int), 0, 255).astype(np.uint8))
+    x, y = T(img2w(u, v)); col = Image.new('RGB', ol.size, (92, 90, 88))
+    _lay.paste(col, (int(x - px), int(y - px)), ol)
+# 길게 갈라진 빛 틈(사진: 광장을 비스듬히 가르는 좁고 어두운 홈, 아래 끝에 계단)
+_s0, _s1 = np.array(img2w(356, 386)), np.array(img2w(404, 318)); _sd = (_s1 - _s0) / np.linalg.norm(_s1 - _s0); _sn = np.array([-_sd[1], _sd[0]])
+_ld.polygon([T(_s0 + _sn * 0.45), T(_s1 + _sn * 0.45), T(_s1 - _sn * 0.45), T(_s0 - _sn * 0.45)], fill=(150, 148, 144))
+_ld.polygon([T(_s0 + _sn * 0.3), T(_s1 + _sn * 0.3), T(_s1 - _sn * 0.3), T(_s0 - _sn * 0.3)], fill=(46, 50, 54))
+for k in range(6):
+    p = _s0 - _sd * (0.4 + k * 0.32); _ld.line([T(p + _sn * 0.5), T(p - _sn * 0.5)], fill=(120, 118, 114), width=2)
 _mask = Image.new('L', (TW, TH), 0)
 ImageDraw.Draw(_mask).polygon([T(p) for p in spline(Wimg(_lobe), closed=True, step=0.4)], fill=255)
 img.paste(_lay, (0, 0), _mask); d = ImageDraw.Draw(img)
@@ -372,18 +438,30 @@ blob_i(POOL_C, (POOL_R + 15, POOL_R + 15), LAWN2)
 # 디딤돌 분홍 판, 디딤돌 길
 blob_i((503, 546), (62, 52), PINK); blob_i((583, 525), (34, 38), PINK)
 d.ellipse([T((PADC[0] - PADC[2], PADC[1] - PADC[3])), T((PADC[0] + PADC[2], PADC[1] + PADC[3]))], fill=PINK)
-def stones(pts, every_px, size_m, color=(200, 200, 194)):
-    c = spline(Wimg(pts), step=0.1); acc = 0.0; last = c[0]
-    step = every_px * px_scale(*pts[0])
-    for p in c:
-        acc += np.linalg.norm(p - last); last = p
-        if acc >= step:
-            acc = 0.0; x, y = T(p); s = size_m * PPM / 2; d.rectangle([x - s, y - s, x + s, y + s], fill=color)
-stones([(556, 540), (580, 560), (601, 575), (640, 592), (678, 604), (720, 606), (774, 601), (810, 590), (838, 575), (865, 560), (889, 543)], 11, 0.6)
-stones([(392, 452), (410, 470), (428, 488), (446, 506), (458, 524)], 10, 0.6)
-stones([(410, 448), (428, 466), (446, 484), (462, 500)], 10, 0.6)
+def stones(pts, every_m, size_m, cols=1, stagger=0.0):
+    """디딤돌을 길을 따라 놓아요(3D 얇은 판). cols>1 이면 엇갈려 두세 줄."""
+    c = spline(Wimg(pts), step=0.05); seg = np.linalg.norm(np.diff(c, axis=0), axis=1); dist = np.concatenate([[0], np.cumsum(seg)])
+    tan, nor = frame(c, False); k = 0
+    for sd in np.arange(every_m * 0.5, dist[-1], every_m):
+        i = int(np.searchsorted(dist, sd)); i = min(i, len(c) - 1)
+        ang = math.atan2(tan[i][1], tan[i][0])
+        for col in range(cols):
+            off = (col - (cols - 1) / 2) * size_m * 1.25 + (stagger if k % 2 else -stagger)
+            p = c[i] + nor[i] * off + rs.normal(0, 0.05, 2)
+            slab(p, ang + rs.normal(0, 0.07), size_m * rs.uniform(0.92, 1.06))
+        k += 1
+rs = np.random.default_rng(21)
+stones([(556, 540), (580, 560), (601, 575), (640, 592), (678, 604), (720, 606), (774, 601), (810, 590), (838, 575), (865, 560), (889, 543)], 0.9, 0.56, stagger=0.2)
+stones([(388, 448), (406, 468), (424, 488), (442, 508), (458, 528)], 0.72, 0.5, cols=2, stagger=0.32)
 # 가라앉은 빛 우물 안은 어둡게
-poly_i([(209, 545), (281, 545), (281, 616), (209, 616)], (44, 48, 52))
+_wc2 = np.mean(WELL, 0)
+def _sc(t): return [tuple(_wc2 + (np.array(q) - _wc2) * t) for q in WELL]
+for t, col in ((0.86, (104, 106, 108)), (0.82, (90, 92, 95)), (0.78, (76, 79, 82)), (0.74, (64, 67, 70)), (0.70, (54, 57, 60))):
+    poly_w(_sc(t), col)                                                           # 깊이 내려가는 안쪽 벽(위는 밝고 아래로 갈수록 어둡게)
+_wm = Image.new('L', (TW, TH), 0); ImageDraw.Draw(_wm).polygon([T(q) for q in _sc(0.66)], fill=255)
+_wm = _wm.filter(ImageFilter.GaussianBlur(2))
+_dark = Image.fromarray((np.asarray(img).astype(float) * np.array([0.42, 0.5, 0.4])).astype(np.uint8))
+img.paste(_dark, (0, 0), _wm); d = ImageDraw.Draw(img)                           # 우물 바닥: 그늘진 잔디
 # 동쪽 고리 안: 어두운 유리 천창
 _east = [tuple(p) for p in np.array(WALLS['east_s'][1][11:23])]
 poly_w(spline(_east, closed=True, step=0.4), (58, 70, 82))
@@ -444,6 +522,7 @@ MATS = [
     (grass, False, {'name': 'grass-berm', 'pbrMetallicRoughness': {'baseColorFactor': [0.15, 0.3, 0.07, 1], 'metallicFactor': 0.0, 'roughnessFactor': 1.0}}),
     (rail, False, {'name': 'rail', 'pbrMetallicRoughness': {'baseColorFactor': [0.08, 0.09, 0.1, 1], 'metallicFactor': 0.3, 'roughnessFactor': 0.5}}),
     (water, False, {'name': 'water', 'pbrMetallicRoughness': {'baseColorFactor': [0.03, 0.05, 0.07, 1], 'metallicFactor': 0.0, 'roughnessFactor': 0.06}}),
+    (paver, False, {'name': 'paver', 'pbrMetallicRoughness': {'baseColorFactor': [0.6, 0.59, 0.56, 1], 'metallicFactor': 0.0, 'roughnessFactor': 0.9}}),
     (stone, False, {'name': 'stone', 'pbrMetallicRoughness': {'baseColorFactor': [0.8, 0.8, 0.78, 1], 'metallicFactor': 0.0, 'roughnessFactor': 0.85}}),
 ]
 prims, mats = [], []
