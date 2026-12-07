@@ -1,6 +1,6 @@
 # 월미테마파크 3D 모델
 
-- 파일: `wolmi-theme-park.glb` (약 2.3 MB, 삼각형 약 26만 개, 텍스처 없음: 꼭짓점 색 + 구운 그늘, 200 m 칸 여러 개로 나눠 저장)
+- 파일: `wolmi-theme-park.glb` (약 2.7 MB, 삼각형 약 31만 개, 텍스처 없음: 꼭짓점 색 + 구운 그늘, 200 m 칸 여러 개로 나눠 저장)
 - 만든 방법: `tools/make_wolmi_theme_park.py` 로 코드로 만들었습니다 (**AI 생성 아님**, 2026-12-07, 디스코팡팡·산책로 2026-12-08).
   - 실행: `python tools/make_wolmi_theme_park.py assets/wolmi-theme-park/wolmi-theme-park.glb`
 - 좌표는 실제 미터(x = 동쪽, y = 위, z = 남쪽)이고 원점은 `data/world.js` 의 `center` [126.596567, 37.471462] (놀이공원 땅 가운데)입니다.
@@ -11,6 +11,7 @@
   - 바다를 마주한 산책로: 놀이공원 서쪽부터 북쪽 바닷가를 따라 약 430 m. 돌 바닥, 바다 쪽 난간, 두 갈래 둥근 등과 깃발,
     바다를 보는 벤치, 하얀 그늘막과 탁자, 화분 나무, 동전 망원경, 걷는 사람·바다 구경하는 사람, 물가의 돌 축대와 테트라포드.
     바다열차 기둥이 서는 선로 둘레는 비워 두었습니다.
+  - 월미문화로 거리: 산책로 안쪽부터 바다열차 아래를 지나 상가 건물 앞까지 돌 바닥을 이어 깔고, 가로등·가게 앞 파라솔 자리·간식 수레·사람들을 놓았습니다.
 - 치수: 대관람차 지름 약 30 m·꼭대기 약 34 m 는 사진 속 사람과 곤돌라 크기로 어림했습니다. 몇몇 안내 글의 '높이 115 m'는
   사진과 맞지 않아 쓰지 않았습니다. 놀이기구 배치와 디스코팡팡 크기도 위성 사진과 사진을 보고 어림했습니다.
 
@@ -18,7 +19,8 @@
 
 - 놀이공원 자리: © OpenStreetMap contributors, ODbL — way 307542459 (tourism=theme_park). 내려받은 자료: `tools/ref/wolmi-osm.json`
 - 산책로 자리: © OpenStreetMap contributors, ODbL — 해안선 way 124113578·307563353, 월미문화로(보행자 길) way 231020887,
-  바다열차 선로 way 513111177. 내려받은 자료: `tools/ref/wolmi-coast-osm.json`, `tools/ref/wolmi-osm.json`
+  바다열차 선로 way 513111177, 상가 건물(building) 자리. 내려받은 자료: `tools/ref/wolmi-coast-osm.json`, `tools/ref/wolmi-osm.json`,
+  `tools/ref/wolmi-street-osm.json`
 - 생김새: 아래 위키미디어 공용 사진을 보고 어림했습니다. **사진은 모양을 보는 데만 썼고 모델이나 이 저장소에 넣지 않았습니다.**
   - "월미놀이공원 대관람차.jpg" (공공누리 제1유형) — 대관람차 구조와 곤돌라
   - "Wolmi Sea Train.jpg" (공공누리 제1유형) — 드롭 타워 두 개, 대관람차와 역의 자리

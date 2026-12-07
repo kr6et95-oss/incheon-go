@@ -809,7 +809,7 @@ window.INCHEON_GO_WORLD = {
       camera: { zoom: 18.8, pitch: 64, bearing: 70 },
       // 코드로 만든 모델(tools/make_wolmi_theme_park.py, AI 생성 아님): OSM 놀이공원 자리 + 사진 참고. 대관람차 지름 약 30 m(사진으로 어림).
       // 디스코팡팡(타가다)과 놀이공원 서쪽~북쪽 바닷가 산책로(OSM 해안선·월미문화로, 약 430 m)도 같이 들어 있어 extentM 을 넉넉히 줘요.
-      model: { url: "./assets/wolmi-theme-park/wolmi-theme-park.glb?v=20261208dp", fit: "none", recenter: false, groundShadow: false, brightness: 0.95, extentM: 360 },
+      model: { url: "./assets/wolmi-theme-park/wolmi-theme-park.glb?v=20261208st", fit: "none", recenter: false, groundShadow: false, brightness: 0.95, extentM: 360 },
     },
     {
       id: "chamseongdan",

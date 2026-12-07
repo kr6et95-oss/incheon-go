@@ -8,6 +8,7 @@
   - 하얀 격자 드롭 타워 두 개(꼭대기 분홍·파랑), 바이킹, 회전목마, 디스코팡팡(타가다), 매표소·간이 가게, 바닥 그림, 구경하는 사람들.
   - 디스코팡팡(타가다): 월미도의 명물. 기울어진 둥근 그릇·등받이 의자·탄 사람들, 그림 무대 벽, DJ 부스, '디스코팡팡' 글자판, 전등 기둥·스피커.
   - 바다를 마주한 산책로: 놀이공원 서쪽~북쪽 바닷가 약 430 m (돌 바닥, 난간, 두 갈래 둥근 등, 벤치, 그늘막, 화분 나무, 사람들, 테트라포드).
+    산책로 안쪽~상가 앞(월미문화로 거리, 바다열차 아래)까지 돌 바닥을 이어 깔고 가로등·파라솔 자리·간식 수레·사람들을 놓았어요.
 참고 자료 (치수·배치는 어림값):
   - 자리: OpenStreetMap way 307542459 (tourism=theme_park, 월미 테마파크, ODbL) 와 위성 사진의 그림자 자리.
   - 모양 참고 사진(모델에 넣지 않음): 위키미디어 공용 "월미놀이공원 대관람차.jpg"(공공누리 1유형),
@@ -465,9 +466,27 @@ if seg_dist(CO[mid] + NR[mid] * 5, ROAD) > seg_dist(CO[mid] - NR[mid] * 5, ROAD)
 WD = np.array([np.clip(seg_dist(p, ROAD) - 3.0, 6.0, 22.0) for p in CO])
 WD = np.convolve(np.r_[np.repeat(WD[:1], 6), WD, np.repeat(WD[-1:], 6)], np.ones(13) / 13, "valid")
 IN = smooth(CO + NR * WD[:, None], 6)                                               # 안쪽 가장자리 (부드럽게)
+# 산책로 안쪽 ~ 상가 앞까지 (월미문화로 거리, 바다열차 아래): 바닷가에서 땅 쪽으로 쏜 선이 처음 닿는 건물 벽 바로 앞까지 넓혀요.
+# 건물 자리: OpenStreetMap building (ODbL), 내려받은 자료 tools/ref/wolmi-street-osm.json. 건물이 없으면 길(월미문화로) 너머 7 m 까지.
+_SE = json.load(open(os.path.join(_HERE, "ref", "wolmi-street-osm.json"), encoding="utf-8"))["elements"]
+_BLD = [np.array([((q["lon"] - LON0) * KXm, -(q["lat"] - LAT0) * KYm) for q in e["geometry"]]) for e in _SE if "building" in e.get("tags", {})]
+_EA = np.array([P_[k] for P_ in _BLD for k in range(len(P_) - 1)]); _EB = np.array([P_[k + 1] for P_ in _BLD for k in range(len(P_) - 1)])
+def ray_hit(o, d, A, B):
+    e = B - A; den = d[0] * e[:, 1] - d[1] * e[:, 0]; w = A - o
+    with np.errstate(divide="ignore", invalid="ignore"):
+        t = (w[:, 0] * e[:, 1] - w[:, 1] * e[:, 0]) / den; u = (w[:, 0] * d[1] - w[:, 1] * d[0]) / den
+    ok = (np.abs(den) > 1e-9) & (t > 0) & (u >= 0) & (u <= 1)
+    return float(t[ok].min()) if ok.any() else np.inf
+TB = np.array([ray_hit(CO[i], NR[i], _EA, _EB) for i in range(len(CO))])
+TR = np.array([ray_hit(CO[i], NR[i], ROAD[:-1], ROAD[1:]) for i in range(len(CO))])
+LIM = np.minimum(np.minimum(TB - 1.0, np.where(np.isfinite(TR), TR + 7.0, WD)), 60.0)
+LIM = np.convolve(np.r_[np.repeat(LIM[:1], 4), LIM, np.repeat(LIM[-1:], 4)], np.ones(9) / 9, "valid")
+LIM = np.minimum(LIM, TB - 0.8)
+DIN = np.hypot(*(IN - CO).T)
+IN2 = np.where((LIM > DIN + 1.0)[:, None], CO + NR * LIM[:, None], IN)          # 거리 바깥 가장자리 (상가 앞)
 S = np.r_[0, np.cumsum(np.hypot(*np.diff(CO, axis=0).T))]
 DY = 0.32                                                                           # 돌 바닥 높이
-PV = {k: hexcol(v) for k, v in dict(pave="#d6ccbd", pave2="#cdc2b2", edge="#9d968b", brick="#c39580", wall="#8e8a83", wall2="#7c7871",
+PV = {k: hexcol(v) for k, v in dict(pave="#d6ccbd", pave2="#cdc2b2", street="#c4bbaf", street2="#bbb1a4", edge="#9d968b", brick="#c39580", wall="#8e8a83", wall2="#7c7871",
       tp="#b6b3ab", tp2="#a4a199", tp3="#c3c0b8", rail="#2c4a7a", railw="#f2f2ee", bronze="#5e4630", globe="#ffe3a0", banner="#2d6fd0",
       banner2="#e0508a", tent="#f7f7f2", tent2="#e6e6e0", table="#f0ede6", planter="#a39b8e", wood="#a07a55").items()}
 def ptin(i, f): return CO[i] * (1 - f) + IN[i] * f                                 # f = 0 바닷가 ~ 1 안쪽
@@ -481,10 +500,15 @@ for i in range(len(CO) - 1):                                                    
         m.quad(np.array([a[0], DY, a[1]]), np.array([b[0], DY, b[1]]), np.array([c[0], DY, c[1]]), np.array([d[0], DY, d[1]]), col)
     a, b = CO[i], CO[i + 1]                                                         # 바다 쪽 돌 축대
     m.quad(np.array([a[0], DY, a[1]]), np.array([b[0], DY, b[1]]), np.array([b[0], -1.4, b[1]]), np.array([a[0], -1.4, a[1]]), PV["wall"] if int(S[i] // 3) % 2 else PV["wall2"])
-    a, b = IN[i], IN[i + 1]                                                         # 안쪽 낮은 턱
+    for j in range(3):                                                              # 거리 바닥 (조금 짙은 돌, 같은 벽돌 띠)
+        f0, f1 = j / 3, (j + 1) / 3
+        a, b = IN[i] + (IN2[i] - IN[i]) * f0, IN[i + 1] + (IN2[i + 1] - IN[i + 1]) * f0; c, d = IN[i + 1] + (IN2[i + 1] - IN[i + 1]) * f1, IN[i] + (IN2[i] - IN[i]) * f1
+        col = PV["brick"] if brick else (PV["street"] if (i // 2 + j) % 2 else PV["street2"])
+        m.quad(np.array([a[0], DY, a[1]]), np.array([b[0], DY, b[1]]), np.array([c[0], DY, c[1]]), np.array([d[0], DY, d[1]]), col)
+    a, b = IN2[i], IN2[i + 1]                                                       # 안쪽 낮은 턱
     m.quad(np.array([a[0], DY, a[1]]), np.array([b[0], DY, b[1]]), np.array([b[0], 0.0, b[1]]), np.array([a[0], 0.0, a[1]]), PV["edge"])
 for i in (0, len(CO) - 1):                                                          # 두 끝 마구리
-    a, b = CO[i], IN[i]; m.quad(np.array([a[0], DY, a[1]]), np.array([b[0], DY, b[1]]), np.array([b[0], 0.0, b[1]]), np.array([a[0], -1.4, a[1]]), PV["edge"])
+    a, b = CO[i], IN2[i]; m.quad(np.array([a[0], DY, a[1]]), np.array([b[0], DY, b[1]]), np.array([b[0], 0.0, b[1]]), np.array([a[0], -1.4, a[1]]), PV["edge"])
 
 def free(p, r=3.2):                                                                 # 바다열차 기둥 자리 피하기
     return seg_dist(np.asarray(p, float), TRACK) > r
@@ -615,6 +639,55 @@ for s0 in np.arange(20.0, S[-1] - 4, 34.0):                                     
     m.beam((f0[0], DY + 1.25, f0[1]), (f1[0], DY + 1.32, f1[1]), 0.34, 0.3, PV["banner"])
     for sv in (-0.1, 0.1):
         e0, e1 = R_(sv, -0.2), R_(sv, -0.34); m.beam((e0[0], DY + 1.27, e0[1]), (e1[0], DY + 1.27, e1[1]), 0.08, 0.08, PV["rail"])
+
+# ── 월미문화로 거리 채우기 (바다열차 아래 ~ 상가 앞): 가로등, 가게 앞 파라솔 자리, 간식 수레, 사람들 ──
+def stp(i, f): return IN[i] + (IN2[i] - IN[i]) * f                                 # f = 0 산책로 쪽 ~ 1 상가 앞
+SW_ = np.hypot(*(IN2 - IN).T)                                                       # 거리 너비
+PAR = Mesh()                                                                        # 둥근 파라솔 + 탁자 + 의자 둘
+PAR.cyl((0, 0), 0.04, 0.04, 0.0, 2.35, PV["railw"], seg=6); PAR.cyl((0, 0), 0.4, 0.4, 0.72, 0.76, PV["table"], seg=12)
+PAR.cyl((0, 0), 0.05, 0.05, 0.0, 0.72, PV["edge"], seg=6)
+for sx in (-0.75, 0.75): PAR.cyl((sx, 0), 0.19, 0.19, 0.0, 0.44, PV["table"], seg=8)
+def parasol(x, z, yaw, c1, c2):
+    place(m, PAR, x, DY, z, yaw=yaw); n_ = 12
+    for k in range(n_):
+        t0, t1 = 2 * math.pi * k / n_, 2 * math.pi * (k + 1) / n_
+        m.tri(np.array([x, DY + 2.55, z]), np.array([x + 1.35 * math.cos(t0), DY + 2.0, z + 1.35 * math.sin(t0)]), np.array([x + 1.35 * math.cos(t1), DY + 2.0, z + 1.35 * math.sin(t1)]), c1 if k % 2 else c2)
+CART = [Mesh(), Mesh(), Mesh()]                                                     # 간식 수레 (줄무늬 차양)
+for k, (body, awn) in enumerate((("#ffd23a", "#e2413b"), ("#38c6e8", "#ff5f9e"), ("#7ccf3a", "#ff8a2a"))):
+    cm = CART[k]; body, awn = hexcol(body), hexcol(awn)
+    cm.box((0, 0.35, 0), (2.0, 0.75, 1.1), body); cm.box((0, 1.1, 0), (2.04, 0.06, 1.14), PV["railw"])
+    for sx in (-0.75, 0.75): cm.box((sx, 0.0, 0.58), (0.5, 0.5, 0.08), hexcol("#2e3338"))                 # 바퀴
+    for sx in (-0.95, 0.95):
+        for sz in (-0.5, 0.5): cm.beam((sx, 1.1, sz), (sx, 2.2, sz), 0.04, 0.04, PV["railw"])
+    for j in range(6):
+        x0, x1 = -1.1 + 2.2 * j / 6, -1.1 + 2.2 * (j + 1) / 6
+        cm.quad(np.array([x0, 2.2, -0.75]), np.array([x1, 2.2, -0.75]), np.array([x1, 2.45, 0.0]), np.array([x0, 2.45, 0.0]), awn if j % 2 else PV["railw"])
+        cm.quad(np.array([x0, 2.45, 0.0]), np.array([x1, 2.45, 0.0]), np.array([x1, 2.2, 0.75]), np.array([x0, 2.2, 0.75]), awn if j % 2 else PV["railw"])
+    cm.box((0, 1.16, 0), (1.6, 0.35, 0.7), hexcol("#f2f2ee"))
+PCOL = [(PV["railw"], C["red"]), (PV["railw"], C["green"]), (PV["railw"], C["blue"]), (C["yellow"], C["orange"]), (PV["railw"], C["pink"])]
+n_st = 0
+for s0 in np.arange(4.0, S[-1] - 3, 2.0):
+    i = int(np.searchsorted(S, s0)); i = min(i, len(CO) - 1)
+    if SW_[i] < 4.5: continue
+    yw = yaw_to_sea(i)
+    if int(s0) % 22 == 4:                                                           # 가로등 (상가 쪽)
+        p = stp(i, 1.0) - NR[i] * 1.6
+        if free(p): place(m, LMP, p[0], DY, p[1], yaw=-math.atan2(TG[i][1], TG[i][0]))
+    if int(s0) % 10 == 8 and np.isfinite(TB[i]) and SW_[i] > 7 and rnd.chance(0.7):  # 가게 앞 파라솔 자리
+        p = stp(i, 1.0) - NR[i] * 2.6
+        if free(p, 3.0):
+            c1, c2 = rnd.pick(PCOL); parasol(p[0], p[1], yw, c1, c2)
+            for sx in (-0.75, 0.75):
+                if rnd.chance(0.55):
+                    q = frame(p[0], p[1], yw)(sx, 0.0); mini_person(q[0], q[1], yw if sx < 0 else yw + math.pi, y=DY + 0.44, sit=True)
+    if int(s0) % 46 == 20 and SW_[i] > 8:                                           # 간식 수레
+        p = stp(i, 0.55)
+        if free(p, 3.6): place(m, CART[n_st % 3], p[0], DY, p[1], yaw=-math.atan2(TG[i][1], TG[i][0])); n_st += 1; mini_person(*(p + NR[i] * 1.3), -math.atan2(-NR[i][1], -NR[i][0]), y=DY)
+    for _ in range(1 if SW_[i] < 9 else 2):                                          # 걷는 사람들 (거리는 더 북적여요)
+        if not rnd.chance(0.55): continue
+        p = stp(i, rnd.u(0.1, 0.8)) + TG[i] * rnd.u(-1, 1)
+        if free(p, 2.2): mini_person(p[0], p[1], yaw_walk(i, rnd.pick([1, -1])) + rnd.u(-0.3, 0.3), y=DY)
+print("street carts", n_st)
 print("promenade length", round(float(S[-1])), "m, lamps", n_lamp)
 
 save_tiles(m, sys.argv[1] if len(sys.argv) > 1 else "wolmi-theme-park.glb", "wolmi-theme-park", tile=200.0)
