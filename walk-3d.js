@@ -52,7 +52,7 @@ const COACH = () => [
 ];
 let coach = null, tapMark = null;
 let lastHint = null;   // 조각이 하나만 남았을 때 미추가 그쪽을 알려 주는 중: { at, look, f }
-window.IncheonWalk = { found: (id) => foundSet(id).size, stats, debug: () => ({ me, world, view, michu, stepToward, walkTo }) };
+window.IncheonWalk = { found: (id) => foundSet(id).size, stats, debug: () => ({ me, world, view, michu, stepToward, walkTo, waterUniforms }) };
 
 function radialTexture(stops) {
   const c = document.createElement("canvas"); c.width = c.height = 128;
@@ -104,14 +104,31 @@ function makeClouds() {
 }
 
 // ── 물결 셰이더: 물 높이 근처의 파란 면만 골라, 시간에 따라 일렁이는 법선과 매끈한 반사를 줍니다 ──────
-const waterUniforms = { uTime: { value: 0 }, uWaterY: { value: -0.75 }, uWaterY2: { value: -999 } };   // uWaterY2: 둘째 물 높이(트라이볼 물마당 등)
+const waterUniforms = { uTime: { value: 0 }, uWaterY: { value: -0.75 }, uWaterY2: { value: -999 }, uSway: { value: 0 } };   // uSway: 잎·풀 살랑임 세기(장면 extras.sway)   // uWaterY2: 둘째 물 높이(트라이볼 물마당 등)
+// 바람: 초록 잎(과 분홍 벚꽃)·풀 포기의 꼭짓점을 높이에 따라 조금씩 흔들어요. 자리마다 박자가 달라 숲이 물결치듯 살랑여요.
+// 꼭짓점 색으로 고르니 땅(낮은 곳)·건물은 그대로예요. 같은 자리 꼭짓점은 같이 움직여 틈이 벌어지지 않아요.
+const SWAY_VERTEX = `#include <begin_vertex>
+#ifdef USE_COLOR
+if (uSway > 0.0) {
+  vec3 swP = (modelMatrix * vec4(transformed, 1.0)).xyz; vec3 swC = color.rgb;
+  float leafy = min(1.0, step(max(swC.r, swC.b) + 0.015, swC.g) + step(swC.g + 0.02, swC.b) * step(0.45, swC.r));
+  float k = leafy * uSway * (smoothstep(0.12, 0.9, swP.y) * 0.35 + smoothstep(2.4, 7.0, swP.y) * 0.65);
+  if (k > 0.0) {
+    float ph = swP.x * 0.23 + swP.z * 0.19;
+    vec3 swD = vec3(sin(uTime * 1.4 + ph) * 0.12 + sin(uTime * 3.1 + ph * 2.3) * 0.035, 0.0, cos(uTime * 1.1 + ph * 0.7) * 0.08) * k;
+    transformed += inverse(mat3(modelMatrix)) * swD;   // 미터 단위 흔들림을 모형 좌표로 (압축 모형은 크기 배율이 붙어 있어요)
+  }
+}
+#endif`;
 function addWaterShader(material, fixedY = null) {   // fixedY: 장면 물 높이와 다른 물(트라이볼 물마당 등)
   const waterY = fixedY == null ? waterUniforms.uWaterY : { value: fixedY };
   const waterY2 = fixedY == null ? waterUniforms.uWaterY2 : { value: -999 };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = waterUniforms.uTime; shader.uniforms.uWaterY = waterY; shader.uniforms.uWaterY2 = waterY2;
+    shader.uniforms.uSway = fixedY == null ? waterUniforms.uSway : { value: 0 };
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vWalkPos;")
+      .replace("#include <common>", "#include <common>\nvarying vec3 vWalkPos; uniform float uTime; uniform float uSway;")
+      .replace("#include <begin_vertex>", SWAY_VERTEX)
       .replace("#include <project_vertex>", "#include <project_vertex>\nvWalkPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
@@ -671,7 +688,7 @@ async function loadWorld(def) {
   const near = neighborSpots(def);
   for (const kind of [].concat(extras.backdrop || "towers")) root.add(makeBackdrop(kind, box, { ...extras, avoid: near }));
   const movers3d = setupMovers(movers?.scene, extras.canal);
-  const data = { root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide };
+  const data = { root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0 };
   cache.set(def.id, data);
   loadNeighbors(near, root, url); // 둘레 랜드마크는 장면이 뜬 뒤 하나씩 나타나요
   return data;
@@ -1193,7 +1210,7 @@ async function open(id) {
   if (ui.wrap.hidden) return; // 불러오는 사이 닫았어요
   if (world) scene.remove(world.root, ...world.frags.map((f) => f.group));
   scene.add(data.root);
-  waterUniforms.uWaterY.value = data.water; waterUniforms.uWaterY2.value = data.water2;
+  waterUniforms.uWaterY.value = data.water; waterUniforms.uWaterY2.value = data.water2; waterUniforms.uSway.value = data.sway;
   const found = foundSet(id);
   const frags = def.walk.fragments.map((f, i) => {
     const s = data.spots[f.spot]; if (!s) return null;
@@ -1282,10 +1299,12 @@ function frame(now) {
   if (t > lastTime) stats.fps = stats.fps * 0.95 + (1 / (t - lastTime)) * 0.05;
   lastTime = t;
   if (!world) return;
+  // '동작 줄이기'(윈도우 애니메이션 끔 — 학교 컴퓨터에 흔해요)여도 공원의 삶(걷는 사람·배·새·물결·잎)은 그대로 움직여요.
+  // 이건 장식 효과가 아니라 장면 내용이라, 멈추면 공간이 죽은 것처럼 보여요. 미추의 둥실거림 같은 꾸밈만 줄여요.
   const calm = reducedMotion();
-  waterUniforms.uTime.value = calm ? 0 : t;
-  if (!calm) animateMovers(world.movers, t, dt);
-  if (clouds && !calm) clouds.rotation.y += dt * 0.004;
+  waterUniforms.uTime.value = t;
+  animateMovers(world.movers, t, dt);
+  if (clouds) clouds.rotation.y += dt * 0.004;
 
   // 키보드: 카메라가 보는 쪽 기준으로 움직이기, Q/E 로 돌기
   const fwd = new THREE.Vector3(-Math.sin(view.yaw), 0, -Math.cos(view.yaw)), right = new THREE.Vector3(-fwd.z, 0, fwd.x);

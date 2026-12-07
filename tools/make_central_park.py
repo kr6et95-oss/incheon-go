@@ -16,7 +16,8 @@ import os, sys, numpy as np
 from glbkit import Mesh, hexcol, mix, save_parts
 from figures import (standing_person, seated_person, paddle_arms, kayak_hull, canoe_shell, canoe_trim, moon_boat,
                      water_taxi, water_taxi_glass, family_boat, fountain_jet, deer as deer_model, rabbit as rabbit_model, sphere, lathe, HAIR, SKIN, HAIR_STYLES)
-from walkkit import Rand, shade, soft_quad, soft_t, tree as wtree, reeds as wreeds, tuft, wildflower, add_walkers, bicycle
+from walkkit import Rand, shade, soft_quad, soft_t, tree as wtree, reeds as wreeds, tuft, wildflower, add_walkers, bicycle, gull_body, gull_wing, scaled
+from figures import flat, ellipsoid
 m = Mesh(); rng = np.random.default_rng(11); WR = Rand(77)
 PARTS = []                                                        # 움직이는 조각: (이름, 모양 키, Mesh, 위치, yaw, extras)
 def build(fn, *a):
@@ -212,10 +213,12 @@ def blob(x, y, z, r, col, seg=6):
     for k in range(4):
         m.cyl((x, z), r * rs[k] + 1e-3, r * rs[k + 1] + 1e-3, y + r * ys[k], y + r * ys[k + 1], col, seg=seg, cap=False)
 CHERRY = [hexcol(c) for c in ("#f4c1d0", "#eeaac0", "#f8d6df")]
+LAMPS = []                                                        # 세운 가로등 자리 (나무가 가로등을 삼키지 않게)
+def lamp_gap(q): return min((np.hypot(q[0] - a, q[1] - b) for a, b in LAMPS), default=99.0)
 def tree(x, z, kind, simple=False):
     """나무 (walkkit): 둥근 나무·벚나무는 가지가 갈라지고 잎 덩이가 모인 모양. 소나무는 층층 원뿔(아래는 그늘색).
     트라이볼 그릇에 잎이 파고드는 자리면 심지 않아요(난수는 똑같이 써서 다른 나무 자리는 그대로)."""
-    if tb_hit(x, z, 3.0, 0.0, 8.5):
+    if tb_hit(x, z, 3.0, 0.0, 8.5) or lamp_gap((x, z)) < 2.2:
         if kind == "pine": rng.uniform(6, 8.5)
         else: wtree(Mesh(), x, z, WR, kind="round", leaves=CHERRY if kind == "cherry" else None, puffs=4 if simple else 7)
         return
@@ -231,6 +234,7 @@ def tree(x, z, kind, simple=False):
 def lamp(x, z):
     """공원 가로등: 가늘어지는 검은 기둥, 위에 유리 등과 둥근 갓. 트라이볼 그릇 밑이면 세우지 않아요."""
     if tb_hit(x, z, 0.6, 0.0, 4.4): return
+    LAMPS.append((x, z))
     lathe(m, x, z, [(0.11, 0.0), (0.085, 0.4), (0.065, 3.35), (0.05, 3.5)], C["lamp"], seg=8)
     lathe(m, x, z, [(0.1, 3.45), (0.19, 3.6), (0.19, 3.95), (0.1, 4.04)], C["light"], seg=10)
     lathe(m, x, z, [(0.05, 3.98), (0.3, 4.03), (0.28, 4.1), (0.04, 4.28)], C["lamp"], seg=10)
@@ -281,9 +285,19 @@ for i in range(0, NS, 6):
     for s in (-1, 1):
         q = at(i, s * (HWs[i] + 5.4)); lamp(q[0], q[1])
         if i % 12 == 0: q = at(i + 1 if i + 1 < NS else i, s * (HWs[i] + 6.8)); bench(q[0], q[1], yaw_at(i))
-for _ in range(70):                                                           # 물가 갈대 무리
+BRIDGE_X = (120, 330)                                                         # 아치 다리 두 개가 놓이는 곳 (아래 '아치 다리' 참고)
+def on_bridge(q, pad=1.2):
+    """다리 바닥 위(+여유)인가요? 다리 폭 방향(수로 방향) 2.4 m, 길이 방향(가로지름) 물 폭 + 4.5 m."""
+    for bx in BRIDGE_X:
+        ib_ = near(bx); c_ = at(ib_, 0); d = np.asarray(q, float) - c_
+        along = abs(d[0] * TX[ib_] + d[1] * TZ[ib_]); across = abs(-d[0] * TZ[ib_] + d[1] * TX[ib_])
+        if along < 2.4 + pad and across < HWs[ib_] + 4.5 + pad: return True
+    return False
+for _ in range(70):                                                           # 물가 갈대 무리 (다리 위에는 두지 않아요)
     i = rng.integers(0, NS); s = rng.choice([-1, 1]); q = at(i, s * (HWs[i] + rng.uniform(2.1, 2.45)))
-    wreeds(m, q[0], q[1], WR, n=5 + int(rng.integers(0, 4)), y=0.02, col=hexcol("#c9b46a"), h=rng.uniform(0.9, 1.3))
+    n_, h_ = 5 + int(rng.integers(0, 4)), rng.uniform(0.9, 1.3)
+    if on_bridge(q): continue
+    wreeds(m, q[0], q[1], WR, n=n_, y=0.02, col=hexcol("#c9b46a"), h=h_)
 for _ in range(60):
     i = rng.integers(0, NS); s = rng.choice([-1, 1]); q = at(i, s * (HWs[i] - rng.uniform(0.6, 3)))
     m.cyl((q[0], q[1]), rng.uniform(0.35, 0.6), 0.5, WY + 0.01, WY + 0.04, C["leaf2"] if rng.random() < 0.5 else C["leaf"], seg=6)
@@ -421,7 +435,7 @@ def bridge(i, W2=2.4):
             m.quad(A[j], Bq[j], Bq[j] - [0, 0.45, 0], A[j] - [0, 0.45, 0], C["coping"])
             m.beam(A[j] + [0, 1.0, 0], Bq[j] + [0, 1.0, 0], 0.1, 0.1, C["frame"])
             if k % 2 == 0: m.beam(A[j], A[j] + [0, 1.0, 0], 0.08, 0.08, C["frame"])
-bridge(near(120)); bridge(near(330))
+for bx in BRIDGE_X: bridge(near(bx))
 
 # ── 트라이볼 물마당 · 다리 · 둘레 보행로 (사진 참고: 밝은 콘크리트 다리, 가는 원기둥, 유리 난간) ─────────
 TBC = {k: hexcol(v) for k, v in dict(deck="#e6e3dc", deck2="#dad6cd", fascia="#c9c4ba", under="#8f8c86", pier="#bcb7ad",
@@ -554,6 +568,31 @@ tb_node((346.9, -50.7), 1.82, LAND_Y + 0.016, TBC["pave"], TBC["pave2"])     # �
 TB_PLAZA = [(439.0, -2.9), (453.5, 24.2), (418.2, 63.1), (402.4, 34.5)]
 PLAZA_Y = LAND_Y + 0.008                                                       # 동쪽 보행로·잇는 길 끝이 광장 밑으로 들어가 가려지게 (8 mm 위)
 soft_quad(m, *[V3(q, PLAZA_Y) for q in TB_PLAZA], TBC["pave"], TBC["pave2"], 2.0)
+# 틈 메우기 (2026-12-07, 걸어 보기에서 찾은 풀밭 틈): 길과 판 사이에 남던 가는 풀 띠를 낮은 포장으로 채워요.
+# 길·판보다 낮게(TERR_Y) 깔아서, 겹치는 곳은 위의 길·판이 덮고 틈만 포장으로 보여요.
+def _pave4(pts, y=TERR_Y - 0.004):
+    """포장 네모 한 장 (윗면이 위를 보게 돌림 — 뒷면은 안 그려져요)."""
+    Qd = [V3(q, y) for q in pts]
+    if np.cross(Qd[1] - Qd[0], Qd[2] - Qd[0])[1] < 0: Qd = Qd[::-1]
+    soft_quad(m, *Qd, TBC["pave"], TBC["pave2"], 2.0)
+def _fill_between(edge_a, edge_b, route, y=TERR_Y - 0.004):
+    """직선 변 edge_a→edge_b 와 꺾은선 route(길 가운데 줄) 사이를 채워요. route 점을 변 위로 내려 사다리꼴을 만들어요."""
+    ea, eb = np.array(edge_a, float), np.array(edge_b, float); L_ = np.linalg.norm(eb - ea); te = (eb - ea) / L_
+    R_ = [np.array(q, float) for q in route]
+    for qa, qb in zip(R_[:-1], R_[1:]):
+        ua, ub = np.clip(np.dot(qa - ea, te), 0, L_), np.clip(np.dot(qb - ea, te), 0, L_)
+        if ub - ua < 1e-3 and ua - ub < 1e-3: continue
+        pa, pb = ea + te * ua, ea + te * ub
+        _pave4([pa, pb, qb, qa], y)
+# 동쪽: 보행로가 남동쪽 광장으로 꺾이는 곳 (광장 북동 변과 보행로 사이 60 cm 풀 띠)
+_fill_between(TB_PLAZA[0], TB_PLAZA[1], [(441.1, -5.2), (455.5, 21.9)])
+# 북서쪽: 물가 갓돌 바깥과 서쪽 물가 길 사이 (가는 풀 띠)
+_fill_between(TB_ABUT[0], TB_ABUT[3], [(393.7, -90.8), (384.2, -82.8), (379.6, -78.9), (374.0, -74.1), (364.9, -66.5), (346.9, -50.7)])
+# 길이 꺾이는 모서리에 남은 풀 틈 (북쪽 물가 쐐기, 그 서쪽 가는 틈, 남쪽 길 끝)
+for _q4 in ([(379.0, -89.4), (389.6, -90.2), (384.6, -85.4), (382.4, -82.6)],
+            [(368.3, -88.4), (374.4, -88.8), (374.0, -85.6), (369.0, -85.0)],
+            [(392.0, 35.0), (396.5, 35.2), (394.6, 39.8), (393.0, 40.0)]):
+    _pave4(_q4)
 for k in range(4): a, b = TB_PLAZA[k], TB_PLAZA[(k + 1) % 4]; m.quad(V3(a, PLAZA_Y), V3(b, PLAZA_Y), V3(b, -0.3), V3(a, -0.3), TBC["pave2"])
 # 남서쪽 물가 산책로 (가는 쇠 난간, 사진처럼 물가를 따라)
 _sw_a, _sw_b = TB_WATER[2], TB_WATER[3]; _t = (_sw_b - _sw_a) / np.linalg.norm(_sw_b - _sw_a); _c = TB_WATER.mean(0)
@@ -777,6 +816,9 @@ for k in range(len(_sd) - 1):
     a, b = _sd[k], _sd[k + 1]; t = (b - a) / np.linalg.norm(b - a); nrm = np.array([-t[1], t[0]])
     for u in np.arange(4.0, np.linalg.norm(b - a), 9.0):
         q = a + t * u - nrm * 3.4
+        if lamp_gap(q) < 4.3:                                       # 잎이 가로등 갓을 덮지 않게 줄을 따라 조금 비켜 심어요
+            for du in (1.5, -1.5, 3.0, -3.0, 4.5, -4.5):
+                if lamp_gap(q + t * du) >= 4.3: q = q + t * du; break
         if not _inside(TB_CLIP, q[0], q[1], 3.0) and abs(q[0] - 389.0) > 5.0: tree(q[0], q[1], "round", simple=True)
 
 # ── 꽃밭과 사슴 우리 (북쪽 잔디밭) ──────────────────────────────
@@ -841,9 +883,47 @@ SPOTS = {
 # 산책로를 걷는 사람들 (팔다리를 흔들며 오가요)
 WALK = []
 for k in range(12):
-    i = int(rng.integers(4, NS - 8)); s = 1 if k % 2 else -1; q = at(i, s * (HWs[i] + rng.uniform(3.4, 5.2)))
+    i = int(rng.integers(4, NS - 8)); s = 1 if k % 2 else -1; q = at(i, s * (HWs[i] + min(rng.uniform(3.4, 5.2), 4.5)))   # 가로등(5.4 m) 줄에 닿지 않게
     WALK.append((float(q[0]), float(q[1]), float(yaw_at(i)), 20.0))
+# 더 북적이게: 출발점 둘레·다리 둘레·트라이볼 앞 길 (위 12명 자리는 그대로, 뒤에 덧붙여요)
+LR = np.random.default_rng(23)
+for x in (-150, -136, -118, -102, -84, -62, -30, 12, 108, 132, 228, 318):
+    i = near(x); s_ = 1 if LR.random() < 0.5 else -1; q = at(i, s_ * (HWs[i] + LR.uniform(3.5, 4.5)))
+    back = x > 300 or (x > -100 and LR.random() < 0.5)                    # 끝자락에선 공원 안쪽으로 걸어 들어와요
+    WALK.append((float(q[0]), float(q[1]), float(yaw_at(i) + (np.pi if back else 0.0)), 22.0))
+def seg_walk(a, b, off=0.0, frac=(0.08, 0.92), back=False):
+    a, b = np.array(a, float), np.array(b, float); L_ = np.linalg.norm(b - a); t_ = (b - a) / L_; n_ = np.array([-t_[1], t_[0]])
+    p0 = a + t_ * L_ * frac[0] + n_ * off; Lw = L_ * (frac[1] - frac[0])
+    if back: p0, t_ = p0 + t_ * Lw, -t_
+    return (float(p0[0]), float(p0[1]), float(-np.arctan2(t_[1], t_[0])), float(Lw))
+WALK += [seg_walk((406.2, -68.1), (422.2, -39.7), 0.9), seg_walk((422.2, -39.7), (441.1, -5.2), -0.9, back=True),
+         seg_walk((393.7, -90.8), (406.2, -68.1), 0.6, back=True), seg_walk((384.2, -82.8), (346.9, -50.7), 0.0, (0.1, 0.85)),
+         seg_walk((362.2, -19.0), (388.4, 31.9), 0.7), seg_walk((362.2, -19.0), (388.4, 31.9), -0.7, (0.3, 0.95), back=True)]
 add_walkers(PARTS, WALK, WR, y=0.04)
-extras = {"water": WY, "water2": TB_WY, "spots": SPOTS, "ground": {"y": -0.3, "color": "#78a453", "mottle": 1},   # 둘레 들판 = 공원 잔디와 같은 색·얼룩
+# 하늘의 갈매기(바닷물 수로라 갈매기가 와요)와 잔디밭 위를 낮게 나는 까치 — 날개를 퍼덕이며 빙빙 돌아요
+def magpie_body(mm):
+    K, W, B = hexcol("#1d1f24"), hexcol("#f2f2ee"), hexcol("#2a3c5c")
+    ellipsoid(mm, (0, 0, 0), (0.22, 0.09, 0.08), 0.0, K, n=8, k=6)
+    ellipsoid(mm, (-0.02, -0.03, 0), (0.12, 0.06, 0.075), 0.0, W, n=8, k=5)
+    sphere(mm, 0.2, 0.05, 0, 0.065, K, seg=8, rings=4)
+    mm.beam((0.25, 0.04, 0), (0.33, 0.035, 0), 0.025, 0.02, hexcol("#222222"))
+    flat(mm, [(-0.18, 0.02, -0.035), (-0.5, 0.05, 0.0), (-0.18, 0.02, 0.035)], B)
+def magpie_wing(mm, side):
+    s = side; K, W = hexcol("#1d1f24"), hexcol("#f2f2ee")
+    flat(mm, [(0.06, 0, 0), (0.08, 0, s * 0.18), (0.0, 0, s * 0.4), (-0.1, 0, s * 0.34), (-0.08, 0, 0)], K)
+    flat(mm, [(0.02, 0.003, s * 0.12), (0.04, 0.003, s * 0.24), (-0.04, 0.003, s * 0.26), (-0.05, 0.003, s * 0.13)], W)
+GB = scaled(build(lambda: gull_body(m)), 1.4); GW = {v: scaled(build(lambda v=v: gull_wing(m, v)), 1.4) for v in (-1, 1)}
+for k, (x, r, h) in enumerate([(-128, 16, 11), (-40, 20, 14), (70, 14, 10), (165, 18, 13), (262, 15, 12), (360, 20, 15)]):
+    i = near(x)
+    PARTS.append((f"gull{k}", "gull", GB, (PX[i], WY, PZ[i]), 0.0, {"kind": "fly", "r": r, "h": h, "speed": 0.24 + 0.05 * (k % 3), "phase": k * 0.53}))
+    for v in (-1, 1):
+        PARTS.append((f"gull{k}w{v}", f"gwing{v}", GW[v], (PX[i], WY, PZ[i]), 0.0, {"kind": "flap", "boat": f"gull{k}", "pivot": [0.03, 0.06, 0.1 * v], "phase": k + (np.pi if v < 0 else 0)}))
+MB = scaled(build(lambda: magpie_body(m)), 1.3); MW = {v: scaled(build(lambda v=v: magpie_wing(m, v)), 1.3) for v in (-1, 1)}
+for k, (x, f, r, h) in enumerate([(-110, -18, 9, 5.5), (40, 20, 11, 6.5), (200, -20, 10, 6.0), (300, 22, 12, 7.0)]):
+    i = near(x); q = at(i, np.sign(f) * (HWs[i] + abs(f)))
+    PARTS.append((f"mag{k}", "magpie", MB, (q[0], 0.0, q[1]), 0.0, {"kind": "fly", "r": r, "h": h, "speed": 0.42 + 0.06 * (k % 2), "phase": k * 0.8}))
+    for v in (-1, 1):
+        PARTS.append((f"mag{k}w{v}", f"mwing{v}", MW[v], (q[0], 0.0, q[1]), 0.0, {"kind": "flap", "boat": f"mag{k}", "pivot": [0.03, 0.05, 0.08 * v], "phase": k + (np.pi if v < 0 else 0)}))
+extras = {"water": WY, "water2": TB_WY, "spots": SPOTS, "sway": 1.5,                 # sway: 잎·풀이 바람에 살랑여요(걸어 보기 셰이더) "ground": {"y": -0.3, "color": "#78a453", "mottle": 1},   # 둘레 들판 = 공원 잔디와 같은 색·얼룩
           "canal": {"x": PX.round(2).tolist(), "z": PZ.round(2).tolist(), "hw": HWs.round(2).tolist()}}
 save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "central-park-movers.glb"), "central-park movers", extras)

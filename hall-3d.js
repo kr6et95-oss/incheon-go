@@ -454,14 +454,13 @@ function sparkle(p) {
 // 몸은 걸음마다 살짝 오르내리고, 앞으로 기울고, 어깨가 다리와 반대로 비틀려요. 머리는 앞을 계속 바라봐요.
 const STRIDE = 0.95;   // 한 걸음 주기(왼발+오른발)에 나아가는 거리(m)
 function animateAvatar(av, t, dt, walking, sitting, speed = walking ? SPEED : 0) {
+  // 걷는 팔다리는 '동작 줄이기' 설정이어도 움직여요 — 멈추면 발이 붙은 채 미끄러져 더 어색해요(꾸밈 흔들림만 줄여요).
   const u = av.userData, calm = reducedMotion();
   const k = Math.min(1, speed / SPEED);                       // 0(멈춤)~1(제일 빠름)
   u.walk += ((walking ? 0.55 + 0.45 * k : 0) - u.walk) * Math.min(1, dt * (walking ? 9 : 6));
   u.sit += ((sitting ? 1 : 0) - u.sit) * Math.min(1, dt * 7);
-  if (!calm) {
-    if (walking) u.phase += (speed * dt * Math.PI * 2) / STRIDE;
-    else { const near = Math.round(u.phase / Math.PI) * Math.PI; u.phase += (near - u.phase) * Math.min(1, dt * 6); }   // 멈추면 두 발을 모아요
-  }
+  if (walking) u.phase += (speed * dt * Math.PI * 2) / STRIDE;
+  else { const near = Math.round(u.phase / Math.PI) * Math.PI; u.phase += (near - u.phase) * Math.min(1, dt * 6); }   // 멈추면 두 발을 모아요
   const w = u.walk * (1 - u.sit), s1 = Math.sin(u.phase), c1 = Math.cos(u.phase);
   const sw = s1 * 0.58 * w;
   const sitLeg = -1.42 * u.sit;
