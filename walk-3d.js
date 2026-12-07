@@ -16,7 +16,7 @@ const SUN = new THREE.Vector3(-90, 130, 95).normalize(); // 지도와 같은 해
 const SPEED = 6.5;        // 미추가 가는 빠르기 (m/s)
 const HOVER = 1.3;       // 미추가 땅 위에 떠 있는 높이 (m)
 const MICHU_SIZE = 1.7;   // 미추 키 (m)
-const CELL = 0.5;         // 걸을 곳 칸 크기 (m)
+const DEFAULT_CELL = 0.5; // 걸을 곳 칸 크기 (m) — 넓은 장면은 extras.cell 로 키워요
 const LAYERS = 4;         // 한 칸에 적어 두는 높이(층) 수: 땅, 다리, 나무 위 등
 const STEP_UP = 0.6, STEP_DOWN = 1.6; // 한 번에 오를 수 있는 턱 / 내려갈 수 있는 높이
 const MIN_WALK_Y = -0.3;  // 이보다 낮은 곳(물가 돌 비탈·물)은 내려가지 않아요. 미추가 수로에 빠져 보이지 않게.
@@ -82,7 +82,7 @@ function skyDome(radius, withSun) {
 }
 
 // 뭉게구름: 납작한 공 여러 개를 뭉친 흰 구름이 하늘 높이 천천히 흘러가요. 아래쪽은 살짝 회색 그늘.
-let clouds = null;
+let clouds = null, skyMesh = null;
 function makeClouds() {
   const group = new THREE.Group(); let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const geo = new THREE.IcosahedronGeometry(1, 2); const pos = geo.attributes.position; const colors = []; const c = new THREE.Color();
@@ -153,29 +153,36 @@ if (walkWater > 0.5) normal = normalize((viewMatrix * vec4(normalize(vec3(-walkG
 
 // ── 걸을 수 있는 곳 지도 ────────────────────────────────────────────────────
 // 칸마다 위를 보는 면의 높이(층)를 LAYERS 개까지, 세로 벽이 차지하는 높이 범위를 적어 둡니다.
-function buildWalkGrid(root, minWalkY = MIN_WALK_Y) {
+// 넓은 장면(센트럴파크 전체 1.4 km)도 휴대폰 메모리에 들어가게: 높이는 cm 단위 16비트 정수로 적고, 칸 크기는 장면마다 정해요(extras.cell).
+// 길 찾기 기록은 칸 수와 상관없이 고정 크기 해시 표(약 15 MB)를 써요.
+const NOV = -32768;
+const cmY = (y) => Math.max(-32767, Math.min(32767, Math.round(y * 100)));
+function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL) {
   root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root);
   const x0 = box.min.x - 1, z0 = box.min.z - 1;
   const W = Math.ceil((box.max.x + 1 - x0) / CELL), H = Math.ceil((box.max.z + 1 - z0) / CELL);
-  const layers = new Float32Array(W * H * LAYERS).fill(NaN);
-  const wallLo = new Float32Array(W * H).fill(Infinity), wallHi = new Float32Array(W * H).fill(-Infinity);
-  const topY = new Float32Array(W * H).fill(-Infinity);   // 칸마다 가장 높은 면(지붕·처마·나무 위). 카메라가 그 밑으로 들어가지 않게
+  const layers = new Int16Array(W * H * LAYERS).fill(NOV);
+  const wallLo = new Int16Array(W * H).fill(32767), wallHi = new Int16Array(W * H).fill(NOV);
+  const topY = new Int16Array(W * H).fill(NOV);
+  const minWalkC = cmY(minWalkY), UPC = Math.round(STEP_UP * 100), DOWNC = Math.round(STEP_DOWN * 100);
+  const walled = (cell, y) => wallLo[cell] < y + 120 && wallHi[cell] > y + 30;   // 벽·나무줄기·울타리·사람 (y: cm)   // 칸마다 가장 높은 면(지붕·처마·나무 위). 카메라가 그 밑으로 들어가지 않게
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3();
-  const addLayer = (cell, y) => {
+  const addLayer = (cell, ym) => {
+    const y = cmY(ym);
     if (y > topY[cell]) topY[cell] = y;
     const o = cell * LAYERS; let free = -1;
     for (let k = 0; k < LAYERS; k++) {
       const v = layers[o + k];
-      if (Number.isNaN(v)) { if (free < 0) free = k; continue; }
-      if (Math.abs(v - y) < 0.25) { if (y > v) layers[o + k] = y; return; }
+      if (v === NOV) { if (free < 0) free = k; continue; }
+      if (Math.abs(v - y) < 25) { if (y > v) layers[o + k] = y; return; }
     }
     if (free >= 0) layers[o + free] = y;
   };
   const addWall = (x, z, lo, hi) => {
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
     if (i < 0 || j < 0 || i >= W || j >= H) return;
-    const cell = j * W + i; wallLo[cell] = Math.min(wallLo[cell], lo); wallHi[cell] = Math.max(wallHi[cell], hi); if (hi > topY[cell]) topY[cell] = hi;
+    const cell = j * W + i, l = cmY(lo), h = cmY(hi); if (l < wallLo[cell]) wallLo[cell] = l; if (h > wallHi[cell]) wallHi[cell] = h; if (h > topY[cell]) topY[cell] = h;
   };
   root.traverse((mesh) => {
     if (!mesh.isMesh) return;
@@ -224,14 +231,13 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y) {
   const surface = (x, z, h) => {
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
     if (i < 0 || j < 0 || i >= W || j >= H) return null;
-    const cell = j * W + i; let best = null;
+    const cell = j * W + i, hc = cmY(h); let best = NOV;
     for (let k = 0; k < LAYERS; k++) {
       const y = layers[cell * LAYERS + k];
-      if (Number.isNaN(y) || y > h + STEP_UP || y < h - STEP_DOWN || y < minWalkY) continue;
-      if (wallLo[cell] < y + 1.2 && wallHi[cell] > y + 0.3) continue; // 벽·나무줄기·울타리·사람
-      if (best === null || y > best) best = y;
+      if (y === NOV || y > hc + UPC || y < hc - DOWNC || y < minWalkC || walled(cell, y)) continue;
+      if (y > best) best = y;
     }
-    return best;
+    return best === NOV ? null : best / 100;
   };
   // 처음 설 곳: (x, z) 에서 높이 hint 에 가장 가까운 디딜 곳(벽 없는 곳)
   const dropAt = (x, z, hint = 0) => {
@@ -239,8 +245,9 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y) {
     if (i < 0 || j < 0 || i >= W || j >= H) return hint;
     const cell = j * W + i; let best = null;
     for (let k = 0; k < LAYERS; k++) {
-      const y = layers[cell * LAYERS + k];
-      if (Number.isNaN(y) || (wallLo[cell] < y + 1.2 && wallHi[cell] > y + 0.3)) continue;
+      const yc = layers[cell * LAYERS + k];
+      if (yc === NOV || walled(cell, yc)) continue;
+      const y = yc / 100;
       if (best === null || Math.abs(y - hint) < Math.abs(best - hint)) best = y;
     }
     return best ?? hint;
@@ -254,9 +261,9 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y) {
         if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r || i < 0 || j < 0 || i >= W || j >= H) continue;
         const cell = j * W + i;
         for (let k = 0; k < LAYERS; k++) {
-          const y = layers[cell * LAYERS + k];
-          if (Number.isNaN(y) || y < minWalkY || (wallLo[cell] < y + 1.2 && wallHi[cell] > y + 0.3)) continue;
-          const d = (i - ci) ** 2 + (j - cj) ** 2 + Math.abs(y - hint);
+          const yc = layers[cell * LAYERS + k];
+          if (yc === NOV || yc < minWalkC || walled(cell, yc)) continue;
+          const y = yc / 100, d = (i - ci) ** 2 + (j - cj) ** 2 + Math.abs(y - hint);
           if (d < bestD) { bestD = d; best = [x0 + (i + 0.5) * CELL, z0 + (j + 0.5) * CELL, y]; }
         }
       }
@@ -267,9 +274,16 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y) {
 
   // ── 길 찾기(A*): 칸 + 층을 한 자리로 보고, 이웃 칸으로 오를 수 있는 높이면 이어요. 다리처럼 돌아가는 길도 찾아요.
   // 목표가 물 위처럼 갈 수 없는 곳이면, 목표에 가장 가까이 갈 수 있는 곳까지 가요.
-  const N = W * H * LAYERS;
-  const gScore = new Float32Array(N), parent = new Int32Array(N), stamp = new Uint16Array(N), closed = new Uint16Array(N);
-  let curStamp = 0;
+  // 칸+층 번호(s) → 해시 표 자리. 한 번 찾을 때마다 표식(curStamp)을 바꿔 지우지 않고 다시 써요.
+  const HB = 20, HS = 1 << HB, HM = HS - 1;
+  const hKey = new Int32Array(HS), hG = new Float32Array(HS), hPar = new Int32Array(HS), hStamp = new Uint16Array(HS), hClosed = new Uint8Array(HS);
+  let curStamp = 0, hUsed = 0;
+  const slotOf = (s, make) => {
+    let h = Math.imul(s, 0x9e3779b1) >>> (32 - HB);
+    while (hStamp[h] === curStamp) { if (hKey[h] === s) return h; h = (h + 1) & HM; }
+    if (!make || hUsed > HS * 0.7) return -1;
+    hStamp[h] = curStamp; hKey[h] = s; hClosed[h] = 0; hG[h] = Infinity; hUsed++; return h;
+  };
   const heapS = new Int32Array(1 << 20), heapF = new Float32Array(1 << 20); let heapN = 0;
   const push = (s, f) => {
     if (heapN >= heapS.length) return;
@@ -288,12 +302,11 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y) {
     heapS[i] = s; heapF[i] = f; return top;
   };
   // 칸 cell 로 높이 h 에서 디딜 층 번호(가장 높은 것), 없으면 -1
-  const layerFor = (cell, h) => {
-    let best = -1, by = -Infinity;
+  const layerFor = (cell, hc) => {     // hc: cm
+    let best = -1, by = NOV;
     for (let k = 0; k < LAYERS; k++) {
       const y = layers[cell * LAYERS + k];
-      if (Number.isNaN(y) || y > h + STEP_UP || y < h - STEP_DOWN || y < minWalkY) continue;
-      if (wallLo[cell] < y + 1.2 && wallHi[cell] > y + 0.3) continue;
+      if (y === NOV || y > hc + UPC || y < hc - DOWNC || y < minWalkC || walled(cell, y)) continue;
       if (y > by) { by = y; best = k; }
     }
     return best;
@@ -317,39 +330,43 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y) {
   const findPath = (sx, sz, sh, tx, tz) => {
     const si = Math.floor((sx - x0) / CELL), sj = Math.floor((sz - z0) / CELL);
     if (si < 0 || sj < 0 || si >= W || sj >= H) return null;
-    let sk = layerFor(sj * W + si, sh);
+    let sk = layerFor(sj * W + si, cmY(sh));
     if (sk < 0) return null;
     const ti = Math.floor((tx - x0) / CELL), tj = Math.floor((tz - z0) / CELL);
     const hfun = (i, j) => { const dx = Math.abs(i - ti), dz = Math.abs(j - tj); return Math.max(dx, dz) + (Math.SQRT2 - 1) * Math.min(dx, dz); };
-    curStamp = (curStamp + 1) & 0xffff; if (curStamp === 0) { stamp.fill(0); closed.fill(0); curStamp = 1; }
-    heapN = 0;
+    curStamp = (curStamp + 1) & 0xffff; if (curStamp === 0) { hStamp.fill(0); curStamp = 1; }
+    hUsed = 0; heapN = 0;
     const start = (sj * W + si) * LAYERS + sk;
-    stamp[start] = curStamp; gScore[start] = 0; parent[start] = -1; push(start, hfun(si, sj));
+    const s0 = slotOf(start, true); hG[s0] = 0; hPar[s0] = -1; push(start, hfun(si, sj));
     let bestS = start, bestH = hfun(si, sj), expanded = 0;
     while (heapN > 0 && expanded < 250000) {
-      const s = pop();
-      if (closed[s] === curStamp) continue; // 더 짧은 길로 이미 다녀간 자리
-      closed[s] = curStamp; expanded++;
-      const cell = (s / LAYERS) | 0, k = s % LAYERS, i = cell % W, j = (cell / W) | 0, y = layers[s];
+      const s = pop(), ss = slotOf(s, false);
+      if (ss < 0 || hClosed[ss]) continue; // 더 짧은 길로 이미 다녀간 자리
+      hClosed[ss] = 1; expanded++;
+      const cell = (s / LAYERS) | 0, i = cell % W, j = (cell / W) | 0, y = layers[s];
       const hh = hfun(i, j);
       if (hh < bestH) { bestH = hh; bestS = s; }
       if (i === ti && j === tj) { bestS = s; break; }
-      const g0 = gScore[s];
+      const g0 = hG[ss];
       for (const [di, dj, cost] of NB) {
         const ni = i + di, nj = j + dj;
         if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
         const ncell = nj * W + ni; const nk = layerFor(ncell, y);
         if (nk < 0) continue;
         if (di && dj && (layerFor(j * W + ni, y) < 0 || layerFor(nj * W + i, y) < 0)) continue; // 모서리 가로지르기 금지
-        const ns = ncell * LAYERS + nk; if (closed[ns] === curStamp) continue;
-        const ng = g0 + cost + Math.abs(layers[ns] - y) * 2;
-        if (stamp[ns] === curStamp && gScore[ns] <= ng) continue;
-        stamp[ns] = curStamp; gScore[ns] = ng; parent[ns] = s; push(ns, ng + hfun(ni, nj));
+        const ns = ncell * LAYERS + nk, sl = slotOf(ns, true);
+        if (sl < 0 || hClosed[sl]) continue;
+        const ng = g0 + cost + Math.abs(layers[ns] - y) * 0.02;
+        if (hG[sl] <= ng) continue;
+        hG[sl] = ng; hPar[sl] = s; push(ns, ng + hfun(ni, nj));
       }
     }
     // 거꾸로 따라가 칸 가운데 점들을 모으고, 곧장 갈 수 있는 곳은 건너뛰어 길을 곧게 폅니다.
     const raw = [];
-    for (let s = bestS; s >= 0; s = parent[s]) { const c = center((s / LAYERS) | 0); raw.push([c[0], c[1], layers[s]]); if (s === start) break; }
+    for (let s = bestS, n = 0; s >= 0 && n < 100000; n++) {
+      const c = center((s / LAYERS) | 0); raw.push([c[0], c[1], layers[s] / 100]); if (s === start) break;
+      const sl = slotOf(s, false); s = sl < 0 ? -1 : hPar[sl];
+    }
     raw.reverse();
     if (((bestS / LAYERS) | 0) === tj * W + ti) raw[raw.length - 1] = [tx, tz, raw[raw.length - 1][2]]; // 목표 칸에 닿았으면 누른 자리 그대로
     const out = []; let a = [sx, sz, sh], i = 0;
@@ -364,17 +381,17 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y) {
   const camBlocked = (x, z, y) => {
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
     if (i < 0 || j < 0 || i >= W || j >= H) return false;
-    return y < topY[j * W + i] + 0.3;   // 그 칸의 가장 높은 면(벽 꼭대기·지붕·처마·비탈)보다 낮으면 막힘
+    return y * 100 < topY[j * W + i] + 30;   // 그 칸의 가장 높은 면(벽 꼭대기·지붕·처마·비탈)보다 낮으면 막힘
   };
   // 움직이는 사람의 발밑 높이: 벽(기둥·서 있는 사람)은 따지지 않고 h 에 가장 가까운 바닥 (없으면 null)
   const floorNear = (x, z, h) => {
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
     if (i < 0 || j < 0 || i >= W || j >= H) return null;
     let best = null;
-    for (let k = 0; k < LAYERS; k++) { const y = layers[(j * W + i) * LAYERS + k]; if (!Number.isNaN(y) && Math.abs(y - h) < 1.5 && (best === null || Math.abs(y - h) < Math.abs(best - h))) best = y; }
+    for (let k = 0; k < LAYERS; k++) { const yc = layers[(j * W + i) * LAYERS + k]; if (yc === NOV) continue; const y = yc / 100; if (Math.abs(y - h) < 1.5 && (best === null || Math.abs(y - h) < Math.abs(best - h))) best = y; }
     return best;
   };
-  return { surface, dropAt, nearest, findPath, camBlocked, floorNear };
+  return { surface, dropAt, nearest, findPath, camBlocked, floorNear, cell: CELL };
 }
 
 // ── 화면 ─────────────────────────────────────────────────────────────────────
@@ -418,7 +435,7 @@ function build() {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(HORIZON.clone(), 160, 900);
+  scene.fog = new THREE.Fog(HORIZON.clone(), LOW_POWER ? 120 : 160, LOW_POWER ? 520 : 900);   // 휴대폰은 먼 곳을 안 그려서 안개도 가깝게
   camera = new THREE.PerspectiveCamera(50, 1, 0.3, 2400);
   scene.add(camera);
   scene.add(new THREE.AmbientLight(0xe2ece8, 0.3));
@@ -435,7 +452,7 @@ function build() {
   const envScene = new THREE.Scene(); envScene.add(skyDome(50, true));
   scene.environment = pmrem.fromScene(envScene, 0.02).texture;
   scene.environmentIntensity = 0.5;
-  scene.add(skyDome(2000, false));
+  skyMesh = skyDome(2000, false); scene.add(skyMesh);
   clouds = makeClouds(); scene.add(clouds);
 
   // 미추: 등불지기. 몸은 assets/michu/michu.glb, 발밑에 둥근 그림자, 따뜻한 빛.
@@ -643,9 +660,20 @@ async function loadWorld(def) {
   if (cache.has(def.id)) return cache.get(def.id);
   const url = (u) => new URL(u, document.baseURI).href;
   const wm = walkModel(def);
-  const [statics, movers] = await Promise.all([loader.loadAsync(url(wm.url)), wm.parts ? loader.loadAsync(url(wm.parts)) : null]);
+  const [statics, movers, city] = await Promise.all([loader.loadAsync(url(wm.url)), wm.parts ? loader.loadAsync(url(wm.parts)) : null,
+    wm.city ? loader.loadAsync(url(wm.city)).catch(() => null) : null]);
   const root = new THREE.Group();
   root.add(statics.scene);
+  // 둘레 도시(진짜 건물 자리·높이로 만든 아파트·빌딩·길): 보기만 하는 배경이라 걸을 곳 지도에는 넣지 않아요. 벽에는 창문 무늬.
+  if (city) {
+    const done = new Set();
+    city.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      o.receiveShadow = true; o.castShadow = !LOW_POWER;
+      [].concat(o.material).forEach((mt) => { if (done.has(mt)) return; done.add(mt); mt.side = THREE.DoubleSide; if (wm.brightness) mt.color.multiplyScalar(wm.brightness); addCityWindows(mt); });
+    });
+    root.add(city.scene);
+  }
   // 여러 조각이 같은 재질을 나눠 쓰니, 밝기는 재질마다 한 번만 바꿔요 (조각마다 바꾸면 배가 점점 어두워져요).
   const tuned = new Set();
   const tune = (m, water) => {
@@ -667,11 +695,11 @@ async function loadWorld(def) {
     });
   }
   const water = typeof extras.water === "number" ? extras.water : -0.75;
-  const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y);
+  const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL);
   // 모형 밖: 둘레 땅(들판·갯벌·바다)과 멀리 보이는 배경(빌딩 숲·마을·산). 모형 자리는 비워 둬야 땅보다 낮은 물이 가려지지 않아요.
   const ground = extras.ground || {};
   if (ground !== false && extras.ground !== false) {
-    const field = new THREE.Mesh(makeFieldGeometry(extras.canal, ground.hole), new THREE.MeshStandardMaterial({ color: new THREE.Color(ground.color || "#7fa35e"), roughness: 1 }));
+    const field = new THREE.Mesh(makeFieldGeometry(ground.noCanal ? null : extras.canal, ground.hole, ground.holes), new THREE.MeshStandardMaterial({ color: new THREE.Color(ground.color || "#7fa35e"), roughness: 1 }));
     field.position.y = typeof ground.y === "number" ? ground.y : -0.3; field.receiveShadow = true; root.add(field);
     if (ground.mottle) { field.material.map = mottleTexture(); field.material.needsUpdate = true; }   // 잔디처럼 얼룩진 들판(공원 잔디와 이어지게)
     if (ground.water) addWaterShader(field.material); // 둘레가 바다면 바다도 일렁여요
@@ -687,8 +715,15 @@ async function loadWorld(def) {
   const box = new THREE.Box3().setFromObject(statics.scene);
   const near = neighborSpots(def);
   for (const kind of [].concat(extras.backdrop || "towers")) root.add(makeBackdrop(kind, box, { ...extras, avoid: near }));
-  const movers3d = setupMovers(movers?.scene, extras.canal);
-  const data = { root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0 };
+  const movers3d = setupMovers(movers?.scene, extras.canal, extras.taxi);
+  // 넓은 장면은 칸(타일)마다 나눠 저장돼 있어요: 카메라에서 먼 칸은 안 그려요 (안개 너머라 티가 안 나요. 휴대폰은 더 가깝게)
+  const tiles = [];
+  for (const sc of [statics.scene, city?.scene]) {
+    if (!sc || sc.children.length < 4) continue;
+    sc.updateMatrixWorld(true);
+    sc.traverse((o) => { if (o.isMesh) { o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld); tiles.push({ o, c: bs.center, r: bs.radius }); } });
+  }
+  const data = { root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles };
   cache.set(def.id, data);
   loadNeighbors(near, root, url); // 둘레 랜드마크는 장면이 뜬 뒤 하나씩 나타나요
   return data;
@@ -849,9 +884,10 @@ function mottleTexture() {
 }
 
 // 공원 둘레 들판: 큰 네모에서 공원 모양(수로 중심선 양쪽으로 잔디밭 끝까지)을 오려 낸 판
-function makeFieldGeometry(canal, hole) {
+function makeFieldGeometry(canal, hole, holes) {
   const outer = new THREE.Shape([[-2000, -2000], [2000, -2000], [2000, 2000], [-2000, 2000]].map(([x, y]) => new THREE.Vector2(x, y)));
   if (hole?.length > 2) outer.holes.push(new THREE.Path(hole.map(([x, z]) => new THREE.Vector2(x, -z))));
+  for (const h of holes || []) if (h?.length > 2) outer.holes.push(new THREE.Path(h.map(([x, z]) => new THREE.Vector2(x, -z))));   // 넓은 호수 등 (겹치지 않게)
   if (canal) {
     const X = canal.x, Z = canal.z, HW = canal.hw, n = X.length, edge = 28.4;
     const side = (i, s) => {
@@ -951,6 +987,30 @@ function makeHills(box, extras) {
   mesh.count = n; return mesh;
 }
 // 송도 빌딩 숲: 공원 둘레(조금 떨어진 곳)에 높고 낮은 유리 빌딩을 늘어놓습니다. 모양은 어림으로 만든 배경이에요.
+// 둘레 도시 모형의 벽: 밝고 채도 낮은 벽(아파트·빌딩)에만 층·창 칸을 그려요. 나무 줄기·잎·길은 그대로.
+function addCityWindows(material) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vCityPos;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvCityPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vCityPos; float cityWin = 0.0;")
+      .replace("#include <color_fragment>", `#include <color_fragment>
+{
+  vec3 vCityN = normalize(cross(dFdx(vCityPos), dFdy(vCityPos)));   // 모형에 법선이 없어 화면 기울기로 면 방향을 구해요
+  float mx = max(diffuseColor.r, max(diffuseColor.g, diffuseColor.b)), mn = min(diffuseColor.r, min(diffuseColor.g, diffuseColor.b));
+  if (abs(vCityN.y) < 0.4 && vCityPos.y > 3.2 && mx > 0.3 && (mx - mn) < 0.16 * mx + 0.03) {
+    float along = abs(vCityN.x) > abs(vCityN.z) ? vCityPos.z : vCityPos.x;
+    float fy = fract(vCityPos.y / 3.0), fx = fract(along / 2.6);
+    cityWin = step(0.32, fy) * step(fy, 0.82) * step(0.14, fx) * step(fx, 0.86);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.5, 0.58, 0.68), cityWin);
+  }
+}`)
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.18, cityWin);");
+  };
+  material.customProgramCacheKey = () => "walk-city-win";
+  material.needsUpdate = true;
+}
 function makeSkyline(box, extras = {}) {
   const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
   const geo = new THREE.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);
@@ -963,6 +1023,7 @@ function makeSkyline(box, extras = {}) {
     const x = cx + Math.cos(a) * hx * r, z = cz + Math.sin(a) * hz * r * 1.6;
     if (Math.abs(x - cx) < hx && Math.abs(z - cz) < hz) continue;
     if ((extras.avoid || []).some((a) => Math.hypot(x - a.x, z - a.z) < a.r + 25)) continue;   // 진짜 랜드마크 자리는 비워요
+    const cb = extras.cityBox; if (cb && x > cb[0] - 30 && x < cb[2] + 30 && z > cb[1] - 30 && z < cb[3] + 30) continue;   // 진짜 도시 모형이 있는 곳은 비워요
     towers.push({ x, z, w: 18 + rnd() * 22, d: 18 + rnd() * 22, h: 30 + rnd() * rnd() * 150, c: rnd() });
   }
   const mesh = new THREE.InstancedMesh(geo, mat, towers.length);
@@ -976,11 +1037,14 @@ function makeSkyline(box, extras = {}) {
 }
 
 // 움직이는 조각: extras.kind = bob(제자리 출렁) · drift(천천히 떠다님) · taxi(수로를 따라 한 바퀴) · jet(분수 물줄기) · drive(자동차: 앞으로 달리기)
-function setupMovers(scene, canal) {
+function setupMovers(scene, canal, taxiPath) {
   if (!scene) return [];
   const list = [];
   let loop = null;
-  if (canal) {
+  if (taxiPath?.length > 3) {
+    // 수상택시 길을 장면 파일이 정해 줬으면(넓은 호수까지 도는 길) 그대로 따라가요
+    loop = new THREE.CatmullRomCurve3(taxiPath.map(([x, z]) => new THREE.Vector3(x, 0, z)), true, "centripetal");
+  } else if (canal) {
     // 수상택시 길: 수로 오른쪽 차선으로 가서 끝에서 반원을 그려 돌아오는 고리
     const X = canal.x, Z = canal.z, n = X.length; const lane = 5;
     const i0 = Math.max(2, X.findIndex((x) => x > 5)), i1 = Math.min(n - 3, X.findIndex((x) => x > 440) > 0 ? X.findIndex((x) => x > 440) : n - 3);
@@ -1364,7 +1428,7 @@ function stepToward(grid, who, dir, length) {
   const side = who.turnSide || 1;
   const order = [0, ...TURNS.map((a) => a * side), ...TURNS.map((a) => -a * side)];
   while (left > 1e-4) {
-    const s = Math.min(left, CELL * 0.45); left -= s; let ok = false;
+    const s = Math.min(left, grid.cell * 0.45); left -= s; let ok = false;
     for (const a of order) {
       const c = Math.cos(a), sn = Math.sin(a), dx = dir.x * c - dir.z * sn, dz = dir.x * sn + dir.z * c;
       const h = grid.surface(who.pos.x + dx * s, who.pos.z + dz * s, who.h);
@@ -1391,6 +1455,10 @@ function frame(now) {
   const calm = reducedMotion();
   waterUniforms.uTime.value = t;
   animateMovers(world.movers, t, dt);
+  if (world.tiles?.length) {
+    const far = LOW_POWER ? 460 : 1100;
+    for (const tl of world.tiles) tl.o.visible = Math.hypot(tl.c.x - camera.position.x, tl.c.z - camera.position.z) - tl.r < far;
+  }
   if (clouds) clouds.rotation.y += dt * 0.004;
 
   // 키보드: 카메라가 보는 쪽 기준으로 움직이기, Q/E 로 돌기
@@ -1512,6 +1580,9 @@ function frame(now) {
   camera.lookAt(view.target);
   // 해 그림자는 미추 둘레만 (멀리는 이미 그늘이 구워져 있어요)
   sunLight.position.copy(view.target).addScaledVector(SUN, 200); sunLight.target.position.copy(view.target);
+  // 하늘 공·구름은 카메라를 따라와요 (공원이 1.4 km 로 넓어 끝에서 하늘 밖이 보이지 않게)
+  if (skyMesh) skyMesh.position.set(camera.position.x, 0, camera.position.z);
+  if (clouds) { clouds.position.x = camera.position.x; clouds.position.z = camera.position.z; }
   renderer.render(scene, camera);
   stats.frameMs = stats.frameMs * 0.95 + (performance.now() - t0) * 0.05;
 }

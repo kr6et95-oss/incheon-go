@@ -1,0 +1,732 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# 송도 센트럴파크 동쪽: 진짜 공원의 넓은 호수와 둘레 (make_central_park.py 가 exec 로 불러요 — 같은 이름들을 함께 씀)
+#
+# 원래 모형은 아트센터인천 ~ 트라이볼 사이 서쪽 수로(약 600 m)만 있었어요. 이 파일은 OpenStreetMap 자료
+# (tools/ref/central-park-osm.json, © OpenStreetMap contributors, ODbL)로 그 동쪽의 넓은 호수·섬·산책로·정원을
+# 실제 모양대로 붙여요. 땅·물·물가·길은 '들로네 삼각형 한 판'으로 만들어 서로 겹치지 않아요(깜빡임 없음).
+# 서쪽(원래 모형)이 이미 덮은 땅은 비우고, 그 밑으로 60 cm 쯤 파고들어 틈이 생기지 않게 해요.
+# ═══════════════════════════════════════════════════════════════════════════════
+import cv2
+import cp_osm
+from cp_osm import Raster, contours, triangulate, grid_points, signed_dist, dist_out, poisson, resample, chaikin
+from walkkit import Rand as _Rand
+OSMD = cp_osm.OSM()
+ER = np.random.default_rng(2026)                     # 동쪽 전용 난수 (서쪽 배치는 그대로)
+EW = _Rand(515)
+RX0, RZ0, RX1, RZ1 = 300.0, -240.0, 1262.0, 470.0
+GR = Raster(RX0, RZ0, RX1, RZ1, 4.0)
+RES = GR.res
+def _ell(r_m): k = max(1, int(round(r_m * RES))); return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1))
+
+# ── 1) 원래 모형이 덮은 바닥 (위를 보는 낮은 면) ───────────────────────────
+_P = np.array(m.p, float); _I = np.array(m.i, int).reshape(-1, 3); _T = _P[_I]
+_n = np.cross(_T[:, 1] - _T[:, 0], _T[:, 2] - _T[:, 0]); _L = np.linalg.norm(_n, axis=1)
+_yc = _T[:, :, 1].mean(1)
+_sel = (_L > 1e-9) & (np.abs(_n[:, 1]) > 0.85 * np.maximum(_L, 1e-9)) & (_yc > -1.3) & (_yc < 0.35) & (_T[:, :, 0].max(1) > RX0)
+OLD = GR.blank()
+for t in _T[_sel]: GR.fill(OLD, t[:, [0, 2]])
+OLD = cv2.morphologyEx(OLD, cv2.MORPH_CLOSE, _ell(1.5))
+OLD_IN = cv2.erode(OLD, _ell(0.6))                    # 새 땅은 원래 땅 밑으로 60 cm 파고들어요
+del _P, _I, _T, _n, _L, _yc, _sel
+
+# ── 2) 지도 자료 칠하기: 물, 공원, 정원, 길, 건물 ───────────────────────────
+WATER_M = GR.blank()
+_rel = OSMD.by_id[("relation", 18142289)]
+for r in OSMD.rings(_rel, "outer"): GR.fill(WATER_M, r)
+for r in OSMD.rings(_rel, "inner"): GR.fill(WATER_M, r, 0)
+ISLETS = [r for r in OSMD.rings(_rel, "inner")]
+PARK_M = GR.blank()
+for r in OSMD.rings(OSMD.by_id[("relation", 8520267)], "outer"): GR.fill(PARK_M, r)
+def _cen(e):
+    c = OSMD.center(e); return c if c is not None else np.array([-1e9, -1e9])
+for e in OSMD.E:
+    t = e.get("tags", {})
+    if e["type"] == "way" and t.get("leisure") in ("park", "garden", "playground") or t.get("tourism") == "zoo":
+        c = _cen(e)
+        if RX0 + 20 < c[0] < RX1 and RZ0 < c[1] < RZ1:
+            for r in OSMD.rings(e): GR.fill(PARK_M, r)
+REGION = ((PARK_M > 0) | (cv2.dilate(WATER_M, _ell(4.0)) > 0)) & (OLD_IN == 0)
+REGION[:, : int((360 - RX0) * RES)] = False                                         # 서쪽 끝(철길 너머)은 원래 모형 몫
+REGION = cv2.morphologyEx(REGION.astype(np.uint8) * 255, cv2.MORPH_OPEN, _ell(1.0)) > 0  # 원래 땅과의 틈새 부스러기는 버려요
+
+SD = signed_dist(WATER_M, RES) - 1.0          # 물가선(얕은 물 끝)에서 잰 거리: 물 안 < 0 < 땅. 서쪽 수로와 같은 기준(지도 물선 +1 m)
+
+# 정원·특별한 곳
+NEIGHBOR_NAMES = ("트라이볼", "G타워", "국립세계문자박물관", "인천도시역사관", "포스코타워-송도", "아트센터 인천", "송도컨벤시아")
+def _named(name):
+    for e in OSMD.E:
+        if e.get("tags", {}).get("name") == name: yield e
+WOOD_M, GARDEN_M, DIRT_M, OPEN_M = GR.blank(), GR.blank(), GR.blank(), GR.blank()
+for e in _named("산책정원"):
+    for r in OSMD.rings(e): GR.fill(WOOD_M, r)
+for e in _named("테라스정원"):
+    for r in OSMD.rings(e): GR.fill(GARDEN_M, r)
+for e in _named("꽃사슴정원"):
+    for r in OSMD.rings(e): GR.fill(DIRT_M, r)
+for e in _named("잔디광장"):
+    for r in OSMD.rings(e): GR.fill(OPEN_M, r)
+# 동북쪽 큰길을 따라 이어지는 숲 띠 (메타세쿼이아 길): 공원 바깥선에서 22 m 안쪽까지
+_park_edge = dist_out((PARK_M == 0).astype(np.uint8) * 255, RES)
+_X, _Z = np.meshgrid(RX0 + (np.arange(GR.W) + 0.5) / RES, RZ0 + (np.arange(GR.H) + 0.5) / RES)
+_NE = ((1240 - 600) * (_Z + 200) - (330 + 200) * (_X - 600)) / np.hypot(640, 530)       # 동북쪽 큰길(센트럴로) 선에서 공원 안쪽으로 잰 거리
+BELT_M = ((_park_edge < 22) & (PARK_M > 0) & (_NE < 40)).astype(np.uint8) * 255
+del _X, _Z
+
+# 길: 걷는 길·자전거길·광장·건물 자리
+PATH_W = {"footway": 2.6, "path": 2.0, "steps": 3.0, "pedestrian": 5.0, "service": 4.0, "track": 3.0, "cycleway": 2.4}
+PATH_M, CYCLE_M, PLAZA_M, BLD_M = GR.blank(), GR.blank(), GR.blank(), GR.blank()
+EPATHS = []                                                                  # (점들, 종류, 폭, 다리인가) — 가로등·벤치·산책객에 써요
+for e in OSMD.E:
+    t = e.get("tags", {}); h = t.get("highway")
+    if e["type"] != "way" or h not in PATH_W or t.get("footway") in ("sidewalk", "crossing"): continue
+    pts = OSMD.rings(e)[0]
+    if len(pts) < 2: continue
+    mid = np.array(pts).mean(0)
+    if not (RX0 < mid[0] < RX1 and RZ0 < mid[1] < RZ1): continue
+    if not (GR.sample(PARK_M, [mid[0]], [mid[1]])[0] or (t.get("bridge") and GR.sample(WATER_M, [mid[0]], [mid[1]])[0])): continue
+    closed = np.hypot(pts[0][0] - pts[-1][0], pts[0][1] - pts[-1][1]) < 0.1
+    if closed and (t.get("area") == "yes" or h == "pedestrian"):
+        GR.fill(PLAZA_M, pts); continue
+    w = float(t.get("width", PATH_W[h])) if str(t.get("width", "")).replace(".", "").isdigit() else PATH_W[h]
+    GR.stroke(CYCLE_M if h == "cycleway" else PATH_M, pts, w)
+    EPATHS.append((np.array(pts), h, w, bool(t.get("bridge")), t.get("name", "")))
+EBLD = []                                                                    # (점들, 꼬리표, 이름)
+for e in OSMD.E:
+    t = e.get("tags", {})
+    if "building" not in t or e["type"] != "way": continue
+    c = _cen(e)
+    if not (RX0 < c[0] < RX1 and RZ0 < c[1] < RZ1) or not GR.sample(PARK_M, [c[0]], [c[1]])[0]: continue
+    if t.get("name") in NEIGHBOR_NAMES: continue
+    r = OSMD.rings(e)[0]; GR.fill(BLD_M, r); EBLD.append((np.array(r), t, t.get("name", "")))
+NEIGH_M = GR.blank()                                                         # 둘레 랜드마크(따로 세우는 모형) 자리: 나무·길을 비워요
+for nm in NEIGHBOR_NAMES:
+    for e in _named(nm):
+        for r in OSMD.rings(e): GR.fill(NEIGH_M, r)
+NEIGH_M = cv2.dilate(NEIGH_M, _ell(3.0))
+
+# ── 3) 칸마다 종류 ───────────────────────────────────────────────────────
+K_WATER, K_SHORE, K_LAWN, K_PATH, K_PLAZA, K_CYCLE, K_GARDEN, K_BLD, K_DIRT, K_WOOD = range(1, 11)
+CL = GR.blank()
+CL[REGION] = K_LAWN
+CL[REGION & (WOOD_M > 0)] = K_WOOD
+CL[REGION & (GARDEN_M > 0)] = K_GARDEN
+CL[REGION & (DIRT_M > 0)] = K_DIRT
+CL[REGION & (CYCLE_M > 0)] = K_CYCLE
+CL[REGION & (PATH_M > 0)] = K_PATH
+CL[REGION & ((PLAZA_M > 0) | (BLD_M > 0) | (NEIGH_M > 0))] = K_PLAZA
+CL[REGION & (BLD_M > 0)] = K_BLD
+SH_W = 2.0                                                                   # 물가선 ~ 갓돌 바깥 끝
+CL[REGION & (SD >= 0) & (SD < SH_W)] = K_SHORE
+CL[REGION & (SD < 0)] = K_WATER
+print("east classes", {k: int((CL == k).sum() / RES / RES) for k in range(1, 11)})
+
+# 섬처럼 떨어진 작은 조각은 버리고, 호수에 닿은 큰 덩어리만 남겨요
+_n, _lab, _st, _ = cv2.connectedComponentsWithStats((CL > 0).astype(np.uint8), 8)
+_keep = [k for k in range(1, _n) if _st[k, cv2.CC_STAT_AREA] > 2000 * RES * RES]
+CL[~np.isin(_lab, _keep)] = 0
+REGION = CL > 0
+
+# ── 4) 땅 높이: 동북쪽 정원은 낮은 언덕 (물가 15 m 안쪽은 평평하게) ─────────────
+LAND0 = -0.015                                       # 원래 잔디(0.0)보다 살짝 낮게: 이음매에서 밑으로 들어가 깜빡이지 않아요
+HILLS = [(1000.0, 248.0, 72.0, 4.2), (950.0, 236.0, 26.0, 1.2), (810.0, 6.0, 26.0, 2.4), (1002.0, 146.0, 24.0, 1.6), (740.0, -20.0, 40.0, 1.0)]
+def terr(x, z):
+    x = np.asarray(x, float); z = np.asarray(z, float); h = np.zeros_like(x)
+    for cx, cz, r, hh in HILLS:
+        d = np.hypot(x - cx, z - cz) / r; h += hh * np.clip(1 - d * d, 0, 1) ** 2
+    s = GR.sample(SD, x, z); f = np.clip((s - 4.0) / 16.0, 0, 1)
+    return LAND0 + h * f * f * (3 - 2 * f)
+SH_S = [0.0, 0.6, 1.0, 1.4, 2.0]; SH_Y = [WY - 0.1, -0.35, -0.35, 0.08, 0.08]
+def shore_y(s): return np.interp(s, SH_S, SH_Y)
+
+# ── 5) 점 찍기 → 들로네 삼각형 ─────────────────────────────────────────────
+_pts = []
+for lv in SH_S:                                                                      # 물가 단면이 꺾이는 줄마다
+    for c in contours((REGION & (SD < lv)).astype(np.uint8), GR, step=0.7, min_len=4): _pts.append(c)
+for k in (K_PATH, K_CYCLE, K_PLAZA, K_BLD, K_DIRT, K_WOOD, K_GARDEN):
+    for c in contours((CL == k).astype(np.uint8), GR, step=1.0, min_len=3): _pts.append(c)
+REG_C = contours(REGION.astype(np.uint8), GR, step=1.0, min_len=10)
+_pts += REG_C
+_edge = cv2.morphologyEx(CL, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)) > 0
+_dedge = dist_out(_edge.astype(np.uint8) * 255, RES)
+_pts.append(grid_points(np.isin(CL, [K_LAWN, K_WOOD, K_GARDEN, K_DIRT, K_PLAZA, K_BLD]).astype(np.uint8), GR, 3.2, _dedge, 1.3, seed=5))
+_pts.append(grid_points((CL == K_WATER).astype(np.uint8), GR, 6.0, _dedge, 2.5, seed=6))
+_pts.append(grid_points(np.isin(CL, [K_PATH, K_CYCLE]).astype(np.uint8), GR, 2.5, _dedge, 1.1, seed=7))
+EV, ET, EK = triangulate(np.vstack(_pts), GR, CL, keep=list(range(1, 11)))
+print("east ground points", len(EV), "tris", len(ET))
+del _pts, _edge
+
+# ── 6) 삼각형 → 모형 (종류마다 높이·색) ─────────────────────────────────────
+_vs = GR.sample(SD, EV[:, 0], EV[:, 1]).astype(float)
+_vt = terr(EV[:, 0], EV[:, 1])
+CYC_A, CYC_B = hexcol("#c4836c"), hexcol("#b5755f")
+WOOD_A, WOOD_B = hexcol("#5f8f45"), hexcol("#6e9a4c")
+GARD_A, GARD_B = hexcol("#6f9a4e"), hexcol("#8aae5e")
+DIRT_A, DIRT_B = hexcol("#b49b74"), hexcol("#a68d67")
+def _vcol(k, x, z, s, sc):
+    if k == K_WATER:
+        d = -s; return mix(C["shallow"], C["water"], np.clip((d - 0.5) / 4, 0, 1)) if d < 4.5 else mix(C["water"], C["deep"], np.clip((d - 4.5) / 10, 0, 1))
+    if k == K_SHORE: return mix(C["stone"], C["stone2"], soft_t(x, z, 0.6)) if sc < 1.4 else C["coping"]
+    if k == K_LAWN: return lawn_col(x, z)
+    if k == K_WOOD: return mix(WOOD_A, WOOD_B, soft_t(x, z, 1.5))
+    if k == K_GARDEN: return mix(GARD_A, GARD_B, soft_t(x, z, 0.8))
+    if k == K_DIRT: return mix(mix(DIRT_A, DIRT_B, soft_t(x, z, 0.7)), lawn_col(x, z), float(np.clip(soft_t(x + 50, z, 0.9) * 1.6 - 0.2, 0, 1)))   # 사슴이 밟아 군데군데 흙이 드러난 풀밭
+    if k == K_PATH: return mix(C["path"], C["path2"], soft_t(x, z, 0.6))
+    if k == K_CYCLE: return mix(CYC_A, CYC_B, soft_t(x, z, 0.6))
+    return mix(TBC["pave"], TBC["pave2"], soft_t(x, z, 2.0))
+for t, k in zip(ET, EK):
+    sc = float(_vs[t].mean())
+    base = len(m.p)
+    for v in t:
+        x, z = EV[v]; s = _vs[v]
+        if k == K_WATER: y = WY - 0.012
+        elif k == K_SHORE: y = float(shore_y(np.clip(s, 0, SH_W)))
+        else: y = float(_vt[v])
+        m.p.append(np.array([x, y, z])); m.c.append(_vcol(k, x, z, s, sc))
+    m.i += [base, base + 1, base + 2]
+# 갓돌 바깥 턱(갓돌 0.08 ~ 잔디) 과 새 땅 둘레의 치마(밑으로 -0.35 까지): 낮은 눈높이에서 틈이 안 보이게
+for c in contours((REGION & (SD < SH_W)).astype(np.uint8), GR, step=0.7, min_len=4):
+    for a, b in zip(c, np.roll(c, -1, 0)):
+        if not (0 < GR.sample(SD, [(a[0] + b[0]) / 2], [(a[1] + b[1]) / 2])[0] < 2.6): continue
+        ya, yb = float(terr(a[0], a[1])), float(terr(b[0], b[1]))
+        m.quad(V3(a, ya), V3(b, yb), V3(b, 0.08), V3(a, 0.08), C["coping"])
+for c in REG_C:
+    for a, b in zip(c, np.roll(c, -1, 0)):
+        ya, yb = float(terr(a[0], a[1])), float(terr(b[0], b[1]))
+        if GR.sample(SD, [a[0]], [a[1]])[0] < 0: ya = yb = WY - 0.012
+        m.quad(V3(a, ya), V3(b, yb), V3(b, -0.35), V3(a, -0.35), C["stone2"])
+
+# ── 둘레 들판(걸어 보기, 높이 -0.3)에 낼 물 구멍: 서쪽 수로 + 동쪽 호수를 한 번에 (겹치는 구멍 없이) ──────
+_HR = Raster(-220.0, -280.0, 1270.0, 480.0, 1.0)
+_hm = _HR.blank()
+for r in OSMD.rings(_rel, "outer"): _HR.fill(_hm, r)
+_band = [at(i, HWs[i] + 2.0) for i in range(NS)] + [at(i, -(HWs[i] + 2.0)) for i in range(NS - 1, -1, -1)]
+_HR.fill(_hm, _band)
+_hm = cv2.dilate(_hm, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)))
+_cs, _ = cv2.findContours(_hm, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+FIELD_HOLES = []
+for c in _cs:
+    if cv2.contourArea(c) < 400: continue
+    a = cv2.approxPolyDP(c, 0.6, True)[:, 0, :]
+    FIELD_HOLES.append([[round(float(x), 1), round(float(z), 1)] for x, z in _HR.world(a + 0.5)])
+print("field holes", len(FIELD_HOLES), [len(h) for h in FIELD_HOLES])
+
+# ═══ 7) 다리: 지도에 다리로 적힌 길 (게일브릿지·스트롤링가든 브릿지 등) ═════════════════
+import hanok as _hk
+def arch_bridge(a, b, w=3.2, rise=None, col=None):
+    """a→b 를 잇는 낮은 아치 보행교. 양 끝은 땅 높이에 닿고, 가운데가 솟아요. 흰 판 + 돌 옆면 + 난간."""
+    a, b = np.asarray(a, float), np.asarray(b, float); d = b - a; L_ = np.linalg.norm(d); t_ = d / L_; n_ = np.array([-t_[1], t_[0]])
+    ya, yb = float(terr(*a)), float(terr(*b)); rise = rise if rise is not None else min(2.6, 0.9 + L_ * 0.035)
+    N_ = max(8, int(L_ / 1.5)); us = np.linspace(0, 1, N_ + 1)
+    ys = [ya + (yb - ya) * u + rise * np.sin(np.pi * u) ** 0.8 + 0.06 for u in us]
+    for k in range(N_):
+        p0, p1 = a + d * us[k], a + d * us[k + 1]; y0_, y1_ = ys[k], ys[k + 1]
+        A = [V3(p0 - n_ * w / 2, y0_), V3(p0 + n_ * w / 2, y0_)]; B_ = [V3(p1 - n_ * w / 2, y1_), V3(p1 + n_ * w / 2, y1_)]
+        m.quad(A[0], A[1], B_[1], B_[0], col or C["white"])
+        for j in (0, 1):
+            m.quad(A[j], B_[j], B_[j] - [0, 0.5, 0], A[j] - [0, 0.5, 0], C["coping"])
+            m.beam(A[j] + [0, 1.05, 0], B_[j] + [0, 1.05, 0], 0.08, 0.08, C["frame"])
+            if k % 2 == 0: m.beam(A[j], A[j] + [0, 1.05, 0], 0.07, 0.07, C["frame"])
+    for j in (0, 1):
+        e = (a if j == 0 else b); m.beam(V3(e - n_ * w / 2, ys[0 if j == 0 else -1]), V3(e - n_ * w / 2, ys[0 if j == 0 else -1] + 1.05), 0.12, 0.12, C["frame"])
+        m.beam(V3(e + n_ * w / 2, ys[0 if j == 0 else -1]), V3(e + n_ * w / 2, ys[0 if j == 0 else -1] + 1.05), 0.12, 0.12, C["frame"])
+    return ys
+def _extend_to_land(a, b, need=2.6):
+    """다리 끝이 물가 갓돌 바깥(땅)에 닿을 때까지 늘려요."""
+    a, b = np.asarray(a, float), np.asarray(b, float); t_ = (b - a) / np.linalg.norm(b - a)
+    for _ in range(40):
+        if GR.sample(SD, [a[0]], [a[1]])[0] >= need: break
+        a = a - t_ * 0.5
+    for _ in range(40):
+        if GR.sample(SD, [b[0]], [b[1]])[0] >= need: break
+        b = b + t_ * 0.5
+    return a, b
+EBRIDGES = []
+for pts, h, w, br, nm in EPATHS:
+    if not br: continue
+    a, b = _extend_to_land(pts[0], pts[-1])
+    if np.linalg.norm(b - a) < 4: continue
+    EBRIDGES.append((a, b, nm)); arch_bridge(a, b, w=3.4 if nm else 2.4)
+print("east bridges", [(nm, round(float(np.linalg.norm(b - a)), 1)) for a, b, nm in EBRIDGES])
+
+# ═══ 8) 건물: 경원재(한옥 호텔)·정자·이스트보트하우스·안내소 ═══════════════════════
+def _rect(r):
+    (cx, cz), (w_, d_), ang = cv2.minAreaRect(np.asarray(r, np.float32))
+    yaw = -np.radians(ang)
+    if w_ < d_: w_, d_ = d_, w_; yaw -= np.pi / 2
+    return cx, cz, w_, d_, yaw
+HANOK_ZONE = (540, 730, 150, 320)                                             # 경원재 앰배서더 (한옥 호텔 여러 채)
+CITY_BLD = []                                                                 # 높은 건물은 둘레 도시 모형으로 (걷는 땅에는 넣지 않아요)
+for r, t, nm in EBLD:
+    cx, cz, w_, d_, yaw = _rect(r)
+    levels = float(t.get("building:levels", 0) or 0); hgt = float(str(t.get("height", "0")).split()[0] or 0) if str(t.get("height", "0")).split()[0].replace(".", "").isdigit() else 0.0
+    inz = HANOK_ZONE[0] < cx < HANOK_ZONE[1] and HANOK_ZONE[2] < cz < HANOK_ZONE[3]
+    if t.get("building") == "hotel" and inz and w_ * d_ < 1400:
+        nx = max(2, int(round(w_ / 3.2))); nz = max(1, int(round(d_ / 3.6))); kan = w_ / nx * 0.78; kz = d_ / nz * 0.72
+        _hk.place(m, lambda tm, nx=nx, nz=nz, kan=kan, kz=kz: _hk.hall(tm, nx=nx, nz=nz, kan=kan, kz=kz, Hc=3.0, FY=0.7, dan=False, roof="paljak", doors="all"),
+                  cx, cz, yaw, y=float(terr(cx, cz)))
+        continue
+    if t.get("amenity") == "shelter" and not nm.endswith("정"):                   # 이름 없는 쉼터: 기둥 넷에 얇은 지붕(퍼걸러)
+        def _sh(tm, w_=w_, d_=d_):
+            for sx in (-1, 1):
+                for sz in (-1, 1): tm.box((sx * (w_ / 2 - 0.3), 0, sz * (d_ / 2 - 0.3)), (0.22, 2.6, 0.22), C["frame"])
+            tm.box((0, 2.6, 0), (w_ + 0.6, 0.18, d_ + 0.6), hexcol("#8c7a66"))
+            for k in range(int(w_ / 0.6)): tm.box((-w_ / 2 + 0.3 + k * 0.6, 2.8, 0), (0.08, 0.14, d_ + 0.4), hexcol("#a08c74"))
+        _hk.place(m, _sh, cx, cz, yaw, y=float(terr(cx, cz))); continue
+    if nm.endswith("정"):                                                          # 이름 있는 정자 (명경정·송하정·청명정)
+        _hk.place(m, lambda tm: _hk.hall(tm, nx=1, nz=1, kan=min(4.2, max(2.6, w_ * 0.7)), Hc=2.6, FY=0.55, open_=True, roof="paljak", dan=True),
+                  cx, cz, yaw, y=float(terr(cx, cz)))
+        continue
+    if nm == "이스트 보트 하우스" or t.get("amenity") == "boat_rental":
+        EAST_BOAT = (cx, cz, w_, d_, yaw)
+        y0 = float(terr(cx, cz))
+        def _bh(tm, w_=w_, d_=d_):
+            tm.box((0, 0, 0), (w_, 0.3, d_), C["coping"]); tm.box((0, 0.3, 0), (w_ - 3, 4.2, d_ - 4), C["glass"], top=C["white"])
+            for k in range(int(w_ / 2.5) + 1):
+                x = -w_ / 2 + 1.5 + k * (w_ - 3) / max(1, int(w_ / 2.5)); tm.box((x, 0.3, -(d_ - 4) / 2), (0.16, 4.2, 0.16), C["frame"]); tm.box((x, 0.3, (d_ - 4) / 2), (0.16, 4.2, 0.16), C["frame"])
+            tm.box((0, 4.5, 0), (w_ + 1.6, 0.35, d_ + 1.2), C["roof"]); tm.box((0, 4.85, 0), (w_ * 0.5, 0.9, d_ * 0.4), C["white"])
+            tm.box((0, 3.3, (d_ - 4) / 2 + 0.06), (w_ * 0.4, 0.7, 0.08), hexcol("#1f5f8b"))                     # 간판 띠
+        _hk.place(m, _bh, cx, cz, yaw, y=y0)
+        continue
+    if w_ * d_ > 700 or levels > 4 or hgt > 14:
+        CITY_BLD.append((r, t, nm)); continue
+    # 작은 건물(관리동·화장실·매점·안내소): 낮은 현대식 상자 + 처마
+    hh = 3.6 if "안내" not in nm else 4.5; y0 = float(terr(cx, cz))
+    def _small(tm, w_=w_, d_=d_, hh=hh, glass="안내" in nm):
+        tm.box((0, 0, 0), (w_, 0.2, d_), C["coping"])
+        tm.box((0, 0.2, 0), (w_ - 0.6, hh, d_ - 0.6), C["glass"] if glass else hexcol("#d9d2c3"), top=C["white"])
+        tm.box((0, hh + 0.2, 0), (w_ + 0.8, 0.3, d_ + 0.8), hexcol("#7b6a58"))
+        if not glass: tm.box((0, 0.2, (d_ - 0.6) / 2 + 0.03), (1.4, 2.3, 0.06), hexcol("#6b4f3a"))
+    _hk.place(m, _small, cx, cz, yaw, y=y0)
+print("east buildings: city", len(CITY_BLD))
+
+# ═══ 9) 가로등·벤치 (길을 따라) ═════════════════════════════════════════════
+def _walk_poly(pts, step):
+    P_ = np.asarray(pts, float); seg = np.linalg.norm(np.diff(P_, axis=0), axis=1); cum = np.concatenate([[0], np.cumsum(seg)])
+    for s_ in np.arange(step * 0.5, cum[-1], step):
+        k = min(np.searchsorted(cum, s_) - 1, len(seg) - 1); k = max(k, 0); u = (s_ - cum[k]) / max(seg[k], 1e-6)
+        q = P_[k] + (P_[k + 1] - P_[k]) * u; t_ = (P_[k + 1] - P_[k]) / max(seg[k], 1e-6)
+        yield q, t_, np.array([-t_[1], t_[0]])
+def _clear(q, r=1.0):
+    k = GR.sample(CL, [q[0]], [q[1]])[0]
+    return k in (K_LAWN, K_WOOD, K_GARDEN) and GR.sample(SD, [q[0]], [q[1]])[0] > 3.0 and GR.sample(NEIGH_M, [q[0]], [q[1]])[0] == 0
+def elamp(x, z):
+    """가로등 (서쪽과 같은 모양). 언덕에서도 땅에 서요."""
+    y0 = float(terr(x, z)); LAMPS.append((x, z))
+    lathe(m, x, z, [(0.11, y0), (0.085, y0 + 0.4), (0.065, y0 + 3.35), (0.05, y0 + 3.5)], C["lamp"], seg=6)
+    lathe(m, x, z, [(0.1, y0 + 3.45), (0.19, y0 + 3.6), (0.19, y0 + 3.95), (0.1, y0 + 4.04)], C["light"], seg=8)
+    lathe(m, x, z, [(0.05, y0 + 3.98), (0.3, y0 + 4.03), (0.04, y0 + 4.28)], C["lamp"], seg=8)
+_lamp_n0 = len(LAMPS); EBENCH = []
+for pts, h, w, br, nm in EPATHS:
+    if br or h == "steps": continue
+    side = 1
+    for q, t_, n_ in _walk_poly(pts, 32.0):
+        p_ = q + n_ * side * (w / 2 + 0.7); side = -side
+        if _clear(p_) and lamp_gap(p_) > 11: elamp(p_[0], p_[1])
+    for q, t_, n_ in _walk_poly(pts, 38.0):
+        s_ = 1 if ER.random() < 0.5 else -1; p_ = q + n_ * s_ * (w / 2 + 0.9)
+        if not _clear(p_) or lamp_gap(p_) < 2.0 or any(np.hypot(p_[0] - a, p_[1] - b) < 8 for a, b, _ in EBENCH): continue
+        yb = float(np.arctan2(-n_[1] * s_, n_[0] * s_))                        # 앉는 쪽이 길을 봐요
+        y0 = float(terr(*p_)); m.box((p_[0], y0 + 0.4, p_[1]), (1.8, 0.08, 0.5), C["bench"], yaw=yb + np.pi / 2); m.box((p_[0], y0, p_[1]), (1.6, 0.4, 0.35), C["lamp"], yaw=yb + np.pi / 2)
+        EBENCH.append((p_[0], p_[1], yb))
+print("east lamps", len(LAMPS) - _lamp_n0, "benches", len(EBENCH))
+
+# ═══ 10) 나무 ═════════════════════════════════════════════════════════════
+# 실제 공원처럼: 산책정원(언덕 숲)은 소나무·참나무가 빽빽, 동북쪽 큰길 쪽은 메타세쿼이아 줄, 호수 둘레는 벚나무·버드나무,
+# 잔디밭은 드문드문 느티나무. 잔디광장은 비워 둬요. 길·물가·건물·가로등과는 떨어져요.
+def _cheap_round(x, z, y0, s=1.0, cols=None):
+    cols = cols or [hexcol("#4f8f45"), hexcol("#5e9c4c"), hexcol("#6aa955")]
+    h = ER.uniform(4.5, 6.5) * s
+    m.cyl((x, z), 0.22 * s, 0.16 * s, y0, y0 + h * 0.55, C["trunk"], seg=5)
+    for k in range(3):
+        a = ER.uniform(0, 2 * np.pi); r = ER.uniform(1.4, 2.1) * s; d = 0.0 if k == 0 else ER.uniform(0.7, 1.3) * s
+        blob(x + np.cos(a) * d, y0 + h * (0.72 + 0.12 * (k == 0)), z + np.sin(a) * d, r, cols[k % len(cols)], seg=5)
+def _cheap_pine(x, z, y0, s=1.0):
+    h = ER.uniform(6.5, 9.5) * s
+    m.cyl((x, z), 0.2 * s, 0.14 * s, y0, y0 + h * 0.4, hexcol("#7a4f36"), seg=5)
+    for k in range(3):
+        yb = y0 + h * (0.3 + k * 0.2); rr = (2.0 - k * 0.5) * s
+        m.cyl((x, z), rr, 0.05, yb, yb + h * 0.32, shade(C["pine"], 0.1 * k) if k % 2 else hexcol("#3a7a45"), seg=7)
+def _metaseq(x, z, y0):
+    h = ER.uniform(12, 17)
+    m.cyl((x, z), 0.28, 0.12, y0, y0 + h * 0.9, hexcol("#7b4a33"), seg=5)
+    m.cyl((x, z), 2.0, 0.6, y0 + h * 0.18, y0 + h * 0.62, hexcol("#5f8f3e"), seg=8)
+    m.cyl((x, z), 1.5, 0.05, y0 + h * 0.55, y0 + h * 1.02, hexcol("#6f9f48"), seg=8)
+_far = dist_out(np.isin(CL, [K_LAWN, K_WOOD, K_GARDEN]).astype(np.uint8) == 0, RES) if False else None
+_bad = (~np.isin(CL, [K_LAWN, K_WOOD, K_GARDEN])).astype(np.uint8) * 255
+_dpath0 = dist_out(np.isin(CL, [K_PATH, K_CYCLE, K_PLAZA]).astype(np.uint8) * 255, RES)
+_dbad = dist_out(_bad, RES)
+TREE_OK = ((_dbad > 2.2) & (SD > 4.5) & (OPEN_M == 0) & (NEIGH_M == 0)).astype(np.uint8)
+for x, z in LAMPS:
+    if RX0 < x < RX1 and RZ0 < z < RZ1: cv2.circle(TREE_OK, (int((x - RX0) * RES), int((z - RZ0) * RES)), int(3.5 * RES), 0, -1)
+for x, z, _ in EBENCH: cv2.circle(TREE_OK, (int((x - RX0) * RES), int((z - RZ0) * RES)), int(2.0 * RES), 0, -1)
+_zones = [("wood", (TREE_OK > 0) & (WOOD_M > 0), 6.5), ("belt", (TREE_OK > 0) & (BELT_M > 0) & (WOOD_M == 0), 7.0),
+          ("shore", (TREE_OK > 0) & (SD < 16) & (BELT_M == 0) & (WOOD_M == 0), 11.0),
+          ("lawn", (TREE_OK > 0) & (SD >= 16) & (BELT_M == 0) & (WOOD_M == 0), 17.0)]
+ETREES = []
+_used = GR.blank()
+for name, zm, r in _zones:
+    zm = zm & (_used == 0)
+    pts = poisson(zm.astype(np.uint8), GR, r, ER)
+    for x, z in pts:
+        y0 = float(terr(x, z)); ETREES.append((x, z, name))
+        cv2.circle(_used, (int((x - RX0) * RES), int((z - RZ0) * RES)), int(r * 0.8 * RES), 255, -1)
+        u = ER.random()
+        if name == "wood":
+            if u < 0.55: _cheap_pine(x, z, y0)
+            else: _cheap_round(x, z, y0, ER.uniform(0.9, 1.25))
+        elif name == "belt":
+            if u < 0.7: _metaseq(x, z, y0)
+            else: _cheap_round(x, z, y0)
+        elif name == "shore":
+            if u < 0.45: wtree(m, x, z, EW, kind="round", leaves=CHERRY, puffs=4, y=y0)
+            elif u < 0.65: _hk.willow(m, x, z, ER, h=ER.uniform(6, 8), y0=y0)
+            else: wtree(m, x, z, EW, kind="round", puffs=4, y=y0)
+        else:
+            near_path = GR.sample(_dpath0, [x], [z])[0] < 9
+            if u < 0.55: (wtree(m, x, z, EW, kind="round", puffs=5, y=y0) if near_path else _cheap_round(x, z, y0, ER.uniform(1.0, 1.3)))
+            elif u < 0.8: _cheap_pine(x, z, y0, 1.1)
+            else: wtree(m, x, z, EW, kind="round", leaves=CHERRY, puffs=4, y=y0)
+print("east trees", {n: sum(1 for t in ETREES if t[2] == n) for n, _, _ in _zones}, "zone px", {n: int(z_.sum()) for n, z_, _ in _zones})
+
+# ═══ 11) 물가 갈대 (길과 먼 물가 몇 곳) · 꽃밭 · 사슴 정원 · 토끼섬 ═══════════════════
+_dpath = dist_out(np.isin(CL, [K_PATH, K_CYCLE, K_PLAZA, K_BLD]).astype(np.uint8) * 255, RES)
+_rc = contours((REGION & (SD < SH_W + 0.6)).astype(np.uint8), GR, step=2.2, min_len=20)
+_nre = 0
+for c in _rc:
+    for k, q in enumerate(c):
+        if soft_t(q[0], q[1], 3.0) < 0.55 or GR.sample(_dpath, [q[0]], [q[1]])[0] < 4.0 or not REGION[int((q[1] - RZ0) * RES), int((q[0] - RX0) * RES)]: continue
+        if GR.sample(CL, [q[0]], [q[1]])[0] not in (K_LAWN, K_WOOD, K_SHORE): continue
+        wreeds(m, q[0], q[1], EW, n=5 + int(ER.integers(0, 4)), y=float(terr(*q)) + 0.02, col=hexcol("#c9b46a"), h=ER.uniform(0.9, 1.4)); _nre += 1
+print("east reeds", _nre)
+# 테라스정원·작은 정원: 낮은 꽃 무리
+FLC = [hexcol(c) for c in ("#e2574c", "#f3c64b", "#9a6cc8", "#f29bb7", "#f7f3e8", "#ef8a3c")]
+_gp = poisson(((CL == K_GARDEN) & (_dbad > 0.5)).astype(np.uint8), GR, 2.2, ER)
+for x, z in _gp:
+    y0 = float(terr(x, z)); c = FLC[int(ER.integers(0, len(FLC)))]
+    m.cyl((x, z), 0.9, 0.8, y0, y0 + 0.28, hexcol("#5f8f3e"), seg=7); m.cyl((x, z), 0.75, 0.55, y0 + 0.28, y0 + 0.42, c, seg=7)
+# 꽃사슴정원: 나무 울타리 + 사슴 + 작은 우리
+DEER_SPOTS = []
+for e in _named("꽃사슴정원"):
+    r = np.array(OSMD.rings(e)[0]); r = resample(chaikin(r, 1), 2.0)
+    for a, b in zip(r, np.roll(r, -1, 0)):
+        ya, yb = float(terr(*a)), float(terr(*b))
+        m.box((a[0], ya, a[1]), (0.12, 1.2, 0.12), C["fence"])
+        for yy in (0.45, 0.95): m.beam((a[0], ya + yy, a[1]), (b[0], yb + yy, b[1]), 0.07, 0.07, C["fence"])
+    c = np.array(OSMD.center(e)); DEER_SPOTS.append(c)
+if DEER_SPOTS:
+    dc_ = DEER_SPOTS[0]
+    for k, (dx, dz, a, kw) in enumerate([(-4, -2, 0.4, dict(antlers=True)), (3, 1, 2.6, dict(scale=0.92, graze=True)), (0, -6, 1.4, dict(scale=0.9)),
+                                         (6, -4, 4.2, dict(scale=0.62, col=hexcol("#b77a48"))), (-7, 3, 5.0, dict(graze=True)), (8, 5, 0.9, dict(scale=0.95))]):
+        q = dc_ + [dx, dz]
+        if GR.sample(DIRT_M, [q[0]], [q[1]])[0]: deer_model(m, q[0], float(terr(*q)), q[1], a, **kw)
+    q = dc_ + [-10, 6]
+    if GR.sample(DIRT_M, [q[0]], [q[1]])[0]:
+        y0 = float(terr(*q)); m.box((q[0], y0, q[1]), (4.0, 2.2, 3.0), hexcol("#8a6a4a"), top=hexcol("#6b4f3a")); m.box((q[0], y0 + 2.2, q[1]), (4.6, 0.25, 3.6), hexcol("#5a4636"))
+# 토끼섬 (지도의 섬 '토끼섬'): 토끼 여러 마리 + 작은 토끼집
+RABBIT_C = None
+for e in _named("토끼섬"):
+    RABBIT_C = np.array(OSMD.center(e))
+if RABBIT_C is not None:
+    _ri = 0
+    for k in range(40):
+        q = RABBIT_C + ER.uniform(-9, 9, 2)
+        if GR.sample(CL, [q[0]], [q[1]])[0] not in (K_LAWN, K_WOOD) or GR.sample(SD, [q[0]], [q[1]])[0] < 2.6: continue
+        rabbit_model(m, q[0], float(terr(*q)) + 0.01, q[1], ER.uniform(0, 6.28), [C["white"], hexcol("#c9b49a"), hexcol("#8a6a4f"), C["white"]][_ri % 4], scale=1.8)
+        _ri += 1
+        if _ri >= 8: break
+    m.box((RABBIT_C[0] + 2, float(terr(*RABBIT_C)), RABBIT_C[1] - 1), (1.6, 0.9, 1.2), hexcol("#c79a6a"), top=hexcol("#9a3d2c"))
+    print("rabbits", _ri)
+# 잔디광장: 돗자리 소풍 (사람이 앉아 있어요)
+for e in _named("잔디광장"):
+    cc = np.array(OSMD.center(e))
+    for k in range(7):
+        q = cc + ER.uniform(-26, 26, 2)
+        if GR.sample(CL, [q[0]], [q[1]])[0] != K_LAWN: continue
+        y0 = float(terr(*q)); a = ER.uniform(0, 3.14)
+        m.box((q[0], y0 + 0.02, q[1]), (3.0, 0.04, 2.3), hexcol(["#e76f51", "#2a9d8f", "#f4a261", "#e9c46a", "#457b9d"][k % 5]), yaw=a)
+        person(q[0] - 0.6 * np.cos(a), q[1] + 0.6 * np.sin(a), COLS[int(ER.integers(0, 8))], y=y0 + 0.04, sit=True)
+        person(q[0] + 0.6 * np.cos(a), q[1] - 0.6 * np.sin(a), COLS[int(ER.integers(0, 8))], y=y0 + 0.04, sit=True)
+
+# ═══ 12) 기억 조각 자리 (진짜 자리로) ══════════════════════════════════════════
+_ISL = GR.blank()
+for r in ISLETS: GR.fill(_ISL, r)
+_NOGO = cv2.dilate(((_ISL > 0) | (DIRT_M > 0) | (CL == K_BLD)).astype(np.uint8) * 255, _ell(2.0)) > 0
+_WALKABLE = (np.isin(CL, [K_PATH, K_PLAZA, K_LAWN, K_CYCLE]) & (SD > 2.6) & ~_NOGO).astype(np.uint8)
+def near_walk(q, prefer_path=True):
+    """q 에 가장 가까운 걸을 수 있는 칸(길 우선)."""
+    q = np.asarray(q, float); best = None
+    for mask in ([(CL == K_PATH) & (SD > 2.6) & ~_NOGO] if prefer_path else []) + [_WALKABLE > 0]:
+        ys, xs = np.nonzero(mask)
+        if not len(xs): continue
+        X = RX0 + (xs + 0.5) / RES; Z = RZ0 + (ys + 0.5) / RES; d = (X - q[0]) ** 2 + (Z - q[1]) ** 2; k = int(np.argmin(d))
+        if best is None or d[k] < best[0] * 0.6: best = (d[k], np.array([X[k], Z[k]]))
+    return best[1]
+EAST_SPOTS = {}
+if RABBIT_C is not None: EAST_SPOTS["rabbit"] = near_walk(RABBIT_C)
+if DEER_SPOTS: EAST_SPOTS["deer"] = near_walk(DEER_SPOTS[0])
+if "EAST_BOAT" in globals(): EAST_SPOTS["canoe"] = near_walk(np.array(EAST_BOAT[:2]))
+for e in _named("잔디광장"): EAST_SPOTS["lawn"] = near_walk(OSMD.center(e), prefer_path=False)
+for e in _named("송하정"): EAST_SPOTS["pavilion"] = near_walk(OSMD.center(e))
+_hz = np.array([(HANOK_ZONE[0] + HANOK_ZONE[1]) / 2, (HANOK_ZONE[2] + HANOK_ZONE[3]) / 2]); EAST_SPOTS["hanok"] = near_walk(_hz)
+for a, b, nm in EBRIDGES:
+    if nm == "게일브릿지": EAST_SPOTS["gale"] = (a + b) / 2
+print("east spots", {k: [round(float(v[0]), 1), round(float(v[1]), 1)] for k, v in EAST_SPOTS.items()})
+
+# ═══ 13) 둘레 도시 (걸어 보기 배경, 따로 저장: central-park-city.glb) ═══════════════════════
+# 지도 속 진짜 건물 자리·높이(height, building:levels)로 아파트·빌딩을 세우고, 큰길·인도·건널목을 깔아요.
+# 걷는 땅(공원 모형)에는 넣지 않아요 — 공원 밖은 보기만 해요. 창문 무늬는 걸어 보기 셰이더가 그려요.
+from glbkit import Mesh as _Mesh
+MC = _Mesh()
+CX0, CZ0, CX1, CZ1 = -560.0, -1200.0, 1890.0, 660.0
+CR = Raster(CX0, CZ0, CX1, CZ1, 1.0)
+_P = np.array(m.p, float); _I = np.array(m.i, int).reshape(-1, 3); _T = _P[_I]
+_n = np.cross(_T[:, 1] - _T[:, 0], _T[:, 2] - _T[:, 0]); _L = np.linalg.norm(_n, axis=1); _yc = _T[:, :, 1].mean(1)
+_sel = (_L > 1e-9) & (np.abs(_n[:, 1]) > 0.8 * np.maximum(_L, 1e-9)) & (_yc > -1.3) & (_yc < 0.2)
+COVER = CR.blank()
+for t in _T[_sel]: CR.fill(COVER, t[:, [0, 2]])
+COVER = cv2.morphologyEx(COVER, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+del _P, _I, _T, _n, _L, _yc, _sel
+CITY_IN = cv2.erode(COVER, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)))      # 도시 땅은 공원 땅 밑으로 1 m 들어가요
+ROAD_W = {"motorway": 26, "trunk": 26, "primary": 24, "secondary": 22, "tertiary": 15, "unclassified": 9, "residential": 10, "service": 6, "living_street": 7,
+          "primary_link": 8, "secondary_link": 8, "tertiary_link": 7, "trunk_link": 8}
+ROAD_M, SIDE_M, GRASS_M, CWAT_M, BLOCK_M = CR.blank(), CR.blank(), CR.blank(), CR.blank(), CR.blank()
+CROADS, CROSS = [], []
+for e in OSMD.E:
+    t = e.get("tags", {})
+    if e["type"] == "way" and t.get("highway") in ROAD_W and t.get("area") != "yes":
+        pts = OSMD.rings(e)[0]
+        if len(pts) < 2: continue
+        try: w = float(t["lanes"]) * 3.3 + 1.5 if "lanes" in t else ROAD_W[t["highway"]]
+        except ValueError: w = ROAD_W[t["highway"]]
+        w = min(w, 34.0); CR.stroke(ROAD_M, pts, w); CROADS.append((np.array(pts), w, t))
+    elif e["type"] == "way" and t.get("footway") == "sidewalk": CR.stroke(SIDE_M, OSMD.rings(e)[0], 3.0)
+    elif e["type"] == "way" and t.get("footway") == "crossing": CROSS.append(np.array(OSMD.rings(e)[0]))
+    if t.get("landuse") in ("grass", "meadow", "greenfield", "village_green") or t.get("leisure") in ("park", "garden", "pitch", "playground") or t.get("natural") in ("grassland", "wood", "scrub"):
+        for r in OSMD.rings(e, "outer"): CR.fill(GRASS_M, r)
+    if t.get("landuse") in ("residential", "commercial", "retail", "education", "construction"):
+        for r in OSMD.rings(e, "outer"): CR.fill(BLOCK_M, r)
+    if t.get("natural") == "water" and e["id"] != 18142289:
+        for r in OSMD.rings(e, "outer"): CR.fill(CWAT_M, r)
+C_ROAD, C_SIDE, C_BLOCK, C_GRASS, C_WATER = 1, 2, 3, 4, 5
+CCL = CR.blank(); CCL[:] = C_SIDE
+CCL[BLOCK_M > 0] = C_BLOCK; CCL[GRASS_M > 0] = C_GRASS; CCL[CWAT_M > 0] = C_WATER; CCL[SIDE_M > 0] = C_SIDE; CCL[ROAD_M > 0] = C_ROAD
+CCL[CITY_IN > 0] = 0
+_dcov = dist_out(COVER, 1.0)
+CCL[_dcov > 650] = 0                                                                    # 공원에서 650 m 밖은 들판·먼 빌딩 숲(걸어 보기 배경)이 맡아요
+_cp = []
+for k in (C_ROAD, C_BLOCK, C_GRASS, C_WATER):
+    for c in contours((CCL == k).astype(np.uint8), CR, step=4.0, min_len=10, smooth=1): _cp.append(c)
+for c in contours((CCL > 0).astype(np.uint8), CR, step=3.0, min_len=10, smooth=1): _cp.append(c)
+_ce = cv2.morphologyEx(CCL, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)) > 0
+_cde = dist_out(_ce.astype(np.uint8) * 255, 1.0)
+_cp.append(grid_points((CCL > 0).astype(np.uint8), CR, 20.0, _cde, 4.0, seed=9))
+CV, CT, CK = triangulate(np.vstack(_cp), CR, CCL, keep=[1, 2, 3, 4, 5]); del _cp
+ROAD_A, ROAD_B = hexcol("#5b5f66"), hexcol("#666a71"); SIDE_A, SIDE_B = hexcol("#c9c3b6"), hexcol("#bdb6a8")
+BLK_A, BLK_B = hexcol("#cfc9bc"), hexcol("#c2bbad"); CG_A, CG_B = hexcol("#7da657"), hexcol("#8db462")
+for t, k in zip(CT, CK):
+    base = len(MC.p)
+    for v in t:
+        x, z = CV[v]
+        col = {C_ROAD: (ROAD_A, ROAD_B, 2.0), C_SIDE: (SIDE_A, SIDE_B, 1.0), C_BLOCK: (BLK_A, BLK_B, 2.0), C_GRASS: (CG_A, CG_B, 1.5), C_WATER: (C["water"], C["shallow"], 3.0)}[k]
+        MC.p.append(np.array([x, -0.28 if k == C_WATER else (-0.05 if k == C_ROAD else -0.03), z])); MC.c.append(mix(col[0], col[1], soft_t(x, z, col[2])))
+    MC.i += [base, base + 1, base + 2]
+print("city ground tris", len(CT))
+# 차선: 넓은 길 가운데 흰 점선 (공원 둘레 300 m 안만)
+for pts, w, t in CROADS:
+    if w < 9: continue
+    for q, t_, n_ in _walk_poly(pts, 7.0):
+        if not (CX0 < q[0] < CX1 and CZ0 < q[1] < CZ1) or CR.sample(_dcov, [q[0]], [q[1]])[0] > 300 or CR.sample(CITY_IN, [q[0]], [q[1]])[0]: continue
+        for off in ([0.0] if w < 16 else [-w / 4, 0.0, w / 4]):
+            c0 = q + n_ * off; a, b = c0 - t_ * 1.6, c0 + t_ * 1.6; s0 = n_ * (0.09 if off else 0.12)
+            MC.quad(V3(a - s0, -0.04), V3(b - s0, -0.04), V3(b + s0, -0.04), V3(a + s0, -0.04), hexcol("#f2f0e8") if off else hexcol("#f2c94c"))
+for pts in CROSS:                                                                        # 건널목 줄무늬
+    if len(pts) < 2: continue
+    a, b = pts[0], pts[-1]; L_ = np.linalg.norm(b - a)
+    if L_ < 3 or CR.sample(_dcov, [a[0]], [a[1]])[0] > 300: continue
+    t_ = (b - a) / L_; n_ = np.array([-t_[1], t_[0]])
+    for s_ in np.arange(0.5, L_ - 0.4, 1.0):
+        c0 = a + t_ * s_; p0, p1 = c0 - t_ * 0.25, c0 + t_ * 0.25
+        MC.quad(V3(p0 - n_ * 1.6, -0.035), V3(p1 - n_ * 1.6, -0.035), V3(p1 + n_ * 1.6, -0.035), V3(p0 + n_ * 1.6, -0.035), hexcol("#f2f0e8"))
+# 건물
+APT = [hexcol(c) for c in ("#ece7dd", "#e2ddd2", "#dcd8cf", "#e9e1d0", "#d6dbe0", "#e4e6e8")]
+GLASSY = [hexcol(c) for c in ("#a9bccb", "#97adbf", "#b8c6d0", "#8fa6b8")]
+WARM = [hexcol(c) for c in ("#d8cfc0", "#cbbfae", "#e0d6c6")]
+def _bheight(t):
+    for key in ("height", "building:height"):
+        v = str(t.get(key, "")).split()[0] if t.get(key) else ""
+        try:
+            if v: return float(v)
+        except ValueError: pass
+    try:
+        if t.get("building:levels"): return float(t["building:levels"]) * 3.1 + 1.0
+    except ValueError: pass
+    return {"apartments": 72.0, "commercial": 22.0, "office": 40.0, "hotel": 55.0, "school": 15.0, "kindergarten": 8.0, "retail": 10.0, "public": 14.0,
+            "hospital": 30.0, "industrial": 12.0, "house": 7.0, "construction": 30.0}.get(t.get("building"), 12.0)
+_nb = 0
+def _bld(ring, t):
+    global _nb
+    ring = [tuple(q) for q in ring]
+    if len(ring) > 3 and np.hypot(ring[0][0] - ring[-1][0], ring[0][1] - ring[-1][1]) < 0.01: ring = ring[:-1]
+    if len(ring) < 3: return
+    h = _bheight(t); typ = t.get("building")
+    pal = APT if typ in ("apartments", "residential", "house") else GLASSY if typ in ("office", "commercial") and h > 25 else WARM
+    col = pal[int(abs(hash(str(ring[0]))) % len(pal))]; roof = shade(col, 0.18)
+    y0 = -0.05
+    for a, b in zip(ring, ring[1:] + ring[:1]):
+        MC.quad(np.array([a[0], y0, a[1]]), np.array([b[0], y0, b[1]]), np.array([b[0], h, b[1]]), np.array([a[0], h, a[1]]), col)
+    for i0, i1, i2 in cp_osm.earclip(ring):
+        MC.tri(np.array([ring[i0][0], h, ring[i0][1]]), np.array([ring[i1][0], h, ring[i1][1]]), np.array([ring[i2][0], h, ring[i2][1]]), roof)
+    if h > 30:                                                                              # 옥상 기계실
+        c = np.mean(np.array(ring), 0); MC.box((c[0], h, c[1]), (6.0, 3.0, 5.0), shade(col, 0.1))
+    _nb += 1
+_neigh_names = set(NEIGHBOR_NAMES)
+for e in OSMD.E:
+    t = e.get("tags", {})
+    if "building" not in t or t.get("name") in _neigh_names: continue
+    rr = OSMD.rings(e, "outer") if e["type"] == "relation" else OSMD.rings(e)
+    for r in rr:
+        c = np.mean(np.array(r), 0)
+        if not (CX0 < c[0] < CX1 and CZ0 < c[1] < CZ1): continue
+        if CR.sample(COVER, [c[0]], [c[1]])[0] or CR.sample(_dcov, [c[0]], [c[1]])[0] > 700: continue      # 공원 안 낮은 건물은 공원 모형이 이미 세웠어요
+        _bld(r, t)
+for r, t, nm in CITY_BLD: _bld(r.tolist(), t)
+print("city buildings", _nb)
+# 가로수: 공원 둘레 150 m 안 큰길 양옆
+_ntree = 0
+for pts, w, t in CROADS:
+    if w < 8: continue
+    for q, t_, n_ in _walk_poly(pts, 13.0):
+        for s_ in (-1, 1):
+            p_ = q + n_ * s_ * (w / 2 + 1.6)
+            if not (CX0 < p_[0] < CX1 and CZ0 < p_[1] < CZ1) or CR.sample(_dcov, [p_[0]], [p_[1]])[0] > 150: continue
+            if CR.sample(CCL, [p_[0]], [p_[1]])[0] in (0, C_ROAD, C_WATER): continue
+            x, z = p_; MC.cyl((x, z), 0.2, 0.15, -0.05, 2.6, C["trunk"], seg=5)
+            g = [hexcol("#4f8f45"), hexcol("#5e9c4c")]
+            for k_ in range(2):
+                r_ = 1.6 - 0.3 * k_; yy = 3.4 + 1.1 * k_
+                for j in range(4):
+                    pass
+                MC.cyl((x, z), r_ * 0.6, r_, yy - 1.0, yy, g[k_], seg=6); MC.cyl((x, z), r_, r_ * 0.4, yy, yy + 1.1, g[k_], seg=6)
+            _ntree += 1
+print("city trees", _ntree)
+# 공원을 가로지르는 큰길(호수1교 등): 공원 모형 안에서는 아스팔트 띠, 물 위에서는 다리 판 + 난간
+for pts, w, t in CROADS:
+    if t.get("highway") not in ("secondary", "tertiary", "primary"): continue
+    for q, t_, n_ in _walk_poly(pts, 2.0):
+        if not CR.sample(COVER, [q[0]], [q[1]])[0]: continue
+        a, b = q - t_ * 1.05, q + t_ * 1.05; over = GR.sample(SD, [q[0]], [q[1]])[0] < SH_W if (RX0 < q[0] < RX1) else (np.min([np.hypot(PX - q[0], PZ - q[1]) - HWs]) < 0)
+        yy = 0.09
+        m.quad(V3(a - n_ * w / 2, yy), V3(b - n_ * w / 2, yy), V3(b + n_ * w / 2, yy), V3(a + n_ * w / 2, yy), mix(ROAD_A, ROAD_B, soft_t(q[0], q[1], 2.0)))
+        if over:
+            for s_ in (-1, 1):
+                e0, e1 = a + n_ * s_ * w / 2, b + n_ * s_ * w / 2
+                m.quad(V3(e0, yy), V3(e1, yy), V3(e1, -0.6), V3(e0, -0.6), C["coping"])
+                m.beam(V3(e0, yy + 1.05), V3(e1, yy + 1.05), 0.1, 0.1, C["frame"]); m.beam(V3(e0, yy), V3(e0, yy + 1.05), 0.08, 0.08, C["frame"])
+
+# ═══ 14) 움직이는 것들 (동쪽) ════════════════════════════════════════════════
+import heapq
+# 수상택시 길: 웨스트보트하우스 → 서쪽 수로 가운데 → 호수 가운데(물가에서 가장 먼 줄, 토끼섬을 돌아) → 이스트보트하우스 앞에서 돌아 → 반대쪽 차선으로 되돌아와요
+_lw = cv2.resize((WATER_M > 0).astype(np.uint8), (GR.W // 4, GR.H // 4), interpolation=cv2.INTER_NEAREST)   # 1 칸 = 1 m
+_lw[:, : int(430 - RX0)] = 0
+_D = cv2.distanceTransform(_lw, cv2.DIST_L2, 5)
+def _lake_path(a, b):
+    H_, W_ = _D.shape; ai = (int(a[1] - RZ0), int(a[0] - RX0)); bi = (int(b[1] - RZ0), int(b[0] - RX0))
+    dist = np.full(_D.shape, np.inf); prev = -np.ones(_D.shape, np.int64); dist[ai] = 0; pq = [(0.0, ai)]
+    while pq:
+        d0, (j, i) = heapq.heappop(pq)
+        if (j, i) == bi: break
+        if d0 > dist[j, i]: continue
+        for dj, di, c in ((1, 0, 1), (-1, 0, 1), (0, 1, 1), (0, -1, 1), (1, 1, 1.414), (1, -1, 1.414), (-1, 1, 1.414), (-1, -1, 1.414)):
+            nj, ni = j + dj, i + di
+            if not (0 <= nj < H_ and 0 <= ni < W_) or _D[nj, ni] < 3.0: continue
+            nd = d0 + c * (1.0 + 60.0 / (_D[nj, ni] + 1.0) ** 1.5)
+            if nd < dist[nj, ni]: dist[nj, ni] = nd; prev[nj, ni] = j * W_ + i; heapq.heappush(pq, (nd, (nj, ni)))
+    out = []; k = bi[0] * W_ + bi[1]
+    while k >= 0: j, i = divmod(int(k), W_); out.append((RX0 + i + 0.5, RZ0 + j + 0.5)); k = prev[j, i] if (j, i) != ai else -1
+    return np.array(out[::-1])
+_eb = np.array(EAST_BOAT[:2]) if "EAST_BOAT" in globals() else np.array([1150.0, 380.0])
+_wy, _wx = np.nonzero(_D > 7); _k = np.argmin((RX0 + _wx - _eb[0]) ** 2 + (RZ0 + _wy - _eb[1]) ** 2); LAKE_END = np.array([RX0 + _wx[_k] + 0.5, RZ0 + _wy[_k] + 0.5])
+_lp = _lake_path((PX[-1], PZ[-1]), LAKE_END)
+_lp = resample(chaikin(_lp[::3], 3, closed=False), 4.0, closed=False)
+_ib0 = near(-14)
+CENTER = np.vstack([np.stack([PX[_ib0:], PZ[_ib0:]], 1), _lp[1:]])
+CENTER = resample(chaikin(CENTER, 2, closed=False), 4.0, closed=False)
+def _lane(P_, side):
+    T_ = np.gradient(P_, axis=0); T_ /= np.linalg.norm(T_, axis=1, keepdims=True); N_ = np.stack([-T_[:, 1], T_[:, 0]], 1)
+    out = []
+    for q, n_ in zip(P_, N_):
+        off = 5.0
+        while off > 1.0:
+            p_ = q + n_ * side * off
+            if GR.sample(SD, [p_[0]], [p_[1]])[0] < -4.0 if RX0 < p_[0] < RX1 else True: break
+            off -= 0.5
+        out.append(q + n_ * side * off)
+    return np.array(out), T_
+_go, _Tg = _lane(CENTER, -1.0)
+_back, _ = _lane(CENTER[::-1], -1.0)
+def _uturn(p0, p1, c):
+    a0 = np.arctan2(p0[1] - c[1], p0[0] - c[0]); a1 = np.arctan2(p1[1] - c[1], p1[0] - c[0]); r = np.hypot(*(p0 - c))
+    da = (a1 - a0) % (2 * np.pi)
+    if da > np.pi: da -= 2 * np.pi
+    return np.array([c + r * np.array([np.cos(a0 + da * u), np.sin(a0 + da * u)]) for u in np.linspace(0.1, 0.9, 7)])
+TAXI_ROUTE = np.vstack([_go, _uturn(_go[-1], _back[0], CENTER[-1]), _back, _uturn(_back[-1], _go[0], CENTER[0])])
+TAXI_ROUTE = [[round(float(x), 2), round(float(z), 2)] for x, z in TAXI_ROUTE]
+print("taxi route points", len(TAXI_ROUTE), "length", round(float(np.sum(np.linalg.norm(np.diff(np.array(TAXI_ROUTE), axis=0), axis=1))), 0))
+
+# 이스트보트하우스 선착장: 물 위 데크 + 묶어 둔 카약·카누·투명 카약
+if "EAST_BOAT" in globals():
+    _c = np.array(EAST_BOAT[:2]); _wq = LAKE_END; _dir = (_wq - _c) / np.linalg.norm(_wq - _c); _nrm = np.array([-_dir[1], _dir[0]])
+    s_ = 0.0
+    while GR.sample(SD, [(_c + _dir * s_)[0]], [(_c + _dir * s_)[1]])[0] > -0.5 and s_ < 80: s_ += 0.5
+    _dk = _c + _dir * (s_ + 3.0); _dy = -np.arctan2(_dir[1], _dir[0])
+    m.box((_dk[0], -0.1, _dk[1]), (9.0, 0.22, 14.0), C["deck"], yaw=_dy)
+    for u in np.linspace(-6.5, 6.5, 14):
+        for s2 in (-1, 1): q = _dk + _nrm * u + _dir * s2 * 4.4; m.box((q[0], 0.12, q[1]), (0.06, 0.8, 0.06), C["deck2"])
+    for k, ck in enumerate("rcycrcy"):
+        q = _dk + _dir * 6.6 + _nrm * (-6.0 + k * 2.0); yw = _dy + np.pi / 2 + 0.08 * k
+        PARTS.append((f"kayak-dock-{k}", f"kayak-{ck}", KAYAK[ck], (q[0], 0, q[1]), yw, {"kind": "bob", "phase": k * 0.9}))
+        if ck == "c": PARTS.append((f"kayak-dock-{k}-glass", "canoe-glass", CANOE_SHELL, (q[0], 0, q[1]), yw, {"kind": "glass", "boat": f"kayak-dock-{k}", "pivot": [0, 0, 0]}))
+# 호수에서 노 젓는 카약·투명 카누 (이스트보트하우스에서 빌린 배)
+_kk = 50
+for k, (u, side, kind) in enumerate([(0.93, 0.5, "c"), (0.86, -0.4, "r"), (0.78, 0.3, "y"), (0.66, -0.5, "c"), (0.55, 0.45, "r")]):
+    j = int(u * (len(_lp) - 1)); q0 = _lp[j]; t_ = _lp[min(j + 1, len(_lp) - 1)] - _lp[max(j - 1, 0)]; t_ /= np.linalg.norm(t_); n_ = np.array([-t_[1], t_[0]])
+    dmax = float(_D[int(q0[1] - RZ0), int(q0[0] - RX0)]); q = q0 + n_ * side * max(0.0, dmax - 8.0); yaw = -np.arctan2(t_[1], t_[0]) + ER.uniform(-0.6, 0.6)
+    if kind == "c":
+        riders = [(SHIRTS[(_kk + j) % 7], VESTS[(_kk + j) % 4], HAIR[(_kk + j) % 4], HAIR_STYLES[(_kk * 3 + j) % 5], None) for j in range(2)]; _kk += 2
+        PARTS.append((f"ekayak-{k}", f"ecanoe-{k}", build(canoe_paddlers, riders), (q[0], 0, q[1]), yaw, {"kind": "drift", "phase": k * 1.3 + 0.5}))
+        PARTS.append((f"ekayak-{k}-glass", "canoe-glass", CANOE_SHELL, (q[0], 0, q[1]), yaw, {"kind": "glass", "boat": f"ekayak-{k}", "pivot": [0, 0, 0]}))
+        for j, uu in enumerate(CANOE_SEATS): paddle_part(f"epaddle-{k}-{j}", f"ekayak-{k}", (uu, WY + 0.03 + 0.45, 0.0), yaw, q, riders[j][0], "long" if (k + j) % 2 else "short", k * 0.8 + j * 0.35)
+    else:
+        shirt, vest, hair = SHIRTS[_kk % 7], VESTS[(_kk + 1) % 4], HAIR[_kk % 4]; _kk += 1
+        PARTS.append((f"ekayak-{k}", f"ekayak-paddler-{k}", build(kayak_paddler, C["kayakR"] if kind == "r" else C["kayakY"], shirt, vest, hair, None), (q[0], 0, q[1]), yaw, {"kind": "drift", "phase": k * 1.3 + 0.5}))
+        paddle_part(f"epaddle-{k}", f"ekayak-{k}", PADDLE_PIVOT, yaw, q, shirt, "short", k * 0.8)
+
+# 산책객 자리: 지도 길에서 곧은 토막 (원래 걷는 사람 방식: 그 줄을 오가요)
+EAST_WALK = []
+_segs = []
+for pts, h, w, br, nm in EPATHS:
+    if br or h in ("steps",): continue
+    P_ = np.asarray(pts)
+    for a, b in zip(P_[:-1], P_[1:]):
+        L_ = np.linalg.norm(b - a)
+        if L_ >= 16: _segs.append((L_, a, b, w))
+_segs.sort(key=lambda s: -s[0])
+for L_, a, b, w in _segs:
+    if len(EAST_WALK) >= 22: break
+    mid = (a + b) / 2
+    if any(np.hypot(mid[0] - x, mid[1] - z) < 45 for x, z, _, _ in EAST_WALK): continue
+    t_ = (b - a) / L_; n_ = np.array([-t_[1], t_[0]]); off = ER.uniform(-0.4, 0.4) * w / 2
+    p0 = a + t_ * 1.5 + n_ * off
+    if ER.random() < 0.5: p0, t_ = b - t_ * 1.5 + n_ * off, -t_
+    EAST_WALK.append((float(p0[0]), float(p0[1]), float(-np.arctan2(t_[1], t_[0])), float(min(L_ - 3.0, 40.0))))
+# 새·물고기 자리
+EAST_FLOCKS = []
+for nm, sp, n, rad in [("잔디광장", "pigeon", 7, 3.0), ("테라스정원", "sparrow", 5, 1.2), ("송하정", "sparrow", 4, 1.0)]:
+    for e in _named(nm): EAST_FLOCKS.append((sp, near_walk(OSMD.center(e)), n, rad))
+EAST_FLOCKS.append(("pigeon", EAST_SPOTS["hanok"] + [4, -3], 5, 1.8))
+if "canoe" in EAST_SPOTS: EAST_FLOCKS.append(("pigeon", EAST_SPOTS["canoe"] + [-5, -6], 6, 2.0))
+EAST_FISH = []
+for u in np.linspace(0.08, 0.92, 9):
+    j = int(u * (len(_lp) - 1)); q = _lp[j] + ER.uniform(-6, 6, 2); t_ = _lp[min(j + 1, len(_lp) - 1)] - _lp[max(j - 1, 0)]
+    EAST_FISH.append((float(q[0]), float(q[1]), float(-np.arctan2(t_[1], t_[0]) + (np.pi if ER.random() < 0.5 else 0))))
+print("east movers: walkers", len(EAST_WALK), "flocks", len(EAST_FLOCKS), "fish", len(EAST_FISH))

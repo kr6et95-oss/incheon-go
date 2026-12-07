@@ -1,0 +1,229 @@
+"""송도 센트럴파크: OpenStreetMap 자료(tools/ref/central-park-osm.json)를 공원 모형용 모양으로 바꾸는 도구.
+
+지도 자료 © OpenStreetMap contributors (ODbL). 자료를 받은 범위: 위도 37.384~37.401, 경도 126.624~126.652.
+좌표는 make_central_park.py 와 같은 기준점(웨스트보트하우스 근처)에서 잰 미터 (x = 동쪽, z = 남쪽).
+
+- Raster: 지도를 촘촘한 칸(기본 4칸/m)으로 칠해 물·길·건물 자리를 재는 판
+- contours: 칠한 자리의 둘레선(부드럽게 다듬고 일정 간격으로 다시 찍음)
+- triangulate: 점들을 들로네 삼각형으로 잇고, 칸 판으로 삼각형마다 종류(물·잔디·길…)를 정함
+"""
+import json, os
+import numpy as np, cv2
+
+LON0, LAT0, KX, KY = 126.63046, 37.39391, 88402.0, 110950.0
+REF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ref", "central-park-osm.json")
+
+
+def P(p):
+    return ((p["lon"] - LON0) * KX, -(p["lat"] - LAT0) * KY)
+
+
+class OSM:
+    def __init__(self, path=REF):
+        self.E = json.load(open(path, encoding="utf-8"))["elements"]
+        self.by_id = {(e["type"], e["id"]): e for e in self.E}
+
+    def rings(self, e, role=None):
+        if e["type"] == "way":
+            return [[P(q) for q in e["geometry"]]] if e.get("geometry") else []
+        if e["type"] == "relation":
+            out = []
+            for m in e["members"]:
+                if m.get("geometry") and (role is None or m["role"] == role):
+                    out.append([P(q) for q in m["geometry"]])
+            return _join_rings(out)
+        return [[P(e)]]
+
+    def tagged(self, **kw):
+        for e in self.E:
+            t = e.get("tags", {})
+            if all((t.get(k) == v) if not callable(v) else v(t.get(k)) for k, v in kw.items()):
+                yield e
+
+    def center(self, e):
+        pts = [q for r in self.rings(e) for q in r]
+        return np.mean(np.array(pts), 0) if pts else None
+
+
+def _join_rings(parts):
+    """관계(relation)의 바깥선 조각들을 끝점끼리 이어 닫힌 고리로 만들어요."""
+    parts = [list(p) for p in parts if len(p) > 1]
+    rings = []
+    while parts:
+        cur = parts.pop(0)
+        changed = True
+        while changed and np.hypot(cur[0][0] - cur[-1][0], cur[0][1] - cur[-1][1]) > 0.05:
+            changed = False
+            for k, p in enumerate(parts):
+                if np.hypot(p[0][0] - cur[-1][0], p[0][1] - cur[-1][1]) < 0.05: cur += p[1:]
+                elif np.hypot(p[-1][0] - cur[-1][0], p[-1][1] - cur[-1][1]) < 0.05: cur += p[::-1][1:]
+                elif np.hypot(p[-1][0] - cur[0][0], p[-1][1] - cur[0][1]) < 0.05: cur = p[:-1] + cur
+                elif np.hypot(p[0][0] - cur[0][0], p[0][1] - cur[0][1]) < 0.05: cur = p[::-1][:-1] + cur
+                else: continue
+                parts.pop(k); changed = True; break
+        rings.append(cur)
+    return rings
+
+
+class Raster:
+    """x0..x1, z0..z1 을 res 칸/m 로 나눈 판."""
+    def __init__(self, x0, z0, x1, z1, res=4.0):
+        self.x0, self.z0, self.res = x0, z0, res
+        self.W, self.H = int(np.ceil((x1 - x0) * res)) + 1, int(np.ceil((z1 - z0) * res)) + 1
+
+    def blank(self, dtype=np.uint8): return np.zeros((self.H, self.W), dtype)
+    def _px(self, pts): return np.round((np.asarray(pts, float) - [self.x0, self.z0]) * self.res * 16).astype(np.int32)
+    def fill(self, img, pts, v=255):
+        if len(pts) > 2: cv2.fillPoly(img, [self._px(pts)], v, lineType=cv2.LINE_8, shift=4)
+    def stroke(self, img, pts, w, v=255):
+        if len(pts) < 2: return
+        t = max(1, int(round(w * self.res)))
+        cv2.polylines(img, [self._px(pts)], False, v, t, lineType=cv2.LINE_8, shift=4)
+        for q in (pts[0], pts[-1]):                                     # 끝을 둥글게
+            c = self._px([q])[0]; cv2.circle(img, (int(c[0]), int(c[1])), int(w * self.res * 16 / 2), v, -1, lineType=cv2.LINE_8, shift=4)
+    def sample(self, img, xs, zs):
+        i = np.clip(((np.asarray(xs) - self.x0) * self.res).astype(int), 0, self.W - 1)
+        j = np.clip(((np.asarray(zs) - self.z0) * self.res).astype(int), 0, self.H - 1)
+        return img[j, i]
+    def world(self, ij):
+        return np.asarray(ij, float) / self.res + [self.x0, self.z0]
+
+
+def dist_out(mask, res):
+    """칸마다 mask(0 아닌 곳)까지의 거리(m). mask 안은 0."""
+    return cv2.distanceTransform((mask == 0).astype(np.uint8), cv2.DIST_L2, 5) / res
+
+
+def signed_dist(mask, res):
+    """mask 밖은 +거리, 안은 -거리 (m)."""
+    return dist_out(mask, res) - dist_out((mask == 0).astype(np.uint8) * 255, res)
+
+
+def chaikin(pts, it=2, closed=True):
+    P_ = np.asarray(pts, float)
+    for _ in range(it):
+        Q = P_ if closed else P_
+        A = Q; B = np.roll(Q, -1, 0) if closed else Q[1:]
+        if not closed: A = Q[:-1]
+        R = np.empty((len(A) * 2, 2)); R[0::2] = 0.75 * A + 0.25 * B; R[1::2] = 0.25 * A + 0.75 * B
+        P_ = R if closed else np.vstack([Q[:1], R, Q[-1:]])
+    return P_
+
+
+def resample(pts, step, closed=True):
+    P_ = np.asarray(pts, float)
+    if closed: P_ = np.vstack([P_, P_[:1]])
+    seg = np.linalg.norm(np.diff(P_, axis=0), axis=1); s = np.concatenate([[0], np.cumsum(seg)])
+    if s[-1] < step: return P_[:-1] if closed else P_
+    n = max(3 if closed else 2, int(round(s[-1] / step)))
+    t = np.linspace(0, s[-1], n, endpoint=not closed)
+    return np.stack([np.interp(t, s, P_[:, 0]), np.interp(t, s, P_[:, 1])], 1)
+
+
+def contours(mask, R, step=1.0, min_len=6.0, smooth=2):
+    """mask 둘레선들 (월드 좌표, 닫힌 선). 칸 모서리 계단은 다듬어 없애요."""
+    cs, _ = cv2.findContours((mask > 0).astype(np.uint8), cv2.RETR_LIST, cv2.CHAIN_APPROX_NONE)
+    out = []
+    for c in cs:
+        q = R.world(c[:, 0, :] + 0.5)
+        if len(q) < 4: continue
+        q = chaikin(q, smooth)
+        L = np.sum(np.linalg.norm(np.diff(np.vstack([q, q[:1]]), axis=0), axis=1))
+        if L < min_len: continue
+        out.append(resample(q, step))
+    return out
+
+
+def triangulate(points, R, cls_img, keep=None):
+    """points: (n,2) 월드 좌표. 들로네 삼각형을 만들고, 무게중심 칸의 종류(cls_img)를 붙여 돌려줘요.
+    돌려주는 값: V (n,2), T (m,3) 꼭짓점 번호, K (m,) 종류."""
+    pts = np.asarray(points, float)
+    key = np.round(pts * 50).astype(np.int64); _, first = np.unique(key[:, 0] * 10_000_019 + key[:, 1], return_index=True)
+    pts = pts[np.sort(first)]
+    lo, hi = pts.min(0) - 5, pts.max(0) + 5
+    sub = cv2.Subdiv2D((float(lo[0]), float(lo[1]), float(hi[0] - lo[0]), float(hi[1] - lo[1])))
+    sub.insert([(float(x), float(z)) for x, z in pts])
+    tl = sub.getTriangleList().reshape(-1, 3, 2)
+    ok = np.all((tl >= lo) & (tl <= hi), axis=(1, 2)); tl = tl[ok]
+    idx = {(int(round(x * 50)), int(round(z * 50))): k for k, (x, z) in enumerate(pts)}
+    T = np.array([[idx.get((int(round(x * 50)), int(round(z * 50))), -1) for x, z in t] for t in tl])
+    T = T[(T >= 0).all(1)]
+    c = pts[T].mean(1)
+    K = R.sample(cls_img, c[:, 0], c[:, 1])
+    if keep is not None:
+        sel = np.isin(K, keep); T, K = T[sel], K[sel]
+    # 감는 방향: 위(+y)를 보게 (x, z 평면에서 시계 방향 = 위를 봄)
+    a, b, cc = pts[T[:, 0]], pts[T[:, 1]], pts[T[:, 2]]
+    cr = (b[:, 0] - a[:, 0]) * (cc[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (cc[:, 0] - a[:, 0])
+    flip = cr > 0; T[flip] = T[flip][:, [0, 2, 1]]
+    return pts, T, K
+
+
+def grid_points(mask, R, step, margin_img=None, margin=0.0, jitter=0.25, seed=3):
+    """mask 안에 step 간격으로 흩은 점 (가장자리에서 margin 보다 가까운 점은 뺌)."""
+    rng = np.random.default_rng(seed)
+    xs = np.arange(R.x0, R.x0 + R.W / R.res, step); zs = np.arange(R.z0, R.z0 + R.H / R.res, step)
+    X, Z = np.meshgrid(xs, zs); X = X.ravel() + rng.uniform(-jitter, jitter, X.size) * step; Z = Z.ravel() + rng.uniform(-jitter, jitter, Z.size) * step
+    ok = R.sample(mask, X, Z) > 0
+    if margin_img is not None: ok &= R.sample(margin_img, X, Z) > margin
+    return np.stack([X[ok], Z[ok]], 1)
+
+
+def polyline_len(p): return float(np.sum(np.linalg.norm(np.diff(np.asarray(p), axis=0), axis=1)))
+
+
+def poisson(mask, R, r, rng, tries=30, limit=None):
+    """mask 안에 서로 r 이상 떨어진 점들 (브리드슨 방식)."""
+    W_, H_ = R.W / R.res, R.H / R.res
+    cs = r / np.sqrt(2); gw, gh = int(W_ / cs) + 1, int(H_ / cs) + 1
+    grid = -np.ones((gh, gw), int); pts = []; act = []
+    ys, xs = np.nonzero(mask)
+    if not len(xs): return np.zeros((0, 2))
+    order = rng.permutation(len(xs))[:200]
+    def ok(q):
+        if R.sample(mask, [q[0]], [q[1]])[0] == 0: return False
+        gi, gj = int((q[0] - R.x0) / cs), int((q[1] - R.z0) / cs)
+        if not (0 <= gi < gw and 0 <= gj < gh): return False
+        for jj in range(max(0, gj - 2), min(gh, gj + 3)):
+            for ii in range(max(0, gi - 2), min(gw, gi + 3)):
+                k = grid[jj, ii]
+                if k >= 0 and (pts[k][0] - q[0]) ** 2 + (pts[k][1] - q[1]) ** 2 < r * r: return False
+        return True
+    def add(q):
+        pts.append(q); grid[int((q[1] - R.z0) / cs), int((q[0] - R.x0) / cs)] = len(pts) - 1; act.append(len(pts) - 1)
+    for o in order:
+        q = R.world([xs[o] + 0.5, ys[o] + 0.5])
+        if ok(q): add(q)
+        while act:
+            k = act[rng.integers(len(act))]; found = False
+            for _ in range(tries):
+                a = rng.uniform(0, 2 * np.pi); d = rng.uniform(r, 2 * r); q = (pts[k][0] + np.cos(a) * d, pts[k][1] + np.sin(a) * d)
+                if ok(q): add(q); found = True; break
+            if not found: act.remove(k)
+            if limit and len(pts) >= limit: return np.array(pts)
+    return np.array(pts)
+
+
+def earclip(poly):
+    """단순 다각형(구멍 없음)을 귀 자르기로 삼각형 번호 목록으로 나눠요. 점이 시계·반시계 어느 쪽이어도 돼요."""
+    P_ = [tuple(map(float, q)) for q in poly]
+    if len(P_) > 3 and np.hypot(P_[0][0] - P_[-1][0], P_[0][1] - P_[-1][1]) < 1e-6: P_ = P_[:-1]
+    n = len(P_)
+    if n < 3: return []
+    area = sum(P_[i][0] * P_[(i + 1) % n][1] - P_[(i + 1) % n][0] * P_[i][1] for i in range(n))
+    idx = list(range(n)) if area > 0 else list(range(n))[::-1]
+    def cross(o, a, b): return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    def inside(p, a, b, c):
+        return cross(a, b, p) >= -1e-9 and cross(b, c, p) >= -1e-9 and cross(c, a, p) >= -1e-9
+    out = []; guard = 0
+    while len(idx) > 3 and guard < 5000:
+        guard += 1; ear = False
+        for k in range(len(idx)):
+            i0, i1, i2 = idx[k - 1], idx[k], idx[(k + 1) % len(idx)]
+            a, b, c = P_[i0], P_[i1], P_[i2]
+            if cross(a, b, c) <= 1e-9: continue
+            if any(inside(P_[j], a, b, c) for j in idx if j not in (i0, i1, i2)): continue
+            out.append((i0, i1, i2)); idx.pop(k); ear = True; break
+        if not ear: break
+    if len(idx) == 3: out.append(tuple(idx))
+    return out

@@ -285,7 +285,7 @@ for i in range(0, NS, 6):
     for s in (-1, 1):
         q = at(i, s * (HWs[i] + 5.4)); lamp(q[0], q[1])
         if i % 12 == 0: q = at(i + 1 if i + 1 < NS else i, s * (HWs[i] + 6.8)); bench(q[0], q[1], yaw_at(i))
-BRIDGE_X = (120, 330)                                                         # 아치 다리 두 개가 놓이는 곳 (아래 '아치 다리' 참고)
+BRIDGE_X = (77,)                                                              # 서쪽 수로 보행교 (OpenStreetMap 자리). 트라이볼 앞 GCF브릿지 등은 central_park_east.py 가 지도대로 놓아요
 def on_bridge(q, pad=1.2):
     """다리 바닥 위(+여유)인가요? 다리 폭 방향(수로 방향) 2.4 m, 길이 방향(가로지름) 물 폭 + 4.5 m."""
     for bx in BRIDGE_X:
@@ -332,12 +332,7 @@ for k in range(17):
     q = dc + tb * (-8 + k) - nb * 1.7; m.box((q[0], 0.12, q[1]), (0.06, 0.8, 0.06), C["deck2"])
 KAYAK = {"r": build(kayak_empty, C["kayakR"]), "y": build(kayak_empty, C["kayakY"]), "c": build(canoe_empty)}
 CANOE_SHELL = build(lambda: canoe_shell(m, CANOE_GLASS, WY))
-for k, ck in enumerate("rcycc"):
-    q = dc + tb * (-5.2 + k * 1.45) - nb * 4.2; yw = yb + np.pi / 2 + 0.1 * k
-    PARTS.append((f"kayak-dock-{k}", f"kayak-{ck}", KAYAK[ck], (q[0], 0, q[1]), yw, {"kind": "bob", "phase": k * 0.9}))
-    if ck == "c":
-        PARTS.append((f"kayak-dock-{k}-glass", "canoe-glass", CANOE_SHELL, (q[0], 0, q[1]), yw,
-                      {"kind": "glass", "boat": f"kayak-dock-{k}", "pivot": [0, 0, 0]}))
+# 카약·카누 빌리는 곳은 동쪽 이스트보트하우스예요 (central_park_east.py). 웨스트보트하우스는 수상택시 타는 곳.
 
 # ── 수상택시 ───────────────────────────────────────────────
 TAXI_PEOPLE = [(-2.2, -0.42, hexcol("#e07a5f"), HAIR[1], "long"), (-2.2, 0.42, hexcol("#3f6fb5"), HAIR[0], "short"),
@@ -394,18 +389,8 @@ for k, (x, f, a) in enumerate([(60, 0.35, 0.4), (255, -0.3, 2.8)]):
     PARTS.append((f"family-{k}", f"family-{k}", build(lambda k=k: family_boat(m, WY, hexcol("#f6f6f3"), FAMILY[k])),
                   (q[0], 0, q[1]), yaw_at(i) + a, {"kind": "drift", "phase": 5 + k * 1.9}))
 
-# ── 토끼섬 (넓은 서쪽 물에 있는 작은 섬) ─────────────────────────
+# ── 토끼섬: 진짜 토끼섬은 동쪽 넓은 호수에 있어요 (central_park_east.py 가 지도 자리에 만들어요). 여기 자리 이름만 남겨 둬요.
 ii = near(-75); ic = at(ii, -0.35 * HWs[ii])
-_th = np.linspace(0, 2 * np.pi, 19)
-_rr = [5.5 + 1.0 * np.sin(3 * a + 0.6) + 0.5 * np.sin(5 * a) for a in _th[:-1]]
-for j in range(len(_rr)):
-    a0, a1 = _th[j], _th[j + 1]; r0, r1 = _rr[j], _rr[(j + 1) % len(_rr)]
-    A_ = np.array([ic[0] + r0 * np.cos(a0), WY, ic[1] + r0 * 0.7 * np.sin(a0)]); B_ = np.array([ic[0] + r1 * np.cos(a1), WY, ic[1] + r1 * 0.7 * np.sin(a1)])
-    A2 = np.array([ic[0] + r0 * 0.85 * np.cos(a0), 0.15, ic[1] + r0 * 0.6 * np.sin(a0)]); B2 = np.array([ic[0] + r1 * 0.85 * np.cos(a1), 0.15, ic[1] + r1 * 0.6 * np.sin(a1)])
-    m.quad(A_, B_, B2, A2, C["stone"] if j % 2 else C["stone2"]); m.tri(np.array([ic[0], 0.5, ic[1]]), A2, B2, C["grass"] if j % 3 else C["grass2"])
-for dx, dz, k in [(-1.5, -0.3, "cherry"), (2, 0.6, "round")]: tree(ic[0] + dx, ic[1] + dz, k)
-for x, z, a, col in [(1, 1.6, 0.3, C["white"]), (-2.5, 1.8, 2.0, hexcol("#c9b49a")), (3.0, -1.5, 4.0, C["white"]), (0, -2.0, 1.0, hexcol("#8a6a4f"))]:
-    rabbit_model(m, ic[0] + x, 0.5 - 0.35 * min(1.0, np.hypot(x, z / 0.7) / 4.7) - 0.02, ic[1] + z, a, col, scale=1.8)
 
 # ── 분수: 물줄기가 줄지어 솟음 ─────────────────────────────────
 for k, x in enumerate(np.arange(150, 230, 8)):
@@ -828,13 +813,7 @@ for x, f, col in [(-60, -22, "flowerR"), (-40, -24, "flowerY"), (40, 20, "flower
 ifp = near(250); fc = at(ifp, -(HWs[ifp] + 19)); yf = yaw_at(ifp); tf = np.array([TX[ifp], TZ[ifp]]); nf = np.array([NX[ifp], NZ[ifp]])
 FW, FD = 12, 7
 corners = [fc + tf * u + nf * v for u, v in [(-FW / 2, -FD / 2), (FW / 2, -FD / 2), (FW / 2, FD / 2), (-FW / 2, FD / 2)]]
-for k in range(4):
-    a, b = corners[k], corners[(k + 1) % 4]; n_ = int(np.linalg.norm(b - a))
-    for t in np.linspace(0, 1, n_ + 1): q = a + (b - a) * t; m.box((q[0], 0, q[1]), (0.1, 1.1, 0.1), C["fence"])
-    for y in (0.45, 0.95): m.beam((a[0], y, a[1]), (b[0], y, b[1]), 0.07, 0.07, C["fence"])
-m.box((fc[0], 0.01, fc[1]), (FW - 0.2, 0.02, FD - 0.2), C["path2"], yaw=yf)
-deer_model(m, fc[0] - 2, 0.0, fc[1], 0.4, antlers=True); deer_model(m, fc[0] + 2.5, 0.0, fc[1] + 1, 2.6, scale=0.92, graze=True)
-deer_model(m, fc[0], 0.0, fc[1] - 2, 1.4, scale=0.9); deer_model(m, fc[0] + 1.2, 0.0, fc[1] + 2.4, 4.2, scale=0.62, col=hexcol("#b77a48"))  # 아기 사슴
+# (사슴 정원은 진짜 자리인 동쪽 호숫가 꽃사슴정원으로 옮겼어요 — central_park_east.py. 여기 자리 값은 나무·풀 배치에만 써요)
 
 # ── 나무: 남쪽 산책로의 벚나무 줄, 북쪽 둥근 나무 줄, 잔디밭 숲 ─────────
 for i in range(1, NS, 3):
@@ -861,12 +840,19 @@ for _ in range(1600):
 for x, f, col in [(-90, 20, "#e76f51"), (-20, 26, "#2a9d8f"), (70, -20, "#f4a261"), (180, 20, "#e9c46a"), (280, 24, "#e76f51")]:
     i = near(x); q = at(i, np.sign(f) * (HWs[i] + abs(f)))
     m.box((q[0], 0.02, q[1]), (3.2, 0.04, 2.4), hexcol(col), yaw=yaw_at(i)); person(q[0] - 0.6, q[1], "#457b9d", y=0.04, sit=True); person(q[0] + 0.7, q[1] + 0.3, "#ffb4a2", y=0.04, sit=True)
+# ── 동쪽: 진짜 공원의 넓은 호수·섬·정원 (OpenStreetMap 모양, tools/central_park_east.py) ──────────
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "central_park_east.py"), encoding="utf-8").read())
 out = sys.argv[1] if len(sys.argv) > 1 else "central-park.glb"
-m.save(out, "central-park")
+from glbkit import save_tiles
+save_tiles(m, out, "central-park", tile=160.0)
+_bk = os.environ.get("GLB_BAKE"); os.environ["GLB_BAKE"] = "0"                        # 도시 배경은 그늘 굽기 없이 (멀리 보이는 상자라 빠르게)
+save_tiles(MC, os.path.join(os.path.dirname(out) or ".", "central-park-city.glb"), "central-park-city", tile=400.0)
+if _bk is None: os.environ.pop("GLB_BAKE")
+else: os.environ["GLB_BAKE"] = _bk
 
 # ── 걸어 보기 장소 (x, y, z): 출발점과 기억 조각 자리 ─────────────────────
 def spot(q, y=0.1): return [round(float(q[0]), 2), y, round(float(q[1]), 2)]
-ibr = near(120)
+ibr = near(77)
 SPOTS = {
     "start": spot(at(near(-120), HWs[near(-120)] + 4)),
     "intake": spot(np.array([PX[0], PZ[0]]) - np.array([TX[0], TZ[0]]) * 6),
@@ -880,6 +866,8 @@ SPOTS = {
     "lawn": spot(at(near(74), -(HWs[near(74)] + 15))),
     "landfill": spot(at(near(342), HWs[near(342)] + 4)),
 }
+# 동쪽 호수의 진짜 자리로 옮긴 곳 (토끼섬·사슴 정원·이스트보트하우스·잔디광장) + 새 자리 (한옥·정자·게일브릿지)
+for _k, _q in EAST_SPOTS.items(): SPOTS[_k] = spot(_q, 2.7 if _k == "gale" else 0.1)
 # 산책로를 걷는 사람들 (팔다리를 흔들며 오가요)
 WALK = []
 for k in range(12):
@@ -899,6 +887,7 @@ def seg_walk(a, b, off=0.0, frac=(0.08, 0.92), back=False):
 WALK += [seg_walk((406.2, -68.1), (422.2, -39.7), 0.9), seg_walk((422.2, -39.7), (441.1, -5.2), -0.9, back=True),
          seg_walk((393.7, -90.8), (406.2, -68.1), 0.6, back=True), seg_walk((384.2, -82.8), (346.9, -50.7), 0.0, (0.1, 0.85)),
          seg_walk((362.2, -19.0), (388.4, 31.9), 0.7), seg_walk((362.2, -19.0), (388.4, 31.9), -0.7, (0.3, 0.95), back=True)]
+WALK += EAST_WALK                                                             # 동쪽 호수 둘레 길 (central_park_east.py)
 add_walkers(PARTS, WALK, WR, y=0.04)
 # 잔디밭 위를 낮게 나는 까치 — 날개를 퍼덕이며 빙빙 돌아요
 def magpie_body(mm):
@@ -971,11 +960,18 @@ def flock(name, sp, c, n, rad, y):
 for k, (x, f, n) in enumerate([(-108, 4.0, 6), (128, 4.2, 5), (196, -4.2, 5), (-30, 4.3, 4)]):
     i = near(x); flock(f"pigeon{k}", "pigeon", at(i, np.sign(f) * (HWs[i] + abs(f))), n, 1.4, 0.04)
 flock("pigeon4", "pigeon", np.array([426.0, 26.0]), 6, 2.2, 0.04)                                  # 트라이볼 앞 물마당 광장
+for k, (sp, c, n, rad) in enumerate(EAST_FLOCKS): flock(f"e{sp}{k}", sp, np.asarray(c, float), n, rad, 0.04 if sp == "pigeon" else 0.03)
 for k, (x, f) in enumerate([(-96, 10.5), (-58, -10.5), (62, -10.5), (238, 10.5), (300, -10.5)]):
     i = near(x); flock(f"sparrow{k}", "sparrow", at(i, np.sign(f) * (HWs[i] + abs(f))), 4, 1.0, 0.03)
 for k, x in enumerate([-132, -74, 2, 38, 52, 112, 186, 262, 330]):
     i = near(x); q = at(i, BR.uniform(-0.5, 0.5) * (HWs[i] - 1.5))
     PARTS.append((f"mullet{k}", "mullet", FISH, (q[0], WY, q[1]), float(yaw_at(i) + (np.pi if BR.random() < 0.5 else 0.0)), {"kind": "leap", "r": 6.0, "phase": float(k * 1.37 + BR.uniform(0, 1))}))
-extras = {"water": WY, "water2": TB_WY, "spots": SPOTS, "sway": 1.5,                 # sway: 잎·풀이 바람에 살랑여요(걸어 보기 셰이더) "ground": {"y": -0.3, "color": "#78a453", "mottle": 1},   # 둘레 들판 = 공원 잔디와 같은 색·얼룩
+for k, (x, z, yw) in enumerate(EAST_FISH):
+    PARTS.append((f"emullet{k}", "mullet", FISH, (x, WY, z), yw, {"kind": "leap", "r": 7.0, "phase": float(k * 1.91 + 0.3)}))
+extras = {"water": WY, "water2": TB_WY, "spots": SPOTS, "taxi": TAXI_ROUTE,
+          "cityBox": [-560, -1200, 1890, 660],                                 # 둘레 도시 모형이 있는 곳: 먼 빌딩 숲은 이 밖에만
+          "sway": 1.5,                                                         # 잎·풀이 바람에 살랑여요(걸어 보기 셰이더)
+          "cell": 0.7,                                                         # 걸을 곳 칸 크기(공원 전체가 넓어서 0.7 m)
+          "ground": {"y": -0.3, "color": "#78a453", "mottle": 1, "holes": FIELD_HOLES, "noCanal": 1},   # 둘레 들판 = 공원 잔디와 같은 색·얼룩, 물 자리는 구멍
           "canal": {"x": PX.round(2).tolist(), "z": PZ.round(2).tolist(), "hw": HWs.round(2).tolist()}}
 save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "central-park-movers.glb"), "central-park movers", extras)

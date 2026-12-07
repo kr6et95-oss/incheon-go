@@ -190,7 +190,26 @@ def smooth_path(pts, n=40):
 
 
 # ── 작은 GLB 로 저장 (2026-12-05 추가) ───────────────────────────────────
+_T0 = __import__("time").time()
 def _pack(mesh, name):
+    """GLB_PACK_CACHE=폴더 이면 같은 모양(점·색·삼각형이 같음)의 손질 결과를 파일로 남겨 다음에 다시 써요.
+    GLB_PACK_BUDGET=초 이면 그 시간을 넘긴 뒤 새로 손질해야 할 때 멈춰요(나머지는 다음 실행에서) — 시간 제한이 있는 곳에서 큰 모형을 여러 번에 나눠 만들 때."""
+    cache = os.environ.get("GLB_PACK_CACHE")
+    if cache:
+        import hashlib, pickle, time
+        h = hashlib.md5(); h.update(np.asarray(mesh.p, np.float64).tobytes()); h.update(np.asarray(mesh.c, np.float64).tobytes()); h.update(np.asarray(mesh.i, np.int64).tobytes())
+        h.update(os.environ.get("GLB_BAKE_LMAX", "").encode()); fn = os.path.join(cache, h.hexdigest() + ".pkl")
+        if os.path.exists(fn):
+            with open(fn, "rb") as f: return pickle.load(f)
+        bud = float(os.environ.get("GLB_PACK_BUDGET", 0) or 0)
+        if bud and time.time() - _T0 > bud: raise SystemExit(f"PACK_BUDGET {name}")
+        out = _pack_now(mesh, name); os.makedirs(cache, exist_ok=True)
+        with open(fn, "wb") as f: pickle.dump(out, f)
+        return out
+    return _pack_now(mesh, name)
+
+
+def _pack_now(mesh, name):
     """bake.py 로 손질한 뒤 같은 자리·같은 색 꼭짓점을 묶고 위치를 16비트 정수로 줄입니다.
     돌려주는 값: (위치 int16 (n,3), 색 uint8 (n,4), 삼각형 묶음 [보통, 유리], 재질 번호, 가운데, 눈금, 크기)."""
     from bake import bake
@@ -276,3 +295,34 @@ def save_parts(parts, path, name, extras=None):
         nodes.append(parent); top.append(len(nodes) - 1)
     print(name, "parts", len(parts), "meshes", len(packs))
     _write_packed(path, name, packs, nodes, top, extras)
+
+
+def _pack_args(a): return _pack(*a)
+
+
+def save_tiles(mesh, path, name, tile=160.0, extras=None):
+    """넓은 모형(공원 전체 등)을 tile m 네모 칸으로 나눠 칸마다 따로 손질·압축해 노드 여러 개로 저장합니다.
+    - 위치를 16비트 정수로 줄일 때 칸이 작으면 눈금이 촘촘해져요(1.4 km 한 덩어리면 2 cm, 160 m 칸이면 2.5 mm).
+    - 칸마다 따로 그려서, 화면 밖 칸은 뷰어가 건너뛰어요(frustum culling).
+    삼각형은 무게중심이 든 칸으로 가요."""
+    P = np.asarray(mesh.p, float); I = np.asarray(mesh.i, np.int64).reshape(-1, 3); Cc = mesh.c
+    cen = P[I].mean(1)
+    ix = np.floor(cen[:, 0] / tile).astype(np.int64); iz = np.floor(cen[:, 2] / tile).astype(np.int64)
+    keys = sorted(set(zip(ix.tolist(), iz.tolist())))
+    packs, nodes = [], []
+    ext = float(np.ptp(P[:, [0, 2]], axis=0).max()); old = os.environ.get("GLB_BAKE_LMAX")
+    os.environ["GLB_BAKE_LMAX"] = str(max(4.0, min(8.0, ext / 160)))
+    subs = []
+    for kx, kz in keys:
+        sel = np.nonzero((ix == kx) & (iz == kz))[0]
+        tri = I[sel]; used, inv = np.unique(tri.ravel(), return_inverse=True)
+        sub = Mesh(); sub.p = [P[u] for u in used]; sub.c = [Cc[u] for u in used]; sub.i = inv.tolist()
+        subs.append((sub, f"{name} {kx},{kz}"))
+    results = [_pack(*a) for a in subs]
+    for (kx, kz), pk in zip(keys, results):
+        packs.append(pk)
+        nodes.append({"name": f"{name}-{kx}_{kz}", "mesh": len(packs) - 1, "translation": pk[4].tolist(), "scale": [pk[5]] * 3})
+    if old is None: os.environ.pop("GLB_BAKE_LMAX", None)
+    else: os.environ["GLB_BAKE_LMAX"] = old
+    print(name, "tiles", len(packs), "tris", sum(sum(len(g) for g in pk[2]) for pk in packs))
+    _write_packed(path, name, packs, nodes, list(range(len(nodes))), extras)

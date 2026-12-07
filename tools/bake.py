@@ -102,7 +102,9 @@ def bake(P, I, Ccols, name="model"):
         return T, C, glossy_mask(C.mean(1))
     n0 = len(T)
     ext = float(np.ptp(T.reshape(-1, 3)[:, [0, 2]], axis=0).max())
-    T, C = subdivide(T, C, lmax=max(2.2, ext / 80), max_tris=int(n0 * 1.8) + 6000)
+    lmax = float(os.environ.get("GLB_BAKE_LMAX", 0)) or max(2.2, ext / 80)        # 칸 나눠 저장할 때(save_tiles)는 전체 크기 기준으로 정해 줘요
+    grow, extra = (1.3, 300) if os.environ.get("GLB_BAKE_LMAX") else (1.8, 6000)
+    T, C = subdivide(T, C, lmax=lmax, max_tris=int(n0 * grow) + extra)
     ao, pix = occlusion(T)
     # 같은 자리·같은 색 꼭짓점은 그늘 값도 평균을 내서 맞춥니다(그래야 저장할 때 하나로 묶임).
     key = np.concatenate([np.round(T.reshape(-1, 3) / max(pix * 0.25, 1e-3)), np.round(C.reshape(-1, 3) * 255)], 1)
