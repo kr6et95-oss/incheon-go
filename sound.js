@@ -292,15 +292,22 @@
       tone(rand(420, 520), t + 0.02, { dur: 0.12, type: "sine", gain: 0.03 * gain, pan, glideTo: 900 });
     },
     // 불꽃놀이: 피유우~ (올라가는 소리) / 펑! (터지는 소리, 멀수록 작고 둥글게) / 타닥타닥
-    fwLaunch(t, { gain = 1, pan = 0 } = {}) {
-      tone(rand(500, 700), t, { dur: 1.1, type: "sine", gain: 0.035 * gain, attack: 0.08, pan, glideTo: rand(1500, 2100), filter: 3000 });
-      noise(t, { dur: 1.0, gain: 0.025 * gain, freq: 1800, q: 1.5, pan, sweepTo: 3600, attack: 0.2 });
+    fwLaunch(t, { gain = 1, pan = 0, whistle = false } = {}) {
+      noise(t, { dur: 0.1, gain: 0.1 * gain, freq: 240, type: "lowpass", pan, attack: 0.002, buffer: brownBuffer });          // 통! 쏘아 올리는 소리
+      noise(t, { dur: 1.5, gain: 0.05 * gain, freq: 900, q: 0.8, pan, sweepTo: 2800, attack: 0.06 });                      // 쉬이익
+      if (whistle) tone(rand(800, 1000), t + 0.05, { dur: 1.6, type: "sine", gain: 0.045 * gain, attack: 0.2, pan, glideTo: rand(2300, 2900), filter: 4200 });   // 휘이익
     },
-    fwBoom(t, { gain = 1, pan = 0 } = {}) {
-      tone(rand(70, 95), t, { dur: 1.3, type: "sine", gain: 0.22 * gain, pan, glideTo: 40 });
-      noise(t, { dur: 1.1, gain: 0.2 * gain, freq: 420, type: "lowpass", pan, buffer: brownBuffer });
-      const n = 10 + Math.floor(Math.random() * 10);
-      for (let i = 0; i < n; i += 1) noise(t + 0.35 + Math.random() * 1.1, { dur: 0.03, gain: 0.03 * gain, freq: rand(2500, 5000), q: 2, pan: pan + rand(-0.4, 0.4) });
+    // 쾅: 날카로운 터짐 + 가슴을 울리는 저음 + 길게 구르는 울림 + 건물에 부딪혀 돌아오는 메아리
+    fwBoom(t, { gain = 1, pan = 0, big = 1 } = {}) {
+      noise(t, { dur: 0.08, gain: 0.5 * gain, freq: 2000, q: 0.4, pan, attack: 0.001 });
+      tone(rand(50, 62), t, { dur: 1.7, type: "sine", gain: 0.4 * gain * big, pan, glideTo: 27, attack: 0.003 });
+      noise(t, { dur: 2.8, gain: 0.3 * gain * big, freq: 280, type: "lowpass", pan, buffer: brownBuffer, attack: 0.004 });
+      noise(t + rand(0.35, 0.6), { dur: 2, gain: 0.11 * gain * big, freq: 220, type: "lowpass", pan: -pan * 0.6, buffer: brownBuffer, attack: 0.04 });
+    },
+    // 타다다닥: 반짝이며 스러지는 별들
+    fwCrackle(t, { gain = 1, pan = 0, dur = 1.6, delay = 0.6 } = {}) {
+      const n = Math.min(90, Math.floor(45 * dur));
+      for (let i = 0; i < n; i += 1) noise(t + delay + Math.pow(Math.random(), 0.8) * dur, { dur: 0.01 + Math.random() * 0.02, gain: 0.07 * gain * rand(0.4, 1), freq: rand(2500, 7000), q: 1.2, pan: pan + rand(-0.5, 0.5), attack: 0.001 });
     },
     gateChime(t) {
       [[84, 0], [91, 0.06], [96, 0.12]].forEach(([n, d], i) => {
