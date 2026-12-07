@@ -272,7 +272,8 @@ ribbon(spline(Wimg([(0, 12), (90, 12), (180, 12), (270, 12)])), 1.0, thick=0.5)
 ribbon(spline(Wimg([(205, 541), (285, 541), (285, 620), (205, 620)]), closed=True, step=0.4), 1.0, closed=True, thick=0.6)
 ribbon(spline(Wimg([(650, 112), (690, 102), (719, 85), (751, 53), (773, 21), (789, 0)])), 1.1, thick=0.45)
 # 남쪽 정원의 낮은 고리 담들(위성 사진)
-for (cx, cz, rx, rz) in ((-45.5, 34.2, 3.4, 4.3), (-38.8, 33.8, 5.0, 6.7), (1.5, 46.2, 5.3, 6.7)):
+# (서쪽 끝 8자 고리 둘은 뺐어요 — 공원 터 밖 호수 쪽 길 위로 걸쳐 툭 튀어나와 보여요)
+for (cx, cz, rx, rz) in ((1.5, 46.2, 5.3, 6.7),):
     a = np.linspace(0, 2 * math.pi, 40, endpoint=False)
     ribbon(np.stack([cx + rx * np.cos(a), cz + rz * np.sin(a)], 1), 0.8, closed=True, thick=0.4)
 PADC = (-6.0, 15.5, 4.6, 4.2)
