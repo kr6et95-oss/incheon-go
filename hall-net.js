@@ -3,6 +3,7 @@
 //  - 선생님이 Firebase 를 연결했으면(gallery-config.js 에 databaseURL 까지): Firebase Realtime Database 로 여러 기기가 함께해요.
 //  - 아직 연결 전이면 '연습 모드': 같은 컴퓨터·같은 브라우저의 다른 창끼리만 함께해요(BroadcastChannel). 시험해 보기 좋아요.
 // 올라가는 것: 별명(12자까지), 캐릭터 색 번호, 홀 안 위치·방향·앉은 자리 번호, 이모지 반응 번호. 실제 이름·사진·글은 없어요.
+// 함께 걷기(👥): 걸어 보기 장면에서도 같은 학급 코드 친구들이 캐릭터로 보여요(joinWalk, walks/{코드}/{장소}).
 // 선생님 방송(🎙)을 켜면 선생님 목소리가 0.2초씩 잘게 올라갔다가 곧 덮어써져요(마지막 16묶음, 약 3초만 남아요).
 // 보안 규칙: database.rules.json, 안내: docs/HALL_SETUP.md
 const SDK = "https://www.gstatic.com/firebasejs/13.4.0";
@@ -24,12 +25,12 @@ class Emitter {
 
 // ── 연습 모드: 같은 브라우저의 다른 창끼리 ──────────────────────────────────────
 class LocalRoom extends Emitter {
-  constructor(code, me, teacher) {
+  constructor(code, me, teacher, ns = "hall") {   // ns: 아트홀은 "hall", 함께 걷기는 "walk:장소"
     super();
     this.mode = "local"; this.code = code || "연습"; this.isTeacher = !!teacher;
     this.uid = "L" + Math.random().toString(36).slice(2, 10);
-    this.me = { ...me }; this.peers = new Map(); this.stateKey = `incheongo.hall.local:${this.code}`;
-    this.ch = new BroadcastChannel(`incheongo-hall:${this.code}`);
+    this.me = { ...me }; this.peers = new Map(); this.stateKey = `incheongo.${ns}.local:${this.code}`;
+    this.ch = new BroadcastChannel(`incheongo-${ns}:${this.code}`);
     this.ch.onmessage = (e) => this.onMsg(e.data);
     try { this.state = JSON.parse(localStorage.getItem(this.stateKey)) || null; } catch { this.state = null; }
     this.post({ t: "hello", uid: this.uid, p: this.me });
@@ -179,7 +180,10 @@ class FirebaseRoom extends Emitter {
   async setOpen(open) {
     try {
       await this.fb.set(this.r("open"), !!open);
-      if (!open) { await this.fb.set(this.r("state"), null); await this.fb.set(this.r("players"), null); await this.fb.set(this.r("voice"), null); }
+      if (!open) {
+        await this.fb.set(this.r("state"), null); await this.fb.set(this.r("players"), null); await this.fb.set(this.r("voice"), null);
+        await this.fb.set(this.fb.ref(this.fb.db, `walks/${this.code}`), null).catch(() => {});   // 같은 학급 코드로 함께 걷던 자리도 비워요
+      }
     } catch (e) { throw friendly(e); }
   }
   async leave() {
@@ -202,6 +206,60 @@ export async function joinHall({ code, me, teacher = false }) {
     else if (!fb.auth.currentUser) await fb.signInAnonymously(fb.auth);
   } catch (e) { throw friendly(e); }
   return new FirebaseRoom(fb, code, me, teacher).start();
+}
+
+// ── 함께 걷기: 걸어 보기 장면(센트럴파크 등)에서 같은 학급 코드 친구들의 캐릭터를 봐요 ──────────
+// 선생님이 학급 코드를 열어 두었을 때만(아트홀에서 열었거나, 걸어 보기에서 '선생님으로 열기') 들어올 수 있어요.
+// 올라가는 것: 별명, 색 번호, 장면 안 위치·방향·걷는 중인지. 자리: walks/{학급 코드}/{장소}/{uid}
+class FirebaseWalk extends Emitter {
+  constructor(fb, code, place, me, teacher) {
+    super();
+    this.fb = fb; this.mode = "firebase"; this.code = code; this.place = place; this.isTeacher = !!teacher;
+    this.uid = fb.auth.currentUser.uid; this.me = { ...me }; this.unsubs = [];
+  }
+  async start() {
+    const fb = this.fb, openRef = fb.ref(fb.db, `halls/${this.code}/open`);
+    if (this.isTeacher) {
+      try { await fb.set(openRef, true); } catch (e) { const em = fb.auth.currentUser?.email || ""; throw new HallError("not-teacher", `${em ? `지금 로그인한 구글 계정(${em})은` : "이 계정은"} 선생님 계정으로 등록되어 있지 않아요. 아래 '다른 구글 계정으로 로그인'을 눌러 선생님 계정을 골라 주세요.`); }
+    } else {
+      let open = null;
+      try { open = (await fb.get(openRef)).val(); } catch (e) { throw friendly(e); }
+      if (open !== true) throw new HallError("closed", "선생님이 아직 이 학급 코드를 열지 않았어요. 코드를 확인하거나 잠시 뒤 다시 해 보세요.");
+    }
+    const all = fb.ref(fb.db, `walks/${this.code}/${this.place}`);
+    this.meRef = fb.ref(fb.db, `walks/${this.code}/${this.place}/${this.uid}`);
+    try { await fb.set(this.meRef, this.me); } catch (e) { throw friendly(e); }
+    await fb.onDisconnect(this.meRef).remove();
+    const u = this.unsubs;
+    u.push(fb.onValue(fb.ref(fb.db, ".info/connected"), (s) => {
+      if (s.val() !== true || this.left) return;
+      fb.onDisconnect(this.meRef).remove(); fb.set(this.meRef, this.me).catch(() => {});
+    }));
+    u.push(fb.onChildAdded(all, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, s.val(), true); }));
+    u.push(fb.onChildChanged(all, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, s.val(), false); }));
+    u.push(fb.onChildRemoved(all, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, null); }));
+    u.push(fb.onValue(openRef, (s) => this.emit("open", s.val() === true)));
+    return this;
+  }
+  send(p) { this.me = { ...p }; if (!this.left) this.fb.set(this.meRef, this.me).catch((e) => this.emit("error", friendly(e))); }
+  async leave() {
+    this.left = true;
+    for (const f of this.unsubs) { try { f(); } catch { /* 이미 끊김 */ } }
+    try { await this.fb.remove(this.meRef); } catch { /* 닫힌 코드 */ }
+  }
+}
+// 함께 걷기에 들어가요. place = 랜드마크 id, me = { n, c, x, y, z, r, w }
+export async function joinWalk({ code, place, me, teacher = false }) {
+  code = cleanCode(code); place = String(place || "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40) || "park";
+  if (hallMode() === "local") return new LocalRoom("연습", me, teacher, `walk:${place}`);
+  if (code.length < 3) throw new HallError("code", "학급 코드를 써 주세요.");
+  let fb;
+  try { fb = await firebase(); } catch (e) { throw friendly(e); }
+  try {
+    if (teacher) await teacherSignIn();
+    else if (!fb.auth.currentUser) await fb.signInAnonymously(fb.auth);
+  } catch (e) { throw friendly(e); }
+  return new FirebaseWalk(fb, code, place, me, teacher).start();
 }
 
 // ── 현장 사진 갤러리(선생님이 승인한 사진)를 홀 화면에 띄울 때 ─────────────────────────

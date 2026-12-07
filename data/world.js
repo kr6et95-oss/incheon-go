@@ -321,6 +321,8 @@ window.INCHEON_GO_WORLD = {
       // spot 은 tools/make_central_park.py 가 움직이는 조각 파일(extras.spots)에 적어 둔 자리 이름입니다.
       walk: {
         start: "start",
+        crowd: 2,   // 산책로 하나에 사람을 2명씩 더 세워 북적이게 (휴대폰은 1명) — walk-3d.js addCrowd
+        crowdLines: "./assets/central-park/crowd-lines.json?v=20261207c",   // 공원 곳곳 산책로에 더 세울 사람 자리 (tools/make_park_crowd.py)
         // 걸어 보기 때 둘레에 함께 세우는 랜드마크 (실제 자리)
         neighbors: [{ id: "tribowl", sink: 1.8 }, "gtower", { id: "writing-museum", sink: 0.08 }, "art-center", "city-museum", "posco-tower"],   // 문자박물관 바닥판이 공원 땅과 같은 높이(2 cm 위)가 되게
         fragments: [

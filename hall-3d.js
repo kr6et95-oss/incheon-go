@@ -21,8 +21,8 @@ const LOW_POWER = matchMedia("(pointer: coarse)").matches || Math.min(screen.wid
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const sound = (n) => { try { window.IncheonSound?.play(n); } catch { /* 소리 없음 */ } };
 const PROFILE_KEY = "incheongo.hall.profile";
-const COLORS = ["#ff6b6b", "#ffa94d", "#ffd43b", "#69db7c", "#38d9a9", "#4dabf7", "#9775fa", "#f783ac"];
-const TEACHER = 8, TEACHER_COLOR = "#2f5d86";
+export const COLORS = ["#ff6b6b", "#ffa94d", "#ffd43b", "#69db7c", "#38d9a9", "#4dabf7", "#9775fa", "#f783ac"];
+export const TEACHER = 8, TEACHER_COLOR = "#2f5d86";
 const EMOJI = ["👏", "❤️", "😮", "😂", "👍", "🎵"];
 const SPEED = 2.9, STEP = 0.5, RADIUS = 0.2;
 const HINT = "바닥을 눌러 걷고, 빈 의자를 누르면 앉아요 · 끌어서 둘러보기";
@@ -352,7 +352,7 @@ function mat(color, o = {}) {
 }
 let shadowTex = null, glowTex = null;
 function radialTex(stops) { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"); const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); stops.forEach(([a, s]) => g.addColorStop(a, s)); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); }
-function makeAvatar(colorIdx, name) {
+export function makeAvatar(colorIdx, name) {
   geos();
   const teacher = colorIdx === TEACHER;
   const base = new THREE.Color(teacher ? TEACHER_COLOR : COLORS[colorIdx % COLORS.length]);
@@ -455,7 +455,7 @@ function sparkle(p) {
 // 걷는 모습: 실제로 움직인 거리만큼 발을 내딛어요(빨리 가면 보폭과 박자가 함께 커지고, 멈추면 발이 제자리로 모여요).
 // 몸은 걸음마다 살짝 오르내리고, 앞으로 기울고, 어깨가 다리와 반대로 비틀려요. 머리는 앞을 계속 바라봐요.
 const STRIDE = 0.95;   // 한 걸음 주기(왼발+오른발)에 나아가는 거리(m)
-function animateAvatar(av, t, dt, walking, sitting, speed = walking ? SPEED : 0) {
+export function animateAvatar(av, t, dt, walking, sitting, speed = walking ? SPEED : 0) {
   // 걷는 팔다리는 '동작 줄이기' 설정이어도 움직여요 — 멈추면 발이 붙은 채 미끄러져 더 어색해요(꾸밈 흔들림만 줄여요).
   const u = av.userData, calm = reducedMotion();
   const k = Math.min(1, speed / SPEED);                       // 0(멈춤)~1(제일 빠름)

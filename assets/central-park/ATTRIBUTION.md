@@ -14,3 +14,4 @@
 © OpenStreetMap contributors — Open Database License (ODbL) 1.0, https://www.openstreetmap.org/copyright
 받은 자료: `tools/ref/central-park-osm.json` (Overpass API, 위도 37.384~37.401 · 경도 126.624~126.652).
 이 자료로 만든 모형: `central-park.glb`(동쪽 호수·정원 부분), `central-park-city.glb`(둘레 건물·길), `central-park-movers.glb`(수상택시 길 등).
+- `crowd-lines.json`(2026-12-07): 걸어 보기에서 산책객을 더 세울 산책로 토막. 같은 지도 자료의 산책로로 `tools/make_park_crowd.py` 가 만듭니다. 사람 모양은 `central-park-movers.glb` 의 산책객을 복사해 써요.
