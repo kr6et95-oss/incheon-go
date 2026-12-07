@@ -38,6 +38,11 @@ function markFound(id, spot) {
 }
 // stats: 걸어 보기 한 장면을 그리는 데 걸린 시간(ms, 평균)과 초당 장면 수 — 느린 기기 확인용
 const stats = { frameMs: 0, fps: 0 };
+// 화질 단계: 장면이 버벅이면(초당 약 45장 아래) 한 단계씩 낮추고, 오래 넉넉하면 다시 올려요. 기기마다 맞춘 단계는 기억해 둬요.
+//   해상도 비율(pr) · 그림자(2 부드러운, 1 보통, 0 끔) · 먼 곳 보이는 거리 비율(far)
+const QUALITY = [{ pr: 1, sh: 2, far: 1 }, { pr: 0.85, sh: 1, far: 1 }, { pr: 0.72, sh: 0, far: 0.9 }, { pr: 0.6, sh: 0, far: 0.75 }, { pr: 0.5, sh: 0, far: 0.6 }];
+const QKEY = "incheon-go:walk-quality";
+const qual = { level: 0, minLevel: 0, basePR: 1, buf: [], since: 0, good: 0, bad: 0, drops: {} };
 // ── 처음 걸어 보는 대원에게 미추가 하나씩 알려 줘요 (대원마다 한 번) ─────────────────
 // 0: 눌러서 걷기(땅에 '여기 눌러 봐' 고리) → 1: 끌어서 둘러보기 → 2: 빛기둥 = 기억 조각
 const HINT = "가고 싶은 곳을 눌러요 · 끌어서 둘러보기";
@@ -52,7 +57,7 @@ const COACH = () => [
 ];
 let coach = null, tapMark = null;
 let lastHint = null;   // 조각이 하나만 남았을 때 미추가 그쪽을 알려 주는 중: { at, look, f }
-window.IncheonWalk = { found: (id) => foundSet(id).size, stats, debug: () => ({ me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight }) };
+window.IncheonWalk = { found: (id) => foundSet(id).size, stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv) => applyQuality(lv), debug: () => ({ me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight }) };
 
 function radialTexture(stops) {
   const c = document.createElement("canvas"); c.width = c.height = 128;
@@ -341,19 +346,48 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL) {
     }
     return true;
   };
+  const pathStats = {};
   const findPath = (sx, sz, sh, tx, tz) => {
+    pathStats.t0 = performance.now();
     const si = Math.floor((sx - x0) / CELL), sj = Math.floor((sz - z0) / CELL);
     if (si < 0 || sj < 0 || si >= W || sj >= H) return null;
     let sk = layerFor(sj * W + si, cmY(sh));
     if (sk < 0) return null;
-    const ti = Math.floor((tx - x0) / CELL), tj = Math.floor((tz - z0) / CELL);
+    let ti = Math.floor((tx - x0) / CELL), tj = Math.floor((tz - z0) / CELL);
+    // 누른 곳이 물·나무 줄기·벽처럼 설 수 없는 칸이면, 가장 가까운 설 수 있는 칸을 목표로 삼아요.
+    // (그대로 찾으면 닿을 수 없는 칸을 찾느라 공원 전체를 뒤져서 화면이 한참 멈춰요)
+    {
+      const hc = cmY(sh), okAt = (i, j) => {
+        if (i < 0 || j < 0 || i >= W || j >= H) return false;
+        const cell = j * W + i;
+        for (let k = 0; k < LAYERS; k++) { const y = layers[cell * LAYERS + k]; if (y !== NOV && y >= minWalkC && Math.abs(y - hc) < 450 && !walled(cell, y)) return true; }
+        return false;
+      };
+      if (!okAt(ti, tj)) {
+        let best = null, bd = Infinity;
+        for (let r = 1; r <= 45 && !best; r++) {
+          for (let j = tj - r; j <= tj + r; j++) for (let i = ti - r; i <= ti + r; i++) {
+            if (Math.max(Math.abs(i - ti), Math.abs(j - tj)) !== r || !okAt(i, j)) continue;
+            const d = (i - ti) ** 2 + (j - tj) ** 2; if (d < bd) { bd = d; best = [i, j]; }
+          }
+        }
+        if (best) { ti = best[0]; tj = best[1]; tx = x0 + (ti + 0.5) * CELL; tz = z0 + (tj + 0.5) * CELL; }
+      }
+    }
+    // 곧장 갈 수 있으면 길 찾기를 건너뛰어요 (넓은 공원에서 멀리 누를 때마다 화면이 멈칫하지 않게)
+    {
+      const d = Math.hypot(tx - sx, tz - sz), n = Math.max(1, Math.ceil(d / (CELL * 0.4))); let h = sh;
+      for (let k = 1; k <= n && h !== null; k++) h = surface(sx + ((tx - sx) * k) / n, sz + ((tz - sz) * k) / n, h);
+      if (h !== null && straight(sx, sz, sh, tx, tz, h)) return [[tx, tz, h]];
+    }
     const hfun = (i, j) => { const dx = Math.abs(i - ti), dz = Math.abs(j - tj); return Math.max(dx, dz) + (Math.SQRT2 - 1) * Math.min(dx, dz); };
+    const HWT = 1.35;   // 목표 쪽을 조금 더 믿고 찾아요: 길이 거의 같으면서 훨씬 빨라요
     curStamp = (curStamp + 1) & 0xffff; if (curStamp === 0) { hStamp.fill(0); curStamp = 1; }
     hUsed = 0; heapN = 0;
     const start = (sj * W + si) * LAYERS + sk;
-    const s0 = slotOf(start, true); hG[s0] = 0; hPar[s0] = -1; push(start, hfun(si, sj));
+    const s0 = slotOf(start, true); hG[s0] = 0; hPar[s0] = -1; push(start, hfun(si, sj) * HWT);
     let bestS = start, bestH = hfun(si, sj), expanded = 0;
-    while (heapN > 0 && expanded < 250000) {
+    while (heapN > 0 && expanded < 150000) {
       const s = pop(), ss = slotOf(s, false);
       if (ss < 0 || hClosed[ss]) continue; // 더 짧은 길로 이미 다녀간 자리
       hClosed[ss] = 1; expanded++;
@@ -372,9 +406,10 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL) {
         if (sl < 0 || hClosed[sl]) continue;
         const ng = g0 + cost + Math.abs(layers[ns] - y) * 0.02;
         if (hG[sl] <= ng) continue;
-        hG[sl] = ng; hPar[sl] = s; push(ns, ng + hfun(ni, nj));
+        hG[sl] = ng; hPar[sl] = s; push(ns, ng + hfun(ni, nj) * HWT);
       }
     }
+    pathStats.exp = expanded; pathStats.t1 = performance.now();
     // 거꾸로 따라가 칸 가운데 점들을 모으고, 곧장 갈 수 있는 곳은 건너뛰어 길을 곧게 폅니다.
     const raw = [];
     for (let s = bestS, n = 0; s >= 0 && n < 100000; n++) {
@@ -389,6 +424,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL) {
       while (j > i + 1 && !straight(a[0], a[1], a[2], raw[j][0], raw[j][1], raw[j][2])) j--;
       out.push(raw[j]); a = raw[j]; i = j;
     }
+    pathStats.t2 = performance.now(); pathStats.raw = raw.length;
     return out;
   };
   // 카메라(또는 미추에서 카메라까지의 시선)가 벽·지붕·비탈 속으로 들어가는지
@@ -410,7 +446,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL) {
     obj.updateMatrixWorld(true);
     obj.traverse((m) => { if (m.isMesh && m.visible && !skip.includes(m.material?.name)) addMesh(m, bury.includes(m.material?.name)); });
   };
-  return { surface, dropAt, nearest, findPath, camBlocked, floorNear, addObject, cell: CELL };
+  return { surface, dropAt, nearest, findPath, pathStats, camBlocked, floorNear, addObject, cell: CELL };
 }
 
 // ── 화면 ─────────────────────────────────────────────────────────────────────
@@ -448,7 +484,8 @@ function build() {
   ui.ok.addEventListener("click", () => { ui.card.hidden = true; sound("close"); if (world?.done) close(); else hintLast(); });
 
   renderer = new THREE.WebGLRenderer({ canvas: ui.canvas, antialias: !LOW_POWER, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(LOW_POWER ? 1.5 : 2, window.devicePixelRatio || 1));
+  qual.basePR = Math.min(LOW_POWER ? 1.5 : 2, window.devicePixelRatio || 1);
+  renderer.setPixelRatio(qual.basePR);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
@@ -494,6 +531,43 @@ function build() {
 
   bindInput();
   window.addEventListener("resize", resize);
+  let saved = 0; try { saved = Math.max(0, Math.min(QUALITY.length - 1, parseInt(localStorage.getItem(QKEY) || "0", 10) || 0)); } catch { /* 저장 못 함 */ }
+  applyQuality(saved, false);
+}
+
+// 화질 단계 바꾸기: 해상도는 바로, 그림자를 켜고 끄면 재질을 다시 만들어요(한 번만 잠깐)
+function applyQuality(lv, remember = true) {
+  const q = QUALITY[lv]; qual.level = lv;
+  renderer.setPixelRatio(Math.max(0.5, qual.basePR * q.pr));
+  const sh = LOW_POWER ? 0 : q.sh, on = sh > 0, type = sh === 2 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap, size = sh === 2 ? 2048 : 1024;
+  if (renderer.shadowMap.enabled !== on || (on && (renderer.shadowMap.type !== type || sunLight.shadow.mapSize.x !== size))) {
+    renderer.shadowMap.enabled = on; renderer.shadowMap.type = type; sunLight.castShadow = on;
+    sunLight.shadow.mapSize.set(size, size); sunLight.shadow.map?.dispose(); sunLight.shadow.map = null;
+    scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { if (m) m.needsUpdate = true; }); });
+  }
+  fx.composer?.setPixelRatio(renderer.getPixelRatio());
+  resize();
+  if (remember) saveQuality();
+}
+function saveQuality() { try { localStorage.setItem(QKEY, String(qual.level)); } catch { /* 저장 못 함 */ } }
+// 한 장면 그린 간격(ms)을 모아 2초마다 살펴요. 버벅임 한 번(길 찾기·불러오기)에 흔들리지 않게 가운데 값으로 봐요.
+function tuneQuality(ms, t) {
+  if (document.hidden || !ui.loading.hidden || ms > 250) { qual.buf.length = 0; qual.since = t; return; }
+  qual.buf.push(ms);
+  if (t - qual.since < 2.5) return;
+  const a = qual.buf.slice().sort((x, y) => x - y), med = a[Math.floor(a.length * 0.5)];
+  qual.buf.length = 0; qual.since = t;
+  if (med > 22) {                                                            // 초당 45장 아래가 두 번(5초) 이어지면 한 단계 낮춰요
+    qual.good = 0; qual.bad++;
+    if (qual.bad >= 2 && qual.level < QUALITY.length - 1) {
+      qual.drops[qual.level] = (qual.drops[qual.level] || 0) + 1;
+      if (qual.drops[qual.level] >= 2) qual.minLevel = Math.max(qual.minLevel, qual.level + 1);   // 올렸다가 다시 버벅이면 그 위로는 안 올려요
+      applyQuality(qual.level + 1, false); qual.bad = 0;
+    }
+  } else if (med < 17.8) {                                                   // 넉넉해요: 15초 이어지면 한 단계 올려 봐요
+    qual.bad = 0; qual.good += 2.5;
+    if (qual.good >= 15 && qual.level > qual.minLevel) { applyQuality(qual.level - 1, false); qual.good = 0; }
+  } else { qual.good = 0; qual.bad = 0; }
 }
 
 function resize() {
@@ -1673,12 +1747,13 @@ async function open(id) {
   if (coachSeen() || !next) { coach = null; if (tapMark) tapMark.visible = false; setHint(HINT); }
   else { coachStage(0); showTapMark(next.pos); }
   lastHint = null; hintLast();
-  lastTime = performance.now() / 1000;
+  lastTime = performance.now() / 1000; qual.buf.length = 0; qual.since = lastTime + 6; qual.good = 0; qual.bad = 0;   // 막 열었을 때(둘레 모형·셰이더 준비)는 6초 쉬고 재요
   cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
 }
 
 function close() {
   if (!ui || ui.wrap.hidden) return;
+  saveQuality();   // 이 기기에 맞춘 화질 단계를 다음에도 써요
   ui.wrap.hidden = true; document.body.classList.remove("walk-open");
   cancelAnimationFrame(raf); raf = 0; keys.clear();
   if (fun.ride) { if (fun.ride.kind === "kayak") { fun.ride.obj.removeFromParent(); if (fun.ride.src) fun.ride.src.visible = true; } fun.ride = null; }
@@ -2289,6 +2364,7 @@ function frame(now) {
   raf = requestAnimationFrame(frame);
   const t = now / 1000, dt = Math.min(0.05, t - lastTime); const t0 = performance.now();
   if (t > lastTime) stats.fps = stats.fps * 0.95 + (1 / (t - lastTime)) * 0.05;
+  if (world && t > lastTime) tuneQuality((t - lastTime) * 1000, t);
   lastTime = t;
   if (!world) return;
   // '동작 줄이기'(윈도우 애니메이션 끔 — 학교 컴퓨터에 흔해요)여도 공원의 삶(걷는 사람·배·새·물결·잎)은 그대로 움직여요.
@@ -2298,8 +2374,8 @@ function frame(now) {
   animateMovers(world.movers, t, dt); updateWakes(t, dt);
   updateWalkSound(t);
   if (world.tiles?.length) {
-    const far = LOW_POWER ? 460 : 1100;
-    for (const tl of world.tiles) tl.o.visible = Math.hypot(tl.c.x - camera.position.x, tl.c.z - camera.position.z) - tl.r < (tl.far || far);
+    const far = LOW_POWER ? 460 : 1100, fq = QUALITY[qual.level].far;
+    for (const tl of world.tiles) tl.o.visible = Math.hypot(tl.c.x - camera.position.x, tl.c.z - camera.position.z) - tl.r < (tl.far || far) * fq;
   }
   if (clouds) clouds.rotation.y += dt * 0.004;
 

@@ -603,27 +603,11 @@ for e in OSMD.E:
         _bld(r, t)
 for r, t, nm in CITY_BLD: _bld(r.tolist(), t)
 print("city buildings", _nb)
-# 가로수: 공원 둘레 150 m 안 큰길 양옆
-_ntree = 0
-for pts, w, t in CROADS:
-    if w < 8: continue
-    for q, t_, n_ in _walk_poly(pts, 13.0):
-        for s_ in (-1, 1):
-            p_ = q + n_ * s_ * (w / 2 + 1.6)
-            if not (CX0 < p_[0] < CX1 and CZ0 < p_[1] < CZ1) or CR.sample(_dcov, [p_[0]], [p_[1]])[0] > 150: continue
-            if CR.sample(CCL, [p_[0]], [p_[1]])[0] in (0, C_ROAD, C_WATER): continue
-            x, z = p_; MC.cyl((x, z), 0.2, 0.15, -0.05, 2.6, C["trunk"], seg=5)
-            g = [hexcol("#4f8f45"), hexcol("#5e9c4c")]
-            for k_ in range(2):
-                r_ = 1.6 - 0.3 * k_; yy = 3.4 + 1.1 * k_
-                for j in range(4):
-                    pass
-                MC.cyl((x, z), r_ * 0.6, r_, yy - 1.0, yy, g[k_], seg=6); MC.cyl((x, z), r_, r_ * 0.4, yy, yy + 1.1, g[k_], seg=6)
-            _ntree += 1
-print("city trees", _ntree)
 # 공원을 가로지르는 큰길(호수1교 등): 공원 모형 안에서는 아스팔트 띠. 물을 건너는 길은 진짜처럼 다리가 돼요 —
-# 물가 양쪽 산책로까지는 판이 높이 떠서(밑으로 산책로·수상택시가 지나가요), 그 바깥은 흙을 쌓은 비탈로 땅에 내려와요.
-RB_H, RB_SLAB, RB_OPEN, RB_E = 2.6, 0.35, 6.6, 0.15                           # 판 윗면 높이, 판 두께, 물가에서 이만큼까지 밑이 뚫림, 비탈 끝 부드럽게
+# 물가 양쪽 산책로까지는 판이 높이 떠서(밑으로 산책로·수상택시가 지나가요), 그 바깥은 흙을 쌓은 비탈이 공원 밖 큰길까지 이어져
+# 길 높이에서 끊김 없이 만나요(이어지는 지도 길을 따라 비탈을 늘여요).
+RB_H, RB_SLAB, RB_OPEN, RB_E, RB_G = 4.0, 0.4, 6.6, 0.15, 0.07              # 판 윗면 높이, 판 두께, 물가에서 이만큼까지 밑이 뚫림, 비탈 끝 부드럽게, 비탈 기울기
+RB_YC = -0.03                                                                # 공원 밖 큰길(-0.05) 바로 위: 비탈 끝이 길에 겹쳐 내려앉아요
 def _bank(q):
     """물가에서 잰 거리 (물 위 < 0). 서쪽 수로는 수로 중심선으로, 동쪽 호수는 지도 물선으로."""
     if q[0] > PX.max() and RX0 < q[0] < RX1 and RZ0 < q[1] < RZ1: return float(GR.sample(SD, [q[0]], [q[1]])[0])
@@ -633,70 +617,132 @@ def _ease(u, e=RB_E):
     if u < e: return v * u * u / (2 * e)
     if u > 1 - e: return 1 - v * (1 - u) ** 2 / (2 * e)
     return v * (e / 2 + u - e)
-def _pos(P_, cum, s_):
-    k = int(np.clip(np.searchsorted(cum, s_) - 1, 0, len(P_) - 2)); d = P_[k + 1] - P_[k]; L_ = max(np.linalg.norm(d), 1e-6)
-    return P_[k] + d * ((s_ - cum[k]) / L_), d / L_
+_MAJOR = ("secondary", "tertiary", "primary")
+def _plen(P_): return float(np.sum(np.linalg.norm(np.diff(P_, axis=0), axis=1)))
+def _follow(end, prev, used, need=80.0):
+    """다리 끝에서 같은 쪽으로 이어지는 큰길들 (멀어지는 차례로)."""
+    out, L_ = [], 0.0
+    while L_ < need:
+        nxt = None
+        for j, (P2, w2, t2) in enumerate(CROADS):
+            if j in used or t2.get("highway") not in _MAJOR: continue
+            for Q in (P2, P2[::-1]):
+                if np.hypot(*(Q[0] - end)) < 0.5:
+                    d0 = (end - prev) / np.linalg.norm(end - prev); d1 = (Q[1] - Q[0]) / max(np.linalg.norm(Q[1] - Q[0]), 1e-6)
+                    if d0 @ d1 > 0.8: nxt = (j, Q, w2)
+        if nxt is None: break
+        j, Q, w2 = nxt; used.add(j); out.append((Q, w2)); L_ += _plen(Q); prev, end = Q[-2], Q[-1]
+    return out
+RB_DECKS = []                                                                 # (중심점들, 반폭) — 가로수를 비켜 심을 때 써요
+def _crosses(Pb, t):
+    """물을 건너는 다리 길인가 (공원 땅 위에서 물 위를 지나요)."""
+    if t.get("bridge") != "yes" or t.get("highway") not in _MAJOR: return False
+    cb = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(Pb, axis=0), axis=1))])
+    for s_ in np.arange(0.5, cb[-1], 1.0):
+        q = np.array([np.interp(s_, cb, Pb[:, 0]), np.interp(s_, cb, Pb[:, 1])])
+        if CR.sample(COVER, [q[0]], [q[1]])[0] and _bank(q) < 0: return True
+    return False
+_chain_used = set()                                                          # 다리 비탈이 이어 덮는 길 (따로 납작하게 깔지 않아요)
+for bi, (pts, w, t) in enumerate(CROADS):
+    Pb = np.asarray(pts, float)
+    if len(Pb) < 2 or not _crosses(Pb, t): continue
+    u_ = {bi}; _follow(Pb[0], Pb[1], u_); _follow(Pb[-1], Pb[-2], u_); _chain_used |= (u_ - {bi})
 RB_UNDER, RB_FASCIA, RB_PIER = hexcol("#8f8c86"), hexcol("#c9c4ba"), hexcol("#bcb7ad")
-for pts, w, t in CROADS:
-    if t.get("highway") not in ("secondary", "tertiary", "primary"): continue
-    P_ = np.asarray(pts, float); cum = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P_, axis=0), axis=1))])
-    ss = np.arange(0.0, cum[-1] - 0.5, 1.0); n_s = len(ss)
-    if n_s == 0: continue
-    mids = [_pos(P_, cum, s_ + 0.5)[0] for s_ in ss]
-    cov = np.array([bool(CR.sample(COVER, [q[0]], [q[1]])[0]) for q in mids])
-    if not cov.any(): continue
-    bank = np.array([_bank(q) if c else 99.0 for q, c in zip(mids, cov)])
-    wet = np.nonzero(cov & (bank < 0))[0]
+for bi, (pts, w, t) in enumerate(CROADS):
+    if t.get("highway") not in _MAJOR or bi in _chain_used: continue
+    Pb = np.asarray(pts, float)
+    # 길이 공원 땅을 지나나 · 물을 건너나 (다리인 길만 늘여 이어요)
+    cum_b = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(Pb, axis=0), axis=1))])
+    if cum_b[-1] < 1.0: continue
+    _mb = [np.array([np.interp(s_, cum_b, Pb[:, 0]), np.interp(s_, cum_b, Pb[:, 1])]) for s_ in np.arange(0.5, cum_b[-1], 1.0)]
+    if not any(CR.sample(COVER, [q[0]], [q[1]])[0] for q in _mb): continue
+    crosses = _crosses(Pb, t)
+    parts = [(Pb, w)]
+    if crosses:
+        used = {bi}
+        before = _follow(Pb[0], Pb[1], used); after = _follow(Pb[-1], Pb[-2], used)
+        parts = [(Q[::-1], w2) for Q, w2 in reversed(before)] + [(Pb, w)] + after
+    V, WS = [parts[0][0][0]], []
+    for Q, w2 in parts:
+        for q in Q[1:]: V.append(q); WS.append(w2)
+    P_ = np.array(V); WS = np.array(WS); cum = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P_, axis=0), axis=1))])
+    def _pos(s_):
+        k = int(np.clip(np.searchsorted(cum, s_) - 1, 0, len(P_) - 2)); d = P_[k + 1] - P_[k]; L_ = max(np.linalg.norm(d), 1e-6)
+        return P_[k] + d * ((s_ - cum[k]) / L_), d / L_, WS[k]
     def _nrm(s_):
-        t_ = _pos(P_, cum, s_)[1]; return np.array([-t_[1], t_[0]])
-    bank_w = np.array([min(_bank(q + _nrm(s_ + 0.5) * w / 2), _bank(q - _nrm(s_ + 0.5) * w / 2), b_) if c else 99.0
-                       for q, s_, b_, c in zip(mids, ss, bank, cov)])                # 길이 비스듬히 건너도 판 밑 어디서나 산책로가 뚫리게: 폭 전체에서 가장 가까운 물가
-    yprof = lambda s_: 0.09
-    t0 = t1 = -1
-    if len(wet):
-        c0 = int(wet[0]); c1 = int(wet[-1])
-        while c0 > 0 and cov[c0 - 1]: c0 -= 1
-        while c1 < n_s - 1 and cov[c1 + 1]: c1 += 1
-        top = [k for k in range(c0, c1 + 1) if bank_w[k] < RB_OPEN]; t0, t1 = min(top), max(top)
-        s_c0, s_c1, s_t0, s_t1 = ss[c0] + 1.0, ss[c1], ss[t0], ss[t1] + 1.0
-        Lr0, Lr1 = max(s_t0 - s_c0, 4.0), max(s_c1 - s_t1, 4.0)
-        def yprof(s_, s_c0=s_c0, s_c1=s_c1, s_t0=s_t0, s_t1=s_t1, Lr0=Lr0, Lr1=Lr1):
-            if s_ <= s_t0: return 0.09 + (RB_H - 0.09) * _ease((s_ - s_c0) / Lr0)
-            if s_ >= s_t1: return 0.09 + (RB_H - 0.09) * _ease((s_c1 - s_) / Lr1)
+        t_ = _pos(s_)[1]; return np.array([-t_[1], t_[0]])
+    ss = np.arange(0.0, cum[-1] - 0.5, 1.0); n_s = len(ss)
+    mids = [_pos(s_ + 0.5)[0] for s_ in ss]
+    cov = np.array([bool(CR.sample(COVER, [q[0]], [q[1]])[0]) for q in mids])
+    t0 = t1 = -1; yprof = lambda s_: 0.09; draw = cov.copy()
+    if crosses:
+        bank = np.array([_bank(q) if c else 99.0 for q, c in zip(mids, cov)])
+        bank_w = np.array([min(_bank(q + _nrm(s_ + 0.5) * _pos(s_ + 0.5)[2] / 2), _bank(q - _nrm(s_ + 0.5) * _pos(s_ + 0.5)[2] / 2), b_) if c else 99.0
+                           for q, s_, b_, c in zip(mids, ss, bank, cov)])            # 길이 비스듬히 건너도 판 밑 어디서나 산책로가 뚫리게
+        top = [k for k in range(n_s) if bank_w[k] < RB_OPEN]; t0, t1 = min(top), max(top)
+        s_t0, s_t1 = ss[t0], ss[t1] + 1.0
+        Lr = (RB_H - RB_YC) / RB_G
+        s_r0, s_r1 = max(1.0, s_t0 - Lr), min(cum[-1] - 1.0, s_t1 + Lr)
+        def yprof(s_, s_r0=s_r0, s_r1=s_r1, s_t0=s_t0, s_t1=s_t1):
+            if s_ <= s_t0: return RB_YC + (RB_H - RB_YC) * _ease((s_ - s_r0) / (s_t0 - s_r0))
+            if s_ >= s_t1: return RB_YC + (RB_H - RB_YC) * _ease((s_r1 - s_) / (s_r1 - s_t1))
             return RB_H
-        print("road bridge", t.get("name", ""), "cover", round(s_c0, 1), round(s_c1, 1), "open", round(s_t0, 1), round(s_t1, 1),
-              "ramps", round(Lr0, 1), round(Lr1, 1), "max grade %", round(100 * (RB_H - 0.09) / min(Lr0, Lr1) / (1 - RB_E), 1))
+        draw = np.array([(s_r0 <= s_ + 0.5 <= s_r1) for s_ in ss])
+        print("road bridge", t.get("name", ""), "len", round(cum[-1], 1), "open", round(s_t0, 1), round(s_t1, 1), "ramps", round(s_t0 - s_r0, 1), round(s_r1 - s_t1, 1),
+              "avg grade %", round(100 * (RB_H - RB_YC) / min(s_t0 - s_r0, s_r1 - s_t1), 1))
     for k in range(n_s):
-        if not cov[k]: continue
-        (p0, t_), (p1, _) = _pos(P_, cum, ss[k]), _pos(P_, cum, ss[k] + 1.0 + 0.02); n_ = np.array([-t_[1], t_[0]])
+        if not draw[k]: continue
+        (p0, t_, wk), (p1, _, _) = _pos(ss[k]), _pos(ss[k] + 1.0 + 0.02); n_ = np.array([-t_[1], t_[0]])
         y0, y1 = yprof(ss[k]), yprof(ss[k] + 1.0)
-        m.quad(V3(p0 - n_ * w / 2, y0), V3(p1 - n_ * w / 2, y1), V3(p1 + n_ * w / 2, y1), V3(p0 + n_ * w / 2, y0), mix(ROAD_A, ROAD_B, soft_t(mids[k][0], mids[k][1], 2.0)))
-        if w >= 9 and (ss[k] % 7.0) < 3.0:                                    # 차선 (도시 길과 같은 점선)
-            for off in ([0.0] if w < 16 else [-w / 4, 0.0, w / 4]):
+        if cov[k]: y0, y1 = max(y0, 0.09), max(y1, 0.09)
+        m.quad(V3(p0 - n_ * wk / 2, y0), V3(p1 - n_ * wk / 2, y1), V3(p1 + n_ * wk / 2, y1), V3(p0 + n_ * wk / 2, y0), mix(ROAD_A, ROAD_B, soft_t(mids[k][0], mids[k][1], 2.0)))
+        if wk >= 9 and (ss[k] % 7.0) < 3.0:                                   # 차선 (도시 길과 같은 점선)
+            for off in ([0.0] if wk < 16 else [-wk / 4, 0.0, wk / 4]):
                 hw_ = 0.09 if off else 0.12; c0, c1 = p0 + n_ * off, p1 + n_ * off
                 m.quad(V3(c0 - n_ * hw_, y0 + 0.012), V3(c1 - n_ * hw_, y1 + 0.012), V3(c1 + n_ * hw_, y1 + 0.012), V3(c0 + n_ * hw_, y0 + 0.012), hexcol("#f2f0e8") if off else hexcol("#f2c94c"))
         if t0 < 0: continue
+        RB_DECKS.append((mids[k], wk / 2))
         open_ = t0 <= k <= t1
         if open_:
-            m.quad(V3(p0 - n_ * w / 2, y0 - RB_SLAB), V3(p1 - n_ * w / 2, y1 - RB_SLAB), V3(p1 + n_ * w / 2, y1 - RB_SLAB), V3(p0 + n_ * w / 2, y0 - RB_SLAB), RB_UNDER)
+            m.quad(V3(p0 - n_ * wk / 2, y0 - RB_SLAB), V3(p1 - n_ * wk / 2, y1 - RB_SLAB), V3(p1 + n_ * wk / 2, y1 - RB_SLAB), V3(p0 + n_ * wk / 2, y0 - RB_SLAB), RB_UNDER)
         for sd_ in (-1, 1):
-            e0, e1 = p0 + n_ * sd_ * w / 2, p1 + n_ * sd_ * w / 2
+            e0, e1 = p0 + n_ * sd_ * wk / 2, p1 + n_ * sd_ * wk / 2
             if open_: m.quad(V3(e0, y0), V3(e1, y1), V3(e1, y1 - RB_SLAB), V3(e0, y0 - RB_SLAB), RB_FASCIA)
-            elif max(y0, y1) > 0.12: m.quad(V3(e0, y0), V3(e1, y1), V3(e1, -0.15), V3(e0, -0.15), mix(C["stone"], C["stone2"], soft_t(e0[0], e0[1], 1.5)))
-            if max(y0, y1) > 0.4:
+            elif max(y0, y1) > 0.0: m.quad(V3(e0, y0), V3(e1, y1), V3(e1, -0.15), V3(e0, -0.15), mix(C["stone"], C["stone2"], soft_t(e0[0], e0[1], 1.5)))
+            if max(y0, y1) > 0.5:
                 m.beam(V3(e0, y0 + 1.05), V3(e1, y1 + 1.05), 0.1, 0.1, C["frame"])
                 if k % 2 == 0: m.beam(V3(e0, y0), V3(e0, y0 + 1.05), 0.08, 0.08, C["frame"])
     if t0 < 0: continue
     for s_ in (ss[t0], ss[t1] + 1.0):                                         # 다리 밑 양쪽 끝: 흙 쌓은 비탈을 막는 벽
-        q, t_ = _pos(P_, cum, s_); n_ = np.array([-t_[1], t_[0]]); L_, R_ = q - n_ * w / 2, q + n_ * w / 2
+        q, t_, wk = _pos(s_); n_ = np.array([-t_[1], t_[0]]); L_, R_ = q - n_ * wk / 2, q + n_ * wk / 2
         m.quad(V3(L_, -0.4), V3(R_, -0.4), V3(R_, RB_H - RB_SLAB), V3(L_, RB_H - RB_SLAB), RB_PIER)
-    for off in np.arange(-w / 2 + 1.6, w / 2 - 1.5, 4.8):                       # 물가 갓돌 위 기둥 (기둥마다 제 자리의 물가에: 물·산책로는 비켜서)
-        bk = [_bank(_pos(P_, cum, s_)[0] + _nrm(s_) * off) for s_ in np.arange(ss[t0], ss[t1] + 1.01, 0.5)]
+    wt = _pos((ss[t0] + ss[t1]) / 2)[2]
+    for off in np.arange(-wt / 2 + 1.6, wt / 2 - 1.5, 4.8):                       # 물가 갓돌 위 기둥 (기둥마다 제 자리의 물가에: 물·산책로는 비켜서)
+        bk = [_bank(_pos(s_)[0] + _nrm(s_) * off) for s_ in np.arange(ss[t0], ss[t1] + 1.01, 0.5)]
         for j in range(len(bk) - 1):
             if (bk[j] - 1.7) * (bk[j + 1] - 1.7) > 0: continue
-            s_ = ss[t0] + 0.5 * (j + (1.7 - bk[j]) / (bk[j + 1] - bk[j])); c_ = _pos(P_, cum, s_)[0] + _nrm(s_) * off
-            m.cyl((c_[0], c_[1]), 0.42, 0.42, -0.4, RB_H - RB_SLAB, RB_PIER, seg=10)
-
+            s_ = ss[t0] + 0.5 * (j + (1.7 - bk[j]) / (bk[j + 1] - bk[j])); c_ = _pos(s_)[0] + _nrm(s_) * off
+            m.cyl((c_[0], c_[1]), 0.5, 0.5, -0.4, RB_H - RB_SLAB, RB_PIER, seg=12)
+RB_C = np.array([c for c, _ in RB_DECKS]).reshape(-1, 2); RB_R = np.array([r for _, r in RB_DECKS])
+# 가로수: 공원 둘레 150 m 안 큰길 양옆
+_ntree = 0
+for pts, w, t in CROADS:
+    if w < 8: continue
+    for q, t_, n_ in _walk_poly(pts, 13.0):
+        for s_ in (-1, 1):
+            p_ = q + n_ * s_ * (w / 2 + 1.6)
+            if not (CX0 < p_[0] < CX1 and CZ0 < p_[1] < CZ1) or CR.sample(_dcov, [p_[0]], [p_[1]])[0] > 150: continue
+            if CR.sample(CCL, [p_[0]], [p_[1]])[0] in (0, C_ROAD, C_WATER): continue
+            if len(RB_C) and np.any(np.hypot(RB_C[:, 0] - p_[0], RB_C[:, 1] - p_[1]) < RB_R + 3.5): continue     # 다리 비탈 옆은 비워요
+            x, z = p_; MC.cyl((x, z), 0.2, 0.15, -0.05, 2.6, C["trunk"], seg=5)
+            g = [hexcol("#4f8f45"), hexcol("#5e9c4c")]
+            for k_ in range(2):
+                r_ = 1.6 - 0.3 * k_; yy = 3.4 + 1.1 * k_
+                for j in range(4):
+                    pass
+                MC.cyl((x, z), r_ * 0.6, r_, yy - 1.0, yy, g[k_], seg=6); MC.cyl((x, z), r_, r_ * 0.4, yy, yy + 1.1, g[k_], seg=6)
+            _ntree += 1
+print("city trees", _ntree)
 # ═══ 14) 움직이는 것들 (동쪽) ════════════════════════════════════════════════
 import heapq
 # 수상택시 길: 웨스트보트하우스 → 서쪽 수로 가운데 → 호수 가운데(물가에서 가장 먼 줄, 토끼섬을 돌아) → 이스트보트하우스 앞에서 돌아 → 반대쪽 차선으로 되돌아와요
