@@ -738,7 +738,7 @@ async function loadWorld(def) {
   const box = new THREE.Box3().setFromObject(statics.scene);
   const near = neighborSpots(def);
   for (const kind of [].concat(extras.backdrop || "towers")) root.add(makeBackdrop(kind, box, { ...extras, avoid: near }));
-  const movers3d = setupMovers(movers?.scene, extras.canal, extras.taxi);
+  const movers3d = setupMovers(movers?.scene, extras.canal, extras.taxi, typeof extras.water === "number" ? extras.water : -0.75);
   // 넓은 장면은 칸(타일)마다 나눠 저장돼 있어요: 카메라에서 먼 칸은 안 그려요 (안개 너머라 티가 안 나요. 휴대폰은 더 가깝게)
   const tiles = [];
   for (const [sc, far] of [[statics.scene, 0], [city?.scene, 0], [detail?.scene, 220]]) {
@@ -1095,8 +1095,31 @@ function makeSkyline(box, extras = {}) {
 }
 
 // 움직이는 조각: extras.kind = bob(제자리 출렁) · drift(천천히 떠다님) · taxi(수로를 따라 한 바퀴) · jet(분수 물줄기) · drive(자동차: 앞으로 달리기)
-function setupMovers(scene, canal, taxiPath) {
+// 수상택시 모형 뒤에 붙어 있던 '납작한 흰 막대 물결'은 숨겨요(진짜 물결은 updateWakes 가 그려요)
+function hideStaticWake(obj, xCut, yCut) {
+  obj.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert();
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    const rel = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+    const mats = [].concat(o.material).map((m) => {
+      const c = m.clone(), prev = m.onBeforeCompile;
+      c.onBeforeCompile = (sh, r) => {
+        prev?.call(c, sh, r);
+        sh.uniforms.uToObj = { value: rel };
+        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform mat4 uToObj; varying vec3 vLoc;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvLoc = (uToObj * vec4(position, 1.0)).xyz;");
+        sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vLoc;").replace("void main() {", `void main() {\n  if (vLoc.x < ${xCut.toFixed(2)} && vLoc.y < ${yCut.toFixed(2)}) discard;`);
+      };
+      const key = m.customProgramCacheKey?.() || "";
+      c.customProgramCacheKey = () => key + "|nowake";
+      return c;
+    });
+    o.material = mats.length === 1 ? mats[0] : mats;
+  });
+}
+function setupMovers(scene, canal, taxiPath, water = -0.75) {
   if (!scene) return [];
+  wakes.forEach((w) => w.mesh.removeFromParent()); wakes.length = 0;
   const list = [];
   let loop = null;
   if (taxiPath?.length > 3) {
@@ -1120,7 +1143,8 @@ function setupMovers(scene, canal, taxiPath) {
     const ex = obj.userData || {};
     const yaw = 2 * Math.atan2(obj.quaternion.y, obj.quaternion.w);
     const item = { obj, kind: ex.kind, phase: ex.phase || 0, base: obj.position.clone(), yaw };
-    if (item.kind === "taxi") { item.u = (taxiCount++ * 0.25 + 0.05) % 1; item.yawNow = yaw; }
+    if (item.kind === "taxi") { item.u = (taxiCount++ * 0.25 + 0.05) % 1; item.yawNow = yaw; hideStaticWake(obj, -4.36, water + 0.06); item.wake = makeWake(obj, 1.3, 4.2, 11); }
+    if (item.kind === "drift" && /^(e?kayak|family|moonboat)-/.test(obj.name)) item.wake = makeWake(obj, /^(family|moonboat)/.test(obj.name) ? 1.0 : 0.45, 1.5, 6);
     if (item.kind === "cruise") { item.len = ex.len || 40; item.speed = ex.speed || 2.5; item.yawNow = yaw; item.steady = !!ex.steady; item.ground = !!ex.ground; item.gy = item.base.y; }
     if (item.kind === "fly") { item.r = ex.r || 12; item.speed = ex.speed || 0.35; item.hgt = ex.h || 8; }
     if (item.kind === "spin") item.speed = ex.speed || 0.8;
@@ -1166,8 +1190,9 @@ function setupMovers(scene, canal, taxiPath) {
     }
     if (item.kind === "jet") {
       // 물줄기는 살짝 비치게, 꼭대기에서 물방울이 흩어져 떨어지게
-      obj.traverse((o) => { if (o.isMesh) { o.material = jetMaterial(o.material); o.castShadow = false; } });
-      item.spray = makeSpray(ex.h || 3, ex.R || 2); obj.add(item.spray);
+      // 옛 물기둥 모형은 숨기고, 물방울로 된 진짜 분수를 세워요
+      obj.traverse((o) => { if (o.isMesh) o.visible = false; });
+      item.fount = makeFountain(ex.h || 3, ex.R || 2); obj.add(item.fount);
     }
     list.push(item);
   });
@@ -1273,6 +1298,148 @@ function updateSpray(pts, t) {
   pts.geometry.attributes.position.needsUpdate = true;
 }
 
+// ── 분수: 수천 개 물방울이 실제 포물선(중력)으로 솟았다 떨어져요 ─────────────────────────────
+// 가운데는 굵은 물기둥(물방울이 촘촘), 바깥은 우산처럼 퍼져 떨어지는 물줄기, 떨어진 자리엔 물보라, 꼭대기엔 물안개.
+// 물방울마다 짧은 잔상(앞뒤 3점)을 남겨 '물줄기'로 보여요. 밤에는 무지갯빛 조명을 받아요.
+const FOUNT_VERT = `
+uniform float uTime, uH, uR, uNight, uPulse, uScale;
+attribute float aTh; attribute float aR; attribute float aPh; attribute float aKind; attribute float aTrail; attribute float aSz;
+varying float vA; varying vec3 vCol;
+void main() {
+  float g = 9.8, H = uH * uPulse, v0 = sqrt(2.0 * g * H), T = 2.0 * v0 / g;
+  vec3 p; float A = 0.0, sz = aSz;
+  if (aKind < 0.5) {
+    float sp = 0.9 + 0.2 * fract(aPh * 13.7);
+    float tt = fract(uTime / T * sp + aPh) * T - aTrail * 0.024;
+    float vy = v0 * (0.9 + 0.1 * fract(aPh * 7.1)), vh = aR * uR / T;
+    p = vec3(cos(aTh) * vh * tt, vy * tt - 0.5 * g * tt * tt, sin(aTh) * vh * tt);
+    A = (tt < 0.0 || p.y < -0.05) ? 0.0 : (0.72 - aTrail * 0.2) * (0.7 + 0.3 * (1.0 - aR));
+    sz *= 1.0 + 0.6 * clamp(tt / T, 0.0, 1.0);                                   // 떨어질수록 물방울이 흩어져 커 보여요
+  } else if (aKind < 1.5) {
+    float T2 = 0.5, tt = fract(uTime / T2 + aPh) * T2, rr = aR * uR;              // 물보라: 떨어진 자리에서 톡 튀어요
+    p = vec3(cos(aTh) * (rr + tt * 0.9), 2.4 * tt - 4.9 * tt * tt, sin(aTh) * (rr + tt * 0.9));
+    A = p.y < 0.0 ? 0.0 : 0.5;
+  } else {
+    float tt = fract(uTime / 3.2 + aPh);                                           // 물안개: 꼭대기·떨어지는 자리에 뿌옇게
+    float rr = aR * uR * (0.5 + 0.6 * tt);
+    p = vec3(cos(aTh) * rr, mix(H * 0.85, 0.3, step(0.5, fract(aPh * 3.3))) + tt * 0.4, sin(aTh) * rr);
+    A = 0.1 * sin(3.14159 * tt);
+  }
+  vec4 mv = modelViewMatrix * vec4(p, 1.0);
+  gl_Position = projectionMatrix * mv;
+  gl_PointSize = A <= 0.0 ? 0.0 : clamp(sz * uScale / max(-mv.z, 0.5), 1.0, 48.0);
+  vec3 hue = 0.5 + 0.5 * cos(6.2832 * (uTime * 0.04 + vec3(0.0, 0.33, 0.67)));
+  vCol = mix(vec3(0.93, 0.97, 1.0), mix(vec3(0.55, 0.8, 1.0), hue, 0.55) * 1.3, uNight);
+  vA = A;
+}`;
+const FOUNT_FRAG = `
+varying float vA; varying vec3 vCol;
+void main() {
+  vec2 q = gl_PointCoord * 2.0 - 1.0; float d = dot(q, q);
+  if (d > 1.0) discard;
+  gl_FragColor = vec4(vCol, exp(-d * 2.5) * vA);
+  #include <colorspace_fragment>
+}`;
+function makeFountain(h, R) {
+  const N = LOW_POWER ? 280 : 700, TR = LOW_POWER ? 2 : 3, rows = [];
+  for (let i = 0; i < N; i++) {
+    const edge = Math.random() < 0.18, aR = edge ? 0.75 + Math.random() * 0.3 : Math.pow(Math.random(), 1.7) * 0.8;
+    const th = Math.random() * Math.PI * 2, ph = Math.random(), sz = 0.09 + Math.random() * 0.09;
+    for (let j = 0; j < TR; j++) rows.push([th, aR, ph, 0, j, sz]);
+  }
+  for (let i = 0; i < N * 0.25; i++) rows.push([Math.random() * Math.PI * 2, 0.6 + Math.random() * 0.45, Math.random(), 1, 0, 0.06 + Math.random() * 0.05]);
+  for (let i = 0; i < 26; i++) rows.push([Math.random() * Math.PI * 2, Math.random(), Math.random(), 2, 0, 1.2 + Math.random() * 1.2]);
+  const g = new THREE.BufferGeometry(), n = rows.length;
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  ["aTh", "aR", "aPh", "aKind", "aTrail", "aSz"].forEach((k, c) => g.setAttribute(k, new THREE.BufferAttribute(Float32Array.from(rows, (r) => r[c]), 1)));
+  const m = new THREE.ShaderMaterial({ vertexShader: FOUNT_VERT, fragmentShader: FOUNT_FRAG, transparent: true, depthWrite: false,
+    uniforms: { uTime: waterUniforms.uTime, uNight: waterUniforms.uNight, uScale: FWU.uScale, uH: { value: h * 1.25 }, uR: { value: R * 1.1 }, uPulse: { value: 1 } } });
+  const p = new THREE.Points(g, m); p.frustumCulled = false; p.renderOrder = 3; return p;
+}
+
+// ── 배가 가르는 물결: 뱃머리에서 V자로 벌어지는 흰 물결 + 배 뒤 하얀 거품길 ────────────────────
+// 배가 지나간 자리를 기억해 띠를 그려요. 오래된 곳일수록 넓게 벌어지고 옅어져요(켈빈 항적 각 ≈ 20°).
+const WAKE_VERT = `
+attribute float aAge; attribute float aSide; attribute float aSpd;
+varying float vAge; varying float vSide; varying float vSpd; varying vec2 vXZ;
+#include <fog_pars_vertex>
+void main() {
+  vAge = aAge; vSide = aSide; vSpd = aSpd; vXZ = position.xz;
+  vec4 mvPosition = viewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`;
+const WAKE_FRAG = `
+uniform float uTime, uNight, uLife;
+varying float vAge; varying float vSide; varying float vSpd; varying vec2 vXZ;
+#include <fog_pars_fragment>
+float hsh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hsh(i), hsh(i + vec2(1, 0)), f.x), mix(hsh(i + vec2(0, 1)), hsh(i + vec2(1, 1)), f.x), f.y); }
+void main() {
+  float s = abs(vSide);
+  float n = vn(vXZ * 1.7 + vec2(uTime * 0.35, -uTime * 0.2)) * 0.6 + vn(vXZ * 4.3 - uTime * 0.5) * 0.4;
+  float arm = smoothstep(0.68, 0.9, s) * (1.0 - smoothstep(0.93, 1.0, s));            // V자 물결 팔
+  float wash = exp(-s * s * 6.0) * exp(-vAge * 0.55) * 1.3;                              // 프로펠러가 남긴 거품길
+  float bow = (1.0 - smoothstep(0.0, 0.5, vAge)) * smoothstep(0.3, 0.9, s);              // 뱃머리 물보라
+  float foam = (arm * (0.3 + 0.9 * n) + wash * (0.3 + 0.9 * n) + bow * 0.6) * (1.0 - smoothstep(uLife * 0.45, uLife, vAge)) * clamp(vSpd / 2.2, 0.0, 1.0);
+  foam = smoothstep(0.12, 0.75, foam);
+  gl_FragColor = vec4(mix(vec3(0.94, 0.98, 1.0), vec3(0.35, 0.42, 0.55), uNight * 0.75), foam * 0.85);
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+}`;
+const wakes = [];
+function makeWake(obj, halfW, bow, life = 9) {
+  const N = 48, pos = new Float32Array(N * 2 * 3), age = new Float32Array(N * 2), side = new Float32Array(N * 2), spd = new Float32Array(N * 2), idx = [];
+  for (let i = 0; i < N; i++) { side[i * 2] = -1; side[i * 2 + 1] = 1; if (i < N - 1) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
+  const g = new THREE.BufferGeometry(); g.setIndex(idx);
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.setAttribute("aAge", new THREE.BufferAttribute(age, 1));
+  g.setAttribute("aSide", new THREE.BufferAttribute(side, 1)); g.setAttribute("aSpd", new THREE.BufferAttribute(spd, 1));
+  g.attributes.position.setUsage(THREE.DynamicDrawUsage);
+  const m = new THREE.ShaderMaterial({ vertexShader: WAKE_VERT, fragmentShader: WAKE_FRAG, transparent: true, depthWrite: false, fog: true,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uLife: { value: life } }]) });
+  m.uniforms.uTime = waterUniforms.uTime; m.uniforms.uNight = waterUniforms.uNight;
+  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 1; mesh.visible = false;
+  const w = { obj, halfW, bow, life, N, hist: [], mesh, last: null, spd: 0 };
+  wakes.push(w); return w;
+}
+const _wf = new THREE.Vector3();
+function updateWakes(t, dt) {
+  const W = WATER_Y() + 0.04;
+  for (let k = wakes.length - 1; k >= 0; k--) {
+    const w = wakes[k], o = w.obj;
+    if (!o.parent) { w.mesh.removeFromParent(); w.mesh.geometry.dispose(); w.mesh.material.dispose(); wakes.splice(k, 1); continue; }
+    const far = Math.hypot(o.position.x - camera.position.x, o.position.z - camera.position.z) > (LOW_POWER ? 160 : 320);
+    const yaw = o.rotation.y, fx = Math.cos(yaw), fz = -Math.sin(yaw);
+    const bx = o.position.x + fx * w.bow, bz = o.position.z + fz * w.bow;
+    if (w.last) { const v = Math.hypot(bx - w.last[0], bz - w.last[1]) / Math.max(dt, 1e-3); w.spd += (Math.min(v, 12) - w.spd) * Math.min(1, dt * 3); }
+    w.last = [bx, bz];
+    // 맨 앞 점은 뱃머리에 붙어 따라가고, 일정 거리를 가면 그 자리에 남겨 두고 새 앞 점을 만들어요
+    const h = w.hist;
+    if (!h.length) h.push({ x: bx, z: bz, t, fx, fz, s: w.spd });
+    const top = h[h.length - 1]; Object.assign(top, { x: bx, z: bz, t, fx, fz, s: w.spd });
+    const prev = h[h.length - 2];
+    if (!prev || Math.hypot(bx - prev.x, bz - prev.z) > Math.max(0.7, w.spd * 0.25)) { h.push({ x: bx, z: bz, t, fx, fz, s: w.spd }); if (h.length > w.N) h.shift(); }
+    while (h.length && t - h[0].t > w.life) h.shift();
+    w.mesh.visible = !far && h.length > 1 && h.some((p) => p.s > 0.25);
+    if (!w.mesh.visible) continue;
+    if (!w.mesh.parent) scene.add(w.mesh);
+    const P = w.mesh.geometry.attributes.position.array, A = w.mesh.geometry.attributes.aAge.array, S = w.mesh.geometry.attributes.aSpd.array;
+    const n = h.length;
+    for (let i = 0; i < w.N; i++) {
+      const p = h[Math.max(0, n - 1 - i)], a = i < n ? t - p.t : w.life + 1;
+      const half = Math.min(w.halfW * 0.7 + a * Math.max(0.6, p.s) * 0.36, w.halfW + 9);
+      for (let sd = 0; sd < 2; sd++) {
+        const sg = sd ? 1 : -1, j = (i * 2 + sd);
+        P[j * 3] = p.x - p.fz * half * sg; P[j * 3 + 1] = W; P[j * 3 + 2] = p.z + p.fx * half * sg;
+        A[j] = a; S[j] = p.s;
+      }
+    }
+    w.mesh.geometry.attributes.position.needsUpdate = w.mesh.geometry.attributes.aAge.needsUpdate = w.mesh.geometry.attributes.aSpd.needsUpdate = true;
+  }
+}
+
 function animateMovers(movers, t, dt) {
   const loop = movers.loop;
   for (const it of movers) {
@@ -1308,9 +1475,8 @@ function animateMovers(movers, t, dt) {
       obj.position.set(p.x, Math.sin(t * 1.2 + phase) * 0.04, p.z);
       obj.rotation.set(Math.sin(t * 0.9 + it.u * 40) * 0.02, it.yawNow, -diff * 0.15, "YXZ");
     } else if (it.kind === "jet") {
-      const s = 0.8 + 0.2 * Math.sin(t * 1.6 + phase) + 0.04 * Math.sin(t * 7.3 + phase * 3);
-      obj.scale.set(1 + (1 - s) * 0.3, s, 1 + (1 - s) * 0.3);
-      if (it.spray) updateSpray(it.spray, t);
+      if (it.fount) { it.fount.material.uniforms.uPulse.value = 0.86 + 0.12 * Math.sin(t * 0.9 + phase) + 0.02 * Math.sin(t * 5.3 + phase * 3); it.fount.visible = Math.hypot(obj.position.x - camera.position.x, obj.position.z - camera.position.z) < 200; }
+      else { const s = 0.8 + 0.2 * Math.sin(t * 1.6 + phase); obj.scale.set(1 + (1 - s) * 0.3, s, 1 + (1 - s) * 0.3); }
     } else if (it.kind === "cruise") {
       // 정해진 길(처음 뱃머리 방향으로 len m)을 오가요. 끝에서 천천히 돌아서요.
       const u = ((t * it.speed) / it.len + phase) % 2, fwd = u < 1;
@@ -1715,6 +1881,7 @@ function updatePlan(t) {
     if (!arrived(P.edge[0], P.edge[1], 1.0)) return;
     me.goal = null; me.route = null;
     const obj = P.src.clone(true); obj.name = "my-kayak"; world.root.add(obj); P.src.visible = false;    // 묶여 있던 바로 그 카약을 타요
+    makeWake(obj, 0.45, 1.6, 7);
     const seatY = WATER_Y() - HOVER + 0.62;
     startHop(() => [obj.position.x, seatY, obj.position.z], () => {
       fun.ride = { kind: "kayak", obj, src: P.src, dir: P.dir.clone(), speed: 1.1, target: null, y: seatY, dip: performance.now() / 1000 };   // 올라타면 출렁, 살짝 밀려 나가요
@@ -2112,7 +2279,7 @@ function frame(now) {
   // 이건 장식 효과가 아니라 장면 내용이라, 멈추면 공간이 죽은 것처럼 보여요. 미추의 둥실거림 같은 꾸밈만 줄여요.
   const calm = reducedMotion();
   waterUniforms.uTime.value = t;
-  animateMovers(world.movers, t, dt);
+  animateMovers(world.movers, t, dt); updateWakes(t, dt);
   updateWalkSound(t);
   if (world.tiles?.length) {
     const far = LOW_POWER ? 460 : 1100;

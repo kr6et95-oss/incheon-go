@@ -379,10 +379,7 @@ def water_taxi(m, y0, people=()):
         life_ring(m, (ua + 0.75, yd + 0.6, v * (taxi_halfwidth(ua + 0.75) - 0.04)), (1, 0, 0), (0, 1, 0))
     for u in (-3.2, -2.85):                                                                     # 갑판 의자
         m.box((u - 0.3, yd, 0), (0.36, 0.42, 1.3), hexcol("#a07a55"))
-    # 뱃머리 물결
-    for k in range(6):
-        for v in (-1, 1):
-            m.box((-L / 2 - 0.5 - k * 1.1, y0 + 0.01, v * (0.7 + k * 0.35)), (1.0, 0.01, 0.22), hexcol("#d9eef5"), yaw=v * 0.35)
+    # (배 뒤 물결은 걸어 보기에서 움직이는 물결로 그려요 — walk-3d.js updateWakes)
 
 
 def taxi_cabin_outline():

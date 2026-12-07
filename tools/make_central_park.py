@@ -398,7 +398,7 @@ for k, x in enumerate(np.arange(150, 230, 8)):
     R = 1.0 + 0.25 * h
     PARTS.append((f"jet-{k}", f"jet-{k}", build(lambda h=h, R=R: fountain_jet(m, h, R)), (PX[i], WY, PZ[i]), 0.0,
                   {"kind": "jet", "phase": k * 0.7, "h": round(float(h), 2), "R": round(float(R), 2)}))
-    m.cyl((PX[i], PZ[i]), 2.0, 2.0, WY + 0.01, WY + 0.03, C["shallow"], seg=10)
+    # (분수 아래 둥근 판은 뺐어요 — 걸어 보기에서 물보라·물결로 그려요)
 
 # ── 남쪽 물가 계단 테라스 ───────────────────────────────────────
 for i in range(near(20), near(70)):
