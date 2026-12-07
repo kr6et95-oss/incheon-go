@@ -1,0 +1,3266 @@
+{
+  "version": 0.6,
+  "generator": "Overpass API 0.7.62.4 2390de5a",
+  "osm3s": {
+    "timestamp_osm_base": "2026-12-07T13:42:44Z",
+    "copyright": "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL."
+  },
+  "elements": [
+
+{
+  "type": "node",
+  "id": 5902085992,
+  "lat": 37.4766821,
+  "lon": 126.6168874,
+  "tags": {
+    "name": "인천",
+    "name:ca": "Inchon",
+    "name:cs": "Inčchon",
+    "name:da": "Incheon",
+    "name:de": "Incheon",
+    "name:el": "Ίντσον",
+    "name:en": "Incheon",
+    "name:et": "Incheon",
+    "name:eu": "Incheon",
+    "name:fr": "Inchon",
+    "name:he": "אינצ'ון",
+    "name:ja": "仁川",
+    "name:ko": "인천",
+    "name:ko-Hani": "仁川",
+    "name:lt": "Inčonas",
+    "name:oc": "Inchon",
+    "name:ru": "Инчхон",
+    "name:uk": "Інчхон",
+    "name:zh": "仁川",
+    "name:zh-Hant": "仁川",
+    "network": "수도권 전철",
+    "not:network:wikidata": "Q167674",
+    "operator": "한국철도공사",
+    "operator:en": "Korea Railroad Corporation",
+    "operator:ko": "한국철도공사",
+    "operator:short": "KORAIL",
+    "operator:type": "public",
+    "operator:wikidata": "Q18169",
+    "operator:wikipedia": "en:Korail",
+    "public_transport": "station",
+    "railway": "station",
+    "railway:ref": "인천",
+    "station": "subway",
+    "subway": "yes",
+    "wheelchair": "no",
+    "wikidata": "Q497898",
+    "wikipedia": "ko:인천역"
+  }
+},
+{
+  "type": "node",
+  "id": 7868287706,
+  "lat": 37.4703629,
+  "lon": 126.5974595,
+  "tags": {
+    "monorail": "yes",
+    "name": "박물관",
+    "name:en": "Museum",
+    "name:ja": "パンムルグァン(博物館)",
+    "name:ko": "박물관",
+    "name:zh": "博物馆",
+    "official_name:en": "The Museum of Korea Emigration History",
+    "operator": "인천교통공사",
+    "public_transport": "station",
+    "railway": "station",
+    "wheelchair": "yes"
+  }
+},
+{
+  "type": "node",
+  "id": 7868287707,
+  "lat": 37.4773468,
+  "lon": 126.5992030,
+  "tags": {
+    "monorail": "yes",
+    "name": "월미문화의거리",
+    "name:en": "Wolmi Culture Street",
+    "name:ja": "ウォルミムンファエゴリ(月尾文化の通り)",
+    "name:ko": "월미문화의거리",
+    "name:zh": "月尾文化街",
+    "operator": "인천교통공사",
+    "operator:en": "Incheon Transit Corporation",
+    "public_transport": "station",
+    "railway": "station",
+    "wheelchair": "yes"
+  }
+},
+{
+  "type": "node",
+  "id": 7902428189,
+  "lat": 37.4765694,
+  "lon": 126.6173655,
+  "tags": {
+    "alt_name": "신인천",
+    "description": "인천역 수인분당선 Incheon Station Suin-Bundang Line",
+    "name": "인천",
+    "name:ca": "Inchon",
+    "name:cs": "Inčchon",
+    "name:da": "Incheon",
+    "name:de": "Incheon",
+    "name:el": "Ίντσον",
+    "name:en": "Incheon",
+    "name:et": "Incheon",
+    "name:eu": "Incheon",
+    "name:fr": "Inchon",
+    "name:he": "אינצ'ון",
+    "name:ja": "仁川",
+    "name:ko": "인천",
+    "name:ko-Hani": "仁川",
+    "name:lt": "Inčonas",
+    "name:oc": "Inchon",
+    "name:ru": "Инчхон",
+    "name:uk": "Інчхон",
+    "name:zh": "仁川",
+    "name:zh-Hant": "仁川",
+    "network": "수도권 전철",
+    "operator": "한국철도공사",
+    "operator:en": "Korea Railroad Corporation",
+    "operator:ko": "한국철도공사",
+    "operator:short": "KORAIL",
+    "operator:type": "public",
+    "operator:wikidata": "Q18169",
+    "operator:wikipedia": "en:Korail",
+    "public_transport": "station",
+    "railway": "station",
+    "railway:ref": "신인천",
+    "ref": "K272",
+    "ref:AFC": "1891",
+    "ref:KROIS": "100199",
+    "ref:XROIS": "3901050",
+    "station": "train",
+    "train": "yes",
+    "wheelchair": "yes",
+    "wikidata": "Q497898",
+    "wikipedia": "ko:인천역"
+  }
+},
+{
+  "type": "node",
+  "id": 9528946050,
+  "lat": 37.4763533,
+  "lon": 126.6061084,
+  "tags": {
+    "monorail": "yes",
+    "name": "월미공원",
+    "name:en": "Wolmi Park",
+    "name:ko": "월미공원",
+    "operator": "인천교통공사",
+    "public_transport": "station",
+    "railway": "station",
+    "wheelchair": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 187633350,
+  "bounds": {
+    "minlat": 37.4799460,
+    "minlon": 126.6172740,
+    "maxlat": 37.4819370,
+    "maxlon": 126.6178170
+  },
+  "geometry": [
+    { "lat": 37.4819370, "lon": 126.6178170 },
+    { "lat": 37.4818034, "lon": 126.6177844 },
+    { "lat": 37.4813802, "lon": 126.6176733 },
+    { "lat": 37.4811015, "lon": 126.6175618 },
+    { "lat": 37.4799460, "lon": 126.6172740 }
+  ],
+  "tags": {
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020816,
+  "bounds": {
+    "minlat": 37.4695514,
+    "minlon": 126.6183941,
+    "maxlat": 37.4718262,
+    "maxlon": 126.6217450
+  },
+  "geometry": [
+    { "lat": 37.4695514, "lon": 126.6217450 },
+    { "lat": 37.4698602, "lon": 126.6209834 },
+    { "lat": 37.4705457, "lon": 126.6198411 },
+    { "lat": 37.4707289, "lon": 126.6196087 },
+    { "lat": 37.4709277, "lon": 126.6194060 },
+    { "lat": 37.4710834, "lon": 126.6192543 },
+    { "lat": 37.4712181, "lon": 126.6191076 },
+    { "lat": 37.4714157, "lon": 126.6188686 },
+    { "lat": 37.4715871, "lon": 126.6186724 },
+    { "lat": 37.4718262, "lon": 126.6183941 }
+  ],
+  "tags": {
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020819,
+  "bounds": {
+    "minlat": 37.4696589,
+    "minlon": 126.6175244,
+    "maxlat": 37.4722423,
+    "maxlon": 126.6195279
+  },
+  "geometry": [
+    { "lat": 37.4696589, "lon": 126.6195279 },
+    { "lat": 37.4699532, "lon": 126.6193812 },
+    { "lat": 37.4704608, "lon": 126.6191521 },
+    { "lat": 37.4710042, "lon": 126.6189492 },
+    { "lat": 37.4711476, "lon": 126.6188788 },
+    { "lat": 37.4712992, "lon": 126.6187902 },
+    { "lat": 37.4715063, "lon": 126.6186272 },
+    { "lat": 37.4716772, "lon": 126.6184426 },
+    { "lat": 37.4718028, "lon": 126.6182777 },
+    { "lat": 37.4720016, "lon": 126.6179217 },
+    { "lat": 37.4722423, "lon": 126.6175244 }
+  ],
+  "tags": {
+    "railway": "rail",
+    "service": "siding"
+  }
+},
+{
+  "type": "way",
+  "id": 231020820,
+  "bounds": {
+    "minlat": 37.4706851,
+    "minlon": 126.6156634,
+    "maxlat": 37.4736249,
+    "maxlon": 126.6189971
+  },
+  "geometry": [
+    { "lat": 37.4736249, "lon": 126.6156634 },
+    { "lat": 37.4734111, "lon": 126.6157883 },
+    { "lat": 37.4732673, "lon": 126.6159046 },
+    { "lat": 37.4730608, "lon": 126.6161374 },
+    { "lat": 37.4729254, "lon": 126.6163129 },
+    { "lat": 37.4727731, "lon": 126.6164735 },
+    { "lat": 37.4726409, "lon": 126.6166169 },
+    { "lat": 37.4724048, "lon": 126.6168740 },
+    { "lat": 37.4722426, "lon": 126.6171081 },
+    { "lat": 37.4716840, "lon": 126.6181449 },
+    { "lat": 37.4715885, "lon": 126.6182933 },
+    { "lat": 37.4714328, "lon": 126.6184828 },
+    { "lat": 37.4712104, "lon": 126.6186658 },
+    { "lat": 37.4710168, "lon": 126.6187993 },
+    { "lat": 37.4706851, "lon": 126.6189971 }
+  ],
+  "tags": {
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "siding"
+  }
+},
+{
+  "type": "way",
+  "id": 231020822,
+  "bounds": {
+    "minlat": 37.4676692,
+    "minlon": 126.6188628,
+    "maxlat": 37.4713669,
+    "maxlon": 126.6251010
+  },
+  "geometry": [
+    { "lat": 37.4676692, "lon": 126.6251010 },
+    { "lat": 37.4686573, "lon": 126.6225037 },
+    { "lat": 37.4694960, "lon": 126.6203509 },
+    { "lat": 37.4696189, "lon": 126.6200883 },
+    { "lat": 37.4697020, "lon": 126.6199454 },
+    { "lat": 37.4698038, "lon": 126.6198107 },
+    { "lat": 37.4699804, "lon": 126.6196162 },
+    { "lat": 37.4701204, "lon": 126.6194992 },
+    { "lat": 37.4702564, "lon": 126.6194135 },
+    { "lat": 37.4704239, "lon": 126.6193310 },
+    { "lat": 37.4708446, "lon": 126.6192084 },
+    { "lat": 37.4710585, "lon": 126.6190882 },
+    { "lat": 37.4713669, "lon": 126.6188628 }
+  ],
+  "tags": {
+    "railway": "rail",
+    "service": "siding"
+  }
+},
+{
+  "type": "way",
+  "id": 231020824,
+  "bounds": {
+    "minlat": 37.4764165,
+    "minlon": 126.6170183,
+    "maxlat": 37.4812589,
+    "maxlon": 126.6305869
+  },
+  "geometry": [
+    { "lat": 37.4771888, "lon": 126.6305869 },
+    { "lat": 37.4777559, "lon": 126.6299609 },
+    { "lat": 37.4781062, "lon": 126.6295363 },
+    { "lat": 37.4783921, "lon": 126.6291535 },
+    { "lat": 37.4790763, "lon": 126.6280623 },
+    { "lat": 37.4796570, "lon": 126.6272256 },
+    { "lat": 37.4803313, "lon": 126.6262394 },
+    { "lat": 37.4805805, "lon": 126.6258431 },
+    { "lat": 37.4807674, "lon": 126.6254847 },
+    { "lat": 37.4808965, "lon": 126.6251898 },
+    { "lat": 37.4810447, "lon": 126.6247733 },
+    { "lat": 37.4811326, "lon": 126.6244587 },
+    { "lat": 37.4811950, "lon": 126.6241120 },
+    { "lat": 37.4812369, "lon": 126.6237992 },
+    { "lat": 37.4812589, "lon": 126.6233916 },
+    { "lat": 37.4812518, "lon": 126.6230172 },
+    { "lat": 37.4812177, "lon": 126.6226856 },
+    { "lat": 37.4811708, "lon": 126.6223013 },
+    { "lat": 37.4811023, "lon": 126.6219678 },
+    { "lat": 37.4807959, "lon": 126.6208601 },
+    { "lat": 37.4804882, "lon": 126.6198497 },
+    { "lat": 37.4804327, "lon": 126.6196982 },
+    { "lat": 37.4803233, "lon": 126.6194520 },
+    { "lat": 37.4801810, "lon": 126.6191798 },
+    { "lat": 37.4800443, "lon": 126.6189642 },
+    { "lat": 37.4796951, "lon": 126.6185483 },
+    { "lat": 37.4791602, "lon": 126.6179891 },
+    { "lat": 37.4789210, "lon": 126.6177619 },
+    { "lat": 37.4787222, "lon": 126.6176284 },
+    { "lat": 37.4784188, "lon": 126.6174456 },
+    { "lat": 37.4782312, "lon": 126.6173529 },
+    { "lat": 37.4779502, "lon": 126.6172660 },
+    { "lat": 37.4764165, "lon": 126.6170183 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "maxspeed": "80",
+    "name": "경인선",
+    "name:en": "Gyeongin Line",
+    "name:ja": "京仁線",
+    "name:ko": "경인선",
+    "name:ko-Hani": "京仁線",
+    "name:zh": "京仁線",
+    "name:zh-Hans": "京仁线",
+    "name:zh-Hant": "京仁線",
+    "operator": "한국철도공사",
+    "operator:en": "Korea Railroad Corporation",
+    "operator:ko": "한국철도공사",
+    "operator:short": "KORAIL",
+    "operator:type": "public",
+    "operator:wikidata": "Q18169",
+    "operator:wikipedia": "en:Korail",
+    "railway": "rail",
+    "railway:ats": "S2",
+    "railway:ctc": "yes",
+    "railway:radio": "lte-r",
+    "ref": "301",
+    "tracks": "1",
+    "usage": "main",
+    "voltage": "25000",
+    "workrules": "KR:RSA"
+  }
+},
+{
+  "type": "way",
+  "id": 231020827,
+  "bounds": {
+    "minlat": 37.4755585,
+    "minlon": 126.6168200,
+    "maxlat": 37.4782496,
+    "maxlon": 126.6173350
+  },
+  "geometry": [
+    { "lat": 37.4781605, "lon": 126.6172574 },
+    { "lat": 37.4781565, "lon": 126.6172793 },
+    { "lat": 37.4779475, "lon": 126.6172197 },
+    { "lat": 37.4776198, "lon": 126.6171546 },
+    { "lat": 37.4755627, "lon": 126.6168200 },
+    { "lat": 37.4755585, "lon": 126.6168643 },
+    { "lat": 37.4779425, "lon": 126.6172448 },
+    { "lat": 37.4782436, "lon": 126.6173350 },
+    { "lat": 37.4782496, "lon": 126.6173053 },
+    { "lat": 37.4781605, "lon": 126.6172574 }
+  ],
+  "tags": {
+    "area": "yes",
+    "bench": "yes",
+    "bin": "yes",
+    "departures_board": "realtime",
+    "lit": "yes",
+    "operator": "한국철도공사",
+    "operator:en": "Korea Railroad Corporation",
+    "operator:ko": "한국철도공사",
+    "operator:short": "KORAIL",
+    "operator:type": "public",
+    "operator:wikidata": "Q18169",
+    "operator:wikipedia": "en:Korail",
+    "public_transport": "platform",
+    "railway": "platform",
+    "ref": "1",
+    "shelter": "yes",
+    "subway": "yes",
+    "tactile_paving": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 231020828,
+  "bounds": {
+    "minlat": 37.4760956,
+    "minlon": 126.6165213,
+    "maxlat": 37.4778930,
+    "maxlon": 126.6170184
+  },
+  "geometry": [
+    { "lat": 37.4778930, "lon": 126.6170184 },
+    { "lat": 37.4776806, "lon": 126.6169514 },
+    { "lat": 37.4773888, "lon": 126.6168623 },
+    { "lat": 37.4771163, "lon": 126.6167754 },
+    { "lat": 37.4765697, "lon": 126.6166082 },
+    { "lat": 37.4760956, "lon": 126.6165213 }
+  ],
+  "tags": {
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "spur"
+  }
+},
+{
+  "type": "way",
+  "id": 231020829,
+  "bounds": {
+    "minlat": 37.4774161,
+    "minlon": 126.6168212,
+    "maxlat": 37.4776806,
+    "maxlon": 126.6169514
+  },
+  "geometry": [
+    { "lat": 37.4776806, "lon": 126.6169514 },
+    { "lat": 37.4775817, "lon": 126.6168962 },
+    { "lat": 37.4774161, "lon": 126.6168212 }
+  ],
+  "tags": {
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "crossover"
+  }
+},
+{
+  "type": "way",
+  "id": 231020830,
+  "bounds": {
+    "minlat": 37.4773888,
+    "minlon": 126.6168623,
+    "maxlat": 37.4776880,
+    "maxlon": 126.6169041
+  },
+  "geometry": [
+    { "lat": 37.4773888, "lon": 126.6168623 },
+    { "lat": 37.4775817, "lon": 126.6168962 },
+    { "lat": 37.4776880, "lon": 126.6169041 }
+  ],
+  "tags": {
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "crossover"
+  }
+},
+{
+  "type": "way",
+  "id": 231020831,
+  "bounds": {
+    "minlat": 37.4778874,
+    "minlon": 126.6170743,
+    "maxlat": 37.4782020,
+    "maxlon": 126.6171291
+  },
+  "geometry": [
+    { "lat": 37.4778874, "lon": 126.6170743 },
+    { "lat": 37.4780650, "lon": 126.6171052 },
+    { "lat": 37.4782020, "lon": 126.6171291 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "crossover",
+    "tracks": "1",
+    "voltage": "25000"
+  }
+},
+{
+  "type": "way",
+  "id": 231020832,
+  "bounds": {
+    "minlat": 37.4795667,
+    "minlon": 126.6172313,
+    "maxlat": 37.4799460,
+    "maxlon": 126.6172740
+  },
+  "geometry": [
+    { "lat": 37.4795667, "lon": 126.6172313 },
+    { "lat": 37.4799460, "lon": 126.6172740 }
+  ],
+  "tags": {
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020833,
+  "bounds": {
+    "minlat": 37.4778930,
+    "minlon": 126.6170184,
+    "maxlat": 37.4781850,
+    "maxlon": 126.6171658
+  },
+  "geometry": [
+    { "lat": 37.4778930, "lon": 126.6170184 },
+    { "lat": 37.4780650, "lon": 126.6171052 },
+    { "lat": 37.4781850, "lon": 126.6171658 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "crossover",
+    "tracks": "1",
+    "voltage": "25000"
+  }
+},
+{
+  "type": "way",
+  "id": 231020834,
+  "bounds": {
+    "minlat": 37.4696993,
+    "minlon": 126.6188378,
+    "maxlat": 37.4715062,
+    "maxlon": 126.6219471
+  },
+  "geometry": [
+    { "lat": 37.4715062, "lon": 126.6188378 },
+    { "lat": 37.4696993, "lon": 126.6219471 }
+  ],
+  "tags": {
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020835,
+  "bounds": {
+    "minlat": 37.4713669,
+    "minlon": 126.6186724,
+    "maxlat": 37.4715871,
+    "maxlon": 126.6188628
+  },
+  "geometry": [
+    { "lat": 37.4715871, "lon": 126.6186724 },
+    { "lat": 37.4713669, "lon": 126.6188628 }
+  ],
+  "tags": {
+    "railway": "rail",
+    "service": "siding"
+  }
+},
+{
+  "type": "way",
+  "id": 231020836,
+  "bounds": {
+    "minlat": 37.4773103,
+    "minlon": 126.6177956,
+    "maxlat": 37.4812914,
+    "maxlon": 126.6306812
+  },
+  "geometry": [
+    { "lat": 37.4790363, "lon": 126.6177956 },
+    { "lat": 37.4791910, "lon": 126.6179464 },
+    { "lat": 37.4797031, "lon": 126.6185013 },
+    { "lat": 37.4800677, "lon": 126.6189293 },
+    { "lat": 37.4802144, "lon": 126.6191555 },
+    { "lat": 37.4803599, "lon": 126.6194263 },
+    { "lat": 37.4804676, "lon": 126.6196817 },
+    { "lat": 37.4808286, "lon": 126.6208452 },
+    { "lat": 37.4811415, "lon": 126.6219596 },
+    { "lat": 37.4812132, "lon": 126.6222931 },
+    { "lat": 37.4812637, "lon": 126.6226835 },
+    { "lat": 37.4812898, "lon": 126.6230184 },
+    { "lat": 37.4812914, "lon": 126.6233944 },
+    { "lat": 37.4812686, "lon": 126.6238054 },
+    { "lat": 37.4812262, "lon": 126.6241342 },
+    { "lat": 37.4811675, "lon": 126.6244773 },
+    { "lat": 37.4810729, "lon": 126.6247937 },
+    { "lat": 37.4809229, "lon": 126.6252150 },
+    { "lat": 37.4807974, "lon": 126.6255109 },
+    { "lat": 37.4806094, "lon": 126.6258748 },
+    { "lat": 37.4804075, "lon": 126.6261921 },
+    { "lat": 37.4796872, "lon": 126.6272620 },
+    { "lat": 37.4791285, "lon": 126.6282324 },
+    { "lat": 37.4784708, "lon": 126.6292593 },
+    { "lat": 37.4781821, "lon": 126.6296557 },
+    { "lat": 37.4778419, "lon": 126.6300668 },
+    { "lat": 37.4773103, "lon": 126.6306812 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "maxspeed": "80",
+    "name": "경인선",
+    "name:en": "Gyeongin Line",
+    "name:ja": "京仁線",
+    "name:ko": "경인선",
+    "name:ko-Hani": "京仁線",
+    "name:zh": "京仁線",
+    "name:zh-Hans": "京仁线",
+    "name:zh-Hant": "京仁線",
+    "operator": "한국철도공사",
+    "operator:en": "Korea Railroad Corporation",
+    "operator:ko": "한국철도공사",
+    "operator:short": "KORAIL",
+    "operator:type": "public",
+    "operator:wikidata": "Q18169",
+    "operator:wikipedia": "en:Korail",
+    "railway": "rail",
+    "railway:ats": "S2",
+    "railway:ctc": "yes",
+    "railway:radio": "lte-r",
+    "ref": "301",
+    "tracks": "1",
+    "usage": "main",
+    "voltage": "25000",
+    "workrules": "KR:RSA"
+  }
+},
+{
+  "type": "way",
+  "id": 231020837,
+  "bounds": {
+    "minlat": 37.4790016,
+    "minlon": 126.6173412,
+    "maxlat": 37.4815252,
+    "maxlon": 126.6181336
+  },
+  "geometry": [
+    { "lat": 37.4815252, "lon": 126.6181336 },
+    { "lat": 37.4795041, "lon": 126.6174864 },
+    { "lat": 37.4792554, "lon": 126.6174127 },
+    { "lat": 37.4790016, "lon": 126.6173412 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "yard",
+    "voltage": "25000"
+  }
+},
+{
+  "type": "way",
+  "id": 231020838,
+  "bounds": {
+    "minlat": 37.4790046,
+    "minlon": 126.6173842,
+    "maxlat": 37.4815086,
+    "maxlon": 126.6182242
+  },
+  "geometry": [
+    { "lat": 37.4815086, "lon": 126.6182242 },
+    { "lat": 37.4794822, "lon": 126.6175868 },
+    { "lat": 37.4793230, "lon": 126.6175267 },
+    { "lat": 37.4790046, "lon": 126.6173842 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "yard",
+    "voltage": "25000"
+  }
+},
+{
+  "type": "way",
+  "id": 231020840,
+  "bounds": {
+    "minlat": 37.4705467,
+    "minlon": 126.6188628,
+    "maxlat": 37.4713669,
+    "maxlon": 126.6192170
+  },
+  "geometry": [
+    { "lat": 37.4705467, "lon": 126.6192170 },
+    { "lat": 37.4710914, "lon": 126.6189889 },
+    { "lat": 37.4713669, "lon": 126.6188628 }
+  ],
+  "tags": {
+    "railway": "rail",
+    "service": "siding"
+  }
+},
+{
+  "type": "way",
+  "id": 231020841,
+  "bounds": {
+    "minlat": 37.4784188,
+    "minlon": 126.6174456,
+    "maxlat": 37.4795865,
+    "maxlon": 126.6185635
+  },
+  "geometry": [
+    { "lat": 37.4784188, "lon": 126.6174456 },
+    { "lat": 37.4786644, "lon": 126.6176336 },
+    { "lat": 37.4788847, "lon": 126.6178584 },
+    { "lat": 37.4795865, "lon": 126.6185635 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "siding",
+    "voltage": "25000"
+  }
+},
+{
+  "type": "way",
+  "id": 231020842,
+  "bounds": {
+    "minlat": 37.4784812,
+    "minlon": 126.6172162,
+    "maxlat": 37.4815174,
+    "maxlon": 126.6181769
+  },
+  "geometry": [
+    { "lat": 37.4815174, "lon": 126.6181769 },
+    { "lat": 37.4793306, "lon": 126.6174870 },
+    { "lat": 37.4790046, "lon": 126.6173842 },
+    { "lat": 37.4787941, "lon": 126.6173112 },
+    { "lat": 37.4787712, "lon": 126.6173043 },
+    { "lat": 37.4784812, "lon": 126.6172162 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "yard",
+    "voltage": "25000"
+  }
+},
+{
+  "type": "way",
+  "id": 231020843,
+  "bounds": {
+    "minlat": 37.4696602,
+    "minlon": 126.6193391,
+    "maxlat": 37.4702468,
+    "maxlon": 126.6195592
+  },
+  "geometry": [
+    { "lat": 37.4702468, "lon": 126.6193391 },
+    { "lat": 37.4699572, "lon": 126.6194141 },
+    { "lat": 37.4696602, "lon": 126.6195592 }
+  ],
+  "tags": {
+    "railway": "rail",
+    "service": "siding"
+  }
+},
+{
+  "type": "way",
+  "id": 231020844,
+  "bounds": {
+    "minlat": 37.4792790,
+    "minlon": 126.6175684,
+    "maxlat": 37.4814961,
+    "maxlon": 126.6183214
+  },
+  "geometry": [
+    { "lat": 37.4814961, "lon": 126.6183214 },
+    { "lat": 37.4798175, "lon": 126.6177934 },
+    { "lat": 37.4796450, "lon": 126.6177295 },
+    { "lat": 37.4792790, "lon": 126.6175684 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "yard",
+    "voltage": "25000"
+  }
+},
+{
+  "type": "way",
+  "id": 231020845,
+  "bounds": {
+    "minlat": 37.4796902,
+    "minlon": 126.6182201,
+    "maxlat": 37.4807391,
+    "maxlon": 126.6197935
+  },
+  "geometry": [
+    { "lat": 37.4807391, "lon": 126.6197935 },
+    { "lat": 37.4799655, "lon": 126.6186820 },
+    { "lat": 37.4796902, "lon": 126.6182201 }
+  ],
+  "tags": {
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020846,
+  "bounds": {
+    "minlat": 37.4787279,
+    "minlon": 126.6171067,
+    "maxlat": 37.4814048,
+    "maxlon": 126.6177318
+  },
+  "geometry": [
+    { "lat": 37.4814048, "lon": 126.6177318 },
+    { "lat": 37.4810593, "lon": 126.6176516 },
+    { "lat": 37.4794901, "lon": 126.6172599 },
+    { "lat": 37.4787949, "lon": 126.6171074 },
+    { "lat": 37.4787279, "lon": 126.6171067 }
+  ],
+  "tags": {
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020847,
+  "bounds": {
+    "minlat": 37.4697649,
+    "minlon": 126.6189100,
+    "maxlat": 37.4715047,
+    "maxlon": 126.6220075
+  },
+  "geometry": [
+    { "lat": 37.4697649, "lon": 126.6220075 },
+    { "lat": 37.4712607, "lon": 126.6194033 },
+    { "lat": 37.4713927, "lon": 126.6191559 },
+    { "lat": 37.4715047, "lon": 126.6189100 }
+  ],
+  "tags": {
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020848,
+  "bounds": {
+    "minlat": 37.4793230,
+    "minlon": 126.6177397,
+    "maxlat": 37.4815121,
+    "maxlon": 126.6185506
+  },
+  "geometry": [
+    { "lat": 37.4815121, "lon": 126.6185506 },
+    { "lat": 37.4801113, "lon": 126.6181070 },
+    { "lat": 37.4799321, "lon": 126.6180414 },
+    { "lat": 37.4797514, "lon": 126.6179621 },
+    { "lat": 37.4793230, "lon": 126.6177397 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "yard",
+    "voltage": "25000"
+  }
+},
+{
+  "type": "way",
+  "id": 231020849,
+  "bounds": {
+    "minlat": 37.4788180,
+    "minlon": 126.6173848,
+    "maxlat": 37.4815001,
+    "maxlon": 126.6182777
+  },
+  "geometry": [
+    { "lat": 37.4815001, "lon": 126.6182777 },
+    { "lat": 37.4792790, "lon": 126.6175684 },
+    { "lat": 37.4789836, "lon": 126.6174560 },
+    { "lat": 37.4788180, "lon": 126.6173848 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "yard",
+    "voltage": "25000"
+  }
+},
+{
+  "type": "way",
+  "id": 231020850,
+  "bounds": {
+    "minlat": 37.4698222,
+    "minlon": 126.6192543,
+    "maxlat": 37.4710834,
+    "maxlon": 126.6214005
+  },
+  "geometry": [
+    { "lat": 37.4698222, "lon": 126.6214005 },
+    { "lat": 37.4699531, "lon": 126.6211153 },
+    { "lat": 37.4708139, "lon": 126.6196549 },
+    { "lat": 37.4710834, "lon": 126.6192543 }
+  ],
+  "tags": {
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020851,
+  "bounds": {
+    "minlat": 37.4787941,
+    "minlon": 126.6173112,
+    "maxlat": 37.4815309,
+    "maxlon": 126.6180837
+  },
+  "geometry": [
+    { "lat": 37.4815309, "lon": 126.6180837 },
+    { "lat": 37.4795123, "lon": 126.6174454 },
+    { "lat": 37.4793427, "lon": 126.6173934 },
+    { "lat": 37.4790016, "lon": 126.6173412 },
+    { "lat": 37.4787941, "lon": 126.6173112 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "yard",
+    "voltage": "25000"
+  }
+},
+{
+  "type": "way",
+  "id": 231020852,
+  "bounds": {
+    "minlat": 37.4695894,
+    "minlon": 126.6194060,
+    "maxlat": 37.4709277,
+    "maxlon": 126.6217647
+  },
+  "geometry": [
+    { "lat": 37.4695894, "lon": 126.6217647 },
+    { "lat": 37.4698850, "lon": 126.6210082 },
+    { "lat": 37.4706098, "lon": 126.6198180 },
+    { "lat": 37.4709277, "lon": 126.6194060 }
+  ],
+  "tags": {
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020853,
+  "bounds": {
+    "minlat": 37.4793427,
+    "minlon": 126.6173934,
+    "maxlat": 37.4815369,
+    "maxlon": 126.6180334
+  },
+  "geometry": [
+    { "lat": 37.4815369, "lon": 126.6180334 },
+    { "lat": 37.4796961, "lon": 126.6174500 },
+    { "lat": 37.4795137, "lon": 126.6174141 },
+    { "lat": 37.4793427, "lon": 126.6173934 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "yard",
+    "voltage": "25000"
+  }
+},
+{
+  "type": "way",
+  "id": 231020854,
+  "bounds": {
+    "minlat": 37.4696535,
+    "minlon": 126.6195345,
+    "maxlat": 37.4705378,
+    "maxlon": 126.6206060
+  },
+  "geometry": [
+    { "lat": 37.4696535, "lon": 126.6206060 },
+    { "lat": 37.4699688, "lon": 126.6200554 },
+    { "lat": 37.4701676, "lon": 126.6198049 },
+    { "lat": 37.4703338, "lon": 126.6196713 },
+    { "lat": 37.4705378, "lon": 126.6195345 }
+  ],
+  "tags": {
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020855,
+  "bounds": {
+    "minlat": 37.4698013,
+    "minlon": 126.6190450,
+    "maxlat": 37.4712338,
+    "maxlon": 126.6207988
+  },
+  "geometry": [
+    { "lat": 37.4698013, "lon": 126.6207988 },
+    { "lat": 37.4704188, "lon": 126.6197917 },
+    { "lat": 37.4706020, "lon": 126.6195675 },
+    { "lat": 37.4709539, "lon": 126.6192593 },
+    { "lat": 37.4712338, "lon": 126.6190450 }
+  ],
+  "tags": {
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020856,
+  "bounds": {
+    "minlat": 37.4698301,
+    "minlon": 126.6192955,
+    "maxlat": 37.4709617,
+    "maxlon": 126.6208301
+  },
+  "geometry": [
+    { "lat": 37.4709617, "lon": 126.6192955 },
+    { "lat": 37.4707053, "lon": 126.6195213 },
+    { "lat": 37.4706229, "lon": 126.6196054 },
+    { "lat": 37.4704463, "lon": 126.6198246 },
+    { "lat": 37.4698301, "lon": 126.6208301 }
+  ],
+  "tags": {
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020857,
+  "bounds": {
+    "minlat": 37.4778930,
+    "minlon": 126.6170184,
+    "maxlat": 37.4789584,
+    "maxlon": 126.6174803
+  },
+  "geometry": [
+    { "lat": 37.4789584, "lon": 126.6174803 },
+    { "lat": 37.4788180, "lon": 126.6173848 },
+    { "lat": 37.4787754, "lon": 126.6173634 },
+    { "lat": 37.4784812, "lon": 126.6172162 },
+    { "lat": 37.4782020, "lon": 126.6171291 },
+    { "lat": 37.4778930, "lon": 126.6170184 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "yard",
+    "voltage": "25000"
+  }
+},
+{
+  "type": "way",
+  "id": 231020858,
+  "bounds": {
+    "minlat": 37.4787949,
+    "minlon": 126.6171074,
+    "maxlat": 37.4813802,
+    "maxlon": 126.6176733
+  },
+  "geometry": [
+    { "lat": 37.4813802, "lon": 126.6176733 },
+    { "lat": 37.4810551, "lon": 126.6175987 },
+    { "lat": 37.4795667, "lon": 126.6172313 },
+    { "lat": 37.4792255, "lon": 126.6171470 },
+    { "lat": 37.4789793, "lon": 126.6171161 },
+    { "lat": 37.4787949, "lon": 126.6171074 }
+  ],
+  "tags": {
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020859,
+  "bounds": {
+    "minlat": 37.4678342,
+    "minlon": 126.6192170,
+    "maxlat": 37.4705467,
+    "maxlon": 126.6245200
+  },
+  "geometry": [
+    { "lat": 37.4705467, "lon": 126.6192170 },
+    { "lat": 37.4702468, "lon": 126.6193391 },
+    { "lat": 37.4701208, "lon": 126.6194377 },
+    { "lat": 37.4699551, "lon": 126.6195599 },
+    { "lat": 37.4697213, "lon": 126.6198426 },
+    { "lat": 37.4695545, "lon": 126.6200541 },
+    { "lat": 37.4694361, "lon": 126.6202966 },
+    { "lat": 37.4685933, "lon": 126.6224654 },
+    { "lat": 37.4680011, "lon": 126.6240019 },
+    { "lat": 37.4678342, "lon": 126.6245200 }
+  ],
+  "tags": {
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "siding"
+  }
+},
+{
+  "type": "way",
+  "id": 231020860,
+  "bounds": {
+    "minlat": 37.4696168,
+    "minlon": 126.6192543,
+    "maxlat": 37.4710834,
+    "maxlon": 126.6217878
+  },
+  "geometry": [
+    { "lat": 37.4696168, "lon": 126.6217878 },
+    { "lat": 37.4699177, "lon": 126.6210411 },
+    { "lat": 37.4706373, "lon": 126.6198625 },
+    { "lat": 37.4708309, "lon": 126.6195790 },
+    { "lat": 37.4710834, "lon": 126.6192543 }
+  ],
+  "tags": {
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020861,
+  "bounds": {
+    "minlat": 37.4789836,
+    "minlon": 126.6174560,
+    "maxlat": 37.4815225,
+    "maxlon": 126.6184541
+  },
+  "geometry": [
+    { "lat": 37.4815225, "lon": 126.6184541 },
+    { "lat": 37.4801319, "lon": 126.6180065 },
+    { "lat": 37.4797988, "lon": 126.6178637 },
+    { "lat": 37.4792760, "lon": 126.6176025 },
+    { "lat": 37.4789836, "lon": 126.6174560 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "yard",
+    "voltage": "25000"
+  }
+},
+{
+  "type": "way",
+  "id": 231020862,
+  "bounds": {
+    "minlat": 37.4784588,
+    "minlon": 126.6170896,
+    "maxlat": 37.4818034,
+    "maxlon": 126.6177844
+  },
+  "geometry": [
+    { "lat": 37.4818034, "lon": 126.6177844 },
+    { "lat": 37.4814048, "lon": 126.6177318 },
+    { "lat": 37.4811835, "lon": 126.6177177 },
+    { "lat": 37.4810800, "lon": 126.6177046 },
+    { "lat": 37.4794789, "lon": 126.6173052 },
+    { "lat": 37.4785457, "lon": 126.6171079 },
+    { "lat": 37.4784588, "lon": 126.6170896 }
+  ],
+  "tags": {
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020863,
+  "bounds": {
+    "minlat": 37.4789584,
+    "minlon": 126.6174803,
+    "maxlat": 37.4815188,
+    "maxlon": 126.6186269
+  },
+  "geometry": [
+    { "lat": 37.4815188, "lon": 126.6186269 },
+    { "lat": 37.4798669, "lon": 126.6180918 },
+    { "lat": 37.4797533, "lon": 126.6180295 },
+    { "lat": 37.4793230, "lon": 126.6177397 },
+    { "lat": 37.4789584, "lon": 126.6174803 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "yard",
+    "voltage": "25000"
+  }
+},
+{
+  "type": "way",
+  "id": 231020864,
+  "bounds": {
+    "minlat": 37.4792760,
+    "minlon": 126.6176025,
+    "maxlat": 37.4815128,
+    "maxlon": 126.6185011
+  },
+  "geometry": [
+    { "lat": 37.4815128, "lon": 126.6185011 },
+    { "lat": 37.4801212, "lon": 126.6180592 },
+    { "lat": 37.4797883, "lon": 126.6179308 },
+    { "lat": 37.4792760, "lon": 126.6176025 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "yard",
+    "voltage": "25000"
+  }
+},
+{
+  "type": "way",
+  "id": 231020865,
+  "bounds": {
+    "minlat": 37.4789584,
+    "minlon": 126.6174803,
+    "maxlat": 37.4807653,
+    "maxlon": 126.6197500
+  },
+  "geometry": [
+    { "lat": 37.4807653, "lon": 126.6197500 },
+    { "lat": 37.4799888, "lon": 126.6186278 },
+    { "lat": 37.4796902, "lon": 126.6182201 },
+    { "lat": 37.4796090, "lon": 126.6181048 },
+    { "lat": 37.4794743, "lon": 126.6179447 },
+    { "lat": 37.4792183, "lon": 126.6177235 },
+    { "lat": 37.4789584, "lon": 126.6174803 }
+  ],
+  "tags": {
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020866,
+  "bounds": {
+    "minlat": 37.4697084,
+    "minlon": 126.6194571,
+    "maxlat": 37.4706608,
+    "maxlon": 126.6206538
+  },
+  "geometry": [
+    { "lat": 37.4697084, "lon": 126.6206538 },
+    { "lat": 37.4701545, "lon": 126.6199153 },
+    { "lat": 37.4703416, "lon": 126.6196928 },
+    { "lat": 37.4705378, "lon": 126.6195345 },
+    { "lat": 37.4706608, "lon": 126.6194571 }
+  ],
+  "tags": {
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020867,
+  "bounds": {
+    "minlat": 37.4792183,
+    "minlon": 126.6177235,
+    "maxlat": 37.4810950,
+    "maxlon": 126.6197942
+  },
+  "geometry": [
+    { "lat": 37.4810950, "lon": 126.6197942 },
+    { "lat": 37.4808454, "lon": 126.6192106 },
+    { "lat": 37.4807151, "lon": 126.6189872 },
+    { "lat": 37.4805661, "lon": 126.6188216 },
+    { "lat": 37.4797067, "lon": 126.6180599 },
+    { "lat": 37.4792183, "lon": 126.6177235 }
+  ],
+  "tags": {
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020868,
+  "bounds": {
+    "minlat": 37.4697647,
+    "minlon": 126.6192593,
+    "maxlat": 37.4709539,
+    "maxlon": 126.6206604
+  },
+  "geometry": [
+    { "lat": 37.4697647, "lon": 126.6206604 },
+    { "lat": 37.4700630, "lon": 126.6201477 },
+    { "lat": 37.4702343, "lon": 126.6199005 },
+    { "lat": 37.4704162, "lon": 126.6196845 },
+    { "lat": 37.4706608, "lon": 126.6194571 },
+    { "lat": 37.4709539, "lon": 126.6192593 }
+  ],
+  "tags": {
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020869,
+  "bounds": {
+    "minlat": 37.4696665,
+    "minlon": 126.6185638,
+    "maxlat": 37.4717165,
+    "maxlon": 126.6219169
+  },
+  "geometry": [
+    { "lat": 37.4717165, "lon": 126.6185638 },
+    { "lat": 37.4715463, "lon": 126.6187841 },
+    { "lat": 37.4715062, "lon": 126.6188378 },
+    { "lat": 37.4713983, "lon": 126.6189612 },
+    { "lat": 37.4712820, "lon": 126.6191302 },
+    { "lat": 37.4696665, "lon": 126.6219169 }
+  ],
+  "tags": {
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020871,
+  "bounds": {
+    "minlat": 37.4698589,
+    "minlon": 126.6188686,
+    "maxlat": 37.4714157,
+    "maxlon": 126.6208614
+  },
+  "geometry": [
+    { "lat": 37.4698589, "lon": 126.6208614 },
+    { "lat": 37.4704633, "lon": 126.6198658 },
+    { "lat": 37.4706530, "lon": 126.6196367 },
+    { "lat": 37.4709617, "lon": 126.6192955 },
+    { "lat": 37.4712338, "lon": 126.6190450 },
+    { "lat": 37.4714157, "lon": 126.6188686 }
+  ],
+  "tags": {
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020872,
+  "bounds": {
+    "minlat": 37.4694545,
+    "minlon": 126.6193301,
+    "maxlat": 37.4705943,
+    "maxlon": 126.6205713
+  },
+  "geometry": [
+    { "lat": 37.4694545, "lon": 126.6205713 },
+    { "lat": 37.4695837, "lon": 126.6202362 },
+    { "lat": 37.4697243, "lon": 126.6199915 },
+    { "lat": 37.4698942, "lon": 126.6197851 },
+    { "lat": 37.4700773, "lon": 126.6195906 },
+    { "lat": 37.4702762, "lon": 126.6194505 },
+    { "lat": 37.4705943, "lon": 126.6193301 }
+  ],
+  "tags": {
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020873,
+  "bounds": {
+    "minlat": 37.4786644,
+    "minlon": 126.6176336,
+    "maxlat": 37.4803711,
+    "maxlon": 126.6196535
+  },
+  "geometry": [
+    { "lat": 37.4786644, "lon": 126.6176336 },
+    { "lat": 37.4788016, "lon": 126.6177388 },
+    { "lat": 37.4789792, "lon": 126.6179038 },
+    { "lat": 37.4793772, "lon": 126.6182954 },
+    { "lat": 37.4797838, "lon": 126.6187101 },
+    { "lat": 37.4799992, "lon": 126.6189797 },
+    { "lat": 37.4801430, "lon": 126.6192104 },
+    { "lat": 37.4802494, "lon": 126.6193568 },
+    { "lat": 37.4803711, "lon": 126.6196535 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "siding",
+    "voltage": "25000"
+  }
+},
+{
+  "type": "way",
+  "id": 231020874,
+  "bounds": {
+    "minlat": 37.4695019,
+    "minlon": 126.6192084,
+    "maxlat": 37.4708446,
+    "maxlon": 126.6205647
+  },
+  "geometry": [
+    { "lat": 37.4695019, "lon": 126.6205647 },
+    { "lat": 37.4696299, "lon": 126.6202730 },
+    { "lat": 37.4697437, "lon": 126.6200735 },
+    { "lat": 37.4699439, "lon": 126.6198184 },
+    { "lat": 37.4701288, "lon": 126.6196364 },
+    { "lat": 37.4703121, "lon": 126.6195072 },
+    { "lat": 37.4705943, "lon": 126.6193301 },
+    { "lat": 37.4708446, "lon": 126.6192084 }
+  ],
+  "tags": {
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020875,
+  "bounds": {
+    "minlat": 37.4697321,
+    "minlon": 126.6163129,
+    "maxlat": 37.4729254,
+    "maxlon": 126.6219773
+  },
+  "geometry": [
+    { "lat": 37.4729254, "lon": 126.6163129 },
+    { "lat": 37.4727549, "lon": 126.6165707 },
+    { "lat": 37.4725558, "lon": 126.6170128 },
+    { "lat": 37.4724251, "lon": 126.6172793 },
+    { "lat": 37.4720643, "lon": 126.6179775 },
+    { "lat": 37.4718262, "lon": 126.6183941 },
+    { "lat": 37.4717165, "lon": 126.6185638 },
+    { "lat": 37.4715047, "lon": 126.6189100 },
+    { "lat": 37.4697321, "lon": 126.6219773 }
+  ],
+  "tags": {
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 231020876,
+  "bounds": {
+    "minlat": 37.4699532,
+    "minlon": 126.6166169,
+    "maxlat": 37.4726409,
+    "maxlon": 126.6193812
+  },
+  "geometry": [
+    { "lat": 37.4726409, "lon": 126.6166169 },
+    { "lat": 37.4724839, "lon": 126.6168229 },
+    { "lat": 37.4717461, "lon": 126.6181911 },
+    { "lat": 37.4716401, "lon": 126.6183378 },
+    { "lat": 37.4714622, "lon": 126.6185339 },
+    { "lat": 37.4712555, "lon": 126.6187119 },
+    { "lat": 37.4710423, "lon": 126.6188339 },
+    { "lat": 37.4706851, "lon": 126.6189971 },
+    { "lat": 37.4699532, "lon": 126.6193812 }
+  ],
+  "tags": {
+    "railway": "rail",
+    "service": "siding"
+  }
+},
+{
+  "type": "way",
+  "id": 307542459,
+  "bounds": {
+    "minlat": 37.4711761,
+    "minlon": 126.5963959,
+    "maxlat": 37.4717479,
+    "maxlon": 126.5967386
+  },
+  "geometry": [
+    { "lat": 37.4711761, "lon": 126.5963959 },
+    { "lat": 37.4711825, "lon": 126.5967292 },
+    { "lat": 37.4717341, "lon": 126.5967386 },
+    { "lat": 37.4717479, "lon": 126.5964009 },
+    { "lat": 37.4716789, "lon": 126.5964002 },
+    { "lat": 37.4713849, "lon": 126.5963977 },
+    { "lat": 37.4712345, "lon": 126.5963964 },
+    { "lat": 37.4711761, "lon": 126.5963959 }
+  ],
+  "tags": {
+    "name": "월미 테마파크 (Wolmi Theme Park)",
+    "name:en": "Wolmi Theme Park",
+    "name:ja": "月尾テーマパーク",
+    "tourism": "theme_park"
+  }
+},
+{
+  "type": "way",
+  "id": 315514054,
+  "bounds": {
+    "minlat": 37.4791910,
+    "minlon": 126.6179464,
+    "maxlat": 37.4796951,
+    "maxlon": 126.6185483
+  },
+  "geometry": [
+    { "lat": 37.4791910, "lon": 126.6179464 },
+    { "lat": 37.4794150, "lon": 126.6182215 },
+    { "lat": 37.4796951, "lon": 126.6185483 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "crossover",
+    "voltage": "25000"
+  }
+},
+{
+  "type": "way",
+  "id": 315514068,
+  "bounds": {
+    "minlat": 37.4791602,
+    "minlon": 126.6179891,
+    "maxlat": 37.4797031,
+    "maxlon": 126.6185013
+  },
+  "geometry": [
+    { "lat": 37.4791602, "lon": 126.6179891 },
+    { "lat": 37.4794150, "lon": 126.6182215 },
+    { "lat": 37.4797031, "lon": 126.6185013 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "crossover",
+    "voltage": "25000"
+  }
+},
+{
+  "type": "way",
+  "id": 317148743,
+  "bounds": {
+    "minlat": 37.4756945,
+    "minlon": 126.6167424,
+    "maxlat": 37.4781850,
+    "maxlon": 126.6171658
+  },
+  "geometry": [
+    { "lat": 37.4781850, "lon": 126.6171658 },
+    { "lat": 37.4778874, "lon": 126.6170743 },
+    { "lat": 37.4759601, "lon": 126.6167760 },
+    { "lat": 37.4756945, "lon": 126.6167424 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "operator": "한국철도공사",
+    "operator:en": "Korea Railroad Corporation",
+    "operator:ko": "한국철도공사",
+    "operator:short": "KORAIL",
+    "operator:type": "public",
+    "operator:wikidata": "Q18169",
+    "operator:wikipedia": "en:Korail",
+    "railway": "rail",
+    "service": "siding",
+    "tracks": "1",
+    "voltage": "25000"
+  }
+},
+{
+  "type": "way",
+  "id": 317148744,
+  "bounds": {
+    "minlat": 37.4781850,
+    "minlon": 126.6171658,
+    "maxlat": 37.4790363,
+    "maxlon": 126.6177956
+  },
+  "geometry": [
+    { "lat": 37.4790363, "lon": 126.6177956 },
+    { "lat": 37.4788187, "lon": 126.6175666 },
+    { "lat": 37.4786420, "lon": 126.6174108 },
+    { "lat": 37.4783251, "lon": 126.6172106 },
+    { "lat": 37.4781850, "lon": 126.6171658 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "operator": "한국철도공사",
+    "operator:en": "Korea Railroad Corporation",
+    "operator:ko": "한국철도공사",
+    "operator:short": "KORAIL",
+    "operator:type": "public",
+    "operator:wikidata": "Q18169",
+    "operator:wikipedia": "en:Korail",
+    "railway": "rail",
+    "service": "siding",
+    "tracks": "1",
+    "voltage": "25000"
+  }
+},
+{
+  "type": "way",
+  "id": 317148745,
+  "bounds": {
+    "minlat": 37.4756914,
+    "minlon": 126.6167863,
+    "maxlat": 37.4774612,
+    "maxlon": 126.6170663
+  },
+  "geometry": [
+    { "lat": 37.4756914, "lon": 126.6167863 },
+    { "lat": 37.4763371, "lon": 126.6168831 },
+    { "lat": 37.4774612, "lon": 126.6170663 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "name": "경인선",
+    "name:en": "Gyeongin Line",
+    "name:ja": "京仁線",
+    "name:ko": "경인선",
+    "name:ko-Hani": "京仁線",
+    "name:zh": "京仁線",
+    "name:zh-Hans": "京仁线",
+    "name:zh-Hant": "京仁線",
+    "operator": "한국철도공사",
+    "operator:en": "Korea Railroad Corporation",
+    "operator:ko": "한국철도공사",
+    "operator:short": "KORAIL",
+    "operator:type": "public",
+    "operator:wikidata": "Q18169",
+    "operator:wikipedia": "en:Korail",
+    "railway": "rail",
+    "railway:ats": "S2",
+    "railway:ctc": "yes",
+    "railway:radio": "lte-r",
+    "ref": "301",
+    "service": "yard",
+    "tracks": "1",
+    "voltage": "25000",
+    "workrules": "KR:RSA"
+  }
+},
+{
+  "type": "way",
+  "id": 330314676,
+  "bounds": {
+    "minlat": 37.4758745,
+    "minlon": 126.6173870,
+    "maxlat": 37.4780511,
+    "maxlon": 126.6173982
+  },
+  "geometry": [
+    { "lat": 37.4780511, "lon": 126.6173870 },
+    { "lat": 37.4769745, "lon": 126.6173969 },
+    { "lat": 37.4763856, "lon": 126.6173966 },
+    { "lat": 37.4763527, "lon": 126.6173966 },
+    { "lat": 37.4758745, "lon": 126.6173982 }
+  ],
+  "tags": {
+    "construction:railway:etcs": "1",
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "layer": "-2",
+    "name": "수인선",
+    "name:en": "Suin Line",
+    "name:ja": "水仁線",
+    "name:ko": "수인선",
+    "name:ko-Hani": "水仁線",
+    "name:ko-Latn": "suinseon",
+    "name:zh": "水仁線",
+    "name:zh-Hans": "水仁线",
+    "name:zh-Hant": "水仁線",
+    "oneway": "yes",
+    "operator": "한국철도공사",
+    "operator:en": "Korea Railroad Corporation",
+    "operator:ko": "한국철도공사",
+    "operator:short": "KORAIL",
+    "operator:type": "public",
+    "operator:wikidata": "Q18169",
+    "operator:wikipedia": "en:Korail",
+    "railway": "rail",
+    "railway:ats": "S2",
+    "railway:ctc": "yes",
+    "railway:radio": "lte-r",
+    "ref": "30205",
+    "tracks": "1",
+    "tunnel": "yes",
+    "usage": "branch",
+    "voltage": "25000",
+    "workrules": "KR:RSA"
+  }
+},
+{
+  "type": "way",
+  "id": 513111177,
+  "bounds": {
+    "minlat": 37.4674971,
+    "minlon": 126.5958646,
+    "maxlat": 37.4785115,
+    "maxlon": 126.6167934
+  },
+  "geometry": [
+    { "lat": 37.4754064, "lon": 126.6167934 },
+    { "lat": 37.4754554, "lon": 126.6165564 },
+    { "lat": 37.4756232, "lon": 126.6157457 },
+    { "lat": 37.4756314, "lon": 126.6157070 },
+    { "lat": 37.4756476, "lon": 126.6156486 },
+    { "lat": 37.4756664, "lon": 126.6156041 },
+    { "lat": 37.4756885, "lon": 126.6155561 },
+    { "lat": 37.4757241, "lon": 126.6155135 },
+    { "lat": 37.4757551, "lon": 126.6154870 },
+    { "lat": 37.4757864, "lon": 126.6154601 },
+    { "lat": 37.4763656, "lon": 126.6151553 },
+    { "lat": 37.4768320, "lon": 126.6149336 },
+    { "lat": 37.4771583, "lon": 126.6147807 },
+    { "lat": 37.4781643, "lon": 126.6143020 },
+    { "lat": 37.4781923, "lon": 126.6142885 },
+    { "lat": 37.4782266, "lon": 126.6142715 },
+    { "lat": 37.4782620, "lon": 126.6142501 },
+    { "lat": 37.4782939, "lon": 126.6142281 },
+    { "lat": 37.4783191, "lon": 126.6142064 },
+    { "lat": 37.4783477, "lon": 126.6141741 },
+    { "lat": 37.4783696, "lon": 126.6141493 },
+    { "lat": 37.4784019, "lon": 126.6141121 },
+    { "lat": 37.4784216, "lon": 126.6140772 },
+    { "lat": 37.4784518, "lon": 126.6140194 },
+    { "lat": 37.4784741, "lon": 126.6139662 },
+    { "lat": 37.4784851, "lon": 126.6139305 },
+    { "lat": 37.4784928, "lon": 126.6138945 },
+    { "lat": 37.4785015, "lon": 126.6138534 },
+    { "lat": 37.4785089, "lon": 126.6137768 },
+    { "lat": 37.4785115, "lon": 126.6136568 },
+    { "lat": 37.4785088, "lon": 126.6135218 },
+    { "lat": 37.4785070, "lon": 126.6134342 },
+    { "lat": 37.4785030, "lon": 126.6133813 },
+    { "lat": 37.4784967, "lon": 126.6133201 },
+    { "lat": 37.4784889, "lon": 126.6132564 },
+    { "lat": 37.4784744, "lon": 126.6131890 },
+    { "lat": 37.4784340, "lon": 126.6130328 },
+    { "lat": 37.4778074, "lon": 126.6108985 },
+    { "lat": 37.4776899, "lon": 126.6105027 },
+    { "lat": 37.4774783, "lon": 126.6097721 },
+    { "lat": 37.4771221, "lon": 126.6085709 },
+    { "lat": 37.4765942, "lon": 126.6067774 },
+    { "lat": 37.4763920, "lon": 126.6060778 },
+    { "lat": 37.4761423, "lon": 126.6052135 },
+    { "lat": 37.4758019, "lon": 126.6039784 },
+    { "lat": 37.4757917, "lon": 126.6039428 },
+    { "lat": 37.4757849, "lon": 126.6039044 },
+    { "lat": 37.4757773, "lon": 126.6038495 },
+    { "lat": 37.4757758, "lon": 126.6038182 },
+    { "lat": 37.4757723, "lon": 126.6037341 },
+    { "lat": 37.4757692, "lon": 126.6036065 },
+    { "lat": 37.4757672, "lon": 126.6035619 },
+    { "lat": 37.4757667, "lon": 126.6035241 },
+    { "lat": 37.4757595, "lon": 126.6034600 },
+    { "lat": 37.4757417, "lon": 126.6033845 },
+    { "lat": 37.4756671, "lon": 126.6031487 },
+    { "lat": 37.4756516, "lon": 126.6030996 },
+    { "lat": 37.4756339, "lon": 126.6030412 },
+    { "lat": 37.4756121, "lon": 126.6029601 },
+    { "lat": 37.4756122, "lon": 126.6028978 },
+    { "lat": 37.4756136, "lon": 126.6028310 },
+    { "lat": 37.4756318, "lon": 126.6027574 },
+    { "lat": 37.4756584, "lon": 126.6026832 },
+    { "lat": 37.4756814, "lon": 126.6026412 },
+    { "lat": 37.4756973, "lon": 126.6026072 },
+    { "lat": 37.4757366, "lon": 126.6025690 },
+    { "lat": 37.4757803, "lon": 126.6025321 },
+    { "lat": 37.4758471, "lon": 126.6025046 },
+    { "lat": 37.4759170, "lon": 126.6024999 },
+    { "lat": 37.4759950, "lon": 126.6025072 },
+    { "lat": 37.4762203, "lon": 126.6025228 },
+    { "lat": 37.4762770, "lon": 126.6025119 },
+    { "lat": 37.4763495, "lon": 126.6024598 },
+    { "lat": 37.4764876, "lon": 126.6023166 },
+    { "lat": 37.4765747, "lon": 126.6022389 },
+    { "lat": 37.4766522, "lon": 126.6021801 },
+    { "lat": 37.4773704, "lon": 126.6019525 },
+    { "lat": 37.4776551, "lon": 126.6018491 },
+    { "lat": 37.4777106, "lon": 126.6018072 },
+    { "lat": 37.4777664, "lon": 126.6017488 },
+    { "lat": 37.4778055, "lon": 126.6016661 },
+    { "lat": 37.4778381, "lon": 126.6015669 },
+    { "lat": 37.4778398, "lon": 126.6014735 },
+    { "lat": 37.4778176, "lon": 126.6013908 },
+    { "lat": 37.4777798, "lon": 126.6013065 },
+    { "lat": 37.4777323, "lon": 126.6011573 },
+    { "lat": 37.4776989, "lon": 126.6009892 },
+    { "lat": 37.4773640, "lon": 126.5992151 },
+    { "lat": 37.4773108, "lon": 126.5989543 },
+    { "lat": 37.4772736, "lon": 126.5987952 },
+    { "lat": 37.4772399, "lon": 126.5986778 },
+    { "lat": 37.4771828, "lon": 126.5985595 },
+    { "lat": 37.4771299, "lon": 126.5984794 },
+    { "lat": 37.4769581, "lon": 126.5982193 },
+    { "lat": 37.4768591, "lon": 126.5981025 },
+    { "lat": 37.4768289, "lon": 126.5980690 },
+    { "lat": 37.4767874, "lon": 126.5980328 },
+    { "lat": 37.4767348, "lon": 126.5979845 },
+    { "lat": 37.4766760, "lon": 126.5979419 },
+    { "lat": 37.4765771, "lon": 126.5978931 },
+    { "lat": 37.4765063, "lon": 126.5978714 },
+    { "lat": 37.4763150, "lon": 126.5978164 },
+    { "lat": 37.4762250, "lon": 126.5977917 },
+    { "lat": 37.4759726, "lon": 126.5977282 },
+    { "lat": 37.4758779, "lon": 126.5977144 },
+    { "lat": 37.4757178, "lon": 126.5976886 },
+    { "lat": 37.4755753, "lon": 126.5976678 },
+    { "lat": 37.4755291, "lon": 126.5976560 },
+    { "lat": 37.4754729, "lon": 126.5976428 },
+    { "lat": 37.4754036, "lon": 126.5976210 },
+    { "lat": 37.4753428, "lon": 126.5975920 },
+    { "lat": 37.4749976, "lon": 126.5974132 },
+    { "lat": 37.4737617, "lon": 126.5967494 },
+    { "lat": 37.4732661, "lon": 126.5964930 },
+    { "lat": 37.4725156, "lon": 126.5961069 },
+    { "lat": 37.4723368, "lon": 126.5960135 },
+    { "lat": 37.4722430, "lon": 126.5959658 },
+    { "lat": 37.4721622, "lon": 126.5959243 },
+    { "lat": 37.4720780, "lon": 126.5958963 },
+    { "lat": 37.4720033, "lon": 126.5958716 },
+    { "lat": 37.4719433, "lon": 126.5958687 },
+    { "lat": 37.4718221, "lon": 126.5958646 },
+    { "lat": 37.4717332, "lon": 126.5958744 },
+    { "lat": 37.4715090, "lon": 126.5959173 },
+    { "lat": 37.4713027, "lon": 126.5959525 },
+    { "lat": 37.4712063, "lon": 126.5959755 },
+    { "lat": 37.4711344, "lon": 126.5959977 },
+    { "lat": 37.4711013, "lon": 126.5960100 },
+    { "lat": 37.4710379, "lon": 126.5960419 },
+    { "lat": 37.4709637, "lon": 126.5960989 },
+    { "lat": 37.4708600, "lon": 126.5962106 },
+    { "lat": 37.4708128, "lon": 126.5962594 },
+    { "lat": 37.4707729, "lon": 126.5963196 },
+    { "lat": 37.4707484, "lon": 126.5963935 },
+    { "lat": 37.4707402, "lon": 126.5964517 },
+    { "lat": 37.4707387, "lon": 126.5965096 },
+    { "lat": 37.4707687, "lon": 126.5967907 },
+    { "lat": 37.4707734, "lon": 126.5968533 },
+    { "lat": 37.4707691, "lon": 126.5969155 },
+    { "lat": 37.4707600, "lon": 126.5969585 },
+    { "lat": 37.4707520, "lon": 126.5969990 },
+    { "lat": 37.4707350, "lon": 126.5970442 },
+    { "lat": 37.4707043, "lon": 126.5970985 },
+    { "lat": 37.4706299, "lon": 126.5971653 },
+    { "lat": 37.4705057, "lon": 126.5972607 },
+    { "lat": 37.4703400, "lon": 126.5973753 },
+    { "lat": 37.4701742, "lon": 126.5975022 },
+    { "lat": 37.4693121, "lon": 126.5981513 },
+    { "lat": 37.4691826, "lon": 126.5982497 },
+    { "lat": 37.4691584, "lon": 126.5982768 },
+    { "lat": 37.4691482, "lon": 126.5982911 },
+    { "lat": 37.4691270, "lon": 126.5983264 },
+    { "lat": 37.4691079, "lon": 126.5983681 },
+    { "lat": 37.4690916, "lon": 126.5984205 },
+    { "lat": 37.4690845, "lon": 126.5984644 },
+    { "lat": 37.4690826, "lon": 126.5985183 },
+    { "lat": 37.4691181, "lon": 126.6015227 },
+    { "lat": 37.4691129, "lon": 126.6016381 },
+    { "lat": 37.4691072, "lon": 126.6017114 },
+    { "lat": 37.4690961, "lon": 126.6017941 },
+    { "lat": 37.4690790, "lon": 126.6018753 },
+    { "lat": 37.4690614, "lon": 126.6019360 },
+    { "lat": 37.4690451, "lon": 126.6019886 },
+    { "lat": 37.4690226, "lon": 126.6020403 },
+    { "lat": 37.4690039, "lon": 126.6020844 },
+    { "lat": 37.4689877, "lon": 126.6021093 },
+    { "lat": 37.4689684, "lon": 126.6021498 },
+    { "lat": 37.4689360, "lon": 126.6022054 },
+    { "lat": 37.4676594, "lon": 126.6041447 },
+    { "lat": 37.4676333, "lon": 126.6041916 },
+    { "lat": 37.4675945, "lon": 126.6042748 },
+    { "lat": 37.4675575, "lon": 126.6043872 },
+    { "lat": 37.4675403, "lon": 126.6044433 },
+    { "lat": 37.4675197, "lon": 126.6045290 },
+    { "lat": 37.4675068, "lon": 126.6046049 },
+    { "lat": 37.4675003, "lon": 126.6046719 },
+    { "lat": 37.4674999, "lon": 126.6047633 },
+    { "lat": 37.4674971, "lon": 126.6048115 },
+    { "lat": 37.4675047, "lon": 126.6052572 },
+    { "lat": 37.4675109, "lon": 126.6053740 },
+    { "lat": 37.4675191, "lon": 126.6054430 },
+    { "lat": 37.4675254, "lon": 126.6055028 },
+    { "lat": 37.4675399, "lon": 126.6055609 },
+    { "lat": 37.4675673, "lon": 126.6056598 },
+    { "lat": 37.4675886, "lon": 126.6057333 },
+    { "lat": 37.4676995, "lon": 126.6059560 },
+    { "lat": 37.4677241, "lon": 126.6060020 },
+    { "lat": 37.4677917, "lon": 126.6060982 },
+    { "lat": 37.4678796, "lon": 126.6062014 },
+    { "lat": 37.4679161, "lon": 126.6062375 },
+    { "lat": 37.4679556, "lon": 126.6062698 },
+    { "lat": 37.4679958, "lon": 126.6062997 },
+    { "lat": 37.4680371, "lon": 126.6063359 },
+    { "lat": 37.4681907, "lon": 126.6064477 },
+    { "lat": 37.4682302, "lon": 126.6064778 },
+    { "lat": 37.4683083, "lon": 126.6065241 },
+    { "lat": 37.4683996, "lon": 126.6065734 },
+    { "lat": 37.4702213, "lon": 126.6073157 },
+    { "lat": 37.4703702, "lon": 126.6073599 },
+    { "lat": 37.4706757, "lon": 126.6074041 },
+    { "lat": 37.4708409, "lon": 126.6074181 },
+    { "lat": 37.4709684, "lon": 126.6074183 },
+    { "lat": 37.4710478, "lon": 126.6074147 },
+    { "lat": 37.4712643, "lon": 126.6073476 },
+    { "lat": 37.4718725, "lon": 126.6071099 },
+    { "lat": 37.4719381, "lon": 126.6070890 },
+    { "lat": 37.4719919, "lon": 126.6070741 },
+    { "lat": 37.4721460, "lon": 126.6070585 },
+    { "lat": 37.4722878, "lon": 126.6070683 },
+    { "lat": 37.4724149, "lon": 126.6070824 },
+    { "lat": 37.4724861, "lon": 126.6070814 },
+    { "lat": 37.4725256, "lon": 126.6070728 },
+    { "lat": 37.4734953, "lon": 126.6066154 },
+    { "lat": 37.4748813, "lon": 126.6059730 },
+    { "lat": 37.4758786, "lon": 126.6056025 },
+    { "lat": 37.4759307, "lon": 126.6055910 },
+    { "lat": 37.4759675, "lon": 126.6055886 },
+    { "lat": 37.4760132, "lon": 126.6055944 },
+    { "lat": 37.4760535, "lon": 126.6056124 },
+    { "lat": 37.4760904, "lon": 126.6056303 },
+    { "lat": 37.4761193, "lon": 126.6056555 },
+    { "lat": 37.4761446, "lon": 126.6056870 },
+    { "lat": 37.4761762, "lon": 126.6057351 },
+    { "lat": 37.4761888, "lon": 126.6057572 },
+    { "lat": 37.4762067, "lon": 126.6057947 },
+    { "lat": 37.4762277, "lon": 126.6058591 },
+    { "lat": 37.4762968, "lon": 126.6061090 },
+    { "lat": 37.4763658, "lon": 126.6063588 },
+    { "lat": 37.4763916, "lon": 126.6064334 },
+    { "lat": 37.4764122, "lon": 126.6064837 },
+    { "lat": 37.4764351, "lon": 126.6065291 },
+    { "lat": 37.4764552, "lon": 126.6065595 },
+    { "lat": 37.4764762, "lon": 126.6065947 },
+    { "lat": 37.4765213, "lon": 126.6066672 },
+    { "lat": 37.4765515, "lon": 126.6067395 },
+    { "lat": 37.4765652, "lon": 126.6067757 },
+    { "lat": 37.4765856, "lon": 126.6068394 },
+    { "lat": 37.4766350, "lon": 126.6070116 },
+    { "lat": 37.4767694, "lon": 126.6074684 },
+    { "lat": 37.4769224, "lon": 126.6079870 },
+    { "lat": 37.4770879, "lon": 126.6085497 },
+    { "lat": 37.4772092, "lon": 126.6089601 },
+    { "lat": 37.4774482, "lon": 126.6097719 },
+    { "lat": 37.4776633, "lon": 126.6105123 },
+    { "lat": 37.4778366, "lon": 126.6111115 },
+    { "lat": 37.4784135, "lon": 126.6130721 },
+    { "lat": 37.4784448, "lon": 126.6131832 },
+    { "lat": 37.4784539, "lon": 126.6132303 },
+    { "lat": 37.4784645, "lon": 126.6133042 },
+    { "lat": 37.4784716, "lon": 126.6133531 },
+    { "lat": 37.4784781, "lon": 126.6134056 },
+    { "lat": 37.4784819, "lon": 126.6135192 },
+    { "lat": 37.4784817, "lon": 126.6136264 },
+    { "lat": 37.4784817, "lon": 126.6137413 },
+    { "lat": 37.4784786, "lon": 126.6137968 },
+    { "lat": 37.4784736, "lon": 126.6138493 },
+    { "lat": 37.4784537, "lon": 126.6139236 },
+    { "lat": 37.4784342, "lon": 126.6139835 },
+    { "lat": 37.4784141, "lon": 126.6140252 },
+    { "lat": 37.4783832, "lon": 126.6140810 },
+    { "lat": 37.4783526, "lon": 126.6141238 },
+    { "lat": 37.4783157, "lon": 126.6141679 },
+    { "lat": 37.4782821, "lon": 126.6141962 },
+    { "lat": 37.4782422, "lon": 126.6142237 },
+    { "lat": 37.4781836, "lon": 126.6142535 },
+    { "lat": 37.4781179, "lon": 126.6142803 },
+    { "lat": 37.4773015, "lon": 126.6146711 },
+    { "lat": 37.4767908, "lon": 126.6149111 },
+    { "lat": 37.4763470, "lon": 126.6151197 },
+    { "lat": 37.4757862, "lon": 126.6154202 },
+    { "lat": 37.4757397, "lon": 126.6154466 },
+    { "lat": 37.4757116, "lon": 126.6154698 },
+    { "lat": 37.4756854, "lon": 126.6155000 },
+    { "lat": 37.4756615, "lon": 126.6155308 },
+    { "lat": 37.4756425, "lon": 126.6155605 },
+    { "lat": 37.4756242, "lon": 126.6156016 },
+    { "lat": 37.4756086, "lon": 126.6156457 },
+    { "lat": 37.4755977, "lon": 126.6156883 },
+    { "lat": 37.4755874, "lon": 126.6157358 },
+    { "lat": 37.4755653, "lon": 126.6158558 },
+    { "lat": 37.4754178, "lon": 126.6165415 },
+    { "lat": 37.4753669, "lon": 126.6167778 }
+  ],
+  "tags": {
+    "bridge": "yes",
+    "electrified": "no",
+    "layer": "2",
+    "maxspeed": "13",
+    "name": "월미바다열차",
+    "name:en": "Wolmi Sea Train",
+    "name:ja": "月尾海列車",
+    "name:ko": "월미바다열차",
+    "name:ko-Hani": "月尾바다列車",
+    "old_name": "월미은하레일",
+    "old_name:en": "Wolmi Galaxy Rail",
+    "old_name:ja": "月尾銀河レール",
+    "oneway": "yes",
+    "operator": "인천교통공사",
+    "operator:en": "Incheon Transit Corporation",
+    "operator:ko": "인천교통공사",
+    "operator:type": "public",
+    "operator:wikidata": "Q483883",
+    "railway": "monorail",
+    "start_date": "2019-10-08",
+    "usage": "tourism",
+    "wikidata": "Q485362",
+    "wikipedia": "ko:월미바다열차",
+    "workrules": "KR:TTA"
+  }
+},
+{
+  "type": "way",
+  "id": 555922673,
+  "bounds": {
+    "minlat": 37.4753136,
+    "minlon": 126.6163026,
+    "maxlat": 37.4755510,
+    "maxlon": 126.6168522
+  },
+  "geometry": [
+    { "lat": 37.4754078, "lon": 126.6163457 },
+    { "lat": 37.4753136, "lon": 126.6167866 },
+    { "lat": 37.4754168, "lon": 126.6168374 },
+    { "lat": 37.4754345, "lon": 126.6168276 },
+    { "lat": 37.4755356, "lon": 126.6168522 },
+    { "lat": 37.4755510, "lon": 126.6167698 },
+    { "lat": 37.4754544, "lon": 126.6167403 },
+    { "lat": 37.4755306, "lon": 126.6163834 },
+    { "lat": 37.4755241, "lon": 126.6163442 },
+    { "lat": 37.4755029, "lon": 126.6163149 },
+    { "lat": 37.4754717, "lon": 126.6163026 },
+    { "lat": 37.4754328, "lon": 126.6163119 },
+    { "lat": 37.4754078, "lon": 126.6163457 }
+  ],
+  "tags": {
+    "monorail": "yes",
+    "name": "월미바다",
+    "name:en": "Wolmi Sea",
+    "name:ja": "月尾バダ",
+    "name:ko": "월미바다",
+    "public_transport": "station",
+    "railway": "station"
+  }
+},
+{
+  "type": "way",
+  "id": 625094674,
+  "bounds": {
+    "minlat": 37.4755627,
+    "minlon": 126.6167820,
+    "maxlat": 37.4781605,
+    "maxlon": 126.6172793
+  },
+  "geometry": [
+    { "lat": 37.4781605, "lon": 126.6172574 },
+    { "lat": 37.4779548, "lon": 126.6171870 },
+    { "lat": 37.4776224, "lon": 126.6171136 },
+    { "lat": 37.4756068, "lon": 126.6167887 },
+    { "lat": 37.4755659, "lon": 126.6167820 },
+    { "lat": 37.4755627, "lon": 126.6168200 },
+    { "lat": 37.4776198, "lon": 126.6171546 },
+    { "lat": 37.4779475, "lon": 126.6172197 },
+    { "lat": 37.4781565, "lon": 126.6172793 },
+    { "lat": 37.4781605, "lon": 126.6172574 }
+  ],
+  "tags": {
+    "area": "yes",
+    "bench": "yes",
+    "bin": "yes",
+    "departures_board": "realtime",
+    "lit": "yes",
+    "operator": "한국철도공사",
+    "operator:en": "Korea Railroad Corporation",
+    "operator:ko": "한국철도공사",
+    "operator:short": "KORAIL",
+    "operator:type": "public",
+    "operator:wikidata": "Q18169",
+    "operator:wikipedia": "en:Korail",
+    "public_transport": "platform",
+    "railway": "platform",
+    "ref": "2",
+    "shelter": "yes",
+    "subway": "yes",
+    "tactile_paving": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 625094675,
+  "bounds": {
+    "minlat": 37.4755659,
+    "minlon": 126.6166128,
+    "maxlat": 37.4775774,
+    "maxlon": 126.6169798
+  },
+  "geometry": [
+    { "lat": 37.4755659, "lon": 126.6167820 },
+    { "lat": 37.4756068, "lon": 126.6167887 },
+    { "lat": 37.4756169, "lon": 126.6167049 },
+    { "lat": 37.4775765, "lon": 126.6169798 },
+    { "lat": 37.4775774, "lon": 126.6169510 },
+    { "lat": 37.4774368, "lon": 126.6169049 },
+    { "lat": 37.4756164, "lon": 126.6166128 },
+    { "lat": 37.4756128, "lon": 126.6166448 },
+    { "lat": 37.4755789, "lon": 126.6166374 },
+    { "lat": 37.4755659, "lon": 126.6167820 }
+  ],
+  "tags": {
+    "area": "yes",
+    "bench": "no",
+    "bin": "no",
+    "departures_board": "realtime",
+    "lit": "yes",
+    "operator": "한국철도공사",
+    "operator:en": "Korea Railroad Corporation",
+    "operator:ko": "한국철도공사",
+    "operator:short": "KORAIL",
+    "operator:type": "public",
+    "operator:wikidata": "Q18169",
+    "operator:wikipedia": "en:Korail",
+    "public_transport": "platform",
+    "railway": "platform",
+    "ref": "3",
+    "shelter": "no",
+    "subway": "yes",
+    "tactile_paving": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 626070243,
+  "bounds": {
+    "minlat": 37.4335188,
+    "minlon": 126.6173267,
+    "maxlat": 37.4769719,
+    "maxlon": 126.6505435
+  },
+  "geometry": [
+    { "lat": 37.4335188, "lon": 126.6482207 },
+    { "lat": 37.4341684, "lon": 126.6478398 },
+    { "lat": 37.4348670, "lon": 126.6475984 },
+    { "lat": 37.4351566, "lon": 126.6475528 },
+    { "lat": 37.4353973, "lon": 126.6475716 },
+    { "lat": 37.4357700, "lon": 126.6476279 },
+    { "lat": 37.4363472, "lon": 126.6477808 },
+    { "lat": 37.4380020, "lon": 126.6483361 },
+    { "lat": 37.4389627, "lon": 126.6486375 },
+    { "lat": 37.4393011, "lon": 126.6487437 },
+    { "lat": 37.4397554, "lon": 126.6488869 },
+    { "lat": 37.4416330, "lon": 126.6494787 },
+    { "lat": 37.4433708, "lon": 126.6500258 },
+    { "lat": 37.4444717, "lon": 126.6503987 },
+    { "lat": 37.4449786, "lon": 126.6505194 },
+    { "lat": 37.4453725, "lon": 126.6505435 },
+    { "lat": 37.4456664, "lon": 126.6504845 },
+    { "lat": 37.4462988, "lon": 126.6503745 },
+    { "lat": 37.4473891, "lon": 126.6501224 },
+    { "lat": 37.4480429, "lon": 126.6498622 },
+    { "lat": 37.4489904, "lon": 126.6493767 },
+    { "lat": 37.4492992, "lon": 126.6491917 },
+    { "lat": 37.4495739, "lon": 126.6489744 },
+    { "lat": 37.4500679, "lon": 126.6485587 },
+    { "lat": 37.4504278, "lon": 126.6481563 },
+    { "lat": 37.4512178, "lon": 126.6471156 },
+    { "lat": 37.4520823, "lon": 126.6463056 },
+    { "lat": 37.4522143, "lon": 126.6461796 },
+    { "lat": 37.4523186, "lon": 126.6460937 },
+    { "lat": 37.4524272, "lon": 126.6460320 },
+    { "lat": 37.4525869, "lon": 126.6459516 },
+    { "lat": 37.4542477, "lon": 126.6451925 },
+    { "lat": 37.4547055, "lon": 126.6449189 },
+    { "lat": 37.4549078, "lon": 126.6447687 },
+    { "lat": 37.4551867, "lon": 126.6445219 },
+    { "lat": 37.4570157, "lon": 126.6430441 },
+    { "lat": 37.4585295, "lon": 126.6417298 },
+    { "lat": 37.4591533, "lon": 126.6411665 },
+    { "lat": 37.4594344, "lon": 126.6408446 },
+    { "lat": 37.4594983, "lon": 126.6407722 },
+    { "lat": 37.4596835, "lon": 126.6404772 },
+    { "lat": 37.4599049, "lon": 126.6400802 },
+    { "lat": 37.4602562, "lon": 126.6393828 },
+    { "lat": 37.4604659, "lon": 126.6389617 },
+    { "lat": 37.4612390, "lon": 126.6370849 },
+    { "lat": 37.4612824, "lon": 126.6369796 },
+    { "lat": 37.4632688, "lon": 126.6323045 },
+    { "lat": 37.4641544, "lon": 126.6299871 },
+    { "lat": 37.4643652, "lon": 126.6295445 },
+    { "lat": 37.4646164, "lon": 126.6291583 },
+    { "lat": 37.4655957, "lon": 126.6279513 },
+    { "lat": 37.4660279, "lon": 126.6274899 },
+    { "lat": 37.4669178, "lon": 126.6265485 },
+    { "lat": 37.4672180, "lon": 126.6262346 },
+    { "lat": 37.4675245, "lon": 126.6258296 },
+    { "lat": 37.4678266, "lon": 126.6254635 },
+    { "lat": 37.4684910, "lon": 126.6244054 },
+    { "lat": 37.4689305, "lon": 126.6236807 },
+    { "lat": 37.4702483, "lon": 126.6215073 },
+    { "lat": 37.4714649, "lon": 126.6195050 },
+    { "lat": 37.4717566, "lon": 126.6190866 },
+    { "lat": 37.4720014, "lon": 126.6188318 },
+    { "lat": 37.4723803, "lon": 126.6185716 },
+    { "lat": 37.4728401, "lon": 126.6183731 },
+    { "lat": 37.4743983, "lon": 126.6178232 },
+    { "lat": 37.4754605, "lon": 126.6173767 },
+    { "lat": 37.4755605, "lon": 126.6173498 },
+    { "lat": 37.4756670, "lon": 126.6173364 },
+    { "lat": 37.4766586, "lon": 126.6173323 },
+    { "lat": 37.4769719, "lon": 126.6173267 }
+  ],
+  "tags": {
+    "colour": "#F5A200",
+    "construction:railway:etcs": "1",
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "layer": "-1",
+    "name": "수인선",
+    "name:en": "Suin Line",
+    "name:ja": "水仁線",
+    "name:ko": "수인선",
+    "name:ko-Hani": "水仁線",
+    "name:zh": "水仁線",
+    "name:zh-Hans": "水仁线",
+    "name:zh-Hant": "水仁線",
+    "oneway": "yes",
+    "operator": "한국철도공사",
+    "operator:en": "Korea Railroad Corporation",
+    "operator:ko": "한국철도공사",
+    "operator:short": "KORAIL",
+    "operator:type": "public",
+    "operator:wikidata": "Q18169",
+    "operator:wikipedia": "en:Korail",
+    "railway": "rail",
+    "railway:ats": "S2",
+    "railway:ctc": "yes",
+    "railway:radio": "lte-r",
+    "ref": "30205",
+    "tracks": "1",
+    "tunnel": "yes",
+    "usage": "branch",
+    "voltage": "25000",
+    "workrules": "KR:RSA"
+  }
+},
+{
+  "type": "way",
+  "id": 777683994,
+  "bounds": {
+    "minlat": 37.4774612,
+    "minlon": 126.6170663,
+    "maxlat": 37.4790363,
+    "maxlon": 126.6177956
+  },
+  "geometry": [
+    { "lat": 37.4774612, "lon": 126.6170663 },
+    { "lat": 37.4776244, "lon": 126.6170867 },
+    { "lat": 37.4779543, "lon": 126.6171648 },
+    { "lat": 37.4781712, "lon": 126.6172413 },
+    { "lat": 37.4784154, "lon": 126.6173479 },
+    { "lat": 37.4786263, "lon": 126.6174660 },
+    { "lat": 37.4788031, "lon": 126.6176004 },
+    { "lat": 37.4790363, "lon": 126.6177956 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "maxspeed": "80",
+    "name": "경인선",
+    "name:en": "Gyeongin Line",
+    "name:ja": "京仁線",
+    "name:ko": "경인선",
+    "name:ko-Hani": "京仁線",
+    "name:zh": "京仁線",
+    "name:zh-Hans": "京仁线",
+    "name:zh-Hant": "京仁線",
+    "operator": "한국철도공사",
+    "operator:en": "Korea Railroad Corporation",
+    "operator:ko": "한국철도공사",
+    "operator:short": "KORAIL",
+    "operator:type": "public",
+    "operator:wikidata": "Q18169",
+    "operator:wikipedia": "en:Korail",
+    "railway": "rail",
+    "railway:ats": "S2",
+    "railway:ctc": "yes",
+    "railway:radio": "lte-r",
+    "ref": "301",
+    "tracks": "1",
+    "usage": "main",
+    "voltage": "25000",
+    "workrules": "KR:RSA"
+  }
+},
+{
+  "type": "way",
+  "id": 777683995,
+  "bounds": {
+    "minlat": 37.4762535,
+    "minlon": 126.6169981,
+    "maxlat": 37.4764165,
+    "maxlon": 126.6170183
+  },
+  "geometry": [
+    { "lat": 37.4764165, "lon": 126.6170183 },
+    { "lat": 37.4762535, "lon": 126.6169981 }
+  ],
+  "tags": {
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "name": "경인선",
+    "name:en": "Gyeongin Line",
+    "name:ja": "京仁線",
+    "name:ko": "경인선",
+    "name:ko-Hani": "京仁線",
+    "name:zh": "京仁線",
+    "name:zh-Hans": "京仁线",
+    "name:zh-Hant": "京仁線",
+    "network:en": "Seoul Metropolitan Subway",
+    "operator": "한국철도공사",
+    "operator:en": "Korea Railroad Corporation",
+    "operator:ko": "한국철도공사",
+    "operator:short": "KORAIL",
+    "operator:type": "public",
+    "operator:wikidata": "Q18169",
+    "operator:wikipedia": "en:Korail",
+    "railway": "rail",
+    "railway:ats": "S2",
+    "railway:ctc": "yes",
+    "railway:radio": "lte-r",
+    "ref": "301",
+    "service": "yard",
+    "tracks": "1",
+    "voltage": "25000",
+    "workrules": "KR:RSA"
+  }
+},
+{
+  "type": "way",
+  "id": 846867974,
+  "bounds": {
+    "minlat": 37.4769719,
+    "minlon": 126.6173267,
+    "maxlat": 37.4780637,
+    "maxlon": 126.6173371
+  },
+  "geometry": [
+    { "lat": 37.4769719, "lon": 126.6173267 },
+    { "lat": 37.4780637, "lon": 126.6173371 }
+  ],
+  "tags": {
+    "construction:railway:etcs": "1",
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "layer": "-1",
+    "name": "수인선",
+    "name:en": "Suin Line",
+    "name:ko": "수인선",
+    "name:ko-Hani": "水仁線",
+    "name:ko-Latn": "suinseon",
+    "name:zh": "水仁線",
+    "name:zh-Hans": "水仁线",
+    "name:zh-Hant": "水仁線",
+    "oneway": "yes",
+    "operator": "한국철도공사",
+    "operator:en": "Korea Railroad Corporation",
+    "operator:ko": "한국철도공사",
+    "operator:short": "KORAIL",
+    "operator:type": "public",
+    "operator:wikidata": "Q18169",
+    "operator:wikipedia": "en:Korail",
+    "railway": "rail",
+    "railway:ats": "S2",
+    "railway:ctc": "yes",
+    "railway:radio": "lte-r",
+    "ref": "30205",
+    "tracks": "1",
+    "tunnel": "yes",
+    "usage": "branch",
+    "voltage": "25000",
+    "workrules": "KR:RSA"
+  }
+},
+{
+  "type": "way",
+  "id": 846867975,
+  "bounds": {
+    "minlat": 37.4335394,
+    "minlon": 126.6173982,
+    "maxlat": 37.4758745,
+    "maxlon": 126.6506020
+  },
+  "geometry": [
+    { "lat": 37.4758745, "lon": 126.6173982 },
+    { "lat": 37.4756592, "lon": 126.6174000 },
+    { "lat": 37.4756002, "lon": 126.6174071 },
+    { "lat": 37.4755698, "lon": 126.6174107 },
+    { "lat": 37.4754761, "lon": 126.6174375 },
+    { "lat": 37.4744160, "lon": 126.6178841 },
+    { "lat": 37.4728557, "lon": 126.6184286 },
+    { "lat": 37.4723980, "lon": 126.6186351 },
+    { "lat": 37.4720298, "lon": 126.6188899 },
+    { "lat": 37.4717977, "lon": 126.6191287 },
+    { "lat": 37.4715039, "lon": 126.6195417 },
+    { "lat": 37.4702958, "lon": 126.6215547 },
+    { "lat": 37.4685287, "lon": 126.6244546 },
+    { "lat": 37.4682525, "lon": 126.6248879 },
+    { "lat": 37.4679870, "lon": 126.6253144 },
+    { "lat": 37.4678686, "lon": 126.6255046 },
+    { "lat": 37.4675598, "lon": 126.6258727 },
+    { "lat": 37.4672501, "lon": 126.6262789 },
+    { "lat": 37.4669481, "lon": 126.6265927 },
+    { "lat": 37.4660660, "lon": 126.6275342 },
+    { "lat": 37.4656390, "lon": 126.6280013 },
+    { "lat": 37.4646558, "lon": 126.6292047 },
+    { "lat": 37.4644086, "lon": 126.6295798 },
+    { "lat": 37.4642007, "lon": 126.6300116 },
+    { "lat": 37.4633130, "lon": 126.6323333 },
+    { "lat": 37.4613230, "lon": 126.6369922 },
+    { "lat": 37.4605823, "lon": 126.6387981 },
+    { "lat": 37.4605104, "lon": 126.6389734 },
+    { "lat": 37.4603015, "lon": 126.6393976 },
+    { "lat": 37.4599610, "lon": 126.6400840 },
+    { "lat": 37.4599363, "lon": 126.6401337 },
+    { "lat": 37.4597229, "lon": 126.6405169 },
+    { "lat": 37.4595348, "lon": 126.6408048 },
+    { "lat": 37.4594752, "lon": 126.6408766 },
+    { "lat": 37.4591831, "lon": 126.6412120 },
+    { "lat": 37.4591608, "lon": 126.6412320 },
+    { "lat": 37.4585620, "lon": 126.6417690 },
+    { "lat": 37.4570504, "lon": 126.6430878 },
+    { "lat": 37.4552170, "lon": 126.6445643 },
+    { "lat": 37.4549396, "lon": 126.6448036 },
+    { "lat": 37.4547196, "lon": 126.6449685 },
+    { "lat": 37.4542592, "lon": 126.6452483 },
+    { "lat": 37.4525941, "lon": 126.6460125 },
+    { "lat": 37.4524329, "lon": 126.6460860 },
+    { "lat": 37.4523343, "lon": 126.6461413 },
+    { "lat": 37.4522321, "lon": 126.6462245 },
+    { "lat": 37.4521128, "lon": 126.6463398 },
+    { "lat": 37.4512505, "lon": 126.6471471 },
+    { "lat": 37.4504627, "lon": 126.6481878 },
+    { "lat": 37.4500964, "lon": 126.6486009 },
+    { "lat": 37.4495981, "lon": 126.6490247 },
+    { "lat": 37.4493193, "lon": 126.6492409 },
+    { "lat": 37.4490102, "lon": 126.6494246 },
+    { "lat": 37.4480655, "lon": 126.6499083 },
+    { "lat": 37.4476431, "lon": 126.6500767 },
+    { "lat": 37.4474001, "lon": 126.6501713 },
+    { "lat": 37.4463095, "lon": 126.6504250 },
+    { "lat": 37.4456752, "lon": 126.6505416 },
+    { "lat": 37.4453809, "lon": 126.6506020 },
+    { "lat": 37.4449735, "lon": 126.6505760 },
+    { "lat": 37.4444589, "lon": 126.6504605 },
+    { "lat": 37.4433610, "lon": 126.6500841 },
+    { "lat": 37.4416253, "lon": 126.6495450 },
+    { "lat": 37.4392912, "lon": 126.6487993 },
+    { "lat": 37.4379909, "lon": 126.6483901 },
+    { "lat": 37.4379005, "lon": 126.6483599 },
+    { "lat": 37.4363266, "lon": 126.6478337 },
+    { "lat": 37.4357796, "lon": 126.6476950 },
+    { "lat": 37.4353853, "lon": 126.6476246 },
+    { "lat": 37.4351638, "lon": 126.6476138 },
+    { "lat": 37.4348824, "lon": 126.6476477 },
+    { "lat": 37.4341815, "lon": 126.6478874 },
+    { "lat": 37.4335394, "lon": 126.6482627 }
+  ],
+  "tags": {
+    "colour": "#F5A200",
+    "construction:railway:etcs": "1",
+    "electrified": "contact_line",
+    "frequency": "60",
+    "gauge": "1435",
+    "layer": "-2",
+    "name": "수인선",
+    "name:en": "Suin Line",
+    "name:ja": "水仁線",
+    "name:ko": "수인선",
+    "name:ko-Hani": "水仁線",
+    "name:zh": "水仁線",
+    "name:zh-Hans": "水仁线",
+    "name:zh-Hant": "水仁線",
+    "oneway": "yes",
+    "operator": "한국철도공사",
+    "operator:en": "Korea Railroad Corporation",
+    "operator:ko": "한국철도공사",
+    "operator:short": "KORAIL",
+    "operator:type": "public",
+    "operator:wikidata": "Q18169",
+    "operator:wikipedia": "en:Korail",
+    "railway": "rail",
+    "railway:ats": "S2",
+    "railway:ctc": "yes",
+    "railway:radio": "lte-r",
+    "ref": "30205",
+    "tracks": "1",
+    "tunnel": "yes",
+    "usage": "branch",
+    "voltage": "25000",
+    "workrules": "KR:RSA"
+  }
+},
+{
+  "type": "way",
+  "id": 966136447,
+  "bounds": {
+    "minlat": 37.4774161,
+    "minlon": 126.6168212,
+    "maxlat": 37.4787279,
+    "maxlon": 126.6171067
+  },
+  "geometry": [
+    { "lat": 37.4787279, "lon": 126.6171067 },
+    { "lat": 37.4785456, "lon": 126.6170951 },
+    { "lat": 37.4784588, "lon": 126.6170896 },
+    { "lat": 37.4781569, "lon": 126.6170526 },
+    { "lat": 37.4780546, "lon": 126.6170280 },
+    { "lat": 37.4776880, "lon": 126.6169041 },
+    { "lat": 37.4774161, "lon": 126.6168212 }
+  ],
+  "tags": {
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "yard"
+  }
+},
+{
+  "type": "way",
+  "id": 1031959803,
+  "bounds": {
+    "minlat": 37.4780793,
+    "minlon": 126.6174071,
+    "maxlat": 37.4812282,
+    "maxlon": 126.6281294
+  },
+  "geometry": [
+    { "lat": 37.4790830, "lon": 126.6281294 },
+    { "lat": 37.4794889, "lon": 126.6274072 },
+    { "lat": 37.4797669, "lon": 126.6269944 },
+    { "lat": 37.4800407, "lon": 126.6265942 },
+    { "lat": 37.4807215, "lon": 126.6254297 },
+    { "lat": 37.4809267, "lon": 126.6250267 },
+    { "lat": 37.4810615, "lon": 126.6245863 },
+    { "lat": 37.4811909, "lon": 126.6239602 },
+    { "lat": 37.4812282, "lon": 126.6235907 },
+    { "lat": 37.4811686, "lon": 126.6226016 },
+    { "lat": 37.4809560, "lon": 126.6211457 },
+    { "lat": 37.4807217, "lon": 126.6201154 },
+    { "lat": 37.4804814, "lon": 126.6193737 },
+    { "lat": 37.4802344, "lon": 126.6188040 },
+    { "lat": 37.4796221, "lon": 126.6181239 },
+    { "lat": 37.4791782, "lon": 126.6178272 },
+    { "lat": 37.4784864, "lon": 126.6174952 },
+    { "lat": 37.4780793, "lon": 126.6174071 }
+  ],
+  "tags": {
+    "proposed": "rail",
+    "railway": "proposed",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1031959804,
+  "bounds": {
+    "minlat": 37.4781008,
+    "minlon": 126.6173471,
+    "maxlat": 37.4813018,
+    "maxlon": 126.6278501
+  },
+  "geometry": [
+    { "lat": 37.4781008, "lon": 126.6173471 },
+    { "lat": 37.4783321, "lon": 126.6173919 },
+    { "lat": 37.4786051, "lon": 126.6174679 },
+    { "lat": 37.4791642, "lon": 126.6176969 },
+    { "lat": 37.4797781, "lon": 126.6182059 },
+    { "lat": 37.4802654, "lon": 126.6187406 },
+    { "lat": 37.4804918, "lon": 126.6192523 },
+    { "lat": 37.4807498, "lon": 126.6201218 },
+    { "lat": 37.4809939, "lon": 126.6212038 },
+    { "lat": 37.4810984, "lon": 126.6216434 },
+    { "lat": 37.4812180, "lon": 126.6222605 },
+    { "lat": 37.4812791, "lon": 126.6230354 },
+    { "lat": 37.4813018, "lon": 126.6237191 },
+    { "lat": 37.4811637, "lon": 126.6245614 },
+    { "lat": 37.4810172, "lon": 126.6250528 },
+    { "lat": 37.4807066, "lon": 126.6255310 },
+    { "lat": 37.4798187, "lon": 126.6270386 },
+    { "lat": 37.4792844, "lon": 126.6278501 }
+  ],
+  "tags": {
+    "proposed": "rail",
+    "railway": "proposed",
+    "tunnel": "yes"
+  }
+},
+{
+  "type": "way",
+  "id": 1312257294,
+  "bounds": {
+    "minlat": 37.4750567,
+    "minlon": 126.5983374,
+    "maxlat": 37.4751885,
+    "maxlon": 126.5984528
+  },
+  "geometry": [
+    { "lat": 37.4751885, "lon": 126.5983974 },
+    { "lat": 37.4750752, "lon": 126.5983374 },
+    { "lat": 37.4750567, "lon": 126.5983927 },
+    { "lat": 37.4751701, "lon": 126.5984528 },
+    { "lat": 37.4751885, "lon": 126.5983974 }
+  ],
+  "tags": {
+    "attraction": "amusement_ride"
+  }
+},
+{
+  "type": "way",
+  "id": 1312257350,
+  "bounds": {
+    "minlat": 37.4747904,
+    "minlon": 126.5994147,
+    "maxlat": 37.4748654,
+    "maxlon": 126.5995133
+  },
+  "geometry": [
+    { "lat": 37.4748589, "lon": 126.5994330 },
+    { "lat": 37.4748218, "lon": 126.5994147 },
+    { "lat": 37.4747904, "lon": 126.5994463 },
+    { "lat": 37.4747936, "lon": 126.5994950 },
+    { "lat": 37.4748307, "lon": 126.5995133 },
+    { "lat": 37.4748654, "lon": 126.5994839 },
+    { "lat": 37.4748589, "lon": 126.5994330 }
+  ],
+  "tags": {
+    "attraction": "amusement_ride"
+  }
+},
+{
+  "type": "way",
+  "id": 1312257352,
+  "bounds": {
+    "minlat": 37.4745156,
+    "minlon": 126.5996729,
+    "maxlat": 37.4746604,
+    "maxlon": 126.5998597
+  },
+  "geometry": [
+    { "lat": 37.4746604, "lon": 126.5998080 },
+    { "lat": 37.4745590, "lon": 126.5996729 },
+    { "lat": 37.4745156, "lon": 126.5997246 },
+    { "lat": 37.4746171, "lon": 126.5998597 },
+    { "lat": 37.4746604, "lon": 126.5998080 }
+  ],
+  "tags": {
+    "attraction": "amusement_ride"
+  }
+},
+{
+  "type": "way",
+  "id": 1312257353,
+  "bounds": {
+    "minlat": 37.4744899,
+    "minlon": 126.5984279,
+    "maxlat": 37.4752089,
+    "maxlon": 126.5991471
+  },
+  "geometry": [
+    { "lat": 37.4752089, "lon": 126.5986252 },
+    { "lat": 37.4748291, "lon": 126.5984279 },
+    { "lat": 37.4747531, "lon": 126.5986357 },
+    { "lat": 37.4746354, "lon": 126.5985820 },
+    { "lat": 37.4744899, "lon": 126.5990525 },
+    { "lat": 37.4746688, "lon": 126.5991471 },
+    { "lat": 37.4747837, "lon": 126.5988073 },
+    { "lat": 37.4751348, "lon": 126.5989743 },
+    { "lat": 37.4751571, "lon": 126.5989194 },
+    { "lat": 37.4752089, "lon": 126.5986252 }
+  ],
+  "tags": {
+    "addr:housenumber": "7",
+    "addr:postcode": "22303",
+    "addr:street": "월미로234번길",
+    "tourism": "theme_park"
+  }
+},
+{
+  "type": "way",
+  "id": 1312257354,
+  "bounds": {
+    "minlat": 37.4749643,
+    "minlon": 126.5985400,
+    "maxlat": 37.4751404,
+    "maxlon": 126.5986999
+  },
+  "geometry": [
+    { "lat": 37.4751404, "lon": 126.5986147 },
+    { "lat": 37.4749958, "lon": 126.5985400 },
+    { "lat": 37.4749643, "lon": 126.5986252 },
+    { "lat": 37.4751080, "lon": 126.5986999 },
+    { "lat": 37.4751404, "lon": 126.5986147 }
+  ],
+  "tags": {
+    "attraction": "amusement_ride"
+  }
+},
+{
+  "type": "way",
+  "id": 1312257355,
+  "bounds": {
+    "minlat": 37.4746688,
+    "minlon": 126.5988073,
+    "maxlat": 37.4751348,
+    "maxlon": 126.5993047
+  },
+  "geometry": [
+    { "lat": 37.4751348, "lon": 126.5989743 },
+    { "lat": 37.4750811, "lon": 126.5991693 },
+    { "lat": 37.4750514, "lon": 126.5992685 },
+    { "lat": 37.4750125, "lon": 126.5993047 },
+    { "lat": 37.4746688, "lon": 126.5991471 },
+    { "lat": 37.4747837, "lon": 126.5988073 },
+    { "lat": 37.4751348, "lon": 126.5989743 }
+  ],
+  "tags": {
+    "addr:housenumber": "1",
+    "addr:postcode": "22303",
+    "addr:street": "월미로234번길",
+    "tourism": "theme_park"
+  }
+},
+{
+  "type": "way",
+  "id": 1312257356,
+  "bounds": {
+    "minlat": 37.4748142,
+    "minlon": 126.5986637,
+    "maxlat": 37.4749958,
+    "maxlon": 126.5988540
+  },
+  "geometry": [
+    { "lat": 37.4749958, "lon": 126.5987396 },
+    { "lat": 37.4749699, "lon": 126.5987244 },
+    { "lat": 37.4749504, "lon": 126.5986964 },
+    { "lat": 37.4748819, "lon": 126.5986637 },
+    { "lat": 37.4748374, "lon": 126.5986871 },
+    { "lat": 37.4748142, "lon": 126.5987560 },
+    { "lat": 37.4748207, "lon": 126.5987968 },
+    { "lat": 37.4749467, "lon": 126.5988540 },
+    { "lat": 37.4749958, "lon": 126.5987396 }
+  ],
+  "tags": {
+    "attraction": "amusement_ride"
+  }
+},
+{
+  "type": "way",
+  "id": 1312257357,
+  "bounds": {
+    "minlat": 37.4750086,
+    "minlon": 126.5988122,
+    "maxlat": 37.4750625,
+    "maxlon": 126.5988799
+  },
+  "geometry": [
+    { "lat": 37.4750377, "lon": 126.5988122 },
+    { "lat": 37.4750286, "lon": 126.5988133 },
+    { "lat": 37.4750203, "lon": 126.5988181 },
+    { "lat": 37.4750138, "lon": 126.5988261 },
+    { "lat": 37.4750097, "lon": 126.5988365 },
+    { "lat": 37.4750086, "lon": 126.5988479 },
+    { "lat": 37.4750106, "lon": 126.5988591 },
+    { "lat": 37.4750154, "lon": 126.5988689 },
+    { "lat": 37.4750225, "lon": 126.5988761 },
+    { "lat": 37.4750312, "lon": 126.5988799 },
+    { "lat": 37.4750403, "lon": 126.5988799 },
+    { "lat": 37.4750484, "lon": 126.5988764 },
+    { "lat": 37.4750552, "lon": 126.5988699 },
+    { "lat": 37.4750601, "lon": 126.5988611 },
+    { "lat": 37.4750625, "lon": 126.5988508 },
+    { "lat": 37.4750623, "lon": 126.5988400 },
+    { "lat": 37.4750595, "lon": 126.5988298 },
+    { "lat": 37.4750542, "lon": 126.5988213 },
+    { "lat": 37.4750466, "lon": 126.5988150 },
+    { "lat": 37.4750377, "lon": 126.5988122 }
+  ],
+  "tags": {
+    "attraction": "amusement_ride"
+  }
+},
+{
+  "type": "way",
+  "id": 1312257358,
+  "bounds": {
+    "minlat": 37.4748466,
+    "minlon": 126.5984757,
+    "maxlat": 37.4749765,
+    "maxlon": 126.5986392
+  },
+  "geometry": [
+    { "lat": 37.4749369, "lon": 126.5984819 },
+    { "lat": 37.4749157, "lon": 126.5984757 },
+    { "lat": 37.4748940, "lon": 126.5984787 },
+    { "lat": 37.4748743, "lon": 126.5984905 },
+    { "lat": 37.4748588, "lon": 126.5985098 },
+    { "lat": 37.4748492, "lon": 126.5985345 },
+    { "lat": 37.4748466, "lon": 126.5985617 },
+    { "lat": 37.4748512, "lon": 126.5985885 },
+    { "lat": 37.4748626, "lon": 126.5986119 },
+    { "lat": 37.4748795, "lon": 126.5986293 },
+    { "lat": 37.4748999, "lon": 126.5986388 },
+    { "lat": 37.4749217, "lon": 126.5986392 },
+    { "lat": 37.4749416, "lon": 126.5986311 },
+    { "lat": 37.4749584, "lon": 126.5986156 },
+    { "lat": 37.4749705, "lon": 126.5985941 },
+    { "lat": 37.4749765, "lon": 126.5985690 },
+    { "lat": 37.4749760, "lon": 126.5985427 },
+    { "lat": 37.4749689, "lon": 126.5985180 },
+    { "lat": 37.4749553, "lon": 126.5984965 },
+    { "lat": 37.4749369, "lon": 126.5984819 }
+  ],
+  "tags": {
+    "attraction": "amusement_ride"
+  }
+},
+{
+  "type": "way",
+  "id": 1312257359,
+  "bounds": {
+    "minlat": 37.4746483,
+    "minlon": 126.5988570,
+    "maxlat": 37.4747385,
+    "maxlon": 126.5989695
+  },
+  "geometry": [
+    { "lat": 37.4747021, "lon": 126.5988573 },
+    { "lat": 37.4746864, "lon": 126.5988570 },
+    { "lat": 37.4746717, "lon": 126.5988633 },
+    { "lat": 37.4746595, "lon": 126.5988757 },
+    { "lat": 37.4746514, "lon": 126.5988925 },
+    { "lat": 37.4746483, "lon": 126.5989118 },
+    { "lat": 37.4746506, "lon": 126.5989312 },
+    { "lat": 37.4746581, "lon": 126.5989485 },
+    { "lat": 37.4746698, "lon": 126.5989616 },
+    { "lat": 37.4746843, "lon": 126.5989689 },
+    { "lat": 37.4746999, "lon": 126.5989695 },
+    { "lat": 37.4747129, "lon": 126.5989646 },
+    { "lat": 37.4747241, "lon": 126.5989550 },
+    { "lat": 37.4747326, "lon": 126.5989416 },
+    { "lat": 37.4747375, "lon": 126.5989257 },
+    { "lat": 37.4747385, "lon": 126.5989086 },
+    { "lat": 37.4747354, "lon": 126.5988919 },
+    { "lat": 37.4747285, "lon": 126.5988772 },
+    { "lat": 37.4747166, "lon": 126.5988643 },
+    { "lat": 37.4747021, "lon": 126.5988573 }
+  ],
+  "tags": {
+    "attraction": "amusement_ride"
+  }
+},
+{
+  "type": "way",
+  "id": 1312257363,
+  "bounds": {
+    "minlat": 37.4745752,
+    "minlon": 126.5989708,
+    "maxlat": 37.4746956,
+    "maxlon": 126.5991226
+  },
+  "geometry": [
+    { "lat": 37.4746956, "lon": 126.5990070 },
+    { "lat": 37.4746150, "lon": 126.5989708 },
+    { "lat": 37.4745752, "lon": 126.5990747 },
+    { "lat": 37.4746577, "lon": 126.5991226 },
+    { "lat": 37.4746956, "lon": 126.5990070 }
+  ],
+  "tags": {
+    "attraction": "amusement_ride"
+  }
+},
+{
+  "type": "way",
+  "id": 1312257364,
+  "bounds": {
+    "minlat": 37.4745168,
+    "minlon": 126.5988762,
+    "maxlat": 37.4746076,
+    "maxlon": 126.5990607
+  },
+  "geometry": [
+    { "lat": 37.4745687, "lon": 126.5990432 },
+    { "lat": 37.4746076, "lon": 126.5989217 },
+    { "lat": 37.4746002, "lon": 126.5988914 },
+    { "lat": 37.4745761, "lon": 126.5988762 },
+    { "lat": 37.4745548, "lon": 126.5988914 },
+    { "lat": 37.4745168, "lon": 126.5990163 },
+    { "lat": 37.4745224, "lon": 126.5990432 },
+    { "lat": 37.4745446, "lon": 126.5990607 },
+    { "lat": 37.4745687, "lon": 126.5990432 }
+  ],
+  "tags": {
+    "attraction": "amusement_ride"
+  }
+},
+{
+  "type": "way",
+  "id": 1312257365,
+  "bounds": {
+    "minlat": 37.4746197,
+    "minlon": 126.5986065,
+    "maxlat": 37.4746882,
+    "maxlon": 126.5987221
+  },
+  "geometry": [
+    { "lat": 37.4746623, "lon": 126.5987128 },
+    { "lat": 37.4746882, "lon": 126.5986357 },
+    { "lat": 37.4746817, "lon": 126.5986194 },
+    { "lat": 37.4746530, "lon": 126.5986065 },
+    { "lat": 37.4746410, "lon": 126.5986147 },
+    { "lat": 37.4746197, "lon": 126.5986824 },
+    { "lat": 37.4746261, "lon": 126.5987081 },
+    { "lat": 37.4746493, "lon": 126.5987221 },
+    { "lat": 37.4746623, "lon": 126.5987128 }
+  ],
+  "tags": {
+    "attraction": "amusement_ride"
+  }
+},
+{
+  "type": "way",
+  "id": 1312257366,
+  "bounds": {
+    "minlat": 37.4747441,
+    "minlon": 126.5990676,
+    "maxlat": 37.4748274,
+    "maxlon": 126.5991726
+  },
+  "geometry": [
+    { "lat": 37.4747441, "lon": 126.5991159 },
+    { "lat": 37.4747454, "lon": 126.5991333 },
+    { "lat": 37.4747511, "lon": 126.5991493 },
+    { "lat": 37.4747607, "lon": 126.5991620 },
+    { "lat": 37.4747730, "lon": 126.5991700 },
+    { "lat": 37.4747867, "lon": 126.5991726 },
+    { "lat": 37.4748004, "lon": 126.5991693 },
+    { "lat": 37.4748124, "lon": 126.5991606 },
+    { "lat": 37.4748215, "lon": 126.5991474 },
+    { "lat": 37.4748267, "lon": 126.5991311 },
+    { "lat": 37.4748274, "lon": 126.5991137 },
+    { "lat": 37.4748235, "lon": 126.5990969 },
+    { "lat": 37.4748157, "lon": 126.5990829 },
+    { "lat": 37.4748048, "lon": 126.5990728 },
+    { "lat": 37.4747919, "lon": 126.5990676 },
+    { "lat": 37.4747783, "lon": 126.5990679 },
+    { "lat": 37.4747656, "lon": 126.5990737 },
+    { "lat": 37.4747549, "lon": 126.5990842 },
+    { "lat": 37.4747474, "lon": 126.5990989 },
+    { "lat": 37.4747441, "lon": 126.5991159 }
+  ],
+  "tags": {
+    "attraction": "amusement_ride"
+  }
+},
+{
+  "type": "way",
+  "id": 1312257367,
+  "bounds": {
+    "minlat": 37.4748179,
+    "minlon": 126.5990794,
+    "maxlat": 37.4750005,
+    "maxlon": 126.5992568
+  },
+  "geometry": [
+    { "lat": 37.4750005, "lon": 126.5991482 },
+    { "lat": 37.4748541, "lon": 126.5990794 },
+    { "lat": 37.4748179, "lon": 126.5991914 },
+    { "lat": 37.4749616, "lon": 126.5992568 },
+    { "lat": 37.4750005, "lon": 126.5991482 }
+  ],
+  "tags": {
+    "attraction": "amusement_ride"
+  }
+},
+{
+  "type": "way",
+  "id": 1312257368,
+  "bounds": {
+    "minlat": 37.4747978,
+    "minlon": 126.5988473,
+    "maxlat": 37.4750731,
+    "maxlon": 126.5990469
+  },
+  "geometry": [
+    { "lat": 37.4750731, "lon": 126.5989771 },
+    { "lat": 37.4748306, "lon": 126.5988473 },
+    { "lat": 37.4747978, "lon": 126.5989445 },
+    { "lat": 37.4748836, "lon": 126.5989905 },
+    { "lat": 37.4748929, "lon": 126.5989629 },
+    { "lat": 37.4750496, "lon": 126.5990469 },
+    { "lat": 37.4750731, "lon": 126.5989771 }
+  ],
+  "tags": {
+    "attraction": "amusement_ride"
+  }
+},
+{
+  "type": "way",
+  "id": 1312257370,
+  "bounds": {
+    "minlat": 37.4749918,
+    "minlon": 126.5991996,
+    "maxlat": 37.4750449,
+    "maxlon": 126.5992662
+  },
+  "geometry": [
+    { "lat": 37.4750229, "lon": 126.5991996 },
+    { "lat": 37.4750139, "lon": 126.5991996 },
+    { "lat": 37.4750055, "lon": 126.5992033 },
+    { "lat": 37.4749985, "lon": 126.5992104 },
+    { "lat": 37.4749938, "lon": 126.5992199 },
+    { "lat": 37.4749918, "lon": 126.5992308 },
+    { "lat": 37.4749928, "lon": 126.5992420 },
+    { "lat": 37.4749967, "lon": 126.5992521 },
+    { "lat": 37.4750030, "lon": 126.5992601 },
+    { "lat": 37.4750111, "lon": 126.5992649 },
+    { "lat": 37.4750199, "lon": 126.5992662 },
+    { "lat": 37.4750282, "lon": 126.5992638 },
+    { "lat": 37.4750355, "lon": 126.5992584 },
+    { "lat": 37.4750410, "lon": 126.5992503 },
+    { "lat": 37.4750443, "lon": 126.5992404 },
+    { "lat": 37.4750449, "lon": 126.5992297 },
+    { "lat": 37.4750428, "lon": 126.5992194 },
+    { "lat": 37.4750382, "lon": 126.5992104 },
+    { "lat": 37.4750313, "lon": 126.5992034 },
+    { "lat": 37.4750229, "lon": 126.5991996 }
+  ],
+  "tags": {
+    "attraction": "amusement_ride"
+  }
+},
+{
+  "type": "way",
+  "id": 1312257374,
+  "bounds": {
+    "minlat": 37.4750527,
+    "minlon": 126.5990195,
+    "maxlat": 37.4750948,
+    "maxlon": 126.5990780
+  },
+  "geometry": [
+    { "lat": 37.4750948, "lon": 126.5990339 },
+    { "lat": 37.4750673, "lon": 126.5990195 },
+    { "lat": 37.4750527, "lon": 126.5990635 },
+    { "lat": 37.4750803, "lon": 126.5990780 },
+    { "lat": 37.4750948, "lon": 126.5990339 }
+  ],
+  "tags": {
+    "attraction": "amusement_ride"
+  }
+},
+{
+  "type": "way",
+  "id": 1363993547,
+  "bounds": {
+    "minlat": 37.4725558,
+    "minlon": 126.6156933,
+    "maxlat": 37.4736362,
+    "maxlon": 126.6170128
+  },
+  "geometry": [
+    { "lat": 37.4736362, "lon": 126.6156933 },
+    { "lat": 37.4734323, "lon": 126.6158238 },
+    { "lat": 37.4732926, "lon": 126.6159254 },
+    { "lat": 37.4731643, "lon": 126.6160677 },
+    { "lat": 37.4729487, "lon": 126.6163358 },
+    { "lat": 37.4725558, "lon": 126.6170128 }
+  ],
+  "tags": {
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "spur"
+  }
+},
+{
+  "type": "way",
+  "id": 1363993548,
+  "bounds": {
+    "minlat": 37.4770318,
+    "minlon": 126.6166875,
+    "maxlat": 37.4774161,
+    "maxlon": 126.6168212
+  },
+  "geometry": [
+    { "lat": 37.4774161, "lon": 126.6168212 },
+    { "lat": 37.4771297, "lon": 126.6167263 },
+    { "lat": 37.4770318, "lon": 126.6166875 }
+  ],
+  "tags": {
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "siding"
+  }
+},
+{
+  "type": "way",
+  "id": 1524033288,
+  "bounds": {
+    "minlat": 37.4737541,
+    "minlon": 126.6155324,
+    "maxlat": 37.4749792,
+    "maxlon": 126.6156893
+  },
+  "geometry": [
+    { "lat": 37.4749792, "lon": 126.6156893 },
+    { "lat": 37.4746281, "lon": 126.6155944 },
+    { "lat": 37.4745072, "lon": 126.6155619 },
+    { "lat": 37.4742644, "lon": 126.6155324 },
+    { "lat": 37.4740252, "lon": 126.6155400 },
+    { "lat": 37.4739104, "lon": 126.6155686 },
+    { "lat": 37.4737541, "lon": 126.6156395 }
+  ],
+  "tags": {
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "spur"
+  }
+},
+{
+  "type": "way",
+  "id": 1524033289,
+  "bounds": {
+    "minlat": 37.4737413,
+    "minlon": 126.6154962,
+    "maxlat": 37.4749852,
+    "maxlon": 126.6156480
+  },
+  "geometry": [
+    { "lat": 37.4749852, "lon": 126.6156480 },
+    { "lat": 37.4747677, "lon": 126.6155886 },
+    { "lat": 37.4744078, "lon": 126.6155219 },
+    { "lat": 37.4741724, "lon": 126.6154962 },
+    { "lat": 37.4740180, "lon": 126.6155059 },
+    { "lat": 37.4739025, "lon": 126.6155313 },
+    { "lat": 37.4737413, "lon": 126.6156066 }
+  ],
+  "tags": {
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "siding"
+  }
+},
+{
+  "type": "way",
+  "id": 1524054363,
+  "bounds": {
+    "minlat": 37.4768223,
+    "minlon": 126.6166254,
+    "maxlat": 37.4771163,
+    "maxlon": 126.6167754
+  },
+  "geometry": [
+    { "lat": 37.4771163, "lon": 126.6167754 },
+    { "lat": 37.4768223, "lon": 126.6166254 }
+  ],
+  "tags": {
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "spur"
+  }
+},
+{
+  "type": "way",
+  "id": 1544104370,
+  "bounds": {
+    "minlat": 37.4676094,
+    "minlon": 126.6198426,
+    "maxlat": 37.4697213,
+    "maxlon": 126.6252498
+  },
+  "geometry": [
+    { "lat": 37.4697213, "lon": 126.6198426 },
+    { "lat": 37.4695703, "lon": 126.6200892 },
+    { "lat": 37.4694601, "lon": 126.6203331 },
+    { "lat": 37.4686247, "lon": 126.6224842 },
+    { "lat": 37.4678342, "lon": 126.6245200 },
+    { "lat": 37.4677792, "lon": 126.6246824 },
+    { "lat": 37.4677176, "lon": 126.6248800 },
+    { "lat": 37.4676094, "lon": 126.6252498 }
+  ],
+  "tags": {
+    "gauge": "1435",
+    "railway": "rail",
+    "service": "siding"
+  }
+}
+
+  ]
+}

@@ -584,7 +584,7 @@ const landmarkLayer = {
     const view = paddedBounds(this.map);
     const visible = entries.filter(
       (entry) => entry.root && entry.restored && distanceKm(mapCenter, entry.def.center) <= RENDER_RANGE_KM &&
-        inBounds(view, entry.def.center)
+        inView(view, entry.def)
     );
     entries.forEach((entry) => {
       if (entry.root) entry.root.visible = false;
@@ -756,11 +756,19 @@ function inBounds([w, s, e, n], [lng, lat]) {
   return lng >= w && lng <= e && lat >= s && lat <= n;
 }
 
+// 넓은 모델(model.extentM = 가운데에서 가장 먼 곳까지 m, 예: 섬을 도는 철길)은 가운데가 화면 밖이어도 그 거리만큼 넓혀서 봅니다.
+function inView(view, def) {
+  const reach = def.model?.extentM || 0;
+  if (!reach) return inBounds(view, def.center);
+  const dLat = reach / 110540, dLng = reach / (111320 * Math.cos((def.center[1] * Math.PI) / 180));
+  return inBounds([view[0] - dLng, view[1] - dLat, view[2] + dLng, view[3] + dLat], def.center);
+}
+
 // 모델은 카메라가 가까이 왔을 때만 받습니다. 해방된 랜드마크도 화면에 들어온 것부터 받아서,
 // 여러 곳을 되찾은 플레이어도 처음부터 수십 MB 를 한꺼번에 받지 않게 합니다.
 function shouldLoad(entry, mapCenter, zoom, view) {
   if (zoom >= PRELOAD_MIN_ZOOM && distanceKm(mapCenter, entry.def.center) <= PRELOAD_RANGE_KM) return true;
-  return entry.restored && zoom >= RESTORED_LOAD_MIN_ZOOM && inBounds(view, entry.def.center);
+  return entry.restored && zoom >= RESTORED_LOAD_MIN_ZOOM && inView(view, entry.def);
 }
 
 function preloadNearbyModels() {
