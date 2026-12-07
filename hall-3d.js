@@ -24,7 +24,7 @@ const PROFILE_KEY = "incheongo.hall.profile";
 const COLORS = ["#ff6b6b", "#ffa94d", "#ffd43b", "#69db7c", "#38d9a9", "#4dabf7", "#9775fa", "#f783ac"];
 const TEACHER = 8, TEACHER_COLOR = "#2f5d86";
 const EMOJI = ["👏", "❤️", "😮", "😂", "👍", "🎵"];
-const SPEED = 3.4, STEP = 0.5, RADIUS = 0.2;
+const SPEED = 2.9, STEP = 0.5, RADIUS = 0.2;
 const HINT = "바닥을 눌러 걷고, 빈 의자를 누르면 앉아요 · 끌어서 둘러보기";
 // 선생님이 고르는 객석 조명: 0 켜기, 1 어둡게(영상·그림을 틀면 처음엔 이것), 2 끄기
 const LIGHTS = [1, 0.3, 0.06], LIGHT_NAMES = ["💡 켜기", "🌗 어둡게", "🌑 끄기"];
@@ -450,22 +450,42 @@ function sparkle(p) {
   const pts = new THREE.Points(geo, new THREE.PointsMaterial({ map: glowTex, size: 0.32, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0xffe3a0 }));
   scene.add(pts); sparks.push({ pts, vel, born: performance.now() / 1000 });
 }
-function animateAvatar(av, t, dt, walking, sitting) {
+// 걷는 모습: 실제로 움직인 거리만큼 발을 내딛어요(빨리 가면 보폭과 박자가 함께 커지고, 멈추면 발이 제자리로 모여요).
+// 몸은 걸음마다 살짝 오르내리고, 앞으로 기울고, 어깨가 다리와 반대로 비틀려요. 머리는 앞을 계속 바라봐요.
+const STRIDE = 0.95;   // 한 걸음 주기(왼발+오른발)에 나아가는 거리(m)
+function animateAvatar(av, t, dt, walking, sitting, speed = walking ? SPEED : 0) {
   const u = av.userData, calm = reducedMotion();
-  u.walk += ((walking ? 1 : 0) - u.walk) * Math.min(1, dt * 8);
+  const k = Math.min(1, speed / SPEED);                       // 0(멈춤)~1(제일 빠름)
+  u.walk += ((walking ? 0.55 + 0.45 * k : 0) - u.walk) * Math.min(1, dt * (walking ? 9 : 6));
   u.sit += ((sitting ? 1 : 0) - u.sit) * Math.min(1, dt * 7);
-  if (walking && !calm) u.phase += dt * 10;
-  const sw = Math.sin(u.phase) * 0.62 * u.walk;
+  if (!calm) {
+    if (walking) u.phase += (speed * dt * Math.PI * 2) / STRIDE;
+    else { const near = Math.round(u.phase / Math.PI) * Math.PI; u.phase += (near - u.phase) * Math.min(1, dt * 6); }   // 멈추면 두 발을 모아요
+  }
+  const w = u.walk * (1 - u.sit), s1 = Math.sin(u.phase), c1 = Math.cos(u.phase);
+  const sw = s1 * 0.58 * w;
   const sitLeg = -1.42 * u.sit;
-  u.legs[0].rotation.x = sw * (1 - u.sit) + sitLeg; u.legs[1].rotation.x = -sw * (1 - u.sit) + sitLeg;
-  u.arms[0].rotation.x = -sw * 0.8 - 0.45 * u.sit; u.arms[1].rotation.x = sw * 0.45 - 0.35 * u.sit;
-  u.lantern.rotation.x = -u.arms[1].rotation.x * 0.8 + (calm ? 0 : Math.sin(t * 2.3 + u.seed) * 0.12);
-  const breathe = calm ? 0 : Math.sin(t * 2.1 + u.seed) * 0.012;
+  // 다리: 앞으로 나가는 다리는 조금 더 들어 올려요(발끝이 바닥을 긁지 않게)
+  const lift = (x) => (x > 0 ? x * 1.12 : x * 0.9);
+  u.legs[0].rotation.x = lift(sw) + sitLeg; u.legs[1].rotation.x = lift(-sw) + sitLeg;
+  // 팔: 다리와 반대로, 살짝 늦게 흔들어요. 등불 든 팔은 덜 흔들어요.
+  const sa = Math.sin(u.phase - 0.35) * w;
+  u.arms[0].rotation.x = -sa * 0.75 - 0.45 * u.sit; u.arms[1].rotation.x = sa * 0.38 - 0.35 * u.sit;
+  u.arms[0].rotation.z = -0.28 - 0.06 * w; u.arms[1].rotation.z = 0.28 + 0.06 * w;
+  // 등불은 손에서 대롱대롱: 팔이 흔들리는 반대로 조금 늦게 따라와요
+  u.lanternSwing = (u.lanternSwing || 0) + ((-u.arms[1].rotation.x * 0.9) - (u.lanternSwing || 0)) * Math.min(1, dt * 6);
+  u.lantern.rotation.x = u.lanternSwing + (calm ? 0 : Math.sin(t * 2.3 + u.seed) * 0.08 * (1 - w));
+  const breathe = calm ? 0 : Math.sin(t * 2.1 + u.seed) * 0.012 * (1 - w);
   const hop = t - u.hop < 0.45 ? Math.sin(((t - u.hop) / 0.45) * Math.PI) * 0.16 : 0;
-  u.body.position.y = Math.abs(Math.cos(u.phase)) * 0.035 * u.walk + hop;
+  // 몸: 발이 땅을 디딜 때 낮고, 다리가 모일 때 높아요(한 주기에 두 번)
+  u.body.position.y = (Math.abs(c1) * 0.045 - 0.012) * w + hop;
+  u.body.rotation.x = 0.09 * w * (0.6 + 0.4 * k);           // 앞으로 살짝 기울기
+  u.body.rotation.y = s1 * 0.12 * w;                         // 어깨 비틀기
+  u.body.rotation.z = s1 * 0.035 * w;                        // 좌우로 살짝 흔들기
   u.body.scale.y = 1 + breathe;
-  u.head.rotation.z = calm ? 0 : Math.sin(t * 0.7 + u.seed) * 0.05;
-  u.head.rotation.x = walking ? 0.06 : -0.04 * u.sit;
+  u.head.rotation.y = -u.body.rotation.y * 0.8;              // 머리는 앞을 봐요
+  u.head.rotation.z = calm ? 0 : Math.sin(t * 0.7 + u.seed) * 0.05 * (1 - w) - u.body.rotation.z * 0.6;
+  u.head.rotation.x = -u.body.rotation.x * 0.7 + Math.abs(s1) * 0.03 * w - 0.04 * u.sit;
   u.glassMat.emissiveIntensity = 1.3 + (calm ? 0 : Math.sin(t * 3 + u.seed) * 0.25);
 }
 
@@ -988,10 +1008,12 @@ function updatePeers(t, dt) {
     const before = p.pos.clone();
     p.pos.lerp(tgt, 1 - Math.exp(-dt * 7));
     const moving = before.distanceTo(p.pos) > dt * 0.4;
+    const v = Math.hypot(p.pos.x - before.x, p.pos.z - before.z) / Math.max(dt, 1e-3);
+    p.vis = (p.vis || 0) + (v - (p.vis || 0)) * Math.min(1, dt * 6);
     const wantYaw = seat ? seat[3] : moving ? Math.atan2(p.pos.x - before.x, p.pos.z - before.z) : +d.r || p.yaw;
     p.yaw += angDiff(wantYaw, p.yaw) * Math.min(1, dt * 8);
     placeAvatar(p.av, p.pos, p.yaw, !!seat);
-    animateAvatar(p.av, t, dt, moving && !seat, !!seat);
+    animateAvatar(p.av, t, dt, moving && !seat, !!seat, Math.max(0.8, p.vis));
   }
 }
 function placeAvatar(av, pos, yaw, seated) {
@@ -1234,10 +1256,15 @@ function frame(nowMs) {
   }
   // 걷기
   me.walking = false;
+  const px0 = me.pos.x, pz0 = me.pos.z;
   if (me.mode === "walk" && me.goal) {
     const dx = me.goal[0] - me.pos.x, dz = me.goal[1] - me.pos.z, d = Math.hypot(dx, dz);
-    if (d < 0.12) { me.goal = me.route?.length ? me.route.shift() : null; if (!me.goal) { const a = me.after; me.after = null; a?.(); } }
-    else if (stepToward(dx, dz, Math.min(d, SPEED * dt))) { me.walking = true; me.stuck = 0; }
+    // 출발할 때는 천천히 빨라지고, 마지막 목적지에 다가가면 천천히 멈춰요
+    const last = !me.route?.length;
+    const want = last ? Math.min(SPEED, 0.7 + d * 2.6) : SPEED;
+    me.spd = (me.spd || 0) + Math.sign(want - (me.spd || 0)) * Math.min(Math.abs(want - (me.spd || 0)), dt * 9);
+    if (d < 0.12) { me.goal = me.route?.length ? me.route.shift() : null; if (!me.goal) { const a = me.after; me.after = null; me.spd = 0; a?.(); } }
+    else if (stepToward(dx, dz, Math.min(d, Math.max(0.6, me.spd) * dt))) { me.walking = true; me.stuck = 0; }
     else if ((me.stuck = (me.stuck || 0) + dt) > 0.6) { me.goal = null; me.route = null; if (me.pending >= 0) { seatOwner.delete(me.pending); me.pending = -1; } me.after = null; }
   }
   if (me.mode === "slide") {
@@ -1256,9 +1283,15 @@ function frame(nowMs) {
   if (me.yawWant !== undefined && me.mode !== "seated" && me.mode !== "teleport") me.yaw += angDiff(me.yawWant, me.yaw) * Math.min(1, dt * 10);
   const seated = me.seat >= 0 && me.mode !== "slide";
   if (seated) me.yaw = hall.seats[me.seat][3];
-  placeAvatar(myAv, new THREE.Vector3(me.pos.x, me.h, me.pos.z), me.yaw, seated);
+  // 계단·경사에서 높이가 툭툭 바뀌지 않게 부드럽게 따라가요
+  me.hv = me.hv === undefined || seated || me.mode === "teleport" ? me.h : me.hv + (me.h - me.hv) * Math.min(1, dt * 14);
+  placeAvatar(myAv, new THREE.Vector3(me.pos.x, me.hv, me.pos.z), me.yaw, seated);
   myAv.visible = !(seated && view.mode === "seat");   // 1인칭일 때는 내 캐릭터를 숨겨요
-  animateAvatar(myAv, t, dt, me.walking, seated);
+  // 실제로 움직인 빠르기(부드럽게)로 걸음 박자를 맞춰요
+  const moved = Math.hypot(me.pos.x - px0, me.pos.z - pz0) / Math.max(dt, 1e-3);
+  me.vis = (me.vis || 0) + (moved - (me.vis || 0)) * Math.min(1, dt * 10);
+  if (!me.walking) me.spd = 0;
+  animateAvatar(myAv, t, dt, me.walking, seated, me.walking ? Math.max(0.8, me.vis) : 0);
   maybeSend();
   updatePeers(t, dt);
 
