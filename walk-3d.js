@@ -881,7 +881,8 @@ function softenNeighbor(g, def = {}, baseY = 0) {
     diffuseColor.rgb *= 1.0 - 0.55 * uNight;` : `
     totalEmissiveRadiance += vec3(1.0, 0.84, 0.6) * (0.35 + 0.65 * diffuseColor.rgb) * uNight * 0.5 * (1.0 - smoothstep(0.0, ${(Math.max(8, H) * 1.15).toFixed(1)}, hy));
     diffuseColor.rgb *= 0.8 + 0.2 * smoothstep(0.0, 2.2, hy);                         // 땅에 닿는 곳은 살짝 어둡게(붕 떠 보이지 않게)${def.id === "writing-museum" ? `
-    diffuseColor.rgb *= 1.0 - 0.06 * step(0.93, fract(hy / 1.15));                    // 흰 판 이음줄: 종이를 겹쳐 쌓은 듯한 가는 가로줄` : ""}`;
+    diffuseColor.rgb *= 1.0 - 0.06 * step(0.93, fract(hy / 1.15));                    // 흰 판 이음줄: 종이를 겹쳐 쌓은 듯한 가는 가로줄` : ""}${mat.name === "glass" ? `
+    totalEmissiveRadiance += vec3(1.0, 0.82, 0.55) * uNight * 0.9;                     // 밤: 유리 건물 안 불빛` : ""}`;
       mat.onBeforeCompile = (sh) => {
         sh.uniforms.uHaze = { value: HORIZON }; sh.uniforms.uNight = waterUniforms.uNight;
         sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vNbPos;")
@@ -897,7 +898,7 @@ function softenNeighbor(g, def = {}, baseY = 0) {
 }`)
           .replace("#include <dithering_fragment>", haze ? "#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb * (1.0 + 0.15 * (1.0 - uNight)) + 0.04 * (1.0 - uNight), uHaze, 0.28 * (1.0 - uNight));" : "#include <dithering_fragment>");
       };
-      mat.customProgramCacheKey = () => `walk-nb-${haze ? 1 : 0}-${tall ? 1 : 0}-${Math.round(H)}-${Math.round(baseY * 100)}`; mat.needsUpdate = true;
+      mat.customProgramCacheKey = () => `walk-nb-${haze ? 1 : 0}-${tall ? 1 : 0}-${Math.round(H)}-${Math.round(baseY * 100)}-${def.id}-${mat.name === "glass" ? 1 : 0}`; mat.needsUpdate = true;
     });
   });
 }

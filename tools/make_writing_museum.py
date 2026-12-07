@@ -56,7 +56,7 @@ class Mesh:
         self.t += uvs if uvs else [(0, 0)] * 3
         self.i += [k, k + 1, k + 2]
 
-wall, roof, ground, slate, glass = Mesh(), Mesh(), Mesh(), Mesh(), Mesh()
+wall, roof, ground, slate, glass, grass, rail = Mesh(), Mesh(), Mesh(), Mesh(), Mesh(), Mesh(), Mesh()
 UP = np.array([0, 1.0, 0])
 
 def spline(points, closed=False, step=3.0):
@@ -81,8 +81,9 @@ def arc(cx, cy, rx, ry, a0=0, a1=360, rot=0, step=4.0):
     x = rx * np.cos(ang); y = ry * np.sin(ang)
     return np.stack([cx + x * math.cos(r) - y * math.sin(r), cy + x * math.sin(r) + y * math.cos(r)], 1)
 
-def ribbon(curve, height, closed=False, thick=0.95, taper_start=0, taper_end=0, low=0.0):
-    """굽은 벽. height: 숫자 또는 곡선 길이에 맞춘 높이 배열. taper_*: 끝에서 땅으로 낮아지는 길이(m)."""
+def ribbon(curve, height, closed=False, thick=0.95, taper_start=0, taper_end=0, low=0.0, base=None):
+    """굽은 벽. height: 숫자 또는 곡선 길이에 맞춘 높이 배열. taper_*: 끝에서 땅으로 낮아지는 길이(m).
+    base: 흰 띠의 아래 끝 높이(숫자·배열). 주면 띠가 그 높이에 떠 있고(밑은 유리 건물), 밑면(처마)을 덮어요."""
     c = np.array(curve, float)
     if closed and np.allclose(c[0], c[-1]): c = c[:-1]
     n = len(c)
@@ -93,6 +94,9 @@ def ribbon(curve, height, closed=False, thick=0.95, taper_start=0, taper_end=0, 
     if taper_start: h = low + (h - low) * ease(dist / taper_start)
     if taper_end: h = low + (h - low) * ease((total - dist) / taper_end)
     h = np.maximum(h, 0.05)
+    if base is None: bs = np.full(n, GROUND)
+    else: bs = np.full(n, float(base)) if np.isscalar(base) else np.interp(np.linspace(0, 1, n), np.linspace(0, 1, len(base)), base)
+    bs = np.minimum(bs, h - 0.6)
     # 곡선의 왼쪽·오른쪽으로 벽 두께만큼 벌립니다.
     nxt = np.roll(c, -1, 0) if closed else np.vstack([c[1:], c[-1] + (c[-1] - c[-2])])
     prv = np.roll(c, 1, 0) if closed else np.vstack([c[0] - (c[1] - c[0]), c[:-1]])
@@ -104,15 +108,17 @@ def ribbon(curve, height, closed=False, thick=0.95, taper_start=0, taper_end=0, 
     for i in range(count):
         j = (i + 1) % n
         for side, sgn in ((L, 1.0), (R, -1.0)):
-            a, b = world(*side[i], GROUND), world(*side[j], GROUND)
+            a, b = world(*side[i], bs[i]), world(*side[j], bs[j])
             a2, b2 = world(*side[i], h[i]), world(*side[j], h[j])
             out = world(*(c[i] + nor[i] * sgn * 10), 0) - world(*c[i], 0)
             wall.quad(a, b, b2, a2, out / np.linalg.norm(out))
         wall.quad(world(*L[i], h[i]), world(*L[j], h[j]), world(*R[j], h[j]), world(*R[i], h[i]), UP)
+        if bs[i] > GROUND + 0.05 or bs[j] > GROUND + 0.05:                                  # 떠 있는 띠의 밑면
+            wall.quad(world(*L[i], bs[i]), world(*L[j], bs[j]), world(*R[j], bs[j]), world(*R[i], bs[i]), -UP)
     if not closed:
         for i, d in ((0, -1.0), (n - 1, 1.0)):
             out = world(*(c[i] + tan[i] * d * 10), 0) - world(*c[i], 0)
-            wall.quad(world(*L[i], GROUND), world(*R[i], GROUND), world(*R[i], h[i]), world(*L[i], h[i]), out / np.linalg.norm(out))
+            wall.quad(world(*L[i], bs[i]), world(*R[i], bs[i]), world(*R[i], h[i]), world(*L[i], h[i]), out / np.linalg.norm(out))
     return c, h
 
 def cap(curve, height, mesh=None, peak=None):
@@ -152,39 +158,103 @@ def glazing(curve, frac=0.55, seed=0.0, h0=0.5, h1=3.3, thick=0.95):
             e = (world(*(off[i] + tan[i] * 0.09 / S), 0) - world(*off[i], 0))
             wall.quad(p0 - e, p0 + e, p1 + e, p1 - e, o / np.linalg.norm(o))
 
+def _frame(c, closed=True):
+    tan = (np.roll(c, -1, 0) - np.roll(c, 1, 0)) if closed else np.gradient(c, axis=0)
+    tan = tan / np.linalg.norm(tan, axis=1, keepdims=True)
+    return tan, np.stack([-tan[:, 1], tan[:, 0]], 1)
+
+def drum(curve, top, base=3.6, solid=0.3, seed=0.0, roofmesh=None, roof_drop=0.7, thick=0.95, inset=1.1):
+    """사진 속 둥근 건물: 땅에서 3~4 m 까지는 안으로 들어간 통유리(로비·카페), 그 위로 흰 두루마리 띠가 떠서 감싸요.
+    solid: 유리 없이 흰 벽이 땅까지 내려오는 비율. top: 띠 윗변 높이(숫자 또는 둘레를 따라 바뀌는 배열)."""
+    c = np.array(curve, float)
+    if np.allclose(c[0], c[-1]): c = c[:-1]
+    n = len(c); cen = c.mean(0)
+    seg = np.linalg.norm(np.diff(np.vstack([c, c[:1]]), axis=0), axis=1) * S; dist = np.cumsum(seg)
+    wave = np.sin(dist / 11.0 + seed) + 0.5 * np.sin(dist / 4.3 + seed * 2.1)
+    glass_on = wave < (1.5 - 3.0 * solid)
+    bs = np.where(glass_on, GROUND + base, GROUND)
+    bs = np.minimum(bs, np.convolve(np.concatenate([bs[-2:], bs, bs[:2]]), np.ones(5) / 5, 'valid') + 0.0)   # 유리·벽 바뀌는 곳은 비스듬히
+    ribbon(np.vstack([c, c[:1]]), top, closed=True, thick=thick, base=bs)
+    tan, nor = _frame(c)
+    flip = np.sum(nor * (c - cen), 1) > 0; nor[flip] *= -1                         # 안쪽
+    off = c + nor * ((thick / 2 + inset) / S)
+    o_last = -99
+    for i in range(n):
+        j = (i + 1) % n
+        if not (glass_on[i] or glass_on[j]): continue
+        a, b = world(*off[i], GROUND), world(*off[j], GROUND)
+        a2, b2 = world(*off[i], GROUND + base), world(*off[j], GROUND + base)
+        o = world(*c[i], 0) - world(*(c[i] + nor[i] * 10), 0); o /= np.linalg.norm(o)
+        glass.quad(a, b, b2, a2, o)
+        # 유리 위 처마 밑(띠 안쪽 ~ 유리) 천장
+        p = c + nor * ((thick / 2) / S)
+        wall.quad(world(*p[i], GROUND + base), world(*p[j], GROUND + base), b2, a2, -UP)
+        if dist[i] - o_last > 1.8:                                                  # 창틀
+            o_last = dist[i]; e = world(*(off[i] + tan[i] * 0.06 / S), 0) - world(*off[i], 0); q = world(*(off[i] - nor[i] * 0.05 / S), 0) - world(*off[i], 0)
+            p0 = world(*off[i], GROUND) + q; p1 = world(*off[i], GROUND + base) + q
+            rail.quad(p0 - e, p0 + e, p1 + e, p1 - e, o)
+    t0 = top if np.isscalar(top) else float(np.min(top))
+    cap(np.vstack([c, c[:1]]), t0 - roof_drop, mesh=roofmesh)
+    return c
+
+def berm(curve, hprof, side=1.0, width=4.0, railing=True):
+    """벽 한쪽으로 잔디 비탈이 벽 윗변까지 올라붙어요(사진: 잔디 언덕 위로 검은 난간). hprof: 길이를 따라 비탈 높이."""
+    c = np.array(curve, float); n = len(c)
+    tan, nor = _frame(c, closed=False); nor = nor * side
+    hh = np.interp(np.linspace(0, 1, n), np.linspace(0, 1, len(hprof)), hprof)
+    inner = c + nor * (0.55 / S); outer = c + nor * ((0.55 + width) / S)
+    for i in range(n - 1):
+        j = i + 1
+        a, b = world(*inner[i], GROUND + hh[i]), world(*inner[j], GROUND + hh[j])
+        a2, b2 = world(*outer[i], GROUND), world(*outer[j], GROUND)
+        grass.quad(a, b, b2, a2, UP)
+    if railing:                                                                      # 벽 윗변 바로 안쪽에 세로살 난간
+        rp = c + nor * (0.65 / S); last = -99; dist = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1) * S)])
+        for i in range(n - 1):
+            y0, y1 = GROUND + hh[i], GROUND + hh[i] + 1.1
+            if hh[i] < 0.4: continue
+            ta = world(*rp[i], y1); tb = world(*rp[i + 1], GROUND + hh[i + 1] + 1.1)
+            e = np.array([0, 0.035, 0]); rail.quad(ta - e, tb - e, tb + e, ta + e, UP)
+            if dist[i] - last > 0.25:
+                last = dist[i]; q = world(*(rp[i] + tan[i] * 0.02 / S), 0) - world(*rp[i], 0); p0 = world(*rp[i], y0); p1 = world(*rp[i], y1)
+                o = world(*(c[i] - nor[i] * 10), 0) - world(*c[i], 0); o /= np.linalg.norm(o)
+                rail.quad(p0 - q, p0 + q, p1 + q, p1 - q, o)
+
 # ================= 건물 =================
-H = 7.2   # 실제(약 6~8 m) 높이. 걸어 보기에서 벽처럼 막아서지 않게 조금 낮췄어요.
-# 1) 지붕을 얹은 큰 방들 (자갈 지붕 둘, 흰 지붕 하나)
+H = 8.2   # 사진 속 큰 두루마리 띠 윗변 (낮은 곳 6 m ~ 높은 곳 9.5 m)
+# 1) 지붕을 얹은 큰 방들: 아래는 안으로 들어간 통유리 건물, 위로 흰 띠가 떠서 감싸요 (자갈 지붕 둘, 흰 지붕 하나)
 blob_a = spline([(548, 202), (580, 186), (650, 180), (720, 185), (749, 206), (737, 246), (700, 268), (640, 278), (590, 270), (553, 240)], closed=True)
-ribbon(blob_a, H, closed=True); cap(blob_a, H - 0.8)
+drum(blob_a, [8.6, 9.4, 8.8, 7.6, 7.0, 7.4, 8.2, 8.6], base=3.8, solid=0.25, seed=0.4)
 blob_b = spline([(746, 214), (786, 185), (838, 183), (863, 212), (858, 256), (828, 285), (790, 300), (751, 286), (736, 250)], closed=True)
-ribbon(blob_b, H, closed=True); cap(blob_b, H - 0.8, mesh=wall)
+drum(blob_b, [9.6, 9.0, 8.2, 7.4, 7.8, 8.8, 9.6], base=3.8, solid=0.35, seed=2.1, roofmesh=wall, roof_drop=0.9)
 circle_c = arc(832, 333, 56, 56)
-ribbon(circle_c, H, closed=True); cap(circle_c, H - 0.8)
-# 2) 왼쪽 위에서 흘러 들어오는 벽 (땅에서 솟아 큰 방으로 이어집니다)
-ribbon(spline([(330, 108), (360, 128), (410, 146), (465, 160), (510, 185), (546, 212)]), H, taper_start=22)
+drum(circle_c, [7.6, 8.4, 9.0, 8.4, 7.6, 7.2, 7.6], base=3.6, solid=0.2, seed=4.0)
+# 2) 왼쪽 위에서 흘러 들어오는 벽 (땅에서 솟아 큰 방으로 이어집니다) + 그 옆 잔디 비탈과 난간
+_w2 = spline([(330, 108), (360, 128), (410, 146), (465, 160), (510, 185), (546, 212)])
+ribbon(_w2, [0.3, 1.4, 2.8, 4.6, 6.8, 8.6], taper_start=6)
+berm(_w2[: int(len(_w2) * 0.62)], [0.0, 0.6, 1.4, 2.2], side=-1.0, width=5.0)
 ribbon(spline([(366, 250), (366, 182), (380, 163), (430, 157)]), 2.6, thick=0.7, taper_start=5, taper_end=5)
 ribbon(arc(405, 104, 34, 30, -60, 80), 1.6, thick=0.7, taper_start=3, taper_end=3)
 # 3) 세 마당을 차례로 감싸는 긴 S 자 벽 (두루마리가 풀리는 모양)
 s_wall = spline([(433, 236), (450, 211), (480, 202), (512, 215), (524, 245), (515, 278), (488, 296), (455, 300), (438, 318), (434, 350), (450, 378),
                  (490, 388), (530, 382), (552, 360), (550, 325), (545, 295), (558, 277), (578, 286), (584, 320), (590, 355), (612, 376), (660, 382),
                  (700, 370), (718, 345), (712, 318), (698, 308)])
-ribbon(s_wall, 6.0, taper_start=14, taper_end=10)
+ribbon(s_wall, [0.6, 2.6, 4.8, 6.2, 5.2, 3.4, 2.4, 2.8, 4.4, 6.4, 7.2, 6.0, 4.2, 2.6, 1.2], taper_start=6, taper_end=6)   # 책장이 넘어가듯 오르내리는 윗변
 # 4) 오른쪽의 작은 두루마리들
-ribbon(spline([(874, 226), (880, 201), (905, 187), (940, 195), (960, 220), (985, 240), (1015, 235), (1027, 215), (1015, 195), (990, 188), (963, 200)]), 5.6, taper_start=7, taper_end=7)
-ribbon(spline([(905, 340), (903, 302), (925, 275), (960, 262), (1000, 270), (1025, 295), (1027, 325), (1010, 352), (975, 375), (940, 381), (915, 367)]), 6.2, taper_end=9)
+ribbon(spline([(874, 226), (880, 201), (905, 187), (940, 195), (960, 220), (985, 240), (1015, 235), (1027, 215), (1015, 195), (990, 188), (963, 200)]), [1.0, 3.6, 5.8, 6.6, 5.2, 3.8, 4.6, 5.4, 4.0, 2.2], taper_start=5, taper_end=6)
+ribbon(spline([(905, 340), (903, 302), (925, 275), (960, 262), (1000, 270), (1025, 295), (1027, 325), (1010, 352), (975, 375), (940, 381), (915, 367)]), [7.2, 7.8, 7.0, 6.2, 5.6, 5.0, 4.2, 3.2, 2.0], taper_end=8)
 ribbon(spline([(798, 168), (802, 141), (825, 126), (870, 135), (930, 148), (990, 152), (1028, 150)]), 2.2, thick=0.7, taper_start=5, taper_end=8)
 ribbon(spline([(1108, 118), (1105, 155), (1080, 178), (1040, 184), (1000, 178)]), 3.2, thick=0.7, taper_start=6, taper_end=8)
 # 5) 왼쪽 아래: 회색 지붕의 물방울 모양 방 둘과 그 사이를 잇는 벽
 room_1 = spline([(275, 372), (290, 352), (320, 348), (348, 368), (360, 410), (358, 450), (340, 478), (310, 482), (285, 460), (275, 420)], closed=True)
-ribbon(room_1, 7.0, closed=True); cap(room_1, 6.3, mesh=slate)
+drum(room_1, [6.8, 7.4, 6.6, 6.0, 6.4], base=3.4, solid=0.3, seed=1.3, roofmesh=slate)
 room_2 = spline([(362, 492), (432, 490), (468, 493), (497, 508), (510, 538), (503, 572), (478, 593), (440, 597), (396, 577), (372, 542)], closed=True)
-ribbon(room_2, 7.0, closed=True); cap(room_2, 6.3, mesh=slate)
+drum(room_2, [6.2, 6.8, 7.4, 6.8, 6.2], base=3.4, solid=0.3, seed=5.2, roofmesh=slate)
 ribbon(spline([(356, 452), (360, 472), (364, 494)]), 7.0)
-for k, cv in enumerate((blob_a, blob_b, circle_c, room_1, room_2)):
-    glazing(cv, frac=0.5, seed=k * 1.7)
 # 6) 도로 쪽 입구로 내려가는 굽은 벽
-ribbon(spline([(1005, 387), (950, 392), (905, 412), (876, 445), (864, 490), (868, 535), (888, 565), (925, 592)]), 7.0, taper_start=14)
+_w6 = spline([(1005, 387), (950, 392), (905, 412), (876, 445), (864, 490), (868, 535), (888, 565), (925, 592)])
+ribbon(_w6, [0.4, 1.6, 2.6, 3.4, 4.6, 6.0, 7.0, 7.4], taper_start=5)
+berm(_w6[: int(len(_w6) * 0.55)], [0.0, 0.8, 1.6, 2.4], side=1.0, width=4.5)
 ribbon(spline([(797, 452), (815, 460), (822, 520), (815, 592)]), 2.6, thick=0.7)
 # 7) 바깥 낮은 담
 for line in ([(510, 68), (862, 68), (862, 125), (915, 125), (915, 68), (1132, 68), (1132, 492), (872, 492)],):
@@ -281,7 +351,7 @@ def accessor(arr, ctype, typ, target, minmax=False):
     if minmax: a['min'] = arr.min(0).tolist(); a['max'] = arr.max(0).tolist()
     acc.append(a); return len(acc) - 1
 prims = []
-for k, (mesh, with_uv) in enumerate(((wall, False), (roof, False), (ground, True), (slate, False), (glass, False))):
+for k, (mesh, with_uv) in enumerate(((wall, False), (roof, False), (ground, True), (slate, False), (glass, False), (grass, False), (rail, False))):
     attrs = {'POSITION': accessor(np.array(mesh.p, np.float32), 5126, 'VEC3', 34962, True),
              'NORMAL': accessor(np.array(mesh.n, np.float32), 5126, 'VEC3', 34962)}
     if with_uv: attrs['TEXCOORD_0'] = accessor(np.array(mesh.t, np.float32), 5126, 'VEC2', 34962)
@@ -296,7 +366,9 @@ gltf = {
         {'name': 'roof', 'pbrMetallicRoughness': {'baseColorFactor': [0.6, 0.55, 0.47, 1], 'metallicFactor': 0.0, 'roughnessFactor': 0.95}},
         {'name': 'ground', 'pbrMetallicRoughness': {'baseColorTexture': {'index': 0}, 'metallicFactor': 0.0, 'roughnessFactor': 1.0}},
         {'name': 'slate-roof', 'pbrMetallicRoughness': {'baseColorFactor': [0.36, 0.43, 0.5, 1], 'metallicFactor': 0.0, 'roughnessFactor': 0.7}},
-        {'name': 'glass', 'pbrMetallicRoughness': {'baseColorFactor': [0.16, 0.22, 0.27, 1], 'metallicFactor': 0.35, 'roughnessFactor': 0.14}},
+        {'name': 'glass', 'pbrMetallicRoughness': {'baseColorFactor': [0.13, 0.18, 0.22, 1], 'metallicFactor': 0.4, 'roughnessFactor': 0.12}},
+        {'name': 'grass-berm', 'pbrMetallicRoughness': {'baseColorFactor': [0.33, 0.45, 0.17, 1], 'metallicFactor': 0.0, 'roughnessFactor': 1.0}},
+        {'name': 'rail', 'pbrMetallicRoughness': {'baseColorFactor': [0.08, 0.09, 0.1, 1], 'metallicFactor': 0.3, 'roughnessFactor': 0.5}},
     ],
     'textures': [{'source': 0, 'sampler': 0}],
     'images': [{'bufferView': img_view, 'mimeType': 'image/jpeg', 'name': 'site-plan'}],
@@ -311,4 +383,4 @@ with open(out_path, 'wb') as f:
     f.write(struct.pack('<II', len(bb), 0x004E4942)); f.write(bb)
 cs = np.array([world(x, y) for x, y in corners])
 print('bbox lon/lat', (126.63828 + cs[:, 0].min() / 88440).round(5), (37.39443 - cs[:, 2].max() / 110950).round(5), (126.63828 + cs[:, 0].max() / 88440).round(5), (37.39443 - cs[:, 2].min() / 110950).round(5))
-print('saved', out_path, round((28 + len(jb) + len(bb)) / 1024), 'KB', 'tris', sum(len(m.i) for m in (wall, roof, ground, slate, glass)) // 3)
+print('saved', out_path, round((28 + len(jb) + len(bb)) / 1024), 'KB', 'tris', sum(len(m.i) for m in (wall, roof, ground, slate, glass, grass, rail)) // 3)
