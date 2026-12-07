@@ -19,7 +19,9 @@ from PIL import Image, ImageDraw, ImageFilter
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from cp_osm import earclip
-from wm_plan import img2w, WALLS
+from wm_plan import img2w, WALLS, H as HPLAN
+from matplotlib.path import Path as MPath
+import matplotlib.tri as mtri
 
 out_path = sys.argv[1] if len(sys.argv) > 1 else 'writing-museum.glb'
 GROUND = 0.35                                   # 바닥판 높이(게임에서 sink 로 땅에 맞춰요)
@@ -90,28 +92,33 @@ def frame(c, closed):
     return tan, np.stack([-tan[:, 1], tan[:, 0]], 1)
 
 RIBBONS = []                                    # 바닥 그림에 벽 밑 자갈 띠를 그리려고 모아 둬요
-def ribbon(curve, height, closed=False, thick=0.7, mesh=None):
-    """굽은 벽(흰 두루마리). height: 땅 위 높이(숫자 또는 곡선을 따라 바뀌는 배열)."""
+def ribbon(curve, height, closed=False, thick=0.7, mesh=None, abs_top=None):
+    """굽은 벽(흰 두루마리). height: 그 자리 땅 위 높이(숫자 또는 곡선을 따라 바뀌는 배열).
+    땅이 동산처럼 솟은 곳은 벽 밑도 따라 올라가요. 옹벽처럼 양쪽 땅높이가 다르면 낮은 쪽 바닥까지 내려가요.
+    abs_top: 벽 윗변 높이를 땅과 상관없이 직접(계단 옆 난간벽)."""
     mesh = mesh or wall
     c = np.array(curve, float)
     if closed and np.allclose(c[0], c[-1]): c = c[:-1]
     n = len(c); RIBBONS.append((c.copy(), closed, thick))
-    h = GROUND + np.maximum(profile(height, n), 0.1)
     tan, nor = frame(c, closed)
     L = c + nor * thick / 2; R = c - nor * thick / 2
+    mL, mR = M(L + nor * 0.25), M(R - nor * 0.25)
+    if abs_top is not None: h = GROUND + profile(abs_top, n)
+    else: h = GROUND + np.maximum(mL, mR) + np.maximum(profile(height, n), 0.1)
+    bL, bR = GROUND + mL - 0.35, GROUND + mR - 0.35
     count = n if closed else n - 1
     for i in range(count):
         j = (i + 1) % n
-        for side, sgn in ((L, 1.0), (R, -1.0)):
-            a, b = P3(*side[i], GROUND - 0.35), P3(*side[j], GROUND - 0.35)
+        for side, sgn, bb in ((L, 1.0, bL), (R, -1.0, bR)):
+            a, b = P3(*side[i], bb[i]), P3(*side[j], bb[j])
             a2, b2 = P3(*side[i], h[i]), P3(*side[j], h[j])
             oi = np.array([nor[i][0] * sgn, 0, nor[i][1] * sgn]); oj = np.array([nor[j][0] * sgn, 0, nor[j][1] * sgn])
             mesh.quad4(a, b, b2, a2, oi, oj, oj, oi)
         mesh.quad(P3(*L[i], h[i]), P3(*L[j], h[j]), P3(*R[j], h[j]), P3(*R[i], h[i]), UP)
     if not closed:
         for i, d in ((0, -1.0), (n - 1, 1.0)):
-            out = np.array([tan[i][0] * d, 0, tan[i][1] * d])
-            mesh.quad(P3(*L[i], GROUND - 0.35), P3(*R[i], GROUND - 0.35), P3(*R[i], h[i]), P3(*L[i], h[i]), out)
+            out = np.array([tan[i][0] * d, 0, tan[i][1] * d]); lo = min(bL[i], bR[i])
+            mesh.quad(P3(*L[i], lo), P3(*R[i], lo), P3(*R[i], h[i]), P3(*L[i], h[i]), out)
     return c, h
 
 def poly_area(pts):
@@ -128,7 +135,7 @@ def cap(pts, height, mesh=None):
     """닫힌 곡선 안쪽을 평평하게 덮어요. 바닥 그림 무늬(uv)를 그대로 써서 위에서 보면 자갈·유리 무늬가 보여요."""
     mesh = mesh or ground
     pts = [tuple(p) for p in pts]
-    y = GROUND + height
+    y = GROUND + float(np.mean(M(np.array(pts)))) + height
     for a, b, c in earclip(pts):
         A, B, C = pts[a], pts[b], pts[c]
         mesh.tri(P3(*A, y), P3(*B, y), P3(*C, y), UP, uvs=[uv_of(*A), uv_of(*B), uv_of(*C)])
@@ -138,7 +145,7 @@ def box(p0, p1, width, h0, h1, mesh):
     p0, p1 = np.array(p0, float), np.array(p1, float)
     d = p1 - p0; L = np.linalg.norm(d); d /= L; nrm = np.array([-d[1], d[0]]) * width / 2
     q = [p0 + nrm, p1 + nrm, p1 - nrm, p0 - nrm]
-    y0, y1 = GROUND + h0, GROUND + h1
+    gm = Mi(*((p0 + p1) / 2)); y0, y1 = GROUND + gm + h0, GROUND + gm + h1
     for k in range(4):
         a, b = q[k], q[(k + 1) % 4]
         o = (a + b) / 2 - (p0 + p1) / 2
@@ -148,8 +155,8 @@ def box(p0, p1, width, h0, h1, mesh):
 def slab(p, ang, size, h=0.07, mesh=None, jitter=0.0):
     """디딤돌: 네모난 얇은 판(위가 살짝 둥글게 깎인 듯 테두리를 낮춰요)."""
     mesh = mesh or paver
-    c, s_ = math.cos(ang), math.sin(ang); hs = size / 2
-    def at(u, v, y): return P3(p[0] + u * c - v * s_, p[1] + u * s_ + v * c, GROUND + y)
+    c, s_ = math.cos(ang), math.sin(ang); hs = size / 2; gm = Mi(*p)
+    def at(u, v, y): return P3(p[0] + u * c - v * s_, p[1] + u * s_ + v * c, GROUND + gm + y)
     q = [(-hs, -hs), (hs, -hs), (hs, hs), (-hs, hs)]; e = 0.05
     qi = [(u - math.copysign(e, u), v - math.copysign(e, v)) for u, v in q]
     for k in range(4):
@@ -162,10 +169,10 @@ def slab(p, ang, size, h=0.07, mesh=None, jitter=0.0):
 def pebble(p, rx, rz, h, ang=0.0, mesh=None, nu=18, nv=6):
     """둥근 조약돌 모양 의자(위 반쪽 타원체)."""
     mesh = mesh or stone
-    c, s_ = math.cos(ang), math.sin(ang)
+    c, s_ = math.cos(ang), math.sin(ang); gm = Mi(*p)
     def at(t, f):
         x, z = rx * math.cos(t) * math.cos(f), rz * math.sin(t) * math.cos(f)
-        return P3(p[0] + x * c - z * s_, p[1] + x * s_ + z * c, GROUND + h * math.sin(f)), np.array([math.cos(t) * math.cos(f) / rx * c - math.sin(t) * math.cos(f) / rz * s_, math.sin(f) / h, math.cos(t) * math.cos(f) / rx * s_ + math.sin(t) * math.cos(f) / rz * c])
+        return P3(p[0] + x * c - z * s_, p[1] + x * s_ + z * c, GROUND + gm + h * math.sin(f)), np.array([math.cos(t) * math.cos(f) / rx * c - math.sin(t) * math.cos(f) / rz * s_, math.sin(f) / h, math.cos(t) * math.cos(f) / rx * s_ + math.sin(t) * math.cos(f) / rz * c])
     for i in range(nu):
         t0, t1 = 2 * math.pi * i / nu, 2 * math.pi * (i + 1) / nu
         for j in range(nv):
@@ -182,10 +189,11 @@ def door(curve, at, toward, width=1.8, height=2.6, closed=False):
     i0 = int(np.argmin(np.linalg.norm(c - np.array(at), axis=1))); s0 = dist[i0]
     tan, nor = frame(c, False)
     side = 1.0 if np.dot(nor[i0], np.array(toward) - c[i0]) > 0 else -1.0
+    gm = Mi(*(c[i0] + nor[i0] * side * 1.2))                                              # 문 앞 땅높이
     def at_s(s, off, y):
         i = int(np.clip(np.searchsorted(dist, s) - 1, 0, len(c) - 2)); t = (s - dist[i]) / max(seg[i], 1e-6)
         p = c[i] * (1 - t) + c[i + 1] * t; nn = nor[i] * (1 - t) + nor[i + 1] * t; nn /= np.linalg.norm(nn)
-        return P3(*(p + nn * off * side), GROUND + y), np.array([nn[0] * side, 0, nn[1] * side])
+        return P3(*(p + nn * off * side), GROUND + gm + y), np.array([nn[0] * side, 0, nn[1] * side])
     k = 6
     for j in range(k):
         sa, sb = s0 - width / 2 + width * j / k, s0 - width / 2 + width * (j + 1) / k
@@ -207,11 +215,64 @@ _way = next(e for e in _osm.get('elements', _osm) if e.get('id') == 1035289826)
 _kx = 111320 * math.cos(math.radians(37.39443))
 OUT = [((q['lon'] - 126.63828) * _kx, -(q['lat'] - 37.39443) * 110950) for q in _way['geometry']]
 if np.allclose(OUT[0], OUT[-1]): OUT = OUT[:-1]
-TX0, TX1 = min(p[0] for p in OUT) - 1, max(p[0] for p in OUT) + 1
-TZ0, TZ1 = min(p[1] for p in OUT) - 1, max(p[1] for p in OUT) + 1
+TX0, TX1 = min(p[0] for p in OUT) - 6, max(p[0] for p in OUT) + 6
+TZ0, TZ1 = min(p[1] for p in OUT) - 6, max(p[1] for p in OUT) + 6
 PPM = 13                                                        # 바닥 그림: 1 m = 13 px
 TW, TH = int((TX1 - TX0) * PPM), int((TZ1 - TZ0) * PPM)
 def uv_of(x, z): return ((x - TX0) / (TX1 - TX0), (z - TZ0) / (TZ1 - TZ0))
+
+# ================= 땅 높이: 박물관은 잔디로 덮은 낮은 동산이에요 =================
+# 설계자는 건물을 공원 위로 높이 쌓지 않고 잔디로 덮었어요(지하 1층 ~ 지상 2층). 그래서 박물관 터(OpenStreetMap 외곽선)는
+# 둘레보다 한 층쯤 솟은 동산이고, 남쪽 정원 쪽은 공원 길로 완만하게 이어져요.
+# 북서쪽·남서쪽 곧은 가장자리는 흰 옹벽으로 딱 끊기고, 옹벽에는 동산 아래(1층)로 들어가는 입구 마당이 파여 있어요:
+#  - 남서쪽: 네모난 입구 마당(공원 길 높이)
+#  - 북동쪽(센트럴로 쪽): 길 높이로 파고든 정문 앞마당, 그리고 동산 위 길에서 큰길로 내려가는 계단
+HM, LS = 3.0, 10.0                                       # 동산 높이(m), 완만한 비탈 너비(m)
+_Hm = np.array(list(HPLAN) + [1.0]).reshape(3, 3); _Hi = np.linalg.inv(_Hm)
+def w2img(P):
+    P = np.atleast_2d(np.asarray(P, float)); q = np.c_[P, np.ones(len(P))] @ _Hi.T; return q[:, :2] / q[:, 2:3]
+def _dense_ring(P, step):
+    P = np.asarray(P, float); out = []
+    for a_, b_ in zip(P, np.roll(P, -1, 0)):
+        k = max(1, int(np.ceil(np.linalg.norm(b_ - a_) / step))); out += [a_ + (b_ - a_) * t for t in np.arange(k) / k]
+    return np.array(out)
+_OA = _dense_ring(OUT, 1.0); _OB = np.roll(_OA, -1, 0); _OPATH = MPath(_OA)          # 외곽선을 1 m 마다 쪼개 옹벽·비탈을 나눠요
+def _poly_d(P, pts):
+    """점들 P 에서 꺾은선 pts 까지 거리."""
+    A = np.asarray(pts[:-1], float); B = np.asarray(pts[1:], float)
+    AP = P[:, None] - A[None]; AB = (B - A)[None]
+    t = np.clip((AP * AB).sum(-1) / np.maximum((AB * AB).sum(-1), 1e-9), 0, 1)
+    return np.linalg.norm(AP - t[..., None] * AB, axis=-1).min(1)
+_ouv = w2img(_OA)
+NE_TOP, NE_BOT = img2w(744, 74), img2w(792, -4)          # 북동쪽 계단 위·아래 끝
+_TALL = [Wimg(WALLS[k][1]) if WALLS[k][0] == 'img' else WALLS[k][1] for k in ('north_tall', 'north_tall2', 'shell_tail')]
+_near_tall = np.min([_poly_d(_OA, w) for w in _TALL], 0) < 2.5
+HARD_NW = (np.abs(_ouv[:, 1] - 12) < 20) & (_ouv[:, 0] < 200)
+HARD_SW = (np.abs(_ouv[:, 1] - 618) < 16) & (_ouv[:, 0] > 95) & (_ouv[:, 0] < 400)
+_OO = np.array(OUT); _ouo = w2img(_OO)
+BOX = _OO[[i for i in range(len(_OO)) if 185 < _ouo[i, 0] < 300 and 530 < _ouo[i, 1] < 630]]   # 남서쪽 입구 마당(외곽선의 오목한 네 꼭짓점)
+HARD_BOX = _poly_d(_OA, BOX) < 0.3
+HARD_NE = np.linalg.norm(_OA - np.array(NE_TOP), axis=1) < 6.0
+_hard_v = HARD_NW | HARD_SW | HARD_BOX | HARD_NE | _near_tall
+_hard_s = _hard_v & np.roll(_hard_v, -1)                 # 변 i: OUT[i] → OUT[i+1]
+def _seg_d(P, mask):
+    A = _OA[mask]; B = _OB[mask]
+    if not len(A): return np.full(len(P), 1e9)
+    AP = P[:, None] - A[None]; AB = (B - A)[None]
+    t = np.clip((AP * AB).sum(-1) / np.maximum((AB * AB).sum(-1), 1e-9), 0, 1)
+    return np.linalg.norm(AP - t[..., None] * AB, axis=-1).min(1)
+def _ss(e0, e1, x): t = np.clip((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t)
+LANE_U0, LANE_U1, LANE_V1 = 287.0, 357.0, 76.0           # 북동쪽 정문 앞마당(항공 사진 px): 서쪽 큰 벽 ~ 동쪽 옹벽, 안쪽 끝(건물 정면)
+def in_lane(uv): return (uv[:, 0] > LANE_U0) & (uv[:, 0] < LANE_U1) & (uv[:, 1] < LANE_V1)
+def M(P):
+    """(x, z) 들의 땅 높이(바닥판 기준 위로 m)."""
+    P = np.atleast_2d(np.asarray(P, float))
+    ins = _OPATH.contains_points(P)
+    m = HM * np.minimum(_ss(0, LS, _seg_d(P, ~_hard_s)), _ss(0.0, 0.3, _seg_d(P, _hard_s)))
+    m = np.where(ins, m, 0.0)
+    m = np.where(in_lane(w2img(P)), 0.0, m)
+    return m
+def Mi(x, z): return float(M([[x, z]])[0])
 
 # ================= 건물 =================
 # 1) 소용돌이 지붕(달팽이 껍데기): 바깥 테두리에서 가운데 둥근 마당 쪽으로 기울어 내려가는 흰 지붕 두 장
@@ -221,19 +282,20 @@ rimA = spline(Wimg([(210, 200), (190, 180), (162, 166), (138, 162), (102, 172), 
 rimB = spline(Wimg([(47, 262), (50, 288), (62, 316), (90, 338), (130, 348), (170, 348), (206, 336), (230, 316), (238, 288), (242, 252), (232, 226), (215, 203), (198, 192)]))
 SH_IN = 3.9                                                     # 마당 쪽(안쪽) 지붕 끝 높이
 def shell_sheet(rim, hprof):
-    n = len(rim); h = GROUND + profile(hprof, n)
+    n = len(rim); hp = profile(hprof, n); h = GROUND + M(rim) + hp
     c = np.array(SH_C)
     d = rim - c; r = np.linalg.norm(d, axis=1, keepdims=True); inner = c + d / r * SH_RI
-    yi = GROUND + SH_IN
+    yi = GROUND + M(inner) + SH_IN
     for i in range(n - 1):
-        a, b = P3(*rim[i], h[i]), P3(*rim[i + 1], h[i + 1]); a2, b2 = P3(*inner[i], yi), P3(*inner[i + 1], yi)
+        a, b = P3(*rim[i], h[i]), P3(*rim[i + 1], h[i + 1]); a2, b2 = P3(*inner[i], yi[i]), P3(*inner[i + 1], yi[i + 1])
         nrm = np.cross(b - a, a2 - a)
         if nrm[1] < 0: nrm = -nrm
         wall.quad(a, b, b2, a2, nrm)
         wall.quad(a, b, b2, a2, -nrm)                                                    # 밑면(안에서 올려다볼 때)
-    ribbon(rim, h - GROUND, thick=0.45)                                                  # 바깥 테두리 벽
+    ribbon(rim, hp, thick=0.45)                                                          # 바깥 테두리 벽
     for i in (0, n - 1):                                                                 # 끝 단면(이음매의 높은 턱)
-        a, b = P3(*rim[i], GROUND - 0.35), P3(*inner[i], GROUND - 0.35); a2, b2 = P3(*rim[i], h[i]), P3(*inner[i], yi)
+        g0 = GROUND + Mi(*rim[i]) - 0.35
+        a, b = P3(*rim[i], g0), P3(*inner[i], g0); a2, b2 = P3(*rim[i], h[i]), P3(*inner[i], yi[i])
         o = np.array([inner[i][1] - rim[i][1], 0, -(inner[i][0] - rim[i][0])])
         wall.quad(a, b, b2, a2, o); wall.quad(a, b, b2, a2, -o)
     return inner
@@ -248,7 +310,8 @@ for i in range(64):
     j = (i + 1) % 64
     da = abs((ang[i] + math.pi / 64 - _ent_a + math.pi) % (2 * math.pi) - math.pi)
     if da < 0.42: continue
-    a, b = P3(*cin[i], GROUND), P3(*cin[j], GROUND); a2, b2 = P3(*cin[i], GROUND + SH_IN), P3(*cin[j], GROUND + SH_IN)
+    gi, gj = GROUND + Mi(*cin[i]), GROUND + Mi(*cin[j])
+    a, b = P3(*cin[i], gi), P3(*cin[j], gj); a2, b2 = P3(*cin[i], gi + SH_IN), P3(*cin[j], gj + SH_IN)
     o = np.array([SH_C[0] - (cin[i][0] + cin[j][0]) / 2, 0, SH_C[1] - (cin[i][1] + cin[j][1]) / 2])
     glass.quad(a, b, b2, a2, o)
     if i % 4 == 0:
@@ -258,6 +321,7 @@ for i in range(64):
 # 2) 벽들(항공 사진·위성 사진에서 찍은 가운데 선)
 SPL = {}
 for name, (cs, pts, closed, hprof, thick) in WALLS.items():
+    if name in ('east_hook', 'ramp_side'): continue                                     # 계단·앞마당 옹벽으로 새로 만들어요(겹쳐 보이던 벽)
     wp = Wimg(pts) if cs == 'img' else [tuple(p) for p in pts]
     if name == 'south_tall':                                                             # 자갈 타원 꼬리에서 이어지게
         wp = [img2w(966, 545)] + [p for p in wp if p[1] > img2w(966, 545)[1] + 1.5]
@@ -288,8 +352,9 @@ POOL_C, POOL_R = (811, 252), 42
 pool_ring = spline(Wimg(ellipse_img(POOL_C, (POOL_R, POOL_R), 36)), closed=True)
 ribbon(pool_ring, 0.3, closed=True, thick=0.35)
 _pin = shrink(pool_ring, 0.18)
+_pg = GROUND + float(np.mean(M(_pin))) + 0.08
 for a, b, c in earclip([tuple(p) for p in _pin]):
-    water.tri(P3(*_pin[a], GROUND + 0.08), P3(*_pin[b], GROUND + 0.08), P3(*_pin[c], GROUND + 0.08), UP)
+    water.tri(P3(*_pin[a], _pg), P3(*_pin[b], _pg), P3(*_pin[c], _pg), UP)
 box(img2w(824, 249), img2w(763, 345), 0.9, 0.0, 0.32, rail)
 
 # 5-1) 글자 광장의 낮은 어두운 상자(빛 틈 위쪽 끝)
@@ -299,23 +364,67 @@ box(img2w(404, 318), img2w(410, 309), 1.1, 0.0, 0.75, rail)
 for (u, v), r, a in (((812, 396), 0.75, 0.3), ((868, 380), 0.6, 1.2), ((864, 400), 0.9, 2.0), ((836, 414), 0.55, 0.8)):
     pebble(img2w(u, v), r, r * 0.62, 0.42, a)
 
-# 7) 북쪽 낮은 담·가라앉은 마당(빛 우물)·계단 옆 담
-ribbon(spline(Wimg([(0, 12), (90, 12), (180, 12), (270, 12)])), 1.0, thick=0.5)
-WELL = [img2w(*q) for q in ((206, 542), (284, 542), (284, 619), (206, 619))]
-_wc = np.mean(WELL, 0)
-_wi = [tuple(_wc + (np.array(q) - _wc) * 0.86) for q in WELL]                    # 안쪽 바닥(벽 두께만큼 안으로)
-for k in range(4):                                                               # 두툼한 흰 테두리(위가 넓적한 난간벽)
-    a, b = np.array(WELL[k]), np.array(WELL[(k + 1) % 4]); ai, bi = np.array(_wi[k]), np.array(_wi[(k + 1) % 4])
-    y0, y1 = GROUND - 0.35, GROUND + 1.05
-    o = (a + b) / 2 - _wc; o = np.array([o[0], 0, o[1]])
-    wall.quad(P3(*a, y0), P3(*b, y0), P3(*b, y1), P3(*a, y1), o)
-    wall.quad(P3(*ai, GROUND), P3(*bi, GROUND), P3(*bi, y1), P3(*ai, y1), -o)
-    wall.quad(P3(*a, y1), P3(*b, y1), P3(*bi, y1), P3(*ai, y1), UP)
-    RIBBONS.append((np.array([a, b]), False, 0.4))
-for a, b, c in ((0, 1, 2), (0, 2, 3)):                                           # 우물 바닥(바닥 그림의 깊은 그늘 무늬를 씌워요)
-    A, B, C = _wi[a], _wi[b], _wi[c]
-    ground.tri(P3(*A, GROUND + 0.03), P3(*B, GROUND + 0.03), P3(*C, GROUND + 0.03), UP, uvs=[uv_of(*A), uv_of(*B), uv_of(*C)])
-ribbon(spline(Wimg([(650, 112), (690, 102), (719, 85), (751, 53), (773, 21), (789, 0)])), 1.1, thick=0.45)
+# 7) 동산 가장자리 옹벽 · 입구 마당 · 계단
+def chains(mask):
+    """외곽선에서 mask 가 이어진 변들을 꺾은선 묶음으로."""
+    n = len(_OA); segs = [i for i in range(n) if mask[i] and mask[(i + 1) % n]]
+    out, cur = [], []
+    for i in range(n):
+        if i in segs:
+            if not cur: cur = [_OA[i]]
+            cur.append(_OA[(i + 1) % n])
+        elif cur: out.append(np.array(cur)); cur = []
+    if cur: out.append(np.array(cur))
+    return out
+def dense(pl, step=0.5):
+    pl = np.asarray(pl, float); out = [pl[0]]
+    for a_, b_ in zip(pl[:-1], pl[1:]):
+        k = max(1, int(np.linalg.norm(b_ - a_) / step)); out += [a_ + (b_ - a_) * t for t in np.linspace(0, 1, k + 1)[1:]]
+    return np.array(out)
+# 7-1) 북서쪽·남서쪽 곧은 옹벽(위로 난간처럼 0.9 m 올라와요). 입구 마당 자리는 따로.
+for ch in chains((HARD_NW | HARD_SW) & ~HARD_BOX & ~_near_tall):
+    if len(ch) >= 2: ribbon(dense(ch), 0.9, thick=0.55)
+# 7-2) 남서쪽 입구 마당: 공원 길 높이로 파인 네모 마당(뒤쪽 잔디·앞쪽 돌바닥), 세 벽은 옹벽, 뒷벽에 유리문
+_bc = BOX.mean(0)
+ribbon(dense(BOX, 0.4), 0.9, thick=0.6)                                                 # 마당 세 벽(옹벽)
+_edges = list(zip(BOX[:-1], BOX[1:]))
+_back = max(_edges, key=lambda e: np.linalg.norm((e[0] + e[1]) / 2 - np.array(img2w(245, 640))))   # 공원 길에서 가장 먼 변 = 뒷벽
+door(dense(np.array(_back), 0.3), (_back[0] + _back[1]) / 2, _bc, width=2.6, height=2.5)
+_bq = [tuple(p) for p in BOX]
+for a_, b_, c_ in earclip(_bq):                                                        # 마당 바닥(바닥판 밖이라 따로 깔아요)
+    A, B, C = _bq[a_], _bq[b_], _bq[c_]
+    ground.tri(P3(*A, GROUND + 0.01), P3(*B, GROUND + 0.01), P3(*C, GROUND + 0.01), UP, uvs=[uv_of(*A), uv_of(*B), uv_of(*C)])
+# 7-3) 북동쪽 정문 앞마당: 센트럴로 쪽 길 높이로 파고든 돌바닥 마당. 양옆 옹벽, 안쪽 끝은 건물 정면(유리문 둘)
+def lane_edge(u, v0, v1, step=3.0):
+    vs = np.arange(v1, v0, -step); pts = np.array([img2w(u, v) for v in vs])
+    keep = _OPATH.contains_points(pts) | (vs > -10)
+    i_end = int(np.argmin(keep)) if not keep.all() else len(pts)
+    return pts[:max(i_end + 2, 2)]
+ribbon(lane_edge(LANE_U1 + 2, -400, LANE_V1 + 2), 0.9, thick=0.55)                    # 동쪽 옹벽(앞마당 쪽은 높고 동산 쪽은 난간 높이)
+_lw = lane_edge(LANE_U0 - 2, -400, -2)
+if len(_lw) >= 2: ribbon(_lw, 0.9, thick=0.55)                                         # 서쪽: 큰 벽이 끝난 뒤부터 옹벽
+_front = spline(Wimg([(LANE_U0 - 4, LANE_V1 + 2), (322, LANE_V1 + 2), (LANE_U1 + 4, LANE_V1 + 2)]), step=0.3)
+ribbon(_front, 0.9, thick=0.6)                                                          # 건물 정면(동산 가장자리) + 위 난간
+for uu in (305, 340):
+    door(_front, img2w(uu, LANE_V1 + 2), img2w(uu, LANE_V1 - 20), width=2.4, height=2.6)
+# 7-4) 북동쪽 계단: 동산 위 분홍 길 끝에서 큰길 쪽으로 내려가요(한 단 16 cm)
+_sdir = np.array(NE_BOT) - np.array(NE_TOP); _sdir /= np.linalg.norm(_sdir)
+_open = np.abs((_OA - np.array(NE_TOP)) @ np.array([-_sdir[1], _sdir[0]])) < 1.9
+for ch in chains(HARD_NE & ~_open & ~_near_tall):
+    if len(ch) >= 2: ribbon(dense(ch, 0.5), 0.9, thick=0.5)
+_sd = np.array(NE_BOT) - np.array(NE_TOP); _sl = np.linalg.norm(_sd); _sd /= _sl; _sn = np.array([-_sd[1], _sd[0]])
+NST = int(round(HM / 0.16)); _sw = 2.8
+for k in range(NST):
+    t0, t1 = k / NST * _sl, (k + 1) / NST * _sl
+    y = GROUND + HM * (1 - (k + 1) / NST)
+    q = [np.array(NE_TOP) + _sd * t + _sn * w for t, w in ((t0, _sw / 2), (t1, _sw / 2), (t1, -_sw / 2), (t0, -_sw / 2))]
+    paver.quad(*[P3(*p, y + 0.0) for p in q], UP)
+    paver.quad(P3(*q[1], GROUND - 0.3), P3(*q[2], GROUND - 0.3), P3(*q[2], y), P3(*q[1], y), np.array([_sd[0], 0, _sd[1]]))
+for side in (1, -1):                                                                    # 계단 양옆 난간벽(계단 높이를 따라 내려가요)
+    ts = np.linspace(-1.5, _sl + 0.6, 18)
+    pts = np.array([np.array(NE_TOP) + _sd * t + _sn * side * (_sw / 2 + 0.3) for t in ts])
+    tops = [HM * (1 - np.clip(t / _sl, 0, 1)) + 1.0 for t in ts]
+    ribbon(pts, 0, thick=0.4, abs_top=tops)
 # 남쪽 정원의 낮은 고리 담들(위성 사진)
 # (서쪽 끝 8자 고리 둘은 뺐어요 — 공원 터 밖 호수 쪽 길 위로 걸쳐 툭 튀어나와 보여요)
 for (cx, cz, rx, rz) in ((1.5, 46.2, 5.3, 6.7),):
@@ -328,8 +437,8 @@ ribbon(np.stack([PADC[0] + (PADC[2] + 0.3) * np.cos(a), PADC[1] + (PADC[3] + 0.3
 # 8) 'MW' 이름판: 낮은 검은 판 위에 하얀 지그재그 글자 (사진: 잔디 앞 박물관 표지)
 def sign(cx, cz, yaw_deg=0.0):
     w, h, t = 3.6, 1.0, 0.35
-    ang = math.radians(yaw_deg)
-    def at(u, v, y): return P3(cx + u * math.cos(ang) - v * math.sin(ang), cz + u * math.sin(ang) + v * math.cos(ang), GROUND + y)
+    ang = math.radians(yaw_deg); gm = Mi(cx, cz)
+    def at(u, v, y): return P3(cx + u * math.cos(ang) - v * math.sin(ang), cz + u * math.sin(ang) + v * math.cos(ang), GROUND + gm + y)
     corners = [at(-w / 2, -t / 2, 0), at(w / 2, -t / 2, 0), at(w / 2, t / 2, 0), at(-w / 2, t / 2, 0)]
     top = [at(-w / 2, -t / 2, h), at(w / 2, -t / 2, h), at(w / 2, t / 2, h), at(-w / 2, t / 2, h)]
     for k in range(4):
@@ -382,13 +491,13 @@ path_i([(292, 430), (270, 460), (240, 480), (200, 488), (150, 493), (100, 488), 
 path_i([(282, 440), (272, 400), (266, 360), (262, 330), (250, 300)], 26, PINK)
 path_i([(770, 335), (785, 380), (795, 430), (815, 470), (850, 505), (890, 528), (930, 537), (966, 535), (1010, 530)], 30, PINK)
 d.ellipse([T((SH_C[0] - SH_RI, SH_C[1] - SH_RI)), T((SH_C[0] + SH_RI, SH_C[1] + SH_RI))], fill=PINK)   # 소용돌이 가운데 마당
-# 계단(북동쪽 큰길로 올라가요)
-poly_i([(742, 77), (760, 70), (790, 0), (770, -10), (748, 40)], (190, 190, 186))
-for k in range(16):
-    v = 72 - k * 5; d.line([T(img2w(744 + (72 - v) * 0.35, v)), T(img2w(762 + (72 - v) * 0.35, v))], fill=(140, 140, 136), width=2)
-# 북쪽 진입 경사로(회색 타일)
-poly_i([(299, 78), (358, 78), (358, -40), (299, -40)], (150, 152, 150))
-for k in range(0, 120, 8): d.line([T(img2w(299, 78 - k)), T(img2w(358, 78 - k))], fill=(120, 122, 120), width=2)
+# 북동쪽 정문 앞마당: 길 높이의 넓은 돌바닥(네모 타일)
+_lane_poly = Wimg([(LANE_U0 - 1, LANE_V1 + 4), (LANE_U1 + 1, LANE_V1 + 4), (LANE_U1 + 1, -420), (LANE_U0 - 1, -420)])
+poly_w(_lane_poly, (158, 160, 158))
+for vv in np.arange(LANE_V1, -420, -6.5): d.line([T(img2w(LANE_U0, vv)), T(img2w(LANE_U1, vv))], fill=(136, 138, 136), width=1)
+for uu in np.arange(LANE_U0, LANE_U1 + 1, 6.5): d.line([T(img2w(uu, LANE_V1)), T(img2w(uu, -420))], fill=(136, 138, 136), width=1)
+# 북동쪽 계단 둘레 돌바닥
+poly_w([tuple(np.array(NE_TOP) + _sn * 2.2 - _sd * 2), tuple(np.array(NE_BOT) + _sn * 2.2 + _sd * 3), tuple(np.array(NE_BOT) - _sn * 2.2 + _sd * 3), tuple(np.array(NE_TOP) - _sn * 2.2 - _sd * 2)], (176, 172, 166))
 # 가운데 광장: 밝은 회색 판석 + 글자처럼 이리저리 그린 선
 _arc = [(335 + 86 * math.cos(t), 237 + 86 * math.sin(t)) for t in np.linspace(math.radians(25), math.radians(100), 12)]
 _lobe = WALLS['lobe_left'][1] + [(455, 415), (458, 404), (471, 388), (501, 358), (537, 336), (501, 330), (471, 312), (445, 286), (425, 260)] + _arc
@@ -453,15 +562,13 @@ def stones(pts, every_m, size_m, cols=1, stagger=0.0):
 rs = np.random.default_rng(21)
 stones([(556, 540), (580, 560), (601, 575), (640, 592), (678, 604), (720, 606), (774, 601), (810, 590), (838, 575), (865, 560), (889, 543)], 0.9, 0.56, stagger=0.2)
 stones([(388, 448), (406, 468), (424, 488), (442, 508), (458, 528)], 0.72, 0.5, cols=2, stagger=0.32)
-# 가라앉은 빛 우물 안은 어둡게
-_wc2 = np.mean(WELL, 0)
-def _sc(t): return [tuple(_wc2 + (np.array(q) - _wc2) * t) for q in WELL]
-for t, col in ((0.86, (104, 106, 108)), (0.82, (90, 92, 95)), (0.78, (76, 79, 82)), (0.74, (64, 67, 70)), (0.70, (54, 57, 60))):
-    poly_w(_sc(t), col)                                                           # 깊이 내려가는 안쪽 벽(위는 밝고 아래로 갈수록 어둡게)
-_wm = Image.new('L', (TW, TH), 0); ImageDraw.Draw(_wm).polygon([T(q) for q in _sc(0.66)], fill=255)
-_wm = _wm.filter(ImageFilter.GaussianBlur(2))
-_dark = Image.fromarray((np.asarray(img).astype(float) * np.array([0.42, 0.5, 0.4])).astype(np.uint8))
-img.paste(_dark, (0, 0), _wm); d = ImageDraw.Draw(img)                           # 우물 바닥: 그늘진 잔디
+# 남서쪽 입구 마당: 앞쪽(공원 길 쪽) 돌바닥, 뒤쪽 잔디
+poly_w([tuple(p) for p in BOX], (170, 168, 162))
+_bf = np.array(img2w(245, 640)); _far = BOX[np.argsort(np.linalg.norm(BOX - _bf, axis=1))[2:]]; _near = BOX[np.argsort(np.linalg.norm(BOX - _bf, axis=1))[:2]]
+_mid = [(_near[0] + _far[k]) / 2 for k in range(2)]
+_g4 = [_far[0], _far[1], _near[1] * 0.45 + _far[1] * 0.55, _near[0] * 0.45 + _far[0] * 0.55]
+_g4c = np.mean(_g4, 0); _g4 = sorted(_g4, key=lambda p: math.atan2(p[1] - _g4c[1], p[0] - _g4c[0]))
+poly_w([tuple(p) for p in _g4], (88, 112, 52))
 # 동쪽 고리 안: 어두운 유리 천창
 _east = [tuple(p) for p in np.array(WALLS['east_s'][1][11:23])]
 poly_w(spline(_east, closed=True, step=0.4), (58, 70, 82))
@@ -485,21 +592,51 @@ tex = io.BytesIO(); img.save(tex, 'JPEG', quality=84, optimize=True); tex = tex.
 cap(shrink(CIRC, 0.3), 5.5)
 cap(shrink(OVAL, 0.3), 4.9)
 _eq = [tuple(p) for p in shrink(spline(_east, closed=True, step=0.6), 0.35)]
+_eg = GROUND + float(np.mean(M(np.array(_eq)))) + 0.14
 for a, b, c in earclip(_eq):
-    glass.tri(P3(*_eq[a], GROUND + 0.14), P3(*_eq[b], GROUND + 0.14), P3(*_eq[c], GROUND + 0.14), UP)
+    glass.tri(P3(*_eq[a], _eg), P3(*_eq[b], _eg), P3(*_eq[c], _eg), UP)
 
-# 바닥판: 실제 박물관 터(OpenStreetMap 건물 외곽선) 모양대로만 깔아요(네모 판 가장자리가 공원 길 위로 튀어나오지 않게).
-tris = [[OUT[a], OUT[b], OUT[c]] for a, b, c in earclip(OUT)]
-def _split(t, depth=0):
-    A, B, C = [np.array(q) for q in t]
-    e = [np.linalg.norm(B - A), np.linalg.norm(C - B), np.linalg.norm(A - C)]
-    if max(e) < 6.0 or depth > 9: return [t]
-    k = int(np.argmax(e)); P_ = [A, B, C]; m = (P_[k] + P_[(k + 1) % 3]) / 2
-    return _split([P_[k], m, P_[(k + 2) % 3]], depth + 1) + _split([m, P_[(k + 1) % 3], P_[(k + 2) % 3]], depth + 1)
-for t in tris:
-    for a_, b_, c_ in _split(t):
-        ground.tri(P3(*a_, GROUND), P3(*b_, GROUND), P3(*c_, GROUND), UP, uvs=[uv_of(*a_), uv_of(*b_), uv_of(*c_)])
-print('plate tris', len(ground.i) // 3)
+# 바닥판(동산): 실제 박물관 터(OpenStreetMap 외곽선) 안을 고른 점들로 채워 삼각형으로 잇고(들로네), 점마다 땅 높이를 줘요.
+# 옹벽·앞마당 가장자리를 따라서는 점을 촘촘히 두 줄 찍어, 높이가 벽 두께 안에서 딱 끊기게 해요.
+_pts = [dense(np.vstack([_OA, _OA[:1]]), 0.7)[:-1]]
+_inside = lambda P: _OPATH.contains_points(P)
+_area = poly_area(_OA); _sg = 1.0 if _area > 0 else -1.0
+for i in range(len(_OA)):                                                            # 옹벽 안쪽 0.45 m 에 한 줄 더
+    if not _hard_s[i]: continue
+    a_, b_ = _OA[i], _OB[i]; L_ = np.linalg.norm(b_ - a_)
+    if L_ < 1e-6: continue
+    t_ = (b_ - a_) / L_; nrm_ = np.array([-t_[1], t_[0]])
+    for side in (1, -1):
+        test = (a_ + b_) / 2 + nrm_ * side * 0.45
+        if _inside(test[None])[0]:
+            _pts.append(np.array([a_ + t_ * s_ + nrm_ * side * 0.45 for s_ in np.arange(0.25, L_ - 0.2, 0.6)]).reshape(-1, 2)); break
+for uu in (LANE_U0 - 6, LANE_U0 + 2, LANE_U1 - 2, LANE_U1 + 6):                     # 앞마당 양옆
+    _pts.append(np.array([img2w(uu, v) for v in np.arange(LANE_V1 + 6, -420, -5.0)]))
+for vv in (LANE_V1 - 4, LANE_V1 + 6):                                                # 앞마당 안쪽 끝
+    _pts.append(np.array([img2w(u, vv) for u in np.arange(LANE_U0 - 6, LANE_U1 + 7, 5.0)]))
+_gx, _gz = np.meshgrid(np.arange(TX0, TX1, 1.5), np.arange(TZ0, TZ1, 1.5))
+_g = np.c_[_gx.ravel(), _gz.ravel()] + np.random.default_rng(3).uniform(-0.25, 0.25, (_gx.size, 2))
+_pts.append(_g)
+_P = np.vstack(_pts)
+_bd = _seg_d(_P, np.ones(len(_OA), bool))
+_on = np.zeros(len(_P), bool); _on[:len(_pts[0])] = True
+_P = _P[_on | (_inside(_P) & (_bd > 0.2))]
+_P = np.unique(np.round(_P, 3), axis=0)
+_tri = mtri.Triangulation(_P[:, 0], _P[:, 1])
+_T = _tri.triangles
+_cen = _P[_T].mean(1)
+_T = _T[_inside(_cen)]
+_Y = GROUND + M(_P)
+_V3 = np.c_[_P[:, 0], _Y, _P[:, 1]]
+_fn = np.cross(_V3[_T[:, 1]] - _V3[_T[:, 0]], _V3[_T[:, 2]] - _V3[_T[:, 0]])
+_flip = _fn[:, 1] < 0; _T[_flip] = _T[_flip][:, [0, 2, 1]]; _fn[_flip] *= -1
+_vn = np.zeros_like(_V3)
+for k in range(3): np.add.at(_vn, _T[:, k], _fn)
+_vn /= np.maximum(np.linalg.norm(_vn, axis=1, keepdims=True), 1e-9)
+_base = len(ground.p)
+ground.p += [v for v in _V3]; ground.n += [v for v in _vn]; ground.t += [uv_of(x, z) for x, z in _P]
+ground.i += (_T + _base).ravel().tolist()
+print('plate verts', len(_P), 'tris', len(_T), 'mound max', round(float(_Y.max() - GROUND), 2))
 
 # ================= GLB 쓰기 =================
 chunks, views, acc = [], [], []

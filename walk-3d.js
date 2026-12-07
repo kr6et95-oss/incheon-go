@@ -192,7 +192,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL) {
     if (i < 0 || j < 0 || i >= W || j >= H) return;
     const cell = j * W + i, l = cmY(lo), h = cmY(hi); if (l < wallLo[cell]) wallLo[cell] = l; if (h > wallHi[cell]) wallHi[cell] = h; if (h > topY[cell]) topY[cell] = h;
   };
-  root.traverse((mesh) => {
+  const addMesh = (mesh, bury = false) => {
     if (!mesh.isMesh) return;
     const pos = mesh.geometry.attributes.position, col = mesh.geometry.attributes.color, index = mesh.geometry.index;
     const count = index ? index.count : pos.count;
@@ -221,7 +221,12 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL) {
             const u = ((px - a.x) * (c.z - a.z) - (c.x - a.x) * (pz - a.z)) / det;
             const v = ((b.x - a.x) * (pz - a.z) - (px - a.x) * (b.z - a.z)) / det;
             if (u < -0.02 || v < -0.02 || u + v > 1.02) continue;
-            addLayer(j * W + i, a.y + u * (b.y - a.y) + v * (c.y - a.y));
+            const yy = a.y + u * (b.y - a.y) + v * (c.y - a.y);
+            if (bury) {   // 동산 바닥이 덮은 칸: 그 밑(묻힌 원래 땅)은 걷지 않아요 — 미추가 흙 속으로 걸어 들어가지 않게
+              const o = (j * W + i) * LAYERS, yc = cmY(yy);
+              for (let k = 0; k < LAYERS; k++) { const lv = layers[o + k]; if (lv !== NOV && lv < yc - 30 && yc - lv < 450) layers[o + k] = NOV; }
+            }
+            addLayer(j * W + i, yy);
           }
         }
       } else if (ny < 0.35) {
@@ -234,7 +239,8 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL) {
         }
       }
     }
-  });
+  };
+  root.traverse(addMesh);
   // 높이 h 에서 (x, z) 로 갈 때 디딜 높이. 오를 수 있는 가장 높은 층을 고릅니다(그래야 다리 끝에서 다리 위로 올라가요). 못 가면 null.
   const surface = (x, z, h) => {
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
@@ -399,7 +405,12 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL) {
     for (let k = 0; k < LAYERS; k++) { const yc = layers[(j * W + i) * LAYERS + k]; if (yc === NOV) continue; const y = yc / 100; if (Math.abs(y - h) < 1.5 && (best === null || Math.abs(y - h) < Math.abs(best - h))) best = y; }
     return best;
   };
-  return { surface, dropAt, nearest, findPath, camBlocked, floorNear, cell: CELL };
+  // 장면이 뜬 뒤에 불러온 모형(걸을 수 있는 둘레 랜드마크: 문자박물관 동산 등)의 바닥·벽을 걸을 곳 지도에 더해요
+  const addObject = (obj, skip = [], bury = []) => {
+    obj.updateMatrixWorld(true);
+    obj.traverse((m) => { if (m.isMesh && m.visible && !skip.includes(m.material?.name)) addMesh(m, bury.includes(m.material?.name)); });
+  };
+  return { surface, dropAt, nearest, findPath, camBlocked, floorNear, addObject, cell: CELL };
 }
 
 // ── 화면 ─────────────────────────────────────────────────────────────────────
@@ -748,7 +759,7 @@ async function loadWorld(def) {
   }
   const data = { root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null };
   cache.set(def.id, data);
-  loadNeighbors(near, root, url); // 둘레 랜드마크는 장면이 뜬 뒤 하나씩 나타나요
+  loadNeighbors(near, root, url, grid); // 둘레 랜드마크는 장면이 뜬 뒤 하나씩 나타나요
   return data;
 }
 
@@ -791,7 +802,7 @@ function fitNeighbor(n, scene) {
 // 둘레 건물(트라이볼·G타워 등) 속으로 카메라가 들어가지 않게: 건물 겉면을 1 m 칸마다 [가장 낮은 면, 가장 높은 면] 기둥으로 기억해요.
 // 그릇 밑·처마처럼 떠 있는 부분 아래는 비어 있다고 봐요(그 밑 현관 앞에 서도 카메라를 괜히 당기지 않게).
 // 땅 높이(0.3 m 아래)의 밑받침·물판은 빼요. 카메라는 늘 땅보다 0.8 m 위에 있어요.
-function addNeighborCols(root, g) {
+function addNeighborCols(root, g, skip = []) {
   g.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(g);
   const x0 = Math.floor(box.min.x), z0 = Math.floor(box.min.z), W = Math.ceil(box.max.x) - x0 + 1, H = Math.ceil(box.max.z) - z0 + 1;
@@ -799,7 +810,7 @@ function addNeighborCols(root, g) {
   const lo = new Float32Array(W * H).fill(Infinity), hi = new Float32Array(W * H).fill(-Infinity);
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   g.traverse((m) => {
-    if (!m.isMesh || !m.visible || !m.geometry?.attributes.position) return;
+    if (!m.isMesh || !m.visible || !m.geometry?.attributes.position || skip.includes(m.material?.name)) return;
     const pos = m.geometry.attributes.position, idx = m.geometry.index, n = idx ? idx.count : pos.count;
     for (let t = 0; t + 2 < n; t += 3) {
       a.fromBufferAttribute(pos, idx ? idx.getX(t) : t).applyMatrix4(m.matrixWorld);
@@ -826,7 +837,7 @@ function colBlocked(cols, x, z, y) {
   }
   return false;
 }
-function loadNeighbors(list, root, url) {
+function loadNeighbors(list, root, url, grid) {
   for (const nb of list) {
     loader.loadAsync(url(nb.def.model.url)).then((gltf) => {
       // 모형에 딸린 넓고 납작한 땅 사진판(위성 사진·자리 사진)은 걸어 보기 들판과 겹쳐 울퉁불퉁해 보여서 숨겨요
@@ -837,7 +848,8 @@ function loadNeighbors(list, root, url) {
       });
       const g = fitNeighbor(nb.def, gltf.scene); g.position.set(nb.x, -0.25 - nb.sink, nb.z);   // sink: 모형 밑받침(모형에 붙은 물)을 물마당 아래로 내려요
       softenNeighbor(g, nb.def, g.position.y);
-      addNeighborCols(root, g);
+      const walkable = !!nb.def.model.walkable;   // 걸어 올라갈 수 있는 모형(잔디 동산·계단): 바닥은 카메라 벽으로 치지 않아요
+      addNeighborCols(root, g, walkable ? ["ground", "paver"] : []);
       const fade = [g];
       if (nb.pool) {
         // 물마당: 공원 수로와 같은 물빛·물결, 둘레는 수로처럼 밝은 갓돌
@@ -851,6 +863,7 @@ function loadNeighbors(list, root, url) {
       // 아주 먼 높은 빌딩(포스코타워)은 안개에 묻히지 않게 해요 — 맑은 날 공원에서 또렷이 보이듯
       if (Math.hypot(nb.x, nb.z) > 700) g.traverse((m) => { if (m.isMesh) [].concat(m.material).forEach((mat) => { if (mat) mat.fog = false; }); });
       root.add(g); fadeIn(fade);
+      if (walkable && grid?.addObject) { root.updateMatrixWorld(true); grid.addObject(g, ["water"], ["ground"]); }   // 동산 위·계단을 걷고, 흰 벽은 막혀요
     }).catch(() => { /* 못 불러와도 걷기는 계속 */ });
   }
 }
