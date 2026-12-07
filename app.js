@@ -3395,7 +3395,8 @@ function renderSoundButton() {
   if (!soundButton || !st) return;
   const mode = st.music && st.sfx ? "all" : st.sfx ? "sfx" : "off";
   soundButton.dataset.mode = mode;
-  soundButton.querySelector("span").textContent = mode === "all" ? "🔊" : mode === "sfx" ? "🔉" : "🔇";
+  const quiet = (st.volume ?? 0.7) <= 0;
+  soundButton.querySelector("span").textContent = quiet || mode === "off" ? "🔇" : mode === "sfx" || (st.volume ?? 0.7) < 0.35 ? "🔉" : "🔊";
   soundButton.querySelector("b").textContent = mode === "all" ? "소리" : mode === "sfx" ? "효과음만" : "소리 끔";
 }
 // 소리 버튼을 누르면 작은 설정 메뉴: 소리(음악+효과음 / 효과음만 / 끄기), 대사 읽어 주기 버튼(보이기 / 숨기기)
@@ -3411,6 +3412,12 @@ soundMenu.innerHTML = `
     <button type="button" data-sound="sfx">효과음만</button>
     <button type="button" data-sound="off">끄기</button>
   </div>
+  <div class="sound-vols">
+    <label><span>🔊 전체</span><input type="range" min="0" max="100" step="5" data-vol="master" aria-label="전체 소리 크기"><b data-vol-out="master"></b></label>
+    <label><span>🎵 음악</span><input type="range" min="0" max="100" step="5" data-vol="music" aria-label="음악과 배경 소리 크기"><b data-vol-out="music"></b></label>
+    <label><span>✨ 효과음</span><input type="range" min="0" max="100" step="5" data-vol="sfx" aria-label="효과음 크기"><b data-vol-out="sfx"></b></label>
+    <label data-vol-voice><span>🗣️ 목소리</span><input type="range" min="0" max="100" step="5" data-vol="voice" aria-label="대사 읽어 주기 목소리 크기"><b data-vol-out="voice"></b></label>
+  </div>
   <div data-voice-row>
     <p>대사 읽어 주기 버튼</p>
     <div class="sound-seg">
@@ -3419,7 +3426,34 @@ soundMenu.innerHTML = `
     </div>
   </div>`;
 document.body.append(soundMenu);
+// 볼륨 막대 값 (0~100). 전체는 0.7 을 70 으로 그대로 보여 줘요.
+function volValue(kind) {
+  const st = window.IncheonSound?.settings || {};
+  if (kind === "master") return Math.round((st.volume ?? 0.7) * 100);
+  if (kind === "music") return Math.round((st.musicVol ?? 1) * 100);
+  if (kind === "sfx") return Math.round((st.sfxVol ?? 1) * 100);
+  return Math.round((window.IncheonVoice?.settings.vol ?? 1) * 100);
+}
+function renderVolumes() {
+  soundMenu.querySelectorAll("[data-vol]").forEach((r) => { const v = volValue(r.dataset.vol); if (document.activeElement !== r) r.value = v; r.style.setProperty("--p", `${v}%`); soundMenu.querySelector(`[data-vol-out="${r.dataset.vol}"]`).textContent = v; });
+  soundMenu.querySelector("[data-vol-voice]").hidden = !window.IncheonVoice?.supported;
+}
+soundMenu.addEventListener("input", (event) => {
+  const r = event.target.closest("[data-vol]"); if (!r) return;
+  const v = Number(r.value) / 100;
+  if (r.dataset.vol === "voice") window.IncheonVoice?.setVolume?.(v); else window.IncheonSound?.setVolume?.(r.dataset.vol, v);
+  r.style.setProperty("--p", `${r.value}%`);
+  soundMenu.querySelector(`[data-vol-out="${r.dataset.vol}"]`).textContent = r.value;
+});
+// 막대를 놓으면 그 크기로 한 번 들려줘요
+soundMenu.addEventListener("change", (event) => {
+  const r = event.target.closest("[data-vol]"); if (!r) return;
+  if (r.dataset.vol === "voice") window.IncheonVoice?.speak?.("이 크기로 읽어 줄게!", { who: "michu" });
+  else if (r.dataset.vol !== "music") sfx("tap");
+  renderSoundButton();
+});
 function renderSoundMenu() {
+  renderVolumes();
   const mode = soundButton?.dataset.mode;
   soundMenu.querySelectorAll("[data-sound]").forEach((b) => b.classList.toggle("on", b.dataset.sound === mode));
   const voice = window.IncheonVoice;

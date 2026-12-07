@@ -83,7 +83,7 @@
     // 자연 음성은 기본 높낮이가 이미 자연스러우니 조금만 바꿉니다.
     u.pitch = natural ? 1 + (pitch - 1) * 0.5 : pitch;
     u.rate = natural ? 1 + (rate - 1) * 0.6 : rate;
-    u.volume = 1;
+    u.volume = Math.max(0, Math.min(1, Number(settings.vol ?? 1) * (window.IncheonSound?.outsideLevel ?? 1)));
     const token = ++speakingToken;
     u.onend = () => { if (token === speakingToken) setButtons(false); };
     u.onerror = () => { if (token === speakingToken) setButtons(false); };
@@ -160,10 +160,11 @@
     if (!settings.ui) stop();
   }
   function setUi(on) { settings.ui = Boolean(on); persist(); applyUi(); }
+  function setVolume(v) { settings.vol = Math.max(0, Math.min(1, Number(v) || 0)); persist(); }
 
   renderAuto();
   setButtons(false);
   applyUi();
   if (!supported) { storyBtn.remove(); autoBtn.remove(); quizBtn.remove(); }
-  window.IncheonVoice = { speak, stop, settings, setUi, supported, get voices() { return voices.map((v) => v.name); } };
+  window.IncheonVoice = { speak, stop, settings, setUi, setVolume, supported, get voices() { return voices.map((v) => v.name); } };
 })();

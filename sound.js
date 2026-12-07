@@ -8,7 +8,8 @@
 //   IncheonSound.duck(true)               이야기 장면에서 음악을 낮춤
 (function () {
   const KEY = "incheonGo.sound";
-  let settings = { music: true, sfx: true, volume: 0.7 };
+  // volume: 전체 크기(0~1, 처음 0.7), musicVol: 음악·배경 소리, sfxVol: 효과음 (소리 메뉴의 볼륨 막대)
+  let settings = { music: true, sfx: true, volume: 0.7, musicVol: 1, sfxVol: 1 };
   try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY)) || {}); } catch { /* 기본값 */ }
 
   let ctx = null, master = null, musicBus = null, ambBus = null, sfxBus = null, reverb = null;
@@ -67,11 +68,13 @@
     if (!ctx) return;
     const t = ctx.currentTime;
     const scened = Boolean(overrideAmb && overrideAmb.length);
-    const music = !settings.music || hushed ? 0 : ducked ? 0.1 : scened ? 0.2 : 0.3;
-    const amb = !settings.music || hushed ? 0 : ducked || scened ? 0.62 : 0.38;
+    const mv = Math.max(0, Math.min(1, Number(settings.musicVol ?? 1))), sv = Math.max(0, Math.min(1, Number(settings.sfxVol ?? 1)));
+    const music = (!settings.music || hushed ? 0 : ducked ? 0.1 : scened ? 0.2 : 0.3) * mv;
+    const amb = (!settings.music || hushed ? 0 : ducked || scened ? 0.62 : 0.38) * mv;
     musicBus.gain.setTargetAtTime(music, t, time);
     ambBus.gain.setTargetAtTime(amb, t, time);
-    sfxBus.gain.setTargetAtTime(settings.sfx ? 0.9 : 0, t, Math.min(time, 0.05));
+    sfxBus.gain.setTargetAtTime(settings.sfx ? 0.9 * sv : 0, t, Math.min(time, 0.05));
+    master.gain.setTargetAtTime(Math.max(0, Math.min(1, Number(settings.volume ?? 0.7))), t, Math.min(time, 0.08));
   }
 
   // ── 작은 악기들 ──────────────────────────────────────────────────────
@@ -742,6 +745,16 @@
     settings.sfx = on; save();
     if (ensure()) applyLevels(0.05);
   }
+  // 볼륨 막대: kind = "master" | "music" | "sfx", v = 0~1
+  function setVolume(kind, v) {
+    v = Math.max(0, Math.min(1, Number(v) || 0));
+    if (kind === "master") settings.volume = v; else if (kind === "music") settings.musicVol = v; else if (kind === "sfx") settings.sfxVol = v; else return;
+    save();
+    if (ctx) applyLevels(0.06);
+    window.dispatchEvent(new CustomEvent("incheon-go:volume", { detail: { ...settings } }));
+  }
+  // 게임 밖 소리(아트홀 영상, 선생님 방송, 대사 읽기)에 곱할 전체 크기: 처음 값 0.7 을 '보통(1)'로 봐요
+  const outsideLevel = () => Math.max(0, Math.min(1, Number(settings.volume ?? 0.7) / 0.7));
 
   // 브라우저는 사용자가 한 번 누른 뒤에야 소리를 낼 수 있어요. 첫 터치에 소리를 깨웁니다.
   const WAKE_EVENTS = ["pointerdown", "touchend", "click", "keydown"];
@@ -757,7 +770,8 @@
   });
 
   window.IncheonSound = {
-    play, sting, setScene, ambience, duck, hush, setMusic, setSfx, soundscapeFor,
+    play, sting, setScene, ambience, duck, hush, setMusic, setSfx, setVolume, soundscapeFor,
+    get outsideLevel() { return outsideLevel(); },
     get settings() { return { ...settings }; },
     get debug() { return { state: ctx?.state, scene, theme: cur?.name, layers: [...ambLayers.keys()], override: overrideAmb, errors: errors.slice() }; },
   };

@@ -575,11 +575,14 @@ const now = () => (room ? room.now() : Date.now());
 function videoPos(v) { return v.play ? v.pos + (now() - v.at) / 1000 : v.pos; }
 function applyMute() {
   const duck = media.duck ? 0.35 : 1;   // 방송하는 동안은 영상·음악 소리를 줄여요
-  for (const p of [media.vid, media.mus]) { if (!p?.mute) continue; if (media.muted) p.mute(); else { p.unMute(); p.setVolume(Math.round((p === media.mus ? 55 : 90) * duck)); } }
+  const lvl = window.IncheonSound?.outsideLevel ?? 1;   // 게임 소리 메뉴의 '전체 소리' 막대
+  for (const p of [media.vid, media.mus]) { if (!p?.mute) continue; if (media.muted || lvl <= 0) p.mute(); else { p.unMute(); p.setVolume(Math.min(100, Math.round((p === media.mus ? 55 : 90) * duck * lvl))); } }
+  pa?.setVolume?.(lvl);
   pa?.setMuted(media.muted);
 }
 
 // ── 선생님 방송(홀 안내 방송처럼) ─────────────────────────────────────────────────
+window.addEventListener("incheon-go:volume", () => { try { applyMute(); } catch { /* 아트홀을 안 열었으면 무시 */ } });
 function paUnlock() {
   if (!voiceMod) return;
   if (!pa) { pa = new voiceMod.PAPlayer(); pa.setMuted(media.muted); }

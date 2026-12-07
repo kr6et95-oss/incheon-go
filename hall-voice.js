@@ -144,7 +144,7 @@ export class PAPlayer {
     const dry = ctx.createGain(); dry.gain.value = 0.5;
     const verb = ctx.createConvolver(); verb.buffer = hallIR(ctx); const wet = ctx.createGain(); wet.gain.value = 0.36;
     const dly = ctx.createDelay(1); dly.delayTime.value = 0.13; const fb = ctx.createGain(); fb.gain.value = 0.22; const dlp = f("lowpass", 2200); const echo = ctx.createGain(); echo.gain.value = 0.2;
-    const master = this.master = ctx.createGain(); master.gain.value = this.muted ? 0 : 1;
+    const master = this.master = ctx.createGain(); master.gain.value = this.muted ? 0 : (this.vol ?? 1);
     // 마지막 리미터: 소리가 깨지지 않게
     const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -6; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.12;
     const input = this.input = ctx.createGain();
@@ -156,7 +156,9 @@ export class PAPlayer {
     // 알림음은 스피커 색은 빼고 홀 울림만 더해요
     this.bell = ctx.createGain(); this.bell.gain.value = 0.5; this.bell.connect(master); this.bell.connect(verb);
   }
-  setMuted(m) { this.muted = !!m; if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 1, this.ctx.currentTime, 0.03); }
+  setMuted(m) { this.muted = !!m; if (this.master) this.master.gain.setTargetAtTime(m ? 0 : (this.vol ?? 1), this.ctx.currentTime, 0.03); }
+  // 게임의 볼륨 막대(전체 크기)를 따라가요
+  setVolume(v) { this.vol = Math.max(0, Math.min(1.5, Number(v) || 0)); this.setMuted(this.muted); }
   // 딩동댕동(시작) / 동댕동딩(끝). afterVoice 면 남은 목소리가 다 나온 뒤에 울려요.
   chime(up = true, afterVoice = false) {
     this.unlock(); const ctx = this.ctx;

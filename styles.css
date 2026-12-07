@@ -2305,3 +2305,15 @@ body.map-pick .mission-panel, body.map-pick .field-hud, body.map-pick .walk-hud 
 .hall-seatrow b { color: var(--lime); }
 .hall-check { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 .hall-check input { accent-color: var(--lime, #c8f560); margin: 0; }
+
+/* ── 소리 메뉴의 볼륨 막대 ── */
+.sound-vols { display: grid; gap: 7px; margin: 12px 2px 2px; }
+.sound-vols label { display: grid; grid-template-columns: 62px 1fr 30px; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; color: var(--ink); }
+.sound-vols label[hidden] { display: none; }
+.sound-vols b { text-align: right; color: var(--lime, #c8f560); font-variant-numeric: tabular-nums; font-size: 12px; }
+.sound-vols input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 22px; margin: 0; background: transparent; cursor: pointer; touch-action: pan-x; }
+.sound-vols input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: linear-gradient(90deg, var(--lime, #c8f560) var(--p, 50%), rgba(255,255,255,.14) var(--p, 50%)); }
+.sound-vols input[type=range]::-moz-range-track { height: 6px; border-radius: 999px; background: linear-gradient(90deg, var(--lime, #c8f560) var(--p, 50%), rgba(255,255,255,.14) var(--p, 50%)); }
+.sound-vols input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%; background: #fff; border: 3px solid var(--lime, #c8f560); box-shadow: 0 2px 6px rgba(0,0,0,.35); }
+.sound-vols input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid var(--lime, #c8f560); }
+.sound-vols input[type=range]:focus-visible { outline: 2px solid var(--lime, #c8f560); outline-offset: 2px; border-radius: 6px; }
