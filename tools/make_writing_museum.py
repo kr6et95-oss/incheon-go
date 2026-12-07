@@ -241,7 +241,7 @@ drum(circle_c, [7.6, 8.4, 9.0, 8.4, 7.6, 7.2, 7.6], base=3.6, solid=0.2, seed=4.
 # 2) 왼쪽 위에서 흘러 들어오는 벽 (땅에서 솟아 큰 방으로 이어집니다) + 그 옆 잔디 비탈과 난간
 _w2 = spline([(330, 108), (360, 128), (410, 146), (465, 160), (510, 185), (546, 212)])
 ribbon(_w2, [0.3, 1.4, 2.8, 4.6, 6.8, 8.6], taper_start=6)
-berm(_w2[: int(len(_w2) * 0.62)], [0.0, 0.6, 1.4, 2.2], side=-1.0, width=5.0)
+# (잔디 비탈은 뺐어요 — 무늬 없는 판처럼 툭 튀어 보였어요)
 ribbon(spline([(366, 250), (366, 182), (380, 163), (430, 157)]), 2.6, thick=0.7, taper_start=5, taper_end=5)
 ribbon(arc(405, 104, 34, 30, -60, 80), 1.6, thick=0.7, taper_start=3, taper_end=3)
 # 3) 세 마당을 차례로 감싸는 긴 S 자 벽 (두루마리가 풀리는 모양)
@@ -263,17 +263,9 @@ ribbon(spline([(356, 452), (360, 472), (364, 494)]), 7.0)
 # 6) 도로 쪽 입구로 내려가는 굽은 벽
 _w6 = spline([(1005, 387), (950, 392), (905, 412), (876, 445), (864, 490), (868, 535), (888, 565), (925, 592)])
 ribbon(_w6, [0.4, 1.6, 2.6, 3.4, 4.6, 6.0, 7.0, 7.4], taper_start=5)
-berm(_w6[: int(len(_w6) * 0.55)], [0.0, 0.8, 1.6, 2.4], side=1.0, width=4.5)
+# (잔디 비탈은 뺐어요 — 무늬 없는 판처럼 툭 튀어 보였어요)
 ribbon(spline([(797, 452), (815, 460), (822, 520), (815, 592)]), 2.6, thick=0.7)
-# 7) 바깥 낮은 담
-for line in ([(510, 68), (862, 68), (862, 125), (915, 125), (915, 68), (1132, 68), (1132, 492), (872, 492)],):
-    pts = []
-    for a, b in zip(line[:-1], line[1:]):
-        m = max(2, int(math.hypot(b[0] - a[0], b[1] - a[1]) / 6))
-        pts += [(a[0] + (b[0] - a[0]) * k / m, a[1] + (b[1] - a[1]) * k / m) for k in range(m)]
-    pts.append(line[-1])
-    ribbon(pts, 1.4, thick=0.7)
-
+# 7) (바깥 낮은 담은 뺐어요 — 실제로는 없고, 공원 길 옆에 툭 튀어나와 보였어요)
 # 8) 'MW' 이름판: 낮은 검은 판 위에 하얀 지그재그 글자 (사진: 잔디 앞 박물관 표지)
 def sign(px, py, yaw_deg=0.0):
     w, h, t = 3.6, 1.0, 0.35
@@ -365,17 +357,36 @@ img = img.filter(ImageFilter.GaussianBlur(0.9))
 tex = io.BytesIO(); img.save(tex, 'JPEG', quality=86, optimize=True); tex = tex.getvalue()
 
 corners = [(X0, Y0), (X1, Y0), (X1, Y1), (X0, Y1)]
-# 바닥판을 잘게 나눠 붙여요: 배치도를 비스듬히 바로잡은(world) 모양이 곧은 사각형이 아니라서, 한 장이면 길·마당 그림이 벽과 어긋나요
-NX, NY = 28, 18
-for iy in range(NY):
-    for ix in range(NX):
-        u0, u1, v0, v1 = ix / NX, (ix + 1) / NX, iy / NY, (iy + 1) / NY
-        pxy = [(X0 + (X1 - X0) * u, Y0 + (Y1 - Y0) * v) for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
-        ground.quad(*[world(x, y, GROUND) for x, y in pxy], UP, uvs=[(u0, v0), (u1, v0), (u1, v1), (u0, v1)])
-for a, b in zip(corners, corners[1:] + corners[:1]):                # 바닥판 옆면
-    mid = world((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); cen = world((X0 + X1) / 2, (Y0 + Y1) / 2)
-    out = mid - cen; out[1] = 0; out /= np.linalg.norm(out)
-    wall.quad(world(*a, 0), world(*b, 0), world(*b, GROUND), world(*a, GROUND), out)
+# 바닥판: 실제 박물관 터(OpenStreetMap 건물 외곽선) 모양대로만 깔아요. 네모 판을 통째로 깔면 바깥 공원 길·잔디 위로
+# 판 가장자리(포장 띠·옆면)가 툭 튀어나와 보였어요. 외곽선을 삼각형으로 나누고 잘게 쪼개, 꼭짓점마다 배치도 좌표(무늬)를 거꾸로 찾아 붙여요.
+import os as _os
+sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+from cp_osm import earclip
+_osm = json.load(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'ref', 'central-park-osm.json'), encoding='utf-8'))
+_way = next(e for e in _osm.get('elements', _osm) if e.get('id') == 1035289826)
+_kx = 111320 * math.cos(math.radians(37.39443))
+OUT = [((q['lon'] - 126.63828) * _kx, -(q['lat'] - 37.39443) * 110950) for q in _way['geometry']]
+def to_px(x, z):
+    e, n = x, -z
+    a = e * U[0] + n * U[1]; b = e * V[0] + n * V[1]
+    pxs = 1132.0 - (a + 96.0) / S; py = 68.0 + (b + 59.5) / S
+    k = 0.533 * max(py - 90.0, 0.0) / 870.0
+    return (pxs - 1132.0 * k) / (1 - k), py
+def uv_of(x, z):
+    px, py = to_px(x, z)
+    return (min(max((px - X0) / (X1 - X0), 0.0), 1.0), min(max((py - Y0) / (Y1 - Y0), 0.0), 1.0))
+tris = [[OUT[a], OUT[b], OUT[c]] for a, b, c in earclip(OUT)]
+def _split(t, depth=0):
+    A, B, C = [np.array(q) for q in t]
+    e = [np.linalg.norm(B - A), np.linalg.norm(C - B), np.linalg.norm(A - C)]
+    if max(e) < 6.0 or depth > 9: return [t]
+    k = int(np.argmax(e)); P_ = [A, B, C]; m = (P_[k] + P_[(k + 1) % 3]) / 2
+    return _split([P_[k], m, P_[(k + 2) % 3]], depth + 1) + _split([m, P_[(k + 1) % 3], P_[(k + 2) % 3]], depth + 1)
+for t in tris:
+    for a_, b_, c_ in _split(t):
+        pa, pb, pc = (np.array([q[0], GROUND, q[1]]) for q in (a_, b_, c_))
+        ground.tri(pa, pb, pc, UP, uvs=[uv_of(*a_), uv_of(*b_), uv_of(*c_)])
+print('plate tris', len(ground.i) // 3)
 
 # ================= GLB 쓰기 =================
 chunks, views, acc = [], [], []
@@ -391,6 +402,7 @@ def accessor(arr, ctype, typ, target, minmax=False):
     acc.append(a); return len(acc) - 1
 prims = []
 for k, (mesh, with_uv) in enumerate(((wall, False), (roof, False), (ground, True), (slate, False), (glass, False), (grass, False), (rail, False))):
+    if not mesh.p: continue                                                       # 빈 재질(예: 잔디 비탈을 뺀 뒤)은 건너뛰어요
     attrs = {'POSITION': accessor(np.array(mesh.p, np.float32), 5126, 'VEC3', 34962, True),
              'NORMAL': accessor(np.array(mesh.n, np.float32), 5126, 'VEC3', 34962)}
     if with_uv: attrs['TEXCOORD_0'] = accessor(np.array(mesh.t, np.float32), 5126, 'VEC2', 34962)
@@ -406,7 +418,7 @@ gltf = {
         {'name': 'ground', 'pbrMetallicRoughness': {'baseColorTexture': {'index': 0}, 'metallicFactor': 0.0, 'roughnessFactor': 1.0}},
         {'name': 'slate-roof', 'pbrMetallicRoughness': {'baseColorFactor': [0.36, 0.43, 0.5, 1], 'metallicFactor': 0.0, 'roughnessFactor': 0.7}},
         {'name': 'glass', 'pbrMetallicRoughness': {'baseColorFactor': [0.13, 0.18, 0.22, 1], 'metallicFactor': 0.4, 'roughnessFactor': 0.12}},
-        {'name': 'grass-berm', 'pbrMetallicRoughness': {'baseColorFactor': [0.33, 0.45, 0.17, 1], 'metallicFactor': 0.0, 'roughnessFactor': 1.0}},
+        {'name': 'grass-berm', 'pbrMetallicRoughness': {'baseColorFactor': [0.15, 0.3, 0.07, 1], 'metallicFactor': 0.0, 'roughnessFactor': 1.0}},
         {'name': 'rail', 'pbrMetallicRoughness': {'baseColorFactor': [0.08, 0.09, 0.1, 1], 'metallicFactor': 0.3, 'roughnessFactor': 0.5}},
     ],
     'textures': [{'source': 0, 'sampler': 0}],

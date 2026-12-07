@@ -103,6 +103,7 @@ for nm in NEIGHBOR_NAMES:
     for e in _named(nm):
         for r in OSMD.rings(e): GR.fill(NEIGH_M, r)
 NEIGH_M = cv2.dilate(NEIGH_M, _ell(3.0))
+NEIGH_D = dist_out(NEIGH_M, RES)                                             # 둘레 랜드마크 자리에서 떨어진 거리: 그 자리는 언덕 없이 평평하게
 
 # ── 3) 칸마다 종류 ───────────────────────────────────────────────────────
 K_WATER, K_SHORE, K_LAWN, K_PATH, K_PLAZA, K_CYCLE, K_GARDEN, K_BLD, K_DIRT, K_WOOD = range(1, 11)
@@ -134,6 +135,7 @@ def terr(x, z):
     for cx, cz, r, hh in HILLS:
         d = np.hypot(x - cx, z - cz) / r; h += hh * np.clip(1 - d * d, 0, 1) ** 2
     s = GR.sample(SD, x, z); f = np.clip((s - 4.0) / 16.0, 0, 1)
+    gn = np.clip(GR.sample(NEIGH_D, x, z) / 14.0, 0, 1); h = h * gn * gn * (3 - 2 * gn)     # 박물관 같은 둘레 건물 바닥이 언덕에 묻히지 않게
     return LAND0 + h * f * f * (3 - 2 * f)
 SH_S = [0.0, 0.6, 1.0, 1.4, 2.0]; SH_Y = [WY - 0.1, -0.35, -0.35, 0.08, 0.08]
 def shore_y(s): return np.interp(s, SH_S, SH_Y)

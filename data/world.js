@@ -237,7 +237,7 @@ window.INCHEON_GO_WORLD = {
       camera: { zoom: 17.2, pitch: 58, bearing: 220 },
       // AI 생성이 아니라 tools/make_writing_museum.py 로 만든 모델입니다. 실제 미터 좌표라 크기·방향을 건드리지 않습니다.
       // keepFlat: 걸어 보기에서도 바닥판(잔디·분홍 길·마당)과 넓은 지붕을 숨기지 않아요
-      model: { url: "./assets/writing-museum/writing-museum.glb?v=11", fit: "none", recenter: false, groundShadow: false, brightness: 0.9, keepFlat: true },
+      model: { url: "./assets/writing-museum/writing-museum.glb?v=15", fit: "none", recenter: false, groundShadow: false, brightness: 0.9, keepFlat: true },
       map: { clearing: [126.6369, 37.3935, 126.6394, 37.3955], groupedFeatureIds: [3128958850] },
     },
     {
@@ -316,13 +316,13 @@ window.INCHEON_GO_WORLD = {
       camera: { center: [126.6362, 37.3936], zoom: 16, pitch: 55, bearing: -12 },
       // 코드로 직접 만든 모델 (tools/make_central_park.py). 위치는 수상택시를 타는 웨스트보트하우스 기준입니다.
       // parts: 배·분수 물줄기처럼 움직이는 조각. 지도에서는 제자리에 붙고, 걸어 보기에서 움직여요.
-      model: { url: "./assets/central-park/central-park.glb?v=20261209n", parts: "./assets/central-park/central-park-movers.glb?v=20261209n", city: "./assets/central-park/central-park-city.glb?v=20261209n", detail: "./assets/central-park/central-park-detail.glb?v=20261209n", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/central-park/central-park.glb?v=20261209p", parts: "./assets/central-park/central-park-movers.glb?v=20261209p", city: "./assets/central-park/central-park-city.glb?v=20261209p", detail: "./assets/central-park/central-park-detail.glb?v=20261209p", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       // 걸어 보기(walk-3d.js): 복원한 뒤 랜드마크 카드에서 '걸어 보기'를 누르면 공원 안을 미추와 걸으며 기억 조각을 찾아요.
       // spot 은 tools/make_central_park.py 가 움직이는 조각 파일(extras.spots)에 적어 둔 자리 이름입니다.
       walk: {
         start: "start",
         // 걸어 보기 때 둘레에 함께 세우는 랜드마크 (실제 자리)
-        neighbors: [{ id: "tribowl", sink: 1.8 }, "gtower", "writing-museum", "art-center", "city-museum", "posco-tower"],
+        neighbors: [{ id: "tribowl", sink: 1.8 }, "gtower", { id: "writing-museum", sink: 0.08 }, "art-center", "city-museum", "posco-tower"],   // 문자박물관 바닥판이 공원 땅과 같은 높이(2 cm 위)가 되게
         fragments: [
           { spot: "intake", title: "바닷물이 흐르는 수로", text: "센트럴파크 수로에는 바닷물이 흘러요. 바닷물을 끌어와 만든 우리나라 첫 해수공원이에요.", michu: "물가에 서 보면 짭조름한 바다 냄새가 날 거야!" },
           { spot: "fish", title: "바닷물고기가 사는 수로", text: "수로의 바닷물은 공원에서 약 4km 떨어진 곳에서 끌어와 세 단계에 걸쳐 깨끗하게 거른 물이에요. 그래서 수로에는 숭어, 우럭, 망둑어 같은 바닷물고기가 살아요. 수로에 담긴 물은 무려 9만 톤쯤 돼요.", michu: "계단에 앉아서 물속을 봐! 숭어가 휙 지나갈지도 몰라." },
