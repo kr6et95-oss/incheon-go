@@ -12,6 +12,8 @@ glbkit.save_small / Mesh.save 가 저장 직전에 부릅니다. 끄려면 환�
 import os
 import numpy as np
 
+BAKE_VERSION = "2-ground-soft"                 # 굽는 방법이 바뀌면 올려요(glbkit 캐시가 옛 결과를 쓰지 않게)
+
 def _fib_dirs(n):
     """하늘 반구에 고르게 퍼진 방향 n 개 (y > 0)."""
     k = np.arange(n) + 0.5
@@ -113,6 +115,22 @@ def bake(P, I, Ccols, name="model"):
     ao = (sums / cnts)[inv].reshape(-1, 3)
     gl = glossy_mask(C.mean(1))                                         # 그늘을 넣기 전 색으로 고릅니다
     shade = 0.3 + 0.7 * np.clip(ao, 0, 1) ** 1.5                          # 완전히 가려도 너무 까맣지 않게
+    # 평평한 땅(잔디·길): 나무 밑 그늘이 삼각형 모양 그대로 진하게 찍히면 '파인 구덩이'처럼 보여요.
+    # 그래서 땅에서는 그늘을 둘레 약 5 m 로 고르게 번지게 하고, 덜 진하게 넣어요.
+    e1, e2 = T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]; nn = np.cross(e1, e2)
+    flat = np.abs(nn[:, 1]) > 0.85 * np.maximum(np.linalg.norm(nn, axis=1), 1e-12)
+    if flat.any():
+        V = T[flat].reshape(-1, 3); A = np.clip(ao[flat].reshape(-1), 0, 1); cs = 1.6
+        ix = np.floor(V[:, 0] / cs).astype(np.int64); iz = np.floor(V[:, 2] / cs).astype(np.int64)
+        kk = ix * 1_000_003 + iz; uk, inv2 = np.unique(kk, return_inverse=True)
+        ssum = np.bincount(inv2, A); scnt = np.bincount(inv2).astype(float)
+        tot, totn = np.zeros(len(A)), np.zeros(len(A))
+        for dx in (-1, 0, 1):
+            for dz in (-1, 0, 1):
+                q = (ix + dx) * 1_000_003 + (iz + dz); j = np.searchsorted(uk, q); j = np.clip(j, 0, len(uk) - 1); ok = uk[j] == q
+                tot[ok] += ssum[j[ok]]; totn[ok] += scnt[j[ok]]
+        As = tot / np.maximum(totn, 1)
+        shade[flat] = (0.52 + 0.48 * As ** 1.3).reshape(-1, 3)
     C = (C ** 2.2 * shade[..., None]) ** (1 / 2.2)
     if os.environ.get("GLB_AO_DEBUG"): C = np.repeat(ao[..., None], 3, -1)
     print(f"  bake {name}: tris {n0} -> {len(T)}, ao mean {ao.mean():.2f}, pix {pix:.2f} m, glossy {gl.sum()}")

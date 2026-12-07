@@ -140,13 +140,17 @@ def triangulate(points, R, cls_img, keep=None):
     pts = np.asarray(points, float)
     key = np.round(pts * 50).astype(np.int64); _, first = np.unique(key[:, 0] * 10_000_019 + key[:, 1], return_index=True)
     pts = pts[np.sort(first)]
+    # Subdiv2D 는 점을 float32 로 기억해요. 원래(float64) 값으로 번호를 찾으면 반올림이 어긋나는 점이 생겨
+    # 그 둘레 삼각형이 통째로 빠지고 → 땅에 구멍(파인 곳)이 났어요. 처음부터 float32 값으로 맞춰 둬요.
+    pts = pts.astype(np.float32).astype(np.float64)
     lo, hi = pts.min(0) - 5, pts.max(0) + 5
     sub = cv2.Subdiv2D((float(lo[0]), float(lo[1]), float(hi[0] - lo[0]), float(hi[1] - lo[1])))
     sub.insert([(float(x), float(z)) for x, z in pts])
     tl = sub.getTriangleList().reshape(-1, 3, 2)
     ok = np.all((tl >= lo) & (tl <= hi), axis=(1, 2)); tl = tl[ok]
-    idx = {(int(round(x * 50)), int(round(z * 50))): k for k, (x, z) in enumerate(pts)}
-    T = np.array([[idx.get((int(round(x * 50)), int(round(z * 50))), -1) for x, z in t] for t in tl])
+    idx = {(float(np.float32(x)), float(np.float32(z))): k for k, (x, z) in enumerate(pts)}
+    T = np.array([[idx.get((float(np.float32(x)), float(np.float32(z))), -1) for x, z in t] for t in tl])
+    print(f"  triangulate: {len(pts)} pts, {len(T)} tris, unmatched {int((T < 0).any(1).sum())}")
     T = T[(T >= 0).all(1)]
     c = pts[T].mean(1)
     K = R.sample(cls_img, c[:, 0], c[:, 1])

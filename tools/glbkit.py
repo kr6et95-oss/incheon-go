@@ -198,7 +198,8 @@ def _pack(mesh, name):
     if cache:
         import hashlib, pickle, time
         h = hashlib.md5(); h.update(np.asarray(mesh.p, np.float64).tobytes()); h.update(np.asarray(mesh.c, np.float64).tobytes()); h.update(np.asarray(mesh.i, np.int64).tobytes())
-        h.update(os.environ.get("GLB_BAKE_LMAX", "").encode()); fn = os.path.join(cache, h.hexdigest() + ".pkl")
+        from bake import BAKE_VERSION
+        h.update(os.environ.get("GLB_BAKE_LMAX", "").encode()); h.update(BAKE_VERSION.encode()); fn = os.path.join(cache, h.hexdigest() + ".pkl")
         if os.path.exists(fn):
             with open(fn, "rb") as f: return pickle.load(f)
         bud = float(os.environ.get("GLB_PACK_BUDGET", 0) or 0)
