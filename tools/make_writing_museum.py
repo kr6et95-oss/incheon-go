@@ -22,6 +22,9 @@ S = 0.199                                  # 1 px = 약 0.2 m
 U = np.array([0.760, -0.650])              # 길과 나란한 방향(남동쪽), (동, 북)
 V = np.array([0.650, 0.760])               # 길 쪽(북동쪽)
 def world(px, py, h=0.0):
+    # 항공 사진이 비스듬히 찍혀(아래쪽일수록 왼쪽으로 밀림) 남동쪽 끝이 실제보다 30~50 m 밖(길 건너)으로 나가 있었어요.
+    # OpenStreetMap 건물 외곽선(남동쪽 변이 큰길을 따라 비스듬함)에 맞게, 북서쪽 끝(px 1132)은 그대로 두고 아래로 갈수록 오른쪽으로 밀어요.
+    px = px + (1132.0 - px) / 870.0 * 0.533 * max(py - 90.0, 0.0)
     a = -96.0 + (1132.0 - px) * S          # 북서쪽 변 = 배치도 오른쪽 끝(px 1132)
     b = -59.5 + (py - 68.0) * S            # 남서쪽 변 = 배치도 위쪽 끝(py 68). 큰길에 닿지 않게 3 m 안쪽
     e, n = a * U + b * V
@@ -53,7 +56,7 @@ class Mesh:
         self.t += uvs if uvs else [(0, 0)] * 3
         self.i += [k, k + 1, k + 2]
 
-wall, roof, ground, slate = Mesh(), Mesh(), Mesh(), Mesh()
+wall, roof, ground, slate, glass = Mesh(), Mesh(), Mesh(), Mesh(), Mesh()
 UP = np.array([0, 1.0, 0])
 
 def spline(points, closed=False, step=3.0):
@@ -124,8 +127,33 @@ def cap(curve, height, mesh=None, peak=None):
         if nrm[1] < 0: nrm = -nrm
         mesh.tri(top, a, b, nrm)
 
+def glazing(curve, frac=0.55, seed=0.0, h0=0.5, h1=3.3, thick=0.95):
+    """닫힌 방의 바깥 벽 아래쪽에 띠처럼 두른 통유리(사진: 흰 두루마리 아래로 어두운 유리면이 보여요) + 가는 흰 창틀."""
+    c = np.array(curve, float)
+    if np.allclose(c[0], c[-1]): c = c[:-1]
+    n = len(c); cen = c.mean(0)
+    tan = np.roll(c, -1, 0) - np.roll(c, 1, 0); tan /= np.linalg.norm(tan, axis=1, keepdims=True)
+    nor = np.stack([-tan[:, 1], tan[:, 0]], 1)
+    flip = np.sum(nor * (c - cen), 1) < 0; nor[flip] *= -1                      # 바깥쪽
+    off = c + nor * ((thick / 2 + 0.06) / S)
+    seg = np.linalg.norm(np.diff(np.vstack([c, c[:1]]), axis=0), axis=1) * S; dist = np.cumsum(seg)
+    on = np.sin(dist / 9.0 + seed) > 1 - 2 * frac
+    last = -99.0
+    for i in range(n):
+        j = (i + 1) % n
+        if not (on[i] and on[j]): continue
+        a, b = world(*off[i], GROUND + h0), world(*off[j], GROUND + h0)
+        a2, b2 = world(*off[i], GROUND + h1), world(*off[j], GROUND + h1)
+        o = world(*(c[i] + nor[i] * 10), 0) - world(*c[i], 0)
+        glass.quad(a, b, b2, a2, o / np.linalg.norm(o))
+        if dist[i] - last > 2.6:                                                 # 창틀
+            last = dist[i]; t = np.array([tan[i][0], 0, 0]); w = world(*(off[i] + nor[i] * 0.04 / S), 0) - world(*off[i], 0)
+            p0 = world(*(off[i] + nor[i] * 0.05 / S), GROUND + h0); p1 = world(*(off[i] + nor[i] * 0.05 / S), GROUND + h1)
+            e = (world(*(off[i] + tan[i] * 0.09 / S), 0) - world(*off[i], 0))
+            wall.quad(p0 - e, p0 + e, p1 + e, p1 - e, o / np.linalg.norm(o))
+
 # ================= 건물 =================
-H = 8.4   # 실제(약 6~8 m)보다 조금 높여 게임 지도에서 잘 보이게 했습니다.
+H = 7.2   # 실제(약 6~8 m) 높이. 걸어 보기에서 벽처럼 막아서지 않게 조금 낮췄어요.
 # 1) 지붕을 얹은 큰 방들 (자갈 지붕 둘, 흰 지붕 하나)
 blob_a = spline([(548, 202), (580, 186), (650, 180), (720, 185), (749, 206), (737, 246), (700, 268), (640, 278), (590, 270), (553, 240)], closed=True)
 ribbon(blob_a, H, closed=True); cap(blob_a, H - 0.8)
@@ -141,7 +169,7 @@ ribbon(arc(405, 104, 34, 30, -60, 80), 1.6, thick=0.7, taper_start=3, taper_end=
 s_wall = spline([(433, 236), (450, 211), (480, 202), (512, 215), (524, 245), (515, 278), (488, 296), (455, 300), (438, 318), (434, 350), (450, 378),
                  (490, 388), (530, 382), (552, 360), (550, 325), (545, 295), (558, 277), (578, 286), (584, 320), (590, 355), (612, 376), (660, 382),
                  (700, 370), (718, 345), (712, 318), (698, 308)])
-ribbon(s_wall, 6.8, taper_start=10, taper_end=8)
+ribbon(s_wall, 6.0, taper_start=14, taper_end=10)
 # 4) 오른쪽의 작은 두루마리들
 ribbon(spline([(874, 226), (880, 201), (905, 187), (940, 195), (960, 220), (985, 240), (1015, 235), (1027, 215), (1015, 195), (990, 188), (963, 200)]), 5.6, taper_start=7, taper_end=7)
 ribbon(spline([(905, 340), (903, 302), (925, 275), (960, 262), (1000, 270), (1025, 295), (1027, 325), (1010, 352), (975, 375), (940, 381), (915, 367)]), 6.2, taper_end=9)
@@ -153,6 +181,8 @@ ribbon(room_1, 7.0, closed=True); cap(room_1, 6.3, mesh=slate)
 room_2 = spline([(362, 492), (432, 490), (468, 493), (497, 508), (510, 538), (503, 572), (478, 593), (440, 597), (396, 577), (372, 542)], closed=True)
 ribbon(room_2, 7.0, closed=True); cap(room_2, 6.3, mesh=slate)
 ribbon(spline([(356, 452), (360, 472), (364, 494)]), 7.0)
+for k, cv in enumerate((blob_a, blob_b, circle_c, room_1, room_2)):
+    glazing(cv, frac=0.5, seed=k * 1.7)
 # 6) 도로 쪽 입구로 내려가는 굽은 벽
 ribbon(spline([(1005, 387), (950, 392), (905, 412), (876, 445), (864, 490), (868, 535), (888, 565), (925, 592)]), 7.0, taper_start=14)
 ribbon(spline([(797, 452), (815, 460), (822, 520), (815, 592)]), 2.6, thick=0.7)
@@ -251,7 +281,7 @@ def accessor(arr, ctype, typ, target, minmax=False):
     if minmax: a['min'] = arr.min(0).tolist(); a['max'] = arr.max(0).tolist()
     acc.append(a); return len(acc) - 1
 prims = []
-for k, (mesh, with_uv) in enumerate(((wall, False), (roof, False), (ground, True), (slate, False))):
+for k, (mesh, with_uv) in enumerate(((wall, False), (roof, False), (ground, True), (slate, False), (glass, False))):
     attrs = {'POSITION': accessor(np.array(mesh.p, np.float32), 5126, 'VEC3', 34962, True),
              'NORMAL': accessor(np.array(mesh.n, np.float32), 5126, 'VEC3', 34962)}
     if with_uv: attrs['TEXCOORD_0'] = accessor(np.array(mesh.t, np.float32), 5126, 'VEC2', 34962)
@@ -262,10 +292,11 @@ gltf = {
     'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': [{'name': 'writing-museum', 'mesh': 0}],
     'meshes': [{'primitives': prims}],
     'materials': [
-        {'name': 'white-wall', 'pbrMetallicRoughness': {'baseColorFactor': [0.9, 0.9, 0.87, 1], 'metallicFactor': 0.0, 'roughnessFactor': 0.85}},
+        {'name': 'white-wall', 'pbrMetallicRoughness': {'baseColorFactor': [0.95, 0.95, 0.93, 1], 'metallicFactor': 0.0, 'roughnessFactor': 0.7}},
         {'name': 'roof', 'pbrMetallicRoughness': {'baseColorFactor': [0.6, 0.55, 0.47, 1], 'metallicFactor': 0.0, 'roughnessFactor': 0.95}},
         {'name': 'ground', 'pbrMetallicRoughness': {'baseColorTexture': {'index': 0}, 'metallicFactor': 0.0, 'roughnessFactor': 1.0}},
         {'name': 'slate-roof', 'pbrMetallicRoughness': {'baseColorFactor': [0.36, 0.43, 0.5, 1], 'metallicFactor': 0.0, 'roughnessFactor': 0.7}},
+        {'name': 'glass', 'pbrMetallicRoughness': {'baseColorFactor': [0.16, 0.22, 0.27, 1], 'metallicFactor': 0.35, 'roughnessFactor': 0.14}},
     ],
     'textures': [{'source': 0, 'sampler': 0}],
     'images': [{'bufferView': img_view, 'mimeType': 'image/jpeg', 'name': 'site-plan'}],
@@ -280,4 +311,4 @@ with open(out_path, 'wb') as f:
     f.write(struct.pack('<II', len(bb), 0x004E4942)); f.write(bb)
 cs = np.array([world(x, y) for x, y in corners])
 print('bbox lon/lat', (126.63828 + cs[:, 0].min() / 88440).round(5), (37.39443 - cs[:, 2].max() / 110950).round(5), (126.63828 + cs[:, 0].max() / 88440).round(5), (37.39443 - cs[:, 2].min() / 110950).round(5))
-print('saved', out_path, round((28 + len(jb) + len(bb)) / 1024), 'KB', 'tris', sum(len(m.i) for m in (wall, roof, ground, slate)) // 3)
+print('saved', out_path, round((28 + len(jb) + len(bb)) / 1024), 'KB', 'tris', sum(len(m.i) for m in (wall, roof, ground, slate, glass)) // 3)

@@ -832,8 +832,8 @@ function loadNeighbors(list, root, url) {
       // 모형에 딸린 넓고 납작한 땅 사진판(위성 사진·자리 사진)은 걸어 보기 들판과 겹쳐 울퉁불퉁해 보여서 숨겨요
       gltf.scene.updateMatrixWorld(true);
       gltf.scene.traverse((o) => {
-        if (!o.isMesh) return; const b = new THREE.Box3().setFromObject(o), sz = b.getSize(new THREE.Vector3());
-        if (sz.y < 0.6 && Math.max(sz.x, sz.z) > 60) o.visible = false;
+        if (!o.isMesh || nb.def.model.keepFlat) return; const b = new THREE.Box3().setFromObject(o), sz = b.getSize(new THREE.Vector3());
+        if (sz.y < 0.6 && Math.max(sz.x, sz.z) > 60 && b.min.y < 1.0) o.visible = false;                   // 땅에 붙은 판만 (넓은 지붕은 그대로)
       });
       const g = fitNeighbor(nb.def, gltf.scene); g.position.set(nb.x, -0.25 - nb.sink, nb.z);   // sink: 모형 밑받침(모형에 붙은 물)을 물마당 아래로 내려요
       softenNeighbor(g, nb.def, g.position.y);
@@ -879,7 +879,9 @@ function softenNeighbor(g, def = {}, baseY = 0) {
     vec3 lamp = mix(vec3(1.0, 0.82, 0.55), vec3(0.82, 0.92, 1.0), step(0.55, fract(sin(cell.y * 7.13) * 91.7)));
     totalEmissiveRadiance += lamp * win * on * uNight * 1.15;
     diffuseColor.rgb *= 1.0 - 0.55 * uNight;` : `
-    totalEmissiveRadiance += vec3(1.0, 0.84, 0.6) * (0.35 + 0.65 * diffuseColor.rgb) * uNight * 0.5 * (1.0 - smoothstep(0.0, ${(Math.max(8, H) * 1.15).toFixed(1)}, hy));`;
+    totalEmissiveRadiance += vec3(1.0, 0.84, 0.6) * (0.35 + 0.65 * diffuseColor.rgb) * uNight * 0.5 * (1.0 - smoothstep(0.0, ${(Math.max(8, H) * 1.15).toFixed(1)}, hy));
+    diffuseColor.rgb *= 0.8 + 0.2 * smoothstep(0.0, 2.2, hy);                         // 땅에 닿는 곳은 살짝 어둡게(붕 떠 보이지 않게)${def.id === "writing-museum" ? `
+    diffuseColor.rgb *= 1.0 - 0.06 * step(0.93, fract(hy / 1.15));                    // 흰 판 이음줄: 종이를 겹쳐 쌓은 듯한 가는 가로줄` : ""}`;
       mat.onBeforeCompile = (sh) => {
         sh.uniforms.uHaze = { value: HORIZON }; sh.uniforms.uNight = waterUniforms.uNight;
         sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vNbPos;")
