@@ -81,6 +81,7 @@ function build() {
       <div class="hall-views" role="group" aria-label="보는 방법">
         <button type="button" class="hall-btn" data-h-first hidden title="내 자리에서 1인칭으로 보기">👀 1인칭</button>
         <button type="button" class="hall-btn" data-h-big title="스크린 크게 보기">📺</button>
+        <button type="button" class="hall-btn skip" data-h-skip hidden title="유튜브 광고가 나오면 눌러요. 스크린 속 '광고 건너뛰기' 버튼을 직접 누를 수 있게 해요">⏭ 광고 건너뛰기</button>
       </div>
       <button type="button" class="hall-btn" data-h-sound title="소리 끄기/켜기">🔊</button>
       <button type="button" class="hall-btn mic" data-h-mic hidden title="홀 안내 방송처럼 내 목소리를 모두에게 보내요">🎙️ 방송</button>
@@ -113,7 +114,7 @@ function build() {
   const $ = (s) => wrap.querySelector(s);
   ui = {
     wrap, css: $(".hall-css"), canvas: $(".hall-canvas"), people: $("[data-h-people]"), hint: $("[data-h-hint]"), loading: $("[data-h-loading]"),
-    toast: $("[data-h-toast]"), play: $("[data-h-play]"), bar: $("[data-h-bar]"), sit: $("[data-h-sit]"), big: $("[data-h-big]"), first: $("[data-h-first]"), floats: $("[data-h-floats]"), snd: $("[data-h-sound]"),
+    toast: $("[data-h-toast]"), play: $("[data-h-play]"), bar: $("[data-h-bar]"), sit: $("[data-h-sit]"), big: $("[data-h-big]"), skip: $("[data-h-skip]"), first: $("[data-h-first]"), floats: $("[data-h-floats]"), snd: $("[data-h-sound]"),
     teacherBtn: $("[data-h-teacher]"), join: $("[data-h-join]"), form: $("[data-h-form]"), err: $("[data-h-err]"), note: $("[data-h-note]"),
     codeWrap: $("[data-h-codewrap]"), asTeacher: $("[data-h-asteacher]"), go: $("[data-h-go]"), panel: $("[data-h-panel]"), pBody: $("[data-p-body]"),
     pNow: $("[data-p-now]"), pInfo: $("[data-p-info]"), music: $("[data-h-music]"), mic: $("[data-h-mic]"), onair: $("[data-h-onair]"),
@@ -131,6 +132,7 @@ function build() {
     if (me.seat >= 0) { view.seatPref = "screen"; setView("screen"); }
     else setView(view.mode === "big" ? "follow" : "screen");
   });
+  ui.skip.addEventListener("click", () => setYtTouch(!ytTouch.on));
   ui.snd.addEventListener("click", () => { media.muted = !media.muted; ui.snd.textContent = media.muted ? "🔇" : "🔊"; applyMute(); });
   ui.play.addEventListener("click", () => { media.userKick = true; ui.play.hidden = true; paUnlock(); media.vid?.playVideo?.(); media.mus?.playVideo?.(); applyMute(); });
   ui.mic.addEventListener("click", toggleMic);
@@ -676,10 +678,58 @@ function voiceTick(on) {
     ui.onair.classList.toggle("talk", !caster && talking);
   }, 200);
 }
+// ── 유튜브 광고 건너뛰기 ─────────────────────────────────────────────────────────
+// 유튜브는 광고를 코드로 건너뛰게 하지 않아요(약관). 대신 이 버튼을 누르면 잠깐 동안 3D 화면 대신
+// 스크린 속 유튜브 화면을 직접 누를 수 있게 해서, 유튜브가 띄우는 '광고 건너뛰기' 버튼을 각자 누를 수 있어요.
+const ytTouch = { on: false, timer: 0, flat: false, flatT: 0 };
+// 3D 로 기울여 그린 화면(CSS3D)은 브라우저가 누른 자리를 잘 못 찾아요. 그래서 누르는 동안만 스크린을
+// 지금 보이는 자리·크기 그대로 납작한 2D 로 눕혀 둬요(유튜브 창을 옮기지 않아 영상이 다시 시작되지 않아요).
+function flattenScreen(on) {
+  const el = screen3.el, view = ui?.css?.firstElementChild, cam = view?.firstElementChild;
+  if (!el || !view || !cam) return;
+  if (on) {
+    const r = el.getBoundingClientRect(), base = ui.css.getBoundingClientRect();
+    if (r.width < 40) return;
+    ytTouch.flat = true;
+    ytTouch.saved = [view.style.transform, cam.style.transform, el.style.transform, el.style.transformOrigin];   // 3D 그림기는 같은 값이면 다시 안 써요 → 되돌릴 값을 기억
+    view.style.transform = "none"; cam.style.transform = "none";
+    el.style.transformOrigin = "0 0";
+    el.style.transform = `translate(${(r.left - base.left).toFixed(1)}px, ${(r.top - base.top).toFixed(1)}px) scale(${(r.width / el.offsetWidth).toFixed(5)}, ${(r.height / el.offsetHeight).toFixed(5)})`;
+  } else if (ytTouch.flat) {
+    ytTouch.flat = false;
+    const [vt, ct, et, eo] = ytTouch.saved || ["", "", "", ""];
+    view.style.transform = vt; cam.style.transform = ct; el.style.transform = et; el.style.transformOrigin = eo;   // 3D 자리로 되돌려요
+  }
+}
+function setYtTouch(on) {
+  if (!ui) return;
+  ytTouch.on = on; clearTimeout(ytTouch.timer); ytTouch.timer = 0; clearTimeout(ytTouch.flatT);
+  ui.wrap.classList.toggle("yt-touch", on);
+  ui.skip.classList.toggle("on", on);
+  ui.skip.textContent = on ? "✅ 다 됐어요" : "⏭ 광고 건너뛰기";
+  if (on) {
+    const wasBig = view.mode === "big";
+    if (!wasBig) setView("screen");   // 스크린을 크게 보여 줘야 버튼을 누르기 쉬워요
+    ytTouch.flatT = setTimeout(() => { if (ytTouch.on) flattenScreen(true); }, wasBig ? 60 : 1400);   // 카메라가 스크린 앞으로 다 온 뒤에
+    toast("스크린 오른쪽 아래에 '광고 건너뛰기'가 나오면 눌러요. (광고가 5초쯤 지나야 나와요. 건너뛸 수 없는 광고도 있어요)", 6000);
+    ytTouch.timer = setTimeout(() => setYtTouch(false), 40000);
+  } else flattenScreen(false);
+}
+window.addEventListener("resize", () => { if (ytTouch.flat) { flattenScreen(false); setTimeout(() => ytTouch.on && flattenScreen(true), 120); } });
+// 스크린(유튜브)을 누르면 창의 초점이 유튜브로 넘어가요: 몇 초 뒤 다시 3D 화면을 움직일 수 있게 돌려놔요
+window.addEventListener("blur", () => {
+  if (!ytTouch.on) return;
+  setTimeout(() => {
+    if (!ytTouch.on || document.activeElement?.tagName !== "IFRAME") return;
+    clearTimeout(ytTouch.timer); ytTouch.timer = setTimeout(() => { setYtTouch(false); try { window.focus(); } catch { /* 무시 */ } }, 7000);
+  }, 0);
+});
 async function syncMedia(t) {
   if (t - media.lastSync < 0.8) return; media.lastSync = t;
   const st = state;
   // 영상
+  const hasVid = st?.kind === "video" && !!st.id;
+  if (ui.skip.hidden === hasVid) { ui.skip.hidden = !hasVid; if (!hasVid && ytTouch.on) setYtTouch(false); }
   if (st?.kind === "video" && st.id) {
     if (!media.vid && !media.vidLoading) {
       media.vidLoading = true;
@@ -1142,6 +1192,7 @@ async function close() {
   state = null; if (screen3.sc) { screen3.want = 0; screen3.roll = 0; } houseWant = houseK = 1;
   seatCmd = null; seatJoinDone = false; autoTry = 0; me.autoSitting = false;
   me.seat = -1; me.mode = "walk"; ui.panel.hidden = true; ui.play.hidden = true; ui.floats.innerHTML = ""; floats.length = 0;
+  setYtTouch(false); ui.skip.hidden = true;
   try { window.IncheonSound?.hush(false); } catch { /* 소리 없음 */ }
   sound("close");
   try { window.incheonGo?.map?.triggerRepaint(); window.incheonGo?.colorMap?.triggerRepaint(); } catch { /* 지도 없음 */ }
@@ -1241,7 +1292,7 @@ function frame(nowMs) {
   raf = requestAnimationFrame(frame);
   const t = nowMs / 1000, dt = Math.min(0.1, Math.max(0, t - lastT)); lastT = t;
   if (!hall) { renderer.render(scene, camera); return; }
-  if (!room || !myAv) { idleCamera(t); renderer.render(scene, camera); cssRenderer.render(cssScene, camera); return; }
+  if (!room || !myAv) { idleCamera(t); renderer.render(scene, camera); if (!ytTouch.flat) cssRenderer.render(cssScene, camera); return; }
   if (floats.length) stepFloats(dt);
 
   // 키보드: 카메라 기준으로 걷기
@@ -1322,7 +1373,7 @@ function frame(nowMs) {
 
   updateCamera(t, dt);
   renderer.render(scene, camera);
-  cssRenderer.render(cssScene, camera);
+  if (!ytTouch.flat) cssRenderer.render(cssScene, camera);   // 광고 건너뛰기 중에는 스크린을 납작하게 눕혀 둬요(아래 flattenScreen)
 }
 function idleCamera(t) {
   // 들어가기 전: 무대 쪽을 천천히 둘러봐요

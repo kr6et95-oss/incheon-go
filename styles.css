@@ -2171,6 +2171,11 @@ body.map-pick .mission-panel, body.map-pick .field-hud, body.map-pick .walk-hud 
 .hall-scr > div { position: absolute; inset: 0; display: none; }
 .hall-scr.yt .hall-scr-yt, .hall-scr.img .hall-scr-img { display: block; }
 .hall-scr-yt iframe { width: 100%; height: 100%; border: 0; pointer-events: none; }
+/* 광고 건너뛰기: 잠깐 동안 3D 화면 대신 스크린 속 유튜브를 직접 눌러요 */
+.hall-view.yt-touch .hall-canvas { pointer-events: none; }
+.hall-view.yt-touch .hall-scr, .hall-view.yt-touch .hall-scr-yt, .hall-view.yt-touch .hall-scr-yt iframe { pointer-events: auto; }
+.hall-btn.skip { background: rgba(255,214,110,.16); }
+.hall-btn.skip.on { background: var(--lime); color: #10241a; }
 .hall-scr-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 1.1s ease; }
 .hall-scr-img img.on { opacity: 1; }
 .hall-scr-img p { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); margin: 0; padding: 10px 26px; border-radius: 999px; background: rgba(0,0,0,.6); color: #fff; font-size: 34px; font-weight: 700; white-space: nowrap; }
