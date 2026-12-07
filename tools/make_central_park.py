@@ -969,7 +969,7 @@ for k, x in enumerate([-132, -74, 2, 38, 52, 112, 186, 262, 330]):
     PARTS.append((f"mullet{k}", "mullet", FISH, (q[0], WY, q[1]), float(yaw_at(i) + (np.pi if BR.random() < 0.5 else 0.0)), {"kind": "leap", "r": 6.0, "phase": float(k * 1.37 + BR.uniform(0, 1))}))
 for k, (x, z, yw) in enumerate(EAST_FISH):
     PARTS.append((f"emullet{k}", "mullet", FISH, (x, WY, z), yw, {"kind": "leap", "r": 7.0, "phase": float(k * 1.91 + 0.3)}))
-extras = {"water": WY, "water2": TB_WY, "spots": SPOTS, "taxi": TAXI_ROUTE,
+extras = {"water": WY, "water2": TB_WY, "spots": SPOTS, "taxi": TAXI_ROUTE, "sound": SOUND_MAP,
           "cityBox": [-560, -1200, 1890, 660],                                 # 둘레 도시 모형이 있는 곳: 먼 빌딩 숲은 이 밖에만
           "sway": 1.5,                                                         # 잎·풀이 바람에 살랑여요(걸어 보기 셰이더)
           "cell": 0.7,                                                         # 걸을 곳 칸 크기(공원 전체가 넓어서 0.7 m)

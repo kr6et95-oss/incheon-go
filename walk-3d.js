@@ -728,7 +728,7 @@ async function loadWorld(def) {
     sc.updateMatrixWorld(true);
     sc.traverse((o) => { if (o.isMesh) { o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld); tiles.push({ o, c: bs.center, r: bs.radius, far }); } });
   }
-  const data = { root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles };
+  const data = { root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null };
   cache.set(def.id, data);
   loadNeighbors(near, root, url); // 둘레 랜드마크는 장면이 뜬 뒤 하나씩 나타나요
   return data;
@@ -1135,8 +1135,40 @@ function makeSplash() {
   const ring = new THREE.Mesh(splashGeo, new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: 0, depthWrite: false }));
   ring.visible = false; ring.renderOrder = 3; return ring;
 }
+// ── 걸어 보기 소리: 서 있는 자리(소리 지도 extras.sound)와 분수·수상택시 거리에 따라 배경 소리 층 크기를 바꿔요 ──
+let soundMixAt = 0;
+const _fwd = new THREE.Vector3();
+function panOf(x, z) {
+  camera.getWorldDirection(_fwd); const dx = x - camera.position.x, dz = z - camera.position.z, l = Math.hypot(dx, dz) || 1;
+  return Math.max(-0.9, Math.min(0.9, (dx * -_fwd.z + dz * _fwd.x) / l));
+}
+function sfxAt(name, x, z, range) {
+  const d = Math.hypot(x - me.pos.x, z - me.pos.z); if (d > range) return;
+  try { window.IncheonSound?.play(name, { gain: Math.max(0.15, 1 - d / range), pan: panOf(x, z) }); } catch { /* 소리 없음 */ }
+}
+function updateWalkSound(t) {
+  const S = world?.sound, snd = window.IncheonSound;
+  if (!S || !snd?.walkMix || t < soundMixAt) return;
+  soundMixAt = t + 0.5;
+  const at = (ch) => {
+    const i = Math.floor((me.pos.x - S.x0) / S.cell), j = Math.floor((me.pos.z - S.z0) / S.cell);
+    return i < 0 || j < 0 || i >= S.w || j >= S.h || !S[ch] ? 0 : (S[ch].charCodeAt(j * S.w + i) - 48) / 9;
+  };
+  let jet = 1e9, boat = 1e9;
+  for (const it of world.movers) {
+    if (it.kind !== "jet" && it.kind !== "taxi") continue;
+    const d = Math.hypot(it.obj.position.x - me.pos.x, it.obj.position.z - me.pos.z);
+    if (it.kind === "jet") jet = Math.min(jet, d); else boat = Math.min(boat, d);
+  }
+  const c01 = (v) => Math.max(0, Math.min(1, v)), forest = at("forest"), city = at("city");
+  try {
+    snd.walkMix({ birds: c01(0.5 + 0.5 * forest - 0.35 * city), leaves: 0.2 + 0.8 * forest, lap: at("water"), fountain: c01(1 - (jet - 4) / 28),
+      city: city * 0.9, crowd: at("crowd") * 0.8, boat: c01(1 - (boat - 6) / 45) });
+  } catch { /* 소리 없음 */ }
+}
 // 미추가 다가오면: 무리가 조금씩 엇갈려 미추 반대쪽으로 날아올라요
 function startle(movers, it, t) {
+  sfxAt("flutter", it.obj.position.x, it.obj.position.z, 30);
   const dx = it.obj.position.x - me.pos.x, dz = it.obj.position.z - me.pos.z, l = Math.hypot(dx, dz) || 1;
   for (const b of movers.flocks?.get(it.flock) || [it]) {
     if (b.fly >= 0) continue;
@@ -1324,6 +1356,8 @@ function animateMovers(movers, t, dt) {
       let k = -1, rx = sx, rz = sz;
       if (loc < 0.7) { k = loc / 0.7; rx -= dx * 0.75; rz -= dz * 0.75; }
       else if (loc >= L && loc < L + 0.9) { k = (loc - L) / 0.9; rx += dx * 0.75; rz += dz * 0.75; }
+      if (it.lastC !== c) { it.lastC = c; it.splashed = false; }
+      if (!it.splashed && loc >= L && loc < L + 0.3) { it.splashed = true; if (obj.visible || u >= 1) sfxAt("splash", sx, sz, 45); }
       it.splash.visible = k >= 0;
       if (k >= 0) { it.splash.position.set(rx, it.base.y + 0.03, rz); it.splash.scale.setScalar(0.3 + k * 1.5); it.splash.material.opacity = 0.75 * (1 - k); }
     } else if (it.kind === "flap") {
@@ -1460,6 +1494,7 @@ function frame(now) {
   const calm = reducedMotion();
   waterUniforms.uTime.value = t;
   animateMovers(world.movers, t, dt);
+  updateWalkSound(t);
   if (world.tiles?.length) {
     const far = LOW_POWER ? 460 : 1100;
     for (const tl of world.tiles) tl.o.visible = Math.hypot(tl.c.x - camera.position.x, tl.c.z - camera.position.z) - tl.r < (tl.far || far);

@@ -775,3 +775,32 @@ for x, z in _lp_:
         if ER.random() < 0.15: m.cyl((p_[0], p_[1]), 0.08, 0.05, WY + 0.022, WY + 0.12, hexcol("#f3b5cf"), seg=5)
 m = _keep_m
 print("detail tris", len(MD.i) // 3)
+
+# ═══ 16) 소리 지도 (걸어 보기: 서 있는 자리의 물가·사람·큰길·숲 정도, 10 m 칸, 0~9 글자) ═══════════════
+_SR = Raster(-220.0, -280.0, 1270.0, 480.0, 0.5)                                       # 2 m 칸으로 재고 10 m 칸으로 줄여요
+def _sr_dist(fillfn):
+    mk = _SR.blank(); fillfn(mk); return dist_out(mk, 0.5)
+def _fw(mk):
+    for r in OSMD.rings(_rel, "outer"): _SR.fill(mk, r)
+    for r in OSMD.rings(_rel, "inner"): _SR.fill(mk, r, 0)
+def _fc(mk):
+    for e in OSMD.E:
+        t = e.get("tags", {})
+        if (t.get("highway") == "pedestrian" and t.get("area") == "yes") or t.get("leisure") == "playground" or ("building" in t and e["type"] == "way"):
+            c = OSMD.center(e)
+            if c is not None and -220 < c[0] < 1270 and -280 < c[1] < 480:
+                for r in OSMD.rings(e): _SR.fill(mk, r)
+    _SR.fill(mk, TB_PLAZA)
+def _fr(mk):
+    for pts, w, t in CROADS: _SR.stroke(mk, pts.tolist(), w)
+def _ff(mk):
+    for x, z, nm in ETREES:
+        if nm in ("wood", "belt"): cv2.circle(mk, (int((x + 220) * 0.5), int((z + 280) * 0.5)), 6, 255, -1)
+_dw, _dc, _dr, _df = _sr_dist(_fw), _sr_dist(_fc), _sr_dist(_fr), _sr_dist(_ff)
+def _chan(v):
+    v = cv2.resize(v.astype(np.float32), (149, 76), interpolation=cv2.INTER_AREA)
+    return "".join(str(int(np.clip(round(x * 9), 0, 9))) for x in v.ravel())
+SOUND_MAP = {"x0": -220, "z0": -280, "cell": 10, "w": 149, "h": 76,
+             "water": _chan(np.clip(1 - (_dw - 2) / 22, 0, 1)), "crowd": _chan(np.clip(1 - _dc / 35, 0, 1)),
+             "city": _chan(np.clip(1 - (_dr - 8) / 70, 0, 1)), "forest": _chan(np.clip(1 - _df / 18, 0, 1))}
+print("sound map", {k: (v[:12] if isinstance(v, str) else v) for k, v in SOUND_MAP.items()})

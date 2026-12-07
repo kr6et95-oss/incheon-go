@@ -281,6 +281,16 @@
       tone(110, t, { dur, type: "sine", gain: 0.08, attack: 0.4, glideTo: 660 });
       tone(165, t + 0.1, { dur: dur - 0.1, type: "triangle", gain: 0.03, attack: 0.5, glideTo: 990, filter: 2000 });
     },
+    // 새 무리가 날아오를 때: 푸드덕 (가까울수록 크게: opts.gain, 좌우: opts.pan)
+    flutter(t, { gain = 1, pan = 0 } = {}) {
+      const n = 7 + Math.floor(Math.random() * 6);
+      for (let i = 0; i < n; i += 1) noise(t + i * rand(0.035, 0.06), { dur: 0.05, gain: 0.05 * gain * rand(0.6, 1.1), freq: rand(900, 1700), q: 0.9, pan: pan + rand(-0.2, 0.2) });
+    },
+    // 물고기가 뛰어올랐다 들어갈 때: 첨벙
+    splash(t, { gain = 1, pan = 0 } = {}) {
+      noise(t, { dur: 0.35, gain: 0.09 * gain, freq: 1400, q: 0.6, pan, sweepTo: 500 });
+      tone(rand(420, 520), t + 0.02, { dur: 0.12, type: "sine", gain: 0.03 * gain, pan, glideTo: 900 });
+    },
     gateChime(t) {
       [[84, 0], [91, 0.06], [96, 0.12]].forEach(([n, d], i) => {
         bell(midi(n), t + d, { dur: 2, gain: 0.09, bus: sfxBus, pan: (i - 1) * 0.4, ratio: 2, index: 1.1 });
@@ -517,6 +527,47 @@
         }
       },
     },
+    // 물가: 돌 둔치에 찰랑이는 잔물결 + 가끔 '퐁' (호수·수로 가까이)
+    lap: {
+      bed(g) {
+        const s1 = loopSource(brownBuffer, 1.3);
+        const f1 = filtered(s1, "lowpass", 760, 0.9);
+        const g1 = gainNode(0.32, g); f1.connect(g1);
+        return [s1, lfo(0.42, 0.14, g1.gain), lfo(0.23, 220, f1.frequency)];
+      },
+      every: [1.2, 3.5], first: 0.8,
+      event(t, g) { tone(rand(380, 620), t, { dur: 0.07, type: "sine", gain: 0.02, attack: 0.004, bus: g, pan: rand(-0.6, 0.6), glideTo: rand(700, 900) }); },
+    },
+    // 분수: 쏴아 — 물줄기가 떨어지는 고른 소리
+    fountain: {
+      bed(g) {
+        const s = loopSource(noiseBuffer, 1);
+        const f = filtered(s, "bandpass", 2300, 0.5);
+        const g1 = gainNode(0.12, g); f.connect(g1);
+        const s2 = loopSource(brownBuffer, 1.6); filtered(s2, "lowpass", 900).connect(gainNode(0.12, g));
+        return [s, s2, lfo(0.7, 0.02, g1.gain)];
+      },
+    },
+    // 나뭇잎 바람: 사락사락 (숲·나무 많은 곳)
+    leaves: {
+      bed(g) {
+        const s = loopSource(noiseBuffer, 0.9);
+        const f = filtered(s, "highpass", 2400, 0.5);
+        const g1 = gainNode(0.035, g); f.connect(g1);
+        return [s, lfo(0.13, 0.03, g1.gain), lfo(0.31, 0.012, g1.gain)];
+      },
+    },
+    // 배 엔진: 낮게 웅— (수상택시가 가까이 지날 때)
+    boat: {
+      bed(g) {
+        const o = osc("sawtooth", 62, ctx.currentTime); o.start();
+        const o2 = osc("square", 124.5, ctx.currentTime); o2.start();
+        const f = filtered(o, "lowpass", 260, 1.4); f.connect(gainNode(0.05, g));
+        filtered(o2, "lowpass", 300).connect(gainNode(0.012, g));
+        const s = loopSource(brownBuffer, 1.2); filtered(s, "bandpass", 500, 0.8).connect(gainNode(0.1, g));
+        return [o, o2, s];
+      },
+    },
     wind: {
       bed(g) {
         const s = loopSource(noiseBuffer, 0.5);
@@ -675,10 +726,11 @@
   const ambLayers = new Map();
   let regionAmb = THEMES.title.amb, overrideAmb = null;
 
+  const layerLevel = new Map();                                  // 걸어 보기: 자리에 따라 층마다 크기 (없으면 1)
   function startLayer(name) {
     const def = AMB[name];
     const t = ctx.currentTime;
-    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(1, t + 2.5); g.connect(ambBus);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(Math.max(0.0001, layerLevel.get(name) ?? 1), t + 2.5); g.connect(ambBus);
     const layer = { g, nodes: [], timer: null, alive: true };
     try { if (def.bed) layer.nodes = def.bed(g) || []; } catch (e) { note(e); }
     if (def.event) {
@@ -715,8 +767,20 @@
   // 장면 글(때·곳·설명)을 주면 그에 맞는 소리를, null 이면 지역 소리로 돌아갑니다.
   function ambience(text) {
     overrideAmb = text ? soundscapeFor(String(text)) : null;
+    layerLevel.clear();
     if (!ctx) return;
     applyAmbience();
+  }
+  // 걸어 보기: 서 있는 자리에 따라 배경 소리 층마다 크기를 바꿔요. levels = { birds: 0~1, lap: 0~1, fountain, city, crowd, leaves, boat }
+  // 물가에 가면 찰랑이는 소리가, 분수 곁에서는 쏴아, 큰길 쪽은 차 소리, 숲에서는 새소리·나뭇잎 소리가 커져요.
+  function walkMix(levels) {
+    const names = Object.keys(levels).filter((k) => AMB[k]);
+    for (const k of names) layerLevel.set(k, Math.max(0, Math.min(1.5, levels[k])));
+    const want = names.join(",");
+    if ((overrideAmb || []).join(",") !== want) { overrideAmb = names; if (ctx) applyAmbience(); }
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    for (const k of names) { const L = ambLayers.get(k); if (L) L.g.gain.setTargetAtTime(Math.max(0.0001, layerLevel.get(k)), t, 0.8); }
   }
 
   function setScene(name) {
@@ -770,7 +834,7 @@
   });
 
   window.IncheonSound = {
-    play, sting, setScene, ambience, duck, hush, setMusic, setSfx, setVolume, soundscapeFor,
+    play, sting, setScene, ambience, walkMix, duck, hush, setMusic, setSfx, setVolume, soundscapeFor,
     get outsideLevel() { return outsideLevel(); },
     get settings() { return { ...settings }; },
     get debug() { return { state: ctx?.state, scene, theme: cur?.name, layers: [...ambLayers.keys()], override: overrideAmb, errors: errors.slice() }; },
