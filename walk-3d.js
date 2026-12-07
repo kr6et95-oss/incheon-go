@@ -110,7 +110,7 @@ function makeClouds() {
 }
 
 // ── 물결 셰이더: 물 높이 근처의 파란 면만 골라, 시간에 따라 일렁이는 법선과 매끈한 반사를 줍니다 ──────
-const waterUniforms = { uTime: { value: 0 }, uWaterY: { value: -0.75 }, uWaterY2: { value: -999 }, uSway: { value: 0 }, uNight: { value: 0 } };   // uSway: 잎·풀 살랑임 세기(장면 extras.sway)   // uWaterY2: 둘째 물 높이(트라이볼 물마당 등)
+const waterUniforms = { uTime: { value: 0 }, uWaterY: { value: -0.75 }, uWaterY2: { value: -999 }, uSway: { value: 0 }, uNight: { value: 0 }, uShow: { value: 0 } };   // uShow: 불꽃놀이 블룸이 켜진 만큼(0~1) 도시 창문 불빛을 줄여요   // uSway: 잎·풀 살랑임 세기(장면 extras.sway)   // uWaterY2: 둘째 물 높이(트라이볼 물마당 등)
 // 바람: 초록 잎(과 분홍 벚꽃)·풀 포기의 꼭짓점을 높이에 따라 조금씩 흔들어요. 자리마다 박자가 달라 숲이 물결치듯 살랑여요.
 // 꼭짓점 색으로 고르니 땅(낮은 곳)·건물은 그대로예요. 같은 자리 꼭짓점은 같이 움직여 틈이 벌어지지 않아요.
 const SWAY_VERTEX = `#include <begin_vertex>
@@ -992,18 +992,18 @@ function softenNeighbor(g, def = {}, baseY = 0) {
     float win = step(0.22, fy) * step(fy, 0.86) * step(0.08, fx) * step(fx, 0.92) * step(4.5, hy) * step(hy, ${(H - 5).toFixed(1)});
     float on = step(0.42, fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453));
     vec3 lamp = mix(vec3(1.0, 0.82, 0.55), vec3(0.82, 0.92, 1.0), step(0.55, fract(sin(cell.y * 7.13) * 91.7)));
-    totalEmissiveRadiance += lamp * win * on * uNight * 1.15;
+    totalEmissiveRadiance += lamp * win * on * uNight * 1.15 * (1.0 - 0.5 * uShow);
     diffuseColor.rgb *= 1.0 - 0.55 * uNight;` : `
     totalEmissiveRadiance += vec3(1.0, 0.84, 0.6) * (0.35 + 0.65 * diffuseColor.rgb) * uNight * 0.5 * (1.0 - smoothstep(0.0, ${(Math.max(8, H) * 1.15).toFixed(1)}, hy));
     diffuseColor.rgb *= 0.8 + 0.2 * smoothstep(0.0, 2.2, hy);                         // 땅에 닿는 곳은 살짝 어둡게(붕 떠 보이지 않게)${def.id === "writing-museum" ? `
     diffuseColor.rgb *= 1.0 - 0.06 * step(0.93, fract(hy / 1.15));                    // 흰 판 이음줄: 종이를 겹쳐 쌓은 듯한 가는 가로줄` : ""}${mat.name === "glass" ? `
     totalEmissiveRadiance += vec3(1.0, 0.82, 0.55) * uNight * 0.9;                     // 밤: 유리 건물 안 불빛` : ""}`;
       mat.onBeforeCompile = (sh) => {
-        sh.uniforms.uHaze = { value: HORIZON }; sh.uniforms.uNight = waterUniforms.uNight;
+        sh.uniforms.uHaze = { value: HORIZON }; sh.uniforms.uNight = waterUniforms.uNight; sh.uniforms.uShow = waterUniforms.uShow;
         sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vNbPos;")
           .replace("#include <project_vertex>", "#include <project_vertex>\nvNbPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
         sh.fragmentShader = sh.fragmentShader
-          .replace("#include <common>", "#include <common>\nuniform vec3 uHaze; uniform float uNight; varying vec3 vNbPos;")
+          .replace("#include <common>", "#include <common>\nuniform vec3 uHaze; uniform float uNight; uniform float uShow; varying vec3 vNbPos;")
           .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
 {
   vec3 nN = normalize(cross(dFdx(vNbPos), dFdy(vNbPos)));
@@ -1159,7 +1159,7 @@ function addCityWindows(material) {
       .replace("#include <common>", "#include <common>\nvarying vec3 vCityPos;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvCityPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vCityPos; uniform float uNight; float cityWin = 0.0; float cityLit = 0.0;")
+      .replace("#include <common>", "#include <common>\nvarying vec3 vCityPos; uniform float uNight; uniform float uShow; float cityWin = 0.0; float cityLit = 0.0;")
       .replace("#include <color_fragment>", `#include <color_fragment>
 {
   vec3 vCityN = normalize(cross(dFdx(vCityPos), dFdy(vCityPos)));   // 모형에 법선이 없어 화면 기울기로 면 방향을 구해요
@@ -1181,8 +1181,8 @@ function addCityWindows(material) {
   }
 }`)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.18, cityWin);")
-      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.82, 0.52) * cityLit * uNight * 1.3;");   // 밤: 창문 절반쯤 불이 켜져요
-    shader.uniforms.uNight = waterUniforms.uNight;
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.82, 0.52) * cityLit * uNight * 1.3 * (1.0 - 0.55 * uShow);");   // 밤: 창문 절반쯤 불이 켜져요 (불꽃놀이 땐 은은하게 — 블룸에 번지지 않게)
+    shader.uniforms.uNight = waterUniforms.uNight; shader.uniforms.uShow = waterUniforms.uShow;
   };
   material.customProgramCacheKey = () => "walk-city-win";
   material.needsUpdate = true;
@@ -1422,9 +1422,10 @@ function updateWalkSound(t) {
     if (it.kind === "jet") jet = Math.min(jet, d); else boat = Math.min(boat, d);
   }
   const c01 = (v) => Math.max(0, Math.min(1, v)), forest = at("forest"), city = at("city");
+  const k = fun.show ? 0.35 : 1;   // 불꽃놀이 하는 동안은 새·물·사람 소리를 줄여 '펑' 소리가 잘 들리게
   try {
-    snd.walkMix({ birds: c01(0.5 + 0.5 * forest - 0.35 * city), leaves: 0.2 + 0.8 * forest, lap: at("water"), fountain: c01(1 - (jet - 4) / 28),
-      city: city * 0.9, crowd: at("crowd") * 0.8, boat: c01(1 - (boat - 6) / 45) });
+    snd.walkMix({ birds: c01(0.5 + 0.5 * forest - 0.35 * city) * k, leaves: (0.2 + 0.8 * forest) * k, lap: at("water") * k, fountain: c01(1 - (jet - 4) / 28) * k,
+      city: city * 0.9 * k, crowd: at("crowd") * 0.8 * k, boat: c01(1 - (boat - 6) / 45) * k });
   } catch { /* 소리 없음 */ }
 }
 // 미추가 다가오면: 무리가 조금씩 엇갈려 미추 반대쪽으로 날아올라요
@@ -2049,6 +2050,7 @@ const tmp = new THREE.Vector3();
 // 밤에는 가로등·한옥 창호지·빌딩 창문·호숫가 전구에 불이 켜지고(송도 불빛축제 느낌), 불꽃놀이도 볼 수 있어요.
 const fun = { data: null, water: null, night: 0, nightOn: false, lights: null, bursts: [], show: null, cam: null, watch: 0, flashOn: false, ride: null, plan: null, hop: null, idle: null, checkAt: 0, btn: {} };
 const NIGHT_FOG = new THREE.Color(0x0d1726), NIGHT_SKY = new THREE.Color(0.1, 0.13, 0.3);
+const SHOW_SKY = new THREE.Color(0.025, 0.032, 0.085), SHOW_FOG = new THREE.Color(0x070b14);   // 불꽃놀이 하는 동안의 깊은 밤하늘
 function isWater(x, z) {
   const W = fun.water; if (!W) return false;
   const i = Math.floor((x - W.x0) / W.cell), j = Math.floor((z - W.z0) / W.cell);
@@ -2289,7 +2291,7 @@ function updateNight(dt) {
 // ③ 터지는 순간 하얗게 달았다가 → 제 색 → 다 타 갈수록 주황 불씨로 식고 ④ 끝에 반짝반짝 부서지고 ⑤ 연기·물그림자가 남아요.
 // 그래서: 별 = GPU가 궤적(공기 저항·중력)을 계산해 그리는 '빛줄기 리본', 쇼 동안은 화면에 블룸(빛 번짐)을 켜요.
 const FW_RIB_VERT = `
-uniform vec3 uOrigin; uniform float uAge, uTime, uDrag, uGrav, uLife, uWidth, uTrailDt, uM, uShift, uScale, uWater, uReflect, uBright; uniform vec2 uRes;
+uniform vec3 uOrigin; uniform float uAge, uTime, uDrag, uGrav, uLife, uWidth, uTrailDt, uM, uShift, uScale, uWater, uReflect, uBright, uEmber; uniform vec2 uRes;
 attribute float aJ; attribute float aSide;
 attribute vec3 iVel; attribute vec3 iCol; attribute vec3 iCol2; attribute float iSeed;
 varying vec3 vCol; varying float vA; varying float vSide; varying float vHot;
@@ -2308,7 +2310,7 @@ void main() {
   vec4 c0 = pv * vec4(P, 1.0), ca = pv * vec4(Pa, 1.0), cb = pv * vec4(Pb, 1.0);
   vec2 d = (ca.xy / ca.w - cb.xy / cb.w) * uRes; float dl = length(d); vec2 dir = dl > 1e-4 ? d / dl : vec2(0.0, 1.0);
   float tf = aJ / uM, hot = 1.0 - smoothstep(0.0, 0.3, aj);
-  float wpx = max(1.4, uWidth * uScale / max(dist, 1.0)) * mix(1.0, 0.3, tf) * (1.0 + hot * 1.4);
+  float wpx = max(1.8, 1.45 * uWidth * uScale / max(dist, 1.0)) * mix(1.0, 0.28, tf) * (1.0 + hot * 1.4);
   c0.xy += vec2(-dir.y, dir.x) * aSide * wpx / uRes * c0.w;
   gl_Position = c0;
   float u = aj / life;
@@ -2317,6 +2319,7 @@ void main() {
   if (uReflect > 0.5) A *= 0.32 * (0.55 + 0.45 * sin(uTime * 5.0 + iSeed * 60.0)) * step(uWater + 0.15, cameraPosition.y);
   vec3 col = mix(iCol, iCol2, smoothstep(uShift, uShift + 0.4, aj));
   col = mix(col, vec3(1.0, 0.28, 0.04), smoothstep(0.6, 1.0, u) * 0.85);                  // 다 타 갈수록 주황 불씨
+  col = mix(col, mix(vec3(1.0, 0.62, 0.18), vec3(1.0, 0.36, 0.06), tf), uEmber * smoothstep(0.0, 0.5, tf + aj * 0.4));   // 수양버들: 꼬리 쪽은 금빛·주황 숯불
   vCol = col * uBright * (1.0 - 0.55 * smoothstep(0.55, 1.0, u)); vA = A; vSide = aSide; vHot = hot;
 }`;
 const FW_RIB_FRAG = `
@@ -2358,7 +2361,7 @@ void main() {
   }
   vA = A * uBright; vHot = hot;
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
-  gl_PointSize = A < 0.003 ? 0.0 : clamp(sz * uScale / max(dist, 1.0), 1.5, 48.0);
+  gl_PointSize = A < 0.003 ? 0.0 : clamp(1.3 * sz * uScale / max(dist, 1.0), 1.8, 56.0);
 }`;
 const FW_FRAG = `
 varying vec3 vCol; varying float vA; varying float vHot;
@@ -2377,32 +2380,33 @@ let fwFlashTex = null, fwSmokeTex = null;
 const rgb = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };            // 빛 계산용(선형) 색
 function fibDir(i, n) { const y = 1 - (2 * (i + 0.5)) / n, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996323; return [Math.cos(a) * r, y, Math.sin(a) * r]; }
 // 불꽃 종류: 별들의 처음 속도·색과 움직임 값(공기 저항·중력·수명·빛줄기 길이·굵기·반짝임)
+const FW_SPREAD = 1.22;   // 터지는 크기: 실제 큰 불꽃(지름 80~100 m)처럼 하늘을 넓게 덮어요
 function fwStars(type, c1, c2, S) {
-  const k = LOW_POWER ? 0.6 : 1, stars = [], A = rgb(c1), B = rgb(c2), jit = () => (Math.random() - 0.5) * 0.05;
-  const sphere = (n, sp, a = A, b = B) => { for (let i = 0; i < n; i++) { const d = fibDir(i, n), s = sp * (0.96 + Math.random() * 0.08); stars.push({ v: [(d[0] + jit()) * s, (d[1] + jit()) * s, (d[2] + jit()) * s], a, b }); } };
+  const k = LOW_POWER ? 0.6 : 1, stars = [], A = rgb(c1), B = rgb(c2), jit = () => (Math.random() - 0.5) * 0.05, X = FW_SPREAD;
+  const sphere = (n, sp, a = A, b = B) => { for (let i = 0; i < n; i++) { const d = fibDir(i, n), s = sp * X * (0.96 + Math.random() * 0.08); stars.push({ v: [(d[0] + jit()) * s, (d[1] + jit()) * s, (d[2] + jit()) * s], a, b }); } };
   const P = { drag: 1.2, grav: 6, life: 2.4, width: 0.75, trail: 0.32, glitter: 0, shift: 0.9, bright: 1.25, str: 1, ribbon: true };
   if (type === "peony") sphere(Math.round(200 * k), 42);
-  else if (type === "rainbow") { const n = Math.round(220 * k); for (let i = 0; i < n; i++) { const d = fibDir(i, n), s = 42 * (0.96 + Math.random() * 0.08), c = rgb(RAINBOW[Math.floor(((Math.atan2(d[2], d[0]) / Math.PI + 1) / 2) * RAINBOW.length) % RAINBOW.length]); stars.push({ v: [d[0] * s, d[1] * s, d[2] * s], a: c, b: c }); } }
+  else if (type === "rainbow") { const n = Math.round(220 * k); for (let i = 0; i < n; i++) { const d = fibDir(i, n), s = 42 * X * (0.96 + Math.random() * 0.08), c = rgb(RAINBOW[Math.floor(((Math.atan2(d[2], d[0]) / Math.PI + 1) / 2) * RAINBOW.length) % RAINBOW.length]); stars.push({ v: [d[0] * s, d[1] * s, d[2] * s], a: c, b: c }); } }
   else if (type === "double") { sphere(Math.round(170 * k), 44); sphere(Math.round(80 * k), 20, B, B); }
   else if (type === "chrys") { sphere(Math.round(190 * k), 44); Object.assign(P, { drag: 1.1, grav: 7, life: 2.8, width: 0.55, trail: 0.75, glitter: 0.55, shift: 1.0 }); }
-  else if (type === "willow") { sphere(Math.round(150 * k), 34); Object.assign(P, { drag: 1.55, grav: 9, life: 4.6, width: 0.5, trail: 1.6, glitter: 0.5, shift: 0.4, bright: 1.0, str: 0.8 }); }
-  else if (type === "kamuro") { sphere(Math.round(210 * k), 41); Object.assign(P, { drag: 1.3, grav: 7.5, life: 5.0, width: 0.6, trail: 1.3, glitter: 0.35, shift: 1.6, bright: 1.15, str: 1.5 }); }
+  else if (type === "willow") { sphere(Math.round(170 * k), 34); Object.assign(P, { drag: 1.7, grav: 15, life: 6.2, width: 0.62, trail: 3.4, glitter: 0.62, shift: 9, bright: 1.15, str: 0.8, ember: 1 }); }
+  else if (type === "kamuro") { sphere(Math.round(220 * k), 41); Object.assign(P, { drag: 1.45, grav: 9.5, life: 5.8, width: 0.7, trail: 2.4, glitter: 0.5, shift: 9, bright: 1.3, str: 1.5, ember: 1 }); }
   else if (type === "strobe") { sphere(Math.round(170 * k), 30); Object.assign(P, { drag: 1.2, grav: 3, life: 3.2, glitter: 0.06, ribbon: false, str: 0.6 }); }
   else if (type === "ring") {
     // 고리: 보는 쪽을 향해 조금 기운 판 위에 별을 둘러요 (+ 가운데 작은 꽃술)
     const tilt = (Math.random() - 0.5) * 0.9, n = new THREE.Vector3().copy(S.D).multiplyScalar(Math.cos(tilt)).addScaledVector(new THREE.Vector3(0, 1, 0), Math.sin(tilt)).normalize();
     const u = new THREE.Vector3().crossVectors(n, new THREE.Vector3(0, 1, 0)).normalize(), w = new THREE.Vector3().crossVectors(n, u), m = Math.round(130 * k);
-    for (let i = 0; i < m; i++) { const a = (i / m) * Math.PI * 2, s = 42 * (0.98 + Math.random() * 0.04); stars.push({ v: [(u.x * Math.cos(a) + w.x * Math.sin(a)) * s, (u.y * Math.cos(a) + w.y * Math.sin(a)) * s, (u.z * Math.cos(a) + w.z * Math.sin(a)) * s], a: A, b: B }); }
+    for (let i = 0; i < m; i++) { const a = (i / m) * Math.PI * 2, s = 42 * X * (0.98 + Math.random() * 0.04); stars.push({ v: [(u.x * Math.cos(a) + w.x * Math.sin(a)) * s, (u.y * Math.cos(a) + w.y * Math.sin(a)) * s, (u.z * Math.cos(a) + w.z * Math.sin(a)) * s], a: A, b: B }); }
     sphere(Math.round(50 * k), 13, B, B); Object.assign(P, { grav: 4.5, trail: 0.28 });
   } else if (type === "palm") {
     // 야자수: 굵은 빛줄기 몇 가닥이 길게 휘어져요 (+ 끝에 반짝이)
     const arms = 9;
-    for (let j = 0; j < arms; j++) { const a = (j / arms) * Math.PI * 2 + Math.random() * 0.3, el = 0.2 + Math.random() * 0.7, d = [Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el)]; for (let i = 0; i < 7; i++) { const s = 40 * (0.88 + i * 0.03); stars.push({ v: [d[0] * s + jit() * 9, d[1] * s + jit() * 9, d[2] * s + jit() * 9], a: A, b: B }); } }
+    for (let j = 0; j < arms; j++) { const a = (j / arms) * Math.PI * 2 + Math.random() * 0.3, el = 0.2 + Math.random() * 0.7, d = [Math.cos(a) * Math.cos(el), Math.sin(el), Math.sin(a) * Math.cos(el)]; for (let i = 0; i < 7; i++) { const s = 40 * X * (0.88 + i * 0.03); stars.push({ v: [d[0] * s + jit() * 9, d[1] * s + jit() * 9, d[2] * s + jit() * 9], a: A, b: B }); } }
     Object.assign(P, { drag: 1.0, grav: 8, life: 3.4, width: 0.95, trail: 1.1, glitter: 0.6, shift: 1.8, bright: 1.4, str: 1.1 });
   } else if (type === "heart") {
     // 하트: 보는 쪽에서 똑바로 보이도록 화면과 나란한 판에 그려요
     const m = Math.round(150 * k);
-    for (let i = 0; i < m; i++) { const th = (i / m) * Math.PI * 2, x = 16 * Math.pow(Math.sin(th), 3), y = 13 * Math.cos(th) - 5 * Math.cos(2 * th) - 2 * Math.cos(3 * th) - Math.cos(4 * th), s = 2.5; stars.push({ v: [S.L.x * x * s, y * s, S.L.z * x * s], a: A, b: B }); }
+    for (let i = 0; i < m; i++) { const th = (i / m) * Math.PI * 2, x = 16 * Math.pow(Math.sin(th), 3), y = 13 * Math.cos(th) - 5 * Math.cos(2 * th) - 2 * Math.cos(3 * th) - Math.cos(4 * th), s = 2.5 * X; stars.push({ v: [S.L.x * x * s, y * s, S.L.z * x * s], a: A, b: B }); }
     Object.assign(P, { drag: 1.4, grav: 1.5, life: 2.7, trail: 0.18, shift: 1.6 });
   }
   return { stars, P };
@@ -2413,7 +2417,7 @@ function fwMat(vert, frag, u, reflect) {
 }
 // 빛줄기 리본: 별 하나 = 머리에서 꼬리까지 M 마디 띠 (GPU 인스턴스)
 function fwRibbon(stars, P, origin) {
-  const M = LOW_POWER ? 6 : 10, V = (M + 1) * 2, aj = new Float32Array(V), as = new Float32Array(V), idx = [];
+  const M = P.trail > 1.5 ? (LOW_POWER ? 10 : 18) : (LOW_POWER ? 6 : 10), V = (M + 1) * 2, aj = new Float32Array(V), as = new Float32Array(V), idx = [];
   for (let j = 0; j <= M; j++) { aj[j * 2] = aj[j * 2 + 1] = j; as[j * 2] = -1; as[j * 2 + 1] = 1; if (j < M) { const a = j * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
   const g = new THREE.InstancedBufferGeometry(); g.setIndex(idx);
   g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(V * 3), 3)); g.setAttribute("aJ", new THREE.BufferAttribute(aj, 1)); g.setAttribute("aSide", new THREE.BufferAttribute(as, 1));
@@ -2422,7 +2426,7 @@ function fwRibbon(stars, P, origin) {
   g.setAttribute("iVel", new THREE.InstancedBufferAttribute(vel, 3)); g.setAttribute("iCol", new THREE.InstancedBufferAttribute(c1, 3));
   g.setAttribute("iCol2", new THREE.InstancedBufferAttribute(c2, 3)); g.setAttribute("iSeed", new THREE.InstancedBufferAttribute(sd, 1));
   g.instanceCount = n;
-  const u = fwU({ uOrigin: origin, uAge: -1, uDrag: P.drag, uGrav: P.grav, uLife: P.life, uWidth: P.width, uTrailDt: P.trail / M, uM: M, uShift: P.shift, uBright: P.bright });
+  const u = fwU({ uOrigin: origin, uAge: -1, uDrag: P.drag, uGrav: P.grav, uLife: P.life, uWidth: P.width, uTrailDt: P.trail / M, uM: M, uShift: P.shift, uBright: P.bright, uEmber: P.ember || 0 });
   const mk = (r) => { const o = new THREE.Mesh(g, fwMat(FW_RIB_VERT, FW_RIB_FRAG, u, r)); o.frustumCulled = false; o.visible = false; return o; };
   return { u, main: mk(false), refl: mk(true) };
 }
@@ -2464,7 +2468,7 @@ function fwLaunch(S, ev, t) {
   flash.position.copy(origin); flash.scale.setScalar(R * 1.5);
   const smoke = new THREE.Sprite(new THREE.SpriteMaterial({ map: fwSmokeTex, color: 0x30343d, transparent: true, opacity: 0, depthWrite: false })); smoke.position.copy(origin); smoke.renderOrder = -1;
   obj.add(flash, smoke); scene.add(obj);
-  const d = Math.hypot(x - me.pos.x, z - me.pos.z), gain = Math.max(0.3, 1 - d / 420), pan = panOf(x, z);
+  const d = Math.hypot(x - me.pos.x, z - me.pos.z), gain = Math.max(0.6, 1 - d / 900), pan = panOf(x, z);   // 불꽃은 멀리서도 크게 들려요
   try { window.IncheonSound?.play("fwLaunch", { gain, pan, whistle: Math.random() < 0.3 }); } catch { /* 소리 없음 */ }
   fun.bursts.push({ obj, ru, rib, gu, glit, rise, riseR, flash, smoke, t0: t, riseT, P, R, origin, c: new THREE.Color(ev.c1), boomed: false, delay: d / 340, gain, pan, big: ev.type === "kamuro" || ev.type === "double" ? 1.3 : 1, crackle: P.glitter > 0 });
 }
@@ -2531,7 +2535,7 @@ async function ensureBloom() {
     comp.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } },
       vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
       fragmentShader: "uniform sampler2D tDiffuse; varying vec2 vUv; void main() { vec4 c = texture2D(tDiffuse, vUv); if (!(c.r < 1e4) || !(c.g < 1e4) || !(c.b < 1e4) || !(c.r >= 0.0) || !(c.g >= 0.0) || !(c.b >= 0.0)) c.rgb = vec3(0.0); gl_FragColor = vec4(min(c.rgb, vec3(30.0)), c.a); }" }));
-    const bloom = new UnrealBloomPass(new THREE.Vector2(s.x, s.y), 0, 0.5, 0.72); comp.addPass(bloom);
+    const bloom = new UnrealBloomPass(new THREE.Vector2(s.x, s.y), 0, 0.6, 1.0); comp.addPass(bloom);   // 문턱 1.0: 1 보다 밝은 불꽃만 번져요(창문·가로등은 덜)
     comp.addPass(new OutputPass());
     fx.composer = comp; fx.bloom = bloom;
   } catch (e) { console.warn("bloom", e); }
@@ -2547,7 +2551,8 @@ function updateFireworks(t, dt) {
     if (S.i >= S.ev.length && !fun.bursts.length) { fun.show = null; setHint("와아—! 정말 멋졌지? 🎆", true); fun.checkAt = 0; }
   }
   fx.k += ((fun.show || fun.bursts.length ? 1 : 0) - fx.k) * Math.min(1, dt * 1.5);
-  if (fx.bloom) fx.bloom.strength = 0.95 * fx.k;
+  if (fx.bloom) fx.bloom.strength = 1.25 * fx.k;
+  waterUniforms.uShow.value = fx.k;
   // 보는 자리: 무대 쪽으로 천천히 돌아서고, 하늘을 조금 올려다봐요 (직접 끌어 돌리면 그다음부턴 맡겨요)
   fun.watch = (fun.watch || 0) + ((fun.show ? 1 : 0) - (fun.watch || 0)) * Math.min(1, dt * (fun.show ? 0.9 : 0.5));
   if (fun.cam) {
@@ -2581,12 +2586,20 @@ function updateFireworks(t, dt) {
       }
     }
   }
+  // 쇼 동안은 하늘을 더 깊은 밤빛으로 (불꽃 사진처럼 까만 하늘에 빛줄기가 또렷하게)
+  const dark = (fun.watch || 0) * fun.night;
+  if (skyMesh && (dark > 0.002 || fun.skyDark)) {
+    const kk = flash > 0.003 ? Math.min(0.06, Math.min(1.6, flash) * 0.04) : 0, fc = flash > 0.003 ? _fc.clone().multiplyScalar(1 / flash) : _fc;
+    skyMesh.traverse((o) => { if (o.isMesh && o.material?.color) o.material.color.copy(_skyBase).lerp(NIGHT_SKY, fun.night).lerp(SHOW_SKY, dark).lerp(fc, kk); });
+    if (scene.fog) scene.fog.color.copy(HORIZON).lerp(NIGHT_FOG, fun.night).lerp(SHOW_FOG, dark);
+    fun.skyDark = dark > 0.002;
+  }
   // 터질 때마다 공원이 그 색으로 번쩍 (하늘빛 + 그쪽에서 오는 빛)
   if (flash > 0.003 && hemiLight && fillLight) {
     const F = Math.min(1.6, flash), k = fun.night; _fc.multiplyScalar(1 / flash);
     hemiLight.intensity = 0.9 - 0.62 * k + F * 0.32; hemiLight.color.setHex(0xecf9ff).lerp(_fc, Math.min(1, F) * 0.7);
     fillLight.intensity = 0.9 - 0.75 * k + F * 0.6; fillLight.color.copy(_fc); fillLight.position.set(fdx, fdy, fdz).normalize().multiplyScalar(100);
-    if (skyMesh) { const kk = Math.min(0.06, F * 0.04); skyMesh.traverse((o) => { if (o.isMesh && o.material?.color) o.material.color.copy(_skyBase).lerp(NIGHT_SKY, k).lerp(_fc, kk); }); }   // 하늘도 그 색으로 살짝
+    if (skyMesh && !fun.skyDark) { const kk = Math.min(0.06, F * 0.04); skyMesh.traverse((o) => { if (o.isMesh && o.material?.color) o.material.color.copy(_skyBase).lerp(NIGHT_SKY, k).lerp(_fc, kk); }); }   // 하늘도 그 색으로 살짝
     fun.flashOn = true;
   } else fwLightsReset();
 }
@@ -2739,8 +2752,8 @@ function frame(now) {
   camera.position.set(view.target.x + Math.sin(view.yaw) * cp * view.cd, view.target.y + sp * view.cd, view.target.z + Math.cos(view.yaw) * cp * view.cd);
   camera.position.y = Math.max(camera.position.y, groundY + 0.8);
   if (fun.watch > 0.001) {
-    // 불꽃놀이 볼 때: 미추는 화면 아래에 두고 하늘 쪽(위로 10°)을 올려다봐요
-    const dx = view.target.x - camera.position.x, dz = view.target.z - camera.position.z, l = Math.hypot(dx, dz) || 1, dd = camera.position.distanceTo(view.target), el = 0.2;
+    // 불꽃놀이 볼 때: 미추는 화면 아래에 두고 하늘 쪽(위로 15°)을 올려다봐요
+    const dx = view.target.x - camera.position.x, dz = view.target.z - camera.position.z, l = Math.hypot(dx, dz) || 1, dd = camera.position.distanceTo(view.target), el = 0.27;
     _look.set(camera.position.x + (dx / l) * dd * Math.cos(el), camera.position.y + dd * Math.sin(el), camera.position.z + (dz / l) * dd * Math.cos(el));
     camera.lookAt(_look.lerp(view.target, 1 - fun.watch));
   } else camera.lookAt(view.target);
