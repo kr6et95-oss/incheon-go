@@ -63,6 +63,33 @@ def band(f0, f1, y0, y1, col, col2=None, i0=0, i1=None):
         else: m.quad(*Q, col)
 H = lambda off, s: (lambda i: s * (HWs[i] + off))
 
+# ── 공원을 건너는 큰길 다리(호수1교): 그 위에는 나무·가로등·벤치·사람을 두지 않아요 (다리는 central_park_east.py 13) 이 놓아요) ──
+import cp_osm as _cpo
+_ROSM = _cpo.OSM(); _RA, _RB_, _RW = [], [], []
+for _e in _ROSM.E:
+    _t = _e.get("tags", {})
+    if _e["type"] != "way" or _t.get("highway") not in ("primary", "secondary", "tertiary") or _t.get("bridge") != "yes": continue
+    _p = np.array(_ROSM.rings(_e)[0])
+    if _p[:, 0].max() < -250 or _p[:, 0].min() > 470 or _p[:, 1].max() < -260 or _p[:, 1].min() > 120: continue
+    try: _w = float(_t["lanes"]) * 3.3 + 1.5 if "lanes" in _t else {"primary": 24, "secondary": 22, "tertiary": 15}[_t["highway"]]
+    except ValueError: _w = 22.0
+    for _a, _b in zip(_p[:-1], _p[1:]): _RA.append(_a); _RB_.append(_b); _RW.append(_w / 2)
+for _e in _ROSM.E:                                                           # 수로를 건너는 보행교(GCF브릿지 등): 다리 끝에 가로등·나무가 붙지 않게
+    _t = _e.get("tags", {})
+    if _e["type"] != "way" or _t.get("highway") not in ("footway", "path", "cycleway") or not _t.get("bridge"): continue
+    _p = np.array(_ROSM.rings(_e)[0])
+    if _p[:, 0].max() < -250 or _p[:, 0].min() > 470: continue
+    if not any(np.min(np.hypot(PX - q[0], PZ - q[1]) - HWs) < 0 for q in _p[:-1] + np.diff(_p, axis=0) * 0.5): continue
+    _d = (_p[-1] - _p[0]) / max(np.linalg.norm(_p[-1] - _p[0]), 1e-6)
+    _RA.append(_p[0] - _d * 3.0); _RB_.append(_p[-1] + _d * 3.0); _RW.append(1.8)
+_RA, _RB_, _RW = np.array(_RA).reshape(-1, 2), np.array(_RB_).reshape(-1, 2), np.array(_RW)
+del _ROSM
+def on_road(q, pad=1.0):
+    """(x, z) 가 공원을 건너는 큰길 다리 폭(+pad) 안인가요?"""
+    if not len(_RA): return False
+    q = np.asarray(q, float); d = _RB_ - _RA; u = np.clip(((q - _RA) * d).sum(1) / np.maximum((d * d).sum(1), 1e-9), 0, 1)
+    return bool(np.any(np.hypot(*(q - (_RA + d * u[:, None])).T) < _RW + pad))
+
 # ── 트라이볼 물마당 자리 (OpenStreetMap 연못 way 448332288 · 둘레 보행로, 기준점에서의 미터) ─────────
 # 사진(항공·다리 위·물가)을 보면: 건물이 기운 네모 물마당 북쪽에 떠 있고, 남쪽 인도에서 긴 다리가 건물 허리 밑으로,
 # 서쪽 인도에서 짧은 다리가 들어가요. 동쪽 물가는 넓은 보행로, 남서쪽 물가는 가는 난간이 있는 산책로예요.
@@ -218,7 +245,7 @@ def lamp_gap(q): return min((np.hypot(q[0] - a, q[1] - b) for a, b in LAMPS), de
 def tree(x, z, kind, simple=False):
     """나무 (walkkit): 둥근 나무·벚나무는 가지가 갈라지고 잎 덩이가 모인 모양. 소나무는 층층 원뿔(아래는 그늘색).
     트라이볼 그릇에 잎이 파고드는 자리면 심지 않아요(난수는 똑같이 써서 다른 나무 자리는 그대로)."""
-    if tb_hit(x, z, 3.0, 0.0, 8.5) or lamp_gap((x, z)) < 2.2:
+    if tb_hit(x, z, 3.0, 0.0, 8.5) or lamp_gap((x, z)) < 2.2 or on_road((x, z), 3.0):
         if kind == "pine": rng.uniform(6, 8.5)
         else: wtree(Mesh(), x, z, WR, kind="round", leaves=CHERRY if kind == "cherry" else None, puffs=4 if simple else 7)
         return
@@ -233,12 +260,13 @@ def tree(x, z, kind, simple=False):
     wtree(m, x, z, WR, kind="round", leaves=CHERRY if kind == "cherry" else None, puffs=4 if simple else 7)
 def lamp(x, z):
     """공원 가로등: 가늘어지는 검은 기둥, 위에 유리 등과 둥근 갓. 트라이볼 그릇 밑이면 세우지 않아요."""
-    if tb_hit(x, z, 0.6, 0.0, 4.4): return
+    if tb_hit(x, z, 0.6, 0.0, 4.4) or on_road((x, z), 1.5): return
     LAMPS.append((x, z))
     lathe(m, x, z, [(0.11, 0.0), (0.085, 0.4), (0.065, 3.35), (0.05, 3.5)], C["lamp"], seg=8)
     lathe(m, x, z, [(0.1, 3.45), (0.19, 3.6), (0.19, 3.95), (0.1, 4.04)], C["light"], seg=10)
     lathe(m, x, z, [(0.05, 3.98), (0.3, 4.03), (0.28, 4.1), (0.04, 4.28)], C["lamp"], seg=10)
 def bench(x, z, yaw):
+    if on_road((x, z), 1.0): return
     m.box((x, 0.4, z), (1.8, 0.08, 0.5), C["bench"], yaw=yaw); m.box((x, 0, z), (1.6, 0.4, 0.35), C["lamp"], yaw=yaw)
 PANT_COLS = [hexcol(c) for c in ("#2f3b4c", "#4a5568", "#6b4f3a", "#2b4a6b", "#c9b79c")]
 def person(x, z, col, y=0.0, sit=False, face=None):
@@ -253,6 +281,16 @@ def person(x, z, col, y=0.0, sit=False, face=None):
         standing_person(m, x, y, z, yaw, hexcol(col), pants, skin=skin, hair=hair, scale=sc,
                         pose=int(rng.choice([0, 0, 1, 2, 2])), skirt=bool(style in ("long", "pony") and rng.random() < 0.5),
                         style=style, sleeve=sleeve, bag=bag)
+# 큰길 다리 위(호수1교)에 놓일 사람·풀·자전거는 버리는 모형에 그려요 (난수는 그대로 써서 다른 자리는 바뀌지 않게)
+_person0, _wreeds0, _tuft0, _wildflower0, _bicycle0 = person, wreeds, tuft, wildflower, bicycle
+def person(x, z, *a, **k):
+    global m
+    if not on_road((x, z), 0.6): return _person0(x, z, *a, **k)
+    keep, m = m, Mesh(); _person0(x, z, *a, **k); m = keep
+def wreeds(mm, x, z, *a, **k): return _wreeds0(Mesh() if on_road((x, z), 0.8) else mm, x, z, *a, **k)
+def tuft(mm, x, y, z, *a, **k): return _tuft0(Mesh() if on_road((x, z), 0.5) else mm, x, y, z, *a, **k)
+def wildflower(mm, x, y, z, *a, **k): return _wildflower0(Mesh() if on_road((x, z), 0.5) else mm, x, y, z, *a, **k)
+def bicycle(mm, x, z, *a, **k): return _bicycle0(Mesh() if on_road((x, z), 0.8) else mm, x, z, *a, **k)
 # ── 배에 탄 사람·배 모양 (tools/figures.py, 2026-12-06 다시 만듦) ──────────────
 PADDLE_BLADE = hexcol("#f2c230"); PANTS = hexcol("#2f3b4c")                # 사진처럼 노란 노 날, 검은 자루
 CANOE_GLASS, CANOE_RIM, CANOE_SEAT = hexcol("#cdeaf2"), hexcol("#2c3036"), hexcol("#3a3f46")
@@ -353,9 +391,16 @@ def paddle_part(name, boat, pivot, yaw, q, shirt, sleeve, phase):
     PARTS.append((name, name, build(lambda: paddle_arms(m, shirt, SKIN[0], PADDLE_BLADE, sleeve)),
                   (q[0] + pu * c_ + pv * s_, py, q[1] - pu * s_ + pv * c_), yaw,
                   {"kind": "paddle", "boat": boat, "pivot": [pu, py, pv], "phase": phase}))
+def lane_safe(i, off, r):
+    """수상택시는 수로 가운데에서 ±5 m 줄로 다녀요(central_park_east.py 14). 떠다니는 배(반지름 r, 출렁임 1.6 m)가 그 줄에 걸리지 않게
+    가운데 띠나 물가 쪽 띠 가운데 가까운 곳으로 옮겨요."""
+    lo_in, hi_out, wall = 5.0 - 1.3 - 1.6 - r, 5.0 + 1.3 + 1.6 + r, HWs[i] - 1.5 - r
+    c = [float(np.clip(off, -lo_in, lo_in))] if lo_in > 0 else [0.0]
+    if wall >= hi_out: c += [float(np.sign(off or 1) * np.clip(abs(off), hi_out, wall))]
+    return min(c, key=lambda v: abs(v - off))
 kk = 0
 for k, (x, f, a, kind) in enumerate([(-110, -0.4, 0.2, "c"), (-100, -0.2, -0.1, "r"), (140, 0.3, 3.0, "c"), (200, -0.3, 0.1, "c"), (330, 0.2, 0.3, "y")]):
-    i = near(x); q = at(i, f * HWs[i]); yaw = yaw_at(i) + a
+    i = near(x); q = at(i, lane_safe(i, f * HWs[i], 1.3)); yaw = yaw_at(i) + a
     if kind == "c":                                                         # 투명 카약에 두 사람
         riders = []
         for j in range(2):
@@ -378,14 +423,14 @@ MOON_PEOPLE = [[(-0.3, "#e07a5f", 1.0, HAIR[1], "long"), (0.3, "#3f6fb5", 1.0, H
                [(-0.3, "#2a9d8f", 1.0, HAIR[3], "short"), (0.28, "#ffb703", 0.72, HAIR[2], "pony")],
                [(-0.3, "#6d597a", 1.0, HAIR[0], "bun"), (0.3, "#f2cc8f", 0.95, HAIR[1], "short")]]
 for k, (x, f, col, rot) in enumerate([(-40, -0.55, "#f6eedb", 0.6), (-25, -0.2, "#fbe7a1", 2.4), (-50, 0.3, "#f7d6de", 4.0)]):
-    i = near(x); q = at(i, f * HWs[i])
+    i = near(x); q = at(i, lane_safe(i, f * HWs[i], 2.0))
     PARTS.append((f"moonboat-{k}", f"moonboat-{k}", build(moonboat, hexcol(col), MOON_PEOPLE[k]), (q[0], 0, q[1]), rot, {"kind": "drift", "phase": 2 + k * 2.3}))
 # 패밀리보트 (흰 차양 페달 보트)
 FAMILY = [[(-0.45, -0.3, hexcol("#3f6fb5"), 1.0, HAIR[0], "short"), (-0.45, 0.3, hexcol("#e07a5f"), 1.0, HAIR[1], "long"),
            (0.35, 0.0, hexcol("#ffb703"), 0.7, HAIR[2], "pony")],
           [(-0.45, -0.3, hexcol("#2a9d8f"), 1.0, HAIR[3], "short"), (-0.45, 0.3, hexcol("#f2cc8f"), 0.72, HAIR[0], "bun")]]
 for k, (x, f, a) in enumerate([(60, 0.35, 0.4), (255, -0.3, 2.8)]):
-    i = near(x); q = at(i, f * HWs[i])
+    i = near(x); q = at(i, lane_safe(i, f * HWs[i], 2.0))
     PARTS.append((f"family-{k}", f"family-{k}", build(lambda k=k: family_boat(m, WY, hexcol("#f6f6f3"), FAMILY[k])),
                   (q[0], 0, q[1]), yaw_at(i) + a, {"kind": "drift", "phase": 5 + k * 1.9}))
 
@@ -809,6 +854,7 @@ for k in range(len(_sd) - 1):
 # ── 꽃밭과 사슴 우리 (북쪽 잔디밭) ──────────────────────────────
 for x, f, col in [(-60, -22, "flowerR"), (-40, -24, "flowerY"), (40, 20, "flowerV"), (110, 22, "flowerY"), (230, -22, "flowerR"), (300, 20, "flowerV")]:
     i = near(x); q = at(i, np.sign(f) * (HWs[i] + abs(f)))
+    if on_road(q, 3.0): continue
     m.cyl((q[0], q[1]), 2.6, 2.6, 0, 0.12, C["grass2"], seg=10); m.cyl((q[0], q[1]), 2.2, 2.0, 0.1, 0.35, C[col], seg=10)
 ifp = near(250); fc = at(ifp, -(HWs[ifp] + 19)); yf = yaw_at(ifp); tf = np.array([TX[ifp], TZ[ifp]]); nf = np.array([NX[ifp], NZ[ifp]])
 FW, FD = 12, 7
@@ -839,7 +885,8 @@ for _ in range(1600):
 # 잔디밭 돗자리 소풍
 for x, f, col in [(-90, 20, "#e76f51"), (-20, 26, "#2a9d8f"), (70, -20, "#f4a261"), (180, 20, "#e9c46a"), (280, 24, "#e76f51")]:
     i = near(x); q = at(i, np.sign(f) * (HWs[i] + abs(f)))
-    m.box((q[0], 0.02, q[1]), (3.2, 0.04, 2.4), hexcol(col), yaw=yaw_at(i)); person(q[0] - 0.6, q[1], "#457b9d", y=0.04, sit=True); person(q[0] + 0.7, q[1] + 0.3, "#ffb4a2", y=0.04, sit=True)
+    if not on_road(q, 2.5): m.box((q[0], 0.02, q[1]), (3.2, 0.04, 2.4), hexcol(col), yaw=yaw_at(i))
+    person(q[0] - 0.6, q[1], "#457b9d", y=0.04, sit=True); person(q[0] + 0.7, q[1] + 0.3, "#ffb4a2", y=0.04, sit=True)
 # ── 동쪽: 진짜 공원의 넓은 호수·섬·정원 (OpenStreetMap 모양, tools/central_park_east.py) ──────────
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "central_park_east.py"), encoding="utf-8").read())
 out = sys.argv[1] if len(sys.argv) > 1 else "central-park.glb"

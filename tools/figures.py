@@ -346,8 +346,8 @@ def water_taxi(m, y0, people=()):
     big = [(u * 1.04 + (0.08 if u > 0 else -0.05), v * 1.1) for u, v in cab]
     m.prism(big, yd + 1.5, yd + 1.62, TAXI_WHITE, top=hexcol("#ecebe6"))                      # 지붕
     m.prism([(u * 0.6 - 0.3, v * 0.5) for u, v in cab], yd + 1.62, yd + 1.72, hexcol("#dcdcd8"))  # 지붕 위 덮개
-    m.cyl((-1.9, 0), 0.03, 0.03, yd + 1.72, yd + 2.3, hexcol("#5b6670"), seg=6)                # 안테나·등
-    sphere(m, -1.9, yd + 2.33, 0, 0.06, hexcol("#ffe9a0"), seg=6, rings=3)
+    m.cyl((-1.9, 0), 0.03, 0.03, yd + 1.72, yd + 1.98, hexcol("#5b6670"), seg=6)               # 안테나·등 (다리 밑을 지나도록 짧게)
+    sphere(m, -1.9, yd + 2.01, 0, 0.06, hexcol("#ffe9a0"), seg=6, rings=3)
     # 객실 바닥과 좌석(창문으로 보여요)
     m.prism(cab, yd - 0.02, yd + 0.02, hexcol("#8d7f6e"))
     for u in np.arange(-2.2, 1.0, 0.75):
