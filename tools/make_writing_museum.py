@@ -36,6 +36,14 @@ GROUND = 0.35
 # ---- 메시 모으기: 재질별 ----
 class Mesh:
     def __init__(self): self.p, self.n, self.t, self.i = [], [], [], []
+    def quad4(self, a, b, c, d, na, nb, nc, nd):
+        """꼭짓점마다 법선이 다른 사각형: 굽은 벽이 각지지 않고 매끈하게 보여요."""
+        g = np.cross(b - a, c - a); avg = na + nb + nc + nd
+        if np.dot(g, avg) < 0: a, b, c, d, na, nb, nc, nd = a, d, c, b, na, nd, nc, nb
+        k = len(self.p)
+        self.p += [a, b, c, d]; self.n += [na / np.linalg.norm(na), nb / np.linalg.norm(nb), nc / np.linalg.norm(nc), nd / np.linalg.norm(nd)]
+        self.t += [(0, 0)] * 4
+        self.i += [k, k + 1, k + 2, k, k + 2, k + 3]
     def quad(self, a, b, c, d, normal, uvs=None):
         g = np.cross(b - a, c - a)
         if np.dot(g, normal) < 0:
@@ -81,12 +89,13 @@ def arc(cx, cy, rx, ry, a0=0, a1=360, rot=0, step=4.0):
     x = rx * np.cos(ang); y = ry * np.sin(ang)
     return np.stack([cx + x * math.cos(r) - y * math.sin(r), cy + x * math.sin(r) + y * math.cos(r)], 1)
 
+RIBBONS = []                                   # 바닥 그림에 벽 밑 자갈 띠를 그리려고 모아 둬요
 def ribbon(curve, height, closed=False, thick=0.95, taper_start=0, taper_end=0, low=0.0, base=None):
     """굽은 벽. height: 숫자 또는 곡선 길이에 맞춘 높이 배열. taper_*: 끝에서 땅으로 낮아지는 길이(m).
     base: 흰 띠의 아래 끝 높이(숫자·배열). 주면 띠가 그 높이에 떠 있고(밑은 유리 건물), 밑면(처마)을 덮어요."""
     c = np.array(curve, float)
     if closed and np.allclose(c[0], c[-1]): c = c[:-1]
-    n = len(c)
+    n = len(c); RIBBONS.append((c.copy(), closed))
     seg = np.linalg.norm(np.diff(c, axis=0), axis=1) * S
     dist = np.concatenate([[0], np.cumsum(seg)]); total = dist[-1]
     h = np.full(n, float(height)) if np.isscalar(height) else np.interp(np.linspace(0, 1, n), np.linspace(0, 1, len(height)), height)
@@ -110,8 +119,8 @@ def ribbon(curve, height, closed=False, thick=0.95, taper_start=0, taper_end=0, 
         for side, sgn in ((L, 1.0), (R, -1.0)):
             a, b = world(*side[i], bs[i]), world(*side[j], bs[j])
             a2, b2 = world(*side[i], h[i]), world(*side[j], h[j])
-            out = world(*(c[i] + nor[i] * sgn * 10), 0) - world(*c[i], 0)
-            wall.quad(a, b, b2, a2, out / np.linalg.norm(out))
+            oi = world(*(c[i] + nor[i] * sgn * 10), 0) - world(*c[i], 0); oj = world(*(c[j] + nor[j] * sgn * 10), 0) - world(*c[j], 0)
+            wall.quad4(a, b, b2, a2, oi, oj, oj, oi)
         wall.quad(world(*L[i], h[i]), world(*L[j], h[j]), world(*R[j], h[j]), world(*R[i], h[i]), UP)
         if bs[i] > GROUND + 0.05 or bs[j] > GROUND + 0.05:                                  # 떠 있는 띠의 밑면
             wall.quad(world(*L[i], bs[i]), world(*L[j], bs[j]), world(*R[j], bs[j]), world(*R[i], bs[i]), -UP)
@@ -265,6 +274,27 @@ for line in ([(510, 68), (862, 68), (862, 125), (915, 125), (915, 68), (1132, 68
     pts.append(line[-1])
     ribbon(pts, 1.4, thick=0.7)
 
+# 8) 'MW' 이름판: 낮은 검은 판 위에 하얀 지그재그 글자 (사진: 잔디 앞 박물관 표지)
+def sign(px, py, yaw_deg=0.0):
+    w, h, t = 3.6, 1.0, 0.35
+    cx, cz = px, py; ang = math.radians(yaw_deg)
+    def at(u, v, y): return world(cx + (u * math.cos(ang) - v * math.sin(ang)) / S, cz + (u * math.sin(ang) + v * math.cos(ang)) / S, GROUND + y)
+    for (u0, u1, v0, v1) in ((-w / 2, w / 2, -t / 2, t / 2),):
+        corners = [at(u0, v0, 0), at(u1, v0, 0), at(u1, v1, 0), at(u0, v1, 0)]; top = [at(u0, v0, h), at(u1, v0, h), at(u1, v1, h), at(u0, v1, h)]
+        for k in range(4):
+            a, b = corners[k], corners[(k + 1) % 4]; a2, b2 = top[k], top[(k + 1) % 4]
+            o = (a + b) / 2 - (corners[0] + corners[2]) / 2; o[1] = 0; o /= np.linalg.norm(o)
+            rail.quad(a, b, b2, a2, o)
+        rail.quad(*top, UP)
+    zz = [(-1.5, 0.75), (-1.2, 0.25), (-0.9, 0.75), (-0.6, 0.25), (-0.3, 0.75), (0.0, 0.75), (0.3, 0.25), (0.6, 0.75), (0.9, 0.25), (1.2, 0.75), (1.5, 0.25)]
+    for (u0, y0), (u1, y1) in zip(zz[:5], zz[1:6]): _stroke(at, u0, y0, u1, y1, -t / 2 - 0.02)
+    for (u0, y0), (u1, y1) in zip(zz[5:-1], zz[6:]): _stroke(at, u0, y0, u1, y1, -t / 2 - 0.02)
+def _stroke(at, u0, y0, u1, y1, v):
+    a, b = at(u0, v, y0), at(u1, v, y1); d_ = b - a; n_ = np.cross(d_, at(0, v - 1, 0) - at(0, v, 0)); n_ /= np.linalg.norm(n_)
+    e = n_ * 0.06; o = at(0, v - 1, 0) - at(0, v, 0); o /= np.linalg.norm(o)
+    wall.quad(a - e, b - e, b + e, a + e, o)
+sign(1040, 452, 0)
+
 # ================= 바닥판(직접 그린 배치 그림) =================
 SS = 3  # 텍스처 배율
 TW, TH = (X1 - X0) * SS, (Y1 - Y0) * SS
@@ -290,6 +320,10 @@ poly([(510, Y0), (X1, Y0), (X1, 64), (510, 64)], PAVE)
 # 분홍빛 길과 마당
 path([(300, 40), (318, 90), (345, 125), (400, 150), (460, 166), (520, 200), (545, 250), (552, 285)], 34, PINK)
 path(s_wall, 44, PINK, smooth=False)
+# 벽 밑 자갈 띠 (사진: 흰 벽과 분홍 길 사이에 검회색 자갈이 깔려 있어요)
+for cv, cl in RIBBONS:
+    pts = list(map(tuple, cv)) + ([tuple(cv[0])] if cl else [])
+    d.line(P(pts), fill=(92, 92, 96), width=int(2.6 / S * SS), joint='curve')
 poly(spline([(540, 280), (600, 292), (700, 296), (745, 292), (780, 330), (775, 372), (748, 398), (700, 380), (720, 345), (700, 305), (600, 300), (590, 360), (560, 380), (548, 330)], closed=True), PINK)
 path([(760, 392), (700, 410), (620, 430), (552, 452)], 30, PINK)
 path([(862, 280), (885, 252), (880, 215), (870, 190), (850, 165)], 26, PINK)
@@ -305,7 +339,7 @@ for cx, cy, rx, ry in ((710, 124, 46, 34), (652, 145, 22, 24), (402, 96, 30, 26)
     disc(cx, cy, rx, ry, GRAVEL)
 path([(1045, 80), (1085, 92), (1090, 125), (1060, 150), (1000, 162), (940, 168), (895, 150)], 14, (150, 134, 104))
 # 꽃밭·덤불
-poly([(372, 168), (436, 162), (440, 178), (384, 184), (380, 250), (370, 250)], (120, 60, 60))
+poly([(372, 168), (436, 162), (440, 178), (384, 184), (380, 250), (370, 250)], (96, 112, 58))   # 낮은 떨기나무 화단
 path([(368, 445), (420, 446), (500, 444), (545, 440)], 7, (70, 100, 44))
 path([(555, 440), (640, 420), (720, 402), (790, 398), (860, 380), (900, 390)], 7, (70, 100, 44))
 for k in range(4):
@@ -331,8 +365,13 @@ img = img.filter(ImageFilter.GaussianBlur(0.9))
 tex = io.BytesIO(); img.save(tex, 'JPEG', quality=86, optimize=True); tex = tex.getvalue()
 
 corners = [(X0, Y0), (X1, Y0), (X1, Y1), (X0, Y1)]
-cw = [world(x, y, GROUND) for x, y in corners]
-ground.quad(*cw, UP, uvs=[(0, 0), (1, 0), (1, 1), (0, 1)])
+# 바닥판을 잘게 나눠 붙여요: 배치도를 비스듬히 바로잡은(world) 모양이 곧은 사각형이 아니라서, 한 장이면 길·마당 그림이 벽과 어긋나요
+NX, NY = 28, 18
+for iy in range(NY):
+    for ix in range(NX):
+        u0, u1, v0, v1 = ix / NX, (ix + 1) / NX, iy / NY, (iy + 1) / NY
+        pxy = [(X0 + (X1 - X0) * u, Y0 + (Y1 - Y0) * v) for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))]
+        ground.quad(*[world(x, y, GROUND) for x, y in pxy], UP, uvs=[(u0, v0), (u1, v0), (u1, v1), (u0, v1)])
 for a, b in zip(corners, corners[1:] + corners[:1]):                # 바닥판 옆면
     mid = world((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); cen = world((X0 + X1) / 2, (Y0 + Y1) / 2)
     out = mid - cen; out[1] = 0; out /= np.linalg.norm(out)

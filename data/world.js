@@ -237,7 +237,7 @@ window.INCHEON_GO_WORLD = {
       camera: { zoom: 17.2, pitch: 58, bearing: 220 },
       // AI 생성이 아니라 tools/make_writing_museum.py 로 만든 모델입니다. 실제 미터 좌표라 크기·방향을 건드리지 않습니다.
       // keepFlat: 걸어 보기에서도 바닥판(잔디·분홍 길·마당)과 넓은 지붕을 숨기지 않아요
-      model: { url: "./assets/writing-museum/writing-museum.glb?v=10", fit: "none", recenter: false, groundShadow: false, brightness: 0.9, keepFlat: true },
+      model: { url: "./assets/writing-museum/writing-museum.glb?v=11", fit: "none", recenter: false, groundShadow: false, brightness: 0.9, keepFlat: true },
       map: { clearing: [126.6369, 37.3935, 126.6394, 37.3955], groupedFeatureIds: [3128958850] },
     },
     {
