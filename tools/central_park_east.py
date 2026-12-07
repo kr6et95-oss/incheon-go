@@ -173,6 +173,8 @@ def _vcol(k, x, z, s, sc):
     if k == K_PATH: return mix(C["path"], C["path2"], soft_t(x, z, 0.6))
     if k == K_CYCLE: return mix(CYC_A, CYC_B, soft_t(x, z, 0.6))
     return mix(TBC["pave"], TBC["pave2"], soft_t(x, z, 2.0))
+_vedge = GR.sample(_dedge, EV[:, 0], EV[:, 1]).astype(float)                       # 꼭짓점이 다른 종류와 맞닿은 정도 (길 가장자리를 살짝 어둡게)
+CURB = hexcol("#a69f90")
 for t, k in zip(ET, EK):
     sc = float(_vs[t].mean())
     base = len(m.p)
@@ -181,7 +183,9 @@ for t, k in zip(ET, EK):
         if k == K_WATER: y = WY - 0.012
         elif k == K_SHORE: y = float(shore_y(np.clip(s, 0, SH_W)))
         else: y = float(_vt[v])
-        m.p.append(np.array([x, y, z])); m.c.append(_vcol(k, x, z, s, sc))
+        col = _vcol(k, x, z, s, sc)
+        if k in (K_PATH, K_CYCLE, K_PLAZA) and _vedge[v] < 0.35: col = mix(col, CURB, 0.3)               # 길 가장자리 돌 (턱처럼 보여요)
+        m.p.append(np.array([x, y, z])); m.c.append(col)
     m.i += [base, base + 1, base + 2]
 # 갓돌 바깥 턱(갓돌 0.08 ~ 잔디) 과 새 땅 둘레의 치마(밑으로 -0.35 까지): 낮은 눈높이에서 틈이 안 보이게
 for c in contours((REGION & (SD < SH_W)).astype(np.uint8), GR, step=0.7, min_len=4):
@@ -730,3 +734,44 @@ for u in np.linspace(0.08, 0.92, 9):
     j = int(u * (len(_lp) - 1)); q = _lp[j] + ER.uniform(-6, 6, 2); t_ = _lp[min(j + 1, len(_lp) - 1)] - _lp[max(j - 1, 0)]
     EAST_FISH.append((float(q[0]), float(q[1]), float(-np.arctan2(t_[1], t_[0]) + (np.pi if ER.random() < 0.5 else 0))))
 print("east movers: walkers", len(EAST_WALK), "flocks", len(EAST_FLOCKS), "fish", len(EAST_FISH))
+
+# ═══ 15) 잔손질 (컴퓨터에서만 불러요: central-park-detail.glb) — 풀 포기·들꽃·덤불·물가 바위·수련 잎 ═══════════════
+MD = _Mesh()
+_keep_m = m; m = MD                                                                  # 아래 도구들이 m 에 그려서 잠깐 바꿔 끼워요
+_lawnish = np.isin(CL, [K_LAWN, K_WOOD, K_GARDEN]) & (_dbad > 0.6)
+_ys, _xs = np.nonzero(_lawnish)
+_n_t = int(len(_xs) / RES / RES / 45)
+for k in ER.choice(len(_xs), size=min(_n_t, 6000), replace=False):
+    x, z = RX0 + (_xs[k] + ER.random()) / RES, RZ0 + (_ys[k] + ER.random()) / RES; y0 = float(terr(x, z))
+    if ER.random() < 0.12: wildflower(m, x, y0, z, EW, FLW[int(ER.integers(0, 4))], n=2 + int(ER.integers(0, 3)))
+    else:
+        for _ in range(1 + int(ER.integers(0, 3))): tuft(m, x + ER.uniform(-0.3, 0.3), y0, z + ER.uniform(-0.3, 0.3), EW, GT[int(ER.integers(0, 4))])
+# 덤불: 길 가장자리·건물 둘레 (낮은 초록 덩이)
+_shrub_ok = (np.isin(CL, [K_LAWN, K_GARDEN]) & (_dbad > 0.9) & (_dbad < 2.6) & (SD > 4) & (NEIGH_M == 0)).astype(np.uint8)
+_sp = poisson(_shrub_ok, GR, 9.0, ER, limit=900)
+SHR = [hexcol(c) for c in ("#4f8a3e", "#5d9846", "#467d38", "#6aa24c")]
+for x, z in _sp:
+    if soft_t(x, z, 2.5) < 0.45: continue
+    y0 = float(terr(x, z)); c = SHR[int(ER.integers(0, 4))]
+    for j in range(3):
+        blob(x + ER.uniform(-0.6, 0.6), y0 + 0.35, z + ER.uniform(-0.6, 0.6), ER.uniform(0.45, 0.75), mix(c, SHR[(j + 1) % 4], 0.3), seg=5)
+# 물가 바위 (갈대 없는 곳 군데군데)
+ROCK = [hexcol(c) for c in ("#9c968a", "#8b857a", "#aaa397")]
+for c in _rc:
+    for k, q in enumerate(c[::3]):
+        if soft_t(q[0] + 40, q[1], 2.0) < 0.62 or GR.sample(_dpath, [q[0]], [q[1]])[0] < 3.0: continue
+        for j in range(2 + int(ER.integers(0, 2))):
+            p_ = q + ER.uniform(-0.8, 0.8, 2); r_ = ER.uniform(0.25, 0.6)
+            m.cyl((p_[0], p_[1]), r_, r_ * 0.55, -0.42, -0.42 + r_ * 0.9, ROCK[int(ER.integers(0, 3))], seg=5)
+# 수련 잎: 물가 가까운 잔잔한 물 위
+LILY = [hexcol("#4d8a3c"), hexcol("#5c9a45")]
+_lily = ((SD < -1.5) & (SD > -7) & (cv2.resize(_D, (GR.W, GR.H), interpolation=cv2.INTER_NEAREST) < 9)).astype(np.uint8)
+_lp_ = poisson(_lily, GR, 3.0, ER, limit=500)
+for x, z in _lp_:
+    if soft_t(x - 60, z, 3.0) < 0.6: continue
+    for j in range(3 + int(ER.integers(0, 4))):
+        p_ = np.array([x, z]) + ER.uniform(-1.4, 1.4, 2); r_ = ER.uniform(0.25, 0.45)
+        m.cyl((p_[0], p_[1]), r_, r_, WY + 0.012, WY + 0.022, LILY[j % 2], seg=7)
+        if ER.random() < 0.15: m.cyl((p_[0], p_[1]), 0.08, 0.05, WY + 0.022, WY + 0.12, hexcol("#f3b5cf"), seg=5)
+m = _keep_m
+print("detail tris", len(MD.i) // 3)

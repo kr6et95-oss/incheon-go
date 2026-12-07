@@ -845,7 +845,8 @@ exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "central_park
 out = sys.argv[1] if len(sys.argv) > 1 else "central-park.glb"
 from glbkit import save_tiles
 save_tiles(m, out, "central-park", tile=160.0)
-_bk = os.environ.get("GLB_BAKE"); os.environ["GLB_BAKE"] = "0"                        # 도시 배경은 그늘 굽기 없이 (멀리 보이는 상자라 빠르게)
+_bk = os.environ.get("GLB_BAKE"); os.environ["GLB_BAKE"] = "0"                        # 도시 배경·잔손질은 그늘 굽기 없이 (작은 것·먼 것이라 빠르게)
+save_tiles(MD, os.path.join(os.path.dirname(out) or ".", "central-park-detail.glb"), "central-park-detail", tile=200.0)
 save_tiles(MC, os.path.join(os.path.dirname(out) or ".", "central-park-city.glb"), "central-park-city", tile=400.0)
 if _bk is None: os.environ.pop("GLB_BAKE")
 else: os.environ["GLB_BAKE"] = _bk

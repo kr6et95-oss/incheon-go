@@ -660,8 +660,9 @@ async function loadWorld(def) {
   if (cache.has(def.id)) return cache.get(def.id);
   const url = (u) => new URL(u, document.baseURI).href;
   const wm = walkModel(def);
-  const [statics, movers, city] = await Promise.all([loader.loadAsync(url(wm.url)), wm.parts ? loader.loadAsync(url(wm.parts)) : null,
-    wm.city ? loader.loadAsync(url(wm.city)).catch(() => null) : null]);
+  const [statics, movers, city, detail] = await Promise.all([loader.loadAsync(url(wm.url)), wm.parts ? loader.loadAsync(url(wm.parts)) : null,
+    wm.city ? loader.loadAsync(url(wm.city)).catch(() => null) : null,
+    wm.detail && !LOW_POWER ? loader.loadAsync(url(wm.detail)).catch(() => null) : null]);   // 잔손질(풀 포기·덤불·수련)은 컴퓨터에서만
   const root = new THREE.Group();
   root.add(statics.scene);
   // 둘레 도시(진짜 건물 자리·높이로 만든 아파트·빌딩·길): 보기만 하는 배경이라 걸을 곳 지도에는 넣지 않아요. 벽에는 창문 무늬.
@@ -685,6 +686,10 @@ async function loadWorld(def) {
     o.receiveShadow = true; o.castShadow = true;
     [].concat(o.material).forEach((m) => tune(m, true));
   });
+  if (detail) {
+    detail.scene.traverse((o) => { if (o.isMesh) { o.receiveShadow = true; o.castShadow = false; [].concat(o.material).forEach((m) => tune(m, true)); } });
+    root.add(detail.scene);
+  }
   const extras = movers?.scene.userData || {};
   if (movers) {
     root.add(movers.scene);
@@ -718,10 +723,10 @@ async function loadWorld(def) {
   const movers3d = setupMovers(movers?.scene, extras.canal, extras.taxi);
   // 넓은 장면은 칸(타일)마다 나눠 저장돼 있어요: 카메라에서 먼 칸은 안 그려요 (안개 너머라 티가 안 나요. 휴대폰은 더 가깝게)
   const tiles = [];
-  for (const sc of [statics.scene, city?.scene]) {
+  for (const [sc, far] of [[statics.scene, 0], [city?.scene, 0], [detail?.scene, 220]]) {
     if (!sc || sc.children.length < 4) continue;
     sc.updateMatrixWorld(true);
-    sc.traverse((o) => { if (o.isMesh) { o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld); tiles.push({ o, c: bs.center, r: bs.radius }); } });
+    sc.traverse((o) => { if (o.isMesh) { o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld); tiles.push({ o, c: bs.center, r: bs.radius, far }); } });
   }
   const data = { root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles };
   cache.set(def.id, data);
@@ -1457,7 +1462,7 @@ function frame(now) {
   animateMovers(world.movers, t, dt);
   if (world.tiles?.length) {
     const far = LOW_POWER ? 460 : 1100;
-    for (const tl of world.tiles) tl.o.visible = Math.hypot(tl.c.x - camera.position.x, tl.c.z - camera.position.z) - tl.r < far;
+    for (const tl of world.tiles) tl.o.visible = Math.hypot(tl.c.x - camera.position.x, tl.c.z - camera.position.z) - tl.r < (tl.far || far);
   }
   if (clouds) clouds.rotation.y += dt * 0.004;
 
