@@ -1555,6 +1555,7 @@ function setupFun(data) {
 }
 function updateFunButtons(t) {
   if (!fun.data || t < fun.checkAt) return; fun.checkAt = t + 0.3;
+  ui.actions.hidden = !ui.card.hidden;                                         // 기억 조각 카드가 떠 있으면 단추는 잠깐 숨겨요(휴대폰에서 겹치지 않게)
   const R = fun.ride, d = (q) => (q ? Math.hypot(q[0] - me.pos.x, q[1] - me.pos.z) : Infinity);
   const nearStop = fun.stops?.some((s) => d([s.x, s.z]) < 28);
   fun.btn.taxi.hidden = !!R || !nearStop;
