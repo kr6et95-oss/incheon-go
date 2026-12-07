@@ -16,7 +16,7 @@ import os, sys, numpy as np
 from glbkit import Mesh, hexcol, mix, save_parts
 from figures import (standing_person, seated_person, paddle_arms, kayak_hull, canoe_shell, canoe_trim, moon_boat,
                      water_taxi, water_taxi_glass, family_boat, fountain_jet, deer as deer_model, rabbit as rabbit_model, sphere, lathe, HAIR, SKIN, HAIR_STYLES)
-from walkkit import Rand, shade, soft_quad, soft_t, tree as wtree, reeds as wreeds, tuft, wildflower, add_walkers, bicycle, gull_body, gull_wing, scaled
+from walkkit import Rand, shade, soft_quad, soft_t, tree as wtree, reeds as wreeds, tuft, wildflower, add_walkers, bicycle, scaled
 from figures import flat, ellipsoid
 m = Mesh(); rng = np.random.default_rng(11); WR = Rand(77)
 PARTS = []                                                        # 움직이는 조각: (이름, 모양 키, Mesh, 위치, yaw, extras)
@@ -900,7 +900,7 @@ WALK += [seg_walk((406.2, -68.1), (422.2, -39.7), 0.9), seg_walk((422.2, -39.7),
          seg_walk((393.7, -90.8), (406.2, -68.1), 0.6, back=True), seg_walk((384.2, -82.8), (346.9, -50.7), 0.0, (0.1, 0.85)),
          seg_walk((362.2, -19.0), (388.4, 31.9), 0.7), seg_walk((362.2, -19.0), (388.4, 31.9), -0.7, (0.3, 0.95), back=True)]
 add_walkers(PARTS, WALK, WR, y=0.04)
-# 하늘의 갈매기(바닷물 수로라 갈매기가 와요)와 잔디밭 위를 낮게 나는 까치 — 날개를 퍼덕이며 빙빙 돌아요
+# 잔디밭 위를 낮게 나는 까치 — 날개를 퍼덕이며 빙빙 돌아요
 def magpie_body(mm):
     K, W, B = hexcol("#1d1f24"), hexcol("#f2f2ee"), hexcol("#2a3c5c")
     ellipsoid(mm, (0, 0, 0), (0.22, 0.09, 0.08), 0.0, K, n=8, k=6)
@@ -912,18 +912,70 @@ def magpie_wing(mm, side):
     s = side; K, W = hexcol("#1d1f24"), hexcol("#f2f2ee")
     flat(mm, [(0.06, 0, 0), (0.08, 0, s * 0.18), (0.0, 0, s * 0.4), (-0.1, 0, s * 0.34), (-0.08, 0, 0)], K)
     flat(mm, [(0.02, 0.003, s * 0.12), (0.04, 0.003, s * 0.24), (-0.04, 0.003, s * 0.26), (-0.05, 0.003, s * 0.13)], W)
-GB = scaled(build(lambda: gull_body(m)), 1.4); GW = {v: scaled(build(lambda v=v: gull_wing(m, v)), 1.4) for v in (-1, 1)}
-for k, (x, r, h) in enumerate([(-128, 16, 11), (-40, 20, 14), (70, 14, 10), (165, 18, 13), (262, 15, 12), (360, 20, 15)]):
-    i = near(x)
-    PARTS.append((f"gull{k}", "gull", GB, (PX[i], WY, PZ[i]), 0.0, {"kind": "fly", "r": r, "h": h, "speed": 0.24 + 0.05 * (k % 3), "phase": k * 0.53}))
-    for v in (-1, 1):
-        PARTS.append((f"gull{k}w{v}", f"gwing{v}", GW[v], (PX[i], WY, PZ[i]), 0.0, {"kind": "flap", "boat": f"gull{k}", "pivot": [0.03, 0.06, 0.1 * v], "phase": k + (np.pi if v < 0 else 0)}))
 MB = scaled(build(lambda: magpie_body(m)), 1.3); MW = {v: scaled(build(lambda v=v: magpie_wing(m, v)), 1.3) for v in (-1, 1)}
 for k, (x, f, r, h) in enumerate([(-110, -18, 9, 5.5), (40, 20, 11, 6.5), (200, -20, 10, 6.0), (300, 22, 12, 7.0)]):
     i = near(x); q = at(i, np.sign(f) * (HWs[i] + abs(f)))
     PARTS.append((f"mag{k}", "magpie", MB, (q[0], 0.0, q[1]), 0.0, {"kind": "fly", "r": r, "h": h, "speed": 0.42 + 0.06 * (k % 2), "phase": k * 0.8}))
     for v in (-1, 1):
         PARTS.append((f"mag{k}w{v}", f"mwing{v}", MW[v], (q[0], 0.0, q[1]), 0.0, {"kind": "flap", "boat": f"mag{k}", "pivot": [0.03, 0.05, 0.08 * v], "phase": k + (np.pi if v < 0 else 0)}))
+# ── 땅의 새와 물고기 ─────────────────────────────────────────────
+# 비둘기·참새: 길과 잔디에서 모이를 쪼다가, 미추가 가까이 오면 무리째 날아올라 한 바퀴 돌고 내려앉아요(peck, 날개 wings).
+# 숭어: 수로에서 가끔 물 위로 뛰어올라요(leap) — 진짜 센트럴파크 수로에 숭어·우럭·망둑어가 살아요.
+BR = np.random.default_rng(31)
+def pigeon_body(mm):
+    G, G2, D = hexcol("#8f949e"), hexcol("#aeb2ba"), hexcol("#5d626b")
+    ellipsoid(mm, (0, 0.16, 0), (0.16, 0.085, 0.085), 0.0, G, n=9, k=6, under=G2)
+    ellipsoid(mm, (0.1, 0.215, 0), (0.06, 0.06, 0.065), 0.0, hexcol("#6c8a78"), n=8, k=5)     # 목: 초록·보랏빛 깃
+    sphere(mm, 0.15, 0.265, 0, 0.052, hexcol("#737985"), seg=8, rings=5)
+    for v in (-1, 1):
+        sphere(mm, 0.18, 0.275, v * 0.035, 0.012, hexcol("#e07b2a"), seg=5, rings=3)            # 주황 눈
+        ellipsoid(mm, (-0.02, 0.19, v * 0.06), (0.11, 0.04, 0.03), 0.0, hexcol("#a3a8b1"), n=7, k=4)   # 접은 날개
+        mm.beam((-0.04, 0.2, v * 0.085), (0.04, 0.2, v * 0.085), 0.012, 0.03, D)                       # 날개 줄무늬
+        mm.beam((0.01, 0.085, v * 0.03), (0.02, 0.0, v * 0.03), 0.016, 0.016, hexcol("#c4554c"))       # 빨간 다리
+    mm.beam((0.195, 0.265, 0), (0.235, 0.255, 0), 0.018, 0.016, hexcol("#3b3b3b"))
+    flat(mm, [(-0.13, 0.18, -0.045), (-0.3, 0.15, -0.06), (-0.3, 0.15, 0.06), (-0.13, 0.18, 0.045)], D)
+def pigeon_wings(mm):
+    for v in (-1, 1):
+        flat(mm, [(0.07, 0, 0), (0.06, 0.03, v * 0.2), (-0.03, 0.08, v * 0.4), (-0.12, 0.05, v * 0.28), (-0.1, 0, 0)], hexcol("#9ba0aa"))
+        flat(mm, [(-0.03, 0.081, v * 0.4), (-0.1, 0.08, v * 0.47), (-0.15, 0.06, v * 0.36), (-0.12, 0.051, v * 0.28)], hexcol("#4d525a"))
+def sparrow_body(mm):
+    B, L = hexcol("#8a6a4a"), hexcol("#d8c9ac")
+    ellipsoid(mm, (0, 0.075, 0), (0.075, 0.045, 0.042), 0.0, B, n=8, k=5, under=L)
+    sphere(mm, 0.065, 0.118, 0, 0.032, hexcol("#7b4a2c"), seg=8, rings=5)
+    for v in (-1, 1):
+        sphere(mm, 0.072, 0.11, v * 0.024, 0.016, hexcol("#f2eee4"), seg=6, rings=3)             # 하얀 뺨
+        sphere(mm, 0.084, 0.122, v * 0.022, 0.006, hexcol("#111111"), seg=4, rings=2)
+        mm.beam((0.0, 0.045, v * 0.018), (0.008, 0.0, v * 0.018), 0.008, 0.008, hexcol("#9a7a62"))
+        ellipsoid(mm, (-0.012, 0.09, v * 0.03), (0.05, 0.022, 0.018), 0.0, hexcol("#6e4e33"), n=6, k=4)   # 접은 날개(줄무늬)
+    sphere(mm, 0.08, 0.095, 0, 0.018, hexcol("#2a2522"), seg=6, rings=3)                          # 검은 턱
+    mm.beam((0.092, 0.12, 0), (0.112, 0.116, 0), 0.012, 0.012, hexcol("#3a3530"))
+    flat(mm, [(-0.06, 0.085, -0.02), (-0.13, 0.1, -0.025), (-0.13, 0.1, 0.025), (-0.06, 0.085, 0.02)], hexcol("#5b4430"))
+def sparrow_wings(mm):
+    for v in (-1, 1):
+        flat(mm, [(0.035, 0, 0), (0.03, 0.015, v * 0.09), (-0.02, 0.035, v * 0.17), (-0.06, 0.02, v * 0.11), (-0.05, 0, 0)], hexcol("#7a5a3c"))
+def mullet(mm):
+    ellipsoid(mm, (0, 0, 0), (0.26, 0.062, 0.052), 0.0, hexcol("#6c7c88"), n=10, k=7, under=hexcol("#dfe6ea"))
+    flat(mm, [(-0.23, 0, 0), (-0.37, 0.075, 0), (-0.32, 0, 0), (-0.37, -0.075, 0)], hexcol("#7d8b95"))        # 갈라진 꼬리
+    flat(mm, [(-0.02, 0.055, 0), (-0.09, 0.1, 0), (-0.11, 0.05, 0)], hexcol("#6c7c88"))                      # 등지느러미
+    for v in (-1, 1): sphere(mm, 0.19, 0.012, v * 0.032, 0.012, hexcol("#202428"), seg=5, rings=3)
+PB, PW = scaled(build(lambda: pigeon_body(m)), 1.25), scaled(build(lambda: pigeon_wings(m)), 1.25)
+SB, SW = scaled(build(lambda: sparrow_body(m)), 1.6), scaled(build(lambda: sparrow_wings(m)), 1.6)
+FISH = scaled(build(lambda: mullet(m)), 1.5)
+def flock(name, sp, c, n, rad, y):
+    body, wings, piv = (PB, PW, [0.0, 0.27, 0.0]) if sp == "pigeon" else (SB, SW, [0.0, 0.15, 0.0])
+    for k in range(n):
+        a, r = BR.uniform(0, 2 * np.pi), rad * np.sqrt(BR.uniform(0.05, 1)); x, z = c[0] + np.cos(a) * r, c[1] + np.sin(a) * r
+        nm = f"{name}-{k}"; ph = float(BR.uniform(0, 6))
+        PARTS.append((nm, f"{sp}-body", body, (x, y, z), float(BR.uniform(-np.pi, np.pi)), {"kind": "peck", "sp": sp, "flock": name, "phase": ph}))
+        PARTS.append((nm + "w", f"{sp}-wings", wings, (x, y + piv[1], z), 0.0, {"kind": "wings", "boat": nm, "pivot": piv, "freq": 13 if sp == "pigeon" else 20, "phase": ph}))
+for k, (x, f, n) in enumerate([(-108, 4.0, 6), (128, 4.2, 5), (196, -4.2, 5), (-30, 4.3, 4)]):
+    i = near(x); flock(f"pigeon{k}", "pigeon", at(i, np.sign(f) * (HWs[i] + abs(f))), n, 1.4, 0.04)
+flock("pigeon4", "pigeon", np.array([426.0, 26.0]), 6, 2.2, 0.04)                                  # 트라이볼 앞 물마당 광장
+for k, (x, f) in enumerate([(-96, 10.5), (-58, -10.5), (62, -10.5), (238, 10.5), (300, -10.5)]):
+    i = near(x); flock(f"sparrow{k}", "sparrow", at(i, np.sign(f) * (HWs[i] + abs(f))), 4, 1.0, 0.03)
+for k, x in enumerate([-132, -74, 2, 38, 52, 112, 186, 262, 330]):
+    i = near(x); q = at(i, BR.uniform(-0.5, 0.5) * (HWs[i] - 1.5))
+    PARTS.append((f"mullet{k}", "mullet", FISH, (q[0], WY, q[1]), float(yaw_at(i) + (np.pi if BR.random() < 0.5 else 0.0)), {"kind": "leap", "r": 6.0, "phase": float(k * 1.37 + BR.uniform(0, 1))}))
 extras = {"water": WY, "water2": TB_WY, "spots": SPOTS, "sway": 1.5,                 # sway: 잎·풀이 바람에 살랑여요(걸어 보기 셰이더) "ground": {"y": -0.3, "color": "#78a453", "mottle": 1},   # 둘레 들판 = 공원 잔디와 같은 색·얼룩
           "canal": {"x": PX.round(2).tolist(), "z": PZ.round(2).tolist(), "hw": HWs.round(2).tolist()}}
 save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "central-park-movers.glb"), "central-park movers", extras)

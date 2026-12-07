@@ -1003,6 +1003,14 @@ function setupMovers(scene, canal) {
     if (item.kind === "fly") { item.r = ex.r || 12; item.speed = ex.speed || 0.35; item.hgt = ex.h || 8; }
     if (item.kind === "spin") item.speed = ex.speed || 0.8;
     if (item.kind === "stride") { item.speed = ex.speed || 6; item.amp = ex.amp || 0.4; }
+    if (item.kind === "cruise" && obj.name.startsWith("walker")) item.cull = 150;          // 멀리 있는 산책객은 안 그려요(휴대폰 부담 줄이기)
+    if (item.kind === "peck") {
+      const sp = ex.sp === "sparrow";
+      Object.assign(item, { sp, flock: ex.flock || obj.name, fly: -1, cool: 0, wt: 0, ox: 0, oz: 0, dir: new THREE.Vector2(1, 0), side: 1, flying: false,
+        R: sp ? 4.2 : 3.2, dur: sp ? 2.6 : 3.4, loopR: sp ? 5 : 7, H: sp ? 2.4 : 3.6, cull: 80 });
+    }
+    if (item.kind === "wings") { item.freq = ex.freq || 13; item.owner = ex.boat; obj.visible = false; }
+    if (item.kind === "leap") { item.r = ex.r || 5; item.period = 6 + ((item.phase * 7.3) % 6); item.cull = 90; item.splash = makeSplash(); scene.add(item.splash); obj.visible = false; }
     if (item.kind === "drive") {
       Object.assign(item, { len: ex.len || 100, speed: ex.speed || 8, half: ex.half || 2.4, lane: ex.lane ?? null, stop: ex.stop ?? null, zone: ex.zone || null, wave: ex.wave || null, air: ex.air || null, edge: ex.edge || 6 });
       if (Array.isArray(ex.path) && ex.path.length > 1) {                // 굽은 길·비탈길: [[x, y, z], ...] 를 따라 달려요
@@ -1042,7 +1050,31 @@ function setupMovers(scene, canal) {
     list.push(item);
   });
   list.loop = loop;
+  // 새 무리: 한 마리가 놀라면 같은 무리가 함께 날아올라요. 날개는 몸이 나는 동안만 보여요.
+  const byName = new Map(list.map((it) => [it.obj.name, it]));
+  list.flocks = new Map();
+  for (const it of list) {
+    if (it.kind === "wings") it.owner = byName.get(it.owner) || null;
+    if (it.kind === "peck") { if (!list.flocks.has(it.flock)) list.flocks.set(it.flock, []); list.flocks.get(it.flock).push(it); }
+  }
   return list;
+}
+// 물보라 고리: 숭어가 뛰어오른 자리와 들어간 자리에 퍼져요
+let splashGeo = null;
+function makeSplash() {
+  splashGeo = splashGeo || new THREE.RingGeometry(0.5, 0.64, 28).rotateX(-Math.PI / 2);
+  const ring = new THREE.Mesh(splashGeo, new THREE.MeshBasicMaterial({ color: 0xf4fbff, transparent: true, opacity: 0, depthWrite: false }));
+  ring.visible = false; ring.renderOrder = 3; return ring;
+}
+// 미추가 다가오면: 무리가 조금씩 엇갈려 미추 반대쪽으로 날아올라요
+function startle(movers, it, t) {
+  const dx = it.obj.position.x - me.pos.x, dz = it.obj.position.z - me.pos.z, l = Math.hypot(dx, dz) || 1;
+  for (const b of movers.flocks?.get(it.flock) || [it]) {
+    if (b.fly >= 0) continue;
+    b.fly = t + (b === it ? 0 : Math.random() * 0.35);
+    const jx = dx / l + (Math.random() - 0.5) * 0.7, jz = dz / l + (Math.random() - 0.5) * 0.7, jl = Math.hypot(jx, jz) || 1;
+    b.dir.set(jx / jl, jz / jl); b.side = Math.random() < 0.5 ? -1 : 1;
+  }
 }
 
 const jetMaterials = new Map();
@@ -1091,6 +1123,11 @@ function animateMovers(movers, t, dt) {
   const loop = movers.loop;
   for (const it of movers) {
     const { obj, phase } = it;
+    if (it.cull) {
+      const cx = it.base.x - me.pos.x, cz = it.base.z - me.pos.z;
+      if (cx * cx + cz * cz > it.cull * it.cull) { obj.visible = false; if (it.splash) it.splash.visible = false; continue; }
+      if (it.kind !== "leap") obj.visible = true;
+    }
     if (it.kind === "bob" || it.kind === "drift") {
       let x = it.base.x, z = it.base.z, yaw = it.yaw;
       if (it.kind === "drift") { x += Math.cos(t * 0.11 + phase) * 2.6; z += Math.sin(t * 0.09 + phase) * 1.6; yaw += Math.sin(t * 0.07 + phase) * 0.5; }
@@ -1170,6 +1207,56 @@ function animateMovers(movers, t, dt) {
     } else if (it.kind === "stride") {
       // 걷는 사람의 팔·다리: 엉덩이·어깨를 축으로 앞뒤로 흔들어요(몸에 붙어 함께 움직여요)
       obj.rotation.set(0, 0, Math.sin(t * it.speed + phase) * it.amp);
+    } else if (it.kind === "peck") {
+      // 비둘기·참새: 땅에서는 걷거나(비둘기) 콩콩 뛰며(참새) 모이를 쪼고, 놀라면 한 바퀴 날았다가 제자리에 내려앉아요
+      const px = obj.position.x - me.pos.x, pz = obj.position.z - me.pos.z;
+      if (it.fly < 0 && t > it.cool && px * px + pz * pz < it.R * it.R) startle(movers, it, t);
+      it.flying = it.fly >= 0 && t >= it.fly;
+      if (it.flying) {
+        const u = (t - it.fly) / it.dur;
+        if (u >= 1) { it.fly = -1; it.cool = t + 2; it.flying = false; }
+        else {
+          const th = u * Math.PI * 2, a = it.loopR / 2, b = it.loopR * 0.35, sx = -it.dir.y * it.side, sz = it.dir.x * it.side;
+          const x = it.base.x + it.ox + it.dir.x * a * (1 - Math.cos(th)) + sx * b * Math.sin(th);
+          const z = it.base.z + it.oz + it.dir.y * a * (1 - Math.cos(th)) + sz * b * Math.sin(th);
+          const vx = it.dir.x * a * Math.sin(th) + sx * b * Math.cos(th), vz = it.dir.y * a * Math.sin(th) + sz * b * Math.cos(th);
+          obj.position.set(x, it.base.y + it.H * Math.pow(Math.sin(Math.PI * u), 0.6), z);
+          obj.rotation.set(0, Math.atan2(-vz, vx), 0.3 * Math.cos(Math.PI * u), "YXZ");
+        }
+      }
+      if (!it.flying) {
+        it.wt += dt;
+        let yaw, y = 0, peck;
+        if (it.sp) {
+          const s = it.wt * 1.4 + phase, f = s - Math.floor(s), hop = Math.min(1, f / 0.22), ang = (Math.floor(s) + hop) * 0.6 + phase * 3;
+          it.ox = Math.cos(ang) * 0.35; it.oz = -Math.sin(ang) * 0.35; yaw = ang + Math.PI / 2; y = f < 0.22 ? Math.sin(Math.PI * hop) * 0.05 : 0;
+          peck = f > 0.4 && f < 0.7 ? Math.sin(((f - 0.4) / 0.3) * Math.PI) * 0.7 : 0;
+        } else {
+          const ang = it.wt * 0.3 + phase * 7;
+          it.ox = Math.cos(ang) * 0.45; it.oz = -Math.sin(ang) * 0.3; yaw = Math.atan2(Math.cos(ang) * 0.3, -Math.sin(ang) * 0.45);
+          peck = Math.pow(Math.max(0, Math.sin(it.wt * 1.7 + phase * 5)), 10) * 0.55 + Math.max(0, Math.sin(it.wt * 6 + phase)) * 0.06;
+        }
+        obj.position.set(it.base.x + it.ox, it.base.y + y, it.base.z + it.oz);
+        obj.rotation.set(0, yaw, -peck, "YXZ");
+      }
+    } else if (it.kind === "wings") {
+      const f = !!it.owner?.flying; obj.visible = f;
+      if (f) obj.scale.y = Math.sin(t * it.freq + phase) * 2.2;
+    } else if (it.kind === "leap") {
+      // 숭어: 몇 초마다 물 위로 휙 뛰어올랐다 들어가요(자리는 매번 조금씩 달라요)
+      const T = t + phase * 13, c = Math.floor(T / it.period), loc = T - c * it.period, h = Math.sin(c * 12.9898 + phase * 78.233) * 43758.5453;
+      const j = (h - Math.floor(h)) * 2 - 1, dx = Math.cos(it.yaw), dz = -Math.sin(it.yaw);
+      const sx = it.base.x + dx * j * it.r, sz = it.base.z + dz * j * it.r, L = 0.95, u = loc / L;
+      obj.visible = u < 1;
+      if (u < 1) {
+        obj.position.set(sx + dx * (u - 0.5) * 1.5, it.base.y - 0.15 + Math.sin(Math.PI * u) * 0.9, sz + dz * (u - 0.5) * 1.5);
+        obj.rotation.set(0, it.yaw, (0.5 - u) * 2.4, "YXZ");
+      }
+      let k = -1, rx = sx, rz = sz;
+      if (loc < 0.7) { k = loc / 0.7; rx -= dx * 0.75; rz -= dz * 0.75; }
+      else if (loc >= L && loc < L + 0.9) { k = (loc - L) / 0.9; rx += dx * 0.75; rz += dz * 0.75; }
+      it.splash.visible = k >= 0;
+      if (k >= 0) { it.splash.position.set(rx, it.base.y + 0.03, rz); it.splash.scale.setScalar(0.3 + k * 1.5); it.splash.material.opacity = 0.75 * (1 - k); }
     } else if (it.kind === "flap") {
       obj.rotation.set(Math.sin(t * 9 + phase) * 0.6, 0, 0);
     } else if (it.kind === "sway") {
