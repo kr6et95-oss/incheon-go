@@ -58,7 +58,7 @@ const COACH = () => [
 ];
 let coach = null, tapMark = null;
 let lastHint = null;   // 조각이 하나만 남았을 때 미추가 그쪽을 알려 주는 중: { at, look, f }
-window.IncheonWalk = { found: (id) => foundSet(id).size, stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv) => applyQuality(lv), debug: () => ({ me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together }) };
+window.IncheonWalk = { found: (id) => foundSet(id).size, stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv) => applyQuality(lv), debug: () => ({ me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together, rail, boardTrain, leaveRide }) };
 
 function radialTexture(stops) {
   const c = document.createElement("canvas"); c.width = c.height = 128;
@@ -171,9 +171,12 @@ if (walkWater > 0.5) normal = normalize((viewMatrix * vec4(normalize(vec3(-walkG
 // 길 찾기 기록은 칸 수와 상관없이 고정 크기 해시 표(약 15 MB)를 써요.
 const NOV = -32768;
 const cmY = (y) => Math.max(-32767, Math.min(32767, Math.round(y * 100)));
+// 이름에 '-nowalk' 가 든 조각(멀리 보이기만 하는 땅·철길·산)은 걸을 곳 지도에 넣지 않아요. 지도 크기도 걷는 곳만큼만.
+const noWalk = (o) => /-nowalk/.test(o.name || o.parent?.name || "");
 function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL) {
   root.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(root);
+  const box = new THREE.Box3();
+  root.traverse((o) => { if (o.isMesh && !noWalk(o)) box.expandByObject(o); });
   const x0 = box.min.x - 1, z0 = box.min.z - 1;
   const W = Math.ceil((box.max.x + 1 - x0) / CELL), H = Math.ceil((box.max.z + 1 - z0) / CELL);
   const layers = new Int16Array(W * H * LAYERS).fill(NOV);
@@ -246,7 +249,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL) {
       }
     }
   };
-  root.traverse(addMesh);
+  root.traverse((o) => { if (!noWalk(o)) addMesh(o); });
   // 높이 h 에서 (x, z) 로 갈 때 디딜 높이. 오를 수 있는 가장 높은 층을 고릅니다(그래야 다리 끝에서 다리 위로 올라가요). 못 가면 null.
   const surface = (x, z, h) => {
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
@@ -738,7 +741,7 @@ function tapAt(clientX, clientY) {
     }
     return;
   }
-  const hit = raycaster.intersectObject(world.statics, true)[0];
+  const hit = raycaster.intersectObject(world.statics, true).find((h) => !noWalk(h.object));   // 멀리 보이기만 하는 땅·산은 건너뛰어요
   if (!hit) return;
   walkTo(hit.point.x, hit.point.z);
   showGoalMark(hit.point);
@@ -859,7 +862,7 @@ async function loadWorld(def) {
       tiles.push({ o, c: bs.center, r: bs.radius, far: f });
     });
   }
-  const data = { root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null };
+  const data = { root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null };
   cache.set(def.id, data);
   loadNeighbors(near, root, url, grid); // 둘레 랜드마크는 장면이 뜬 뒤 하나씩 나타나요
   return data;
@@ -868,10 +871,11 @@ async function loadWorld(def) {
 // ── 둘레 랜드마크: walk.neighbors 에 적은 다른 랜드마크 모형을 실제 자리(경도·위도 차이 → 미터)에 세워요 ──
 function neighborSpots(def) {
   const [lon0, lat0] = def.center || [0, 0]; const kx = 111320 * Math.cos((lat0 * Math.PI) / 180), ky = 110950;
-  // neighbors 항목: "id" 또는 { id, pool: [가로, 세로] } (pool = 건물 아래 얕은 물마당)
+  // neighbors 항목: "id" 또는 { id, pool: [가로, 세로], sink, lift, at } (pool = 건물 아래 얕은 물마당, lift = 올려 세울 높이 m,
+  //   at = [x, z] 장면 좌표를 직접 줌 — 장면 모형과 같은 방식으로 잰 자리라 바닷가 축대 등이 딱 맞아요)
   return (def.walk?.neighbors || []).map((e) => ({ e: typeof e === "string" ? { id: e } : e })).map(({ e }) => ({ e, n: byId(e.id) }))
     .filter(({ n }) => n?.model?.url && n.center)
-    .map(({ e, n }) => ({ def: n, pool: e.pool, sink: e.sink || 0, x: (n.center[0] - lon0) * kx, z: -(n.center[1] - lat0) * ky, r: 40 + (n.height || 20) * 0.2 }));
+    .map(({ e, n }) => ({ def: n, pool: e.pool, sink: e.sink || 0, lift: e.lift || 0, x: e.at ? e.at[0] : (n.center[0] - lon0) * kx, z: e.at ? e.at[1] : -(n.center[1] - lat0) * ky, r: 40 + (n.height || 20) * 0.2 }));
 }
 function fitNeighbor(n, scene) {
   // landmarks-3d.js 가 지도에 놓는 방식과 같게: 긴 축 맞추기 → 높이·바닥 크기 맞추기 → 가운데·바닥 맞추기 → 방향
@@ -948,7 +952,7 @@ function loadNeighbors(list, root, url, grid) {
         if (!o.isMesh || nb.def.model.keepFlat) return; const b = new THREE.Box3().setFromObject(o), sz = b.getSize(new THREE.Vector3());
         if (sz.y < 0.6 && Math.max(sz.x, sz.z) > 60 && b.min.y < 1.0) o.visible = false;                   // 땅에 붙은 판만 (넓은 지붕은 그대로)
       });
-      const g = fitNeighbor(nb.def, gltf.scene); g.position.set(nb.x, -0.25 - nb.sink, nb.z);   // sink: 모형 밑받침(모형에 붙은 물)을 물마당 아래로 내려요
+      const g = fitNeighbor(nb.def, gltf.scene); g.position.set(nb.x, -0.25 - nb.sink + nb.lift, nb.z);   // lift: 산꼭대기 전망대처럼 높이 올려 세워요. sink: 모형 밑받침(모형에 붙은 물)을 물마당 아래로 내려요
       softenNeighbor(g, nb.def, g.position.y);
       const walkable = !!nb.def.model.walkable;   // 걸어 올라갈 수 있는 모형(잔디 동산·계단): 바닥은 카메라 벽으로 치지 않아요
       addNeighborCols(root, g, walkable ? ["ground", "paver"] : []);
@@ -2075,8 +2079,10 @@ function makeFestivalLights(L) {
   p.visible = false; p.frustumCulled = false; return p;
 }
 function setupFun(data) {
-  fun.data = data.fun || null; fun.ride = null; fun.bursts.forEach((b) => b.obj.removeFromParent()); fun.bursts = []; fun.show = null; fun.cam = null; fun.watch = 0;
-  ui.actions.hidden = !fun.data; ui.actions.innerHTML = "";
+  fun.data = data.fun || null; fun.ride = null; fun.plan = null; fun.hop = null; fun.bursts.forEach((b) => b.obj.removeFromParent()); fun.bursts = []; fun.show = null; fun.cam = null; fun.watch = 0;
+  ui.actions.innerHTML = "";
+  setupRail(data);
+  ui.actions.hidden = !fun.data && !rail.data;
   if (!fun.data) { applyNight(0); return; }
   const W = fun.data.water; fun.water = W ? { ...W, bits: Uint8Array.from(atob(W.b64), (ch) => ch.charCodeAt(0)) } : null;
   if (!fun.lights) { fun.lights = makeFestivalLights(fun.data.lights || {}); }
@@ -2111,6 +2117,7 @@ function updateFunButtons(t) {
 function cancelPlan() {
   const P = fun.plan; if (!P) return;
   if (P.kind === "taxiBoard") { P.it.stopAt = null; P.it.parked = false; P.it.boost = 1; }
+  if (P.kind === "trainBoard") P.tr.hold = null;
   fun.plan = null; setHint(HINT); fun.checkAt = 0;
 }
 function walkPlan(x, z) { walkTo(x, z); fun.plan.walkTo = [x, z]; }
@@ -2162,6 +2169,7 @@ function landSpot(near) {
 }
 function leaveRide() {
   const R = fun.ride; if (!R || fun.plan) return;
+  if (R.kind === "train") { leaveTrain(); return; }
   if (R.kind === "taxi") {
     // 앞으로 250 m 안에 선착장이 있으면 거기 대고, 아니면 그 자리에 멈춰요
     const L = world.movers.loop.getLength(), it = R.it;
@@ -2249,6 +2257,7 @@ function updateIdle(t) {
 // 탄 동안: 미추는 배 위에 앉아 함께 가요(카약은 직접 저어요). 걷기는 쉬어요.
 function updateRide(t, dt, kdir) {
   const R = fun.ride; if (!R) return false;
+  if (R.kind === "train") return rideTrain(R);
   if (R.kind === "taxi") {
     const s = taxiSeat(R.it), yaw = R.it.yawNow ?? R.it.obj.rotation.y;
     me.pos.set(s[0], 0, s[2]); me.dir.set(Math.cos(yaw), 0, -Math.sin(yaw)); me.moving = true;
@@ -2267,6 +2276,142 @@ function updateRide(t, dt, kdir) {
     R.obj.rotation.set(Math.sin(t * 1.1) * 0.03, Math.atan2(-R.dir.z, R.dir.x), Math.sin(t * 1.3) * 0.04 + (me.moving ? Math.sin(t * 5) * 0.03 : 0) + 0.12 * dipA * Math.sin((t - R.dip) * 11), "YXZ");
   }
   return true;
+}
+// ═══ 바다열차 (extras.rail 이 있는 장면 — 월미바다열차): 승강장에서 열차를 불러 타고, 높은 철길 위로 월미도를 한 바퀴 ═══════════
+// 열차(railcar 두 칸 = 한 편성)는 철길 선(4 m 마다 [x, 바닥판 높이, z])을 따라 달리다 역마다 서요. 종점(월미바다역)에서는 반대편 승강장으로 돌아 나가요.
+// 미추는 열차 지붕 위에서 둥실 함께 가요(수상택시처럼). 철길 옆 빛 구슬(기억 조각)은 타고 가며 주워요.
+// 내릴 때: 지금 선 역이 승강장이면 바로, 달리는 중이면 다음 역에서. 한 바퀴 돌아 월미공원역(오는 길)에 오면 저절로 내려요.
+const rail = { data: null, pts: null, n: 0, step: 4, len: 0, stops: [], trains: [], btn: {}, checkAt: 0, fp: 0, fpYaw: null, look: 0 };
+const _fpEye = new THREE.Vector3(), _fpLook = new THREE.Vector3();
+const RAIL_VMAX = 15, RAIL_ACC = 0.9, RAIL_DEC = 1.1, RAIL_DWELL = 9;
+const _ra = new THREE.Vector3(), _rb = new THREE.Vector3(), _rp = new THREE.Vector3(), _rd = new THREE.Vector3();
+function railAt(s, out) {
+  const P = rail.pts, f = Math.max(0, Math.min(rail.n - 1.0001, s / rail.step)), i = Math.floor(f), u = f - i, a = i * 3, b = a + 3;
+  return out.set(P[a] + (P[b] - P[a]) * u, P[a + 1] + (P[b + 1] - P[a + 1]) * u, P[a + 2] + (P[b + 2] - P[a + 2]) * u);
+}
+function railDir(s, out) { railAt(s + 2.5, _ra); railAt(s - 2.5, _rb); return out.subVectors(_ra, _rb); }
+function setupRail(data) {
+  rail.data = data.rail || null; rail.trains = []; rail.btn = {}; rail.checkAt = 0;
+  if (!rail.data) return;
+  const D = rail.data;
+  rail.pts = Float32Array.from(D.pts.flat()); rail.n = D.pts.length; rail.step = D.step; rail.len = D.len;
+  rail.stops = D.stops.map((st) => ({ ...st, landP: st.land ? data.spots[st.land] || null : null }));
+  const by = new Map();
+  for (const it of data.movers) {
+    if (it.kind !== "railcar") continue;
+    const ex = it.obj.userData, k = ex.train ?? 0;
+    if (!by.has(k)) by.set(k, { id: k, cars: [], s: ex.s0 || 0, v: 0, atStop: null, dwell: 0, hold: null, next: 0 });
+    by.get(k).cars.push({ obj: it.obj, off: ex.off || 0 });
+  }
+  rail.trains = [...by.values()];
+  for (const tr of rail.trains) {
+    const i = rail.stops.findIndex((st) => Math.abs(st.s - tr.s) < 1);
+    if (i >= 0) { tr.atStop = i; tr.dwell = 2 + tr.id * 3; } else tr.next = rail.stops.findIndex((st) => st.s > tr.s);
+    if (tr.next < 0) tr.next = 0;
+    placeTrain(tr);
+  }
+  const mk = (key, label, onClick) => { const b = document.createElement("button"); b.type = "button"; b.className = "walk-act"; b.textContent = label; b.addEventListener("click", (e) => { e.stopPropagation(); onClick(); }); ui.actions.appendChild(b); rail.btn[key] = b; b.hidden = true; return b; };
+  mk("board", "🚝 바다열차 타기", boardTrain); mk("off", "⬆ 열차에서 내리기", () => leaveRide());
+}
+function placeTrain(tr) {
+  for (const c of tr.cars) {
+    const s = tr.s + c.off; railAt(s, _rp); railDir(s, _rd);
+    c.obj.position.copy(_rp);
+    c.obj.rotation.set(0, Math.atan2(-_rd.z, _rd.x), Math.atan2(_rd.y, Math.hypot(_rd.x, _rd.z)), "YXZ");   // 오르막·내리막만큼 앞을 들어요
+  }
+}
+function updateTrains(t, dt) {
+  if (!rail.data) return;
+  for (const tr of rail.trains) {
+    if (tr.atStop !== null) {
+      if (tr.hold !== tr.atStop) tr.dwell -= dt;                                   // 미추가 타고 내리는 동안은 기다려 줘요
+      if (tr.dwell <= 0) {
+        const st = rail.stops[tr.atStop];
+        if (st.end) { tr.s = rail.stops[0].s; tr.atStop = 0; tr.dwell = RAIL_DWELL; placeTrain(tr); continue; }   // 종점: 반대편 승강장에서 다시 출발
+        tr.next = (tr.atStop + 1) % rail.stops.length; tr.atStop = null; tr.dwell = 0;
+        if (fun.ride?.tr === tr && !fun.plan) setHint(`다음 역은 ${rail.stops[tr.next].name}이야.`, true);
+      }
+    } else {
+      const st = rail.stops[tr.next], dist = st.s - tr.s, L = rail.len;
+      let gap = Infinity;                                                          // 앞 열차와 45 m 넘게 떨어져 달려요(앞차가 역에 서 있으면 뒤에서 기다려요)
+      for (const o of rail.trains) { if (o === tr) continue; const d = (((o.s - tr.s) % L) + L) % L; if (d > 0.01 && d < gap) gap = d; }
+      const vt = Math.min(RAIL_VMAX, Math.sqrt(2 * RAIL_DEC * Math.max(0, dist - 0.3)), Math.sqrt(2 * RAIL_DEC * Math.max(0, gap - 45)));   // 역 앞에서는 천천히 서요
+      tr.v = tr.v < vt ? Math.min(vt, tr.v + RAIL_ACC * dt) : Math.max(vt, tr.v - RAIL_DEC * 2 * dt);
+      tr.s += tr.v * dt;
+      if (st.s - tr.s <= 0.35) { tr.s = st.s; tr.v = 0; tr.atStop = tr.next; tr.dwell = RAIL_DWELL; trainStopped(tr); }
+    }
+    placeTrain(tr);
+  }
+}
+function trainStopped(tr) {
+  if (fun.ride?.tr !== tr) return;
+  const st = rail.stops[tr.atStop];
+  if (st.last && !fun.plan) { fun.plan = { kind: "trainLeave", tr }; setHint("한 바퀴 돌아 월미공원역에 왔어! 이 열차는 종점으로 가니까 여기서 내리자.", true); }
+  else if (st.landP && !fun.plan) setHint(`${st.name}이야! 내리려면 '열차에서 내리기'를 눌러.`, true);
+  rail.checkAt = 0;
+}
+function trainSeat(tr) { railAt(tr.s, _rp); return [_rp.x, _rp.y + (rail.data.roof || 3.8), _rp.z]; }
+function boardStopNear() {
+  let best = null, bd = 40;
+  for (const st of rail.stops) {
+    if (!st.board || !st.landP) continue;
+    const d = Math.hypot(st.landP[0] - me.pos.x, st.landP[2] - me.pos.z);
+    if (d < bd && Math.abs(st.landP[1] - me.h) < 4) { bd = d; best = st; }
+  }
+  return best;
+}
+function boardTrain() {
+  const st = boardStopNear(); if (!st || !rail.trains.length) return;
+  const si = rail.stops.indexOf(st), L = rail.len;
+  const ahead = (tr) => (tr.atStop === si ? 0 : (((st.s - tr.s) % L) + L) % L);
+  const tr = rail.trains.slice().sort((a, b) => ahead(a) - ahead(b))[0];
+  if (ahead(tr) > 260) { tr.s = st.s - 190; tr.v = 10; tr.atStop = null; tr.dwell = 0; tr.next = si; placeTrain(tr); }   // 너무 멀면 가까이서 달려오게 해요
+  tr.hold = si;
+  fun.plan = { kind: "trainBoard", tr, stop: st, si }; me.goal = null; me.route = null; me.final = null;
+  walkPlan(st.landP[0], st.landP[2]);
+  setHint("바다열차를 불렀어! 승강장에서 기다리자.", true); sound("open"); rail.checkAt = 0; fun.checkAt = 0;
+}
+function leaveTrain() {
+  const tr = fun.ride.tr;
+  fun.plan = { kind: "trainLeave", tr };
+  const here = tr.atStop !== null ? rail.stops[tr.atStop] : null;
+  if (!here?.landP) { const nx = rail.stops.slice(tr.next).find((st) => st.landP); setHint(`${nx ? nx.name : "다음 역"}에서 내릴게!`, true); }
+  rail.checkAt = 0;
+}
+function updateRailPlan(t) {
+  const P = fun.plan; if (!P || fun.hop || !rail.data) return;
+  if (P.kind === "trainBoard") {
+    const Lp = P.stop.landP;
+    if (!P.waiting) { if (!arrived(Lp[0], Lp[2], 1.5)) return; P.waiting = true; me.goal = null; me.route = null; setHint("열차가 오고 있어… 저기 봐!", true); }
+    if (P.tr.atStop !== P.si) return;
+    startHop(() => trainSeat(P.tr), () => {
+      fun.ride = { kind: "train", tr: P.tr, y: trainSeat(P.tr)[1] }; fun.plan = null;
+      P.tr.hold = null; P.tr.dwell = Math.min(P.tr.dwell, 2.5);                                       // 타자마자 곧 출발
+      view.dist = Math.min(view.dist, 14);                                                              // 미추 눈으로 보기(1인칭)
+      setHint("바다열차에 탔어! 화면을 끌면 둘러볼 수 있어. 바다 보이지? 철길 옆 빛 구슬도 주워 봐!", true); rail.checkAt = 0;
+    });
+  } else if (P.kind === "trainLeave") {
+    const tr = P.tr; if (tr.atStop === null) return;
+    const st = rail.stops[tr.atStop]; if (!st.landP) return;                                         // 승강장이 없는 역은 지나가요
+    tr.hold = tr.atStop;
+    const p = [st.landP[0], world.grid.dropAt(st.landP[0], st.landP[2], st.landP[1]), st.landP[2]], fromY = trainSeat(tr)[1];
+    fun.ride = null;
+    startHop(() => p, () => { finishRide(p); tr.hold = null; tr.dwell = Math.min(tr.dwell, 3); setHint(`${st.name}에 내렸어! 승강장을 둘러보거나 '바다열차 타기'로 또 타 봐.`, true); }, { fromY });
+  }
+}
+function rideTrain(R) {
+  const tr = R.tr; railAt(tr.s, _rp); railDir(tr.s, _rd);
+  const l = Math.hypot(_rd.x, _rd.z) || 1;
+  me.pos.set(_rp.x, 0, _rp.z); R.y = _rp.y + (rail.data.roof || 3.8);
+  me.dir.set(_rd.x / l, 0, _rd.z / l); me.moving = tr.v > 0.3;
+  return true;
+}
+function updateRailButtons(t) {
+  if (!rail.data || t < rail.checkAt) return; rail.checkAt = t + 0.3;
+  ui.actions.hidden = !ui.card.hidden;                                         // 기억 조각 카드가 떠 있으면 단추는 잠깐 숨겨요
+  const R = fun.ride, busy = !!(R || fun.plan || fun.hop);
+  rail.btn.board.hidden = busy || !boardStopNear();
+  rail.btn.off.hidden = R?.kind !== "train" || !!fun.plan;
 }
 function toggleNight(on) { fun.nightOn = on ?? !fun.nightOn; fun.checkAt = 0; sound(fun.nightOn ? "open" : "close"); }
 const _skyBase = new THREE.Color(1, 1, 1), _c = new THREE.Color();
@@ -2615,7 +2760,7 @@ function frame(now) {
   // 이건 장식 효과가 아니라 장면 내용이라, 멈추면 공간이 죽은 것처럼 보여요. 미추의 둥실거림 같은 꾸밈만 줄여요.
   const calm = reducedMotion();
   waterUniforms.uTime.value = t;
-  animateMovers(world.movers, t, dt); updateWakes(t, dt);
+  animateMovers(world.movers, t, dt); updateTrains(t, dt); updateWakes(t, dt);
   updateWalkSound(t);
   if (world.tiles?.length) {
     const far = LOW_POWER ? 460 : 1100, fq = QUALITY[qual.level].far;
@@ -2633,8 +2778,8 @@ function frame(now) {
   if (kdir.lengthSq() > 0 && !fun.ride && !fun.plan && !fun.hop) { kdir.normalize(); me.route = null; me.final = null; setGoal(me.pos.x + kdir.x * 3, me.pos.z + kdir.z * 3); }
   if (kdir.lengthSq() > 0) kdir.normalize();
   if (!ui.card.hidden) me.goal = null;
-  updateFunButtons(t); updateNight(dt); updateFireworks(t, dt);
-  updatePlan(t); updateIdle(t);
+  updateFunButtons(t); updateRailButtons(t); updateNight(dt); updateFireworks(t, dt);
+  updatePlan(t); updateRailPlan(t); updateIdle(t);
   const hopY = fun.hop ? stepHop(t) : null;
   const riding = hopY !== null || updateRide(t, dt, kdir) || (fun.plan?.waiting ?? false);
 
@@ -2708,8 +2853,16 @@ function frame(now) {
     if (age > 0.7) goalMark.visible = false;
   }
 
+  // 바다열차 1인칭: 열차 지붕 위 미추 눈높이에서 앞과 바다를 봐요. 끌면 둘러보고, 열차가 굽으면 시선도 같이 돌아요(자리에 앉은 것처럼).
+  // 화면을 멀리 당기면(줌 아웃) 예전처럼 밖에서 열차를 보는 시점이 돼요.
+  const fpOn = fun.ride?.kind === "train" && !fun.hop && view.dist < 22;
+  if (fpOn) {
+    const base = Math.atan2(-me.dir.x, -me.dir.z);
+    if (rail.fpYaw == null) rail.look = 0; else rail.look += view.yaw - rail.fpYaw;   // 끈 만큼 시선을 돌려 둬요
+    view.yaw = base + rail.look; rail.fpYaw = view.yaw;
+  } else rail.fpYaw = null;
   // 카메라: 미추 뒤를 부드럽게 따라가요. 걷는 동안(조금 전에 끌지 않았다면) 천천히 뒤쪽으로 돌아요.
-  if (me.moving && t - view.lastDrag > 1.5 && kdir.lengthSq() === 0) {
+  if (!fpOn && me.moving && t - view.lastDrag > 1.5 && kdir.lengthSq() === 0) {
     const behind = Math.atan2(-me.dir.x, -me.dir.z);
     let d = behind - view.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); view.yaw += d * Math.min(1, dt * 0.9);
   }
@@ -2757,6 +2910,15 @@ function frame(now) {
     _look.set(camera.position.x + (dx / l) * dd * Math.cos(el), camera.position.y + dd * Math.sin(el), camera.position.z + (dz / l) * dd * Math.cos(el));
     camera.lookAt(_look.lerp(view.target, 1 - fun.watch));
   } else camera.lookAt(view.target);
+  rail.fp += ((fpOn ? 1 : 0) - rail.fp) * Math.min(1, dt * 2.5);                   // 타고 내릴 때 시점이 부드럽게 바뀌어요
+  if (rail.fp > 0.005) {
+    const k = rail.fp * rail.fp * (3 - 2 * rail.fp), lp = THREE.MathUtils.clamp(0.28 - view.pitch, -0.95, 0.45);
+    const dx = -Math.sin(view.yaw), dz = -Math.cos(view.yaw);
+    _fpEye.set(me.pos.x - dx * 0.6, groundY + HOVER + 0.35, me.pos.z - dz * 0.6);
+    _fpLook.set(_fpEye.x + dx * Math.cos(lp) * 10, _fpEye.y + Math.sin(lp) * 10, _fpEye.z + dz * Math.cos(lp) * 10);
+    camera.position.lerp(_fpEye, k); camera.lookAt(_look.copy(view.target).lerp(_fpLook, k));
+  }
+  michu.visible = michuShadow.visible = rail.fp < 0.6;                         // 1인칭일 때 미추는 카메라(눈) 자리라 숨겨요
   // 해 그림자는 미추 둘레만 (멀리는 이미 그늘이 구워져 있어요)
   sunLight.position.copy(view.target).addScaledVector(SUN, 200); sunLight.target.position.copy(view.target);
   // 하늘 공·구름은 카메라를 따라와요 (공원이 1.4 km 로 넓어 끝에서 하늘 밖이 보이지 않게)

@@ -172,8 +172,10 @@ def window_grid(mm, W, u0, u1, v, y0, y1, nu, nv, col, frame_col, out=1):
             a, b = u0 + i * du + 0.18, u0 + (i + 1) * du - 0.18; c, d = y0 + j * dy + 0.35, y0 + (j + 1) * dy - 0.3
             mm.quad(W(a, v + out * 0.02, c), W(b, v + out * 0.02, c), W(b, v + out * 0.02, d), W(a, v + out * 0.02, d), col)
 
-def platform_station(name, s, L, Wd, off, floors, wall, wall2, roof_green=False, deck=False, lighthouse=False, v2=None):
-    """철길 높이에 승강장이 있는 역: 아래는 역 건물, 위는 유리 벽과 흰 지붕을 씌운 승강장."""
+def platform_station(name, s, L, Wd, off, floors, wall, wall2, roof_green=False, deck=False, lighthouse=False, v2=None, mm=None, pw=4.6, roof_h=4.7):
+    """철길 높이에 승강장이 있는 역: 아래는 역 건물, 위는 유리 벽과 흰 지붕을 씌운 승강장.
+    mm: 그릴 메시(기본은 지도 모형 m), pw: 철길 가운데에서 승강장 바깥 유리 벽까지 거리(걸어 보기 모형은 넓게)."""
+    m = mm if mm is not None else globals()["m"]
     h = h_at(s); W, t, sd, p = frame_at(s)
     v0, v1 = off - Wd / 2, off + Wd / 2; yb = h - 1.7                            # 건물 지붕 = 보 아래
     oriented_box(m, W, -L / 2, L / 2, v0, v1, 0, yb - 0.35, wall)
@@ -187,7 +189,7 @@ def platform_station(name, s, L, Wd, off, floors, wall, wall2, roof_green=False,
     oriented_box(m, W, -3.6, 3.6, v1, v1 + 2.0, 3.0, 3.3, C["white2"])            # 출입구 차양
     # 승강장: 철길(한 줄 또는 두 줄) 바깥쪽 바닥 + 두 줄 사이 섬 승강장 + 안전문 + 유리 벽 + 흰 지붕
     tv = sorted([0.0] + ([v2] if v2 is not None else []))
-    pv0, pv1 = tv[0] - 4.6, tv[-1] + 4.6; mid = (pv0 + pv1) / 2; half = (pv1 - pv0) / 2
+    pv0, pv1 = tv[0] - pw, tv[-1] + pw; mid = (pv0 + pv1) / 2; half = (pv1 - pv0) / 2
     slabs = [(pv0, tv[0] - 1.75), (tv[-1] + 1.75, pv1)]
     if len(tv) == 2 and tv[1] - tv[0] > 3.9: slabs.append((tv[0] + 1.75, tv[1] - 1.75))
     for a, b in slabs:
@@ -202,18 +204,18 @@ def platform_station(name, s, L, Wd, off, floors, wall, wall2, roof_green=False,
             m.beam(W(u, v, h + 0.8), W(u, v, h + 2.45), 0.08, 0.08, C["frame"])
         m.beam(W(-L / 2 + 1, v, h + 2.45), W(L / 2 - 1, v, h + 2.45), 0.12, 0.12, C["frame"])
     for vv in (pv0, pv1):                                                              # 바깥 유리 벽
-        m.quad(W(-L / 2, vv, h + 0.75), W(L / 2, vv, h + 0.75), W(L / 2, vv, h + 4.6), W(-L / 2, vv, h + 4.6), C["glass2"])
+        m.quad(W(-L / 2, vv, h + 0.75), W(L / 2, vv, h + 0.75), W(L / 2, vv, h + roof_h - 0.1), W(-L / 2, vv, h + roof_h - 0.1), C["glass2"])
         for u in np.linspace(-L / 2, L / 2, int(L / 3) + 1):
-            m.beam(W(u, vv, h + 0.75), W(u, vv, h + 4.7), 0.12, 0.12, C["mull"])
+            m.beam(W(u, vv, h + 0.75), W(u, vv, h + roof_h), 0.12, 0.12, C["mull"])
     # 둥근 흰 지붕 (가운데가 볼록)
-    n = 9; R = half + 0.8; vs = mid + np.linspace(-R, R, n); ys = h + 4.7 + 0.9 * (1 - ((vs - mid) / R) ** 2)
+    n = 9; R = half + 0.8; vs = mid + np.linspace(-R, R, n); ys = h + roof_h + 0.9 * (1 - ((vs - mid) / R) ** 2)
     for i in range(n - 1):
         ua, ub = -L / 2 - 0.8, L / 2 + 0.8
         m.quad(W(ua, vs[i], ys[i]), W(ub, vs[i], ys[i]), W(ub, vs[i + 1], ys[i + 1]), W(ua, vs[i + 1], ys[i + 1]), C["roof"])
     for u in (-L / 2 - 0.8, L / 2 + 0.8):
         m.quad(W(u, vs[0], ys[0] - 0.3), W(u, vs[-1], ys[-1] - 0.3), W(u, vs[-1], ys[-1]), W(u, vs[0], ys[0]), C["orange2"])
         for i in range(n - 1):
-            m.tri(W(u, vs[i], ys[i]), W(u, vs[i + 1], ys[i + 1]), W(u, mid, h + 4.7), C["white2"])
+            m.tri(W(u, vs[i], ys[i]), W(u, vs[i + 1], ys[i + 1]), W(u, mid, h + roof_h), C["white2"])
     # 역 이름판 (파란 판)
     for vv, o in ((pv0, -1), (pv1, 1)):
         m.quad(W(-4, vv + o * 0.05, h + 3.4), W(4, vv + o * 0.05, h + 3.4), W(4, vv + o * 0.05, h + 4.3), W(-4, vv + o * 0.05, h + 4.3), C["sign"])
@@ -240,12 +242,14 @@ def platform_station(name, s, L, Wd, off, floors, wall, wall2, roof_green=False,
 def ret_offset(s):
     p, t, sd = at(s); idx = np.nonzero(S > RET)[0]; j = idx[np.argmin(np.linalg.norm(T[idx] - p, axis=1))]
     return float((T[j] - p) @ sd)
+N_TRACK = len(m.i)                                            # 여기까지 철길·기둥 (걸어 보기 모형이 나눠 써요)
 V2 = ret_offset(ST["park"]); print("park station: return track offset", round(V2, 2))
 platform_station("park", ST["park"], 40, 24, -14.5 if V2 > 0 else 14.5, 3, C["station"], C["station2"], roof_green=True, v2=V2)
 for nm, s_ in ST.items(): print("station", nm, at(s_)[0].round(1), round(h_at(s_), 1))
 platform_station("culture", ST["culture"], 32, 15, 9.5, 2, C["beige3"], C["beige"], deck=True)
 platform_station("museum", ST["museum"], 34, 18, 11.0, 3, C["brown2"], C["brown"], lighthouse=True)
 
+N_STATIONS = len(m.i)                                         # 여기까지 승강장 역 세 곳
 # 월미바다역: OSM 건물 모양(서쪽 베이지 판 건물 + 동쪽 유리 탑). 철길이 서쪽 벽으로 들어와 3층 승강장에서 끝나요.
 bring = np.array([P(q["lon"], q["lat"]) for q in E[555922673]["geometry"][:-1]])
 ax = bring[1] - bring[0]; ax /= np.linalg.norm(ax); nz = np.array([-ax[1], ax[0]])
@@ -338,10 +342,11 @@ def train(s_mid):
     B = [W(-GAP / 2 - 0.05, -0.95, 3.1), W(GAP / 2 + 0.05, -0.95, 3.1), W(GAP / 2 + 0.05, 0.95, 3.1), W(-GAP / 2 - 0.05, 0.95, 3.1)]
     for j in range(4): mt.quad(A[j], A[(j + 1) % 4], B[(j + 1) % 4], B[j], C["dark"])
 
-for s in (ST["park"] - 1.0, 470.0, 2330.0, ST["museum"] + 1.0, 5300.0):
+if __name__ == "__main__":
+  for s in (ST["park"] - 1.0, 470.0, 2330.0, ST["museum"] + 1.0, 5300.0):
     train(s); print("train", round(s), at(s)[0].round(1), round(h_at(s), 1))
 
-out = sys.argv[1] if len(sys.argv) > 1 else "wolmi-sea-train.glb"
-n0 = len(m.p); m.p += mt.p; m.c += mt.c; m.i += [i + n0 for i in mt.i]
-print("track length", round(LEN), "piers", len(pier_s), "tris", len(m.i) // 3)
-save_tiles(m, out, "wolmi-sea-train", tile=200.0)
+  out = sys.argv[1] if len(sys.argv) > 1 else "wolmi-sea-train.glb"
+  n0 = len(m.p); m.p += mt.p; m.c += mt.c; m.i += [i + n0 for i in mt.i]
+  print("track length", round(LEN), "piers", len(pier_s), "tris", len(m.i) // 3)
+  save_tiles(m, out, "wolmi-sea-train", tile=200.0)

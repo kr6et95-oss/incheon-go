@@ -3037,6 +3037,7 @@ function hasWalkedAnywhere() {
 function walkInviteLines(landmark) {
   const total = landmark.walk.fragments.length;
   if (hasWalkedAnywhere()) {
+    if (landmark.walk.ride) return [["happy", `${landmark.name}에 직접 타 볼 수 있어! 기억 조각 ${total}개가 숨어 있대. 같이 타러 가자!`]];
     return [["happy", `${landmark.name}도 안으로 들어가 걸어 볼 수 있어! 기억 조각 ${total}개가 숨어 있대. 같이 찾으러 가자!`]];
   }
   return [
@@ -3082,7 +3083,7 @@ function showLandmarkCard(id) {
   const walkFirst = walkTotal > 0 && walkFound < walkTotal;
   const orbitButton = `<button class="answer-button${walkFirst ? "" : " continue"}" data-orbit="${id}" type="button">한 바퀴 둘러보기 ↻</button>`;
   const walkButton = walkTotal
-    ? `<button class="answer-button${walkFirst ? " continue" : ""}" data-walk="${id}" type="button">🚶 ${walkFound ? "이어서 걸어 보기" : "미추와 안으로 걸어 보기"} · 기억 조각 ${walkFound}/${walkTotal}${walkFound >= walkTotal ? " ✓" : ""}</button>`
+    ? `<button class="answer-button${walkFirst ? " continue" : ""}" data-walk="${id}" type="button">${landmark.walk.ride ? `🚝 ${walkFound ? "이어서" : "미추와"} ${landmark.walk.ride} 타 보기` : `🚶 ${walkFound ? "이어서 걸어 보기" : "미추와 안으로 걸어 보기"}`} · 기억 조각 ${walkFound}/${walkTotal}${walkFound >= walkTotal ? " ✓" : ""}</button>`
     : "";
   // 아트홀(hall-3d.js): 아트센터 인천 콘서트홀 안에서 친구들과 선생님이 고른 영상·그림을 함께 감상해요.
   const hallButton = id === "art-center" ? `<button class="answer-button" data-hall="1" type="button">🎵 아트홀 들어가기 · 함께 감상</button>` : "";
