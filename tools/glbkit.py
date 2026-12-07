@@ -301,6 +301,29 @@ def save_parts(parts, path, name, extras=None):
 def _pack_args(a): return _pack(*a)
 
 
+def save_tile_groups(groups, path, name, extras=None):
+    """여러 모형을 각자 칸 크기로 나눠 한 파일에 저장해요. groups: [(Mesh, 노드 이름 머리, 칸 크기 m)].
+    예: 땅·물·다리(멀리까지 보임)와 나무·가로등·사람(가까이만 그림)을 같은 파일에 따로 담아요."""
+    packs, nodes = [], []
+    allP = np.concatenate([np.asarray(g[0].p, float) for g in groups if len(g[0].i)])
+    ext = float(np.ptp(allP[:, [0, 2]], axis=0).max()); old = os.environ.get("GLB_BAKE_LMAX")
+    os.environ["GLB_BAKE_LMAX"] = str(max(4.0, min(8.0, ext / 160)))
+    for mesh, prefix, tile in groups:
+        if not len(mesh.i): continue
+        P = np.asarray(mesh.p, float); I = np.asarray(mesh.i, np.int64).reshape(-1, 3); Cc = mesh.c
+        cen = P[I].mean(1); ix = np.floor(cen[:, 0] / tile).astype(np.int64); iz = np.floor(cen[:, 2] / tile).astype(np.int64)
+        for kx, kz in sorted(set(zip(ix.tolist(), iz.tolist()))):
+            sel = np.nonzero((ix == kx) & (iz == kz))[0]; tri = I[sel]; used, inv = np.unique(tri.ravel(), return_inverse=True)
+            sub = Mesh(); sub.p = [P[u] for u in used]; sub.c = [Cc[u] for u in used]; sub.i = inv.tolist()
+            pk = _pack(sub, f"{prefix} {kx},{kz}"); packs.append(pk)
+            nodes.append({"name": f"{prefix}-{kx}_{kz}", "mesh": len(packs) - 1, "translation": pk[4].tolist(), "scale": [pk[5]] * 3})
+        print(prefix, "tiles", sum(1 for n in nodes if n["name"].startswith(prefix + "-")))
+    if old is None: os.environ.pop("GLB_BAKE_LMAX", None)
+    else: os.environ["GLB_BAKE_LMAX"] = old
+    print(name, "tiles", len(packs), "tris", sum(sum(len(g) for g in pk[2]) for pk in packs))
+    _write_packed(path, name, packs, nodes, list(range(len(nodes))), extras)
+
+
 def save_tiles(mesh, path, name, tile=160.0, extras=None):
     """넓은 모형(공원 전체 등)을 tile m 네모 칸으로 나눠 칸마다 따로 손질·압축해 노드 여러 개로 저장합니다.
     - 위치를 16비트 정수로 줄일 때 칸이 작으면 눈금이 촘촘해져요(1.4 km 한 덩어리면 2 cm, 160 m 칸이면 2.5 mm).

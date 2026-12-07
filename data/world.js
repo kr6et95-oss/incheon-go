@@ -237,7 +237,7 @@ window.INCHEON_GO_WORLD = {
       camera: { zoom: 17.2, pitch: 58, bearing: 220 },
       // AI 생성이 아니라 tools/make_writing_museum.py 로 만든 모델입니다. 실제 미터 좌표라 크기·방향을 건드리지 않습니다.
       // keepFlat: 걸어 보기에서도 바닥판(잔디·분홍 길·마당)과 넓은 지붕을 숨기지 않아요
-      model: { url: "./assets/writing-museum/writing-museum.glb?v=23", fit: "none", recenter: false, groundShadow: false, brightness: 0.9, keepFlat: true, walkable: true },
+      model: { url: "./assets/writing-museum/writing-museum.glb?v=25", fit: "none", recenter: false, groundShadow: false, brightness: 0.9, keepFlat: true, walkable: true },
       map: { clearing: [126.6369, 37.3935, 126.6394, 37.3955], groupedFeatureIds: [3128958850] },
     },
     {
@@ -316,7 +316,7 @@ window.INCHEON_GO_WORLD = {
       camera: { center: [126.6362, 37.3936], zoom: 16, pitch: 55, bearing: -12 },
       // 코드로 직접 만든 모델 (tools/make_central_park.py). 위치는 수상택시를 타는 웨스트보트하우스 기준입니다.
       // parts: 배·분수 물줄기처럼 움직이는 조각. 지도에서는 제자리에 붙고, 걸어 보기에서 움직여요.
-      model: { url: "./assets/central-park/central-park.glb?v=20261209w", parts: "./assets/central-park/central-park-movers.glb?v=20261209w", city: "./assets/central-park/central-park-city.glb?v=20261209w", detail: "./assets/central-park/central-park-detail.glb?v=20261209w", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/central-park/central-park.glb?v=20261209x", parts: "./assets/central-park/central-park-movers.glb?v=20261209x", city: "./assets/central-park/central-park-city.glb?v=20261209x", detail: "./assets/central-park/central-park-detail.glb?v=20261209x", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       // 걸어 보기(walk-3d.js): 복원한 뒤 랜드마크 카드에서 '걸어 보기'를 누르면 공원 안을 미추와 걸으며 기억 조각을 찾아요.
       // spot 은 tools/make_central_park.py 가 움직이는 조각 파일(extras.spots)에 적어 둔 자리 이름입니다.
       walk: {

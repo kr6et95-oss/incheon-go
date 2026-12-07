@@ -49,6 +49,22 @@ REGION = ((PARK_M > 0) | (cv2.dilate(WATER_M, _ell(4.0)) > 0)) & (OLD_IN == 0)
 REGION[:, : int((360 - RX0) * RES)] = False                                         # 서쪽 끝(철길 너머)은 원래 모형 몫
 REGION = cv2.morphologyEx(REGION.astype(np.uint8) * 255, cv2.MORPH_OPEN, _ell(1.0)) > 0  # 원래 땅과의 틈새 부스러기는 버려요
 
+_npond, _npond_nb = 0, None                                                  # 공원 안 작은 연못들 (지도: natural=water) — 트라이볼 물마당은 서쪽 모형 몫
+for e in OSMD.E:
+    t = e.get("tags", {})
+    if e["type"] != "way" or t.get("natural") != "water" or e["id"] == 448332288: continue
+    r = OSMD.rings(e)[0]; c = np.mean(np.array(r), 0)
+    if not (RX0 + 60 < c[0] < RX1 and RZ0 < c[1] < RZ1) or not GR.sample(PARK_M, [c[0]], [c[1]])[0]: continue
+    _pm = GR.blank(); GR.fill(_pm, r)
+    if _npond_nb is None:
+        _npond_nb = GR.blank()
+        for e2 in OSMD.E:
+            if e2.get("tags", {}).get("name") in ("트라이볼", "G타워", "국립세계문자박물관", "인천도시역사관", "포스코타워-송도", "아트센터 인천", "송도컨벤시아"):
+                for r2 in OSMD.rings(e2): GR.fill(_npond_nb, r2)
+        _npond_nb = cv2.dilate(_npond_nb, _ell(3.0))
+    if ((_pm > 0) & (_npond_nb > 0)).sum() > 0.15 * max(1, (_pm > 0).sum()): continue                 # 둘레 랜드마크 자리와 겹치면 빼요
+    WATER_M[_pm > 0] = 255; _npond += 1
+print("east ponds", _npond)
 SD = signed_dist(WATER_M, RES) - 1.0          # 물가선(얕은 물 끝)에서 잰 거리: 물 안 < 0 < 땅. 서쪽 수로와 같은 기준(지도 물선 +1 m)
 
 # 정원·특별한 곳
@@ -199,7 +215,7 @@ for c in contours((REGION & (SD < SH_W)).astype(np.uint8), GR, step=0.7, min_len
 for c in REG_C:
     for a, b in zip(c, np.roll(c, -1, 0)):
         ya, yb = float(terr(a[0], a[1])), float(terr(b[0], b[1]))
-        if GR.sample(SD, [a[0]], [a[1]])[0] < 0: ya = yb = WY - 0.012
+        if GR.sample(SD, [a[0]], [a[1]])[0] < 0 or GR.sample(SD, [b[0]], [b[1]])[0] < 0: continue     # 물속 둘레는 치마가 필요 없어요 (물 위로 솟아 가는 줄처럼 보였어요)
         m.quad(V3(a, ya), V3(b, yb), V3(b, -0.35), V3(a, -0.35), C["stone2"])
 
 # ── 둘레 들판(걸어 보기, 높이 -0.3)에 낼 물 구멍: 서쪽 수로 + 동쪽 호수를 한 번에 (겹치는 구멍 없이) ──────
@@ -220,12 +236,22 @@ print("field holes", len(FIELD_HOLES), [len(h) for h in FIELD_HOLES])
 # ═══ 7) 다리: 지도에 다리로 적힌 길 (게일브릿지·스트롤링가든 브릿지 등) ═════════════════
 import hanok as _hk
 BR_COP = 0.35                                                                # 다리 판 옆면(갓돌) 두께: 밑으로 지나는 배와 부딪치지 않게 얇게
-def arch_bridge(a, b, w=3.2, rise=None, col=None):
-    """a→b 를 잇는 낮은 아치 보행교. 양 끝은 땅 높이에 닿고, 가운데가 솟아요. 흰 판 + 돌 옆면 + 난간."""
+def _bease(u, e=0.35):
+    """0→1 비탈: 처음·끝은 기울기 0에서 부드럽게 (다리 끝이 첫 칸에서 갑자기 솟지 않게)."""
+    u = float(np.clip(u, 0, 1)); v = 1.0 / (1 - e)
+    if u < e: return v * u * u / (2 * e)
+    if u > 1 - e: return 1 - v * (1 - u) ** 2 / (2 * e)
+    return v * (e / 2 + u - e)
+def _bprof(u, aL, aR):
+    """다리 판 높이 모양: 양 끝 비탈(aL·aR 비율) + 가운데 평평한 마루, 그 위에 살짝 둥근 아치."""
+    p_ = _bease(u / aL) if u < aL else (_bease((1 - u) / aR) if u > 1 - aR else 1.0)
+    return p_, 0.15 * np.sin(np.pi * u)
+def arch_bridge(a, b, w=3.2, rise=None, col=None, aL=0.4, aR=0.4):
+    """a→b 를 잇는 낮은 아치 보행교. 양 끝은 땅 높이에서 부드럽게 오르고, 가운데는 배가 지나갈 만큼 높아요. 흰 판 + 돌 옆면 + 난간."""
     a, b = np.asarray(a, float), np.asarray(b, float); d = b - a; L_ = np.linalg.norm(d); t_ = d / L_; n_ = np.array([-t_[1], t_[0]])
-    ya, yb = float(terr(*a)), float(terr(*b)); rise = rise if rise is not None else min(2.6, 0.9 + L_ * 0.035)
-    N_ = max(8, int(L_ / 1.5)); us = np.linspace(0, 1, N_ + 1)
-    ys = [ya + (yb - ya) * u + rise * np.sin(np.pi * u) ** 0.8 + 0.06 for u in us]
+    ya, yb = float(terr(*a)), float(terr(*b)); rise = rise if rise is not None else min(2.2, 0.8 + L_ * 0.03)
+    N_ = max(10, int(L_ / 1.0)); us = np.linspace(0, 1, N_ + 1)
+    ys = [ya + (yb - ya) * u + 0.06 + rise * _bprof(u, aL, aR)[0] + _bprof(u, aL, aR)[1] for u in us]
     for k in range(N_):
         p0, p1 = a + d * us[k], a + d * us[k + 1]; y0_, y1_ = ys[k], ys[k + 1]
         A = [V3(p0 - n_ * w / 2, y0_), V3(p0 + n_ * w / 2, y0_)]; B_ = [V3(p1 - n_ * w / 2, y1_), V3(p1 + n_ * w / 2, y1_)]
@@ -256,7 +282,7 @@ def _wet_len(pts):
 EBRIDGES = []                                                                # 물을 건너는 다리만 (다리 판은 수상택시 길을 안 뒤에 놓아요 — 14) 끝)
 for pts, h, w, br, nm in EPATHS:
     if not br or _wet_len(pts) < 3.0: continue
-    a, b = _extend_to_land(pts[0], pts[-1])
+    a, b = _extend_to_land(pts[0], pts[-1], need=4.5)                        # 물가에서 2 m 더 땅 쪽까지: 비탈이 길어져 덜 가팔라요
     if np.linalg.norm(b - a) < 4: continue
     EBRIDGES.append((a, b, nm))
 print("east bridges", [(nm, round(float(np.linalg.norm(b - a)), 1)) for a, b, nm in EBRIDGES])
@@ -370,6 +396,7 @@ def elamp(x, z):
     lathe(m, x, z, [(0.11, y0), (0.085, y0 + 0.4), (0.065, y0 + 3.35), (0.05, y0 + 3.5)], C["lamp"], seg=6)
     lathe(m, x, z, [(0.1, y0 + 3.45), (0.19, y0 + 3.6), (0.19, y0 + 3.95), (0.1, y0 + 4.04)], C["light"], seg=8)
     lathe(m, x, z, [(0.05, y0 + 3.98), (0.3, y0 + 4.03), (0.04, y0 + 4.28)], C["lamp"], seg=8)
+elamp = _prop(elamp)
 _lamp_n0 = len(LAMPS); EBENCH = []
 for pts, h, w, br, nm in EPATHS:
     if br or h == "steps": continue
@@ -384,6 +411,185 @@ for pts, h, w, br, nm in EPATHS:
         y0 = float(terr(*p_)); m.box((p_[0], y0 + 0.4, p_[1]), (1.8, 0.08, 0.5), C["bench"], yaw=yb + np.pi / 2); m.box((p_[0], y0, p_[1]), (1.6, 0.4, 0.35), C["lamp"], yaw=yb + np.pi / 2)
         EBENCH.append((p_[0], p_[1], yb))
 print("east lamps", len(LAMPS) - _lamp_n0, "benches", len(EBENCH))
+
+# ═══ 9-2) 공원 곳곳 (지도에 적힌 자리 그대로): 조각품·송도 글자 조형물·놀이터·음수대·자판기·숲속 도서관·공공자전거·돌탑·작은 연못 ══════
+# 조각품은 지도 이름에서 떠올린 단순한 모양이에요(실제 작품을 본뜬 것이 아니에요). 사진 명소·스탬프 자리로도 써요.
+DETAIL_CLEAR = []                                                            # (x, z, 반지름): 나무를 비켜 심을 자리
+DETAIL_SPOTS = {}                                                            # 이름 → (x, z): 체험(스탬프·사진 명소)에서 써요
+def _bankd(q):
+    """물가에서 잰 거리 (물 위 < 0): 동쪽 호수는 지도 물선, 서쪽 수로는 중심선."""
+    if q[0] > PX.max() or (RX0 < q[0] < RX1 and RZ0 < q[1] < RZ1 and REGION[int((q[1] - RZ0) * RES), int((q[0] - RX0) * RES)]):
+        return float(GR.sample(SD, [q[0]], [q[1]])[0])
+    return float(np.min(np.hypot(PX - q[0], PZ - q[1]) - HWs))
+def _dry(q, need=4.5):
+    """물가에 너무 붙은 자리는 물에서 먼 쪽으로 옮겨요."""
+    q = np.asarray(q, float)
+    for _ in range(40):
+        if _bankd(q) >= need: break
+        g = np.array([_bankd(q + [0.5, 0]) - _bankd(q - [0.5, 0]), _bankd(q + [0, 0.5]) - _bankd(q - [0, 0.5])])
+        q = q + (g / max(np.linalg.norm(g), 1e-6)) * 0.5
+    return q
+def _gy(x, z):
+    """땅 높이: 동쪽 새 땅은 언덕 높이, 서쪽 원래 땅은 0."""
+    if RX0 < x < RX1 and RZ0 < z < RZ1 and REGION[int((z - RZ0) * RES), int((x - RX0) * RES)]: return float(terr(x, z))
+    return 0.0
+BRONZE, STEEL, GRANITE = hexcol("#8a6a45"), hexcol("#b8bec4"), hexcol("#a7a29a")
+def _plinth(x, z, y, w=1.6, h=0.5, col=None): m.box((x, y, z), (w, h, w), col or GRANITE); return y + h
+def art_faces(x, z, y):                                                     # 둥글게 선 얼굴 판 다섯
+    yy = _plinth(x, z, y, 3.2, 0.3)
+    for k in range(5):
+        a = k / 5 * 2 * np.pi; q = (x + np.cos(a) * 1.0, z + np.sin(a) * 1.0)
+        ellipsoid(m, (q[0], yy + 1.3, q[1]), (0.18, 1.0, 0.55), -a + np.pi / 2, [BRONZE, hexcol("#c9a46a"), hexcol("#6f8f9a"), hexcol("#b5654a"), hexcol("#d9cfa8")][k])
+def art_grove(x, z, y):                                                     # 소리 숲: 키가 다른 가는 쇠기둥과 작은 원판
+    for k in range(11):
+        a = k * 2.4; r = 0.4 + 0.18 * k; q = (x + np.cos(a) * r, z + np.sin(a) * r); h = 2.0 + (k * 37 % 11) * 0.22
+        m.cyl(q, 0.035, 0.035, y, y + h, STEEL, seg=6); m.cyl(q, 0.16, 0.16, y + h, y + h + 0.03, hexcol("#d9a441"), seg=8)
+def art_stack(x, z, y, col=None):                                           # 엇갈려 쌓은 덩어리 (추상)
+    yy = _plinth(x, z, y, 1.4, 0.4)
+    for k in range(5): m.box((x, yy + k * 0.42, z), (1.1 - k * 0.12, 0.4, 0.5), col or hexcol("#c4552e"), yaw=k * 0.45)
+def art_arc(x, z, y, col=None):                                             # 걸음을 닮은 고리 (추상)
+    yy = _plinth(x, z, y, 1.8, 0.3); c = col or hexcol("#3f6fb5")
+    for k in range(14):
+        a0, a1 = np.pi * k / 14, np.pi * (k + 1) / 14
+        m.beam((x + np.cos(a0) * 1.1, yy + np.sin(a0) * 1.6, z), (x + np.cos(a1) * 1.1, yy + np.sin(a1) * 1.6, z), 0.22, 0.22, c)
+def art_sphere(x, z, y):
+    yy = _plinth(x, z, y, 1.2, 0.8); sphere(m, x, yy + 0.6, z, 0.6, STEEL, seg=14, rings=8)
+def art_gift(x, z, y):                                                      # 선물 상자 + 리본
+    m.box((x, y, z), (1.6, 1.4, 1.6), hexcol("#e05a6a")); m.box((x, y, z), (1.64, 1.42, 0.3), hexcol("#f3c64b")); m.box((x, y, z), (0.3, 1.42, 1.64), hexcol("#f3c64b"))
+    for s_ in (-1, 1): ellipsoid(m, (x + s_ * 0.35, y + 1.6, z), (0.35, 0.2, 0.12), 0.0, hexcol("#f3c64b"))
+def art_sails(x, z, y):                                                     # 함께 나아가는 돛 두 장
+    yy = _plinth(x, z, y, 2.6, 0.25, hexcol("#d6d0c3"))
+    for s_, c in ((-0.5, hexcol("#2f7fa8")), (0.55, hexcol("#f2f0e8"))):
+        for k in range(8):
+            h0, h1 = k * 0.42, (k + 1) * 0.42; w0, w1 = 1.3 * (1 - k / 8) ** 0.8, 1.3 * (1 - (k + 1) / 8) ** 0.8
+            m.quad(np.array([x + s_ - 0.1, yy + h0, z - w0 / 2]), np.array([x + s_ - 0.1, yy + h0, z + w0 / 2]), np.array([x + s_ + 0.1, yy + h1, z + w1 / 2]), np.array([x + s_ + 0.1, yy + h1, z - w1 / 2]), c)
+def art_monument(x, z, y):                                                  # 기념비: 3단 받침 + 비석
+    yy = y
+    for k, w in enumerate((3.0, 2.3, 1.6)): m.box((x, yy, z), (w, 0.3, w), GRANITE if k % 2 == 0 else hexcol("#bdb7ab")); yy += 0.3
+    m.box((x, yy, z), (0.9, 3.2, 0.5), hexcol("#8f8a80")); m.box((x, yy + 3.2, z), (1.0, 0.18, 0.6), GRANITE)
+def art_tree(x, z, y):                                                      # 쇠로 만든 나무
+    m.cyl((x, z), 0.16, 0.1, y, y + 2.6, STEEL, seg=8)
+    for k in range(7):
+        a = k * 0.9; L_ = 1.0 + (k % 3) * 0.3; p0 = np.array([x, y + 1.6 + k * 0.15, z]); p1 = p0 + np.array([np.cos(a) * L_, 0.8 + (k % 2) * 0.4, np.sin(a) * L_])
+        m.beam(p0, p1, 0.06, 0.06, STEEL); m.cyl((p1[0], p1[2]), 0.32, 0.32, p1[1], p1[1] + 0.05, [hexcol("#6aa955"), hexcol("#f3c64b"), hexcol("#e2574c")][k % 3], seg=10)
+def art_hug(x, z, y):                                                       # 안아 주는 두 사람 (둥근 덩어리)
+    yy = _plinth(x, z, y, 1.6, 0.35)
+    for s_, c in ((-1, hexcol("#d9cfa8")), (1, BRONZE)):
+        ellipsoid(m, (x + s_ * 0.28, yy + 0.95, z), (0.42, 0.95, 0.32), 0.0, c); sphere(m, x + s_ * 0.2, yy + 2.05, z, 0.26, c, seg=10, rings=6)
+def art_cat(x, z, y):                                                       # 기지개 켜는 고양이: 앞은 낮게, 엉덩이는 높게
+    yy = _plinth(x, z, y, 2.4, 0.3); c = hexcol("#e9e4d8")
+    for k in range(9):
+        u = -0.9 + k * 0.22; h = 0.35 + 0.5 * (k / 8) ** 1.5; sphere(m, x + u, yy + h, z, 0.28 - 0.04 * abs(k - 5) / 5, c, seg=8, rings=5)
+    sphere(m, x - 1.15, yy + 0.3, z, 0.26, c, seg=8, rings=5)
+    for s_ in (-1, 1): m.cyl((x - 1.2, z + s_ * 0.12), 0.07, 0.01, yy + 0.48, yy + 0.66, c, seg=4)
+    for k in range(6): sphere(m, x + 0.95 + k * 0.08, yy + 0.95 + k * 0.16, z, 0.07, c, seg=6, rings=4)
+LETTERS = {"S": [".####", "#....", "#....", ".###.", "....#", "....#", "####."], "O": [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
+           "N": ["#...#", "##..#", "#.#.#", "#.#.#", "#..##", "#...#", "#...#"], "G": [".###.", "#...#", "#....", "#.###", "#...#", "#...#", ".###."],
+           "D": ["####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."]}
+def art_sign(x, z, y, yaw):                                                 # 'SONGDO' 큰 글자 조형물 (사진 명소)
+    cs, word = 0.3, "SONGDO"; W_ = len(word) * 6 * cs; t_ = np.array([np.cos(yaw), -np.sin(yaw)])
+    cols = [hexcol(c) for c in ("#e2574c", "#f3a03c", "#f3c64b", "#5aa95a", "#3f8fd2", "#8a63c9")]
+    m.box((x, y, z), (W_ + 0.8, 0.25, 1.4), GRANITE, yaw=yaw)
+    for li, ch in enumerate(word):
+        for r_, row in enumerate(LETTERS[ch]):
+            for c_, b in enumerate(row):
+                if b != "#": continue
+                u = -W_ / 2 + li * 6 * cs + (c_ + 0.5) * cs + 0.5 * cs; q = np.array([x, z]) + t_ * u
+                m.box((q[0], y + 0.25 + (6 - r_) * cs, q[1]), (cs, cs, 0.45), cols[li], yaw=yaw)
+ARTS = {"Faces of the Global Village": art_faces, "Grove of Sound": art_grove, "Hercoa": lambda x, z, y: art_stack(x, z, y), "Passos": lambda x, z, y: art_arc(x, z, y),
+        "The Songdo Tudors": lambda x, z, y: art_arc(x, z, y, hexcol("#b5654a")), "Beautiful Gift": art_gift, "Cruising Together": art_sails, "Partners for Freedom": art_monument,
+        "Songdo Tree #1": art_tree, "Hug Me": art_hug, "Cat Stretching": art_cat}
+ART_KO = {"Faces of the Global Village": "지구촌의 얼굴들", "Grove of Sound": "소리의 숲", "Hercoa": "헤르코아", "Passos": "파소스", "The Songdo Tudors": "송도 튜더스",
+          "Beautiful Gift": "아름다운 선물", "Cruising Together": "함께 나아가기", "Partners for Freedom": "자유를 위한 동반자", "Songdo Tree #1": "송도 나무 1",
+          "Hug Me": "포옹", "Cat Stretching": "기지개를 켜는 고양이", "Songdo Sign": "SONGDO 글자 조형물"}
+_park_path = None
+for e in OSMD.E:
+    t = e.get("tags", {})
+    if e["type"] != "node" or not (t.get("tourism") in ("artwork", "attraction") or t.get("historic") == "monument"): continue
+    q = OSMD.center(e)
+    if q is None or not (300 < q[0] < 1262 and -240 < q[1] < 470) or not GR.sample(PARK_M, [q[0]], [q[1]])[0]: continue
+    nm = t.get("name:en") or t.get("name") or ""
+    q = _dry(q); y = _gy(*q)
+    if nm == "Songdo Sign": art_sign(q[0], q[1], y, 0.6)
+    else: ARTS.get(nm, art_sphere)(q[0], q[1], y)
+    DETAIL_CLEAR.append((q[0], q[1], 4.0 if nm != "Songdo Sign" else 7.5)); DETAIL_SPOTS[ART_KO.get(nm, nm or "조각품")] = (float(q[0]), float(q[1]))
+print("east artworks", len(DETAIL_SPOTS))
+# 놀이터: 고무 바닥 + 미끄럼틀 탑 + 그네 + 시소 + 흔들 말
+for e in OSMD.E:
+    t = e.get("tags", {})
+    if e["type"] != "way" or t.get("leisure") != "playground": continue
+    r = np.array(OSMD.rings(e)[0]); c = r[:-1].mean(0)
+    if not (RX0 < c[0] < RX1 and RZ0 < c[1] < RZ1): continue
+    y0 = max(float(terr(q[0], q[1])) for q in r) + 0.03; F_ = _offset_ring(r[:-1] if 0.5 * np.sum(r[:-1, 0] * np.roll(r[:-1, 1], -1) - np.roll(r[:-1, 0], -1) * r[:-1, 1]) > 0 else r[:-1][::-1], -0.3)
+    for a, b, cc in earclip([tuple(q) for q in F_]):
+        m.tri(V3(F_[a], y0), V3(F_[b], y0), V3(F_[cc], y0), hexcol("#d9774a") if (a + b) % 3 else hexcol("#5aa36a"))
+    for a, b in zip(F_, np.roll(F_, -1, 0)): m.quad(V3(a, y0), V3(b, y0), V3(b, y0 - 0.3), V3(a, y0 - 0.3), hexcol("#b9b2a4"))
+    (cx, cz), (w_, d_), ang = cv2.minAreaRect(r.astype(np.float32)); yaw = -np.radians(ang); U = np.array([np.cos(yaw), -np.sin(yaw)]); Vv = np.array([np.sin(yaw), np.cos(yaw)])
+    P_ = lambda u, v: np.array([cx, cz]) + U * u + Vv * v
+    q = P_(-w_ * 0.2, 0)                                                         # 미끄럼틀 탑
+    for su in (-1, 1):
+        for sv in (-1, 1): m.box((q[0] + su * 1.0, y0, q[1] + sv * 1.0), (0.16, 2.6, 0.16), hexcol("#3f6fb5"))
+    m.box((q[0], y0 + 1.5, q[1]), (2.3, 0.14, 2.3), hexcol("#f3c64b")); m.cyl((q[0], q[1]), 1.7, 0.05, y0 + 2.6, y0 + 3.6, hexcol("#e2574c"), seg=4)
+    s0 = q + U * 1.15
+    for k in range(10):                                                          # 미끄럼판
+        a_, b_ = s0 + U * k * 0.38, s0 + U * (k + 1) * 0.38; ya_, yb_ = y0 + 1.55 - k * 0.15, y0 + 1.55 - (k + 1) * 0.15
+        m.quad(V3(a_ - Vv * 0.4, ya_), V3(b_ - Vv * 0.4, yb_), V3(b_ + Vv * 0.4, yb_), V3(a_ + Vv * 0.4, ya_), hexcol("#f2b134"))
+    for k in range(6): st = q - U * (1.2 + k * 0.32); m.box((st[0], y0 + k * 0.25, st[1]), (0.3, 0.06, 0.8), hexcol("#5aa36a"), yaw=yaw)   # 계단
+    g0 = P_(w_ * 0.22, -d_ * 0.18)                                               # 그네: 기둥 A 모양 둘, 가로대, 의자 둘
+    for sv in (-1.6, 1.6):
+        c_ = g0 + Vv * sv
+        for su in (-0.8, 0.8): m.beam(V3(c_ + U * su, y0), V3(c_, y0 + 2.4), 0.1, 0.1, hexcol("#e2574c"))
+    m.beam(V3(g0 - Vv * 1.6, y0 + 2.4), V3(g0 + Vv * 1.6, y0 + 2.4), 0.1, 0.1, hexcol("#e2574c"))
+    for sv in (-0.7, 0.7):
+        c_ = g0 + Vv * sv; m.beam(V3(c_ - Vv * 0.25, y0 + 2.4), V3(c_ - Vv * 0.25, y0 + 0.5), 0.03, 0.03, STEEL); m.beam(V3(c_ + Vv * 0.25, y0 + 2.4), V3(c_ + Vv * 0.25, y0 + 0.5), 0.03, 0.03, STEEL)
+        m.box((c_[0], y0 + 0.45, c_[1]), (0.35, 0.05, 0.6), hexcol("#3a3f46"), yaw=yaw)
+    sq = P_(w_ * 0.2, d_ * 0.22); m.box((sq[0], y0, sq[1]), (0.3, 0.4, 0.3), hexcol("#3a3f46")); m.box((sq[0], y0 + 0.4, sq[1]), (3.2, 0.1, 0.3), hexcol("#3f8fd2"), yaw=yaw)   # 시소
+    for k, col in enumerate(("#f29bb7", "#5aa36a")):                             # 흔들 말
+        h_ = P_(-w_ * 0.05 + k * 2.2, d_ * 0.3); m.cyl((h_[0], h_[1]), 0.06, 0.06, y0, y0 + 0.45, STEEL, seg=6); ellipsoid(m, (h_[0], y0 + 0.65, h_[1]), (0.4, 0.22, 0.18), yaw, hexcol(col)); sphere(m, h_[0] + U[0] * 0.4, y0 + 0.9, h_[1] + U[1] * 0.4, 0.15, hexcol(col), seg=8, rings=5)
+    DETAIL_CLEAR.append((cx, cz, max(w_, d_) / 2 + 2)); DETAIL_SPOTS["놀이터"] = (float(cx), float(cz))
+# 음수대 · 자판기 · 숲속 도서관 · 공공자전거
+for e in OSMD.E:
+    t = e.get("tags", {}); am = t.get("amenity")
+    if e["type"] != "node" or am not in ("drinking_water", "vending_machine", "library", "bicycle_rental"): continue
+    q = OSMD.center(e)
+    if q is None or not (RX0 < q[0] < RX1 and RZ0 < q[1] < RZ1): continue
+    q = _dry(q, 3.5); y = _gy(*q)
+    if am == "drinking_water":
+        m.cyl((q[0], q[1]), 0.16, 0.13, y, y + 0.85, STEEL, seg=8); m.cyl((q[0], q[1]), 0.3, 0.24, y + 0.85, y + 0.95, STEEL, seg=10); m.cyl((q[0] + 0.12, q[1]), 0.025, 0.025, y + 0.95, y + 1.05, hexcol("#5b6670"), seg=5)
+    elif am == "vending_machine":
+        m.box((q[0], y, q[1]), (1.0, 1.85, 0.8), hexcol("#c8323c")); m.box((q[0], y + 0.9, q[1] + 0.41), (0.75, 0.75, 0.02), hexcol("#e8eef2")); m.box((q[0], y + 0.15, q[1] + 0.41), (0.6, 0.25, 0.02), hexcol("#2a2d33"))
+    elif am == "library":
+        def _lib(tm):
+            tm.box((0, 0, 0), (4.6, 0.25, 3.6), C["deck"]); tm.box((0, 0.25, -0.2), (4.2, 2.4, 3.0), hexcol("#b98b5e"))
+            for k in range(5): tm.box((-1.6 + k * 0.8, 0.5, 1.32), (0.62, 1.6, 0.1), [hexcol(c) for c in ("#e2574c", "#3f8fd2", "#f3c64b", "#5aa36a", "#8a63c9")][k])   # 책꽂이(앞 유리 안)
+            tm.box((0, 0.5, 1.37), (3.6, 1.7, 0.04), C["glass"])
+            for s_ in (-1, 1): tm.quad(np.array([-2.5, 2.65, s_ * 1.9]), np.array([2.5, 2.65, s_ * 1.9]), np.array([2.5, 3.6, 0]), np.array([-2.5, 3.6, 0]), hexcol("#6b4f3a"))
+        _hk.place(m, _lib, q[0], q[1], 0.4, y=y)
+    else:
+        for k in range(6): bicycle(m, q[0] + k * 0.75, q[1], np.pi / 2, col=hexcol("#2f8f4f"), y=y, basket=True)
+        m.box((q[0] - 1.5, y, q[1]), (1.0, 2.0, 0.8), hexcol("#2f8f4f")); m.box((q[0] - 1.5, y + 1.2, q[1] + 0.41), (0.7, 0.5, 0.02), hexcol("#e8eef2"))
+    DETAIL_CLEAR.append((q[0], q[1], 3.0))
+    if am == "library": DETAIL_SPOTS["숲속 도서관"] = (float(q[0]), float(q[1]))
+# 돌탑 (지도: man_made=cairn, 높이 2 m)
+for e in OSMD.E:
+    t = e.get("tags", {})
+    if e["type"] != "way" or t.get("man_made") != "cairn": continue
+    c = np.array(OSMD.rings(e)[0])[:-1].mean(0); y = _gy(*c); H_ = float(t.get("height", 2) or 2)
+    for k in range(7):
+        rr = 1.5 * (1 - k / 7) + 0.25; n_ = max(1, int(6 * (1 - k / 7)))
+        for j in range(n_):
+            a = j / n_ * 2 * np.pi + k; sphere(m, c[0] + np.cos(a) * rr * 0.7, y + k * H_ / 7 + 0.15, c[1] + np.sin(a) * rr * 0.7, rr * 0.55, mix(hexcol("#9b958b"), hexcol("#c4beb2"), (j * 7 % 5) / 5), seg=6, rings=4, sy=0.6)
+    DETAIL_CLEAR.append((c[0], c[1], 4.0)); DETAIL_SPOTS["돌탑"] = (float(c[0]), float(c[1]))
+# 수상택시 타는 곳 표지판 (파란 판에 흰 배 그림) — 서쪽 데크 옆, 동쪽은 14) 에서
+def taxi_sign(q, yaw, y=0.04):
+    t_ = np.array([np.cos(yaw), -np.sin(yaw)])
+    for s_ in (-0.75, 0.75): p_ = q + t_ * s_; m.cyl((p_[0], p_[1]), 0.05, 0.05, y, y + 2.5, C["frame"], seg=6)
+    m.box((q[0], y + 1.6, q[1]), (1.8, 0.9, 0.08), hexcol("#1f5f8b"), yaw=yaw)
+    for d_ in (-0.05, 0.05):
+        n_ = np.array([np.sin(yaw), np.cos(yaw)]) * d_; c_ = q + n_
+        m.box((c_[0], y + 1.85, c_[1]), (1.0, 0.16, 0.02), hexcol("#f7f7f2"), yaw=yaw); m.box((c_[0], y + 2.01, c_[1]), (0.5, 0.18, 0.02), hexcol("#f7f7f2"), yaw=yaw)
+        for k in range(5): w_ = c_ + t_ * (-0.6 + k * 0.3); m.box((w_[0], y + 1.68, w_[1]), (0.18, 0.04, 0.02), hexcol("#9fd0e8"), yaw=yaw)
+taxi_sign(at(ib, HWs[ib] + 2.4) + tb * 9.5, yb)
 
 # ═══ 10) 나무 ═════════════════════════════════════════════════════════════
 # 실제 공원처럼: 산책정원(언덕 숲)은 소나무·참나무가 빽빽, 동북쪽 큰길 쪽은 메타세쿼이아 줄, 호수 둘레는 벚나무·버드나무,
@@ -406,6 +612,7 @@ def _metaseq(x, z, y0):
     m.cyl((x, z), 0.28, 0.12, y0, y0 + h * 0.9, hexcol("#7b4a33"), seg=5)
     m.cyl((x, z), 2.0, 0.6, y0 + h * 0.18, y0 + h * 0.62, hexcol("#5f8f3e"), seg=8)
     m.cyl((x, z), 1.5, 0.05, y0 + h * 0.55, y0 + h * 1.02, hexcol("#6f9f48"), seg=8)
+_cheap_round, _cheap_pine, _metaseq = _prop(_cheap_round), _prop(_cheap_pine), _prop(_metaseq); _hk.willow = _prop(_hk.willow)
 _far = dist_out(np.isin(CL, [K_LAWN, K_WOOD, K_GARDEN]).astype(np.uint8) == 0, RES) if False else None
 _bad = (~np.isin(CL, [K_LAWN, K_WOOD, K_GARDEN])).astype(np.uint8) * 255
 _dpath0 = dist_out(np.isin(CL, [K_PATH, K_CYCLE, K_PLAZA]).astype(np.uint8) * 255, RES)
@@ -414,6 +621,8 @@ TREE_OK = ((_dbad > 2.2) & (SD > 4.5) & (OPEN_M == 0) & (NEIGH_M == 0)).astype(n
 for x, z in LAMPS:
     if RX0 < x < RX1 and RZ0 < z < RZ1: cv2.circle(TREE_OK, (int((x - RX0) * RES), int((z - RZ0) * RES)), int(3.5 * RES), 0, -1)
 for x, z, _ in EBENCH: cv2.circle(TREE_OK, (int((x - RX0) * RES), int((z - RZ0) * RES)), int(2.0 * RES), 0, -1)
+for x, z, r_ in DETAIL_CLEAR:
+    if RX0 < x < RX1 and RZ0 < z < RZ1: cv2.circle(TREE_OK, (int((x - RX0) * RES), int((z - RZ0) * RES)), int(r_ * RES), 0, -1)
 _zones = [("wood", (TREE_OK > 0) & (WOOD_M > 0), 6.5), ("belt", (TREE_OK > 0) & (BELT_M > 0) & (WOOD_M == 0), 7.0),
           ("shore", (TREE_OK > 0) & (SD < 16) & (BELT_M == 0) & (WOOD_M == 0), 11.0),
           ("lawn", (TREE_OK > 0) & (SD >= 16) & (BELT_M == 0) & (WOOD_M == 0), 17.0)]
@@ -844,21 +1053,26 @@ print("taxi route points", len(TAXI_ROUTE), "length", round(float(np.sum(np.lina
 # 보행교 판: 수상택시가 밑으로 지나는 자리는 지붕·안테나(물 위 약 2.6 m)보다 높게 솟아요
 TAXI_CLR = 2.2                                                               # 다리 판 밑면이 땅(0)보다 이만큼 위 (물보다 2.95 m)
 def _bridge_rise(a, b):
+    """수상택시가 밑으로 지나는 자리(배 폭 포함)는 평평한 마루 안에 들도록 비탈 비율을 정하고, 마루 높이를 맞춰요."""
     d = b - a; L_ = float(np.linalg.norm(d)); ya, yb = float(terr(*a)), float(terr(*b))
-    need = min(2.6, 0.9 + L_ * 0.035); R_ = np.array(TAXI_ROUTE); hits = []
+    R_ = np.array(TAXI_ROUTE); hits = []
     for p0, p1 in zip(R_[:-1], R_[1:]):
         M_ = np.array([[d[0], -(p1 - p0)[0]], [d[1], -(p1 - p0)[1]]])
         if abs(np.linalg.det(M_)) < 1e-9: continue
         u, v = np.linalg.solve(M_, p0 - a)
-        if not (0 <= u <= 1 and 0 <= v <= 1): continue
-        hits.append(round(float(u), 2))
-        for du in np.linspace(-1.5 / L_, 1.5 / L_, 7):                       # 배 폭만큼 양옆도
-            uu = float(np.clip(u + du, 0.03, 0.97))
-            need = max(need, (TAXI_CLR + BR_COP - 0.06 - (ya + (yb - ya) * uu)) / np.sin(np.pi * uu) ** 0.8)
-    return min(need, 5.0), hits
+        if 0 <= u <= 1 and 0 <= v <= 1: hits.append(float(u))
+    if not hits: return min(2.2, 0.8 + L_ * 0.03), 0.4, 0.4, []
+    m_ = 1.6 / L_ + 0.03
+    aL = float(np.clip(min(hits) - m_, 0.18, 0.45)); aR = float(np.clip(1 - max(hits) - m_, 0.18, 0.45)); need = 1.0
+    for u in hits:
+        for du in np.linspace(-1.6 / L_, 1.6 / L_, 7):                       # 배 폭만큼 양옆도
+            uu = float(np.clip(u + du, 0.02, 0.98)); p_, cr = _bprof(uu, aL, aR)
+            if p_ > 0.05: need = max(need, (TAXI_CLR + BR_COP - 0.06 - cr - (ya + (yb - ya) * uu)) / p_)
+    return min(need, 5.0), aL, aR, [round(h, 2) for h in hits]
 for a, b, nm in EBRIDGES:
-    r_, h_ = _bridge_rise(a, b); arch_bridge(a, b, w=3.4 if nm else 2.4, rise=r_)
-    print("east bridge", nm or "-", "len", round(float(np.linalg.norm(b - a)), 1), "rise", round(r_, 2), "taxi at u", h_)
+    r_, aL, aR, h_ = _bridge_rise(a, b); arch_bridge(a, b, w=3.4 if nm else 2.4, rise=r_, aL=aL, aR=aR)
+    L_ = float(np.linalg.norm(b - a))
+    print("east bridge", nm or "-", "len", round(L_, 1), "rise", round(r_, 2), "ramps m", round(aL * L_, 1), round(aR * L_, 1), "taxi at u", h_)
 
 # 이스트보트하우스 선착장: 물 위 데크 + 묶어 둔 카약·카누·투명 카약
 if "EAST_BOAT" in globals():
@@ -866,6 +1080,7 @@ if "EAST_BOAT" in globals():
     s_ = 0.0
     while GR.sample(SD, [(_c + _dir * s_)[0]], [(_c + _dir * s_)[1]])[0] > -0.5 and s_ < 80: s_ += 0.5
     _dk = _c + _dir * (s_ + 3.0); _dy = -np.arctan2(_dir[1], _dir[0])
+    _ts = _c + _dir * max(s_ - 2.5, 0.0) + _nrm * 8.0; taxi_sign(_ts, _dy + np.pi / 2, y=float(terr(*_ts)))      # 수상택시 타는 곳 표지판
     m.box((_dk[0], -0.1, _dk[1]), (9.0, 0.22, 14.0), C["deck"], yaw=_dy)
     for u in np.linspace(-6.5, 6.5, 14):
         for s2 in (-1, 1): q = _dk + _nrm * u + _dir * s2 * 4.4; m.box((q[0], 0.12, q[1]), (0.06, 0.8, 0.06), C["deck2"])

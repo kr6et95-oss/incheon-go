@@ -19,6 +19,15 @@ from figures import (standing_person, seated_person, paddle_arms, kayak_hull, ca
 from walkkit import Rand, shade, soft_quad, soft_t, tree as wtree, reeds as wreeds, tuft, wildflower, add_walkers, bicycle, scaled
 from figures import flat, ellipsoid
 m = Mesh(); rng = np.random.default_rng(11); WR = Rand(77)
+# 작은 꾸밈(나무·가로등·벤치·사람·풀·자전거)이 그린 삼각형 범위: 저장할 때 따로 모아 '가까이서만 그리는' 칸으로 담아요 (멀리 볼 때 가벼워요)
+_M0 = m; PROP_RANGES = []
+def _prop(fn):
+    def g(*a, **k):
+        mm = a[0] if a and isinstance(a[0], Mesh) else m
+        n0 = len(mm.i); r = fn(*a, **k)
+        if mm is _M0 and len(mm.i) > n0: PROP_RANGES.append((n0, len(mm.i)))
+        return r
+    return g
 PARTS = []                                                        # 움직이는 조각: (이름, 모양 키, Mesh, 위치, yaw, extras)
 def build(fn, *a):
     """fn 이 그리는 모양을 공원(m) 대신 새 Mesh 에 그려 돌려줍니다(제자리 기준 좌표로)."""
@@ -282,6 +291,7 @@ def person(x, z, col, y=0.0, sit=False, face=None):
                         pose=int(rng.choice([0, 0, 1, 2, 2])), skirt=bool(style in ("long", "pony") and rng.random() < 0.5),
                         style=style, sleeve=sleeve, bag=bag)
 # 큰길 다리 위(호수1교)에 놓일 사람·풀·자전거는 버리는 모형에 그려요 (난수는 그대로 써서 다른 자리는 바뀌지 않게)
+wtree, tree, lamp, bench = _prop(wtree), _prop(tree), _prop(lamp), _prop(bench)
 _person0, _wreeds0, _tuft0, _wildflower0, _bicycle0 = person, wreeds, tuft, wildflower, bicycle
 def person(x, z, *a, **k):
     global m
@@ -291,6 +301,7 @@ def wreeds(mm, x, z, *a, **k): return _wreeds0(Mesh() if on_road((x, z), 0.8) el
 def tuft(mm, x, y, z, *a, **k): return _tuft0(Mesh() if on_road((x, z), 0.5) else mm, x, y, z, *a, **k)
 def wildflower(mm, x, y, z, *a, **k): return _wildflower0(Mesh() if on_road((x, z), 0.5) else mm, x, y, z, *a, **k)
 def bicycle(mm, x, z, *a, **k): return _bicycle0(Mesh() if on_road((x, z), 0.8) else mm, x, z, *a, **k)
+person, wreeds, tuft, wildflower, bicycle = _prop(person), _prop(wreeds), _prop(tuft), _prop(wildflower), _prop(bicycle)
 # ── 배에 탄 사람·배 모양 (tools/figures.py, 2026-12-06 다시 만듦) ──────────────
 PADDLE_BLADE = hexcol("#f2c230"); PANTS = hexcol("#2f3b4c")                # 사진처럼 노란 노 날, 검은 자루
 CANOE_GLASS, CANOE_RIM, CANOE_SEAT = hexcol("#cdeaf2"), hexcol("#2c3036"), hexcol("#3a3f46")
@@ -329,7 +340,7 @@ def on_bridge(q, pad=1.2):
     for bx in BRIDGE_X:
         ib_ = near(bx); c_ = at(ib_, 0); d = np.asarray(q, float) - c_
         along = abs(d[0] * TX[ib_] + d[1] * TZ[ib_]); across = abs(-d[0] * TZ[ib_] + d[1] * TX[ib_])
-        if along < 2.4 + pad and across < HWs[ib_] + 4.5 + pad: return True
+        if along < 2.4 + pad and across < HWs[ib_] + 6.0 + pad: return True
     return False
 for _ in range(70):                                                           # 물가 갈대 무리 (다리 위에는 두지 않아요)
     i = rng.integers(0, NS); s = rng.choice([-1, 1]); q = at(i, s * (HWs[i] + rng.uniform(2.1, 2.45)))
@@ -453,9 +464,15 @@ for i in range(near(20), near(70)):
     if rng.random() < 0.5: q = at(i, HWs[i] + 0.3); person(q[0], q[1], COLS[rng.integers(0, 8)], y=WY + 0.375, sit=True, face=at(i, 0))
 
 # ── 아치 다리 2개 ────────────────────────────────────────────
+def _ease_b(u, e=0.35):
+    u = float(np.clip(u, 0, 1)); v = 1.0 / (1 - e)
+    if u < e: return v * u * u / (2 * e)
+    if u > 1 - e: return 1 - v * (1 - u) ** 2 / (2 * e)
+    return v * (e / 2 + u - e)
 def bridge(i, W2=2.4):
-    span = HWs[i] + 4.5; T_ = np.linspace(-1, 1, 21)
-    pts = [(at(i, t * span), 4.2 * (1 - t * t) + 0.08) for t in T_]; tv = np.array([TX[i], TZ[i]]) * W2
+    """수로를 건너는 보행교: 양 끝은 땅에서 부드럽게 오르고(갑자기 솟지 않게), 가운데 마루는 수상택시(±5 m 줄)가 지나갈 높이."""
+    span = HWs[i] + 6.0; T_ = np.linspace(-1, 1, 41); top = (5.0 + 1.6 + 0.6) / span          # 마루: 택시 줄 + 배 폭 + 여유
+    pts = [(at(i, t * span), 0.08 + 2.9 * _ease_b((1 - abs(t)) / (1 - top)) + 0.2 * (1 - t * t)) for t in T_]; tv = np.array([TX[i], TZ[i]]) * W2
     for k in range(len(T_) - 1):
         (a, ya), (b, yb_) = pts[k], pts[k + 1]
         A = [np.array([a[0] - tv[0], ya, a[1] - tv[1]]), np.array([a[0] + tv[0], ya, a[1] + tv[1]])]
@@ -891,7 +908,13 @@ for x, f, col in [(-90, 20, "#e76f51"), (-20, 26, "#2a9d8f"), (70, -20, "#f4a261
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "central_park_east.py"), encoding="utf-8").read())
 out = sys.argv[1] if len(sys.argv) > 1 else "central-park.glb"
 from glbkit import save_tiles
-save_tiles(m, out, "central-park", tile=160.0)
+_pm = np.zeros(len(m.i) // 3, bool)
+for a_, b_ in PROP_RANGES: _pm[a_ // 3: b_ // 3] = True
+_I = np.asarray(m.i, np.int64).reshape(-1, 3)
+MG, MPR = Mesh(), Mesh(); MG.p = MPR.p = m.p; MG.c = MPR.c = m.c; MG.i = _I[~_pm].ravel().tolist(); MPR.i = _I[_pm].ravel().tolist()
+print("park split: ground tris", len(MG.i) // 3, "props tris", len(MPR.i) // 3)
+from glbkit import save_tile_groups
+save_tile_groups([(MG, "central-park", 160.0), (MPR, "central-park-props", 120.0)], out, "central-park")
 _bk = os.environ.get("GLB_BAKE"); os.environ["GLB_BAKE"] = "0"                        # 도시 배경·잔손질은 그늘 굽기 없이 (작은 것·먼 것이라 빠르게)
 save_tiles(MD, os.path.join(os.path.dirname(out) or ".", "central-park-detail.glb"), "central-park-detail", tile=200.0)
 save_tiles(MC, os.path.join(os.path.dirname(out) or ".", "central-park-city.glb"), "central-park-city", tile=400.0)
@@ -906,7 +929,7 @@ SPOTS = {
     "intake": spot(np.array([PX[0], PZ[0]]) - np.array([TX[0], TZ[0]]) * 6),
     "boathouse": spot(at(ib, HWs[ib] + 4.5)),
     "rabbit": spot(at(ii, -(HWs[ii] + 4))),
-    "bridge": spot(at(ibr, 0), 4.3),
+    "bridge": spot(at(ibr, 0), 3.3),
     "deer": spot(fc + nf * (FD / 2 + 2.5)),
     "fountain": spot(at(near(190), HWs[near(190)] + 4)),
     "fish": spot(at(near(45), HWs[near(45)] + 4)),

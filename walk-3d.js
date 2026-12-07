@@ -446,7 +446,21 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL) {
     obj.updateMatrixWorld(true);
     obj.traverse((m) => { if (m.isMesh && m.visible && !skip.includes(m.material?.name)) addMesh(m, bury.includes(m.material?.name)); });
   };
-  return { surface, dropAt, nearest, findPath, pathStats, camBlocked, floorNear, addObject, cell: CELL };
+  // 머리 위 판(다리 밑·지붕 밑): (x, z) 둘레 2 m 네 곳 모두 h 보다 1.3 m 넘게 위에 거의 평평한 판이 있으면 그 높이 (나무 잎처럼 울퉁불퉁하면 null)
+  const ceilingAt = (x, z, h) => {
+    const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
+    if (i < 0 || j < 0 || i >= W || j >= H) return null;
+    const cell = j * W + i, hc = cmY(h) + 130; let best = null;
+    for (let k = 0; k < LAYERS; k++) { const y = layers[cell * LAYERS + k]; if (y !== NOV && y > hc && (best === null || y < best)) best = y; }
+    return best;
+  };
+  const ceilingAbove = (x, z, h) => {
+    const c0 = ceilingAt(x, z, h); if (c0 === null) return null;
+    let lo = c0, hi = c0;
+    for (const [dx, dz] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) { const c = ceilingAt(x + dx, z + dz, h); if (c === null) return null; lo = Math.min(lo, c); hi = Math.max(hi, c); }
+    return hi - lo < 50 ? lo / 100 : null;
+  };
+  return { surface, dropAt, nearest, findPath, pathStats, camBlocked, floorNear, addObject, ceilingAbove, cell: CELL };
 }
 
 // ── 화면 ─────────────────────────────────────────────────────────────────────
@@ -829,7 +843,12 @@ async function loadWorld(def) {
   for (const [sc, far] of [[statics.scene, 0], [city?.scene, 0], [detail?.scene, 220]]) {
     if (!sc || sc.children.length < 4) continue;
     sc.updateMatrixWorld(true);
-    sc.traverse((o) => { if (o.isMesh) { o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld); tiles.push({ o, c: bs.center, r: bs.radius, far }); } });
+    sc.traverse((o) => {
+      if (!o.isMesh) return;
+      o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld);
+      const f = /-props-/.test(o.name || o.parent?.name || "") ? (LOW_POWER ? 240 : 420) : far;   // 나무·가로등·사람 칸은 가까이서만 그려요 (멀리는 안개 속)
+      tiles.push({ o, c: bs.center, r: bs.radius, far: f });
+    });
   }
   const data = { root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null };
   cache.set(def.id, data);
@@ -2498,7 +2517,12 @@ function frame(now) {
     michuOp = op;
     for (const x of michuMats) { const tr = op < 0.99 || x.t; x.m.opacity = x.o * (op < 0.99 ? op : 1); if (x.m.transparent !== tr) { x.m.transparent = tr; x.m.depthWrite = op < 0.99 ? false : x.dw; x.m.needsUpdate = true; } }   // 원래 값으로 돌아가요
   }
-  const cp = Math.cos(view.pitch + view.lift), sp = Math.sin(view.pitch + view.lift);
+  // 다리·지붕 밑에 있으면 카메라를 그 판보다 낮게: 위에서 판만 내려다보며 미추가 가려지지 않게 (판 밑으로 따라가요)
+  const ceil = world?.grid?.ceilingAbove ? world.grid.ceilingAbove(me.pos.x, me.pos.z, groundY) : null;
+  const capP = ceil === null ? 9 : Math.asin(Math.max(-0.2, Math.min(1, (ceil - 0.5 - view.target.y) / Math.max(1, view.cd))));
+  view.capP = view.capP == null ? capP : view.capP + (capP - view.capP) * Math.min(1, dt * (capP < view.capP ? 6 : 2));
+  const pp = Math.min(view.pitch + view.lift, view.capP);
+  const cp = Math.cos(pp), sp = Math.sin(pp);
   camera.position.set(view.target.x + Math.sin(view.yaw) * cp * view.cd, view.target.y + sp * view.cd, view.target.z + Math.cos(view.yaw) * cp * view.cd);
   camera.position.y = Math.max(camera.position.y, groundY + 0.8);
   if (fun.watch > 0.001) {
