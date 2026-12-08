@@ -70,7 +70,7 @@ SPOTS = {
 }
 # 타고 가며 줍는 조각: 철길 옆 2.7 m, 열차 지붕 위 미추 높이
 for key, s in (("f-mountain", 1600.0), ("f-landing", 2200.0), ("f-lock", 3650.0), ("f-galaxy", 4350.0)):
-    p, t, sd = W.at(s); q = p + sd * 2.7; SPOTS[key] = sp([q[0], W.h_at(s) + 3.78 - 0.4, q[1]])
+    p, t, sd = W.at(s); q = p + sd * 2.7; SPOTS[key] = sp([q[0], W.h_at(s) + 0.95, q[1]])   # 창밖 눈높이에 떠 있어요(열차 안에서 주워요)
 
 # 승강장 소품: 의자와 기다리는 사람
 def deco_station(s, vs, n_people):
@@ -271,9 +271,99 @@ for e in ld("wolmi-buildings-osm.json"):
 tick("buildings"); print("buildings", nb)
 
 # ── 움직이는 조각: 열차 세 편성(두 칸씩), 갈매기 ─────────────────────────────
-def car_local(front, back):
-    mm = Mesh(); W.car_mesh(mm, lambda u, v, y: np.array([u, 0.16 + y, v]), front, back); return mm
-CF, CR = car_local(True, False), car_local(False, True)
+from figures import flat, superellipse
+FLOOR = 0.75                                                                      # 칸 바닥(레일 위 기준 높이, 0.16 더하기 전)
+IN = dict(wall=hexcol("#eef0ec"), low=hexcol("#a9bccb"), ceil=hexcol("#f7f7f3"), floor=hexcol("#6c737a"), seat=hexcol("#2f7fc4"),
+          seat2=hexcol("#246aa8"), frame=hexcol("#c2c8cc"), dash=hexcol("#4a5058"), dash2=hexcol("#3a3f46"), screen=hexcol("#7fd0ff"), glass=hexcol("#3d5a6b"), glass2=hexcol("#46616f"), base=hexcol("#c9ced2"), pole=hexcol("#dfe3e6"), ad=hexcol("#ffb347"))
+def car_walk(front, back):
+    """걸어 보기용 한 칸: 지도용(W.car_mesh)과 같은 겉모양에, 창은 뚫어 유리(따로)로 끼우고, 안쪽 벽·바닥·의자·손잡이를 넣어요.
+    사진(Wolmi Sea Train Car.jpg): 옆은 가운데 문 양쪽으로 큰 창, 앞뒤 끝은 큰 앞유리와 주황 테두리."""
+    C = W.C; L = W.CAR_L; mm, gl = Mesh(), Mesh()
+    def Wl(u, v, y): return np.array([u, 0.16 + y, v])
+    xs, ys, ph = superellipse(W.CAR_W / 2, 1.45, n=28, p=5.0); y_c = 1.95
+    us = np.linspace(-L / 2, L / 2, 31)
+    def scl(u):
+        k = 1.0
+        for end, on in ((L / 2, front), (-L / 2, back)):
+            d = abs(end - u)
+            if on and d < 1.0: k = min(k, 0.80 + 0.20 * math.sqrt(max(0.0, 1 - ((1.0 - d) / 1.0) ** 2)))
+        return k
+    rings = [[(u, xs[j] * scl(u), y_c + ys[j] * (0.9 + 0.1 * scl(u))) for j in range(len(xs))] for u in us]
+    def col(u, y, j):
+        su = abs(u); side = abs(math.cos(ph[j])) > 0.55
+        if y > 3.2: return C["white"], None
+        if y < 0.62: return C["under"], None
+        end_band = L / 2 - 0.55 < su < L / 2 - 0.25 or su > L / 2 - 0.12
+        if end_band and side: return C["orange"], None
+        if not side: return (C["white"] if y > 1.0 else C["under"]), None
+        if abs(u) < 0.7 and y < 3.0: return (None, IN["glass2"]) if abs(u) > 0.05 else (C["frame"], None)        # 가운데 유리문
+        if 1.55 < y < 3.05 and 0.85 < su < L / 2 - 0.65: return None, IN["glass"]                         # 큰 옆창
+        if y < 1.7: return (C["sky"] if (int((u + 10) / 0.9) % 5) else C["sky2"]), None
+        return C["white"], None
+    def inner(y): return IN["ceil"] if y > 3.1 else (IN["wall"] if y > 1.25 else IN["low"])
+    for a in range(len(rings) - 1):
+        A, B = rings[a], rings[a + 1]; n = len(A)
+        for j in range(n):
+            j2 = (j + 1) % n; cu = (A[j][0] + B[j][0]) / 2; cy = (A[j][2] + A[j2][2]) / 2
+            q = (Wl(*A[j]), Wl(*B[j]), Wl(*B[j2]), Wl(*A[j2]))
+            c, g = col(cu, cy, j)
+            if g is not None: gl.quad(*q, g); continue
+            mm.quad(*q, c)
+            if cy > FLOOR - 0.05:                                                                   # 안쪽 면: 조금 안으로 들여 겉면과 겹쳐 깜박이지 않게
+                qi = [Wl(P[0], P[1] * 0.95, y_c + (P[2] - y_c) * 0.96) for P in (A[j], B[j], B[j2], A[j2])]
+                mm.quad(qi[3], qi[2], qi[1], qi[0], inner(cy))
+    for end, on, sg in ((L / 2, front, 1), (-L / 2, back, -1)):
+        R = rings[-1] if sg > 0 else rings[0]
+        if not on:
+            flat(mm, [Wl(*q) for q in R], C["white"]); flat(mm, [Wl(q[0] - sg * 0.04, q[1] * 0.95, y_c + (q[2] - y_c) * 0.96) for q in R[::-1]], IN["wall"]); continue
+        # 앞(뒤) 얼굴: 큰 앞유리(유리) + 주황 테두리 + 흰 둘레 — 가운데를 뚫어 밖이 보여요
+        cyR = y_c
+        def outline(half, y0, y1):
+            out = []
+            for (u, v, y) in R:
+                q = math.atan2(y - cyR, v)
+                cx = half * math.copysign(abs(math.cos(q)) ** 0.5, math.cos(q))
+                cy = (y0 + y1) / 2 + (y1 - y0) / 2 * math.copysign(abs(math.sin(q)) ** 0.5, math.sin(q))
+                out.append((end, cx, cy))
+            return out
+        rim, win = outline(0.9, 1.5, 3.15), outline(0.78, 1.68, 3.02)
+        n = len(R)
+        for j in range(n):
+            j2 = (j + 1) % n
+            for P_, Q_, cc in ((R, rim, C["white"]), (rim, win, C["orange"])):
+                a, b, c2, d = Wl(*P_[j]), Wl(*P_[j2]), Wl(*Q_[j2]), Wl(*Q_[j])
+                mm.quad(a, b, c2, d, cc)
+                ins = lambda P: Wl(P[0] - sg * 0.04, P[1] * 0.95, y_c + (P[2] - y_c) * 0.96)
+                mm.quad(ins(Q_[j]), ins(Q_[j2]), ins(P_[j2]), ins(P_[j]), IN["wall"] if cc == C["white"] else IN["frame"])
+        flat(gl, [Wl(*q) for q in win], IN["glass"])
+        for v in (-0.75, 0.75):
+            c0 = Wl(end + sg * 0.12, v, 1.3); mm.box((c0[0], c0[1] - 0.1, c0[2]), (0.22, 0.2, 0.28), C["lamp"])
+        mm.quad(Wl(end + sg * 0.03, -0.9, 0.7), Wl(end + sg * 0.03, 0.9, 0.7), Wl(end + sg * 0.03, 0.9, 1.05), Wl(end + sg * 0.03, -0.9, 1.05), C["frame"])
+        mm.box((end - sg * 0.32, 0.16 + FLOOR, 0.0), (0.5, 0.78, 1.7), IN["dash"], top=IN["dash2"])                   # 앞유리 아래 운전대(무인 열차라 계기판만)
+        for v in (-0.35, 0.35): mm.box((end - sg * 0.38, 0.16 + FLOOR + 0.78, v), (0.22, 0.03, 0.3), IN["screen"])
+    # 지붕 위 주황 상자, 바퀴 덮개 (지도용과 같아요)
+    for u0 in (-L / 4 - 0.6, L / 4 - 0.6):
+        mm.box((u0 + 0.7, 0.16 + 3.42, 0.0), (1.4, 0.3, 1.24), C["orange2"], top=C["orange"])
+    for u0 in (-L / 2 + 1.0, L / 2 - 2.6):
+        mm.box((u0 + 0.8, 0.16 + 0.12, 0.0), (1.6, 0.5, 2.0), C["dark"])
+    # 안: 바닥, 창을 등진 긴 의자(양쪽), 문 옆 손잡이 기둥, 천장 손잡이 봉, 창 위 안내판
+    fy = 0.16 + FLOOR; hw = W.CAR_W / 2 - 0.12
+    mm.quad((-L / 2 + 0.15, fy, hw), (L / 2 - 0.15, fy, hw), (L / 2 - 0.15, fy, -hw), (-L / 2 + 0.15, fy, -hw), IN["floor"])
+    u_end = L / 2 - (1.0 if front or back else 0.35)
+    for sv in (-1, 1):
+        for ua, ub in ((-u_end, -0.85), (0.85, u_end)):
+            if (front and ub == u_end) or (back and ua == -u_end):                                  # 운전석 쪽 끝은 비워 앞을 보게
+                if front and ub == u_end: ub -= 1.25
+                if back and ua == -u_end: ua += 0.6
+            uc, ln = (ua + ub) / 2, ub - ua
+            mm.box((uc, fy, sv * (hw - 0.27)), (ln, 0.44, 0.5), IN["base"])
+            mm.box((uc, fy + 0.44, sv * (hw - 0.27)), (ln - 0.06, 0.12, 0.54), IN["seat2"], top=IN["seat"])
+            mm.box((uc, fy + 0.56, sv * (hw - 0.04)), (ln - 0.06, 0.62, 0.1), IN["seat"])
+        for u in (-0.75, 0.75): mm.cyl((u, sv * 0.62), 0.035, 0.035, fy, 0.16 + 3.15, IN["pole"], seg=8, cap=False)
+        mm.beam(np.array([-L / 2 + 0.6, 0.16 + 3.0, sv * 0.6]), np.array([L / 2 - 0.6, 0.16 + 3.0, sv * 0.6]), 0.05, 0.05, IN["pole"])
+        mm.box((0.0, 0.16 + 3.04, sv * (hw - 0.05)), (1.3, 0.16, 0.04), IN["ad"])
+    return mm, gl
+(CF, GF), (CR, GR) = car_walk(True, False), car_walk(False, True)
 # 두 칸 사이 이음 막(뒤 칸 앞에 붙여요)
 GANG = Mesh(); GANG.box((W.CAR_L / 2 + W.GAP / 2, 0.16 + 0.7, 0.0), (W.GAP + 0.1, 2.4, 1.9), C["dark"])
 append(CR, GANG)
@@ -281,9 +371,10 @@ PARTS = []
 OFF = W.CAR_L / 2 + W.GAP / 2
 for k in range(3):
     s0 = (W.ST["bada"] + k * W.LEN / 3.0) % W.LEN
-    for nm, mesh, off in (("a", CF, OFF), ("b", CR, -OFF)):
-        p, t, sd = W.at(s0 + off); yaw = math.atan2(-t[1], t[0])
-        PARTS.append((f"train{k}{nm}", "car" + nm, mesh, (float(p[0]), W.h_at(s0 + off), float(p[1])), yaw, {"kind": "railcar", "train": k, "off": round(off, 3), "s0": round(s0, 1)}))
+    for nm, mesh, gmesh, off in (("a", CF, GF, OFF), ("b", CR, GR, -OFF)):
+        p, t, sd = W.at(s0 + off); yaw = math.atan2(-t[1], t[0]); pos = (float(p[0]), W.h_at(s0 + off), float(p[1]))
+        PARTS.append((f"train{k}{nm}", "car" + nm, mesh, pos, yaw, {"kind": "railcar", "train": k, "off": round(off, 3), "s0": round(s0, 1)}))
+        PARTS.append((f"train{k}{nm}glass", "glass" + nm, gmesh, pos, yaw, {"kind": "glass", "boat": f"train{k}{nm}", "pivot": [0, 0, 0]}))
 def build(fn, *a):
     g = Mesh(); fn(g, *a); return g
 GB = scaled(build(gull_body), 1.4); GW = {s: scaled(build(gull_wing, s), 1.4) for s in (-1, 1)}
@@ -299,34 +390,52 @@ STEP = 4.0
 ss = np.arange(0, W.LEN, STEP)
 RAIL = [[round(float(W.at(s)[0][0]), 2), round(W.h_at(s), 2), round(float(W.at(s)[0][1]), 2)] for s in ss]
 STOPS = [
-    {"s": W.ST["bada"], "name": "월미바다역"},
-    {"s": W.ST["park"], "name": "월미공원역", "land": "land-park", "board": True},
-    {"s": W.ST["culture"], "name": "월미문화의거리역", "land": "land-culture", "board": True},
-    {"s": W.ST["museum"], "name": "박물관역", "land": "land-museum", "board": True},
-    {"s": W.ST["park2"], "name": "월미공원역", "land": "land-park2", "last": True},
-    {"s": round(float(W.LEN - 32.0), 1), "name": "월미바다역", "end": True},
+    {"s": W.ST["bada"], "name": "월미바다역", "en": "Wolmi Bada"},
+    {"s": W.ST["park"], "name": "월미공원역", "land": "land-park", "en": "Wolmi Park", "board": True},
+    {"s": W.ST["culture"], "name": "월미문화의거리역", "en": "Wolmi Culture Street", "land": "land-culture", "board": True},
+    {"s": W.ST["museum"], "name": "박물관역", "en": "Museum", "land": "land-museum", "board": True},
+    {"s": W.ST["park2"], "name": "월미공원역", "land": "land-park2", "en": "Wolmi Park", "last": True},
+    {"s": round(float(W.LEN - 32.0), 1), "name": "월미바다역", "en": "Wolmi Bada", "end": True},
 ]
-extras = {
-    "water": -0.75, "cell": 0.5, "spots": SPOTS, "ground": False,
-    "sea": {"rect": [-7000.0, -7000.0, 7000.0, 7000.0], "y": -0.75, "color": "#5f8796"},
-    "backdrop": "hills", "backdropArc": [1.9, 4.6],
-    "rail": {"pts": RAIL, "step": STEP, "len": round(float((len(ss) - 1) * STEP), 1), "stops": STOPS, "roof": 3.78},
-}
-out = sys.argv[1] if len(sys.argv) > 1 else "seatrain.glb"
-tick("parts"); print("tris: stations", len(ws.i) // 3, "props", len(wp.i) // 3, "rail", len(rl.i) // 3, "city", len(sc.i) // 3, "land", len(land.i) // 3, "hill", len(hill.i) // 3)
+def rail_extras(boardable=True):
+    """게임이 열차를 움직이는 자료. boardable=False 면 승강장 없이 지나가기만 해요(다른 월미도 장면)."""
+    stops = STOPS if boardable else [{k: v for k, v in st.items() if k in ("s", "name", "en", "end")} for st in STOPS]
+    return {"pts": RAIL, "step": STEP, "len": round(float((len(ss) - 1) * STEP), 1), "stops": stops, "roof": 3.78, "seat": [round(OFF + 2.2, 2), round(0.16 + FLOOR, 2)]}
+def base_extras(spots, boardable=True):
+    return {"water": -0.75, "cell": 0.5, "spots": spots, "ground": False,
+            "sea": {"rect": [-7000.0, -7000.0, 7000.0, 7000.0], "y": -0.75, "color": "#5f8796"},
+            "backdrop": "hills", "backdropArc": [1.9, 4.6], "rail": rail_extras(boardable)}
+
 # 칸마다 그늘 굽기: 넓은 장면이라 칸이 많아서, 멀리 보이기만 하는 땅·건물은 굽지 않고(빛 방향 음영만), 철길·산은 점 수를 줄여 구워요.
-import glbkit
-BAKE = {"seatrain-walk": ("1", "1200000"), "seatrain-props": ("1", "600000"), "seatrain-nowalk-rail": ("1", "350000"),
-        "seatrain-nowalk-hill": ("1", "300000"), "seatrain-nowalk-city": ("0", None), "seatrain-nowalk-land": ("0", None)}
-_pack0 = glbkit._pack
-def _pack_tuned(mesh, name):
-    b, pts = BAKE.get(name.rsplit(" ", 1)[0], ("1", None)); os.environ["GLB_BAKE"] = b
-    if pts: os.environ["GLB_AO_POINTS"] = pts
-    else: os.environ.pop("GLB_AO_POINTS", None)
-    return _pack0(mesh, name)
-glbkit._pack = _pack_tuned
-save_tile_groups([(ws, "seatrain-walk", 200.0), (wp, "seatrain-props", 120.0), (rl, "seatrain-nowalk-rail", 300.0), (hill, "seatrain-nowalk-hill", 400.0),
-                  (sc, "seatrain-nowalk-city", 400.0), (land, "seatrain-nowalk-land", 700.0)], out, "seatrain-walk")
-os.environ["GLB_BAKE"] = "1"; os.environ.pop("GLB_AO_POINTS", None); tick("saved walk model")
-save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "seatrain-movers.glb"), "seatrain movers", extras)
-print("spots", SPOTS)
+ENV_BAKE = {"walk": ("1", "1200000"), "props": ("1", "600000"), "nowalk-rail": ("1", "350000"), "nowalk-stations": ("1", "350000"),
+            "nowalk-props": ("1", "200000"), "nowalk-hill": ("1", "300000"), "nowalk-city": ("0", None), "nowalk-land": ("0", None)}
+def save_scene(out, base, groups, parts, extras, bake=None):
+    """groups: [(mesh, 이름 뒤쪽(walk·props·nowalk-…), 칸 크기)]. 움직이는 조각은 같은 폴더의 {base}-movers.glb 로 저장해요."""
+    import glbkit
+    bk = dict(ENV_BAKE); bk.update(bake or {})
+    _pack0 = glbkit._pack
+    def _pack_tuned(mesh, name):
+        b, pts = bk.get(name.rsplit(" ", 1)[0][len(base) + 1:], ("1", None)); os.environ["GLB_BAKE"] = b
+        if pts: os.environ["GLB_AO_POINTS"] = pts
+        else: os.environ.pop("GLB_AO_POINTS", None)
+        return _pack0(mesh, name)
+    glbkit._pack = _pack_tuned
+    try: save_tile_groups([(mm, f"{base}-{suf}", tile) for mm, suf, tile in groups if len(mm.i)], out, f"{base}-walk")
+    finally: glbkit._pack = _pack0; os.environ["GLB_BAKE"] = "1"; os.environ.pop("GLB_AO_POINTS", None)
+    tick("saved walk model")
+    save_parts(parts, os.path.join(os.path.dirname(out) or ".", f"{base}-movers.glb"), f"{base} movers", extras)
+# 다른 월미도 장면(테마파크·전망대·갑문)이 같은 섬을 쓸 때: 역은 보기만, 승강장 소품도 보기만
+# 인천항 내항에 댄 배와 부두 크레인 (tools/harbor_props.py — 갑문 둘레는 갑문 장면이 따로 그려요)
+from harbor_props import harbor as _harbor
+LOCK_AT = (-352.2, 1184.7)
+harbor_m, BERTHS = _harbor(max(water.geoms, key=lambda g: g.area), LAND, np.random.default_rng(5), avoid=[LOCK_AT])
+tick("harbor")
+ENV_BAKE["nowalk-harbor"] = ("1", "250000")
+ENV_GROUPS = [(rl, "nowalk-rail", 300.0), (hill, "nowalk-hill", 400.0), (sc, "nowalk-city", 400.0), (land, "nowalk-land", 700.0), (harbor_m, "nowalk-harbor", 500.0)]
+ENV_VIEW_STATIONS = [(ws, "nowalk-stations", 300.0), (wp, "nowalk-props", 300.0)]
+
+if __name__ == "__main__":
+    out = sys.argv[1] if len(sys.argv) > 1 else "seatrain.glb"
+    tick("parts"); print("tris: stations", len(ws.i) // 3, "props", len(wp.i) // 3, "rail", len(rl.i) // 3, "city", len(sc.i) // 3, "land", len(land.i) // 3, "hill", len(hill.i) // 3)
+    save_scene(out, "seatrain", [(ws, "walk", 200.0), (wp, "props", 120.0)] + ENV_GROUPS, PARTS, base_extras(SPOTS))
+    print("spots", SPOTS)

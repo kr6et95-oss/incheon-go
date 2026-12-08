@@ -778,9 +778,25 @@ window.INCHEON_GO_WORLD = {
       center: [126.60532, 37.4696],
       height: 26,
       camera: { zoom: 18.2, pitch: 64, bearing: 30 },
-      // 코드로 만든 모델(tools/make_wolmi_observatory.py). 치수는 어림값입니다.
-      model: { url: "./assets/wolmi-observatory/wolmi-observatory.glb?v=20261205mo", fit: "none", recenter: false, brightness: 0.9 },
+      // 코드로 만든 모델(tools/make_wolmi_observatory.py, AI 생성 아님): 사진 보고 어림한 치수 — 거꾸로 선 원뿔 유리 몸통, 감아 오르는 바깥 계단, 옥상 카페와 비스듬한 달 고리.
+      model: { url: "./assets/wolmi-observatory/wolmi-observatory.glb?v=20261208ob", fit: "none", recenter: false, brightness: 0.9 },
       map: { clearing: [126.605218, 37.469519, 126.605422, 37.469681], groupedFeatureIds: [211879260] },
+      // 걸어 보기: tools/make_walk_observatory.py (바다열차 장면과 같은 월미도 섬·같은 좌표, 원점 월미공원역). 옥상 망원경으로 확대해서 봐요(extras.seats 의 at·zoom).
+      walk: {
+        ride: "망원경", rideIcon: "🔭",
+        start: "start",
+        ambience: "산꼭대기 바람 새소리 갈매기",
+        model: { url: "./assets/walk/observatory.glb?v=20261209a", parts: "./assets/walk/observatory-movers.glb?v=20261209a", brightness: 0.95 },
+        neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "incheon-lock", at: [-352.2, 1184.7] }],
+        fragments: [
+          { spot: "f-peak", title: "월미산 꼭대기", text: "월미산은 높이 약 108 m의 작은 산이에요. 꼭대기에 서면 사방이 탁 트여서 인천항과 인천 시내, 서해 바다와 섬들이 한 바퀴 빙 둘러 보여요.", michu: "바깥 계단으로 전망대 꼭대기까지 올라가 보자!" },
+          { spot: "f-island", title: "월미도는 원래 섬이었어요", text: "월미도는 이름처럼 원래 바다 위 섬이었어요. 일제강점기에 육지와 잇는 둑길이 놓였고, 그 뒤 둘레 바다를 메워 땅을 넓히면서 지금은 육지와 붙어 있어요.", michu: "섬이었는데 걸어서 올 수 있게 됐대!" },
+          { spot: "f-moon", title: "'월미'는 무슨 뜻일까?", text: "월미(月尾)는 '달의 꼬리'라는 뜻이에요. 섬의 생김새가 반달의 꼬리처럼 길게 휘어 있어서 이런 이름이 붙었다고 전해져요.", michu: "꼭대기에 달처럼 휜 고리도 있어. 찾아 봐!" },
+          { spot: "f-harbor", title: "배가 드나드는 인천항", text: "창밖 동쪽으로 보이는 곳이 인천항 내항이에요. 큰 배에서 짐을 내리고 싣는 크레인이 늘어서 있고, 곡식·자동차·철강 같은 많은 짐이 이 항구를 거쳐 가요.", michu: "옥상 망원경으로 보면 크레인이 더 크게 보여!" },
+          { spot: "f-tide", title: "하루에 두 번 바뀌는 바다", text: "인천 바다는 하루에 두 번씩 밀물과 썰물이 바뀌어요. 물이 가장 높을 때와 가장 낮을 때의 차이가 9 m가 넘는 날도 있어서, 썰물 때는 넓은 갯벌이 드러나요. 그래서 배를 위한 갑문이 필요해요.", michu: "9 m면 3층 건물 높이야!" },
+          { spot: "f-horizon", title: "높이 올라가면 더 멀리 보여요", text: "땅이 둥글기 때문에 높이 올라갈수록 수평선이 멀어져요. 바다 위 높이가 h m일 때 수평선까지 약 3.57×√h km예요. 바다 위 약 120 m인 여기서는 약 39 km 떨어진 수평선까지 보여요.", michu: "√120 은 약 11이니까, 3.57 × 11 ≈ 39!" },
+        ],
+      },
     },
     {
       id: "wolmi-sea-train",
@@ -802,7 +818,7 @@ window.INCHEON_GO_WORLD = {
         ride: "바다열차",   // 카드 단추를 '미추와 바다열차 타 보기'로 보여요
         start: "start",
         ambience: "월미도 바닷가 갈매기 바람 파도",
-        model: { url: "./assets/walk/seatrain.glb?v=20261208a", parts: "./assets/walk/seatrain-movers.glb?v=20261208a", brightness: 0.95 },
+        model: { url: "./assets/walk/seatrain.glb?v=20261209a", parts: "./assets/walk/seatrain-movers.glb?v=20261209a", brightness: 0.95 },
         neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "wolmi-observatory", at: [-69.7, 746.5], lift: 97.7 }, { id: "incheon-lock", at: [-352.2, 1184.7] }],
         fragments: [
           { spot: "f-park", title: "하늘을 달리는 바다열차", text: "월미바다열차는 2019년 10월 8일 문을 열었어요. 땅에서 7~18 m 높이의 철길 위로 월미도를 한 바퀴 도는 6.1 km 길이에요. 두 칸짜리 작은 열차는 전깃줄 없이 배터리로 달려요.", michu: "승강장에서 '바다열차 타기'를 눌러 봐! 열차 지붕에 같이 타자." },
@@ -829,6 +845,23 @@ window.INCHEON_GO_WORLD = {
       // 코드로 만든 모델(tools/make_wolmi_theme_park.py, AI 생성 아님): OSM 놀이공원 자리 + 사진 참고. 대관람차 지름 약 30 m(사진으로 어림).
       // 디스코팡팡(타가다)과 놀이공원 서쪽~북쪽 바닷가 산책로(OSM 해안선·월미문화로, 약 430 m)도 같이 들어 있어 extentM 을 넉넉히 줘요.
       model: { url: "./assets/wolmi-theme-park/wolmi-theme-park.glb?v=20261208st", fit: "none", recenter: false, groundShadow: false, brightness: 0.95, extentM: 360 },
+      // 걸어 보기: tools/make_walk_themepark.py (바다열차 장면과 같은 월미도 섬·같은 좌표, 원점 월미공원역). 대관람차·디스코팡팡을 타요(extras.seats).
+      walk: {
+        ride: "놀이기구", rideIcon: "🎡",
+        start: "start",
+        ambience: "월미도 바닷가 갈매기 바람 파도 놀이공원",
+        model: { url: "./assets/walk/themepark.glb?v=20261209a", parts: "./assets/walk/themepark-movers.glb?v=20261209a", brightness: 0.95 },
+        neighbors: [{ id: "wolmi-observatory", at: [-69.7, 746.5], lift: 97.7 }, { id: "incheon-lock", at: [-352.2, 1184.7] }],
+        fragments: [
+          { spot: "f-myland", title: "바닷가 놀이공원의 시작", text: "월미테마파크는 1992년 '마이랜드'라는 이름으로 문을 열었고, 2009년에 지금 이름으로 새로 열었어요. 바다 바로 앞에 있는 놀이공원이라 놀이기구를 타면 인천 앞바다와 오가는 배들이 한눈에 보여요." },
+          { spot: "f-wheel", title: "대관람차는 언제 처음 생겼을까?", text: "1893년 미국 시카고 박람회에서 기술자 조지 페리스가 처음 만들었어요. 그래서 영어로 '페리스 휠(Ferris wheel)'이라고 해요. 바퀴가 도는 동안에도 곤돌라는 늘 똑바로 매달려 있어서 안에 탄 사람이 기울지 않아요." },
+          { spot: "f-wheel-top", title: "꼭대기에서 본 인천 바다", text: "대관람차 꼭대기는 땅에서 30 m가 넘어요. 바다 건너 보이는 큰 섬이 영종도예요. 인천국제공항이 있는 섬으로, 인천대교와 영종대교가 섬을 육지와 이어 줘요." },
+          { spot: "f-disco", title: "디스코팡팡의 비밀", text: "디스코팡팡은 '타가다'라는 놀이기구예요. 기울어진 둥근 그릇이 돌다가 갑자기 쿵쿵 튀어 올라서, 앉은 사람들이 떨어지지 않으려고 버티게 돼요. 월미도 디스코팡팡은 DJ가 재치 있는 말로 흥을 돋우는 것으로 유명해요." },
+          { spot: "f-viking", title: "그네처럼 흔들리는 바이킹", text: "바이킹은 커다란 그네(진자)예요. 높이 올라갈수록 느려지다가 끝에서 잠깐 멈추고, 가장 낮은 곳을 지날 때 가장 빨라요. 높은 곳에 쌓인 에너지(위치 에너지)가 빠르기(운동 에너지)로 바뀌기 때문이에요." },
+          { spot: "f-drop", title: "떨어질 때 몸이 붕 뜨는 까닭", text: "드롭 타워는 좌석을 높이 끌어 올렸다가 한꺼번에 떨어뜨려요. 떨어지는 동안에는 몸과 의자가 함께 떨어져서 몸이 붕 뜬 것처럼 느껴져요. 땅에 가까워지면 브레이크가 천천히 멈춰 줘요." },
+          { spot: "f-sea", title: "파도를 막는 네 갈래 블록", text: "산책로 바로 앞 물가에 쌓인 네 갈래 콘크리트 블록을 '테트라포드'라고 해요. 블록 사이 틈으로 파도가 부서지면서 힘이 약해져, 바닷가 땅과 산책로를 지켜 줘요." },
+        ],
+      },
     },
     {
       id: "chamseongdan",
@@ -1231,6 +1264,23 @@ window.INCHEON_GO_WORLD = {
       // 코드로 직접 만든 모델. 큰 갑거(약 366 × 36 m)와 작은 갑거, 미닫이 문, 배를 단순하게 나타냈습니다.
       model: { url: "./assets/incheon-lock/incheon-lock.glb?v=20261205mo", fit: "none", recenter: false, headingDeg: 13, brightness: 0.95 },
       map: { clearing: [126.6005, 37.4648, 126.6047, 37.4662] },
+      // 걸어 보기: tools/make_walk_lock.py (바다열차 장면과 같은 월미도 섬·같은 좌표, 원점 월미공원역). 갑문 배치는 OSM 갑문 선분, 모양은 사진 참고.
+      // 문·갑거 물·배는 150초 시간표로 움직이고(kind: keys), 큰 배에 타서 갑문을 같이 지나요(extras.seats 의 window·offAt).
+      walk: {
+        ride: "배", rideIcon: "🚢",
+        start: "start",
+        ambience: "항구 바다 갈매기 뱃고동 바람",
+        model: { url: "./assets/walk/lock.glb?v=20261209c", parts: "./assets/walk/lock-movers.glb?v=20261209c", brightness: 0.95 },
+        neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "wolmi-observatory", at: [-69.7, 746.5], lift: 97.7 }],
+        fragments: [
+          { spot: "f-elevator", title: "배를 위한 물 엘리베이터", text: "갑문은 문이 두 개 달린 커다란 물 상자(갑거)예요. 배가 들어오면 뒤쪽 문을 닫고, 물을 채우거나 빼서 배를 바깥 물 높이에 맞춰 올리거나 내려요. 높이가 같아지면 앞쪽 문을 열고 배가 나가요.", michu: "물이 빠지는 동안 큰 배가 천천히 내려가는 걸 지켜봐!" },
+          { spot: "f-tide", title: "물 높이 눈금판", text: "인천 바다는 밀물과 썰물의 높이 차이가 아주 커서, 큰 날에는 9 m가 넘어요. 갑문이 내항 물을 늘 높게 붙잡아 두기 때문에, 바깥 바다가 썰물이어도 내항의 배들은 언제나 짐을 싣고 내릴 수 있어요.", michu: "벽에 1 m마다 그은 눈금으로 물이 얼마나 오르내리는지 세어 봐!" },
+          { spot: "f-gate", title: "옆으로 미끄러지는 문", text: "인천항 갑문의 문은 양쪽으로 여는 문이 아니라, 벽 속 문집으로 옆으로 미끄러져 들어가는 '롤링 게이트'예요. 갑거마다 바다 쪽과 항구 쪽에 문을 두 겹씩 달아, 한 문을 고칠 때도 갑문을 쓸 수 있게 했어요.", michu: "문이 열릴 때 이 구덩이 속으로 쏙 들어가!" },
+          { spot: "f-1974", title: "1974년에 완공된 갑문", text: "지금의 인천항 갑문은 1974년 5월 10일 완공됐어요. 최대 5만 t급 배가 드나드는 큰 갑거와 1만 t급 배를 위한 작은 갑거가 있어요. 가운데 흰 관제탑에서 배가 드나드는 순서를 정하고 문과 물을 움직여요.", michu: "관제탑 꼭대기 유리방에서 갑문 전체가 다 보인대." },
+          { spot: "f-1918", title: "100년 전의 첫 갑문", text: "인천항에는 일제강점기인 1918년에 처음 갑문식 선거(독)가 만들어졌어요. 그때 갑문으로는 4,500 t급 배가 드나들 수 있었어요. 배가 커지면서 1974년에 지금의 큰 갑문을 새로 지었어요.", michu: "그때보다 배가 열 배 넘게 커졌네!" },
+          { spot: "f-mud", title: "썰물에 드러난 갯벌", text: "갑문 밖 바다는 지금 썰물이라 물이 많이 빠졌어요. 물이 빠지면 바닷가에 넓은 갯벌이 드러나요. 갯벌에는 게·조개·갯지렁이 같은 생물이 많이 살고, 바닷물을 깨끗하게 걸러 주는 일도 해요.", michu: "갑문 안쪽 물이 바깥보다 훨씬 높은 게 보여?" },
+        ],
+      },
     },
     {
       id: "incheon-city-hall",

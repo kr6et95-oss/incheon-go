@@ -66,6 +66,7 @@ def wheel_plane(xp):
         m.beam(p0, p1, 0.05, 0.05, C["steel3"])
     mid = ring_pts(xp, HUB, WZ, R * 0.55, N)                                 # 가운데 보조 고리
     for i in range(N): m.beam(mid[i], mid[(i + 1) % N], 0.08, 0.08, C["steel3"])
+N_WHEEL0 = len(m.i)                              # 걸어 보기용 표시: 여기부터 도는 바퀴(바퀴 두 면·가로대·허브)
 for xp in (WX - DEP, WX + DEP): wheel_plane(xp)
 for i, (pa, pb) in enumerate(zip(ring_pts(WX - DEP, HUB, WZ, R, N), ring_pts(WX + DEP, HUB, WZ, R, N))):
     m.beam(pa, pb, 0.16, 0.16, C["steel2"])                                  # 두 면을 잇는 가로대(곤돌라 축)
@@ -78,6 +79,7 @@ def xcyl(x0, x1, y, z, r, col, seg=16):
     flat(m, [np.array([x1, y + r * math.sin(t), z + r * math.cos(t)]) for t in a[:-1]], col)
 xcyl(WX - DEP - 1.2, WX + DEP + 1.2, HUB, WZ, 0.55, C["hub"])                 # 축
 xcyl(WX - DEP - 0.25, WX - DEP + 0.25, HUB, WZ, 1.35, C["steel2"]); xcyl(WX + DEP - 0.25, WX + DEP + 0.25, HUB, WZ, 1.35, C["steel2"])
+N_WHEEL1 = len(m.i)
 for xs, xl in ((WX - DEP - 1.0, WX - DEP - 3.2), (WX + DEP + 1.0, WX + DEP + 3.2)):   # A자 다리 (바깥으로 벌어짐)
     top = np.array([xs, HUB, WZ])
     for dz in (-10.5, 10.5):
@@ -103,9 +105,10 @@ def gondola(c, wall, roof):
     for sx in (-1, 1):
         m.tri(np.array([x + sx * (w / 2 + 0.12), y - 0.05, z - (d / 2 + 0.15)]), np.array([x + sx * (w / 2 + 0.12), y - 0.05, z + (d / 2 + 0.15)]), np.array([x + sx * (w / 2 + 0.12), y + 0.6, z]), wall)
     m.beam((x, y + 0.6, z), (x, y + 1.1, z), 0.12, 0.12, C["steel2"])
+GONDS = []                                       # 걸어 보기용 표시: 곤돌라마다 (시작, 끝, 매단 점)
 for i, p in enumerate(ring_pts(WX, HUB, WZ, R + 0.25, N)):
-    wall, roof = GCOL[i % len(GCOL)]
-    gondola(p + np.array([0, -1.05, 0]), C[wall], C[roof])
+    wall, roof = GCOL[i % len(GCOL)]; i0 = len(m.i)
+    gondola(p + np.array([0, -1.05, 0]), C[wall], C[roof]); GONDS.append((i0, len(m.i), p.copy()))
 # 타는 곳: 보라 지붕 + 줄무늬 벽 + 난간
 m.box((WX, 0.12, WZ + R + 3.8), (5.5, 0.6, 5.0), C["white2"])
 for x0 in np.arange(WX - 2.6, WX + 2.7, 0.65):
@@ -131,10 +134,13 @@ def drop_tower(x, z, H, cap, seat_y):
     lathe(m, x, z, [(2.2, H), (2.4, H + 0.8), (2.0, H + 2.4), (1.0, H + 3.0), (0.01, H + 3.3)], C[cap], seg=12)
     for i in range(12):                                                               # 꼭대기 장식 띠
         t = 2 * math.pi * i / 12; m.box((x + 2.42 * math.cos(t), H + 0.2, z + 2.42 * math.sin(t)), (0.3, 0.5, 0.3), C["yellow" if i % 2 else "white"])
+    i0 = len(m.i)
     lathe(m, x, z, [(2.6, seat_y), (2.6, seat_y + 1.3)], C["dark"], seg=14)             # 좌석 고리
     for i in range(14):
         t = 2 * math.pi * i / 14
         m.box((x + 2.9 * math.cos(t), seat_y + 0.1, z + 2.9 * math.sin(t)), (0.6, 1.0, 0.6), C["seat" if i % 2 else "orange"])
+    DROPS.append((i0, len(m.i), x, z, seat_y, H))
+DROPS = []                                       # 걸어 보기용 표시: 오르내리는 좌석 고리
 drop_tower(-9.0, -25.0, 44.0, "pink", 5.0)
 drop_tower(-2.0, -27.5, 49.0, "blue", 31.0)
 
@@ -234,7 +240,7 @@ for i in range(1, SEG, 2):                                                      
                   skin=SKIN[rnd.i(3)], hair=HAIR[rnd.i(4)], style=rnd.pick(HAIR_STYLES), scale=rnd.u(0.82, 1.0), sleeve="long" if rnd.chance(0.4) else "short")
 for x, z, yaw in ((0.6, -0.4, 2.2), (-1.1, 0.9, 5.0)):                              # 가운데에서 버티는 용감한 두 사람
     crowd_person(bw, x, z, yaw, rnd, y=0.95)
-place(m, bw, BX, BT + 0.42, BZ, pitch=TILT)
+N_BOWL0 = len(m.i); place(m, bw, BX, BT + 0.42, BZ, pitch=TILT); N_BOWL1 = len(m.i)   # 걸어 보기에서는 bw 를 따로 돌려요
 
 # 무대 벽 (그릇 뒤 동쪽 반원) — 앞면은 분홍→보라→남색 그림, 뒷면은 철골
 RA, A0, A1, NA = 7.7, math.radians(-80), math.radians(80), 32
@@ -365,6 +371,7 @@ def ship_pt(u, v, y):
     yy = y - VH; uu = u
     c, s = math.cos(sw), math.sin(sw)
     return np.array([VX + uu * c - yy * s, VH + uu * s + yy * c, VZ + v])
+N_SHIP0 = len(m.i)                               # 걸어 보기용 표시: 흔들리는 배(팔·몸통·좌석·방패·뱃머리)
 for sg in (-1, 1): m.beam(ship_pt(sg * 1.2, 0, VH), ship_pt(sg * 3.5, 0, 3.0), 0.3, 0.3, C["dark"])
 hull_u = np.linspace(-6.5, 6.5, 14)
 def hull_ring(u):
@@ -380,9 +387,11 @@ for j, u in enumerate(np.linspace(-6.0, 6.0, 9)):                               
     for v in (-1.75, 1.75):
         p = ship_pt(u, v, 3.1); m.box((p[0], p[1] - 0.3, p[2]), (0.6, 0.6, 0.1), C["yellow" if j % 2 else "blue"])
 m.beam(ship_pt(6.4, 0, 3.4), ship_pt(7.4, 0, 6.0), 0.35, 0.35, C["gold"])              # 뱃머리 장식
+N_SHIP1 = len(m.i)
 
 # ── 회전목마 (줄무늬 천막 지붕 + 기둥 + 말) ─────────────────────────────────
 KX_, KZ_ = -8.5, 3.0
+N_CARO0 = len(m.i)                               # 걸어 보기용 표시: 도는 회전목마
 m.cyl((KX_, KZ_), 5.0, 5.0, 0.12, 0.55, C["white2"], seg=24)
 m.cyl((KX_, KZ_), 0.45, 0.45, 0.55, 4.0, C["gold"], seg=10)
 for i in range(16):
@@ -402,6 +411,7 @@ for i in range(12):
     m.beam(Q(0.58, 0, y + 0.62), Q(0.85, 0, y + 0.52), 0.18, 0.2, col)                 # 머리
     for su in (-0.35, 0.35):
         m.beam(Q(su, 0, y - 0.1), Q(su + 0.12, 0, y - 0.6), 0.08, 0.08, col)           # 다리
+N_CARO1 = len(m.i)
 
 # ── 매표소·간이 가게·간판·가로등·벤치·나무 ─────────────────────────────────
 def kiosk(x, z, yaw, col, roofc):
@@ -690,4 +700,5 @@ for s0 in np.arange(4.0, S[-1] - 3, 2.0):
 print("street carts", n_st)
 print("promenade length", round(float(S[-1])), "m, lamps", n_lamp)
 
-save_tiles(m, sys.argv[1] if len(sys.argv) > 1 else "wolmi-theme-park.glb", "wolmi-theme-park", tile=200.0)
+if __name__ == "__main__":
+    save_tiles(m, sys.argv[1] if len(sys.argv) > 1 else "wolmi-theme-park.glb", "wolmi-theme-park", tile=200.0)

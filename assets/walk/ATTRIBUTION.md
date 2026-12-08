@@ -24,3 +24,22 @@
   건물 높이는 층수 표시가 있으면 그것으로, 없으면 쓰임새(공장·창고·저장 탱크·아파트 등)로 어림했습니다.
 - 모든 OSM 자료: © OpenStreetMap contributors, ODbL — https://www.openstreetmap.org/copyright
 - 기억 조각 글의 사실 확인: 인천교통공사 월미바다열차 시설 안내, 위키백과 '월미바다열차'·'월미도'·'인천상륙작전'·'인천항 갑문'·'한국이민사박물관'
+- 내항의 배(컨테이너선·벌크선·자동차 운반선·예인선)와 부두 크레인: `tools/harbor_props.py` 로 만든 어림 모형. OSM 내항 물 경계를 따라
+  150 m 넘는 부두 가장자리에 배와 크레인을 놓았습니다(자리·종류는 지어낸 것).
+
+## 월미테마파크 걸어 보기 (themepark.glb, themepark-movers.glb)
+- 만든 방법: `tools/make_walk_themepark.py` (2026-12-08). 놀이기구·광장 모양은 지도 모형 `tools/make_wolmi_theme_park.py` 와 같고,
+  대관람차·디스코팡팡·바이킹·회전목마·드롭 타워가 움직여요. 둘레는 바다열차 장면과 같은 OSM 자료.
+
+## 월미전망대 걸어 보기 (observatory.glb, observatory-movers.glb)
+- 만든 방법: `tools/make_walk_observatory.py` (2026-12-09). 전망대 모양은 지도 모형 `tools/make_wolmi_observatory.py` 의 tower() 와 같아요
+  (위가 넓은 유리 원뿔 몸통, 안쪽 나선 계단, 바깥 감아 오르는 계단, 옥상 전망 마당, 초승달 장식 — 사진을 보고 어림한 치수).
+- 옥상 망원경 3대(항구·갑문·서해)는 지어낸 자리예요. 둘레는 바다열차 장면과 같은 OSM 자료.
+
+## 인천항 갑문 걸어 보기 (lock.glb, lock-movers.glb)
+- 만든 방법: `tools/make_walk_lock.py` (2026-12-09).
+- 갑문 문 자리·관제타워 자리: OpenStreetMap way 124095639~124095648 (© OpenStreetMap contributors, ODbL).
+- 모양 참고 사진: 위키미디어 공용 'USS Pinckney (DDG 91) … lock gate'(미 해군 사진, 퍼블릭 도메인), '인천항 갑문.jpg'.
+  사진을 보고 모양만 따라 그렸고 사진 자체는 넣지 않았어요.
+- 기억 조각 글의 사실 확인: 인천시립박물관 누리집, 인천 중구 문화관광 누리집, 신문 기사(문화일보·아주경제), 한국과학기술정보(KoreaScience)
+  논문, 위키백과 '인천항 갑문' — 1974년 5월 10일 완공, 5만 t 급·1만 t 급 갑거, 1918년 첫 갑문 4,500 t 급, 큰 조수 간만 차. 문 두께·벽 높이·배 크기·한 바퀴 시간표는 어림값이에요.
