@@ -1304,7 +1304,11 @@ function showArt(element, src) {
 function fillStory(text) {
   const name = getCurrentProfile()?.name || "탐험대원";
   const embers = save.storySeen.filter((key) => key.startsWith(`${gameMode}:epilogue:`)).length;
-  return String(text ?? "").replaceAll("{name}", name).replaceAll("{embers}", String(embers));
+  // "{name}아" 같은 부름말은 이름 끝 글자 받침에 맞춰 아/야로 바꿔 줘요(받침 없으면 "야", 한글이 아니면 생략).
+  const last = name.charCodeAt(name.length - 1);
+  const isHangul = last >= 0xac00 && last <= 0xd7a3;
+  const call = isHangul ? ((last - 0xac00) % 28 ? "아" : "야") : "";
+  return String(text ?? "").replaceAll("{name}아", name + call).replaceAll("{name}", name).replaceAll("{embers}", String(embers));
 }
 
 function stopStoryTyping({ finish = false } = {}) {
