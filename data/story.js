@@ -126,7 +126,8 @@ window.INCHEON_GO_STORY = {
     "정원사|1888년 · 응봉산|🌳": "./assets/story/faces/f15.jpg",
     "선교사|1890년 · 인천 언덕|⛪": "./assets/story/faces/f16.jpg",
     "신자|1900년 · 강화성당|🔔": "./assets/story/faces/f17.jpg",
-    "부두 아이|1900년대 · 제물포|👦": "./assets/story/faces/f18.jpg",
+    "부두 아이|1900년대 · 제물포|👦": "./assets/story/faces/f-dock-kid.jpg",        // 돌이에게 등을 받은 아이 (인물 이야기 '등불을 건네다' 그림 속 얼굴)
+    "어른이 된 돌이|1900년대 · 제물포|⚓": "./assets/story/faces/f-dori-adult.jpg",     // 어른이 된 돌이 (같은 그림에서)
     "음식점 주인|1900년대 초 · 청국 조계|🍜": "./assets/story/faces/f19.jpg",
     "아이|1907년 · 창영학교|📖": "./assets/story/faces/f20.jpg",
     "석공|1908년 · 응봉산|⛏️": "./assets/story/faces/f21.jpg",
@@ -2888,9 +2889,9 @@ window.INCHEON_GO_STORY = {
       ] },
       { title: "등불을 건네다", lines: [
         ["normal", "돌이의 마지막 기억이야. 돌이는 어느새 어른이 됐어."],
-        ["normal", "얘, 너 부두에서 심부름하지? 이 등 가져가. 밤배 들어오면 손님들 발밑 비춰 드려.", "dori"],
+        ["normal", "얘, 너 부두에서 심부름하지? 이 등 가져가. 밤배 들어오면 손님들 발밑 비춰 드려.", "@어른이 된 돌이|1900년대 · 제물포|⚓"],
         ["surprised", "고마워요, 아저씨! 그런데 이거 왜 저한테 주세요?", "@부두 아이|1900년대 · 제물포|👦"],
-        ["happy", "나도 누가 이렇게 길을 비춰 줘서 컸거든. 이제 네 차례야.", "dori"],
+        ["happy", "나도 누가 이렇게 길을 비춰 줘서 컸거든. 이제 네 차례야.", "@어른이 된 돌이|1900년대 · 제물포|⚓"],
       ] },
     ],
     ganghwa: [
