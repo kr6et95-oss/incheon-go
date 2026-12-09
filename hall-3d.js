@@ -562,7 +562,7 @@ async function setFrame(i, src) {
 // ── 영상·음악 (유튜브) ───────────────────────────────────────────────────────
 const media = { vid: null, mus: null, vidId: "", musId: "", muted: false, userKick: false, lastSync: 0, blockedSince: 0, imgKey: "", imgIdx: -1 };
 let ytP = null;
-function ytApi() {
+export function ytApi() {
   if (window.YT?.Player) return Promise.resolve(window.YT);
   ytP ||= new Promise((res, rej) => {
     const prev = window.onYouTubeIframeAPIReady;

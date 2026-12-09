@@ -55,6 +55,12 @@
       "$code": {
         ".read": "auth != null",
         ".write": "auth != null && auth.token.email != null && auth.token.email_verified == true && auth.token.email.toLowerCase() == 'teacher@example.com'",
+        "music": {
+          ".validate": "newData.hasChildren(['id', 'at'])",
+          "id": { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{11}$/)" },
+          "at": { ".validate": "newData.isNumber()" },
+          "$other": { ".validate": false }
+        },
         "$place": {
           ".validate": "$place.matches(/^[a-z0-9-]{1,40}$/)",
           "$uid": {

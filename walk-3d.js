@@ -486,6 +486,7 @@ function build() {
     <button class="walk-together" type="button" data-w-together title="같은 학급 코드 친구들과 함께 걸어요">👥 함께 걷기</button>
     <p class="hall-toast walk-toast" data-w-toast hidden></p>
     <section class="hall-join glass walk-join" data-w-join hidden aria-label="함께 걷기"></section>
+    <div class="hall-music" aria-hidden="true" data-w-music></div>
     <p class="walk-hint" data-w-hint>가고 싶은 곳을 눌러요 · 끌어서 둘러보기</p>
     <p class="walk-loading" data-w-loading>가는 중…</p>
     <div class="walk-actions" data-w-actions hidden></div>
@@ -500,8 +501,9 @@ function build() {
   const $ = (s) => wrap.querySelector(s);
   ui = { wrap, canvas: $("canvas"), name: $("[data-w-name]"), count: $("[data-w-count]"), hint: $("[data-w-hint]"), loading: $("[data-w-loading]"),
     card: $("[data-w-card]"), step: $("[data-w-step]"), title: $("[data-w-title]"), text: $("[data-w-text]"), michu: $("[data-w-michu]"), ok: $("[data-w-ok]"),
-    actions: $("[data-w-actions]"), together: $("[data-w-together]"), toast: $("[data-w-toast]"), join: $("[data-w-join]") };
+    actions: $("[data-w-actions]"), together: $("[data-w-together]"), toast: $("[data-w-toast]"), join: $("[data-w-join]"), music: $("[data-w-music]") };
   $("[data-w-close]").addEventListener("click", close);
+  wrap.addEventListener("pointerdown", bgmKick, true);   // 브라우저가 자동 재생을 막았으면 화면을 누를 때 음악을 다시 틀어요
   ui.together.addEventListener("click", () => { if (!ui.join.hidden) { ui.join.hidden = true; return; } openJoin().catch((e) => { console.warn(e); toast("함께 걷기를 열지 못했어요."); }); });
   for (const ev of ["pointerdown", "wheel", "keydown"]) ui.join.addEventListener(ev, (e) => e.stopPropagation());   // 글 쓰는 동안 미추가 움직이지 않게
   ui.ok.addEventListener("click", () => { ui.card.hidden = true; sound("close"); if (world?.done) close(); else hintLast(); });
@@ -1925,7 +1927,7 @@ function toast(text, ms = 2600) {
 }
 function setTogetherBtn() {
   const n = together.peers.size + 1;
-  ui.together.textContent = together.room ? `👥 함께 ${n}명` : "👥 함께 걷기";
+  ui.together.textContent = together.room ? `👥 함께 ${n}명${bgm.want ? " · 🎵" : ""}` : "👥 함께 걷기";
   ui.together.classList.toggle("on", !!together.room);
 }
 async function openJoin() {
@@ -1936,11 +1938,30 @@ async function openJoin() {
   const local = net.hallMode() === "local", prof = loadProfile(), j = ui.join;
   if (together.room) {
     const who = [...together.peers.values()].map((p) => esc(p.name)).join(", ");
+    const room = together.room, canSet = together.teacher || room.mode === "local", on = !!bgm.want;
+    // 🎵 배경 음악: 선생님(연습 모드는 누구나)이 유튜브 주소를 넣으면 이 학급 코드로 함께 걷는 모두가 같이 들어요
+    const music = canSet
+      ? `<label>🎵 배경 음악 <small>유튜브 주소 · 함께 걷는 친구들 모두에게 흘러요</small><input data-j-music placeholder="https://youtu.be/..." value="${esc(prof.music || "")}" /></label>
+        <p class="hall-error" data-j-err aria-live="polite"></p>
+        <button type="button" class="answer-button" data-j-play>🎵 모두에게 틀기</button>${on ? `<button type="button" class="hall-link" data-j-stop>⏹ 음악 끄기</button>` : ""}`
+      : on ? `<button type="button" class="answer-button" data-j-mute>${bgm.off ? "🔊 배경 음악 다시 듣기" : "🔇 나만 배경 음악 끄기"}</button>` : "";
     j.innerHTML = `<h2>👥 함께 걷는 중</h2>
-      <p class="hall-note">${local ? "<b>연습 모드</b> · 이 컴퓨터의 다른 창끼리" : `학급 코드 <b>${esc(together.room.code)}</b>`} · 나 포함 ${together.peers.size + 1}명${who ? `<br>${who}` : ""}</p>
-      <form><button type="button" class="answer-button continue" data-j-leave>그만 함께 걷기</button><button type="button" class="hall-link" data-j-x>닫기</button></form>`;
-    j.querySelector("[data-j-leave]").addEventListener("click", () => { together.auto = null; leaveTogether(); j.hidden = true; toast("혼자 걷기로 돌아왔어요."); });
-    j.querySelector("[data-j-x]").addEventListener("click", () => { j.hidden = true; });
+      <p class="hall-note">${local ? "<b>연습 모드</b> · 이 컴퓨터의 다른 창끼리" : `학급 코드 <b>${esc(room.code)}</b>`} · 나 포함 ${together.peers.size + 1}명${who ? `<br>${who}` : ""}${on ? "<br>🎵 배경 음악이 흐르고 있어요" : ""}</p>
+      <form autocomplete="off">${music}<button type="button" class="answer-button continue" data-j-leave>그만 함께 걷기</button><button type="button" class="hall-link" data-j-x>닫기</button></form>`;
+    const $j = (s) => j.querySelector(s);
+    $j("[data-j-leave]").addEventListener("click", () => { together.auto = null; leaveTogether(); j.hidden = true; toast("혼자 걷기로 돌아왔어요."); });
+    $j("[data-j-x]").addEventListener("click", () => { j.hidden = true; });
+    $j("[data-j-play]")?.addEventListener("click", async () => {
+      const url = $j("[data-j-music]").value.trim(), id = av.ytId(url);
+      if (!id) { $j("[data-j-err]").textContent = "유튜브 주소를 확인해 주세요."; return; }
+      try { await room.setMusic({ id, at: room.now ? room.now() : Date.now() }); } catch (e) { $j("[data-j-err]").textContent = e?.message || "음악을 틀지 못했어요."; return; }
+      saveProfile({ ...loadProfile(), music: url }); bgm.off = false; j.hidden = true; toast("🎵 배경 음악을 모두에게 틀었어요.");
+    });
+    $j("[data-j-stop]")?.addEventListener("click", async () => {
+      try { await room.setMusic(null); } catch (e) { $j("[data-j-err]").textContent = e?.message || "음악을 끄지 못했어요."; return; }
+      j.hidden = true; toast("배경 음악을 껐어요.");
+    });
+    $j("[data-j-mute]")?.addEventListener("click", () => { bgm.off = !bgm.off; bgmVolume(); if (!bgm.off) bgmKick(); openJoin(); });
     j.hidden = false; return;
   }
   const teacher = together.teacher;
@@ -1984,6 +2005,9 @@ async function joinTogether({ nick, code, color, teacher }, errEl = null) {
     const prof = loadProfile(); saveProfile({ ...prof, [teacher ? "tn" : "n"]: nick, ...(teacher ? {} : { c: color }), code: room.code === "연습" ? prof.code || "" : room.code });
     together.auto = { nick, code, color, teacher };   // 다른 장면을 열어도 같은 코드로 다시 들어가요
     room.on("peer", (uid, d) => onFriend(uid, d));
+    room.on("music", (m) => { if (together.room === room) setBgm(m); });                                   // Firebase: 학급 코드의 배경 음악
+    room.on("state", (st) => { if (together.room === room && room.mode === "local") setBgm(st?.music); });  // 연습 모드
+    setBgm(room.mode === "local" ? room.state?.music : room.music);
     room.on("open", (o) => { if (!o && together.room === room) { together.auto = null; leaveTogether(); toast("선생님이 학급 코드를 닫았어요. 혼자 걷기로 돌아와요.", 4000); } });
     ui.join.hidden = true; setTogetherBtn(); sound("correct");
     toast(room.mode === "local" ? "연습 모드로 함께 걸어요 (이 컴퓨터의 다른 창끼리)" : `학급 코드 ${room.code} 친구들과 함께 걸어요`);
@@ -1994,10 +2018,50 @@ async function joinTogether({ nick, code, color, teacher }, errEl = null) {
 }
 function leaveTogether() {
   const r = together.room; together.room = null;
+  bgm.want = null; bgmStop();
   for (const p of together.peers.values()) p.av.removeFromParent();
   together.peers.clear();
   try { r?.leave(); } catch { /* 무시 */ }
   if (ui) setTogetherBtn();
+}
+// ── 🎵 함께 걷기 배경 음악: 선생님이 고른 유튜브 음악을 학급 모두가 같이 들어요 (아트홀 배경 음악과 같은 방식) ──
+// want = { id, at } (at = 튼 시각) → 들어온 친구는 그만큼 지난 자리부터 들어요. 끝나면 처음부터 다시.
+const bgm = { want: null, p: null, id: "", loading: false, off: false };
+function bgmVolume() {
+  const p = bgm.p; if (!p?.setVolume) return;
+  const lvl = window.IncheonSound?.outsideLevel ?? 1;   // 게임 소리 메뉴의 '전체 소리' 막대
+  if (bgm.off || lvl <= 0) p.mute(); else { p.unMute(); p.setVolume(Math.round(50 * lvl)); }
+}
+window.addEventListener("incheon-go:volume", bgmVolume);
+function bgmKick() { const p = bgm.p; if (bgm.want && !bgm.off && p?.getPlayerState && ![1, 3].includes(p.getPlayerState())) p.playVideo(); }
+function bgmStop() { const p = bgm.p; bgm.p = null; bgm.id = ""; try { p?.destroy(); } catch { /* 무시 */ } if (ui?.music) ui.music.innerHTML = ""; }
+async function setBgm(m) {
+  bgm.want = m?.id && /^[\w-]{11}$/.test(m.id) ? m : null;
+  if (ui) setTogetherBtn();
+  if (!bgm.want) { bgmStop(); return; }
+  if (bgm.p?.loadVideoById) { if (bgm.id !== bgm.want.id) { bgm.id = bgm.want.id; bgm.p.loadVideoById({ videoId: bgm.id, startSeconds: 0 }); } return; }
+  if (bgm.loading || !ui) return;
+  bgm.loading = true;
+  try {
+    const { ytApi } = await AVATAR(); const YT = await ytApi();
+    if (!bgm.want || !ui) return;
+    ui.music.innerHTML = "<div></div>"; bgm.id = bgm.want.id;
+    bgm.p = new YT.Player(ui.music.firstElementChild, {
+      host: "https://www.youtube-nocookie.com", width: "100%", height: "100%", videoId: bgm.id,
+      playerVars: { autoplay: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, playsinline: 1, iv_load_policy: 3, origin: location.origin },
+      events: {
+        onReady: (e) => {
+          const p = e.target; if (p !== bgm.p) return;
+          if (!bgm.want) { bgmStop(); return; }
+          if (bgm.want.id !== bgm.id) { bgm.id = bgm.want.id; p.loadVideoById({ videoId: bgm.id, startSeconds: 0 }); }
+          else { const d = p.getDuration() || 0, el = ((together.room?.now ? together.room.now() : Date.now()) - (bgm.want.at || 0)) / 1000; if (d > 5 && el > 1) p.seekTo(el % d, true); }
+          bgmVolume(); p.playVideo();
+        },
+        onStateChange: (e) => { if (e.data === 0 && e.target === bgm.p) { e.target.seekTo(0, true); e.target.playVideo(); } },   // 끝나면 처음부터
+        onError: () => toast("배경 음악을 틀지 못했어요. 다른 곳 재생을 막은 영상일 수 있어요.", 4000),
+      },
+    });
+  } catch (e) { console.warn(e); } finally { bgm.loading = false; }
 }
 function onFriend(uid, d) {
   const p = together.peers.get(uid), av = together.mod;

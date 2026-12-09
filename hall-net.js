@@ -3,7 +3,7 @@
 //  - 선생님이 Firebase 를 연결했으면(gallery-config.js 에 databaseURL 까지): Firebase Realtime Database 로 여러 기기가 함께해요.
 //  - 아직 연결 전이면 '연습 모드': 같은 컴퓨터·같은 브라우저의 다른 창끼리만 함께해요(BroadcastChannel). 시험해 보기 좋아요.
 // 올라가는 것: 별명(12자까지), 캐릭터 색 번호, 홀 안 위치·방향·앉은 자리 번호, 이모지 반응 번호. 실제 이름·사진·글은 없어요.
-// 함께 걷기(👥): 걸어 보기 장면에서도 같은 학급 코드 친구들이 캐릭터로 보여요(joinWalk, walks/{코드}/{장소}).
+// 함께 걷기(👥): 걸어 보기 장면에서도 같은 학급 코드 친구들이 캐릭터로 보여요(joinWalk, walks/{코드}/{장소}). 선생님이 고른 배경 음악은 walks/{코드}/music.
 // 선생님 방송(🎙)을 켜면 선생님 목소리가 0.2초씩 잘게 올라갔다가 곧 덮어써져요(마지막 16묶음, 약 3초만 남아요).
 // 보안 규칙: database.rules.json, 안내: docs/HALL_SETUP.md
 const SDK = "https://www.gstatic.com/firebasejs/13.4.0";
@@ -66,6 +66,7 @@ class LocalRoom extends Emitter {
     this.post({ t: "state", uid: this.uid, s }); this.emit("state", s);
   }
   async setOpen() { /* 연습 모드는 늘 열려 있어요 */ }
+  async setMusic(m) { return this.setState({ ...(this.state || {}), music: m || null }); }   // 함께 걷기 배경 음악 (연습 모드는 'state' 로 전해요)
   async leave() {
     if (this.onAir) this.voiceOn(false);
     clearInterval(this.timer); this.bye(); window.removeEventListener("pagehide", this.bye);
@@ -215,8 +216,9 @@ class FirebaseWalk extends Emitter {
   constructor(fb, code, place, me, teacher) {
     super();
     this.fb = fb; this.mode = "firebase"; this.code = code; this.place = place; this.isTeacher = !!teacher;
-    this.uid = fb.auth.currentUser.uid; this.me = { ...me }; this.unsubs = [];
+    this.uid = fb.auth.currentUser.uid; this.me = { ...me }; this.offset = 0; this.unsubs = [];
   }
+  now() { return Date.now() + this.offset; }
   async start() {
     const fb = this.fb, openRef = fb.ref(fb.db, `halls/${this.code}/open`);
     if (this.isTeacher) {
@@ -239,8 +241,12 @@ class FirebaseWalk extends Emitter {
     u.push(fb.onChildChanged(all, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, s.val(), false); }));
     u.push(fb.onChildRemoved(all, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, null); }));
     u.push(fb.onValue(openRef, (s) => this.emit("open", s.val() === true)));
+    u.push(fb.onValue(fb.ref(fb.db, ".info/serverTimeOffset"), (s) => { this.offset = Number(s.val()) || 0; }));
+    // 배경 음악: 선생님이 고른 유튜브 음악 하나를 학급 코드 전체(모든 장소)가 같이 들어요 (walks/{코드}/music = { id, at })
+    u.push(fb.onValue(fb.ref(fb.db, `walks/${this.code}/music`), (s) => { this.music = s.val() || null; this.emit("music", this.music); }, () => this.emit("music", null)));
     return this;
   }
+  async setMusic(m) { try { await this.fb.set(this.fb.ref(this.fb.db, `walks/${this.code}/music`), m || null); } catch (e) { throw friendly(e); } }
   send(p) { this.me = { ...p }; if (!this.left) this.fb.set(this.meRef, this.me).catch((e) => this.emit("error", friendly(e))); }
   async leave() {
     this.left = true;
