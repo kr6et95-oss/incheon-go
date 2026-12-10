@@ -176,7 +176,7 @@
     const rows = bus.filter((r) => (!q || r.ref.toLowerCase().includes(q)) && (!lm || passes(r, lm.center)));
     busList.innerHTML = rows.length
       ? rows.map((r) => `<button type="button" class="bus-chip${r === busCur ? " on" : ""}" data-bus="${esc(r.ref)}" style="--c:${BUS_COLOR[r.kind]}">${esc(r.ref)}</button>`).join("")
-      : `<p class="transit-toward">${lm ? "이 랜드마크 가까이 지나는 버스 자료가 아직 없어요." : "찾는 번호의 버스가 없어요."}</p>`;
+      : `<p class="transit-toward">${lm ? "이 랜드마크 가까이(정류장 600 m 안) 지나는 인천 시내버스가 없어요." : "찾는 번호의 버스가 없어요."}</p>`;
     $("#bus-count").textContent = lm ? `${lm.name} 가까이 지나는 버스 ${rows.length}개` : `버스 ${rows.length}개`;
   }
   function renderBusDetail() {
