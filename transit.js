@@ -108,7 +108,7 @@
   // ── ② 노선도 화면 ──────────────────────────────────────────────────────
   const modal = $("#transit-modal"), button = $("#transit-button");
   if (!modal || !button) { setOn(on); return; }
-  const BUS_COLOR = { blue: "#2F6DD0", green: "#3BA55D", red: "#D8382E", purple: "#7A4FC9", lime: "#6FAE1E" }, BUS_KIND = { blue: "간선", green: "지선", red: "광역·좌석", purple: "급행", lime: "순환·마을" };
+  const BUS_COLOR = { blue: "#2456C8", green: "#2FB344", red: "#E0312B", purple: "#8A3FBF", lime: "#2FB344" }, BUS_KIND = { blue: "간선", green: "지선·순환", red: "광역", purple: "급행간선", lime: "지선·순환" };   // 인천시 시내버스 유형별 색: 광역 빨강 · 간선 파랑 · 지선/순환 초록 · 급행간선 보라
   const overview = $("#transit-overview"), chips = $("#transit-chips"), strip = $("#transit-strip");
   let current = lines[0];
   // 한눈에 보기: 북쪽이 위인 작은 그림 (실제 위치 그대로)
@@ -311,10 +311,10 @@
     for (let k = 1; k < trip.stops.length; k++) trip.stops[k].s = Math.max(trip.stops[k].s, trip.stops[k - 1].s + 1);
     const color = kind === "bus" ? BUS_COLOR[src.kind] : src.color, name = kind === "bus" ? `${src.ref}번 버스` : src.name;
     const c = map.getCenter();
-    ride = { kind, src, tr, stops: trip.stops, i: 1, s: 0, v: 0, dwell: 1.2, t: 0, bearing: null, color, name, kmh: KMH[kind === "bus" ? "bus" : src.id] || KMH.rail,
+    ride = { kind, src, tr, stops: trip.stops, i: 1, s: 0, v: 0, dwell: 4.2, t: 0, bearing: null, color, name, kmh: KMH[kind === "bus" ? "bus" : src.id] || KMH.rail,
       back: { center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() }, wasOn: on, vmax: kind === "bus" ? 24 : 48, look: 0, lookDown: 6, heading: null, fov0: map.getVerticalFieldOfView?.() ?? 36.87 };
     try { map.setVerticalFieldOfView?.(58); } catch { /* 옛 지도 엔진: 좁은 시야 그대로 */ }
-    import(`./transit-cabin.js?v=${VER}`).then(() => { if (ride && !ride.done) { window.IncheonCabin.show(rideEl, kind, color); rideEl.classList.add("has-cabin"); } }).catch(() => { /* 실내 없이 창틀만 */ });
+    import(`./transit-cabin.js?v=${VER}`).then(() => { if (ride && !ride.done) { window.IncheonCabin.show(rideEl, kind === "bus" ? "bus" : src.id === "incheon1" ? "icn1" : src.id === "incheon2" ? "icn2" : "metro", color, kind === "bus" ? src.ref : src.name); rideEl.classList.add("has-cabin"); } }).catch(() => { /* 실내 없이 창틀만 */ });
     close(); if (kind === "bus") showBus(src); else setOn(true);
     const ui = rideUi(); ui.hidden = false; ui.style.setProperty("--c", color); $(".ride-done", ui).hidden = true; $(".ride-dash", ui).hidden = false; $(".ride-sign", ui).hidden = false;
     $(".ride-badge", ui).textContent = name; $('[data-ride="speed"]', ui).textContent = "⏩ 빠르게";
@@ -328,7 +328,7 @@
     const R = ride; if (!R || R.done) return;
     const dt = Math.min(0.05, (now - R.last) / 1000); R.last = now;
     const next = R.stops[R.i], vmax = R.vmax * (R.fast ? 4 : 1);
-    if (R.dwell > 0) { R.dwell -= dt * (R.fast ? 2 : 1); if (R.dwell <= 0) { if (R.i >= R.stops.length || (R.quit && R.arrived)) return rideDone(); rideSign(`다음 ${stopWord()}은 ${next.name}`, R.i > 1 ? `${R.i - 1}번째 ${stopWord()}을 지났어요` : "출발! 화면을 끌면 옆 창문도 볼 수 있어요"); } }
+    if (R.dwell > 0) { R.dwell -= dt * (R.fast && R.i > 1 ? 2 : 1); if (R.dwell <= 0) { if (R.i >= R.stops.length || (R.quit && R.arrived)) return rideDone(); rideSign(`다음 ${stopWord()}은 ${next.name}`, R.i > 1 ? `${R.i - 1}번째 ${stopWord()}을 지났어요` : "출발! 화면을 끌면 옆 창문도 볼 수 있어요"); } }
     else {
       const dist = next.s - R.s, vt = Math.min(vmax, Math.sqrt(2 * (vmax / 3) * Math.max(0, dist - 1)) + 1.5);
       R.v = R.v < vt ? Math.min(vt, R.v + (vmax / 4) * dt) : vt; R.s += R.v * dt;

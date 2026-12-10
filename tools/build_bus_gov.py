@@ -46,11 +46,10 @@ for r in rows("nodes.csv"):
 stops, path = {}, {}
 for r in rows("route-stops.csv"): stops.setdefault((r["노선번호"].strip(), r["노선아이디"]), []).append((int(r["순번"]), r["정류소명"].strip(), r["정류소아이디"], r["상_하행"].strip()))
 for r in rows("route-nodes.csv"): path.setdefault(r["노선아이디"], []).append((int(r["경로순번"]), r["노드아이디"]))
-def kind(ref):
+def kind(ref):   # 인천시 시내버스 유형별 색(광역 빨강 · 간선 파랑 · 지선/순환 초록 · 급행간선 보라)을 번호 모양으로 어림해요
     if re.match(r"^(M\d|\d{4})", ref): return "red"
-    if "급행" in ref: return "purple"
-    if re.match(r"^5\d\d", ref): return "green"
-    if re.search(r"순환|e음|[가-힣]", ref): return "lime"
+    if "급행" in ref or re.match(r"^9\d$", ref): return "purple"
+    if re.match(r"^[5-7]\d\d", ref) or re.search(r"[가-힣]", ref): return "green"
     return "blue"
 out, miss = [], 0
 for (ref, rid), ss in stops.items():
