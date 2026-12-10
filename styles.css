@@ -2352,3 +2352,54 @@ body.map-pick .mission-panel, body.map-pick .field-hud, body.map-pick .walk-hud 
   .walk-reacts { padding: 1px 4px; }
   .walk-reacts button { width: 31px; height: 34px; font-size: 18px; }
 }
+
+/* ── 인천 철도 노선도 (transit.js) ───────────────────────────────────── */
+.transit-layer { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+.transit-layer[hidden] { display: none; }
+.transit-layer path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.transit-casing { stroke: rgba(255,255,255,.92); }
+.transit-dot { fill: #fff; stroke-width: 2; }
+.transit-dot.xfer { stroke: #1b2330; stroke-width: 2.4; }
+.transit-name { font: 700 11.5px/1 "Pretendard", system-ui, sans-serif; fill: #10202b; paint-order: stroke; stroke: rgba(255,255,255,.92); stroke-width: 3.2px; stroke-linejoin: round; }
+.transit-button { border-color: rgba(120,200,255,.5); background: rgba(120,200,255,.12); color: #9fd8ff; }
+.transit-button b { margin-left: 0; color: inherit; }
+.transit-button:hover { background: rgba(120,200,255,.22); }
+body.transit-on .transit-button { background: rgba(120,200,255,.3); color: #fff; }
+.transit-sheet { width: min(720px, 100%); }
+.transit-toggle { display: inline-flex; align-items: center; gap: 8px; margin: 6px 0 12px; font-size: 14px; font-weight: 700; cursor: pointer; }
+.transit-toggle input { width: 18px; height: 18px; accent-color: #7fd0ff; }
+.transit-overview { border-radius: 14px; background: #eef3f5; overflow: hidden; }
+.transit-overview svg { display: block; width: 100%; height: auto; max-height: 38vh; }
+.tv-line { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: .38; }
+.tv-line.on { stroke-width: 6; opacity: 1; }
+.tv-hit { fill: none; stroke: transparent; stroke-width: 22; cursor: pointer; pointer-events: stroke; }
+.tv-dot { fill: #fff; stroke-width: 1.6; }
+.tv-dot.lm { fill: #ffd166; stroke: #7a5200; }
+.tv-end { font: 800 13px/1 "Pretendard", system-ui, sans-serif; fill: #10202b; paint-order: stroke; stroke: #eef3f5; stroke-width: 4px; }
+.transit-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 8px; }
+.transit-chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px; border: 1px solid rgba(255,255,255,.2); border-radius: 999px; background: rgba(255,255,255,.06); color: var(--ink); font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.transit-chip i { width: 12px; height: 12px; border-radius: 50%; background: var(--c); }
+.transit-chip.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 28%, transparent); }
+.transit-strip { max-height: 44vh; overflow-y: auto; padding-right: 4px; }
+.transit-line-info { margin: 4px 0 8px; font-size: 13px; color: var(--muted); }
+.transit-stops { list-style: none; margin: 0; padding: 0 0 0 22px; border-left: 5px solid var(--c); }
+.transit-stop { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 0; }
+.transit-stop::before { content: ""; position: absolute; left: -31px; top: 12px; width: 9px; height: 9px; border: 3px solid var(--c); border-radius: 50%; background: #fff; }
+.transit-stop.xfer::before { left: -33px; top: 10px; width: 13px; height: 13px; border-color: #1b2330; outline: 2px solid #fff; }
+.transit-stop.lm::before { background: #ffd166; }
+.transit-stop-name { padding: 4px 2px; border: 0; background: none; color: var(--ink); font-size: 15px; font-weight: 800; cursor: pointer; text-align: left; }
+.transit-stop-name:hover { text-decoration: underline; }
+.transit-xfers, .transit-lms { display: inline-flex; flex-wrap: wrap; gap: 5px; }
+.transit-xfer { height: 22px; padding: 0 8px; border: 0; border-radius: 999px; background: var(--c); color: #fff; font-size: 11px; font-weight: 800; cursor: pointer; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
+.transit-lms { flex-basis: 100%; }
+.transit-lm { padding: 5px 9px; border: 1px solid rgba(255,209,102,.5); border-radius: 10px; background: rgba(255,209,102,.12); color: #ffd166; font-size: 12.5px; font-weight: 700; cursor: pointer; text-align: left; }
+.transit-lm small { margin-left: 4px; color: var(--muted); font-weight: 600; }
+.transit-toward { margin: 8px 0 0; font-size: 12.5px; color: var(--muted); }
+.transit-credit { margin: 12px 0 0; font-size: 11.5px; color: var(--muted); }
+.topbar { grid-template-columns: auto 1fr repeat(5, auto); }   /* 카드 · 갤러리 · 노선도 · 소리 · 투어 */
+@media (max-width: 760px) { .topbar { grid-template-columns: 1fr repeat(5, auto); } .transit-button { padding: 0 9px; } }
+@media (max-width: 720px) {
+  .transit-button b { display: none; }
+  .transit-strip { max-height: none; overflow: visible; }
+  .transit-overview svg { max-height: 30vh; }
+}

@@ -21,7 +21,7 @@
       rel="stylesheet"
       href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css"
     />
-    <link rel="stylesheet" href="./styles.css?v=20261210-w125" />
+    <link rel="stylesheet" href="./styles.css?v=20261210-w126" />
     <script type="importmap">
       {
         "imports": {
@@ -68,6 +68,9 @@
         </button>
         <button id="gallery-button" class="album-button gallery-button" type="button" aria-label="현장 사진 갤러리 열기">
           <span aria-hidden="true">📷</span> 갤러리
+        </button>
+        <button id="transit-button" class="album-button transit-button" type="button" aria-label="인천 철도 노선도 열기" title="인천 철도 노선도">
+          <span aria-hidden="true">🚇</span> <b>노선도</b>
         </button>
         <button id="sound-button" class="sound-button" type="button" aria-label="소리 설정 열기" aria-haspopup="dialog" aria-expanded="false" title="소리 설정">
           <span aria-hidden="true">🔊</span> <b>소리</b>
@@ -227,6 +230,19 @@
         </section>
       </div>
 
+      <div id="transit-modal" class="album-modal transit-modal" hidden>
+        <section class="album-sheet transit-sheet glass" aria-labelledby="transit-title">
+          <button id="transit-close" class="close-quiz" type="button" aria-label="노선도 닫기">×</button>
+          <span class="quiz-step">INCHEON RAIL MAP</span>
+          <h2 id="transit-title">인천 철도 노선도</h2>
+          <label class="transit-toggle"><input id="transit-switch" type="checkbox"> 지도 위에 노선 보이기</label>
+          <div id="transit-overview" class="transit-overview"></div>
+          <div id="transit-chips" class="transit-chips" aria-label="노선 고르기"></div>
+          <div id="transit-strip" class="transit-strip"></div>
+          <p class="transit-credit">역을 누르면 지도에서 그 역으로 가요. 금빛 역은 랜드마크가 가까운 역이에요. · 노선 자료 © OpenStreetMap 기여자</p>
+        </section>
+      </div>
+
       <div id="album-modal" class="album-modal" hidden>
         <section class="album-sheet glass" aria-labelledby="album-title">
           <button id="album-close" class="close-quiz" type="button" aria-label="도감 닫기">×</button>
@@ -300,31 +316,33 @@
     </main>
 
     <script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
-    <script src="./data/world.js?v=20261210-w125"></script>
-    <script src="./data/card-art.js?v=20261210-w125"></script>
-    <script src="./data/cards.js?v=20261210-w125"></script>
-    <script src="./data/story.js?v=20261210-w125"></script>
-    <script src="./data/missions.js?v=20261210-w125"></script>
-    <script src="./data/artifacts.js?v=20261210-w125"></script>
-    <script src="./data/save-ids.js?v=20261210-w125"></script>
-    <script src="./data/sets.js?v=20261210-w125"></script>
-    <script src="./data/glossary.js?v=20261210-w125"></script>
-    <script src="./sound.js?v=20261210-w125"></script>
-    <script src="./gallery-config.js?v=20261210-w125"></script>
-    <script src="./app.js?v=20261210-w125"></script>
+    <script src="./data/world.js?v=20261210-w126"></script>
+    <script src="./data/card-art.js?v=20261210-w126"></script>
+    <script src="./data/cards.js?v=20261210-w126"></script>
+    <script src="./data/story.js?v=20261210-w126"></script>
+    <script src="./data/missions.js?v=20261210-w126"></script>
+    <script src="./data/artifacts.js?v=20261210-w126"></script>
+    <script src="./data/save-ids.js?v=20261210-w126"></script>
+    <script src="./data/sets.js?v=20261210-w126"></script>
+    <script src="./data/glossary.js?v=20261210-w126"></script>
+    <script src="./sound.js?v=20261210-w126"></script>
+    <script src="./gallery-config.js?v=20261210-w126"></script>
+    <script src="./app.js?v=20261210-w126"></script>
+    <script src="./data/transit.js?v=20261210-w126"></script>
+    <script src="./transit.js?v=20261210-w126"></script>
     <script src="./vendor/qrcode.js"></script>
-    <script src="./share.js?v=20261210-w125"></script>
-    <script src="./data/field-quests.js?v=20261210-w125"></script>
-    <script src="./field-notes.js?v=20261210-w125"></script>
-    <script src="./voice.js?v=20261210-w125"></script>
-    <script type="module" src="./gallery.js?v=20261210-w125"></script>
-    <script type="module" src="./landmarks-3d.js?v=20261210-w125"></script>
-    <script type="module" src="./michu-3d.js?v=20261210-w125"></script>
-    <script type="module" src="./restore-cinematic.js?v=20261210-w125"></script>
-    <script type="module" src="./artifact-viewer.js?v=20261210-w125"></script>
-    <script type="module" src="./fog-3d.js?v=20261210-w125"></script>
-    <script type="module" src="./card-3d.js?v=20261210-w125"></script>
-    <script type="module" src="./walk-3d.js?v=20261210-w125"></script>
-    <script type="module" src="./hall-3d.js?v=20261210-w125"></script>
+    <script src="./share.js?v=20261210-w126"></script>
+    <script src="./data/field-quests.js?v=20261210-w126"></script>
+    <script src="./field-notes.js?v=20261210-w126"></script>
+    <script src="./voice.js?v=20261210-w126"></script>
+    <script type="module" src="./gallery.js?v=20261210-w126"></script>
+    <script type="module" src="./landmarks-3d.js?v=20261210-w126"></script>
+    <script type="module" src="./michu-3d.js?v=20261210-w126"></script>
+    <script type="module" src="./restore-cinematic.js?v=20261210-w126"></script>
+    <script type="module" src="./artifact-viewer.js?v=20261210-w126"></script>
+    <script type="module" src="./fog-3d.js?v=20261210-w126"></script>
+    <script type="module" src="./card-3d.js?v=20261210-w126"></script>
+    <script type="module" src="./walk-3d.js?v=20261210-w126"></script>
+    <script type="module" src="./hall-3d.js?v=20261210-w126"></script>
   </body>
 </html>
