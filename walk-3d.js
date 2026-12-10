@@ -58,7 +58,7 @@ const COACH = () => [
 ];
 let coach = null, tapMark = null;
 let lastHint = null;   // 조각이 하나만 남았을 때 미추가 그쪽을 알려 주는 중: { at, look, f }
-window.IncheonWalk = { found: (id) => foundSet(id).size, stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv) => applyQuality(lv), debug: () => ({ me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together, rail, boardTrain, leaveRide, seatRide, boardSeat }) };
+window.IncheonWalk = { found: (id) => foundSet(id).size, stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv) => applyQuality(lv), debug: () => ({ me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together, social, onAir, rail, boardTrain, leaveRide, seatRide, boardSeat }) };
 
 function radialTexture(stops) {
   const c = document.createElement("canvas"); c.width = c.height = 128;
@@ -485,6 +485,11 @@ function build() {
     <button class="close-quiz walk-close" type="button" data-w-close aria-label="걸어 보기 닫기">×</button>
     <button class="walk-together" type="button" data-w-together title="같은 학급 코드 친구들과 함께 걸어요">👥 함께 걷기</button>
     <p class="hall-toast walk-toast" data-w-toast hidden></p>
+    <p class="hall-onair walk-onair" data-w-onair hidden><i></i>📢 선생님 방송 중</p>
+    <div class="walk-social" data-w-social hidden>
+      <div class="walk-lead" data-w-lead hidden><button type="button" class="walk-act" data-w-call title="함께 걷는 친구들을 내 곁으로 불러요">📣 모두 모여!</button><button type="button" class="walk-act walk-mic" data-w-mic title="내 목소리를 함께 걷는 모두에게 보내요">🎙️ 방송</button></div>
+      <div class="hall-reacts walk-reacts" role="group" aria-label="반응 보내기">${EMOJI.map((e, i) => `<button type="button" data-w-react="${i}" aria-label="반응 ${e}">${e}</button>`).join("")}</div>
+    </div>
     <section class="hall-join glass walk-join" data-w-join hidden aria-label="함께 걷기"></section>
     <div class="hall-music" aria-hidden="true" data-w-music></div>
     <p class="walk-hint" data-w-hint>가고 싶은 곳을 눌러요 · 끌어서 둘러보기</p>
@@ -501,9 +506,14 @@ function build() {
   const $ = (s) => wrap.querySelector(s);
   ui = { wrap, canvas: $("canvas"), name: $("[data-w-name]"), count: $("[data-w-count]"), hint: $("[data-w-hint]"), loading: $("[data-w-loading]"),
     card: $("[data-w-card]"), step: $("[data-w-step]"), title: $("[data-w-title]"), text: $("[data-w-text]"), michu: $("[data-w-michu]"), ok: $("[data-w-ok]"),
-    actions: $("[data-w-actions]"), together: $("[data-w-together]"), toast: $("[data-w-toast]"), join: $("[data-w-join]"), music: $("[data-w-music]") };
+    actions: $("[data-w-actions]"), together: $("[data-w-together]"), toast: $("[data-w-toast]"), join: $("[data-w-join]"), music: $("[data-w-music]"), social: $("[data-w-social]"), lead: $("[data-w-lead]"), mic: $("[data-w-mic]"), onair: $("[data-w-onair]") };
   $("[data-w-close]").addEventListener("click", close);
-  wrap.addEventListener("pointerdown", bgmKick, true);   // 브라우저가 자동 재생을 막았으면 화면을 누를 때 음악을 다시 틀어요
+  wrap.addEventListener("pointerdown", bgmKick, true);
+  wrap.addEventListener("pointerdown", () => { if (onAir.known) paUnlock(); }, true);   // 방송 소리가 막힌 기기도 화면을 누르면 들려요
+  wrap.querySelectorAll("[data-w-react]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); sendReact(Number(b.dataset.wReact)); }));
+  $("[data-w-call]").addEventListener("click", (e) => { e.stopPropagation(); callAll(); });
+  $("[data-w-mic]").addEventListener("click", (e) => { e.stopPropagation(); toggleMic(); });
+  for (const ev of ["pointerdown", "wheel", "keydown"]) $("[data-w-social]").addEventListener(ev, (e) => e.stopPropagation());   // 브라우저가 자동 재생을 막았으면 화면을 누를 때 음악을 다시 틀어요
   ui.together.addEventListener("click", () => { if (!ui.join.hidden) { ui.join.hidden = true; return; } openJoin().catch((e) => { console.warn(e); toast("함께 걷기를 열지 못했어요."); }); });
   for (const ev of ["pointerdown", "wheel", "keydown"]) ui.join.addEventListener(ev, (e) => e.stopPropagation());   // 글 쓰는 동안 미추가 움직이지 않게
   ui.ok.addEventListener("click", () => { ui.card.hidden = true; sound("close"); if (world?.done) close(); else hintLast(); });
@@ -1929,6 +1939,7 @@ function setTogetherBtn() {
   const n = together.peers.size + 1;
   ui.together.textContent = together.room ? `👥 함께 ${n}명${bgm.want ? " · 🎵" : ""}` : "👥 함께 걷기";
   ui.together.classList.toggle("on", !!together.room);
+  ui.social.hidden = !together.room; ui.lead.hidden = !canSetSky();
 }
 async function openJoin() {
   if (together.busy) return;
@@ -2012,6 +2023,17 @@ async function joinTogether({ nick, code, color, teacher }, errEl = null) {
     room.on("sky", (s) => { if (together.room === room) applySky(s); });                                  // Firebase: 이 장소의 하늘(밤·불꽃놀이)
     room.on("state", (st) => { if (together.room === room && room.mode === "local") applySky(st?.sky); });  // 연습 모드
     applySky(room.mode === "local" ? room.state?.sky : room.sky, true);
+    // 반응·우리 반 조각 · 모두 모여 · 선생님 방송
+    social.more.clear(); social.lastK.clear(); social.cheered = false; social.mine = { f: 0, e: 0, k: 0 }; social.sentMore = ""; social.pending = null;
+    social.call = skyNow();   // 들어오기 전에 부른 것은 따르지 않아요
+    room.on("more", (uid, m) => { if (together.room === room) onMore(uid, m); });
+    room.on("call", (c) => { if (together.room === room) applyCall(c); });                                     // Firebase
+    room.on("state", (st) => { if (together.room === room && room.mode === "local") applyCall(st?.call); });   // 연습 모드
+    onAir.known = null; onAir.since = performance.now(); onAir.lastQ = -1;
+    VOICE().then((m) => { onAir.mod = m; }).catch(() => { /* 방송 없이 */ });
+    room.on("voiceOn", (on) => { if (together.room === room) onVoiceOn(!!on); });
+    room.on("voice", (q, at, d) => { if (together.room === room) onVoice(q, at, d); });
+    if (world) updateCount();
     room.on("open", (o) => { if (!o && together.room === room) { together.auto = null; leaveTogether(); toast("선생님이 학급 코드를 닫았어요. 혼자 걷기로 돌아와요.", 4000); } });
     ui.join.hidden = true; setTogetherBtn(); sound("correct");
     toast(room.mode === "local" ? "연습 모드로 함께 걸어요 (이 컴퓨터의 다른 창끼리)" : `학급 코드 ${room.code} 친구들과 함께 걸어요`);
@@ -2021,7 +2043,9 @@ async function joinTogether({ nick, code, color, teacher }, errEl = null) {
   } finally { together.busy = false; }
 }
 function leaveTogether() {
+  endMic(true); voiceTick(false); onAir.known = null; if (ui) ui.onair.hidden = true;
   const r = together.room; together.room = null; sky.t = 0;
+  social.more.clear(); social.pending = null; if (world && ui) updateCount();
   bgm.want = null; bgmStop();
   for (const p of together.peers.values()) p.av.removeFromParent();
   together.peers.clear();
@@ -2032,9 +2056,10 @@ function leaveTogether() {
 // want = { id, at } (at = 튼 시각) → 들어온 친구는 그만큼 지난 자리부터 들어요. 끝나면 처음부터 다시.
 const bgm = { want: null, p: null, id: "", loading: false, off: false };
 function bgmVolume() {
+  onAir.pa?.setVolume(window.IncheonSound?.outsideLevel ?? 1);
   const p = bgm.p; if (!p?.setVolume) return;
   const lvl = window.IncheonSound?.outsideLevel ?? 1;   // 게임 소리 메뉴의 '전체 소리' 막대
-  if (bgm.off || lvl <= 0) p.mute(); else { p.unMute(); p.setVolume(Math.round(50 * lvl)); }
+  if (bgm.off || lvl <= 0) p.mute(); else { p.unMute(); p.setVolume(Math.round(50 * lvl * (bgm.duck ? 0.3 : 1))); }
 }
 window.addEventListener("incheon-go:volume", bgmVolume);
 // 브라우저가 자동 재생을 막아 늦게 시작하는 친구도 선생님이 튼 자리(튼 시각부터 지난 만큼)에 맞춰 들어요
@@ -2071,7 +2096,7 @@ async function setBgm(m) {
 }
 function onFriend(uid, d) {
   const p = together.peers.get(uid), av = together.mod;
-  if (!d) { if (p) { p.av.removeFromParent(); together.peers.delete(uid); setTogetherBtn(); } return; }
+  if (!d) { if (p) { p.av.removeFromParent(); together.peers.delete(uid); setTogetherBtn(); } social.more.delete(uid); if (world) updateCount(); return; }
   const name = String(d.n || "친구").slice(0, 12), c = Number(d.c) || 0, key = name + c;
   if (!p || p.key !== key) {
     if (p) p.av.removeFromParent();
@@ -2113,9 +2138,182 @@ function sendWhere(groundY) {
   together.sent = k; together.last = now; together.room.send(p);
 }
 
+// ── 👋 함께 걷기 더하기: 반응 이모지 · 우리 반 조각 · 📣 모두 모여 · 🎙 선생님 방송 ────────────────────────────
+// 반응·조각: walks/{코드}/more/{장소}/{나} = { f: 찾은 조각(비트), e: 반응 번호, k: 반응 시각 }  (연습 모드는 창끼리)
+// 모두 모여: walks/{코드}/call/{장소} = { x, y, z, t } (부른 선생님 자리) · 방송: walks/{코드}/voice (아트홀 방송과 같은 방식)
+const EMOJI = ["👏", "❤️", "😮", "😂", "👍", "🎵"];
+const social = { more: new Map(), lastK: new Map(), floaters: [], tex: new Map(), reactAt: 0, mine: { f: 0, e: 0, k: 0 }, sentMore: "", call: 0, myCall: 0, pending: null, cheered: false };
+function emojiTex(i) {
+  if (!social.tex.has(i)) {
+    const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d");
+    x.font = "96px 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(EMOJI[i] || "👏", 64, 72);
+    const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; social.tex.set(i, tx);
+  }
+  return social.tex.get(i);
+}
+// 캐릭터 머리 위로 반응이 톡 튀어나와 떠오르다 사라져요
+function showEmoji(obj, i, lift) {
+  if (!obj || !scene) return;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTex(i), transparent: true, depthWrite: false, depthTest: false, toneMapped: false }));
+  s.renderOrder = 9; s.scale.setScalar(0.01); scene.add(s);
+  social.floaters.push({ s, obj, lift, born: performance.now() / 1000, dx: (Math.random() - 0.5) * 0.6 });
+  if (social.floaters.length > 30) dropFloater(0);
+}
+function dropFloater(k) { const f = social.floaters[k]; f.s.removeFromParent(); f.s.material.dispose(); social.floaters.splice(k, 1); }
+const _ep = new THREE.Vector3();
+function updateFloaters(t) {
+  for (let k = social.floaters.length - 1; k >= 0; k--) {
+    const f = social.floaters[k], a = t - f.born;
+    if (a > 2.4 || !f.obj.parent) { dropFloater(k); continue; }
+    f.obj.getWorldPosition(_ep);
+    const pop = Math.min(1, a / 0.2), bounce = 1 + 0.25 * Math.sin(Math.min(1, a / 0.4) * Math.PI);
+    f.s.position.set(_ep.x + f.dx, _ep.y + f.lift + a * 0.6, _ep.z);
+    f.s.scale.setScalar(1.25 * pop * bounce);
+    f.s.material.opacity = a < 1.7 ? 1 : Math.max(0, 1 - (a - 1.7) / 0.7);
+  }
+}
+function sendReact(i) {
+  const t = performance.now(); if (!together.room || t - social.reactAt < 900) return; social.reactAt = t;
+  showEmoji(michu, i, 1.5); sound("pick");
+  shareMore({ e: i, k: skyNow() });
+}
+function myMask() { let m = 0; world?.frags.forEach((f, k) => { if (f.taken && k < 30) m |= 1 << k; }); return m >>> 0; }
+function shareMore(extra = null) {
+  const room = together.room; if (!room?.sendMore || !world) return;
+  social.mine = { ...social.mine, f: myMask(), ...(extra || {}) };
+  const key = JSON.stringify(social.mine); if (key === social.sentMore) return;
+  social.sentMore = key; room.sendMore(social.mine);
+}
+function onMore(uid, m) {
+  if (!m || typeof m !== "object") { social.more.delete(uid); if (world) updateCount(); return; }
+  social.more.set(uid, m);
+  const k = Number(m.k) || 0;
+  if (k && social.lastK.get(uid) !== k) {
+    social.lastK.set(uid, k);
+    const p = together.peers.get(uid);
+    if (p?.av && skyNow() - k < 4000) showEmoji(p.av, Number(m.e) || 0, 2.9);
+  }
+  if (world) updateCount();
+}
+function cheerClass(n) {
+  sound("correct"); toast(`🎉 우리 반이 기억 조각 ${n}개를 모두 찾았어요!`, 4500);
+  setHint("우리 반 최고! 다 같이 힘을 모아 찾았어 🎉", true);
+  showEmoji(michu, 0, 1.5); for (const p of together.peers.values()) showEmoji(p.av, 0, 2.9);
+}
+// 📣 모두 모여: 선생님 자리 둘레(사람마다 다른 자리)로 폴짝 — 멀면 반짝 순간 이동. 배·기차를 타고 있으면 내린 뒤에 와요.
+function callAll() {
+  const room = together.room; if (!canSetSky() || !room?.setCall || !world) return;
+  const t = skyNow(); social.myCall = t; social.call = t;
+  room.setCall({ x: Math.round(me.pos.x * 100) / 100, y: Math.round((+me.h || 0) * 100) / 100, z: Math.round(me.pos.z * 100) / 100, t })
+    .then(() => toast("📣 함께 걷는 친구들을 내 곁으로 불렀어요"))
+    .catch((e) => { console.warn(e); toast("친구들을 부르지 못했어요. (선생님 안내서의 보안 규칙 'call' 확인)", 4200); });
+}
+function applyCall(c) {
+  if (!c || typeof c !== "object" || !(c.t > social.call)) return;
+  social.call = c.t;
+  if (c.t === social.myCall || !world || skyNow() - c.t > 90e3) return;
+  if (fun.ride || fun.plan || fun.hop) { social.pending = c; toast("📣 선생님이 모이래요! 내리면 바로 갈게요", 3200); return; }
+  gatherTo(c);
+}
+function gatherTo(c) {
+  social.pending = null;
+  let h = 7; for (const ch of String(together.nick || "탐험대원")) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const a = (h % 360) * Math.PI / 180, r = 2.6 + (h % 3) * 0.9, G = world.grid;
+  let x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r, y = G.dropAt(x, z, c.y);
+  if (G.surface(x, z, y) === null) { const n = G.nearest(x, z, c.y); if (n) { x = n[0]; z = n[1]; y = n[2]; } else { x = c.x; z = c.z; y = c.y; } }
+  me.goal = null; me.route = null; me.final = null;
+  const face = () => { const dx = c.x - me.pos.x, dz = c.z - me.pos.z; if (dx * dx + dz * dz > 0.01) me.dir.set(dx, 0, dz).normalize(); };
+  if (Math.hypot(x - me.pos.x, z - me.pos.z) < 28) startHop(() => [x, y, z], () => { me.h = y; face(); });
+  else { me.pos.set(x, 0, z); me.h = y; face(); sound("open"); }
+  toast("📣 선생님 곁으로 모였어요!", 2600);
+}
+// 🎙 선생님 방송: 아트홀과 같은 '홀 안내 방송' 소리(hall-voice.js). 방송하는 동안 배경 음악은 작아져요.
+const VOICE = () => import(`./hall-voice.js${VER}`);
+const onAir = { known: null, since: 0, lastQ: -1, timer: 0, starting: false, mod: null, pa: null, caster: null };
+function paUnlock() {
+  if (!onAir.mod) return;
+  if (!onAir.pa) onAir.pa = new onAir.mod.PAPlayer();
+  onAir.pa.setVolume(window.IncheonSound?.outsideLevel ?? 1); onAir.pa.unlock();
+}
+function setMicUi() {
+  if (!ui) return;
+  const live = !!onAir.caster;
+  ui.mic.classList.toggle("live", live);
+  ui.mic.textContent = onAir.starting === 2 ? "🔔 딩동댕동…" : onAir.starting ? "🎙️ 준비 중…" : live ? "🔴 방송 중" : "🎙️ 방송";
+  if (!live) ui.mic.style.removeProperty("--lv");
+}
+async function toggleMic() {
+  const room = together.room;
+  if (!room || !canSetSky() || onAir.starting) return;
+  if (onAir.caster) { endMic(); return; }
+  onAir.starting = true; ui.mic.disabled = true; setMicUi();
+  let c = null;
+  try {
+    onAir.mod ||= await VOICE(); paUnlock();
+    c = new onAir.mod.MicCaster((q, d) => together.room?.voice(q, together.room.now ? together.room.now() : Date.now(), d), (lv) => ui.mic.style.setProperty("--lv", lv.toFixed(2)));
+    c.holdUntil = performance.now() + 1900;   // 알림음이 끝난 뒤부터 목소리를 보내요
+    await c.start();
+    if (together.room !== room) { c.stop(); return; }
+    await room.voiceOn(true);
+    onAir.caster = c; c = null; onAir.starting = 2; setMicUi();
+    onAir.pa?.chime(true); voiceTick(true);
+    await new Promise((r) => setTimeout(r, 1700));
+  } catch (e) {
+    c?.stop();
+    const denied = e?.name === "NotAllowedError" || e?.name === "SecurityError";
+    toast(denied ? "마이크를 허락해 주세요. (주소창 왼쪽 🔒 → 마이크 → 허용)" : e?.code === "permission" ? "방송 권한이 없어요. 선생님 안내서의 보안 규칙(walks 안 voice)을 확인해 주세요." : "마이크를 쓸 수 없어요. 마이크가 연결됐는지 확인해 주세요.", 4500);
+    if (together.room === room && !onAir.caster) room.voiceOn(false).catch(() => {});
+  } finally { onAir.starting = false; if (ui) { ui.mic.disabled = false; setMicUi(); } }
+}
+function endMic(quiet) {
+  const c = onAir.caster; onAir.caster = null; if (!c) return;
+  c.stop(); together.room?.voiceOn(false).catch(() => {});
+  if (!quiet) onAir.pa?.chime(false);
+  voiceTick(false); setMicUi();
+}
+function onVoiceOn(on) {
+  const prev = onAir.known; onAir.known = on;
+  if (onAir.caster) return;                    // 내가 방송하는 중이면 내 목소리는 듣지 않아요
+  ui.onair.hidden = !on;
+  if (on && prev !== true) {
+    onAir.lastQ = -1;
+    if (prev === false && performance.now() - onAir.since > 1500) { paUnlock(); onAir.pa?.chime(true); }   // 막 들어왔을 때는 알림음 없이
+    voiceTick(true);
+    setTimeout(() => { if (onAir.known && onAir.pa?.suspended) toast("📢 선생님 방송 중이에요. 화면을 한 번 누르면 들려요", 3600); }, 900);
+  } else if (!on && prev === true) { onAir.pa?.chime(false, true); voiceTick(false); }
+}
+function onVoice(q, at, d) {
+  if (onAir.caster || onAir.known !== true) return;
+  q = Number(q);
+  if (q <= onAir.lastQ && q > onAir.lastQ - 64) return;   // 이미 받은 묶음
+  onAir.lastQ = q;
+  if (Math.abs(skyNow() - Number(at)) > 3000) return;      // 너무 늦게 온 묶음
+  paUnlock(); onAir.pa?.push(d);
+}
+function voiceTick(on) {
+  clearInterval(onAir.timer); onAir.timer = 0;
+  const duck = (v) => { if (bgm.duck !== v) { bgm.duck = v; bgmVolume(); } };
+  if (!on) { duck(false); ui?.onair.classList.remove("talk"); return; }
+  onAir.timer = setInterval(() => {
+    const C = onAir.caster, talking = C ? C.level > 0.12 || performance.now() - (C.lastVoiced || 0) < 900 : !!onAir.pa?.speaking;
+    duck(C ? true : talking);
+    ui?.onair.classList.toggle("talk", !C && talking);
+  }, 200);
+}
+
 function updateCount() {
   const total = world.frags.length, got = world.frags.filter((f) => f.taken).length;
-  ui.count.textContent = got >= total ? `기억 조각 ${got}/${total} ✓` : `기억 조각 ${got}/${total}`;
+  let txt = got >= total ? `기억 조각 ${got}/${total} ✓` : `기억 조각 ${got}/${total}`;
+  // 함께 걷는 중이면 지금 같이 있는 친구들이 찾은 조각까지 모아 '우리 반'으로 세어요
+  if (together.room && total) {
+    const n = Math.min(total, 30); let m = myMask(), cls = 0;
+    for (const v of social.more.values()) m |= (Number(v?.f) >>> 0);
+    for (let k = 0; k < n; k++) if (m & (1 << k)) cls++;
+    txt += ` · 우리 반 ${cls}/${n}`;
+    if (cls >= n && social.more.size && !social.cheered) { social.cheered = true; cheerClass(n); }
+  }
+  ui.count.textContent = txt;
+  shareMore();
 }
 
 function collect(f) {
@@ -2186,7 +2384,7 @@ function makeFestivalLights(L) {
   p.visible = false; p.frustumCulled = false; return p;
 }
 function setupFun(data) {
-  sky.t = 0; sky.seenF = 0;
+  sky.t = 0; sky.seenF = 0; social.cheered = false;
   fun.data = data.fun || null; fun.ride = null; fun.plan = null; fun.hop = null; fun.bursts.forEach((b) => b.obj.removeFromParent()); fun.bursts = []; fun.show = null; fun.cam = null; fun.watch = 0;
   ui.actions.innerHTML = "";
   setupRail(data); setupSeats(data);
@@ -3113,6 +3311,8 @@ function frame(now) {
   michu.rotation.y += dy * Math.min(1, dt * 6);
   michu.rotation.x = THREE.MathUtils.lerp(michu.rotation.x, me.moving ? 0.18 : 0, Math.min(1, dt * 5));
   if (together.room) { updateFriends(t, dt); sendWhere(groundY); }
+  updateFloaters(t);
+  if (social.pending && !fun.ride && !fun.plan && !fun.hop) { if (skyNow() - social.pending.t < 90e3) gatherTo(social.pending); else social.pending = null; }
   michu.rotation.z = calm ? 0 : Math.sin(t * 1.7) * 0.06 + (t - me.bump < 0.4 ? Math.sin((t - me.bump) * 40) * 0.12 : 0);
   michuShadow.position.set(me.pos.x, groundY + 0.04, me.pos.z);
   michuShadow.scale.setScalar(1 - bob * 0.6);

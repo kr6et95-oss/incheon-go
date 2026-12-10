@@ -44,11 +44,12 @@ class LocalRoom extends Emitter {
   now() { return Date.now(); }
   onMsg(m) {
     if (!m || m.uid === this.uid) return;
-    if (m.t === "hello") { this.peer(m.uid, m.p); this.post({ t: "p", uid: this.uid, p: this.me }); if (this.onAir) this.post({ t: "von", uid: this.uid, on: true }); }
+    if (m.t === "hello") { this.peer(m.uid, m.p); this.post({ t: "p", uid: this.uid, p: this.me }); if (this.onAir) this.post({ t: "von", uid: this.uid, on: true }); if (this.mine) this.post({ t: "more", uid: this.uid, m: this.mine }); }
     else if (m.t === "p") this.peer(m.uid, m.p);
     else if (m.t === "bye") this.drop(m.uid);
     else if (m.t === "state") { this.state = m.s; this.emit("state", m.s); }
     else if (m.t === "react") this.emit("react", m.uid, m.e);
+    else if (m.t === "more") this.emit("more", m.uid, m.m);
     else if (m.t === "voice") this.emit("voice", m.q, m.at, m.d);
     else if (m.t === "von") { this.voiceFrom = m.on ? m.uid : null; this.emit("voiceOn", !!m.on); }
   }
@@ -69,6 +70,8 @@ class LocalRoom extends Emitter {
   async setOpen() { /* 연습 모드는 늘 열려 있어요 */ }
   async setMusic(m) { return this.setState({ ...(this.state || {}), music: m || null }); }   // 함께 걷기 배경 음악 (연습 모드는 'state' 로 전해요)
   async setSky(s) { return this.setState({ ...(this.state || {}), sky: s || null }); }       // 함께 걷기 하늘(밤·불꽃놀이) — 연습 모드는 장소마다 'state'
+  async setCall(c) { return this.setState({ ...(this.state || {}), call: c || null }); }      // 함께 걷기 '모두 모여'
+  sendMore(m) { this.mine = { ...m }; this.post({ t: "more", uid: this.uid, m: this.mine }); }   // 함께 걷기 반응·찾은 조각
   async leave() {
     if (this.onAir) this.voiceOn(false);
     clearInterval(this.timer); this.bye(); window.removeEventListener("pagehide", this.bye);
@@ -238,6 +241,8 @@ class FirebaseWalk extends Emitter {
     u.push(fb.onValue(fb.ref(fb.db, ".info/connected"), (s) => {
       if (s.val() !== true || this.left) return;
       fb.onDisconnect(this.meRef).remove(); fb.set(this.meRef, this.me).catch(() => {});
+      if (this.mine && this.moreRef) { fb.onDisconnect(this.moreRef).remove(); fb.set(this.moreRef, this.mine).catch(() => {}); }
+      if (this.onAir) { const v = fb.ref(fb.db, `walks/${this.code}/voice`); fb.set(fb.ref(fb.db, `walks/${this.code}/voice/on`), true).catch(() => {}); fb.onDisconnect(v).remove(); }
     }));
     u.push(fb.onChildAdded(all, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, s.val(), true); }));
     u.push(fb.onChildChanged(all, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, s.val(), false); }));
@@ -248,15 +253,45 @@ class FirebaseWalk extends Emitter {
     u.push(fb.onValue(fb.ref(fb.db, `walks/${this.code}/music`), (s) => { this.music = s.val() || null; this.emit("music", this.music); }, () => this.emit("music", null)));
     // 하늘: 선생님이 바꾼 밤·낮과 불꽃놀이를 이 장소를 함께 걷는 모두가 같이 봐요 (walks/{코드}/sky/{장소} = { n, f, x, z, t })
     u.push(fb.onValue(fb.ref(fb.db, `walks/${this.code}/sky/${this.place}`), (s) => { this.sky = s.val() || null; this.emit("sky", this.sky); }, () => this.emit("sky", null)));
+    // 반응·찾은 조각: walks/{코드}/more/{장소}/{uid} = { f, e, k } (규칙이 아직 없으면 조용히 건너뛰어요)
+    const moreAll = fb.ref(fb.db, `walks/${this.code}/more/${this.place}`);
+    this.moreRef = fb.ref(fb.db, `walks/${this.code}/more/${this.place}/${this.uid}`);
+    const onMore = (s) => { if (s.key !== this.uid) this.emit("more", s.key, s.val()); };
+    u.push(fb.onChildAdded(moreAll, onMore, () => {})); u.push(fb.onChildChanged(moreAll, onMore, () => {}));
+    u.push(fb.onChildRemoved(moreAll, (s) => { if (s.key !== this.uid) this.emit("more", s.key, null); }, () => {}));
+    // 모두 모여: walks/{코드}/call/{장소} = { x, y, z, t } (선생님 자리)
+    u.push(fb.onValue(fb.ref(fb.db, `walks/${this.code}/call/${this.place}`), (s) => this.emit("call", s.val()), () => {}));
+    // 선생님 방송: walks/{코드}/voice (아트홀 방송과 같은 방식, 학급 코드 전체). 선생님은 자기 목소리를 받지 않아요.
+    const vref = fb.ref(fb.db, `walks/${this.code}/voice`);
+    u.push(fb.onValue(fb.ref(fb.db, `walks/${this.code}/voice/on`), (s) => this.emit("voiceOn", s.val() === true), () => this.emit("voiceOn", false)));
+    if (!this.isTeacher) {
+      const onVoice = (s) => { const v = s.val(); if (/^s\d+$/.test(s.key) && v && typeof v.d === "string") this.emit("voice", Number(v.q), Number(v.t), v.d); };
+      u.push(fb.onChildAdded(vref, onVoice, () => {})); u.push(fb.onChildChanged(vref, onVoice, () => {}));
+    }
     return this;
   }
   async setMusic(m) { try { await this.fb.set(this.fb.ref(this.fb.db, `walks/${this.code}/music`), m || null); } catch (e) { throw friendly(e); } }
   async setSky(s) { try { await this.fb.set(this.fb.ref(this.fb.db, `walks/${this.code}/sky/${this.place}`), s || null); } catch (e) { throw friendly(e); } }
+  async setCall(c) { try { await this.fb.set(this.fb.ref(this.fb.db, `walks/${this.code}/call/${this.place}`), c || null); } catch (e) { throw friendly(e); } }
+  sendMore(m) {
+    this.mine = { ...m }; if (this.left || !this.moreRef) return;
+    this.fb.set(this.moreRef, this.mine).then(() => { if (!this.moreOD) { this.moreOD = true; this.fb.onDisconnect(this.moreRef).remove(); } }).catch(() => { /* 규칙이 아직 없으면 건너뛰어요 */ });
+  }
+  voice(q, at, d) { if (!this.left) this.fb.set(this.fb.ref(this.fb.db, `walks/${this.code}/voice/s${q % 16}`), { q, t: at, d }).catch(() => {}); }
+  async voiceOn(on) {
+    this.onAir = !!on; const r = this.fb.ref(this.fb.db, `walks/${this.code}/voice`);
+    try {
+      if (on) { await this.fb.set(r, { on: true }); await this.fb.onDisconnect(r).remove(); }   // 선생님 연결이 끊기면 방송도 꺼져요
+      else { await this.fb.set(r, null); await this.fb.onDisconnect(r).cancel(); }
+    } catch (e) { throw friendly(e); }
+  }
   send(p) { this.me = { ...p }; if (!this.left) this.fb.set(this.meRef, this.me).catch((e) => this.emit("error", friendly(e))); }
   async leave() {
+    if (this.onAir) await this.voiceOn(false).catch(() => {});
     this.left = true;
     for (const f of this.unsubs) { try { f(); } catch { /* 이미 끊김 */ } }
     try { await this.fb.remove(this.meRef); } catch { /* 닫힌 코드 */ }
+    if (this.moreOD) { try { await this.fb.remove(this.moreRef); } catch { /* 규칙 없음 */ } }
   }
 }
 // 함께 걷기에 들어가요. place = 랜드마크 id, me = { n, c, x, y, z, r, w }

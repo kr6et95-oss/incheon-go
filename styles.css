@@ -2336,7 +2336,19 @@ body.map-pick .mission-panel, body.map-pick .field-hud, body.map-pick .walk-hud 
 .walk-act:hover { border-color: rgba(255,214,110,.9); }
 .walk-act[hidden] { display: none; }
 .walk-act:active { transform: scale(.97); }
+/* 👋 함께 걷기: 반응 이모지 막대 + 선생님 도구(📣 모두 모여 · 🎙 방송) — 왼쪽 아래 */
+.walk-social { position: absolute; left: 14px; bottom: 64px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; z-index: 2; }
+.walk-social[hidden], .walk-lead[hidden] { display: none; }
+.walk-lead { display: flex; flex-wrap: wrap; gap: 8px; }
+.walk-reacts { padding: 2px 6px; border: 1px solid rgba(255,255,255,.14); border-radius: 999px; background: rgba(10,22,18,.8); box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+.walk-reacts button { width: 38px; height: 40px; font-size: 21px; }
+.walk-mic.live { border-color: #ff7a6e; background: rgba(118,22,16,.92); box-shadow: 0 0 0 calc(var(--lv, 0) * 10px) rgba(255,90,78,.28), 0 6px 18px rgba(0,0,0,.25); }
+.walk-onair { z-index: 3; }
 @media (max-width: 700px) {
   .walk-actions { right: 10px; bottom: 58px; gap: 6px; }
   .walk-act { padding: 7px 11px; font-size: 13px; }
+  .walk-social { left: 10px; bottom: 58px; gap: 6px; max-width: 56vw; }
+  .walk-lead { gap: 6px; }
+  .walk-reacts { padding: 1px 4px; }
+  .walk-reacts button { width: 31px; height: 34px; font-size: 18px; }
 }
