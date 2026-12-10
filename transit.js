@@ -260,7 +260,7 @@
     const tr = mkTrack(line.path), st = line.stations, step = i0 < i1 ? 1 : -1, pts = [], stops = [];
     for (let i = i0; i !== i1 + step; i += step) stops.push({ name: st[i][0], at: [st[i][1], st[i][2]], sOn: locate(tr, [st[i][1], st[i][2]]).s });
     stops.forEach((sp, k) => { if (k) pts.push(...cut(tr, stops[k - 1].sOn, sp.sOn).slice(pts.length ? 1 : 0)); });
-    return { pts, stops };
+    return { pts, stops, line: tr };
   }
   function busTrip(r, i0, i1) {
     const chains = r.paths.map(mkTrack), step = i0 < i1 ? 1 : -1, pts = [], stops = [];
@@ -311,7 +311,7 @@
     for (let k = 1; k < trip.stops.length; k++) trip.stops[k].s = Math.max(trip.stops[k].s, trip.stops[k - 1].s + 1);
     const color = kind === "bus" ? BUS_COLOR[src.kind] : src.color, name = kind === "bus" ? `${src.ref}번 버스` : src.name;
     const c = map.getCenter();
-    ride = { kind, src, tr, stops: trip.stops, i: 1, s: 0, v: 0, dwell: 4.2, t: 0, bearing: null, color, name, kmh: KMH[kind === "bus" ? "bus" : src.id] || KMH.rail,
+    ride = { kind, src, tr, lineTr: trip.line || null, stops: trip.stops, i: 1, s: 0, v: 0, dwell: 4.2, t: 0, bearing: null, color, name, kmh: KMH[kind === "bus" ? "bus" : src.id] || KMH.rail,
       back: { center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() }, wasOn: on, vmax: kind === "bus" ? 24 : 48, look: 0, lookDown: 6, heading: null, fov0: map.getVerticalFieldOfView?.() ?? 36.87 };
     try { map.setVerticalFieldOfView?.(58); } catch { /* 옛 지도 엔진: 좁은 시야 그대로 */ }
     import(`./transit-cabin.js?v=${VER}`).then(() => { if (ride && !ride.done) { window.IncheonCabin.show(rideEl, kind === "bus" ? "bus" : src.id === "incheon1" ? "icn1" : src.id === "incheon2" ? "icn2" : "metro", color, kind === "bus" ? src.ref : src.name); rideEl.classList.add("has-cabin"); } }).catch(() => { /* 실내 없이 창틀만 */ });
@@ -350,6 +350,12 @@
     const zoom = Math.min(20, Math.log2((78271.517 * Math.cos(P[1] * 0.0174533)) / (camDist / ((0.5 * H) / Math.tan(fov * 0.00872665)))));
     const center = [P[0] + (Math.sin(br) * ground) / (111320 * Math.cos(P[1] * 0.0174533)), P[1] + (Math.cos(br) * ground) / 111320];
     map.jumpTo({ center, bearing, pitch, zoom });
+    if (R.lineTr && window.IncheonCabin?.setEnv) {   // 전철: 지하 구간이면 터널, 지하 역 가까이면 승강장
+      const U = R.src.under || [], isUnder = (s) => U.some(([a, b]) => s >= a - 5 && s <= b + 5), sl = locate(R.lineTr, P).s;
+      let st = null, best = 170;
+      R.stops.forEach((sp, k) => { const d = Math.abs(sp.s - R.s); if (d < best && isUnder(sp.sOn)) { best = d; st = { dz: sp.s - R.s, name: sp.name, prev: R.stops[k - 1]?.name || "", next: R.stops[k + 1]?.name || "", color: R.color }; } });
+      window.IncheonCabin.setEnv(isUnder(sl), R.v * dt, st);
+    }
     window.IncheonCabin?.frame(dt, R.look, 90 - pitch, fov, Math.min(1, R.v / R.vmax));
     const km = R.s / 1000, total = R.tr.len / 1000;
     $(".ride-bar i", rideEl).style.width = `${((R.s / R.tr.len) * 100).toFixed(1)}%`;
