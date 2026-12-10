@@ -291,6 +291,14 @@
     });
     return { pts, stops };
   }
+  // 타는 동안은 지도의 글자·아이콘을 꺼요: 눈높이로 낮게 볼 때 글자가 겹쳐 쌓이고, 지도 엔진이 오류를 내기도 해요
+  let hiddenLabels = [];
+  function mapLabels(show) {
+    try {
+      if (show) { hiddenLabels.forEach((id) => map.getLayer(id) && map.setLayoutProperty(id, "visibility", "visible")); hiddenLabels = []; return; }
+      for (const l of map.getStyle().layers) if (l.type === "symbol" && l.layout?.visibility !== "none") { map.setLayoutProperty(l.id, "visibility", "none"); hiddenLabels.push(l.id); }
+    } catch { /* 지도 준비 전 */ }
+  }
   let ride = null, rideEl = null, pickRide = null;   // pickRide: 타는 곳·내리는 곳을 고르는 중
   const chime = () => { try { window.IncheonSound?.play?.("chime"); } catch { /* 소리 없이도 괜찮아요 */ } };
   function rideUi() {
@@ -403,6 +411,7 @@
     ride = { kind, src, tr, lineTr: trip.line || null, stops: trip.stops, goal: Math.abs(i1 - i0), needTap: true, bell: false, i: 1, s: 0, v: 0, dwell: 4.2, t: 0, bearing: null, color, name, kmh: KMH[kind === "bus" ? "bus" : src.id] || KMH.rail,
       back: { center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() }, wasOn: on, vmax: kind === "bus" ? 24 : 48, look: 0, lookDown: 6, heading: null, fov0: map.getVerticalFieldOfView?.() ?? 36.87 };
     try { map.setVerticalFieldOfView?.(58); } catch { /* 옛 지도 엔진: 좁은 시야 그대로 */ }
+    mapLabels(false);
     import(`./transit-cabin.js?v=${VER}`).then(() => { if (ride && !ride.done) { window.IncheonCabin.show(rideEl, kind === "bus" ? "bus" : src.id === "incheon1" ? "icn1" : src.id === "incheon2" ? "icn2" : "metro", color, kind === "bus" ? src.ref : src.name, kind === "bus" ? 1 : CARS[src.id] || 6); rideEl.classList.add("has-cabin"); window.IncheonCabin.setInfo?.(ride.sign?.[0] || "", ride.name); } }).catch(() => { /* 실내 없이 창틀만 */ });
     close(); if (kind === "bus") showBus(src); else setOn(true);
     const ui = rideUi(); ui.hidden = false; ui.style.setProperty("--c", color); $(".ride-done", ui).hidden = true; $(".ride-dash", ui).hidden = false; $(".ride-sign", ui).hidden = false;
@@ -471,8 +480,12 @@
     if (R.lineTr && window.IncheonCabin?.setEnv) {   // 전철: 지하 구간이면 터널, 지하 역 가까이면 승강장
       const U = R.src.under || [], isUnder = (s) => U.some(([a, b]) => s >= a - 5 && s <= b + 5), sl = locate(R.lineTr, P).s;
       let st = null, best = 170;
-      R.stops.forEach((sp, k) => { const d = Math.abs(sp.s - R.s); if (d < best && isUnder(sp.sOn)) { best = d; st = { dz: sp.s - R.s, name: sp.name, prev: R.stops[k - 1]?.name || "", next: R.stops[k + 1]?.name || "", color: R.color }; } });
+      R.stops.forEach((sp, k) => { const d = Math.abs(sp.s - R.s); if (d < best) { best = d; st = { dz: sp.s - R.s, name: sp.name, prev: R.stops[k - 1]?.name || "", next: R.stops[k + 1]?.name || "", color: R.color, open: !isUnder(sp.sOn) }; } });   // 지하 역은 지하 승강장, 지상 역은 지붕 있는 승강장
       window.IncheonCabin.setEnv(isUnder(sl), R.v * dt, st, R.v < 0.05 && R.dwell > 0 && R.dwell < (R.i > 1 ? 9 : 1.0));
+    }
+    if (R.kind === "bus" && window.IncheonCabin?.setEnv) {   // 버스: 가까운 정류장에 쉘터와 기다리는 사람
+      let st = null, best = 130; R.stops.forEach((sp) => { const d = Math.abs(sp.s - R.s); if (d < best) { best = d; st = { dz: sp.s - R.s, name: sp.name, color: R.color, bus: true }; } });
+      window.IncheonCabin.setEnv(false, R.v * dt, st, R.v < 0.05 && R.dwell > 0 && (R.i > 1 || R.dwell < 1.0));
     }
     window.IncheonCabin?.frame(dt, R.look, 90 - pitch, fov, Math.min(1, R.v / R.vmax));
     const km = R.s / 1000, total = R.tr.len / 1000;
@@ -513,6 +526,7 @@
     const R = ride; if (!R) return; R.done = true; ride = null;
     rideEl.hidden = true; rideEl.classList.remove("has-cabin"); document.body.classList.remove("transit-riding"); window.IncheonCabin?.hide();
     try { map.setVerticalFieldOfView?.(R.fov0); } catch { /* 그대로 */ }
+    mapLabels(true);
     if (R.kind === "bus") showBus(null); else if (!R.wasOn) setOn(false);
     if (!keepView) map.flyTo({ ...R.back, duration: 1400, essential: true });
   }
