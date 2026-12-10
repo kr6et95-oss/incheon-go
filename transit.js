@@ -55,15 +55,16 @@
     if (layer.hidden) return;
     const box = map.getContainer(), W = box.clientWidth, H = box.clientHeight, zoom = map.getZoom();
     const ok = (p) => p.x > -W && p.x < W * 2 && p.y > -H && p.y < H * 2;   // 화면에서 너무 먼 점(지평선 너머)은 잇지 않아요
+    const cen = map.getCenter(), nearBy = (pt) => !ride || meters(pt, [cen.lng, cen.lat]) < 4500;   // 타 보기(낮은 시점)에서는 먼 점이 엉뚱한 곳에 찍혀요 → 가까운 곳만 그려요
     const wide = Math.max(2.5, Math.min(7, (zoom - 8) * 1.1));
     if (busSel && busDrawn) {
       let path = "";
-      for (const seg of busSel.paths) { let pen = false; for (const pt of seg) { const p = map.project(pt); if (!ok(p)) { pen = false; continue; } path += (pen ? "L" : "M") + p.x.toFixed(1) + " " + p.y.toFixed(1); pen = true; } }
+      for (const seg of busSel.paths) { let pen = false; for (const pt of seg) { if (!nearBy(pt)) { pen = false; continue; } const p = map.project(pt); if (!ok(p)) { pen = false; continue; } path += (pen ? "L" : "M") + p.x.toFixed(1) + " " + p.y.toFixed(1); pen = true; } }
       busDrawn.casing.setAttribute("d", path); busDrawn.stroke.setAttribute("d", path);
       busDrawn.casing.setAttribute("stroke-width", wide + 1.6); busDrawn.stroke.setAttribute("stroke-width", wide * 0.75);
       const see = zoom >= 12.2, names = zoom >= 14, r = Math.max(2, Math.min(4.5, (zoom - 10) * 0.9));
       busDrawn.stops.forEach((d) => {
-        const p = map.project(d.at), vis = see && p.x > -20 && p.x < W + 20 && p.y > -20 && p.y < H + 20;
+        const p = map.project(d.at), vis = see && nearBy(d.at) && p.x > -20 && p.x < W + 20 && p.y > -20 && p.y < H + 20;
         d.dot.style.display = vis ? "" : "none"; d.text.style.display = vis && names ? "" : "none";
         if (!vis) return;
         d.dot.setAttribute("cx", p.x.toFixed(1)); d.dot.setAttribute("cy", p.y.toFixed(1)); d.dot.setAttribute("r", r);
@@ -75,6 +76,7 @@
     for (const d of drawn) {
       let path = "", pen = false;
       for (const pt of d.line.path) {
+        if (!nearBy(pt)) { pen = false; continue; }
         const p = map.project(pt);
         if (!ok(p)) { pen = false; continue; }
         path += (pen ? "L" : "M") + p.x.toFixed(1) + " " + p.y.toFixed(1); pen = true;
@@ -84,7 +86,7 @@
     }
     const showDots = zoom >= 10.6, showAll = zoom >= 12.6, r = Math.max(2.2, Math.min(6, (zoom - 8.5) * 1.05));
     for (const d of dots) {
-      const p = map.project(d.s.at), see = showDots && p.x > -20 && p.x < W + 20 && p.y > -20 && p.y < H + 20;
+      const p = map.project(d.s.at), see = showDots && nearBy(d.s.at) && p.x > -20 && p.x < W + 20 && p.y > -20 && p.y < H + 20;
       d.dot.style.display = see ? "" : "none";
       const label = see && (showAll || (d.s.lines.length > 1 && zoom >= 11.2));
       d.text.style.display = label ? "" : "none";
@@ -133,9 +135,9 @@
     }).join("");
     const lmCount = current.stations.filter(([name]) => near(name).length).length;
     strip.style.setProperty("--c", current.color);
-    strip.innerHTML = `<p class="transit-line-info"><b style="color:${current.color}">${esc(current.name)}</b> · 역 ${current.stations.length}곳${lmCount ? ` · 랜드마크 가까운 역 ${lmCount}곳` : ""}</p><ol class="transit-stops">${rows}</ol>${current.toward ? `<p class="transit-toward">↓ ${esc(current.toward)}으로 이어져요</p>` : ""}`;
+    strip.innerHTML = `<p class="transit-line-info"><b style="color:${current.color}">${esc(current.name)}</b> · 역 ${current.stations.length}곳${lmCount ? ` · 랜드마크 가까운 역 ${lmCount}곳` : ""}</p><p><button type="button" class="bus-show" data-ride-start="rail">🚆 이 노선 타 보기</button></p><ol class="transit-stops">${rows}</ol>${current.toward ? `<p class="transit-toward">↓ ${esc(current.toward)}으로 이어져요</p>` : ""}`;
   }
-  function pick(id) { const l = lines.find((x) => x.id === id); if (!l) return; current = l; renderOverview(); renderChips(); renderStrip(); strip.scrollTop = 0; }
+  function pick(id) { const l = lines.find((x) => x.id === id); if (!l) return; pickRide = null; current = l; renderOverview(); renderChips(); renderStrip(); strip.scrollTop = 0; }
   function open() { renderOverview(); renderChips(); renderStrip(); $("#transit-switch").checked = on; modal.hidden = false; }
   function close() { modal.hidden = true; }
   function goTo(center, zoom) { close(); setOn(true); map.flyTo({ center, zoom: Math.max(map.getZoom(), zoom), pitch: 45, duration: 1800, essential: true }); }
@@ -187,7 +189,7 @@
       : `<p class="transit-toward">이 노선은 정류장 자료가 아직 없어서 다니는 길만 보여 줘요.</p>`;
     busDetail.style.setProperty("--c", c);
     busDetail.innerHTML = `<p class="transit-line-info"><b class="bus-badge" style="background:${c}">${esc(r.ref)}</b> ${BUS_KIND[r.kind]}버스${r.from && r.to ? ` · ${esc(r.from)} ↔ ${esc(r.to)}` : ""}${r.stops.length ? ` · 정류장 ${r.stops.length}곳` : ""}</p>
-      <p><button type="button" class="bus-show" data-bus-show="1">🗺 지도에서 이 버스 길 보기</button>${busSel === r ? ` <button type="button" class="bus-hide" data-bus-hide="1">지도에서 지우기</button>` : ""}</p>${lmHtml}${stops}`;
+      <p>${r.stops.length > 1 ? `<button type="button" class="bus-show" data-ride-start="bus">🚌 이 버스 타 보기</button> ` : ""}<button type="button" class="bus-hide" data-bus-show="1">🗺 지도에서 이 버스 길 보기</button>${busSel === r ? ` <button type="button" class="bus-hide" data-bus-hide="1">지도에서 지우기</button>` : ""}</p>${lmHtml}${stops}`;
   }
   function showBus(r) {   // 지도 위에 이 노선을 그려요
     gBus.replaceChildren(); busSel = r; busDrawn = null;
@@ -229,5 +231,170 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !modal.hidden) close(); });
   $("#transit-switch").addEventListener("change", (e) => setOn(e.target.checked));
   setOn(on);
-  window.IncheonTransit = { open, close, setOn, pick, lines, stations, setTab, showBus, bus: () => bus };
+
+  // ── ④ 타 보기: 3D 지도 위를 운전석 창밖 시점으로 노선을 따라 달려요 ────────────────
+  // 실제보다 훨씬 빨리 감아서 보여 주고, 실제로 걸리는 시간은 어림으로 알려 줘요(평균 빠르기로 계산).
+  const KMH = { arex: 50, maglev: 25, wolmi: 9, bus: 18, rail: 33 };   // 정차 시간을 넣은 평균 빠르기(어림)
+  const mkTrack = (pts) => { const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + meters(pts[i - 1], pts[i])); return { pts, cum, len: cum[cum.length - 1] }; };
+  const trackAt = (tr, s) => {
+    const c = tr.cum; s = Math.max(0, Math.min(tr.len, s)); let lo = 0, hi = c.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (c[m] <= s) lo = m; else hi = m; }
+    const u = (s - c[lo]) / (c[hi] - c[lo] || 1), a = tr.pts[lo], b = tr.pts[hi]; return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+  };
+  const locate = (tr, p) => {   // 선 위에서 p 와 가장 가까운 곳 (s: 처음부터 거리, d: 떨어진 거리)
+    let best = { s: 0, d: Infinity };
+    for (let i = 1; i < tr.pts.length; i++) {
+      const a = tr.pts[i - 1], b = tr.pts[i], k = Math.cos(p[1] * 0.0174533) * 111320, px = (p[0] - a[0]) * k, py = (p[1] - a[1]) * 111320, bx = (b[0] - a[0]) * k, by = (b[1] - a[1]) * 111320;
+      const t = Math.max(0, Math.min(1, (px * bx + py * by) / (bx * bx + by * by || 1))), d = Math.hypot(px - t * bx, py - t * by);
+      if (d < best.d) best = { s: tr.cum[i - 1] + t * (tr.cum[i] - tr.cum[i - 1]), d };
+    }
+    return best;
+  };
+  const cut = (tr, s0, s1) => {   // s0 → s1 구간의 점들 (거꾸로도 돼요)
+    const lo = Math.min(s0, s1), hi = Math.max(s0, s1), out = [trackAt(tr, lo)];
+    tr.pts.forEach((p, i) => { if (tr.cum[i] > lo + 0.5 && tr.cum[i] < hi - 0.5) out.push(p); });
+    out.push(trackAt(tr, hi)); return s0 <= s1 ? out : out.reverse();
+  };
+  // 탈 길 만들기: 타는 곳부터 내리는 곳까지 서는 곳을 차례로 잇는 선
+  function railTrip(line, i0, i1) {
+    const tr = mkTrack(line.path), st = line.stations, step = i0 < i1 ? 1 : -1, pts = [], stops = [];
+    for (let i = i0; i !== i1 + step; i += step) stops.push({ name: st[i][0], at: [st[i][1], st[i][2]], sOn: locate(tr, [st[i][1], st[i][2]]).s });
+    stops.forEach((sp, k) => { if (k) pts.push(...cut(tr, stops[k - 1].sOn, sp.sOn).slice(pts.length ? 1 : 0)); });
+    return { pts, stops };
+  }
+  function busTrip(r, i0, i1) {
+    const chains = r.paths.map(mkTrack), step = i0 < i1 ? 1 : -1, pts = [], stops = [];
+    for (let i = i0; i !== i1 + step; i += step) stops.push({ name: r.stops[i][0], at: [r.stops[i][1], r.stops[i][2]] });
+    stops.forEach((sp, k) => {
+      if (!k) return;
+      const a = stops[k - 1].at, b = sp.at, straight = meters(a, b); let seg = [a, b], bestLen = Infinity;
+      for (const ch of chains) {   // 두 정류장을 잇는 실제 길 조각이 있으면 그 길로, 없으면 곧게 이어요
+        const la = locate(ch, a), lb = locate(ch, b); if (la.d > 90 || lb.d > 90) continue;
+        const len = Math.abs(la.s - lb.s); if (len < bestLen && len < straight * 2.2 + 150) { bestLen = len; seg = cut(ch, la.s, lb.s); }
+      }
+      pts.push(...seg.slice(pts.length ? 1 : 0));
+    });
+    return { pts, stops };
+  }
+  let ride = null, rideEl = null, pickRide = null;   // pickRide: 타는 곳·내리는 곳을 고르는 중
+  const chime = () => { try { window.IncheonSound?.play?.("chime"); } catch { /* 소리 없이도 괜찮아요 */ } };
+  function rideUi() {
+    if (rideEl) return rideEl;
+    rideEl = document.createElement("div"); rideEl.className = "ride"; rideEl.hidden = true;
+    rideEl.innerHTML = `<div class="ride-pillar l"></div><div class="ride-pillar r"></div><div class="ride-roof"></div>
+      <div class="ride-sign"><b class="ride-badge"></b><span class="ride-next"></span></div>
+      <div class="ride-dash"><div class="ride-bar"><i></i></div><p class="ride-stat"></p>
+        <div class="ride-btns"><button type="button" data-ride="speed">⏩ 빠르게</button><button type="button" data-ride="stop">⏹ 내리기</button></div></div>
+      <div class="ride-done glass" hidden></div>`;
+    $("#app").append(rideEl);
+    rideEl.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-ride], [data-lm], [data-xfer]"); if (!b) return;
+      if (b.dataset.ride === "speed") { ride.fast = !ride.fast; b.textContent = ride.fast ? "▶ 보통으로" : "⏩ 빠르게"; }
+      else if (b.dataset.ride === "stop") quitRide();
+      else if (b.dataset.ride === "close") endRide();
+      else if (b.dataset.ride === "again") { endRide(); open(); }
+      else if (b.dataset.lm) { const l = places.find((x) => x.id === b.dataset.lm); endRide(true); if (l) map.flyTo({ center: l.center, zoom: 15.2, pitch: 45, duration: 1800, essential: true }); }
+      else if (b.dataset.xfer) { const [lid, name] = b.dataset.xfer.split("|"); endRide(); open(); pick(lid); startPick("rail", lines.find((l) => l.id === lid), name); }
+    });
+    return rideEl;
+  }
+  function startRide(kind, src, i0, i1) {
+    const trip = kind === "bus" ? busTrip(src, i0, i1) : railTrip(src, i0, i1), tr = mkTrack(trip.pts);
+    if (tr.len < 50) return;
+    trip.stops.forEach((sp, k) => { sp.s = k === 0 ? 0 : k === trip.stops.length - 1 ? tr.len : locate(tr, sp.at).s; });
+    for (let k = 1; k < trip.stops.length; k++) trip.stops[k].s = Math.max(trip.stops[k].s, trip.stops[k - 1].s + 1);
+    const color = kind === "bus" ? BUS_COLOR[src.kind] : src.color, name = kind === "bus" ? `${src.ref}번 버스` : src.name;
+    const c = map.getCenter();
+    ride = { kind, src, tr, stops: trip.stops, i: 1, s: 0, v: 0, dwell: 1.2, t: 0, bearing: null, color, name, kmh: KMH[kind === "bus" ? "bus" : src.id] || KMH.rail,
+      back: { center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() }, wasOn: on, vmax: kind === "bus" ? 110 : 190 };
+    close(); if (kind === "bus") showBus(src); else setOn(true);
+    const ui = rideUi(); ui.hidden = false; ui.style.setProperty("--c", color); $(".ride-done", ui).hidden = true; $(".ride-dash", ui).hidden = false; $(".ride-sign", ui).hidden = false;
+    $(".ride-badge", ui).textContent = name; $('[data-ride="speed"]', ui).textContent = "⏩ 빠르게";
+    document.body.classList.add("transit-riding");
+    rideSign(`이번 역은 ${ride.stops[0].name}`, `곧 출발해요 · 다음은 ${ride.stops[1].name}`); chime();
+    ride.last = performance.now(); requestAnimationFrame(rideFrame);
+  }
+  const stopWord = () => (ride.kind === "bus" ? "정류장" : "역");
+  function rideSign(big, small) { $(".ride-next", rideEl).innerHTML = `<b>${esc(big)}</b><small>${esc(small || "")}</small>`; }
+  function rideFrame(now) {
+    const R = ride; if (!R || R.done) return;
+    const dt = Math.min(0.05, (now - R.last) / 1000); R.last = now;
+    const end = R.quit ? R.stops[Math.min(R.endAt, R.stops.length - 1)] : null, next = R.stops[R.i], vmax = R.vmax * (R.fast ? 2.4 : 1);
+    if (R.dwell > 0) { R.dwell -= dt * (R.fast ? 2 : 1); if (R.dwell <= 0 && (R.i >= R.stops.length || (R.quit && R.arrived))) return rideDone(); }
+    else {
+      const dist = next.s - R.s, vt = Math.min(vmax, Math.sqrt(2 * (vmax / 1.6) * Math.max(0, dist - 2)) + 4);
+      R.v = R.v < vt ? Math.min(vt, R.v + (vmax / 2.2) * dt) : vt; R.s += R.v * dt;
+      if (dist < R.vmax * 2.2 && R.told !== R.i) { R.told = R.i; const last = R.i === R.stops.length - 1 || R.quit; rideSign(`이번 ${stopWord()}은 ${next.name}`, last ? "여기서 내려요" : `다음은 ${R.stops[R.i + 1].name}`); chime(); }
+      if (R.s >= next.s - 1.5) {
+        R.s = next.s; R.v = 0; R.i++; R.dwell = R.kind === "bus" ? 0.7 : 1.3; R.arrived = true;
+        if (R.quit) R.endAt = R.i - 1;
+        else if (R.i < R.stops.length) setTimeout(() => { if (ride === R && !R.done && !R.quit) rideSign(`다음 ${stopWord()}은 ${R.stops[R.i].name}`, `${R.i - 1}번째 ${stopWord()}을 지났어요`); }, 700);
+      } else R.arrived = false;
+    }
+    // 시점: 조금 앞을 바라보고, 방향은 앞뒤를 이은 선을 따라 천천히 돌아요
+    const a = trackAt(R.tr, R.s - 30), b = trackAt(R.tr, Math.min(R.tr.len, R.s + 170)), here = trackAt(R.tr, Math.min(R.tr.len, R.s + 60));
+    if (meters(a, b) > 5) {
+      const want = (Math.atan2((b[0] - a[0]) * Math.cos(a[1] * 0.0174533), b[1] - a[1]) * 180) / Math.PI;
+      if (R.bearing == null) R.bearing = want; else { let d = ((want - R.bearing + 540) % 360) - 180; R.bearing += d * Math.min(1, dt * 2.2); }
+    }
+    map.jumpTo({ center: here, bearing: R.bearing ?? 0, pitch: 79, zoom: R.kind === "bus" ? 17.3 : 16.9 });
+    const km = R.s / 1000, total = R.tr.len / 1000;
+    $(".ride-bar i", rideEl).style.width = `${((R.s / R.tr.len) * 100).toFixed(1)}%`;
+    $(".ride-stat", rideEl).textContent = `${km.toFixed(1)} / ${total.toFixed(1)} km · 실제라면 약 ${Math.max(1, Math.round((km / R.kmh) * 60))}분째 · ${stopWord()} ${Math.max(0, R.i - 1)}/${R.stops.length - 1}`;
+    requestAnimationFrame(rideFrame);
+  }
+  function quitRide() { const R = ride; if (!R || R.done) return; if (R.dwell > 0 && R.i <= 1) return endRide(); R.quit = true; if (R.dwell > 0) { R.endAt = R.i - 1; R.arrived = true; R.dwell = Math.min(R.dwell, 0.3); } else R.endAt = R.i; }
+  function rideDone() {
+    const R = ride; R.done = true;
+    const lastI = R.quit ? Math.max(0, R.endAt) : R.stops.length - 1, from = R.stops[0], to = R.stops[lastI], km = to.s / 1000, min = Math.max(1, Math.round((km / R.kmh) * 60));
+    const walkMinAt = Math.max(1, Math.round((km * 1000 * 1.3) / 67));
+    const nb = places.map((l) => ({ l, d: meters(to.at, l.center) })).filter((x) => x.d < 1000).sort((a, b) => a.d - b.d).slice(0, 3);
+    const xfer = R.kind === "rail" ? (stations.get(to.name)?.lines || []).filter((l) => l !== R.src) : [];
+    $(".ride-dash", rideEl).hidden = true; $(".ride-sign", rideEl).hidden = true;
+    const box = $(".ride-done", rideEl); box.hidden = false;
+    box.innerHTML = `<span class="quiz-step">ARRIVED</span><h2>${esc(to.name)}${R.kind === "bus" ? "" : "역"}에 도착!</h2>
+      <p class="ride-sum"><b style="color:${R.color}">${esc(R.name)}</b> · ${esc(from.name)} → ${esc(to.name)}</p>
+      <ul class="ride-facts"><li><b>${lastI}</b>${stopWord()} 이동</li><li><b>${km.toFixed(1)}</b>km</li><li>실제로는 약 <b>${min}</b>분</li><li>걸어가면 약 <b>${walkMinAt >= 60 ? `${Math.floor(walkMinAt / 60)}시간 ${walkMinAt % 60}` : walkMinAt}</b>분</li></ul>
+      <p class="ride-note">시간은 평균 빠르기(${R.kmh} km/h)로 어림한 값이에요. 기다리는 시간·갈아타는 시간은 넣지 않았어요.</p>
+      ${nb.length ? `<p class="ride-sub">가까운 랜드마크</p><p class="bus-lms">${nb.map(({ l, d }) => `<button type="button" class="transit-lm" data-lm="${esc(l.id)}">📍 ${esc(l.name)} <small>걸어서 약 ${walkMin(d)}분</small></button>`).join("")}</p>` : ""}
+      ${xfer.length ? `<p class="ride-sub">여기서 갈아타기</p><p class="bus-lms">${xfer.map((l) => `<button type="button" class="transit-xfer big" style="--c:${l.color}" data-xfer="${l.id}|${esc(to.name)}">${esc(l.name)}</button>`).join("")}</p>` : ""}
+      <p class="ride-end"><button type="button" class="bus-show" data-ride="again">다른 노선 타 보기</button> <button type="button" class="bus-hide" data-ride="close">지도로 돌아가기</button></p>`;
+    chime();
+  }
+  function endRide(keepView) {
+    const R = ride; if (!R) return; R.done = true; ride = null;
+    rideEl.hidden = true; document.body.classList.remove("transit-riding");
+    if (R.kind === "bus") showBus(null); else if (!R.wasOn) setOn(false);
+    if (!keepView) map.flyTo({ ...R.back, duration: 1400, essential: true });
+  }
+  // 타는 곳·내리는 곳 고르기 (노선도 화면에서)
+  function startPick(kind, src, fromName) {
+    pickRide = { kind, src, from: null };
+    if (fromName) { const i = (kind === "bus" ? src.stops : src.stations).findIndex((s) => s[0] === fromName); if (i >= 0) pickRide.from = i; }
+    paintPick();
+  }
+  function paintPick() {
+    const P = pickRide, host = P?.kind === "bus" ? busDetail : strip; if (!host) return;
+    host.classList.toggle("picking", Boolean(P));
+    let tip = $(".ride-tip", host); if (!P) { tip?.remove(); host.querySelectorAll(".ride-from").forEach((n) => n.classList.remove("ride-from")); return; }
+    if (!tip) { tip = document.createElement("p"); tip.className = "ride-tip"; host.prepend(tip); }
+    const word = P.kind === "bus" ? "정류장" : "역", list = P.kind === "bus" ? P.src.stops : P.src.stations;
+    tip.innerHTML = P.from == null ? `🚏 <b>타는 ${word}</b>을 눌러요 <button type="button" data-pick-cancel="1">그만두기</button>` : `<b>${esc(list[P.from][0])}</b>에서 타요 → 🏁 <b>내리는 ${word}</b>을 눌러요 <button type="button" data-pick-cancel="1">그만두기</button>`;
+    host.querySelectorAll(".transit-stop").forEach((li, i) => li.classList.toggle("ride-from", i === P.from));
+    tip.scrollIntoView({ block: "nearest" });
+  }
+  function pickStop(i) {
+    const P = pickRide; if (!P) return false;
+    if (P.from == null) { P.from = i; paintPick(); return true; }
+    if (i === P.from) return true;
+    pickRide = null; startRide(P.kind, P.src, P.from, i); return true;
+  }
+  modal.addEventListener("click", (e) => {   // 다른 누름 처리보다 먼저(캡처) 받아서, 고르는 중에는 역을 누르면 '타는 곳·내리는 곳'이 돼요
+    const go = e.target.closest("[data-ride-start]"), cancel = e.target.closest("[data-pick-cancel]"), li = e.target.closest(".transit-stop");
+    if (cancel) { e.stopPropagation(); pickRide = null; paintPick(); renderStrip(); if (bus) renderBusDetail(); return; }
+    if (go) { e.stopPropagation(); if (go.dataset.rideStart === "bus") { if (busCur) startPick("bus", busCur); } else startPick("rail", current); return; }
+    if (pickRide && li && !e.target.closest("[data-lm], [data-line]")) { e.stopPropagation(); pickStop([...li.parentNode.children].indexOf(li)); }
+  }, true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ride) { if (ride.done) endRide(); else quitRide(); } });
+  window.IncheonTransit = { open, close, setOn, pick, lines, stations, setTab, showBus, bus: () => bus, startRide, ride: () => ride };
 })();
