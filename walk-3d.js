@@ -1888,6 +1888,7 @@ async function open(id) {
   // 첫 화면: 가장 가까운 남은 조각 쪽을 바라보게
   const next = frags.filter((f) => !f.taken).sort((a, b) => a.pos.distanceTo(me.pos) - b.pos.distanceTo(me.pos))[0];
   if (next) view.yaw = Math.atan2(me.pos.x - next.pos.x, me.pos.z - next.pos.z);
+  view.yaw += world?.def?.walk?.startTurn || 0;   // 첫 화면을 나무·벽이 가리는 장면은 조금 돌려서 시작해요
   view.dist = 14; view.cd = null; view.lift = 0; view.pitch = 0.4; view.target.set(me.pos.x, me.h + HOVER, me.pos.z);
   updateCount();
   ui.loading.hidden = true;

@@ -943,6 +943,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start",
         fwLift: 35,   // 불꽃놀이: 가로수 위로 보이게 더 높이 쏘아요
+        startTurn: 0.9,   // 첫 화면: 은행나무에 가리지 않게 조금 돌려서 시작해요
         ambience: "열린 공원 잔디밭 사람들",
         model: { url: "./assets/walk/campmarket.glb?v=20261208a", parts: "./assets/walk/campmarket-movers.glb?v=20261207f", brightness: 0.95 },
         fragments: [
