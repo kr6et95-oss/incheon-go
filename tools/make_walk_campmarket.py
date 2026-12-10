@@ -543,6 +543,7 @@ for (x, z, yaw) in ((-80.0, 37.5, 0.3), (-75.0, 42.0, 3.4)):
 out = sys.argv[1] if len(sys.argv) > 1 else "campmarket.glb"
 os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
 m.save(out, "campmarket-walk")
+from retile_glb import retile; retile(out)   # 120 m 칸으로 나눠 화면 밖 칸은 안 그리게 (tools/retile_glb.py)
 
 # ── 움직이는 것 ──────────────────────────────────────────────────────────
 # 찻길의 차 (오른쪽 통행: 동쪽으로 가는 차 = 남쪽 차선 아님, 담장 쪽 차선). 횡단보도에 미추가 있으면 정지선 앞에서 서요.

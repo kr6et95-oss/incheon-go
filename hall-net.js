@@ -13,6 +13,49 @@ const CONFIG = () => window.INCHEON_GO_FIREBASE;
 export const hallMode = () => (CONFIG()?.databaseURL ? "firebase" : "local");
 export const cleanCode = (s) => String(s || "").trim().toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 24);
 
+// ── 탐험대원(프로필)마다 따로 쓰는 Firebase 익명 계정 ─────────────────────────────
+// 태블릿 한 대를 여러 학생이 나눠 쓰면 대원마다 다른 익명 계정을 써요. 그래야 '내 사진', 우리 반 기록, 홀 자리가 섞이지 않아요.
+// 첫 대원(p1)은 예전처럼 기본 앱을 그대로 써서, 이미 올린 사진과 기록이 계속 이어져요. (gallery.js 도 이 이름을 함께 써요)
+const DEFAULT_APP = "[DEFAULT]";
+export const explorerId = () => { const id = window.incheonGo?.getProfileId?.(); return typeof id === "string" && id ? id : "p1"; };
+export const appName = () => { const id = explorerId(); return id === "p1" ? DEFAULT_APP : `incheongo-${id.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40)}`; };
+export function firebaseApp(appM, name = appName()) {   // name: 불러오기 전에 정한 이름 (그사이 대원을 바꿔도 섞이지 않게)
+  return appM.getApps().find((a) => a.name === name) || (name === DEFAULT_APP ? appM.initializeApp(CONFIG()) : appM.initializeApp(CONFIG(), name));
+}
+
+// ── 별명: 한글·영어·숫자만, 12자까지, 나쁜 말은 막아요 (gallery.js 도 같이 써요) ─────────────
+// 그림 문자·보이지 않는 글자·주소 같은 기호는 조용히 지워요. 나쁜 말 목록은 띄어쓰기·숫자·기호를 빼고 비교해요.
+const NICK_BAD = [
+  "시발", "씨발", "씨빨", "시빨", "씨바", "ㅅㅂ", "ㅆㅂ", "ㅅㅃ", "병신", "븅신", "빙신", "ㅂㅅ", "ㅄ", "개새", "개색", "개섀", "개세끼",
+  "새끼", "섀끼", "쌔끼", "새기", "좆", "존나", "졸라", "존내", "ㅈㄴ", "지랄", "ㅈㄹ", "닥쳐", "꺼져", "미친", "ㅁㅊ", "썅", "쌍년",
+  "엿먹", "엠창", "느금", "니애미", "니미", "애미", "애비", "걸레", "창녀", "찐따", "애자", "틀딱", "급식충", "일베", "섹스",
+  "야동", "보지", "자지", "변태", "똥꼬", "죽어", "뒤져", "디져", "죽여", "fuck", "fuk", "shit", "bitch", "sex", "porn", "dick",
+  "ㅅㄲ", "시벌", "씨벌", "씨부랄", "등신", "또라이", "ㅗㅗ", "sibal", "ssibal", "shibal", "tlqkf", "qudtls",
+  "pussy", "asshole", "cunt", "nigg", "hitler", "nazi", "stupid", "idiot",
+];
+// 좋은 낱말 속에 우연히 들어 있는 경우(정보지킴이 → 보지, 새기록 → 새기, 제일베스트 → 일베)는 먼저 빼고 살펴요.
+const NICK_OK = ["지킴이", "새기록", "베스트"];
+const NICK_LATIN_SHORT = new Set(["sex", "shit", "dick", "fuk"]);   // 영어 짧은 말은 한 낱말 안에서만 (push it, bus ex… 는 괜찮아요)
+export const cleanNick = (s) => String(s ?? "").normalize("NFC").replace(/[^가-힣ㄱ-ㅎㅏ-ㅣA-Za-z0-9 _-]/g, "").replace(/\s+/g, " ").trim().slice(0, 12).trim();
+export function nickProblem(s) {
+  const nick = cleanNick(s);
+  if (!nick) return "별명을 한글·영어·숫자로 써 주세요.";
+  let low = nick.toLowerCase();
+  NICK_OK.forEach((w) => { low = low.split(w).join(" "); });
+  const leetOf = (t) => t.replace(/[0134578@$]/g, (c) => ({ 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "t", 8: "b", "@": "a", $: "s" }[c]));
+  const only = (t) => t.replace(/[^가-힣ㄱ-ㅎㅏ-ㅣa-z]/g, "");
+  const bare = only(low), leet = only(leetOf(low));
+  const noJamo = bare.replace(/[ㄱ-ㅎㅏ-ㅣ]/g, "");   // 시ㅇ발 처럼 낱자를 끼워 넣은 것
+  // 영어 짧은 말: 띄어 쓴 낱말마다, 그리고 한 글자씩 띄어 쓴 것(f u c k)은 붙여서 살펴요
+  const words = low.split(" ").map((t) => only(leetOf(t))).filter(Boolean);
+  if (words.length > 1 && words.every((t) => t.length === 1)) words.push(words.join(""));
+  const bad = NICK_BAD.some((w) => (NICK_LATIN_SHORT.has(w)
+    ? words.some((t) => t.includes(w))
+    : bare.includes(w) || leet.includes(w) || noJamo.includes(w)));
+  return bad ? "그 별명은 쓸 수 없어요. 친구가 들어도 기분 좋은 별명을 지어 주세요." : "";
+}
+const safeMe = (p) => ({ ...p, n: cleanNick(p?.n) || "탐험가" });
+
 export class HallError extends Error {
   constructor(code, message) { super(message || code); this.code = code; }
 }
@@ -30,7 +73,7 @@ class LocalRoom extends Emitter {
     super();
     this.mode = "local"; this.code = code || "연습"; this.isTeacher = !!teacher;
     this.uid = "L" + Math.random().toString(36).slice(2, 10);
-    this.me = { ...me }; this.peers = new Map(); this.stateKey = `incheongo.${ns}.local:${this.code}`;
+    this.me = safeMe(me); this.peers = new Map(); this.stateKey = `incheongo.${ns}.local:${this.code}`;
     this.ch = new BroadcastChannel(`incheongo-${ns}:${this.code}`);
     this.ch.onmessage = (e) => this.onMsg(e.data);
     try { this.state = JSON.parse(localStorage.getItem(this.stateKey)) || null; } catch { this.state = null; }
@@ -59,7 +102,7 @@ class LocalRoom extends Emitter {
     if (uid === this.voiceFrom) { this.voiceFrom = null; this.emit("voiceOn", false); }   // 방송하던 창이 닫혔어요
   }
   gc() { const now = Date.now(); for (const [uid, v] of this.peers) if (now - v.seen > 7000) this.drop(uid); }
-  send(p) { this.me = { ...p }; this.post({ t: "p", uid: this.uid, p: this.me }); }
+  send(p) { this.me = safeMe(p); this.post({ t: "p", uid: this.uid, p: this.me }); }
   react(e) { this.post({ t: "react", uid: this.uid, e }); }
   voice(q, at, d) { this.post({ t: "voice", uid: this.uid, q, at, d }); }
   async voiceOn(on) { this.onAir = !!on; this.post({ t: "von", uid: this.uid, on: !!on }); }
@@ -80,17 +123,19 @@ class LocalRoom extends Emitter {
 }
 
 // ── Firebase ───────────────────────────────────────────────────────────────
-let fbp = null;
+const fbps = new Map();   // 앱 이름(대원)마다 하나
 async function firebase() {
-  if (fbp) return fbp;
-  fbp = (async () => {
-    const [appM, authM, dbM] = await Promise.all([import(`${SDK}/firebase-app.js`), import(`${SDK}/firebase-auth.js`), import(`${SDK}/firebase-database.js`)]);
-    const app = appM.getApps().length ? appM.getApp() : appM.initializeApp(CONFIG());
-    const auth = authM.getAuth(app);
-    await new Promise((resolve) => { const stop = authM.onAuthStateChanged(auth, () => { stop(); resolve(); }); });
-    return { ...authM, ...dbM, app, auth, db: dbM.getDatabase(app) };
-  })();
-  try { return await fbp; } catch (e) { fbp = null; throw e; }
+  const name = appName();
+  if (!fbps.has(name)) {
+    fbps.set(name, (async () => {
+      const [appM, authM, dbM] = await Promise.all([import(`${SDK}/firebase-app.js`), import(`${SDK}/firebase-auth.js`), import(`${SDK}/firebase-database.js`)]);
+      const app = firebaseApp(appM, name);
+      const auth = authM.getAuth(app);
+      await new Promise((resolve) => { const stop = authM.onAuthStateChanged(auth, () => { stop(); resolve(); }); });
+      return { ...authM, ...dbM, app, auth, db: dbM.getDatabase(app) };
+    })());
+  }
+  try { return await fbps.get(name); } catch (e) { fbps.delete(name); throw e; }
 }
 
 // 선생님: 구글 계정으로 로그인 (선생님 목록은 database.rules.json 이 정해요)
@@ -125,7 +170,7 @@ class FirebaseRoom extends Emitter {
   constructor(fb, code, me, teacher) {
     super();
     this.fb = fb; this.mode = "firebase"; this.code = code; this.isTeacher = !!teacher;
-    this.uid = fb.auth.currentUser.uid; this.me = { ...me }; this.offset = 0; this.unsubs = []; this.joinedAt = Date.now();
+    this.uid = fb.auth.currentUser.uid; this.me = safeMe(me); this.offset = 0; this.unsubs = []; this.joinedAt = Date.now();
     this.base = `halls/${code}`;
   }
   r(path) { return this.fb.ref(this.fb.db, `${this.base}/${path}`); }
@@ -169,7 +214,7 @@ class FirebaseRoom extends Emitter {
     return this;
   }
   send(p) {
-    this.me = { ...p };
+    this.me = safeMe(p);
     if (this.left) return;
     this.fb.set(this.meRef, this.me).catch((e) => this.emit("error", friendly(e)));
   }
@@ -203,6 +248,7 @@ class FirebaseRoom extends Emitter {
 // 아트홀에 들어가요. me = { n: 별명, c: 색 번호, x, y, z, r, s, w }
 export async function joinHall({ code, me, teacher = false }) {
   code = cleanCode(code);
+  const bad = nickProblem(me?.n); if (bad) throw new HallError("nick", bad);
   if (hallMode() === "local") return new LocalRoom("연습", me, teacher);   // 연습 모드는 한 방뿐이에요
   if (code.length < 3) throw new HallError("code", "학급 코드를 써 주세요.");
   let fb;
@@ -221,7 +267,7 @@ class FirebaseWalk extends Emitter {
   constructor(fb, code, place, me, teacher) {
     super();
     this.fb = fb; this.mode = "firebase"; this.code = code; this.place = place; this.isTeacher = !!teacher;
-    this.uid = fb.auth.currentUser.uid; this.me = { ...me }; this.offset = 0; this.unsubs = [];
+    this.uid = fb.auth.currentUser.uid; this.me = safeMe(me); this.offset = 0; this.unsubs = [];
   }
   now() { return Date.now() + this.offset; }
   async start() {
@@ -285,7 +331,7 @@ class FirebaseWalk extends Emitter {
       else { await this.fb.set(r, null); await this.fb.onDisconnect(r).cancel(); }
     } catch (e) { throw friendly(e); }
   }
-  send(p) { this.me = { ...p }; if (!this.left) this.fb.set(this.meRef, this.me).catch((e) => this.emit("error", friendly(e))); }
+  send(p) { this.me = safeMe(p); if (!this.left) this.fb.set(this.meRef, this.me).catch((e) => this.emit("error", friendly(e))); }
   async leave() {
     if (this.onAir) await this.voiceOn(false).catch(() => {});
     this.left = true;
@@ -297,6 +343,7 @@ class FirebaseWalk extends Emitter {
 // 함께 걷기에 들어가요. place = 랜드마크 id, me = { n, c, x, y, z, r, w }
 export async function joinWalk({ code, place, me, teacher = false }) {
   code = cleanCode(code); place = String(place || "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40) || "park";
+  const bad = nickProblem(me?.n); if (bad) throw new HallError("nick", bad);
   if (hallMode() === "local") return new LocalRoom("연습", me, teacher, `walk:${place}`);
   if (code.length < 3) throw new HallError("code", "학급 코드를 써 주세요.");
   let fb;
@@ -309,11 +356,11 @@ export async function joinWalk({ code, place, me, teacher = false }) {
 }
 
 // ── 현장 사진 갤러리(선생님이 승인한 사진)를 홀 화면에 띄울 때 ─────────────────────────
-let fsp = null;
+const fsps = new Map();   // 앱 이름(대원)마다 하나
 async function firestore() {
-  if (fsp) return fsp;
-  fsp = (async () => { const fb = await firebase(); const fs = await import(`${SDK}/firebase-firestore.js`); return { fb, fs, db: fs.getFirestore(fb.app) }; })();
-  try { return await fsp; } catch (e) { fsp = null; throw e; }
+  const name = appName();
+  if (!fsps.has(name)) fsps.set(name, (async () => { const fb = await firebase(); const fs = await import(`${SDK}/firebase-firestore.js`); return { fb, fs, db: fs.getFirestore(fb.app) }; })());
+  try { return await fsps.get(name); } catch (e) { fsps.delete(name); throw e; }
 }
 // 승인된 사진 목록(작은 그림 포함, 최신 48장)
 export async function galleryList() {

@@ -1,0 +1,47 @@
+"""한 덩어리로 저장된 걷기 장면 GLB 를 네모 칸(tile m)마다 노드 하나씩으로 다시 나눕니다. (AI 생성 아님, 2026-12-10)
+
+장면이 메시 하나뿐이면 카메라 뒤·화면 밖 부분까지 매번 다 그리고(70만 삼각형), 길을 누를 때마다 레이캐스트가 모든 삼각형을 검사해요.
+칸으로 나누면 화면 밖 칸은 three.js 가 건너뛰고(frustum culling), 걸어 보기(walk-3d.js)가 먼 칸을 숨기고, 레이캐스트도 칸의 경계 구로 먼저 걸러요.
+삼각형·색·재질(보통/유리·물)·16비트 위치 눈금까지 원래 파일과 똑같아요(칸마다 노드만 나뉘어요).
+
+사용: python tools/retile_glb.py <장면.glb> [칸 m = 120]   → 그 자리에서 바꿔요 (이미 노드가 여럿이면 건너뜀)
+      make_walk_*.py 가 저장한 뒤 retile(out) 로 불러요.
+"""
+import os, sys
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from glbread import read_glb, read_triangles
+from glbkit import _write_packed
+
+
+def retile(path, tile=120.0):
+    js, _ = read_glb(path)
+    if len(js["nodes"]) > 1:
+        print("  skip (already tiled)", path); return
+    name = js["nodes"][0].get("name") or os.path.splitext(os.path.basename(path))[0]
+    extras = js["scenes"][js.get("scene", 0)].get("extras")
+    node = js["nodes"][0]
+    t0 = np.array(node.get("translation", [0.0, 0.0, 0.0])); s0 = float(node.get("scale", [1.0])[0])
+    T, C, G, _, _, _ = read_triangles(path)
+    # 원래 16비트 눈금(같은 원점·같은 간격)을 그대로 써요: 꼭짓점이 한 점도 움직이지 않고, 칸 경계에 틈도 안 생겨요.
+    Q = np.round((T.reshape(-1, 3) - t0) / s0).astype(np.int64); Cf = C.reshape(-1, 4)
+    assert np.abs(Q).max() <= 32767
+    # 같은 자리·같은 색 꼭짓점은 하나로 (원래 파일처럼 인덱스로 나눠 써요)
+    _, first, inv = np.unique(np.concatenate([Q, Cf.astype(np.int64)], 1), axis=0, return_index=True, return_inverse=True)
+    V, Cv, tri = Q[first].astype(np.int16), Cf[first], inv.reshape(-1, 3)
+    cen = T.mean(1)
+    ix = np.floor((cen[:, 0] - cen[:, 0].min()) / tile).astype(np.int64); iz = np.floor((cen[:, 2] - cen[:, 2].min()) / tile).astype(np.int64)
+    packs, nodes = [], []
+    for kx, kz in sorted(set(zip(ix.tolist(), iz.tolist()))):
+        s = (ix == kx) & (iz == kz)
+        used, li = np.unique(tri[s].ravel(), return_inverse=True); lt = li.reshape(-1, 3); g = G[s]
+        groups = [x for x in (lt[~g], lt[g]) if len(x)]
+        mats = [0, 1] if len(groups) == 2 else ([1] if g.all() else [0])
+        packs.append((V[used], Cv[used], groups, mats, t0, s0, None))
+        nodes.append({"name": f"{name}-{kx}_{kz}", "mesh": len(packs) - 1, "translation": t0.tolist(), "scale": [s0] * 3})
+    print(f"retile {path}: {len(T)} tris -> {len(packs)} tiles of {tile} m")
+    _write_packed(path, name, packs, nodes, list(range(len(nodes))), extras)
+
+
+if __name__ == "__main__":
+    retile(sys.argv[1], float(sys.argv[2]) if len(sys.argv) > 2 else 120.0)

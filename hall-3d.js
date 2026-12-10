@@ -51,13 +51,16 @@ const onAir = { known: null, since: 0, lastQ: -1, timer: 0, starting: false };
 window.IncheonHall = { open: (o) => open(o), debug: () => ({ me, view, peers, room, state, hall, camera, walkTo, requestSit, standUp, setStateLocal: (s) => applyState(s), voice: () => ({ pa, caster, onAir }) }) };
 
 // ── 프로필 ───────────────────────────────────────────────────────────────
+// 탐험대원(프로필)마다 따로 저장해요. 태블릿을 나눠 써도 별명이 섞이지 않아요. 첫 대원(p1)은 예전 저장 자리 그대로예요.
+const forExplorer = (base) => { const id = window.incheonGo?.getProfileId?.() || "p1"; return id === "p1" ? base : `${base}:${id}`; };
 function loadProfile() {
   let p = null;
-  try { p = JSON.parse(localStorage.getItem(PROFILE_KEY)); } catch { /* 없음 */ }
-  if (!p) { try { const g = JSON.parse(localStorage.getItem("incheonGo.galleryProfile")); if (g) p = { n: g.nickname, code: g.code }; } catch { /* 없음 */ } }
+  try { p = JSON.parse(localStorage.getItem(forExplorer(PROFILE_KEY))); } catch { /* 없음 */ }
+  if (!p) { try { const g = JSON.parse(localStorage.getItem(forExplorer("incheonGo.galleryProfile"))); if (g) p = { n: g.nickname, code: g.code }; } catch { /* 없음 */ } }
+  if (!p) { try { const b = JSON.parse(localStorage.getItem(PROFILE_KEY)); if (b?.code) p = { code: b.code }; } catch { /* 없음 */ } }   // 새 대원: 같은 기기의 학급 코드만 빌려요
   return p || {};
 }
-function saveProfile(p) { try { localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); } catch { /* 저장 못 해도 계속 */ } }
+function saveProfile(p) { try { localStorage.setItem(forExplorer(PROFILE_KEY), JSON.stringify(p)); } catch { /* 저장 못 해도 계속 */ } }
 
 // ── 화면 만들기 ──────────────────────────────────────────────────────────
 function build() {

@@ -24,6 +24,10 @@ const SUN_DIRECTION = new THREE.Vector3(-90, 130, 95).normalize(); // 해 방향
 const LOW_POWER = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700;
 const SHADOW_RANGE_KM = LOW_POWER ? 1.2 : 3;
 const SHADOW_MIN_ZOOM = LOW_POWER ? 15 : 14;
+// 아주 큰 모형(model.map = 가벼운 지도용 모형, tools/map_lod.py)은 멀리서는 가벼운 것을, 이 확대 이상 다가가면 원래 모형을 그려요.
+// 원래 모형은 DETAIL_DROP_ZOOM 아래로 멀어지거나 지도 가운데가 3 km 넘게 떠나면 내려놓아(메모리 비우기) 다시 가벼운 것만 둬요.
+const DETAIL_ZOOM = 17;
+const DETAIL_DROP_ZOOM = 16;
 
 const dracoLoader = new DRACOLoader();
 dracoLoader.setDecoderPath("https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/libs/draco/gltf/");
@@ -56,7 +60,7 @@ function disposeObject(root) {
     materials.forEach((material) => {
       if (!material) return;
       Object.values(material).forEach((value) => {
-        if (value?.isTexture) value.dispose();
+        if (value?.isTexture && value !== shadowTexture) value.dispose();   // 바닥 그림자 그림은 모든 랜드마크가 나눠 써요
       });
       material.dispose();
     });
@@ -424,7 +428,10 @@ function prepareModel(gltf, def, renderer, baseGltf = null) {
     source.position.x -= fitted.center.x;
     source.position.z -= fitted.center.z;
   }
-  source.position.y += -fitted.bounds.min.y + (options.groundOffset || 0);
+  // 지도용 가벼운 모형(tools/map_lod.py)은 원래 모형의 가장 낮은 높이를 적어 둬요: 두 모형이 바뀌어도 같은 높이에 서요.
+  const lodMinY = source.userData?.lod?.minY;
+  const minY = fit === "none" && typeof lodMinY === "number" ? lodMinY * source.scale.y : fitted.bounds.min.y;
+  source.position.y += -minY + (options.groundOffset || 0);
 
   const root = new THREE.Group();
   root.name = `${def.englishName || def.id} · fitted landmark`;
@@ -588,12 +595,15 @@ const landmarkLayer = {
     );
     entries.forEach((entry) => {
       if (entry.root) entry.root.visible = false;
+      if (entry.detail?.root) entry.detail.root.visible = false;
     });
     if (visible.length === 0) return;
 
     const mapMatrix = new THREE.Matrix4().fromArray(matrixArray);
     const now = performance.now();
     const zoom = this.map.getZoom();
+    // 가까이 다가갔고 원래 모형이 준비됐으면 원래 모형, 아니면 가벼운 지도용 모형(또는 하나뿐인 모형)
+    const drawRoot = (entry) => (entry.detail?.root && zoom >= DETAIL_ZOOM - 0.25 ? entry.detail.root : entry.root);
     this.renderer.resetState();
     if (!this.scene.environment) {
       // 하늘·주변 빛 반사(유리·물·금속이 살아나도록). 처음 그릴 때 한 번만 만듭니다.
@@ -612,10 +622,11 @@ const landmarkLayer = {
     this.renderer.clearDepth();
     // 그림자 지도: 모델·햇빛·그림자 카메라가 모두 그 랜드마크 기준이라, 그림자 진 랜드마크가 하나뿐이고 자라나는 중이 아니면
     // 지난번 그림자를 그대로 써요(매 화면 2048² 그림자를 다시 그리지 않게). 둘 이상이면 서로 덮어쓰니 그때마다 새로 그려요.
-    const shadowCount = visible.filter((e) => e.root.userData.shadowFit && zoom >= SHADOW_MIN_ZOOM && distanceKm(mapCenter, e.def.center) <= SHADOW_RANGE_KM).length;
+    const shadowCount = visible.filter((e) => drawRoot(e).userData.shadowFit && zoom >= SHADOW_MIN_ZOOM && distanceKm(mapCenter, e.def.center) <= SHADOW_RANGE_KM).length;
 
     visible.forEach((entry) => {
-      const { root, def } = entry;
+      const { def } = entry;
+      const root = drawRoot(entry);
       let exposure = 1.25;
       let beamOpacity = 0;
       let fxProgress = null;
@@ -677,9 +688,10 @@ const landmarkLayer = {
         key.shadow.normalBias = (fit.radius * 2) / key.shadow.mapSize.x * 1.2;
       }
       key.shadow.intensity = shadowed ? 0.9 : 0;
-      const reuse = shadowed && shadowCount === 1 && this.lastShadow === entry && entry.revealStartedAt === null && !entry.shadowDirty;
+      // 가벼운 모형 ↔ 원래 모형이 바뀌면 그림자도 새로 그려요(그래서 랜드마크가 아니라 그린 모형으로 비교해요).
+      const reuse = shadowed && shadowCount === 1 && this.lastShadow === root && entry.revealStartedAt === null && !entry.shadowDirty;
       this.renderer.shadowMap.needsUpdate = shadowed && !reuse;
-      if (shadowed) { this.lastShadow = shadowCount === 1 ? entry : null; entry.shadowDirty = false; }
+      if (shadowed) { this.lastShadow = shadowCount === 1 ? root : null; entry.shadowDirty = false; }
       this.camera.projectionMatrix.copy(mapMatrix).multiply(entry.matrix);
       this.renderer.toneMappingExposure = exposure;
       this.renderer.render(this.scene, this.camera);
@@ -691,6 +703,7 @@ const landmarkLayer = {
   onRemove() {
     entries.forEach((entry) => {
       if (entry.root) disposeObject(entry.root);
+      if (entry.detail?.root) disposeObject(entry.detail.root);
     });
     dracoLoader.dispose();
     this.renderer?.dispose();
@@ -704,6 +717,7 @@ function attachRoot(entry, root, status) {
   landmarkLayer.scene?.add(root);
   map.getContainer().dataset[`landmark_${entry.def.id.replace(/-/g, "_")}`] = status;
   map.triggerRepaint();
+  if (status === "ready") updateDetail(entry, map.getCenter().toArray(), map.getZoom(), paddedBounds(map));
 }
 
 function loadLandmark(entry) {
@@ -717,7 +731,34 @@ function loadLandmark(entry) {
     return;
   }
   entry.status = "loading";
+  // 가벼운 지도용 모형(model.map)이 있으면 그것부터 세워요. 원래 모형은 가까이 다가가면 updateDetail 이 받아요.
+  const lite = Boolean(def.model.map);
+  loadModelRoot(def, lite).then(
+    (root) => attachRoot(entry, root, "ready"),
+    (error) => {
+      if (lite) {
+        // 가벼운 모형을 못 받으면 원래 모형으로 다시 해 봐요.
+        console.warn(`${def.name} 지도용 가벼운 모형을 불러오지 못해 원래 모형을 씁니다.`, error);
+        loadModelRoot(def, false).then(
+          (root) => { entry.detail = { status: "failed" }; attachRoot(entry, root, "ready"); },
+          (fullError) => {
+            console.error(`${def.name} GLB 를 불러오지 못했습니다. 임시 표시로 대신합니다.`, fullError);
+            attachRoot(entry, createPlaceholder(def), "placeholder");
+          }
+        );
+        return;
+      }
+      console.error(`${def.name} GLB 를 불러오지 못했습니다. 임시 표시로 대신합니다.`, error);
+      attachRoot(entry, createPlaceholder(def), "placeholder");
+    }
+  );
+}
+
+// GLB 를 받아 지도에 놓을 Group 으로. lite = 지도용 가벼운 모형(model.map, 움직이는 조각까지 한 파일에 합쳐져 있어요).
+// wanted(): 받는 사이에 필요 없어졌으면(지도를 멀리 당겼으면) 무거운 배치 계산(prepareModel)을 하지 않고 null 을 돌려줘요.
+function loadModelRoot(def, lite, wanted = null) {
   const load = (url) => gltfLoader.loadAsync(new URL(url, document.baseURI).href);
+  if (lite) return load(def.model.map).then((gltf) => prepareModel(gltf, def, landmarkLayer.renderer, null));
   // 받침(model.base)은 없어도 건물은 보여야 하므로, 받침을 못 받으면 건물만 세웁니다.
   const baseLoad = def.model.base
     ? load(def.model.base).catch((error) => {
@@ -732,21 +773,54 @@ function loadLandmark(entry) {
         return null;
       })
     : Promise.resolve(null);
-  Promise.all([load(def.model.url), baseLoad, partsLoad]).then(
-    ([gltf, baseGltf, partsGltf]) => {
-      try {
-        if (partsGltf) gltf.scene.add(partsGltf.scene);
-        attachRoot(entry, prepareModel(gltf, def, landmarkLayer.renderer, baseGltf), "ready");
-      } catch (error) {
-        console.error(`${def.name} 모델을 배치하지 못했습니다.`, error);
-        attachRoot(entry, createPlaceholder(def), "placeholder");
-      }
-    },
-    (error) => {
-      console.error(`${def.name} GLB 를 불러오지 못했습니다. 임시 표시로 대신합니다.`, error);
-      attachRoot(entry, createPlaceholder(def), "placeholder");
+  return Promise.all([load(def.model.url), baseLoad, partsLoad]).then(([gltf, baseGltf, partsGltf]) => {
+    if (partsGltf) gltf.scene.add(partsGltf.scene);
+    if (wanted && !wanted()) {
+      disposeObject(gltf.scene);
+      if (baseGltf) disposeObject(baseGltf.scene);
+      return null;
     }
-  );
+    try {
+      return prepareModel(gltf, def, landmarkLayer.renderer, baseGltf);
+    } catch (error) {
+      console.error(`${def.name} 모델을 배치하지 못했습니다.`, error);
+      throw error;
+    }
+  });
+}
+
+// 가벼운 모형을 쓰는 랜드마크: 가까이(DETAIL_ZOOM 이상) 화면에 들어오면 원래 모형을 받고, 멀어지면 내려놓아요.
+function updateDetail(entry, mapCenter, zoom, view) {
+  if (!entry.def.model?.map || entry.status !== "ready") return;
+  // 받다가 실패했으면 30초 뒤 다시 해 봐요(학교 와이파이가 잠깐 끊겼을 수 있어요). retryAt 이 없는 실패는 가벼운 모형부터 못 받은 경우라 원래 모형이 이미 서 있어요.
+  if (entry.detail?.status === "failed") {
+    if (!entry.detail.retryAt || performance.now() < entry.detail.retryAt) return;
+    entry.detail = null;
+  }
+  if (!entry.detail && entry.restored && zoom >= DETAIL_ZOOM && inView(view, entry.def)) {
+    const detail = { status: "loading", root: null };
+    entry.detail = detail;
+    loadModelRoot(entry.def, false, () => entry.detail === detail).then(
+      (root) => {
+        if (entry.detail !== detail) { if (root) disposeObject(root); return; }   // 받는 사이에 멀어져 내려놓았어요
+        detail.status = "ready"; detail.root = root; root.visible = false;
+        landmarkLayer.scene?.add(root);
+        map.triggerRepaint();
+      },
+      (error) => {
+        console.warn(`${entry.def.name} 원래 모형을 불러오지 못해 가벼운 모형을 계속 씁니다.`, error);
+        if (entry.detail === detail) entry.detail = { status: "failed", retryAt: performance.now() + 30000 };
+      }
+    );
+  } else if (entry.detail && entry.detail.status !== "failed" && (!entry.restored || zoom < DETAIL_DROP_ZOOM || distanceKm(mapCenter, entry.def.center) > 3)) {
+    const { root } = entry.detail;
+    entry.detail = null;
+    if (root) {
+      root.removeFromParent();
+      disposeObject(root);
+      if (landmarkLayer.lastShadow === root) landmarkLayer.lastShadow = null;
+    }
+  }
 }
 
 // 지도 범위를 사방으로 조금 넓힌 것. 기울인 화면 가장자리의 건물이 갑자기 사라지지 않게 합니다.
@@ -783,6 +857,7 @@ function preloadNearbyModels() {
   const view = paddedBounds(map);
   entries.forEach((entry) => {
     if (entry.status === "idle" && shouldLoad(entry, mapCenter, zoom, view)) loadLandmark(entry);
+    updateDetail(entry, mapCenter, zoom, view);
   });
 }
 
@@ -794,6 +869,7 @@ function setLandmarkState(id, restored, reveal) {
   if (entry.restored && (reveal || shouldLoad(entry, map.getCenter().toArray(), map.getZoom(), paddedBounds(map)))) {
     loadLandmark(entry);
   }
+  updateDetail(entry, map.getCenter().toArray(), map.getZoom(), paddedBounds(map));
   map.triggerRepaint();
 }
 

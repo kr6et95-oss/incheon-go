@@ -4,10 +4,17 @@
 // - 사진은 휴대폰에서 작게 줄여(위치 정보 EXIF 도 함께 사라짐) Firestore 에 글자(base64)로 저장합니다.
 //   그래서 Cloud Storage 없이 무료(Spark) 요금제로 쓸 수 있어요.
 // 설정: gallery-config.js, 보안 규칙: firestore.rules, 안내: docs/GALLERY_SETUP.md
+// - 학급 코드는 공개되는 게시물(posts)에 넣지 않아요. 선생님과 올린 학생만 읽는 postClasses/{게시물 id} 에 따로 둬요.
+// - 탐험대원(프로필)마다 학급 코드·별명과 익명 계정을 따로 써요(hall-net.js 의 appName). 첫 대원은 예전 그대로예요.
 
 const SDK = "https://www.gstatic.com/firebasejs/13.4.0";
 const CONFIG = window.INCHEON_GO_FIREBASE;
-const PROFILE_KEY = "incheonGo.galleryProfile";
+const VER = new URL(import.meta.url).search || "";
+const NET = () => import(`./hall-net.js${VER}`);   // 대원별 Firebase 앱 이름, 별명 검사를 아트홀과 함께 써요
+const PROFILE_BASE = "incheonGo.galleryProfile";
+const explorerId = () => window.incheonGo?.getProfileId?.() || "p1";
+const profileKey = () => (explorerId() === "p1" ? PROFILE_BASE : `${PROFILE_BASE}:${explorerId()}`);   // 첫 대원은 예전 저장 자리
+const UPLOADS_PER_DAY = 20;     // firestore.rules 의 uploadQuota 와 같은 숫자
 const world = window.INCHEON_GO_WORLD;
 const landmarkById = new Map(world.landmarks.map((l) => [l.id, l]));
 const chapterName = new Map(world.chapters.map((c) => [c.id, c.name]));
@@ -21,29 +28,53 @@ const body = $("#gallery-body");
 const summary = $("#gallery-summary");
 const openButton = $("#gallery-button");
 
-let fb = null;          // Firebase 함수 모음
+let fb = null;          // Firebase 함수 모음 (지금 대원의 앱)
+const fbByApp = new Map();
 let posts = [];         // 공개된 게시물
 let isTeacher = false;
 let view = "list";
 const filters = { grade: "", classNum: "", landmark: "" };
 
 function loadProfile() {
-  try { return JSON.parse(localStorage.getItem(PROFILE_KEY)) || null; } catch { return null; }
+  try { return JSON.parse(localStorage.getItem(profileKey())) || null; } catch { return null; }
 }
 function saveProfile(profile) {
-  try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch { /* 저장이 안 돼도 이번 접속에서는 쓸 수 있어요 */ }
+  try { localStorage.setItem(profileKey(), JSON.stringify(profile)); } catch { /* 저장이 안 돼도 이번 접속에서는 쓸 수 있어요 */ }
+}
+// 새 대원이 처음 들어올 때: 같은 기기의 다른 대원이 쓰던 학급 코드만 미리 채워 줘요(별명은 비워 둬요).
+function codeFromOtherProfiles() {
+  try {
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (key === PROFILE_BASE || key?.startsWith(`${PROFILE_BASE}:`)) {
+        const code = JSON.parse(localStorage.getItem(key))?.code;
+        if (typeof code === "string" && code) return code;
+      }
+    }
+  } catch { /* 없음 */ }
+  return "";
 }
 
 async function ensureFirebase() {
-  if (fb) return fb;
-  const [app, auth, store] = await Promise.all([
-    import(`${SDK}/firebase-app.js`),
-    import(`${SDK}/firebase-auth.js`),
-    import(`${SDK}/firebase-firestore.js`),
-  ]);
-  const firebaseApp = app.initializeApp(CONFIG);
-  fb = { ...auth, ...store, auth: auth.getAuth(firebaseApp), db: store.getFirestore(firebaseApp) };
-  await new Promise((resolve) => { const stop = fb.onAuthStateChanged(fb.auth, () => { stop(); resolve(); }); });
+  const net = await NET();
+  const name = net.appName();
+  if (!fbByApp.has(name)) {
+    fbByApp.set(name, (async () => {
+      const [app, auth, store] = await Promise.all([
+        import(`${SDK}/firebase-app.js`),
+        import(`${SDK}/firebase-auth.js`),
+        import(`${SDK}/firebase-firestore.js`),
+      ]);
+      const firebaseApp = net.firebaseApp(app, name);
+      const bundle = { ...auth, ...store, name, auth: auth.getAuth(firebaseApp), db: store.getFirestore(firebaseApp) };
+      await new Promise((resolve) => { const stop = bundle.onAuthStateChanged(bundle.auth, () => { stop(); resolve(); }); });
+      return bundle;
+    })());
+  }
+  let next;
+  try { next = await fbByApp.get(name); } catch (e) { fbByApp.delete(name); throw e; }
+  if (fb && fb.name !== name) isTeacher = false;   // 대원을 바꿨어요: 선생님 확인은 새로 해요
+  fb = next;
   return fb;
 }
 
@@ -61,6 +92,7 @@ function friendlyError(error) {
   const code = error?.code || "";
   if (code.includes("failed-precondition")) return "선생님: Firestore 색인을 만들어야 해요. (안내서 6단계)";
   if (code.includes("permission-denied")) return "권한이 없어요. 학급 코드가 닫혔거나 선생님 계정이 등록되지 않았을 수 있어요.";
+  if (error?.message === "quota") return `오늘은 사진을 ${UPLOADS_PER_DAY}장 올렸어요. 내일 또 올려 주세요.`;
   if (code.includes("unavailable") || code.includes("network")) return "인터넷 연결을 확인해 주세요.";
   if (code.includes("popup")) return "로그인 창이 닫혔어요. 다시 시도해 주세요.";
   if (code.includes("operation-not-allowed")) return "Firebase 콘솔에서 로그인 방법(익명, Google)을 켜 주세요.";
@@ -176,12 +208,14 @@ async function showDetail(id, list = posts) {
 // ── 학급 참여 ───────────────────────────────────────────────────────────
 function showJoin() {
   view = "join";
+  const known = loadProfile();
+  const code = known?.code || codeFromOtherProfiles();
   summary.textContent = "처음 한 번만 학급 코드와 별명을 정해요.";
   body.innerHTML = `
     <form class="gallery-form" data-form="join">
       <button type="button" class="gallery-btn ghost" data-go="back">← 목록으로</button>
-      <label>학급 코드 <small>선생님이 알려 준 코드</small><input name="code" required maxlength="20" autocomplete="off" placeholder="예: 6-3-K4PZ" /></label>
-      <label>별명 <small>실제 이름 대신 별명을 써 주세요 (12자까지)</small><input name="nickname" required maxlength="12" autocomplete="off" placeholder="예: 갯벌탐험대" /></label>
+      <label>학급 코드 <small>선생님이 알려 준 코드</small><input name="code" required maxlength="20" autocomplete="off" placeholder="예: 6-3-K4PZ" value="${esc(code)}" /></label>
+      <label>별명 <small>실제 이름 대신 별명을 써 주세요 (한글·영어·숫자 12자까지)</small><input name="nickname" required maxlength="12" autocomplete="off" placeholder="예: 갯벌탐험대" value="${esc(known?.nickname || "")}" /></label>
       <p class="gallery-error" aria-live="polite"></p>
       <button type="submit" class="gallery-btn primary">들어가기</button>
     </form>`;
@@ -190,10 +224,13 @@ function showJoin() {
 async function submitJoin(form) {
   const err = $(".gallery-error", form);
   const code = form.code.value.trim().toUpperCase();
-  const nickname = form.nickname.value.trim();
-  if (!code || !nickname) { err.textContent = "학급 코드와 별명을 모두 써 주세요."; return; }
+  if (!code || !form.nickname.value.trim()) { err.textContent = "학급 코드와 별명을 모두 써 주세요."; return; }
   err.textContent = "확인하는 중…";
   try {
+    const net = await NET();
+    const problem = net.nickProblem(form.nickname.value);
+    if (problem) { err.textContent = problem; return; }
+    const nickname = net.cleanNick(form.nickname.value);
     await ensureFirebase();
     const snap = await fb.getDoc(fb.doc(fb.db, "classes", code));
     if (!snap.exists()) { err.textContent = "없는 학급 코드예요. 선생님께 다시 확인해 주세요."; return; }
@@ -290,6 +327,28 @@ function shrink(img, maxSide, maxChars, quality = 0.78) {
   throw new Error("too-big");
 }
 
+// 올린 수 세기: uploadQuota/{uid} = { n: 이번 24시간에 올린 수, since: 세기 시작한 때, last: 마지막으로 올린 때, post: 마지막 게시물 id }
+// 하루(24시간)에 UPLOADS_PER_DAY 장, 10초에 한 장까지. 실제로 막는 것은 firestore.rules 예요.
+// 고쳐 쓸 값 후보를 차례로 돌려줘요(기기 시계가 틀려 '새로 세기'가 거절되면 '하나 더하기'로 다시 해 봐요).
+// 새 규칙이 아직 없어 읽을 수 없으면 null (예전 방식으로 올려요).
+async function quotaChoices(uid, postId) {
+  const ref = fb.doc(fb.db, "uploadQuota", uid);
+  let snap;
+  try { snap = await fb.getDoc(ref); } catch (error) {
+    if (String(error?.code || "").includes("permission-denied")) return null;
+    throw error;
+  }
+  const now = fb.serverTimestamp();
+  const fresh = { ref, data: { n: 1, since: now, last: now, post: postId } };
+  if (!snap.exists()) return [fresh];
+  const q = snap.data();
+  const n = Number(q.n) || 0;
+  const more = n < UPLOADS_PER_DAY ? [{ ref, data: { n: n + 1, since: q.since, last: now, post: postId } }] : [];
+  const dayOver = Date.now() - (q.since?.toMillis?.() || 0) > 24 * 3600 * 1000;
+  if (!dayOver && !more.length) return [{ ...fresh, full: true }];   // 다 쓴 것 같아도 기기 시계가 늦을 수 있어 한 번만 '새로 세기'를 해 봐요
+  return dayOver ? [fresh, ...more] : more;
+}
+
 async function submitUpload(form) {
   const err = $(".gallery-error", form);
   const submit = $("button[type=submit]", form);
@@ -301,33 +360,58 @@ async function submitUpload(form) {
   submit.disabled = true;
   err.textContent = "사진을 줄이는 중…";
   try {
+    if ((await NET()).nickProblem(profile.nickname)) throw new Error("nick");   // 예전에 저장한 별명도 한 번 더 살펴요
     const img = await loadImage(file);
     const image = shrink(img, 1280, 440000);
     const thumb = shrink(img, 360, 45000, 0.68);
     err.textContent = "올리는 중…";
     const user = await ensureStudentAuth();
     const postRef = fb.doc(fb.collection(fb.db, "posts"));
-    const batch = fb.writeBatch(fb.db);
-    batch.set(postRef, {
+    const choices = await quotaChoices(user.uid, postRef.id);
+    const post = {
       uid: user.uid,
-      classCode: profile.code,
       grade: profile.grade,
       classNum: profile.classNum,
-      nickname: profile.nickname.slice(0, 12),
+      nickname: (await NET()).cleanNick(profile.nickname) || "탐험가",
       landmark: form.landmark.value,
       caption: form.caption.value.trim().slice(0, 120),
       verified: isVerifiedAt(form.landmark.value),
       status: "pending",
       createdAt: fb.serverTimestamp(),
       thumb,
-    });
-    batch.set(fb.doc(fb.db, "photos", postRef.id), { uid: user.uid, image });
-    await batch.commit();
+    };
+    const write = async (quota) => {
+      const batch = fb.writeBatch(fb.db);
+      if (quota) {
+        // 학급 코드는 공개 게시물이 아니라 비공개 postClasses 에 둬요. 올린 수는 uploadQuota 에 함께 적어요(규칙이 확인해요).
+        batch.set(postRef, post);
+        batch.set(fb.doc(fb.db, "postClasses", postRef.id), { uid: user.uid, classCode: profile.code });
+        batch.set(quota.ref, quota.data);
+      } else {
+        // 선생님이 새 firestore.rules 를 아직 게시하지 않았을 때만: 예전 모양 그대로 올려요. (새 규칙을 게시하면 이 길은 쓰이지 않아요)
+        batch.set(postRef, { ...post, classCode: profile.code });
+      }
+      batch.set(fb.doc(fb.db, "photos", postRef.id), { uid: user.uid, image });
+      await batch.commit();
+    };
+    if (!choices) await write(null);
+    else {
+      for (let i = 0; i < choices.length; i += 1) {
+        try { await write(choices[i]); break; } catch (error) {
+          if (i < choices.length - 1 && String(error?.code || "").includes("permission-denied")) continue;
+          // 새 규칙에서 거절: 학급 코드가 닫혔거나, 10초 안에 또 올렸거나, 하루 몫을 다 썼어요
+          if (String(error?.code || "").includes("permission-denied")) throw new Error(choices[i].full ? "quota" : "denied-new");
+          throw error;
+        }
+      }
+    }
     summary.textContent = "올렸어요! 선생님이 확인하면 갤러리에 보여요.";
     await showMine();
   } catch (error) {
     submit.disabled = false;
-    err.textContent = error?.message === "too-big" ? "사진이 너무 커요. 다른 사진으로 해 보세요."
+    err.textContent = error?.message === "nick" ? "별명을 바꿔 주세요. 아래 '학급 코드·별명 바꾸기'를 눌러요."
+      : error?.message === "denied-new" ? "지금은 올릴 수 없어요. 조금 전에 올렸다면 10초 뒤에 다시 해 보세요. 계속 안 되면 학급 코드가 닫혔는지 선생님께 여쭤 보세요."
+      : error?.message === "too-big" ? "사진이 너무 커요. 다른 사진으로 해 보세요."
       : error?.message === "image" ? "사진을 열 수 없어요. 다른 사진으로 해 보세요." : friendlyError(error);
   }
 }
@@ -359,10 +443,21 @@ async function showMine() {
 }
 
 async function deletePost(id) {
+  await ensureFirebase();
   const batch = fb.writeBatch(fb.db);
   batch.delete(fb.doc(fb.db, "photos", id));
   batch.delete(fb.doc(fb.db, "posts", id));
-  await batch.commit();
+  batch.delete(fb.doc(fb.db, "postClasses", id));   // 예전 게시물은 이 문서가 없어도 괜찮아요(규칙이 허락해요)
+  try {
+    await batch.commit();
+  } catch (error) {
+    // 새 firestore.rules 를 아직 게시하기 전이면 postClasses 를 지울 권한이 없어요: 예전처럼 둘만 지워요.
+    if (!String(error?.code || "").includes("permission-denied")) throw error;
+    const legacy = fb.writeBatch(fb.db);
+    legacy.delete(fb.doc(fb.db, "photos", id));
+    legacy.delete(fb.doc(fb.db, "posts", id));
+    await legacy.commit();
+  }
 }
 
 // ── 우리 반 협동 목표 ─────────────────────────────────────────────────────
@@ -378,8 +473,9 @@ async function syncProgress() {
   if (!summary) return;
   try {
     const user = await ensureStudentAuth();
+    const net = await NET();
     await fb.setDoc(fb.doc(fb.db, "classes", profile.code, "members", user.uid), {
-      nickname: profile.nickname.slice(0, 12),
+      nickname: net.nickProblem(profile.nickname) ? "탐험가" : net.cleanNick(profile.nickname),
       missions: Math.min(500, summary.missions | 0),
       cards: Math.min(100, summary.cards | 0),
       gold: Math.min(100, summary.gold | 0),
@@ -461,6 +557,7 @@ async function showTeacher() {
       <p class="gallery-empty">${esc(fb.auth.currentUser?.email || "이 계정")}은(는) 선생님 목록에 없어요.<br />firestore.rules 의 선생님 이메일 목록을 확인해 주세요.</p>`;
     return;
   }
+  scrubLegacyClassCodes();
   const [pendingSnap, classSnap] = await Promise.all([
     fb.getDocs(fb.query(fb.collection(fb.db, "posts"), fb.where("status", "==", "pending"), fb.limit(200))),
     fb.getDocs(fb.collection(fb.db, "classes")),
@@ -503,11 +600,35 @@ async function showTeacher() {
       </div>`).join("")}</div>`;
 }
 
+// 예전 게시물에는 학급 코드(classCode)가 공개로 들어 있어요. 선생님이 관리 화면을 열 때마다 조용히 지워요.
+// (게시물·사진은 그대로예요. 새 firestore.rules 를 게시하기 전이면 권한이 없어 그냥 넘어가요)
+let scrubbing = false;
+async function scrubLegacyClassCodes() {
+  if (scrubbing) return;
+  scrubbing = true;
+  try {
+    // 새 규칙이 게시됐는지 먼저 가볍게 확인해요(예전 규칙이면 uploadQuota 를 읽을 수 없어요). 아니면 사진 글자를 괜히 내려받지 않아요.
+    await fb.getDoc(fb.doc(fb.db, "uploadQuota", fb.auth.currentUser.uid));
+    for (let round = 0; round < 20; round += 1) {
+      const snap = await fb.getDocs(fb.query(fb.collection(fb.db, "posts"), fb.orderBy("classCode"), fb.limit(100)));
+      if (snap.empty) break;
+      const batch = fb.writeBatch(fb.db);
+      snap.docs.forEach((d) => batch.update(d.ref, { classCode: fb.deleteField() }));
+      await batch.commit();
+      if (snap.size < 100) break;
+    }
+  } catch { /* 다음에 다시 해요 */ } finally { scrubbing = false; }
+}
+
+// 학급 코드 뒷부분 6글자(헷갈리는 I·L·O·0·1 은 빼요). 고르게 뽑으려고 31의 배수(248) 밖의 값은 버려요.
 function randomCode(grade, classNum) {
   const letters = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
   let tail = "";
-  const bytes = crypto.getRandomValues(new Uint8Array(4));
-  bytes.forEach((b) => { tail += letters[b % letters.length]; });
+  while (tail.length < 6) {
+    for (const b of crypto.getRandomValues(new Uint8Array(12))) {
+      if (b < 248 && tail.length < 6) tail += letters[b % letters.length];
+    }
+  }
   return `${grade}-${classNum}-${tail}`;
 }
 
@@ -595,7 +716,13 @@ body.addEventListener("click", async (event) => {
       return void showMine();
     }
     if (t.dataset.approve || t.dataset.hide) {
-      await fb.updateDoc(fb.doc(fb.db, "posts", t.dataset.approve || t.dataset.hide), { status: t.dataset.approve ? "approved" : "hidden" });
+      const id = t.dataset.approve || t.dataset.hide;
+      const status = t.dataset.approve ? "approved" : "hidden";
+      const ref = fb.doc(fb.db, "posts", id);
+      // 예전 게시물이면 공개하면서 남은 학급 코드도 지워요. (새 규칙 게시 전이면 상태만 바꿔요)
+      if (minePosts.find((p) => p.id === id)?.classCode !== undefined) {
+        try { await fb.updateDoc(ref, { status, classCode: fb.deleteField() }); } catch { await fb.updateDoc(ref, { status }); }
+      } else await fb.updateDoc(ref, { status });
       return void showTeacher();
     }
     if (t.dataset.toggleClass) {

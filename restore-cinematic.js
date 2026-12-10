@@ -428,7 +428,8 @@ async function play(chapterId, options = {}) {
 
   const [michuGltf, ...landmarkGltfs] = await Promise.all([
     withTimeout(loadGLB(MICHU_URL).catch(() => null), LOAD_TIMEOUT_MS),
-    ...defs.map((def) => withTimeout(loadGLB(def.model.url).catch(() => null), LOAD_TIMEOUT_MS)),
+    // 여럿을 작게 늘어놓는 장면이라 아주 큰 모형은 지도용 가벼운 모형(model.map)으로 받아요 (센트럴파크 원래 모형은 꼭짓점 100만 개가 넘어요)
+    ...defs.map((def) => withTimeout((def.model.map ? loadGLB(def.model.map).catch(() => loadGLB(def.model.url)) : loadGLB(def.model.url)).catch(() => null), LOAD_TIMEOUT_MS)),
   ]);
   shell.label.textContent = "";
   if (shell.finished) return shell.done;

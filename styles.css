@@ -2563,3 +2563,81 @@ body.transit-riding .transit-layer, body.transit-riding .maplibregl-control-cont
 .ride.ride-fadeout .ride-fade { opacity: 1; } .ride.ride-fadein .ride-fade { animation: ride-in .8s ease forwards; }
 @keyframes ride-in { from { opacity: 1; } to { opacity: 0; } }
 .ride-done { z-index: 3; } .ride.ride-fadeout .ride-dash, .ride.ride-fadeout .ride-sign { z-index: 3; }
+
+/* ==========================================================================
+   아이들이 읽는 글자 키우기 (2026-12-10)
+   본문(미션 이름·설명, 문제 장면, 알아두기, 보기, 시작 화면 안내)은 14px 이상.
+   작은 꼬리표(난이도·지역 이름표)는 12px 이상. 한글 꼬리표는 자간을 넓히지 않아요.
+   ========================================================================== */
+.mission-name b { font-size: 15px; line-height: 1.35; word-break: keep-all; }
+.mission-name small { font-size: 14px; line-height: 1.4; word-break: keep-all; }
+.mission-number { font-size: 13px; }
+.mission-state { font-size: 13px; }
+.mission-item.bonus:not(.complete) .mission-state { font-size: 12px; letter-spacing: 0; }
+.mission-group-head { font-size: 12.5px; letter-spacing: 0; }
+.mission-group-head b { font-size: 12.5px; }
+.mission-head .eyebrow { font-size: 12.5px; letter-spacing: 0; }
+.mission-filter button { font-size: 14px; }
+.restore-label { font-size: 12.5px; }
+.level-row, .level-row b, .level-row select { font-size: 13.5px; }
+.panel-link, .reset-progress { font-size: 12.5px; white-space: nowrap; }
+.panel-foot { flex-wrap: wrap; justify-content: center; gap: 4px 12px; }
+.status::after { display: none; }   /* 꾸밈용 영어 꼬리표 'INCHEON ONLY' 는 숨겨요 */
+.chapter-tab { padding: 0 2px; font-size: 12.5px; white-space: nowrap; letter-spacing: -.02em; }
+/* 글자를 키운 만큼: 지역 탭 5개는 한 줄에, 목록 높이는 조금 줄여 미션 창이 화면 아래로 넘치지 않게 */
+.chapter-tabs { grid-template-columns: repeat(5, 1fr); gap: 4px; }
+@media (min-width: 761px) { .mission-list { max-height: min(420px, calc(100vh - 450px)); } }
+.game-tile b { font-size: 15px; }
+.game-tile small { font-size: 13px; }
+.game-tile em { font-size: 13px; }
+.quiz-step { font-size: 12.5px; letter-spacing: .02em; }
+.quiz-step:empty { display: none; }
+.quiz-story { font-size: 15px; }
+.quiz-words { font-size: 14px; }
+.quiz-feedback { font-size: 15px; }
+.quiz-explain { font-size: 15px; }
+.quiz-explain b { font-size: 13px; letter-spacing: .02em; }
+.answer-button { font-size: 16px; }
+.answer-button.ox-btn { font-size: 30px; }   /* O·X 글자는 크게 그대로 */
+.answer-button > span { font-size: 13px; }
+.mini-help { font-size: 14.5px; }
+.site-marker span { font-size: 12px; letter-spacing: 0; }
+.site-marker i { font-size: 12px; }
+.intro-kicker { font-size: 12px; letter-spacing: .04em; }
+.intro-subtitle { font-size: 15px; word-break: keep-all; }
+.intro-continue, .story-log p, .grade-label small { word-break: keep-all; }
+.story-log span { font-size: 12px; letter-spacing: .02em; }
+.story-log p { font-size: 14.5px; }
+.grade-label small, .mode-card small { font-size: 13px; }
+.mode-card b { font-size: 15px; }
+.grade-button { font-size: 14px; }
+.grade-options { grid-template-columns: repeat(3, 1fr); }
+.explore-only { font-size: 13.5px; }
+.brand small { font-size: 11.5px; letter-spacing: 0; }
+.hero-copy p { font-size: 12px; letter-spacing: .06em; }
+.panel-heading span { font-size: 13px; letter-spacing: 0; }
+/* 시작 버튼: 둘째 줄에 '오늘의 코스' */
+.start-game { height: auto; min-height: 54px; padding: 9px 17px; row-gap: 2px; }
+.start-game i { grid-row: span 2; }
+.start-game small { grid-column: 2 / -1; font-size: 13px; font-weight: 600; letter-spacing: 0; line-height: 1.35; opacity: .82; word-break: keep-all; }
+.start-game small:empty { display: none; }
+/* 맞힌 보기·틀린 보기를 색만이 아니라 ✓ / ✗ 표시로도 알려 줘요 (보통 퀴즈는 app.js 가 A·B·C 자리를 바꿔요) */
+.ev-choice.correct::after, .ox-btn.correct::after, .order-item.correct::after { content: "✓"; }
+.ev-choice.wrong::after, .ox-btn.wrong::after, .sort-bin.wrong::after, .order-item.wrong::after { content: "✗"; }
+.ev-choice.correct::after, .ev-choice.wrong::after, .order-item.correct::after, .order-item.wrong::after,
+.ox-btn.correct::after, .ox-btn.wrong::after, .sort-bin.wrong::after { margin-left: auto; padding-left: 8px; font-size: 19px; font-weight: 900; line-height: 1; }
+.ox-btn.correct::after, .ox-btn.wrong::after, .sort-bin.wrong::after { margin-left: 8px; padding-left: 0; }
+.answer-button.wrong > span { background: rgba(255,119,119,.18); color: #ff9b9b; }
+
+@media (max-width: 760px) {
+  .answer-button { font-size: 15px; }
+  .quiz-card h2 { font-size: 19px; }
+  /* 미추가 'GO!' 글자를 가리지 않게: 미추를 조금 작게, 제목은 오른쪽을 비워 둬요 */
+  .intro-michu { width: 66px; height: 74px; right: 2px; top: 6px; }
+  .intro-card h1 { font-size: clamp(30px, 10vw, 56px); padding-right: 62px; }
+}
+@media (max-width: 360px) {
+  .grade-button { font-size: 12.5px; padding: 6px 2px; }
+  .intro-card h1 { font-size: 28px; padding-right: 56px; }
+  .intro-michu { width: 56px; height: 64px; }
+}

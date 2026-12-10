@@ -335,6 +335,7 @@ crowd_person(m, 44.0, 59.4, 0.0, rnd, y=spine_y(0.6) + 0.0)
 out = sys.argv[1] if len(sys.argv) > 1 else "gwangseongbo.glb"
 os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
 m.save(out, "gwangseongbo-walk")
+from retile_glb import retile; retile(out)   # 120 m 칸으로 나눠 화면 밖 칸은 안 그리게 (tools/retile_glb.py)
 
 # ── 움직이는 것: 해협을 오가는 배, 갈매기 ──────────────────────────────────
 B1 = build(lambda mm: fishing_boat(mm, 0.0, stripe=hexcol("#2c5fa8"), rnd=rnd))

@@ -701,4 +701,7 @@ print("street carts", n_st)
 print("promenade length", round(float(S[-1])), "m, lamps", n_lamp)
 
 if __name__ == "__main__":
-    save_tiles(m, sys.argv[1] if len(sys.argv) > 1 else "wolmi-theme-park.glb", "wolmi-theme-park", tile=200.0)
+    out = sys.argv[1] if len(sys.argv) > 1 else "wolmi-theme-park.glb"
+    save_tiles(m, out, "wolmi-theme-park", tile=200.0)
+    from map_lod import write_map_lod   # 지도용 가벼운 모형 wolmi-theme-park-map.glb (tools/map_lod.py) — world.js model.map 의 ?v= 도 올려 주세요
+    write_map_lod(out)

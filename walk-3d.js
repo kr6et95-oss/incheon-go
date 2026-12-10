@@ -480,7 +480,9 @@ let ui = null, renderer, scene, camera, sunLight, raf = 0, lastTime = 0, ambLigh
 let world = null;        // 지금 열린 랜드마크: { id, def, root, statics, movers, grid, frags, spots }
 let michu = null, michuShadow = null, michuGlow = null;
 const michuMats = []; let michuOp = 1;   // 카메라가 바짝 붙으면 미추를 살짝 비치게 (앞을 가리지 않게)
-const cache = new Map(); // 랜드마크 id → 불러온 gltf 들 (다시 열 때 빠르게)
+const cache = new Map(); // 랜드마크 id → 불러온 gltf 들 (다시 열 때 빠르게). 넣은·쓴 순서대로라 맨 앞이 가장 오래 안 쓴 장면이에요.
+// 장면 하나가 꼭짓점 수십만~백만 개라, 최근에 걸은 곳 몇 개만 남기고 나머지는 GPU·메모리에서 비워요 (태블릿은 하나만).
+const WALK_CACHE_MAX = LOW_POWER ? 1 : 2;
 const keys = new Set();
 const view = { yaw: 0.6, pitch: 0.5, dist: 17, target: new THREE.Vector3(), lastDrag: -10 };
 const me = { pos: new THREE.Vector3(), h: 0, goal: null, dir: new THREE.Vector3(0, 0, 1), moving: false, bump: 0 };
@@ -802,8 +804,13 @@ function makeFragment(spotPos) {
 }
 
 // ── 열기 · 닫기 ────────────────────────────────────────────────────────────
-async function loadWorld(def) {
-  if (cache.has(def.id)) return cache.get(def.id);
+const pendingWorlds = new Map();   // 불러오는 중인 장면: 같은 곳을 두 번 열어도 한 번만 받아 만들어요(두 벌이 메모리에 남지 않게)
+function loadWorld(def) {
+  if (cache.has(def.id)) { const hit = cache.get(def.id); cache.delete(def.id); cache.set(def.id, hit); return Promise.resolve(hit); }   // 방금 쓴 장면을 맨 뒤로
+  if (!pendingWorlds.has(def.id)) pendingWorlds.set(def.id, buildWorld(def).finally(() => pendingWorlds.delete(def.id)));
+  return pendingWorlds.get(def.id);
+}
+async function buildWorld(def) {
   const url = (u) => new URL(u, document.baseURI).href;
   const wm = walkModel(def);
   const [statics, movers, city, detail] = await Promise.all([loader.loadAsync(url(wm.url)), wm.parts ? loader.loadAsync(url(wm.parts)) : null,
@@ -869,7 +876,11 @@ async function loadWorld(def) {
   // 더 세울 산책객 줄 (공원 산책로 지도에서 뽑은 곧은 토막) — 없으면 모형 속 산책객 길만 써요
   let crowdLines = null;
   if (def.walk?.crowdLines) { try { crowdLines = (await (await fetch(url(def.walk.crowdLines))).json()).lines; } catch { /* 없어도 계속 */ } }
-  const movers3d = setupMovers(movers?.scene, extras.canal, extras.taxi, typeof extras.water === "number" ? extras.water : -0.75, { grid, crowd: def.walk?.crowd, lines: crowdLines });
+  // 배 뒤 물결 자국은 장면마다 따로 둬요: 새 장면을 불러오는 동안 지금 장면의 자국은 그대로, 다시 열 때 그 장면 것으로 바꿔 끼워요(open).
+  const keepWakes = wakes.splice(0);
+  let movers3d, ownWakes;
+  try { movers3d = setupMovers(movers?.scene, extras.canal, extras.taxi, typeof extras.water === "number" ? extras.water : -0.75, { grid, crowd: def.walk?.crowd, lines: crowdLines }); }
+  finally { ownWakes = wakes.splice(0, wakes.length, ...keepWakes); }   // 실패해도 지금 장면의 자국은 제자리로
   // 넓은 장면은 칸(타일)마다 나눠 저장돼 있어요: 카메라에서 먼 칸은 안 그려요 (안개 너머라 티가 안 나요. 휴대폰은 더 가깝게)
   const tiles = [];
   for (const [sc, far] of [[statics.scene, 0], [city?.scene, 0], [detail?.scene, 220]]) {
@@ -882,7 +893,7 @@ async function loadWorld(def) {
       tiles.push({ o, c: bs.center, r: bs.radius, far: f });
     });
   }
-  const data = { root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, viewFar: +extras.viewFar || 1 };
+  const data = { root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, viewFar: +extras.viewFar || 1, wakes: ownWakes };
   cache.set(def.id, data);
   loadNeighbors(near, root, url, grid); // 둘레 랜드마크는 장면이 뜬 뒤 하나씩 나타나요
   return data;
@@ -1859,9 +1870,52 @@ function animateMovers(movers, t, dt) {
   }
 }
 
+// ── 장면 비우기: geometry·재질·그림(텍스처)을 GPU 에서 내려요. keep 에 든 것(다른 장면·지금 화면이 같이 쓰는 것)은 남겨요.
+function collectResources(root, set = new Set()) {
+  root?.traverse((o) => {
+    if (o.geometry && !o.isSprite) set.add(o.geometry);   // 스프라이트 판은 three.js 가 모두 같이 써요
+    for (const m of [].concat(o.material || [])) {
+      set.add(m);
+      for (const v of Object.values(m)) if (v?.isTexture) set.add(v);
+      for (const u of Object.values(m.uniforms || {})) if (u?.value?.isTexture) set.add(u.value);
+    }
+  });
+  return set;
+}
+function disposeTree(root, keep = null) {
+  const own = collectResources(root);
+  for (const r of own) {
+    if (keep?.has(r)) continue;
+    r.dispose();
+    if (r.isMaterial) { jetMaterials.delete(r); glassMaterials.delete(r); }
+  }
+  for (const map of [jetMaterials, glassMaterials]) for (const [k, v] of map) if (own.has(v) && !keep?.has(v)) map.delete(k);
+  root?.traverse((o) => { if (o.isInstancedMesh) o.dispose(); o.skeleton?.dispose(); });
+}
+function disposeWorldData(data) {
+  const keep = collectResources(scene);                        // 지금 화면(미추·지금 장면 등)
+  for (const other of cache.values()) if (other !== data) collectResources(other.root, keep);
+  if (fun.lights) collectResources(fun.lights, keep);          // 축제 불빛은 한 번 만들어 장면마다 옮겨 달아요
+  if (fun.lights?.parent === data.root) fun.lights.removeFromParent();
+  data.root.removeFromParent();
+  disposeTree(data.root, keep);
+  for (const w of data.wakes || []) { w.mesh.removeFromParent(); w.mesh.geometry.dispose(); w.mesh.material.dispose(); }
+  data.wakes = [];
+}
+function trimWalkCache() {
+  for (const [id, data] of cache) {
+    if (cache.size <= WALK_CACHE_MAX) break;
+    if (data === world?.data || id === wantedId) continue;      // 지금 걷는 장면, 지금 열려는 장면은 비우지 않아요
+    cache.delete(id);
+    disposeWorldData(data);
+  }
+}
+
 let openSeq = 0;   // 열 때마다 하나씩 늘어요: 느리게 불러온 예전 장소가 나중 장소를 덮지 않게
+let wantedId = null;   // 마지막으로 열려고 한 장소
 async function open(id) {
   const def = byId(id), seq = ++openSeq;
+  wantedId = id;
   if (!def?.walk || !walkModel(def)?.url) return;
   if (!ui) build();
   ui.wrap.hidden = false; document.body.classList.add("walk-open");
@@ -1876,8 +1930,14 @@ async function open(id) {
     if (seq !== openSeq) return;
     ui.loading.textContent = "모형을 불러오지 못했어요. 잠시 뒤 다시 해 보세요."; return;
   }
-  if (ui.wrap.hidden || seq !== openSeq) return; // 불러오는 사이 닫았거나 다른 곳을 열었어요
-  if (world) scene.remove(world.root, ...world.frags.map((f) => f.group));
+  if (ui.wrap.hidden || seq !== openSeq) { trimWalkCache(); return; } // 불러오는 사이 닫았거나 다른 곳을 열었어요 (안 쓴 장면이 자리만 차지하지 않게)
+  if (world) {
+    scene.remove(world.root, ...world.frags.map((f) => f.group));
+    world.frags.forEach((f) => disposeTree(f.group));   // 기억 조각 빛은 열 때마다 새로 만들어요
+    if (world.data) { world.data.wakes = wakes.splice(0); world.data.wakes.forEach((w) => w.mesh.removeFromParent()); }
+  }
+  if (wakes.length) { wakes.forEach((w) => w.mesh.removeFromParent()); wakes.length = 0; }
+  wakes.push(...(data.wakes || []));
   scene.add(data.root);
   waterUniforms.uWaterY.value = data.water; waterUniforms.uWaterY2.value = data.water2; waterUniforms.uSway.value = data.sway;
   const found = foundSet(id);
@@ -1887,7 +1947,8 @@ async function open(id) {
     const group = makeFragment(p); group.visible = !found.has(f.spot); scene.add(group);
     return { ...f, index: i, group, pos: p, taken: found.has(f.spot) };
   }).filter(Boolean);
-  world = { id, def, ...data, frags, done: false };
+  world = { id, def, ...data, data, frags, done: false };
+  trimWalkCache();
   setupFun(data);
   const st = data.spots[def.walk.start] || [0, 0, 0];
   me.pos.set(st[0], 0, st[2]); me.h = data.grid.dropAt(st[0], st[2], st[1]); me.goal = null; me.moving = false;
@@ -1940,8 +2001,14 @@ const AVATAR = () => import(`./hall-3d.js${VER}`);
 const PROFILE_KEY = "incheongo.hall.profile";   // 아트홀과 같은 별명·색·학급 코드
 const FRIEND_SCALE = 1.35;                       // 아트홀 캐릭터(1.2 m)를 공원 사람 키에 맞게
 const together = { room: null, peers: new Map(), mod: null, nick: "", color: 0, teacher: false, place: "", last: 0, sent: "", auto: null, busy: false };
-function loadProfile() { try { return JSON.parse(localStorage.getItem(PROFILE_KEY)) || {}; } catch { return {}; } }
-function saveProfile(p) { try { localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); } catch { /* 저장 못 해도 계속 */ } }
+// 탐험대원마다 따로 (hall-3d.js 와 같은 자리). 첫 대원(p1)은 예전 자리 그대로예요.
+const profileKey = () => { const id = window.incheonGo?.getProfileId?.() || "p1"; return id === "p1" ? PROFILE_KEY : `${PROFILE_KEY}:${id}`; };
+function loadProfile() {
+  try { const p = JSON.parse(localStorage.getItem(profileKey())); if (p) return p; } catch { /* 없음 */ }
+  try { const b = JSON.parse(localStorage.getItem(PROFILE_KEY)); if (b?.code) return { code: b.code }; } catch { /* 없음 */ }   // 새 대원: 같은 기기의 학급 코드만 빌려요
+  return {};
+}
+function saveProfile(p) { try { localStorage.setItem(profileKey(), JSON.stringify(p)); } catch { /* 저장 못 해도 계속 */ } }
 function toast(text, ms = 2600) {
   ui.toast.textContent = text; ui.toast.hidden = false;
   clearTimeout(toast.t); toast.t = setTimeout(() => { ui.toast.hidden = true; }, ms);
@@ -2676,6 +2743,8 @@ function signTexture(name, en) {
   const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; return tx;
 }
 function stationSigns(root) {
+  // 같은 장면을 다시 열면(저장해 둔 장면) 예전 이름판을 치우고 새로 달아요. 안 그러면 열 때마다 겹겹이 쌓여요.
+  root.children.filter((o) => o.name === "station-sign").forEach((o) => { o.removeFromParent(); disposeTree(o); });
   const seen = new Set();
   for (const st of rail.stops) {
     if (!st.landP || seen.has(st.land)) continue; seen.add(st.land);
@@ -3288,7 +3357,8 @@ function frame(now) {
     // viewFar: 산꼭대기처럼 높은 곳 장면은 멀리까지 그려요. 망원경으로 확대하면(fov 가 좁아지면) 그만큼 더 멀리
     const boost = (world.viewFar || 1) * (50 / camera.fov), far = (LOW_POWER ? 460 : 1100) * boost, fq = QUALITY[qual.level].far;
     for (const tl of world.tiles) tl.o.visible = Math.hypot(tl.c.x - camera.position.x, tl.c.z - camera.position.z) - tl.r < (tl.far ? tl.far * Math.min(boost, 2) : far) * fq;
-    if (scene.fog) { scene.fog.near = (LOW_POWER ? 120 : 160) * boost; scene.fog.far = (LOW_POWER ? 520 : 900) * boost; }
+    // 화질을 낮춰 먼 칸을 더 가까이서 숨길 때(fq < 1)는 안개도 같이 당겨요: 칸이 맑은 하늘에서 '툭' 사라지지 않게
+    if (scene.fog) { scene.fog.near = (LOW_POWER ? 120 : 160) * boost * fq; scene.fog.far = (LOW_POWER ? 520 : 900) * boost * fq; }
     const cf = Math.min(6000, 2400 * Math.max(1, boost * 0.8)); if (Math.abs(camera.far - cf) > 1) { camera.far = cf; camera.updateProjectionMatrix(); }
   }
   if (clouds) clouds.rotation.y += dt * 0.004;

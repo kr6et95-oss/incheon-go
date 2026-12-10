@@ -800,6 +800,7 @@ for k in range(6): crowd_person(m, -70 + rnd.u(-3, 3), rnd.u(-60, 0), rnd.u(0, 6
 out = sys.argv[1] if len(sys.argv) > 1 else "chinatown.glb"
 os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
 m.save(out, "chinatown-walk")
+from retile_glb import retile; retile(out)   # 120 m 칸으로 나눠 화면 밖 칸은 안 그리게 (tools/retile_glb.py)
 
 # ── 움직이는 것 ────────────────────────────────────────────────────────
 # 걷는 사람: 땅 높이를 따라 걸어요(ground) — 큰길 오르막, 벽화거리, 개항장 거리, 계단

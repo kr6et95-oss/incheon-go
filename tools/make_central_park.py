@@ -1051,3 +1051,6 @@ extras = {"water": WY, "water2": TB_WY, "spots": SPOTS, "taxi": TAXI_ROUTE, "sou
           "ground": {"y": -0.3, "color": "#78a453", "mottle": 1, "holes": FIELD_HOLES, "noCanal": 1},   # 둘레 들판 = 공원 잔디와 같은 색·얼룩, 물 자리는 구멍
           "canal": {"x": PX.round(2).tolist(), "z": PZ.round(2).tolist(), "hw": HWs.round(2).tolist()}}
 save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "central-park-movers.glb"), "central-park movers", extras)
+# 지도에서 멀리 볼 때 쓰는 가벼운 모형 central-park-map.glb (움직이는 조각까지 합쳐 줄임, tools/map_lod.py) — world.js model.map 의 ?v= 도 올려 주세요
+from map_lod import write_map_lod
+write_map_lod(out, [os.path.join(os.path.dirname(out) or ".", "central-park-movers.glb")])

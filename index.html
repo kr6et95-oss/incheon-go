@@ -21,7 +21,7 @@
       rel="stylesheet"
       href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css"
     />
-    <link rel="stylesheet" href="./styles.css?v=20261210-w158" />
+    <link rel="stylesheet" href="./styles.css?v=20261210-w159" />
     <script type="importmap">
       {
         "imports": {
@@ -54,7 +54,7 @@
           </span>
           <span>
             <b>INCHEON <em>GO!</em></b>
-            <small>EDU ADVENTURE MAP</small>
+            <small>인천 역사 탐험 지도</small>
           </span>
         </a>
 
@@ -83,14 +83,13 @@
 
       <aside class="place-panel glass" aria-label="주요 지역">
         <div class="panel-heading">
-          <span>PLACES</span>
-          <small>주요 지역</small>
+          <span>주요 지역</span>
         </div>
         <nav id="places"></nav>
       </aside>
 
       <section class="hero-copy" aria-hidden="true">
-        <p>COLOR SIGNAL LOST · 37.4563° N</p>
+        <p>시간 여행 탐험 지도</p>
         <h1>빛을 잃은<br /><em>인천.</em></h1>
         <span>도시를 탐험하고, 사라진 색과 기억을 되찾으세요</span>
       </section>
@@ -99,8 +98,8 @@
         <nav id="chapter-tabs" class="chapter-tabs" aria-label="탐험 지역 선택"></nav>
         <div class="mission-head">
           <div>
-            <span id="mission-eyebrow" class="eyebrow">RESTORATION AREA 01</span>
-            <h2 id="mission-title">송도 컬러 코어</h2>
+            <span id="mission-eyebrow" class="eyebrow"></span>
+            <h2 id="mission-title"></h2>
           </div>
           <div id="mission-count" class="mission-count">0/0</div>
         </div>
@@ -144,7 +143,7 @@
 
       <section id="walk-hud" class="walk-hud glass" aria-label="보행 조작법">
         <div>
-          <span class="eyebrow">STREET EXPLORER</span>
+          <span class="eyebrow">거리 걷기</span>
           <strong id="walk-place">송도 센트럴파크</strong>
         </div>
         <div class="keys" aria-label="이동 조작 (키보드 W A S D 또는 버튼을 길게 누르기)">
@@ -180,7 +179,7 @@
         <div class="intro-orbit orbit-two"></div>
         <div class="intro-card">
           <div id="intro-michu" class="intro-michu" aria-hidden="true"></div>
-          <span class="intro-kicker">INCHEON EDUCATION ADVENTURE</span>
+          <span class="intro-kicker">인천 역사 탐험대</span>
           <h1 id="intro-title"><span>INCHEON</span> GO!</h1>
           <p class="intro-subtitle">인천의 색과 기억을 되찾는 시간 여행 탐험</p>
           <div class="story-log">
@@ -208,7 +207,7 @@
             <div id="grade-options" class="grade-options" role="group" aria-label="학년 선택"></div>
           </div>
           <button id="start-game" class="start-game" type="button" disabled>
-            <i>▶</i><span>탐험 시작</span><small>SONGDO</small>
+            <i>▶</i><span>탐험 시작</span><small></small>
           </button>
           <button id="explore-only" class="explore-only" type="button">먼저 지도를 둘러볼게요</button>
         </div>
@@ -217,7 +216,7 @@
       <div id="quiz-modal" class="quiz-modal" hidden>
         <section class="quiz-card glass" aria-labelledby="quiz-title">
           <button id="close-quiz" class="close-quiz" type="button" aria-label="미션 닫기">×</button>
-          <span id="quiz-step" class="quiz-step">MISSION 01</span>
+          <span id="quiz-step" class="quiz-step"></span>
           <div id="quiz-icon" class="quiz-icon">⌁</div>
           <h2 id="quiz-title"></h2>
           <span id="quiz-era" class="quiz-era" hidden></span>
@@ -233,7 +232,6 @@
       <div id="transit-modal" class="album-modal transit-modal" hidden>
         <section class="album-sheet transit-sheet glass" aria-labelledby="transit-title">
           <button id="transit-close" class="close-quiz" type="button" aria-label="노선도 닫기">×</button>
-          <span class="quiz-step">INCHEON TRANSIT MAP</span>
           <h2 id="transit-title">인천 대중교통 노선도</h2>
           <label class="transit-toggle"><input id="transit-switch" type="checkbox"> 지도 위에 노선 보이기</label>
           <div id="transit-tabs" class="album-tabs transit-tabs" role="tablist"><button type="button" class="album-tab active" role="tab" data-tab="rail" aria-selected="true">🚇 철도</button><button type="button" class="album-tab" role="tab" data-tab="bus" aria-selected="false">🚌 버스</button></div>
@@ -258,7 +256,7 @@
       <div id="album-modal" class="album-modal" hidden>
         <section class="album-sheet glass" aria-labelledby="album-title">
           <button id="album-close" class="close-quiz" type="button" aria-label="도감 닫기">×</button>
-          <span id="album-kicker" class="quiz-step">LANDMARK CARDS</span>
+          <span id="album-kicker" class="quiz-step"></span>
           <h2 id="album-title">랜드마크 카드 도감</h2>
           <p id="album-summary" class="album-summary"></p>
           <div class="album-tabs" role="tablist">
@@ -278,7 +276,6 @@
       <div id="gallery-modal" class="album-modal gallery-modal" hidden>
         <section class="album-sheet glass gallery-sheet" aria-labelledby="gallery-title">
           <button id="gallery-close" class="close-quiz" type="button" aria-label="갤러리 닫기">×</button>
-          <span class="quiz-step">FIELD TRIP GALLERY</span>
           <h2 id="gallery-title">현장 사진 갤러리</h2>
           <p id="gallery-summary" class="album-summary"></p>
           <div id="gallery-body" class="gallery-body"></div>
@@ -288,7 +285,6 @@
       <div id="share-modal" class="album-modal share-modal" hidden>
         <section class="album-sheet glass" aria-labelledby="share-title">
           <button id="share-close" class="close-quiz" type="button" aria-label="닫기">×</button>
-          <span class="quiz-step">CONTINUE · TEAM BATTLE</span>
           <h2 id="share-title">이어하기 · 모둠 대결</h2>
           <div class="share-tabs" role="tablist"><button id="share-tab-continue" type="button" role="tab">📱 이어하기</button><button id="share-tab-team" type="button" role="tab">🏆 모둠 대결</button></div>
           <div id="share-body"></div>
@@ -328,33 +324,33 @@
     </main>
 
     <script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
-    <script src="./data/world.js?v=20261210-w158"></script>
-    <script src="./data/card-art.js?v=20261210-w158"></script>
-    <script src="./data/cards.js?v=20261210-w158"></script>
-    <script src="./data/story.js?v=20261210-w158"></script>
-    <script src="./data/missions.js?v=20261210-w158"></script>
-    <script src="./data/artifacts.js?v=20261210-w158"></script>
-    <script src="./data/save-ids.js?v=20261210-w158"></script>
-    <script src="./data/sets.js?v=20261210-w158"></script>
-    <script src="./data/glossary.js?v=20261210-w158"></script>
-    <script src="./sound.js?v=20261210-w158"></script>
-    <script src="./gallery-config.js?v=20261210-w158"></script>
-    <script src="./app.js?v=20261210-w158"></script>
-    <script src="./data/transit.js?v=20261210-w158"></script>
-    <script src="./transit.js?v=20261210-w158"></script>
+    <script src="./data/world.js?v=20261210-w159"></script>
+    <script src="./data/card-art.js?v=20261210-w159"></script>
+    <script src="./data/cards.js?v=20261210-w159"></script>
+    <script src="./data/story.js?v=20261210-w159"></script>
+    <script src="./data/missions.js?v=20261210-w159"></script>
+    <script src="./data/artifacts.js?v=20261210-w159"></script>
+    <script src="./data/save-ids.js?v=20261210-w159"></script>
+    <script src="./data/sets.js?v=20261210-w159"></script>
+    <script src="./data/glossary.js?v=20261210-w159"></script>
+    <script src="./sound.js?v=20261210-w159"></script>
+    <script src="./gallery-config.js?v=20261210-w159"></script>
+    <script src="./app.js?v=20261210-w159"></script>
+    <script src="./data/transit.js?v=20261210-w159"></script>
+    <script src="./transit.js?v=20261210-w159"></script>
     <script src="./vendor/qrcode.js"></script>
-    <script src="./share.js?v=20261210-w158"></script>
-    <script src="./data/field-quests.js?v=20261210-w158"></script>
-    <script src="./field-notes.js?v=20261210-w158"></script>
-    <script src="./voice.js?v=20261210-w158"></script>
-    <script type="module" src="./gallery.js?v=20261210-w158"></script>
-    <script type="module" src="./landmarks-3d.js?v=20261210-w158"></script>
-    <script type="module" src="./michu-3d.js?v=20261210-w158"></script>
-    <script type="module" src="./restore-cinematic.js?v=20261210-w158"></script>
-    <script type="module" src="./artifact-viewer.js?v=20261210-w158"></script>
-    <script type="module" src="./fog-3d.js?v=20261210-w158"></script>
-    <script type="module" src="./card-3d.js?v=20261210-w158"></script>
-    <script type="module" src="./walk-3d.js?v=20261210-w158"></script>
-    <script type="module" src="./hall-3d.js?v=20261210-w158"></script>
+    <script src="./share.js?v=20261210-w159"></script>
+    <script src="./data/field-quests.js?v=20261210-w159"></script>
+    <script src="./field-notes.js?v=20261210-w159"></script>
+    <script src="./voice.js?v=20261210-w159"></script>
+    <script type="module" src="./gallery.js?v=20261210-w159"></script>
+    <script type="module" src="./landmarks-3d.js?v=20261210-w159"></script>
+    <script type="module" src="./michu-3d.js?v=20261210-w159"></script>
+    <script type="module" src="./restore-cinematic.js?v=20261210-w159"></script>
+    <script type="module" src="./artifact-viewer.js?v=20261210-w159"></script>
+    <script type="module" src="./fog-3d.js?v=20261210-w159"></script>
+    <script type="module" src="./card-3d.js?v=20261210-w159"></script>
+    <script type="module" src="./walk-3d.js?v=20261210-w159"></script>
+    <script type="module" src="./hall-3d.js?v=20261210-w159"></script>
   </body>
 </html>

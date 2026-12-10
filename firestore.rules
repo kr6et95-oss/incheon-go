@@ -1,7 +1,16 @@
 rules_version = '2';
 // 인천 GO! 현장 사진 갤러리 보안 규칙
-// 아래 TEACHER_EMAILS 목록에 선생님 구글 계정 이메일을 넣은 뒤,
-// Firebase 콘솔 > Firestore Database > 규칙 탭에 이 파일 내용을 통째로 붙여 넣고 [게시]를 누르세요.
+//
+// ★★★ 게시하기 전에 꼭 바꾸기: 선생님 이메일 ★★★
+// 아래 teacherEmails() 안의 'teacher@example.com' 은 자리만 잡아 둔 가짜 주소예요(진짜 선생님 주소가 아니에요).
+// 선생님 구글 계정 이메일(소문자)로 바꾸세요. 같은 가짜 주소가 database.rules.json 에도 8군데 있으니 함께 바꾸세요.
+// 그다음 Firebase 콘솔 > Firestore Database > 규칙 탭에 이 파일 내용을 통째로 붙여 넣고 [게시]를 누르세요.
+//
+// 2026-12 바뀐 점 (다시 게시해 주세요)
+//  - 학급 코드를 공개 게시물(posts)에 넣지 않아요. 선생님과 올린 학생만 읽는 postClasses/{게시물 id} 에 둬요.
+//    예전 게시물의 classCode 는 선생님이 갤러리 '선생님 관리'를 열면 자동으로 지워져요.
+//  - 사진 올리기 제한: 학생(익명 계정)마다 하루(24시간) 20장, 10초에 한 장까지 (uploadQuota/{uid}).
+//    숫자를 바꾸면 gallery.js 의 UPLOADS_PER_DAY 도 같이 바꾸세요.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -14,6 +23,14 @@ service cloud.firestore {
         && request.auth.token.get('email', '').lower() in teacherEmails();
     }
     function signedIn() { return request.auth != null; }
+
+    // 학생이 쓴 학급 코드가 열려 있고, 게시물의 학년·반과 맞는지
+    function classOpenFor(code, data) {
+      return exists(/databases/$(database)/documents/classes/$(code))
+        && get(/databases/$(database)/documents/classes/$(code)).data.active == true
+        && get(/databases/$(database)/documents/classes/$(code)).data.grade == data.grade
+        && get(/databases/$(database)/documents/classes/$(code)).data.classNum == data.classNum;
+    }
 
     // 학급 코드: 선생님만 만들고 고칩니다. 학생은 코드를 알 때만 한 개씩 읽을 수 있어요.
     match /classes/{code} {
@@ -38,13 +55,15 @@ service cloud.firestore {
     }
 
     // 게시물(작은 사진 + 글). 처음에는 항상 'pending'(승인 대기)으로만 올라갑니다.
+    // 승인된 게시물은 누구나 읽을 수 있으니 학급 코드는 넣지 않아요(아래 postClasses 에 따로 둬요).
+    // 한 번에(batch) posts + photos + postClasses + uploadQuota 를 함께 써야 올라가요.
     match /posts/{postId} {
       allow read: if resource.data.status == 'approved'
         || isTeacher()
         || (signedIn() && resource.data.uid == request.auth.uid);
 
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['uid', 'classCode', 'grade', 'classNum', 'nickname', 'landmark', 'caption', 'verified', 'status', 'createdAt', 'thumb'])
+        && request.resource.data.keys().hasOnly(['uid', 'grade', 'classNum', 'nickname', 'landmark', 'caption', 'verified', 'status', 'createdAt', 'thumb'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.status == 'pending'
         && request.resource.data.createdAt == request.time
@@ -54,20 +73,23 @@ service cloud.firestore {
         && request.resource.data.verified is bool
         && request.resource.data.thumb is string && request.resource.data.thumb.size() < 70000
         && request.resource.data.thumb.matches('data:image/jpeg;base64,.*')
-        && exists(/databases/$(database)/documents/classes/$(request.resource.data.classCode))
-        && get(/databases/$(database)/documents/classes/$(request.resource.data.classCode)).data.active == true
-        && get(/databases/$(database)/documents/classes/$(request.resource.data.classCode)).data.grade == request.resource.data.grade
-        && get(/databases/$(database)/documents/classes/$(request.resource.data.classCode)).data.classNum == request.resource.data.classNum;
+        && getAfter(/databases/$(database)/documents/postClasses/$(postId)).data.uid == request.auth.uid
+        && classOpenFor(getAfter(/databases/$(database)/documents/postClasses/$(postId)).data.classCode, request.resource.data)
+        && getAfter(/databases/$(database)/documents/uploadQuota/$(request.auth.uid)).data.last == request.time
+        && getAfter(/databases/$(database)/documents/uploadQuota/$(request.auth.uid)).data.post == postId;
 
-      // 선생님은 공개/숨김만 바꿀 수 있어요.
+      // 선생님은 공개/숨김만 바꿀 수 있어요. 예전 게시물에 남은 classCode 는 '지우기'만 할 수 있어요.
       allow update: if isTeacher()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'classCode'])
+        && !request.resource.data.diff(resource.data).addedKeys().hasAny(['classCode'])
+        && !request.resource.data.diff(resource.data).changedKeys().hasAny(['classCode'])
         && request.resource.data.status in ['pending', 'approved', 'hidden'];
 
       allow delete: if isTeacher() || (signedIn() && resource.data.uid == request.auth.uid);
     }
 
     // 큰 사진. 게시물과 같은 id 로 한 번에 저장합니다.
+    // 게시물과 함께일 때만 만들고 지울 수 있어요(승인된 사진을 몰래 다른 사진으로 바꾸지 못하게).
     match /photos/{postId} {
       allow read: if isTeacher()
         || (signedIn() && resource.data.uid == request.auth.uid)
@@ -75,10 +97,54 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['uid', 'image'])
         && request.resource.data.uid == request.auth.uid
+        && !exists(/databases/$(database)/documents/posts/$(postId))
         && getAfter(/databases/$(database)/documents/posts/$(postId)).data.uid == request.auth.uid
         && request.resource.data.image is string && request.resource.data.image.size() < 450000
         && request.resource.data.image.matches('data:image/jpeg;base64,.*');
-      allow delete: if isTeacher() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow delete: if isTeacher()
+        || (signedIn() && (resource == null || resource.data.uid == request.auth.uid)
+          && !existsAfter(/databases/$(database)/documents/posts/$(postId)));
+    }
+
+    // 게시물을 올릴 때 쓴 학급 코드 (비공개). 선생님과 올린 학생만 읽어요.
+    match /postClasses/{postId} {
+      allow read: if isTeacher() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'classCode'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.classCode is string
+        && request.resource.data.classCode.matches('^[A-Z0-9-]{3,24}$')
+        && !exists(/databases/$(database)/documents/posts/$(postId))
+        && getAfter(/databases/$(database)/documents/posts/$(postId)).data.uid == request.auth.uid;
+      // 예전 게시물은 이 문서가 없어요(resource == null). 게시물을 지울 때 함께 지우려고 하니 그때도 허락해요.
+      allow delete: if isTeacher() || (signedIn() && (resource == null || resource.data.uid == request.auth.uid));
+    }
+
+    // 학생(익명 계정)마다 사진 올린 수. n: 이번 24시간 동안 올린 수, since: 세기 시작한 때, last: 마지막으로 올린 때,
+    // post: 이번에 함께 올리는 게시물 id (한 번에 게시물 하나만 올라가게).
+    // 지울 수 없어서(새로 만들어 0부터 다시 세기 불가) 하루 20장, 10초에 한 장을 넘을 수 없어요.
+    match /uploadQuota/{uid} {
+      allow get: if isTeacher() || (signedIn() && request.auth.uid == uid);
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['n', 'since', 'last', 'post'])
+        && request.resource.data.post is string
+        && request.resource.data.n == 1
+        && request.resource.data.since == request.time
+        && request.resource.data.last == request.time;
+      // 고칠 때: 24시간이 지났으면 1부터 다시 세고, 아니면 하나씩만 늘어 20을 넘을 수 없어요.
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['n', 'since', 'last', 'post'])
+        && request.resource.data.post is string
+        && request.resource.data.last == request.time
+        && request.time > resource.data.last + duration.value(10, 's')
+        && (
+          (request.resource.data.n == 1
+            && request.resource.data.since == request.time
+            && request.time > resource.data.since + duration.value(1, 'd'))
+          || (request.resource.data.n == resource.data.n + 1
+            && request.resource.data.n <= 20
+            && request.resource.data.since == resource.data.since)
+        );
     }
   }
 }

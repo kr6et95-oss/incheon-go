@@ -549,6 +549,7 @@ crowd_person(m, -101, zc(-100) - 12.6, 2.0, rnd, y=PY, pose=1)
 out = sys.argv[1] if len(sys.argv) > 1 else "sorae.glb"
 os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
 m.save(out, "sorae-walk")
+from retile_glb import retile; retile(out)   # 120 m 칸으로 나눠 화면 밖 칸은 안 그리게 (tools/retile_glb.py)
 
 # ── 걸어 보기 장소 ───────────────────────────────────────────────────
 # 찻길을 달리는 차 (물길을 따라 굽은 길, 오른쪽 통행: 동쪽으로 = 남쪽 차선)

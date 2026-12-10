@@ -14,8 +14,18 @@
   // ui: 읽어 주기 버튼을 화면에 보일지 (소리 설정 메뉴에서 바꿈). 처음엔 숨김, 예전에 자동 읽기를 켜 둔 사람은 보임.
   const saved = load();
   const settings = Object.assign({ auto: false, ui: saved.auto === true }, saved);
+  // 예전에 읽어 주기를 직접 켜 둔 기기는 그 선택을 그대로 따라요. (예전에는 목소리 크기만 바꿔도 ui/auto:false 가
+  //  함께 저장됐으므로, false 만 있는 것은 '직접 끔'으로 보지 않아요. 처음엔 원래 꺼져 있었어요.)
+  // chosen 을 false 로도 꼭 적어 두어야, 소리 크기만 바꾼 뒤에도 학년 기본값이 살아 있어요.
+  if (typeof settings.chosen !== "boolean") settings.chosen = saved.auto === true || saved.ui === true;
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* 저장이 안 돼도 이번 접속에서는 돼요 */ } };
   const supported = Boolean(synth && window.SpeechSynthesisUtterance);
+  // 초등 3~4학년은 처음부터 읽어 주기(버튼 + 자동 읽기)가 켜져 있어요. 직접 켜고 끄면(chosen) 그 선택을 따릅니다.
+  const youngDefault = () => !settings.chosen && window.incheonGo?.getGrade?.() === "e34";
+  const uiOn = () => Boolean(settings.ui) || youngDefault();
+  const autoOn = () => Boolean(settings.auto) || youngDefault();
+  // 직접 바꾸기 전에, 지금 보이는 상태를 그대로 적어 두고 '직접 골랐음'으로 표시해요.
+  const choose = () => { if (!settings.chosen) { settings.ui = uiOn(); settings.auto = autoOn(); settings.chosen = true; } };
 
   // ── 음성 고르기 ───────────────────────────────────────────────────────
   let voices = [];
@@ -112,9 +122,10 @@
     quizBtn.textContent = speaking ? "⏹ 그만" : "🔈 읽어 주기";
   }
   function renderAuto() {
-    autoBtn.textContent = settings.auto ? "자동 읽기 켬" : "자동 읽기 끔";
-    autoBtn.classList.toggle("on", settings.auto);
-    autoBtn.setAttribute("aria-pressed", String(settings.auto));
+    const on = autoOn();
+    autoBtn.textContent = on ? "자동 읽기 켬" : "자동 읽기 끔";
+    autoBtn.classList.toggle("on", on);
+    autoBtn.setAttribute("aria-pressed", String(on));
   }
   storyBtn.addEventListener("click", (e) => {
     e.stopPropagation();
@@ -123,13 +134,14 @@
   });
   autoBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    settings.auto = !settings.auto; persist(); renderAuto();
+    choose(); settings.auto = !settings.auto; persist(); renderAuto();
     if (settings.auto && lastLine) speak(lastLine.text, lastLine); else if (!settings.auto) stop();
   });
 
   window.addEventListener("incheon-go:story-line", (e) => {
     lastLine = e.detail || null;
-    if (settings.ui && settings.auto && lastLine) speak(lastLine.text, lastLine);
+    applyUi(); renderAuto();   // 학년이 바뀌었을 수 있어서 대사마다 버튼 상태를 맞춰요
+    if (uiOn() && autoOn() && lastLine) speak(lastLine.text, lastLine);
     else stop();
   });
   window.addEventListener("incheon-go:story-end", stop);
@@ -152,19 +164,22 @@
   });
   // 문제 창이 닫히면 멈춥니다.
   const quizModal = $("#quiz-modal");
-  if (quizModal) new MutationObserver(() => { if (quizModal.hidden) stop(); }).observe(quizModal, { attributes: true, attributeFilter: ["hidden"] });
+  if (quizModal) new MutationObserver(() => { if (quizModal.hidden) stop(); else applyUi(); }).observe(quizModal, { attributes: true, attributeFilter: ["hidden"] });
 
   // 읽어 주기 버튼 보이기/숨기기. 숨기면 자동 읽기도 쉬어요.
   function applyUi() {
-    storyBtn.hidden = autoBtn.hidden = quizBtn.hidden = !settings.ui;
-    if (!settings.ui) stop();
+    const on = uiOn();
+    storyBtn.hidden = autoBtn.hidden = quizBtn.hidden = !on;
+    if (!on) stop();
   }
-  function setUi(on) { settings.ui = Boolean(on); persist(); applyUi(); }
+  function setUi(on) { choose(); settings.ui = Boolean(on); persist(); applyUi(); renderAuto(); }
   function setVolume(v) { settings.vol = Math.max(0, Math.min(1, Number(v) || 0)); persist(); }
 
   renderAuto();
   setButtons(false);
   applyUi();
   if (!supported) { storyBtn.remove(); autoBtn.remove(); quizBtn.remove(); }
-  window.IncheonVoice = { speak, stop, settings, setUi, setVolume, supported, get voices() { return voices.map((v) => v.name); } };
+  // 다른 파일은 settings.ui / settings.auto 를 읽어요. 학년 기본값까지 반영한 값을 보여 줍니다.
+  const view = { get ui() { return uiOn(); }, get auto() { return autoOn(); }, get vol() { return settings.vol; } };
+  window.IncheonVoice = { speak, stop, settings: view, setUi, setVolume, supported, get voices() { return voices.map((v) => v.name); } };
 })();

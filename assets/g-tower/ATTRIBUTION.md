@@ -1,26 +1,19 @@
-# G-Tower source model
+# G타워 3D 모델
 
-- Model: `g타워`
-- Creator: `찹쵸`
-- Source: https://3dwarehouse.sketchup.com/model/f92d9875-e29a-4db6-bf81-ea4a825dc99a/g%ED%83%80%EC%9B%8C
-- 3D Warehouse model ID: `f92d9875-e29a-4db6-bf81-ea4a825dc99a`
-- Retrieved: 2026-07-13
-- Local asset: `g-tower.glb`
-- SHA-256: `1D38779556C611E9788E23A75A05295D99E08E5B1E1CDF82C558B895934DBC9D`
+- 파일: `g-tower.glb` (약 272 KB)
+- 만든 방법: `tools/make_g_tower.py` 로 코드에서 직접 만든 모델입니다. (AI 생성 아님, 사진·텍스처 파일 사용 안 함)
+  - 2026-12-10 전까지 쓰던 3D Warehouse 커뮤니티 모델(`g타워`, 만든이 `찹쵸`)은 더 이상 쓰지 않습니다.
+- 참고한 자료 (모양을 읽는 데만 썼고 파일에 넣지 않았어요):
+  - 해안건축(HAEAHN Architecture) G-Tower 작품 소개, Arch2O: 사진(촬영 박영채), 남·북 입면도, 단면도 2장, 층 평면도
+    https://www.arch2o.com/g-tower-haeahn-architecture/
+  - 여러 현장 사진(남쪽 운하 쪽, 거리 쪽, 유리 피라미드 입구), Esri 위성 사진(옥상 태양광 판, 배치)
+  - 바닥 윤곽: OpenStreetMap 건물 외곽선 (© OpenStreetMap contributors, ODbL) — `data/world.js` 의 footprintMask 와 같은 좌표
+- 모양
+  - 탑: 한 변 약 40 m 정사각형, 33층, 평평한 지붕 145.8 m(갓 없음). 접힘 덩어리마다 0~1.6 m 앞뒤로 나와 모서리가 들쭉날쭉.
+  - 층마다 은빛 루버 세 줄(얇은 줄은 제각각 끊긴 '바코드')과 회청색 유리. 벽마다 지그재그 접힘 선(입면도에서 잰 모서리 높이 0·25.6·47·72.6·94·119.7·141 m)이 있고,
+    접힘 선 양쪽은 띠가 반 층씩 어긋나요. 일부 삼각형은 밝은 유리 아트리움(입면도·사진의 자리).
+  - 남쪽 모서리 꼭대기의 비스듬히 파인 하늘정원(28층 데크, 유리 난간·화단, 맨 위 덩어리 밑면인 기운 유리 천장), 동쪽 모서리 아래의 들어간 유리 로비와 굵은 V 기둥.
+  - 저층 두 동: 흰 역삼각형 판(작은 창 줄)과 줄무늬 삼각형이 번갈아 있는 긴 벽, 흰 끝 벽, 옥상 태양광 판. 두 동 사이 유리 피라미드 콘코스(낮은 유리벽 + 기운 유리면)와 깃대, 비틀린 흰 물결 그늘막.
+- 다시 만들기: `python tools/make_g_tower.py assets/g-tower/g-tower.glb`
 
-## Integration changes
-
-- Removed the source geolocation ground plane so it does not cover the live map.
-- Preserved the model's source georeferenced X/Z offset around the tower-core anchor.
-- Scaled the source model to the architect-published height of 145.8 m.
-- Preserved the source geometry, orientation, materials, and embedded textures.
-- Disabled cast shadows to match the color-restoration map's soft lighting.
-- Anchored the landmark at the source geolocation `126.63420617580414, 37.39608829506252`.
-- Suppressed generic OSM building extrusions inside the source model's buffered site footprint.
-- Removes generic 2D/3D building fills only when the dedicated G-Tower mission is completed.
-- Masks the four exact simplified map footprints rather than covering the surrounding site.
-- Keeps the high-detail model hidden until the landmark restoration event, then reveals it with a short rise-and-light animation.
-- Rendered the landmark above road and POI labels to prevent facade overlap.
-
-This is a community-authored reference model, not an official BIM or construction model.
-Use and redistribution remain subject to the 3D Warehouse Terms of Use.
+치수(띠 두께, 판의 자리와 기울기, 피라미드 꼭짓점, 마당)는 도면이 아니라 사진을 보고 어림한 값입니다.
