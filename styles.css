@@ -2526,3 +2526,34 @@ body.transit-riding .transit-layer, body.transit-riding .maplibregl-control-cont
 .ride-joy { display: none; bottom: max(96px, env(safe-area-inset-bottom)); } .ride[data-kind="rail"].has-cabin .ride-joy { display: block; }
 .ride:not([data-kind="rail"]) [data-ride="sit"], .ride.need-tap [data-ride="sit"] { display: none; }
 @media (max-width: 720px) { .station-sign { top: 44px; } .ride-btns { flex-wrap: wrap; justify-content: center; } }
+
+/* ── 역 안 화면 다듬기: 지하철 안내판 같은 모양 (남색 판 · 노선 색 띠 · 노란 '나가는 곳' 색) ── */
+.station-sign { top: max(10px, env(safe-area-inset-top)); gap: 12px; padding: 9px 18px 11px 10px; border: 0; border-radius: 14px; background: linear-gradient(#1b2937, #121c27); box-shadow: 0 6px 18px rgba(0,0,0,.35), inset 0 -4px 0 var(--c, #7aa); }
+.station-badge { display: grid; place-items: center; min-width: 54px; min-height: 40px; padding: 4px 12px; border-radius: 22px; background: #fff; color: #121c27; font-size: 15px; font-weight: 900; letter-spacing: -0.02em; box-shadow: inset 0 0 0 4px var(--c, #7aa); }
+.station-hint b { font-size: 18px; color: #fff; letter-spacing: -0.01em; } .station-hint small { margin-top: 1px; font-size: 12.5px; color: #c9d4dd; }
+.station-card { display: flex; align-items: center; gap: 6px; top: max(12px, env(safe-area-inset-top)); padding: 7px 13px 7px 10px; border-radius: 12px; background: linear-gradient(135deg, #2f6fb5, #1d4f8c); color: #fff; font-size: 14px; box-shadow: 0 4px 12px rgba(0,0,0,.3), inset 0 0 0 1px rgba(255,255,255,.25); }
+.station-joy { width: 128px; height: 128px; background: radial-gradient(circle at 50% 50%, rgba(18,28,39,.18) 0 34%, rgba(18,28,39,.5) 35% 100%); border: 3px solid rgba(255,255,255,.75); box-shadow: 0 6px 18px rgba(0,0,0,.3); }
+.station-joy::before { content: "▲"; position: absolute; left: 50%; top: 7px; transform: translateX(-50%); font-size: 11px; color: rgba(255,255,255,.8); }
+.station-joy::after { content: "▼"; position: absolute; left: 50%; bottom: 7px; transform: translateX(-50%); font-size: 11px; color: rgba(255,255,255,.8); }
+.station-joy i { width: 56px; height: 56px; margin: -28px 0 0 -28px; background: radial-gradient(circle at 35% 30%, #fff, #d5dde4); box-shadow: 0 3px 10px rgba(0,0,0,.4), inset 0 -3px 0 rgba(0,0,0,.08); }
+.station-btns { gap: 10px; align-items: flex-end; }
+.station-btns button { height: 44px; border-radius: 22px; background: rgba(18,28,39,.78); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); box-shadow: 0 4px 12px rgba(0,0,0,.25), inset 0 0 0 1px rgba(255,255,255,.18); }
+.station-btns button[data-st="act"] { height: 56px; padding: 0 24px; border-radius: 28px; background: linear-gradient(#ffd53d, #f5c518); color: #121c27; font-size: 16.5px; box-shadow: 0 6px 18px rgba(0,0,0,.35), inset 0 -4px 0 rgba(0,0,0,.14); animation: st-pop .25s ease-out; }
+.station-btns button[data-st="act"]:active { transform: translateY(2px); box-shadow: 0 3px 10px rgba(0,0,0,.35), inset 0 -2px 0 rgba(0,0,0,.14); }
+.station-btns button[data-st="quit"] { width: 44px; padding: 0; }
+@keyframes st-pop { from { transform: scale(.9); opacity: .4; } to { transform: scale(1); opacity: 1; } }
+.station-panel { padding: 0; overflow: hidden; border-radius: 18px; background: #fff; box-shadow: 0 16px 44px rgba(0,0,0,.45); }
+.station-panel-body { padding: 0 16px 4px; } .station-panel h3 { margin: 0 -16px 12px; padding: 14px 18px; background: #121c27; color: #fff; font-size: 17px; box-shadow: inset 0 -4px 0 var(--c, #7aa); } .station-panel h3 b { color: #fff !important; }
+.station-panel > button { margin: 0 16px 14px; height: 44px; border-radius: 22px; background: #121c27; }
+.st-map li { padding: 7px 0 7px 26px; font-size: 15px; } .st-map li::before { left: 6px; width: 6px; } .st-map li i { left: 0; width: 18px; height: 18px; margin-top: -9px; border-width: 4px; }
+.st-map li.now { background: #eef3f7; border-radius: 10px; } .st-map em { padding: 2px 8px; border-radius: 10px; } .st-map u { padding: 2px 7px; border-radius: 10px; font-weight: 800; }
+.st-exits li { padding: 10px 12px; border-radius: 12px; background: #f4f7f9; line-height: 1.6; } .st-exits li > b:first-child { display: inline-block; margin-right: 4px; padding: 1px 9px; border-radius: 6px; background: #f5c518; color: #121c27; }
+.st-charge button { height: 54px; border-radius: 14px; background: linear-gradient(#3a7fc8, #2f6fb5); font-size: 16px; box-shadow: inset 0 -4px 0 rgba(0,0,0,.16); } .st-charge button:active { transform: translateY(2px); }
+.manner { padding: 0 0 14px; overflow: hidden; border-radius: 18px; background: #fff; box-shadow: 0 16px 44px rgba(0,0,0,.45); counter-reset: opt; }
+.manner .quiz-step { display: block; padding: 10px 18px; background: #2f7d4f; color: #fff; font-size: 13px; font-weight: 800; letter-spacing: .02em; }
+.manner h3 { margin: 14px 18px 12px; font-size: 17.5px; } .manner p { margin: 0 18px 12px; color: #33424e; }
+.manner-opts { margin: 0 14px; gap: 9px; }
+.manner-opts button { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 9px 14px; border: 2px solid #d5dde3; border-radius: 14px; background: #f7f9fa; font-size: 14.5px; line-height: 1.35; transition: transform .08s, border-color .08s; }
+.manner-opts button:not([data-done])::before { counter-increment: opt; content: counter(opt); flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #121c27; color: #fff; font-size: 13px; font-weight: 800; }
+.manner-opts button:active { transform: scale(.98); border-color: #2f7d4f; } .manner-opts button[data-done] { justify-content: center; min-height: 46px; border-radius: 23px; background: #121c27; }
+@media (max-width: 720px) { .station-sign { top: max(50px, env(safe-area-inset-top)); max-width: calc(100vw - 20px); padding: 8px 14px 10px 8px; } .station-hint b { font-size: 15.5px; } .station-badge { min-width: 46px; min-height: 34px; font-size: 13px; } .station-joy { width: 112px; height: 112px; } .station-btns button[data-st="act"] { height: 50px; padding: 0 18px; font-size: 15px; } }

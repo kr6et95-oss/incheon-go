@@ -26,6 +26,12 @@ function sideWall(g, x, z0, z1, floor, ceil, winLo, winHi, pitch, M, stripe, gap
 }
 // 그림판에 그린 무늬·글자 (타일, 안내판, 광고판)
 function canvasTex(w, h, draw, rx = 1, ry = 1) { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; if (rx !== 1 || ry !== 1) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); } return t; }
+// 바닥의 잔 알갱이 무늬·의자 천 무늬(밋밋한 한 가지 색 대신)
+function grain(hex, rx, ry, kind) {
+  const css = "#" + new THREE.Color(hex).getHexString();
+  const t = canvasTex(64, 64, (x) => { x.fillStyle = css; x.fillRect(0, 0, 64, 64); let s = 3; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; for (let i = 0; i < 256; i++) { x.fillStyle = i % 2 ? "rgba(255,255,255,.17)" : "rgba(0,0,0,.17)"; if (kind === "fabric") x.fillRect((i % 16) * 4 + (Math.floor(i / 16) % 2) * 2, Math.floor(i / 16) * 4, 1.6, 1.6); else x.fillRect(r() * 64, r() * 64, 1 + r() * 2, 1 + r() * 2); } }, rx, ry);
+  return mat(0xffffff, { map: t });
+}
 const tileTex = (base, line, rx, ry) => canvasTex(64, 64, (x) => { x.fillStyle = base; x.fillRect(0, 0, 64, 64); x.strokeStyle = line; x.lineWidth = 2; x.strokeRect(0, 0, 64, 64); }, rx, ry);
 function board(text, w, h, bg, fg, sub = "") {
   const t = canvasTex(512, Math.round((512 * h) / w), (x, W, H) => { x.fillStyle = bg; x.fillRect(0, 0, W, H); x.fillStyle = fg; x.textAlign = "center"; x.textBaseline = "middle"; let px = H * (sub ? 0.44 : 0.6); x.font = `800 ${px}px sans-serif`; while (x.measureText(text).width > W * 0.92 && px > 10) { px -= 2; x.font = `800 ${px}px sans-serif`; } x.fillText(text, W / 2, sub ? H * 0.38 : H / 2); if (sub) { x.font = `600 ${H * 0.2}px sans-serif`; x.fillText(sub, W / 2, H * 0.78); } });
@@ -121,7 +127,7 @@ function wheel(g, x, y, z, r = 0.5) { const c = new THREE.Mesh(new THREE.Cylinde
 
 function buildBus(color) {
   const g = new THREE.Group(), half = 1.22, floor = -1.25, ceil = 0.95, front = -2.3, back = 7.5;
-  const M = { wall: mat(0xe3e6e8), frame: mat(0x23282d), line: mat(color), glass: mat(0x9fd6ff, { transparent: true, opacity: 0.07 }), floor: mat(0x3d4247), seat: mat(0x9b2335), head: mat(0x2f6dd0), seat2: mat(0x2a2f35), dark: mat(0x15181b), yellow: mat(0xf2c21b), skin: mat(0xf0c8a0), hair: mat(0x2a2420) };
+  const M = { wall: mat(0xe3e6e8), frame: mat(0x23282d), line: mat(color), glass: mat(0x9fd6ff, { transparent: true, opacity: 0.07 }), floor: grain(0x3d4247, 3, 12), seat: grain(0x9b2335, 2, 2, "fabric"), head: mat(0x2f6dd0), seat2: mat(0x2a2f35), dark: mat(0x15181b), yellow: mat(0xf2c21b), skin: mat(0xf0c8a0), hair: mat(0x2a2420) };
   box(g, half * 2, 0.06, back - front, 0, floor - 0.03, (front + back) / 2, M.floor);
   box(g, half * 2, 0.06, back - front, 0, ceil + 0.03, (front + back) / 2, mat(0xf4f5f6));
   for (const x of [-0.75, 0.75]) box(g, 0.22, 0.03, back - front - 1.5, x, ceil - 0.01, (front + back) / 2 + 0.5, mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.55 }));   // 천장 등 두 줄
@@ -176,7 +182,7 @@ let infoMat = null;
 function buildCar(color, style, c, cars) {
   const T = THEMES[style] || THEMES.metro, seatC = T.seat ?? color;
   const g = new THREE.Group(), half = 1.48, floor = -1.3, ceil = 1.0, front = -2.6, back = front + CAR_LEN;
-  const M = { wall: mat(0xf1f3f4), frame: mat(0xaab2b9), line: mat(color), glass: mat(0x9fd6ff, { transparent: true, opacity: 0.07 }), floor: mat(T.floor), seat: mat(seatC), prio: mat(T.prio), seat2: mat(0xd3d9dd), dark: mat(0x232a30), steel: mat(0xd6dce1), strap: mat(T.strap), skin: mat(0xf0c8a0), hair: mat(0x2a2420) };
+  const M = { wall: mat(0xf1f3f4), frame: mat(0xaab2b9), line: mat(color), glass: mat(0x9fd6ff, { transparent: true, opacity: 0.07 }), floor: grain(T.floor, 2, 22), seat: grain(seatC, 2, 2, "fabric"), prio: mat(T.prio), seat2: mat(0xd3d9dd), dark: mat(0x232a30), steel: mat(0xd6dce1), strap: mat(T.strap), skin: mat(0xf0c8a0), hair: mat(0x2a2420) };
   box(g, half * 2, 0.06, back - front, 0, floor - 0.03, (front + back) / 2, mat(T.floorEdge)); box(g, 1.5, 0.062, back - front, 0, floor - 0.029, (front + back) / 2, M.floor);
   box(g, half * 2, 0.06, back - front, 0, ceil + 0.03, (front + back) / 2, mat(0xfafbfc));
   for (const x of [-0.5, 0.5]) box(g, 0.16, 0.04, back - front - 1, x, ceil - 0.01, (front + back) / 2, mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.7 }));   // 긴 천장 등 두 줄
