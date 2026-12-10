@@ -676,6 +676,7 @@ window.INCHEON_GO_WORLD = {
       // 걸어 보기: 코드로 만든 3층 출발층과 체크인 홀 (tools/make_walk_airport.py, 휘어진 터미널 가운데 한 토막을 곧게 편 어림 모형)
       walk: {
         start: "start",
+        indoor: true,   // 실내: 밤·불꽃놀이 단추를 두지 않아요
         ambience: "공항 비행기 사람들",
         model: { url: "./assets/walk/airport.glb?v=20261208a", parts: "./assets/walk/airport-movers.glb?v=20261207f", brightness: 0.95 },
         fragments: [
@@ -737,6 +738,7 @@ window.INCHEON_GO_WORLD = {
       // 걸어 보기: 코드로 만든 차이나타운·개항장 거리 장면 (tools/make_walk_chinatown.py: OpenStreetMap 길·건물 자리 + SRTM 땅 높이로 만든 언덕 동네, assets/walk/ATTRIBUTION.md)
       walk: {
         start: "start",
+        fwLift: 45,   // 불꽃놀이: 건물 위로 보이게 더 높이 쏘아요
         ambience: "차이나타운 골목 사람들",
         model: { url: "./assets/walk/chinatown.glb?v=20261208d", parts: "./assets/walk/chinatown-movers.glb?v=20261208c", brightness: 0.95 },
         fragments: [
@@ -940,6 +942,7 @@ window.INCHEON_GO_WORLD = {
       // 걸어 보기: 코드로 만든 캠프마켓 장면 (tools/make_walk_campmarket.py, 보도 사진을 보고 맞춘 어림 모형)
       walk: {
         start: "start",
+        fwLift: 35,   // 불꽃놀이: 가로수 위로 보이게 더 높이 쏘아요
         ambience: "열린 공원 잔디밭 사람들",
         model: { url: "./assets/walk/campmarket.glb?v=20261208a", parts: "./assets/walk/campmarket-movers.glb?v=20261207f", brightness: 0.95 },
         fragments: [

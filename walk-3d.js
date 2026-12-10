@@ -110,7 +110,7 @@ function makeClouds() {
 }
 
 // ── 물결 셰이더: 물 높이 근처의 파란 면만 골라, 시간에 따라 일렁이는 법선과 매끈한 반사를 줍니다 ──────
-const waterUniforms = { uTime: { value: 0 }, uWaterY: { value: -0.75 }, uWaterY2: { value: -999 }, uSway: { value: 0 }, uNight: { value: 0 }, uShow: { value: 0 } };   // uShow: 불꽃놀이 블룸이 켜진 만큼(0~1) 도시 창문 불빛을 줄여요   // uSway: 잎·풀 살랑임 세기(장면 extras.sway)   // uWaterY2: 둘째 물 높이(트라이볼 물마당 등)
+const waterUniforms = { uTime: { value: 0 }, uWaterY: { value: -0.75 }, uWaterY2: { value: -999 }, uSway: { value: 0 }, uNight: { value: 0 }, uShow: { value: 0 }, uGlare: { value: 0 } };   // uGlare: 작은 장면의 불꽃놀이 동안(0~1) 가까운 가로등·창 불빛을 줄여요   // uShow: 불꽃놀이 블룸이 켜진 만큼(0~1) 도시 창문 불빛을 줄여요   // uSway: 잎·풀 살랑임 세기(장면 extras.sway)   // uWaterY2: 둘째 물 높이(트라이볼 물마당 등)
 // 바람: 초록 잎(과 분홍 벚꽃)·풀 포기의 꼭짓점을 높이에 따라 조금씩 흔들어요. 자리마다 박자가 달라 숲이 물결치듯 살랑여요.
 // 꼭짓점 색으로 고르니 땅(낮은 곳)·건물은 그대로예요. 같은 자리 꼭짓점은 같이 움직여 틈이 벌어지지 않아요.
 const SWAY_VERTEX = `#include <begin_vertex>
@@ -132,14 +132,14 @@ function addWaterShader(material, fixedY = null) {   // fixedY: 장면 물 높�
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = waterUniforms.uTime; shader.uniforms.uWaterY = waterY; shader.uniforms.uWaterY2 = waterY2;
     shader.uniforms.uSway = fixedY == null ? waterUniforms.uSway : { value: 0 };
-    shader.uniforms.uNight = waterUniforms.uNight;
+    shader.uniforms.uNight = waterUniforms.uNight; shader.uniforms.uGlare = waterUniforms.uGlare;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWalkPos; uniform float uTime; uniform float uSway;")
       .replace("#include <begin_vertex>", SWAY_VERTEX)
       .replace("#include <project_vertex>", "#include <project_vertex>\nvWalkPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
-varying vec3 vWalkPos; uniform float uTime; uniform float uWaterY; uniform float uWaterY2; uniform float uNight; float walkWater = 0.0; vec2 walkG = vec2(0.0);
+varying vec3 vWalkPos; uniform float uTime; uniform float uWaterY; uniform float uWaterY2; uniform float uNight; uniform float uGlare; float walkWater = 0.0; vec2 walkG = vec2(0.0);
 vec2 walkWave(vec2 p, vec2 d, float k, float s, float a) { return a * k * d * cos(dot(p, d) * k + uTime * s); }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
 walkWater = max(step(abs(vWalkPos.y - uWaterY), 0.07), step(abs(vWalkPos.y - uWaterY2), 0.03)) * step(diffuseColor.r + 0.08, diffuseColor.b);
@@ -155,8 +155,9 @@ if (walkWater > 0.5) {
 if (uNight > 0.0) {   // 밤: 가로등 유리(연노랑)는 환하게, 한옥 창호지(밝은 미색)는 은은하게
   vec3 dc = diffuseColor.rgb; float mx = max(dc.r, 1e-3);
   float lampC = step(0.35, dc.r) * step(0.8, dc.g / mx) * step(dc.g / mx, 0.97) * step(0.25, dc.b / mx) * step(dc.b / mx, 0.6);
+  lampC *= 1.0 - step(0.8, (vec4(normal, 0.0) * viewMatrix).y);   // 하늘을 보는 면(모랫길·마당)은 등불 유리가 아니에요 — 길이 번쩍이지 않게
   float paper = step(0.45, dc.r) * step(0.9, dc.g / mx) * step(0.78, dc.b / mx) * step(dc.b / mx, 0.93) * step(vWalkPos.y, 4.0) * step(0.3, vWalkPos.y);
-  totalEmissiveRadiance += (vec3(1.0, 0.8, 0.45) * lampC * 3.5 + vec3(1.0, 0.78, 0.5) * paper * 0.35) * uNight;
+  totalEmissiveRadiance += (vec3(1.0, 0.8, 0.45) * lampC * 3.5 * (1.0 - 0.75 * uGlare) + vec3(1.0, 0.78, 0.5) * paper * 0.35) * uNight;
 }`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
 if (walkWater > 0.5) normal = normalize((viewMatrix * vec4(normalize(vec3(-walkG.x, 1.0, -walkG.y)), 0.0)).xyz);`);
@@ -2385,11 +2386,18 @@ function makeFestivalLights(L) {
 }
 function setupFun(data) {
   sky.t = 0; sky.seenF = 0; social.cheered = false;
-  fun.data = data.fun || null; fun.ride = null; fun.plan = null; fun.hop = null; fun.bursts.forEach((b) => b.obj.removeFromParent()); fun.bursts = []; fun.show = null; fun.cam = null; fun.watch = 0;
+  // 센트럴파크(extras.fun)가 아닌 바깥 장면도 밤·불꽃놀이는 할 수 있어요(lite). 실내(walk.indoor, 공항 터미널)는 빼요.
+  fun.data = data.fun || (world?.def?.walk?.indoor ? null : { lite: true }); fun.btn = {}; fun.ride = null; fun.plan = null; fun.hop = null; fun.bursts.forEach((b) => b.obj.removeFromParent()); fun.bursts = []; fun.show = null; fun.cam = null; fun.watch = 0;
   ui.actions.innerHTML = "";
   setupRail(data); setupSeats(data);
   ui.actions.hidden = !fun.data && !rail.data && !seatRide.list.length;
-  if (!fun.data) { applyNight(0); return; }
+  if (!fun.data) { fun.nightOn = false; applyNight(0); return; }
+  const mk = (key, label, onClick) => { const b = document.createElement("button"); b.type = "button"; b.className = "walk-act"; b.textContent = label; b.addEventListener("click", (e) => { e.stopPropagation(); onClick(); }); ui.actions.appendChild(b); fun.btn[key] = b; return b; };
+  if (fun.data.lite) {
+    fun.water = null; fun.stops = [];
+    mk("night", "🌙 밤으로", () => { toggleNight(); shareSky(); }); mk("fw", "🎆 불꽃놀이", () => { if (canSetSky()) { startFireworks({ at: skyNow(), c: null }); shareSky(true); } else startFireworks(); });
+    applyNight(fun.nightOn ? 1 : 0); return;
+  }
   const W = fun.data.water; fun.water = W ? { ...W, bits: Uint8Array.from(atob(W.b64), (ch) => ch.charCodeAt(0)) } : null;
   if (!fun.lights) { fun.lights = makeFestivalLights(fun.data.lights || {}); }
   data.root.add(fun.lights);
@@ -2400,7 +2408,6 @@ function setupFun(data) {
     for (let i = 0; i < 800; i++) { loop?.getPointAt(i / 800, v); const d = Math.hypot(v.x - x, v.z - z); if (d < bd) { bd = d; best = i / 800; } }
     return { x, z, u: best, land: data.spots[k === 0 ? "boathouse" : "canoe"] };
   });
-  const mk = (key, label, onClick) => { const b = document.createElement("button"); b.type = "button"; b.className = "walk-act"; b.textContent = label; b.addEventListener("click", (e) => { e.stopPropagation(); onClick(); }); ui.actions.appendChild(b); fun.btn[key] = b; return b; };
   mk("taxi", "⛴ 수상택시 타기", boardTaxi); mk("kayak", "🛶 카약 타기", boardKayak); mk("leave", "⬆ 내리기", leaveRide);
   mk("night", "🌙 밤으로", () => { toggleNight(); shareSky(); }); mk("fw", "🎆 불꽃놀이", () => { if (canSetSky()) { startFireworks({ at: skyNow(), c: null }); shareSky(true); } else startFireworks(); });
   fun.btn.taxi.hidden = fun.btn.kayak.hidden = fun.btn.leave.hidden = true;
@@ -2411,10 +2418,12 @@ function updateFunButtons(t) {
   ui.actions.hidden = !ui.card.hidden;                                         // 기억 조각 카드가 떠 있으면 단추는 잠깐 숨겨요(휴대폰에서 겹치지 않게)
   const R = fun.ride, busy = !!(R || fun.plan), d = (q) => (q ? Math.hypot(q[0] - me.pos.x, q[1] - me.pos.z) : Infinity);
   const nearStop = fun.stops?.some((s) => d([s.x, s.z]) < 28);
-  fun.btn.taxi.hidden = busy || !nearStop;
-  fun.btn.kayak.hidden = busy || d(fun.data.kayak?.dock) > 30;
-  fun.btn.leave.hidden = !R || !!fun.plan;
-  fun.btn.leave.textContent = R?.kind === "kayak" ? "🛶 카약에서 내리기" : "⛴ 배에서 내리기";
+  if (fun.btn.taxi) {
+    fun.btn.taxi.hidden = busy || !nearStop;
+    fun.btn.kayak.hidden = busy || d(fun.data.kayak?.dock) > 30;
+    fun.btn.leave.hidden = !R || !!fun.plan;
+    fun.btn.leave.textContent = R?.kind === "kayak" ? "🛶 카약에서 내리기" : "⛴ 배에서 내리기";
+  }
   const all = canSetSky() ? "모두 " : "";   // 함께 걷는 선생님이 누르면 모두의 하늘이 같이 바뀌어요
   fun.btn.night.textContent = fun.nightOn ? `☀ ${all}낮으로` : `🌙 ${all}밤으로`;
   fun.btn.fw.textContent = `🎆 ${all}불꽃놀이`;
@@ -3069,7 +3078,7 @@ function fwPointsPair(g, u) { const mk = (r) => { const p = new THREE.Points(g, 
 // 한 발 쏘기: 올라가는 불씨 + (터질 때 켜질) 빛줄기 별·반짝이·물그림자·번쩍임·연기
 function fwLaunch(S, ev, t) {
   const W = WATER_Y(), lat = ev.lat * Math.min(1, Math.max(0.5, camera.aspect)), x = S.c[0] + S.L.x * lat + S.D.x * ev.dep, z = S.c[1] + S.L.z * lat + S.D.z * ev.dep;
-  const origin = new THREE.Vector3(x, W + ev.h, z), riseT = 1.1 + ev.h / 110;
+  const origin = new THREE.Vector3(x, W + ev.h + (S.lift || 0), z), riseT = 1.1 + ev.h / 110;   // lift: 건물이 높은 장면은 불꽃을 더 높이 올려요
   const { stars, P } = fwStars(ev.type, ev.c1, ev.c2, S);
   const obj = new THREE.Group(); obj.name = "fw";
   // 올라가는 불씨
@@ -3125,14 +3134,16 @@ function startFireworks(o = null) {
   // 공원에서 가장 보기 좋은 호수 위 한 곳(앞쪽, 200 m 안팎)을 무대로
   camera.getWorldDirection(_fwd); const fl = Math.hypot(_fwd.x, _fwd.z) || 1, fx = _fwd.x / fl, fz = _fwd.z / fl;
   let c = o?.c && o.c.every(Number.isFinite) ? [...o.c] : null, bs = -Infinity;
-  if (!c) for (const [x, z] of fun.data.fireworks || []) { const dx = x - me.pos.x, dz = z - me.pos.z, d = Math.hypot(dx, dz); if (d < 110 || d > 340) continue; const s = ((dx * fx + dz * fz) / d) * 2 - Math.abs(d - 200) / 120; if (s > bs) { bs = s; c = [x, z]; } }
-  c = c || [me.pos.x + fx * 200, me.pos.z + fz * 200];
+  const stages = fun.data.fireworks || world?.def?.walk?.fireworks || [];
+  if (!c) for (const [x, z] of stages) { const dx = x - me.pos.x, dz = z - me.pos.z, d = Math.hypot(dx, dz); if (d < 110 || d > 340) continue; const s = ((dx * fx + dz * fz) / d) * 2 - Math.abs(d - 200) / 120; if (s > bs) { bs = s; c = [x, z]; } }
+  const far = fun.data.lite ? (world?.def?.walk?.fwDist || 170) : 200;
+  c = c || [me.pos.x + fx * far, me.pos.z + fz * far];
   const D = new THREE.Vector3(c[0] - me.pos.x, 0, c[1] - me.pos.z).normalize(), L = new THREE.Vector3(-D.z, 0, D.x);
   if (D.lengthSq() < 1e-6) D.set(fx, 0, fz); L.set(-D.z, 0, D.x);   // 무대 바로 밑에 서 있어도 방향이 생기게
   // 쇼 시계는 프레임마다 흘러요(창이 잠깐 가려져도 한꺼번에 터지지 않게). 함께 보는 쇼는 같은 순서(같은 씨앗)로 터져요.
-  fun.show = { clock: -2.4 + (o ? Math.max(0, (skyNow() - o.at) / 1000) : 0), c, D, L, ev: fwProgram(o ? seededRnd(o.at) : Math.random), i: 0, at: o?.at || 0 };
+  fun.show = { clock: -2.4 + (o ? Math.max(0, (skyNow() - o.at) / 1000) : 0), c, D, L, ev: fwProgram(o ? seededRnd(o.at) : Math.random), i: 0, at: o?.at || 0, lift: fun.data.lite ? (world?.def?.walk?.fwLift || 0) + Math.max(0, me.h || 0) : 0 };   // 언덕 위(전망대)에선 선 자리 높이만큼 더 올려요
   while (o && fun.show.i < fun.show.ev.length && fun.show.ev[fun.show.i].launch < fun.show.clock - 0.6) fun.show.i++;
-  ensureBloom();
+  ensureBloom(); fun.lookUp = (fun.data.lite ? world?.def?.walk?.fwLift || 0 : 0) / 300;   // 높이 올린 불꽃은 고개도 더 들어요
   fun.cam = { pitch0: view.pitch, dist0: view.dist, since: t };
   if (!fun.nightOn) toggleNight(true);
   setHint("불꽃놀이 시작! 하늘을 올려다보자 ✨", true); fun.checkAt = 0;
@@ -3182,7 +3193,7 @@ function updateFireworks(t, dt) {
   }
   fx.k += ((fun.show || fun.bursts.length ? 1 : 0) - fx.k) * Math.min(1, dt * 1.5);
   if (fx.bloom) fx.bloom.strength = 1.25 * fx.k;
-  waterUniforms.uShow.value = fx.k;
+  waterUniforms.uShow.value = fx.k; waterUniforms.uGlare.value = fun.data.lite ? fx.k : 0;
   // 보는 자리: 무대 쪽으로 천천히 돌아서고, 하늘을 조금 올려다봐요 (직접 끌어 돌리면 그다음부턴 맡겨요)
   fun.watch = (fun.watch || 0) + ((fun.show ? 1 : 0) - (fun.watch || 0)) * Math.min(1, dt * (fun.show ? 0.9 : 0.5));
   if (fun.cam) {
@@ -3332,6 +3343,8 @@ function frame(now) {
     if (f.taken || !f.group.visible) continue;
     u.orb.position.y = 1.6 + (calm ? 0 : Math.sin(t * 2 + u.phase) * 0.2);
     u.orb.rotation.y = t * 0.8;
+    // 밤·불꽃놀이 동안은 조각 빛기둥을 낮춰요(빛 번짐에 하늘이 하얗게 덮이지 않게)
+    u.beam.material.opacity = Math.max(0.08, 1 - 0.55 * fun.night - 0.45 * fx.k); u.glow.material.opacity = Math.max(0.3, 1 - 0.6 * fx.k);
     u.ring.scale.setScalar(1 + (calm ? 0 : 0.12 * Math.sin(t * 3 + u.phase)));
     const near = Math.hypot(f.pos.x - me.pos.x, f.pos.z - me.pos.z) < PICK_RADIUS && Math.abs(f.pos.y - groundY) < 2.5;
     if (near && ui.card.hidden) collect(f);
@@ -3396,7 +3409,7 @@ function frame(now) {
   camera.position.y = Math.max(camera.position.y, groundY + 0.8);
   if (fun.watch > 0.001) {
     // 불꽃놀이 볼 때: 미추는 화면 아래에 두고 하늘 쪽(위로 15°)을 올려다봐요
-    const dx = view.target.x - camera.position.x, dz = view.target.z - camera.position.z, l = Math.hypot(dx, dz) || 1, dd = camera.position.distanceTo(view.target), el = 0.27;
+    const dx = view.target.x - camera.position.x, dz = view.target.z - camera.position.z, l = Math.hypot(dx, dz) || 1, dd = camera.position.distanceTo(view.target), el = 0.27 + (fun.lookUp || 0);
     _look.set(camera.position.x + (dx / l) * dd * Math.cos(el), camera.position.y + dd * Math.sin(el), camera.position.z + (dz / l) * dd * Math.cos(el));
     camera.lookAt(_look.lerp(view.target, 1 - fun.watch));
   } else camera.lookAt(view.target);
