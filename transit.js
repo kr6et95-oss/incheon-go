@@ -495,6 +495,10 @@
     elevator: { q: "엘리베이터 앞에 휠체어를 탄 분과 유모차가 기다려요. 어떻게 할까요?", a: ["먼저 타시도록 양보하고, 나는 계단을 쓰거나 다음에 타요", "내가 먼저 왔으니 먼저 타요", "문이 닫히려 할 때 뛰어 들어가요"], why: "역 엘리베이터는 몸이 불편한 분, 어르신, 유모차가 먼저 쓰는 시설이에요." },
     seat: { q: "자리에 앉아 가는데 할머니께서 타셨어요. 어떻게 할까요?", a: ["\"여기 앉으세요\" 하고 자리를 양보해요", "자는 척해요", "휴대폰만 봐요"], why: "어르신, 몸이 불편한 분, 임산부, 아이를 안은 분께 자리를 양보해요. 분홍색 임산부 배려석은 비워 둬요." },
     phone: { q: "열차 안에서 친구에게 전화가 왔어요. 어떻게 할까요?", a: ["작은 목소리로 짧게 받고 \"내려서 다시 걸게\" 해요", "스피커폰으로 크게 통화해요", "영상을 소리 켜고 같이 봐요"], why: "열차 안은 여럿이 함께 쓰는 곳이에요. 통화는 작고 짧게, 영상과 음악은 이어폰으로 들어요." },
+    busLine: { q: "기다리던 버스가 왔어요. 어떻게 탈까요?", a: ["버스가 완전히 선 뒤, 줄 선 차례대로 앞문으로 타요", "버스가 서기 전에 찻길로 내려가 기다려요", "빨리 타려고 뒷문으로 타요"], why: "버스는 앞문으로 타고 뒷문으로 내려요. 버스가 완전히 설 때까지 보도 위에서 기다려요." },
+    crosswalk: { q: "횡단보도에 초록불이 켜졌어요. 어떻게 건널까요?", a: ["차가 멈췄는지 좌우를 살피고, 손을 들고 건너요", "불이 바뀌자마자 뛰어서 건너요", "휴대폰을 보면서 천천히 건너요"], why: "초록불이어도 차가 완전히 멈췄는지 먼저 봐요. 뛰지 않고, 휴대폰은 넣어 두고 건너요." },
+    busHold: { q: "버스에 탔는데 빈자리가 없어요. 어떻게 할까요?", a: ["손잡이나 기둥을 꼭 잡고 서 있어요", "손잡이를 안 잡고 휴대폰을 봐요", "버스 안을 돌아다녀요"], why: "버스는 갑자기 서거나 돌 수 있어요. 서 있을 때는 손잡이를 꼭 잡아요." },
+    busBell: { q: "내릴 정류장이 다가와요. 어떻게 할까요?", a: ["미리 하차벨을 누르고, 버스가 완전히 선 뒤에 일어나 뒷문으로 내려요", "버스가 달릴 때 미리 문 앞까지 걸어가요", "벨을 안 누르고 기사님께 크게 소리쳐요"], why: "하차벨은 미리 눌러요. 버스가 완전히 선 뒤에 움직여야 넘어지지 않아요. 내릴 때도 카드를 찍어요." },
     bag: { q: "사람이 많은 열차에 큰 가방을 메고 탔어요. 어떻게 할까요?", a: ["가방을 앞으로 메거나 발밑에 내려놓아요", "그대로 등에 메고 서 있어요", "옆자리에 가방을 올려놓아요"], why: "등에 멘 가방은 뒤에 선 사람에게 닿아요. 앞으로 메거나 내려놓으면 서로 편해요." },
   };
   let manner = { ok: 0, n: 0 };
@@ -512,8 +516,39 @@
       });
     });
   }
+  // ── 버스 정류장 걷기: 길 양쪽 정류장 중 가는 방향 쪽을 고르고(횡단보도), 번호를 확인해 앞문으로 타요 ──────────
+  const busesAt = (at, except) => { const out = []; for (const r of bus || []) { if (r === except) continue; const j = r.stops.findIndex((p) => Math.abs(p[1] - at[0]) < 0.0006 && Math.abs(p[2] - at[1]) < 0.0005 && meters([p[1], p[2]], at) < 45); if (j >= 0 && j < r.stops.length - 1) out.push({ ref: r.ref, color: BUS_COLOR[r.kind], route: r, i: j, to: r.stops[r.stops.length - 1][0] }); if (out.length >= 3) break; } return out; };
+  function stopCfg(r, i, mode) {
+    const st = r.stops, n = st.length, name = st[i][0], at = [st[i][1], st[i][2]], tgt = { ref: r.ref, color: BUS_COLOR[r.kind], route: r, i, to: st[n - 1][0], target: true };
+    let j = -1, bd = 150; st.forEach((p, k) => { if (Math.abs(k - i) < 3) return; const d = meters([p[1], p[2]], at); if (d < bd) { bd = d; j = k; } });   // 반대 방향 정류장: 같은 노선에서 가까이 있는 다른 차례의 정류장
+    const mix = (t, d) => (d.length ? [d[0], t, ...d.slice(1)] : [t]), far = (k) => st[Math.min(n - 1, k + 6)][0];
+    const right = { label: `${far(i)} 방면`, next: st[i + 1]?.[0] || "종점", buses: i < n - 1 ? mix(tgt, busesAt(at, r)) : busesAt(at, r) };
+    const wrong = j >= 0 && j < n - 1 ? { label: `${far(j)} 방면`, next: st[j + 1][0], buses: mix({ ...tgt, i: j, target: false, wrongWay: true }, busesAt([st[j][1], st[j][2]], r)) } : { label: "반대 방향", next: "—", buses: [] };
+    let h = 0; for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) % 997; const flip = h % 2 === 1, sides = flip ? { 1: wrong, [-1]: right } : { 1: right, [-1]: wrong };
+    for (const sd of [right, wrong]) sd.html = `<h3>${esc(name)} · ${esc(sd.label)}</h3><p class="st-note">다음 정류장: <b>${esc(sd.next)}</b></p><ul class="st-exits">${sd.buses.length ? sd.buses.map((b) => `<li><b style="background:${b.color};color:#fff">${esc(b.ref)}</b> ${esc(b.to)} 방면</li>`).join("") : "<li>이 방향으로 서는 버스가 없어요</li>"}</ul><p class="st-note">같은 번호라도 길 건너 정류장에서 타면 반대쪽으로 가요.</p>`;
+    return { kind: "stop", mode, name, lineName: `${r.ref}번`, color: BUS_COLOR[r.kind], sides, rightSide: flip ? -1 : 1, wantRef: r.ref, xfer: [], dirs: {}, balance: cardBal, needFare: 0, onQuiz: (k) => askManner(k, window.IncheonStation.host()), onSlip: () => { manner.n++; },
+      onSound: (k) => { if (k === "door") sfx.door(); else chime(); } };
+  }
+  function stopVia(src, i0, i1) {
+    manner = { ok: 0, n: 0 }; close();
+    const go = (b) => { document.body.classList.remove("transit-riding"); if (b.target) startRide("bus", src, i0, i1); else if (b.wrongWay) startRide("bus", src, b.i, src.stops.length - 1, { wrongWay: true, goalName: src.stops[i1][0] }); else startRide("bus", b.route, b.i, b.route.stops.length - 1, { wrongBus: src.ref, goalName: src.stops[i1][0] }); };
+    loadStation().then(() => {
+      const cfg = stopCfg(src, i0, "in"); document.body.classList.add("transit-riding");
+      Object.assign(cfg, { goalName: src.stops[i1][0], onBoard: go, onSkip: () => { document.body.classList.remove("transit-riding"); startRide("bus", src, i0, i1); }, onQuit: () => { document.body.classList.remove("transit-riding"); open(); } });
+      window.IncheonStation.enter($("#app"), cfg);
+    }).catch(() => startRide("bus", src, i0, i1));
+  }
+  function stopOut(R, lastI) {   // 내린 정류장: 버스가 떠난 뒤 정류장을 벗어나면 결과 카드
+    const box = $(".ride-done", rideEl), idx = R.i0 + R.dir * lastI; if (!R.src.stops[idx]) return; box.hidden = true;
+    const show = () => { if (ride !== R) return; box.hidden = false; const mn = $(".ride-manner", box); if (mn && R.mnText) mn.textContent = R.mnText(); };
+    loadStation().then(() => {
+      if (ride !== R) return; const cfg = stopCfg(R.src, idx, "out");
+      Object.assign(cfg, { side: cfg.rightSide, bus: { ref: R.src.ref, color: R.color }, onExit: show, onQuit: show, onSkip: show });
+      window.IncheonStation.enter($("#app"), cfg);
+    }).catch(show);
+  }
   function boardVia(kind, src, i0, i1) {   // 전철은 역 안을 걸어서 타요. 승강장을 잘못 고르면 반대 방향 열차를, 급행을 타면 서지 않는 역을 지나쳐요.
-    if (kind !== "rail") return startRide(kind, src, i0, i1);
+    if (kind !== "rail") return stopVia(src, i0, i1);
     const mode = xferWalk ? "xfer" : "in", want = i1 > i0 ? 1 : -1, n = src.stations.length; xferWalk = false; if (mode === "in") { if (chain) chain.hold = false; manner = { ok: 0, n: 0 }; }
     const go = (d, express) => { document.body.classList.remove("transit-riding"); const o = { tapped: true, express: Boolean(express), goalI: i1 }; if (d === want) startRide("rail", src, i0, i1, o); else startRide("rail", src, i0, d > 0 ? n - 1 : 0, { ...o, wrongWay: true }); };
     close();
@@ -541,13 +576,13 @@
     const iEnd = EX && dir < 0 ? list.findIndex((s) => s[0] === EX.near) : dir > 0 ? list.length - 1 : 0;   // 차는 종점까지 가요 — 내릴 곳은 내가 알아서! (급행은 동인천까지만)
     const trip = kind === "bus" ? busTrip(src, i0, iEnd) : railTrip(src, i0, iEnd), tr = mkTrack(trip.pts);
     if (EX) trip.stops = trip.stops.filter((sp, k) => !k || EX.stops.includes(sp.name));   // 급행: 서는 역만 남겨요
-    const goalName = list[opt.goalI ?? i1][0], goalAt = opt.wrongWay ? -1 : opt.goalI != null ? trip.stops.findIndex((sp, k) => k && sp.name === goalName) : Math.abs(i1 - i0);
+    const goalName = opt.goalName ?? list[opt.goalI ?? i1][0], goalAt = opt.wrongWay || opt.wrongBus ? -1 : opt.goalI != null ? trip.stops.findIndex((sp, k) => k && sp.name === goalName) : Math.abs(i1 - i0);
     if (tr.len < 50) return;
     trip.stops.forEach((sp, k) => { sp.s = k === 0 ? 0 : k === trip.stops.length - 1 ? tr.len : sp.sAt ?? locate(tr, sp.at).s; });
     for (let k = 1; k < trip.stops.length; k++) trip.stops[k].s = Math.max(trip.stops[k].s, trip.stops[k - 1].s + 1);
     const color = kind === "bus" ? BUS_COLOR[src.kind] : src.color, name = kind === "bus" ? `${src.ref}번 버스` : EX ? `${src.name} 급행` : src.name;
     const c = map.getCenter();
-    ride = { kind, src, tr, lineTr: trip.line || null, stops: trip.stops, goal: goalAt, goalName, wrong: Boolean(opt.wrongWay), passGoal: Boolean(EX) && !opt.wrongWay && goalAt < 0, express: Boolean(EX), eye: { x: 0, y: 0, z: 0 }, joy: { x: 0, y: 0 }, needTap: !opt.tapped, bell: false, i: 1, s: 0, v: 0, dwell: 4.2, t: 0, bearing: null, color, name, kmh: KMH[kind === "bus" ? "bus" : src.id] || KMH.rail,
+    ride = { kind, src, tr, lineTr: trip.line || null, stops: trip.stops, goal: goalAt, goalName, wrong: Boolean(opt.wrongWay), wrongBus: opt.wrongBus || null, i0, dir, passGoal: Boolean(EX) && !opt.wrongWay && goalAt < 0, express: Boolean(EX), eye: { x: 0, y: 0, z: 0 }, joy: { x: 0, y: 0 }, needTap: !opt.tapped, bell: false, i: 1, s: 0, v: 0, dwell: 4.2, t: 0, bearing: null, color, name, kmh: KMH[kind === "bus" ? "bus" : src.id] || KMH.rail,
       back: { center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() }, wasOn: on, vmax: kind === "bus" ? 24 : 48, look: 0, lookDown: 6, heading: null, fov0: map.getVerticalFieldOfView?.() ?? 36.87 };
     if (kind === "bus") {   // 신호등은 길 자료(OpenStreetMap)에 적힌 자리에. 빨간불일지는 자리마다 정해 둬요(열 중 넷쯤).
       ride.lights = trip.lights.filter((v) => !trip.stops.some((sp) => Math.abs(sp.s - v) < 14)).map((v) => { const p = trackAt(tr, v), seed = Math.abs(Math.sin(p[0] * 9301 + p[1] * 4973) * 1e4) % 1; return { s: v, red: seed < 0.42, wait: 2 + seed * 3 }; });
@@ -573,16 +608,20 @@
     R.stripAt = at;
   }
   function tapCard() {
-    const R = ride; if (!R || !R.needTap) return; R.needTap = false; rideEl.classList.remove("need-tap"); sfx.card();
-    const b = fareBase(R); rideSign("삑! 승차 태그 완료", b ? `기본 요금 — 어린이 ${b.c.toLocaleString()}원 · 청소년 ${b.t.toLocaleString()}원 · 어른 ${b.a.toLocaleString()}원` : "광역버스는 요금이 따로 정해져 있어요");
+    const R = ride; if (R?.needOff) { R.needOff = false; R.offTapped = true; rideEl.classList.remove("need-tap"); sfx.card(); rideSign("삑! 하차 태그 완료", "조심해서 내려요"); R.dwell = 0.5; return; }
+    if (!R || !R.needTap) return; R.needTap = false; rideEl.classList.remove("need-tap"); sfx.card();
+    const b = fareBase(R);
+    if (R.kind === "bus" && b && cardBal() < b[fareKey()]) { R.cash = true; return rideSign("삐빅! 카드 잔액이 부족해요", "이번에는 현금으로 냈어요 · 현금은 갈아탈 때 요금이 이어지지 않아요. 역이나 편의점에서 충전해요"); }
+    rideSign("삑! 승차 태그 완료", b ? `기본 요금 — 어린이 ${b.c.toLocaleString()}원 · 청소년 ${b.t.toLocaleString()}원 · 어른 ${b.a.toLocaleString()}원` : "광역버스는 요금이 따로 정해져 있어요");
   }
   function ringBell() {   // 버스: 벨을 누르면 다음 정류장에 서서 내려요
     const R = ride; if (!R || R.done || R.needTap || R.kind !== "bus" || R.bell) return; R.bell = true; sfx.bell(); rideEl.classList.add("bell-on");
     if (R.dwell > 0 && R.i > 1) { R.quit = true; R.endAt = R.i - 1; R.arrived = true; R.dwell = 0.4; } else rideSign("🔔 하차벨을 눌렀어요", `다음 정류장(${R.stops[Math.min(R.i, R.stops.length - 1)].name})에 내려요`);
   }
   function sitToggle(b) {   // 전철: 자리 앞에서 앉기 · 일어서기 (문 앞에서는 앉을 수 없어요)
-    const R = ride; if (!R || R.kind !== "rail") return;
+    const R = ride; if (!R) return;
     if (R.sit) { R.sit = false; R.eye.y = 0; R.eye.x = Math.sign(R.eye.x) * 0.3; b.textContent = "💺 앉기"; return; }
+    if (R.kind === "bus") { if (R.eye.z < 0.9) return rideSign("여기는 앞문 앞이에요", "뒤쪽 자리 옆으로 걸어가서 앉아요"); R.sit = true; R.eye.y = -0.28; R.eye.x = (R.eye.x >= 0 ? 1 : -1) * 0.5; b.textContent = "🧍 일어서기"; return; }
     const zc = (((R.eye.z + 2.6) % 18) + 18) % 18 - 2.6, k = Math.floor((zc - 0.6) / 4.2), z0 = 0.6 + k * 4.2;
     if (k < 0 || zc < z0 + 0.25 || zc > z0 + 2.55 || z0 > 12.3) return rideSign("여기는 문 앞이에요", "긴 의자 앞으로 걸어가서 앉아요");
     R.sit = true; R.eye.y = -0.3; R.eye.x = (R.eye.x >= 0 ? 1 : -1) * 0.62; R.look = R.eye.x > 0 ? -90 : 90; b.textContent = "🧍 일어서기";
@@ -599,12 +638,14 @@
       if (R.needTap && R.dwell < 0.7) R.dwell = 0.7;   // 카드를 찍을 때까지 기다려요
       else R.dwell -= dt * (R.fast && R.i > 1 && !R.arrived ? 2 : 1);
       if (R.dwell <= 0) {
-        if (R.i >= R.stops.length || (R.quit && R.arrived)) return rideDone();
+        if (R.i >= R.stops.length || (R.quit && R.arrived)) { if (R.kind === "bus" && !R.offAsked) { R.offAsked = true; R.needOff = true; R.dwell = 7; rideEl.classList.add("need-tap"); rideSign("뒷문이 열렸어요 — 내릴 때도 카드를 찍어요", "하차 태그를 해야 갈아탈 때 요금이 이어져요"); sfx.door(); } else return rideDone(); } else {
         const at = R.i - 1; R.arrived = false;
         if (at === R.goal) rideSign(`앗! ${R.stops[at].name}${R.kind === "bus" ? "" : "역"}을 지나쳤어요`, R.kind === "bus" ? "하차벨을 누르면 다음 정류장에 내려요" : "다음 역에서 문이 열리면 내려요");
         else rideSign(`다음 ${stopWord()}은 ${next.name}`, at > 0 ? `${at}번째 ${stopWord()}을 지났어요 · 목적지: ${R.goalName}` : `출발! 목적지: ${R.goalName}${R.express ? " · 급행이라 서지 않는 역이 있어요" : ""}`);
         if (R.kind === "rail" && at === 1 && !R.asked && R.i !== R.goal && R.stops.length > 3) { R.asked = true; askManner(["seat", "phone", "bag"][Math.floor(Math.random() * 3)], rideEl); }
         if (R.kind === "rail" && at > 0) sfx.door();
+        if (R.kind === "bus" && at === 1 && !R.asked && R.i !== R.goal && R.stops.length > 3) { R.asked = true; askManner(["busHold", "busBell"][Math.floor(Math.random() * 2)], rideEl); }
+        }
       }
     } else {
       let dist = next.s - R.s;
@@ -660,9 +701,9 @@
       let st = null, best = 130; R.stops.forEach((sp) => { const d = Math.abs(sp.s - R.s); if (d < best) { best = d; st = { dz: sp.s - R.s, name: sp.name, color: R.color, bus: true }; } });
       window.IncheonCabin.setEnv(false, R.v * dt, st, R.v < 0.05 && R.dwell > 0 && (R.i > 1 || R.dwell < 1.0)); window.IncheonCabin.setLight?.(R.dwell > 0 ? null : R.light);
     }
-    if (R.kind === "rail" && window.IncheonCabin?.setEye) {   // 열차 안 걷기: 보는 쪽으로 앞뒤·옆 걸음. 통로 폭 안에서만, 칸 사이 문은 가운데로.
+    if (window.IncheonCabin?.setEye) {   // 열차 안 걷기: 보는 쪽으로 앞뒤·옆 걸음. 통로 폭 안에서만, 칸 사이 문은 가운데로.
       const jl = Math.hypot(R.joy.x, R.joy.y);
-      if (jl > 0.08 && !R.sit) { const a = R.look * 0.0174533, fx = Math.sin(a), fz = -Math.cos(a), sp = 1.7 * dt, E = R.eye, zmax = (CARS[R.src.id] || 6) * 18 - 3.6; E.z = Math.max(-0.5, Math.min(zmax, E.z + (fz * R.joy.y + fx * R.joy.x) * sp)); const edge = (((E.z + 2.6) % 18) + 18) % 18, lim = edge < 1 || edge > 17 ? 0.3 : 0.55; E.x = Math.max(-lim, Math.min(lim, E.x + (fx * R.joy.y - fz * R.joy.x) * sp)); }
+      if (jl > 0.08 && !R.sit) { const a = R.look * 0.0174533, fx = Math.sin(a), fz = -Math.cos(a), bus2 = R.kind === "bus", sp = (bus2 ? 1.2 : 1.7) * dt, E = R.eye, zmax = bus2 ? 6.2 : (CARS[R.src.id] || 6) * 18 - 3.6; E.z = Math.max(bus2 ? -0.2 : -0.5, Math.min(zmax, E.z + (fz * R.joy.y + fx * R.joy.x) * sp)); const edge = (((E.z + 2.6) % 18) + 18) % 18, lim = bus2 ? 0.26 : edge < 1 || edge > 17 ? 0.3 : 0.55; E.x = Math.max(-lim, Math.min(lim, E.x + (fx * R.joy.y - fz * R.joy.x) * sp)); }
       window.IncheonCabin.setEye(R.eye.x, R.eye.y, R.eye.z);
     }
     window.IncheonCabin?.frame(dt, R.look, 90 - pitch, fov, Math.min(1, R.v / R.vmax));
@@ -675,11 +716,11 @@
   function rideDone() {
     const R = ride; R.done = true; rumble(0); rideEl.classList.remove("doors-open", "bell-on", "need-tap");
     const lastI = R.quit ? Math.max(0, R.endAt) : R.stops.length - 1, from = R.stops[0], to = R.stops[lastI], km = to.s / 1000, min = Math.max(1, Math.round((km / R.kmh) * 60));
-    const diff = R.wrong || R.passGoal ? 99 : lastI - R.goal, word = stopWord(), goalName = R.goalName;
-    const verdict = R.wrong ? `반대 방향 열차를 탔어요! ${goalName}역은 반대쪽 방면이에요` : R.passGoal ? `급행은 ${goalName}역에 서지 않아요! 일반 열차를 타야 했어요` : diff === 0 ? `⭐ 목적지에 딱 맞게 내렸어요!` : diff < 0 ? `목적지(${goalName})보다 ${-diff}${word} 먼저 내렸어요` : `목적지(${goalName})를 ${diff}${word} 지나서 내렸어요`;
-    const F = settle(R, km), L = logRide(R, lastI, km); sfx.card(); if (diff === 0) setTimeout(sfx.ok, 250);
-    let payHtml = ""; if (F) { const pay = F.charge[fareKey()], before = cardBal(), after = cardAdd(-Math.min(pay, before)); R.payText = `${fareWho()} 요금 ${pay.toLocaleString()}원을 냈어요 · 남은 잔액 ${after.toLocaleString()}원`; payHtml = `<p class="ride-note">💳 내 카드(${fareWho()}): ${pay.toLocaleString()}원 빠져서 잔액 <b>${after.toLocaleString()}원</b>${pay > before ? " — 잔액이 모자랐어요! 진짜 역에서는 정산기에서 모자란 돈을 내야 나갈 수 있어요" : ""}</p>`; }
-    const mnText = () => (manner.n ? `🙋 예절·안전 ${"⭐".repeat(manner.ok)}${"☆".repeat(Math.max(0, manner.n - manner.ok))} ${manner.ok}/${manner.n}` : ""), mnHtml = R.kind === "rail" ? `<p class="ride-sub ride-manner">${mnText()}</p>` : ""; R.mnText = mnText;
+    const diff = R.wrong || R.passGoal || R.wrongBus ? 99 : lastI - R.goal, word = stopWord(), goalName = R.goalName;
+    const verdict = R.wrongBus ? `다른 번호 버스를 탔어요! ${goalName}에는 ${R.wrongBus}번이 가요` : R.wrong ? (R.kind === "bus" ? `반대 방향 버스를 탔어요! ${goalName}에 가려면 길 건너 정류장에서 타요` : `반대 방향 열차를 탔어요! ${goalName}역은 반대쪽 방면이에요`) : R.passGoal ? `급행은 ${goalName}역에 서지 않아요! 일반 열차를 타야 했어요` : diff === 0 ? `⭐ 목적지에 딱 맞게 내렸어요!` : diff < 0 ? `목적지(${goalName})보다 ${-diff}${word} 먼저 내렸어요` : `목적지(${goalName})를 ${diff}${word} 지나서 내렸어요`;
+    const F = settle(R, km), L = logRide(R, lastI, km); const noTag = R.kind === "bus" && R.offAsked && !R.offTapped; if (noTag) chain = null;   // 내릴 때 안 찍으면 갈아탈 때 요금이 안 이어져요 sfx.card(); if (diff === 0) setTimeout(sfx.ok, 250);
+    let payHtml = ""; if (F && R.cash) { chain = null; payHtml = `<p class="ride-note">💵 카드 잔액이 모자라 현금으로 냈어요. 현금은 갈아탈 때 요금이 이어지지 않아요.</p>`; } else if (F) { const pay = F.charge[fareKey()], before = cardBal(), after = cardAdd(-Math.min(pay, before)); R.payText = `${fareWho()} 요금 ${pay.toLocaleString()}원을 냈어요 · 남은 잔액 ${after.toLocaleString()}원`; payHtml = `<p class="ride-note">💳 내 카드(${fareWho()}): ${pay.toLocaleString()}원 빠져서 잔액 <b>${after.toLocaleString()}원</b>${pay > before ? (R.kind === "bus" ? " — 잔액이 모자랐어요! 다음에 타기 전에 충전해요" : " — 잔액이 모자랐어요! 진짜 역에서는 정산기에서 모자란 돈을 내야 나갈 수 있어요") : ""}</p>`; }
+    const mnText = () => (manner.n ? `🙋 예절·안전 ${"⭐".repeat(manner.ok)}${"☆".repeat(Math.max(0, manner.n - manner.ok))} ${manner.ok}/${manner.n}` : ""), mnHtml = `<p class="ride-sub ride-manner">${mnText()}</p>`; R.mnText = mnText;
     const fareHtml = F ? `<p class="ride-sub">💳 하차 태그 — 낸 요금${F.xfer ? " (갈아타서 이어 계산)" : ""}</p><ul class="ride-fare">${WHO.map(([k, n]) => `<li>${n} <b>${F.charge[k].toLocaleString()}원</b>${F.xfer ? `<small>지금까지 ${F.sum[k].toLocaleString()}원</small>` : ""}</li>`).join("")}</ul><p class="ride-note">교통카드 요금이에요(기본 10 km, 넘으면 5 km마다 추가). ${F.xfer ? `갈아탈 때는 거리를 이어서 계산해요 — 지금까지 ${F.km.toFixed(1)} km. ` : ""}내릴 때 카드를 찍어야 갈아탈 때 할인돼요. 요금은 바뀔 수 있어요.</p>` : `<p class="ride-note">광역버스는 요금이 따로 정해져 있어서 여기서는 계산하지 않았어요.</p>`;
     const nb = places.map((l) => ({ l, d: meters(to.at, l.center) })).filter((x) => x.d < 1000).sort((a, b) => a.d - b.d).slice(0, 3);
     const xfer = R.kind === "rail" ? (stations.get(to.name)?.lines || []).filter((l) => l !== R.src) : [];
@@ -701,7 +742,8 @@
       ${xfer.length ? `<p class="ride-sub">여기서 갈아타기</p><p class="bus-lms">${xfer.map((l) => `<button type="button" class="transit-xfer big" style="--c:${l.color}" data-xfer="${l.id}|${esc(to.name)}">${esc(l.name)}</button>`).join("")}</p>` : ""}
       <p class="ride-end"><button type="button" class="bus-show" data-ride="again">${mission ? "노선도 보고 이어 가기" : "다른 노선 타 보기"}</button> <button type="button" class="bus-hide" data-ride="close">지도로 돌아가기</button></p>`;
     chime();
-    if (R.kind === "rail") stationOut(R, lastI, F, xfer);
+    if (noTag) $(".ride-verdict", box)?.insertAdjacentHTML("afterend", `<p class="ride-mission">💳 내릴 때 카드를 안 찍었어요. 다음에 갈아탈 때 요금이 이어지지 않아요.</p>`);
+    if (R.kind === "rail") stationOut(R, lastI, F, xfer); else stopOut(R, lastI);
   }
   function endRide(keepView) {
     const R = ride; if (!R) return; R.done = true; ride = null;

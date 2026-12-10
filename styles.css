@@ -2523,8 +2523,8 @@ body.transit-riding .transit-layer, body.transit-riding .maplibregl-control-cont
 .manner { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; width: min(440px, calc(100% - 28px)); padding: 16px; border-radius: 16px; background: rgba(255,255,255,.97); color: #10202b; cursor: default; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
 .manner h3 { margin: 6px 0 10px; font-size: 17px; line-height: 1.35; } .manner p { margin: 0 0 10px; font-size: 14px; line-height: 1.5; }
 .manner-opts { display: grid; gap: 8px; } .manner-opts button { min-height: 44px; padding: 8px 12px; border: 2px solid #cfd8de; border-radius: 12px; background: #f4f7f9; color: #10202b; font-size: 14px; font-weight: 700; text-align: left; cursor: pointer; } .manner-opts button[data-done] { border: 0; background: #10202b; color: #fff; text-align: center; }
-.ride-joy { display: none; bottom: max(96px, env(safe-area-inset-bottom)); } .ride[data-kind="rail"].has-cabin .ride-joy { display: block; }
-.ride:not([data-kind="rail"]) [data-ride="sit"], .ride.need-tap [data-ride="sit"] { display: none; }
+.ride-joy { display: none; bottom: max(96px, env(safe-area-inset-bottom)); } .ride.has-cabin .ride-joy { display: block; }
+.ride.need-tap [data-ride="sit"] { display: none; }
 @media (max-width: 720px) { .station-sign { top: 44px; } .ride-btns { flex-wrap: wrap; justify-content: center; } }
 
 /* ── 역 안 화면 다듬기: 지하철 안내판 같은 모양 (남색 판 · 노선 색 띠 · 노란 '나가는 곳' 색) ── */
