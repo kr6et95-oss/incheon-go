@@ -55,7 +55,7 @@
     if (layer.hidden) return;
     const box = map.getContainer(), W = box.clientWidth, H = box.clientHeight, zoom = map.getZoom();
     const ok = (p) => p.x > -W && p.x < W * 2 && p.y > -H && p.y < H * 2;   // 화면에서 너무 먼 점(지평선 너머)은 잇지 않아요
-    const cen = map.getCenter(), nearBy = (pt) => !ride || meters(pt, [cen.lng, cen.lat]) < 4500;   // 타 보기(낮은 시점)에서는 먼 점이 엉뚱한 곳에 찍혀요 → 가까운 곳만 그려요
+    const cen = map.getCenter(), nearBy = (pt) => !ride || meters(pt, [cen.lng, cen.lat]) < 1200;   // 타 보기(낮은 시점)에서는 먼 점이 엉뚱한 곳에 찍혀요 → 가까운 곳만 그려요
     const wide = Math.max(2.5, Math.min(7, (zoom - 8) * 1.1));
     if (busSel && busDrawn) {
       let path = "";
@@ -284,12 +284,18 @@
     rideEl.innerHTML = `<div class="ride-pillar l"></div><div class="ride-pillar r"></div><div class="ride-roof"></div>
       <div class="ride-sign"><b class="ride-badge"></b><span class="ride-next"></span></div>
       <div class="ride-dash"><div class="ride-bar"><i></i></div><p class="ride-stat"></p>
-        <div class="ride-btns"><button type="button" data-ride="speed">⏩ 빠르게</button><button type="button" data-ride="stop">⏹ 내리기</button></div></div>
+        <div class="ride-btns"><button type="button" data-ride="front">👀 앞 보기</button><button type="button" data-ride="speed">⏩ 빠르게</button><button type="button" data-ride="stop">⏹ 내리기</button></div></div>
       <div class="ride-done glass" hidden></div>`;
     $("#app").append(rideEl);
+    // 화면을 끌면 고개를 돌려요 (옆 창문 보기)
+    let drag = null;
+    rideEl.addEventListener("pointerdown", (e) => { if (!ride || ride.done || e.target.closest("button, .ride-done")) return; drag = { x: e.clientX, y: e.clientY, look: ride.look, down: ride.lookDown }; rideEl.setPointerCapture?.(e.pointerId); });
+    rideEl.addEventListener("pointermove", (e) => { if (!drag || !ride) return; ride.look = Math.max(-150, Math.min(150, drag.look - (e.clientX - drag.x) * 0.22)); ride.lookDown = Math.max(5, Math.min(20, drag.down + (e.clientY - drag.y) * 0.08)); });
+    for (const ev of ["pointerup", "pointercancel"]) rideEl.addEventListener(ev, () => { drag = null; });
     rideEl.addEventListener("click", (e) => {
       const b = e.target.closest("[data-ride], [data-lm], [data-xfer]"); if (!b) return;
       if (b.dataset.ride === "speed") { ride.fast = !ride.fast; b.textContent = ride.fast ? "▶ 보통으로" : "⏩ 빠르게"; }
+      else if (b.dataset.ride === "front") { ride.look = 0; ride.lookDown = 6; }
       else if (b.dataset.ride === "stop") quitRide();
       else if (b.dataset.ride === "close") endRide();
       else if (b.dataset.ride === "again") { endRide(); open(); }
@@ -306,12 +312,14 @@
     const color = kind === "bus" ? BUS_COLOR[src.kind] : src.color, name = kind === "bus" ? `${src.ref}번 버스` : src.name;
     const c = map.getCenter();
     ride = { kind, src, tr, stops: trip.stops, i: 1, s: 0, v: 0, dwell: 1.2, t: 0, bearing: null, color, name, kmh: KMH[kind === "bus" ? "bus" : src.id] || KMH.rail,
-      back: { center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() }, wasOn: on, vmax: kind === "bus" ? 110 : 190 };
+      back: { center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() }, wasOn: on, vmax: kind === "bus" ? 24 : 48, look: 0, lookDown: 6, heading: null, fov0: map.getVerticalFieldOfView?.() ?? 36.87 };
+    try { map.setVerticalFieldOfView?.(58); } catch { /* 옛 지도 엔진: 좁은 시야 그대로 */ }
+    import(`./transit-cabin.js?v=${VER}`).then(() => { if (ride && !ride.done) { window.IncheonCabin.show(rideEl, kind, color); rideEl.classList.add("has-cabin"); } }).catch(() => { /* 실내 없이 창틀만 */ });
     close(); if (kind === "bus") showBus(src); else setOn(true);
     const ui = rideUi(); ui.hidden = false; ui.style.setProperty("--c", color); $(".ride-done", ui).hidden = true; $(".ride-dash", ui).hidden = false; $(".ride-sign", ui).hidden = false;
     $(".ride-badge", ui).textContent = name; $('[data-ride="speed"]', ui).textContent = "⏩ 빠르게";
     document.body.classList.add("transit-riding");
-    rideSign(`이번 역은 ${ride.stops[0].name}`, `곧 출발해요 · 다음은 ${ride.stops[1].name}`); chime();
+    rideSign(`이번 ${kind === "bus" ? "정류장" : "역"}은 ${ride.stops[0].name}`, `곧 출발해요 · 화면을 끌면 옆 창문도 볼 수 있어요`); chime();
     ride.last = performance.now(); requestAnimationFrame(rideFrame);
   }
   const stopWord = () => (ride.kind === "bus" ? "정류장" : "역");
@@ -319,25 +327,30 @@
   function rideFrame(now) {
     const R = ride; if (!R || R.done) return;
     const dt = Math.min(0.05, (now - R.last) / 1000); R.last = now;
-    const end = R.quit ? R.stops[Math.min(R.endAt, R.stops.length - 1)] : null, next = R.stops[R.i], vmax = R.vmax * (R.fast ? 2.4 : 1);
-    if (R.dwell > 0) { R.dwell -= dt * (R.fast ? 2 : 1); if (R.dwell <= 0 && (R.i >= R.stops.length || (R.quit && R.arrived))) return rideDone(); }
+    const next = R.stops[R.i], vmax = R.vmax * (R.fast ? 4 : 1);
+    if (R.dwell > 0) { R.dwell -= dt * (R.fast ? 2 : 1); if (R.dwell <= 0) { if (R.i >= R.stops.length || (R.quit && R.arrived)) return rideDone(); rideSign(`다음 ${stopWord()}은 ${next.name}`, R.i > 1 ? `${R.i - 1}번째 ${stopWord()}을 지났어요` : "출발! 화면을 끌면 옆 창문도 볼 수 있어요"); } }
     else {
-      const dist = next.s - R.s, vt = Math.min(vmax, Math.sqrt(2 * (vmax / 1.6) * Math.max(0, dist - 2)) + 4);
-      R.v = R.v < vt ? Math.min(vt, R.v + (vmax / 2.2) * dt) : vt; R.s += R.v * dt;
-      if (dist < R.vmax * 2.2 && R.told !== R.i) { R.told = R.i; const last = R.i === R.stops.length - 1 || R.quit; rideSign(`이번 ${stopWord()}은 ${next.name}`, last ? "여기서 내려요" : `다음은 ${R.stops[R.i + 1].name}`); chime(); }
+      const dist = next.s - R.s, vt = Math.min(vmax, Math.sqrt(2 * (vmax / 3) * Math.max(0, dist - 1)) + 1.5);
+      R.v = R.v < vt ? Math.min(vt, R.v + (vmax / 4) * dt) : vt; R.s += R.v * dt;
+      if (dist < R.vmax * 5 && R.told !== R.i) { R.told = R.i; const last = R.i === R.stops.length - 1 || R.quit; rideSign(`이번 ${stopWord()}은 ${next.name}`, last ? "여기서 내려요" : `다음은 ${R.stops[R.i + 1].name}`); chime(); }
       if (R.s >= next.s - 1.5) {
         R.s = next.s; R.v = 0; R.i++; R.dwell = R.kind === "bus" ? 0.7 : 1.3; R.arrived = true;
         if (R.quit) R.endAt = R.i - 1;
-        else if (R.i < R.stops.length) setTimeout(() => { if (ride === R && !R.done && !R.quit) rideSign(`다음 ${stopWord()}은 ${R.stops[R.i].name}`, `${R.i - 1}번째 ${stopWord()}을 지났어요`); }, 700);
       } else R.arrived = false;
     }
-    // 시점: 조금 앞을 바라보고, 방향은 앞뒤를 이은 선을 따라 천천히 돌아요
-    const a = trackAt(R.tr, R.s - 30), b = trackAt(R.tr, Math.min(R.tr.len, R.s + 170)), here = trackAt(R.tr, Math.min(R.tr.len, R.s + 60));
-    if (meters(a, b) > 5) {
+    // 시점: 차 안 눈높이. 가는 방향은 앞뒤를 이은 선을 따라 천천히 돌고, 화면을 끌면 고개를 돌려요(look)
+    const a = trackAt(R.tr, R.s - 8), b = trackAt(R.tr, Math.min(R.tr.len, R.s + 26)), P = trackAt(R.tr, R.s);
+    if (meters(a, b) > 3) {
       const want = (Math.atan2((b[0] - a[0]) * Math.cos(a[1] * 0.0174533), b[1] - a[1]) * 180) / Math.PI;
-      if (R.bearing == null) R.bearing = want; else { let d = ((want - R.bearing + 540) % 360) - 180; R.bearing += d * Math.min(1, dt * 2.2); }
+      if (R.heading == null) R.heading = want; else { const d = ((want - R.heading + 540) % 360) - 180; R.heading += d * Math.min(1, dt * 2.4); }
     }
-    map.jumpTo({ center: here, bearing: R.bearing ?? 0, pitch: 79, zoom: R.kind === "bus" ? 17.3 : 16.9 });
+    const pitch = Math.max(70, Math.min(85, 90 - R.lookDown)), eye = R.kind === "bus" ? 4.2 : 5.2, bearing = (R.heading ?? 0) + R.look, br = bearing * 0.0174533;
+    const fov = map.getVerticalFieldOfView?.() ?? 36.87, H = map.getContainer().clientHeight || 700;
+    const camDist = eye / Math.cos(pitch * 0.0174533), ground = eye * Math.tan(pitch * 0.0174533);   // 눈에서 바라보는 땅 위 점까지
+    const zoom = Math.min(20, Math.log2((78271.517 * Math.cos(P[1] * 0.0174533)) / (camDist / ((0.5 * H) / Math.tan(fov * 0.00872665)))));
+    const center = [P[0] + (Math.sin(br) * ground) / (111320 * Math.cos(P[1] * 0.0174533)), P[1] + (Math.cos(br) * ground) / 111320];
+    map.jumpTo({ center, bearing, pitch, zoom });
+    window.IncheonCabin?.frame(dt, R.look, 90 - pitch, fov, Math.min(1, R.v / R.vmax));
     const km = R.s / 1000, total = R.tr.len / 1000;
     $(".ride-bar i", rideEl).style.width = `${((R.s / R.tr.len) * 100).toFixed(1)}%`;
     $(".ride-stat", rideEl).textContent = `${km.toFixed(1)} / ${total.toFixed(1)} km · 실제라면 약 ${Math.max(1, Math.round((km / R.kmh) * 60))}분째 · ${stopWord()} ${Math.max(0, R.i - 1)}/${R.stops.length - 1}`;
@@ -363,7 +376,8 @@
   }
   function endRide(keepView) {
     const R = ride; if (!R) return; R.done = true; ride = null;
-    rideEl.hidden = true; document.body.classList.remove("transit-riding");
+    rideEl.hidden = true; rideEl.classList.remove("has-cabin"); document.body.classList.remove("transit-riding"); window.IncheonCabin?.hide();
+    try { map.setVerticalFieldOfView?.(R.fov0); } catch { /* 그대로 */ }
     if (R.kind === "bus") showBus(null); else if (!R.wasOn) setOn(false);
     if (!keepView) map.flyTo({ ...R.back, duration: 1400, essential: true });
   }
