@@ -2037,7 +2037,9 @@ function bgmVolume() {
   if (bgm.off || lvl <= 0) p.mute(); else { p.unMute(); p.setVolume(Math.round(50 * lvl)); }
 }
 window.addEventListener("incheon-go:volume", bgmVolume);
-function bgmKick() { const p = bgm.p; if (bgm.want && !bgm.off && p?.getPlayerState && ![1, 3].includes(p.getPlayerState())) p.playVideo(); }
+// 브라우저가 자동 재생을 막아 늦게 시작하는 친구도 선생님이 튼 자리(튼 시각부터 지난 만큼)에 맞춰 들어요
+function bgmSync(p) { const d = p.getDuration?.() || 0, el = ((together.room?.now ? together.room.now() : Date.now()) - (bgm.want?.at || 0)) / 1000; if (d > 5 && el > 1) p.seekTo(el % d, true); }
+function bgmKick() { const p = bgm.p; if (bgm.want && !bgm.off && p?.getPlayerState && ![1, 3].includes(p.getPlayerState())) { bgmSync(p); p.playVideo(); } }
 function bgmStop() { const p = bgm.p; bgm.p = null; bgm.id = ""; try { p?.destroy(); } catch { /* 무시 */ } if (ui?.music) ui.music.innerHTML = ""; }
 async function setBgm(m) {
   bgm.want = m?.id && /^[\w-]{11}$/.test(m.id) ? m : null;
@@ -2058,7 +2060,7 @@ async function setBgm(m) {
           const p = e.target; if (p !== bgm.p) return;
           if (!bgm.want) { bgmStop(); return; }
           if (bgm.want.id !== bgm.id) { bgm.id = bgm.want.id; p.loadVideoById({ videoId: bgm.id, startSeconds: 0 }); }
-          else { const d = p.getDuration() || 0, el = ((together.room?.now ? together.room.now() : Date.now()) - (bgm.want.at || 0)) / 1000; if (d > 5 && el > 1) p.seekTo(el % d, true); }
+          else bgmSync(p);
           bgmVolume(); p.playVideo();
         },
         onStateChange: (e) => { if (e.data === 0 && e.target === bgm.p) { e.target.seekTo(0, true); e.target.playVideo(); } },   // 끝나면 처음부터
