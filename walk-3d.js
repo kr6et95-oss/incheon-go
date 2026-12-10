@@ -2610,16 +2610,32 @@ const rail = { data: null, pts: null, n: 0, step: 4, len: 0, stops: [], trains: 
 const _fpEye = new THREE.Vector3(), _fpLook = new THREE.Vector3();
 const RAIL_VMAX = 15, RAIL_ACC = 0.9, RAIL_DEC = 1.1, RAIL_DWELL = 9;
 const _ra = new THREE.Vector3(), _rb = new THREE.Vector3(), _rp = new THREE.Vector3(), _rd = new THREE.Vector3();
+// 철길 위 한 점: 점과 점 사이를 곧은 선이 아니라 부드러운 곡선(Catmull-Rom)으로 이어요 — 굽은 길에서 열차가 꺾이듯 튀지 않게
 function railAt(s, out) {
-  const P = rail.pts, f = Math.max(0, Math.min(rail.n - 1.0001, s / rail.step)), i = Math.floor(f), u = f - i, a = i * 3, b = a + 3;
-  return out.set(P[a] + (P[b] - P[a]) * u, P[a + 1] + (P[b + 1] - P[a + 1]) * u, P[a + 2] + (P[b + 2] - P[a + 2]) * u);
+  const P = rail.pts, n = rail.n, f = Math.max(0, Math.min(n - 1.0001, s / rail.step)), i = Math.floor(f), u = f - i, u2 = u * u, u3 = u2 * u;
+  const a = Math.max(0, i - 1) * 3, b = i * 3, c = b + 3, d = Math.min(n - 1, i + 2) * 3;
+  const h = (j) => 0.5 * (2 * P[b + j] + (P[c + j] - P[a + j]) * u + (2 * P[a + j] - 5 * P[b + j] + 4 * P[c + j] - P[d + j]) * u2 + (3 * P[b + j] - P[a + j] - 3 * P[c + j] + P[d + j]) * u3);
+  return out.set(h(0), h(1), h(2));
 }
-function railDir(s, out) { railAt(s + 2.5, _ra); railAt(s - 2.5, _rb); return out.subVectors(_ra, _rb); }
+// 방향: 앞뒤 바퀴(3 m 앞·뒤)를 이은 선 — 진짜 열차처럼 두 바퀴가 철길을 따라가며 차체가 천천히 돌아요
+function railDir(s, out) { railAt(s + 3, _ra); railAt(s - 3, _rb); return out.subVectors(_ra, _rb); }
+// 굽은 길 속도: 굽이가 급할수록 천천히(옆으로 쏠리는 힘이 일정하게), 굽이 앞에서 미리 줄여요
+function railSpeedLimits() {
+  const P = rail.pts, n = rail.n, st = rail.step, v = new Float32Array(n).fill(RAIL_VMAX), K = 2;
+  for (let i = K; i < n - K; i++) {
+    const ax = P[i * 3] - P[(i - K) * 3], az = P[i * 3 + 2] - P[(i - K) * 3 + 2], bx = P[(i + K) * 3] - P[i * 3], bz = P[(i + K) * 3 + 2] - P[i * 3 + 2];
+    const turn = Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz)), curv = turn / (K * st);
+    if (curv > 1e-4) v[i] = Math.min(RAIL_VMAX, Math.max(5, Math.sqrt(1.6 / curv)));
+  }
+  for (let i = n - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] * v[i + 1] + 2 * RAIL_DEC * 0.7 * st));   // 뒤에서부터: 굽이에 닿기 전에 부드럽게 줄일 수 있는 속도
+  return v;
+}
+function railLimit(s) { const L = rail.lim; if (!L) return RAIL_VMAX; const f = Math.max(0, Math.min(rail.n - 1.0001, s / rail.step)), i = Math.floor(f); return L[i] + (L[i + 1] - L[i]) * (f - i); }
 function setupRail(data) {
   rail.data = data.rail || null; rail.trains = []; rail.btn = {}; rail.checkAt = 0;
   if (!rail.data) return;
   const D = rail.data;
-  rail.pts = Float32Array.from(D.pts.flat()); rail.n = D.pts.length; rail.step = D.step; rail.len = D.len;
+  rail.pts = Float32Array.from(D.pts.flat()); rail.n = D.pts.length; rail.step = D.step; rail.len = D.len; rail.lim = railSpeedLimits();
   rail.stops = D.stops.map((st) => ({ ...st, landP: st.land ? data.spots[st.land] || null : null }));
   const by = new Map();
   for (const it of data.movers) {
@@ -2698,8 +2714,8 @@ function updateTrains(t, dt) {
       const st = rail.stops[tr.next], dist = st.s - tr.s, L = rail.len;
       let gap = Infinity;                                                          // 앞 열차와 45 m 넘게 떨어져 달려요(앞차가 역에 서 있으면 뒤에서 기다려요)
       for (const o of rail.trains) { if (o === tr) continue; const d = (((o.s - tr.s) % L) + L) % L; if (d > 0.01 && d < gap) gap = d; }
-      const vt = Math.min(RAIL_VMAX, Math.sqrt(2 * RAIL_DEC * Math.max(0, dist - 0.3)), Math.sqrt(2 * RAIL_DEC * Math.max(0, gap - 45)));   // 역 앞에서는 천천히 서요
-      tr.v = tr.v < vt ? Math.min(vt, tr.v + RAIL_ACC * dt) : Math.max(vt, tr.v - RAIL_DEC * 2 * dt);
+      const vt = Math.min(railLimit(tr.s + 4), Math.sqrt(2 * RAIL_DEC * Math.max(0, dist - 0.3)), Math.sqrt(2 * RAIL_DEC * Math.max(0, gap - 45)));   // 역 앞에서는 천천히 서요
+      tr.v = tr.v < vt ? Math.min(vt, tr.v + RAIL_ACC * dt) : Math.max(vt, tr.v - RAIL_DEC * 1.4 * dt);
       tr.s += tr.v * dt;
       if (fun.ride?.tr === tr && !fun.plan && tr.told !== tr.next && dist < 90 && dist > 5) { tr.told = tr.next; announce(`이번 역은 ${st.name}입니다.${st.landP ? " 내리실 분은 '열차에서 내리기'를 눌러 주세요." : ""}`); }
       if (st.s - tr.s <= 0.35) { tr.s = st.s; tr.v = 0; tr.atStop = tr.next; tr.dwell = RAIL_DWELL; trainStopped(tr); }
