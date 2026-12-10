@@ -1274,7 +1274,7 @@ window.INCHEON_GO_WORLD = {
         ride: "배", rideIcon: "🚢",
         start: "start",
         ambience: "항구 바다 갈매기 뱃고동 바람",
-        model: { url: "./assets/walk/lock.glb?v=20261209c", parts: "./assets/walk/lock-movers.glb?v=20261209c", brightness: 0.95 },
+        model: { url: "./assets/walk/lock.glb?v=20261210a", parts: "./assets/walk/lock-movers.glb?v=20261209c", brightness: 0.95 },
         neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "wolmi-observatory", at: [-69.7, 746.5], lift: 97.7 }],
         fragments: [
           { spot: "f-elevator", title: "배를 위한 물 엘리베이터", text: "갑문은 문이 두 개 달린 커다란 물 상자(갑거)예요. 배가 들어오면 뒤쪽 문을 닫고, 물을 채우거나 빼서 배를 바깥 물 높이에 맞춰 올리거나 내려요. 높이가 같아지면 앞쪽 문을 열고 배가 나가요.", michu: "물이 빠지는 동안 큰 배가 천천히 내려가는 걸 지켜봐!" },

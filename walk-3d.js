@@ -110,7 +110,7 @@ function makeClouds() {
 }
 
 // ── 물결 셰이더: 물 높이 근처의 파란 면만 골라, 시간에 따라 일렁이는 법선과 매끈한 반사를 줍니다 ──────
-const waterUniforms = { uTime: { value: 0 }, uWaterY: { value: -0.75 }, uWaterY2: { value: -999 }, uSway: { value: 0 }, uNight: { value: 0 }, uShow: { value: 0 }, uGlare: { value: 0 } };   // uGlare: 작은 장면의 불꽃놀이 동안(0~1) 가까운 가로등·창 불빛을 줄여요   // uShow: 불꽃놀이 블룸이 켜진 만큼(0~1) 도시 창문 불빛을 줄여요   // uSway: 잎·풀 살랑임 세기(장면 extras.sway)   // uWaterY2: 둘째 물 높이(트라이볼 물마당 등)
+const waterUniforms = { uTime: { value: 0 }, uWaterY: { value: -0.75 }, uWaterY2: { value: -999 }, uSway: { value: 0 }, uNight: { value: 0 }, uShow: { value: 0 }, uGlare: { value: 0 }, uSee: { value: 0 }, uSeeTo: { value: new THREE.Vector3() } };   // uSee·uSeeTo: 카메라와 미추 사이를 가리는 나뭇잎·처마를 비쳐 보이게(미추 자리)   // uGlare: 작은 장면의 불꽃놀이 동안(0~1) 가까운 가로등·창 불빛을 줄여요   // uShow: 불꽃놀이 블룸이 켜진 만큼(0~1) 도시 창문 불빛을 줄여요   // uSway: 잎·풀 살랑임 세기(장면 extras.sway)   // uWaterY2: 둘째 물 높이(트라이볼 물마당 등)
 // 바람: 초록 잎(과 분홍 벚꽃)·풀 포기의 꼭짓점을 높이에 따라 조금씩 흔들어요. 자리마다 박자가 달라 숲이 물결치듯 살랑여요.
 // 꼭짓점 색으로 고르니 땅(낮은 곳)·건물은 그대로예요. 같은 자리 꼭짓점은 같이 움직여 틈이 벌어지지 않아요.
 const SWAY_VERTEX = `#include <begin_vertex>
@@ -132,16 +132,23 @@ function addWaterShader(material, fixedY = null) {   // fixedY: 장면 물 높�
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = waterUniforms.uTime; shader.uniforms.uWaterY = waterY; shader.uniforms.uWaterY2 = waterY2;
     shader.uniforms.uSway = fixedY == null ? waterUniforms.uSway : { value: 0 };
-    shader.uniforms.uNight = waterUniforms.uNight; shader.uniforms.uGlare = waterUniforms.uGlare;
+    shader.uniforms.uNight = waterUniforms.uNight; shader.uniforms.uGlare = waterUniforms.uGlare; shader.uniforms.uSee = waterUniforms.uSee; shader.uniforms.uSeeTo = waterUniforms.uSeeTo;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWalkPos; uniform float uTime; uniform float uSway;")
       .replace("#include <begin_vertex>", SWAY_VERTEX)
       .replace("#include <project_vertex>", "#include <project_vertex>\nvWalkPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
-varying vec3 vWalkPos; uniform float uTime; uniform float uWaterY; uniform float uWaterY2; uniform float uNight; uniform float uGlare; float walkWater = 0.0; vec2 walkG = vec2(0.0);
+varying vec3 vWalkPos; uniform float uTime; uniform float uWaterY; uniform float uWaterY2; uniform float uNight; uniform float uGlare; uniform float uSee; uniform vec3 uSeeTo; float walkWater = 0.0; vec2 walkG = vec2(0.0);
 vec2 walkWave(vec2 p, vec2 d, float k, float s, float a) { return a * k * d * cos(dot(p, d) * k + uTime * s); }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
+if (uSee > 0.0 && vWalkPos.y > uSeeTo.y + 0.7) {   // 카메라와 미추 사이를 가리는 것(나뭇잎·처마)은 구멍을 내어 미추가 보이게 — 미추 머리보다 높은 것만
+  vec3 seeAB = uSeeTo - cameraPosition, seeP = vWalkPos - cameraPosition; float seeT = dot(seeP, seeAB) / max(dot(seeAB, seeAB), 1.0);
+  if (seeT > 0.02 && seeT < 0.92) {
+    float seeR = length(seeP - seeAB * seeT), seeLim = (0.3 + 2.4 * (1.0 - seeT)) * uSee;
+    if (seeR < seeLim * 0.65 || (seeR < seeLim && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0)) discard;
+  }
+}
 walkWater = max(step(abs(vWalkPos.y - uWaterY), 0.07), step(abs(vWalkPos.y - uWaterY2), 0.03)) * step(diffuseColor.r + 0.08, diffuseColor.b);
 if (walkWater > 0.5) {
   vec2 p = vWalkPos.xz;
@@ -3409,6 +3416,7 @@ function frame(now) {
   }
   view.lift = (view.lift ?? 0) + (lift - (view.lift ?? 0)) * Math.min(1, dt * 3);
   const allow = camAllow(view.pitch + view.lift);                     // 지금 실제 각도에서 막히지 않는 거리
+  waterUniforms.uSeeTo.value.copy(view.target); waterUniforms.uSee.value = fpOn || view.cd < 4 ? 0 : 1 - rail.fp;
   view.cd = view.cd == null ? allow : view.cd + (allow - view.cd) * Math.min(1, dt * (allow < view.cd ? 14 : 2.5));
   // 카메라가 미추에 바짝 붙으면(벽 앞·처마 밑·가까이 당겨 볼 때) 미추를 살짝 비치게 해서 앞이 보이게: 5 m 이상 또렷, 2.5 m 이하 35%
   const op = 0.35 + 0.65 * Math.min(1, Math.max(0, (view.cd - 2.5) / 2.5));

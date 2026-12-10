@@ -152,6 +152,11 @@ S.beam((TX, TOP + 32.0, TV), (TX, TOP + 38.0, TV), 0.22, 0.22, K["steel2"]); S.b
 S.box(TX + 1.6, TOP + 32.0, TV + 1.0, 1.2, 0.6, 1.2, K["red"])                                       # 경고등
 SW.box(TX - 14.0, TOP, TV, 18.0, 7.0, 12.0, K["house"], top=K["con2"])                               # 사무동
 for f in range(2): S.box(TX - 14.0, TOP + 1.2 + f * 3.3, TV - 6.03, 16.0, 1.4, 0.06, K["glass"])
+for f in range(2):                                                                                    # 사무동: 나머지 세 면에도 창 (밋밋한 상자처럼 보이지 않게)
+    S.box(TX - 14.0, TOP + 1.2 + f * 3.3, TV + 6.03, 16.0, 1.4, 0.06, K["glass"])
+    S.box(TX - 23.03, TOP + 1.2 + f * 3.3, TV, 0.06, 1.4, 9.6, K["glass"])
+S.box(TX - 14.0, TOP + 3.05, TV + 6.05, 18.1, 0.25, 0.1, K["con2"]); S.box(TX - 23.05, TOP + 3.05, TV, 0.1, 0.25, 12.1, K["con2"])   # 층 사이 띠
+S.box(TX - 20.0, TOP, TV + 6.04, 1.3, 2.2, 0.08, K["steel2"])                                          # 출입문
 def gate_house(u, v):
     SW.box(u, TOP, v, 12.0, 4.6, 7.0, K["house"], top=K["con2"])
     for f in range(3): S.box(u - 5.4 + f * 5.4, TOP + 1.6, v - 3.53, 2.4, 1.4, 0.06, K["glass"])
