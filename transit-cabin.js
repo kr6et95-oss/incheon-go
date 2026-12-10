@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 let renderer = null, scene = null, camera = null, cabin = null, canvas = null, swayT = 0;
+const eye = { x: 0, y: 0, z: 0 };
 const mat = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide, ...o });
 function box(g, w, h, d, x, y, z, m) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b); return b; }
 function pole(g, x, y0, y1, z, m, r = 0.022) { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, y1 - y0, 8), m); c.position.set(x, (y0 + y1) / 2, z); g.add(c); return c; }
@@ -477,6 +478,7 @@ window.IncheonCabin = {
   kit: { THREE, mat, box, canvasTex, sign, human, bake, trainOutside },   // 역 안 걷기(transit-station.js)가 빌려 쓰는 도구
   // style: "bus" | "icn1"(인천 1호선) | "icn2"(인천 2호선) | "metro"(그 밖의 전철). name: 행선판에 쓸 글자. 처음 몇 초는 차의 겉모습을 보여 줘요.
   show(host, style, color, name = "", cars = 1) {
+    eye.x = eye.y = eye.z = 0;
     env.cars = cars;
     ensure(host); dispose();
     cabin = bake(style === "bus" ? buildBus(color) : buildTrain(color, style, cars)); scene.add(cabin);
@@ -490,6 +492,7 @@ window.IncheonCabin = {
   quality: () => Q.level, draws: () => renderer?.info.render.calls,
   // 지하 여부와 가까운 지하 역: under(0|1), moved(이번에 달린 거리 m), station({ dz: 앞으로 남은 거리 m, name, prev, next, color } 또는 null)
   setRoad(pts, s0, lanes, tunnels, bridges) { if (!cabin) return; roadPts = pts; updateRoad(pts, s0, lanes, tunnels, bridges); },
+  setEye(x, y, z) { eye.x = x; eye.y = y; eye.z = z; },
   setLight(l) { if (!cabin) return;   // 앞의 신호등: { dz: 남은 거리, red } 또는 null
     if (!l || l.dz > 150 || l.dz < -6) { if (lightObj) lightObj.visible = false; return; }
     if (!lightObj) { lightObj = buildLight(); lightObj.userData.dyn = true; scene.add(lightObj); }
@@ -538,7 +541,7 @@ window.IncheonCabin = {
       return;
     }
     swayT += dt * (4 + speed * 9);
-    camera.position.set(Math.sin(swayT * 0.7) * 0.006 * speed, Math.sin(swayT) * 0.012 * speed, 0);
+    camera.position.set(eye.x + Math.sin(swayT * 0.7) * 0.006 * speed, eye.y + Math.sin(swayT) * 0.012 * speed, eye.z);   // eye: 열차 안을 걸어 다닐 때 눈의 자리
     camera.rotation.set((-lookDown * Math.PI) / 180, (-lookYaw * Math.PI) / 180, Math.sin(swayT * 0.5) * 0.004 * speed);
     renderer.render(scene, camera);
   },

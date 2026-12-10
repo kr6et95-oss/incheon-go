@@ -2515,3 +2515,14 @@ body.transit-riding .transit-layer, body.transit-riding .maplibregl-control-cont
 .st-map em { font-style: normal; font-size: 11px; padding: 1px 6px; border-radius: 6px; background: #10202b; color: #fff; } .st-map li.goal em { background: #ffd23f; color: #10202b; } .st-map u { text-decoration: none; font-size: 10px; padding: 1px 5px; border-radius: 6px; color: #fff; }
 .st-exits { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } .st-exits li { padding: 8px 10px; border-radius: 10px; background: #eef3f6; font-size: 14px; } .st-exits small { color: #4a5a66; }
 @media (max-width: 720px) { .station-hint b { font-size: 15px; } .station-joy { width: 108px; height: 108px; } .station-btns button { height: 40px; padding: 0 12px; font-size: 13px; } .station-btns button[data-st="act"] { height: 48px; font-size: 15px; } }
+
+/* 역 안: 카드 잔액 · 충전 · 엘리베이터 어두워짐 · 예절 문제 · 열차 안 조이스틱 */
+.station-card { position: absolute; left: max(12px, env(safe-area-inset-left)); top: 12px; padding: 6px 12px; border-radius: 10px; background: rgba(11,15,19,.86); color: #8fe3ff; font-size: 13px; font-weight: 800; pointer-events: none; }
+.station-fade { position: absolute; inset: 0; background: #0b0f13; opacity: 0; pointer-events: none; }
+.st-charge { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; } .st-charge button { height: 46px; border: 0; border-radius: 10px; background: #2f6fb5; color: #fff; font-size: 15px; font-weight: 800; cursor: pointer; }
+.manner { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 5; width: min(440px, calc(100% - 28px)); padding: 16px; border-radius: 16px; background: rgba(255,255,255,.97); color: #10202b; cursor: default; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.manner h3 { margin: 6px 0 10px; font-size: 17px; line-height: 1.35; } .manner p { margin: 0 0 10px; font-size: 14px; line-height: 1.5; }
+.manner-opts { display: grid; gap: 8px; } .manner-opts button { min-height: 44px; padding: 8px 12px; border: 2px solid #cfd8de; border-radius: 12px; background: #f4f7f9; color: #10202b; font-size: 14px; font-weight: 700; text-align: left; cursor: pointer; } .manner-opts button[data-done] { border: 0; background: #10202b; color: #fff; text-align: center; }
+.ride-joy { display: none; bottom: max(96px, env(safe-area-inset-bottom)); } .ride[data-kind="rail"].has-cabin .ride-joy { display: block; }
+.ride:not([data-kind="rail"]) [data-ride="sit"], .ride.need-tap [data-ride="sit"] { display: none; }
+@media (max-width: 720px) { .station-sign { top: 44px; } .ride-btns { flex-wrap: wrap; justify-content: center; } }
