@@ -293,6 +293,19 @@
   }
   // 타는 동안은 지도의 글자·아이콘을 꺼요: 눈높이로 낮게 볼 때 글자가 겹쳐 쌓이고, 지도 엔진이 오류를 내기도 해요
   let hiddenLabels = [];
+  // 지금 달리는 길의 등급(지도 자료 transportation.class)으로 한쪽 차로 수를 어림해요: 큰길 3 · 중간 길 2 · 작은 길 1
+  function roadLanes(P) {
+    try {
+      const src = Object.keys(map.getStyle().sources).find((k) => map.getStyle().sources[k].type === "vector"); if (!src) return 2;
+      let best = 40, cls = null;
+      for (const f of map.querySourceFeatures(src, { sourceLayer: "transportation" })) {
+        const c = f.properties.class; if (!/^(motorway|trunk|primary|secondary|tertiary|minor|service)$/.test(c)) continue;
+        const lines = f.geometry.type === "LineString" ? [f.geometry.coordinates] : f.geometry.type === "MultiLineString" ? f.geometry.coordinates : [];
+        for (const ln of lines) for (let i = 1; i < ln.length; i++) { const d = segDist(P, ln[i - 1], ln[i]); if (d < best) { best = d; cls = c; } }
+      }
+      return /motorway|trunk|primary/.test(cls) ? 3 : cls === "secondary" || cls === "tertiary" ? 2 : cls ? 1 : 2;
+    } catch { return 2; }
+  }
   let roadPaint = [];
   function mapLabels(show) {   // 색 지도(colorMap)도 같이 움직이니 둘 다 바꿔요. 길은 타는 동안 아스팔트 색으로 칠해요(밝은 지도색이면 맨땅처럼 보여요).
     const maps = [map, typeof colorMap === "undefined" ? null : colorMap].filter(Boolean);
@@ -504,6 +517,16 @@
       let st = null, best = 170;
       R.stops.forEach((sp, k) => { const d = Math.abs(sp.s - R.s); if (d < best) { best = d; st = { dz: sp.s - R.s, name: sp.name, prev: R.stops[k - 1]?.name || "", next: R.stops[k + 1]?.name || "", color: R.color, open: !isUnder(sp.sOn) }; } });   // 지하 역은 지하 승강장, 지상 역은 지붕 있는 승강장
       window.IncheonCabin.setEnv(isUnder(sl), R.v * dt, st, R.v < 0.05 && R.dwell > 0 && R.dwell < (R.i > 1 ? 9 : 1.0));
+    }
+    if (R.kind === "bus" && window.IncheonCabin?.setRoad) {   // 버스: 앞길의 진짜 모양(5 m 간격 57점)을 버스 기준 좌표로 — 찻길이 굽이를 따라 휘어요
+      const h = (R.heading ?? 0) * 0.0174533, fx = Math.sin(h), fy = Math.cos(h), kx = 111320 * Math.cos(P[1] * 0.0174533), pts = (R.roadPts ||= new Float32Array(114)), s0 = R.s - 20;
+      for (let k = 0; k < 57; k++) {
+        const sk = s0 + k * 5, over = Math.max(0, sk - R.tr.len) + Math.min(0, sk); let q = trackAt(R.tr, sk);
+        if (over) { const e = over > 0 ? trackAt(R.tr, R.tr.len) : trackAt(R.tr, 0), e2 = over > 0 ? trackAt(R.tr, R.tr.len - 8) : trackAt(R.tr, 8), l = meters(e, e2) || 1, sg = over > 0 ? 1 : -1; q = [e[0] + ((e[0] - e2[0]) / l) * Math.abs(over) * sg * sg, e[1] + ((e[1] - e2[1]) / l) * Math.abs(over)]; }   // 노선 끝 너머는 곧게 이어요
+        const dx = (q[0] - P[0]) * kx, dy = (q[1] - P[1]) * 111320; pts[k * 2] = dx * fy - dy * fx; pts[k * 2 + 1] = -(dx * fx + dy * fy);
+      }
+      if (R.tick % 90 === 1) R.lanes = roadLanes(P);   // 지도 도로 등급으로 차로 수 어림(1.5초쯤마다)
+      window.IncheonCabin.setRoad(pts, s0, R.lanes || 2);
     }
     if (R.kind === "bus" && window.IncheonCabin?.setEnv) {   // 버스: 가까운 정류장에 쉘터와 기다리는 사람
       let st = null, best = 130; R.stops.forEach((sp) => { const d = Math.abs(sp.s - R.s); if (d < best) { best = d; st = { dz: sp.s - R.s, name: sp.name, color: R.color, bus: true }; } });
