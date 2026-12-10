@@ -293,11 +293,21 @@
   }
   // 타는 동안은 지도의 글자·아이콘을 꺼요: 눈높이로 낮게 볼 때 글자가 겹쳐 쌓이고, 지도 엔진이 오류를 내기도 해요
   let hiddenLabels = [];
-  function mapLabels(show) {   // 색 지도(colorMap)도 같이 움직이니 둘 다 꺼요
+  let roadPaint = [];
+  function mapLabels(show) {   // 색 지도(colorMap)도 같이 움직이니 둘 다 바꿔요. 길은 타는 동안 아스팔트 색으로 칠해요(밝은 지도색이면 맨땅처럼 보여요).
     const maps = [map, typeof colorMap === "undefined" ? null : colorMap].filter(Boolean);
     try {
-      if (show) { hiddenLabels.forEach(([m, id]) => m.getLayer(id) && m.setLayoutProperty(id, "visibility", "visible")); hiddenLabels = []; return; }
-      for (const m of maps) for (const l of m.getStyle().layers) if (l.type === "symbol" && l.layout?.visibility !== "none") { m.setLayoutProperty(l.id, "visibility", "none"); hiddenLabels.push([m, l.id]); }
+      if (show) {
+        hiddenLabels.forEach(([m, id]) => m.getLayer(id) && m.setLayoutProperty(id, "visibility", "visible")); hiddenLabels = [];
+        roadPaint.forEach(([m, id, v]) => m.getLayer(id) && m.setPaintProperty(id, "line-color", v)); roadPaint = []; return;
+      }
+      for (const m of maps) for (const l of m.getStyle().layers) {
+        if (l.type === "symbol" && l.layout?.visibility !== "none") { m.setLayoutProperty(l.id, "visibility", "none"); hiddenLabels.push([m, l.id]); }
+        if (l.type === "line" && /^(highway|bridge|tunnel|road)/.test(l.id) && !/rail|transit|hatching|dash/.test(l.id)) {
+          const foot = /path|pedestrian|steps|track/.test(l.id), casing = /casing/.test(l.id);
+          roadPaint.push([m, l.id, m.getPaintProperty(l.id, "line-color")]); m.setPaintProperty(l.id, "line-color", foot ? (casing ? "#b3b8bc" : "#d5d8da") : casing ? "#9aa0a5" : "#4a4f55");
+        }
+      }
     } catch { /* 지도 준비 전 */ }
   }
   let ride = null, rideEl = null, pickRide = null;   // pickRide: 타는 곳·내리는 곳을 고르는 중

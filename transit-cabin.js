@@ -331,6 +331,28 @@ function moveWalkers(list, open, dt) {
     w.legs[0].rotation.x = Math.sin(step) * 0.55; w.legs[1].rotation.x = -Math.sin(step) * 0.55;   // 걸음
   }
 }
+// 찻길(버스 탈 때): 버스 밑에 아스팔트·차선·연석·보도를 깔고, 가로등과 가로수가 달리는 만큼 뒤로 흘러가요.
+// 지도의 길 위에 겹쳐 그려서, 지도 길이 흐릿하거나 어긋난 곳에서도 버스가 늘 길 위를 달려요.
+let road = null;
+function buildRoad() {
+  const g = new THREE.Group(), L = 300, zc = -L / 2 + 30, y = -2.27, asphalt = mat(0x474c52), white = mat(0xf1f2f2), yellow = mat(0xf2c21b), walk = mat(0xc9ccce), curb = mat(0x9aa0a5);
+  box(g, 7.6, 0.04, L, -2.55, y, zc, asphalt);                                                     // 왕복 2차로
+  for (const x of [-2.63, -2.47]) box(g, 0.1, 0.045, L, x, y + 0.004, zc, yellow);                // 가운데 노란 두 줄(중앙선)
+  for (const x of [1.0, -6.1]) box(g, 0.12, 0.045, L, x, y + 0.004, zc, white);                   // 길 가장자리 흰 줄
+  for (const [x, w] of [[2.9, 3.3], [-8.05, 3.3]]) box(g, w, 0.16, L, x, y + 0.08, zc, walk);     // 양쪽 보도
+  for (const x of [1.25, -6.4]) box(g, 0.2, 0.18, L, x, y + 0.08, zc, curb);                       // 연석
+  const rep = new THREE.Group(); rep.name = "rep"; g.add(rep);
+  const pole = mat(0x5b6167), trunk = mat(0x6b4a2e), leaf = mat(0x4f9a4a), leaf2 = mat(0x5fae55), lamp = mat(0xfff3c4, { emissive: 0xfff0b0, emissiveIntensity: 0.5 });
+  for (let z = 30; z > -L + 30; z -= 30) {
+    for (const sx of [1, -1]) {
+      const x = sx > 0 ? 1.8 : -6.95;
+      box(rep, 0.12, 5.2, 0.12, x, y + 2.7, z, pole); box(rep, 1.3, 0.08, 0.1, x - sx * 0.6, y + 5.25, z, pole); box(rep, 0.5, 0.1, 0.22, x - sx * 1.15, y + 5.2, z, lamp);   // 가로등
+      for (const dz of [-10, -20]) { box(rep, 0.2, 2.0, 0.2, x + sx * 0.5, y + 1.1, z + dz, trunk); const b = new THREE.Mesh(new THREE.IcosahedronGeometry(1.25, 0), (z + dz) % 20 ? leaf : leaf2); b.position.set(x + sx * 0.5, y + 3.0, z + dz); b.scale.y = 1.15; rep.add(b); }   // 가로수
+    }
+    for (let k = 0; k < 3; k++) box(rep, 0.1, 0.045, 3, -4.35, y + 0.004, z - k * 10, white);   // 맞은편 차로 안쪽 점선
+  }
+  return g;
+}
 // 신호등(버스 탈 때): 길 오른쪽 기둥에서 찻길 위로 팔을 뻗은 세 칸 등
 let lightObj = null;
 function buildLight() {
@@ -348,7 +370,7 @@ function buildTraffic() {
     const c = new THREE.Group(), m = mat(cols[k % cols.length]);
     box(c, 1.8, 0.7, 4.3, 0, 0.6, 0, m); box(c, 1.6, 0.6, 2.3, 0, 1.2, 0.2, mat(0x26303a)); for (const sx of [-1, 1]) for (const z of [-1.4, 1.4]) wheel(c, sx * 0.85, 0.32, z, 0.32);
     for (const sx of [-1, 1]) box(c, 0.3, 0.14, 0.05, sx * 0.6, 0.7, 2.16, mat(0xfff6d8, { emissive: 0xfff0b0, emissiveIntensity: 0.9 }));
-    bake(c); c.userData.dyn = true; c.position.set(-4.4 - (k % 2) * 0.3, -2.3, -60 - k * 55); g.add(c); g.userData.cars.push(c);
+    bake(c); c.userData.dyn = true; c.position.set(-4.35, -2.25, -60 - k * 55); g.add(c); g.userData.cars.push(c);
   }
   return g;
 }
@@ -416,9 +438,9 @@ window.IncheonCabin = {
     cabin = bake(style === "bus" ? buildBus(color) : buildTrain(color, style, cars)); scene.add(cabin);
     outside = bake(style === "bus" ? busOutside(color, name) : trainOutside(color, style, name, cars)); outside.visible = false; scene.add(outside); startQuality();
     introLen = 3.2; introT = 0; introAt = performance.now(); canvas.hidden = false; env.snap = true;
-    killGroup(traffic); traffic = null; if (style === "bus") { traffic = buildTraffic(); scene.add(traffic); }
+    killGroup(traffic); traffic = null; killGroup(road); road = null; if (style === "bus") { traffic = buildTraffic(); scene.add(traffic); road = bake(buildRoad()); scene.add(road); }
   },
-  hide() { killGroup(lightObj); lightObj = null; killGroup(traffic); traffic = null; killGroup(tunnel); killGroup(platform); tunnel = platform = null; env = { under: 0, want: 0, dz: null, key: "", run: 0 }; if (renderer) renderer.setClearColor(0x000000, 0); if (canvas) canvas.hidden = true; if (outside) { scene.remove(outside); outside.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); outside = null; } dispose(); },
+  hide() { killGroup(road); road = null; killGroup(lightObj); lightObj = null; killGroup(traffic); traffic = null; killGroup(tunnel); killGroup(platform); tunnel = platform = null; env = { under: 0, want: 0, dz: null, key: "", run: 0 }; if (renderer) renderer.setClearColor(0x000000, 0); if (canvas) canvas.hidden = true; if (outside) { scene.remove(outside); outside.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); outside = null; } dispose(); },
   introLeft: () => Math.max(0, introLen - introT),
   covered: () => env.under > 0.995,   // 지도가 완전히 가려졌나요(지하) — 그동안은 지도를 덜 움직여도 돼요
   quality: () => Q.level, draws: () => renderer?.info.render.calls,
@@ -450,6 +472,7 @@ window.IncheonCabin = {
     if (tunnel) { fade(tunnel, ua); tunnel.getObjectByName("rep").position.z = env.run; }
     if (platform) { const show = env.dz != null && Math.abs(env.dz) < 150 && (ua > 0.5 || env.stOpen); platform.visible = show; if (show) platform.position.z = -env.dz; if (tunnel) for (const c of tunnel.children) if (c.name === "side" || c.name === "rep") c.visible = !show && ua > 0.01; }   // 역에서는 터널 벽·기둥 대신 승강장이 보여요
     moveWalkers(platform?.visible ? platform.userData.walkers : null, env.open, dt);
+    if (road) { env.run30 = ((env.run30 || 0) + (env.moved || 0)) % 30; road.getObjectByName("rep").position.z = env.run30; road.visible = !(outside && introT < introLen); }
     if (traffic) for (const c of traffic.userData.cars) { c.position.z += (env.moved || 0) + 13 * dt; if (c.position.z > 25) c.position.z = -230 - Math.random() * 120; traffic.visible = ua < 0.5; }
     if (outside && introT < introLen && (ua > 0.5 || (env.stOpen && env.key && !env.key.endsWith("|bus"))) && platform) {   // 지하 역에서 탈 때: 승강장에 서서 스크린도어 너머로 들어오는 열차를 봐요
       introT = (performance.now() - introAt) / 1000; const u = Math.min(1, introT / introLen), e = 1 - (1 - u) * (1 - u);
