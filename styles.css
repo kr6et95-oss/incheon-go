@@ -2462,3 +2462,21 @@ body.transit-riding #map .maplibregl-canvas { filter: none; }
 body.transit-riding #color-map, body.transit-riding #site-markers { visibility: hidden; }
 body.transit-riding #map { background: linear-gradient(#8fc7f5, #dff0fb 55%, #e9eef0); }
 body.transit-riding .transit-layer, body.transit-riding .maplibregl-control-container { visibility: hidden; }
+
+/* 타 보기: 카드 찍기 · 하차벨 · 내리기 · 요금 · 미션 · 수첩 */
+.ride-btns { flex-wrap: wrap; }
+.ride-btns [data-ride="tap"], .ride-btns [data-ride="bell"], .ride-btns [data-ride="off"] { display: none; }
+.ride.need-tap .ride-btns [data-ride="tap"] { display: inline-block; background: #c7ff58; color: #10202b; animation: albumBump 1s ease infinite; }
+.ride:not(.need-tap)[data-kind="bus"] .ride-btns [data-ride="bell"] { display: inline-block; background: #e0312b; color: #fff; }
+.ride.bell-on .ride-btns [data-ride="bell"] { background: #7a1f1c; opacity: .8; }
+.ride:not(.need-tap)[data-kind="rail"] .ride-btns [data-ride="off"] { display: inline-block; opacity: .55; }
+.ride.doors-open .ride-btns [data-ride="off"] { opacity: 1; background: #c7ff58; color: #10202b; }
+.ride-btns button[data-ride="stop"] { margin-left: auto; background: rgba(255,255,255,.1); color: #cfd8de; padding: 0 12px; }
+.ride-verdict { margin: 2px 0 8px; padding: 8px 12px; border-radius: 10px; background: rgba(255,255,255,.08); font-size: 14px; font-weight: 800; }
+.ride-verdict.ok { background: rgba(199,255,88,.18); color: #c7ff58; }
+.ride-mission { margin: 0 0 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,209,102,.5); background: rgba(255,209,102,.1); font-size: 13.5px; line-height: 1.5; }
+.ride-mission.ok { border-color: #c7ff58; background: rgba(199,255,88,.14); }
+.ride-fare { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; } .ride-fare li { padding: 8px; border-radius: 10px; background: rgba(255,255,255,.07); font-size: 12px; text-align: center; } .ride-fare b { display: block; font-size: 16px; color: #ffe27a; } .ride-fare small { display: block; color: var(--muted); font-size: 10.5px; }
+.transit-missions { display: grid; gap: 8px; } .transit-missions .transit-line-info { margin: 0 0 4px; }
+.mission-card { display: grid; gap: 3px; padding: 12px 14px; border: 1px solid rgba(255,255,255,.18); border-radius: 12px; background: rgba(255,255,255,.05); color: var(--ink); text-align: left; cursor: pointer; } .mission-card b { font-size: 14.5px; } .mission-card small { color: var(--muted); font-size: 12px; } .mission-card:hover { background: rgba(255,255,255,.1); } .mission-card.done { border-color: rgba(199,255,88,.5); }
+.log-line { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; margin-top: 10px; font-size: 13.5px; } .log-line span { color: var(--muted); } .log-line i { grid-column: 1 / -1; height: 8px; border-radius: 8px; background: rgba(255,255,255,.12); overflow: hidden; } .log-line u { display: block; height: 100%; background: var(--c); }
