@@ -61,6 +61,17 @@
           "at": { ".validate": "newData.isNumber()" },
           "$other": { ".validate": false }
         },
+        "sky": {
+          "$place": {
+            ".validate": "$place.matches(/^[a-z0-9-]{1,40}$/) && newData.hasChildren(['n', 'f', 'x', 'z', 't'])",
+            "n": { ".validate": "newData.isBoolean()" },
+            "f": { ".validate": "newData.isNumber()" },
+            "x": { ".validate": "newData.isNumber() && newData.val() >= -5000 && newData.val() <= 5000" },
+            "z": { ".validate": "newData.isNumber() && newData.val() >= -5000 && newData.val() <= 5000" },
+            "t": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        },
         "$place": {
           ".validate": "$place.matches(/^[a-z0-9-]{1,40}$/)",
           "$uid": {

@@ -2008,6 +2008,10 @@ async function joinTogether({ nick, code, color, teacher }, errEl = null) {
     room.on("music", (m) => { if (together.room === room) setBgm(m); });                                   // Firebase: 학급 코드의 배경 음악
     room.on("state", (st) => { if (together.room === room && room.mode === "local") setBgm(st?.music); });  // 연습 모드
     setBgm(room.mode === "local" ? room.state?.music : room.music);
+    sky.t = 0;
+    room.on("sky", (s) => { if (together.room === room) applySky(s); });                                  // Firebase: 이 장소의 하늘(밤·불꽃놀이)
+    room.on("state", (st) => { if (together.room === room && room.mode === "local") applySky(st?.sky); });  // 연습 모드
+    applySky(room.mode === "local" ? room.state?.sky : room.sky, true);
     room.on("open", (o) => { if (!o && together.room === room) { together.auto = null; leaveTogether(); toast("선생님이 학급 코드를 닫았어요. 혼자 걷기로 돌아와요.", 4000); } });
     ui.join.hidden = true; setTogetherBtn(); sound("correct");
     toast(room.mode === "local" ? "연습 모드로 함께 걸어요 (이 컴퓨터의 다른 창끼리)" : `학급 코드 ${room.code} 친구들과 함께 걸어요`);
@@ -2017,7 +2021,7 @@ async function joinTogether({ nick, code, color, teacher }, errEl = null) {
   } finally { together.busy = false; }
 }
 function leaveTogether() {
-  const r = together.room; together.room = null;
+  const r = together.room; together.room = null; sky.t = 0;
   bgm.want = null; bgmStop();
   for (const p of together.peers.values()) p.av.removeFromParent();
   together.peers.clear();
@@ -2180,6 +2184,7 @@ function makeFestivalLights(L) {
   p.visible = false; p.frustumCulled = false; return p;
 }
 function setupFun(data) {
+  sky.t = 0; sky.seenF = 0;
   fun.data = data.fun || null; fun.ride = null; fun.plan = null; fun.hop = null; fun.bursts.forEach((b) => b.obj.removeFromParent()); fun.bursts = []; fun.show = null; fun.cam = null; fun.watch = 0;
   ui.actions.innerHTML = "";
   setupRail(data); setupSeats(data);
@@ -2197,7 +2202,7 @@ function setupFun(data) {
   });
   const mk = (key, label, onClick) => { const b = document.createElement("button"); b.type = "button"; b.className = "walk-act"; b.textContent = label; b.addEventListener("click", (e) => { e.stopPropagation(); onClick(); }); ui.actions.appendChild(b); fun.btn[key] = b; return b; };
   mk("taxi", "⛴ 수상택시 타기", boardTaxi); mk("kayak", "🛶 카약 타기", boardKayak); mk("leave", "⬆ 내리기", leaveRide);
-  mk("night", "🌙 밤으로", () => toggleNight()); mk("fw", "🎆 불꽃놀이", startFireworks);
+  mk("night", "🌙 밤으로", () => { toggleNight(); shareSky(); }); mk("fw", "🎆 불꽃놀이", () => { if (canSetSky()) { startFireworks({ at: skyNow(), c: null }); shareSky(true); } else startFireworks(); });
   fun.btn.taxi.hidden = fun.btn.kayak.hidden = fun.btn.leave.hidden = true;
   applyNight(fun.nightOn ? 1 : 0);
 }
@@ -2210,7 +2215,9 @@ function updateFunButtons(t) {
   fun.btn.kayak.hidden = busy || d(fun.data.kayak?.dock) > 30;
   fun.btn.leave.hidden = !R || !!fun.plan;
   fun.btn.leave.textContent = R?.kind === "kayak" ? "🛶 카약에서 내리기" : "⛴ 배에서 내리기";
-  fun.btn.night.textContent = fun.nightOn ? "☀ 낮으로" : "🌙 밤으로";
+  const all = canSetSky() ? "모두 " : "";   // 함께 걷는 선생님이 누르면 모두의 하늘이 같이 바뀌어요
+  fun.btn.night.textContent = fun.nightOn ? `☀ ${all}낮으로` : `🌙 ${all}밤으로`;
+  fun.btn.fw.textContent = `🎆 ${all}불꽃놀이`;
   fun.btn.fw.hidden = !!fun.show; fun.btn.night.hidden = !!fun.show;
 }
 // ── 타고 내리기를 자연스럽게: 선착장까지 걸어가기 → (배를 불러) 배가 들어와 멈추기 → 폴짝 뛰어 타기 ──────────────
@@ -2660,6 +2667,33 @@ function updateSeatButtons(t) {
   for (const it of seatRide.list) seatRide.btn[it.id].hidden = it !== S;
 }
 function toggleNight(on) { fun.nightOn = on ?? !fun.nightOn; fun.checkAt = 0; sound(fun.nightOn ? "open" : "close"); }
+// ── 🌙🎆 함께 걷기 하늘: 선생님이 밤으로 바꾸거나 불꽃놀이를 열면, 같은 장소를 함께 걷는 모두의 하늘이 같이 바뀌어요 ──
+// 연습 모드(같은 컴퓨터 창끼리)는 누구나 바꿀 수 있어요. 학생이 혼자 누른 밤·불꽃놀이는 자기 화면에서만.
+// sky = { n: 밤인지, f: 불꽃놀이를 연 시각(ms, 0 = 없음), x, z: 불꽃 무대 자리, t: 바꾼 시각 }  (Firebase: walks/{코드}/sky/{장소})
+const SKY_STALE = 6 * 3600e3, FW_LEN = 36e3;   // 여섯 시간 지난 하늘(지난 수업)은 따르지 않아요 · 쇼 길이 약 36초
+const sky = { t: 0, seenF: 0, f: 0, c: null };
+function skyNow() { return together.room?.now ? together.room.now() : Date.now(); }
+function canSetSky() { return !!together.room && (together.teacher || together.room.mode === "local"); }
+function seededRnd(seed) { let a = (seed % 4294967296) >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; }
+function shareSky(fw = false) {
+  const room = together.room; if (!canSetSky() || !fun.data || !room.setSky) return;
+  const t = skyNow();
+  if (fw && fun.show) { sky.f = fun.show.at || t; sky.c = fun.show.c; sky.seenF = sky.f; }
+  const c = sky.c || [me.pos.x, me.pos.z];
+  const s = { n: !!fun.nightOn, f: sky.f || 0, x: Math.round(c[0] * 10) / 10, z: Math.round(c[1] * 10) / 10, t };
+  sky.t = t;
+  room.setSky?.(s).then(() => toast(fw ? "🎆 함께 걷는 모두가 불꽃놀이를 같이 봐요" : fun.nightOn ? "🌙 모두의 하늘이 밤이 됐어요" : "☀ 모두의 하늘이 낮이 됐어요"))
+    .catch((e) => { console.warn(e); toast("친구들 화면은 바꾸지 못했어요. (선생님 안내서의 보안 규칙 'sky' 확인)", 4200); });
+}
+function applySky(s, initial = false) {
+  if (!fun.data || !s || typeof s !== "object" || !(s.t > sky.t)) return;   // 이미 따른 하늘(내가 보낸 것 포함)은 건너뛰어요
+  sky.t = s.t; sky.f = s.f || 0; sky.c = [s.x, s.z];
+  const now = skyNow(); if (now - s.t > SKY_STALE) return;
+  const fw = s.f > 0 && now - s.f < FW_LEN && s.f !== sky.seenF;
+  const boss = !canSetSky();   // 선생님 화면엔 알림을 안 띄워요
+  if (fw) { sky.seenF = s.f; startFireworks({ at: s.f, c: [s.x, s.z] }); if (boss) toast("🎆 선생님이 불꽃놀이를 시작했어요! 하늘을 봐요", 3400); }
+  else if (!!s.n !== fun.nightOn) { toggleNight(!!s.n); if (boss && !initial) toast(s.n ? "🌙 선생님이 밤으로 바꿨어요" : "☀ 선생님이 낮으로 바꿨어요"); }
+}
 const _skyBase = new THREE.Color(1, 1, 1), _c = new THREE.Color();
 function applyNight(k) {
   fun.night = k; waterUniforms.uNight.value = k;
@@ -2864,7 +2898,7 @@ function fwLaunch(S, ev, t) {
   fun.bursts.push({ obj, ru, rib, gu, glit, rise, riseR, flash, smoke, t0: t, riseT, P, R, origin, c: new THREE.Color(ev.c1), boomed: false, delay: d / 340, gain, pan, big: ev.type === "kamuro" || ev.type === "double" ? 1.3 : 1, crackle: P.glitter > 0 });
 }
 // 쇼 순서: [터지는 때(초), 종류, 좌우(m), 앞뒤(m), 높이(m), 색1, 색2]
-function fwProgram() {
+function fwProgram(rnd = Math.random) {
   const C = FWC, ev = [
     [0.0, "peony", 0, 0, 80, C.red, C.gold], [2.2, "peony", -45, 10, 70, C.blue, C.cyan], [2.7, "peony", 45, 10, 70, C.green, C.lime],
     [4.6, "chrys", 0, -5, 90, C.white, C.gold], [6.4, "ring", -36, 0, 74, C.cyan, C.white], [6.8, "ring", 36, 0, 74, C.pink, C.white],
@@ -2878,21 +2912,26 @@ function fwProgram() {
   ];
   // 마지막: 쉴 새 없이 터지는 피날레 → 하늘을 덮는 금빛 수양버들 셋 → 하얀 반짝이
   const types = ["peony", "chrys", "ring", "palm", "double", "rainbow", "peony"];
-  for (let at = 26.4; at < 31.4; at += 0.22 + Math.random() * 0.12) ev.push([at, types[Math.floor(Math.random() * types.length)], (Math.random() - 0.5) * 120, (Math.random() - 0.5) * 30, 60 + Math.random() * 38, RAINBOW[Math.floor(Math.random() * RAINBOW.length)], Math.random() < 0.5 ? C.white : C.gold]);
+  for (let at = 26.4; at < 31.4; at += 0.22 + rnd() * 0.12) ev.push([at, types[Math.floor(rnd() * types.length)], (rnd() - 0.5) * 120, (rnd() - 0.5) * 30, 60 + rnd() * 38, RAINBOW[Math.floor(rnd() * RAINBOW.length)], rnd() < 0.5 ? C.white : C.gold]);
   ev.push([32.2, "kamuro", -42, 0, 92, C.gold, C.white], [32.2, "kamuro", 0, 15, 102, C.gold, C.white], [32.2, "kamuro", 42, 0, 92, C.gold, C.white]);
   ev.push([34.2, "strobe", -35, 0, 80, C.silver, C.white], [34.3, "strobe", 0, -5, 88, C.silver, C.white], [34.4, "strobe", 35, 0, 80, C.silver, C.white]);
   return ev.map(([at, type, lat, dep, h, c1, c2]) => ({ at, type, lat: lat * 1.3, dep, h: h + 22, c1, c2, launch: at - (1.1 + (h + 22) / 110) })).sort((a, b) => a.launch - b.launch);
 }
-function startFireworks() {
-  if (fun.show) return;
+// o = { at, c }: 함께 걷는 선생님이 연 불꽃놀이를 따라 봐요 (같은 무대 자리, 같은 순간부터 — 늦게 들어오면 지난 만큼 건너뛰어요)
+function startFireworks(o = null) {
+  if (fun.show && !o) return;
+  if (fun.show) fun.show = null;   // 내가 혼자 보던 쇼는 선생님 쇼로 바꿔요(이미 터진 불꽃은 마저 져요)
   const t = performance.now() / 1000;
   // 공원에서 가장 보기 좋은 호수 위 한 곳(앞쪽, 200 m 안팎)을 무대로
   camera.getWorldDirection(_fwd); const fl = Math.hypot(_fwd.x, _fwd.z) || 1, fx = _fwd.x / fl, fz = _fwd.z / fl;
-  let c = null, bs = -Infinity;
-  for (const [x, z] of fun.data.fireworks || []) { const dx = x - me.pos.x, dz = z - me.pos.z, d = Math.hypot(dx, dz); if (d < 110 || d > 340) continue; const s = ((dx * fx + dz * fz) / d) * 2 - Math.abs(d - 200) / 120; if (s > bs) { bs = s; c = [x, z]; } }
+  let c = o?.c && o.c.every(Number.isFinite) ? [...o.c] : null, bs = -Infinity;
+  if (!c) for (const [x, z] of fun.data.fireworks || []) { const dx = x - me.pos.x, dz = z - me.pos.z, d = Math.hypot(dx, dz); if (d < 110 || d > 340) continue; const s = ((dx * fx + dz * fz) / d) * 2 - Math.abs(d - 200) / 120; if (s > bs) { bs = s; c = [x, z]; } }
   c = c || [me.pos.x + fx * 200, me.pos.z + fz * 200];
   const D = new THREE.Vector3(c[0] - me.pos.x, 0, c[1] - me.pos.z).normalize(), L = new THREE.Vector3(-D.z, 0, D.x);
-  fun.show = { clock: -2.4, c, D, L, ev: fwProgram(), i: 0 };                           // 쇼 시계는 프레임마다 흘러요(창이 잠깐 가려져도 한꺼번에 터지지 않게)
+  if (D.lengthSq() < 1e-6) D.set(fx, 0, fz); L.set(-D.z, 0, D.x);   // 무대 바로 밑에 서 있어도 방향이 생기게
+  // 쇼 시계는 프레임마다 흘러요(창이 잠깐 가려져도 한꺼번에 터지지 않게). 함께 보는 쇼는 같은 순서(같은 씨앗)로 터져요.
+  fun.show = { clock: -2.4 + (o ? Math.max(0, (skyNow() - o.at) / 1000) : 0), c, D, L, ev: fwProgram(o ? seededRnd(o.at) : Math.random), i: 0, at: o?.at || 0 };
+  while (o && fun.show.i < fun.show.ev.length && fun.show.ev[fun.show.i].launch < fun.show.clock - 0.6) fun.show.i++;
   ensureBloom();
   fun.cam = { pitch0: view.pitch, dist0: view.dist, since: t };
   if (!fun.nightOn) toggleNight(true);
