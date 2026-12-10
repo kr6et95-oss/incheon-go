@@ -610,6 +610,9 @@ const landmarkLayer = {
     this.renderer.setViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
     // 랜드마크 자리에 남은 지도 깊이값을 지워 모델이 가려지지 않게 합니다.
     this.renderer.clearDepth();
+    // 그림자 지도: 모델·햇빛·그림자 카메라가 모두 그 랜드마크 기준이라, 그림자 진 랜드마크가 하나뿐이고 자라나는 중이 아니면
+    // 지난번 그림자를 그대로 써요(매 화면 2048² 그림자를 다시 그리지 않게). 둘 이상이면 서로 덮어쓰니 그때마다 새로 그려요.
+    const shadowCount = visible.filter((e) => e.root.userData.shadowFit && zoom >= SHADOW_MIN_ZOOM && distanceKm(mapCenter, e.def.center) <= SHADOW_RANGE_KM).length;
 
     visible.forEach((entry) => {
       const { root, def } = entry;
@@ -626,7 +629,7 @@ const landmarkLayer = {
         exposure = 1.25 + Math.sin(progress * Math.PI) * 0.9;
         beamOpacity = Math.sin(Math.min(1, progress * 1.15) * Math.PI) * 0.5;
         if (progress < 1) this.map.triggerRepaint();
-        else entry.revealStartedAt = null;
+        else { entry.revealStartedAt = null; entry.shadowDirty = true; }   // 다 자란 모습으로 그림자를 한 번 더 그려요
       } else {
         root.scale.y = 1;
       }
@@ -674,7 +677,9 @@ const landmarkLayer = {
         key.shadow.normalBias = (fit.radius * 2) / key.shadow.mapSize.x * 1.2;
       }
       key.shadow.intensity = shadowed ? 0.9 : 0;
-      this.renderer.shadowMap.needsUpdate = shadowed;
+      const reuse = shadowed && shadowCount === 1 && this.lastShadow === entry && entry.revealStartedAt === null && !entry.shadowDirty;
+      this.renderer.shadowMap.needsUpdate = shadowed && !reuse;
+      if (shadowed) { this.lastShadow = shadowCount === 1 ? entry : null; entry.shadowDirty = false; }
       this.camera.projectionMatrix.copy(mapMatrix).multiply(entry.matrix);
       this.renderer.toneMappingExposure = exposure;
       this.renderer.render(this.scene, this.camera);

@@ -432,10 +432,13 @@ function switchProfile(profileId) {
   gameMode = save.mode;
   completedMissionIds = completedByMode[gameMode];
   activeChapterId = save.chapter;
+  // 게임 중에 대원을 바꾸면(이어하기 코드 불러오기 포함) 위치 찾기도 그 대원의 모드에 맞춰 켜고 꺼요.
+  if (gameMode === "field" && document.body.classList.contains("game-active")) startFieldTracking(); else stopFieldTracking();
   renderExplorerUI();
   renderModeUI();
   renderGradeOptions();
   renderMissionUI();
+  renderFieldHud();
   syncLandmarkStates();
   updateRestorationMask();
 }
@@ -1297,7 +1300,9 @@ quizVideo.addEventListener("error", () => { quizVideo.hidden = true; if (quizVid
 
 function showArt(element, src) {
   element.hidden = !src;
+  element.onerror = () => { element.hidden = true; };   // 그림 파일이 없으면 깨진 그림 대신 그냥 숨겨요
   if (src && element.getAttribute("src") !== src) element.src = src;
+  else if (src && element.complete && !element.naturalWidth) element.hidden = true;   // 같은 그림이 이미 실패했으면 다시 숨겨요
 }
 
 // 대사 속 빈칸 채우기: {name} = 탐험대원 이름, {embers} = 지금까지 모은 불씨(끝낸 지역) 수
@@ -1681,6 +1686,8 @@ const mapOptions = {
   maxBounds: INCHEON_BOUNDS,
   antialias: true,
   canvasContextAttributes: { antialias: true },
+  // 지도 두 장(무채색·컬러)을 겹쳐 그려서, 화면 밀도가 아주 높은 태블릿·휴대폰에서는 해상도를 조금 낮춰 버벅임을 줄여요.
+  pixelRatio: Math.min(window.devicePixelRatio || 1, matchMedia("(pointer: coarse)").matches ? 1.5 : 2),
 };
 
 const map = new maplibregl.Map({ ...mapOptions, container: "map", hash: false });
@@ -1753,6 +1760,12 @@ window.incheonGo = {
       profile = !current.name && !hasAnyProgress() ? current : { id: `p${Date.now().toString(36)}`, name: clean };
       profile.name = clean;
       if (!profiles.list.includes(profile)) profiles.list.push(profile);
+    }
+    // 예전 이어하기 코드에는 '등불 잇기' 이야기를 봤는지가 없어요. 이미 이어질 수 있는 것은 본 것으로 쳐서, 다음 미션 때 한꺼번에 다시 나오지 않게 해요.
+    const oldCode = data.bridgesUnknown; delete data.bridgesUnknown;
+    if (oldCode) for (const m of ["map", "field"]) for (const b of story.bridges || []) {
+      const seen = data.storySeen || (data.storySeen = []);
+      if ((b.needs || []).every((k) => seen.includes(`${m}:${k}`)) && !seen.includes(`${m}:bridge:${b.id}`)) seen.push(`${m}:bridge:${b.id}`);
     }
     try { localStorage.setItem(getSaveKey(profile.id), JSON.stringify(data)); } catch { /* 저장할 수 없으면 이번 접속에서만 적용됩니다 */ }
     persistProfiles();
@@ -2792,6 +2805,7 @@ function finishMission({ message } = {}) {
     const explainWords = findGlossary(mission.explain, { skip: quizState.words || [], max: 3 });
     quizExplain.innerHTML = `<b>알아두기</b>${mission.explain}${explainWords.length ? `<span class="quiz-words">${glossaryHtml(explainWords)}</span>` : ""}`;
     quizExplain.hidden = false;
+    revealExplain();
   }
   answerOptions.insertAdjacentHTML(
     "beforeend",
@@ -3140,6 +3154,18 @@ function focusLandmark(id) {
     map.once("moveend", () => orbitLandmark(landmark));
   }
   statusText.textContent = `LANDMARK RESTORED · ${landmark.englishName}`;
+}
+
+// 정답 뒤 '알아두기'가 화면 아래로 밀려 있으면 부드럽게 내려서 보여 줍니다(노트북·태블릿 가로 화면에서 그냥 지나치지 않게).
+function revealExplain() {
+  setTimeout(() => {   // '계속' 단추까지 다 붙은 뒤에 재요
+    if (quizExplain.hidden) return;
+    const r = quizExplain.getBoundingClientRect();
+    if (r.bottom <= window.innerHeight - 8) return;
+    quizExplain.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    // 부드럽게 내려가지 못한 경우(느린 기기·가려진 탭)에는 바로 맞춰요
+    setTimeout(() => { if (!quizExplain.hidden && quizExplain.getBoundingClientRect().bottom > window.innerHeight - 8) quizExplain.scrollIntoView({ block: "nearest" }); }, 700);
+  }, 120);
 }
 
 function resetGameProgress() {

@@ -1096,7 +1096,7 @@ async function open(opts = {}) {
   resize();
   try { window.IncheonSound?.hush(true); } catch { /* 소리 없음 */ }
   sound("open");
-  if (room) { ui.join.hidden = true; return; }
+  if (room) { ui.join.hidden = true; cancelAnimationFrame(raf); lastT = performance.now() / 1000; raf = requestAnimationFrame(frame); return; }
   const prof = loadProfile();
   me.teacher = !!opts.teacher; me.color = Number.isInteger(prof.c) ? prof.c : Math.floor(Math.random() * COLORS.length);
   ui.form.nick.value = opts.teacher ? (prof.tn || "선생님") : prof.n || "";
@@ -1142,7 +1142,9 @@ async function submitJoin() {
     const n = nearestWalkable(me.pos.x, me.pos.z, 4);
     if (n) { me.pos.set(n[0], 0, n[1]); me.h = n[2]; } else { const sp = hall.info.spawn; me.pos.set(sp[0], 0, sp[2]); me.h = sp[1]; }
     me.yaw = Math.atan2(hall.info.stage.center[0] - me.pos.x, hall.info.stage.center[1] - me.pos.z);
-    room = await net.joinHall({ code, me: presence(), teacher: me.teacher });
+    const joined = await net.joinHall({ code, me: presence(), teacher: me.teacher });
+    if (ui.wrap.hidden) { try { await joined.leave(); } catch { /* 무시 */ } return; }   // 들어가는 사이 아트홀을 닫았어요: 유령으로 남지 않게 바로 나가요
+    room = joined;
     onAir.known = null; onAir.since = performance.now(); onAir.lastQ = -1;
     const prof = loadProfile(); saveProfile({ ...prof, [me.teacher ? "tn" : "n"]: nick, c: me.color, code: room.code === "연습" ? prof.code || "" : room.code });
     wireRoom();

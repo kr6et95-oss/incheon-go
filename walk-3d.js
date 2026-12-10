@@ -1859,8 +1859,9 @@ function animateMovers(movers, t, dt) {
   }
 }
 
+let openSeq = 0;   // 열 때마다 하나씩 늘어요: 느리게 불러온 예전 장소가 나중 장소를 덮지 않게
 async function open(id) {
-  const def = byId(id);
+  const def = byId(id), seq = ++openSeq;
   if (!def?.walk || !walkModel(def)?.url) return;
   if (!ui) build();
   ui.wrap.hidden = false; document.body.classList.add("walk-open");
@@ -1872,9 +1873,10 @@ async function open(id) {
   let data;
   try { data = await loadWorld(def); } catch (error) {
     console.error("걸어 보기 모형을 불러오지 못했습니다.", error);
+    if (seq !== openSeq) return;
     ui.loading.textContent = "모형을 불러오지 못했어요. 잠시 뒤 다시 해 보세요."; return;
   }
-  if (ui.wrap.hidden) return; // 불러오는 사이 닫았어요
+  if (ui.wrap.hidden || seq !== openSeq) return; // 불러오는 사이 닫았거나 다른 곳을 열었어요
   if (world) scene.remove(world.root, ...world.frags.map((f) => f.group));
   scene.add(data.root);
   waterUniforms.uWaterY.value = data.water; waterUniforms.uWaterY2.value = data.water2; waterUniforms.uSway.value = data.sway;
@@ -2020,7 +2022,7 @@ async function joinTogether({ nick, code, color, teacher }, errEl = null) {
     if (teacher && net.hallMode() === "firebase") { if (errEl) errEl.textContent = "구글 로그인 창에서 선생님 계정을 골라 주세요…"; await net.teacherSignIn(); }
     Object.assign(together, { nick, color, teacher, place: world.id });
     const room = await net.joinWalk({ code, place: world.id, me: presence(me.h), teacher });
-    if (!world || world.id !== together.place) { room.leave(); return; }   // 들어가는 사이 장면을 닫았어요
+    if (!world || world.id !== together.place || !ui || ui.wrap.hidden) { room.leave(); return; }   // 들어가는 사이 장면을 닫았어요
     together.room = room; together.sent = ""; together.last = 0;
     const prof = loadProfile(); saveProfile({ ...prof, [teacher ? "tn" : "n"]: nick, ...(teacher ? {} : { c: color }), code: room.code === "연습" ? prof.code || "" : room.code });
     together.auto = { nick, code, color, teacher };   // 다른 장면을 열어도 같은 코드로 다시 들어가요

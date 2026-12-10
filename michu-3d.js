@@ -9,6 +9,7 @@ const api = window.incheonGo;
 const map = api?.colorMap;
 const LAYER_ID = "incheon-go-michu-3d";
 const PIXELS_TALL = 96; // 화면에서 미추 키(픽셀)
+const COARSE = matchMedia("(pointer: coarse)").matches;
 
 // 둥근 빛 그림(반짝이·바닥 빛무리에 같이 씀)
 function radialTexture(stops) {
@@ -113,7 +114,8 @@ if (map) {
       }
       this.camera.projectionMatrix = mapMatrix.multiply(local);
       this.renderer.render(this.scene, this.camera);
-      this.map.triggerRepaint();
+      // 미추가 둥실거리도록 다시 그려요. 매 화면마다가 아니라 1초에 30번(터치 기기 24번)만 — 지도 전체를 다시 그리는 일이라 무거워요.
+      if (!this.tick) this.tick = setTimeout(() => { this.tick = 0; this.map.triggerRepaint(); }, COARSE ? 42 : 33);
     },
   };
   // 말풍선: 다음에 풀 기억(미션) 이름을 보여 주고, 누르면 그 미션을 엽니다.

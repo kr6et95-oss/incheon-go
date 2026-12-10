@@ -134,6 +134,12 @@ def compress_file(path, quiet=False):
             a["bufferView"] = add(encode_index_sequence(remap[I]), {"_len": len(I) * isz, "_extra": {"target": 34963},
                                                                      "byteStride": isz, "count": len(I), "mode": "INDICES"})
             a.pop("byteOffset", None)
+    # 그림(텍스처)이 GLB 안에 들어 있으면 압축본 뒤에 그대로 붙여 둬요. (예전에는 여기서 그림이 빠져 트라이볼이 맨 모형으로 나왔어요 · 2026-12-10)
+    for im in js.get("images", []):
+        if "bufferView" not in im: continue
+        bv = views[im["bufferView"]]; data = bin_[bv.get("byteOffset", 0):bv.get("byteOffset", 0) + bv["byteLength"]]
+        off = sum(len(c) for c in comp); comp.append(bytes(data) + bytes((4 - len(data) % 4) % 4))
+        new_views.append({"buffer": 0, "byteOffset": off, "byteLength": len(data)}); im["bufferView"] = len(new_views) - 1
     js["bufferViews"] = new_views
     bb = b"".join(comp)
     js["buffers"] = [{"byteLength": len(bb)}, {"byteLength": fb_len, "extensions": {"EXT_meshopt_compression": {"fallback": True}}}]

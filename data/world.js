@@ -195,7 +195,7 @@ window.INCHEON_GO_WORLD = {
       camera: { zoom: 18.18, pitch: 68, bearing: 62 },
       lockedCamera: { zoom: 17.2, pitch: 70, bearing: -26 },
       model: {
-        url: "./assets/tribowl-tripo/tribowl-rodin-v2.glb?v=20261206v",
+        url: "./assets/tribowl-tripo/tribowl-rodin-v2.glb?v=20261210t",
         fit: "footprint",
         footprint: [72, 90],
         alignLongAxis: "z",

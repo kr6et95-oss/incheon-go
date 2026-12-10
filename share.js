@@ -26,6 +26,7 @@
     IDS.missions.forEach((m) => keys.push(`meet:${m}`, `after:${m}`));
     return keys;
   }
+  const bridgeKeys = () => (story.bridges || []).map((b) => `bridge:${b.id}`);
 
   // ── 바이트 쓰기/읽기 ─────────────────────────────────────────────────
   class W { constructor() { this.b = []; } u8(v) { this.b.push(v & 255); } u16(v) { this.u8(v >> 8); this.u8(v); }
@@ -61,6 +62,8 @@
     w.bits(IDS.missions, new Set(s.perfect)); w.bits(IDS.missions, new Set(s.gold || []));
     const keys = storyKeys(), seen = new Set(s.storySeen || []);
     w.bits(keys, new Set(keys.filter((k) => seen.has(`map:${k}`)))); w.bits(keys, new Set(keys.filter((k) => seen.has(`field:${k}`))));
+    // 등불 잇기 이야기는 따로 맨 끝에 붙여요(예전 판은 여기까지 안 읽고 끝나요 · story.bridges 는 뒤에만 덧붙일 것)
+    const bk = bridgeKeys(); w.bits(bk, new Set(bk.filter((k) => seen.has(`map:${k}`)))); w.bits(bk, new Set(bk.filter((k) => seen.has(`field:${k}`))));
     const raw = w.done();
     return canZip ? "1" + b64(await pipe(raw, CompressionStream)) : "0" + b64(raw);
   }
@@ -75,10 +78,12 @@
     const name = r.str(), title = r.str(), emberFrom = r.str(), emberText = r.str16();
     const completed = r.bits(IDS.missions), completedField = r.bits(IDS.missions), perfect = r.bits(IDS.missions), gold = r.bits(IDS.missions);
     const keys = storyKeys(); const seenMap = r.bits(keys), seenField = r.bits(keys);
+    const bk = bridgeKeys(), hasBridges = r.i < r.b.length - 1;   // 등불 잇기 칸이 없는 예전 코드
+    if (hasBridges) { seenMap.push(...r.bits(bk)); seenField.push(...r.bits(bk)); }
     const data = { version: 1, mode, completed, completedField, perfect, gold, recovered, title: title || undefined,
       chapter: IDS.chapters[ci] || IDS.chapters[0],
       player: { grade: GRADE_IDS[gi - 1] || null, baseLevel, level, mode: pm ? pm : "auto", recent: [] },
-      storySeen: [...seenMap.map((k) => `map:${k}`), ...seenField.map((k) => `field:${k}`)], history: [] };
+      storySeen: [...seenMap.map((k) => `map:${k}`), ...seenField.map((k) => `field:${k}`)], history: [], bridgesUnknown: !hasBridges || undefined };
     if (emberText) { const parts = emberText.split("\u001f"); data.myEmber = parts.length === 3 ? { when: parts[0], where: parts[1], text: parts[2], from: emberFrom, at: Date.now() } : { text: emberText, from: emberFrom, at: Date.now() }; }
     return { name, data };
   }
