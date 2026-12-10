@@ -234,6 +234,7 @@
 
   // ── ④ 타 보기: 3D 지도 위를 운전석 창밖 시점으로 노선을 따라 달려요 ────────────────
   // 실제보다 훨씬 빨리 감아서 보여 주고, 실제로 걸리는 시간은 어림으로 알려 줘요(평균 빠르기로 계산).
+  const CARS = { line1: 10, incheon1: 8, incheon2: 2, suin: 6, line7: 8, arex: 6, maglev: 2, wolmi: 2 };   // 한 열차의 칸 수(편성)
   const KMH = { arex: 50, maglev: 25, wolmi: 9, bus: 18, rail: 33 };   // 정차 시간을 넣은 평균 빠르기(어림)
   const mkTrack = (pts) => { const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + meters(pts[i - 1], pts[i])); return { pts, cum, len: cum[cum.length - 1] }; };
   const trackAt = (tr, s) => {
@@ -314,7 +315,7 @@
     ride = { kind, src, tr, lineTr: trip.line || null, stops: trip.stops, i: 1, s: 0, v: 0, dwell: 4.2, t: 0, bearing: null, color, name, kmh: KMH[kind === "bus" ? "bus" : src.id] || KMH.rail,
       back: { center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() }, wasOn: on, vmax: kind === "bus" ? 24 : 48, look: 0, lookDown: 6, heading: null, fov0: map.getVerticalFieldOfView?.() ?? 36.87 };
     try { map.setVerticalFieldOfView?.(58); } catch { /* 옛 지도 엔진: 좁은 시야 그대로 */ }
-    import(`./transit-cabin.js?v=${VER}`).then(() => { if (ride && !ride.done) { window.IncheonCabin.show(rideEl, kind === "bus" ? "bus" : src.id === "incheon1" ? "icn1" : src.id === "incheon2" ? "icn2" : "metro", color, kind === "bus" ? src.ref : src.name); rideEl.classList.add("has-cabin"); window.IncheonCabin.setInfo?.(ride.sign?.[0] || "", ride.name); } }).catch(() => { /* 실내 없이 창틀만 */ });
+    import(`./transit-cabin.js?v=${VER}`).then(() => { if (ride && !ride.done) { window.IncheonCabin.show(rideEl, kind === "bus" ? "bus" : src.id === "incheon1" ? "icn1" : src.id === "incheon2" ? "icn2" : "metro", color, kind === "bus" ? src.ref : src.name, kind === "bus" ? 1 : CARS[src.id] || 6); rideEl.classList.add("has-cabin"); window.IncheonCabin.setInfo?.(ride.sign?.[0] || "", ride.name); } }).catch(() => { /* 실내 없이 창틀만 */ });
     close(); if (kind === "bus") showBus(src); else setOn(true);
     const ui = rideUi(); ui.hidden = false; ui.style.setProperty("--c", color); $(".ride-done", ui).hidden = true; $(".ride-dash", ui).hidden = false; $(".ride-sign", ui).hidden = false;
     $(".ride-badge", ui).textContent = name; $('[data-ride="speed"]', ui).textContent = "⏩ 빠르게";
@@ -373,7 +374,7 @@
     $(".ride-dash", rideEl).hidden = true; $(".ride-sign", rideEl).hidden = true;
     const box = $(".ride-done", rideEl); box.hidden = false;
     box.innerHTML = `<span class="quiz-step">ARRIVED</span><h2>${esc(to.name)}${R.kind === "bus" ? "" : "역"}에 도착!</h2>
-      <p class="ride-sum"><b style="color:${R.color}">${esc(R.name)}</b> · ${esc(from.name)} → ${esc(to.name)}</p>
+      <p class="ride-sum"><b style="color:${R.color}">${esc(R.name)}</b>${R.kind === "rail" ? ` (${CARS[R.src.id] || 6}칸 열차)` : ""} · ${esc(from.name)} → ${esc(to.name)}</p>
       <ul class="ride-facts"><li><b>${lastI}</b>${stopWord()} 이동</li><li><b>${km.toFixed(1)}</b>km</li><li>실제로는 약 <b>${min}</b>분</li><li>걸어가면 약 <b>${walkMinAt >= 60 ? `${Math.floor(walkMinAt / 60)}시간 ${walkMinAt % 60}` : walkMinAt}</b>분</li></ul>
       <p class="ride-note">시간은 평균 빠르기(${R.kmh} km/h)로 어림한 값이에요. 기다리는 시간·갈아타는 시간은 넣지 않았어요.</p>
       ${nb.length ? `<p class="ride-sub">가까운 랜드마크</p><p class="bus-lms">${nb.map(({ l, d }) => `<button type="button" class="transit-lm" data-lm="${esc(l.id)}">📍 ${esc(l.name)} <small>걸어서 약 ${walkMin(d)}분</small></button>`).join("")}</p>` : ""}
