@@ -474,12 +474,11 @@ for p, out in GATES:
 
 # ════════════════════════════════════════════════════════════════════
 # 5) 교통센터 (설계 Farrells, 2001): 위성사진·설계사 사진을 보고 다시 만들었어요(2026-12-10).
-#   · 지붕: 에어포일 밑 꼭대기 한 점(C)에서 둘레까지 부드럽게 휘어 내려오는 껍질.
-#     그래서 꼭대기에서 날개 끝·꼬리 끝으로 가는 등줄기가 또렷하고, 지붕 살(갈빗대)도 이 선을 따라가요.
-#     터미널 쪽은 격자 유리, 꼬리 쪽은 은빛 스테인리스.
-#   · 터미널 쪽 정면: 지붕 끝이 곧 아치 유리벽의 윗선(가운데 약 23 m), 유리벽은 바깥으로 살짝 기울어요.
+#   · 지붕: 에어포일 밑 꼭대기(26 m)에서 둘레까지 부드럽게 휘어 내려오는 은빛 스테인리스 껍질.
+#     터미널 쪽에 안으로 들어간 둥근 세모 유리 지붕(정면과 나란한 곧은 살), 둘레는 은빛 테두리.
+#   · 터미널 쪽 정면: 지붕 끝이 곧 아치 유리벽의 윗선(가운데 약 20 m), 유리벽은 바깥으로 살짝 기울어요.
 #   · 꼭대기: 잎 모양 에어포일(환기 장치, 스테인리스 + 어두운 루버)이 짧은 다리 다섯 개 위에 떠 있어요.
-#   · 양쪽: 따로 만든 유리 관 통로(폭 16 m, 높이 9 m, 둥근 코, 6 m 마다 하얀 갈빗대).
+#   · 양쪽: 따로 만든 관 통로(폭 16 m, 높이 9 m, 어두운 유리, 바깥 끝 30 m 와 둥근 코는 은빛).
 #     통로 옆의 낮은 렌즈 모양 격자 유리 지붕 두 개(어두운 유리). 북쪽 끝은 터미널로 가는 연결 다리.
 # ════════════════════════════════════════════════════════════════════
 import shapely
@@ -510,106 +509,167 @@ GC_GL, GC_GLF = hexcol("#53839b"), hexcol("#e2e8eb")                       # 격
 GC_SV, GC_SV2, GC_SEAM = np.array(hexcol("#97a2ab")), np.array(hexcol("#b2bac1")), hexcol("#848f98")
 GC_ARM, GC_RIB = hexcol("#7b9fb0"), hexcol("#eef2f3")
 GC_WALL, GC_FAC, GC_TRIM, GC_RIDGE = hexcol("#58798b"), hexcol("#86b5c7"), hexcol("#e9edef"), hexcol("#eef1f3")
-HB, HC = 2.0, 33.0                                                            # 둘레 유리띠 높이, 꼭대기 높이
+HB, HC = 2.0, 26.0                                                            # 끝(뾰족한 곳) 높이, 꼭대기 높이
 C0 = np.array([64.0, -250.0])                                                 # 꼭대기(에어포일 바로 밑)
-W_TIP, N_TIP, NE_CORNER = np.array([-81.4, -219.7]), np.array([53.0, -157.0]), np.array([75.1, -196.0])
-# 둘레를 1.5 m 마다 나눠요(뾰족한 끝은 꼭 꼭짓점으로)
+W_TIP, N_TIP, T_TIP, NE_CORNER = np.array([-81.4, -219.7]), np.array([53.0, -157.0]), np.array([53.0, -324.0]), np.array([75.1, -196.0])
+# 둘레를 3 m 마다 나눠요
 _ring = np.array(TCSHAPE.exterior.coords)[:-1]
-def _near_idx(p): return int(np.argmin(np.linalg.norm(_ring - p, axis=1)))
-_k0 = _near_idx(W_TIP); _ring = np.roll(_ring, -_k0, axis=0)                 # 서쪽 날개 끝에서 시작
+_ring = np.roll(_ring, -int(np.argmin(np.linalg.norm(_ring - W_TIP, axis=1))), axis=0)   # 서쪽 날개 끝에서 시작
 BQ = []
 for a, b in zip(_ring, np.roll(_ring, -1, axis=0)):
-    L = np.linalg.norm(b - a); n = max(1, int(np.ceil(L / 1.5)))
+    L = np.linalg.norm(b - a); n = max(1, int(np.ceil(L / 3.0)))
     BQ += [a + (b - a) * k / n for k in range(n)]
 BQ = np.array(BQ); NB = len(BQ)
-_ang = np.unwrap(np.arctan2(BQ[:, 1] - C0[1], BQ[:, 0] - C0[0]))
-assert np.all(np.sign(np.diff(_ang)) == np.sign(_ang[-1] - _ang[0])), "꼭대기에서 둘레가 한 바퀴로 보이지 않아요(별 모양 아님)"
-kN, kNE = int(np.argmin(np.linalg.norm(BQ - N_TIP, axis=1))), int(np.argmin(np.linalg.norm(BQ - NE_CORNER, axis=1)))
-# 둘레를 반시계로 돌면: 서쪽 끝(0) → 꼬리 → 동쪽 → 북동 모서리(kNE) → 북쪽 끝(kN) → 정면 → 서쪽 끝. 유리는 kNE~끝, 정면은 kN~끝.
-GLASS_K = np.zeros(NB, bool); GLASS_K[kNE:] = True; GLASS_K[0] = True
+kN = int(np.argmin(np.linalg.norm(BQ - N_TIP, axis=1)))
+# 둘레를 반시계로 돌면: 서쪽 끝(0) → 꼬리 → 동쪽 → 북쪽 끝(kN) → 정면(터미널 쪽) → 서쪽 끝
 FRONT_S = np.full(NB, -1.0); FRONT_S[kN:] = np.linspace(1.0, 0.0, NB - kN + 1)[:-1]; FRONT_S[0] = 0.0
-HE = np.where(FRONT_S >= 0, HB + 21.0 * np.sin(np.pi * np.clip(FRONT_S, 0, 1)) ** 0.9, HB)   # 둘레(지붕 끝) 높이: 정면은 아치
+_dtip = np.min([np.linalg.norm(BQ - p, axis=1) for p in (W_TIP, N_TIP, T_TIP)], axis=0)
+_flank = HB + 3.0 * np.clip(_dtip / 28.0, 0, 1) ** 2 * (3 - 2 * np.clip(_dtip / 28.0, 0, 1))   # 옆구리 처마는 5 m, 끝으로 갈수록 2 m
+HE = np.where(FRONT_S >= 0, np.maximum(_flank, HB + 18.0 * np.sin(np.pi * np.clip(FRONT_S, 0, 1)) ** 1.5), _flank)  # 정면은 아치(가운데 20 m)
 _nrm = np.array([np.roll(BQ, -1, 0)[:, 1] - np.roll(BQ, 1, 0)[:, 1], -(np.roll(BQ, -1, 0)[:, 0] - np.roll(BQ, 1, 0)[:, 0])]).T
 _nrm /= np.maximum(np.linalg.norm(_nrm, axis=1)[:, None], 1e-9)                # 바깥 방향(반시계 둘레의 오른쪽)
 LEAN = np.where(FRONT_S >= 0, (HE - HB) * np.tan(np.radians(12)), 0.0)          # 정면 유리벽은 바깥으로 12° 기울어요
 BQT = BQ + _nrm * LEAN[:, None]                                                 # 지붕 끝(기운 유리벽 윗선)
-TS = np.concatenate([np.linspace(0, 0.7, 15)[:-1], np.linspace(0.7, 1.0, 13)])  # 꼭대기 → 둘레(둘레 쪽을 촘촘히)
-def RH(k, t):
-    """k 번째 둘레 점으로 가는 선에서 t(0=꼭대기, 1=둘레) 자리의 지붕 높이."""
-    return HE[k] + (HC - HE[k]) * (1 - t) ** 1.5 * (1 + 1.5 * t)                 # 꼭대기는 둥글게, 둘레 쪽은 살짝 오목하게
-def RP(k, t): q = C0 + (BQT[k] - C0) * t; return q
-def rcol(k, t):
-    if GLASS_K[k]: return GC_GL
-    f = np.clip(1 - t, 0, 1); return list(GC_SV * (1 - f) + GC_SV2 * f)
+_angT = np.unwrap(np.arctan2(BQT[:, 1] - C0[1], BQT[:, 0] - C0[0]))
+_dir = np.sign(_angT[-1] - _angT[0])
+assert np.all(np.sign(np.diff(_angT)) == _dir), "꼭대기에서 둘레가 한 바퀴로 보이지 않아요(별 모양 아님)"
+_rel = (_angT - _angT[0]) * _dir; _relx = np.append(_rel, 2 * np.pi)
+_RR = np.append(np.linalg.norm(BQT - C0, axis=1), np.linalg.norm(BQT[0] - C0)); _HEx = np.append(HE, HE[0])
+def _roof_ray(x, y):
+    """꼭대기에서 (x, y) 쪽으로 쏜 선이 지붕 끝과 만나는 곳까지의 거리와 그 자리의 처마 높이(둘레 선분과 정확히 만나게)."""
+    ux, uy = x - C0[0], y - C0[1]; r = np.hypot(ux, uy)
+    if r < 1e-6: return 0.0, 1.0, HE[0]
+    ux, uy = ux / r, uy / r
+    th = ((np.arctan2(uy, ux) - _angT[0]) * _dir) % (2 * np.pi)
+    k = int(np.clip(np.searchsorted(_relx, th, side="right") - 1, 0, NB - 1)); k2 = (k + 1) % NB
+    A, B = BQT[k], BQT[k2]; e = B - A; ac = A - C0
+    den = ux * e[1] - uy * e[0]
+    if abs(den) < 1e-9: return r, max(np.linalg.norm(ac), 1e-6), HE[k]
+    R = (ac[0] * e[1] - ac[1] * e[0]) / den; sp = float(np.clip((ac[0] * uy - ac[1] * ux) / den, 0, 1))
+    return r, max(R, 1e-6), HE[k] + (HE[k2] - HE[k]) * sp
+# 날개 끝 쪽에서는 꼭대기에서 쏜 선이 정면(높은 처마)과 뒤쪽(낮은 처마)을 아주 가까운 각도로 만나서,
+# 처마 높이를 그대로 쓰면 날개 가운데에 단이 져요. 그래서 안쪽에서는 각도로 부드럽게 고른 처마 높이를 쓰고, 끝에 가까울수록 실제 처마 높이로.
+_TH = np.linspace(0, 2 * np.pi, 2048, endpoint=False)
+_HEX = np.array([_roof_ray(*(C0 + 600 * np.array([np.cos(_angT[0] + _dir * q), np.sin(_angT[0] + _dir * q)])))[2] for q in _TH])
+_gk = np.exp(-0.5 * (np.arange(-60, 61) * (2 * np.pi / 2048) / np.radians(3.0)) ** 2); _gk /= _gk.sum()
+_HES = np.convolve(np.concatenate([_HEX[-60:], _HEX, _HEX[:60]]), _gk, mode="same")[60:-60]
+# 둘레까지의 거리도 마찬가지: 둘레 점(3 m 마다)마다 꺾이는 선이 지붕 안쪽까지 이어지지 않게, 안쪽에서는 각도로 부드럽게 고른 거리를 써요.
+_RX = np.array([_roof_ray(*(C0 + 600 * np.array([np.cos(_angT[0] + _dir * q), np.sin(_angT[0] + _dir * q)])))[1] for q in _TH])
+_gk2 = np.exp(-0.5 * (np.arange(-60, 61) * (2 * np.pi / 2048) / np.radians(1.2)) ** 2); _gk2 /= _gk2.sum()
+_RS = np.convolve(np.concatenate([_RX[-60:], _RX, _RX[:60]]), _gk2, mode="same")[60:-60]
+def _smooth_at(th, arr): return float(np.interp(th, np.append(_TH, 2 * np.pi), np.append(arr, arr[0])))
+def _edge_w(t): w = float(np.clip((t - 0.7) / 0.3, 0, 1)); return w * w * (3 - 2 * w)
+def roof_t(x, y):
+    """꼭대기(0) → 둘레(1) 사이의 자리. 안쪽은 부드럽게 고른 거리, 둘레에 가까울수록 실제 거리."""
+    r, R, he = _roof_ray(x, y)
+    th = ((np.arctan2(y - C0[1], x - C0[0]) - _angT[0]) * _dir) % (2 * np.pi)
+    Rs = _smooth_at(th, _RS); w = _edge_w(r / R)
+    return min(r / (Rs + (R - Rs) * w), 1.0), he
+def roof_h(x, y):
+    """지붕 높이: 꼭대기에서 둘레까지 부드럽게(꼭대기는 둥글고 둘레 쪽은 살짝 오목하게)."""
+    t, he = roof_t(x, y)
+    th = ((np.arctan2(y - C0[1], x - C0[0]) - _angT[0]) * _dir) % (2 * np.pi)
+    hs = _smooth_at(th, _HES); w = _edge_w(t)
+    he = hs + (he - hs) * w
+    return he + (HC - he) * (1 - t) ** 1.3 * (1 + 1.3 * t)
+ROOFP = _spoly.orient(Polygon(BQT).buffer(0), 1.0)
+# 유리 지붕: 터미널 쪽에 안으로 들어간 둥근 세모(위성사진), 둘레는 은빛 테두리
+GLASS_P = Polygon([(-43.0, -232.0), (52.0, -177.0), (68.0, -245.0)]).buffer(-6.0).buffer(6.0, quad_segs=6)
+GLASS_P = GLASS_P.intersection(ROOFP.buffer(-3.0))
+def rcol(x, y, glass):
+    if glass: return GC_GL
+    t, _ = roof_t(x, y); f = float(np.clip(1 - t, 0, 1)); return list(GC_SV * (1 - f) + GC_SV2 * f)
 def tri3(a, b, c, ca, cb, cc):
     n = len(m.p); m.p += [a, b, c]; m.c += [ca, cb, cc]; m.i += [n, n + 1, n + 2]
+# 지붕 그물: 꼭대기에서 둘레 점(3 m 마다)으로 뻗는 부채꼴 칸. 게임은 이 모델을 평면 음영(면마다 한 밝기)으로 그려서,
+# 칸이 비탈 방향(꼭대기 → 둘레)을 따라야 매끈해 보여요(네모 격자는 바둑판·톱니 무늬가 생겨요). 유리 세모 경계에서만 칸을 정확히 잘라요.
+TS = np.linspace(0, 1, 19) ** 0.85
+def _rp(k, t): return C0 + (BQT[k % NB] - C0) * t
+def _emit(poly, glass):
+    for tri in shapely.constrained_delaunay_triangles(poly).geoms:
+        (ax, ay), (bx, by), (cx_, cy_) = [(round(u, 3), round(v, 3)) for u, v in list(tri.exterior.coords)[:3]]
+        if (bx - ax) * (cy_ - ay) - (by - ay) * (cx_ - ax) > 0: (bx, by), (cx_, cy_) = (cx_, cy_), (bx, by)   # P() 가 북쪽을 -z 로 뒤집어서, 위에서 볼 때 앞면이 되게
+        tri3(P(ax, ay, roof_h(ax, ay)), P(bx, by, roof_h(bx, by)), P(cx_, cy_, roof_h(cx_, cy_)),
+             rcol(ax, ay, glass), rcol(bx, by, glass), rcol(cx_, cy_, glass))
+_GB = GLASS_P.buffer(0.01)
 for k in range(NB):
-    k2 = (k + 1) % NB
     for j in range(len(TS) - 1):
         t0, t1 = TS[j], TS[j + 1]
-        a, b = RP(k, t0), RP(k, t1); c, d = RP(k2, t1), RP(k2, t0)
-        A, B_, Cc, D = P(*a, RH(k, t0)), P(*b, RH(k, t1)), P(*c, RH(k2, t1)), P(*d, RH(k2, t0))
-        ca, cb, cc, cd = rcol(k, t0), rcol(k, t1), rcol(k, t1), rcol(k, t0)            # 한 칸은 한 영역 색(k)으로
-        if j == 0: tri3(A, B_, Cc, ca, cb, cc)
-        else: tri3(A, B_, Cc, ca, cb, cc); tri3(A, Cc, D, ca, cc, cd)
-# 둘레 유리벽(땅 → 지붕 끝), 지붕 끝 하얀 테, 세로 창살(정면 3 m, 나머지 6 m), 정면 가로 창살
+        pts = [_rp(k, t0), _rp(k, t1), _rp(k + 1, t1), _rp(k + 1, t0)] if j else [_rp(k, 0), _rp(k, t1), _rp(k + 1, t1)]
+        pts = [tuple(np.round(q, 3)) for q in pts]
+        if j == 0 or not _GB.intersects(Polygon(pts)):                          # 보통 칸: 그대로 두 삼각형(대각선도 비탈을 따라)
+            glass = bool(GLASS_P.contains(shapely.geometry.Point(np.mean(pts, axis=0))))
+            tris_ = [pts[:3]] + ([[pts[0], pts[2], pts[3]]] if j else [])
+            for tp in tris_:
+                (ax, ay), (bx, by), (cx_, cy_) = tp
+                if (bx - ax) * (cy_ - ay) - (by - ay) * (cx_ - ax) > 0: (bx, by), (cx_, cy_) = (cx_, cy_), (bx, by)
+                tri3(P(ax, ay, roof_h(ax, ay)), P(bx, by, roof_h(bx, by)), P(cx_, cy_, roof_h(cx_, cy_)),
+                     rcol(ax, ay, glass), rcol(bx, by, glass), rcol(cx_, cy_, glass))
+            continue
+        cell = Polygon(pts).buffer(0)                                            # 유리 세모 경계에 걸린 칸만 잘라요
+        for glass, part in ((True, cell.intersection(GLASS_P)), (False, cell.difference(GLASS_P))):
+            for g_ in getattr(part, "geoms", [part]):
+                if g_.geom_type == "Polygon" and g_.area > 1e-4: _emit(g_, glass)
+# 둘레 벽(땅 → 지붕 끝), 지붕 끝 하얀 테, 세로 창살(정면 3 m, 나머지 6 m), 정면 가로 창살
 run = 0.0
 for k in range(NB):
-    k2 = (k + 1) % NB; fac = FRONT_S[k] >= 0 and FRONT_S[k2] >= 0 and max(HE[k], HE[k2]) > HB + 0.8
+    k2 = (k + 1) % NB; fac = FRONT_S[k] >= 0 and FRONT_S[k2] >= 0 and max(HE[k], HE[k2]) > 6.0
     m.quad(P(*BQ[k], 0.0), P(*BQ[k2], 0.0), P(*BQT[k2], HE[k2]), P(*BQT[k], HE[k]), GC_FAC if fac else GC_WALL)
     o1, o2 = _nrm[k] * 0.15, _nrm[k2] * 0.15
     m.quad(P(*(BQT[k] + o1), HE[k] - 0.3), P(*(BQT[k2] + o2), HE[k2] - 0.3), P(*(BQT[k2] + o2), HE[k2] + 0.3), P(*(BQT[k] + o1), HE[k] + 0.3), GC_TRIM)
     seg = np.linalg.norm(BQ[k2] - BQ[k]); run += seg
-    if run >= (3.0 if fac else 6.0):
+    if run >= (2.9 if fac else 5.9):
         run = 0.0; dvec = (BQ[k2] - BQ[k]) / max(seg, 1e-6); mw = 0.3 if fac else 0.18
         m.quad(P(*(BQ[k2] + o2 - dvec * mw), 0.0), P(*(BQ[k2] + o2 + dvec * mw), 0.0),
                P(*(BQT[k2] + o2 + dvec * mw), HE[k2]), P(*(BQT[k2] + o2 - dvec * mw), HE[k2]), GC_TRIM)
     if fac:
-        for lvl in (4.6, 9.2, 13.8, 18.4):
+        for lvl in (4.6, 9.2, 13.8):
             if min(HE[k], HE[k2]) <= lvl + 0.4: continue
             fa, fb = lvl / HE[k], lvl / HE[k2]
             pa, pb = BQ[k] + (BQT[k] - BQ[k]) * fa + o1, BQ[k2] + (BQT[k2] - BQ[k2]) * fb + o2
             m.quad(P(*pa, lvl - 0.25), P(*pb, lvl - 0.25), P(*pb, lvl + 0.25), P(*pa, lvl + 0.25), GC_TRIM)
-# 지붕 위 선: 메시의 선을 그대로 따라가요(꼭대기 → 둘레 갈빗대, 같은 t 의 가로 살)
-def rstrip(k, t0, t1, w, col, lift=0.14):
-    a, b = RP(k, t0), RP(k, t1); dvec = b - a; L = np.linalg.norm(dvec)
-    if L < 1e-6: return
-    nv = np.array([-dvec[1], dvec[0]]) / L * w / 2
-    m.quad(P(*(a - nv), RH(k, t0) + lift), P(*(b - nv), RH(k, t1) + lift), P(*(b + nv), RH(k, t1) + lift), P(*(a + nv), RH(k, t0) + lift), col)
-def ring_strip(k, t, w, col, lift=0.14):
-    k2 = (k + 1) % NB; a, b = RP(k, t), RP(k2, t); dvec = b - a; L = np.linalg.norm(dvec)
-    if L < 1e-6: return
-    nv = np.array([-dvec[1], dvec[0]]) / L * w / 2
-    m.quad(P(*(a - nv), RH(k, t) + lift), P(*(b - nv), RH(k2, t) + lift), P(*(b + nv), RH(k2, t) + lift), P(*(a + nv), RH(k, t) + lift), col)
-J0 = 6
-for k in range(NB):
-    if GLASS_K[k] and k % 4 == 0:                                                   # 유리 지붕 갈빗대(약 6 m 마다)
-        for j in range(J0, len(TS) - 1): rstrip(k, TS[j], TS[j + 1], 0.42, GC_GLF)
-    elif not GLASS_K[k] and k % 4 == 0:                                             # 은빛 판 이음매(약 6 m 마다)
-        for j in range(J0, len(TS) - 1): rstrip(k, TS[j], TS[j + 1], 0.22, GC_SEAM)
-    if GLASS_K[k] and GLASS_K[(k + 1) % NB]:
-        for t in (0.3, 0.48, 0.64, 0.78, 0.9):
-            ring_strip(k, t, 0.32, GC_GLF)
-for kk in (0, kNE):                                                                 # 유리와 은빛 사이 등줄기(밝은 띠): 서쪽 끝·북동 모서리로
-    for j in range(1, len(TS) - 2): rstrip(kk, TS[j], TS[j + 1], 1.3, GC_RIDGE, lift=0.22)
-# 북쪽 끝: 터미널로 가는 연결 다리(폭 10 m, 높이 8 m, 평평한 은빛 지붕, 유리 옆면)
-_b0, _b1 = np.array([55.0, -163.0]), np.array([59.5, -123.0]); _bd = (_b1 - _b0) / np.linalg.norm(_b1 - _b0); _bn = np.array([-_bd[1], _bd[0]]) * 5.0
+# 지붕 위 선: 지붕 면에 붙여서(2 m 마다 높이를 다시 재요)
+def dline(pts, w, col, lift=0.15):
+    pts = np.array(pts, float)
+    for a, b in zip(pts[:-1], pts[1:]):
+        L = np.linalg.norm(b - a)
+        if L < 1e-6: continue
+        n = max(1, int(np.ceil(L / 2.0))); nv = np.array([-(b - a)[1], (b - a)[0]]) / L * w / 2
+        for i in range(n):
+            p, q = a + (b - a) * i / n, a + (b - a) * (i + 1) / n
+            hp, hq = roof_h(*p) + lift, roof_h(*q) + lift
+            m.quad(P(*(p - nv), hp), P(*(q - nv), hq), P(*(q + nv), hq), P(*(p + nv), hp), col)
+_fd = (N_TIP - W_TIP) / np.linalg.norm(N_TIP - W_TIP); _fn = np.array([-_fd[1], _fd[0]])  # 정면과 나란한 방향
+for off in np.arange(-120, 120, 7.0):                                           # 유리 세모: 정면과 나란한 곧은 살(7 m 마다)
+    ln = shapely.geometry.LineString([W_TIP + _fn * off - _fd * 300, W_TIP + _fn * off + _fd * 300]).intersection(GLASS_P.buffer(-0.6))
+    for g in getattr(ln, "geoms", [ln]):
+        if not g.is_empty and g.length > 2: dline(list(g.coords), 0.45, GC_GLF)
+dline(list(GLASS_P.exterior.coords), 1.1, GC_RIDGE, lift=0.2)                    # 유리와 은빛 사이 밝은 테
+for tip in (W_TIP, T_TIP):                                                       # 은빛 판의 등줄기(꼭대기 → 날개 끝·꼬리 끝)
+    q = C0 + (tip - C0) * 0.97
+    dline([C0 + (tip - C0) * 0.12, q], 0.5, GC_SEAM)
+# 북쪽 끝: 터미널로 가는 연결 다리(폭 10 m, 높이 8 m, 유리 옆면, 은빛 지붕)
+_b0, _b1 = np.array([52.0, -170.0]), np.array([47.0, -123.0]); _bd = (_b1 - _b0) / np.linalg.norm(_b1 - _b0); _bn = np.array([-_bd[1], _bd[0]]) * 5.0
 _bq = [_b0 - _bn, _b1 - _bn, _b1 + _bn, _b0 + _bn]
 for a, b in zip(_bq, _bq[1:] + _bq[:1]):
     m.quad(P(*a, 0.0), P(*b, 0.0), P(*b, 8.0), P(*a, 8.0), GC_FAC)
-m.quad(P(*_bq[0], 8.0), P(*_bq[1], 8.0), P(*_bq[2], 8.0), P(*_bq[3], 8.0), list(GC_SV2))
+    L = np.linalg.norm(b - a); dv = (b - a) / L
+    for u in np.arange(3.0, L, 3.0):
+        c = a + dv * u + np.array([dv[1], -dv[0]]) * 0.12
+        m.quad(P(*(c - dv * 0.15), 0.0), P(*(c + dv * 0.15), 0.0), P(*(c + dv * 0.15), 8.0), P(*(c - dv * 0.15), 8.0), GC_TRIM)
+m.quad(P(*_bq[0], 8.4), P(*_bq[1], 8.4), P(*_bq[2], 8.4), P(*_bq[3], 8.4), list(GC_SV2))
 for a, b in zip(_bq, _bq[1:] + _bq[:1]):
-    m.quad(P(*a, 7.6), P(*b, 7.6), P(*b, 8.4), P(*a, 8.4), GC_TRIM)
-# 꼭대기 에어포일: 잎 모양(남동쪽 끝이 넓고 둥글고, 북서쪽이 좁아요), 두께 6.5 m, 남서쪽 절반에 어두운 루버 줄
+    m.quad(P(*a, 7.8), P(*b, 7.8), P(*b, 8.5), P(*a, 8.5), GC_TRIM)
+# 꼭대기 에어포일: 잎 모양(남동쪽 끝이 넓고 둥글고, 북서쪽이 좁아요), 두께 4 m, 남서쪽 절반에 어두운 루버 줄
 AFD = np.array([np.cos(np.radians(-49.4)), np.sin(np.radians(-49.4))]); AFN = np.array([-AFD[1], AFD[0]])
-AL, AW = 18.0, 9.0; AF_Y = HC + 7.0
+AL, AW = 18.5, 9.0; AF_Y = HC + 6.0
 AF_ST, AF_DK, AF_UN = hexcol("#c9d0d6"), hexcol("#3e4c56"), hexcol("#a9b2b9")
 def AFP(t, s, top):
     half = AW * (1 - abs(t) ** 2.4) ** (1 / 2.4) * (0.78 + 0.22 * t)
     p = C0 + AFD * (t * AL) + AFN * (s * half)
     k = np.sqrt(max(0.0, 1 - s * s)) * (1 - abs(t) ** 2.4) ** 0.5
-    return P(p[0], p[1], AF_Y + (4.0 * k if top else -2.5 * k))
-TS_, SS_ = np.linspace(-1, 1, 33), np.linspace(-1, 1, 21)
+    return P(p[0], p[1], AF_Y + (2.5 * k if top else -1.5 * k))
+TS_, SS_ = np.linspace(-1, 1, 25), np.linspace(-1, 1, 17)
 for i in range(len(TS_) - 1):
     for j in range(len(SS_) - 1):
         t0, t1, s0, s1 = TS_[i], TS_[i + 1], SS_[j], SS_[j + 1]; sm = (s0 + s1) / 2
@@ -618,48 +678,52 @@ for i in range(len(TS_) - 1):
         m.quad(AFP(t0, s0, False), AFP(t0, s1, False), AFP(t1, s1, False), AFP(t1, s0, False), AF_UN)
 for tt, ss in ((-0.55, -0.45), (-0.55, 0.45), (0.5, -0.5), (0.5, 0.5), (0.0, 0.0)):   # 짧게 벌어진 다리 다섯
     top = C0 + AFD * (tt * AL * 0.6) + AFN * (ss * AW * 0.5)
-    foot = C0 + AFD * (tt * AL * 0.9) + AFN * (ss * AW * 0.9)
-    v = foot - C0; kk = int(np.argmin(np.abs(np.angle(np.exp(1j * (_ang % (2 * np.pi))) / np.exp(1j * np.arctan2(v[1], v[0]))))))
-    tf = np.linalg.norm(v) / max(np.linalg.norm(BQT[kk] - C0), 1e-6)
-    rod(P(*foot, RH(kk, min(tf, 1.0)) - 0.4), P(*top, AF_Y - 2.0), 0.7, hexcol("#dfe4e7"), n=6, r1=0.5)
-# 유리 관 통로: 축을 따라 반타원 단면(폭 16 m, 높이 9 m)을 이어 만들고, 끝은 둥근 코, 6 m 마다 하얀 갈빗대
-def glass_tube(p0, p1, half_w=8.0, h=9.0, base=0.0, nseg=24):
+    foot = C0 + AFD * (tt * AL * 0.85) + AFN * (ss * AW * 0.85)
+    rod(P(*foot, float(roof_h(*foot)) - 0.4), P(*top, AF_Y - 1.0), 0.6, hexcol("#dfe4e7"), n=6, r1=0.45)
+# 통로: 축을 따라 반타원 단면(폭 16 m, 높이 9 m). 가운데는 어두운 유리, 바깥 끝 30 m 와 둥근 코는 은빛, 12 m 마다 갈빗대
+GC_TUBE, GC_TUBE_SV, GC_TUBE_RIB = hexcol("#3f5868"), hexcol("#b8c0c6"), hexcol("#a9b8c2")
+def glass_tube(p0, p1, half_w=8.0, h=9.0, nseg=16, cap=30.0):
     p0, p1 = np.array(p0, float), np.array(p1, float); d = p1 - p0; L = np.linalg.norm(d); d /= L; n = np.array([-d[1], d[0]])
     ph = np.linspace(0, np.pi, nseg + 1)
     def S(u, a, sc=1.0):                                                         # u: 축 위 거리, a: 단면 각(0=오른쪽 바닥, π=왼쪽 바닥)
-        c = p0 + d * u + n * (half_w * sc * np.cos(a)); return P(*c, base + h * sc * np.sin(a))
-    us = np.arange(0, L - half_w + 0.01, 3.0); us = np.append(us, L - half_w) if us[-1] < L - half_w - 0.5 else us
+        c = p0 + d * u + n * (half_w * sc * np.cos(a)); return P(*c, h * sc * np.sin(a))
+    ue = L - half_w
+    us = np.unique(np.append(np.arange(0, ue, 6.0), [ue - cap, ue]))
     for u0, u1 in zip(us[:-1], us[1:]):
-        for a0, a1 in zip(ph[:-1], ph[1:]): m.quad(S(u0, a0), S(u1, a0), S(u1, a1), S(u0, a1), GC_ARM)
-    ue = us[-1]                                                                  # 둥근 코(반 타원체)
-    for b0, b1 in zip(np.linspace(0, np.pi / 2, 7)[:-1], np.linspace(0, np.pi / 2, 7)[1:]):
+        col = GC_TUBE_SV if u0 >= ue - cap - 0.01 else GC_TUBE
+        for a0, a1 in zip(ph[:-1], ph[1:]): m.quad(S(u0, a0), S(u1, a0), S(u1, a1), S(u0, a1), col)
+    for a0, a1 in zip(ph[:-1], ph[1:]):                                           # 몸통 쪽 끝 막음(지붕 속)
+        m.tri(S(0, 0) * 0 + P(*p0, 0.0), S(0, a1), S(0, a0), GC_TUBE)
+    bs = np.linspace(0, np.pi / 2, 6)
+    for b0, b1 in zip(bs[:-1], bs[1:]):                                          # 둥근 코(반 타원체)
         for a0, a1 in zip(ph[:-1], ph[1:]):
             def E(b, a):
-                c = p0 + d * (ue + half_w * np.sin(b)) + n * (half_w * np.cos(b) * np.cos(a)); return P(*c, base + h * np.cos(b) * np.sin(a))
-            m.quad(E(b0, a0), E(b1, a0), E(b1, a1), E(b0, a1), GC_ARM)
-    for u in np.arange(3.0, ue, 6.0):                                            # 갈빗대
+                c = p0 + d * (ue + half_w * np.sin(b)) + n * (half_w * np.cos(b) * np.cos(a)); return P(*c, h * np.cos(b) * np.sin(a))
+            m.quad(E(b0, a0), E(b1, a0), E(b1, a1), E(b0, a1), GC_TUBE_SV)
+    for u in np.arange(12.0, ue - cap, 12.0):                                    # 갈빗대
         for a0, a1 in zip(ph[:-1], ph[1:]):
-            m.quad(S(u - 0.3, a0, 1.02), S(u + 0.3, a0, 1.02), S(u + 0.3, a1, 1.02), S(u - 0.3, a1, 1.02), GC_RIB)
-    for a in (np.pi * 0.25, np.pi * 0.5, np.pi * 0.75):                          # 세로 창살
+            m.quad(S(u - 0.35, a0, 1.02), S(u + 0.35, a0, 1.02), S(u + 0.35, a1, 1.02), S(u - 0.35, a1, 1.02), GC_TUBE_RIB)
+    for a in (np.pi * 0.3, np.pi * 0.5, np.pi * 0.7):                            # 세로 창살
         for u0, u1 in zip(us[:-1], us[1:]):
-            m.quad(S(u0, a - 0.02, 1.01), S(u1, a - 0.02, 1.01), S(u1, a + 0.02, 1.01), S(u0, a + 0.02, 1.01), GC_RIB)
-glass_tube((80.0, -201.0), (259.9, -97.7))                                       # 북동 통로(OSM 통로 가운데 줄)
-glass_tube((-16.0, -272.0), (-168.0, -399.5))                                    # 남서 통로
+            if u0 >= ue - cap - 0.01: continue
+            m.quad(S(u0, a - 0.02, 1.01), S(u1, a - 0.02, 1.01), S(u1, a + 0.02, 1.01), S(u0, a + 0.02, 1.01), GC_TUBE_RIB)
+glass_tube((72.0, -217.0), (258.0, -139.5))                                      # 북동 통로(위성사진 가운데 줄, 몸통 안 12 m 부터)
+glass_tube((-8.0, -261.0), (-172.0, -374.0))                                     # 남서 통로
 # 통로 옆 낮은 렌즈 모양 격자 유리 지붕 두 개(OSM 건물 1471518751·1471518752 자리): 어두운 유리 + 밝은 마름모 격자 + 하얀 테
 LZ_GL, LZ_GRID = hexcol("#4e6f81"), hexcol("#cfdbe1")
-for (cx, cy), a_, b_, ang in (((-35.2, -321.6), 54.1, 15.0, np.radians(33.3)), ((137.8, -199.8), 55.3, 16.0, np.radians(35.7))):
+for (cx, cy), a_, b_, ang in (((-35.2, -321.6), 54.1, 15.0, np.radians(33.3)), ((140.0, -214.0), 55.3, 16.0, np.radians(30.0))):
     ca, sa = np.cos(ang), np.sin(ang); HO = 7.5
     def LP(t, s, lift=0.0):
         half = b_ * (1 - abs(t) ** 1.8) ** 0.62; u, v = t * a_, s * half
         h = 0.3 + HO * (1 - abs(t) ** 1.8) ** 0.5 * np.sqrt(max(0.0, 1 - s * s)) ** 0.85 + lift
         return P(cx + u * ca - v * sa, cy + u * sa + v * ca, h)
-    T_, S_ = np.linspace(-1, 1, 61), np.linspace(-1, 1, 21)
+    T_, S_ = np.linspace(-1, 1, 41), np.linspace(-1, 1, 15)
     for i in range(len(T_) - 1):
         for j in range(len(S_) - 1):
             m.quad(LP(T_[i], S_[j]), LP(T_[i + 1], S_[j]), LP(T_[i + 1], S_[j + 1]), LP(T_[i], S_[j + 1]), LZ_GL)
     for kk in range(-10, 11):                                                    # 마름모 격자: 매개변수 공간의 곧은 선(끊김 없이)
         for sg in (-1, 1):
-            ts = np.linspace(-1, 1, 121); ss = sg * (ts * 9 - kk * 0.9)
+            ts = np.linspace(-1, 1, 81); ss = sg * (ts * 9 - kk * 0.9)
             ok = np.abs(ss) <= 0.97
             for i in range(len(ts) - 1):
                 if not (ok[i] and ok[i + 1]): continue

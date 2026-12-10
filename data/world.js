@@ -679,7 +679,7 @@ window.INCHEON_GO_WORLD = {
       height: 33,
       camera: { zoom: 14.9, pitch: 58, bearing: -35 },
       // 코드로 만든 모델(tools/make_icn_terminal.py). 실제 미터 좌표라 회전·크기 조절 없이 놓습니다.
-      model: { url: "./assets/icn-terminal/icn-terminal.glb?v=20261210r9", fit: "none", recenter: false, groundShadow: false, brightness: 0.85 },
+      model: { url: "./assets/icn-terminal/icn-terminal.glb?v=20261210r10", fit: "none", recenter: false, groundShadow: false, brightness: 0.85 },
       // 걸어 보기: 코드로 만든 3층 출발층과 체크인 홀 (tools/make_walk_airport.py, 휘어진 터미널 가운데 한 토막을 곧게 편 어림 모형)
       walk: {
         start: "start",
