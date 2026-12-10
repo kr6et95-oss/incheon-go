@@ -78,5 +78,6 @@ out.sort(key=key)
 js = "// INCHEON GO! — 인천 버스 노선 자료 (노선도 화면의 '버스' — 처음 열 때만 불러와요)\n// 자료: 인천광역시(공공데이터포털) 버스노선별 정류장 현황 · 버스정보관리시스템 노드현황 · 노선별경유노드현황. tools/build_bus_gov.py 로 만들어요 — 손으로 고치지 마세요.\n// stops: [정류장 이름, 경도, 위도] (기점부터 종점을 돌아 다시 오는 차례) · paths: 길을 따라가는 선 조각들\nwindow.INCHEON_GO_BUS = { source: \"인천광역시 공공데이터\", routes: [\n"
 for o in out: js += json.dumps(o, ensure_ascii=False, separators=(",", ":")) + ",\n"
 js += "] };\n"
-open("data/bus.js", "w", encoding="utf-8").write(js)
+# 여기서 만든 것은 정류장 순서와 굵은 길(교차로 점)까지예요. 실제 찻길 모양은 tools/build_bus_roads.py 가 이 파일을 받아 data/bus.js 로 만들어요.
+open(sys.argv[2] if len(sys.argv) > 2 else "tools/ref/_scratch/bus-coarse.js", "w", encoding="utf-8").write(js)
 print(len(out), "노선 /", len(stops), "· 좌표 없는 정류소", miss, "·", len(js.encode()), "bytes", file=sys.stderr)
