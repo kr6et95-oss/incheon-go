@@ -10,13 +10,32 @@ function pole(g, x, y0, y1, z, m, r = 0.022) { const c = new THREE.Mesh(new THRE
 function bar(g, x, y, z0, z1, m, r = 0.02) { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, z1 - z0, 8), m); c.rotation.x = Math.PI / 2; c.position.set(x, y, (z0 + z1) / 2); g.add(c); return c; }
 
 // 옆벽: 아래 띠 + 위 띠 + 창 사이 기둥 (창은 비워 둬요)
-function sideWall(g, x, z0, z1, floor, ceil, winLo, winHi, pitch, M, stripe) {
-  const len = z1 - z0, mid = (z0 + z1) / 2;
-  box(g, 0.08, winLo - floor, len, x, (floor + winLo) / 2, mid, M.wall);
-  box(g, 0.08, ceil - winHi, len, x, (winHi + ceil) / 2, mid, M.wall);
-  if (stripe) box(g, 0.09, 0.07, len, x, winLo - 0.06, mid, M.line);
-  for (let z = z0; z <= z1 + 0.01; z += pitch) box(g, 0.1, winHi - winLo, 0.14, x, (winLo + winHi) / 2, z, M.frame);
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(len, winHi - winLo), M.glass); glass.rotation.y = Math.PI / 2; glass.position.set(x, (winLo + winHi) / 2, mid); g.add(glass);
+function sideWall(g, x, z0, z1, floor, ceil, winLo, winHi, pitch, M, stripe, gaps = []) {   // gaps: 문 자리 [z시작, z끝] — 벽을 비워 둬요
+  const cuts = [z0, ...gaps.flat(), z1];
+  for (let k = 0; k < cuts.length; k += 2) {
+    const a = cuts[k], b = cuts[k + 1], len = b - a, mid = (a + b) / 2; if (len < 0.05) continue;
+    box(g, 0.08, winLo - floor, len, x, (floor + winLo) / 2, mid, M.wall); box(g, 0.08, ceil - winHi, len, x, (winHi + ceil) / 2, mid, M.wall);
+    if (stripe) box(g, 0.09, 0.07, len, x, winLo - 0.06, mid, M.line);
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(len, winHi - winLo), M.glass); glass.rotation.y = Math.PI / 2; glass.position.set(x, (winLo + winHi) / 2, mid); g.add(glass);
+    if (gaps.length) { box(g, 0.1, winHi - winLo, 0.12, x, (winLo + winHi) / 2, a + 0.06, M.frame); box(g, 0.1, winHi - winLo, 0.12, x, (winLo + winHi) / 2, b - 0.06, M.frame); box(g, 0.1, winHi - winLo, 0.1, x, (winLo + winHi) / 2, mid, M.frame); }
+  }
+  if (!gaps.length) for (let z = z0; z <= z1 + 0.01; z += pitch) box(g, 0.1, winHi - winLo, 0.14, x, (winLo + winHi) / 2, z, M.frame);
+  for (const [a, b] of gaps) box(g, 0.1, ceil - (floor + 1.97), b - a, x, (floor + 1.97 + ceil) / 2, (a + b) / 2, M.wall);   // 문 위 벽
+}
+// 그림판에 그린 무늬·글자 (타일, 안내판, 광고판)
+function canvasTex(w, h, draw, rx = 1, ry = 1) { const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; if (rx !== 1 || ry !== 1) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); } return t; }
+const tileTex = (base, line, rx, ry) => canvasTex(64, 64, (x) => { x.fillStyle = base; x.fillRect(0, 0, 64, 64); x.strokeStyle = line; x.lineWidth = 2; x.strokeRect(0, 0, 64, 64); }, rx, ry);
+function board(text, w, h, bg, fg, sub = "") {
+  const t = canvasTex(512, Math.round((512 * h) / w), (x, W, H) => { x.fillStyle = bg; x.fillRect(0, 0, W, H); x.fillStyle = fg; x.textAlign = "center"; x.textBaseline = "middle"; let px = H * (sub ? 0.44 : 0.6); x.font = `800 ${px}px sans-serif`; while (x.measureText(text).width > W * 0.92 && px > 10) { px -= 2; x.font = `800 ${px}px sans-serif`; } x.fillText(text, W / 2, sub ? H * 0.38 : H / 2); if (sub) { x.font = `600 ${H * 0.2}px sans-serif`; x.fillText(sub, W / 2, H * 0.78); } });
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t }));
+}
+// 객실 안 안내 화면(다음 역): 글자가 바뀌면 다시 그려요
+let infoTex = null, infoText = ["", ""];
+function drawInfo() {
+  if (!infoTex) return; const c = infoTex.image, x = c.getContext("2d"), W = c.width, H = c.height;
+  x.fillStyle = "#0a0d10"; x.fillRect(0, 0, W, H); x.textAlign = "center"; x.textBaseline = "middle"; x.fillStyle = "#ffd94a"; let px = H * 0.46; x.font = `800 ${px}px sans-serif`;
+  while (x.measureText(infoText[0]).width > W * 0.94 && px > 10) { px -= 2; x.font = `800 ${px}px sans-serif`; } x.fillText(infoText[0], W / 2, H * 0.36);
+  x.fillStyle = "#cfd8de"; x.font = `600 ${H * 0.2}px sans-serif`; x.fillText(infoText[1], W / 2, H * 0.78); infoTex.needsUpdate = true;
 }
 // 앞벽: 큰 앞창 + 아래 계기판
 function frontWall(g, z, half, floor, ceil, winLo, winHi, M) {
@@ -150,7 +169,11 @@ function buildTrain(color, style) {
   box(g, half * 2, 0.06, back - front, 0, ceil + 0.03, (front + back) / 2, mat(0xfafbfc));
   for (const x of [-0.5, 0.5]) box(g, 0.16, 0.04, back - front - 1, x, ceil - 0.01, (front + back) / 2, mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.7 }));   // 긴 천장 등 두 줄
   box(g, 0.55, 0.06, back - front - 1, 0, ceil - 0.02, (front + back) / 2, mat(0xc4cacf));   // 가운데 바람 구멍 판
-  sideWall(g, -half, front, back, floor, ceil, -0.3, 0.6, 2.1, M, false); sideWall(g, half, front, back, floor, ceil, -0.3, 0.6, 2.1, M, false);
+  const gaps = []; for (let z0 = 0.6; z0 < back - 3; z0 += 4.2) gaps.push([z0 + 2.8, z0 + 4.1]);
+  sideWall(g, -half, front, back, floor, ceil, -0.3, 0.6, 2.1, M, false, gaps); sideWall(g, half, front, back, floor, ceil, -0.3, 0.6, 2.1, M, false, gaps);
+  g.userData.leaves = [];
+  infoTex = canvasTex(512, 160, () => {}); drawInfo(); const infoM = new THREE.MeshBasicMaterial({ map: infoTex });
+  const ads = [["#ffe9b0", "#7a4b00", "자리를 양보해요"], ["#d6f1ff", "#0b4f7a", "인천 GO! 탐험대"], ["#e3f6d5", "#2c6b1f", "뛰지 말고 천천히"], ["#ffe0ea", "#8a1846", "문에 기대지 마세요"], ["#ece6ff", "#3f2a8a", "미추와 함께 인천 여행"]];
   frontWall(g, front, half, floor, ceil, -0.45, 0.7, M);
   if (T.panes === 3) for (const x of [-0.52, 0.52]) box(g, 0.14, 1.15, 0.12, x, 0.125, front, mat(0xe9ecee));   // 2호선: 세 칸 앞창
   box(g, half * 2 - 0.3, 0.3, 0.5, 0, -0.62, front + 0.32, T.panes === 3 ? mat(0xe9ecee) : M.dark);   // 앞창 밑 선반(2호선은 덮개를 씌운 비상 운전대)
@@ -169,14 +192,21 @@ function buildTrain(color, style) {
       box(g, 0.46, 0.4, 2.7, x, -1.07, z0 + 1.35, M.seat2);
       bar(g, sx * (half - 0.2), 0.78, z0, z0 + 2.7, M.steel, 0.016); bar(g, sx * (half - 0.36), 0.78, z0, z0 + 2.7, M.steel, 0.016);   // 창 위 선반
       for (const zz of [z0 - 0.05, z0 + 2.75]) { pole(g, sx * (half - 0.55), floor, ceil, zz, M.steel); box(g, 0.5, 0.6, 0.04, x, -0.55, zz, mat(0xdfe5e9, { transparent: true, opacity: 0.5 })); }
-      box(g, 0.1, 1.95, 1.3, sx * (half - 0.01), floor + 0.975, z0 + 3.45, M.steel);   // 문
-      for (const dz of [-0.33, 0.33]) box(g, 0.11, 0.75, 0.42, sx * (half - 0.012), 0.12, z0 + 3.45 + dz, M.dark);
+      for (const dir of [-1, 1]) {   // 문: 두 짝 미닫이(창 달린 스테인리스) — 역에 서면 승강장 쪽(오른쪽)이 열려요
+        const leaf = new THREE.Group(); box(leaf, 0.05, 1.95, 0.65, 0, 0, 0, M.steel); box(leaf, 0.06, 0.8, 0.42, 0, 0.42, 0, M.dark); box(leaf, 0.07, 1.95, 0.03, 0, 0, -dir * 0.31, mat(0x20262b));
+        leaf.position.set(sx * (half + 0.0), floor + 0.985, z0 + 3.45 + dir * 0.325); g.add(leaf); g.userData.leaves.push({ o: leaf, z: leaf.position.z, dir, side: sx });
+      }
       box(g, 0.12, 0.16, 1.3, sx * (half - 0.02), ceil - 0.16, z0 + 3.45, M.line);
+      const strip = board("●━━●━━●━━●━━●━━●━━●", 1.2, 0.1, "#ffffff", "#" + new THREE.Color(color).getHexString()); strip.rotation.y = -sx * Math.PI / 2; strip.position.set(sx * (half - 0.09), ceil - 0.34, z0 + 3.45); g.add(strip);   // 문 위 노선 띠
+      box(g, 0.02, 0.012, 1.3, sx * (half - 0.25), floor + 0.008, z0 + 3.45, mat(0xf2c21b));   // 문 앞 노란 선
+      for (let n = 0; n < 2; n++) { const ad = ads[(Math.round(z0) + n + (sx > 0 ? 2 : 0)) % ads.length], p = board(ad[2], 1.1, 0.24, ad[0], ad[1]); p.rotation.y = -sx * Math.PI / 2; p.position.set(sx * (half - 0.07), 0.8, z0 + 0.7 + n * 1.3); g.add(p); }   // 창 위 알림판
     }
     for (const x of [-0.62, 0.62]) { bar(g, x, ceil - 0.2, z0, z0 + 2.7, M.steel); for (let z = z0 + 0.2; z < z0 + 2.7; z += 0.42) { const r = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.014, 6, 14), M.strap); r.position.set(x, ceil - 0.45, z); g.add(r); box(g, 0.025, 0.2, 0.025, x, ceil - 0.3, z, M.strap); } }
     pole(g, 0, floor, ceil, z0 + 3.45, M.steel, 0.026);
+    const lcd = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.28), infoM); lcd.rotation.y = Math.PI; lcd.position.set(0, ceil - 0.2, z0 + 2.75); g.add(lcd); box(g, 0.96, 0.34, 0.05, 0, ceil - 0.2, z0 + 2.78, M.dark);   // 천장 안내 화면(다음 역)
   }
   box(g, half * 2, ceil - floor, 0.1, 0, (floor + ceil) / 2, back, M.wall);
+  box(g, 0.95, 1.95, 0.04, 0, floor + 0.975, back - 0.07, M.steel); box(g, 0.5, 0.8, 0.05, 0, 0.3, back - 0.08, mat(0x39424a));   // 다음 칸으로 가는 문
   return g;
 }
 function trainOutside(color, style, name) {   // 겉모습: 은빛·흰 차체 + 노선 색 띠 + 어두운 앞 얼굴
@@ -196,13 +226,15 @@ let tunnel = null, platform = null, env = { under: 0, want: 0, dz: null, key: ""
 const TW = 4.6, TH = 4.3;   // 터널 반 너비(복선), 천장 높이(눈에서)
 function buildTunnel() {
   const g = new THREE.Group(), wall = new THREE.MeshLambertMaterial({ color: 0x4a4f54 }), dark = new THREE.MeshLambertMaterial({ color: 0x2a2d31 }), railM = new THREE.MeshLambertMaterial({ color: 0x8b9298 });
-  const L = 260, zc = -L / 2 + 40, cx = -1.9;   // 우리 열차는 오른쪽 선로, 터널 가운데는 왼쪽으로 1.9 m
+  const L = 320, zc = -L / 2 + 80, cx = -1.9;   // 우리 열차는 오른쪽 선로, 터널 가운데는 왼쪽으로 1.9 m
   box(g, TW * 2, 0.2, L, cx, -2.45, zc, dark); box(g, TW * 2, 0.2, L, cx, TH - 2.3 + 0.1, zc, wall);
   for (const sx of [-1, 1]) box(g, 0.2, TH + 0.4, L, cx + sx * TW, (TH - 2.3 - 2.35) / 2, zc, wall).name = "side";
   for (const tx of [0, -3.8]) { for (const r of [-0.72, 0.72]) box(g, 0.08, 0.14, L, tx + r, -2.28, zc, railM); box(g, 2.5, 0.12, L, tx, -2.38, zc, new THREE.MeshLambertMaterial({ color: 0x55595d })); }
   const rep = new THREE.Group(); rep.name = "rep"; g.add(rep);
   const lamp = new THREE.MeshBasicMaterial({ color: 0xfff3c4 }), cable = new THREE.MeshLambertMaterial({ color: 0x1c1e21 });
-  for (let z = 40; z > -L + 40; z -= 10) {
+  box(g, 0.7, 0.12, L, cx + TW - 0.45, -1.55, zc, wall).name = "side";   // 대피 통로
+  for (let z = 80; z > -L + 80; z -= 10) {
+    if (Math.round(z / 10) % 4 === 0) { box(rep, 0.14, 0.5, 0.2, cx + TW - 0.3, 0.3, z - 7, cable); box(rep, 0.05, 0.1, 0.1, cx + TW - 0.36, 0.42, z - 7.11, new THREE.MeshBasicMaterial({ color: 0x35e06a })); const km = board(`${Math.abs(Math.round(z / 10)) % 9 + 1}00`, 0.5, 0.22, "#f2f2ee", "#15181b"); km.rotation.y = -Math.PI / 2; km.position.set(cx + TW - 0.12, -0.6, z - 3); rep.add(km); }   // 신호등(초록) · 거리 표지
     for (const sx of [-1, 1]) { box(rep, 0.12, 0.1, 0.5, cx + sx * (TW - 0.12), 0.9, z, lamp); box(rep, 0.26, TH + 0.3, 0.3, cx + sx * (TW - 0.1), (TH - 2.3 - 2.35) / 2, z - 5, wall); }
     box(rep, 0.25, TH + 0.2, 0.25, cx, (TH - 2.3 - 2.35) / 2, z - 2.5, wall);   // 두 선로 사이 기둥
     box(rep, TW * 2, 0.25, 0.3, cx, TH - 2.45, z - 5, wall);
@@ -219,26 +251,28 @@ function sign(text, sub, color, w, h) {   // 역 이름판: 흰 바탕 + 노선 
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t }));
 }
 function buildPlatform(name, prev, next, color) {   // 오른쪽 승강장(z: 앞 -10 ~ 뒤 110) + 건너편 승강장
-  const g = new THREE.Group(), tile = mat(0xe8e6df), floorM = mat(0xcfd2d4), steel = mat(0xc9d0d5), glass = mat(0xbfe6ff, { transparent: true, opacity: 0.16 }), band = mat(color), lampM = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const g = new THREE.Group(), tile = new THREE.MeshLambertMaterial({ map: tileTex("#ece9e1", "#cfcbc0", 240, 9) }), floorM = mat(0xcfd2d4), floorTop = new THREE.MeshLambertMaterial({ map: tileTex("#dfe1e2", "#c3c7ca", 9, 200) }), steel = mat(0xc9d0d5), glass = mat(0xbfe6ff, { transparent: true, opacity: 0.16 }), band = mat(color), lampM = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const z0 = -10, z1 = 110, L = z1 - z0, zc = (z0 + z1) / 2, sub = `${prev || ""}  ◀   ▶  ${next || ""}`.trim();
   for (const side of [1, -1]) {
     const px = side > 0 ? 1.62 : -5.42, dir = side;   // 승강장 끝(스크린도어) x, 바깥쪽 방향
-    box(g, 5.2, 1.1, L, px + dir * 2.6, -1.85, zc, floorM); box(g, 5.2, 0.04, L, px + dir * 2.6, -1.29, zc, mat(0xdedfe0));
+    box(g, 5.2, 1.1, L, px + dir * 2.6, -1.85, zc, floorM); box(g, 5.2, 0.04, L, px + dir * 2.6, -1.29, zc, floorTop);
     box(g, 0.5, 0.045, L, px + dir * 0.55, -1.285, zc, mat(0xf2c21b));   // 노란 점자 안전선
     box(g, 0.2, TH + 0.4, L, px + dir * 5.2, (TH - 2.3 - 2.35) / 2, zc, tile); box(g, 0.21, 0.5, L, px + dir * 5.19, -0.2, zc, band);   // 벽 타일 + 노선 색 띠
     box(g, 5.4, 0.2, L, px + dir * 2.6, TH - 2.3 - 0.2, zc, mat(0xf4f5f6));
     for (const lx of [1.3, 3.6]) box(g, 0.18, 0.05, L - 2, px + dir * lx, TH - 2.62, zc, lampM);   // 천장 등 두 줄
     box(g, 0.12, 0.5, L, px, TH - 2.9, zc, band); box(g, 0.1, 0.12, L, px, 0.72, zc, steel);   // 스크린도어 윗틀
-    for (let z = z0 + 1; z < z1; z += 5) {
-      box(g, 0.1, 2.05, 0.14, px, -0.28, z, steel); box(g, 0.1, 2.05, 0.14, px, -0.28, z + 1.5, steel);
-      const gl = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 2.0), glass); gl.rotation.y = Math.PI / 2; gl.position.set(px, -0.28, z + 3.25); g.add(gl);
-      const door = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.0), glass); door.rotation.y = Math.PI / 2; door.position.set(px, -0.28, z + 0.75); g.add(door);
-      box(g, 0.11, 0.1, 1.5, px, 0.3, z + 0.75, band);
+    for (let zd = 4.05 - 4.2 * 3; zd < z1 - 1; zd += 4.2) {   // 스크린도어: 열차 문(4.2 m 간격)에 맞춰요
+      box(g, 0.1, 2.05, 0.12, px, -0.28, zd - 0.78, steel); box(g, 0.1, 2.05, 0.12, px, -0.28, zd + 0.78, steel);
+      const gl = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.0), glass); gl.rotation.y = Math.PI / 2; gl.position.set(px, -0.28, zd + 2.1); g.add(gl); box(g, 0.06, 0.05, 2.6, px, -0.5, zd + 2.1, steel);
+      for (const d of [-1, 1]) { const leaf = new THREE.Group(), pl = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 2.0), glass); pl.rotation.y = Math.PI / 2; leaf.add(pl); box(leaf, 0.05, 2.0, 0.04, 0, 0, -d * 0.35, steel); box(leaf, 0.05, 0.06, 0.72, 0, -0.3, 0, band); leaf.position.set(px, -0.28, zd + d * 0.37); g.add(leaf); if (side > 0) (g.userData.leaves ||= []).push({ o: leaf, z: leaf.position.z, dir: d }); }
+      box(g, 0.11, 0.1, 1.5, px, 0.78, zd, band);
     }
     for (let z = z0 + 6; z < z1; z += 12) {
       box(g, 0.5, TH + 0.2, 0.5, px + dir * 2.6, (TH - 2.3 - 2.35) / 2, z, tile); box(g, 0.52, 0.3, 0.52, px + dir * 2.6, 0.2, z, band);   // 기둥
       const s1 = sign(name, sub, color, 2.6, 0.75); s1.rotation.y = -dir * Math.PI / 2; s1.position.set(px + dir * 5.08, 0.55, z + 4); g.add(s1);   // 벽 역 이름판
       const s2 = sign(name, "", color, 1.5, 0.42); s2.rotation.y = -dir * Math.PI / 2; s2.position.set(px - dir * 0.07, 0.98, z + 3.25); g.add(s2);       // 스크린도어 위 이름판(선로 쪽)
+      const ex = board("나가는 곳  Exit ↗", 1.7, 0.36, "#f6c915", "#15181b"); ex.position.set(px + dir * 2.6, 1.2, z + 2); ex.rotation.y = Math.PI; g.add(ex); const ex2 = ex.clone(); ex2.rotation.y = 0; ex2.position.z += 0.02; g.add(ex2);   // 천장에 달린 나가는 곳 안내판(앞뒤)
+      if (z % 24 < 12) { const led = board(next ? `${next} 방면` : "종착역", 1.9, 0.34, "#0a0d10", "#ffb000", "이번 열차  곧 도착"); led.position.set(px + dir * 1.2, 1.25, z + 5); led.rotation.y = Math.PI; g.add(led); const l2 = led.clone(); l2.rotation.y = 0; l2.position.z += 0.02; g.add(l2); box(g, 0.9, 1.8, 0.6, px + dir * 4.75, -0.37, z + 10.5, mat(0xd8382e)); box(g, 0.02, 1.0, 0.5, px + dir * 4.29, -0.1, z + 10.5, new THREE.MeshBasicMaterial({ color: 0xeaf6ff })); }   // 도착 안내 전광판 · 자판기
       box(g, 1.6, 0.08, 0.45, px + dir * 4.5, -0.85, z + 8, mat(0x8a6a48)); box(g, 1.6, 0.4, 0.06, px + dir * 4.5, -1.07, z + 8, steel);   // 의자
       if (z + 2.2 < -9 || z + 2.2 > 8) { human(g, px + dir * 1.5, -1.27, z + 2.2, dir > 0 ? -Math.PI / 2 : Math.PI / 2, z * 1.7 + side, "stand"); if (z % 24 < 12) human(g, px + dir * 1.9, -1.27, z + 6.4, dir > 0 ? -Math.PI / 2 + 0.5 : Math.PI / 2 - 0.5, z * 2.3 + side + 5, "stand"); }   // 기다리는 사람
     }
@@ -270,8 +304,10 @@ window.IncheonCabin = {
   hide() { killGroup(tunnel); killGroup(platform); tunnel = platform = null; env = { under: 0, want: 0, dz: null, key: "", run: 0 }; if (renderer) renderer.setClearColor(0x000000, 0); if (canvas) canvas.hidden = true; if (outside) { scene.remove(outside); outside.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); outside = null; } dispose(); },
   introLeft: () => Math.max(0, introLen - introT),
   // 지하 여부와 가까운 지하 역: under(0|1), moved(이번에 달린 거리 m), station({ dz: 앞으로 남은 거리 m, name, prev, next, color } 또는 null)
-  setEnv(under, moved, station) {
-    env.want = under ? 1 : 0; env.run = (env.run + moved) % 10; if (env.snap) { env.under = env.want; env.snap = false; }   // 타는 곳이 지하면 처음부터 지하로
+  setInfo(big, small) { infoText = [big || "", small || ""]; drawInfo(); },
+  setEnv(under, moved, station, open = false) {
+    env.openWant = open ? 1 : 0;
+    env.want = under ? 1 : 0; env.run = (env.run + moved) % 40; if (env.snap) { env.under = env.want; env.snap = false; }   // 타는 곳이 지하면 처음부터 지하로
     if (station) { const key = station.name + "|" + station.color; if (key !== env.key) { killGroup(platform); platform = buildPlatform(station.name, station.prev, station.next, station.color); scene.add(platform); env.key = key; } env.dz = station.dz; }
     else env.dz = null;
   },
@@ -282,7 +318,10 @@ window.IncheonCabin = {
     // 지하로 들어가고 나올 때: 바탕(지도 가림)과 터널이 천천히 나타나고 사라져요
     env.under += (env.want - env.under) * Math.min(1, dt * 2.5); const ua = env.under < 0.01 ? 0 : env.under > 0.99 ? 1 : env.under;
     if (ua > 0 && !tunnel) { tunnel = buildTunnel(); scene.add(tunnel); }
-    renderer.setClearColor(0x0c0d0f, ua);
+    renderer.setClearColor(0x0c0d0f, ua); scene.fog = ua > 0.5 ? (scene.userData.fog ||= new THREE.Fog(0x0c0d0f, 45, 240)) : null;
+    env.open = (env.open || 0) + ((env.openWant || 0) - (env.open || 0)) * Math.min(1, dt * 2.2);   // 문이 스르르 열리고 닫혀요
+    for (const l of cabin.userData.leaves || []) if (l.side > 0) l.o.position.z = l.z + l.dir * 0.6 * env.open;
+    for (const l of platform?.userData.leaves || []) l.o.position.z = l.z + l.dir * 0.68 * env.open;
     if (tunnel) { fade(tunnel, ua); tunnel.getObjectByName("rep").position.z = env.run; }
     if (platform) { const show = env.dz != null && Math.abs(env.dz) < 150 && ua > 0.5; platform.visible = show; if (show) platform.position.z = -env.dz; if (tunnel) for (const c of tunnel.children) if (c.name === "side" || c.name === "rep") c.visible = !show && ua > 0.01; }   // 역에서는 터널 벽·기둥 대신 승강장이 보여요
     if (outside && introT < introLen && ua > 0.5 && platform) {   // 지하 역에서 탈 때: 승강장에 서서 스크린도어 너머로 들어오는 열차를 봐요
