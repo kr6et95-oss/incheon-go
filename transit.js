@@ -349,7 +349,8 @@
     const camDist = eye / Math.cos(pitch * 0.0174533), ground = eye * Math.tan(pitch * 0.0174533);   // 눈에서 바라보는 땅 위 점까지
     const zoom = Math.min(20, Math.log2((78271.517 * Math.cos(P[1] * 0.0174533)) / (camDist / ((0.5 * H) / Math.tan(fov * 0.00872665)))));
     const center = [P[0] + (Math.sin(br) * ground) / (111320 * Math.cos(P[1] * 0.0174533)), P[1] + (Math.cos(br) * ground) / 111320];
-    map.jumpTo({ center, bearing, pitch, zoom });
+    R.tick = (R.tick || 0) + 1;
+    if (!window.IncheonCabin?.covered?.() || R.tick % 30 === 0) map.jumpTo({ center, bearing, pitch, zoom });   // 지하(지도가 가려진 동안)에는 지도를 가끔만 옮겨요 — 그리는 일을 덜어요
     if (R.lineTr && window.IncheonCabin?.setEnv) {   // 전철: 지하 구간이면 터널, 지하 역 가까이면 승강장
       const U = R.src.under || [], isUnder = (s) => U.some(([a, b]) => s >= a - 5 && s <= b + 5), sl = locate(R.lineTr, P).s;
       let st = null, best = 170;

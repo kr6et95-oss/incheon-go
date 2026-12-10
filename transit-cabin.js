@@ -2,6 +2,7 @@
 // 3D 지도 위에 투명한 그림판을 한 장 더 얹고, 그 위에 실내(창틀·좌석·손잡이·운전석)를 그려요.
 // 창문은 뚫려 있어서 그 너머로 지도(바깥 풍경)가 보여요. transit.js 가 타 보기를 시작할 때 불러와요.
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 let renderer = null, scene = null, camera = null, cabin = null, canvas = null, swayT = 0;
 const mat = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide, ...o });
@@ -187,14 +188,14 @@ function buildTrain(color, style) {
       for (let n = 0; n < 6; n++) {   // 긴 의자: 여섯 칸, 양 끝 칸은 배려석 색
         const z = z0 + 0.225 + n * 0.45, m = n === 0 || n === 5 ? M.prio : M.seat;
         box(g, 0.5, 0.1, 0.43, x, -0.82, z, m); box(g, 0.08, 0.5, 0.43, sx * (half - 0.08), -0.55, z, m);
-        if ((k++ * 5) % 3 !== 0) human(g, sx * (half - 0.27), -0.77, z, sx > 0 ? -Math.PI / 2 : Math.PI / 2, k * 5 + n);
+        if ((k++ * 5) % 3 !== 0) human(z > 8.5 ? far(g) : g, sx * (half - 0.27), -0.77, z, sx > 0 ? -Math.PI / 2 : Math.PI / 2, k * 5 + n);
       }
       box(g, 0.46, 0.4, 2.7, x, -1.07, z0 + 1.35, M.seat2);
       bar(g, sx * (half - 0.2), 0.78, z0, z0 + 2.7, M.steel, 0.016); bar(g, sx * (half - 0.36), 0.78, z0, z0 + 2.7, M.steel, 0.016);   // 창 위 선반
       for (const zz of [z0 - 0.05, z0 + 2.75]) { pole(g, sx * (half - 0.55), floor, ceil, zz, M.steel); box(g, 0.5, 0.6, 0.04, x, -0.55, zz, mat(0xdfe5e9, { transparent: true, opacity: 0.5 })); }
       for (const dir of [-1, 1]) {   // 문: 두 짝 미닫이(창 달린 스테인리스) — 역에 서면 승강장 쪽(오른쪽)이 열려요
         const leaf = new THREE.Group(); box(leaf, 0.05, 1.95, 0.65, 0, 0, 0, M.steel); box(leaf, 0.06, 0.8, 0.42, 0, 0.42, 0, M.dark); box(leaf, 0.07, 1.95, 0.03, 0, 0, -dir * 0.31, mat(0x20262b));
-        leaf.position.set(sx * (half + 0.0), floor + 0.985, z0 + 3.45 + dir * 0.325); g.add(leaf); g.userData.leaves.push({ o: leaf, z: leaf.position.z, dir, side: sx });
+        leaf.userData.dyn = true; leaf.position.set(sx * (half + 0.0), floor + 0.985, z0 + 3.45 + dir * 0.325); g.add(leaf); g.userData.leaves.push({ o: leaf, z: leaf.position.z, dir, side: sx });
       }
       box(g, 0.12, 0.16, 1.3, sx * (half - 0.02), ceil - 0.16, z0 + 3.45, M.line);
       const strip = board("●━━●━━●━━●━━●━━●━━●", 1.2, 0.1, "#ffffff", "#" + new THREE.Color(color).getHexString()); strip.rotation.y = -sx * Math.PI / 2; strip.position.set(sx * (half - 0.09), ceil - 0.34, z0 + 3.45); g.add(strip);   // 문 위 노선 띠
@@ -264,7 +265,7 @@ function buildPlatform(name, prev, next, color) {   // 오른쪽 승강장(z: �
     for (let zd = 4.05 - 4.2 * 3; zd < z1 - 1; zd += 4.2) {   // 스크린도어: 열차 문(4.2 m 간격)에 맞춰요
       box(g, 0.1, 2.05, 0.12, px, -0.28, zd - 0.78, steel); box(g, 0.1, 2.05, 0.12, px, -0.28, zd + 0.78, steel);
       const gl = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.0), glass); gl.rotation.y = Math.PI / 2; gl.position.set(px, -0.28, zd + 2.1); g.add(gl); box(g, 0.06, 0.05, 2.6, px, -0.5, zd + 2.1, steel);
-      for (const d of [-1, 1]) { const leaf = new THREE.Group(), pl = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 2.0), glass); pl.rotation.y = Math.PI / 2; leaf.add(pl); box(leaf, 0.05, 2.0, 0.04, 0, 0, -d * 0.35, steel); box(leaf, 0.05, 0.06, 0.72, 0, -0.3, 0, band); leaf.position.set(px, -0.28, zd + d * 0.37); g.add(leaf); if (side > 0) (g.userData.leaves ||= []).push({ o: leaf, z: leaf.position.z, dir: d }); }
+      for (const d of [-1, 1]) { const leaf = new THREE.Group(), pl = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 2.0), glass); pl.rotation.y = Math.PI / 2; leaf.add(pl); box(leaf, 0.05, 2.0, 0.04, 0, 0, -d * 0.35, steel); box(leaf, 0.05, 0.06, 0.72, 0, -0.3, 0, band); leaf.userData.dyn = true; leaf.position.set(px, -0.28, zd + d * 0.37); g.add(leaf); if (side > 0) (g.userData.leaves ||= []).push({ o: leaf, z: leaf.position.z, dir: d }); }
       box(g, 0.11, 0.1, 1.5, px, 0.78, zd, band);
     }
     for (let z = z0 + 6; z < z1; z += 12) {
@@ -274,13 +275,54 @@ function buildPlatform(name, prev, next, color) {   // 오른쪽 승강장(z: �
       const ex = board("나가는 곳  Exit ↗", 1.7, 0.36, "#f6c915", "#15181b"); ex.position.set(px + dir * 2.6, 1.2, z + 2); ex.rotation.y = Math.PI; g.add(ex); const ex2 = ex.clone(); ex2.rotation.y = 0; ex2.position.z += 0.02; g.add(ex2);   // 천장에 달린 나가는 곳 안내판(앞뒤)
       if (z % 24 < 12) { const led = board(next ? `${next} 방면` : "종착역", 1.9, 0.34, "#0a0d10", "#ffb000", "이번 열차  곧 도착"); led.position.set(px + dir * 1.2, 1.25, z + 5); led.rotation.y = Math.PI; g.add(led); const l2 = led.clone(); l2.rotation.y = 0; l2.position.z += 0.02; g.add(l2); box(g, 0.9, 1.8, 0.6, px + dir * 4.75, -0.37, z + 10.5, mat(0xd8382e)); box(g, 0.02, 1.0, 0.5, px + dir * 4.29, -0.1, z + 10.5, new THREE.MeshBasicMaterial({ color: 0xeaf6ff })); }   // 도착 안내 전광판 · 자판기
       box(g, 1.6, 0.08, 0.45, px + dir * 4.5, -0.85, z + 8, mat(0x8a6a48)); box(g, 1.6, 0.4, 0.06, px + dir * 4.5, -1.07, z + 8, steel);   // 의자
-      if (z + 2.2 < -9 || z + 2.2 > 8) { human(g, px + dir * 1.5, -1.27, z + 2.2, dir > 0 ? -Math.PI / 2 : Math.PI / 2, z * 1.7 + side, "stand"); if (z % 24 < 12) human(g, px + dir * 1.9, -1.27, z + 6.4, dir > 0 ? -Math.PI / 2 + 0.5 : Math.PI / 2 - 0.5, z * 2.3 + side + 5, "stand"); }   // 기다리는 사람
+      if (z + 2.2 < -9 || z + 2.2 > 8) { human(z > 40 || side < 0 ? far(g) : g, px + dir * 1.5, -1.27, z + 2.2, dir > 0 ? -Math.PI / 2 : Math.PI / 2, z * 1.7 + side, "stand"); if (z % 24 < 12) human(g, px + dir * 1.9, -1.27, z + 6.4, dir > 0 ? -Math.PI / 2 + 0.5 : Math.PI / 2 - 0.5, z * 2.3 + side + 5, "stand"); }   // 기다리는 사람
     }
   }
   return g;
 }
 function fade(obj, a) { obj.visible = a > 0.01; obj.traverse((o) => { const m = o.material; if (!m) return; if (m.userData.o0 === undefined) { m.userData.o0 = m.opacity; m.userData.t0 = m.transparent; } m.opacity = m.userData.o0 * a; m.transparent = a < 0.999 || m.userData.t0; }); }
 function killGroup(g) { if (!g) return; scene.remove(g); g.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); }
+
+// ── 가볍게 그리기 ──────────────────────────────────────────────────────────
+// ① 묶어 그리기: 움직이지 않는 조각 수백~수천 개를 재질(색)별로 한 덩어리로 합쳐요 → 그리는 횟수가 수십 번으로 줄어요.
+//    움직이는 것(문짝 = userData.dyn, 터널의 흘러가는 조각·옆벽)과 따로 켜고 끄는 묶음(userData.tier)은 그 안에서만 합쳐요.
+// ② 먼 사람 묶음(tier "far"): 느린 기기에서는 숨겨요.   ③ 자동 품질: 화면이 버벅이면 해상도 → 먼 사람 순으로 낮춰요.
+function bake(root) {
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), by = new Map(), gone = [];
+  const walk = (o) => {
+    for (const c of o.children) {
+      if (c.userData.dyn || c.userData.tier || c.name === "rep" || c.name === "side") continue;   // 따로 다루는 것
+      if (c.isMesh && !Array.isArray(c.material)) { if (!by.has(c.material)) by.set(c.material, []); by.get(c.material).push(c); gone.push(c); }
+      walk(c);
+    }
+  };
+  walk(root);
+  for (const [m, list] of by) {
+    if (list.length < 2) { gone.splice(gone.indexOf(list[0]), 1); continue; }
+    const geos = list.map((c) => { const g = c.geometry.clone(); g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, c.matrixWorld)); for (const k of Object.keys(g.attributes)) if (k !== "position" && k !== "normal" && k !== "uv") g.deleteAttribute(k); return g; });
+    const merged = mergeGeometries(geos, false); geos.forEach((g) => g.dispose());
+    if (merged) root.add(new THREE.Mesh(merged, m)); else list.forEach((c) => gone.splice(gone.indexOf(c), 1));
+  }
+  gone.forEach((c) => c.removeFromParent());
+  for (const c of [...root.children]) if (c.userData.tier || c.name === "rep") bake(c);   // 묶음 안에서도 합쳐요
+  return root;
+}
+const far = (parent) => { let g = parent.children.find((c) => c.userData.tier === "far"); if (!g) { g = new THREE.Group(); g.userData.tier = "far"; parent.add(g); } return g; };
+const DPR = [1, 1.5, 2], Q = { level: 2, t: 0, n: 0, last: 0 };
+function startQuality() {   // 처음 품질: 코어·메모리가 적거나 휴대폰이면 한 단계 낮게 시작
+  const weak = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4, phone = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+  Q.level = weak && phone ? 0 : weak || phone ? 1 : 2; Q.t = Q.n = 0; Q.last = performance.now(); applyQuality();
+}
+function applyQuality() {
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR[Q.level]));
+  for (const root of [cabin, platform]) root?.traverse((o) => { if (o.userData.tier === "far") o.visible = Q.level > 0; });
+}
+function watchQuality() {   // 1.5초쯤마다: 한 장 그리는 데 평균 34 ms(초당 30장 밑)를 넘으면 한 단계 낮춰요. 창이 가려져 멈춘 때(200 ms↑)는 세지 않아요.
+  const now = performance.now(), d = now - Q.last; Q.last = now; if (d > 200) { Q.t = Q.n = 0; return; }
+  Q.t += d; Q.n++;
+  if (Q.n >= 90) { if (Q.t / Q.n > 34 && Q.level > 0) { Q.level--; applyQuality(); } Q.t = Q.n = 0; }
+}
 
 function ensure(host) {
   if (renderer) return;
@@ -297,27 +339,29 @@ window.IncheonCabin = {
   // style: "bus" | "icn1"(인천 1호선) | "icn2"(인천 2호선) | "metro"(그 밖의 전철). name: 행선판에 쓸 글자. 처음 몇 초는 차의 겉모습을 보여 줘요.
   show(host, style, color, name = "") {
     ensure(host); dispose();
-    cabin = style === "bus" ? buildBus(color) : buildTrain(color, style); scene.add(cabin);
-    outside = style === "bus" ? busOutside(color, name) : trainOutside(color, style, name); outside.visible = false; scene.add(outside);
+    cabin = bake(style === "bus" ? buildBus(color) : buildTrain(color, style)); scene.add(cabin);
+    outside = bake(style === "bus" ? busOutside(color, name) : trainOutside(color, style, name)); outside.visible = false; scene.add(outside); startQuality();
     introLen = 3.2; introT = 0; introAt = performance.now(); canvas.hidden = false; env.snap = true;
   },
   hide() { killGroup(tunnel); killGroup(platform); tunnel = platform = null; env = { under: 0, want: 0, dz: null, key: "", run: 0 }; if (renderer) renderer.setClearColor(0x000000, 0); if (canvas) canvas.hidden = true; if (outside) { scene.remove(outside); outside.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); outside = null; } dispose(); },
   introLeft: () => Math.max(0, introLen - introT),
+  covered: () => env.under > 0.995,   // 지도가 완전히 가려졌나요(지하) — 그동안은 지도를 덜 움직여도 돼요
+  quality: () => Q.level, draws: () => renderer?.info.render.calls,
   // 지하 여부와 가까운 지하 역: under(0|1), moved(이번에 달린 거리 m), station({ dz: 앞으로 남은 거리 m, name, prev, next, color } 또는 null)
   setInfo(big, small) { infoText = [big || "", small || ""]; drawInfo(); },
   setEnv(under, moved, station, open = false) {
     env.openWant = open ? 1 : 0;
     env.want = under ? 1 : 0; env.run = (env.run + moved) % 40; if (env.snap) { env.under = env.want; env.snap = false; }   // 타는 곳이 지하면 처음부터 지하로
-    if (station) { const key = station.name + "|" + station.color; if (key !== env.key) { killGroup(platform); platform = buildPlatform(station.name, station.prev, station.next, station.color); scene.add(platform); env.key = key; } env.dz = station.dz; }
+    if (station) { const key = station.name + "|" + station.color; if (key !== env.key) { killGroup(platform); platform = bake(buildPlatform(station.name, station.prev, station.next, station.color)); scene.add(platform); applyQuality(); env.key = key; } env.dz = station.dz; }
     else env.dz = null;
   },
   // lookYaw·lookDown: 고개를 돌린 각도(도). fov: 지도와 같은 세로 시야각(도). speed: 덜컹거림 세기(0~1)
   frame(dt, lookYaw, lookDown, fov, speed) {
-    if (!cabin) return; size();
+    if (!cabin) return; size(); if (introT >= introLen) watchQuality(); else Q.last = performance.now();
     if (Math.abs(camera.fov - fov) > 0.01) camera.fov = fov; camera.updateProjectionMatrix();
     // 지하로 들어가고 나올 때: 바탕(지도 가림)과 터널이 천천히 나타나고 사라져요
     env.under += (env.want - env.under) * Math.min(1, dt * 2.5); const ua = env.under < 0.01 ? 0 : env.under > 0.99 ? 1 : env.under;
-    if (ua > 0 && !tunnel) { tunnel = buildTunnel(); scene.add(tunnel); }
+    if (ua > 0 && !tunnel) { tunnel = bake(buildTunnel()); scene.add(tunnel); }
     renderer.setClearColor(0x0c0d0f, ua); scene.fog = ua > 0.5 ? (scene.userData.fog ||= new THREE.Fog(0x0c0d0f, 45, 240)) : null;
     env.open = (env.open || 0) + ((env.openWant || 0) - (env.open || 0)) * Math.min(1, dt * 2.2);   // 문이 스르르 열리고 닫혀요
     for (const l of cabin.userData.leaves || []) if (l.side > 0) l.o.position.z = l.z + l.dir * 0.6 * env.open;
