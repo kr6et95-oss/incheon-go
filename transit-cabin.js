@@ -481,7 +481,7 @@ function dispose() { if (!cabin) return; scene.remove(cabin); cabin.traverse((o)
 
 let outside = null, introT = 0, introLen = 0, introAt = 0;
 window.IncheonCabin = {
-  kit: { THREE, mat, box, canvasTex, sign, human, bake, trainOutside },   // 역 안 걷기(transit-station.js)가 빌려 쓰는 도구
+  kit: { THREE, mat, box, canvasTex, sign, human, mover, bake, trainOutside },   // 역 안 걷기(transit-station.js)가 빌려 쓰는 도구
   // style: "bus" | "icn1"(인천 1호선) | "icn2"(인천 2호선) | "metro"(그 밖의 전철). name: 행선판에 쓸 글자. 처음 몇 초는 차의 겉모습을 보여 줘요.
   show(host, style, color, name = "", cars = 1) {
     eye.x = eye.y = eye.z = 0;
