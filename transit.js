@@ -352,7 +352,7 @@
       <div class="ride-sign"><b class="ride-badge"></b><span class="ride-next"></span></div>
       <div class="ride-dash"><ol class="ride-strip"></ol><div class="ride-bar"><i></i></div><p class="ride-stat"></p>
         <div class="ride-btns"><button type="button" data-ride="tap">💳 카드 찍기</button><button type="button" data-ride="bell">🔔 하차벨</button><button type="button" data-ride="off">🚪 내리기</button><button type="button" data-ride="sit">💺 앉기</button><button type="button" data-ride="front">👀 앞</button><button type="button" data-ride="speed">⏩ 빠르게</button><button type="button" data-ride="stop" title="그만 타기">✕</button></div></div>
-      <div class="station-joy ride-joy"><i></i></div>
+      <div class="ride-fade"></div><div class="station-joy ride-joy"><i></i></div>
       <div class="ride-done glass" hidden></div>`;
     $("#app").append(rideEl);
     // 화면을 끌면 고개를 돌려요 (옆 창문 보기)
@@ -363,7 +363,7 @@
     joy.addEventListener("pointerdown", (e) => { jp = e.pointerId; joy.setPointerCapture(jp); e.stopPropagation(); jmove(e); });
     joy.addEventListener("pointermove", (e) => { if (e.pointerId === jp) jmove(e); });
     for (const ev of ["pointerup", "pointercancel"]) joy.addEventListener(ev, (e) => { if (e.pointerId !== jp) return; jp = null; if (ride) ride.joy.x = ride.joy.y = 0; knob.style.transform = ""; });
-    rideEl.addEventListener("pointerdown", (e) => { if (!ride || ride.done || e.target.closest("button, .ride-done, .ride-joy, .manner")) return; drag = { x: e.clientX, y: e.clientY, look: ride.look, down: ride.lookDown }; rideEl.setPointerCapture?.(e.pointerId); });
+    rideEl.addEventListener("pointerdown", (e) => { if (!ride || ride.done || e.target.closest("button, .ride-done, .ride-joy, .manner")) return; ride.lookTo = null; drag = { x: e.clientX, y: e.clientY, look: ride.look, down: ride.lookDown }; rideEl.setPointerCapture?.(e.pointerId); });
     rideEl.addEventListener("pointermove", (e) => { if (!drag || !ride) return; ride.look = Math.max(-150, Math.min(150, drag.look - (e.clientX - drag.x) * 0.22)); ride.lookDown = Math.max(5, Math.min(20, drag.down + (e.clientY - drag.y) * 0.08)); });
     for (const ev of ["pointerup", "pointercancel"]) rideEl.addEventListener(ev, () => { drag = null; });
     rideEl.addEventListener("click", (e) => {
@@ -486,7 +486,7 @@
     const exitHtml = `<h3>${esc(name)}역 나가는 곳</h3><ul class="st-exits">${exits.map((x, k) => `<li><b>${k + 1}번 출구</b> <small>${x.dir}</small><br>${x.items.length ? x.items.map(({ l, d }) => `📍 ${esc(l.name)} <small>걸어서 약 ${walkMin(d)}분</small>`).join("<br>") : `<small>가까운 탐험 장소가 없어요</small>`}</li>`).join("")}</ul>${others.length ? `<p class="st-note">갈아탈 수 있는 노선: ${others.map((l) => `<b style="color:${l.color}">${esc(l.name)}</b>`).join(" · ")}</p>` : ""}<p class="st-note">출구 번호는 이 게임에서 방향으로 나눈 것이라 진짜 역의 번호와 달라요.</p>`;
     return { mode, surface, name, lineName: line.name, color: line.color, style: styleOf(line), cars: CARS[line.id] || 6, dirs, exits, xfer: others.map((l) => ({ id: l.id, name: l.name, color: l.color })), mapHtml, exitHtml,
       needFare: FARE.rail[fareKey()], balance: cardBal, onCharge: (v) => { cardAdd(v); sfx.card(); }, onQuiz: (k) => askManner(k, window.IncheonStation.host()), onSlip: () => { manner.n++; },
-      onSound: (k, info) => { if (k === "door") sfx.door(); else if (k === "ding") tone(1320, 0, 0.35, "sine", 0.12); else if (k === "deny") { tone(330, 0, 0.18, "square", 0.07); tone(262, 0.2, 0.3, "square", 0.07); } else { chime(); if (info) say(`지금 ${info.dest}행 ${info.express ? "급행 " : ""}열차가 들어오고 있습니다. 노란 선 뒤로 한 걸음 물러서 주세요.`); } } };
+      onSound: (k, info) => { if (k === "step") return; if (k === "door") sfx.door(); else if (k === "ding") tone(1320, 0, 0.35, "sine", 0.12); else if (k === "deny") { tone(330, 0, 0.18, "square", 0.07); tone(262, 0.2, 0.3, "square", 0.07); } else { chime(); if (info) say(`지금 ${info.dest}행 ${info.express ? "급행 " : ""}열차가 들어오고 있습니다. 노란 선 뒤로 한 걸음 물러서 주세요.`); } } };
   }
   // 예절·안전 문제: 역과 열차 안에서 그때그때 하나씩 물어봐요. 맞힌 수는 결과 카드에 ⭐로 나와요.
   const MANNERS = {
@@ -531,7 +531,7 @@
   }
   function stopVia(src, i0, i1) {
     manner = { ok: 0, n: 0 }; close();
-    const go = (b) => { document.body.classList.remove("transit-riding"); if (b.target) startRide("bus", src, i0, i1); else if (b.wrongWay) startRide("bus", src, b.i, src.stops.length - 1, { wrongWay: true, goalName: src.stops[i1][0] }); else startRide("bus", b.route, b.i, b.route.stops.length - 1, { wrongBus: src.ref, goalName: src.stops[i1][0] }); };
+    const go = (b) => { document.body.classList.remove("transit-riding"); if (b.target) startRide("bus", src, i0, i1, { walked: true }); else if (b.wrongWay) startRide("bus", src, b.i, src.stops.length - 1, { wrongWay: true, goalName: src.stops[i1][0], walked: true }); else startRide("bus", b.route, b.i, b.route.stops.length - 1, { wrongBus: src.ref, goalName: src.stops[i1][0], walked: true }); };
     loadStation().then(() => {
       const cfg = stopCfg(src, i0, "in"); document.body.classList.add("transit-riding");
       Object.assign(cfg, { goalName: src.stops[i1][0], onBoard: go, onSkip: () => { document.body.classList.remove("transit-riding"); startRide("bus", src, i0, i1); }, onQuit: () => { document.body.classList.remove("transit-riding"); open(); } });
@@ -550,11 +550,11 @@
   function boardVia(kind, src, i0, i1) {   // 전철은 역 안을 걸어서 타요. 승강장을 잘못 고르면 반대 방향 열차를, 급행을 타면 서지 않는 역을 지나쳐요.
     if (kind !== "rail") return stopVia(src, i0, i1);
     const mode = xferWalk ? "xfer" : "in", want = i1 > i0 ? 1 : -1, n = src.stations.length; xferWalk = false; if (mode === "in") { if (chain) chain.hold = false; manner = { ok: 0, n: 0 }; }
-    const go = (d, express) => { document.body.classList.remove("transit-riding"); const o = { tapped: true, express: Boolean(express), goalI: i1 }; if (d === want) startRide("rail", src, i0, i1, o); else startRide("rail", src, i0, d > 0 ? n - 1 : 0, { ...o, wrongWay: true }); };
+    const go = (d, express) => { document.body.classList.remove("transit-riding"); const o = { tapped: true, express: Boolean(express), goalI: i1, walked: true }; if (d === want) startRide("rail", src, i0, i1, o); else startRide("rail", src, i0, d > 0 ? n - 1 : 0, { ...o, wrongWay: true }); };
     close();
     loadStation().then(() => {
       const cfg = stationCfg(src, i0, mode, i1); document.body.classList.add("transit-riding");
-      Object.assign(cfg, { goalName: src.stations[i1][0], onTap: () => sfx.card(), onBoard: go, onSkip: () => { sfx.card(); go(want, false); }, onQuit: () => { document.body.classList.remove("transit-riding"); open(); } });
+      Object.assign(cfg, { goalName: src.stations[i1][0], onTap: () => sfx.card(), onBoard: go, onSkip: () => { sfx.card(); document.body.classList.remove("transit-riding"); startRide("rail", src, i0, i1, { tapped: true, goalI: i1 }); }, onQuit: () => { document.body.classList.remove("transit-riding"); open(); } });
       window.IncheonStation.enter($("#app"), cfg);
     }).catch(() => startRide("rail", src, i0, i1));   // 역을 못 불러오면 바로 타요
   }
@@ -592,12 +592,14 @@
     }
     try { map.setVerticalFieldOfView?.(58); } catch { /* 옛 지도 엔진: 좁은 시야 그대로 */ }
     mapLabels(false);
-    import(`./transit-cabin.js?v=${VER}`).then(() => { if (ride && !ride.done) { window.IncheonCabin.show(rideEl, kind === "bus" ? "bus" : src.id === "incheon1" ? "icn1" : src.id === "incheon2" ? "icn2" : "metro", color, kind === "bus" ? src.ref : src.name, kind === "bus" ? 1 : CARS[src.id] || 6); rideEl.classList.add("has-cabin"); window.IncheonCabin.setInfo?.(ride.sign?.[0] || "", ride.name); } }).catch(() => { /* 실내 없이 창틀만 */ });
+    import(`./transit-cabin.js?v=${VER}`).then(() => { if (ride && !ride.done) { window.IncheonCabin.show(rideEl, kind === "bus" ? "bus" : src.id === "incheon1" ? "icn1" : src.id === "incheon2" ? "icn2" : "metro", color, kind === "bus" ? src.ref : src.name, kind === "bus" ? 1 : CARS[src.id] || 6, !opt.walked); rideEl.classList.add("has-cabin"); window.IncheonCabin.setInfo?.(ride.sign?.[0] || "", ride.name); } }).catch(() => { /* 실내 없이 창틀만 */ });
     close(); if (kind === "bus") showBus(src); else setOn(true);
     const ui = rideUi(); ui.hidden = false; ui.style.setProperty("--c", color); $(".ride-done", ui).hidden = true; $(".ride-dash", ui).hidden = false; $(".ride-sign", ui).hidden = false;
     $(".ride-badge", ui).textContent = name; $('[data-ride="speed"]', ui).textContent = "⏩ 빠르게"; ui.dataset.kind = kind; ui.classList.toggle("need-tap", !opt.tapped);
     document.body.classList.add("transit-riding");
     rideSign(`${ride.stops[0].name}${kind === "bus" ? "" : "역"}에서 타요`, `목적지: ${ride.goalName} · ${opt.tapped ? "내릴 역에 서면 '내리기'를 눌러요" : "먼저 카드를 찍어요"}`); chime();
+    if (opt.walked) { Object.assign(ride.eye, kind === "bus" ? { x: 0.28, z: -0.15 } : { x: 0.42, z: 4.05 }); ride.look = kind === "bus" ? -75 : -90; ride.lookTo = 0; ride.dwell = kind === "bus" ? ride.dwell : 2.8; ui.classList.remove("ride-fadeout"); ui.classList.add("ride-fadein"); setTimeout(() => ui.classList.remove("ride-fadein"), 900); if (kind === "rail") setTimeout(() => { if (ride && !ride.done) { sfx.door(); say("출입문 닫습니다."); } }, 1300); }
+    else ui.classList.remove("ride-fadeout", "ride-fadein");
     ride.last = performance.now(); requestAnimationFrame(rideFrame);
   }
   const stopWord = () => (ride.kind === "bus" ? "정류장" : "역");
@@ -626,6 +628,11 @@
     if (k < 0 || zc < z0 + 0.25 || zc > z0 + 2.55 || z0 > 12.3) return rideSign("여기는 문 앞이에요", "긴 의자 앞으로 걸어가서 앉아요");
     R.sit = true; R.eye.y = -0.3; R.eye.x = (R.eye.x >= 0 ? 1 : -1) * 0.62; R.look = R.eye.x > 0 ? -90 : 90; b.textContent = "🧍 일어서기";
   }
+  function startOut(R) {   // 내릴 때: 가까운 문(전철)·뒷문(버스)으로 걸어 나가요
+    if (R.sit) { R.sit = false; R.eye.y = 0; }
+    let z = 3.7; if (R.kind === "rail") { const car = Math.floor((R.eye.z + 2.6) / 18), zc = R.eye.z - car * 18, k = Math.max(0, Math.min(3, Math.round((zc - 4.05) / 4.2))); z = car * 18 + 4.05 + k * 4.2; }
+    R.out = { t: 0, x0: R.eye.x, z0: R.eye.z, x1: R.kind === "bus" ? 0.95 : 1.15, z1: z, look0: R.look }; R.lookTo = null; R.joy.x = R.joy.y = 0;
+  }
   function getOff() {   // 전철: 역에 서서 문이 열려 있는 동안에만 내릴 수 있어요
     const R = ride; if (!R || R.done || R.needTap || R.kind !== "rail") return;
     if (R.dwell > 0 && R.i > 1 && R.arrived) { R.quit = true; R.endAt = R.i - 1; R.dwell = 0.3; } else rideSign("아직 달리는 중이에요", "역에 서서 문이 열리면 '내리기'를 눌러요");
@@ -638,7 +645,7 @@
       if (R.needTap && R.dwell < 0.7) R.dwell = 0.7;   // 카드를 찍을 때까지 기다려요
       else R.dwell -= dt * (R.fast && R.i > 1 && !R.arrived ? 2 : 1);
       if (R.dwell <= 0) {
-        if (R.i >= R.stops.length || (R.quit && R.arrived)) { if (R.kind === "bus" && !R.offAsked) { R.offAsked = true; R.needOff = true; R.dwell = 7; rideEl.classList.add("need-tap"); rideSign("뒷문이 열렸어요 — 내릴 때도 카드를 찍어요", "하차 태그를 해야 갈아탈 때 요금이 이어져요"); sfx.door(); } else return rideDone(); } else {
+        if (R.i >= R.stops.length || (R.quit && R.arrived)) { if (R.kind === "bus" && !R.offAsked) { R.offAsked = true; R.needOff = true; R.dwell = 7; rideEl.classList.add("need-tap"); rideSign("뒷문이 열렸어요 — 내릴 때도 카드를 찍어요", "하차 태그를 해야 갈아탈 때 요금이 이어져요"); sfx.door(); } else if (!R.outDone && rideEl.classList.contains("has-cabin")) { if (!R.out) startOut(R); R.dwell = 0.2; } else return rideDone(); } else {
         const at = R.i - 1; R.arrived = false;
         if (at === R.goal) rideSign(`앗! ${R.stops[at].name}${R.kind === "bus" ? "" : "역"}을 지나쳤어요`, R.kind === "bus" ? "하차벨을 누르면 다음 정류장에 내려요" : "다음 역에서 문이 열리면 내려요");
         else rideSign(`다음 ${stopWord()}은 ${next.name}`, at > 0 ? `${at}번째 ${stopWord()}을 지났어요 · 목적지: ${R.goalName}` : `출발! 목적지: ${R.goalName}${R.express ? " · 급행이라 서지 않는 역이 있어요" : ""}`);
@@ -701,9 +708,16 @@
       let st = null, best = 130; R.stops.forEach((sp) => { const d = Math.abs(sp.s - R.s); if (d < best) { best = d; st = { dz: sp.s - R.s, name: sp.name, color: R.color, bus: true }; } });
       window.IncheonCabin.setEnv(false, R.v * dt, st, R.v < 0.05 && R.dwell > 0 && (R.i > 1 || R.dwell < 1.0)); window.IncheonCabin.setLight?.(R.dwell > 0 ? null : R.light);
     }
+    if (R.lookTo != null) { R.look += (R.lookTo - R.look) * Math.min(1, dt * 2.6); if (Math.abs(R.lookTo - R.look) < 0.6) { R.look = R.lookTo; R.lookTo = null; } }
+    if (R.out) {   // 문으로 걸어 나가는 중: 먼저 문 앞까지 통로를 따라, 그다음 문 밖으로
+      const O = R.out; O.t += dt / 1.25; const k = Math.min(1, O.t), a = Math.min(1, k / 0.55), b = Math.max(0, (k - 0.55) / 0.45), ea = a * a * (3 - 2 * a);
+      R.eye.z = O.z0 + (O.z1 - O.z0) * ea; R.eye.x = O.x0 + (0.3 - O.x0) * ea + (O.x1 - 0.3) * b * b; R.look = O.look0 + (90 - O.look0) * Math.min(1, k * 1.7); R.lookDown = 6;
+      if (k > 0.6) rideEl.classList.add("ride-fadeout");
+      if (k >= 1) { R.out = null; R.outDone = true; }
+    }
     if (window.IncheonCabin?.setEye) {   // 열차 안 걷기: 보는 쪽으로 앞뒤·옆 걸음. 통로 폭 안에서만, 칸 사이 문은 가운데로.
       const jl = Math.hypot(R.joy.x, R.joy.y);
-      if (jl > 0.08 && !R.sit) { const a = R.look * 0.0174533, fx = Math.sin(a), fz = -Math.cos(a), bus2 = R.kind === "bus", sp = (bus2 ? 1.2 : 1.7) * dt, E = R.eye, zmax = bus2 ? 6.2 : (CARS[R.src.id] || 6) * 18 - 3.6; E.z = Math.max(bus2 ? -0.2 : -0.5, Math.min(zmax, E.z + (fz * R.joy.y + fx * R.joy.x) * sp)); const edge = (((E.z + 2.6) % 18) + 18) % 18, lim = bus2 ? 0.26 : edge < 1 || edge > 17 ? 0.3 : 0.55; E.x = Math.max(-lim, Math.min(lim, E.x + (fx * R.joy.y - fz * R.joy.x) * sp)); }
+      if (jl > 0.08 && !R.sit && !R.out) { const a = R.look * 0.0174533, fx = Math.sin(a), fz = -Math.cos(a), bus2 = R.kind === "bus", sp = (bus2 ? 1.2 : 1.7) * dt, E = R.eye, zmax = bus2 ? 6.2 : (CARS[R.src.id] || 6) * 18 - 3.6; E.z = Math.max(bus2 ? -0.2 : -0.5, Math.min(zmax, E.z + (fz * R.joy.y + fx * R.joy.x) * sp)); const edge = (((E.z + 2.6) % 18) + 18) % 18, lim = bus2 ? 0.26 : edge < 1 || edge > 17 ? 0.3 : 0.55; E.x = Math.max(-lim, Math.min(lim, E.x + (fx * R.joy.y - fz * R.joy.x) * sp)); }
       window.IncheonCabin.setEye(R.eye.x, R.eye.y, R.eye.z);
     }
     window.IncheonCabin?.frame(dt, R.look, 90 - pitch, fov, Math.min(1, R.v / R.vmax));
@@ -747,7 +761,7 @@
   }
   function endRide(keepView) {
     const R = ride; if (!R) return; R.done = true; ride = null;
-    rideEl.hidden = true; rideEl.classList.remove("has-cabin"); document.body.classList.remove("transit-riding"); window.IncheonCabin?.hide();
+    rideEl.hidden = true; rideEl.classList.remove("has-cabin", "ride-fadeout", "ride-fadein"); document.body.classList.remove("transit-riding"); window.IncheonCabin?.hide();
     try { map.setVerticalFieldOfView?.(R.fov0); } catch { /* 그대로 */ }
     mapLabels(true);
     if (R.kind === "bus") showBus(null); else if (!R.wasOn) setOn(false);

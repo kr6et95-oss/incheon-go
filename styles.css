@@ -2557,3 +2557,9 @@ body.transit-riding .transit-layer, body.transit-riding .maplibregl-control-cont
 .manner-opts button:not([data-done])::before { counter-increment: opt; content: counter(opt); flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #121c27; color: #fff; font-size: 13px; font-weight: 800; }
 .manner-opts button:active { transform: scale(.98); border-color: #2f7d4f; } .manner-opts button[data-done] { justify-content: center; min-height: 46px; border-radius: 23px; background: #121c27; }
 @media (max-width: 720px) { .station-sign { top: max(50px, env(safe-area-inset-top)); max-width: calc(100vw - 20px); padding: 8px 14px 10px 8px; } .station-hint b { font-size: 15.5px; } .station-badge { min-width: 46px; min-height: 34px; font-size: 13px; } .station-joy { width: 112px; height: 112px; } .station-btns button[data-st="act"] { height: 50px; padding: 0 18px; font-size: 15px; } }
+
+/* 타고 내릴 때 자연스럽게: 차 안 화면이 어두워졌다 밝아져요 */
+.ride-fade { position: absolute; inset: 0; background: #0b0f13; opacity: 0; pointer-events: none; transition: opacity .45s ease; z-index: 2; }
+.ride.ride-fadeout .ride-fade { opacity: 1; } .ride.ride-fadein .ride-fade { animation: ride-in .8s ease forwards; }
+@keyframes ride-in { from { opacity: 1; } to { opacity: 0; } }
+.ride-done { z-index: 3; } .ride.ride-fadeout .ride-dash, .ride.ride-fadeout .ride-sign { z-index: 3; }

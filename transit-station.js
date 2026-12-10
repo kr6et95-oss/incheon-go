@@ -391,7 +391,7 @@ function stopFrame(dt, busy) {   // 버스 정류장에서 할 일. 정류장을
   S.gateBump = Math.max(0, (S.gateBump || 0) - dt);
   if (cfg.mode !== "out") for (const s of [-1, 1]) {
     const U = runBus(s, dt); if (!U || U.state !== "open" || q.id !== "walk" || q.s !== s || !near(s * 3.9, s * 7.6, 3)) continue; const b = U.bus;
-    act = `🚌 ${b.ref}번 버스 타기 (앞문)`; fn = () => { const go = () => leaveWith(() => cfg.onBoard(b)); if (!S.asked.busLine) { S.asked.busLine = true; quiz("busLine").then(() => { if (S && U.state === "open") go(); }); } else go(); };
+    act = `🚌 ${b.ref}번 버스 타기 (앞문)`; fn = () => { const go = () => walkInto({ x: s * 3.9, z: s * 6.55 }, s > 0 ? 0 : Math.PI, () => cfg.onBoard(b)); if (!S.asked.busLine) { S.asked.busLine = true; quiz("busLine").then(() => { if (S && U.state === "open") go(); }); } else go(); };
   }
   else if (S.leaving) { const U = S.leaving; U.t += dt; if (U.t > 1.4) { const k = U.t - 1.4; U.T.position.x = U.s * k * k * 2; } led(U.s, `${cfg.bus?.ref || ""}번  출발`, "버스가 떠난 뒤에 움직여요", true); }
   if (!act && q.id === "walk" && near(-2.1, q.s * 9.2, 1.9)) { act = "🚌 서는 버스 보기"; fn = () => openPanel(cfg.sides[q.s].html); }
@@ -404,13 +404,24 @@ function stopFrame(dt, busy) {   // 버스 정류장에서 할 일. 정류장을
   else { const side = cfg.sides[q.s], U = S.run[q.s]; hint(`${side.label} 정류장`, U?.state === "open" ? `${U.bus.ref}번이 왔어요 — 내가 탈 번호인지 확인하고 앞문으로 가요` : `${cfg.goalName}에 가려면 ${cfg.wantRef}번 · 어느 쪽 정류장인지 '다음 정류장'을 보고 골라요`); }
   return false;
 }
+// 문으로 걸어 들어가는 움직임: 문 앞까지 스르르 걸어가며 화면이 어두워지고, 다 가면 then 을 불러요(차 안으로 이어져요)
+function walkInto(to, yawTo, then) {
+  if (!S || S.anim) return; let d = yawTo - S.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
+  S.anim = { t: 0, dur: 1.15, x0: S.p.x, z0: S.p.z, x1: to.x, z1: to.z, yaw0: S.yaw, dyaw: d, pitch0: S.pitch, then }; S.keys = {}; S.joy.x = S.joy.y = 0;
+}
 function frame(now) {
   if (!S) return; S.raf = requestAnimationFrame(frame);
   const dt = Math.max(0, Math.min(0.05, (now - S.last) / 1000 || 0.016)); S.last = now; const P = S.p, cfg = S.cfg, YS = S.built.YS;
   // 걷기: 조이스틱·방향키. 벽에 닿으면 미끄러지듯 한 축씩 움직여요. 에스컬레이터 위에서는 저절로 올라가요.
   let mx = S.joy.x + (S.keys.d ? 1 : 0) - (S.keys.a ? 1 : 0), mz = S.joy.y + (S.keys.w ? 1 : 0) - (S.keys.s ? 1 : 0); const ml = Math.hypot(mx, mz);
   if (S.keys.q) S.yaw += dt * 1.8; if (S.keys.e) S.yaw -= dt * 1.8;
-  const busy = S.panel || S.fade > 0;
+  if (S.anim) {
+    const A = S.anim; A.t += dt / A.dur; const k = Math.min(1, A.t), e = k * k * (3 - 2 * k);
+    P.x = A.x0 + (A.x1 - A.x0) * e; P.z = A.z0 + (A.z1 - A.z0) * e; S.yaw = A.yaw0 + A.dyaw * Math.min(1, e * 1.6); S.pitch = A.pitch0 * (1 - e); S.bob += dt * 9;
+    S.el.querySelector(".station-fade").style.opacity = Math.max(0, (k - 0.55) / 0.42);
+    if (k >= 1) { const f = A.then; leaveWith(f); return; }
+  }
+  const busy = S.panel || S.fade > 0 || Boolean(S.anim);
   let dx = 0, dz = 0;
   if (ml > 0.05 && !busy) { if (ml > 1) { mx /= ml; mz /= ml; } const fx = -Math.sin(S.yaw), fz = -Math.cos(S.yaw), rx = Math.cos(S.yaw), rz = -Math.sin(S.yaw); dx = (fx * mz + rx * mx) * SPEED * dt; dz = (fz * mz + rz * mx) * SPEED * dt; }
   if (S.zone.esc && !busy) { const up = YS > Y1 ? 1 : -1; dx = up * 1.1 * dt + dx * 0.25; dz *= 0.25; if (!S.asked.escalator) { S.asked.escalator = true; quiz("escalator"); } }
@@ -506,7 +517,7 @@ function closePanel() { if (!S) return; S.el.querySelector(".station-panel").hid
 function openCharge() { openPanel(`<h3>💳 교통카드 충전</h3><p class="st-note">지금 잔액 <b>${won(S.cfg.balance())}</b> · 이번에 탈 때 기본 요금은 <b>${won(S.cfg.needFare)}</b>이에요. 얼마를 충전할까요?</p><p class="st-charge">${[1000, 3000, 5000, 10000].map((v) => `<button type="button" data-charge="${v}">+ ${won(v)}</button>`).join("")}</p><p class="st-note">진짜 역에서는 기계에 카드를 올려놓고 돈을 넣어요. 카드를 먼저 올리고, 충전이 끝날 때까지 떼지 않아요.</p>`); }
 function ride(to) { if (!S || S.fade > 0) return; const go = () => { S.fade = 1.4; S.liftTo = to; }; if (!S.asked.elevator) { S.asked.elevator = true; quiz("elevator").then(go); } else go(); }
 function quiz(key) { if (!S?.cfg.onQuiz) return Promise.resolve(); S.panel = true; S.keys = {}; S.joy.x = S.joy.y = 0; return S.cfg.onQuiz(key).then(() => { if (S) S.panel = false; }); }
-function board(d, ex, U) { const go = () => leaveWith(() => S_board(d, ex)); if (!S.asked.alight) { S.asked.alight = true; quiz("alight").then(() => { if (S && (U.state === "open" || U.state === "alight")) go(); }); } else go(); }
+function board(d, ex, U) { const go = () => { const s = S.zone.s || (S.p.z < 0 ? -1 : 1), x = Math.max(-30, Math.min(10, Math.round((S.p.x + 30) / 5) * 5 - 30)); S.cfg.onSound?.("step"); walkInto({ x, z: s * 4.35 }, s < 0 ? Math.PI : 0, () => S_board(d, ex)); }; if (!S.asked.alight) { S.asked.alight = true; quiz("alight").then(() => { if (S && (U.state === "open" || U.state === "alight")) go(); }); } else go(); }
 let S_board = () => {};
 function leaveWith(fn) { const f = fn; leave(); f(); }
 function leave() {
@@ -528,10 +539,10 @@ function enter(host, cfg) {
   S = { K, cfg, el, canvas, renderer, scene, camera, built, zones: null, run: {}, asked: {}, joy: { x: 0, y: 0 }, keys: {}, yaw: Math.PI / 2, pitch: -0.05, bob: 0, fade: 0, last: performance.now(), tapped: cfg.mode === "xfer", panel: false };
   S.zones = built.zones || zonesOf(cfg, built); S_board = (d, ex) => cfg.onBoard(d.d, Boolean(ex));
   // 처음 서는 곳
-  if (cfg.kind === "stop") { const out = cfg.mode === "out", sd = out ? cfg.side || 1 : 1; S.startSide = sd; S.p = { x: out ? -3.2 : 10, y: 0, z: sd * (out ? 7.9 : 10.6) }; S.yaw = out ? Math.PI / 2 : Math.PI / 2 - 0.25; if (out && cfg.bus) { const T = makeBus(sd, cfg.bus); T.position.x = 0; S.leaving = { T, s: sd, t: 0 }; } }
+  if (cfg.kind === "stop") { const out = cfg.mode === "out", sd = out ? cfg.side || 1 : 1; S.startSide = sd; S.p = { x: out ? -sd * 1.6 : 10, y: 0, z: sd * (out ? 7.75 : 10.6) }; S.yaw = out ? (sd > 0 ? Math.PI : 0) + 0.5 : Math.PI / 2 - 0.25; if (out && cfg.bus) { const T = makeBus(sd, cfg.bus); T.position.x = 0; S.leaving = { T, s: sd, t: 0 }; } }
   else if (cfg.mode === "in") { if (cfg.surface) { S.p = { x: 3, y: built.YS, z: -25 }; S.yaw = Math.PI; } else S.p = { x: 26, y: 0, z: -1 }; }
   else if (cfg.mode === "xfer") { S.p = { x: -33, y: Y1, z: 0 }; S.yaw = -Math.PI / 2; }
-  else { const s = cfg.platform || -1; S.p = { x: -18.6, y: Y2, z: s * 7.3 }; S.yaw = -Math.PI / 2; const T = makeTrain(s); T.visible = true; T.position.x = -10; S.leaving = { T, s, t: 0, open: 1 }; }   // 계단 아래 앞에서, 계단을 보고 서요
+  else { const s = cfg.platform || -1; S.p = { x: -25, y: Y2, z: s * 5.8 }; S.yaw = -Math.PI / 2 - s * 0.22; const T = makeTrain(s); T.visible = true; T.position.x = -10; S.leaving = { T, s, t: 0, open: 1 }; }   // 계단 아래 앞에서, 계단을 보고 서요
   S.zone = stand(S.p.x, S.p.z, S.p.y)?.zone || S.zones[0];
   el.style.setProperty("--c", cfg.color); el.querySelector(".station-badge").textContent = cfg.kind === "stop" ? "🚏" : `${cfg.name}역`; paintCard();
   // 조작: 왼쪽 아래 조이스틱 · 화면 끌어 둘러보기 · 방향키/WASD
@@ -552,6 +563,7 @@ function enter(host, cfg) {
     else if (k === "act") S.act?.(); else if (k === "shut") closePanel();
     else if (k === "quit") leaveWith(() => cfg.onQuit?.()); else if (k === "skip") leaveWith(() => cfg.onSkip?.());
   });
+  if (cfg.mode === "out") { S.fade = 0.6; el.querySelector(".station-fade").style.opacity = 1; }   // 차에서 내리면 화면이 밝아지며 시작해요
   S.raf = requestAnimationFrame(frame);
 }
 window.IncheonStation = { enter, leave, active: () => Boolean(S), state: () => S, host: () => S?.el };

@@ -483,13 +483,13 @@ let outside = null, introT = 0, introLen = 0, introAt = 0;
 window.IncheonCabin = {
   kit: { THREE, mat, box, canvasTex, sign, human, mover, bake, trainOutside, busOutside },   // 역 안 걷기(transit-station.js)가 빌려 쓰는 도구
   // style: "bus" | "icn1"(인천 1호선) | "icn2"(인천 2호선) | "metro"(그 밖의 전철). name: 행선판에 쓸 글자. 처음 몇 초는 차의 겉모습을 보여 줘요.
-  show(host, style, color, name = "", cars = 1) {
+  show(host, style, color, name = "", cars = 1, intro = true) {   // intro: 차가 들어오는 겉모습부터 보여 줄지(역·정류장에서 걸어서 탔으면 건너뛰어요)
     eye.x = eye.y = eye.z = 0;
     env.cars = cars;
     ensure(host); dispose();
     cabin = bake(style === "bus" ? buildBus(color) : buildTrain(color, style, cars)); scene.add(cabin);
     outside = bake(style === "bus" ? busOutside(color, name) : trainOutside(color, style, name, cars)); outside.visible = false; scene.add(outside); startQuality();
-    introLen = 3.2; introT = 0; introAt = performance.now(); canvas.hidden = false; env.snap = true;
+    introLen = intro ? 3.2 : 0; introT = 0; introAt = performance.now(); canvas.hidden = false; env.snap = true;
     killGroup(traffic); traffic = null; killGroup(road?.g); road = null; if (style === "bus") { traffic = buildTraffic(); scene.add(traffic); road = buildRoad(); scene.add(road.g); }
   },
   hide() { killGroup(road?.g); road = null; killGroup(lightObj); lightObj = null; killGroup(traffic); traffic = null; killGroup(tunnel); killGroup(platform); tunnel = platform = null; env = { under: 0, want: 0, dz: null, key: "", run: 0 }; if (renderer) renderer.setClearColor(0x000000, 0); if (canvas) canvas.hidden = true; if (outside) { scene.remove(outside); outside.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); outside = null; } dispose(); },
