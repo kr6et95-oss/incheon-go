@@ -2403,3 +2403,22 @@ body.transit-on .transit-button { background: rgba(120,200,255,.3); color: #fff;
   .transit-strip { max-height: none; overflow: visible; }
   .transit-overview svg { max-height: 30vh; }
 }
+
+/* 노선도: 버스 */
+.transit-tabs { margin: 0 0 12px; }
+.bus-find { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.bus-find select, .bus-find input { height: 40px; padding: 0 12px; border: 1px solid rgba(255,255,255,.22); border-radius: 10px; background: rgba(255,255,255,.07); color: var(--ink); font-size: 14px; }
+.bus-find select { flex: 2 1 220px; min-width: 0; } .bus-find input { flex: 1 1 120px; min-width: 0; }
+.bus-find select option { color: #111; }
+.bus-list { display: flex; flex-wrap: wrap; gap: 6px; max-height: 26vh; overflow-y: auto; padding: 2px 4px 2px 0; }
+.bus-chip { min-width: 52px; height: 34px; padding: 0 10px; border: 0; border-radius: 9px; background: var(--c); color: #fff; font-size: 13.5px; font-weight: 800; cursor: pointer; text-shadow: 0 1px 1px rgba(0,0,0,.3); }
+.bus-chip.on { outline: 3px solid #fff; outline-offset: 1px; }
+.bus-detail { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.14); }
+.bus-badge { display: inline-block; padding: 3px 9px; border-radius: 8px; color: #fff; font-size: 14px; }
+.bus-show, .bus-hide { height: 38px; padding: 0 14px; border: 0; border-radius: 10px; background: #c7ff58; color: #10202b; font-size: 13.5px; font-weight: 800; cursor: pointer; }
+.bus-hide { background: rgba(255,255,255,.14); color: var(--ink); }
+.bus-lms { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0; }
+.bus-detail .transit-stops { max-height: 30vh; overflow-y: auto; margin-top: 8px; }
+.bus-detail .transit-stop-name { font-size: 14px; font-weight: 700; }
+.transit-dot.bus { stroke-width: 1.6; }
+.transit-name.bus { font-size: 10.5px; }
