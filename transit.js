@@ -288,7 +288,9 @@
         const len = Math.abs(la.s - lb.s); if (len < bestLen && len < straight * 2.2 + 150) { bestLen = len; seg = cut(ch, la.s, lb.s); }
       }
       pts.push(...seg.slice(pts.length ? 1 : 0));
+      sp.n = pts.length - 1;   // 이 정류장이 길의 몇 번째 점인지(갔다가 같은 길로 돌아오는 노선에서도 자리가 안 헷갈리게)
     });
+    let acc = 0, k = 1; for (let i = 1; i < pts.length; i++) { acc += meters(pts[i - 1], pts[i]); while (k < stops.length && stops[k].n === i) stops[k++].sAt = acc; }
     return { pts, stops };
   }
   // 타는 동안은 지도의 글자·아이콘을 꺼요: 눈높이로 낮게 볼 때 글자가 겹쳐 쌓이고, 지도 엔진이 오류를 내기도 해요
@@ -305,6 +307,37 @@
       }
       return /motorway|trunk|primary/.test(cls) ? 3 : cls === "secondary" || cls === "tertiary" ? 2 : cls ? 1 : 2;
     } catch { return 2; }
+  }
+  // 진짜 신호등·터널·다리: data/roads.js (OpenStreetMap) 를 버스를 처음 탈 때 불러와, 이번에 달릴 길 위에 있는 것만 골라요
+  let roadsData = null, roadsLoading = null;
+  function loadRoads() {
+    if (roadsData) return Promise.resolve(roadsData);
+    roadsLoading ||= new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = "./data/roads.js?v=" + VER; sc.onload = () => { roadsData = window.INCHEON_GO_ROADS || { signals: [], tunnels: [], bridges: [] }; res(roadsData); }; sc.onerror = rej; document.head.append(sc); });
+    return roadsLoading;
+  }
+  function roadFeatures(R, D) {
+    const T = R.tr, xs = T.pts.map((p) => p[0]), ys = T.pts.map((p) => p[1]), pad = 0.0006, box = [Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) + pad, Math.max(...ys) + pad], inBox = (p) => p[0] >= box[0] && p[0] <= box[2] && p[1] >= box[1] && p[1] <= box[3];
+    // 신호등: 길에서 28 m 안(버스 길 자료가 교차로 점만 이은 거라 조금 넉넉히). 같은 교차로의 등 여러 개(45 m 안)는 하나로. 빨간불일지는 자리마다 정해 둬요(열 중 넷쯤).
+    const hits = []; for (const p of D.signals) { if (!inBox(p)) continue; const l = locate(T, p); if (l.d < 28) hits.push({ s: l.s, at: p }); }
+    hits.sort((a, b) => a.s - b.s); const lights = [];
+    for (const h of hits) { if (lights.length && h.s - lights[lights.length - 1].s < 45) continue; const seed = Math.abs(Math.sin(h.at[0] * 9301 + h.at[1] * 4973) * 1e4) % 1; lights.push({ s: h.s, red: seed < 0.42, wait: 2 + seed * 3 }); }
+    R.lights = lights.filter((l) => !R.stops.some((sp) => Math.abs(sp.s - l.s) < 14));
+    // 지도에 신호등이 안 적힌 긴 구간(정류장 사이 420 m 넘는데 등이 하나도 없는 곳)은 가운데에 어림으로 하나 둬요
+    R.stops.forEach((sp, k) => { if (!k) return; const a = R.stops[k - 1].s, b = sp.s; if (b - a > 420 && !R.lights.some((l) => l.s > a && l.s < b)) R.lights.push({ s: (a + b) / 2, red: k % 2 === 0, wait: 2.6, est: true }); });
+    R.lights.sort((a, b) => a.s - b.s);
+    // 터널·다리: 길을 15 m 마다 짚어 보며, 같은 방향으로 난 터널(다리) 길 조각에서 30 m 안이면 그 구간으로.
+    // 정류장이 걸친 구간은 빼요 — 지하차도 옆 길이나 고가도로 아랫길을 달리는 경우라서요.
+    const spans = (segs) => {
+      const near = segs.filter((g) => g.some(inBox)), out = []; if (!near.length) return out;
+      for (let d = 0; d <= T.len; d += 15) {
+        const p = trackAt(T, d), p2 = trackAt(T, Math.min(T.len, d + 15)), hx = (p2[0] - p[0]) * 0.8, hy = p2[1] - p[1], hl = Math.hypot(hx, hy) || 1;
+        const on = near.some((g) => g.some((q, i) => { if (!i || Math.abs(q[0] - p[0]) > 0.004 || Math.abs(q[1] - p[1]) > 0.004 || segDist(p, g[i - 1], q) > 30) return false; const gx = (q[0] - g[i - 1][0]) * 0.8, gy = q[1] - g[i - 1][1]; return Math.abs(gx * hx + gy * hy) / ((Math.hypot(gx, gy) || 1) * hl) > 0.85; }));
+        if (on) { if (out.length && d - out[out.length - 1][1] <= 31) out[out.length - 1][1] = d; else out.push([d, d]); }
+      }
+      return out.filter(([a, b]) => b - a >= 45 && !R.stops.some((sp) => sp.s > a - 25 && sp.s < b + 25));
+    };
+    R.tunnels = spans(D.tunnels); R.bridges = spans(D.bridges);
+    R.lights = R.lights.filter((l) => !R.tunnels.some(([a, b]) => l.s > a && l.s < b));
   }
   let roadPaint = [];
   function mapLabels(show) {   // 색 지도(colorMap)도 같이 움직이니 둘 다 바꿔요. 길은 타는 동안 아스팔트 색으로 칠해요(밝은 지도색이면 맨땅처럼 보여요).
@@ -428,13 +461,13 @@
     const list = kind === "bus" ? src.stops : src.stations, dir = i1 > i0 ? 1 : -1, iEnd = dir > 0 ? list.length - 1 : 0;   // 차는 종점까지 가요 — 내릴 곳은 내가 알아서!
     const trip = kind === "bus" ? busTrip(src, i0, iEnd) : railTrip(src, i0, iEnd), tr = mkTrack(trip.pts);
     if (tr.len < 50) return;
-    trip.stops.forEach((sp, k) => { sp.s = k === 0 ? 0 : k === trip.stops.length - 1 ? tr.len : locate(tr, sp.at).s; });
+    trip.stops.forEach((sp, k) => { sp.s = k === 0 ? 0 : k === trip.stops.length - 1 ? tr.len : sp.sAt ?? locate(tr, sp.at).s; });
     for (let k = 1; k < trip.stops.length; k++) trip.stops[k].s = Math.max(trip.stops[k].s, trip.stops[k - 1].s + 1);
     const color = kind === "bus" ? BUS_COLOR[src.kind] : src.color, name = kind === "bus" ? `${src.ref}번 버스` : src.name;
     const c = map.getCenter();
     ride = { kind, src, tr, lineTr: trip.line || null, stops: trip.stops, goal: Math.abs(i1 - i0), needTap: true, bell: false, i: 1, s: 0, v: 0, dwell: 4.2, t: 0, bearing: null, color, name, kmh: KMH[kind === "bus" ? "bus" : src.id] || KMH.rail,
       back: { center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() }, wasOn: on, vmax: kind === "bus" ? 24 : 48, look: 0, lookDown: 6, heading: null, fov0: map.getVerticalFieldOfView?.() ?? 36.87 };
-    if (kind === "bus") { ride.lights = []; trip.stops.forEach((sp, k) => { if (k && sp.s - trip.stops[k - 1].s > 420) ride.lights.push({ s: (sp.s + trip.stops[k - 1].s) / 2, red: ride.lights.length % 2 === 0, wait: 2.6 }); }); }
+    if (kind === "bus") { ride.lights = []; ride.tunnels = []; ride.bridges = []; const R0 = ride; loadRoads().then((D) => { if (ride === R0 && !R0.done) roadFeatures(R0, D); }).catch(() => { /* 길 자료 없이도 달려요 */ }); }
     try { map.setVerticalFieldOfView?.(58); } catch { /* 옛 지도 엔진: 좁은 시야 그대로 */ }
     mapLabels(false);
     import(`./transit-cabin.js?v=${VER}`).then(() => { if (ride && !ride.done) { window.IncheonCabin.show(rideEl, kind === "bus" ? "bus" : src.id === "incheon1" ? "icn1" : src.id === "incheon2" ? "icn2" : "metro", color, kind === "bus" ? src.ref : src.name, kind === "bus" ? 1 : CARS[src.id] || 6); rideEl.classList.add("has-cabin"); window.IncheonCabin.setInfo?.(ride.sign?.[0] || "", ride.name); } }).catch(() => { /* 실내 없이 창틀만 */ });
@@ -526,7 +559,7 @@
         const dx = (q[0] - P[0]) * kx, dy = (q[1] - P[1]) * 111320; pts[k * 2] = dx * fy - dy * fx; pts[k * 2 + 1] = -(dx * fx + dy * fy);
       }
       if (R.tick % 90 === 1) R.lanes = roadLanes(P);   // 지도 도로 등급으로 차로 수 어림(1.5초쯤마다)
-      window.IncheonCabin.setRoad(pts, s0, R.lanes || 2);
+      window.IncheonCabin.setRoad(pts, s0, R.lanes || 2, R.tunnels, R.bridges);
     }
     if (R.kind === "bus" && window.IncheonCabin?.setEnv) {   // 버스: 가까운 정류장에 쉘터와 기다리는 사람
       let st = null, best = 130; R.stops.forEach((sp) => { const d = Math.abs(sp.s - R.s); if (d < best) { best = d; st = { dz: sp.s - R.s, name: sp.name, color: R.color, bus: true }; } });

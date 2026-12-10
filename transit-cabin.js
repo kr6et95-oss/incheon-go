@@ -243,23 +243,24 @@ function trainOutside(color, style, name, cars = 1) {   // 겉모습: 은빛·�
 // 승강장은 인천 지하철 역 사진(스크린도어·역 이름판·기둥·천장 등)을 보고 한 가지 꼴로 만들고, 역 이름판만 역마다 바꿔요.
 let tunnel = null, platform = null, env = { under: 0, want: 0, dz: null, key: "", run: 0 };
 const TW = 4.6, TH = 4.3;   // 터널 반 너비(복선), 천장 높이(눈에서)
-function buildTunnel() {
+function buildTunnel(roadMode = false) {   // roadMode: 찻길 터널(선로 대신 길바닥이 보이고, 등은 주황빛)
   const g = new THREE.Group(), wall = new THREE.MeshLambertMaterial({ color: 0x4a4f54 }), dark = new THREE.MeshLambertMaterial({ color: 0x2a2d31 }), railM = new THREE.MeshLambertMaterial({ color: 0x8b9298 });
   const L = 320, zc = -L / 2 + 80, cx = -1.9;   // 우리 열차는 오른쪽 선로, 터널 가운데는 왼쪽으로 1.9 m
-  box(g, TW * 2, 0.2, L, cx, -2.45, zc, dark); box(g, TW * 2, 0.2, L, cx, TH - 2.3 + 0.1, zc, wall);
+  if (!roadMode) box(g, TW * 2, 0.2, L, cx, -2.45, zc, dark); box(g, TW * 2, 0.2, L, cx, TH - 2.3 + 0.1 + (roadMode ? 1.2 : 0), zc, wall);
   for (const sx of [-1, 1]) box(g, 0.2, TH + 0.4, L, cx + sx * TW, (TH - 2.3 - 2.35) / 2, zc, wall).name = "side";
-  for (const tx of [0, -3.8]) { for (const r of [-0.72, 0.72]) box(g, 0.08, 0.14, L, tx + r, -2.28, zc, railM); box(g, 2.5, 0.12, L, tx, -2.38, zc, new THREE.MeshLambertMaterial({ color: 0x55595d })); }
+  if (!roadMode) for (const tx of [0, -3.8]) { for (const r of [-0.72, 0.72]) box(g, 0.08, 0.14, L, tx + r, -2.28, zc, railM); box(g, 2.5, 0.12, L, tx, -2.38, zc, new THREE.MeshLambertMaterial({ color: 0x55595d })); }
   const rep = new THREE.Group(); rep.name = "rep"; g.add(rep);
-  const lamp = new THREE.MeshBasicMaterial({ color: 0xfff3c4 }), cable = new THREE.MeshLambertMaterial({ color: 0x1c1e21 });
+  const lamp = new THREE.MeshBasicMaterial({ color: roadMode ? 0xffb347 : 0xfff3c4 }), cable = new THREE.MeshLambertMaterial({ color: 0x1c1e21 });
   box(g, 0.7, 0.12, L, cx + TW - 0.45, -1.55, zc, wall).name = "side";   // 대피 통로
   for (let z = 80; z > -L + 80; z -= 10) {
     if (Math.round(z / 10) % 4 === 0) { box(rep, 0.14, 0.5, 0.2, cx + TW - 0.3, 0.3, z - 7, cable); box(rep, 0.05, 0.1, 0.1, cx + TW - 0.36, 0.42, z - 7.11, new THREE.MeshBasicMaterial({ color: 0x35e06a })); const km = board(`${Math.abs(Math.round(z / 10)) % 9 + 1}00`, 0.5, 0.22, "#f2f2ee", "#15181b"); km.rotation.y = -Math.PI / 2; km.position.set(cx + TW - 0.12, -0.6, z - 3); rep.add(km); }   // 신호등(초록) · 거리 표지
     for (const sx of [-1, 1]) { box(rep, 0.12, 0.1, 0.5, cx + sx * (TW - 0.12), 0.9, z, lamp); box(rep, 0.26, TH + 0.3, 0.3, cx + sx * (TW - 0.1), (TH - 2.3 - 2.35) / 2, z - 5, wall); }
-    box(rep, 0.25, TH + 0.2, 0.25, cx, (TH - 2.3 - 2.35) / 2, z - 2.5, wall);   // 두 선로 사이 기둥
+    if (!roadMode) box(rep, 0.25, TH + 0.2, 0.25, cx, (TH - 2.3 - 2.35) / 2, z - 2.5, wall);   // 두 선로 사이 기둥
+    else for (const sx of [-1, 1]) box(rep, 0.1, 0.08, 4, cx + sx * (TW - 0.14), 2.2, z, lamp);   // 찻길 터널: 벽 위쪽 긴 주황 등
     box(rep, TW * 2, 0.25, 0.3, cx, TH - 2.45, z - 5, wall);
   }
   for (const y of [0.2, 0.0, -0.2]) box(g, 0.06, 0.06, L, cx + TW - 0.16, y, zc, cable).name = "side";
-  for (const tx of [0, -3.8]) box(g, 0.05, 0.05, L, tx, TH - 2.75, zc, cable);   // 전차선
+  if (!roadMode) for (const tx of [0, -3.8]) box(g, 0.05, 0.05, L, tx, TH - 2.75, zc, cable);   // 전차선
   return g;
 }
 function sign(text, sub, color, w, h) {   // 역 이름판: 흰 바탕 + 노선 색 띠 + 큰 역 이름 + 앞뒤 역
@@ -354,6 +355,10 @@ function buildRoad() {
   const g = new THREE.Group(), walk = new THREE.MeshLambertMaterial({ color: 0xc9ccce, side: THREE.DoubleSide }), curb = new THREE.MeshLambertMaterial({ color: 0x9aa0a5, side: THREE.DoubleSide });
   const R = { g, lanes: 0, tex: {}, surf: ribbon(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide })), walkR: ribbon(walk), walkL: ribbon(walk), curbR: ribbon(curb), curbL: ribbon(curb), lamps: [], trees: [] };
   g.add(R.surf, R.walkR, R.walkL, R.curbR, R.curbL);
+  // 다리 난간, 터널 벽·천장·주황 등: 길을 따라 굽어요. 다리·터널이 아닌 곳에서는 접혀서 안 보여요.
+  const railM = new THREE.MeshLambertMaterial({ color: 0xd9dde0, side: THREE.DoubleSide }), tw = new THREE.MeshLambertMaterial({ color: 0x70767c, side: THREE.DoubleSide }), tc = new THREE.MeshLambertMaterial({ color: 0x3c4146, side: THREE.DoubleSide }), tl = new THREE.MeshBasicMaterial({ color: 0xffb347, side: THREE.DoubleSide }), tt = new THREE.MeshLambertMaterial({ color: 0xe9ecec, side: THREE.DoubleSide });
+  Object.assign(R, { railR: ribbon(railM), railL: ribbon(railM), wallR: ribbon(tw), wallL: ribbon(tw), tileR: ribbon(tt), tileL: ribbon(tt), roof: ribbon(tc), glowR: ribbon(tl), glowL: ribbon(tl) });
+  g.add(R.railR, R.railL, R.wallR, R.wallL, R.tileR, R.tileL, R.roof, R.glowR, R.glowL);
   const lamp = new THREE.Group(), pm = mat(0x5b6167); box(lamp, 0.12, 5.2, 0.12, 0, 2.6, 0, pm); box(lamp, 1.3, 0.08, 0.1, -0.6, 5.15, 0, pm); box(lamp, 0.5, 0.1, 0.22, -1.15, 5.1, 0, mat(0xfff3c4, { emissive: 0xfff0b0, emissiveIntensity: 0.5 })); bake(lamp);
   const tree = new THREE.Group(); box(tree, 0.2, 2.0, 0.2, 0, 1.0, 0, mat(0x6b4a2e)); const b = new THREE.Mesh(new THREE.IcosahedronGeometry(1.25, 0), mat(0x4f9a4a)); b.position.y = 2.9; b.scale.y = 1.15; tree.add(b);
   for (let k = 0; k < 20; k++) { const o = lamp.clone(); g.add(o); R.lamps.push(o); }
@@ -361,21 +366,30 @@ function buildRoad() {
   return R;
 }
 // pts: [x, z] 가 RN 개 (버스 기준, 오른쪽 +x · 앞 -z), s0: 첫 점이 노선 처음부터 몇 m 인지(차선·가로수가 땅에 붙어 있게), lanes: 한쪽 차로 수
-function updateRoad(pts, s0, lanes) {
-  const R = road; if (!R) return; const y = -2.27;
+function updateRoad(pts, s0, lanes, tunnels, bridges) {   // tunnels·bridges: [[시작 m, 끝 m]…] 노선 거리 기준. 그 구간에서만 터널 벽·다리 난간이 서요.
+  const R = road; if (!R) return; const y = -2.27, rail = 0.15;
+  const inAny = (list, s) => Boolean(list) && list.some(([a, b]) => s >= a && s <= b), kindAt = (s) => (inAny(tunnels, s) ? 2 : inAny(bridges, s) ? 1 : 0);
+  const kind = new Uint8Array(RN); let anyT = false, anyB = false; for (let k = 0; k < RN; k++) { kind[k] = kindAt(s0 + k * 5); anyT ||= kind[k] === 2; anyB ||= kind[k] === 1; }
   if (lanes !== R.lanes) { R.lanes = lanes; R.surf.material.map = R.tex[lanes] ||= laneTex(lanes); R.surf.material.needsUpdate = true; }
   const left = EDGE - 2 * lanes * LANE, nx = new Float32Array(RN), nz = new Float32Array(RN);
   for (let k = 0; k < RN; k++) { const a = Math.max(0, k - 1), b = Math.min(RN - 1, k + 1), tx = pts[b * 2] - pts[a * 2], tz = pts[b * 2 + 1] - pts[a * 2 + 1], l = Math.hypot(tx, tz) || 1; nx[k] = -tz / l; nz[k] = tx / l; }   // 가는 방향의 오른쪽
-  const put = (mesh, o0, y0, o1, y1, uv) => {
+  const put = (mesh, o0, y0, o1, y1, uv, only) => {   // only: 이 종류(1 다리·2 터널·0 보통 길)인 점에서만 펴고, 나머지는 접어요
     const p = mesh.geometry.attributes.position.array, u = mesh.geometry.attributes.uv.array;
-    for (let k = 0; k < RN; k++) { const x = pts[k * 2], z = pts[k * 2 + 1]; p[k * 6] = x + nx[k] * o0; p[k * 6 + 1] = y0; p[k * 6 + 2] = z + nz[k] * o0; p[k * 6 + 3] = x + nx[k] * o1; p[k * 6 + 4] = y1; p[k * 6 + 5] = z + nz[k] * o1; if (uv) { const v = (s0 + k * 5) / 12; u[k * 4] = 0; u[k * 4 + 1] = v; u[k * 4 + 2] = 1; u[k * 4 + 3] = v; } }
+    for (let k = 0; k < RN; k++) { const x = pts[k * 2], z = pts[k * 2 + 1]; p[k * 6] = x + nx[k] * o0; p[k * 6 + 1] = y0; p[k * 6 + 2] = z + nz[k] * o0; const on = only == null || kind[k] === only; p[k * 6 + 3] = x + nx[k] * (on ? o1 : o0); p[k * 6 + 4] = on ? y1 : y0; p[k * 6 + 5] = z + nz[k] * (on ? o1 : o0); if (uv) { const v = (s0 + k * 5) / 12; u[k * 4] = 0; u[k * 4 + 1] = v; u[k * 4 + 2] = 1; u[k * 4 + 3] = v; } }
     mesh.geometry.attributes.position.needsUpdate = true; if (uv) mesh.geometry.attributes.uv.needsUpdate = true;
   };
-  put(R.surf, left, y, EDGE, y, true); put(R.walkR, EDGE, y + 0.15, EDGE + WALK, y + 0.15); put(R.walkL, left - WALK, y + 0.15, left, y + 0.15); put(R.curbR, EDGE, y, EDGE, y + 0.15); put(R.curbL, left, y, left, y + 0.15);
+  put(R.surf, left, y, EDGE, y, true); put(R.walkR, EDGE, y + 0.15, EDGE + WALK, y + 0.15, false, 0); put(R.walkL, left, y + 0.15, left - WALK, y + 0.15, false, 0); put(R.curbR, EDGE, y, EDGE, y + rail); put(R.curbL, left, y, left, y + rail);
+  for (const m of [R.railR, R.railL]) m.visible = anyB; for (const m of [R.wallR, R.wallL, R.tileR, R.tileL, R.roof, R.glowR, R.glowL]) m.visible = anyT;
+  if (anyB) { put(R.railR, EDGE + 0.1, y, EDGE + 0.1, y + 1.15, false, 1); put(R.railL, left - 0.1, y, left - 0.1, y + 1.15, false, 1); }
+  if (anyT) {   // 터널은 가는 쪽 차로만 지나는 굴 하나(맞은편은 옆 굴)
+    const tr = EDGE + 0.9, tl = EDGE - lanes * LANE - 0.15, top = y + 5.6;
+    put(R.wallR, tr, y, tr, top, false, 2); put(R.wallL, tl, y, tl, top, false, 2); put(R.tileR, tr - 0.03, y, tr - 0.03, y + 2.2, false, 2); put(R.tileL, tl + 0.03, y, tl + 0.03, y + 2.2, false, 2);
+    put(R.roof, tl, top, tr, top, false, 2); put(R.glowR, tr - 0.05, y + 4.3, tr - 0.05, y + 4.5, false, 2); put(R.glowL, tl + 0.05, y + 4.3, tl + 0.05, y + 4.5, false, 2);
+  }
   // 가로등(30 m 마다)·가로수(그 사이 10 m·20 m): 땅에 박힌 자리(노선 거리 기준)에 세워요
-  const place = (o, s, off, flip) => { const f = (s - s0) / 5, k = Math.floor(f); if (k < 0 || k >= RN - 1) { o.visible = false; return; } const u = f - k, x = pts[k * 2] + (pts[k * 2 + 2] - pts[k * 2]) * u, z = pts[k * 2 + 1] + (pts[k * 2 + 3] - pts[k * 2 + 1]) * u; o.visible = true; o.position.set(x + nx[k] * off, y + 0.15, z + nz[k] * off); o.rotation.y = Math.atan2(nx[k], nz[k]) - Math.PI / 2 + (flip ? Math.PI : 0); };
+  const place = (o, s, off, flip, hide) => { const f = (s - s0) / 5, k = Math.floor(f); if (hide || k < 0 || k >= RN - 1) { o.visible = false; return; } const u = f - k, x = pts[k * 2] + (pts[k * 2 + 2] - pts[k * 2]) * u, z = pts[k * 2 + 1] + (pts[k * 2 + 3] - pts[k * 2 + 1]) * u; o.visible = true; o.position.set(x + nx[k] * off, y + 0.15, z + nz[k] * off); o.rotation.y = Math.atan2(nx[k], nz[k]) - Math.PI / 2 + (flip ? Math.PI : 0); };
   const base = Math.ceil(s0 / 30) * 30;
-  for (let j = 0; j < 10; j++) { place(R.lamps[j * 2], base + j * 30, EDGE + 0.55, false); place(R.lamps[j * 2 + 1], base + j * 30, left - 0.55, true); for (let q = 0; q < 2; q++) { place(R.trees[j * 4 + q * 2], base + j * 30 + 10 + q * 10, EDGE + 1.1, false); place(R.trees[j * 4 + q * 2 + 1], base + j * 30 + 10 + q * 10, left - 1.1, false); } }
+  for (let j = 0; j < 10; j++) { const kl = kindAt(base + j * 30); place(R.lamps[j * 2], base + j * 30, EDGE + 0.55, false, kl === 2); place(R.lamps[j * 2 + 1], base + j * 30, left - 0.55, true, kl === 2); for (let q = 0; q < 2; q++) { const kt = kindAt(base + j * 30 + 10 + q * 10) > 0; place(R.trees[j * 4 + q * 2], base + j * 30 + 10 + q * 10, EDGE + 1.1, false, kt); place(R.trees[j * 4 + q * 2 + 1], base + j * 30 + 10 + q * 10, left - 1.1, false, kt); } }
   if (traffic) traffic.userData.x = left + (lanes - 0.5) * LANE;   // 맞은편 안쪽 차로
 }
 let roadPts = null;   // 가장 최근 앞길 점(맞은편 차·신호등을 길 위에 올려놓을 때 써요)
@@ -474,7 +488,7 @@ window.IncheonCabin = {
   covered: () => env.under > 0.995,   // 지도가 완전히 가려졌나요(지하) — 그동안은 지도를 덜 움직여도 돼요
   quality: () => Q.level, draws: () => renderer?.info.render.calls,
   // 지하 여부와 가까운 지하 역: under(0|1), moved(이번에 달린 거리 m), station({ dz: 앞으로 남은 거리 m, name, prev, next, color } 또는 null)
-  setRoad(pts, s0, lanes) { roadPts = pts; updateRoad(pts, s0, lanes); },
+  setRoad(pts, s0, lanes, tunnels, bridges) { roadPts = pts; updateRoad(pts, s0, lanes, tunnels, bridges); },
   setLight(l) {   // 앞의 신호등: { dz: 남은 거리, red } 또는 null
     if (!l || l.dz > 150 || l.dz < -6) { if (lightObj) lightObj.visible = false; return; }
     if (!lightObj) { lightObj = buildLight(); lightObj.userData.dyn = true; scene.add(lightObj); }

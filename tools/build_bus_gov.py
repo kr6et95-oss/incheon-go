@@ -53,6 +53,9 @@ def kind(ref):   # 인천시 시내버스 유형별 색(광역 빨강 · 간선 
     return "blue"
 out, miss = [], 0
 for (ref, rid), ss in stops.items():
+    # 원본 파일에서 '16-1' 같은 번호가 날짜('01월 16일')로 바뀌어 있어요 — 되돌려요
+    m = re.match(r"^(\d\d)월 (\d\d)일$", ref)
+    if m: a, b = int(m.group(1)), int(m.group(2)); ref = f"{b}-{a}" if b > 12 else f"{a}-{b}"
     ss.sort(); st = []
     for _, nm, sid, _ in ss:
         p = node.get(sid)
