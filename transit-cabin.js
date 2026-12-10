@@ -25,10 +25,59 @@ function frontWall(g, z, half, floor, ceil, winLo, winHi, M) {
   for (const sx of [-1, 1]) box(g, 0.16, winHi - winLo, 0.12, sx * (half - 0.08), (winLo + winHi) / 2, z, M.frame);
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, winHi - winLo), M.glass); glass.position.set(0, (winLo + winHi) / 2, z + 0.01); g.add(glass);
 }
-function person(g, x, y, z, shirt, M) {   // 앉아 있는 사람(뒷모습): 어깨 + 머리
-  box(g, 0.42, 0.5, 0.24, x, y + 0.25, z, mat(shirt)); const h = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), M.skin); h.position.set(x, y + 0.66, z); g.add(h);
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.122, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), M.hair); hair.position.set(x, y + 0.675, z); g.add(hair);
+// ── 사람(손님·운전기사·기다리는 사람): 머리·머리카락·눈·목·어깨·몸통·팔·손·다리·신발을 갖춘 낮은 다각형 인형 ──────────
+// 씨앗(seed)마다 피부색·머리 모양(짧은 머리·단발·긴 머리·모자)·옷 색·키(어린이)·손에 든 것(휴대폰·가방)이 달라져요.
+const HG = {};   // 함께 쓰는 모양
+const HMAKE = { ball: () => new THREE.SphereGeometry(1, 12, 10), box: () => new THREE.BoxGeometry(1, 1, 1), cap: () => new THREE.SphereGeometry(1, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56) };
+const hgeo = (k, f) => (HG[k] ||= (f || HMAKE[k])());
+const HM = new Map(), hmat = (c) => { if (!HM.has(c)) HM.set(c, new THREE.MeshLambertMaterial({ color: c })); return HM.get(c); };
+const SKIN = [0xf1c9a5, 0xe8b88f, 0xdba57e, 0xf6d7bd], HAIR = [0x1e1a17, 0x2b211b, 0x4a3524, 0x15130f, 0x7a7a78], TOPS = [0xe9e4d8, 0x3b6fb6, 0x2f3b47, 0xc94f4a, 0x4f9a6a, 0x8a6fc0, 0xf0b44c, 0x59b7b0, 0xd97fa8, 0x6b7785], PANTS = [0x2b3442, 0x3d4a5c, 0x1f2329, 0x6a5a48, 0x4a5568], BAGS = [0xd8382e, 0x2f6dd0, 0xf2c21b, 0x333a44];
+const _ya = new THREE.Vector3(0, 1, 0), _va = new THREE.Vector3(), _vb = new THREE.Vector3();
+function limb(g, a, b, r, m) {   // 두 점을 잇는 둥근 막대(팔·다리)
+  _va.set(...a); _vb.set(...b); const len = _va.distanceTo(_vb), c = new THREE.Mesh(hgeo("limb", () => new THREE.CapsuleGeometry(1, 1, 3, 8)), m);
+  c.scale.set(r, len / 3 + r * 0.33, r); c.position.copy(_va).add(_vb).multiplyScalar(0.5); c.quaternion.setFromUnitVectors(_ya, _vb.sub(_va).normalize()); g.add(c); return c;
 }
+function part(g, key, make, m, x, y, z, sx = 1, sy = 1, sz = 1) { const o = new THREE.Mesh(hgeo(key, make), m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); g.add(o); return o; }
+// pose: "sit"(원점 = 앉은 자리 윗면 가운데) | "stand"(원점 = 발밑). 앞은 +z. opts.drive: 운전대를 잡은 팔
+function human(parent, x, y, z, yaw, seed, pose = "sit", opts = {}) {
+  const g = new THREE.Group(), r = (n) => { const v = Math.sin(seed * 12.9898 + n * 78.233) * 43758.5453; return v - Math.floor(v); };
+  const child = !opts.drive && r(1) < 0.22, style = Math.floor(r(2) * 4), skin = hmat(SKIN[Math.floor(r(3) * SKIN.length)]), hair = hmat(opts.drive ? 0x1e1a17 : HAIR[Math.floor(r(4) * HAIR.length)]);
+  const top = hmat(opts.drive ? 0x2c4a78 : TOPS[Math.floor(r(5) * TOPS.length)]), pants = hmat(PANTS[Math.floor(r(6) * PANTS.length)]), shoe = hmat(r(7) < 0.4 ? 0xf2f2f0 : 0x22252a), hip = pose === "sit" ? 0 : 0.84;
+  // 몸통·어깨·목·머리
+  part(g, "torso", () => new THREE.CylinderGeometry(0.165, 0.15, 0.46, 10), top, 0, hip + 0.25, 0, 1, 1, 0.72);
+  part(g, "ball", () => new THREE.SphereGeometry(1, 12, 10), top, 0, hip + 0.47, 0, 0.2, 0.085, 0.13);
+  part(g, "neck", () => new THREE.CylinderGeometry(0.048, 0.052, 0.09, 8), skin, 0, hip + 0.55, 0);
+  const hy = hip + 0.69; part(g, "ball", () => new THREE.SphereGeometry(1, 12, 10), skin, 0, hy, 0, 0.108, 0.122, 0.112);
+  for (const sx of [-1, 1]) { part(g, "ball", null, hmat(0x1b1b1b), sx * 0.04, hy + 0.012, 0.102, 0.012, 0.015, 0.008); part(g, "ball", null, skin, sx * 0.108, hy, 0, 0.018, 0.03, 0.022); }   // 눈·귀
+  part(g, "ball", null, hmat(0xc9806f), 0, hy - 0.05, 0.103, 0.022, 0.007, 0.006);   // 입
+  // 머리카락: 윗머리(모두) + 모양별
+  const cap = part(g, "cap", () => new THREE.SphereGeometry(1, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), style === 3 ? hmat(BAGS[Math.floor(r(8) * 4)]) : hair, 0, hy + 0.012, -0.008, 0.117, 0.128, 0.122); cap.rotation.x = -0.22;
+  if (style === 3) part(g, "box", () => new THREE.BoxGeometry(1, 1, 1), cap.material, 0, hy + 0.06, 0.13, 0.15, 0.018, 0.11);   // 모자 챙
+  if (style === 1 || style === 2) { const b = part(g, "cap", null, hair, 0, hy - 0.005, -0.02, 0.121, 0.15, 0.118); b.rotation.x = -1.15; }   // 옆·뒷머리(단발)
+  if (style === 2) part(g, "box", null, hair, 0, hy - 0.16, -0.085, 0.2, 0.26, 0.06);   // 긴 머리
+  if (style === 0 || style === 3) part(g, "ball", null, hair, 0, hy - 0.02, -0.06, 0.105, 0.09, 0.07);   // 짧은 뒷머리
+  // 팔·손
+  const sh = hip + 0.44, phone = !opts.drive && r(9) < 0.4;
+  for (const sx of [-1, 1]) {
+    const S = [sx * 0.2, sh, 0];
+    let E, H;
+    if (opts.drive) { E = [sx * 0.22, sh - 0.2, 0.18]; H = [sx * 0.15, sh - 0.12, 0.42]; }
+    else if (pose === "sit") { E = [sx * 0.22, sh - 0.24, 0.07]; H = phone ? [sx * 0.05, sh - 0.2, 0.3] : [sx * 0.11, sh - 0.38, 0.27]; }
+    else { E = [sx * 0.225, sh - 0.26, phone && sx > 0 ? 0.06 : 0]; H = phone && sx > 0 ? [0.12, sh - 0.18, 0.26] : [sx * 0.235, sh - 0.52, 0.03]; }
+    limb(g, S, E, 0.05, top); limb(g, E, H, 0.042, r(10) < 0.35 ? skin : top); part(g, "ball", null, skin, H[0], H[1], H[2], 0.045, 0.045, 0.05);
+  }
+  if (phone) part(g, "box", null, hmat(0x15171a), pose === "sit" ? 0 : 0.12, sh - (pose === "sit" ? 0.17 : 0.14), pose === "sit" ? 0.33 : 0.3, 0.075, 0.13, 0.012).rotation.x = -0.6;
+  // 다리·신발
+  for (const sx of [-1, 1]) {
+    if (pose === "sit") { limb(g, [sx * 0.085, 0.06, 0.02], [sx * 0.09, 0.07, 0.4], 0.07, pants); limb(g, [sx * 0.09, 0.05, 0.42], [sx * 0.09, -0.44, 0.44], 0.055, pants); part(g, "box", null, shoe, sx * 0.09, -0.49, 0.49, 0.09, 0.07, 0.22); }
+    else { limb(g, [sx * 0.085, hip, 0], [sx * 0.09, 0.07, 0.01], 0.068, pants); part(g, "box", null, shoe, sx * 0.09, 0.035, 0.05, 0.09, 0.07, 0.23); }
+  }
+  // 가방: 어린이는 책가방, 서 있는 어른은 가끔 어깨 가방
+  if (child || (pose === "stand" && r(11) < 0.35)) part(g, "box", null, hmat(BAGS[Math.floor(r(12) * 4)]), 0, hip + 0.26, pose === "sit" && !child ? 0 : -0.16, 0.27, 0.32, 0.12);
+  g.position.set(x, y, z); g.rotation.y = yaw; if (child) g.scale.setScalar(pose === "sit" ? 0.84 : 0.76);
+  parent.add(g); return g;
+}
+
 
 // ── 실내·겉모습의 색: 사진(인천시 보도자료·인천교통공사 홍보 사진·시내버스 주행 영상)을 보고 맞췄어요 ─────────
 //   버스: 짙은 회색 미끄럼 방지 바닥, 밝은 회색 벽, 자주색 의자(머리 덮개 파랑), 노란 봉·노란 손잡이 고리, 검은 계기판
@@ -61,7 +110,7 @@ function buildBus(color) {
   // 계기판·운전대·운전석(왼쪽 앞) + 운전기사
   box(g, half * 2 - 0.2, 0.34, 0.55, 0, -0.66, front + 0.34, M.dark); box(g, 0.7, 0.2, 0.3, -0.62, -0.42, front + 0.42, M.dark);
   const wheelS = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.025, 8, 24), M.dark); wheelS.position.set(-0.62, -0.36, front + 0.7); wheelS.rotation.x = -1.0; g.add(wheelS);
-  box(g, 0.5, 0.75, 0.1, -0.62, -0.48, front + 1.32, M.seat2); person(g, -0.62, -0.72, front + 1.16, 0x2f4f7a, M);
+  box(g, 0.5, 0.75, 0.1, -0.62, -0.48, front + 1.32, M.seat2); human(g, -0.62, -0.7, front + 1.2, Math.PI, 7, "sit", { drive: true });
   box(g, 0.05, 1.25, 0.95, -0.16, -0.6, front + 1.12, mat(0xcfd6db, { transparent: true, opacity: 0.3 }));   // 운전석 가림판
   pole(g, -0.16, floor, ceil, front + 1.62, M.yellow);
   // 요금함·카드 단말기(앞문 쪽)
@@ -74,7 +123,7 @@ function buildBus(color) {
     const prio = z < 2.0;
     box(g, 0.5, 0.1, 0.46, x, -0.78, z, prio ? M.yellow : M.seat); box(g, 0.5, 0.62, 0.08, x, -0.45, z + 0.24, prio ? M.yellow : M.seat); box(g, 0.5, 0.14, 0.09, x, -0.2, z + 0.24, M.head); box(g, 0.5, 0.45, 0.4, x, -1.02, z, M.seat2);
     if (Math.round(z * 10) % 19 < 10) pole(g, x - Math.sign(x) * 0.28, -0.8, ceil, z + 0.24, M.yellow);
-    if ((k++ * 7) % 3 !== 0) person(g, x, -0.74, z + 0.02, shirts[k % shirts.length], M);
+    if ((k++ * 7) % 3 !== 0) human(g, x, -0.73, z + 0.06, Math.PI, k * 3 + (x > 0 ? 1 : 0));
   }
   box(g, half * 2, ceil - floor, 0.1, 0, (floor + ceil) / 2, back, M.wall);
   for (let z = 0.5; z < back; z += 1.45) for (const sx of [-1, 1]) box(g, 0.05, 0.08, 0.08, sx * (half - 0.08), 0.2, z, mat(0xd8382e));   // 하차 벨
@@ -115,7 +164,7 @@ function buildTrain(color, style) {
       for (let n = 0; n < 6; n++) {   // 긴 의자: 여섯 칸, 양 끝 칸은 배려석 색
         const z = z0 + 0.225 + n * 0.45, m = n === 0 || n === 5 ? M.prio : M.seat;
         box(g, 0.5, 0.1, 0.43, x, -0.82, z, m); box(g, 0.08, 0.5, 0.43, sx * (half - 0.08), -0.55, z, m);
-        if ((k++ * 5) % 3 !== 0) { box(g, 0.24, 0.5, 0.38, sx * (half - 0.26), -0.52, z, mat(shirts[k % shirts.length])); const h = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), M.skin); h.position.set(sx * (half - 0.3), -0.1, z); g.add(h); const hr = new THREE.Mesh(new THREE.SphereGeometry(0.122, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), M.hair); hr.position.set(sx * (half - 0.3), -0.085, z); g.add(hr); }
+        if ((k++ * 5) % 3 !== 0) human(g, sx * (half - 0.27), -0.77, z, sx > 0 ? -Math.PI / 2 : Math.PI / 2, k * 5 + n);
       }
       box(g, 0.46, 0.4, 2.7, x, -1.07, z0 + 1.35, M.seat2);
       bar(g, sx * (half - 0.2), 0.78, z0, z0 + 2.7, M.steel, 0.016); bar(g, sx * (half - 0.36), 0.78, z0, z0 + 2.7, M.steel, 0.016);   // 창 위 선반
@@ -191,7 +240,7 @@ function buildPlatform(name, prev, next, color) {   // 오른쪽 승강장(z: �
       const s1 = sign(name, sub, color, 2.6, 0.75); s1.rotation.y = -dir * Math.PI / 2; s1.position.set(px + dir * 5.08, 0.55, z + 4); g.add(s1);   // 벽 역 이름판
       const s2 = sign(name, "", color, 1.5, 0.42); s2.rotation.y = -dir * Math.PI / 2; s2.position.set(px - dir * 0.07, 0.98, z + 3.25); g.add(s2);       // 스크린도어 위 이름판(선로 쪽)
       box(g, 1.6, 0.08, 0.45, px + dir * 4.5, -0.85, z + 8, mat(0x8a6a48)); box(g, 1.6, 0.4, 0.06, px + dir * 4.5, -1.07, z + 8, steel);   // 의자
-      if (z % 24 < 12 && (z + 2.2 < -9 || z + 2.2 > 8)) { const pz = z + 2.2, c = [0x4f8fd9, 0xd9534f, 0x3f4a56, 0x5cb85c][Math.round(z / 12) % 4]; box(g, 0.4, 0.9, 0.26, px + dir * 1.5, -0.62, pz, mat(c)); box(g, 0.34, 0.5, 0.24, px + dir * 1.5, -1.05, pz, mat(0x2a2f35)); const h = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), mat(0xf0c8a0)); h.position.set(px + dir * 1.5, -0.02, pz); g.add(h); }   // 기다리는 사람
+      if (z + 2.2 < -9 || z + 2.2 > 8) { human(g, px + dir * 1.5, -1.27, z + 2.2, dir > 0 ? -Math.PI / 2 : Math.PI / 2, z * 1.7 + side, "stand"); if (z % 24 < 12) human(g, px + dir * 1.9, -1.27, z + 6.4, dir > 0 ? -Math.PI / 2 + 0.5 : Math.PI / 2 - 0.5, z * 2.3 + side + 5, "stand"); }   // 기다리는 사람
     }
   }
   return g;
