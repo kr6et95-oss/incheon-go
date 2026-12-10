@@ -3094,6 +3094,7 @@ function showLandmarkCard(id) {
   answerOptions.innerHTML = `
     ${walkFirst ? walkButton + orbitButton : orbitButton + walkButton}
     ${hallButton}
+    <button class="answer-button" data-transit="${id}" type="button">🚇 대중교통으로 가는 길 · 가까운 역과 버스</button>
     ${bonus ? `<button class="answer-button" data-mission-open="${missions.indexOf(bonus)}" type="button"><span>★</span>보너스 미션 · ${bonus.title}</button>` : ""}
   `;
   quizModal.hidden = false;
@@ -3322,6 +3323,12 @@ answerOptions.addEventListener("click", (event) => {
   if (button.dataset.orbit) {
     quizModal.hidden = true;
     orbitLandmark(landmarkById.get(button.dataset.orbit));
+    return;
+  }
+  if (button.dataset.transit) {
+    // 노선도(transit.js): 이 랜드마크 가까운 전철역과 지나는 버스를 보여 줘요.
+    quizModal.hidden = true;
+    window.IncheonTransit?.openFor?.(button.dataset.transit);
     return;
   }
   if (button.dataset.walk) {

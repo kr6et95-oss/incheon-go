@@ -88,7 +88,8 @@ function human(parent, x, y, z, yaw, seed, pose = "sit", opts = {}) {
   }
   if (phone) part(g, "box", null, hmat(0x15171a), pose === "sit" ? 0 : 0.12, sh - (pose === "sit" ? 0.17 : 0.14), pose === "sit" ? 0.33 : 0.3, 0.075, 0.13, 0.012).rotation.x = -0.6;
   // 다리·신발
-  for (const sx of [-1, 1]) {
+  g.userData.mats = { pants, shoe };
+  if (!opts.noLegs) for (const sx of [-1, 1]) {
     if (pose === "sit") { limb(g, [sx * 0.085, 0.06, 0.02], [sx * 0.09, 0.07, 0.4], 0.07, pants); limb(g, [sx * 0.09, 0.05, 0.42], [sx * 0.09, -0.44, 0.44], 0.055, pants); part(g, "box", null, shoe, sx * 0.09, -0.49, 0.49, 0.09, 0.07, 0.22); }
     else { limb(g, [sx * 0.085, hip, 0], [sx * 0.09, 0.07, 0.01], 0.068, pants); part(g, "box", null, shoe, sx * 0.09, 0.035, 0.05, 0.09, 0.07, 0.23); }
   }
@@ -127,6 +128,7 @@ function buildBus(color) {
   sideWall(g, -half, front, back, floor, ceil, -0.42, 0.62, 1.45, M, true); sideWall(g, half, front, back, floor, ceil, -0.42, 0.62, 1.45, M, true);
   frontWall(g, front, half, floor, ceil, -0.5, 0.72, M);
   box(g, half * 2 - 0.3, 0.2, 0.3, 0, ceil - 0.12, front + 0.2, M.dark);   // 앞창 위 행선판 상자
+  infoTex = canvasTex(512, 96, () => {}); drawInfo(); const led = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.178), new THREE.MeshBasicMaterial({ map: infoTex })); led.position.set(0.5, ceil - 0.12, front + 0.37); g.add(led);   // 다음 정류장 전광판
   // 계기판·운전대·운전석(왼쪽 앞) + 운전기사
   box(g, half * 2 - 0.2, 0.34, 0.55, 0, -0.66, front + 0.34, M.dark); box(g, 0.7, 0.2, 0.3, -0.62, -0.42, front + 0.42, M.dark);
   const wheelS = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.025, 8, 24), M.dark); wheelS.position.set(-0.62, -0.36, front + 0.7); wheelS.rotation.x = -1.0; g.add(wheelS);
@@ -316,15 +318,27 @@ function buildBusStop(name) {
 }
 // 움직이는 사람: 문이 열리면 타러 걸어오거나(in), 내려서 걸어가요(out)
 function mover(parent, seed, from, to, kind) {
-  const o = human(parent, from[0], from[1], from[2], Math.atan2(to[0] - from[0], to[2] - from[2]), seed, "stand"); bake(o); o.userData.dyn = true; o.visible = false;
-  return { o, from, to, kind, t: 0 };
+  const o = human(parent, from[0], from[1], from[2], Math.atan2(to[0] - from[0], to[2] - from[2]), seed, "stand", { noLegs: true }), legs = [];
+  for (const sx of [-1, 1]) { const p = new THREE.Group(); p.position.set(sx * 0.085, 0.84, 0); limb(p, [0, 0, 0], [0.005, -0.77, 0.01], 0.068, o.userData.mats.pants); part(p, "box", null, o.userData.mats.shoe, 0.005, -0.805, 0.05, 0.09, 0.07, 0.23); p.userData.dyn = true; o.add(p); legs.push(p); }   // 엉덩이를 축으로 흔드는 다리
+  bake(o); legs.forEach((p) => bake(p)); o.userData.dyn = true; o.visible = false;
+  return { o, legs, from, to, kind, t: 0 };
 }
 function moveWalkers(list, open, dt) {
   for (const w of list || []) {
     if (open > 0.4) w.t = Math.min(1, w.t + dt / (w.kind === "in" ? 1.6 : 3.2)); else if (open < 0.05) w.t = 0;
     const u = w.t, on = open > 0.4 && (w.kind === "in" ? u < 0.98 : u > 0.02 && u < 1); w.o.visible = on; if (!on) continue;
-    w.o.position.set(w.from[0] + (w.to[0] - w.from[0]) * u, w.from[1] + Math.abs(Math.sin(u * 14)) * 0.035, w.from[2] + (w.to[2] - w.from[2]) * u);
+    const step = u * (w.kind === "in" ? 16 : 34); w.o.position.set(w.from[0] + (w.to[0] - w.from[0]) * u, w.from[1] + Math.abs(Math.sin(step)) * 0.03, w.from[2] + (w.to[2] - w.from[2]) * u);
+    w.legs[0].rotation.x = Math.sin(step) * 0.55; w.legs[1].rotation.x = -Math.sin(step) * 0.55;   // 걸음
   }
+}
+// 신호등(버스 탈 때): 길 오른쪽 기둥에서 찻길 위로 팔을 뻗은 세 칸 등
+let lightObj = null;
+function buildLight() {
+  const g = new THREE.Group(), pm = mat(0x4a5057); box(g, 0.16, 6.2, 0.16, 2.4, 0.8, 0, pm); box(g, 4.2, 0.12, 0.12, 0.4, 3.8, 0, pm); box(g, 1.5, 0.5, 0.2, -1.0, 3.8, 0.02, mat(0x15181b));
+  g.userData.lamps = [0xff3b30, 0xffc400, 0x34d158].map((c, k) => { const m = new THREE.Mesh(new THREE.CircleGeometry(0.17, 16), new THREE.MeshBasicMaterial({ color: c })); m.position.set(-1.45 + k * 0.45, 3.8, 0.13); g.add(m); m.userData.c = c; return m; });
+  for (let k = 0; k < 6; k++) box(g, 0.5, 0.02, 3.2, -4.6 + k * 1.1, -2.24, -4, mat(0xf4f5f6));   // 횡단보도
+  box(g, 6.6, 0.02, 0.4, -1.9, -2.24, 1.5, mat(0xf4f5f6));   // 정지선
+  return g;
 }
 // 길 위의 다른 차(버스 탈 때): 맞은편 찻길을 달려와 지나가요
 let traffic = null;
@@ -404,11 +418,16 @@ window.IncheonCabin = {
     introLen = 3.2; introT = 0; introAt = performance.now(); canvas.hidden = false; env.snap = true;
     killGroup(traffic); traffic = null; if (style === "bus") { traffic = buildTraffic(); scene.add(traffic); }
   },
-  hide() { killGroup(traffic); traffic = null; killGroup(tunnel); killGroup(platform); tunnel = platform = null; env = { under: 0, want: 0, dz: null, key: "", run: 0 }; if (renderer) renderer.setClearColor(0x000000, 0); if (canvas) canvas.hidden = true; if (outside) { scene.remove(outside); outside.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); outside = null; } dispose(); },
+  hide() { killGroup(lightObj); lightObj = null; killGroup(traffic); traffic = null; killGroup(tunnel); killGroup(platform); tunnel = platform = null; env = { under: 0, want: 0, dz: null, key: "", run: 0 }; if (renderer) renderer.setClearColor(0x000000, 0); if (canvas) canvas.hidden = true; if (outside) { scene.remove(outside); outside.traverse((o) => { o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); }); outside = null; } dispose(); },
   introLeft: () => Math.max(0, introLen - introT),
   covered: () => env.under > 0.995,   // 지도가 완전히 가려졌나요(지하) — 그동안은 지도를 덜 움직여도 돼요
   quality: () => Q.level, draws: () => renderer?.info.render.calls,
   // 지하 여부와 가까운 지하 역: under(0|1), moved(이번에 달린 거리 m), station({ dz: 앞으로 남은 거리 m, name, prev, next, color } 또는 null)
+  setLight(l) {   // 앞의 신호등: { dz: 남은 거리, red } 또는 null
+    if (!l || l.dz > 150 || l.dz < -6) { if (lightObj) lightObj.visible = false; return; }
+    if (!lightObj) { lightObj = buildLight(); lightObj.userData.dyn = true; scene.add(lightObj); }
+    lightObj.visible = true; lightObj.position.set(-0.5, 0, -l.dz); lightObj.userData.lamps.forEach((m, k) => m.material.color.setHex((l.red ? k === 0 : k === 2) ? m.userData.c : 0x2a2d31));
+  },
   setInfo(big, small) { infoText = [big || "", small || ""]; drawInfo(); },
   setEnv(under, moved, station, open = false) {
     env.openWant = open ? 1 : 0;

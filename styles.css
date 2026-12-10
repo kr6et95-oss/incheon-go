@@ -2480,3 +2480,16 @@ body.transit-riding .transit-layer, body.transit-riding .maplibregl-control-cont
 .transit-missions { display: grid; gap: 8px; } .transit-missions .transit-line-info { margin: 0 0 4px; }
 .mission-card { display: grid; gap: 3px; padding: 12px 14px; border: 1px solid rgba(255,255,255,.18); border-radius: 12px; background: rgba(255,255,255,.05); color: var(--ink); text-align: left; cursor: pointer; } .mission-card b { font-size: 14.5px; } .mission-card small { color: var(--muted); font-size: 12px; } .mission-card:hover { background: rgba(255,255,255,.1); } .mission-card.done { border-color: rgba(199,255,88,.5); }
 .log-line { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; margin-top: 10px; font-size: 13.5px; } .log-line span { color: var(--muted); } .log-line i { grid-column: 1 / -1; height: 8px; border-radius: 8px; background: rgba(255,255,255,.12); overflow: hidden; } .log-line u { display: block; height: 100%; background: var(--c); }
+
+/* 타 보기: 노선 띠(지나온 곳 · 지금 · 앞으로 설 곳) */
+.ride-strip { display: flex; gap: 0; margin: 0 0 8px; padding: 0; list-style: none; overflow: hidden; }
+.ride-strip li { position: relative; flex: 1 1 0; min-width: 0; padding-top: 14px; text-align: center; font-size: 11px; font-weight: 700; color: #dfe7ec; }
+.ride-strip li::before { content: ""; position: absolute; left: 0; right: 0; top: 5px; height: 4px; background: var(--c); }
+.ride-strip li i { position: absolute; left: 50%; top: 1px; width: 8px; height: 8px; margin-left: -6px; border: 2px solid var(--c); border-radius: 50%; background: #fff; }
+.ride-strip li span { display: block; padding: 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ride-strip li.past { color: #7f8b94; } .ride-strip li.past i { background: #7f8b94; }
+.ride-strip li.now { color: #fff; } .ride-strip li.now i { width: 12px; height: 12px; top: -1px; margin-left: -8px; background: #c7ff58; border-color: #10202b; }
+.ride-strip li.goal { color: #ffe27a; } .ride-strip li.goal i { background: #ffd94a; }
+.ride-strip li.more { flex: 0 0 auto; padding-left: 6px; color: #7f8b94; } .ride-strip li.more::before { opacity: .4; }
+.lm-rail { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: rgba(120,200,255,.1); border: 1px solid rgba(120,200,255,.35); font-size: 13px; line-height: 2.2; }
+.lm-rail small { margin-left: 4px; opacity: .85; font-weight: 600; }

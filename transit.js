@@ -293,10 +293,11 @@
   }
   // 타는 동안은 지도의 글자·아이콘을 꺼요: 눈높이로 낮게 볼 때 글자가 겹쳐 쌓이고, 지도 엔진이 오류를 내기도 해요
   let hiddenLabels = [];
-  function mapLabels(show) {
+  function mapLabels(show) {   // 색 지도(colorMap)도 같이 움직이니 둘 다 꺼요
+    const maps = [map, typeof colorMap === "undefined" ? null : colorMap].filter(Boolean);
     try {
-      if (show) { hiddenLabels.forEach((id) => map.getLayer(id) && map.setLayoutProperty(id, "visibility", "visible")); hiddenLabels = []; return; }
-      for (const l of map.getStyle().layers) if (l.type === "symbol" && l.layout?.visibility !== "none") { map.setLayoutProperty(l.id, "visibility", "none"); hiddenLabels.push(l.id); }
+      if (show) { hiddenLabels.forEach(([m, id]) => m.getLayer(id) && m.setLayoutProperty(id, "visibility", "visible")); hiddenLabels = []; return; }
+      for (const m of maps) for (const l of m.getStyle().layers) if (l.type === "symbol" && l.layout?.visibility !== "none") { m.setLayoutProperty(l.id, "visibility", "none"); hiddenLabels.push([m, l.id]); }
     } catch { /* 지도 준비 전 */ }
   }
   let ride = null, rideEl = null, pickRide = null;   // pickRide: 타는 곳·내리는 곳을 고르는 중
@@ -306,7 +307,7 @@
     rideEl = document.createElement("div"); rideEl.className = "ride"; rideEl.hidden = true;
     rideEl.innerHTML = `<div class="ride-pillar l"></div><div class="ride-pillar r"></div><div class="ride-roof"></div>
       <div class="ride-sign"><b class="ride-badge"></b><span class="ride-next"></span></div>
-      <div class="ride-dash"><div class="ride-bar"><i></i></div><p class="ride-stat"></p>
+      <div class="ride-dash"><ol class="ride-strip"></ol><div class="ride-bar"><i></i></div><p class="ride-stat"></p>
         <div class="ride-btns"><button type="button" data-ride="tap">💳 카드 찍기</button><button type="button" data-ride="bell">🔔 하차벨</button><button type="button" data-ride="off">🚪 내리기</button><button type="button" data-ride="front">👀 앞</button><button type="button" data-ride="speed">⏩ 빠르게</button><button type="button" data-ride="stop" title="그만 타기">✕</button></div></div>
       <div class="ride-done glass" hidden></div>`;
     $("#app").append(rideEl);
@@ -410,6 +411,7 @@
     const c = map.getCenter();
     ride = { kind, src, tr, lineTr: trip.line || null, stops: trip.stops, goal: Math.abs(i1 - i0), needTap: true, bell: false, i: 1, s: 0, v: 0, dwell: 4.2, t: 0, bearing: null, color, name, kmh: KMH[kind === "bus" ? "bus" : src.id] || KMH.rail,
       back: { center: [c.lng, c.lat], zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing() }, wasOn: on, vmax: kind === "bus" ? 24 : 48, look: 0, lookDown: 6, heading: null, fov0: map.getVerticalFieldOfView?.() ?? 36.87 };
+    if (kind === "bus") { ride.lights = []; trip.stops.forEach((sp, k) => { if (k && sp.s - trip.stops[k - 1].s > 420) ride.lights.push({ s: (sp.s + trip.stops[k - 1].s) / 2, red: ride.lights.length % 2 === 0, wait: 2.6 }); }); }
     try { map.setVerticalFieldOfView?.(58); } catch { /* 옛 지도 엔진: 좁은 시야 그대로 */ }
     mapLabels(false);
     import(`./transit-cabin.js?v=${VER}`).then(() => { if (ride && !ride.done) { window.IncheonCabin.show(rideEl, kind === "bus" ? "bus" : src.id === "incheon1" ? "icn1" : src.id === "incheon2" ? "icn2" : "metro", color, kind === "bus" ? src.ref : src.name, kind === "bus" ? 1 : CARS[src.id] || 6); rideEl.classList.add("has-cabin"); window.IncheonCabin.setInfo?.(ride.sign?.[0] || "", ride.name); } }).catch(() => { /* 실내 없이 창틀만 */ });
@@ -422,6 +424,11 @@
   }
   const stopWord = () => (ride.kind === "bus" ? "정류장" : "역");
   function rideSign(big, small) { if (ride) ride.sign = [big, small]; window.IncheonCabin?.setInfo?.(big, ride?.name || ""); $(".ride-next", rideEl).innerHTML = `<b>${esc(big)}</b><small>${esc(small || "")}</small>`; }
+  function paintStrip() {   // 문 위 노선도처럼: 지나온 곳 · 지금 · 앞으로 설 곳(목적지는 ★) — 내릴 곳을 가늠해요
+    const R = ride, at = Math.max(0, R.i - 1), a = Math.max(0, Math.min(at - 1, R.stops.length - 6)), list = R.stops.slice(a, a + 6);
+    $(".ride-strip", rideEl).innerHTML = list.map((sp, k) => { const i = a + k; return `<li class="${i < at ? "past" : i === at ? "now" : ""}${i === R.goal ? " goal" : ""}"><i></i><span>${i === R.goal ? "★ " : ""}${esc(sp.name)}</span></li>`; }).join("") + (a + 6 < R.stops.length ? `<li class="more"><span>… ${R.stops.length - a - 6}곳 더</span></li>` : "");
+    R.stripAt = at;
+  }
   function tapCard() {
     const R = ride; if (!R || !R.needTap) return; R.needTap = false; rideEl.classList.remove("need-tap"); sfx.card();
     const b = fareBase(R); rideSign("삑! 승차 태그 완료", b ? `기본 요금 — 어린이 ${b.c.toLocaleString()}원 · 청소년 ${b.t.toLocaleString()}원 · 어른 ${b.a.toLocaleString()}원` : "광역버스는 요금이 따로 정해져 있어요");
@@ -449,7 +456,11 @@
         if (R.kind === "rail" && at > 0) sfx.door();
       }
     } else {
-      const dist = next.s - R.s, vt = Math.min(vmax, Math.sqrt(2 * (vmax / 3) * Math.max(0, dist - 1)) + 1.5);
+      let dist = next.s - R.s;
+      const lt = R.lights?.find((l) => l.s > R.s - 2 && l.s - R.s < 160);   // 앞의 신호등
+      if (lt?.red) { const dl = lt.s - 9 - R.s; if (dl < dist) { dist = Math.max(0, dl) + 1; if (dl < 1.2) { R.v = 0; lt.wait -= dt * (R.fast ? 2 : 1); if (lt.wait <= 0) lt.red = false; else if (!lt.told) { lt.told = true; rideSign("🚦 빨간불이에요", "초록불로 바뀔 때까지 기다려요"); } } } }
+      R.light = lt ? { dz: lt.s - R.s, red: lt.red } : null;
+      const vt = Math.min(vmax, Math.sqrt(2 * (vmax / 3) * Math.max(0, dist - 1)) + (lt?.red && lt.s - 9 - R.s < 1.2 ? 0 : 1.5));
       R.v = R.v < vt ? Math.min(vt, R.v + (vmax / 4) * dt) : vt; R.s += R.v * dt;
       if (dist < R.vmax * 5 && R.told !== R.i) {
         R.told = R.i; const isGoal = R.i === R.goal, last = R.i === R.stops.length - 1;
@@ -463,6 +474,7 @@
       }
     }
     rumble(R.dwell > 0 ? 0 : Math.min(1, R.v / R.vmax), R.kind === "bus");
+    if (R.stripAt !== Math.max(0, R.i - 1)) paintStrip();
     rideEl.classList.toggle("doors-open", R.kind === "rail" && R.dwell > 0 && R.i > 1 && R.arrived && !R.quit);
     // 시점: 차 안 눈높이. 가는 방향은 앞뒤를 이은 선을 따라 천천히 돌고, 화면을 끌면 고개를 돌려요(look)
     const a = trackAt(R.tr, R.s - 8), b = trackAt(R.tr, Math.min(R.tr.len, R.s + 26)), P = trackAt(R.tr, R.s);
@@ -485,7 +497,7 @@
     }
     if (R.kind === "bus" && window.IncheonCabin?.setEnv) {   // 버스: 가까운 정류장에 쉘터와 기다리는 사람
       let st = null, best = 130; R.stops.forEach((sp) => { const d = Math.abs(sp.s - R.s); if (d < best) { best = d; st = { dz: sp.s - R.s, name: sp.name, color: R.color, bus: true }; } });
-      window.IncheonCabin.setEnv(false, R.v * dt, st, R.v < 0.05 && R.dwell > 0 && (R.i > 1 || R.dwell < 1.0));
+      window.IncheonCabin.setEnv(false, R.v * dt, st, R.v < 0.05 && R.dwell > 0 && (R.i > 1 || R.dwell < 1.0)); window.IncheonCabin.setLight?.(R.dwell > 0 ? null : R.light);
     }
     window.IncheonCabin?.frame(dt, R.look, 90 - pitch, fov, Math.min(1, R.v / R.vmax));
     const km = R.s / 1000, total = R.tr.len / 1000;
@@ -559,5 +571,15 @@
     if (pickRide && li && !e.target.closest("[data-lm], [data-line]")) { e.stopPropagation(); pickStop([...li.parentNode.children].indexOf(li)); }
   }, true);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ride) { if (ride.done) endRide(); else quitRide(); } });
-  window.IncheonTransit = { open, close, setOn, pick, lines, stations, setTab, showBus, bus: () => bus, startRide, ride: () => ride, tapCard, ringBell, getOff, missionList, startMission, log: loadLog };
+  function openFor(id) {   // 랜드마크 카드의 '대중교통으로 가는 길': 가까운 전철역 + 지나는 버스
+    const lm = places.find((l) => l.id === id); if (!lm) return; open(); setTab("bus");
+    const near = [...stations.values()].map((st) => ({ st, d: meters(st.at, lm.center) })).filter((x) => x.d < 1500).sort((a, b) => a.d - b.d).slice(0, 3);
+    loadBus().then(() => {
+      busLm.value = id; busQ.value = ""; renderBusList();
+      $("#bus-count").insertAdjacentHTML("afterend", `<div class="lm-rail">${near.length ? `<b>🚇 가까운 전철역</b> ${near.map(({ st, d }) => `<button type="button" class="transit-xfer big" style="--c:${st.lines[0].color}" data-rail="${st.lines[0].id}">${esc(st.name)}역 · ${esc(st.lines[0].name)} <small>걸어서 약 ${walkMin(d)}분</small></button>`).join(" ")}` : "<b>🚇</b> 걸어갈 만한 거리(1.5 km)에 전철역이 없어요. 버스를 타요."}</div>`);
+    });
+  }
+  busPane?.addEventListener("click", (e) => { const b = e.target.closest("[data-rail]"); if (!b) return; e.stopPropagation(); setTab("rail"); pick(b.dataset.rail); });
+  busLm?.addEventListener("change", () => $(".lm-rail", busPane)?.remove());
+  window.IncheonTransit = { openFor, open, close, setOn, pick, lines, stations, setTab, showBus, bus: () => bus, startRide, ride: () => ride, tapCard, ringBell, getOff, missionList, startMission, log: loadLog };
 })();
