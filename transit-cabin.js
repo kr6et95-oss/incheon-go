@@ -474,6 +474,7 @@ function dispose() { if (!cabin) return; scene.remove(cabin); cabin.traverse((o)
 
 let outside = null, introT = 0, introLen = 0, introAt = 0;
 window.IncheonCabin = {
+  kit: { THREE, mat, box, canvasTex, sign, human, bake, trainOutside },   // 역 안 걷기(transit-station.js)가 빌려 쓰는 도구
   // style: "bus" | "icn1"(인천 1호선) | "icn2"(인천 2호선) | "metro"(그 밖의 전철). name: 행선판에 쓸 글자. 처음 몇 초는 차의 겉모습을 보여 줘요.
   show(host, style, color, name = "", cars = 1) {
     env.cars = cars;
@@ -488,14 +489,15 @@ window.IncheonCabin = {
   covered: () => env.under > 0.995,   // 지도가 완전히 가려졌나요(지하) — 그동안은 지도를 덜 움직여도 돼요
   quality: () => Q.level, draws: () => renderer?.info.render.calls,
   // 지하 여부와 가까운 지하 역: under(0|1), moved(이번에 달린 거리 m), station({ dz: 앞으로 남은 거리 m, name, prev, next, color } 또는 null)
-  setRoad(pts, s0, lanes, tunnels, bridges) { roadPts = pts; updateRoad(pts, s0, lanes, tunnels, bridges); },
-  setLight(l) {   // 앞의 신호등: { dz: 남은 거리, red } 또는 null
+  setRoad(pts, s0, lanes, tunnels, bridges) { if (!cabin) return; roadPts = pts; updateRoad(pts, s0, lanes, tunnels, bridges); },
+  setLight(l) { if (!cabin) return;   // 앞의 신호등: { dz: 남은 거리, red } 또는 null
     if (!l || l.dz > 150 || l.dz < -6) { if (lightObj) lightObj.visible = false; return; }
     if (!lightObj) { lightObj = buildLight(); lightObj.userData.dyn = true; scene.add(lightObj); }
     lightObj.visible = true; lightObj.position.set(roadX(0, -l.dz), 0, -l.dz); lightObj.rotation.y = roadYaw(-l.dz); lightObj.userData.lamps.forEach((m, k) => m.material.color.setHex((l.red ? k === 0 : k === 2) ? m.userData.c : 0x2a2d31));
   },
   setInfo(big, small) { infoText = [big || "", small || ""]; drawInfo(); },
-  setEnv(under, moved, station, open = false) {
+  setEnv(under, moved, station, open = false) { if (!cabin) return;   // 아직 차를 안 그렸으면(먼저 불려 온 경우) 아무것도 안 해요
+
     env.openWant = open ? 1 : 0;
     env.want = under ? 1 : 0; env.run = (env.run + moved) % 40; if (env.snap) { env.under = env.want; env.snap = false; }   // 타는 곳이 지하면 처음부터 지하로
     env.moved = moved; env.stOpen = Boolean(station && (station.open || station.bus));
@@ -503,7 +505,7 @@ window.IncheonCabin = {
     else env.dz = null;
   },
   // lookYaw·lookDown: 고개를 돌린 각도(도). fov: 지도와 같은 세로 시야각(도). speed: 덜컹거림 세기(0~1)
-  frame(dt, lookYaw, lookDown, fov, speed) {
+  frame(dt, lookYaw, lookDown, fov, speed) { if (!cabin) return;
     if (!cabin) return; size(); if (introT >= introLen) watchQuality(); else Q.last = performance.now();
     if (Math.abs(camera.fov - fov) > 0.01) camera.fov = fov; camera.updateProjectionMatrix();
     // 지하로 들어가고 나올 때: 바탕(지도 가림)과 터널이 천천히 나타나고 사라져요
