@@ -8,6 +8,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { createNote } from "./walk-note.js?v=20261211-w172";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const LOW_POWER = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700;
@@ -57,6 +58,13 @@ const COACH = () => [
   "저기 빛기둥 보여? 가까이 가면 기억 조각을 얻어. 몇 개 남았는지는 왼쪽 위에 나와!",
 ];
 let coach = null, tapMark = null;
+let cardOk = null;                                                            // 카드 '확인' 단추가 할 일 (탐험 수첩 카드가 정해요)
+const note = createNote({
+  get world() { return world; }, get me() { return me; }, get ui() { return ui; }, get fun() { return fun; },
+  get renderer() { return renderer; }, get scene() { return scene; }, get camera() { return camera; },
+  sound: (n) => sound(n), setHint: (t, m) => setHint(t, m), markFound, foundSet, setCardOk: (f) => { cardOk = f; },
+  addButton: (k, label, onClick) => { const b = document.createElement("button"); b.type = "button"; b.className = "walk-act"; b.textContent = label; b.addEventListener("click", (e) => { e.stopPropagation(); onClick(); }); ui.actions.appendChild(b); fun.btn[k] = b; return b; },
+});
 let lastHint = null;   // 조각이 하나만 남았을 때 미추가 그쪽을 알려 주는 중: { at, look, f }
 window.IncheonWalk = { found: (id) => foundSet(id).size, stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv) => applyQuality(lv), debug: () => ({ me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together, social, onAir, rail, boardTrain, leaveRide, seatRide, boardSeat }) };
 
@@ -504,11 +512,13 @@ function build() {
     <div class="hall-music" aria-hidden="true" data-w-music></div>
     <p class="walk-hint" data-w-hint>가고 싶은 곳을 눌러요 · 끌어서 둘러보기</p>
     <p class="walk-loading" data-w-loading>가는 중…</p>
+    <div class="walk-flash" data-w-flash></div>
     <div class="walk-actions" data-w-actions hidden></div>
     <section class="walk-card glass" data-w-card hidden role="dialog" aria-live="polite">
       <span class="quiz-step" data-w-step></span>
       <h3 data-w-title></h3>
       <p data-w-text></p>
+      <div class="walk-extra" data-w-extra hidden></div>
       <p class="walk-michu"><img src="./assets/michu/happy.png" alt=""><span data-w-michu></span></p>
       <button class="answer-button continue" type="button" data-w-ok>계속 걷기 →</button>
     </section>`;
@@ -516,7 +526,7 @@ function build() {
   const $ = (s) => wrap.querySelector(s);
   ui = { wrap, canvas: $("canvas"), name: $("[data-w-name]"), count: $("[data-w-count]"), hint: $("[data-w-hint]"), loading: $("[data-w-loading]"),
     card: $("[data-w-card]"), step: $("[data-w-step]"), title: $("[data-w-title]"), text: $("[data-w-text]"), michu: $("[data-w-michu]"), ok: $("[data-w-ok]"),
-    actions: $("[data-w-actions]"), together: $("[data-w-together]"), toast: $("[data-w-toast]"), join: $("[data-w-join]"), music: $("[data-w-music]"), social: $("[data-w-social]"), lead: $("[data-w-lead]"), mic: $("[data-w-mic]"), onair: $("[data-w-onair]") };
+    actions: $("[data-w-actions]"), together: $("[data-w-together]"), toast: $("[data-w-toast]"), join: $("[data-w-join]"), music: $("[data-w-music]"), social: $("[data-w-social]"), lead: $("[data-w-lead]"), mic: $("[data-w-mic]"), onair: $("[data-w-onair]"), extra: $("[data-w-extra]"), flash: $("[data-w-flash]") };
   $("[data-w-close]").addEventListener("click", close);
   wrap.addEventListener("pointerdown", bgmKick, true);
   wrap.addEventListener("pointerdown", () => { if (onAir.known) paUnlock(); }, true);   // 방송 소리가 막힌 기기도 화면을 누르면 들려요
@@ -526,7 +536,11 @@ function build() {
   for (const ev of ["pointerdown", "wheel", "keydown"]) $("[data-w-social]").addEventListener(ev, (e) => e.stopPropagation());   // 브라우저가 자동 재생을 막았으면 화면을 누를 때 음악을 다시 틀어요
   ui.together.addEventListener("click", () => { if (!ui.join.hidden) { ui.join.hidden = true; return; } openJoin().catch((e) => { console.warn(e); toast("함께 걷기를 열지 못했어요."); }); });
   for (const ev of ["pointerdown", "wheel", "keydown"]) ui.join.addEventListener(ev, (e) => e.stopPropagation());   // 글 쓰는 동안 미추가 움직이지 않게
-  ui.ok.addEventListener("click", () => { ui.card.hidden = true; sound("close"); if (world?.done) close(); else hintLast(); });
+  ui.ok.addEventListener("click", () => {
+    const h = cardOk; cardOk = null;
+    if (h) { h(); if (ui.card.hidden) hintLast(); return; }                     // 탐험 수첩·퀴즈·그때와 지금 카드
+    ui.card.hidden = true; sound("close"); if (world?.done) close(); else hintLast();
+  });
 
   renderer = new THREE.WebGLRenderer({ canvas: ui.canvas, antialias: !LOW_POWER, powerPreference: "high-performance" });
   qual.basePR = Math.min(LOW_POWER ? 1.5 : 2, window.devicePixelRatio || 1);
@@ -826,7 +840,7 @@ async function buildWorld(def) {
       o.receiveShadow = true; o.castShadow = !LOW_POWER;
       [].concat(o.material).forEach((mt) => { if (done.has(mt)) return; done.add(mt); mt.side = THREE.DoubleSide; if (wm.brightness) mt.color.multiplyScalar(wm.brightness); addCityWindows(mt); });
     });
-    root.add(city.scene);
+    city.scene.userData.layer = "city"; root.add(city.scene);
   }
   // 여러 조각이 같은 재질을 나눠 쓰니, 밝기는 재질마다 한 번만 바꿔요 (조각마다 바꾸면 배가 점점 어두워져요).
   const tuned = new Set();
@@ -843,7 +857,8 @@ async function buildWorld(def) {
     detail.scene.traverse((o) => { if (o.isMesh) { o.receiveShadow = true; o.castShadow = false; [].concat(o.material).forEach((m) => tune(m, true)); } });
     root.add(detail.scene);
   }
-  const extras = movers?.scene.userData || {};
+  // 걷기 전용 모형 없이 지도 모형으로 걷는 곳은 자리 이름·둘레 땅·배경을 data/world.js 의 walk.extras 에 적어요 (모형 속 설정이 있으면 그쪽이 먼저)
+  const extras = { ...(def.walk?.extras || {}), ...(movers?.scene.userData || {}) };
   if (movers) {
     root.add(movers.scene);
     movers.scene.traverse((o) => {
@@ -858,7 +873,7 @@ async function buildWorld(def) {
   const ground = extras.ground || {};
   if (ground !== false && extras.ground !== false) {
     const field = new THREE.Mesh(makeFieldGeometry(ground.noCanal ? null : extras.canal, ground.hole, ground.holes), new THREE.MeshStandardMaterial({ color: new THREE.Color(ground.color || "#7fa35e"), roughness: 1 }));
-    field.position.y = typeof ground.y === "number" ? ground.y : -0.3; field.receiveShadow = true; root.add(field);
+    field.position.y = typeof ground.y === "number" ? ground.y : -0.3; field.receiveShadow = true; field.userData.layer = "ground"; root.add(field);
     if (ground.mottle) { field.material.map = mottleTexture(); field.material.needsUpdate = true; }   // 잔디처럼 얼룩진 들판(공원 잔디와 이어지게)
     if (ground.water) addWaterShader(field.material); // 둘레가 바다면 바다도 일렁여요
   }
@@ -868,11 +883,11 @@ async function buildWorld(def) {
     const geo = new THREE.PlaneGeometry(x1 - x0, z1 - z0, 1, 1); geo.rotateX(-Math.PI / 2);
     geo.translate((x0 + x1) / 2, typeof extras.sea.y === "number" ? extras.sea.y : water, (z0 + z1) / 2);
     const sea = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: new THREE.Color(extras.sea.color || "#5f8796"), roughness: 0.4 }));
-    sea.receiveShadow = true; addWaterShader(sea.material); root.add(sea);
+    sea.receiveShadow = true; sea.userData.layer = "ground"; addWaterShader(sea.material); root.add(sea);
   }
   const box = new THREE.Box3().setFromObject(statics.scene);
   const near = neighborSpots(def);
-  for (const kind of [].concat(extras.backdrop || "towers")) root.add(makeBackdrop(kind, box, { ...extras, avoid: near }));
+  for (const kind of [].concat(extras.backdrop || "towers")) { const bd = makeBackdrop(kind, box, { ...extras, avoid: near }); bd.userData.layer = "city"; root.add(bd); }
   // 더 세울 산책객 줄 (공원 산책로 지도에서 뽑은 곧은 토막) — 없으면 모형 속 산책객 길만 써요
   let crowdLines = null;
   if (def.walk?.crowdLines) { try { crowdLines = (await (await fetch(url(def.walk.crowdLines))).json()).lines; } catch { /* 없어도 계속 */ } }
@@ -995,11 +1010,11 @@ function loadNeighbors(list, root, url, grid) {
         addWaterShader(pool.material, -0.27);
         const rim = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.515, 64), new THREE.MeshStandardMaterial({ color: 0xcfc9bc, roughness: 0.9 }));
         rim.rotation.x = -Math.PI / 2; rim.scale.copy(pool.scale); rim.position.set(nb.x, -0.25, nb.z); rim.receiveShadow = true;
-        root.add(pool, rim); fade.push(pool, rim);
+        pool.userData.layer = rim.userData.layer = `nb:${nb.def.id}`; root.add(pool, rim); fade.push(pool, rim);
       }
       // 아주 먼 높은 빌딩(포스코타워)은 안개에 묻히지 않게 해요 — 맑은 날 공원에서 또렷이 보이듯
       if (Math.hypot(nb.x, nb.z) > 700) g.traverse((m) => { if (m.isMesh) [].concat(m.material).forEach((mat) => { if (mat) mat.fog = false; }); });
-      root.add(g); fadeIn(fade);
+      g.userData.layer = `nb:${nb.def.id}`; root.add(g); fadeIn(fade);
       if (walkable && grid?.addObject) { root.updateMatrixWorld(true); grid.addObject(g, ["water"], ["ground"]); }   // 동산 위·계단을 걷고, 흰 벽은 막혀요
     }).catch(() => { /* 못 불러와도 걷기는 계속 */ });
   }
@@ -1949,7 +1964,7 @@ async function open(id) {
   }).filter(Boolean);
   world = { id, def, ...data, data, frags, done: false };
   trimWalkCache();
-  setupFun(data);
+  setupFun(data); note.setup(data, def);
   const st = data.spots[def.walk.start] || [0, 0, 0];
   me.pos.set(st[0], 0, st[2]); me.h = data.grid.dropAt(st[0], st[2], st[1]); me.goal = null; me.moving = false;
   // 시작 자리가 물·벽 속이면 가장 가까운 땅으로 옮겨요
@@ -1976,6 +1991,7 @@ function close() {
   if (!ui || ui.wrap.hidden) return;
   leaveTogether(); ui.join.hidden = true;
   saveQuality();   // 이 기기에 맞춘 화질 단계를 다음에도 써요
+  note.close(); cardOk = null;
   ui.wrap.hidden = true; document.body.classList.remove("walk-open");
   cancelAnimationFrame(raf); raf = 0; keys.clear();
   if (fun.ride) { if (fun.ride.kind === "kayak") { fun.ride.obj.removeFromParent(); if (fun.ride.src) fun.ride.src.visible = true; } fun.ride = null; }
@@ -2400,7 +2416,7 @@ function collect(f) {
   const total = world.frags.length, got = world.frags.filter((x) => x.taken).length;
   world.done = got >= total;
   updateCount();
-  ui.step.textContent = `기억 조각 ${got}/${total}`;
+  ui.step.textContent = `기억 조각 ${got}/${total}`; cardOk = null; ui.extra.hidden = true; ui.extra.innerHTML = ""; ui.ok.hidden = false;
   ui.title.textContent = f.title; ui.text.textContent = f.text; ui.michu.textContent = f.michu || "";
   ui.ok.textContent = world.done ? `${world.def.name}의 기억을 모두 찾았어요! 지도로 →` : "계속 걷기 →";
   if (world.done) setTimeout(() => sound("mission"), 400);
@@ -2596,7 +2612,7 @@ function updatePlan(t) {
     if (!P.waiting) { if (!arrived(P.stop.x, P.stop.z, 1.5)) return; P.waiting = true; me.goal = null; me.route = null; setHint("수상택시가 오고 있어… 저기 봐!", true); }
     if (!P.it.parked) return;
     startHop(() => taxiSeat(P.it), () => {
-      fun.ride = { kind: "taxi", it: P.it, y: 0.3 }; fun.plan = null;
+      fun.ride = { kind: "taxi", it: P.it, y: 0.3 }; fun.plan = null; note.onTaxiBoard(P.stop);
       P.it.parked = false; P.it.stopAt = null; P.it.leaveAt = t + 0.6;                                     // 잠깐 뒤 천천히 출발
       setHint("수상택시에 탔어! 호수를 한 바퀴 돌아 볼까? 내리고 싶으면 '배에서 내리기'를 눌러.", true); fun.checkAt = 0;
     });
@@ -2606,7 +2622,7 @@ function updatePlan(t) {
     if (!p) return;
     fun.ride = null;
     startHop(() => p, () => {
-      finishRide(p); P.it.hold = false; P.it.parked = false; P.it.stopAt = null; P.it.boost = 1; P.it.leaveAt = t + 0.8;
+      finishRide(p); P.it.hold = false; P.it.parked = false; P.it.stopAt = null; P.it.boost = 1; P.it.leaveAt = t + 0.8; note.onTaxiLeave(P.stop);
       if (P.stop?.land) walkTo(P.stop.land[0], P.stop.land[2]);                                         // 데크에서 물가로 걸어 나와요
     }, { fromY: 0.3 });
   } else if (P.kind === "kayakBoard") {
@@ -2617,7 +2633,7 @@ function updatePlan(t) {
     const seatY = WATER_Y() - HOVER + 0.62;
     startHop(() => [obj.position.x, seatY, obj.position.z], () => {
       fun.ride = { kind: "kayak", obj, src: P.src, dir: P.dir.clone(), speed: 1.1, target: null, y: seatY, dip: performance.now() / 1000 };   // 올라타면 출렁, 살짝 밀려 나가요
-      me.pos.set(obj.position.x, 0, obj.position.z); fun.plan = null; sound("pick");
+      me.pos.set(obj.position.x, 0, obj.position.z); fun.plan = null; sound("pick"); note.onKayak();
       setHint("카약을 탔어! 물 위를 눌러서 저어 가 봐. (키보드 방향키도 돼)", true); fun.checkAt = 0;
     });
   } else if (P.kind === "kayakLeave") {
@@ -3373,7 +3389,7 @@ function frame(now) {
   if (kdir.lengthSq() > 0 && !fun.ride && !fun.plan && !fun.hop) { kdir.normalize(); me.route = null; me.final = null; setGoal(me.pos.x + kdir.x * 3, me.pos.z + kdir.z * 3); }
   if (kdir.lengthSq() > 0) kdir.normalize();
   if (!ui.card.hidden) me.goal = null;
-  updateFunButtons(t); updateRailButtons(t); updateSeatButtons(t); updateNight(dt); updateFireworks(t, dt);
+  updateFunButtons(t); note.update(t, dt); updateRailButtons(t); updateSeatButtons(t); updateNight(dt); updateFireworks(t, dt);
   updatePlan(t); updateRailPlan(t); updateSeatPlan(t); updateIdle(t);
   const hopY = fun.hop ? stepHop(t) : null;
   const riding = hopY !== null || updateRide(t, dt, kdir) || (fun.plan?.waiting ?? false);

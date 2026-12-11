@@ -1,0 +1,316 @@
+// INCHEON GO! — 걸어 보기 '탐험 수첩' (2026-12-07)
+// 랜드마크 걸어 보기(walk-3d.js)에 붙는 배움·체험 거리. 설정은 data/world.js 의 landmark.walk.notebook 에 있어요.
+//  - 스탬프 투어: 랜드마크 앞 도장대에 가면 퀴즈를 풀고 도장을 받아요.
+//  - 송도 이야기: 안내판 앞에 서면 미추가 그 시절 이야기를 들려줘요.
+//  - 사진 명소: 가까이 가면 '사진 찍기' 단추가 나와요. 찍은 사진은 수첩에 붙어요(이번에 걷는 동안).
+//  - 공원 체험: 수상택시로 건너편 정류장까지, 카약 타기, 사슴에게 먹이 주기.
+//  - 그때와 지금: 1994 갯벌 → 2003 메운 땅 → 2009 공원 개장 → 지금, 장면을 바꿔 보여 줘요.
+// walk-3d.js 가 createNote(api) 로 만들고, 장면을 열 때 setup(), 장면마다 update(t, dt) 를 불러요.
+import * as THREE from "three";
+
+const NEAR_STAMP = 8, NEAR_STORY = 7, NEAR_PHOTO = 10, NEAR_DEER = 16, AWAY = 20;
+
+function labelTexture(lines, { bg = "rgba(16,32,26,.88)", fg = "#fff6dc", accent = "#ffd76a", w = 320, h = 128 } = {}) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d");
+  const r = 26; g.fillStyle = bg; g.strokeStyle = accent; g.lineWidth = 5;
+  g.beginPath(); g.moveTo(r, 3); g.arcTo(w - 3, 3, w - 3, h - 3, r); g.arcTo(w - 3, h - 3, 3, h - 3, r); g.arcTo(3, h - 3, 3, 3, r); g.arcTo(3, 3, w - 3, 3, r); g.closePath(); g.fill(); g.stroke();
+  g.textAlign = "center"; g.textBaseline = "middle";
+  const [a, b] = lines;
+  g.fillStyle = accent; g.font = "bold 40px 'Noto Sans KR', sans-serif"; g.fillText(a, w / 2, b ? h * 0.36 : h / 2);
+  if (b) { g.fillStyle = fg; g.font = "600 28px 'Noto Sans KR', sans-serif"; g.fillText(b, w / 2, h * 0.72, w - 24); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function makeLabel(lines, opt) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture(lines, opt), transparent: true, depthWrite: false }));
+  s.scale.set(3.0, 1.2, 1); s.renderOrder = 4; return s;
+}
+function emojiTexture(ch, size = 128) {
+  const c = document.createElement("canvas"); c.width = c.height = size; const g = c.getContext("2d");
+  g.textAlign = "center"; g.textBaseline = "middle"; g.font = `${size * 0.8}px sans-serif`; g.fillText(ch, size / 2, size / 2 + 4);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+// 갯벌(1994)·메운 땅(2003) 바닥 그림: 넓은 판 하나에 캔버스 무늬 (1 px ≈ 4 m)
+function groundTexture(kind) {
+  const N = 1024, c = document.createElement("canvas"); c.width = c.height = N; const g = c.getContext("2d");
+  let s = kind === "mud" ? 11 : 23; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = kind === "mud" ? "#6f685d" : "#cdbb94"; g.fillRect(0, 0, N, N);
+  for (let i = 0; i < 2600; i++) {                                                    // 얼룩
+    const x = rnd() * N, y = rnd() * N, r = 4 + rnd() * 26, a = 0.05 + rnd() * 0.08;
+    g.fillStyle = kind === "mud" ? (rnd() < 0.5 ? `rgba(48,44,38,${a})` : `rgba(140,150,150,${a})`) : (rnd() < 0.5 ? `rgba(120,100,70,${a})` : `rgba(240,228,200,${a})`);
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  }
+  if (kind === "mud") {                                                               // 갯골: 구불구불한 물길
+    for (let k = 0; k < 26; k++) {
+      let x = rnd() * N, y = rnd() * N, a = rnd() * Math.PI * 2; const w0 = 2 + rnd() * 9;
+      g.strokeStyle = "rgba(70,110,128,.85)"; g.lineCap = "round";
+      for (let i = 0; i < 90; i++) {
+        a += (rnd() - 0.5) * 0.7; const nx = x + Math.cos(a) * 7, ny = y + Math.sin(a) * 7;
+        g.lineWidth = w0 * (1 - i / 110); g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke(); x = nx; y = ny;
+      }
+    }
+    for (let i = 0; i < 260; i++) { g.fillStyle = "rgba(150,185,200,.35)"; g.beginPath(); g.ellipse(rnd() * N, rnd() * N, 3 + rnd() * 12, 2 + rnd() * 6, rnd() * 3, 0, Math.PI * 2); g.fill(); }   // 물웅덩이
+  } else {
+    g.strokeStyle = "rgba(150,128,92,.75)"; g.lineWidth = 6;                         // 공사 길
+    for (let k = 1; k < 8; k++) { const p = k * N / 8 + (rnd() - 0.5) * 20; g.beginPath(); g.moveTo(p, 0); g.lineTo(p, N); g.stroke(); g.beginPath(); g.moveTo(0, p); g.lineTo(N, p); g.stroke(); }
+    g.strokeStyle = "rgba(110,92,64,.35)"; g.lineWidth = 2;
+    for (let i = 0; i < 160; i++) { const x = rnd() * N, y = rnd() * N, a = rnd() * 3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 40, y + Math.sin(a) * 40); g.stroke(); }
+  }
+  const grd = g.createRadialGradient(N / 2, N / 2, N * 0.36, N / 2, N / 2, N * 0.5);   // 가장자리는 바다
+  grd.addColorStop(0, "rgba(63,111,138,0)"); grd.addColorStop(1, kind === "mud" ? "rgba(63,111,138,1)" : "rgba(63,111,138,1)");
+  g.fillStyle = grd; g.fillRect(0, 0, N, N);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+function crane(x, z, h, yaw) {
+  const grp = new THREE.Group(), Y = new THREE.MeshStandardMaterial({ color: 0xf2b134, roughness: 0.7 }), D = new THREE.MeshStandardMaterial({ color: 0x4d5560, roughness: 0.8 });
+  const box = (w, hh, d, m, px, py, pz) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), m); o.position.set(px, py, pz); o.castShadow = true; grp.add(o); return o; };
+  box(1.8, h, 1.8, Y, 0, h / 2, 0); box(46, 1.2, 1.4, Y, 14, h + 0.6, 0); box(4, 3, 3, D, -8, h - 0.8, 0); box(2.4, 2.4, 2.4, D, 0, h - 1.5, 1.8);
+  const line = box(0.08, h * 0.45, 0.08, D, 26, h - h * 0.225, 0); line.castShadow = false; box(1.2, 1.2, 1.2, D, 26, h * 0.55, 0);
+  grp.position.set(x, 0, z); grp.rotation.y = yaw; return grp;
+}
+function coreBlock(x, z, w, h) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), new THREE.MeshStandardMaterial({ color: 0xb8b4ab, roughness: 0.95 }));
+  m.position.set(x, h / 2, z); m.castShadow = true; return m;
+}
+
+export function createNote(api) {
+  const S = { cfg: null, group: null, markers: [], cool: new Set(), photos: {}, fx: [], stage: -1, past: {}, vis: null, checkAt: 0, taxiFrom: null };
+  const key = () => `${api.world.id}#note`;
+  const has = (k) => api.foundSet(key()).has(k);
+  const mark = (k) => api.markFound(key(), k);
+  const dist = (p) => Math.hypot(p[0] - api.me.pos.x, p[1] - api.me.pos.z);
+
+  // ── 카드 (walk-3d 의 카드를 빌려 써요) ───────────────────────────────
+  function card({ step, title, text, michu = "", ok = "계속 걷기 →", extra = null, onOk = null, okHidden = false }) {
+    const ui = api.ui;
+    ui.step.textContent = step; ui.title.textContent = title; ui.text.textContent = text; ui.michu.textContent = michu;
+    ui.extra.innerHTML = ""; ui.extra.hidden = !extra; if (extra) ui.extra.appendChild(extra);
+    ui.ok.textContent = ok; ui.ok.hidden = okHidden;
+    api.setCardOk(() => { ui.ok.hidden = false; ui.extra.hidden = true; ui.extra.innerHTML = ""; if (onOk) onOk(); else { ui.card.hidden = true; api.sound("close"); } });
+    ui.card.hidden = false; api.me.goal = null; api.me.route = null;
+  }
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+
+  // ── 자리 표시 (도장대·안내판·사진 명소·사슴 먹이) ────────────────────────
+  function place(at, hint = 0.1) {
+    const p = typeof at === "string" ? api.world.spots[at] && [api.world.spots[at][0], api.world.spots[at][2], api.world.spots[at][1]] : [at[0], at[1], hint];
+    if (!p) return null;
+    const n = api.world.grid.nearest(p[0], p[1], p[2] ?? hint, 30);
+    return n ? [n[0], n[1], n[2]] : [p[0], p[1], p[2] ?? 0];
+  }
+  function post(x, z, y, col) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.3, 8), new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 }));
+    m.position.set(x, y + 1.15, z); m.castShadow = true; return m;
+  }
+  function addMarker(kind, item, at) {
+    const g = new THREE.Group(); const [x, z, y] = at;
+    const col = { stamp: 0xc8323c, story: 0x6b4f3a, photo: 0x3f6fb5, deer: 0x5aa36a }[kind];
+    if (kind === "story") {                                                         // 안내판: 두 기둥 + 판 (글씨는 띄운 이름표로)
+      for (const s of [-0.7, 0.7]) g.add(post(x + s, z, y, 0x5b4a3a));
+      const b = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.1, 0.08), new THREE.MeshStandardMaterial({ color: 0xe9e0cc, roughness: 0.9 })); b.position.set(x, y + 1.6, z); b.castShadow = true; g.add(b);
+    } else if (kind === "stamp") {                                                  // 도장대: 낮은 받침 + 둥근 판
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 1.0, 12), new THREE.MeshStandardMaterial({ color: 0xc8323c, roughness: 0.6 })); b.position.set(x, y + 0.5, z); b.castShadow = true; g.add(b);
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.08, 16), new THREE.MeshStandardMaterial({ color: 0xf7f3e8 })); top.position.set(x, y + 1.04, z); g.add(top);
+    } else g.add(post(x, z, y, col));
+    const lab = kind === "photo" || kind === "deer" ? new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTexture(kind === "photo" ? "📷" : "🌿"), transparent: true, depthWrite: false })) : makeLabel(labelLines(kind, item));
+    if (kind === "photo" || kind === "deer") lab.scale.set(1.3, 1.3, 1);
+    lab.position.set(x, y + (kind === "story" ? 3.1 : kind === "stamp" ? 2.4 : 2.9), z); g.add(lab);
+    g.userData = { kind, item, at, lab };
+    S.group.add(g); S.markers.push(g); return g;
+  }
+  function labelLines(kind, item) {
+    if (kind === "stamp") return has(`stamp:${item.id}`) ? ["✅ 도장 완료", item.name] : ["🏅 스탬프", item.name];
+    if (kind === "story") return [`📜 ${item.year}`, "송도 이야기"];
+    return [item.name];
+  }
+  function refreshLabel(g) {
+    const { kind, item, lab } = g.userData; if (kind !== "stamp" && kind !== "story") return;
+    lab.material.map.dispose(); lab.material.map = labelTexture(labelLines(kind, item), kind === "stamp" && has(`stamp:${item.id}`) ? { accent: "#8ee08a" } : {}); lab.material.needsUpdate = true;
+  }
+
+  function setup(data, def) {
+    restore();                                                                   // 과거 장면을 보던 중에 다른 곳을 열어도 숨긴 것을 되돌려요
+    for (const k of Object.keys(S.past)) { const g = S.past[k]; g.removeFromParent(); g.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } }); }
+    S.past = {};
+    S.cfg = def.walk?.notebook || null; S.markers = []; S.cool.clear(); S.fx = []; S.stage = -1; S.vis = null; S.taxiFrom = null;
+    if (S.group) S.group.removeFromParent();
+    if (!S.cfg) return;
+    S.group = new THREE.Group(); S.group.name = "notebook"; S.group.userData.layer = "park"; data.root.add(S.group);
+    for (const it of S.cfg.stamps || []) { const p = place(it.at); if (p) addMarker("stamp", it, p); }
+    for (const it of S.cfg.stories || []) { const p = place(it.at); if (p) addMarker("story", it, p); }
+    for (const it of S.cfg.photos || []) { const p = place(it.at, it.y ?? 0.1); if (p) addMarker("photo", it, p); }
+    if (S.cfg.deer) { const p = place(S.cfg.deer.at); if (p) addMarker("deer", S.cfg.deer, p); }
+    const mk = api.addButton;
+    mk("note", "📒 탐험 수첩", openNotebook);
+    mk("then", "🕰 그때와 지금", () => openStage(0));
+    mk("photo", "📷 사진 찍기", takePhoto);
+    mk("feed", "🌿 사슴 먹이 주기", feedDeer);
+    api.fun.btn.photo.hidden = api.fun.btn.feed.hidden = true;
+  }
+
+  // ── 스탬프 투어: 랜드마크 퀴즈 ───────────────────────────────────────
+  function openStamp(it) {
+    const all = S.cfg.stamps, got = all.filter((s) => has(`stamp:${s.id}`)).length;
+    const box = el("div", "note-quiz");
+    box.appendChild(el("p", "note-q", `Q. ${it.q}`));
+    const opts = el("div", "note-opts");
+    it.options.forEach((o, k) => {
+      const b = el("button", "answer-button note-opt", o); b.type = "button";
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (k === it.answer) {
+          mark(`stamp:${it.id}`); api.sound("correct"); b.classList.add("right");
+          opts.querySelectorAll("button").forEach((x) => { x.disabled = true; });
+          box.appendChild(el("p", "note-stamp", `🏅 ${it.name} 도장 쾅!`));
+          const n = all.filter((s) => has(`stamp:${s.id}`)).length;
+          api.ui.michu.textContent = n >= all.length ? "스탬프 투어 완주! 송도 랜드마크 박사가 됐어!" : (it.michu || "정답이야! 다음 랜드마크로 가 볼까?");
+          api.ui.step.textContent = `스탬프 투어 ${n}/${all.length}`;
+          api.ui.ok.hidden = false; api.ui.ok.textContent = n >= all.length ? "스탬프 투어 완주! 계속 걷기 →" : "도장 받았어요! 계속 걷기 →";
+          if (n >= all.length) setTimeout(() => api.sound("mission"), 400);
+          S.markers.forEach(refreshLabel);
+        } else { api.sound("wrong"); b.classList.add("wrong"); b.disabled = true; api.ui.michu.textContent = it.hint || "음… 다시 생각해 볼까?"; }
+      });
+      opts.appendChild(b);
+    });
+    box.appendChild(opts);
+    card({ step: `스탬프 투어 ${got}/${all.length}`, title: `🏅 ${it.name}`, text: it.info, michu: "퀴즈를 맞히면 도장을 찍어 줄게!", extra: box, okHidden: true });
+    api.sound("open");
+  }
+  // ── 송도 이야기 안내판 ────────────────────────────────────────────
+  function openStory(it) {
+    mark(`story:${it.id}`);
+    const all = S.cfg.stories, n = all.filter((s) => has(`story:${s.id}`)).length;
+    card({ step: `송도 이야기 ${n}/${all.length} · ${it.year}`, title: it.title, text: it.text, michu: it.michu || "" });
+    api.sound("open");
+  }
+  // ── 사진 명소 ──────────────────────────────────────────────────
+  function nearest(kind, r) {
+    let best = null, bd = r;
+    for (const g of S.markers) { if (g.userData.kind !== kind) continue; const d = dist(g.userData.at); if (d < bd) { bd = d; best = g; } }
+    return best;
+  }
+  function takePhoto() {
+    const g = nearest("photo", NEAR_PHOTO); if (!g) return; const it = g.userData.item;
+    api.renderer.render(api.scene, api.camera);
+    const src = api.renderer.domElement, w = 240, h = Math.round(240 * src.height / Math.max(1, src.width));
+    const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").drawImage(src, 0, 0, w, h);
+    S.photos[it.id] = c.toDataURL("image/jpeg", 0.75);
+    const flash = api.ui.flash; flash.classList.remove("on"); void flash.offsetWidth; flash.classList.add("on");
+    api.sound("pick"); mark(`photo:${it.id}`);
+    const all = S.cfg.photos, n = all.filter((s) => has(`photo:${s.id}`)).length;
+    const img = el("img", "note-photo"); img.src = S.photos[it.id]; img.alt = `${it.name} 사진`;
+    card({ step: `사진 명소 ${n}/${all.length}`, title: `📷 찰칵! ${it.name}`, text: it.text || "탐험 수첩에 사진을 붙였어요.", michu: n >= all.length ? "사진 명소를 모두 찍었어! 수첩을 열어 봐." : "멋지게 나왔다! 다른 명소도 찾아볼까?", extra: img });
+  }
+  // ── 사슴 먹이 주기 ─────────────────────────────────────────────
+  function feedDeer() {
+    const g = nearest("deer", NEAR_DEER); if (!g) return; const [x, z, y] = g.userData.at;
+    for (let k = 0; k < 9; k++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTexture(k % 3 ? "💚" : "🌿"), transparent: true, depthWrite: false }));
+      s.scale.setScalar(0.7); s.position.set(x + (Math.random() - 0.5) * 6, y + 1.2, z + (Math.random() - 0.5) * 6); S.group.add(s);
+      S.fx.push({ s, t0: performance.now() / 1000 + k * 0.15, y0: s.position.y });
+    }
+    mark("fun:deer"); api.sound("correct");
+    card({ step: "공원 체험", title: S.cfg.deer.title || "🦌 사슴 농장", text: S.cfg.deer.text, michu: S.cfg.deer.michu || "" });
+  }
+  // ── 탐험 수첩 ──────────────────────────────────────────────────
+  function openNotebook() {
+    const c = S.cfg, box = el("div", "note-book");
+    const sec = (title, items) => {
+      const done = items.filter((i) => i.done).length;
+      box.appendChild(el("h4", null, `${title} ${done}/${items.length}`));
+      const ul = el("ul"); for (const i of items) { const li = el("li", i.done ? "done" : "", `${i.done ? "✅" : "⬜"} ${i.name}`); if (i.img) { const im = el("img"); im.src = i.img; im.alt = ""; li.appendChild(im); } ul.appendChild(li); }
+      box.appendChild(ul);
+    };
+    sec("🏅 스탬프 투어", (c.stamps || []).map((s) => ({ name: s.name, done: has(`stamp:${s.id}`) })));
+    sec("📜 송도 이야기", (c.stories || []).map((s) => ({ name: `${s.year} ${s.title}`, done: has(`story:${s.id}`) })));
+    sec("📷 사진 명소", (c.photos || []).map((s) => ({ name: s.name, done: has(`photo:${s.id}`), img: S.photos[s.id] })));
+    sec("🎈 공원 체험", (c.activities || []).map((s) => ({ name: s.name, done: has(`fun:${s.id}`) })));
+    card({ step: "탐험 수첩", title: "📒 센트럴파크 탐험 수첩", text: c.intro || "", michu: "도장대·안내판·📷 표시를 찾아다녀 봐!", extra: box, ok: "닫기" });
+    api.sound("open");
+  }
+  // ── 그때와 지금 ────────────────────────────────────────────────
+  function pastGroup(kind) {
+    if (S.past[kind]) return S.past[kind];
+    const g = new THREE.Group(); g.userData.layer = `past:${kind}`;
+    const tex = groundTexture(kind === "1994" ? "mud" : "sand");
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(4200, 4200), new THREE.MeshStandardMaterial({ map: tex, roughness: kind === "1994" ? 0.55 : 1 }));
+    plane.rotation.x = -Math.PI / 2; plane.position.set(500, 0.06, 0); plane.receiveShadow = true; g.add(plane);
+    if (kind === "1994") {                                                         // 갯벌에 꽂힌 어장 말뚝 줄
+      const m = new THREE.MeshStandardMaterial({ color: 0x3e342b, roughness: 1 });
+      for (let r = 0; r < 6; r++) for (let k = 0; k < 40; k++) {
+        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.6, 5), m); p.position.set(-200 + r * 260 + k * 3.2, 0.8, -300 + r * 120 + k * 1.1); g.add(p);
+      }
+    } else {
+      for (const [x, z, h, a] of [[150, -320, 58, 0.4], [620, -260, 64, 2.1], [980, -140, 52, 1.0], [-120, 180, 60, 2.8], [330, 360, 56, 0.2], [820, 470, 62, 1.7], [1240, 40, 54, 3.0], [60, -60, 50, 1.2]]) {
+        g.add(crane(x, z, h, a)); g.add(coreBlock(x + 18, z + 12, 12, h * 0.55));
+      }
+    }
+    S.past[kind] = g; api.world.root.add(g); g.visible = false; return g;
+  }
+  function applyStage(st) {
+    const root = api.world.root;
+    if (!S.vis) S.vis = new Map();
+    for (const o of root.children) if (!S.vis.has(o) && !String(o.userData.layer || "").startsWith("past:")) S.vis.set(o, o.visible);   // 늦게 불러온 둘레 건물도 챙겨요
+    S.kids = root.children.length;
+    for (const [o, v] of S.vis) {
+      const L = o.userData.layer || "park";
+      o.visible = st.show === "all" ? v : (v && st.show.includes(L));
+    }
+    for (const k of Object.keys(S.past)) S.past[k].visible = false;
+    if (st.past) pastGroup(st.past).visible = true;
+    for (const f of api.world.frags || []) f.group.visible = !f.taken && !st.past;   // 옛 땅에는 기억 조각 빛기둥도 잠깐 숨겨요
+  }
+  function restore() {
+    if (S.vis) { for (const [o, v] of S.vis) o.visible = v; S.vis = null; }
+    for (const k of Object.keys(S.past)) S.past[k].visible = false;
+    if (S.stage >= 0) for (const f of api.world?.frags || []) f.group.visible = !f.taken;
+    S.stage = -1;
+  }
+  function openStage(k) {
+    const T = S.cfg.timeline; if (!T?.length) return;
+    if (k >= T.length) { restore(); api.ui.card.hidden = true; api.sound("close"); return; }
+    S.stage = k; const st = T[k]; applyStage(st);
+    if (k === 0) mark("fun:timeline");
+    card({ step: `그때와 지금 ${k + 1}/${T.length}`, title: st.title, text: st.text, michu: st.michu || "",
+      ok: k + 1 < T.length ? `다음 → ${T[k + 1].year}` : "지금으로 돌아오기 ✓", onOk: () => openStage(k + 1) });
+    api.sound("open");
+  }
+
+  // ── 매 장면 ──────────────────────────────────────────────────
+  function update(t) {
+    if (!S.cfg || !api.world) return;
+    const now = performance.now() / 1000;
+    for (let i = S.fx.length - 1; i >= 0; i--) {                                   // 하트·잎이 떠올라 사라져요
+      const f = S.fx[i], a = now - f.t0; if (a < 0) continue;
+      f.s.position.y = f.y0 + a * 1.2; f.s.material.opacity = Math.max(0, 1 - a / 2.2);
+      if (a > 2.2) { f.s.removeFromParent(); f.s.material.map.dispose(); f.s.material.dispose(); S.fx.splice(i, 1); }
+    }
+    if (t < S.checkAt) return; S.checkAt = t + 0.25;
+    if (S.stage >= 0) {
+      if (api.ui.card.hidden) restore();                                           // Esc 로 카드를 닫았으면 지금 모습으로 돌아와요
+      else if (api.world.root.children.length !== S.kids) applyStage(S.cfg.timeline[S.stage]);   // 과거 장면 중에 둘레 건물이 늦게 도착했어요
+    }
+    const busy = !api.ui.card.hidden || api.fun.ride || api.fun.plan || api.fun.hop || S.stage >= 0;
+    const btn = api.fun.btn;
+    btn.photo.hidden = busy || !nearest("photo", NEAR_PHOTO);
+    btn.feed.hidden = busy || !nearest("deer", NEAR_DEER);
+    btn.then.hidden = btn.note.hidden = !!api.fun.show;
+    for (const g of S.markers) {                                                   // 멀어지면 다시 열 수 있어요
+      const id = `${g.userData.kind}:${g.userData.item.id}`;
+      if (S.cool.has(id) && dist(g.userData.at) > AWAY) S.cool.delete(id);
+    }
+    if (busy) return;
+    for (const g of S.markers) {
+      const { kind, item, at } = g.userData, id = `${kind}:${item.id}`, d = dist(at);
+      if (S.cool.has(id)) continue;
+      if (kind === "stamp" && d < NEAR_STAMP && !has(`stamp:${item.id}`)) { S.cool.add(id); openStamp(item); return; }
+      if (kind === "story" && d < NEAR_STORY) { S.cool.add(id); openStory(item); return; }
+    }
+  }
+  // 수상택시: 탄 정류장과 다른 정류장에서 내리면 체험 완료 · 카약을 타면 체험 완료
+  function onTaxiBoard(stop) { S.taxiFrom = stop; }
+  function onTaxiLeave(stop) { if (stop && S.taxiFrom && stop !== S.taxiFrom) { mark("fun:taxi"); api.setHint("건너편 정류장에 도착! 수상택시 체험 완료 ✓", true); } S.taxiFrom = null; }
+  function onKayak() { mark("fun:kayak"); }
+  function close() { restore(); }
+  return { setup, update, onTaxiBoard, onTaxiLeave, onKayak, close, state: S };
+}

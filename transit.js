@@ -126,6 +126,17 @@
   function renderChips() {
     chips.innerHTML = lines.map((l) => `<button type="button" class="transit-chip${l === current ? " on" : ""}" data-line="${l.id}" style="--c:${l.color}" aria-pressed="${l === current}"><i></i>${esc(l.name)}</button>`).join("");
   }
+  // 첫차·막차·열차 간격(평일, 어림). 역마다·날마다 달라서 끝역을 떠나는 시각을 둥글게 적었어요. 확인하지 못한 노선(경인선·수인분당선)은 넣지 않았어요.
+  // 출처(2026년 12월에 확인): 인천 1·2호선·7호선 = 인천교통공사 열차운행시각표 · 공항철도 = 이즐 블로그(2025년) · 월미바다열차 = 관광 안내(K-TRIP TIPS)·경인일보 · 자기부상철도 = 경향신문(2026.4)·경인일보(2025.11)
+  const TIMES = {
+    incheon1: "첫차는 새벽 5시 30분, 막차는 밤 12시 10분~30분쯤 끝역을 떠나요. 붐빌 때는 4~5분, 낮에는 9분쯤마다 와요.",
+    incheon2: "첫차는 새벽 5시 30분, 막차는 밤 12시 10분쯤 끝역을 떠나요. 붐빌 때는 3분쯤, 낮에는 6분쯤마다 와요.",
+    line7: "첫차는 새벽 5시 30분쯤, 막차는 밤 12시 30분쯤 석남역을 떠나요. 붐빌 때는 4분쯤, 낮에는 12분쯤마다 와요.",
+    arex: "첫차는 새벽 5시 10분~20분쯤, 막차는 밤 11시 30분~50분쯤 다녀요.",
+    wolmi: "관광 열차예요. 오전 10시부터 오후 6시쯤까지 다니고(4~10월 금·토·일요일은 저녁 7시까지), 월요일은 쉬어요.",
+    maglev: "2022년에 멈췄다가 2025년 10월부터 관광 열차로 다시 다녀요. 오전 10시부터 오후 5시쯤까지, 35분쯤마다 와요. 요금은 받지 않아요.",
+  };
+  const timeHtml = (line, cls = "st-note") => (TIMES[line.id] ? `<p class="${cls}">🕐 ${TIMES[line.id]} <small>${line.id === "wolmi" || line.id === "maglev" ? "" : "평일 기준 · "}바뀔 수 있어요</small></p>` : "");
   function renderStrip() {
     const rows = current.stations.map(([name]) => {
       const s = stations.get(name), others = s.lines.filter((l) => l !== current), nb = near(name);
@@ -135,7 +146,7 @@
     }).join("");
     const lmCount = current.stations.filter(([name]) => near(name).length).length;
     strip.style.setProperty("--c", current.color);
-    strip.innerHTML = `<p class="transit-line-info"><b style="color:${current.color}">${esc(current.name)}</b> · 역 ${current.stations.length}곳${lmCount ? ` · 랜드마크 가까운 역 ${lmCount}곳` : ""}</p><p><button type="button" class="bus-show" data-ride-start="rail">🚆 이 노선 타 보기</button></p><ol class="transit-stops">${rows}</ol>${current.toward ? `<p class="transit-toward">↓ ${esc(current.toward)}으로 이어져요</p>` : ""}`;
+    strip.innerHTML = `<p class="transit-line-info"><b style="color:${current.color}">${esc(current.name)}</b> · 역 ${current.stations.length}곳${lmCount ? ` · 랜드마크 가까운 역 ${lmCount}곳` : ""}</p>${timeHtml(current, "transit-toward")}<p><button type="button" class="bus-show" data-ride-start="rail">🚆 이 노선 타 보기</button></p><ol class="transit-stops">${rows}</ol>${current.toward ? `<p class="transit-toward">↓ ${esc(current.toward)}으로 이어져요</p>` : ""}`;
   }
   function pick(id) { const l = lines.find((x) => x.id === id); if (!l) return; if (mission && !l.stations.some((s) => s[0] === mission.at)) { const tip = $(".ride-tip", strip); if (tip) tip.innerHTML = `이 노선은 지금 있는 <b>${esc(mission.at)}</b>역을 지나지 않아요. 다른 노선을 골라요.`; return; } pickRide = null; current = l; if (mission) setTimeout(missionPick, 0); renderOverview(); renderChips(); renderStrip(); strip.scrollTop = 0; }
   function open() { if (!tripPane.hidden) renderTrip(); renderOverview(); renderChips(); renderStrip(); $("#transit-switch").checked = on; modal.hidden = false; }
@@ -369,6 +380,7 @@
     rideEl.addEventListener("click", (e) => {
       const b = e.target.closest("[data-ride], [data-lm], [data-xfer], [data-trip]"); if (!b) return;
       if (b.dataset.trip === "next") { endRide(true); tripRun(); return; }
+      if (b.dataset.trip === "course") { endRide(); open(); setTab("trip"); return; }   // 코스 여행: 다음 장소는 여행 탭에서 이어 가요
       if (b.dataset.ride === "speed") { ride.fast = !ride.fast; b.textContent = ride.fast ? "▶ 보통으로" : "⏩ 빠르게"; }
       else if (b.dataset.ride === "front") { ride.look = 0; ride.lookDown = 6; }
       else if (b.dataset.ride === "tap") tapCard();
@@ -497,7 +509,7 @@
       if (dirs[1] && ahead(-1).length) dirs[1].express = { label: E.near, stops: ahead(-1).reverse() };
     }
     const others = (stations.get(name)?.lines || []).filter((l) => l !== line);
-    const mapHtml = `<h3><b style="color:${line.color}">${esc(line.name)}</b> 노선도</h3><p class="st-note">▲ ${esc(st[0][0])} 방면 · ▼ ${esc(st[n - 1][0])} 방면${E ? " · <b>급</b> = 급행이 서는 역" : ""}</p><ol class="st-map" style="--c:${line.color}">${st.map((s, k) => `<li class="${k === i ? "now" : ""}${k === goalI ? " goal" : ""}"><i></i><span>${k === goalI ? "★ " : ""}${esc(s[0])}${k === i ? " <em>지금 여기</em>" : ""}${k === goalI ? " <em>목적지</em>" : ""}</span>${E?.stops.includes(s[0]) ? `<u style="background:#d8382e">급</u>` : ""}${(stations.get(s[0])?.lines || []).filter((l) => l !== line).map((l) => `<u style="background:${l.color}">${esc(l.name)}</u>`).join("")}</li>`).join("")}</ol>`;
+    const mapHtml = `<h3><b style="color:${line.color}">${esc(line.name)}</b> 노선도</h3><p class="st-note">▲ ${esc(st[0][0])} 방면 · ▼ ${esc(st[n - 1][0])} 방면${E ? " · <b>급</b> = 급행이 서는 역" : ""}</p>${timeHtml(line)}<ol class="st-map" style="--c:${line.color}">${st.map((s, k) => `<li class="${k === i ? "now" : ""}${k === goalI ? " goal" : ""}"><i></i><span>${k === goalI ? "★ " : ""}${esc(s[0])}${k === i ? " <em>지금 여기</em>" : ""}${k === goalI ? " <em>목적지</em>" : ""}</span>${E?.stops.includes(s[0]) ? `<u style="background:#d8382e">급</u>` : ""}${(stations.get(s[0])?.lines || []).filter((l) => l !== line).map((l) => `<u style="background:${l.color}">${esc(l.name)}</u>`).join("")}</li>`).join("")}</ol>`;
     const look = LOOK[name], exitHtml = `<h3>${esc(name)}역 나가는 곳</h3>${look ? `<p class="st-story">📖 ${esc(look.story)}</p>` : ""}<ul class="st-exits">${exits.map((x, k) => `<li><b>${k + 1}번 출구</b> <small>${x.dir}</small><br>${x.items.length ? x.items.map(({ l, d }) => `📍 ${esc(l.name)} <small>걸어서 약 ${walkMin(d)}분</small>`).join("<br>") : `<small>가까운 탐험 장소가 없어요</small>`}</li>`).join("")}</ul>${others.length ? `<p class="st-note">갈아탈 수 있는 노선: ${others.map((l) => `<b style="color:${l.color}">${esc(l.name)}</b>`).join(" · ")}</p>` : ""}<p class="st-note">출구 번호는 이 게임에서 방향으로 나눈 것이라 진짜 역의 번호와 달라요.</p>`;
     return { mode, surface, name, look, lineName: line.name, color: line.color, style: styleOf(line), cars: CARS[line.id] || 6, dirs, exits, diagram: { names: st.map((s) => s[0]), i, goal: goalI ?? -1 }, xfer: others.map((l) => ({ id: l.id, name: l.name, color: l.color })), mapHtml, exitHtml,
       needFare: FARE.rail[fareKey()], balance: cardBal, onCharge: (v) => { cardAdd(v); sfx.card(); }, onQuiz: (k) => askManner(k, window.IncheonStation.host()), onSlip: () => { manner.n++; },
@@ -778,8 +790,8 @@
       <ul class="ride-facts"><li><b>${lastI}</b>${word} 이동</li><li><b>${km.toFixed(1)}</b>km</li><li>실제로는 약 <b>${min}</b>분</li><li>걸어가면 약 <b>${(() => { const w = Math.max(1, Math.round((km * 1000 * 1.3) / 67)); return w >= 60 ? `${Math.floor(w / 60)}시간 ${w % 60}` : w; })()}</b>분</li></ul>
       ${fareHtml}${payHtml}${mnHtml}
       ${nb.length ? `<p class="ride-sub">가까운 랜드마크</p><p class="bus-lms">${nb.map(({ l, d }) => `<button type="button" class="transit-lm" data-lm="${esc(l.id)}">📍 ${esc(l.name)} <small>걸어서 약 ${walkMin(d)}분</small></button>`).join("")}</p>` : ""}
-      ${xfer.length && !trip ? `<p class="ride-sub">여기서 갈아타기</p><p class="bus-lms">${xfer.map((l) => `<button type="button" class="transit-xfer big" style="--c:${l.color}" data-xfer="${l.id}|${esc(to.name)}">${esc(l.name)}</button>`).join("")}</p>` : ""}
-      <p class="ride-end">${trip ? "" : `<button type="button" class="bus-show" data-ride="again">${mission ? "노선도 보고 이어 가기" : "다른 노선 타 보기"}</button>`} <button type="button" class="bus-hide" data-ride="close">지도로 돌아가기</button></p>`;
+      ${xfer.length && !trip && !course ? `<p class="ride-sub">여기서 갈아타기</p><p class="bus-lms">${xfer.map((l) => `<button type="button" class="transit-xfer big" style="--c:${l.color}" data-xfer="${l.id}|${esc(to.name)}">${esc(l.name)}</button>`).join("")}</p>` : ""}
+      <p class="ride-end">${trip || course ? "" : `<button type="button" class="bus-show" data-ride="again">${mission ? "노선도 보고 이어 가기" : "다른 노선 타 보기"}</button>`} <button type="button" class="bus-hide" data-ride="close">지도로 돌아가기</button></p>`;
     chime();
     if (noTag) $(".ride-verdict", box)?.insertAdjacentHTML("afterend", `<p class="ride-mission">💳 내릴 때 카드를 안 찍었어요. 다음에 갈아탈 때 요금이 이어지지 않아요.</p>`);
     if (R.kind === "rail") stationOut(R, lastI, F, xfer); else stopOut(R, lastI);
@@ -858,28 +870,118 @@
         for (const [kk, d] of dist) { const li = Math.floor(kk / 1000), s = lines[li].stations[kk % 1000]; if (Math.abs(s[2] - st[i][2]) > 0.003 || Math.abs(s[1] - st[i][1]) > 0.004) continue; const w = meters([s[1], s[2]], [st[i][1], st[i][2]]); if (w < 350) offer(d + walkMin(w) + 4 + (run / 1000 / KMH.bus) * 60 + walkMin(dj), { end: kk, bus: { r, i0: i, i1: j, w0: w }, walk: dj }); }
       }
     }
+    const railLegs = (end) => {   // 그 역까지 전철을 어떻게 타고 가는지(노선마다 한 구간)
+      const chainK = []; for (let kk = end; kk != null; kk = prev.get(kk)) chainK.unshift(kk);
+      const legs = []; for (const kk of chainK) { const li = Math.floor(kk / 1000), si = kk % 1000, L = legs[legs.length - 1]; if (L && L.li === li) L.i1 = si; else legs.push({ kind: "rail", li, line: lines[li], i0: si, i1: si }); }
+      return legs.filter((g) => g.i0 !== g.i1);
+    };
+    if (!best) best = planFar(dist, railLegs, lm);   // 가까운 길이 없으면 넓혀 찾아요: 조금 더 걷기 · 광역버스 · 버스 갈아타기
     if (!best) return null;
-    const chainK = []; for (let kk = best.end; kk != null; kk = prev.get(kk)) chainK.unshift(kk);
-    const legs = []; for (const kk of chainK) { const li = Math.floor(kk / 1000), si = kk % 1000, L = legs[legs.length - 1]; if (L && L.li === li) L.i1 = si; else legs.push({ kind: "rail", li, line: lines[li], i0: si, i1: si }); }
-    const out = legs.filter((g) => g.i0 !== g.i1); if (best.bus) out.push({ kind: "bus", ...best.bus });
-    return { start: startName, lm, legs: out, walk: best.walk, min: Math.round(best.c) };
+    const out = railLegs(best.end); if (best.bus0) out.push({ kind: "bus", ...best.bus0 }); if (best.bus) out.push({ kind: "bus", ...best.bus });
+    return { start: startName, lm, legs: out, walk: best.walk, min: Math.round(best.c), far: Boolean(best.far) };
+  }
+  // 넓혀 찾기에 쓰는 자료(처음 한 번만 만들어요): 정류장마다 가까운 역(700 m 안) · 갈아탈 만큼 가까운 정류장(250 m 안)
+  let farIdx = null;
+  function farIndex() {
+    if (farIdx) return farIdx;
+    const nodes = []; lines.forEach((l, li) => { if (l.id !== "wolmi" && l.id !== "maglev") l.stations.forEach((s, si) => nodes.push([li * 1000 + si, s[1], s[2]])); });
+    const near = new Map(), grid = new Map();
+    for (const r of bus) for (const p of r.stops) {
+      if (near.has(p)) continue;
+      const a = []; for (const [kk, x, y] of nodes) { if (Math.abs(y - p[2]) > 0.007 || Math.abs(x - p[1]) > 0.009) continue; const w = meters([x, y], [p[1], p[2]]); if (w < 700) a.push([kk, w]); }
+      near.set(p, a); const c = Math.floor(p[1] / 0.004) + "," + Math.floor(p[2] / 0.003); (grid.get(c) || grid.set(c, []).get(c)).push(p);
+    }
+    const around = (p) => { const gx = Math.floor(p[1] / 0.004), gy = Math.floor(p[2] / 0.003), o = []; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of grid.get((gx + a) + "," + (gy + b)) || []) { const d = q === p ? 0 : meters([q[1], q[2]], [p[1], p[2]]); if (d < 250) o.push([q, d]); } return o; };
+    return (farIdx = { near, around });
+  }
+  function planFar(dist, railLegs, lm) {   // 역에서 700 m 까지 걸어가 타기 · 내려서 1 km 까지 걷기 · 광역버스(요금 따로) · 버스 → 버스 갈아타기. 탈것은 모두 네 번까지만
+    if (!bus?.length) return null;
+    const { near, around } = farIndex(), nLeg = new Map(), legsN = (kk) => { if (!nLeg.has(kk)) nLeg.set(kk, railLegs(kk).length); return nLeg.get(kk); };
+    const seg = (st, k) => ((meters([st[k - 1][1], st[k - 1][2]], [st[k][1], st[k][2]]) * 1.2) / 1000 / KMH.bus) * 60, slow = (w, lim) => walkMin(w) * (w > lim ? 1.8 : 1);
+    const boardAt = (p, maxRail, red) => { let b = null; for (const [kk, w] of near.get(p) || []) { const d = dist.get(kk); if (d == null || legsN(kk) > maxRail) continue; const c = d + slow(w, 350) + 4 + (red ? 10 : 0); if (!b || c < b.c) b = { c, end: kk, w0: w }; } return b; };
+    const reach = new Map();   // 첫 버스: 역 가까이에서 타면 어느 정류장에 몇 분 만에 닿는지
+    for (const r of bus) {
+      const st = r.stops, red = r.kind === "red"; let cur = null;
+      for (let k = 0; k < st.length; k++) {
+        if (cur) { cur.c += seg(st, k); if (k - cur.i0 >= 2) { const q = reach.get(st[k]); if (!q || cur.c < q.c) reach.set(st[k], { c: cur.c, r, i0: cur.i0, i1: k, end: cur.end, w0: cur.w0 }); } }
+        const b = boardAt(st[k], 2, red); if (b && (!cur || b.c < cur.c)) cur = { ...b, i0: k };
+      }
+    }
+    let best = null; const offer = (c, o) => { if (!best || c < best.c) best = { c, far: true, ...o }; };
+    for (const r of bus) {
+      const st = r.stops, red = r.kind === "red"; let j = -1, dj = 1000; st.forEach((p, k) => { if (Math.abs(p[2] - lm.center[1]) > 0.01) return; const d = meters([p[1], p[2]], lm.center); if (d < dj) { dj = d; j = k; } }); if (j < 2) continue;
+      const tail = slow(dj, 600); let run = 0;
+      for (let i = j - 1; i >= Math.max(0, j - 150); i--) {
+        run += seg(st, i + 1); if (j - i < 2) continue;
+        const b = boardAt(st[i], 3, red); if (b) offer(b.c + run + tail, { end: b.end, bus: { r, i0: i, i1: j, w0: b.w0 }, walk: dj });
+        for (const [p, d] of around(st[i])) { const q = reach.get(p); if (!q || q.r === r || q.r.ref === r.ref) continue; offer(q.c + walkMin(d) + 6 + (red ? 10 : 0) + run + tail, { end: q.end, bus0: { r: q.r, i0: q.i0, i1: q.i1, w0: q.w0 }, bus: { r, i0: i, i1: j, w0: d, xfer: true }, walk: dj }); }
+      }
+    }
+    return best;
   }
   const legName = (g) => (g.kind === "bus" ? g.r.stops[g.i1][0] : g.line.stations[g.i1][0]);
   const legText = (g) => g.kind === "bus"
-    ? `🚌 <b style="color:${BUS_COLOR[g.r.kind]}">${esc(g.r.ref)}번 버스</b> — ${esc(g.r.stops[g.i0][0])} 정류장에서 타서 <b>${esc(g.r.stops[g.i1][0])}</b>에서 내려요 <small>${g.i1 - g.i0}정류장</small>`
+    ? `🚌 <b style="color:${BUS_COLOR[g.r.kind]}">${esc(g.r.ref)}번 버스</b> — ${esc(g.r.stops[g.i0][0])} 정류장에서 타서 <b>${esc(g.r.stops[g.i1][0])}</b>에서 내려요 <small>${g.i1 - g.i0}정류장</small>${g.w0 > 200 ? ` <small>· 정류장까지 걸어서 약 ${walkMin(g.w0)}분</small>` : ""}${g.r.kind === "red" ? ` <small style="color:#E0312B">· 광역버스라 요금은 따로예요</small>` : ""}`
     : `🚇 <b style="color:${g.line.color}">${esc(g.line.name)}</b> — ${esc(g.line.stations[g.i0][0])}역에서 <b>${esc(g.line.stations[g.i1 > g.i0 ? g.line.stations.length - 1 : 0][0])} 방면</b> 열차를 타고 <b>${esc(g.line.stations[g.i1][0])}역</b>에서 내려요 <small>${Math.abs(g.i1 - g.i0)}역</small>`;
-  const planHtml = (P, k = -1) => `<ol class="trip-steps">${P.legs.map((g, n) => `<li class="${n < k ? "done" : n === k ? "now" : ""}">${legText(g)}${n && g.kind === "rail" && P.legs[n - 1].kind === "rail" ? " <em>갈아타기</em>" : ""}</li>`).join("")}<li>🚶 <b>${esc(P.lm.name)}</b>까지 걸어서 약 ${walkMin(P.walk)}분</li></ol>`;
+  const planHtml = (P, k = -1) => `<ol class="trip-steps">${P.legs.map((g, n) => `<li class="${n < k ? "done" : n === k ? "now" : ""}">${legText(g)}${n && g.kind === "rail" && P.legs[n - 1].kind === "rail" ? " <em>갈아타기</em>" : n && g.kind === "bus" && P.legs[n - 1].kind === "bus" ? " <em>버스 갈아타기</em>" : ""}</li>`).join("")}<li>🚶 <b>${esc(P.lm.name)}</b>까지 걸어서 약 ${walkMin(P.walk)}분${P.walk > 600 ? " <small>· 조금 멀어요</small>" : ""}</li></ol>`;
+  // 길을 못 찾은 까닭: 확인한 것만 적어요(물치도 뱃길·영종대교 구조·인천대교는 위키백과, 참성단 높이는 정책브리핑 기사, 2026년 12월에 확인). 나머지는 이 게임 자료에서 잰 거리로 말해요.
+  const TRIP_NOTE = {
+    "palmido-lighthouse": "팔미도는 바다 가운데에 있는 섬이에요. 전철이나 버스로는 갈 수 없고 배를 타야 해요.",
+    mulchido: "물치도(작약도)는 섬이에요. 예전에는 월미도에서 배가 다녔지만, 지금은 정해 놓고 다니는 배가 없다고 해요.",
+    "yeongjong-bridge": "영종대교는 바다 위에 놓인 다리라서 다리 위에는 역도 정류장도 없어요. 그 대신 공항철도를 타고 청라국제도시역과 영종역 사이를 달릴 때 이 다리를 건너요!",
+    "incheon-bridge": "인천대교는 바다 위를 지나는 고속도로 다리예요. 이 게임의 버스 자료에는 다리 위에 서는 정류장이 없어요.",
+    chamseongdan: "참성단은 마니산 꼭대기(높이 472 m)에 있어요. 가장 가까운 정류장에서도 산길을 1 km 넘게 올라가야 해서 길 찾기에 넣지 않았어요.",
+  };
+  function tripWhy(lm) {
+    if (TRIP_NOTE[lm.id]) return TRIP_NOTE[lm.id];
+    let d = Infinity; for (const r of bus || []) for (const p of r.stops) { if (Math.abs(p[2] - lm.center[1]) > 0.05) continue; d = Math.min(d, meters([p[1], p[2]], lm.center)); }
+    return d > 1000 ? `이 게임의 버스 자료에는 가까운 정류장이 없어요${d < Infinity ? `(가장 가까운 곳도 약 ${(d / 1000).toFixed(1)} km)` : ""}.` : "역에서 이어지는 버스를 이 게임의 자료에서 찾지 못했어요.";
+  }
+  // ── 코스 여행: 정해 둔 장소 여러 곳을 차례로 가요. 한 곳에 닿으면 그곳에서 가까운 역부터 다음 장소로 가는 길을 다시 찾아요 ──────────
+  const COURSES = [
+    { id: "port", name: "⚓ 개항장 코스", stops: ["paeru", "dapdong", "baedari"] },
+    { id: "songdo", name: "🏙️ 송도에서 소래까지 코스", stops: ["tribowl", "woninjae", "sorae-port"] },
+    { id: "bupyeong", name: "🏯 부평·계양 역사 코스", stops: ["mitsubishi-houses", "bupyeong-dohobu", "gyeyang-fortress"] },
+    { id: "munhak", name: "📜 문학 옛 인천 코스", stops: ["incheon-dohobu", "munhak-stadium", "incheon-city-hall"] },
+  ].filter((c) => c.stops.every((id) => places.some((l) => l.id === id)));
+  let course = null;   // { c: 코스, k: 다음에 갈 차례, from: 길 찾기를 시작할 역, start: 처음 출발역, plan }
+  const nearStation = (at) => { let b = null, bd = Infinity; for (const st of stations.values()) { if (st.lines.every((l) => l.id === "wolmi" || l.id === "maglev")) continue; const d = meters(st.at, at); if (d < bd) { bd = d; b = st.name; } } return b; };
+  function courseArrive(L, lm) {   // 코스의 이번 장소에 닿았어요: 다음 차례로 넘기고, 모두 돌았으면 코스 도장
+    if (!course || course.c.stops[course.k] !== lm.id) return "";
+    course.k++; course.from = nearStation(lm.center) || course.from;
+    if (course.k < course.c.stops.length) { const nx = places.find((l) => l.id === course.c.stops[course.k]); return `<p class="ride-end"><button type="button" class="bus-show" data-trip="course">🗺️ 다음 장소로: ${esc(nx.name)}</button></p>`; }
+    L.courses = L.courses || []; if (!L.courses.includes(course.c.id)) L.courses.push(course.c.id); saveLog(L);
+    return `<p class="ride-mission ok">🏅 <b>${esc(course.c.name)}</b>를 모두 돌았어요! 코스 도장을 받았어요.</p><p class="ride-end"><button type="button" class="bus-show" data-trip="course">코스 기록 보기</button></p>`;
+  }
+  function courseHtml() {
+    const c = course.c, n = c.stops.length, lmOf = (id) => places.find((l) => l.id === id), stopBtn = `<button type="button" class="bus-hide" data-trip="course-stop">코스 그만두기</button>`;
+    const list = `<ol class="trip-steps">${c.stops.map((id, i) => `<li class="${i < course.k ? "done" : i === course.k ? "now" : ""}">${i < course.k ? "✅" : "📍"} <b>${esc(lmOf(id).name)}</b></li>`).join("")}</ol>`;
+    if (course.k >= n) return `<div class="trip-plan"><p class="ride-mission ok">🏅 <b>${esc(c.name)}</b>를 모두 돌았어요! 코스 도장을 받았어요.</p>${list}<p class="ride-end"><button type="button" class="bus-show" data-trip="course-stop">다른 코스 고르기</button></p></div>`;
+    const lm = lmOf(c.stops[course.k]); let P = null; try { P = planTrip(course.from, lm); } catch { /* 길을 못 찾은 것으로 */ } course.plan = P;
+    const head = `<p class="ride-sub">🗺️ ${esc(c.name)} · ${n}곳 가운데 ${course.k + 1}번째 · ${course.k ? "가까운 역" : "출발역"}: ${esc(course.from)}역</p>${list}`;
+    if (!P) return `<div class="trip-plan">${head}<p class="ride-mission">😅 ${esc(course.from)}역에서 <b>${esc(lm.name)}</b>까지는 길을 찾지 못했어요.<br>${tripWhy(lm)}</p><p class="ride-end">${stopBtn}</p></div>`;
+    if (!P.legs.length) return `<div class="trip-plan">${head}<p class="ride-mission ok">🚶 다음 장소 <b>${esc(lm.name)}</b>까지는 걸어서 약 ${walkMin(P.walk)}분이에요. 탈것 없이 걸어가요!</p><p class="ride-end"><button type="button" class="bus-show" data-trip="course-walk">🚶 걸어서 도착!</button> ${stopBtn}</p></div>`;
+    return `<div class="trip-plan">${head}<p class="ride-sub">다음 장소: <b>${esc(lm.name)}</b> · 탈것 ${P.legs.length}번 · 약 ${P.min}분</p>${planHtml(P)}<p class="ride-end"><button type="button" class="bus-show" data-trip="course-go">🧭 출발</button> ${stopBtn}</p></div>`;
+  }
+  function courseAct(a, b) {
+    if (a === "course-start") { const c = COURSES.find((x) => x.id === b.dataset.course), from = $("[data-trip-from]", tripPane)?.value; if (!c || !stations.has(from) || trip) return; tripPane.insertAdjacentHTML("beforeend", `<p class="transit-toward">길을 찾는 중…</p>`); loadBus().catch(() => null).then(() => { if (trip) return; course = { c, k: 0, from, start: from }; tripDraft = null; renderTrip(); }); }
+    else if (a === "course-stop") { course = null; if (trip) tripStop(); renderTrip(); }
+    else if (a === "course-go" && course?.plan?.legs?.length) { const P = course.plan; trip = { ...P, legs: P.legs.slice(), k: 0, rides: 0, km: 0, min: 0, paid: 0 }; mission = null; chain = null; renderTrip(); tripRun(); }
+    else if (a === "course-walk" && course?.plan && !course.plan.legs.length) { const L = loadLog(), lm = course.plan.lm; L.trips = L.trips || []; if (!L.trips.includes(lm.id)) L.trips.push(lm.id); saveLog(L); courseArrive(L, lm); sfx.ok(); renderTrip(); }
+  }
   function renderTrip() {
     const L = loadLog(), names = [...stations.keys()].filter((n) => !stations.get(n).lines.every((l) => l.id === "wolmi" || l.id === "maglev")).sort((a, b) => a.localeCompare(b, "ko")), lms = places.slice().sort((a, b) => a.name.localeCompare(b.name, "ko"));
-    const from = tripDraft?.start || L.tripFrom || "부평", to = tripDraft?.lm?.id || "";
+    const from = course?.start || tripDraft?.start || L.tripFrom || "부평", to = tripDraft?.lm?.id || "";
     let body = "";
-    if (trip) body = `<div class="trip-plan"><p class="ride-sub">🧭 지금 하는 여행: ${esc(trip.start)}역 → 📍 ${esc(trip.lm.name)}</p>${planHtml(trip, trip.k)}<p class="ride-end"><button type="button" class="bus-show" data-trip="next">이어서 가기</button> <button type="button" class="bus-hide" data-trip="stop">여행 그만두기</button></p></div>`;
-    else if (tripDraft?.none) body = `<p class="ride-mission">😅 ${esc(tripDraft.start)}역에서 <b>${esc(tripDraft.lm.name)}</b>까지는 이 게임의 전철과 시내버스로 가는 길을 찾지 못했어요. 광역버스나 배를 타야 하는 곳일 수 있어요. 다른 곳을 골라 봐요.</p>`;
+    if (trip) body = `<div class="trip-plan">${course ? `<p class="ride-sub">🗺️ ${esc(course.c.name)} · ${course.c.stops.length}곳 가운데 ${Math.min(course.k + 1, course.c.stops.length)}번째</p>` : ""}<p class="ride-sub">🧭 지금 하는 여행: ${esc(trip.start)}역 → 📍 ${esc(trip.lm.name)}</p>${planHtml(trip, trip.k)}<p class="ride-end"><button type="button" class="bus-show" data-trip="next">이어서 가기</button> <button type="button" class="bus-hide" data-trip="stop">여행 그만두기</button></p></div>`;
+    else if (course) body = courseHtml();
+    else if (tripDraft?.none) body = `<p class="ride-mission">😅 ${esc(tripDraft.start)}역에서 <b>${esc(tripDraft.lm.name)}</b>까지는 전철과 버스로 가는 길을 찾지 못했어요.<br>${tripWhy(tripDraft.lm)}<br>다른 곳을 골라 봐요.</p>`;
     else if (tripDraft?.legs && !tripDraft.legs.length) body = `<p class="ride-mission ok">🚶 ${esc(tripDraft.start)}역에서 <b>${esc(tripDraft.lm.name)}</b>까지는 걸어서 약 ${walkMin(tripDraft.walk)}분이에요. 탈것 없이 걸어가면 돼요!</p>`;
-    else if (tripDraft?.legs) body = `<div class="trip-plan"><p class="ride-sub">찾은 길 · 탈것 ${tripDraft.legs.length}번 · 갈아타고 걷는 시간까지 약 ${tripDraft.min}분</p>${planHtml(tripDraft)}<p class="ride-end"><button type="button" class="bus-show" data-trip="go">🧭 여행 시작</button></p><p class="ride-note">가장 빨리 가는 길을 어림으로 찾은 거예요. 진짜 길 찾기 앱과는 다를 수 있어요.</p></div>`;
+    else if (tripDraft?.legs) body = `<div class="trip-plan"><p class="ride-sub">찾은 길 · 탈것 ${tripDraft.legs.length}번 · 갈아타고 걷는 시간까지 약 ${tripDraft.min}분</p>${planHtml(tripDraft)}<p class="ride-end"><button type="button" class="bus-show" data-trip="go">🧭 여행 시작</button></p>${tripDraft.far ? `<p class="ride-note">🔭 가까운 길이 없어서 더 넓게 찾았어요. 버스를 갈아타거나 조금 더 걸어야 해요.</p>` : ""}${tripDraft.legs.some((g) => g.kind === "bus" && g.r.kind === "red") ? `<p class="ride-note">광역버스는 요금이 따로 정해져 있어서, 이 여행의 요금에는 넣지 않아요.</p>` : ""}<p class="ride-note">가장 빨리 가는 길을 어림으로 찾은 거예요. 진짜 길 찾기 앱과는 다를 수 있어요.</p></div>`;
     tripPane.innerHTML = `<p class="transit-line-info">출발역과 가고 싶은 곳을 고르면 길을 찾아 줘요. 전철 타기 → 갈아타기 → 버스까지 차례대로 이어서 가는 진짜 여행이에요.</p>
-      <div class="trip-form"><label>출발역 <select data-trip-from${trip ? " disabled" : ""}>${names.map((n) => `<option${n === from ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label><label>가고 싶은 곳 <select data-trip-to${trip ? " disabled" : ""}><option value="">랜드마크 고르기</option>${lms.map((l) => `<option value="${esc(l.id)}"${l.id === to ? " selected" : ""}>${(L.trips || []).includes(l.id) ? "✅ " : ""}${esc(l.name)}</option>`).join("")}</select></label><button type="button" class="bus-show" data-trip="find"${trip ? " disabled" : ""}>🔎 길 찾기</button></div>${body}
-      <p class="ride-note">여행 도장 <b>${(L.trips || []).length}</b>개 · 끝까지 가면 그곳의 여행 도장을 받아요.</p>`;
+      <div class="trip-form"><label>출발역 <select data-trip-from${trip || course ? " disabled" : ""}>${names.map((n) => `<option${n === from ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label><label>가고 싶은 곳 <select data-trip-to${trip || course ? " disabled" : ""}><option value="">랜드마크 고르기</option>${lms.map((l) => `<option value="${esc(l.id)}"${l.id === to ? " selected" : ""}>${(L.trips || []).includes(l.id) ? "✅ " : ""}${esc(l.name)}</option>`).join("")}</select></label><button type="button" class="bus-show" data-trip="find"${trip || course ? " disabled" : ""}>🔎 길 찾기</button></div>${body}
+      ${!trip && !course && COURSES.length ? `<p class="ride-sub">🗺️ 코스 여행 — 위에서 고른 출발역에서 떠나 여러 곳을 차례로 가요</p><p class="bus-lms">${COURSES.map((c) => `<button type="button" class="transit-lm" data-trip="course-start" data-course="${c.id}">${(L.courses || []).includes(c.id) ? "✅ " : ""}${esc(c.name)} <small>${c.stops.map((id) => esc(places.find((l) => l.id === id).name)).join(" → ")}</small></button>`).join("")}</p>` : ""}
+      <p class="ride-note">여행 도장 <b>${(L.trips || []).length}</b>개 · 코스 도장 <b>${(L.courses || []).length}</b>개 · 끝까지 가면 그곳의 여행 도장을 받아요.</p>`;
   }
   function tripFind() {
     const start = $("[data-trip-from]", tripPane).value, lm = places.find((l) => l.id === $("[data-trip-to]", tripPane).value); if (!lm) { tripDraft = null; return renderTrip(); }
@@ -893,12 +995,12 @@
   }
   function tripStop() { trip = null; if (chain) chain.hold = false; xferWalk = false; tripChipPaint(); }
   function tripWin(L, walk) {   // 여행 끝: 도장을 찍고 지금까지의 기록을 보여 줘요
-    L.trips = L.trips || []; if (!L.trips.includes(trip.lm.id)) L.trips.push(trip.lm.id); L.tripFrom = trip.start; saveLog(L);
-    const html = `<p class="ride-mission ok">🎉 여행 성공! <b>${esc(trip.lm.name)}</b>까지 걸어서 약 ${walkMin(walk)}분이면 도착해요.<br>탈것 ${trip.rides}번 · ${trip.km.toFixed(1)} km · 타고 있던 시간 약 ${trip.min}분 · ${fareWho()} 요금은 모두 ${trip.paid.toLocaleString()}원<br>🧭 여행 도장을 받았어요!</p><p class="bus-lms"><button type="button" class="transit-lm" data-lm="${esc(trip.lm.id)}">📍 ${esc(trip.lm.name)} 보러 가기</button></p>`;
+    L.trips = L.trips || []; if (!L.trips.includes(trip.lm.id)) L.trips.push(trip.lm.id); L.tripFrom = course?.start || trip.start; saveLog(L);
+    const html = `<p class="ride-mission ok">🎉 여행 성공! <b>${esc(trip.lm.name)}</b>까지 걸어서 약 ${walkMin(walk)}분이면 도착해요.<br>탈것 ${trip.rides}번 · ${trip.km.toFixed(1)} km · 타고 있던 시간 약 ${trip.min}분 · ${fareWho()} 요금은 모두 ${trip.paid.toLocaleString()}원${trip.red ? " (광역버스 요금은 따로라서 뺐어요)" : ""}<br>🧭 여행 도장을 받았어요!</p><p class="bus-lms"><button type="button" class="transit-lm" data-lm="${esc(trip.lm.id)}">📍 ${esc(trip.lm.name)} 보러 가기</button></p>` + courseArrive(L, trip.lm);
     setTimeout(sfx.ok, 500); tripStop(); return html;
   }
   function tripAfter(R, lastI, to, km, min, F, diff, L) {   // 한 구간을 타고 내린 뒤: 다음 차례로 넘기거나, 길이 달라졌으면 다시 찾아요
-    const g = trip.legs[trip.k]; trip.rides++; trip.km += km; trip.min += min; trip.paid += R.paidNow || 0;
+    const g = trip.legs[trip.k]; trip.rides++; trip.km += km; trip.min += min; trip.paid += R.paidNow || 0; if (R.kind === "bus" && R.src.kind === "red") trip.red = true;
     const okLeg = diff === 0 && g && R.kind === g.kind && R.src === (g.kind === "bus" ? g.r : g.line) && R.i0 === g.i0 && to.name === legName(g),   // 계획한 곳에서 타서 계획한 곳에 내렸을 때만 다음 차례로
       nextBtn = (t) => `<p class="ride-end"><button type="button" class="bus-show" data-trip="next">${t}</button></p>`;
     if (okLeg) {
@@ -918,6 +1020,7 @@
     else if (a === "go" && tripDraft?.legs?.length) { trip = { ...tripDraft, legs: tripDraft.legs.slice(), k: 0, rides: 0, km: 0, min: 0, paid: 0 }; tripDraft = null; mission = null; chain = null; renderTrip(); tripRun(); }
     else if (a === "next") tripRun();
     else if (a === "stop") { tripStop(); renderTrip(); }
+    else if (a.startsWith("course")) courseAct(a, b);
   });
   tripPane.addEventListener("change", (e) => { if (e.target.closest("[data-trip-from], [data-trip-to]") && !trip) tripFind(); });
   if (tabs && busPane) { logPane.after(tripPane); $('[data-tab="mission"]', tabs)?.insertAdjacentHTML("beforebegin", `<button type="button" class="album-tab" role="tab" data-tab="trip" aria-selected="false">🧭 여행</button>`); }
