@@ -10,6 +10,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { CSS3DRenderer, CSS3DObject } from "three/addons/renderers/CSS3DRenderer.js";
+import { buildAvatar, disposeAvatar, animateAvatar, decode as decodeAvatar, myAvatar } from "./avatar.js?v=20261211-w181";
 
 const VER = new URL(import.meta.url).search || "";
 const NET = () => import(`./hall-net.js${VER}`);
@@ -56,8 +57,10 @@ const forExplorer = (base) => { const id = window.incheonGo?.getProfileId?.() ||
 function loadProfile() {
   let p = null;
   try { p = JSON.parse(localStorage.getItem(forExplorer(PROFILE_KEY))); } catch { /* 없음 */ }
-  if (!p) { try { const g = JSON.parse(localStorage.getItem(forExplorer("incheonGo.galleryProfile"))); if (g) p = { n: g.nickname, code: g.code }; } catch { /* 없음 */ } }
-  if (!p) { try { const b = JSON.parse(localStorage.getItem(PROFILE_KEY)); if (b?.code) p = { code: b.code }; } catch { /* 없음 */ } }   // 새 대원: 같은 기기의 학급 코드만 빌려요
+  // 아바타만 저장된 새 대원(별명·코드 없음)도 갤러리 별명·학급 코드를 빌려 와요
+  const fresh = !p?.n && !p?.code;
+  if (fresh) { try { const g = JSON.parse(localStorage.getItem(forExplorer("incheonGo.galleryProfile"))); if (g) p = { n: g.nickname, code: g.code, ...(p || {}) }; } catch { /* 없음 */ } }
+  if (fresh && !p?.code) { try { const b = JSON.parse(localStorage.getItem(PROFILE_KEY)); if (b?.code) p = { code: b.code, ...(p || {}) }; } catch { /* 없음 */ } }   // 새 대원: 같은 기기의 학급 코드만 빌려요
   return p || {};
 }
 function saveProfile(p) { try { localStorage.setItem(forExplorer(PROFILE_KEY), JSON.stringify(p)); } catch { /* 저장 못 해도 계속 */ } }
@@ -87,6 +90,7 @@ function build() {
         <button type="button" class="hall-btn skip" data-h-skip hidden title="유튜브 광고가 나오면 눌러요. 스크린 속 '광고 건너뛰기' 버튼을 직접 누를 수 있게 해요">⏭ 광고 건너뛰기</button>
       </div>
       <button type="button" class="hall-btn" data-h-sound title="소리 끄기/켜기">🔊</button>
+      <button type="button" class="hall-btn" data-h-me title="내 아바타 꾸미기" aria-label="내 아바타 꾸미기">🧑</button>
       <button type="button" class="hall-btn mic" data-h-mic hidden title="홀 안내 방송처럼 내 목소리를 모두에게 보내요">🎙️ 방송</button>
       <button type="button" class="hall-btn teacher" data-h-teacher hidden>🎛 선생님</button>
     </div>
@@ -97,6 +101,7 @@ function build() {
         <label>별명 <small>실제 이름 대신 별명 (12자까지)</small><input name="nick" required maxlength="12" placeholder="예: 갯벌탐험대" /></label>
         <label data-h-codewrap>학급 코드 <small>선생님이 알려 준 코드</small><input name="code" maxlength="24" placeholder="예: 6-3-K4PZ" /></label>
         <div class="hall-colors" role="radiogroup" aria-label="캐릭터 색">${COLORS.map((c, i) => `<button type="button" role="radio" data-h-color="${i}" style="--c:${c}" aria-label="색 ${i + 1}"></button>`).join("")}</div>
+        <button type="button" class="av-open" data-h-avatar>🧑 내 아바타 꾸미기 <small>친구들에게 보일 모습</small></button>
         <p class="hall-error" data-h-err aria-live="polite"></p>
         <button type="submit" class="answer-button continue" data-h-go>들어가기 →</button>
         <button type="button" class="hall-link" data-h-asteacher>선생님이세요? 선생님으로 들어가기</button>
@@ -125,10 +130,12 @@ function build() {
   $("[data-h-close]").addEventListener("click", close);
   ui.form.addEventListener("submit", (e) => { e.preventDefault(); submitJoin(); });
   ui.form.addEventListener("click", (e) => {
+    if (e.target.closest("[data-h-avatar]")) { import(`./avatar-editor.js${VER}`).then((m) => m.openAvatarEditor({ colorIdx: me.color, firstWalk: "michu" })); return; }
     const c = e.target.closest("[data-h-color]"); if (!c) return;
     me.color = Number(c.dataset.hColor); markColor();
   });
   ui.asTeacher.addEventListener("click", () => { me.teacher = !me.teacher; joinTeacherMode(); if (me.teacher) NET().then((n) => n.warmUp?.()); });
+  $("[data-h-me]").addEventListener("click", () => import(`./avatar-editor.js${VER}`).then((m) => m.openAvatarEditor({ colorIdx: me.color, firstWalk: "michu" })));
   ui.sit.addEventListener("click", () => { if (me.seat >= 0 || me.mode !== "walk") standUp(); else autoSit(); });
   ui.first.addEventListener("click", () => { view.seatPref = "first"; setView("first"); });
   ui.big.addEventListener("click", () => {
@@ -355,10 +362,18 @@ function mat(color, o = {}) {
 }
 let shadowTex = null, glowTex = null;
 function radialTex(stops) { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"); const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); stops.forEach(([a, s]) => g.addColorStop(a, s)); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); }
-export function makeAvatar(colorIdx, name) {
-  geos();
+// code: 내 아바타 글자(avatar.js). 있으면 꾸민 모습, 없으면 예전 등불지기(고른 색 망토)
+export function makeAvatar(colorIdx, name, code) {
   const teacher = colorIdx === TEACHER;
   const base = new THREE.Color(teacher ? TEACHER_COLOR : COLORS[colorIdx % COLORS.length]);
+  const cfg = decodeAvatar(code);
+  if (cfg) {
+    const root = buildAvatar(cfg, { teacher });
+    if (teacher) root.scale.setScalar(1.1);
+    const label = makeLabel(name, teacher, "#" + base.getHexString()); label.position.y = teacher ? 1.5 : 1.55; root.add(label);
+    root.userData.label = label; return root;
+  }
+  geos();
   const hex = "#" + base.getHexString(), light = "#" + base.clone().lerp(new THREE.Color(0xffffff), 0.5).getHexString(), dark = "#" + base.clone().multiplyScalar(0.55).getHexString();
   const cloth = mat(hex, { roughness: 0.7 }), clothIn = mat(dark, { roughness: 0.8, side: THREE.BackSide }), trim = mat(light, { roughness: 0.65 });
   const skin = mat("#ffdcc6", { roughness: 0.55 }), pants = mat("#363b4f", { roughness: 0.75 }), shoe = mat("#5b4333", { roughness: 0.6 });
@@ -457,41 +472,8 @@ function sparkle(p) {
 }
 // 걷는 모습: 실제로 움직인 거리만큼 발을 내딛어요(빨리 가면 보폭과 박자가 함께 커지고, 멈추면 발이 제자리로 모여요).
 // 몸은 걸음마다 살짝 오르내리고, 앞으로 기울고, 어깨가 다리와 반대로 비틀려요. 머리는 앞을 계속 바라봐요.
-const STRIDE = 0.95;   // 한 걸음 주기(왼발+오른발)에 나아가는 거리(m)
-export function animateAvatar(av, t, dt, walking, sitting, speed = walking ? SPEED : 0) {
-  // 걷는 팔다리는 '동작 줄이기' 설정이어도 움직여요 — 멈추면 발이 붙은 채 미끄러져 더 어색해요(꾸밈 흔들림만 줄여요).
-  const u = av.userData, calm = reducedMotion();
-  const k = Math.min(1, speed / SPEED);                       // 0(멈춤)~1(제일 빠름)
-  u.walk += ((walking ? 0.55 + 0.45 * k : 0) - u.walk) * Math.min(1, dt * (walking ? 9 : 6));
-  u.sit += ((sitting ? 1 : 0) - u.sit) * Math.min(1, dt * 7);
-  if (walking) u.phase += (speed * dt * Math.PI * 2) / STRIDE;
-  else { const near = Math.round(u.phase / Math.PI) * Math.PI; u.phase += (near - u.phase) * Math.min(1, dt * 6); }   // 멈추면 두 발을 모아요
-  const w = u.walk * (1 - u.sit), s1 = Math.sin(u.phase), c1 = Math.cos(u.phase);
-  const sw = s1 * 0.58 * w;
-  const sitLeg = -1.42 * u.sit;
-  // 다리: 앞으로 나가는 다리는 조금 더 들어 올려요(발끝이 바닥을 긁지 않게)
-  const lift = (x) => (x > 0 ? x * 1.12 : x * 0.9);
-  u.legs[0].rotation.x = lift(sw) + sitLeg; u.legs[1].rotation.x = lift(-sw) + sitLeg;
-  // 팔: 다리와 반대로, 살짝 늦게 흔들어요. 등불 든 팔은 덜 흔들어요.
-  const sa = Math.sin(u.phase - 0.35) * w;
-  u.arms[0].rotation.x = -sa * 0.75 - 0.45 * u.sit; u.arms[1].rotation.x = sa * 0.38 - 0.35 * u.sit;
-  u.arms[0].rotation.z = -0.28 - 0.06 * w; u.arms[1].rotation.z = 0.28 + 0.06 * w;
-  // 등불은 손에서 대롱대롱: 팔이 흔들리는 반대로 조금 늦게 따라와요
-  u.lanternSwing = (u.lanternSwing || 0) + ((-u.arms[1].rotation.x * 0.9) - (u.lanternSwing || 0)) * Math.min(1, dt * 6);
-  u.lantern.rotation.x = u.lanternSwing + (calm ? 0 : Math.sin(t * 2.3 + u.seed) * 0.08 * (1 - w));
-  const breathe = calm ? 0 : Math.sin(t * 2.1 + u.seed) * 0.012 * (1 - w);
-  const hop = t - u.hop < 0.45 ? Math.sin(((t - u.hop) / 0.45) * Math.PI) * 0.16 : 0;
-  // 몸: 발이 땅을 디딜 때 낮고, 다리가 모일 때 높아요(한 주기에 두 번)
-  u.body.position.y = (Math.abs(c1) * 0.045 - 0.012) * w + hop;
-  u.body.rotation.x = 0.09 * w * (0.6 + 0.4 * k);           // 앞으로 살짝 기울기
-  u.body.rotation.y = s1 * 0.12 * w;                         // 어깨 비틀기
-  u.body.rotation.z = s1 * 0.035 * w;                        // 좌우로 살짝 흔들기
-  u.body.scale.y = 1 + breathe;
-  u.head.rotation.y = -u.body.rotation.y * 0.8;              // 머리는 앞을 봐요
-  u.head.rotation.z = calm ? 0 : Math.sin(t * 0.7 + u.seed) * 0.05 * (1 - w) - u.body.rotation.z * 0.6;
-  u.head.rotation.x = -u.body.rotation.x * 0.7 + Math.abs(s1) * 0.03 * w - 0.04 * u.sit;
-  u.glassMat.emissiveIntensity = 1.3 + (calm ? 0 : Math.sin(t * 3 + u.seed) * 0.25);
-}
+// 걷기·앉기 움직임은 avatar.js 의 animateAvatar (내 아바타와 같이 써요)
+export { animateAvatar };
 
 // ── 스크린 · 액자: 영상과 그림은 웹 화면(DOM)으로 띄우고, 3D 장면에서는 그 자리에 '구멍'을 뚫어 뒤의 화면이 보이게 해요 ─────
 const PX = 100;   // 스크린 1 m = 100 px
@@ -825,7 +807,7 @@ function bindInput() {
   c.addEventListener("wheel", (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012)); }, { passive: false });
   const map = { w: "f", arrowup: "f", s: "b", arrowdown: "b", a: "l", arrowleft: "l", d: "r", arrowright: "r", q: "tl", e: "tr" };
   window.addEventListener("keydown", (e) => {
-    if (!ui || ui.wrap.hidden || /input|textarea|select/i.test(e.target?.tagName || "")) return;
+    if (!ui || ui.wrap.hidden || document.body.classList.contains("av-editing") || /input|textarea|select/i.test(e.target?.tagName || "")) return;
     if (e.key === "Escape") { if (!ui.panel.hidden) ui.panel.hidden = true; else if (view.mode === "big") setView(me.seat >= 0 ? "first" : "follow"); else close(); return; }
     const k = map[e.key.toLowerCase()]; if (k) { keys.add(k); e.preventDefault(); }
   });
@@ -1015,16 +997,34 @@ function stepFloats(dt) {
 }
 
 // ── 다른 친구들 ───────────────────────────────────────────────────────────
+const peerAvs = new Map();   // 친구 uid → 아바타 글자 (avatars/{코드}/{uid})
+function dropAv(av) { if (av?.userData?.avatar) disposeAvatar(av); else av?.removeFromParent(); }
+// 내 캐릭터: 꾸민 아바타가 있으면 그 모습으로. 꾸미기 창에서 저장하면 바로 바뀌고 친구들에게도 알려요.
+function makeMyAv() {
+  const pos = myAv?.position.clone(), yaw = myAv?.rotation.y;
+  if (myAv) dropAv(myAv);
+  myAv = makeAvatar(me.teacher ? TEACHER : me.color, me.nick || "나", myAvatar().code); myAv.userData.label.visible = false; scene.add(myAv);
+  if (pos) { myAv.position.copy(pos); myAv.rotation.y = yaw; }
+}
+window.addEventListener("incheon-go:avatar", (e) => {
+  if (!room || !myAv) return;
+  makeMyAv(); myAv.userData.hop = performance.now() / 1000;
+  room.setAvatar?.(e.detail?.code || "");
+});
+function onPeerAvatar(uid, a) {
+  peerAvs.set(uid, typeof a === "string" ? a : "");
+  const p = peers.get(uid); if (p) onPeer(uid, p.data);
+}
 function onPeer(uid, d) {
   const p = peers.get(uid);
-  if (!d) { if (p) { sparkle(p.av.position); scene.remove(p.av); peers.delete(uid); } rebuildOwners(); updatePeople(); return; }
-  const n = String(d.n || "친구").slice(0, 12), c = Number(d.c) || 0;
+  if (!d) { if (p) { sparkle(p.av.position); dropAv(p.av); peers.delete(uid); } rebuildOwners(); updatePeople(); return; }
+  const n = String(d.n || "친구").slice(0, 12), c = Number(d.c) || 0, a = peerAvs.get(uid) || "", key = n + c + a;
   if (!p) {
-    const av = makeAvatar(c, n); scene.add(av);
-    const q = { av, data: d, pos: new THREE.Vector3(+d.x || 0, +d.y || 0, +d.z || 0), yaw: +d.r || 0, key: n + c };
+    const av = makeAvatar(c, n, a); scene.add(av);
+    const q = { av, data: d, pos: new THREE.Vector3(+d.x || 0, +d.y || 0, +d.z || 0), yaw: +d.r || 0, key };
     av.position.copy(q.pos); peers.set(uid, q); sparkle(q.pos);
   } else {
-    if (p.key !== n + c) { scene.remove(p.av); p.av = makeAvatar(c, n); p.av.position.copy(p.pos); scene.add(p.av); p.key = n + c; }
+    if (p.key !== key) { dropAv(p.av); p.av = makeAvatar(c, n, a); p.av.position.copy(p.pos); p.av.rotation.y = p.yaw; scene.add(p.av); p.key = key; }
     p.data = d;
   }
   rebuildOwners(); updatePeople();
@@ -1153,8 +1153,7 @@ async function submitJoin() {
     wireRoom();
     ui.join.hidden = true; ui.bar.hidden = false; ui.hint.hidden = false; ui.hint.classList.remove("faded"); ui.hint.textContent = HINT;
     ui.teacherBtn.hidden = !me.teacher; ui.mic.hidden = !me.teacher; setMicUi();
-    if (myAv) scene.remove(myAv);
-    myAv = makeAvatar(me.teacher ? TEACHER : me.color, nick); myAv.userData.label.visible = false; scene.add(myAv);
+    makeMyAv();
     ui.err.textContent = "";
     view.mode = "follow"; view.yaw = me.yaw + Math.PI; view.pitch = 0.3; view.dist = 5.5; view.cd = null; view.pe = null; view.target.set(me.pos.x, me.h + 1, me.pos.z);
     updateViewButtons();
@@ -1173,6 +1172,8 @@ async function submitJoin() {
 }
 function wireRoom() {
   room.on("peer", (uid, d) => onPeer(uid, d));
+  room.on("avatar", (uid, a) => onPeerAvatar(uid, a));
+  room.setAvatar?.(myAvatar().code);
   room.on("state", (s) => applyState(s));
   room.on("react", (uid, e) => { const p = peers.get(uid); if (p) { showReact(p.av, Number(e) || 0); floatReact(Number(e) || 0); } });
   room.on("open", (o) => { if (!o && !me.teacher) { toast("선생님이 아트홀을 닫았어요. 지도로 돌아가요.", 4000); setTimeout(close, 3500); } });
@@ -1187,8 +1188,9 @@ async function close() {
   endMic(true); voiceTick(false); ui.onair.hidden = true; ui.mic.hidden = true; onAir.known = null;
   try { pa?.dispose(); } catch { /* 무시 */ } pa = null;
   const r = room; room = null;
-  for (const p of peers.values()) scene.remove(p.av); peers.clear(); seatOwner.clear();
-  if (myAv) { scene.remove(myAv); myAv = null; }
+  for (const p of peers.values()) dropAv(p.av); peers.clear(); seatOwner.clear();
+  if (myAv) { dropAv(myAv); myAv = null; }
+  peerAvs.clear();
   try { await r?.leave(); } catch { /* 무시 */ }
   for (const k of ["vid", "mus"]) { try { media[k]?.destroy(); } catch { /* 무시 */ } media[k] = null; }
   media.vidId = media.musId = media.imgKey = "";
@@ -1295,6 +1297,7 @@ function onPanelClick(e) {
 const tmp = new THREE.Vector3(), scrC = new THREE.Vector3();
 function frame(nowMs) {
   raf = requestAnimationFrame(frame);
+  if (document.body.classList.contains("av-editing")) { lastT = nowMs / 1000; return; }   // 꾸미기 창이 열린 동안은 쉬어요
   const t = nowMs / 1000, dt = Math.min(0.1, Math.max(0, t - lastT)); lastT = t;
   if (!hall) { renderer.render(scene, camera); return; }
   if (!room || !myAv) { idleCamera(t); renderer.render(scene, camera); if (!ytTouch.flat) cssRenderer.render(cssScene, camera); return; }

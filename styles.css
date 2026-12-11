@@ -2682,3 +2682,46 @@ body:has(.ride-done:not([hidden])) .trip-chip, body:has(.station-panel:not([hidd
 /* 수첩 카드: 낮은 화면(휴대폰 가로)에서도 잘리지 않게 */
 .walk-card { max-height: calc(100dvh - 30px); overflow-y: auto; overscroll-behavior: contain; }
 @media (max-height: 480px) { .walk-extra { max-height: 30vh; } }
+
+/* ── 🧑 내 아바타 꾸미기 (avatar-editor.js) ── */
+.walk-me { position: absolute; right: 14px; top: 64px; width: 42px; height: 42px; border: 1px solid rgba(255,255,255,.12); border-radius: 12px; background: rgba(10,22,18,.78); color: var(--ink); font-size: 20px; cursor: pointer; }
+.walk-me:hover { border-color: rgba(255,214,110,.7); }
+.av-open { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 14px; border-radius: 12px; border: 1px dashed rgba(255,214,110,.6); background: rgba(255,214,110,.08); color: #ffe39a; font: inherit; font-weight: 700; cursor: pointer; }
+.av-open small { color: var(--muted); font-weight: 500; }
+.av-ed { position: fixed; inset: 0; z-index: 120; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 440px); gap: 0; background: radial-gradient(ellipse at 30% 40%, rgba(60,80,70,.92), rgba(4,10,9,.94) 70%); color: var(--ink); }
+.av-stage { position: relative; min-height: 0; }
+.av-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.av-tip { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); margin: 0; padding: 4px 12px; border-radius: 999px; background: rgba(0,0,0,.35); color: rgba(255,255,255,.75); font-size: 12px; pointer-events: none; }
+.av-panel { display: flex; flex-direction: column; min-height: 0; margin: 12px; border-radius: 18px; padding: 14px 14px 12px; }
+.av-panel header { display: flex; align-items: center; justify-content: space-between; }
+.av-panel h3 { margin: 0; font-size: 19px; }
+.av-x { width: 36px; height: 36px; border: 0; border-radius: 50%; background: rgba(255,255,255,.08); color: var(--ink); font-size: 22px; cursor: pointer; }
+.av-tabs { display: flex; gap: 6px; margin: 10px 0 6px; overflow-x: auto; scrollbar-width: none; }
+.av-tabs button { flex: 0 0 auto; padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.04); color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.av-tabs button.on { background: #ffd76a; color: #1b1a12; border-color: #ffd76a; }
+.av-body { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 2px 8px; }
+.av-body h4 { margin: 12px 0 6px; font-size: 13px; color: var(--muted); font-weight: 700; }
+.av-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+.av-chip { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 12px; border: 2px solid rgba(255,255,255,.1); background: rgba(255,255,255,.05); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.av-chip span { font-size: 22px; line-height: 1.1; }
+.av-chip.on { border-color: #ffd76a; background: rgba(255,215,106,.14); }
+.av-chip.locked { opacity: .5; }
+.av-sw { display: flex; flex-wrap: wrap; gap: 7px; }
+.av-sw button { width: 32px; height: 32px; border-radius: 50%; border: 3px solid rgba(255,255,255,.15); background: var(--c); cursor: pointer; }
+.av-sw button.on { border-color: #fff; box-shadow: 0 0 0 2px #ffd76a; }
+.av-walk { display: grid; gap: 8px; }
+.av-walk button { display: grid; grid-template-columns: 46px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; text-align: left; padding: 10px 12px; border-radius: 14px; border: 2px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05); color: var(--ink); font: inherit; cursor: pointer; }
+.av-walk button.on { border-color: #ffd76a; background: rgba(255,215,106,.14); }
+.av-walk img, .av-walk span { grid-row: span 2; width: 46px; height: 46px; object-fit: contain; font-size: 34px; text-align: center; line-height: 46px; }
+.av-walk small { color: var(--muted); }
+.av-note { margin: 12px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.av-msg { min-height: 18px; margin: 6px 0 0; font-size: 13px; color: #ffe39a; }
+.av-panel footer { display: flex; gap: 8px; margin-top: 6px; }
+.av-rand { flex: 0 0 auto; padding: 0 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
+.av-save { flex: 1; margin: 0; }
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .av-ed { grid-template-columns: 1fr; grid-template-rows: minmax(190px, 38vh) minmax(0, 1fr); }
+  .av-panel { margin: 0 8px 8px; padding: 12px 10px 10px; }
+  .av-chips { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); }
+  .walk-me { right: 10px; top: 58px; width: 38px; height: 38px; font-size: 18px; }
+}

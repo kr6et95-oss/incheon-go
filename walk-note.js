@@ -185,8 +185,9 @@ export function createNote(api) {
     return g;
   }
   function startCarry(it) {
-    if (S.carry || !api.michu) return;
-    const obj = carryObject(it.item); api.michu.add(obj); S.carry = { it, obj, t0: performance.now() / 1000 };
+    const holder = api.carrier || api.michu;                                         // 내 아바타로 걸으면 아바타 어깨·손에
+    if (S.carry || !holder) return;
+    const obj = carryObject(it.item); holder.add(obj); S.carry = { it, obj, t0: performance.now() / 1000 };
     for (const g of S.markers) if (g.userData.kind === "drop") g.visible = g.userData.item === it;
     api.sound("pick"); api.setHint(it.hint || "짐을 졌어! 도착 자리까지 날라 보자.", true);
   }

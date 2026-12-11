@@ -1,0 +1,126 @@
+// 🧑 내 아바타 꾸미기 창: 왼쪽(휴대폰은 위)에 돌려 볼 수 있는 3D 미리보기, 오른쪽(아래)에 고르는 칸.
+// openAvatarEditor() → 저장하면 { code, walkAs }, 닫으면 null. 저장하면 'incheon-go:avatar' 알림이 가요(avatar.js).
+import * as THREE from "three";
+import { buildAvatar, disposeAvatar, animateAvatar, decode, encode, defaultCfg, randomCfg, progress, lockOf, myAvatar, saveMyAvatar,
+  OPTIONS, SKIN, HAIR_COL, PAL, PAL_NAMES } from "./avatar.js?v=20261211-w181";
+
+const TABS = [
+  ["face", "😊 얼굴"], ["hair", "💇 머리"], ["clothes", "👕 옷"], ["items", "🎒 소품"], ["walk", "🚶 걷기"],
+];
+const SKIN_NAMES = ["피부색 1 (아주 밝은 색)", "피부색 2", "피부색 3", "피부색 4", "피부색 5", "피부색 6 (아주 어두운 색)"];
+const HAIR_NAMES = ["검정", "흑갈색", "갈색", "밝은 갈색", "금발", "붉은 갈색", "회색", "파랑"];
+
+let open = null;   // 열려 있는 창 하나
+
+export function openAvatarEditor({ colorIdx = 5, title = "🧑 내 아바타", firstWalk = "avatar" } = {}) {
+  if (open) return open.promise;
+  const saved = myAvatar();
+  const state = { cfg: decode(saved.code) || defaultCfg(colorIdx), walkAs: saved.code ? saved.walkAs : firstWalk, tab: "face", prog: progress(), yaw: -0.35, drag: null };
+  const wrap = document.createElement("div");
+  wrap.className = "av-ed"; wrap.setAttribute("role", "dialog"); wrap.setAttribute("aria-modal", "true"); wrap.setAttribute("aria-label", "내 아바타 꾸미기");
+  wrap.innerHTML = `
+    <div class="av-stage"><canvas aria-label="아바타 미리보기 (끌어서 돌려 보기)"></canvas><p class="av-tip">↔ 끌어서 돌려 봐요</p></div>
+    <section class="av-panel glass">
+      <header><h3>${title}</h3><button type="button" class="av-x" data-av-x aria-label="닫기">×</button></header>
+      <nav class="av-tabs" role="tablist">${TABS.map(([id, t]) => `<button type="button" role="tab" data-av-tab="${id}">${t}</button>`).join("")}</nav>
+      <div class="av-body" data-av-body></div>
+      <p class="av-msg" data-av-msg aria-live="polite"></p>
+      <footer><button type="button" class="av-rand" data-av-rand>🎲 마음대로 뽑기</button><button type="button" class="answer-button continue av-save" data-av-save>저장하기</button></footer>
+    </section>`;
+  document.body.appendChild(wrap);
+  const $ = (s) => wrap.querySelector(s);
+  const body = $("[data-av-body]"), msg = $("[data-av-msg]"), canvas = $("canvas");
+
+  // ── 미리보기 ──
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xfff4e0, 0x40504a, 1.6));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(1.5, 3, 2.5); scene.add(sun);
+  const rimL = new THREE.DirectionalLight(0xffd9a0, 0.8); rimL.position.set(-2, 1.5, -2); scene.add(rimL);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(0.55, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.08 }));
+  scene.add(floor);
+  const camera = new THREE.PerspectiveCamera(28, 1, 0.05, 20);
+  let av = null, raf = 0, last = performance.now() / 1000, t0 = last;
+  const rebuild = () => { const old = av; av = buildAvatar(state.cfg); av.rotation.y = state.yaw; scene.add(av); if (old) { av.userData.phase = old.userData.phase; disposeAvatar(old); } };
+  const size = () => {
+    const r = canvas.parentElement.getBoundingClientRect(), w = Math.max(10, r.width), h = Math.max(10, r.height);
+    renderer.setSize(w, h, false); camera.aspect = w / h;
+    const fit = camera.aspect < 0.8 ? 4.2 : 3.4;                           // 좁은 화면은 조금 멀리서
+    camera.position.set(0, 0.82, fit); camera.lookAt(0, 0.64, 0); camera.updateProjectionMatrix();
+  };
+  const loop = () => {
+    raf = requestAnimationFrame(loop);
+    const t = performance.now() / 1000, dt = Math.min(0.05, t - last); last = t;
+    if (!state.drag) state.yaw += dt * 0.25;
+    if (av) { av.rotation.y = state.yaw; const walking = (t - t0) % 9 > 6.2; animateAvatar(av, t, dt, walking, false, walking ? 1.6 : 0); }
+    renderer.render(scene, camera);
+  };
+  canvas.addEventListener("pointerdown", (e) => { state.drag = { x: e.clientX, yaw: state.yaw }; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener("pointermove", (e) => { if (state.drag) state.yaw = state.drag.yaw + (e.clientX - state.drag.x) * 0.012; });
+  const up = () => { state.drag = null; };
+  canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up);
+  const ro = new ResizeObserver(size); ro.observe(canvas.parentElement);
+
+  // ── 고르는 칸 ──
+  const say = (t) => { msg.textContent = t; clearTimeout(say.t); if (t) say.t = setTimeout(() => { msg.textContent = ""; }, 3200); };
+  const chips = (field, label) => `<h4>${label}</h4><div class="av-chips">${OPTIONS[field].map(([ic, name], i) => {
+    const L = lockOf(field, i, state.prog), on = state.cfg[field] === i;
+    return `<button type="button" class="av-chip${on ? " on" : ""}${L ? " locked" : ""}" data-f="${field}" data-i="${i}" aria-pressed="${on}" ${L ? `aria-label="${name} (잠김: ${L.why})"` : ""}><span>${L ? "🔒" : ic}</span>${name}</button>`;
+  }).join("")}</div>`;
+  const swatches = (field, label, colors, names) => `<h4>${label}</h4><div class="av-sw" role="radiogroup" aria-label="${label}">${colors.map((c, i) =>
+    `<button type="button" role="radio" style="--c:${c}" data-f="${field}" data-i="${i}" aria-checked="${state.cfg[field] === i}" aria-label="${names[i]}" title="${names[i]}"${state.cfg[field] === i ? ' class="on"' : ""}></button>`).join("")}</div>`;
+  const draw = () => {
+    wrap.querySelectorAll("[data-av-tab]").forEach((b) => { const on = b.dataset.avTab === state.tab; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+    const c = state.cfg;
+    if (state.tab === "face") body.innerHTML = swatches("skin", "피부색", SKIN, SKIN_NAMES) + chips("eyes", "눈") + chips("mouth", "입") + chips("glasses", "안경");
+    else if (state.tab === "hair") body.innerHTML = chips("hair", "머리 모양") + swatches("hairColor", "머리 색", HAIR_COL, HAIR_NAMES);
+    else if (state.tab === "clothes") body.innerHTML = chips("top", "윗옷") + swatches("topColor", "윗옷 색", PAL, PAL_NAMES) + chips("bottom", "아래옷") + swatches("bottomColor", "아래옷 색", PAL, PAL_NAMES) + swatches("shoes", "신발 색", PAL, PAL_NAMES);
+    else if (state.tab === "items") body.innerHTML = chips("hat", "모자") + (c.hat && c.hat !== 3 && c.hat !== 5 && c.hat !== 7 ? swatches("hatColor", "모자 색", PAL, PAL_NAMES) : c.hat === 3 || c.hat === 5 ? swatches("hatColor", "모자 띠 색", PAL, PAL_NAMES) : "")
+      + chips("back", "가방") + chips("hand", "손에 든 것") + (c.back || c.hand === 2 ? swatches("backColor", c.back ? "가방·깃발 색" : "깃발 색", PAL, PAL_NAMES) : "")
+      + `<p class="av-note">🔒 잠긴 꾸미기는 카드·기억 조각·미션을 모으면 열려요. 눌러 보면 방법이 나와요.</p>`;
+    else body.innerHTML = `<h4>걸어 보기에서 누구로 걸을까요?</h4>
+      <div class="av-walk">
+        <button type="button" data-walk="michu" class="${state.walkAs === "michu" ? "on" : ""}" aria-pressed="${state.walkAs === "michu"}"><img src="./assets/michu/happy.png" alt=""><b>미추로 걷기</b><small>지금처럼 등불지기 미추가 날아다녀요</small></button>
+        <button type="button" data-walk="avatar" class="${state.walkAs === "avatar" ? "on" : ""}" aria-pressed="${state.walkAs === "avatar"}"><span>🧑</span><b>내 아바타로 걷기</b><small>내가 꾸민 모습으로 걷고, 미추는 곁에서 같이 다녀요</small></button>
+      </div>
+      <p class="av-note">어느 쪽을 골라도 👥 함께 걷기와 🎵 아트홀에서는 친구들에게 내 아바타 모습이 보여요.</p>`;
+  };
+  wrap.addEventListener("click", (e) => {
+    const tab = e.target.closest("[data-av-tab]"); if (tab) { state.tab = tab.dataset.avTab; draw(); body.scrollTop = 0; return; }
+    const w = e.target.closest("[data-walk]"); if (w) { state.walkAs = w.dataset.walk; draw(); return; }
+    const b = e.target.closest("[data-f]"); if (!b) return;
+    const f = b.dataset.f, i = Number(b.dataset.i), L = lockOf(f, i, state.prog);
+    if (L) { say(`🔒 ${L.why}`); return; }
+    state.cfg = { ...state.cfg, [f]: i };
+    if (f === "hat" && i === 4 && state.cfg.hair === 2) say("두건 아래로 긴 머리가 살짝 보여요.");
+    rebuild(); draw();
+    if (av) av.userData.hop = performance.now() / 1000;
+  });
+  $("[data-av-rand]").addEventListener("click", () => { state.cfg = randomCfg(state.prog); rebuild(); draw(); av.userData.hop = performance.now() / 1000; });
+
+  let resolve;
+  const promise = new Promise((r) => { resolve = r; });
+  const close = (result) => {
+    cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener("keydown", onKey, true);
+    behind.forEach((v) => { v.inert = false; }); document.body.classList.remove("av-editing");
+    disposeAvatar(av); av = null; floor.geometry.dispose(); floor.material.dispose();
+    renderer.dispose(); renderer.forceContextLoss?.();                       // 휴대폰은 그림판(WebGL)이 몇 개 안 돼요: 바로 돌려줘요
+    wrap.remove(); open = null; resolve(result);
+  };
+  // Esc 는 꾸미기 창만 닫아요(뒤의 걸어 보기·아트홀까지 닫히지 않게). 다른 키는 장면이 스스로 무시해요(av-editing).
+  const onKey = (e) => { if (e.key === "Escape") { e.stopImmediatePropagation(); e.preventDefault(); close(null); } };
+  window.addEventListener("keydown", onKey, true);
+  const behind = [...document.querySelectorAll(".walk-view, .hall-view")].filter((v) => !v.inert);
+  behind.forEach((v) => { v.inert = true; });
+  document.body.classList.add("av-editing");
+  $("[data-av-x]").addEventListener("click", () => close(null));
+  $("[data-av-save]").addEventListener("click", () => {
+    const code = encode(state.cfg); saveMyAvatar(code, state.walkAs);
+    close({ code, walkAs: state.walkAs });
+  });
+  open = { promise };
+  rebuild(); draw(); size(); loop();
+  setTimeout(() => $("[data-av-tab].on")?.focus(), 50);
+  return promise;
+}

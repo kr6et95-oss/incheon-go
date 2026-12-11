@@ -78,7 +78,7 @@ class LocalRoom extends Emitter {
     this.ch.onmessage = (e) => this.onMsg(e.data);
     try { this.state = JSON.parse(localStorage.getItem(this.stateKey)) || null; } catch { this.state = null; }
     this.post({ t: "hello", uid: this.uid, p: this.me });
-    this.timer = setInterval(() => { this.post({ t: "p", uid: this.uid, p: this.me }); this.gc(); }, 2000);
+    this.timer = setInterval(() => { this.post({ t: "p", uid: this.uid, p: this.me }); if (this.av) this.post({ t: "av", uid: this.uid, a: this.av }); this.gc(); }, 2000);
     this.bye = () => this.post({ t: "bye", uid: this.uid });
     window.addEventListener("pagehide", this.bye);
     setTimeout(() => { this.emit("open", true); this.emit("state", this.state); this.emit("voiceOn", false); }, 0);
@@ -87,12 +87,13 @@ class LocalRoom extends Emitter {
   now() { return Date.now(); }
   onMsg(m) {
     if (!m || m.uid === this.uid) return;
-    if (m.t === "hello") { this.peer(m.uid, m.p); this.post({ t: "p", uid: this.uid, p: this.me }); if (this.onAir) this.post({ t: "von", uid: this.uid, on: true }); if (this.mine) this.post({ t: "more", uid: this.uid, m: this.mine }); }
+    if (m.t === "hello") { this.peer(m.uid, m.p); this.post({ t: "p", uid: this.uid, p: this.me }); if (this.av) this.post({ t: "av", uid: this.uid, a: this.av }); if (this.onAir) this.post({ t: "von", uid: this.uid, on: true }); if (this.mine) this.post({ t: "more", uid: this.uid, m: this.mine }); }
     else if (m.t === "p") this.peer(m.uid, m.p);
     else if (m.t === "bye") this.drop(m.uid);
     else if (m.t === "state") { this.state = m.s; this.emit("state", m.s); }
     else if (m.t === "react") this.emit("react", m.uid, m.e);
     else if (m.t === "more") this.emit("more", m.uid, m.m);
+    else if (m.t === "av") this.emit("avatar", m.uid, typeof m.a === "string" ? m.a : "");
     else if (m.t === "voice") this.emit("voice", m.q, m.at, m.d);
     else if (m.t === "von") { this.voiceFrom = m.on ? m.uid : null; this.emit("voiceOn", !!m.on); }
   }
@@ -115,6 +116,7 @@ class LocalRoom extends Emitter {
   async setSky(s) { return this.setState({ ...(this.state || {}), sky: s || null }); }       // 함께 걷기 하늘(밤·불꽃놀이) — 연습 모드는 장소마다 'state'
   async setCall(c) { return this.setState({ ...(this.state || {}), call: c || null }); }      // 함께 걷기 '모두 모여'
   sendMore(m) { this.mine = { ...m }; this.post({ t: "more", uid: this.uid, m: this.mine }); }   // 함께 걷기 반응·찾은 조각
+  setAvatar(a) { this.av = typeof a === "string" ? a : ""; this.post({ t: "av", uid: this.uid, a: this.av }); }   // 내 아바타 글자(avatar.js)
   async leave() {
     if (this.onAir) this.voiceOn(false);
     clearInterval(this.timer); this.bye(); window.removeEventListener("pagehide", this.bye);
@@ -166,6 +168,19 @@ function friendly(e) {
   return new HallError("unknown", "연결하지 못했어요. 잠시 뒤 다시 해 보세요.");
 }
 
+// 내 아바타: avatars/{학급 코드}/{uid} = 아바타 글자 (아트홀·함께 걷기가 같이 써요). 규칙이 아직 없으면 조용히 건너뛰어요.
+const AV_RE = /^1[0-9a-z]{16}$/;   // avatar.js 의 글자 모양과 같아요
+function watchAvatars(room) {
+  const fb = room.fb, all = fb.ref(fb.db, `avatars/${room.code}`);
+  const on = (s) => { if (s.key !== room.uid) room.emit("avatar", s.key, AV_RE.test(String(s.val() || "")) ? s.val() : ""); };
+  room.unsubs.push(fb.onChildAdded(all, on, () => {}), fb.onChildChanged(all, on, () => {}),
+    fb.onChildRemoved(all, (s) => { if (s.key !== room.uid) room.emit("avatar", s.key, ""); }, () => {}));
+}
+function putAvatar(room) {
+  if (room.left || !room.fb) return;
+  const r = room.fb.ref(room.fb.db, `avatars/${room.code}/${room.uid}`), a = AV_RE.test(room.av || "") ? room.av : null;
+  room.fb.set(r, a).then(() => { if (a && !room.avOD) { room.avOD = true; room.fb.onDisconnect(r).remove(); } }).catch(() => { /* 규칙이 아직 없으면 건너뛰어요 */ });
+}
 class FirebaseRoom extends Emitter {
   constructor(fb, code, me, teacher) {
     super();
@@ -196,7 +211,9 @@ class FirebaseRoom extends Emitter {
       fb.onDisconnect(meRef).remove(); fb.onDisconnect(reactRef).remove();
       fb.set(meRef, this.me).catch(() => {});
       if (this.onAir) { fb.set(this.r("voice/on"), true).catch(() => {}); fb.onDisconnect(this.r("voice")).remove(); }
+      if (this.av) { this.avOD = false; putAvatar(this); }
     }));
+    watchAvatars(this);
     const players = this.r("players");
     u.push(fb.onChildAdded(players, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, s.val(), true); }));
     u.push(fb.onChildChanged(players, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, s.val(), false); }));
@@ -219,6 +236,7 @@ class FirebaseRoom extends Emitter {
     this.fb.set(this.meRef, this.me).catch((e) => this.emit("error", friendly(e)));
   }
   react(e) { this.fb.set(this.reactRef, { e, t: this.fb.serverTimestamp() }).catch(() => {}); }
+  setAvatar(a) { this.av = typeof a === "string" ? a : ""; putAvatar(this); }
   voice(q, at, d) { if (!this.left) this.fb.set(this.r(`voice/s${q % 16}`), { q, t: at, d }).catch(() => {}); }
   async voiceOn(on) {
     this.onAir = !!on;
@@ -234,6 +252,7 @@ class FirebaseRoom extends Emitter {
       if (!open) {
         await this.fb.set(this.r("state"), null); await this.fb.set(this.r("players"), null); await this.fb.set(this.r("voice"), null);
         await this.fb.set(this.fb.ref(this.fb.db, `walks/${this.code}`), null).catch(() => {});   // 같은 학급 코드로 함께 걷던 자리도 비워요
+        await this.fb.set(this.fb.ref(this.fb.db, `avatars/${this.code}`), null).catch(() => {});
       }
     } catch (e) { throw friendly(e); }
   }
@@ -242,6 +261,7 @@ class FirebaseRoom extends Emitter {
     this.left = true;
     for (const f of this.unsubs) { try { f(); } catch { /* 이미 끊김 */ } }
     try { await this.fb.remove(this.meRef); await this.fb.remove(this.reactRef); } catch { /* 닫힌 홀 */ }
+    if (this.avOD) { try { await this.fb.remove(this.fb.ref(this.fb.db, `avatars/${this.code}/${this.uid}`)); } catch { /* 규칙 없음 */ } }
   }
 }
 
@@ -289,7 +309,9 @@ class FirebaseWalk extends Emitter {
       fb.onDisconnect(this.meRef).remove(); fb.set(this.meRef, this.me).catch(() => {});
       if (this.mine && this.moreRef) { fb.onDisconnect(this.moreRef).remove(); fb.set(this.moreRef, this.mine).catch(() => {}); }
       if (this.onAir) { const v = fb.ref(fb.db, `walks/${this.code}/voice`); fb.set(fb.ref(fb.db, `walks/${this.code}/voice/on`), true).catch(() => {}); fb.onDisconnect(v).remove(); }
+      if (this.av) { this.avOD = false; putAvatar(this); }
     }));
+    watchAvatars(this);
     u.push(fb.onChildAdded(all, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, s.val(), true); }));
     u.push(fb.onChildChanged(all, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, s.val(), false); }));
     u.push(fb.onChildRemoved(all, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, null); }));
@@ -332,12 +354,14 @@ class FirebaseWalk extends Emitter {
     } catch (e) { throw friendly(e); }
   }
   send(p) { this.me = safeMe(p); if (!this.left) this.fb.set(this.meRef, this.me).catch((e) => this.emit("error", friendly(e))); }
+  setAvatar(a) { this.av = typeof a === "string" ? a : ""; putAvatar(this); }
   async leave() {
     if (this.onAir) await this.voiceOn(false).catch(() => {});
     this.left = true;
     for (const f of this.unsubs) { try { f(); } catch { /* 이미 끊김 */ } }
     try { await this.fb.remove(this.meRef); } catch { /* 닫힌 코드 */ }
     if (this.moreOD) { try { await this.fb.remove(this.moreRef); } catch { /* 규칙 없음 */ } }
+    if (this.avOD) { try { await this.fb.remove(this.fb.ref(this.fb.db, `avatars/${this.code}/${this.uid}`)); } catch { /* 규칙 없음 */ } }
   }
 }
 // 함께 걷기에 들어가요. place = 랜드마크 id, me = { n, c, x, y, z, r, w }

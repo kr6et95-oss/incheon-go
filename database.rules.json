@@ -121,6 +121,16 @@
           }
         }
       }
+    },
+    "avatars": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.token.email != null && auth.token.email_verified == true && auth.token.email.toLowerCase() == 'teacher@example.com'",
+        "$uid": {
+          ".write": "auth != null && auth.uid == $uid && (!newData.exists() || root.child('halls').child($code).child('open').val() == true)",
+          ".validate": "newData.isString() && newData.val().matches(/^1[0-9a-z]{16}$/)"
+        }
+      }
     }
   }
 }
