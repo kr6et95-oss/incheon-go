@@ -5,10 +5,13 @@
 //  - 사진 명소: 가까이 가면 '사진 찍기' 단추가 나와요. 찍은 사진은 수첩에 붙어요(이번에 걷는 동안).
 //  - 공원 체험: 수상택시로 건너편 정류장까지, 카약 타기, 사슴에게 먹이 주기.
 //  - 그때와 지금: 1994 갯벌 → 2003 메운 땅 → 2009 공원 개장 → 지금, 장면을 바꿔 보여 줘요.
+//  - 나르기 체험(carry): 시작 자리에서 단추를 누르면 미추가 짐(물지게·연탄)을 지고, 도착 자리까지 가면 체험 완료 (달동네박물관).
+// 이름·제목은 설정에서 바꿔요: title(수첩 제목), storyLabel(이야기 이름), stampDone(도장 완주 말), activityTitle(체험 이름).
+// 설정에 없는 거리(사진·사슴·그때와 지금)는 단추도 만들지 않아요.
 // walk-3d.js 가 createNote(api) 로 만들고, 장면을 열 때 setup(), 장면마다 update(t, dt) 를 불러요.
 import * as THREE from "three";
 
-const NEAR_STAMP = 8, NEAR_STORY = 7, NEAR_PHOTO = 10, NEAR_DEER = 16, AWAY = 20;
+const NEAR_STAMP = 8, NEAR_STORY = 7, NEAR_PHOTO = 10, NEAR_DEER = 16, AWAY = 20, NEAR_CARRY = 3.6, NEAR_DROP = 2.6;
 
 function labelTexture(lines, { bg = "rgba(16,32,26,.88)", fg = "#fff6dc", accent = "#ffd76a", w = 320, h = 128 } = {}) {
   const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d");
@@ -22,7 +25,7 @@ function labelTexture(lines, { bg = "rgba(16,32,26,.88)", fg = "#fff6dc", accent
 }
 function makeLabel(lines, opt) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTexture(lines, opt), transparent: true, depthWrite: false }));
-  s.scale.set(3.0, 1.2, 1); s.renderOrder = 4; return s;
+  const k = opt?.scale || 1; s.scale.set(3.0 * k, 1.2 * k, 1); s.renderOrder = 4; return s;
 }
 function emojiTexture(ch, size = 128) {
   const c = document.createElement("canvas"); c.width = c.height = size; const g = c.getContext("2d");
@@ -74,7 +77,7 @@ function coreBlock(x, z, w, h) {
 }
 
 export function createNote(api) {
-  const S = { cfg: null, group: null, markers: [], cool: new Set(), photos: {}, fx: [], stage: -1, past: {}, vis: null, checkAt: 0, taxiFrom: null };
+  const S = { cfg: null, group: null, markers: [], cool: new Set(), photos: {}, fx: [], stage: -1, past: {}, vis: null, checkAt: 0, taxiFrom: null, carry: null };
   const key = () => `${api.world.id}#note`;
   const has = (k) => api.foundSet(key()).has(k);
   const mark = (k) => api.markFound(key(), k);
@@ -104,7 +107,7 @@ export function createNote(api) {
   }
   function addMarker(kind, item, at) {
     const g = new THREE.Group(); const [x, z, y] = at;
-    const col = { stamp: 0xc8323c, story: 0x6b4f3a, photo: 0x3f6fb5, deer: 0x5aa36a }[kind];
+    const col = { stamp: 0xc8323c, story: 0x6b4f3a, photo: 0x3f6fb5, deer: 0x5aa36a, carry: 0x8a6a3e, drop: 0xe9b425 }[kind];
     if (kind === "story") {                                                         // 안내판: 두 기둥 + 판 (글씨는 띄운 이름표로)
       for (const s of [-0.7, 0.7]) g.add(post(x + s, z, y, 0x5b4a3a));
       const b = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.1, 0.08), new THREE.MeshStandardMaterial({ color: 0xe9e0cc, roughness: 0.9 })); b.position.set(x, y + 1.6, z); b.castShadow = true; g.add(b);
@@ -112,40 +115,91 @@ export function createNote(api) {
       const b = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 1.0, 12), new THREE.MeshStandardMaterial({ color: 0xc8323c, roughness: 0.6 })); b.position.set(x, y + 0.5, z); b.castShadow = true; g.add(b);
       const top = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.08, 16), new THREE.MeshStandardMaterial({ color: 0xf7f3e8 })); top.position.set(x, y + 1.04, z); g.add(top);
     } else g.add(post(x, z, y, col));
-    const lab = kind === "photo" || kind === "deer" ? new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTexture(kind === "photo" ? "📷" : "🌿"), transparent: true, depthWrite: false })) : makeLabel(labelLines(kind, item));
-    if (kind === "photo" || kind === "deer") lab.scale.set(1.3, 1.3, 1);
-    lab.position.set(x, y + (kind === "story" ? 3.1 : kind === "stamp" ? 2.4 : 2.9), z); g.add(lab);
+    const ls = S.cfg.labelScale || 1;                                                // 좁은 실내 장면은 이름표를 작게(가까이서 보니까)
+    const lab = kind === "photo" || kind === "deer" ? new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTexture(kind === "photo" ? "📷" : "🌿"), transparent: true, depthWrite: false })) : makeLabel(labelLines(kind, item), { scale: ls });
+    if (kind === "photo" || kind === "deer") lab.scale.set(1.3 * ls, 1.3 * ls, 1);
+    lab.position.set(x, y + (kind === "story" ? 3.1 : kind === "stamp" ? 2.4 : 2.9) * (ls < 1 ? 0.8 : 1), z); g.add(lab);
     g.userData = { kind, item, at, lab };
     S.group.add(g); S.markers.push(g); return g;
   }
   function labelLines(kind, item) {
     if (kind === "stamp") return has(`stamp:${item.id}`) ? ["✅ 도장 완료", item.name] : ["🏅 스탬프", item.name];
-    if (kind === "story") return [`📜 ${item.year}`, "송도 이야기"];
+    if (kind === "story") return [`📜 ${item.year}`, S.cfg.storyLabel || "이야기"];
+    if (kind === "carry") return has(`fun:${item.id}`) ? ["✅ 체험 완료", item.name] : [`${item.emoji || "🎈"} 체험`, item.name];
+    if (kind === "drop") return ["⬇ 여기로 배달", item.toName || "도착"];
     return [item.name];
   }
   function refreshLabel(g) {
-    const { kind, item, lab } = g.userData; if (kind !== "stamp" && kind !== "story") return;
-    lab.material.map.dispose(); lab.material.map = labelTexture(labelLines(kind, item), kind === "stamp" && has(`stamp:${item.id}`) ? { accent: "#8ee08a" } : {}); lab.material.needsUpdate = true;
+    const { kind, item, lab } = g.userData; if (kind !== "stamp" && kind !== "story" && kind !== "carry") return;
+    const done = (kind === "stamp" && has(`stamp:${item.id}`)) || (kind === "carry" && has(`fun:${item.id}`));
+    lab.material.map.dispose(); lab.material.map = labelTexture(labelLines(kind, item), done ? { accent: "#8ee08a" } : {}); lab.material.needsUpdate = true;
   }
 
   function setup(data, def) {
     restore();                                                                   // 과거 장면을 보던 중에 다른 곳을 열어도 숨긴 것을 되돌려요
+    dropCarry();                                                                  // 지고 있던 짐(물지게·연탄)은 내려놓아요
     for (const k of Object.keys(S.past)) { const g = S.past[k]; g.removeFromParent(); g.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } }); }
     S.past = {};
     S.cfg = def.walk?.notebook || null; S.markers = []; S.cool.clear(); S.fx = []; S.stage = -1; S.vis = null; S.taxiFrom = null;
-    if (S.group) S.group.removeFromParent();
+    if (S.group) { S.group.removeFromParent(); S.group.traverse((o) => { if (o.isMesh || o.isSprite) { if (o.isMesh) o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } }); S.group = null; }   // 지난 장면의 표시·이름표 그림을 정리해요
     if (!S.cfg) return;
     S.group = new THREE.Group(); S.group.name = "notebook"; S.group.userData.layer = "park"; data.root.add(S.group);
     for (const it of S.cfg.stamps || []) { const p = place(it.at); if (p) addMarker("stamp", it, p); }
     for (const it of S.cfg.stories || []) { const p = place(it.at); if (p) addMarker("story", it, p); }
     for (const it of S.cfg.photos || []) { const p = place(it.at, it.y ?? 0.1); if (p) addMarker("photo", it, p); }
     if (S.cfg.deer) { const p = place(S.cfg.deer.at); if (p) addMarker("deer", S.cfg.deer, p); }
-    const mk = api.addButton;
+    for (const it of S.cfg.carry || []) {                                         // 나르기 체험: 시작 자리 표시 + 도착 자리 표시(짐을 졌을 때만 보여요)
+      const a = place(it.from), b = place(it.to); if (!a || !b) continue;
+      addMarker("carry", it, a); const d = addMarker("drop", it, b); d.visible = false;
+    }
+    const mk = api.addButton, btn = api.fun.btn;
     mk("note", "📒 탐험 수첩", openNotebook);
-    mk("then", "🕰 그때와 지금", () => openStage(0));
-    mk("photo", "📷 사진 찍기", takePhoto);
-    mk("feed", "🌿 사슴 먹이 주기", feedDeer);
-    api.fun.btn.photo.hidden = api.fun.btn.feed.hidden = true;
+    if (S.cfg.timeline?.length) mk("then", "🕰 그때와 지금", () => openStage(0));
+    if (S.cfg.photos?.length) { mk("photo", "📷 사진 찍기", takePhoto); btn.photo.hidden = true; }
+    if (S.cfg.deer) { mk("feed", "🌿 사슴 먹이 주기", feedDeer); btn.feed.hidden = true; }
+    for (const it of S.cfg.carry || []) { mk(`carry:${it.id}`, it.start || `${it.emoji || "🎈"} ${it.name}`, () => startCarry(it)); btn[`carry:${it.id}`].hidden = true; }
+    if (S.cfg.carry?.length) { mk("drop", "✋ 짐 내려놓기", () => { dropCarry(); api.setHint("짐을 내려놓았어. 다시 하려면 처음 자리로 가 봐.", true); }); btn.drop.hidden = true; }
+    api.ui.actions.hidden = false;                                                // 실내 장면(밤·불꽃 단추 없음)도 수첩 단추는 보여요
+  }
+
+  // ── 나르기 체험: 미추가 짐을 지고 도착 자리까지 ─────────────────────────────
+  function carryObject(kind) {
+    const g = new THREE.Group(); g.name = "carry";
+    const M = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75, ...o });
+    const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
+    if (kind === "coal") {                                                         // 새끼줄에 꿴 연탄 두 장
+      const coal = M(0x2b2b2e), top = M(0x3d3d41), rope = M(0xc2a36a, { roughness: 1 });
+      add(new THREE.CylinderGeometry(0.012, 0.012, 0.5, 5), rope, 0, -0.2, 0.3);
+      for (const y of [-0.52, -0.33]) { add(new THREE.CylinderGeometry(0.095, 0.095, 0.17, 12), coal, 0, y, 0.3); add(new THREE.CylinderGeometry(0.094, 0.094, 0.005, 12), top, 0, y + 0.087, 0.3); }
+      add(new THREE.TorusGeometry(0.1, 0.012, 5, 14), rope, 0, -0.42, 0.3).rotation.x = Math.PI / 2;
+    } else {                                                                       // 물지게: 어깨 막대 + 줄 + 물 담은 양동이 둘
+      const wood = M(0x7a5a3d), tin = M(0xa7adb1, { metalness: 0.3, roughness: 0.45 }), water = M(0x6f8fa0, { roughness: 0.2 }), rope = M(0x2a2a2a);
+      add(new THREE.BoxGeometry(1.5, 0.07, 0.08), wood, 0, 0.12, 0);
+      for (const x of [-0.65, 0.65]) {
+        add(new THREE.CylinderGeometry(0.008, 0.008, 0.5, 4), rope, x, -0.13, 0);
+        add(new THREE.CylinderGeometry(0.2, 0.16, 0.36, 14, 1, true), tin, x, -0.56, 0).material.side = THREE.DoubleSide;
+        add(new THREE.CircleGeometry(0.15, 14), tin, x, -0.74, 0).rotation.x = -Math.PI / 2;
+        add(new THREE.CircleGeometry(0.185, 14), water, x, -0.44, 0).rotation.x = -Math.PI / 2;
+      }
+    }
+    return g;
+  }
+  function startCarry(it) {
+    if (S.carry || !api.michu) return;
+    const obj = carryObject(it.item); api.michu.add(obj); S.carry = { it, obj, t0: performance.now() / 1000 };
+    for (const g of S.markers) if (g.userData.kind === "drop") g.visible = g.userData.item === it;
+    api.sound("pick"); api.setHint(it.hint || "짐을 졌어! 도착 자리까지 날라 보자.", true);
+  }
+  function dropCarry() {
+    if (!S.carry) return;
+    S.carry.obj.removeFromParent(); S.carry.obj.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+    S.carry = null; for (const g of S.markers) if (g.userData.kind === "drop") g.visible = false;
+  }
+  function finishCarry() {
+    const it = S.carry.it, sec = Math.round(performance.now() / 1000 - S.carry.t0); dropCarry();
+    mark(`fun:${it.id}`); S.markers.forEach(refreshLabel); api.sound("mission");
+    const all = S.cfg.carry || [], n = all.filter((c) => has(`fun:${c.id}`)).length;
+    card({ step: `${S.cfg.activityTitle || "🎈 체험"} ${n}/${all.length}`, title: it.title || `${it.name} 완료!`, text: `${it.text || ""}${sec > 0 ? ` (걸린 시간 ${sec}초)` : ""}`, michu: it.michu || "" });
   }
 
   // ── 스탬프 투어: 랜드마크 퀴즈 ───────────────────────────────────────
@@ -163,7 +217,7 @@ export function createNote(api) {
           opts.querySelectorAll("button").forEach((x) => { x.disabled = true; });
           box.appendChild(el("p", "note-stamp", `🏅 ${it.name} 도장 쾅!`));
           const n = all.filter((s) => has(`stamp:${s.id}`)).length;
-          api.ui.michu.textContent = n >= all.length ? "스탬프 투어 완주! 송도 랜드마크 박사가 됐어!" : (it.michu || "정답이야! 다음 랜드마크로 가 볼까?");
+          api.ui.michu.textContent = n >= all.length ? (S.cfg.stampDone || "스탬프 투어 완주!") : (it.michu || "정답이야! 다음 랜드마크로 가 볼까?");
           api.ui.step.textContent = `스탬프 투어 ${n}/${all.length}`;
           api.ui.ok.hidden = false; api.ui.ok.textContent = n >= all.length ? "스탬프 투어 완주! 계속 걷기 →" : "도장 받았어요! 계속 걷기 →";
           if (n >= all.length) setTimeout(() => api.sound("mission"), 400);
@@ -180,7 +234,7 @@ export function createNote(api) {
   function openStory(it) {
     mark(`story:${it.id}`);
     const all = S.cfg.stories, n = all.filter((s) => has(`story:${s.id}`)).length;
-    card({ step: `송도 이야기 ${n}/${all.length} · ${it.year}`, title: it.title, text: it.text, michu: it.michu || "" });
+    card({ step: `${S.cfg.storyLabel || "이야기"} ${n}/${all.length} · ${it.year}`, title: it.title, text: it.text, michu: it.michu || "" });
     api.sound("open");
   }
   // ── 사진 명소 ──────────────────────────────────────────────────
@@ -210,7 +264,7 @@ export function createNote(api) {
       S.fx.push({ s, t0: performance.now() / 1000 + k * 0.15, y0: s.position.y });
     }
     mark("fun:deer"); api.sound("correct");
-    card({ step: "공원 체험", title: S.cfg.deer.title || "🦌 사슴 농장", text: S.cfg.deer.text, michu: S.cfg.deer.michu || "" });
+    card({ step: (S.cfg.activityTitle || "🎈 체험").replace(/^\S+\s/, ""), title: S.cfg.deer.title || "🦌 사슴 농장", text: S.cfg.deer.text, michu: S.cfg.deer.michu || "" });
   }
   // ── 탐험 수첩 ──────────────────────────────────────────────────
   function openNotebook() {
@@ -221,11 +275,12 @@ export function createNote(api) {
       const ul = el("ul"); for (const i of items) { const li = el("li", i.done ? "done" : "", `${i.done ? "✅" : "⬜"} ${i.name}`); if (i.img) { const im = el("img"); im.src = i.img; im.alt = ""; li.appendChild(im); } ul.appendChild(li); }
       box.appendChild(ul);
     };
-    sec("🏅 스탬프 투어", (c.stamps || []).map((s) => ({ name: s.name, done: has(`stamp:${s.id}`) })));
-    sec("📜 송도 이야기", (c.stories || []).map((s) => ({ name: `${s.year} ${s.title}`, done: has(`story:${s.id}`) })));
-    sec("📷 사진 명소", (c.photos || []).map((s) => ({ name: s.name, done: has(`photo:${s.id}`), img: S.photos[s.id] })));
-    sec("🎈 공원 체험", (c.activities || []).map((s) => ({ name: s.name, done: has(`fun:${s.id}`) })));
-    card({ step: "탐험 수첩", title: "📒 센트럴파크 탐험 수첩", text: c.intro || "", michu: "도장대·안내판·📷 표시를 찾아다녀 봐!", extra: box, ok: "닫기" });
+    if (c.stamps?.length) sec("🏅 스탬프 투어", c.stamps.map((s) => ({ name: s.name, done: has(`stamp:${s.id}`) })));
+    if (c.stories?.length) sec(`📜 ${c.storyLabel || "이야기"}`, c.stories.map((s) => ({ name: `${s.year} ${s.title}`, done: has(`story:${s.id}`) })));
+    if (c.photos?.length) sec("📷 사진 명소", c.photos.map((s) => ({ name: s.name, done: has(`photo:${s.id}`), img: S.photos[s.id] })));
+    const acts = c.activities || c.carry || [];
+    if (acts.length) sec(c.activityTitle || "🎈 체험", acts.map((s) => ({ name: s.name, done: has(`fun:${s.id}`) })));
+    card({ step: "탐험 수첩", title: c.title || "📒 탐험 수첩", text: c.intro || "", michu: c.michu || "표시를 찾아다녀 봐!", extra: box, ok: "닫기" });
     api.sound("open");
   }
   // ── 그때와 지금 ────────────────────────────────────────────────
@@ -292,9 +347,19 @@ export function createNote(api) {
     }
     const busy = !api.ui.card.hidden || api.fun.ride || api.fun.plan || api.fun.hop || S.stage >= 0;
     const btn = api.fun.btn;
-    btn.photo.hidden = busy || !nearest("photo", NEAR_PHOTO);
-    btn.feed.hidden = busy || !nearest("deer", NEAR_DEER);
-    btn.then.hidden = btn.note.hidden = !!api.fun.show;
+    if (btn.photo) btn.photo.hidden = busy || !nearest("photo", NEAR_PHOTO);
+    if (btn.feed) btn.feed.hidden = busy || !nearest("deer", NEAR_DEER);
+    if (btn.then) btn.then.hidden = !!api.fun.show;
+    if (btn.note) btn.note.hidden = !!api.fun.show;
+    for (const g of S.markers) {                                                   // 나르기 체험 단추: 시작 자리 가까이에서, 짐이 없을 때
+      if (g.userData.kind !== "carry") continue; const b = btn[`carry:${g.userData.item.id}`];
+      if (b) b.hidden = busy || !!S.carry || dist(g.userData.at) > NEAR_CARRY;
+    }
+    if (btn.drop) btn.drop.hidden = busy || !S.carry;
+    if (S.carry && !busy) {
+      const tg = S.markers.find((g) => g.userData.kind === "drop" && g.userData.item === S.carry.it);
+      if (tg && dist(tg.userData.at) < NEAR_DROP) { finishCarry(); return; }
+    }
     for (const g of S.markers) {                                                   // 멀어지면 다시 열 수 있어요
       const id = `${g.userData.kind}:${g.userData.item.id}`;
       if (S.cool.has(id) && dist(g.userData.at) > AWAY) S.cool.delete(id);
@@ -311,6 +376,6 @@ export function createNote(api) {
   function onTaxiBoard(stop) { S.taxiFrom = stop; }
   function onTaxiLeave(stop) { if (stop && S.taxiFrom && stop !== S.taxiFrom) { mark("fun:taxi"); api.setHint("건너편 정류장에 도착! 수상택시 체험 완료 ✓", true); } S.taxiFrom = null; }
   function onKayak() { mark("fun:kayak"); }
-  function close() { restore(); }
+  function close() { restore(); dropCarry(); }
   return { setup, update, onTaxiBoard, onTaxiLeave, onKayak, close, state: S };
 }

@@ -8,7 +8,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { createNote } from "./walk-note.js?v=20261211-w172";
+import { createNote } from "./walk-note.js?v=20261211-w180";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const LOW_POWER = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700;
@@ -61,7 +61,7 @@ let coach = null, tapMark = null;
 let cardOk = null;                                                            // 카드 '확인' 단추가 할 일 (탐험 수첩 카드가 정해요)
 const note = createNote({
   get world() { return world; }, get me() { return me; }, get ui() { return ui; }, get fun() { return fun; },
-  get renderer() { return renderer; }, get scene() { return scene; }, get camera() { return camera; },
+  get renderer() { return renderer; }, get scene() { return scene; }, get camera() { return camera; }, get michu() { return michu; },
   sound: (n) => sound(n), setHint: (t, m) => setHint(t, m), markFound, foundSet, setCardOk: (f) => { cardOk = f; },
   addButton: (k, label, onClick) => { const b = document.createElement("button"); b.type = "button"; b.className = "walk-act"; b.textContent = label; b.addEventListener("click", (e) => { e.stopPropagation(); onClick(); }); ui.actions.appendChild(b); fun.btn[k] = b; return b; },
 });
@@ -650,7 +650,7 @@ function bindInput() {
     const dx = e.clientX - prev.x, dy = e.clientY - prev.y; pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 2 && pinch) {
       const [p, q] = [...pointers.values()]; const d = Math.hypot(p.x - q.x, p.y - q.y);
-      view.dist = THREE.MathUtils.clamp(pinch.dist * pinch.d / Math.max(20, d), 7, 45); return;
+      view.dist = THREE.MathUtils.clamp(pinch.dist * pinch.d / Math.max(20, d), 7, world?.data?.camMax || 45); return;
     }
     if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 8) downAt.moved = true;
     if (downAt?.moved) {
@@ -663,7 +663,7 @@ function bindInput() {
     downAt = null;
   };
   c.addEventListener("pointerup", up); c.addEventListener("pointercancel", (e) => { pointers.delete(e.pointerId); downAt = null; pinch = null; });
-  c.addEventListener("wheel", (e) => { e.preventDefault(); view.dist = THREE.MathUtils.clamp(view.dist * Math.exp(e.deltaY * 0.0012), 7, 45); }, { passive: false });
+  c.addEventListener("wheel", (e) => { e.preventDefault(); view.dist = THREE.MathUtils.clamp(view.dist * Math.exp(e.deltaY * 0.0012), 7, world?.data?.camMax || 45); }, { passive: false });
   window.addEventListener("keydown", (e) => {
     if (!ui || ui.wrap.hidden) return;
     if (e.key === "Escape") { if (!ui.card.hidden) ui.card.hidden = true; else close(); return; }
@@ -767,6 +767,7 @@ function walkTo(x, z, replan = false, y = null) {
 }
 const raycaster = new THREE.Raycaster();
 function tapAt(clientX, clientY) {
+  if (fun.ride?.kind === "seat" && !fun.ride.obj && fun.ride.S.quick) { fun.ride.t0 = -1e9; return; }   // 제자리에서 들여다보는 자리(달동네 가게 등): 화면을 누르면 그만 봐요
   if (!world || !ui.card.hidden) return;
   const r = ui.canvas.getBoundingClientRect();
   raycaster.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
@@ -850,7 +851,7 @@ async function buildWorld(def) {
   };
   statics.scene.traverse((o) => {
     if (!o.isMesh) return;
-    o.receiveShadow = true; o.castShadow = true;
+    o.receiveShadow = true; o.castShadow = !/-(ceil|mural|hall)/.test(o.name || "") && !/-(ceil|mural|hall)/.test(o.parent?.name || "");   // 실내 장면의 천장·벽 그림·전시실 벽은 그림자를 드리우지 않아요
     [].concat(o.material).forEach((m) => tune(m, true));
   });
   if (detail) {
@@ -885,6 +886,7 @@ async function buildWorld(def) {
     const sea = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: new THREE.Color(extras.sea.color || "#5f8796"), roughness: 0.4 }));
     sea.receiveShadow = true; sea.userData.layer = "ground"; addWaterShader(sea.material); root.add(sea);
   }
+  if (Array.isArray(extras.signs) && extras.signs.length) root.add(makeSigns(extras.signs));   // 가게 간판·표어·안내판 글씨
   const box = new THREE.Box3().setFromObject(statics.scene);
   const near = neighborSpots(def);
   for (const kind of [].concat(extras.backdrop || "towers")) { const bd = makeBackdrop(kind, box, { ...extras, avoid: near }); bd.userData.layer = "city"; root.add(bd); }
@@ -908,10 +910,31 @@ async function buildWorld(def) {
       tiles.push({ o, c: bs.center, r: bs.radius, far: f });
     });
   }
-  const data = { root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, viewFar: +extras.viewFar || 1, wakes: ownWakes };
+  const data = { root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, viewFar: +extras.viewFar || 1, wakes: ownWakes, camMax: +extras.camMax || 0, dusk: Math.min(1, Math.max(0, +extras.dusk || 0)) };
   cache.set(def.id, data);
   loadNeighbors(near, root, url, grid); // 둘레 랜드마크는 장면이 뜬 뒤 하나씩 나타나요
   return data;
+}
+
+// ── 글자판: extras.signs = [{ t: 큰 글씨, s: 작은 글씨, at: [x, y, z], yaw, w, h (m), bg, fg, edge }] ──
+// 모형(꼭짓점 색)으로는 한글을 쓰기 어려워, 그림판에 써서 판(앞면만)으로 세워요. 빛을 받지 않는 재질이라 어두운 실내에서도 읽혀요.
+function makeSigns(list) {
+  const g = new THREE.Group(); g.name = "walk-signs"; const fam = '"Pretendard", "Noto Sans KR", sans-serif';
+  for (const it of list) {
+    if (!Array.isArray(it.at) || !(it.w > 0) || !(it.h > 0)) continue;
+    const pxH = it.h >= 0.9 ? 320 : it.h >= 0.4 ? 192 : 128, pxW = Math.max(64, Math.min(2048, Math.round((pxH * it.w) / it.h)));
+    const c = document.createElement("canvas"); c.width = pxW; c.height = pxH; const x = c.getContext("2d");
+    x.fillStyle = it.bg || "#f1ead6"; x.fillRect(0, 0, pxW, pxH);
+    const ew = Math.max(3, Math.round(pxH * 0.035)); x.strokeStyle = it.edge || "rgba(0,0,0,.28)"; x.lineWidth = ew; x.strokeRect(ew / 2, ew / 2, pxW - ew, pxH - ew);
+    x.fillStyle = it.fg || "#222"; x.textAlign = "center"; x.textBaseline = "middle";
+    const fit = (txt, size, weight, maxW) => { let f = size; x.font = `${weight} ${f}px ${fam}`; while (x.measureText(txt).width > maxW && f > 10) { f -= 2; x.font = `${weight} ${f}px ${fam}`; } };
+    fit(String(it.t || ""), Math.round(pxH * (it.s ? 0.46 : 0.6)), 800, pxW * 0.9); x.fillText(String(it.t || ""), pxW / 2, pxH * (it.s ? 0.4 : 0.53));
+    if (it.s) { fit(String(it.s), Math.round(pxH * 0.22), 600, pxW * 0.9); x.fillText(String(it.s), pxW / 2, pxH * 0.79); }
+    const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(it.w, it.h), new THREE.MeshBasicMaterial({ map: tx, fog: true, color: new THREE.Color().setScalar(it.dim ?? 0.9) }));
+    m.position.set(it.at[0], it.at[1], it.at[2]); m.rotation.y = +it.yaw || 0; g.add(m);
+  }
+  return g;
 }
 
 // ── 둘레 랜드마크: walk.neighbors 에 적은 다른 랜드마크 모형을 실제 자리(경도·위도 차이 → 미터)에 세워요 ──
@@ -1960,6 +1983,7 @@ async function open(id) {
     const s = data.spots[f.spot]; if (!s) return null;
     const p = new THREE.Vector3(s[0], data.grid.dropAt(s[0], s[2], s[1]), s[2]);
     const group = makeFragment(p); group.visible = !found.has(f.spot); scene.add(group);
+    if (def.walk.lowBeams) { const b = group.userData.beam; b.scale.set(0.55, 0.22, 0.55); b.position.y = 4.4; }   // 실내: 빛기둥을 가늘고 짧게(천장 아래로, 여러 개가 겹쳐 눈부시지 않게)
     return { ...f, index: i, group, pos: p, taken: found.has(f.spot) };
   }).filter(Boolean);
   world = { id, def, ...data, data, frags, done: false };
@@ -1974,7 +1998,7 @@ async function open(id) {
   const next = frags.filter((f) => !f.taken).sort((a, b) => a.pos.distanceTo(me.pos) - b.pos.distanceTo(me.pos))[0];
   if (next) view.yaw = Math.atan2(me.pos.x - next.pos.x, me.pos.z - next.pos.z);
   view.yaw += world?.def?.walk?.startTurn || 0;   // 첫 화면을 나무·벽이 가리는 장면은 조금 돌려서 시작해요
-  view.dist = 14; view.cd = null; view.lift = 0; view.pitch = 0.4; view.target.set(me.pos.x, me.h + HOVER, me.pos.z);
+  view.dist = Math.min(14, data.camMax || 14); view.cd = null; view.lift = 0; view.pitch = 0.4; view.target.set(me.pos.x, me.h + HOVER, me.pos.z);
   updateCount();
   ui.loading.hidden = true;
   // 처음 걸어 보는 대원이면 미추가 차근차근 알려 줘요. 아니면 짧은 도움말만.
@@ -2484,7 +2508,7 @@ function setupFun(data) {
   ui.actions.innerHTML = "";
   setupRail(data); setupSeats(data);
   ui.actions.hidden = !fun.data && !rail.data && !seatRide.list.length;
-  if (!fun.data) { fun.nightOn = false; applyNight(0); return; }
+  if (!fun.data) { fun.nightOn = false; applyNight(data.dusk || 0); return; }   // 실내: 장면이 정한 어스름(extras.dusk)
   const mk = (key, label, onClick) => { const b = document.createElement("button"); b.type = "button"; b.className = "walk-act"; b.textContent = label; b.addEventListener("click", (e) => { e.stopPropagation(); onClick(); }); ui.actions.appendChild(b); fun.btn[key] = b; return b; };
   if (fun.data.lite) {
     fun.water = null; fun.stops = [];
@@ -2927,7 +2951,7 @@ function boardSeat(S) {
   if (fun.ride || fun.plan || fun.hop) return;
   fun.plan = { kind: "seatBoard", S }; me.goal = null; me.route = null; me.final = null;
   walkPlan(S.boardP[0], S.boardP[2], S.boardP[1]);
-  setHint(`${S.label.replace(/^\S+\s/, "").replace(" 타기", "")} 타러 가자!`, true); sound("open"); seatRide.checkAt = 0;
+  setHint(S.go || `${S.label.replace(/^\S+\s/, "").replace(" 타기", "")} 타러 가자!`, true); sound("open"); seatRide.checkAt = 0;
 }
 function updateSeatPlan(t) {
   const P = fun.plan; if (!P || fun.hop || !/^seat/.test(P.kind)) return;
@@ -3028,7 +3052,7 @@ function applyNight(k) {
   if (fun.lights) { fun.lights.visible = k > 0.02; fun.lights.material.opacity = k; }
 }
 function updateNight(dt) {
-  const want = fun.data && fun.nightOn ? 1 : 0;
+  const want = fun.data && fun.nightOn ? 1 : (fun.data ? 0 : world?.data?.dusk || 0);
   if (Math.abs(fun.night - want) > 1e-3) applyNight(fun.night + Math.sign(want - fun.night) * Math.min(Math.abs(want - fun.night), dt / 2.5));
 }
 // ── 불꽃놀이 쇼: 진짜 불꽃처럼 ─────────────────────────────────────────────────────────────
@@ -3501,6 +3525,7 @@ function frame(now) {
       if (a > best + 0.5) { best = a; lift = p - view.pitch; }
       if (a >= view.dist * 0.75) break;
     }
+    if (best < 2.2 && world?.camCollide) { const top = camAllow(1.35); if (top > best + 0.5) { lift = 1.35 - view.pitch; best = top; } }   // 사방이 막힌 좁은 골목: 벽 속으로 들어가지 말고 미추 바로 위에서 내려다봐요
   }
   view.lift = (view.lift ?? 0) + (lift - (view.lift ?? 0)) * Math.min(1, dt * 3);
   const allow = camAllow(view.pitch + view.lift);                     // 지금 실제 각도에서 막히지 않는 거리
