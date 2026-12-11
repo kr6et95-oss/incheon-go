@@ -56,6 +56,8 @@ for (ref, rid), ss in stops.items():
     # 원본 파일에서 '16-1' 같은 번호가 날짜('01월 16일')로 바뀌어 있어요 — 되돌려요
     m = re.match(r"^(\d\d)월 (\d\d)일$", ref)
     if m: a, b = int(m.group(1)), int(m.group(2)); ref = f"{b}-{a}" if b > 12 else f"{a}-{b}"
+    m = re.match(r"^Jan-(\d\d)$", ref)   # '43-1' 처럼 날이 31을 넘는 번호는 'Jan-43'(1943년 1월)으로 바뀌어 있어요
+    if m: ref = f"{m.group(1)}-1"
     ss.sort(); st = []
     for _, nm, sid, _ in ss:
         p = node.get(sid)

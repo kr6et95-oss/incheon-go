@@ -2641,3 +2641,19 @@ body.transit-riding .transit-layer, body.transit-riding .maplibregl-control-cont
   .intro-card h1 { font-size: 28px; padding-right: 56px; }
   .intro-michu { width: 56px; height: 64px; }
 }
+
+/* 여행 모드 */
+.transit-trip { display: grid; gap: 10px; } .transit-trip[hidden] { display: none; }
+.trip-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; }
+.trip-form label { display: grid; gap: 4px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.trip-form select { min-width: 0; padding: 9px 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,.2); background: rgba(12,22,32,.9); color: var(--ink); font-size: 16px; }
+.trip-plan { display: grid; gap: 8px; padding: 12px; border: 1px solid rgba(255,209,102,.4); border-radius: 12px; background: rgba(255,209,102,.07); }
+.trip-steps { margin: 0; padding: 0 0 0 22px; display: grid; gap: 7px; font-size: 13.5px; line-height: 1.5; }
+.trip-steps li.done { opacity: .55; text-decoration: line-through; } .trip-steps li.now { font-weight: 700; }
+.trip-steps small { color: var(--muted); } .trip-steps em { font-style: normal; font-size: 11px; padding: 1px 6px; border-radius: 999px; background: #ffd166; color: #2b1a02; }
+.ride-done .trip-steps { margin: 0 0 8px; }
+.trip-chip { position: fixed; z-index: 90; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 84px); transform: translateX(-50%); max-width: min(92vw, 520px); padding: 5px 12px; border-radius: 999px; background: rgba(12,22,32,.82); border: 1px solid rgba(255,209,102,.6); color: #fff; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.trip-chip[hidden] { display: none; } body:not(.transit-riding) .trip-chip { display: none; }
+body:has(.ride-done:not([hidden])) .trip-chip, body:has(.station-panel:not([hidden])) .trip-chip { display: none; }
+@media (max-width: 560px) { .trip-form { grid-template-columns: 1fr; } }
+.st-story { margin: 0 0 10px; padding: 9px 12px; border-radius: 12px; background: #fff6d8; border: 1px solid #f0d37a; color: #3a2c05; font-size: 14px; line-height: 1.55; }

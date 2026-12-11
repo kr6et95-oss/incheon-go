@@ -345,6 +345,32 @@ function build(K, cfg) {
   const alight = { "-1": [], 1: [] }; for (const s of [-1, 1]) if (cfg.dirs[s]) [-25, -10, 0, 5].forEach((x, k) => { const w = walker(171 + k * 13 + (s > 0 ? 7 : 0), x < -17 ? [[x, Y2, s * 4.0], [x, Y2, s * 6.5], [-18.6, Y2, s * 7.3]] : [[x, Y2, s * 4.0], [x, Y2, s * 6.1], [-17.9, Y2, s * 6.1], [-18.5, Y2, s * 7.3]], true); if (w) alight[s].push(w); });
   const boarders = { "-1": [], 1: [] }; for (const s of [-1, 1]) if (cfg.dirs[s] && cfg.mode !== "out") [-20, -5, 5].forEach((x, k) => { const w = walker(229 + k * 17 + (s > 0 ? 5 : 0), [[x + 0.95, Y2, s * 6.35], [x + 0.3, Y2, s * 5.7], [x, Y2, s * 4.0]], true); if (w) { w.face = s < 0 ? 0 : Math.PI; go(w, true); boarders[s].push(w); } });   // 문 옆에 줄 서 있다가, 내리는 사람이 다 내리면 타요
   // 길 안내 표시: 다음에 갈 곳 위에서 통통 튀는 노란 화살표
+  // ── 주요 역의 실제 특징(cfg.look): 1번 출구 앞에 그 역을 알아볼 수 있는 문과 조형물을 세워요. 걷는 길 바깥에 기둥을 둬서 아래로 지나다녀요 ──
+  if (cfg.look) try {
+    const L = cfg.look, AX = UG, a0 = UG ? 21.8 : -21.2, c0 = UG ? 0 : 3, hw = UG ? 7.0 : 7.6, ky = UG ? 0.85 : 0.68, dk = mat(0x2a3440), white = mat(0xf4f6f8);
+    const Bg = (a, b, y0, y1, c, d, m) => (AX ? B(a0 + a, a0 + b, YS + y0 * ky, YS + y1 * ky, c0 + c, c0 + d, m) : B(c0 + c, c0 + d, YS + y0 * ky, YS + y1 * ky, a0 + a, a0 + b, m));
+    const at = (o, a, y, c) => { o.position.set(AX ? a0 + a : c0 + c, YS + y * ky, AX ? c0 + c : a0 + a); st.add(o); return o; };
+    const sign = (w, h, y, bg, fg, sub = L.sub) => (AX ? [Math.PI / 2, -Math.PI / 2] : [Math.PI, 0]).forEach((ry, k) => { const p = at(plate(K, L.text, w, h * ky, bg, fg, sub), (AX ? 0.33 : -0.33) * (k ? -1 : 1), y, 0); p.rotation.y = ry; });   // 들어올 때·나갈 때 모두 읽히게 두 면
+    if (L.gate === "china") {   // 차이나타운 패루: 붉은 기둥, 초록 기와지붕 두 층
+      const red = mat(0xc0392b), green = mat(0x2e7d5b), gold = mat(0xe8b923);
+      for (const s of [-1, 1]) { Bg(-0.3, 0.3, 0, 5.0, s * hw - 0.3, s * hw + 0.3, red); Bg(-0.44, 0.44, 0, 0.5, s * hw - 0.44, s * hw + 0.44, M.concrete); Bg(-0.12, 0.12, 6.7, 6.95, s * 3.0 - 0.12, s * 3.0 + 0.12, gold); }
+      Bg(-0.25, 0.25, 4.0, 4.5, -hw, hw, red); Bg(-0.25, 0.25, 4.9, 5.2, -hw - 0.3, hw + 0.3, red); Bg(-0.9, 0.9, 5.2, 5.42, -hw - 1.0, hw + 1.0, green); Bg(-0.6, 0.6, 5.42, 5.6, -hw - 0.6, hw + 0.6, green);
+      Bg(-0.25, 0.25, 5.6, 6.3, -2.6, 2.6, red); Bg(-0.9, 0.9, 6.3, 6.52, -3.6, 3.6, green); Bg(-0.55, 0.55, 6.52, 6.7, -3.1, 3.1, green);
+      sign(3.2, 0.62, 5.95, "#1c2f6b", "#f1c84b", "");   // 현판에는 글자만
+    } else {   // 안내 아치: 짙은 기둥 둘 + 이름 띠
+      const band = L.color || "#1d2b3a";
+      for (const s of [-1, 1]) { Bg(-0.22, 0.22, 0, 4.6, s * hw - 0.22, s * hw + 0.22, dk); Bg(-0.36, 0.36, 0, 0.4, s * hw - 0.36, s * hw + 0.36, M.concrete); }
+      Bg(-0.25, 0.25, 3.75, 4.95, -hw, hw, mat(band)); Bg(-0.3, 0.3, 4.95, 5.08, -hw - 0.2, hw + 0.2, dk);
+      sign(hw * 1.75, 1.05, 4.35, band, "#ffffff");
+      const y = 5.08;
+      if (L.top === "plane") { Bg(-0.1, 0.1, y, y + 0.5, -0.1, 0.1, dk); Bg(-0.28, 0.28, y + 0.5, y + 1.06, -2.4, 2.2, white); Bg(-0.2, 0.2, y + 0.6, y + 0.96, 2.2, 2.6, white); Bg(-2.1, 2.1, y + 0.66, y + 0.76, -0.7, 0.3, white); Bg(-0.8, 0.8, y + 0.9, y + 0.98, -2.4, -1.9, white); Bg(-0.06, 0.06, y + 1.06, y + 1.8, -2.4, -1.75, mat(0x1f6fd0)); Bg(-0.29, 0.29, y + 0.82, y + 0.94, -1.6, 1.7, mat(0x24313c)); }
+      else if (L.top === "ball") { at(new THREE.Mesh(new THREE.SphereGeometry(0.75, 16, 12), white), 0, y + 0.75, 0); for (const [a, h, c] of [[0.74, 0.1, 0], [-0.74, -0.1, 0], [0, 0.74, 0.1], [0.1, 0, 0.74], [0, -0.1, -0.74], [0.5, 0.5, 0.25], [-0.5, 0.45, -0.3], [-0.45, -0.45, 0.4], [0.4, -0.5, -0.35]]) at(new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), dk), a * 0.92, y + 0.75 + h * 0.92, c * 0.92); }
+      else if (L.top === "bowls") { const g = mat(0xd5dbe1); for (const c of [-2.3, 0, 2.3]) { const m = at(new THREE.Mesh(new THREE.ConeGeometry(1.05, 1.2, 18), g), 0, y + 0.6, c); m.rotation.x = Math.PI; } }
+      else if (L.top === "mountain") { const g = mat(0x3f8a4b); at(new THREE.Mesh(new THREE.ConeGeometry(2.3, 2.0, 7), g), 0, y + 1.0, 0.6); at(new THREE.Mesh(new THREE.ConeGeometry(1.5, 1.3, 6), mat(0x57a35f)), 0, y + 0.65, -2.0); }
+      else if (L.top === "bus") { Bg(-0.5, 0.5, y + 0.18, y + 1.15, -1.7, 1.7, mat(0x2456c8)); Bg(-0.52, 0.52, y + 0.62, y + 0.98, -1.5, 1.5, mat(0x24313c)); for (const c of [-1.1, 1.1]) Bg(-0.54, 0.54, y, y + 0.36, c - 0.2, c + 0.2, dk); }
+      else if (L.top === "boat") { Bg(-0.45, 0.45, y + 0.05, y + 0.5, -1.6, 1.6, mat(0x2f5d8a)); Bg(-0.3, 0.3, y + 0.5, y + 0.95, -0.1, 0.8, white); Bg(-0.04, 0.04, y + 0.5, y + 1.9, -0.75, -0.67, dk); Bg(-0.02, 0.02, y + 1.5, y + 1.85, -0.67, -0.15, mat(0xd8382e)); }
+    }
+  } catch (e) { console.warn("station look", e); }   // 꾸밈이 없어도 역은 그대로예요
   try { K.bake(st); } catch { /* 합치지 못해도 그려져요 */ }
   for (const g of [crowns, marks, ...Object.values(leaf)]) try { K.bake(g); } catch { /* 그대로 그려요 */ }
   return { root, dyn, traffic, xw, flaps, psd, leds, lifts, escs, exits, YS, cuts, walkers, alight, boarders, busOff: { "-1": [], 1: [] }, busOn: { "-1": [], 1: [] }, guide, ring, cone, stem, escTex: M.esc.map };
@@ -661,7 +687,7 @@ function enterIn(K, THREE, el, canvas, cfg) {
   S.zones = built.zones || zonesOf(cfg, built); S_board = (d, ex) => cfg.onBoard(d.d, Boolean(ex));
   // 처음 서는 곳
   if (cfg.kind === "stop") { const out = cfg.mode === "out", sd = out ? cfg.side || 1 : 1; S.startSide = sd; S.p = { x: out ? -sd * 1.6 : 10, y: 0, z: sd * (out ? 7.75 : 10.6) }; S.yaw = out ? (sd > 0 ? Math.PI : 0) + 0.5 : Math.PI / 2 - 0.25; if (out && cfg.bus) { const T = makeBus(sd, cfg.bus); T.position.x = 0; S.leaving = { T, s: sd, t: 0, open: 1 }; setTimeout(() => S && go(built.busOff[sd][0]), 500); } }
-  else if (cfg.mode === "in") { if (cfg.surface) { S.p = { x: 3, y: built.YS, z: -25 }; S.yaw = Math.PI; } else S.p = { x: 26, y: 0, z: -1 }; }
+  else if (cfg.mode === "in") { if (cfg.surface) { S.p = { x: 3, y: built.YS, z: cfg.look ? -27.8 : -25 }; S.yaw = Math.PI; } else S.p = { x: cfg.look ? 30.6 : 26, y: 0, z: -1 }; }   // 꾸민 역은 문이 한눈에 들어오게 조금 뒤에서 시작해요
   else if (cfg.mode === "xfer") { S.p = { x: -33, y: Y1, z: 0 }; S.yaw = -Math.PI / 2; }
   else { const s = cfg.platform || -1; S.p = { x: -25, y: Y2, z: s * 5.8 }; S.yaw = -Math.PI / 2 - s * 0.22; const T = makeTrain(s); T.visible = true; T.position.x = -10; S.leaving = { T, s, t: 0, open: 1 }; built.alight[s].forEach((w, j) => setTimeout(() => S && go(w), 300 + j * 450)); }   // 계단 아래 앞에서, 계단을 보고 서요
   S.zone = stand(S.p.x, S.p.z, S.p.y)?.zone || S.zones[0];
