@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { buildAvatar, disposeAvatar, animateAvatar, decode, encode, lanternCfg, randomCfg, progress, lockOf, myAvatar, saveMyAvatar,
-  OPTIONS, SKIN, HAIR_COL, PAL, PAL_NAMES } from "./avatar.js?v=20261212-w182";
+  OPTIONS, SKIN, HAIR_COL, PAL, PAL_NAMES } from "./avatar.js?v=20261212-w184";
 
 const TABS = [
   ["face", "😊 얼굴"], ["hair", "💇 머리"], ["clothes", "👕 옷"], ["items", "🎒 소품"], ["walk", "🚶 걷기"],

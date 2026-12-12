@@ -9,7 +9,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { createNote } from "./walk-note.js?v=20261212-w182";
-import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg } from "./avatar.js?v=20261212-w182";
+import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261212-w184";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const LOW_POWER = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700;
@@ -913,11 +913,13 @@ async function buildWorld(def) {
     sc.traverse((o) => {
       if (!o.isMesh) return;
       o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld);
-      const f = /-props-/.test(o.name || o.parent?.name || "") ? (LOW_POWER ? 240 : 420) : far;   // 나무·가로등·사람 칸은 가까이서만 그려요 (멀리는 안개 속)
+      const f = /-(props|people)-/.test(o.name || o.parent?.name || "") ? (LOW_POWER ? 240 : 420) : far;   // 나무·가로등·사람 칸은 가까이서만 그려요 (멀리는 안개 속)
       tiles.push({ o, c: bs.center, r: bs.radius, far: f });
     });
   }
-  const data = { root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, viewFar: +extras.viewFar || 1, wakes: ownWakes, camMax: +extras.camMax || 0, dusk: Math.min(1, Math.max(0, +extras.dusk || 0)) };
+  let crowd = null;
+  try { crowd = makeCrowd(statics.scene, grid); if (crowd) root.add(crowd.group); } catch (err) { console.warn("배경 사람을 세우지 못했어요 (굽힌 모양 그대로)", err); crowd = null; }
+  const data = { crowd, root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, viewFar: +extras.viewFar || 1, wakes: ownWakes, camMax: +extras.camMax || 0, dusk: Math.min(1, Math.max(0, +extras.dusk || 0)) };
   cache.set(def.id, data);
   loadNeighbors(near, root, url, grid); // 둘레 랜드마크는 장면이 뜬 뒤 하나씩 나타나요
   return data;
@@ -1503,6 +1505,122 @@ function npcify(list) {
   });
   for (let i = list.length - 1; i >= 0; i--) if (gone.has(list[i].obj)) list.splice(i, 1);   // 떼어 낸 팔다리는 더 흔들지 않아요
 }
+// ── 배경 사람: 모형 속 앉은·선 사람(벤치·구경꾼·줄 선 사람)을 가까운 칸부터 진짜 3D 몸으로 바꿔 그려요 ──────────────
+// 모형 extras.people 한 명: [앉음, x, y, z, yaw, 크기, 칸, 윗옷, 바지, 머리색, 피부, 머리 모양, 긴소매, 치마, 가방, 모자, 자세] (tools/glbkit.py split_people)
+// 굽힌 모양은 '-people-칸' 노드로 따로 있어서, 가까운 칸만 숨기고 그 자리에 같은 사람을 InstancedMesh 로 세워요.
+// 먼 칸은 작게 보여 굽힌 모양 그대로 둬요(휴대폰 부담). 옷차림은 장면마다 몇 벌(CROWD_KINDS)로 묶어 비슷한 사람끼리 같은 본을 써요.
+const CROWD_NEAR = LOW_POWER ? 38 : 58, CROWD_KINDS = LOW_POWER ? 10 : 22;
+const rgbOf = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
+const PAL_RGB = PAL.map(rgbOf), HAIR_RGB = HAIR_COL.map(rgbOf), SKIN_RGB = AV_SKIN.map(rgbOf);
+const BAKED_SKIN = { "#f1c9a5": 1, "#e8b88f": 2, "#d9a27a": 3 };   // tools/figures.py 의 피부 세 가지 → 아바타 피부
+const dRgb = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const nearestIdx = (rgb, list, only) => { let best = 0, bd = Infinity; for (const i of only || list.keys()) { const d = dRgb(rgb, list[i]); if (d < bd) { bd = d; best = i; } } return best; };
+function crowdCfg(p) {
+  const [, x, , z, , k, , shirt, pants, hair, skin, style, longSleeve, skirt, bag, cap] = p;
+  let h = ((Math.round(x * 7) * 73856093) ^ (Math.round(z * 7) * 19349663)) >>> 0;
+  const r = () => { h = (h * 1664525 + 1013904223) >>> 0; return h / 4294967296; };
+  const adult = k > 0.85, c = { ...AV_DEFAULT };
+  c.skin = BAKED_SKIN[skin] ?? nearestIdx(rgbOf(skin), SKIN_RGB);
+  c.hairColor = nearestIdx(rgbOf(hair), HAIR_RGB, [0, 1, 2, 3, 6]);
+  c.hair = style === "long" ? 2 : style === "pony" ? 3 : style === "bun" ? 6 : adult && r() < 0.35 ? 7 : 0;
+  c.top = longSleeve ? 5 : 0; c.topColor = nearestIdx(rgbOf(shirt), PAL_RGB);
+  c.bottom = skirt ? 2 : 0; c.bottomColor = skirt ? c.topColor : nearestIdx(rgbOf(pants), PAL_RGB);   // 굽힌 모형의 치마는 윗옷과 같은 색(원피스)
+  if (!skirt && c.topColor === c.bottomColor) c.bottomColor = c.bottomColor === 7 ? 12 : 7;
+  c.hat = cap ? 1 : 0; if (cap) c.hatColor = nearestIdx(rgbOf(cap), PAL_RGB);
+  c.back = bag ? 3 : 0; if (bag) c.backColor = nearestIdx(rgbOf(bag), PAL_RGB);
+  c.eyes = [0, 0, 1, 3][Math.floor(r() * 4)]; c.mouth = [0, 0, 1, 3][Math.floor(r() * 4)]; c.shoes = [10, 12, 7, 13][Math.floor(r() * 4)];
+  c.hand = 0; c.glasses = adult && r() < 0.15 ? 1 : 0;
+  return { c, adult };
+}
+// 두 옷차림이 얼마나 달라 보이는지 (윗옷 색이 제일 눈에 띄어요). 어른·아이는 섞지 않아요
+const cfgDist = (a, b) => a.adult !== b.adult ? 1e9 : 3 * dRgb(PAL_RGB[a.c.topColor], PAL_RGB[b.c.topColor]) + 2 * dRgb(PAL_RGB[a.c.bottomColor], PAL_RGB[b.c.bottomColor])
+  + dRgb(HAIR_RGB[a.c.hairColor], HAIR_RGB[b.c.hairColor]) + (a.c.bottom !== b.c.bottom ? 2 : 0) + (a.c.hair !== b.c.hair ? 1 : 0) + (a.c.top !== b.c.top ? 0.6 : 0)
+  + (a.c.hat !== b.c.hat ? 0.8 : 0) + (a.c.back !== b.c.back ? 0.3 : 0) + (a.c.skin !== b.c.skin ? 0.8 : 0);
+function makeCrowd(statics, grid) {
+  const list = statics.userData?.people, T = +statics.userData?.peopleTile || 24;
+  if (!Array.isArray(list) || !list.length) return null;
+  // 옷차림 묶기: 서로 가장 다른 것부터 CROWD_KINDS 벌 고르고, 나머지는 가장 닮은 벌을 입어요
+  const uniq = new Map(), who = list.map((p) => { const q = crowdCfg(p), key = avEncode(q.c) + (q.adult ? "a" : "k"); if (!uniq.has(key)) uniq.set(key, { ...q, n: 0 }); const u = uniq.get(key); u.n++; return u; });
+  const U = [...uniq.values()], chosen = [U.reduce((a, b) => (b.n > a.n ? b : a))], dmin = U.map((u) => cfgDist(u, chosen[0]));
+  while (chosen.length < Math.min(CROWD_KINDS, U.length)) { let bi = 0; dmin.forEach((d, i) => { if (d > dmin[bi]) bi = i; }); if (dmin[bi] <= 0) break; chosen.push(U[bi]); U.forEach((u, i) => { dmin[i] = Math.min(dmin[i], cfgDist(u, U[bi])); }); }
+  const tplOf = new Map(U.map((u) => [u, chosen.reduce((a, b) => (cfgDist(u, b) < cfgDist(u, a) ? b : a))]));
+  const group = new THREE.Group(); group.name = "walk-crowd";
+  const kinds = new Map(), tiles = new Map(), tpls = new Map();
+  list.forEach((p, i) => {
+    const [sit, x, y, z, yaw, k, key, , , , , , , , , , pose] = p, S = NPC_SCALE * k, tpl = tplOf.get(who[i]);
+    let ps = sit ? "sit" : pose === 1 ? "wave" : "stand";
+    if (sit) {   // 바닥(돗자리·계단)에 앉았으면 다리를 앞으로 뻗어요: 발 앞쪽 바닥이 엉덩이와 거의 같은 높이
+      const fx = x + Math.cos(yaw) * 0.45 * S, fz = z - Math.sin(yaw) * 0.45 * S, g = grid?.floorNear(fx, fz, y - 0.35);
+      if (g !== null && g !== undefined && y - g < 0.2) ps = "ground";
+    }
+    const kk = `${chosen.indexOf(tpl)}:${ps}`;
+    if (!tpls.has(tpl)) tpls.set(tpl, { tpl, kinds: [], failed: false });
+    if (!kinds.has(kk)) { const kd = { T: tpls.get(tpl), pose: ps, people: [], st: null, ims: null, n: 0 }; kinds.set(kk, kd); kd.T.kinds.push(kd); }
+    const kind = kinds.get(kk);
+    if (!tiles.has(key)) { const [kx, kz] = key.split("_").map(Number); tiles.set(key, { cx: (kx + 0.5) * T, cz: (kz + 0.5) * T, r: T * 0.71, nodes: [], people: [], kinds: new Set(), on: false }); }
+    const tl = tiles.get(key), person = { kind, x, y, z, yaw, S, m: null };
+    kind.people.push(person); tl.people.push(person); tl.kinds.add(kind);
+  });
+  statics.traverse((o) => { if (!o.isMesh) return; const mt = /-people-(-?\d+_-?\d+)$/.exec(o.name) || /-people-(-?\d+_-?\d+)$/.exec(o.parent?.name || ""); if (mt && tiles.has(mt[1])) tiles.get(mt[1]).nodes.push(o); });
+  let shadow = null;
+  const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3();
+  const build = (tp) => {   // 한 벌을 그 벌이 쓰는 자세마다 굳혀 InstancedMesh 둘(앞면·양면)로 — 처음 가까워질 때 한 번만
+    let all;
+    try { all = buildNpcStatic(tp.tpl.c, tp.tpl.adult, tp.kinds.map((k) => k.pose)); } catch (err) { console.warn("배경 사람 본을 만들지 못했어요", err); tp.failed = true; return; }
+    for (const kind of tp.kinds) {
+      const st = all[kind.pose]; kind.st = st;
+      kind.ims = st.geos.map((g, j) => { if (!g) return null; const im = new THREE.InstancedMesh(g, st.mats[j], kind.people.length); im.count = 0; im.frustumCulled = false; im.castShadow = !LOW_POWER; im.receiveShadow = true; im.userData.npcShared = true; group.add(im); return im; });
+      for (const p of kind.people) {
+        q.setFromAxisAngle(up, p.yaw + Math.PI / 2); sc.setScalar(p.S);
+        pos.set(p.x, kind.pose === "sit" || kind.pose === "ground" ? p.y - st.seatY * p.S : p.y, p.z);
+        p.m = new THREE.Matrix4().compose(pos, q, sc);
+      }
+      if (st.shadow && !shadow && (kind.pose === "stand" || kind.pose === "wave")) {
+        const n = list.filter((p) => !p[0]).length;
+        shadow = { im: new THREE.InstancedMesh(st.shadow.geo, st.shadow.mat, n), local: st.shadow.mtx }; shadow.im.count = 0; shadow.im.frustumCulled = false; shadow.im.userData.npcShared = true; shadow.im.renderOrder = 1; group.add(shadow.im);
+      }
+    }
+  };
+  return { group, kinds, tiles, tpls, build, idleAt: 0, get shadow() { return shadow; }, frus: new THREE.Frustum(), pm: new THREE.Matrix4(), tmp: new THREE.Matrix4(), sph: new THREE.Sphere(),
+    dispose() { for (const k of kinds.values()) { k.st?.geos.forEach((g) => g?.dispose()); k.ims?.forEach((im) => im?.dispose()); } shadow?.im.dispose(); } };
+}
+function updateCrowd(cr, fq = 1, t = 0) {
+  const cx = camera.position.x, cz = camera.position.z, R = CROWD_NEAR * Math.min(1, fq);
+  // 1) 가까운 칸: 그 칸의 옷차림이 다 준비됐으면 3D 로 (본은 한 장면에서 한 프레임에 하나씩만 만들어 끊김을 줄여요)
+  let want = null, wd = Infinity;
+  for (const tl of cr.tiles.values()) {
+    const d = Math.hypot(tl.cx - cx, tl.cz - cz) - tl.r, near = d < (tl.on ? R + 8 : R);
+    let ready = near;
+    if (near) for (const k of tl.kinds) if (!k.st) { ready = false; if (!k.T.failed && d < wd) { wd = d; want = k.T; } }
+    if (ready || tl.on) for (const o of tl.nodes) o.visible = !ready;   // 3D 로 바꾼 칸은 굽힌 모양을 숨기고, 멀어지면 다시 보여요(먼 칸 숨기기는 칸 정리가 따로 해요)
+    tl.on = ready;
+  }
+  // 급한 것(가까운 칸)은 바로, 아니면 0.4 초마다 하나씩 가까운 순으로 미리 만들어 둬요 (다가갈 때 끊기지 않게)
+  if (!want && t > cr.idleAt) {
+    let best = null, bd = Infinity;
+    for (const tl of cr.tiles.values()) { const d = Math.hypot(tl.cx - cx, tl.cz - cz); if (d < bd && d < R * 3) for (const k of tl.kinds) if (!k.st && !k.T.failed) { best = k.T; bd = d; break; } }
+    if (best) { want = best; cr.idleAt = t + 0.4; }
+  }
+  if (want) cr.build(want);
+  // 2) 화면 안에 든 사람만 그려요 (InstancedMesh 는 통째로만 걸러져서 한 명씩 따져요)
+  cr.frus.setFromProjectionMatrix(cr.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  for (const k of cr.kinds.values()) k.n = 0;
+  const sh = cr.shadow; let ns = 0;
+  for (const tl of cr.tiles.values()) {
+    if (!tl.on) continue;
+    for (const p of tl.people) {
+      const k = p.kind; if (!k.ims) continue;
+      cr.sph.center.set(p.x, p.y + 0.6 * p.S, p.z); cr.sph.radius = 1.3 * p.S;   // 앉은 사람 발끝까지 들어가게 넉넉히
+      if (!cr.frus.intersectsSphere(cr.sph)) continue;
+      for (const im of k.ims) if (im) im.setMatrixAt(k.n, p.m);
+      k.n++;
+      if (sh && (k.pose === "stand" || k.pose === "wave")) sh.im.setMatrixAt(ns++, cr.tmp.multiplyMatrices(p.m, sh.local));
+    }
+  }
+  const upload = (im, n) => { im.visible = n > 0; if (!n && !im.count) return; im.count = n; const a = im.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, n * 16); a.needsUpdate = true; };   // 그린 만큼만 올려요
+  for (const k of cr.kinds.values()) if (k.ims) for (const im of k.ims) if (im) upload(im, k.n);
+  if (sh) upload(sh.im, ns);
+}
 // 물보라 고리: 숭어가 뛰어오른 자리와 들어간 자리에 퍼져요
 let splashGeo = null;
 function makeSplash() {
@@ -1986,6 +2104,7 @@ function disposeWorldData(data) {
   if (fun.lights) collectResources(fun.lights, keep);          // 축제 불빛은 한 번 만들어 장면마다 옮겨 달아요
   if (fun.lights?.parent === data.root) fun.lights.removeFromParent();
   data.root.removeFromParent();
+  data.crowd?.dispose(); data.crowd = null;
   disposeTree(data.root, keep);
   for (const w of data.wakes || []) { w.mesh.removeFromParent(); w.mesh.geometry.dispose(); w.mesh.material.dispose(); }
   data.wakes = [];
@@ -3802,6 +3921,7 @@ function frame(now) {
   // 하늘 공·구름은 카메라를 따라와요 (공원이 1.4 km 로 넓어 끝에서 하늘 밖이 보이지 않게)
   if (skyMesh) skyMesh.position.set(camera.position.x, 0, camera.position.z);
   if (clouds) { clouds.position.x = camera.position.x; clouds.position.z = camera.position.z; }
+  if (world?.crowd) { camera.updateMatrixWorld(); updateCrowd(world.crowd, QUALITY[qual.level].far, t); }   // 이번 프레임 카메라로 걸러요 (빨리 돌려도 가장자리 사람이 늦게 안 나타나게)
   if (fx.composer && fx.k > 0.01) fx.composer.render(dt); else renderer.render(scene, camera);
   stats.frameMs = stats.frameMs * 0.95 + (performance.now() - t0) * 0.05;
 }

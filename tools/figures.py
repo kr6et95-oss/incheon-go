@@ -15,6 +15,34 @@ SHOE = hexcol("#3a3a40")
 HAIR_STYLES = ("short", "short", "long", "pony", "bun")
 
 
+def _people_mark(kind):
+    """사람 그리기에 덧씌워요: 그린 꼭짓점 범위와 옷차림을 m.people 에 적어 둬요(glbkit.split_people 이 떼어 내요).
+    자리 표시 점 3개(발 가운데·앞·위)를 삼각형 없이 덧붙여, 뒤에 모형을 옮기거나 돌려도 자리·방향·크기를 다시 읽어요.
+    조각상(사람 피부색이 아님)·앞치마·장화·구명조끼·노 젓는 팔·다리 없는 사람은 굽힌 모양 그대로 둬요."""
+    import inspect, functools
+    def deco(fn):
+        sig = inspect.signature(fn)
+        @functools.wraps(fn)
+        def wrap(m, *a, **kw):
+            v0 = len(m.p); out = fn(m, *a, **kw)
+            rec = getattr(m, "people", None)
+            if rec is None: return out
+            A = sig.bind(m, *a, **kw); A.apply_defaults(); A = dict(A.arguments)
+            skin = SKIN[0] if A.get("skin") is None else A["skin"]
+            if not any(np.allclose(skin, q) for q in SKIN): return out
+            if A.get("apron") is not None or A.get("boots") is not None or A.get("vest") is not None: return out
+            if kind == "sit" and (A.get("arms") != "lap" or A.get("legs") is not True): return out
+            v1 = len(m.p); x, y, z, yaw, k = A["x"], A["y"], A["z"], A["yaw"], A["scale"]
+            c, s_ = np.cos(yaw), np.sin(yaw)
+            m.p += [np.array([x, y, z], float), np.array([x + 0.25 * k * c, y, z - 0.25 * k * s_], float), np.array([x, y + 0.5 * k, z], float)]
+            m.c += [list(SHOE)] * 3
+            A["skin"] = skin; A["hair"] = HAIR[0] if A.get("hair") is None else A["hair"]
+            rec.append({"kind": kind, "v0": v0, "v1": v1, "a": v1, "attrs": {q: A.get(q) for q in ("shirt", "pants", "hair", "skin", "style", "sleeve", "skirt", "bag", "cap", "pose")}})
+            return out
+        return wrap
+    return deco
+
+
 def frame(x, z, yaw):
     c, s = np.cos(yaw), np.sin(yaw)
     return lambda u, v: (x + u * c + v * s, z - u * s + v * c)
@@ -167,6 +195,7 @@ def torso(m, x, z, y, k, shirt, pants, collar=None):
         m.cyl((x, z), 0.112 * k, 0.08 * k, y + 0.59 * k, y + 0.63 * k, collar, seg=14, cap=False)
 
 
+@_people_mark("sit")
 def seated_person(m, x, y, z, yaw, shirt, pants, skin=None, hair=None, vest=None, cap=None, scale=1.0,
                   arms="lap", legs=True, style="short", sleeve="short"):
     """앉은 사람. (x, y, z) = 엉덩이가 닿는 의자 높이.
@@ -205,6 +234,7 @@ def seated_person(m, x, y, z, yaw, shirt, pants, skin=None, hair=None, vest=None
             arm(m, sh, el, ha, k, shirt, skin, sleeve)
 
 
+@_people_mark("stand")
 def standing_person(m, x, y, z, yaw, shirt, pants, skin=None, hair=None, scale=1.0, pose=0, skirt=False,
                     style="short", sleeve="short", bag=None, apron=None, boots=None, cap=None):
     """서 있는 사람. (x, y, z) = 발바닥 가운데. pose: 0 차렷, 1 한 손 흔들기, 2 걷는 자세."""

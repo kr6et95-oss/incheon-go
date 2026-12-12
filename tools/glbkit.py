@@ -9,6 +9,12 @@ import numpy as np
 class Mesh:
     def __init__(self):
         self.p, self.c, self.i = [], [], []
+        self.people = []   # figures.py 가 그린 사람 기록 (게임이 진짜 3D 몸으로 바꿔 그려요 — split_people)
+
+    def __setattr__(self, k, v):
+        # 점 목록을 통째로 바꾸면(돌리기·다시 만들기) 사람 기록의 꼭짓점 번호가 맞지 않으니 버려요 (그 사람들은 굽힌 모양 그대로)
+        if k in ("p", "c") and "people" in self.__dict__ and self.__dict__.get(k) is not v: self.__dict__["people"] = []
+        object.__setattr__(self, k, v)
 
     def tri(self, a, b, c, col):
         n = len(self.p); self.p += [a, b, c]; self.c += [col] * 3; self.i += [n, n + 1, n + 2]
@@ -275,9 +281,15 @@ def save_small(mesh, path, name):
     """저장 전에 tools/bake.py 로 손질(큰 면 나누기·그늘 굽기·유리 나누기)한 뒤,
     같은 자리·같은 색 꼭짓점을 하나로 묶고(인덱스), 위치를 16비트 정수로 줄여(KHR_mesh_quantization) 저장하고, meshopt 방식으로 압축합니다.
     법선은 넣지 않아 뷰어가 면마다 평평하게 칠합니다. 재질은 두 가지: 0 = 보통(무광), 1 = 유리·물(반짝임)."""
+    mesh, pm, tk, marks = split_people(mesh)
     pk = _pack(mesh, name); Qu, Cu, groups, mats, c, step, size = pk
     print(name, "tris", sum(len(g) for g in groups), "verts", len(Qu), "size", size.round(1))
-    _write_packed(path, name, [pk], [{"name": name, "mesh": 0, "translation": c.tolist(), "scale": [step] * 3}], [0])
+    packs, nodes = [pk], [{"name": name, "mesh": 0, "translation": c.tolist(), "scale": [step] * 3}]
+    if marks:
+        pp, pn = _people_packs([(pm, tk)], name)
+        for q, nd in zip(pp, pn): packs.append(q); nd["mesh"] = len(packs) - 1; nodes.append(nd)
+        print(name, "people", len(marks))
+    _write_packed(path, name, packs, nodes, list(range(len(nodes))), _with_people(None, marks))
 
 
 def save_parts(parts, path, name, extras=None):
@@ -301,10 +313,84 @@ def save_parts(parts, path, name, extras=None):
 def _pack_args(a): return _pack(*a)
 
 
+# ── 배경 사람: 굽힌 모양을 따로 떼어 '사람 칸' 노드로, 자리·옷차림은 extras.people 로 ─────────────────
+PEOPLE_TILE = 24.0   # 게임은 가까운 칸의 굽힌 사람을 숨기고 그 자리에 진짜 3D 몸을 세워요 (먼 칸은 굽힌 모양 그대로)
+
+
+def _hex(c): return "#%02x%02x%02x" % tuple(int(round(max(0, min(1, float(v))) * 255)) for v in c[:3])
+
+
+def split_people(mesh, tile=PEOPLE_TILE):
+    """mesh 에서 사람 삼각형을 뗍니다. 돌려주는 값: (사람 뺀 Mesh, 사람 Mesh, 사람 삼각형마다 칸 이름, 사람 표시 목록).
+    사람 기록이 없거나 맞지 않으면 (mesh, None, None, [])."""
+    def ok(r):   # 자리 표시 점 3개가 그대로인지 (위 점은 발 가운데 바로 위, 앞 점까지의 두 배 거리) — 아니면 그 사람은 굽힌 모양 그대로
+        if r["a"] + 3 > len(mesh.p) or r["v1"] > r["a"]: return False
+        b, f, u = (np.asarray(mesh.p[r["a"] + j], float) for j in range(3)); du, df = u - b, f - b
+        return abs(np.linalg.norm(du) - 2 * np.linalg.norm(df)) < 1e-3 * max(1.0, np.linalg.norm(du)) and np.hypot(du[0], du[2]) < 1e-4 and abs(df[1]) < 1e-4
+    recs = [r for r in getattr(mesh, "people", []) if ok(r)]
+    if not recs or not len(mesh.i): return mesh, None, None, []
+    owner = np.full(len(mesh.p), -1, np.int64)
+    for n, r in enumerate(recs): owner[r["v0"]:r["v1"]] = n
+    I = np.asarray(mesh.i, np.int64).reshape(-1, 3); o = owner[I]
+    mine = (o[:, 0] >= 0) & (o[:, 0] == o[:, 1]) & (o[:, 0] == o[:, 2])
+    if not mine.any() or mine.all(): return mesh, None, None, []   # 사람뿐인 모형은 그대로 (빈 모형을 저장하지 않게)
+    P = mesh.p; marks, keys = [], {}
+    for n in sorted(set(o[mine, 0].tolist())):
+        r = recs[n]; b, f, u = (np.asarray(P[r["a"] + j], float) for j in range(3))
+        k = float(np.linalg.norm(u - b)) / 0.5; yaw = float(np.arctan2(-(f[2] - b[2]), f[0] - b[0]))
+        key = f"{int(np.floor(b[0] / tile))}_{int(np.floor(b[2] / tile))}"; keys[n] = key
+        A = r["attrs"]
+        marks.append([id(r), 1 if r["kind"] == "sit" else 0, round(float(b[0]), 3), round(float(b[1]), 3), round(float(b[2]), 3), round(yaw, 3), round(k, 3), key,
+                      _hex(A["shirt"]), _hex(A["pants"]), _hex(A["hair"]), _hex(A["skin"]), A.get("style", "short"), 1 if A.get("sleeve") == "long" else 0,
+                      1 if A.get("skirt") else 0, _hex(A["bag"]) if A.get("bag") is not None else "", _hex(A["cap"]) if A.get("cap") is not None else "", int(A.get("pose", 0) or 0)])
+    main = Mesh(); main.p, main.c = mesh.p, mesh.c; main.i = I[~mine].ravel().tolist()
+    pm = Mesh(); pm.p, pm.c = mesh.p, mesh.c; pm.i = I[mine].ravel().tolist()
+    tri_keys = [keys[n] for n in o[mine, 0].tolist()]
+    return main, pm, tri_keys, marks
+
+
+def _people_packs(pieces, prefix):
+    """pieces: [(사람 Mesh, 삼각형마다 칸 이름)] → (packs, nodes). 칸마다 노드 하나 (이름 {prefix}-people-{칸}).
+    전처럼 걷기 지도에서는 장애물(사람을 뚫고 지나가지 않게). 그늘 굽기는 점을 줄여 가볍게 해요."""
+    by = {}
+    for pm, tk in pieces:
+        I = np.asarray(pm.i, np.int64).reshape(-1, 3)
+        for t, key in zip(I, tk): by.setdefault(key, []).append((pm, t))
+    packs, nodes = [], []
+    old, oldp = os.environ.get("GLB_BAKE"), os.environ.get("GLB_AO_POINTS"); os.environ["GLB_BAKE"] = "1"; os.environ["GLB_AO_POINTS"] = "40000"
+    try:
+        for key in sorted(by):
+            sub = Mesh(); idx = {}
+            for pm, t in by[key]:
+                for v in t:
+                    kk = (id(pm), int(v))
+                    if kk not in idx: idx[kk] = len(sub.p); sub.p.append(pm.p[v]); sub.c.append(pm.c[v])
+                    sub.i.append(idx[kk])
+            pk = _pack_now(sub, f"{prefix} people {key}"); packs.append(pk)
+            nodes.append({"name": f"{prefix}-people-{key}", "mesh": -1, "translation": pk[4].tolist(), "scale": [pk[5]] * 3})
+    finally:
+        for k_, v_ in (("GLB_BAKE", old), ("GLB_AO_POINTS", oldp)):
+            if v_ is None: os.environ.pop(k_, None)
+            else: os.environ[k_] = v_
+    print(prefix, "people tiles", len(packs), "tris", sum(sum(len(g) for g in pk[2]) for pk in packs))
+    return packs, nodes
+
+
+def _with_people(extras, marks, tile=PEOPLE_TILE):
+    if not marks: return extras
+    ex = dict(extras or {}); ex["people"] = [m[1:] for m in marks]; ex["peopleTile"] = tile; return ex
+
+
 def save_tile_groups(groups, path, name, extras=None):
     """여러 모형을 각자 칸 크기로 나눠 한 파일에 저장해요. groups: [(Mesh, 노드 이름 머리, 칸 크기 m)].
     예: 땅·물·다리(멀리까지 보임)와 나무·가로등·사람(가까이만 그림)을 같은 파일에 따로 담아요."""
-    packs, nodes = [], []
+    packs, nodes, pieces, marks = [], [], [], []
+    split = []
+    for mesh, prefix, tile in groups:
+        mesh, pm, tk, mk = split_people(mesh)
+        if mk: pieces.append((pm, tk)); seen = {x[0] for x in marks}; marks += [x for x in mk if x[0] not in seen]   # 같은 점 목록을 나눠 쓴 모형(공원 땅·소품)에서 두 번 세지 않게
+        split.append((mesh, prefix, tile))
+    groups = split
     allP = np.concatenate([np.asarray(g[0].p, float) for g in groups if len(g[0].i)])
     ext = float(np.ptp(allP[:, [0, 2]], axis=0).max()); old = os.environ.get("GLB_BAKE_LMAX")
     os.environ["GLB_BAKE_LMAX"] = str(max(4.0, min(8.0, ext / 160)))
@@ -321,7 +407,11 @@ def save_tile_groups(groups, path, name, extras=None):
     if old is None: os.environ.pop("GLB_BAKE_LMAX", None)
     else: os.environ["GLB_BAKE_LMAX"] = old
     print(name, "tiles", len(packs), "tris", sum(sum(len(g) for g in pk[2]) for pk in packs))
-    _write_packed(path, name, packs, nodes, list(range(len(nodes))), extras)
+    if marks:
+        pp, pn = _people_packs(pieces, name)
+        for q, nd in zip(pp, pn): packs.append(q); nd["mesh"] = len(packs) - 1; nodes.append(nd)
+        print(name, "people", len(marks))
+    _write_packed(path, name, packs, nodes, list(range(len(nodes))), _with_people(extras, marks))
 
 
 def save_tiles(mesh, path, name, tile=160.0, extras=None):

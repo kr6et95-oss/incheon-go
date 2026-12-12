@@ -912,6 +912,7 @@ _pm = np.zeros(len(m.i) // 3, bool)
 for a_, b_ in PROP_RANGES: _pm[a_ // 3: b_ // 3] = True
 _I = np.asarray(m.i, np.int64).reshape(-1, 3)
 MG, MPR = Mesh(), Mesh(); MG.p = MPR.p = m.p; MG.c = MPR.c = m.c; MG.i = _I[~_pm].ravel().tolist(); MPR.i = _I[_pm].ravel().tolist()
+MG.people = MPR.people = m.people                                                      # 사람 기록은 같은 점 목록을 쓰니 그대로 (glbkit.split_people)
 print("park split: ground tris", len(MG.i) // 3, "props tris", len(MPR.i) // 3)
 from glbkit import save_tile_groups
 save_tile_groups([(MG, "central-park", 160.0), (MPR, "central-park-props", 120.0)], out, "central-park")
