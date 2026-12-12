@@ -10,7 +10,8 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { CSS3DRenderer, CSS3DObject } from "three/addons/renderers/CSS3DRenderer.js";
-import { buildAvatar, disposeAvatar, animateAvatar, decode as decodeAvatar, myAvatar } from "./avatar.js?v=20261211-w181";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { buildAvatar, disposeAvatar, animateAvatar, decode as decodeAvatar, myAvatar, lanternCfg, buildNpc } from "./avatar.js?v=20261212-w182";
 
 const VER = new URL(import.meta.url).search || "";
 const NET = () => import(`./hall-net.js${VER}`);
@@ -130,12 +131,12 @@ function build() {
   $("[data-h-close]").addEventListener("click", close);
   ui.form.addEventListener("submit", (e) => { e.preventDefault(); submitJoin(); });
   ui.form.addEventListener("click", (e) => {
-    if (e.target.closest("[data-h-avatar]")) { import(`./avatar-editor.js${VER}`).then((m) => m.openAvatarEditor({ colorIdx: me.color, firstWalk: "michu" })); return; }
+    if (e.target.closest("[data-h-avatar]")) { import(`./avatar-editor.js${VER}`).then((m) => m.openAvatarEditor({ colorIdx: me.color, teacher: me.teacher, firstWalk: "michu" })); return; }
     const c = e.target.closest("[data-h-color]"); if (!c) return;
     me.color = Number(c.dataset.hColor); markColor();
   });
   ui.asTeacher.addEventListener("click", () => { me.teacher = !me.teacher; joinTeacherMode(); if (me.teacher) NET().then((n) => n.warmUp?.()); });
-  $("[data-h-me]").addEventListener("click", () => import(`./avatar-editor.js${VER}`).then((m) => m.openAvatarEditor({ colorIdx: me.color, firstWalk: "michu" })));
+  $("[data-h-me]").addEventListener("click", () => import(`./avatar-editor.js${VER}`).then((m) => m.openAvatarEditor({ colorIdx: me.color, teacher: me.teacher, firstWalk: "michu" })));
   ui.sit.addEventListener("click", () => { if (me.seat >= 0 || me.mode !== "walk") standUp(); else autoSit(); });
   ui.first.addEventListener("click", () => { view.seatPref = "first"; setView("first"); });
   ui.big.addEventListener("click", () => {
@@ -318,118 +319,29 @@ function stepToward(dx, dz, len) {
   return false;
 }
 
-// ── 캐릭터 (등불지기): 모자 달린 망토, 둥근 얼굴, 손에 작은 등불 ───────────────────────────
-const G = {};
-function geos() {
-  if (G.head) return G;
-  G.leg = new THREE.CapsuleGeometry(0.066, 0.17, 4, 10);
-  G.foot = new THREE.SphereGeometry(0.072, 14, 10).scale(1, 0.62, 1.45);
-  G.cloak = new THREE.LatheGeometry([[0.001, 0.29], [0.205, 0.29], [0.232, 0.33], [0.228, 0.42], [0.21, 0.53], [0.178, 0.63], [0.135, 0.71], [0.07, 0.755], [0.001, 0.762]].map(([r, y]) => new THREE.Vector2(r, y)), 28);
-  G.hem = new THREE.TorusGeometry(0.226, 0.024, 8, 32).rotateX(Math.PI / 2);
-  G.arm = new THREE.CapsuleGeometry(0.05, 0.14, 4, 10);
-  G.hand = new THREE.SphereGeometry(0.054, 14, 10);
-  G.head = new THREE.SphereGeometry(0.25, 28, 20);
-  // 모자: 머리보다 조금 큰 공에서 얼굴 쪽 구멍을 뚫어요
-  const hood = new THREE.SphereGeometry(0.272, 28, 20, 0, Math.PI * 2, 0, 2.05).toNonIndexed();
-  const p = hood.attributes.position, keep = [];
-  for (let i = 0; i < p.count; i += 3) {
-    let cx = 0, cy = 0, cz = 0; for (let k = 0; k < 3; k++) { cx += p.getX(i + k); cy += p.getY(i + k); cz += p.getZ(i + k); }
-    cx /= 3; cy /= 3; cz /= 3;
-    const face = cz > 0.05 && cy < 0.1 && Math.hypot(cx * 1.05, cy - 0.0) < 0.205;
-    if (!face) for (let k = 0; k < 3; k++) keep.push(p.getX(i + k), p.getY(i + k), p.getZ(i + k));
-  }
-  G.hood = new THREE.BufferGeometry(); G.hood.setAttribute("position", new THREE.Float32BufferAttribute(keep, 3)); G.hood.computeVertexNormals();
-  G.rim = new THREE.TorusGeometry(0.205, 0.03, 8, 30);
-  G.tassel = new THREE.SphereGeometry(0.055, 12, 10);
-  G.eye = new THREE.SphereGeometry(0.034, 14, 10).scale(0.82, 1.18, 0.5);
-  G.shine = new THREE.SphereGeometry(0.011, 8, 6);
-  G.blush = new THREE.CircleGeometry(0.036, 16);
-  G.mouth = new THREE.TorusGeometry(0.026, 0.0075, 6, 14, Math.PI);
-  G.fringe = new THREE.SphereGeometry(0.13, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.45, 0.5, 0.75);
-  G.lamp = new THREE.CylinderGeometry(0.052, 0.052, 0.1, 12);
-  G.cap = new THREE.CylinderGeometry(0.03, 0.064, 0.03, 12);
-  G.handle = new THREE.TorusGeometry(0.035, 0.007, 6, 12, Math.PI);
-  G.shadow = new THREE.CircleGeometry(0.34, 24).rotateX(-Math.PI / 2);
-  const star = new THREE.Shape(); for (let k = 0; k < 10; k++) { const r = k % 2 ? 0.03 : 0.07, a = (k / 10) * Math.PI * 2 + Math.PI / 2; (k ? star.lineTo : star.moveTo).call(star, Math.cos(a) * r, Math.sin(a) * r); }
-  G.star = new THREE.ShapeGeometry(star);
-  return G;
-}
-const matCache = new Map();
-function mat(color, o = {}) {
-  const key = color + JSON.stringify(o);
-  if (!matCache.has(key)) matCache.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0, ...o }));
-  return matCache.get(key);
-}
-let shadowTex = null, glowTex = null;
+// ── 캐릭터: avatar.js 의 아바타 몸 (꾸미지 않았으면 등불지기 모습) ───────────────────────────
+let glowTex = null;
 function radialTex(stops) { const c = document.createElement("canvas"); c.width = c.height = 64; const x = c.getContext("2d"); const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); stops.forEach(([a, s]) => g.addColorStop(a, s)); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); }
-// code: 내 아바타 글자(avatar.js). 있으면 꾸민 모습, 없으면 예전 등불지기(고른 색 망토)
-export function makeAvatar(colorIdx, name, code) {
+// 아바타 옷감·머리카락에 비칠 부드러운 방 빛 (아트홀 장면 자체에는 안 써요). 렌더러가 생긴 뒤 한 번 만들어요
+let envTex = null;
+function hallEnv() {
+  if (!envTex && renderer) { const pm = new THREE.PMREMGenerator(renderer); const re = new RoomEnvironment(); envTex = pm.fromScene(re, 0.04).texture; pm.dispose(); re.dispose(); }
+  return envTex ? { map: envTex, intensity: 0.45 } : null;
+}
+// code: 내 아바타 글자(avatar.js). 있으면 꾸민 모습, 없으면 등불지기(고른 색 망토·두건)
+// env: 아트홀 안에서만 hallEnv() 를 넘겨요 (다른 화면의 렌더러에는 이 빛 지도를 쓸 수 없어요)
+// lite: 친구들(여럿)은 마디마다 합친 가벼운 몸으로 그려요 (반 전체가 들어와도 태블릿이 버티게). 내 캐릭터·선생님은 자세한 몸
+export function makeAvatar(colorIdx, name, code, env = null, lite = false) {
   const teacher = colorIdx === TEACHER;
   const base = new THREE.Color(teacher ? TEACHER_COLOR : COLORS[colorIdx % COLORS.length]);
-  const cfg = decodeAvatar(code);
-  if (cfg) {
-    const root = buildAvatar(cfg, { teacher });
-    if (teacher) root.scale.setScalar(1.1);
-    const label = makeLabel(name, teacher, "#" + base.getHexString()); label.position.y = teacher ? 1.5 : 1.55; root.add(label);
-    root.userData.label = label; return root;
-  }
-  geos();
-  const hex = "#" + base.getHexString(), light = "#" + base.clone().lerp(new THREE.Color(0xffffff), 0.5).getHexString(), dark = "#" + base.clone().multiplyScalar(0.55).getHexString();
-  const cloth = mat(hex, { roughness: 0.7 }), clothIn = mat(dark, { roughness: 0.8, side: THREE.BackSide }), trim = mat(light, { roughness: 0.65 });
-  const skin = mat("#ffdcc6", { roughness: 0.55 }), pants = mat("#363b4f", { roughness: 0.75 }), shoe = mat("#5b4333", { roughness: 0.6 });
-  const black = mat("#201c1c", { roughness: 0.25 }), hair = mat("#4b3427", { roughness: 0.7 });
-  const root = new THREE.Group(); root.rotation.order = "YXZ";
-  const body = new THREE.Group(); root.add(body);
-  const legs = [-1, 1].map((sx) => {
-    const hip = new THREE.Group(); hip.position.set(0.085 * sx, 0.33, 0);
-    const leg = new THREE.Mesh(G.leg, pants); leg.position.y = -0.14; hip.add(leg);
-    const foot = new THREE.Mesh(G.foot, shoe); foot.position.set(0, -0.29, 0.035); hip.add(foot);
-    root.add(hip); return hip;
-  });
-  body.add(new THREE.Mesh(G.cloak, cloth));
-  const hem = new THREE.Mesh(G.hem, trim); hem.position.y = 0.305; body.add(hem);
-  for (const y of [0.45, 0.56]) { const b = new THREE.Mesh(G.shine, trim); b.scale.setScalar(1.6); b.position.set(0, y, 0.205 + (0.56 - y) * 0.15); body.add(b); }
-  if (teacher) { const st = new THREE.Mesh(G.star, mat("#ffd34d", { roughness: 0.35, metalness: 0.3, emissive: "#8a6200", emissiveIntensity: 0.4 })); st.position.set(-0.08, 0.56, 0.19); st.rotation.x = -0.35; body.add(st); }
-  const arms = [-1, 1].map((sx) => {
-    const sh = new THREE.Group(); sh.position.set(0.17 * sx, 0.63, 0); sh.rotation.z = 0.28 * sx;
-    const arm = new THREE.Mesh(G.arm, cloth); arm.position.y = -0.1; sh.add(arm);
-    const hand = new THREE.Mesh(G.hand, skin); hand.position.y = -0.215; sh.add(hand);
-    body.add(sh); return sh;
-  });
-  // 등불 (오른손)
-  const lantern = new THREE.Group(); lantern.position.set(0, -0.27, 0.0);
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0xffe2a0, emissive: 0xffb43a, emissiveIntensity: 1.5, roughness: 0.4 });
-  const lamp = new THREE.Mesh(G.lamp, glassMat); lamp.position.y = -0.07; lantern.add(lamp);
-  const capTop = new THREE.Mesh(G.cap, mat("#9b6a2c", { roughness: 0.4, metalness: 0.4 })); capTop.position.y = -0.008; lantern.add(capTop);
-  const capBot = capTop.clone(); capBot.rotation.x = Math.PI; capBot.position.y = -0.13; lantern.add(capBot);
-  const handle = new THREE.Mesh(G.handle, mat("#5a3d1c")); handle.position.y = 0.005; lantern.add(handle);
-  if (!glowTex) glowTex = radialTex([[0, "rgba(255,226,150,.9)"], [0.35, "rgba(255,190,80,.35)"], [1, "rgba(255,170,60,0)"]]);
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); glow.scale.setScalar(0.42); glow.position.y = -0.07; lantern.add(glow);
-  arms[1].add(lantern);
-  // 머리
-  const head = new THREE.Group(); head.position.y = 0.73; body.add(head);
-  const hc = new THREE.Group(); hc.position.y = 0.235; head.add(hc);
-  hc.add(new THREE.Mesh(G.head, skin));
-  const fr = new THREE.Mesh(G.fringe, hair); fr.position.set(0, 0.09, 0.115); fr.rotation.x = 0.55; hc.add(fr);
-  const hood = new THREE.Mesh(G.hood, cloth); hc.add(hood);
-  const hoodIn = new THREE.Mesh(G.hood, clothIn); hc.add(hoodIn);
-  const rim = new THREE.Mesh(G.rim, trim); rim.position.set(0, -0.005, 0.2); rim.scale.set(1.05, 1.0, 1); rim.rotation.x = -0.18; hc.add(rim);
-  const tassel = new THREE.Mesh(G.tassel, trim); tassel.position.set(0, 0.2, -0.2); hc.add(tassel);
-  for (const sx of [-1, 1]) {
-    const e = new THREE.Mesh(G.eye, black); e.position.set(0.088 * sx, -0.005, 0.228); e.lookAt(e.position.clone().multiplyScalar(2)); hc.add(e);
-    const s = new THREE.Mesh(G.shine, mat("#ffffff", { emissive: "#ffffff", emissiveIntensity: 0.6 })); s.position.set(0.088 * sx + 0.01, 0.014, 0.246); hc.add(s);
-    const b = new THREE.Mesh(G.blush, new THREE.MeshBasicMaterial({ color: 0xff9aa6, transparent: true, opacity: 0.55, depthWrite: false }));
-    b.position.set(0.148 * sx, -0.06, 0.196); b.lookAt(b.position.clone().multiplyScalar(2)); hc.add(b);
-  }
-  const mouth = new THREE.Mesh(G.mouth, mat("#7a3b32")); mouth.position.set(0, -0.085, 0.236); mouth.rotation.set(-0.35, 0, Math.PI); hc.add(mouth);
-  // 발밑 그림자
-  if (!shadowTex) shadowTex = radialTex([[0, "rgba(20,12,6,.42)"], [1, "rgba(20,12,6,0)"]]);
-  const shadow = new THREE.Mesh(G.shadow, new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })); shadow.position.y = 0.015; root.add(shadow);
+  // 꾸민 아바타가 없으면 고른 색의 등불지기 망토·두건에 등불을 든 모습 (같은 몸이라 걷고 앉는 것도 같아요)
+  const cfg = decodeAvatar(code) || lanternCfg(colorIdx, teacher);
+  let root = null;
+  if (lite && !teacher) try { root = buildNpc(cfg, false, { env }); } catch (err) { console.warn(err); }   // 못 만들면 자세한 몸으로
+  root = root || buildAvatar(cfg, { teacher, env });
   if (teacher) root.scale.setScalar(1.1);
-  // 이름표
-  const label = makeLabel(name, teacher, hex); label.position.y = teacher ? 1.5 : 1.55; root.add(label);
-  root.userData = { legs, arms, body, head, lantern, label, phase: Math.random() * 6, walk: 0, sit: 0, hop: -9, seed: Math.random() * 10, glassMat };
-  return root;
+  const label = makeLabel(name, teacher, "#" + base.getHexString()); label.position.y = teacher ? 1.5 : 1.55; root.add(label);
+  root.userData.label = label; return root;
 }
 function makeLabel(name, teacher, hex) {
   const c = document.createElement("canvas"), x = c.getContext("2d"), text = (teacher ? "⭐ " : "") + name;
@@ -1003,7 +915,7 @@ function dropAv(av) { if (av?.userData?.avatar) disposeAvatar(av); else av?.remo
 function makeMyAv() {
   const pos = myAv?.position.clone(), yaw = myAv?.rotation.y;
   if (myAv) dropAv(myAv);
-  myAv = makeAvatar(me.teacher ? TEACHER : me.color, me.nick || "나", myAvatar().code); myAv.userData.label.visible = false; scene.add(myAv);
+  myAv = makeAvatar(me.teacher ? TEACHER : me.color, me.nick || "나", myAvatar().code, hallEnv()); myAv.userData.label.visible = false; scene.add(myAv);
   if (pos) { myAv.position.copy(pos); myAv.rotation.y = yaw; }
 }
 window.addEventListener("incheon-go:avatar", (e) => {
@@ -1020,11 +932,11 @@ function onPeer(uid, d) {
   if (!d) { if (p) { sparkle(p.av.position); dropAv(p.av); peers.delete(uid); } rebuildOwners(); updatePeople(); return; }
   const n = String(d.n || "친구").slice(0, 12), c = Number(d.c) || 0, a = peerAvs.get(uid) || "", key = n + c + a;
   if (!p) {
-    const av = makeAvatar(c, n, a); scene.add(av);
+    const av = makeAvatar(c, n, a, hallEnv(), true); scene.add(av);
     const q = { av, data: d, pos: new THREE.Vector3(+d.x || 0, +d.y || 0, +d.z || 0), yaw: +d.r || 0, key };
     av.position.copy(q.pos); peers.set(uid, q); sparkle(q.pos);
   } else {
-    if (p.key !== key) { dropAv(p.av); p.av = makeAvatar(c, n, a); p.av.position.copy(p.pos); p.av.rotation.y = p.yaw; scene.add(p.av); p.key = key; }
+    if (p.key !== key) { dropAv(p.av); p.av = makeAvatar(c, n, a, hallEnv(), true); p.av.position.copy(p.pos); p.av.rotation.y = p.yaw; scene.add(p.av); p.key = key; }
     p.data = d;
   }
   rebuildOwners(); updatePeople();

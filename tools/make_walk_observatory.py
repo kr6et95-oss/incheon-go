@@ -16,6 +16,7 @@ import make_walk_seatrain as E                        # 월미도 섬(땅·산·
 import make_wolmi_observatory as OB                    # 전망대 모양 (지도 모형과 같음)
 sys.argv = _argv
 from glbkit import Mesh, hexcol, blob, tree as _tree
+from figures import standing_person, SKIN, HAIR, HAIR_STYLES
 
 PX, PZ = (float(v) for v in E.PEAK)
 BY = float(E.LY + E.HM + 0.15)                        # 전망대 광장 바닥 높이 (산꼭대기 마당보다 살짝 위)
@@ -41,7 +42,12 @@ for a in np.radians(np.arange(0, 360, 45) + 22):
     V.cyl((x, z), 0.08, 0.06, 0.0, 4.2, H("#5a6066"), seg=8); blob(V, x, 4.35, z, 0.28, H("#fff3c8"), seg=6)
 PCOL = ["#3f6fb5", "#e07a5f", "#81b29a", "#f2cc8f", "#6d597a", "#e63946", "#2a9d8f", "#ffb703"]
 def person(mm, x, z, col, y=0.0):
-    mm.cyl((x, z), 0.26, 0.22, y, y + 1.05, H(col), seg=7); blob(mm, x, y + 1.38, z, 0.24, H("#f1c9a5"), seg=6)
+    """구경하는 사람 (figures.standing_person): 바다 쪽(둘레 바깥)을 보고 서 있어요. 옷·머리·키는 자리마다 달라요."""
+    k = int(abs(x * 7.3 + z * 3.1)) % 9
+    face = math.atan2(-z, x) if (x or z) else 0.0                       # 가운데에서 바깥쪽(바다)을 봐요 (앞 = +x 를 yaw 만큼 돌린 쪽)
+    standing_person(mm, x, y, z, face + (k - 4) * 0.12, H(col), H(["#2f3b4c", "#4a5568", "#6b4f3a", "#2b4a6b", "#c9b79c"][k % 5]),
+                    skin=SKIN[k % 3], hair=HAIR[k % 4], scale=0.72 if k == 2 else 1.0, pose=1 if k == 5 else 0,
+                    style=HAIR_STYLES[k % len(HAIR_STYLES)], sleeve="long" if k % 2 else "short", skirt=k in (3, 7))
 for k in range(9):
     a = rng.uniform(0, 2 * math.pi); r = rng.uniform(9.0, 15.5); person(V, r * math.cos(a), r * math.sin(a), PCOL[k % 8])
 for k, a in enumerate(np.radians([60, 140, 230, 300])):                                  # 옥상에서 바다를 보는 사람들

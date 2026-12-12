@@ -1,8 +1,9 @@
 // 🧑 내 아바타 꾸미기 창: 왼쪽(휴대폰은 위)에 돌려 볼 수 있는 3D 미리보기, 오른쪽(아래)에 고르는 칸.
 // openAvatarEditor() → 저장하면 { code, walkAs }, 닫으면 null. 저장하면 'incheon-go:avatar' 알림이 가요(avatar.js).
 import * as THREE from "three";
-import { buildAvatar, disposeAvatar, animateAvatar, decode, encode, defaultCfg, randomCfg, progress, lockOf, myAvatar, saveMyAvatar,
-  OPTIONS, SKIN, HAIR_COL, PAL, PAL_NAMES } from "./avatar.js?v=20261211-w181";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { buildAvatar, disposeAvatar, animateAvatar, decode, encode, lanternCfg, randomCfg, progress, lockOf, myAvatar, saveMyAvatar,
+  OPTIONS, SKIN, HAIR_COL, PAL, PAL_NAMES } from "./avatar.js?v=20261212-w182";
 
 const TABS = [
   ["face", "😊 얼굴"], ["hair", "💇 머리"], ["clothes", "👕 옷"], ["items", "🎒 소품"], ["walk", "🚶 걷기"],
@@ -12,10 +13,11 @@ const HAIR_NAMES = ["검정", "흑갈색", "갈색", "밝은 갈색", "금발", 
 
 let open = null;   // 열려 있는 창 하나
 
-export function openAvatarEditor({ colorIdx = 5, title = "🧑 내 아바타", firstWalk = "avatar" } = {}) {
+export function openAvatarEditor({ colorIdx = 5, teacher = false, title = "🧑 내 아바타", firstWalk = "avatar" } = {}) {
   if (open) return open.promise;
   const saved = myAvatar();
-  const state = { cfg: decode(saved.code) || defaultCfg(colorIdx), walkAs: saved.code ? saved.walkAs : firstWalk, tab: "face", prog: progress(), yaw: -0.35, drag: null };
+  // 아직 안 꾸몄으면 아트홀에 보이는 등불지기 모습에서 시작
+  const state = { cfg: decode(saved.code) || lanternCfg(colorIdx, teacher), walkAs: saved.code ? saved.walkAs : firstWalk, tab: "face", prog: progress(), yaw: -0.35, drag: null };
   const wrap = document.createElement("div");
   wrap.className = "av-ed"; wrap.setAttribute("role", "dialog"); wrap.setAttribute("aria-modal", "true"); wrap.setAttribute("aria-label", "내 아바타 꾸미기");
   wrap.innerHTML = `
@@ -34,8 +36,10 @@ export function openAvatarEditor({ colorIdx = 5, title = "🧑 내 아바타", f
   // ── 미리보기 ──
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1)); renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xfff4e0, 0x40504a, 1.6));
+  const pm = new THREE.PMREMGenerator(renderer), re = new RoomEnvironment(); scene.environment = pm.fromScene(re, 0.04).texture; pm.dispose(); re.dispose(); scene.environmentIntensity = 0.45;   // 옷감·머리카락에 비칠 부드러운 방 빛
+  scene.add(new THREE.HemisphereLight(0xfff4e0, 0x40504a, 1.25));
   const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(1.5, 3, 2.5); scene.add(sun);
   const rimL = new THREE.DirectionalLight(0xffd9a0, 0.8); rimL.position.set(-2, 1.5, -2); scene.add(rimL);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(0.55, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.08 }));
@@ -104,7 +108,7 @@ export function openAvatarEditor({ colorIdx = 5, title = "🧑 내 아바타", f
   const close = (result) => {
     cancelAnimationFrame(raf); ro.disconnect(); window.removeEventListener("keydown", onKey, true);
     behind.forEach((v) => { v.inert = false; }); document.body.classList.remove("av-editing");
-    disposeAvatar(av); av = null; floor.geometry.dispose(); floor.material.dispose();
+    disposeAvatar(av); av = null; floor.geometry.dispose(); floor.material.dispose(); scene.environment?.dispose();
     renderer.dispose(); renderer.forceContextLoss?.();                       // 휴대폰은 그림판(WebGL)이 몇 개 안 돼요: 바로 돌려줘요
     wrap.remove(); open = null; resolve(result);
   };

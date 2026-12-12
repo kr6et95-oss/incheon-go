@@ -933,15 +933,20 @@ def salt_cart(m, x, y, z, yaw, full=True):
 
 
 # ── 걸어 다니는 사람 (몸 · 팔 둘 · 다리 둘을 따로 만들어 게임이 흔들어요) ─────────────
-def walker_parts(shirt, pants, skin=None, hair=None, style="short", sleeve="short", cap=None, bag=None, k=1.0):
+def walker_parts(shirt, pants, skin=None, hair=None, style="short", sleeve="short", cap=None, bag=None, k=1.0, lite=False):
     """앞 = +x. body 는 발바닥 = 원점, arm/leg 는 어깨·엉덩이 관절 = 원점(아래로 뻗음).
-    돌려주는 값: (body, arm, leg) — 팔·다리는 한 짝만 만들고 양쪽에 같이 써요."""
-    from figures import torso, head, arm as arm_, limb, SHOE
+    돌려주는 값: (body, arm, leg) — 팔·다리는 한 짝만 만들고 양쪽에 같이 써요.
+    lite=True: 게임이 불러오면서 아바타 몸(NPC)으로 바꿔 끼우는 산책객용 — 바뀌기 전 자리표라 가볍게만 만들어요."""
+    from figures import torso, head, arm as arm_, limb, SHOE, shoe as shoe_, sphere
     skin = SKIN[0] if skin is None else skin; hair = HAIR[0] if hair is None else hair
     body = Mesh()
     torso(body, 0.0, 0.0, 0.86 * k, k, shirt, pants, collar=mix(shirt, WHITE, 0.5))
     body.cyl((0.0, 0.0), 0.055 * k, 0.055 * k, 1.45 * k, 1.53 * k, skin, seg=8, cap=False)
-    head(body, 0.0, 1.65 * k, 0.0, 0.0, skin, hair, r=0.12 * k, style=style, cap=cap)
+    if lite:
+        sphere(body, 0.0, 1.65 * k, 0.0, 0.13 * k, skin, seg=10, rings=6)
+        sphere(body, -0.015 * k, 1.69 * k, 0.0, 0.14 * k, hair, seg=10, rings=6, sy=0.85)
+    else:
+        head(body, 0.0, 1.65 * k, 0.0, 0.0, skin, hair, r=0.12 * k, style=style, cap=cap)
     if bag is not None:
         body.beam((0.02 * k, 1.4 * k, 0.2 * k), (-0.02 * k, 0.98 * k, -0.2 * k), 0.03 * k, 0.03 * k, bag)
         body.box((0.0, 0.92 * k, -0.24 * k), (0.26 * k, 0.22 * k, 0.08 * k), bag)
@@ -949,8 +954,8 @@ def walker_parts(shirt, pants, skin=None, hair=None, style="short", sleeve="shor
     leg = Mesh()
     hip, knee, foot = np.zeros(3), np.array([0.0, -0.4, 0.0]) * k, np.array([0.0, -0.78, 0.0]) * k
     limb(leg, hip, knee, 0.13 * k, pants, joint=pants); limb(leg, knee, foot, 0.11 * k, pants)
-    leg.box((0.05 * k, -0.848 * k, 0.0), (0.26 * k, 0.08 * k, 0.11 * k), SHOE)
-    leg.box((0.05 * k, -0.86 * k, 0.0), (0.27 * k, 0.014 * k, 0.12 * k), hexcol("#f2f2f2"))
+    if lite: leg.box((0.05 * k, -0.848 * k, 0.0), (0.26 * k, 0.08 * k, 0.11 * k), SHOE)
+    else: shoe_(leg, 0.05 * k, -0.86 * k, 0.0, 0.0, k, SHOE)
     return body, arm, leg
 
 
@@ -968,7 +973,7 @@ def add_walkers(PARTS, paths, rnd, y=0.0, prefix="walker", ground=False):
         if key not in kinds:
             kinds[key] = walker_parts(hexcol(WALK_SHIRTS[sh]), hexcol(WALK_PANTS[pa]), skin=SKIN[rnd.i(3)], hair=HAIR[rnd.i(4)],
                                       style=rnd.pick(HAIR_STYLES), sleeve=rnd.pick(["short", "long"]),
-                                      bag=hexcol(rnd.pick(["#6b4f3a", "#2f2f35", "#c7a27c"])) if rnd.chance(0.3) else None, k=k)
+                                      bag=hexcol(rnd.pick(["#6b4f3a", "#2f2f35", "#c7a27c"])) if rnd.chance(0.3) else None, k=k, lite=True)
         body, arm, leg = kinds[key]; spd = rnd.u(0.9, 1.3) * (0.85 if kid else 1.0); name = f"{prefix}{n}"
         freq = spd / (0.75 * k) * np.pi                                                   # 걸음 빠르기에 맞춘 팔다리 흔들기
         PARTS.append((name, key + "b", body, (x, y, z), yaw, {"kind": "cruise", "len": L, "speed": spd, "phase": rnd.u(0, 2), "steady": 1, **({"ground": 1} if ground else {})}))

@@ -60,64 +60,111 @@ def flat(m, pts, col):
 
 
 # ── 사람 ─────────────────────────────────────────────────────────
+# 2026-12-12: 아바타(avatar.js)와 어울리게 다듬음 — 둥근 팔다리(가늘어지는 원기둥), 둥근 신발,
+# 매끈한 머리에 반짝이는 큰 눈·눈썹·볼터치·작은 입. 장면 모형은 면마다 음영이 져서(flat) 면을 잘게 나눠 매끈해 보이게 해요.
+WHITE3 = np.array([1.0, 1.0, 1.0])
+BLUSH = hexcol("#f08f86")
+
+
+def _basis(yaw):
+    """몸 기준 (앞 u, 위, 옆 v) 축."""
+    c, s = np.cos(yaw), np.sin(yaw)
+    return np.array([c, 0.0, -s]), np.array([0.0, 1.0, 0.0]), np.array([s, 0.0, c])
+
+
+def ellip(m, c, ru, ry, rv, yaw, col, seg=10, rings=6):
+    """몸 방향(yaw)에 맞춘 타원체. c = 가운데, ru = 앞뒤, ry = 위아래, rv = 옆 반지름."""
+    U, Y, V = _basis(yaw); c = np.asarray(c, float)
+    th = np.linspace(-np.pi / 2, np.pi / 2, rings + 1); ph = np.linspace(0, 2 * np.pi, seg + 1)
+    def P(t, f): return c + U * ru * np.cos(t) * np.cos(f) + V * rv * np.cos(t) * np.sin(f) + Y * ry * np.sin(t)
+    for a in range(rings):
+        for j in range(seg):
+            p00, p01, p10, p11 = P(th[a], ph[j]), P(th[a], ph[j + 1]), P(th[a + 1], ph[j]), P(th[a + 1], ph[j + 1])
+            if a == 0: m.tri(p00, p11, p10, col)
+            elif a == rings - 1: m.tri(p00, p01, p10, col)
+            else: m.quad(p00, p01, p11, p10, col)
+
+
+def rod(m, a, b, r0, r1, col, seg=8):
+    """a→b 를 잇는 둥근 막대 (굵기 r0 → r1 로 가늘어짐, 끝은 관절 공이 덮어요)."""
+    a, b = np.asarray(a, float), np.asarray(b, float); d = b - a; L = np.linalg.norm(d)
+    if L < 1e-6: return
+    d /= L; up = np.array([0, 1.0, 0]) if abs(d[1]) < 0.95 else np.array([1.0, 0, 0])
+    s_ = np.cross(d, up); s_ /= np.linalg.norm(s_); u_ = np.cross(s_, d)
+    ang = np.linspace(0, 2 * np.pi, seg + 1)
+    A = [a + (s_ * np.cos(t) + u_ * np.sin(t)) * r0 for t in ang]; B = [b + (s_ * np.cos(t) + u_ * np.sin(t)) * r1 for t in ang]
+    for j in range(seg):
+        m.quad(A[j], A[j + 1], B[j + 1], B[j], col)
+
+
 def head(m, x, y, z, yaw, skin, hair, r=0.12, cap=None, style="short"):
-    """머리: 얼굴, 귀, 코, 입, 눈, 머리카락(짧은 머리·긴 머리·묶은 머리·올린 머리) 또는 모자. (x, y, z) = 머리 가운데."""
+    """머리: 얼굴(큰 눈·눈썹·볼터치·작은 코와 입), 귀, 머리카락(짧은·긴·묶은·올린 머리) 또는 모자. (x, y, z) = 머리 가운데."""
+    y += r * 0.72; r *= 2.0                                                                     # 게임 속 아바타(NPC)처럼 머리를 크게 — 목에 맞춰 가운데를 조금 올려요
     R = frame(x, z, yaw)
-    sphere(m, x, y, z, r, skin, seg=12, rings=7, sy=1.1)
+    def Q(u, v, h): px, pz = R(u, v); return np.array([px, y + h, pz])
+    ellip(m, (x, y, z), r, r * 1.06, r, yaw, skin, seg=14, rings=8)
     for v in (-1, 1):                                                                          # 귀
-        ex, ez = R(-0.05 * r, v * 0.97 * r); sphere(m, ex, y - 0.08 * r, ez, 0.22 * r, skin, seg=6, rings=3, sy=1.3)
-    nx, nz = R(1.0 * r, 0); m.box((nx, y - 0.32 * r, nz), (0.16 * r, 0.26 * r, 0.15 * r), skin, yaw=yaw)   # 코
-    mx, mz = R(0.9 * r, 0); m.box((mx, y - 0.56 * r, mz), (0.06 * r, 0.07 * r, 0.34 * r), LIP, yaw=yaw)   # 입
-    for v in (-0.36 * r, 0.36 * r):                                                            # 눈·눈썹
-        ex, ez = R(r * 1.0, v)
-        m.box((ex, y + 0.02 * r, ez), (0.06 * r, 0.26 * r, 0.17 * r), EYE, yaw=yaw)
-        m.box((ex, y + 0.3 * r, ez), (0.06 * r, 0.06 * r, 0.3 * r), hair if cap is None else EYE, yaw=yaw)
+        ellip(m, Q(-0.05 * r, v * 0.95 * r, -0.08 * r), 0.12 * r, 0.22 * r, 0.1 * r, yaw, skin, seg=6, rings=4)
+    ellip(m, Q(0.97 * r, 0, -0.26 * r), 0.07 * r, 0.07 * r, 0.08 * r, yaw, mix(skin, LIP, 0.18), seg=6, rings=3)   # 코
+    ellip(m, Q(0.9 * r, 0, -0.52 * r), 0.05 * r, 0.05 * r, 0.15 * r, yaw, LIP, seg=6, rings=3)                  # 입
+    for v in (-1, 1):
+        vv = v * 0.38 * r
+        ellip(m, Q(0.9 * r, vv, 0.0), 0.08 * r, 0.2 * r, 0.13 * r, yaw, EYE, seg=8, rings=5)                    # 눈
+        ellip(m, Q(0.97 * r, vv + v * 0.03 * r, 0.07 * r), 0.03 * r, 0.06 * r, 0.05 * r, yaw, WHITE3, seg=5, rings=3)   # 눈빛
+        ellip(m, Q(0.85 * r, vv, 0.32 * r), 0.04 * r, 0.035 * r, 0.16 * r, yaw, hair if cap is None else EYE, seg=6, rings=3)   # 눈썹
+        ellip(m, Q(0.82 * r, v * 0.6 * r, -0.3 * r), 0.06 * r, 0.09 * r, 0.14 * r, yaw, mix(skin, BLUSH, 0.55), seg=6, rings=3)   # 볼
     top = cap if cap is not None else hair
     hx, hz = R(-0.04 * r, 0)                                                                   # 정수리를 덮는 머리(또는 모자)
-    lathe(m, hx, hz, [(r * 1.06, y + r * 0.22), (r * 0.98, y + r * 0.55), (r * 0.74, y + r * 0.9),
-                      (r * 0.32, y + r * 1.1), (0.005, y + r * 1.17)], top, seg=12)
-    bx, bz = R(-0.32 * r, 0)
-    sphere(m, bx, y + 0.02 * r, bz, r * 0.86, hair, seg=10, rings=5)                           # 뒤통수
+    lathe(m, hx, hz, [(r * 1.07, y + r * 0.2), (r * 1.04, y + r * 0.42), (r * 0.96, y + r * 0.64), (r * 0.8, y + r * 0.86),
+                      (r * 0.55, y + r * 1.02), (r * 0.26, y + r * 1.12), (0.005, y + r * 1.15)], top, seg=14)
+    ellip(m, Q(-0.3 * r, 0, 0.02 * r), r * 0.86, r * 0.98, r * 0.98, yaw, hair, seg=12, rings=6)              # 뒤통수
     for v in (-1, 1):                                                                          # 옆머리(귀 위)
-        sx, sz = R(-0.1 * r, v * 0.72 * r); sphere(m, sx, y + 0.3 * r, sz, r * 0.42, hair, seg=6, rings=3)
+        ellip(m, Q(-0.08 * r, v * 0.74 * r, 0.3 * r), r * 0.5, r * 0.36, r * 0.36, yaw, hair, seg=8, rings=4)
     if cap is not None:                                                                         # 모자 챙
-        cx, cz = R(r * 0.98, 0)
-        m.box((cx, y + r * 0.3, cz), (r * 0.9, 0.025, r * 1.5), cap, yaw=yaw)
+        ellip(m, Q(r * 0.92, 0, r * 0.3), r * 0.55, 0.012 + r * 0.03, r * 0.78, yaw, cap, seg=14, rings=4)
     if style == "long":                                                                         # 어깨까지 내려오는 머리
-        lx, lz = R(-0.45 * r, 0); m.box((lx, y - 1.3 * r, lz), (0.6 * r, 1.75 * r, 1.75 * r), hair, yaw=yaw)
+        ellip(m, Q(-0.42 * r, 0, -0.85 * r), r * 0.5, r * 1.05, r * 0.95, yaw, hair, seg=12, rings=8)
         for v in (-1, 1):
-            sx, sz = R(-0.05 * r, v * 0.86 * r); m.box((sx, y - 1.0 * r, sz), (0.7 * r, 1.35 * r, 0.25 * r), hair, yaw=yaw)
+            ellip(m, Q(-0.02 * r, v * 0.86 * r, -0.75 * r), r * 0.38, r * 0.85, r * 0.17, yaw, hair, seg=10, rings=6)
     elif style == "pony":                                                                       # 하나로 묶은 머리
-        px, pz = R(-1.05 * r, 0); sphere(m, px, y - 0.2 * r, pz, 0.34 * r, hair, seg=7, rings=4, sy=1.9)
-        qx, qz = R(-0.92 * r, 0); sphere(m, qx, y + 0.2 * r, qz, 0.16 * r, hexcol("#d94a62"), seg=6, rings=3)
+        ellip(m, Q(-1.05 * r, 0, -0.25 * r), 0.3 * r, 0.6 * r, 0.3 * r, yaw, hair, seg=10, rings=7)
+        ellip(m, Q(-0.95 * r, 0, 0.2 * r), 0.15 * r, 0.15 * r, 0.15 * r, yaw, hexcol("#d94a62"), seg=8, rings=5)
     elif style == "bun":                                                                        # 올림 머리
-        px, pz = R(-0.55 * r, 0); sphere(m, px, y + 0.9 * r, pz, 0.4 * r, hair, seg=8, rings=4)
+        ellip(m, Q(-0.5 * r, 0, 0.92 * r), 0.4 * r, 0.36 * r, 0.4 * r, yaw, hair, seg=12, rings=7)
 
 
 def limb(m, a, b, w, col, joint=None):
-    """팔·다리 한 마디 (네모 막대) + 마디 끝 둥근 관절."""
-    m.beam(a, b, w, w, col)
+    """팔·다리 한 마디 (둥근 막대, 끝으로 살짝 가늘어짐) + 마디 끝 둥근 관절. w = 굵기."""
+    rod(m, a, b, w * 0.52, w * 0.47, col)
     if joint is not None:
-        sphere(m, b[0], b[1], b[2], w * 0.62, joint, seg=6, rings=3)
+        sphere(m, b[0], b[1], b[2], w * 0.47, joint, seg=8, rings=4)
 
 
 def arm(m, sh, el, ha, k, shirt, skin, sleeve="short"):
     """어깨→팔꿈치→손. sleeve: 'short'(반소매) | 'long'(긴소매)."""
+    sphere(m, sh[0], sh[1], sh[2], 0.05 * k, shirt, seg=8, rings=4)                           # 둥근 어깨
     if sleeve == "long":
         limb(m, sh, el, 0.09 * k, shirt, joint=shirt); limb(m, el, ha, 0.078 * k, shirt)
     else:
         mid = sh + (el - sh) * 0.55
-        limb(m, sh, mid, 0.1 * k, shirt); limb(m, mid, el, 0.075 * k, skin, joint=skin); limb(m, el, ha, 0.07 * k, skin)
-    sphere(m, ha[0], ha[1], ha[2], 0.048 * k, skin, seg=6, rings=3, sy=1.2)
+        rod(m, sh, mid, 0.05 * k, 0.047 * k, shirt); rod(m, mid - (el - sh) * 0.06, el, 0.037 * k, 0.034 * k, skin)
+        sphere(m, el[0], el[1], el[2], 0.035 * k, skin, seg=6, rings=3); rod(m, el, ha, 0.034 * k, 0.03 * k, skin)
+    sphere(m, ha[0], ha[1], ha[2], 0.045 * k, skin, seg=8, rings=4, sy=1.15)                   # 손
+
+
+def shoe(m, x, y, z, yaw, k, col, sole=None):
+    """둥근 운동화(앞코가 둥글고 도톰함) + 흰 밑창. (x, y, z) = 신발 바닥 가운데."""
+    ellip(m, (x, y + 0.028 * k, z), 0.135 * k, 0.022 * k, 0.062 * k, yaw, hexcol("#f2f2f2") if sole is None else sole, seg=10, rings=3)
+    ellip(m, (x, y + 0.045 * k, z), 0.125 * k, 0.05 * k, 0.056 * k, yaw, col, seg=10, rings=5)
 
 
 def torso(m, x, z, y, k, shirt, pants, collar=None):
-    lathe(m, x, z, [(0.15 * k, y - 0.08 * k), (0.175 * k, y), (0.18 * k, y + 0.12 * k)], pants, seg=12)   # 엉덩이
-    lathe(m, x, z, [(0.17 * k, y + 0.1 * k), (0.175 * k, y + 0.26 * k), (0.2 * k, y + 0.42 * k),
-                    (0.19 * k, y + 0.5 * k), (0.11 * k, y + 0.6 * k)], shirt, seg=12)                  # 몸통·어깨
-    m.cyl((x, z), 0.178 * k, 0.178 * k, y + 0.1 * k, y + 0.13 * k, hexcol("#3a3530"), seg=12, cap=False)  # 허리띠
+    lathe(m, x, z, [(0.12 * k, y - 0.1 * k), (0.155 * k, y - 0.06 * k), (0.173 * k, y), (0.178 * k, y + 0.12 * k)], pants, seg=20)   # 엉덩이
+    lathe(m, x, z, [(0.17 * k, y + 0.1 * k), (0.172 * k, y + 0.2 * k), (0.182 * k, y + 0.32 * k), (0.195 * k, y + 0.42 * k),
+                    (0.19 * k, y + 0.48 * k), (0.16 * k, y + 0.55 * k), (0.11 * k, y + 0.6 * k), (0.06 * k, y + 0.615 * k)], shirt, seg=20)   # 몸통·둥근 어깨
+    m.cyl((x, z), 0.176 * k, 0.176 * k, y + 0.1 * k, y + 0.125 * k, hexcol("#3a3530"), seg=20, cap=False)  # 허리띠
     if collar is not None:
-        m.cyl((x, z), 0.115 * k, 0.085 * k, y + 0.59 * k, y + 0.63 * k, collar, seg=10, cap=False)
+        m.cyl((x, z), 0.112 * k, 0.08 * k, y + 0.59 * k, y + 0.63 * k, collar, seg=14, cap=False)
 
 
 def seated_person(m, x, y, z, yaw, shirt, pants, skin=None, hair=None, vest=None, cap=None, scale=1.0,
@@ -131,10 +178,10 @@ def seated_person(m, x, y, z, yaw, shirt, pants, skin=None, hair=None, vest=None
     torso(m, x, z, y, k, shirt, pants)
     if vest is not None:                                                                                 # 구명조끼 (앞 버클 줄)
         lathe(m, x, z, [(0.2 * k, y + 0.16 * k), (0.22 * k, y + 0.3 * k), (0.225 * k, y + 0.46 * k),
-                        (0.16 * k, y + 0.57 * k)], vest, seg=12)
+                        (0.16 * k, y + 0.57 * k)], vest, seg=18)
         for h in (0.24, 0.38):
             bx, bz = R(0.215 * k, 0); m.box((bx, y + h * k, bz), (0.03 * k, 0.035 * k, 0.3 * k), hexcol("#1d1f22"), yaw=yaw)
-    lathe(m, x, z, [(0.055 * k, y + 0.56 * k), (0.055 * k, y + 0.66 * k)], skin, seg=8)                 # 목
+    lathe(m, x, z, [(0.055 * k, y + 0.56 * k), (0.052 * k, y + 0.66 * k)], skin, seg=12)                # 목
     head(m, x, y + 0.77 * k, z, yaw, skin, hair, r=0.12 * k, cap=cap, style=style)
     if legs:
         for v in (-0.09, 0.09):
@@ -146,11 +193,12 @@ def seated_person(m, x, y, z, yaw, shirt, pants, skin=None, hair=None, vest=None
                 hip, knee, foot = P(0.02, v, 0.08), P(0.42, v * 1.1, 0.1), P(0.47, v * 1.1, -0.34)
             limb(m, hip, knee, 0.13 * k, pants, joint=pants)
             limb(m, knee, foot, 0.11 * k, pants)
-            if legs == "out":
-                m.box((foot[0], foot[1] - 0.06 * k, foot[2]), (0.1 * k, 0.2 * k, 0.1 * k), SHOE, yaw=yaw)
+            sphere(m, foot[0], foot[1], foot[2], 0.055 * k, pants, seg=8, rings=4)              # 발목
+            if legs == "out":                                                                    # 발끝이 위로
+                ellip(m, (foot[0], foot[1] + 0.03 * k, foot[2]), 0.05 * k, 0.11 * k, 0.055 * k, yaw, SHOE, seg=12, rings=6)
             else:
                 fx, fz = R((0.04 + (0.55 if legs == "up" else 0.5)) * k, v * 1.15 * k)
-                m.box((fx, foot[1] - 0.04 * k, fz), (0.22 * k, 0.07 * k, 0.1 * k), SHOE, yaw=yaw)
+                shoe(m, fx, foot[1] - 0.075 * k, fz, yaw, k, SHOE)
     if arms == "lap":
         for v in (-1, 1):
             sh, el, ha = P(0.0, 0.22 * v, 0.5), P(0.08, 0.25 * v, 0.27), P(0.34, 0.13 * v, 0.2)
@@ -167,17 +215,18 @@ def standing_person(m, x, y, z, yaw, shirt, pants, skin=None, hair=None, scale=1
     step = 0.14 if pose == 2 else 0.0
     for v, s in ((-0.09, 1), (0.09, -1)):                                                    # 다리·신발
         hip, knee, foot = P(0, v, 0.86), P(s * step * 0.5, v, 0.46), P(s * step, v, 0.08)
-        limb(m, hip, knee, 0.13 * k, pants, joint=pants)
-        limb(m, knee, foot, 0.11 * k, boots if boots is not None else (pants if not skirt else skin))
+        leg_col = pants if not skirt else skin                                               # 치마 아래는 맨다리
+        limb(m, hip, knee, 0.13 * k, leg_col, joint=leg_col)
+        limb(m, knee, foot, 0.11 * k, boots if boots is not None else leg_col)
         fx, fz = R((s * step + 0.05) * k, v * k)
-        m.box((fx, y + 0.012 * k, fz), (0.26 * k, 0.08 * k, 0.11 * k), boots if boots is not None else SHOE, yaw=yaw)
+        sphere(m, foot[0], foot[1], foot[2], 0.05 * k, boots if boots is not None else (pants if not skirt else skin), seg=8, rings=4)   # 발목
+        shoe(m, fx, y, fz, yaw, k, boots if boots is not None else SHOE, sole=boots if boots is not None else None)
         if boots is not None:                                                                 # 장화 목
-            sphere(m, knee[0], knee[1] - 0.05 * k, knee[2], 0.08 * k, boots, seg=6, rings=3)
-        m.box((fx, y, fz), (0.27 * k, 0.014 * k, 0.12 * k), hexcol("#f2f2f2"), yaw=yaw)   # 밑창
+            sphere(m, knee[0], knee[1] - 0.05 * k, knee[2], 0.08 * k, boots, seg=10, rings=5)
     if skirt:
-        lathe(m, x, z, [(0.27 * k, y + 0.5 * k), (0.2 * k, y + 0.92 * k)], shirt, seg=12)
+        lathe(m, x, z, [(0.27 * k, y + 0.5 * k), (0.255 * k, y + 0.56 * k), (0.2 * k, y + 0.92 * k)], shirt, seg=24)
     torso(m, x, z, y + 0.86 * k, k, shirt, pants, collar=mix(shirt, np.array([1.0, 1.0, 1.0]), 0.5))
-    lathe(m, x, z, [(0.055 * k, y + 1.45 * k), (0.055 * k, y + 1.53 * k)], skin, seg=8)          # 목
+    lathe(m, x, z, [(0.055 * k, y + 1.45 * k), (0.052 * k, y + 1.53 * k)], skin, seg=12)         # 목
     head(m, x, y + 1.65 * k, z, yaw, skin, hair, r=0.12 * k, style=style, cap=cap)
     if apron is not None:                                                                     # 앞치마 (어시장 상인)
         ax, az = R(0.17 * k, 0); m.box((ax, y + 0.62 * k, az), (0.05 * k, 0.78 * k, 0.4 * k), apron, yaw=yaw)

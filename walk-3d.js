@@ -8,8 +8,8 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { createNote } from "./walk-note.js?v=20261211-w181";
-import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode } from "./avatar.js?v=20261211-w181";
+import { createNote } from "./walk-note.js?v=20261212-w182";
+import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg } from "./avatar.js?v=20261212-w182";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const LOW_POWER = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700;
@@ -487,7 +487,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL) {
 // ── 화면 ─────────────────────────────────────────────────────────────────────
 let ui = null, renderer, scene, camera, sunLight, raf = 0, lastTime = 0, ambLight = null, hemiLight = null, fillLight = null;
 let world = null;        // 지금 열린 랜드마크: { id, def, root, statics, movers, grid, frags, spots }
-let michu = null, michuShadow = null, michuGlow = null;
+let michu = null, michuShadow = null, michuGlow = null, michuPivot = null;   // michuPivot: 몸 가운데 축 (구르기·빙글·기울기는 여기서, 미추 위치는 그대로)
 const michuMats = []; let michuOp = 1;   // 카메라가 바짝 붙으면 미추를 살짝 비치게 (앞을 가리지 않게)
 const cache = new Map(); // 랜드마크 id → 불러온 gltf 들 (다시 열 때 빠르게). 넣은·쓴 순서대로라 맨 앞이 가장 오래 안 쓴 장면이에요.
 // 장면 하나가 꼭짓점 수십만~백만 개라, 최근에 걸은 곳 몇 개만 남기고 나머지는 GPU·메모리에서 비워요 (태블릿은 하나만).
@@ -580,6 +580,7 @@ function build() {
 
   // 미추: 등불지기. 몸은 assets/michu/michu.glb, 발밑에 둥근 그림자, 따뜻한 빛.
   michu = new THREE.Group(); michu.rotation.order = "YXZ"; scene.add(michu);
+  michuPivot = new THREE.Group(); michuPivot.rotation.order = "YXZ"; michuPivot.position.y = MICHU_SIZE / 2; michu.add(michuPivot);
   michuShadow = new THREE.Mesh(new THREE.CircleGeometry(0.8, 32), new THREE.MeshBasicMaterial({
     map: radialTexture([[0, "rgba(20,30,20,.45)"], [1, "rgba(20,30,20,0)"]]), transparent: true, depthWrite: false }));
   michuShadow.rotation.x = -Math.PI / 2; scene.add(michuShadow);
@@ -591,7 +592,7 @@ function build() {
     const holder = new THREE.Group(); holder.scale.setScalar(MICHU_SIZE / size.y); holder.add(root);
     holder.rotation.y = Math.PI / 2; // 미추 모형의 얼굴은 -x 쪽이라, 얼굴이 가는 쪽(+z)을 보게 돌려요
     root.traverse((o) => { if (o.isMesh) { o.castShadow = true; [].concat(o.material).forEach((m) => { if (m && !michuMats.some((x) => x.m === m)) michuMats.push({ m, t: m.transparent, o: m.opacity, dw: m.depthWrite }); }); } });
-    michu.add(holder);
+    holder.position.y = -MICHU_SIZE / 2; michuPivot.add(holder);
   });
 
   bindInput();
@@ -1400,6 +1401,7 @@ function setupMovers(scene, canal, taxiPath, water = -0.75, opt = {}) {
   });
   list.loop = loop;
   if (opt.crowd > 0) addCrowd(scene, list, opt.grid, LOW_POWER ? Math.min(1, opt.crowd) : opt.crowd, opt.lines);
+  npcify(list);
   // 새 무리: 한 마리가 놀라면 같은 무리가 함께 날아올라요. 날개는 몸이 나는 동안만 보여요.
   const byName = new Map(list.map((it) => [it.obj.name, it]));
   list.flocks = new Map();
@@ -1472,6 +1474,34 @@ function addCrowd(scene, list, grid, crowd, lines = null) {
       spawn(tpl, base, it.yaw, it.len, speed, phase, it.ground);
     }
   }
+}
+// 산책객: 모형의 단순한 사람(막대 팔다리) 대신 아바타와 같은 몸(둥근 머리·얼굴·옷·신발)으로 바꿔 세워요.
+// 옷차림은 장면마다 정해진 몇 벌(NPC_KINDS) 중에서 골라요(같은 옷은 한 번만 만들어 복사). 키는 모형 사람에 맞춰요(아이는 작게).
+const NPC_KINDS = LOW_POWER ? 8 : 16, NPC_SCALE = 1.35;
+let NPC_CFGS = null;
+function npcify(list) {
+  // 산책객 찾기: 팔·다리(stride) 조각이 붙은, 걸음이 고른(steady) cruise — 이름(walker·w0_0 등)과 상관없이
+  const strideObjs = new Set(list.filter((it) => it.kind === "stride").map((it) => it.obj));
+  const walkers = list.filter((it) => it.kind === "cruise" && it.steady && it.obj.children.some((o) => strideObjs.has(o)));
+  if (!walkers.length) return;
+  // 옷차림 묶음은 모든 장면이 같이 써요(본을 한 번만 만들어 두고 계속 써요). 누가 어떤 옷을 입을지는 장면마다 달라요
+  let seed = 7331;
+  const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const cfgs = NPC_CFGS || (NPC_CFGS = Array.from({ length: NPC_KINDS }, () => npcCfg(rnd)));
+  for (const w of walkers.slice(0, 8)) seed = (seed * 31 + Math.round(w.base.x * 10) * 7 + Math.round(w.base.z * 10)) >>> 0;
+  const gone = new Set();
+  walkers.forEach((it, i) => {
+    const obj = it.obj, limbs = obj.children.filter((o) => strideObjs.has(o));
+    const k = Math.min(...limbs.map((o) => o.position.y)) / 0.86 || 1;     // 다리 관절 높이(0.86k) → 모형 사람 크기 (어른 1, 아이 0.7 쯤)
+    let av;
+    // 어른(k > 0.85)은 다리가 길고 머리가 조금 작은 몸
+    try { av = buildNpc(cfgs[(i * 7 + Math.floor(rnd() * NPC_KINDS)) % NPC_KINDS], k > 0.85); } catch (err) { console.warn("산책객을 만들지 못했어요", err); return; }   // 실패하면 원래 사람 그대로
+    for (const o of [...obj.children]) { if (strideObjs.has(o)) gone.add(o); o.removeFromParent(); }   // 원래 몸·팔다리는 떼어 내요 (숨기기만 하면 위치 계산은 계속돼요)
+    av.scale.setScalar(NPC_SCALE * k); av.rotation.y = Math.PI / 2;      // 아바타 앞(+z) → 모형 앞(+x)
+    av.traverse((o) => { if (o.isMesh) o.castShadow = !LOW_POWER && o.name !== "avatar-shadow"; });
+    obj.add(av); it.npc = av; it.npcK = NPC_SCALE * k; it.cull = it.cull || 150;   // 이름이 walker 가 아닌 산책객(차이나타운 등)도 멀면 안 그려요
+  });
+  for (let i = list.length - 1; i >= 0; i--) if (gone.has(list[i].obj)) list.splice(i, 1);   // 떼어 낸 팔다리는 더 흔들지 않아요
 }
 // 물보라 고리: 숭어가 뛰어오른 자리와 들어간 자리에 퍼져요
 let splashGeo = null;
@@ -1714,7 +1744,12 @@ function animateMovers(movers, t, dt) {
     const { obj, phase } = it;
     if (it.cull) {
       const cx = it.base.x - me.pos.x, cz = it.base.z - me.pos.z;
-      if (cx * cx + cz * cz > it.cull * it.cull) { obj.visible = false; if (it.splash) it.splash.visible = false; continue; }
+      if (cx * cx + cz * cz > it.cull * it.cull) {
+        obj.visible = false; if (it.splash) it.splash.visible = false;
+        if (it.npc && obj.parent) { it.home = obj.parent; obj.removeFromParent(); }   // 멀리 있는 산책객은 장면에서 잠시 떼어 위치 계산도 쉬어요
+        continue;
+      }
+      if (it.home && !obj.parent) it.home.add(obj);
       if (it.kind !== "leap") obj.visible = true;
     }
     if (it.kind === "bob" || it.kind === "drift") {
@@ -1753,11 +1788,19 @@ function animateMovers(movers, t, dt) {
       if (it.steady) {                                                     // 걷는 사람: 출렁이지 않고 걸음마다 살짝 통통
         const x = it.base.x + Math.cos(it.yaw) * s, z = it.base.z - Math.sin(it.yaw) * s;
         if (it.ground && world?.grid) {                                   // 언덕·계단: 발밑 땅 높이를 따라가요
-          const g = world.grid.floorNear(x, z, it.gy + 0.3);
-          if (g !== null) it.gy += (g - it.gy) * Math.min(1, dt * 12);
+          let g = world.grid.floorNear(x, z, it.gy + 0.3);
+          // 길 조각이 늦게 불러지면 비탈·벽면을 타고 아래로 빠질 수 있어요 → 처음 높이 둘레에 바닥이 있고 그쪽이 훨씬 가까우면 그리로 돌아와요
+          const gb = Math.abs(it.gy - it.base.y) > 1 ? world.grid.floorNear(x, z, it.base.y + 0.3) : null;
+          if (gb !== null && (g === null || Math.abs(gb - it.base.y) < Math.abs(g - it.base.y) - 1)) g = gb;
+          // 한 번에 2 m 넘게 꺼지는 땅은 무시해요
+          if (g !== null && g > it.gy - 2) it.gy += (g - it.gy) * Math.min(1, dt * 12);
         }
-        obj.position.set(x, (it.ground ? it.gy : it.base.y) + Math.abs(Math.sin(t * it.speed * 4.2 + phase)) * 0.035, z);
+        obj.position.set(x, (it.ground ? it.gy : it.base.y) + (it.npc ? 0 : Math.abs(Math.sin(t * it.speed * 4.2 + phase)) * 0.035), z);
         obj.rotation.set(0, it.yawNow, 0, "YXZ");
+        if (it.npc) {                                                      // 가까운 사람만 팔다리를 움직여요 (멀면 그대로 두어 부담 줄이기)
+          const cx = x - camera.position.x, cz = z - camera.position.z;
+          if (cx * cx + cz * cz < 70 * 70) animateAvatar(it.npc, t, dt, true, false, it.speed / it.npcK);
+        }
       } else {
         obj.position.set(it.base.x + Math.cos(it.yaw) * s, it.base.y + Math.sin(t * 1.2 + phase) * 0.05, it.base.z - Math.sin(it.yaw) * s);
         obj.rotation.set(Math.sin(t * 0.9 + phase) * 0.03, it.yawNow, Math.sin(t * 1.1 + phase) * 0.04, "YXZ");
@@ -1917,6 +1960,7 @@ function animateMovers(movers, t, dt) {
 // ── 장면 비우기: geometry·재질·그림(텍스처)을 GPU 에서 내려요. keep 에 든 것(다른 장면·지금 화면이 같이 쓰는 것)은 남겨요.
 function collectResources(root, set = new Set()) {
   root?.traverse((o) => {
+    if (o.userData.npcShared) return;                     // 산책객(NPC) 본은 모든 장면이 같이 써요 (avatar.js 가 들고 있어요)
     if (o.geometry && !o.isSprite) set.add(o.geometry);   // 스프라이트 판은 three.js 가 모두 같이 써요
     for (const m of [].concat(o.material || [])) {
       set.add(m);
@@ -1963,6 +2007,7 @@ async function open(id) {
   if (!def?.walk || !walkModel(def)?.url) return;
   if (!ui) build();
   ui.wrap.hidden = false; document.body.classList.add("walk-open");
+  meAv.mp = meAv.spot = null; meAv.still = 0; meAv.idle = 0;   // 새 장소: 미추 자리를 새로 잡아요
   applyMyAvatar();   // 대원이 바뀌었을 수 있어요
   ui.name.textContent = def.name; ui.count.textContent = ""; ui.loading.hidden = false; ui.card.hidden = true;
   ui.hint.classList.remove("faded");
@@ -2041,33 +2086,172 @@ function close() {
 
 // ── 🧑 내 아바타로 걷기: 꾸미기 창(avatar-editor.js)에서 '내 아바타로 걷기'를 고르면 미추 대신 내 아바타가 걷고, 미추는 어깨 위에서 따라와요 ──
 const PLAYER_SCALE = 1.3;                         // 아바타(약 1.2) → 약 1.6 m
-const meAv = { on: false, code: "", av: null, carrier: null, mats: [], mp: null };
+const meAv = { on: false, code: "", av: null, carrier: null, mats: [], mp: null, yaw: null, still: 0, my: 0, trail: null,
+  lean: 0, mv: 0, idle: 0, flipAt: -9, nextFlip: 0, spinAt: -9, react: -9, bumpAt: -9, spot: null, ang: 0, rad: 0.85, h: 1.15 };
 const _avP = new THREE.Vector3();
+// 미추가 남기는 반짝이 꼬리 (걸을 때·재주넘을 때). 점 24개를 돌려 써요.
+const TRAIL_N = 40;
+function makeTrail() {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(TRAIL_N * 3), 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(TRAIL_N * 3), 3));
+  const m = new THREE.PointsMaterial({ size: 0.2, map: radialTexture([[0, "rgba(255,255,255,1)"], [0.25, "rgba(255,236,180,.9)"], [0.6, "rgba(255,200,90,.35)"], [1, "rgba(255,190,80,0)"]]),
+    vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+  const pts = new THREE.Points(g, m); pts.frustumCulled = false; pts.renderOrder = 3;
+  pts.userData = { life: new Float32Array(TRAIL_N).fill(9), next: 0, last: new THREE.Vector3(), live: 0 };
+  return pts;
+}
+function dropTrail() { if (!meAv.trail) return; meAv.trail.removeFromParent(); meAv.trail.geometry.dispose(); meAv.trail.material.map?.dispose(); meAv.trail.material.dispose(); meAv.trail = null; }
 function applyMyAvatar() {
   if (!scene || !michu) return;
   const { code, walkAs } = myAvatar(), want = walkAs === "avatar" && code ? code : "";
   if (want && want === meAv.code && meAv.av) return;
   if (meAv.av) { meAv.carrier?.children.slice().forEach((o) => michu.add(o)); disposeAvatar(meAv.av); }   // 들고 있던 짐은 잠시 미추에게
-  meAv.av = null; meAv.mats = []; meAv.code = want; meAv.on = !!want; meAv.mp = null; michuOp = 2;
+  const keep = want && meAv.on && meAv.yaw !== null;                         // 옷만 바꿨으면 보던 쪽·미추 자리를 그대로 이어요
+  if (michuPivot) michuPivot.rotation.set(0, 0, 0);                         // 구르기·빙글 중에 바꿔도 바로 서요
+  if (!want && meAv.yaw !== null) michu.rotation.set(0, meAv.yaw, 0);      // 다시 미추로 걸을 때도 보던 쪽 그대로
+  meAv.av = null; meAv.mats = []; meAv.code = want; meAv.on = !!want; michuOp = 2;
+  if (!keep) { meAv.mp = null; meAv.yaw = null; meAv.still = 0; meAv.spot = null; meAv.flipAt = -9; meAv.spinAt = -9; dropTrail(); }
   michu.scale.setScalar(want ? 0.42 : 1);
-  if (!want) { michuShadow.visible = true; return; }
-  const real = buildAvatar(decode(want)); real.scale.setScalar(PLAYER_SCALE);
+  if (!want) { michuShadow.visible = true; michuShadow.scale.setScalar(1); return; }
+  if (!keep) { meAv.yaw = meAv.my = michu.rotation.y; meAv.react = performance.now() / 1000; meAv.nextFlip = 0; meAv.idle = 0; }
+  if (!LOW_POWER && !meAv.trail) { meAv.trail = makeTrail(); scene.add(meAv.trail); }
+  let real;
+  try { real = buildAvatar(decode(want)); } catch (err) { console.warn("아바타를 만들지 못했어요", err); meAv.on = false; meAv.code = ""; michu.scale.setScalar(1); michuShadow.visible = true; dropTrail(); return; }
+  real.scale.setScalar(PLAYER_SCALE);
   real.traverse((o) => { if (o.isMesh) o.castShadow = !LOW_POWER && o.name !== "avatar-shadow"; });
   meAv.carrier = new THREE.Group(); meAv.carrier.name = "carrier"; meAv.carrier.position.y = 1.05 / PLAYER_SCALE; meAv.carrier.scale.setScalar(1 / PLAYER_SCALE); real.add(meAv.carrier);
   michu.children.filter((o) => o.name === "carry").forEach((o) => meAv.carrier.add(o));
   meAv.mats = real.userData.mats.filter((m) => !m.map).map((m) => ({ m, t: m.transparent, o: m.opacity, dw: m.depthWrite }));
   meAv.av = real; scene.add(real);
-  real.position.set(me.pos.x, me.h, me.pos.z); real.rotation.y = michu.rotation.y;
+  real.position.set(me.pos.x, me.h, me.pos.z); real.rotation.y = meAv.yaw;
 }
-function updateMyAv(t, dt, groundY, riding, bob) {
-  const av = meAv.av, yaw = michu.rotation.y;
+const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const _pv2 = new THREE.Vector3();
+// 미추가 있어도 되는 자리인가: 그 높이에 벽·소품이 없고, 발밑에 바닥이 있어요 (난간 밖 허공이 아니게)
+function michuFree(x, z, gy) {
+  const g = world?.grid, cols = world?.root?.userData.cols;
+  if (g && g.floorNear(x, z, gy) === null) return false;
+  if (g) for (const [ox, oz] of [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]]) {   // 미추 몸 둘레에 사람 모형·기둥 같은 게 솟아 있으면 안 돼요
+    const top = g.floorNear(x + ox, z + oz, gy + 1.4); if (top !== null && top > gy + 0.4) return false;
+  }
+  for (const y of [gy + 1.2, gy + 1.5, gy + 1.85, gy + 2.2]) {
+    if (g?.camBlocked && world.camCollide && g.camBlocked(x, z, y)) return false;
+    if (cols?.length) for (const q of cols) {                                   // 둘레 모형: 내가 디딘 바닥보다 높이 떠 있는 칸만 막혀요
+      const i = Math.floor(x - q.x0), j = Math.floor(z - q.z0);
+      if (i < 0 || j < 0 || i >= q.W || j >= q.H) continue;
+      const k = j * q.W + i;
+      if (q.hi[k] > 1.2 && q.lo[k] > gy + 0.5 && y > q.lo[k] - 0.3 && y < q.hi[k] + 0.3) return false;
+    }
+  }
+  for (const f of together.peers.values()) if (f.av && Math.hypot(f.av.position.x - x, f.av.position.z - z) < 0.6) return false;   // 모인 친구 몸속 말고
+  return true;
+}
+// 카메라에서 봐서 아이 바로 앞(얼굴을 가림)도, 바로 뒤(숨음)도 아닌 자리인가. slack 만큼 너그럽게 (고를 땐 엄격, 유지할 땐 너그럽게)
+const spotSeen = (ang, slack = 0) => { const d = Math.sin(ang) * Math.sin(view.yaw) + Math.cos(ang) * Math.cos(view.yaw); return d < 0.45 + slack && d > -0.75 - slack; };
+// 쉬는 자리: 아이 둘레의 각도(월드 기준)·거리로 정해 두고, 카메라를 크게 돌려 아이 뒤에 숨게 될 때만 다시 골라요
+function pickSpot(yaw, rx, rz, gy) {
+  const fx = Math.sin(yaw), fz = Math.cos(yaw);
+  const cands = [];
+  for (const r of [0.85, 1.1]) for (const [sd, fw] of [[0.7, 0.7], [-0.7, 0.7], [1, 0.15], [-1, 0.15], [0.45, 0.9], [-0.45, 0.9], [0.8, -0.5], [-0.8, -0.5]]) {
+    const dx = rx * sd + fx * fw, dz = rz * sd + fz * fw, l = Math.hypot(dx, dz);
+    const a = Math.atan2(dx / l, dz / l); if (spotSeen(a)) cands.push([a, r]);
+  }
+  for (const [ang, r] of cands) if (michuFree(me.pos.x + Math.sin(ang) * r, me.pos.z + Math.cos(ang) * r, gy)) return { ang, r };
+  return null;
+}
+function updateMyAv(t, dt, groundY, riding, bob, calm) {
+  const av = meAv.av;
+  const waiting = !!fun.plan?.waiting, moving = me.moving && !waiting;   // 승강장에서 기다리는 동안은 서 있어요
+  // 내 아바타는 가는 쪽을 봐요 (미추는 따로 고개를 돌리니까 아바타 방향은 따로 챙겨요)
+  meAv.yaw = wrapA(meAv.yaw + wrapA(Math.atan2(me.dir.x, me.dir.z) - meAv.yaw) * Math.min(1, dt * 6));
+  const yaw = meAv.yaw;
   av.position.set(me.pos.x, groundY, me.pos.z); av.rotation.y = yaw;
   const sitting = !!fun.ride && fun.ride.kind !== "train";
-  animateAvatar(av, t, dt, me.moving && !sitting, sitting, me.moving && !sitting ? Math.min(3.2, SPEED / PLAYER_SCALE) : 0);   // 발이 조금 미끄러져도 다리를 너무 빨리 젓지 않게
-  // 미추: 내 오른쪽 어깨 위에서 둥실둥실 따라와요
-  _avP.set(me.pos.x - Math.cos(yaw) * 0.85 - Math.sin(yaw) * 0.15, groundY + 1.4 + bob * 0.6, me.pos.z + Math.sin(yaw) * 0.85 - Math.cos(yaw) * 0.15);
-  if (!meAv.mp) meAv.mp = _avP.clone(); else meAv.mp.lerp(_avP, Math.min(1, dt * 5));
-  michu.position.copy(meAv.mp);
+  animateAvatar(av, t, dt, moving && !sitting, sitting, moving && !sitting ? Math.min(3.2, SPEED / PLAYER_SCALE) : 0);   // 발이 조금 미끄러져도 다리를 너무 빨리 젓지 않게
+
+  // 미추 짝꿍: 아이 둘레를 도는 각도·거리·높이로 움직여요 (곧게 가로지르지 않으니 아이 몸을 지나가지 않아요)
+  const onRide = !!(fun.ride || fun.hop);
+  const rx = Math.cos(view.yaw), rz = -Math.sin(view.yaw);                  // 화면 오른쪽 (카메라 축, 첫 프레임에도 맞아요)
+  meAv.still = moving || onRide ? 0 : meAv.still + dt;
+  const idleT = onRide ? 0 : THREE.MathUtils.smoothstep(meAv.still, 1.2, 2.4);
+  meAv.idle += (idleT - meAv.idle) * Math.min(1, dt * (idleT > meAv.idle ? 8 : 5)); // 올라갈 땐 smoothstep 그대로, 내려갈 땐 부드럽게
+  const idle = meAv.idle;
+  meAv.mv += ((moving || onRide ? 1 : 0) - meAv.mv) * Math.min(1, dt * 4);
+  meAv.lean += ((moving && !onRide ? 0.2 : 0) - meAv.lean) * Math.min(1, dt * 5);
+  // 쉬는 자리: 멈추고 1.2초 뒤 한 번 고르고, 카메라를 돌려 그 자리가 아이 앞(얼굴을 가림)이나 바로 뒤(숨음)가 되면 다시 골라요
+  if (meAv.still < 1.2) meAv.spot = null;
+  else if (!meAv.spot || !spotSeen(meAv.spot.ang, 0.05)) meAv.spot = pickSpot(yaw, rx, rz, groundY) || { ang: Math.atan2(rx, rz), r: 0.85, none: true };
+  // 걸을 때 자리: 아이 진행 방향의 뒤-옆. 좌우는 화면 오른쪽에 가까운 쪽
+  const sdx = -Math.cos(yaw), sdz = Math.sin(yaw);                          // 아이 오른쪽
+  let sgn = sdx * rx + sdz * rz >= 0 ? 1 : -1;
+  if (t - (meAv.wsideAt || 0) > 0.25) {                                    // 그쪽에 소품이 있으면 반대쪽으로 (0.25초마다 확인)
+    meAv.wsideAt = t;
+    const fr = (g) => michuFree(me.pos.x + sdx * g * 0.9 - Math.sin(yaw) * 0.35, me.pos.z + sdz * g * 0.9 - Math.cos(yaw) * 0.35, groundY);
+    meAv.wside = fr(sgn) ? sgn : fr(-sgn) ? -sgn : sgn;
+  }
+  if (meAv.wside) sgn = meAv.wside;
+  const wx = sdx * sgn * 0.9 - Math.sin(yaw) * 0.35, wz = sdz * sgn * 0.9 - Math.cos(yaw) * 0.35;
+  const walkAng = Math.atan2(wx, wz);
+  const useSpot = meAv.spot && !meAv.spot.none && idle > 0.01;
+  const wantAng = useSpot ? walkAng + wrapA(meAv.spot.ang - walkAng) * idle : walkAng;
+  const wantR = useSpot ? 0.85 + (meAv.spot.r - 0.85) * idle : 0.85;
+  const wantH = 1.15 + idle * 0.1;
+  if (!meAv.mp) { meAv.ang = wantAng; meAv.rad = wantR; meAv.h = wantH; }
+  const k = Math.min(1, dt * (2.5 + 5.5 * meAv.mv));
+  meAv.ang = wrapA(meAv.ang + wrapA(wantAng - meAv.ang) * k); meAv.rad += (wantR - meAv.rad) * k; meAv.h += (wantH - meAv.h) * k;
+  meAv.mp = (meAv.mp || new THREE.Vector3()).set(me.pos.x + Math.sin(meAv.ang) * meAv.rad, groundY + meAv.h, me.pos.z + Math.cos(meAv.ang) * meAv.rad);
+  // 높이 꾸밈(둥실·폴짝·구르기)
+  let dh = bob * 0.5 + (calm ? 0 : idle * Math.sin(t * 1.3) * 0.05), flip = 0, spin = 0;
+  const react = Math.max(av.userData.hop ?? -9, meAv.react, (me.bump ?? -9) > meAv.bumpAt + 2 ? me.bump : -9);   // 부딪힘은 2초에 한 번만
+  if (react > meAv.spinAt + 0.7 && t - react < 0.7) { meAv.spinAt = react; if (react === me.bump) meAv.bumpAt = react; meAv.nextFlip = Math.max(meAv.nextFlip, t + 4); }
+  const rt = t - meAv.spinAt;
+  if (!calm && rt >= 0 && rt < 0.7) { const q = rt / 0.7; dh += Math.sin(q * Math.PI) * 0.3; spin = (1 - (1 - q) ** 3) * Math.PI * 2; }
+  if (!ui.card.hidden || moving) meAv.nextFlip = Math.max(meAv.nextFlip, t + 3);                    // 카드를 읽거나 걷는 동안은 안 굴러요
+  if (!calm && idle > 0.98 && meAv.flipAt < 0 && t > meAv.nextFlip && t - meAv.spinAt > 1.5 && ui.card.hidden) {
+    if (!meAv.nextFlip) meAv.nextFlip = t + 3 + Math.random() * 3;                                 // 처음 쉴 땐 조금 있다가
+    else if ((world?.grid?.ceilingAbove?.(meAv.mp.x, meAv.mp.z, groundY) ?? 99) > meAv.mp.y + 1.6) { // 위가 트였을 때만 (지붕·처마 밑에선 안 굴러요)
+      meAv.flipAt = t; meAv.nextFlip = t + 9 + Math.random() * 6;
+    } else meAv.nextFlip = t + 5;
+  }
+  if (meAv.flipAt >= 0) {                                                                           // 한 번 시작하면 끝까지 굴러요
+    const q = (t - meAv.flipAt) / 1.1;
+    if (q >= 1) meAv.flipAt = -9; else { const e = q * q * (3 - 2 * q); dh += Math.sin(q * Math.PI) * 0.3; flip = e * Math.PI * 2; }
+  }
+  michu.position.set(meAv.mp.x, meAv.mp.y + dh, meAv.mp.z);
+  // 보는 쪽: 걸을 땐 가는 쪽, 쉴 땐 내 얼굴 쪽 (몸통 축 michuPivot 에서 기울이고 굴러요)
+  const look = Math.atan2(me.pos.x - meAv.mp.x, me.pos.z - meAv.mp.z);
+  const turn = wrapA((idle > 0.5 ? look : yaw) - meAv.my) * Math.min(1, dt * 5);
+  meAv.my = wrapA(meAv.my + turn);
+  michu.rotation.set(0, meAv.my, 0);
+  michuPivot.rotation.set(meAv.lean + idle * 0.16 + flip, spin, calm ? 0 : Math.sin(t * 1.7) * 0.07 - THREE.MathUtils.clamp(turn / Math.max(dt, 1e-3), -2, 2) * 0.08);
+  // 발밑 그림자: 미추 아래 실제 바닥 높이에 (바닥이 없으면 숨겨요)
+  const fy = world?.grid?.floorNear(meAv.mp.x, meAv.mp.z, me.h);
+  meAv.shadowOk = fy !== null && fy !== undefined && !fun.hop;
+  if (meAv.shadowOk) { michuShadow.position.set(meAv.mp.x, fy + 0.04, meAv.mp.z); michuShadow.scale.setScalar(0.32 * (1 - Math.min(0.5, dh))); }
+  // 반짝이 꼬리: 미추 뒤쪽에서 0.12~0.2 m 마다 하나, 반짝반짝 깜박이며 사라져요
+  const tr = meAv.trail;
+  if (tr) {
+    const u = tr.userData, P = tr.geometry.attributes.position, C = tr.geometry.attributes.color;
+    const cy = meAv.mp.y + dh + MICHU_SIZE * michu.scale.y * 0.5;
+    const bx = meAv.mp.x - Math.sin(meAv.my) * 0.25, bz = meAv.mp.z - Math.cos(meAv.my) * 0.25;
+    if (!calm && michu.visible && !onRide && (moving || flip || spin) && u.last.distanceToSquared(_pv2.set(bx, cy, bz)) > (u.gap || 0.02)) {
+      u.last.copy(_pv2); u.gap = (0.12 + Math.random() * 0.08) ** 2;
+      const i = u.next; u.next = (i + 1) % TRAIL_N; u.life[i] = 0; u.live = TRAIL_N; u.tw ??= new Float32Array(TRAIL_N); u.tw[i] = Math.random() * 6;
+      P.setXYZ(i, bx + (Math.random() - 0.5) * 0.14, cy + (Math.random() - 0.5) * 0.14, bz + (Math.random() - 0.5) * 0.14);
+    }
+    if (u.live > 0) {                                                                               // 다 사라졌으면 더 올리지 않아요
+      let alive = 0;
+      for (let i = 0; i < TRAIL_N; i++) {
+        u.life[i] += dt; const q = Math.max(0, 1 - u.life[i] / 0.85), a = q * q * (0.55 + 0.45 * Math.sin(t * 22 + (u.tw?.[i] || 0)));
+        if (q > 0) { alive++; P.setY(i, P.getY(i) + dt * 0.12); }
+        C.setXYZ(i, a, a * 0.72, a * 0.28);
+      }
+      u.live = alive ? TRAIL_N : 0;
+      P.needsUpdate = true; C.needsUpdate = true;
+    }
+    tr.visible = michu.visible && u.live > 0;
+  }
 }
 window.addEventListener("incheon-go:avatar", (e) => {
   applyMyAvatar();
@@ -2266,9 +2450,9 @@ function onFriend(uid, d) {
   const name = String(d.n || "친구").slice(0, 12), c = Number(d.c) || 0, code = together.avs.get(uid) || "", key = name + c + code;
   if (!p || p.key !== key) {
     if (p) dropFriendAv(p.av);
-    const a = av.makeAvatar(c, name, code); a.scale.setScalar(FRIEND_SCALE);
+    const a = av.makeAvatar(c, name, code, null, true);   // (가벼운 몸을 못 만들면 makeAvatar 가 자세한 몸으로 대신해요) a.scale.setScalar(FRIEND_SCALE);   // 친구는 가벼운(합친) 몸
     a.userData.label.scale.multiplyScalar(1.5); a.userData.label.position.y += 0.12;   // 멀리서도 이름이 보이게
-    a.traverse((o) => { if (o.isMesh) o.castShadow = !LOW_POWER; });
+    a.traverse((o) => { if (o.isMesh) o.castShadow = !LOW_POWER && o.name !== "avatar-shadow"; });
     const q = p || { pos: new THREE.Vector3(+d.x || 0, +d.y || 0, +d.z || 0), yaw: +d.r || 0, spd: 0 };
     a.position.copy(q.pos); a.rotation.y = q.yaw; scene.add(a);
     Object.assign(q, { av: a, key, name }); together.peers.set(uid, q);
@@ -2295,7 +2479,7 @@ function updateFriends(t, dt) {
   }
 }
 function presence(groundY) {
-  const r = ((michu?.rotation.y ?? 0) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI;
+  const r = (((meAv.on && meAv.yaw !== null ? meAv.yaw : michu?.rotation.y) ?? 0) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI;   // 내 아바타로 걸을 땐 아바타가 보는 쪽
   return { n: together.nick, c: together.teacher ? (together.mod?.TEACHER ?? 8) : together.color, x: +me.pos.x.toFixed(2), y: +(+groundY || 0).toFixed(2), z: +me.pos.z.toFixed(2), r: +r.toFixed(2), w: me.moving ? 1 : 0 };
 }
 function sendWhere(groundY) {
@@ -3512,7 +3696,7 @@ function frame(now) {
   michu.rotation.z = calm ? 0 : Math.sin(t * 1.7) * 0.06 + (t - me.bump < 0.4 ? Math.sin((t - me.bump) * 40) * 0.12 : 0);
   michuShadow.position.set(me.pos.x, groundY + 0.04, me.pos.z);
   michuShadow.scale.setScalar(1 - bob * 0.6);
-  if (meAv.on) { updateMyAv(t, dt, groundY, riding, bob); michuShadow.visible = false; }
+  if (meAv.on) updateMyAv(t, dt, groundY, riding, bob, calm);
   michuGlow.intensity = LOW_POWER ? 0 : (5 + Math.sin(t * 3) * 1.2) * (1 + fun.night * 1.5);
 
   // 기억 조각: 빛 구슬이 둥실, 가까이 가면 주워요
@@ -3611,8 +3795,8 @@ function frame(now) {
     _fpLook.set(_fpEye.x + dx * Math.cos(lp) * 10, _fpEye.y + Math.sin(lp) * 10, _fpEye.z + dz * Math.cos(lp) * 10);
     camera.position.lerp(_fpEye, k); camera.lookAt(_look.copy(view.target).lerp(_fpLook, k));
   }
-  michu.visible = michuShadow.visible = rail.fp < 0.6;                         // 1인칭일 때 미추는 카메라(눈) 자리라 숨겨요
-  if (meAv.av) { meAv.av.visible = rail.fp < 0.6; michuShadow.visible = false; }
+  michu.visible = rail.fp < 0.6; michuShadow.visible = michu.visible && (!meAv.on || !!meAv.shadowOk);                       // 1인칭일 때 미추는 카메라(눈) 자리라 숨겨요
+  if (meAv.av) meAv.av.visible = rail.fp < 0.6;
   // 해 그림자는 미추 둘레만 (멀리는 이미 그늘이 구워져 있어요)
   sunLight.position.copy(view.target).addScaledVector(SUN, 200); sunLight.target.position.copy(view.target);
   // 하늘 공·구름은 카메라를 따라와요 (공원이 1.4 km 로 넓어 끝에서 하늘 밖이 보이지 않게)
