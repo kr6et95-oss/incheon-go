@@ -133,7 +133,7 @@
         <div class="share-grid">
           <div class="share-qr">${code ? qrSvg(continueUrl(code)) : ""}</div>
           <div class="share-side">
-            <p><b>${esc(name)}</b> 대원의 기록이에요.<br>다른 기기의 카메라로 QR 을 찍으면 바로 이어서 할 수 있어요.</p>
+            <p><b>${esc(name)}</b>${name === "이름 없는 대원" ? "의" : " 대원의"} 기록이에요.<br>다른 기기의 카메라로 QR 을 찍으면 바로 이어서 할 수 있어요.</p>
             <button class="share-btn primary" type="button" data-share-copy>📋 이어하기 주소 복사</button>
             <small>복사한 주소를 나에게 보내거나 학급 게시판에 붙여 두면 돼요. 오답 노트와 풀이 기록은 옮겨지지 않아요.</small>
           </div>
@@ -160,7 +160,7 @@
   }
   function renderPending() {
     const { name, data } = pending; const n = new Set([...data.completed, ...data.completedField]).size;
-    body.innerHTML = `<div class="share-confirm"><p>📦 <b>${esc(name || "이름 없는 대원")}</b> 대원의 기록이 도착했어요.<br>푼 미션 <b>${n}</b>개</p>
+    body.innerHTML = `<div class="share-confirm"><p>📦 <b>${esc(name || "이름 없는 대원")}</b>${name ? " 대원" : ""}의 기록이 도착했어요.<br>푼 미션 <b>${n}</b>개</p>
       <p><small>이 기기에 같은 이름의 대원이 있으면 그 기록을 이 기록으로 바꿔요.</small></p>
       <div class="share-row"><button class="share-btn primary" type="button" data-share-accept>이 기기로 가져오기</button><button class="share-btn" type="button" data-share-cancel>그만두기</button></div></div>`;
   }
@@ -192,6 +192,7 @@
   // 이어하기 주소로 들어오면 바로 확인 창을 띄웁니다.
   if (location.hash.startsWith("#continue=")) {
     const code = location.hash.slice("#continue=".length);
+    history.replaceState(null, "", location.pathname + location.search);   // 코드는 읽었으니 주소에서 바로 지워요(새로고침·뒤로 때 다시 묻지 않게)
     window.setTimeout(async () => { tab = "continue"; modal.hidden = false; $("#share-tab-continue").classList.add("active"); $("#share-tab-team").classList.remove("active");
       try { pending = await readContinueCode(code); renderPending(); } catch (e) { body.innerHTML = `<p class="gallery-empty">⚠️ ${esc(e.message || "코드를 읽지 못했어요")}</p>`; } }, 600);
   }

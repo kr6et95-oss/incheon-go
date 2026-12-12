@@ -8,7 +8,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { createNote } from "./walk-note.js?v=20261212-w185";
+import { createNote } from "./walk-note.js?v=20261213-w192";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261212-w185";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -78,7 +78,7 @@ const note = createNote({
   get world() { return world; }, get me() { return me; }, get ui() { return ui; }, get fun() { return fun; },
   get renderer() { return renderer; }, get scene() { return scene; }, get camera() { return camera; }, get michu() { return michu; }, get carrier() { return meAv.on ? meAv.carrier : michu; },
   sound: (n) => sound(n), setHint: (t, m) => setHint(t, m), markFound, foundSet, setCardOk: (f) => { cardOk = f; },
-  addButton: (k, label, onClick) => { const b = document.createElement("button"); b.type = "button"; b.className = "walk-act"; b.textContent = label; b.addEventListener("click", (e) => { e.stopPropagation(); onClick(); }); ui.actions.appendChild(b); fun.btn[k] = b; return b; },
+  addButton: actButton,
 });
 let lastHint = null;   // 조각이 하나만 남았을 때 미추가 그쪽을 알려 주는 중: { at, look, f }
 window.IncheonWalk = { found: (id) => foundSet(id).size, foundTotal: () => Object.entries(loadSave()).reduce((n, [k, v]) => n + (!k.includes("#") && Array.isArray(v) ? v.length : 0), 0), stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv) => applyQuality(lv), debug: () => ({ me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together, social, onAir, rail, boardTrain, leaveRide, seatRide, boardSeat }) };
@@ -370,7 +370,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL) {
   const center = (cell) => [x0 + ((cell % W) + 0.5) * CELL, z0 + (Math.floor(cell / W) + 0.5) * CELL];
   // (ax, az, ah) 에서 (bx, bz) 까지 곧장 걸어갈 수 있는지 (길을 곧게 펴는 데 씀). 미추 몸 폭만큼 양옆도 봐요.
   const straight = (ax, az, ah, bx, bz, by) => {
-    const d = Math.hypot(bx - ax, bz - az); if (d < 1e-6) return true;
+    const d = Math.hypot(bx - ax, bz - az); if (d < 1e-6) return Math.abs(ah - by) < 0.35;   // 같은 자리 다른 층(나선 계단 위아래)은 곧장 못 가요
     const n = Math.max(1, Math.ceil(d / (CELL * 0.4))), px = (-(bz - az) / d) * 0.35, pz = ((bx - ax) / d) * 0.35;
     for (const o of [0, 1, -1]) {
       let h = ah;
@@ -502,6 +502,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL) {
 // ── 화면 ─────────────────────────────────────────────────────────────────────
 let ui = null, renderer, scene, camera, sunLight, raf = 0, lastTime = 0, ambLight = null, hemiLight = null, fillLight = null;
 let world = null;        // 지금 열린 랜드마크: { id, def, root, statics, movers, grid, frags, spots }
+let michuNightK = -1; const MICHU_WARM = new THREE.Color(0xffc870);
 let michu = null, michuShadow = null, michuGlow = null, michuPivot = null;   // michuPivot: 몸 가운데 축 (구르기·빙글·기울기는 여기서, 미추 위치는 그대로)
 const michuMats = []; let michuOp = 1;   // 카메라가 바짝 붙으면 미추를 살짝 비치게 (앞을 가리지 않게)
 const cache = new Map(); // 랜드마크 id → 불러온 gltf 들 (다시 열 때 빠르게). 넣은·쓴 순서대로라 맨 앞이 가장 오래 안 쓴 장면이에요.
@@ -607,8 +608,8 @@ function build() {
     root.position.sub(center); root.position.y += size.y / 2;
     const holder = new THREE.Group(); holder.scale.setScalar(MICHU_SIZE / size.y); holder.add(root);
     holder.rotation.y = Math.PI / 2; // 미추 모형의 얼굴은 -x 쪽이라, 얼굴이 가는 쪽(+z)을 보게 돌려요
-    root.traverse((o) => { if (o.isMesh) { o.castShadow = true; [].concat(o.material).forEach((m) => { if (m && !michuMats.some((x) => x.m === m)) michuMats.push({ m, t: m.transparent, o: m.opacity, dw: m.depthWrite }); }); } });
-    holder.position.y = -MICHU_SIZE / 2; michuPivot.add(holder);
+    root.traverse((o) => { if (o.isMesh) { o.castShadow = true; [].concat(o.material).forEach((m) => { if (m && !michuMats.some((x) => x.m === m)) michuMats.push({ m, t: m.transparent, o: m.opacity, dw: m.depthWrite, e: m.emissive?.clone(), ei: m.emissiveIntensity ?? 1 }); }); } });
+    holder.position.y = -MICHU_SIZE / 2; michuPivot.add(holder); michuNightK = -1;
   });
 
   bindInput();
@@ -620,7 +621,7 @@ function build() {
 // 화질 단계 바꾸기: 해상도는 바로, 그림자를 켜고 끄면 재질을 다시 만들어요(한 번만 잠깐)
 function applyQuality(lv, remember = true) {
   const q = QUALITY[lv]; qual.level = lv;
-  renderer.setPixelRatio(Math.max(0.5, qual.basePR * q.pr));
+  renderer.setPixelRatio(Math.max(LOW_POWER ? Math.min(1, qual.basePR) : 0.5, qual.basePR * q.pr));   // 폰은 화면 점 1:1 아래로는 안 내려요(글자·선이 깨져 보여요) — 대신 먼 곳을 덜 그려요
   const sh = LOW_POWER ? 0 : q.sh, on = sh > 0, type = sh === 2 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap, size = sh === 2 ? 2048 : 1024;
   if (renderer.shadowMap.enabled !== on || (on && (renderer.shadowMap.type !== type || sunLight.shadow.mapSize.x !== size))) {
     renderer.shadowMap.enabled = on; renderer.shadowMap.type = type; sunLight.castShadow = on;
@@ -779,18 +780,19 @@ function updateCoach(t, keyMove, dt) {
   else if (coach.stage === 2 && age > 9) endCoach();
 }
 
-function setGoal(x, z) { me.goal = new THREE.Vector3(x, 0, z); me.bestDist = Infinity; me.stuckAt = performance.now() / 1000; }
+function setGoal(x, z, y = null) { me.goal = new THREE.Vector3(x, 0, z); me.goalY = y; me.goalFrom = [me.pos.x, me.pos.z, me.h]; me.bestDist = Infinity; me.stuckAt = performance.now() / 1000; }
 // 누른 곳까지 길을 찾아 들를 점(route)을 차례로 목표로 삼아요.
 function walkTo(x, z, replan = false, y = null) {
   if (!replan) me.replans = 0;
   me.final = [x, z, y];
   const route = world.grid.findPath(me.pos.x, me.pos.z, me.h, x, z, y) || [[x, z]];
   me.route = route.slice(1);
-  if (route.length) setGoal(route[0][0], route[0][1]); else me.goal = null;
+  if (route.length) setGoal(route[0][0], route[0][1], route[0][2] ?? null); else me.goal = null;
 }
-const raycaster = new THREE.Raycaster();
+const raycaster = new THREE.Raycaster(), tmpN = new THREE.Vector3();
 function tapAt(clientX, clientY) {
   if (fun.ride?.kind === "seat" && !fun.ride.obj && fun.ride.S.quick) { fun.ride.t0 = -1e9; return; }   // 제자리에서 들여다보는 자리(달동네 가게 등): 화면을 누르면 그만 봐요
+  if (ui.actions.classList.contains("open")) { moreOpen(false); return; }   // 더보기를 펼친 채 화면을 누르면 먼저 닫기만 해요
   if (!world || !ui.card.hidden) return;
   const r = ui.canvas.getBoundingClientRect();
   raycaster.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), camera);
@@ -801,9 +803,18 @@ function tapAt(clientX, clientY) {
     }
     return;
   }
+  // 빛기둥(기억 조각)을 눌렀으면 그 자리로 곧장 — 빛을 뚫고 뒤쪽 바닥·울타리에 닿아 엉뚱한 데로 가지 않게
+  const ray = raycaster.ray, axis = new THREE.Vector3();
+  const frag = world.frags.filter((f) => !f.taken && f.group.visible).map((f) => {
+    const g = f.group.position, d = ray.distanceSqToSegment(axis.set(g.x, g.y, g.z), tmp.set(g.x, g.y + 8, g.z));
+    return { f, d, far: ray.origin.distanceTo(g) };
+  }).filter((x) => x.far < 90 && x.d < (1.6 + x.far * 0.012) ** 2).sort((a, b) => a.far - b.far)[0];
+  if (frag) { const g = frag.f.group.position; walkTo(g.x, g.z, false, g.y); showGoalMark(g); if (coach?.stage === 0) coachStage(1); else if (!coach) ui.hint.classList.add("faded"); return; }
   const hit = raycaster.intersectObject(world.statics, true).find((h) => !noWalk(h.object));   // 멀리 보이기만 하는 땅·산은 건너뛰어요
   if (!hit) return;
-  walkTo(hit.point.x, hit.point.z, false, hit.face && hit.face.normal.y > 0.6 ? hit.point.y : null);   // 바닥을 눌렀으면 그 층까지
+  // 바닥을 눌렀으면 그 층까지 (면의 방향은 모형 안 좌표라, 세상 좌표로 돌려서 봐요 — 돌려 놓은 모형도 바닥을 알아보게)
+  const up = hit.face ? tmpN.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).y : 0;
+  walkTo(hit.point.x, hit.point.z, false, up > 0.6 ? hit.point.y : null);
   showGoalMark(hit.point);
   if (coach?.stage === 0) coachStage(1);
   else if (!coach) ui.hint.classList.add("faded");
@@ -2174,7 +2185,7 @@ async function open(id) {
   waterUniforms.uWaterY.value = data.water; waterUniforms.uWaterY2.value = data.water2; waterUniforms.uSway.value = data.sway;
   const found = foundSet(id);
   const frags = def.walk.fragments.map((f, i) => {
-    const s = data.spots[f.spot]; if (!s) return null;
+    const s = f.at || data.spots[f.spot]; if (!s) return null;   // at: 모형 속 자리가 걸어서 닿지 않는 곳일 때 데이터에서 옮겨 둔 자리 [x, 높이, z]
     const p = new THREE.Vector3(s[0], data.grid.dropAt(s[0], s[2], s[1]), s[2]);
     const group = makeFragment(p); group.visible = !found.has(f.spot); scene.add(group);
     if (def.walk.lowBeams) { const b = group.userData.beam; b.scale.set(0.55, 0.22, 0.55); b.position.y = 4.4; }   // 실내: 빛기둥을 가늘고 짧게(천장 아래로, 여러 개가 겹쳐 눈부시지 않게)
@@ -2825,7 +2836,7 @@ function collect(f) {
 // 한 걸음: 곧장 갈 수 없으면 비스듬히(25°, 50°, 75°, 100°) 돌아서 사람·가로등·나무를 피해 가요. 간 쪽 방향(없으면 null)
 // 한번 돈 쪽(왼쪽/오른쪽)을 기억해 계속 그쪽으로 돌아요. 번갈아 돌면 장애물 앞에서 제자리를 맴돌아요.
 const TURNS = [0.44, 0.87, 1.31, 1.75];
-function stepToward(grid, who, dir, length) {
+function stepToward(grid, who, dir, length, ty = null) {
   let moved = null, left = length;
   const side = who.turnSide || 1;
   const order = [0, ...TURNS.map((a) => a * side), ...TURNS.map((a) => -a * side)];
@@ -2833,8 +2844,10 @@ function stepToward(grid, who, dir, length) {
     const s = Math.min(left, grid.cell * 0.45); left -= s; let ok = false;
     for (const a of order) {
       const c = Math.cos(a), sn = Math.sin(a), dx = dir.x * c - dir.z * sn, dz = dir.x * sn + dir.z * c;
-      const h = grid.surface(who.pos.x + dx * s, who.pos.z + dz * s, who.h);
+      const h = grid.surface(who.pos.x + dx * s, who.pos.z + dz * s, who.h);   // 길 찾기가 곧은 길을 확인할 때와 같은 규칙(오를 수 있는 가장 높은 층)으로 디뎌요
       if (h === null) continue;
+      // 가야 할 높이에서 멀어지는 층(계단 옆 아래층 등)으로 뚝 떨어지는 걸음은 버려요(옆으로 비켜 걸을 때는 더 엄격하게)
+      if (ty != null && Math.abs(h - who.h) > (a !== 0 ? 0.3 : 1.0) && Math.abs(h - ty) > Math.abs(who.h - ty) + 0.2) continue;
       who.pos.x += dx * s; who.pos.z += dz * s; who.h = h; ok = true;
       if (a !== 0) who.turnSide = Math.sign(a);
       moved = (moved || new THREE.Vector3()).set(dx, 0, dz); break;
@@ -2875,15 +2888,34 @@ function makeFestivalLights(L) {
   const p = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.55, map: glowTexture(), vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
   p.visible = false; p.frustumCulled = false; return p;
 }
+// 걷기 장면 오른쪽 아래 단추. 늘 있는 것(밤·불꽃놀이·수첩·그때와 지금)은 폰에서 '⋯ 더보기' 하나로 접어요(CSS .walk-act.extra)
+const EXTRA_ACTS = new Set(["night", "fw", "note", "then"]);
+function actButton(key, label, onClick) {
+  const b = document.createElement("button"); b.type = "button"; b.className = "walk-act"; b.textContent = label;
+  if (EXTRA_ACTS.has(key)) b.classList.add("extra");
+  b.addEventListener("click", (e) => { e.stopPropagation(); if (b.classList.contains("extra")) moreOpen(false); onClick(); });
+  ui.actions.appendChild(b); fun.btn[key] = b;
+  if (!ui.actions.querySelector(".walk-more")) {
+    const m = document.createElement("button"); m.type = "button"; m.className = "walk-act walk-more"; m.textContent = "⋯ 더보기";
+    m.addEventListener("click", (e) => { e.stopPropagation(); moreOpen(!ui.actions.classList.contains("open")); }); ui.actions.appendChild(m);
+  }
+  return b;
+}
+function syncMore() {   // 보이는 '늘 있는 단추'가 하나뿐이면 접지 않아요(실내: 수첩만) · 하나도 없으면(불꽃놀이 중) 더보기도 숨겨요
+  const m = ui.actions.querySelector(".walk-more"); if (!m) return;
+  const n = [...ui.actions.querySelectorAll(".walk-act.extra")].filter((b) => !b.hidden).length;
+  ui.actions.classList.toggle("few", n <= 2); m.hidden = n <= 2; if (n <= 2 && ui.actions.classList.contains("open")) moreOpen(false);
+}
+function moreOpen(on) { ui.actions.classList.toggle("open", on); const m = ui.actions.querySelector(".walk-more"); if (m) m.textContent = on ? "✕ 닫기" : "⋯ 더보기"; }
 function setupFun(data) {
   sky.t = 0; sky.seenF = 0; social.cheered = false;
   // 센트럴파크(extras.fun)가 아닌 바깥 장면도 밤·불꽃놀이는 할 수 있어요(lite). 실내(walk.indoor, 공항 터미널)는 빼요.
   fun.data = data.fun || (world?.def?.walk?.indoor ? null : { lite: true }); fun.btn = {}; fun.ride = null; fun.plan = null; fun.hop = null; fun.bursts.forEach((b) => b.obj.removeFromParent()); fun.bursts = []; fun.show = null; fun.cam = null; fun.watch = 0;
-  ui.actions.innerHTML = "";
+  ui.actions.innerHTML = ""; ui.actions.classList.remove("open");
   setupRail(data); setupSeats(data);
   ui.actions.hidden = !fun.data && !rail.data && !seatRide.list.length;
   if (!fun.data) { fun.nightOn = false; applyNight(data.dusk || 0); return; }   // 실내: 장면이 정한 어스름(extras.dusk)
-  const mk = (key, label, onClick) => { const b = document.createElement("button"); b.type = "button"; b.className = "walk-act"; b.textContent = label; b.addEventListener("click", (e) => { e.stopPropagation(); onClick(); }); ui.actions.appendChild(b); fun.btn[key] = b; return b; };
+  const mk = actButton;
   if (fun.data.lite) {
     fun.water = null; fun.stops = [];
     mk("night", "🌙 밤으로", () => { toggleNight(); shareSky(); }); mk("fw", "🎆 불꽃놀이", () => { if (canSetSky()) { startFireworks({ at: skyNow(), c: null }); shareSky(true); } else startFireworks(); });
@@ -2905,6 +2937,7 @@ function setupFun(data) {
   applyNight(fun.nightOn ? 1 : 0);
 }
 function updateFunButtons(t) {
+  if (t >= (fun.moreAt || 0)) { fun.moreAt = t + 0.3; syncMore(); }
   if (!fun.data || t < fun.checkAt) return; fun.checkAt = t + 0.3;
   ui.actions.hidden = !ui.card.hidden;                                         // 기억 조각 카드가 떠 있으면 단추는 잠깐 숨겨요(휴대폰에서 겹치지 않게)
   const R = fun.ride, busy = !!(R || fun.plan), d = (q) => (q ? Math.hypot(q[0] - me.pos.x, q[1] - me.pos.z) : Infinity);
@@ -3341,8 +3374,8 @@ function updateSeatPlan(t) {
       }
     }
     if (S.atP) {                                                             // 망원경처럼 제자리에서 보는 자리: 폴짝 없이 그 자리에 서요
-      const A = S.atP; me.goal = null; me.route = null; me.pos.set(A[0], 0, A[2]); me.h = A[1];
-      fun.ride = { kind: "seat", S, obj: null, y: A[1], t0: t, a0: 0, djAt: 1e9, dj: 0 };
+      const A = S.atP, from = [me.pos.x, me.h, me.pos.z]; me.goal = null; me.route = null; me.pos.set(A[0], 0, A[2]); me.h = A[1];
+      fun.ride = { kind: "seat", S, obj: null, y: A[1], t0: t, a0: 0, djAt: 1e9, dj: 0, from };   // from: 다 보고 나면 서 있던 자리로 돌아와요(가게 지붕 위에 내려서지 않게)
       if (typeof S.tilt === "number") view.pitch = 0.28 - S.tilt;            // 망원경이 내려다보는 각도 (1인칭 시선 = 0.28 - pitch)
       fun.plan = null; view.dist = Math.min(view.dist, 14); setHint(S.hint, true); seatRide.checkAt = 0; sound("pick");
       return;
@@ -3370,7 +3403,7 @@ function rideSeat(R, t) {
   const done = S.offAt != null ? ph != null && (((ph - S.offAt) % T) + T) % T < 10 && t - R.t0 > 5
     : S.lapObj ? S.lapObj.rotation.x - R.a0 >= Math.PI * 2 * 0.985 : t - R.t0 >= (S.dur || 40);
   if (S.says && R.obj) for (const [at, line] of S.says) if (ph != null && ph >= at && ph < at + 1.5 && R.said !== at) { R.said = at; setHint(line, true); }
-  if (done && !fun.plan && !R.obj) { finishRide(S.boardP); setHint(S.done, true); seatRide.checkAt = 0; sound("close"); return true; }
+  if (done && !fun.plan && !R.obj) { finishRide(R.from || S.boardP); setHint(S.done, true); seatRide.checkAt = 0; sound("close"); return true; }
   if (done && !fun.plan) {
     const fromY = R.y, op = S.off && world.spots[S.off], q = op ? [op[0], op[1], op[2]] : [S.boardP[0], S.boardP[1], S.boardP[2]];
     fun.plan = { kind: "seatLeave" }; fun.ride = null;
@@ -3787,7 +3820,11 @@ function frame(now) {
   if (kdir.lengthSq() > 0 && fun.plan && !fun.hop && /Board$/.test(fun.plan.kind)) cancelPlan();
   if (kdir.lengthSq() > 0 && !fun.ride && !fun.plan && !fun.hop) { kdir.normalize(); me.route = null; me.final = null; setGoal(me.pos.x + kdir.x * 3, me.pos.z + kdir.z * 3); }
   if (kdir.lengthSq() > 0) kdir.normalize();
-  if (!ui.card.hidden) me.goal = null;
+  if (!ui.card.hidden) { me.goal = null; me.cardOpen = true; }
+  else if (me.cardOpen) {   // 카드를 닫으면 가던 곳으로 이어서 걸어요(먼 조각까지 가는 길에 카드가 떠도 다시 누르지 않게)
+    me.cardOpen = false;
+    if (me.final && !me.goal && !fun.ride && !fun.plan && !fun.hop) walkTo(me.final[0], me.final[1], false, me.final[2] ?? null);
+  }
   updateFunButtons(t); note.update(t, dt); updateRailButtons(t); updateSeatButtons(t); updateNight(dt); updateFireworks(t, dt);
   updatePlan(t); updateRailPlan(t); updateSeatPlan(t); updateIdle(t);
   const hopY = fun.hop ? stepHop(t) : null;
@@ -3798,18 +3835,29 @@ function frame(now) {
   if (!riding && me.goal) {
     tmp.subVectors(me.goal, me.pos).setY(0);
     const dist = tmp.length();
-    if (dist < (me.route?.length ? 0.6 : 0.3)) {
+    // 계단처럼 높이가 바뀌는 길에서는 들를 점에 더 가까이 가서 다음 점으로 넘어가요(일찍 꺾으면 나선 계단 안쪽 모서리를 질러 아래층으로 떨어져요)
+    const nextY = me.route?.[0]?.[2], climbing = me.goalY != null && ((nextY != null && Math.abs(nextY - me.goalY) > 0.25) || Math.abs(me.goalY - me.h) > 0.3);   // 아직 그 점의 높이에 못 내려(올라)섰어도 가까이 가요
+    if (dist < (me.route?.length ? (climbing ? 0.2 : 0.6) : 0.3)) {
       const next = me.route?.shift();
-      if (next) setGoal(next[0], next[1]); else { me.goal = null; me.final = null; }
+      if (next) setGoal(next[0], next[1], next[2] ?? null); else { me.goal = null; me.final = null; }
     }
     else {
-      const step = stepToward(world.grid, me, tmp.normalize(), Math.min(dist, SPEED * dt));
+      // 따라갈 높이: 이 구간의 시작 높이에서 끝 높이까지 걸어온 만큼 섞어요(긴 다리 위에서 끝 높이만 보고 다리 아래로 떨어지지 않게)
+      let ty = me.goalY;
+      if (ty != null && me.goalFrom) { const F = me.goalFrom, L = Math.hypot(me.goal.x - F[0], me.goal.z - F[1]); if (L > 0.5) ty = F[2] + (ty - F[2]) * Math.max(0, Math.min(1, 1 - dist / L)); }
+      const step = stepToward(world.grid, me, tmp.normalize(), Math.min(dist, SPEED * dt), ty);
       if (step) { me.moving = true; me.dir.lerp(step, Math.min(1, dt * 8)).normalize(); }
       // 오래 제자리면(막다른 곳) 멈춰요
       if (dist < me.bestDist - 0.5) { me.bestDist = dist; me.stuckAt = t; }
       if (!step || t - me.stuckAt > 2) {
         // 길을 따라가다 걸리면 그 자리에서 길을 다시 찾아요(세 번까지). 그래도 안 되면 멈춰요.
-        if (me.final && me.replans < 3) { me.replans++; walkTo(me.final[0], me.final[1], true, me.final[2] ?? null); }
+        // 들를 점 바로 옆인데 그 점이 한 칸 아래층이면(계단 끝에서 바닥으로) 폴짝 내려서요 — 길 찾기는 내려설 수 있다고 본 곳이에요
+        const G = me.goal, gy = me.goalY, down = gy != null ? world.grid.surface(G.x, G.z, gy + 0.05) : null;
+        if (dist < 0.9 && gy != null && gy < me.h - 0.3 && me.h - gy < 2.6 && down !== null && Math.abs(down - gy) < 0.3) {
+          me.pos.x = G.x; me.pos.z = G.z; me.h = down; me.stuckAt = t; me.bestDist = Infinity;
+        }
+        else if (dist < 0.9 && me.route?.length) { const nx = me.route.shift(); setGoal(nx[0], nx[1], nx[2] ?? null); }   // 점 바로 옆(벽 모서리 등)에서 더 못 다가가면 그 점은 들른 셈 치고 다음 점으로
+        else if (me.final && me.replans < 3) { me.replans++; walkTo(me.final[0], me.final[1], true, me.final[2] ?? null); }
         else { me.goal = null; me.route = null; me.final = null; me.bump = t; }
       }
     }
@@ -3840,6 +3888,11 @@ function frame(now) {
   michuShadow.scale.setScalar(1 - bob * 0.6);
   if (meAv.on) updateMyAv(t, dt, groundY, riding, bob, calm);
   michuGlow.intensity = LOW_POWER ? 0 : (5 + Math.sin(t * 3) * 1.2) * (1 + fun.night * 1.5);
+  // 밤: 폰에서는 빛(PointLight)을 끄는 대신 몸이 스스로 은은하게 빛나요(검게 보이지 않게, 비용 거의 없음)
+  if (fun.night !== michuNightK) {
+    michuNightK = fun.night; const k = fun.night * (LOW_POWER ? 0.55 : 0.2);
+    for (const x of michuMats) if (x.e && x.m.emissive) { x.m.emissive.copy(x.e).lerp(MICHU_WARM, Math.min(1, k * 1.6)); x.m.emissiveIntensity = x.ei + k; }
+  }
 
   // 기억 조각: 빛 구슬이 둥실, 가까이 가면 주워요
   for (const f of world.frags) {
@@ -3858,7 +3911,8 @@ function frame(now) {
     // 밤·불꽃놀이 동안은 조각 빛기둥을 낮춰요(빛 번짐에 하늘이 하얗게 덮이지 않게)
     u.beam.material.opacity = Math.max(0.08, 1 - 0.55 * fun.night - 0.45 * fx.k); u.glow.material.opacity = Math.max(0.3, 1 - 0.6 * fx.k);
     u.ring.scale.setScalar(1 + (calm ? 0 : 0.12 * Math.sin(t * 3 + u.phase)));
-    const near = Math.hypot(f.pos.x - me.pos.x, f.pos.z - me.pos.z) < PICK_RADIUS && Math.abs(f.pos.y - groundY) < 2.5;
+    // 열차를 탄 동안은 창밖으로 손을 뻗어 줍는 셈 — 조금 더 넓게(선로 옆 조각을 지나쳐 버리지 않게)
+    const onTrain = fun.ride?.kind === "train", near = Math.hypot(f.pos.x - me.pos.x, f.pos.z - me.pos.z) < (onTrain ? 6.5 : PICK_RADIUS) && Math.abs(f.pos.y - groundY) < (onTrain ? 4 : 2.5);
     if (near && ui.card.hidden) collect(f);
   }
   updateCoach(t, kdir.lengthSq() > 0, dt);

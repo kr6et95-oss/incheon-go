@@ -448,6 +448,7 @@ body.game-active .mission-panel {
 .mission-item.bonus:not(:disabled) .mission-number { color: var(--lime); }
 .mission-item.bonus:not(.complete) .mission-state { color: #a7c96d; font-size: 7px; letter-spacing: .06em; }
 .mission-item:disabled { opacity: .42; cursor: not-allowed; }
+.start-game.need-grade { cursor: pointer; }
 .mission-number { width: 29px; height: 29px; display: grid; place-items: center; border-radius: 9px; background: rgba(255,255,255,.07); font-size: 9px; }
 .mission-item.complete .mission-number { background: var(--lime); color: #07110f; }
 .mission-name b { display: block; font-size: 10px; }
@@ -513,7 +514,7 @@ body.detail-view .g-tower-marker {
   overflow: hidden;
   background:
     radial-gradient(circle at 68% 40%, rgba(199,255,88,.13), transparent 28%),
-    linear-gradient(115deg, rgba(3,11,9,.97) 0%, rgba(7,20,17,.9) 50%, rgba(3,12,10,.96) 100%);
+    linear-gradient(115deg, #030b09 0%, #071411 50%, #030c0a 100%);   /* 불투명: 뒤의 지도 단추가 비쳐 글자와 겹치지 않게 */
   transition: opacity .75s, visibility .75s;
 }
 .game-intro.closed { opacity: 0; visibility: hidden; pointer-events: none; }
@@ -863,7 +864,7 @@ body:not(.game-active) .site-markers { display: none; }
 .grade-button.active { background: rgba(199,255,88,.16); border-color: var(--lime); color: var(--lime); }
 .start-game span { font-size: 14px; }
 .start-game small { font-size: 10px; }
-.start-game:disabled { background: rgba(255,255,255,.1); color: var(--muted); box-shadow: none; cursor: not-allowed; }
+.start-game:disabled, .start-game.need-grade { background: rgba(255,255,255,.1); color: var(--muted); box-shadow: none; cursor: not-allowed; }
 .explore-only { font-size: 11.5px; }
 
 /* --- 퀴즈: 학생이 읽는 글자는 크게 --------------------------------------- */
@@ -2725,3 +2726,110 @@ body:has(.ride-done:not([hidden])) .trip-chip, body:has(.station-panel:not([hidd
   .av-chips { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); }
   .walk-me { right: 10px; top: 58px; width: 38px; height: 38px; font-size: 18px; }
 }
+
+/* 폰 화면(세로·가로 모두): 역·차 안 안내판이 반쪽 폭에 갇혀 잘리지 않게, 조이스틱이 계기판을 가리지 않게 (2026-12-13) */
+.station-sign, .ride-sign { width: max-content; }
+.station-joy b { position: absolute; top: 50%; transform: translateY(-50%); font-size: 13px; font-weight: 800; color: rgba(255,255,255,.85); pointer-events: none; }
+.station-joy b.jl { left: 7px; } .station-joy b.jr { right: 7px; }   /* 좌우로 밀면 그쪽으로 돌아요 */
+@media (max-width: 720px), (max-height: 500px) {
+  .station-sign, .ride-sign { max-width: calc(100vw - 20px); }
+  .ride-next b, .station-hint b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
+  .ride-next small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .ride.has-cabin .ride-joy { bottom: calc(var(--dash-h, 150px) + 22px); width: 104px; height: 104px; }
+  .ride.has-cabin .ride-joy i { width: 46px; height: 46px; margin: -23px 0 0 -23px; }
+}
+@media (max-height: 500px) and (min-width: 721px) {   /* 가로로 든 폰: 계기판이 넓으니 조이스틱은 그 왼쪽 옆에 */
+  .ride.has-cabin .ride-dash { left: auto; right: 10px; transform: none; width: min(560px, calc(100% - 150px)); }
+  .ride.has-cabin .ride-joy { bottom: 14px; }
+}
+
+/* 폰 지도 화면을 가볍게 (2026-12-13): 확대 단추·좌표 숨김(두 손가락으로 확대·회전, 나침반은 남겨 북쪽으로 되돌리기),
+   접힌 미션 패널은 꼭 필요한 것만, 지도 걷기 중에는 미션 패널을 비켜 W·A·S·D 단추가 보이게, 지도 표지는 작게 */
+@media (max-width: 760px), (max-height: 500px) {
+  .maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out { display: none !important; }
+  .coordinates { display: none; }
+  .bottom-bar { right: auto; min-height: 0; padding: 5px; grid-template-columns: auto; }
+  .mode { height: 36px; padding: 0 12px; font-size: 12px; }
+  .mission-panel.collapsed .restore-label { display: none; }
+  .mission-panel.collapsed .panel-foot .panel-link:not(#mission-toggle):not([data-open-share]) { display: none; }
+  body:has(.walk-hud.visible) .mission-panel { display: none; }
+  .walk-hud { bottom: 70px; }
+  .site-marker { min-width: 0; padding: 5px 8px; border-radius: 9px; }
+  .site-marker b { font-size: 12px; }
+  .site-marker span { font-size: 9px; }
+  .landmark-marker.unreachable i { display: none; }
+}
+@media (max-width: 760px) {
+  .mission-panel { bottom: 70px; padding: 11px 12px; }
+  .mission-panel:not(.collapsed) .mission-list { max-height: min(220px, calc(100vh - 430px)); }   /* 펼쳐도 아래 링크(이어하기·초기화)가 잘리지 않게 */
+  .mission-panel.collapsed .panel-foot { margin-top: 6px; }
+}
+@media (max-height: 500px) and (min-width: 761px) {   /* 가로로 든 폰: 지역 목록은 숨기고 미션 패널은 화면 높이 안에 */
+  .place-panel { display: none; }
+  .mission-panel { top: 64px; bottom: auto; max-height: calc(100vh - 124px); overflow-y: auto; }
+  .mission-panel:not(.collapsed) .mission-list { max-height: none; }
+}
+/* 걷기 장면(폰): 밤·불꽃놀이·수첩·그때와 지금은 '더보기' 하나로 접어요 — 탈것·사진 같은 그 자리 단추만 늘 보여요 */
+.walk-more { display: none; order: 99; }
+@media (max-width: 700px), (max-height: 500px) {
+  .walk-more { display: block; }
+  .walk-more[hidden] { display: none; }
+  .walk-actions:not(.open):not(.few) .walk-act.extra { display: none; }
+  .walk-actions .walk-act.extra[hidden] { display: none; }
+}
+@media (max-width: 700px) {
+  .walk-actions, .walk-social { bottom: 112px; }   /* 미추 말풍선이 세 줄이 되어도 겹치지 않게 */
+}
+/* 아주 좁은 폰(360 px 안팎): 위 막대가 화면 밖으로 넘쳐 전체가 작게 보이지 않게 글자 로고는 접어요 */
+@media (max-width: 380px) {
+  .topbar .brand > span:not(.brand-mark) { display: none; }
+  .topbar { gap: 5px; padding-left: 10px; padding-right: 8px; }
+}
+/* 정답 뒤 연출이 이어지는 동안 미션 단추·표지는 잠깐 쉬어요 */
+body.seq-busy .mission-panel, body.seq-busy .site-markers { pointer-events: none !important; }
+body.seq-busy .mission-panel { opacity: .55; transition: opacity .2s; }
+body.seq-busy .site-marker { pointer-events: none !important; }
+.quiz-go-on { display: flex; width: 100%; margin-top: 12px; }
+/* 키가 작은 화면: 퀴즈 그림을 낮춰 보기가 첫 화면에 들어오게 */
+@media (max-height: 780px) and (max-width: 760px) { .quiz-art { max-height: 120px !important; } }
+/* 게임을 시작하면 첫 화면 문구('빛을 잃은 인천.')는 치워요 — 라벨·알림과 겹치지 않게 */
+body.game-active .hero-copy { display: none; }
+/* 알림: 퀴즈 창이 열려 있으면 맨 위로 비켜 뜨고, 한국어 낱말이 중간에서 끊기지 않게 */
+.restore-toast { word-break: keep-all; width: max-content; max-width: min(440px, calc(100vw - 24px)); }
+body:has(#quiz-modal:not([hidden])) .restore-toast { top: max(8px, env(safe-area-inset-top)); }   /* 퀴즈 창 맨 위(제목줄) 쪽 — 장면 글·보기를 가리지 않게 */
+/* 새 카드를 얻은 순간: 카드·이름·한 줄 설명만, '도감에 넣기'는 화면 아래에 붙어 있어요 */
+.album-modal.earned-mode .album-tabs, .album-modal.earned-mode .badge-list, .album-modal.earned-mode .album-detail ul { display: none; }
+.album-modal.earned-mode .detail-actions { position: sticky; bottom: 0; padding: 10px 0 4px; background: linear-gradient(rgba(6,18,16,0), rgba(6,18,16,.96) 35%); z-index: 2; }
+
+/* 학년을 안 고르고 시작을 누르면 학년 단추가 살짝 흔들려요 */
+@keyframes grade-nudge { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+.grade-options.nudge { animation: grade-nudge .45s ease; }
+.grade-options.nudge .grade-button { border-color: var(--lime); }
+@media (prefers-reduced-motion: reduce) { .grade-options.nudge { animation: none; } }
+/* 카드 도감 첫 화면: 별 규칙은 접어 두고, 세트 칩은 한 줄 가로 넘기기 */
+.album-rules { margin-top: 6px; }
+.album-rules summary { cursor: pointer; color: var(--muted); font-size: 12px; list-style: none; display: inline-block; padding: 4px 10px; border: 1px solid rgba(255,255,255,.14); border-radius: 999px; }
+.album-rules summary::-webkit-details-marker { display: none; }
+.album-rules[open] summary { margin-bottom: 6px; color: var(--lime); }
+@media (max-width: 720px) { .set-strip { display: flex !important; flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.set-strip::-webkit-scrollbar { display: none; }
+.set-strip .set-chip { flex: none; } }
+/* 노선도: 숨긴 미션 목록이 다른 탭에 새어 나오지 않게 */
+.transit-missions[hidden] { display: none; }
+/* 역 안에서는 여행 칩이 안내판(목적지·급행 경고)을 덮어요 — 역 안내판에 이미 같은 정보가 있어 숨겨요 */
+body:has(.station) .trip-chip { display: none; }
+.ride-facts b { white-space: nowrap; }
+.walk-michu:has(> span:empty) { display: none; }   /* 미추 말이 없는 카드에서는 빈 말풍선을 숨겨요 */
+/* 노선도 탭: 폰에서 한 탭만 둘째 줄로 떨어지지 않게 다섯 탭이 한 줄에 고르게 */
+@media (max-width: 520px) {
+  .transit-tabs { flex-wrap: nowrap; gap: 4px; }
+  .transit-tabs .album-tab { flex: 1 1 0; min-width: 0; padding-left: 2px; padding-right: 2px; font-size: 12px; white-space: nowrap; text-align: center; letter-spacing: -.02em; }
+}
+/* 역 안(폰): '카드 찍기' 같은 할 일 단추는 윗줄에 크게, '건너뛰기'는 아랫줄에 작게 — 살짝 빗나가 눌러 역 체험을 통째로 건너뛰지 않게 */
+@media (max-width: 720px) {
+  .station-btns button[data-st="act"] { order: -1; flex-basis: 100%; margin-bottom: 14px; }
+  .station-btns button[data-st="skip"] { height: 36px; padding: 0 12px; font-size: 12px; opacity: .85; }
+  .station-btns button[data-st="quit"] { height: 36px; width: 36px; }
+}
+
+.walk-hint { word-break: keep-all; }

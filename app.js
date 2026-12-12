@@ -423,7 +423,10 @@ function renderGradeOptions() {
       ${grade.label}
     </button>
   `).join("");
-  startGameButton.disabled = !save.player.grade;
+  // 학년을 안 골랐을 때도 눌리게 두고(눌러도 아무 일 없는 단추는 아이가 헷갈려요), 누르면 학년부터 고르라고 알려 줘요
+  startGameButton.disabled = false;
+  startGameButton.classList.toggle("need-grade", !save.player.grade);
+  startGameButton.setAttribute("aria-disabled", String(!save.player.grade));
 }
 
 function renderLevelUI() {
@@ -660,10 +663,10 @@ function renderAlbumGrid() {
   albumKicker.textContent = "";
   albumTitle.textContent = name ? `${titleLabel()}${name}의 랜드마크 카드` : "랜드마크 카드 도감";
   const challenge = LEVELS[getChallengeLevel()].name;
-  albumSummary.innerHTML = `카드 <b>${owned}/${landmarks.length}</b>장 · 별 <b>${totalStars}/${landmarks.length * 3}</b>개 · <span class="gold-text">골드 카드 <b>${getGoldCardCount()}</b>장</span> · <span class="rainbow-text">레인보우 <b>${getRainbowCardCount()}</b>장</span><br>
-    ★ 랜드마크 해방 &nbsp; ★ 필수 미션을 모두 한 번에 정답 &nbsp; ★ 현장에 가거나, '${challenge}' 난이도로 모두 한 번에 정답<br>
+  albumSummary.innerHTML = `카드 <b>${owned}/${landmarks.length}</b>장 · 별 <b>${totalStars}/${landmarks.length * 3}</b>개 · <span class="gold-text">골드 카드 <b>${getGoldCardCount()}</b>장</span> · <span class="rainbow-text">레인보우 <b>${getRainbowCardCount()}</b>장</span>
+    <details class="album-rules"><summary>ⓘ 별·골드 카드 모으는 법</summary>★ 랜드마크 해방 &nbsp; ★ 필수 미션을 모두 한 번에 정답 &nbsp; ★ 현장에 가거나, '${challenge}' 난이도로 모두 한 번에 정답<br>
     <span class="gold-text">✦ 골드 카드: 별 3개를 모두 모으기</span><br>
-    <span class="rainbow-text">🌈 레인보우 카드: 현장에도 가고, '${challenge}' 난이도로도 모두 한 번에 정답</span>${setStripHtml()}`;
+    <span class="rainbow-text">🌈 레인보우 카드: 현장에도 가고, '${challenge}' 난이도로도 모두 한 번에 정답</span></details>${setStripHtml()}`;
   const shown = albumSetFilter ? landmarks.filter((landmark) => setByLandmark.get(landmark.id)?.id === albumSetFilter) : landmarks;
   albumGrid.innerHTML = shown.map((landmark) => renderCardHtml(landmark)).join("");
   albumGrid.hidden = false;
@@ -1106,6 +1109,7 @@ function getTimeMemories(missionId, when) {
 
 function openAlbum() {
   sfx("open");
+  albumModal.classList.remove("earned-mode");
   albumSetFilter = "";
   cards.probeCustomImages?.(landmarks.map((landmark) => landmark.id), () => {
     if (!albumModal.hidden && !albumGrid.hidden) renderAlbumGrid();
@@ -1117,6 +1121,7 @@ function openAlbum() {
 let albumAfterClose = null;
 function closeAlbum() {
   albumModal.hidden = true;
+  albumModal.classList.remove("earned-mode");
   const after = albumAfterClose;
   albumAfterClose = null;
   after?.();
@@ -1231,6 +1236,7 @@ function showCardEarned(id, onDone, { gold = false, rainbow = false, revealed = 
   albumSummary.innerHTML = `지금까지 모은 카드 <b>${getOwnedCardCount()}/${landmarks.length}</b>장 · 골드 카드 <b>${getGoldCardCount()}</b>장 · 레인보우 카드 <b>${getRainbowCardCount()}</b>장`
     + (set ? `<br><span class="set-line">${set.icon} '${escapeHtml(set.name)}' 세트 <b>${sp.have}/${sp.total}</b>${sp.done ? " · 세트 완성!" : ` · ${sp.total - sp.have}장 더 모으면 칭호 [${escapeHtml(set.title)}]`}</span>` : "");
   showCardDetail(id, { earned: true, gold: gold || rainbow, rainbow });
+  albumModal.classList.add("earned-mode");   // 얻은 순간에는 카드만: 탭·별 규칙은 숨기고 '도감에 넣기'를 아래에 붙여 둬요
   albumAfterClose = onDone || null;
   albumModal.hidden = false;
   renderAlbumButton({ bump: true });
@@ -1265,6 +1271,13 @@ function showSetComplete(set, onDone, revealed = false) {
 }
 
 // 여러 연출을 차례로 실행합니다. 각 단계는 끝나면 next() 를 부릅니다.
+// 정답 뒤 연출(이야기·카드 획득 등)이 이어지는 동안: 미션 단추·표지를 잠깐 막아 둬요
+let sequenceBusy = false, sequenceBusyTimer = 0;
+function setSequenceBusy(on) {
+  sequenceBusy = on; document.body.classList.toggle("seq-busy", on);
+  window.clearTimeout(sequenceBusyTimer);
+  if (on) sequenceBusyTimer = window.setTimeout(() => setSequenceBusy(false), 90000);   // 무엇이 끊겨도 1분 반 뒤엔 풀려요
+}
 function runSequence(steps, onDone) {
   const [first, ...rest] = steps;
   if (!first) {
@@ -1313,16 +1326,19 @@ function showStoryVideo(src, poster) {
 const quizArt = document.createElement("img");
 quizArt.alt = "";
 quizArt.hidden = true;
+quizArt.className = "quiz-art";
 quizArt.style.cssText = "display:block;width:100%;max-height:210px;object-fit:cover;margin:10px 0 2px;border-radius:14px;border:1px solid rgba(199,255,88,.35)";
 quizEra.before(quizArt);
 quizArt.addEventListener("error", () => { quizArt.hidden = true; });
 // 퀴즈 장면 영상: story.scenes[미션].video 가 있으면 장면 그림 자리에 짧은 영상을 한 번 재생합니다.
 const quizVideo = document.createElement("video");
 quizVideo.hidden = true; quizVideo.muted = true; quizVideo.playsInline = true; quizVideo.setAttribute("playsinline", ""); quizVideo.preload = "auto";
-quizVideo.style.cssText = quizArt.style.cssText + ";background:#0b1512";
+quizVideo.style.cssText = quizArt.style.cssText + ";background:#0b1512"; quizVideo.className = "quiz-art";
 quizArt.before(quizVideo);
 quizVideo.addEventListener("error", () => { quizVideo.hidden = true; if (quizVideo.poster) showArt(quizArt, quizVideo.poster); });
 
+// 퀴즈 창을 다른 용도(지역 복원·되찾은 랜드마크)로 쓸 때: 직전 문제의 그림·영상·낱말 풀이를 치워요
+function clearQuizMedia() { quizVideo.pause(); quizVideo.hidden = true; quizArt.hidden = true; quizWords.hidden = true; quizWords.innerHTML = ""; }
 function showArt(element, src) {
   element.hidden = !src;
   element.onerror = () => { element.hidden = true; };   // 그림 파일이 없으면 깨진 그림 대신 그냥 숨겨요
@@ -1366,7 +1382,7 @@ function renderStoryLine() {
     // 표정 그림(cast.moods / story.faceMoods)이 있으면 대사의 표정에 맞춰 바꿉니다.
     const castImage = cast.moods?.[mood] || cast.image;
     storyPortrait.innerHTML = castImage
-      ? `<img src="${castImage}" alt="${escapeHtml(cast.name || "")}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;border:3px solid #16302a;background:#fdf3e1" />`
+      ? `<img src="${castImage}" alt="${escapeHtml(cast.name || "")}" style="width:100%;height:auto;aspect-ratio:1;margin-top:auto;object-fit:cover;border-radius:50%;border:3px solid #16302a;background:#fdf3e1" />`
       : `<div style="width:100%;height:100%;display:grid;place-items:center;font-size:62px;line-height:1;border-radius:50%;background:radial-gradient(circle,#fff6c2 0,#ffd166 52%,rgba(255,209,102,0) 72%)">${cast.icon || "🙂"}</div>`;
     storyName.textContent = cast.name || "";
     storyRole.textContent = cast.role || "";
@@ -1410,6 +1426,12 @@ function playStory(key, lines, onDone, { replay = false } = {}) {
     persist();
   }
   storyState = { lines, index: 0, onDone };
+  // 이 장면에 나오는 인물 얼굴을 미리 불러 둬요(첫 대사에서 얼굴이 빈 동그라미로 보이지 않게)
+  for (const [mood, , who] of lines) {
+    const c = who ? story.cast?.[who] : null;
+    const src = c && (c.moods?.[mood] || c.image);
+    if (src) { const im = new Image(); im.decoding = "async"; im.src = src; }
+  }
   // 만남 장면(meet:미션 id)에 따로 정한 그림이 없으면 그 미션의 장면 그림을 씁니다.
   const meetArt = /^(meet|after):/.test(key) ? story.scenes?.[key.slice(key.indexOf(":") + 1)]?.image : "";
   // 랜드마크가 풀린 뒤 장면(landmark:id)에 따로 정한 그림이 없으면 그 랜드마크의 카드 그림을 씁니다.
@@ -2255,6 +2277,7 @@ function renderSiteMarkers() {
     element.classList.toggle("restored", restored);
     element.classList.toggle("locked", !restored);
     element.classList.toggle("in-range", inRange);
+    element.classList.toggle("unreachable", !restored && !reachable);   // 폰에서는 이 표지의 안내 줄(지역 미션을 먼저 풀어요)을 숨겨요
     const walk = marker.landmark.walk;
     const walkFound = walk ? window.IncheonWalk?.found(marker.landmark.id) ?? 0 : 0;
     const restoredNote = walk
@@ -2489,6 +2512,7 @@ function stopTour() {
   map.stop();
   tourButton.classList.remove("running");
   tourButton.innerHTML = '<span class="play-icon">▶</span> 인천 시네마 투어';
+  if (document.body.classList.contains("game-active")) updateGameStatus();   // 상태 글이 '시네마 투어 · …'로 남지 않게
 }
 
 // ---------------------------------------------------------------------------
@@ -2604,7 +2628,7 @@ function renderMissionUI() {
       const active = mission === nextMission;
       const missionLabel = mission.required ? String(groupIndex + 1).padStart(2, "0") : "★";
       const here = canPlayMissionHere(mission);
-      const stateLabel = complete ? "완료" : !unlocked ? "⌕" : !here ? "가야 열림" : mission.required ? "→" : "보너스";
+      const stateLabel = complete ? "완료" : !unlocked ? "🔒" : !here ? "가야 열림" : mission.required ? "→" : "보너스";
       return `
         <button class="mission-item ${mission.landmark ? "landmark" : ""} ${mission.required ? "required" : "bonus"} ${complete ? "complete" : ""} ${active ? "active" : ""} ${isAnniversary(mission) ? "anniv" : ""}"
           data-mission="${index}" type="button" ${unlocked ? "" : "disabled"}>
@@ -2677,6 +2701,7 @@ function pickVariant(mission, level) {
 }
 
 function openMission(index) {
+  if (sequenceBusy || storyState) return;   // 연출·이야기가 이어지는 중이에요
   const mission = missions[index];
   if (!mission || !isMissionUnlocked(mission)) return;
   endMapPick();
@@ -2743,6 +2768,7 @@ function openMission(index) {
   quizWords.hidden = !quizState.words.length;
   quizFeedback.textContent = "";
   quizFeedback.classList.remove("ok");
+  document.querySelectorAll(".quiz-go-on").forEach((b) => b.remove());
   quizExplain.hidden = true;
   quizExplain.textContent = "";
   quizSource.textContent = mission.source || "";
@@ -2798,6 +2824,7 @@ function handleMissionAnswer(answerIndex, button) {
     button.setAttribute("aria-label", `틀렸어요: ${button.textContent.trim().replace(/^✗\s*/, "")}`);
     quizFeedback.classList.remove("ok");
     quizFeedback.textContent = quizState.variant.hint;
+    showFeedback();   // 폰에서는 힌트가 보기 아래 화면 밖에 있어요 — 보이게 내려 줘요
     return;
   }
 
@@ -2868,10 +2895,12 @@ function finishMission({ message } = {}) {
     quizExplain.hidden = false;
     revealExplain();
   }
-  answerOptions.insertAdjacentHTML(
-    "beforeend",
-    `<button class="answer-button continue" data-continue type="button">${landmarkUnlocked ? `해방된 ${landmark.name} 보러 가기` : "계속 탐험하기"} →</button>`
-  );
+  // '계속' 단추는 정답 알림·알아두기 아래에 — 설명을 읽고 나서 누르게
+  const goOn = document.createElement("button");
+  goOn.type = "button"; goOn.dataset.continue = ""; goOn.className = "answer-button continue quiz-go-on"; goOn.textContent = `${landmarkUnlocked ? `해방된 ${landmark.name} 보러 가기` : "계속 탐험하기"} →`;
+  goOn.addEventListener("click", () => closeQuiz());
+  (quizExplain.hidden ? quizFeedback : quizExplain).after(goOn);
+  if (quizExplain.hidden) showFeedback();
 
   if (isNewCompletion) {
     window.dispatchEvent(new CustomEvent("incheon-go:progress"));
@@ -2967,8 +2996,11 @@ function finishMission({ message } = {}) {
     }
     if (sequence.length === 0) return;
     // 랜드마크 등장 연출을 먼저 보여 준 뒤 이야기와 카드 획득을 잇습니다.
+    // 기다리는 동안과 연출이 끝날 때까지는 다음 미션을 못 열게 막아요(연출이 새 퀴즈 위에 겹치지 않게)
+    setSequenceBusy(true);
     window.setTimeout(() => {
       runSequence(sequence, () => {
+        setSequenceBusy(false);
         if (chapterFinished) showChapterVictory(mission.chapter);
         else if (walkInvite) showLandmarkCard(walkInvite.id);
       });
@@ -2977,6 +3009,7 @@ function finishMission({ message } = {}) {
 }
 
 function closeQuiz() {
+  document.querySelectorAll(".quiz-go-on").forEach((b) => b.remove());
   window.setTimeout(checkAchievements, 3500);
   endMapPick();
   if (pickMarkers.length) window.setTimeout(clearPickMarkers, 2500);
@@ -3049,7 +3082,7 @@ function showChapterVictory(chapterId) {
   const firstTry = records.filter((record) => record.wrong === 0).length;
   const landmarkNames = getChapterLandmarks(chapterId).map((landmark) => landmark.name).join(" · ");
 
-  quizState = null;
+  quizState = null; clearQuizMedia();
   quizCard.classList.add("success");
   closeQuizButton.hidden = false;
   quizStep.textContent = `${chapter.name} 복원 완료`;
@@ -3153,7 +3186,7 @@ function showLandmarkCard(id) {
   const bonus = missions.find(
     (mission) => mission.landmark === id && !mission.required && !isMissionComplete(mission.id) && isMissionUnlocked(mission)
   );
-  quizState = null;
+  quizState = null; clearQuizMedia();
   quizCard.classList.add("success");
   closeQuizButton.hidden = false;
   quizStep.textContent = "되찾은 랜드마크";
@@ -3227,14 +3260,22 @@ function focusLandmark(id) {
 }
 
 // 정답 뒤 '알아두기'가 화면 아래로 밀려 있으면 부드럽게 내려서 보여 줍니다(노트북·태블릿 가로 화면에서 그냥 지나치지 않게).
+function showFeedback() {
+  setTimeout(() => {
+    const el = document.querySelector(".quiz-go-on") || quizFeedback;
+    if (el.getBoundingClientRect().bottom <= window.innerHeight - 8) return;
+    el.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, 80);
+}
 function revealExplain() {
   setTimeout(() => {   // '계속' 단추까지 다 붙은 뒤에 재요
     if (quizExplain.hidden) return;
-    const r = quizExplain.getBoundingClientRect();
+    const target = document.querySelector(".quiz-go-on") || quizExplain;   // 알아두기 아래 '계속' 단추까지 보이게
+    const r = target.getBoundingClientRect();
     if (r.bottom <= window.innerHeight - 8) return;
-    quizExplain.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    target.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     // 부드럽게 내려가지 못한 경우(느린 기기·가려진 탭)에는 바로 맞춰요
-    setTimeout(() => { if (!quizExplain.hidden && quizExplain.getBoundingClientRect().bottom > window.innerHeight - 8) quizExplain.scrollIntoView({ block: "nearest" }); }, 700);
+    setTimeout(() => { if (target.isConnected && target.getBoundingClientRect().bottom > window.innerHeight - 8) target.scrollIntoView({ block: "nearest" }); }, 700);
   }, 120);
 }
 
@@ -3342,9 +3383,18 @@ document.querySelectorAll(".mode").forEach((button) => {
 tourButton.addEventListener("click", runTour);
 gradeOptions.addEventListener("click", (event) => {
   const button = event.target.closest(".grade-button");
-  if (button) setGrade(button.dataset.grade);
+  if (!button) return;
+  setGrade(button.dataset.grade);
+  // 고른 뒤에는 시작 단추가 보이게 내려 줘요(작은 폰에서는 화면 아래에 숨어 있어요)
+  window.setTimeout(() => { const r = startGameButton.getBoundingClientRect(); if (r.bottom > window.innerHeight - 8) startGameButton.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 60);
 });
 startGameButton.addEventListener("click", () => {
+  if (!save.player.grade) {   // 학년을 먼저 골라요
+    gradeOptions.classList.remove("nudge"); void gradeOptions.offsetWidth; gradeOptions.classList.add("nudge");
+    gradeOptions.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    showToast("먼저 학년을 골라 주세요", "학년에 맞는 문제가 나와요", { duration: 2200 });
+    return;
+  }
   commitExplorerName();
   const course = getCourseLandmarks(getActiveChapter().id);
   todayCourse = course.length >= 2 ? { ids: course, done: false } : null;
@@ -3383,6 +3433,7 @@ missionToggle.addEventListener("click", () => {
   missionToggle.textContent = collapsed ? "▲ 미션 · 🎮 놀이 목록 펼치기" : "접기";
 });
 missionAction.addEventListener("click", () => {
+  if (sequenceBusy) return;   // 정답 뒤 연출이 끝난 다음에 눌러요
   const next = getNextRequiredMission(activeChapterId);
   if (next) {
     openMission(missions.indexOf(next));
@@ -3685,13 +3736,15 @@ $("#explorer-switch").addEventListener("click", () => window.location.reload());
 resetProgressButton.addEventListener("click", () => {
   if (!resetProgressButton.classList.contains("armed")) {
     resetProgressButton.classList.add("armed");
-    resetProgressButton.textContent = "정말 지울까요? 한 번 더 누르면 처음부터 시작해요";
+    resetProgressButton.dataset.armedAt = String(Date.now());
+    resetProgressButton.textContent = "정말 지울까요? 지금 탐험의 미션·카드 기록이 모두 지워져요. 한 번 더 누르면 지워요";
     resetArmedTimer = window.setTimeout(() => {
       resetProgressButton.classList.remove("armed");
       resetProgressButton.textContent = "진행 초기화";
     }, 4000);
     return;
   }
+  if (Date.now() - Number(resetProgressButton.dataset.armedAt || 0) < 900) return;   // 빠른 두 번 누름(더블탭 실수)으로는 지우지 않아요
   window.clearTimeout(resetArmedTimer);
   resetProgressButton.classList.remove("armed");
   resetProgressButton.textContent = "진행 초기화";
@@ -4636,4 +4689,34 @@ function playBridges(onDone) {
     playCinematic("playLanternRelay", bridge, () => playStory(`bridge:${bridge.id}`, bridge.lines, () => chain(rest)));
   };
   chain(ready);
+}
+
+// ---------------------------------------------------------------------------
+// 휴대폰 '뒤로' 단추: 게임 페이지를 바로 떠나지 않고, 맨 위에 열린 창(역·열차·걷기·도감 등)부터 닫아요.
+// 닫을 창이 없을 때만 원래대로 뒤로 가요.
+// ---------------------------------------------------------------------------
+{
+  // 안쪽(위에 겹친) 창부터: 걷기 카드 → 역 안내판 → 도착 화면 → 지도 고르기 → 각종 창 → 역·열차·걷기 장면
+  const BACK_CLOSE = ["[data-av-x]", "[data-av-close]", "#share-close", "#gallery-close", "#album-close", "[data-w-ok]", '.station-panel [data-st="shut"]',
+    '.ride-done [data-ride="close"]', "[data-pick-cancel]", "#close-quiz", "#transit-close",
+    '.station [data-st="quit"]', '[data-ride="stop"]', "[data-h-close]", "[data-w-close]"];
+  // 대화·정답 뒤 연출·예절 문제처럼 '닫기'가 없는 장면에서는 뒤로를 그냥 삼켜요(게임을 떠나지 않게)
+  const HOLD = () => !storyBox.hidden || sequenceBusy || !!document.querySelector(".manner");
+  const shown = (el) => el && !el.closest("[hidden]") && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
+  let armed = false;
+  // 주소의 #continue=… (이어하기 코드)는 새 기록 칸에 옮기지 않아요 — 뒤로 갔다가 새로고침하면 옛 기록을 다시 가져오라고 묻지 않게
+  const arm = () => { if (armed) return; armed = true; try { history.pushState({ incheonGoBack: 1 }, "", location.pathname + location.search); } catch { armed = false; } };
+  for (const ev of ["pointerup", "keydown"]) document.addEventListener(ev, arm, { capture: true });   // 브라우저는 사용자가 누른 뒤에 넣은 기록만 '뒤로'에 써요
+  window.addEventListener("popstate", () => {
+    if (!armed) return;
+    armed = false;
+    const walkMore = document.querySelector(".walk-actions.open .walk-more");
+    if (walkMore) { walkMore.click(); arm(); return; }
+    for (const sel of BACK_CLOSE) {
+      const b = [...document.querySelectorAll(sel)].find(shown);
+      if (b) { b.click(); arm(); return; }
+    }
+    if (HOLD()) { arm(); return; }
+    history.back();   // 닫을 창이 없으면 진짜로 뒤로
+  });
 }

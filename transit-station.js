@@ -4,8 +4,10 @@
 // 역 모양은 두 가지뿐이에요: 지하역(길 아래 대합실, 그 아래 승강장) · 지상역(땅 위 승강장, 선로 위에 걸친 대합실). 이름판·방면·노선 색·출구 안내만 역마다 달라요.
 // 그리기 도구(사람·이름판·열차 겉모습)는 transit-cabin.js 의 것을 빌려 써요. transit.js 가 필요할 때 불러와요.
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-const Y1 = -4.5, Y2 = -9.5, EYE = 1.45, SPEED = 3.4;   // 대합실 바닥, 승강장 바닥, 눈높이, 걷는 빠르기(m/s)
+const Y1 = -4.5, Y2 = -9.5, EYE = 1.45, SPEED = 3.8, TURN = 2.1;   // 대합실 바닥, 승강장 바닥, 눈높이, 걷는 빠르기(m/s), 조이스틱으로 도는 빠르기(rad/s)
 let S = null;
+// 방면 이름: 인천 밖으로 이어지는 노선은 데이터의 마지막 역(송내 등) 대신 진짜 방면(서울·의정부 등)으로 — 전광판·안내판·힌트가 같은 말을 하게
+const dirName = (d) => (d.toward ? d.toward.replace(/ 방면$/, "") : d.label);
 
 function plate(K, text, w, h, bg, fg, sub) {   // 글자판(한 면)
   const t = K.canvasTex(512, Math.round((512 * h) / w), (x, W, H) => {
@@ -354,7 +356,7 @@ function build(K, cfg) {
   for (const s of [-1, 1]) {
     const d = cfg.dirs[s];
     stairs("x", -8, -17, Y1, Y2, s * 6.7, s * 7.9, 20); B(-17, -8, Y2, Y1 + 1.1, s * 6.6, s * 6.7, M.wall); B(-17.1, -17, Y1, Y1 + 1.1, s * 6.6, s * 8, M.wall); B(-17, -8, Y1 + 1.1, Y1 + 1.16, s * 6.58, s * 6.72, M.steel);
-    if (d) put(st, K.sign(s < 0 ? `${d.label} 방면 ▶` : `◀ ${d.label} 방면`, `다음 역 ${d.next}`, cfg.color, 4.4, 1.15), -7.6, Y1 + 2.72, s * 4.3, Math.PI / 2);
+    if (d) put(st, K.sign(s < 0 ? `${dirName(d)} 방면 ▶` : `◀ ${dirName(d)} 방면`, `다음 역 ${d.next}`, cfg.color, 4.4, 1.15), -7.6, Y1 + 2.72, s * 4.3, Math.PI / 2);
     else { put(st, plate(K, "열차가 서지 않아요", 3.6, 0.8, "#5b6167", "#ffffff", "이 역이 마지막 역이에요"), -7.6, Y1 + 2.8, s * 4.3, Math.PI / 2); B(-8.1, -7.9, Y1, Y1 + 1.1, s * 6.6, s * 8, M.yellow); }
     B(-7.7, -7.5, Y1 + 3.3, Y1 + 3.4, s * 2.2, s * 6.4, M.steel);
     put(st, plate(K, "⬆ 나가는 곳", 1.5, 0.55, "#f2c21b", "#10202b", cfg.xfer.length ? "갈아타는 곳" : "Exit"), -17.05, Y2 + 2.75, s * 7.3, -Math.PI / 2);
@@ -368,7 +370,7 @@ function build(K, cfg) {
       B(-34, 14, Y2, Y2 + 1.2, s * 9, s * 9.08, M.glass); B(-34, 14, Y2 + 1.2, Y2 + 1.27, s * 8.97, s * 9.11, M.steel); for (const x of [-34.1, 14]) B(x, x + 0.1, Y2, Y2 + 1.2, s * 5, s * 9, M.glass);
       for (const [a, b] of [[-34, -22], [6, 14]]) { B(a, b, Y2 + 3.5, Y2 + 3.62, s * 4.6, s * 9.4, M.line); for (let x = a + 1; x <= b - 1; x += 5) B(x - 0.09, x + 0.09, Y2, Y2 + 3.5, s * 8.75, s * 8.93, M.steel); }
     }
-    for (const x of [-28, -2, 9]) { put(st, K.sign(cfg.name, d ? `${d.label} 방면 · 다음 역 ${d.next}` : "열차가 서지 않는 승강장", cfg.color, 3.4, 1.0), x, Y2 + 2.05, s * 8.9, s < 0 ? 0 : Math.PI); if (!UG) B(x - 1.75, x + 1.75, Y2 + 1.5, Y2 + 2.6, s * 8.92, s * 8.98, M.steel); }
+    for (const x of [-28, -2, 9]) { put(st, K.sign(cfg.name, d ? `${dirName(d)} 방면 · 다음 역 ${d.next}` : "열차가 서지 않는 승강장", cfg.color, 3.4, 1.0), x, Y2 + 2.05, s * 8.9, s < 0 ? 0 : Math.PI); if (!UG) B(x - 1.75, x + 1.75, Y2 + 1.5, Y2 + 2.6, s * 8.92, s * 8.98, M.steel); }
     for (const x of [-26, 4]) { for (let k = -2; k <= 1; k++) { B(x + k * 0.56 + 0.04, x + k * 0.56 + 0.52, Y2 + 0.4, Y2 + 0.47, s * 8.15, s * 8.62, M.line); B(x + k * 0.56 + 0.04, x + k * 0.56 + 0.52, Y2 + 0.47, Y2 + 0.95, s * 8.62, s * 8.68, M.line); } B(x - 1.12, x + 1.12, Y2 + 0.3, Y2 + 0.4, s * 8.3, s * 8.5, M.steel); for (const e of [-1.0, 0.92]) B(x + e, x + e + 0.08, Y2, Y2 + 0.3, s * 8.3, s * 8.5, M.steel); }
     // 도착 안내 전광판(양면)
     if (d) { const c = document.createElement("canvas"); c.width = 512; c.height = 128; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.MeshBasicMaterial({ map: t }); for (const [x, ry] of [[-3.9, Math.PI / 2], [-4.1, -Math.PI / 2]]) put(dyn, new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.8), m), x, Y2 + 2.75, s * 7, ry); B(-4.08, -3.92, Y2 + 2.3, Y2 + 3.2, s * 5.38, s * 8.62, M.dark); B(-4.05, -3.95, Y2 + 3.2, Y2 + 3.6, s * 6.95, s * 7.05, M.steel); leds[s] = { c, t, key: "" }; }
@@ -468,7 +470,7 @@ function hud(host) {
   el.innerHTML = `<canvas class="station-view"></canvas>
     <div class="station-sign"><b class="station-badge"></b><span class="station-hint"></span></div>
     <div class="station-card" title="교통카드 잔액"></div>
-    <div class="station-joy"><i></i></div>
+    <div class="station-joy"><i></i><b class="jl">↺</b><b class="jr">↻</b></div>
     <div class="station-btns"><button type="button" data-st="act" hidden></button><button type="button" data-st="skip">⏭ 건너뛰기</button><button type="button" data-st="quit" title="그만두기">✕</button></div>
     <div class="station-panel glass" hidden><div class="station-panel-body"></div><button type="button" data-st="shut">닫기</button></div>
     <div class="station-fade"></div>`;
@@ -513,7 +515,7 @@ const go = (w, hold) => { if (!w) return; w.i = 0; w.u = 0; w.dir = 1; w.on = tr
 function runTrain(s, dt, here) {
   const cfg = S.cfg, d = cfg.dirs[s]; let U = S.run[s]; if (!d) return null;
   if (!U) { if (!here) return null; U = S.run[s] = { state: "wait", t: 0, n: 0, open: 0, T: makeTrain(s) }; }
-  const T = U.T, ex = d.express && U.n % 2 === 0 ? d.express : null, dest = ex ? `급행 ${ex.label}행` : `${d.label}행`, sec = (v) => Math.max(1, Math.ceil(v));
+  const T = U.T, ex = d.express && U.n % 2 === 0 ? d.express : null, dest = ex ? `급행 ${ex.label}행` : d.toward || `${d.label}행`, sec = (v) => Math.max(1, Math.ceil(v));
   U.t += S.panel && (U.state === "open" || U.state === "alight") ? 0 : dt; U.express = Boolean(ex);   // 안내·문제를 보는 동안은 문이 열린 채 기다려요
   if (U.state === "wait") { T.visible = false; const left = (U.n ? 9 : 6) - U.t; led(s, dest, left > 4 ? `전 역 출발 · 약 ${sec(left + 6)}초 뒤 도착` : "곧 도착해요 · 노란 선 뒤로", false); if (left <= 0) { U.state = "come"; U.t = 0; T.visible = true; if (here) cfg.onSound?.("arrive", { express: Boolean(ex), dest: ex ? ex.label : d.label }); } }
   else if (U.state === "come") { const k = Math.min(1, U.t / 6.5), e = 1 - (1 - k) ** 3; T.position.x = s * 170 * (1 - e) - 10 * e; led(s, dest, "열차가 들어오고 있어요", true); if (k >= 1) { U.state = "alight"; U.t = 0; S.built.alight[s].forEach((w, j) => setTimeout(() => S && go(w), 500 + j * 350)); if (here) cfg.onSound?.("door"); } }
@@ -617,7 +619,13 @@ function frame(now) {
   }
   const busy = S.panel || S.fade > 0 || Boolean(S.anim);
   let dx = 0, dz = 0;
-  if (ml > 0.05 && !busy) { if (ml > 1) { mx /= ml; mz /= ml; } const fx = -Math.sin(S.yaw), fz = -Math.cos(S.yaw), rx = Math.cos(S.yaw), rz = -Math.sin(S.yaw); dx = (fx * mz + rx * mx) * SPEED * dt; dz = (fz * mz + rz * mx) * SPEED * dt; }
+  if (ml > 0.05 && !busy) {
+    if (ml > 1) { mx /= ml; mz /= ml; }
+    // 조이스틱: 민 쪽으로 몸이 돌아가며 걸어요(시점이 손가락을 따라가요). 키보드 A·D 는 예전처럼 옆걸음.
+    const jx = S.joy.x, kx = ((S.keys.d ? 1 : 0) - (S.keys.a ? 1 : 0)) / Math.max(1, ml); if (Math.abs(jx) > 0.05) S.yaw -= Math.sign(jx) * Math.abs(jx) ** 1.4 * TURN * dt;
+    const fx = -Math.sin(S.yaw), fz = -Math.cos(S.yaw), rx = Math.cos(S.yaw), rz = -Math.sin(S.yaw), fw = mz < 0 ? mz * 0.6 : mz;   // 뒤로는 천천히
+    dx = (fx * fw + rx * kx) * SPEED * dt; dz = (fz * fw + rz * kx) * SPEED * dt;
+  }
   if (S.zone.esc && !busy) { const up = (YS > Y1 ? 1 : -1) * (S.cfg.mode === "out" ? 1 : -1); dx = up * 1.1 * dt + dx * 0.25; dz *= 0.25; if (!S.asked.escalator) { S.asked.escalator = true; quiz("escalator"); } }   // 들어갈 때는 내려가는, 나올 때는 올라가는 에스컬레이터
   if (dx || dz) for (const [ax, az] of [[dx, dz], [dx, 0], [0, dz]]) {
     if (!ax && !az) continue; const t = stand(P.x + ax, P.z + az, P.y); if (!t) continue;
@@ -644,7 +652,7 @@ function frame(now) {
     const here = id === "plat" && q.s === s, U = runTrain(s, dt, here); if (!U || !here) continue; const d = cfg.dirs[s];
     if (U.state === "come" && Math.abs(P.z) < 5.9 && !S.asked.yellow) { S.asked.yellow = true; cfg.onSlip?.("yellow"); S.warn = 3; }
     if (U.state === "alight" && Math.abs(P.z) < 6.9) S.waitOff = 0.5;   // 내리는 사람이 먼저 — 다 내릴 때까지 '타기'를 보여 주지 않아요
-    if (U.state === "open" && Math.abs(P.z) < 6.9) { const ex = U.express ? d.express : null; act = `🚇 ${ex ? `급행 ${ex.label}` : d.label}행 열차 타기`; fn = () => board(d, ex, U); }
+    if (U.state === "open" && Math.abs(P.z) < 6.9) { const ex = U.express ? d.express : null; act = `🚇 ${ex ? `급행 ${ex.label}행` : d.toward || `${d.label}행`} 열차 타기`; fn = () => board(d, ex, U); }
   }
   else if (S.leaving) { const U = S.leaving; U.t += dt; if (U.t > 1.6) { const k = U.t - 1.6; U.T.position.x = -10 - U.s * k * k * 2.2; } U.open += ((U.t < 1.1 ? 1 : 0) - U.open) * Math.min(1, dt * 3); for (const p of S.built.psd[U.s]) p.position.x = p.userData.x0 + p.userData.k * 0.78 * U.open; slide(U.T, U.open); }
   if (id === "corridor" && cfg.mode === "out" && P.x < -33.5 && !S.fired) { S.fired = true; leaveWith(() => cfg.onTransfer()); return; }
@@ -660,7 +668,7 @@ function frame(now) {
     if (id === "plat" || id === "stairB") hint(`${cfg.name}역에 내렸어요`, "노란 '나가는 곳' 표지가 있는 계단이나 엘리베이터로 올라가요");
     else if (id === "paid" || id === "gate") hint(S.tapped ? "삑! 하차 태그 완료" : "개찰구에서 카드를 찍고 나가요", S.tapped ? (cfg.fareText || tip) : cfg.xfer.length ? `갈아타려면 카드를 찍지 말고 '갈아타는 곳' 통로로 가요` : "노란 '나가는 곳' 안내판을 따라가요");
     else if (id === "corridor") hint("갈아타는 곳", `${cfg.xfer.map((l) => l.name).join(" · ")} 타는 곳으로 가는 길이에요`);
-    else if (id === "unpaid") hint(S.tapped ? (cfg.fareText || "카드를 찍었어요") : "나가는 곳", tip);
+    else if (id === "unpaid") hint(cfg.goalExit ? `${cfg.goalPlace} 가는 출구를 찾아요` : "나가는 곳", S.tapped && cfg.fareText ? `${cfg.fareText} · 안내판에서 출구 번호를 봐요` : cfg.goalExit ? "안내판에서 출구 번호를 봐요" : tip);   // 큰 줄은 할 일, 요금은 작은 줄로
     else if (id === "stairA") hint(`나가는 곳 ${q.exit}`, q.esc ? "에스컬레이터: 손잡이를 잡고 서서 가요" : "계단을 다 올라가면 밖이에요");
     else hint(`${q.exit}번 출구`, "조금 더 걸어 나가요");
   } else {
@@ -670,8 +678,8 @@ function frame(now) {
     else if (id === "unpaid") hint(S.tapped ? "삑! 승차 태그 완료" : "개찰구에서 카드를 찍어요", S.tapped ? "개찰구를 지나가요" : `잔액 ${won(cfg.balance())} · 벽의 노선도에서 ${cfg.goalName || "목적지"}역이 어느 쪽인지 볼 수 있어요`);
     else if (id === "corridor") hint("갈아타는 통로", "앞으로 걸어가면 타는 곳이 나와요");
     else if (id === "paid" || id === "gate") hint("어느 방면 승강장일까요?", `${goal} · 안내판의 '○○ 방면'과 다음 역을 보고 계단을 골라요`);
-    else if (id === "stairB") hint(`${cfg.dirs[q.s].label} 방면 승강장`, `다음 역 ${cfg.dirs[q.s].next}`);
-    else if (id === "plat") { const d = cfg.dirs[q.s], U = S.run[q.s]; hint(d ? `${d.label} 방면 승강장` : "열차가 서지 않는 승강장", !d ? "반대쪽 승강장으로 가요" : !U ? "" : U.state === "open" || U.state === "alight" ? `${U.express ? "급행이에요 — 서는 역을 전광판에서 확인해요 · " : ""}노란 선 가까이 가서 '타기'를 눌러요` : U.state === "go" ? "문이 닫혔어요 · 다음 열차를 기다려요" : `전광판을 봐요 · 다음 역 ${d.next}`); }
+    else if (id === "stairB") hint(`${dirName(cfg.dirs[q.s])} 방면 승강장`, `다음 역 ${cfg.dirs[q.s].next}`);
+    else if (id === "plat") { const d = cfg.dirs[q.s], U = S.run[q.s]; hint(d ? `${dirName(d)} 방면 승강장` : "열차가 서지 않는 승강장", !d ? "반대쪽 승강장으로 가요" : !U ? "" : U.state === "open" || U.state === "alight" ? `${U.express ? "급행이에요 — 서는 역을 전광판에서 확인해요 · " : ""}노란 선 가까이 가서 '타기'를 눌러요` : U.state === "go" ? "문이 닫혔어요 · 다음 열차를 기다려요" : `전광판을 봐요 · 다음 역 ${d.next}`); }
   }
   }
   for (const f of S.built.flaps) f.visible = !S.tapped;
@@ -704,7 +712,7 @@ function frame(now) {
   // 눈
   const cam = S.camera; cam.position.set(P.x, P.y + EYE + Math.sin(S.bob) * 0.025, P.z); cam.rotation.set(S.pitch, S.yaw, 0);
   const cv = S.canvas, w = cv.clientWidth || 1, h = cv.clientHeight || 1, pr = S.renderer.getPixelRatio();
-  if (cv.width !== Math.round(w * pr) || cv.height !== Math.round(h * pr)) { S.renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+  if (cv.width !== Math.round(w * pr) || cv.height !== Math.round(h * pr)) { S.renderer.setSize(w, h, false); cam.aspect = w / h; cam.fov = Math.max(72, Math.min(104, (2 * Math.atan(0.7 / cam.aspect) * 180) / Math.PI)); cam.updateProjectionMatrix(); }   // 세로로 긴 폰 화면: 옆 시야가 좁아지지 않게 세로 시야각을 넓혀요
   S.renderer.render(S.scene, cam);
 }
 function tap() {
@@ -748,14 +756,15 @@ function enterIn(K, THREE, el, canvas, cfg) {
   else { const s = cfg.platform || -1; S.p = { x: -25, y: Y2, z: s * 5.8 }; S.yaw = -Math.PI / 2 - s * 0.22; const T = makeTrain(s); T.visible = true; T.position.x = -10; S.leaving = { T, s, t: 0, open: 1 }; built.alight[s].forEach((w, j) => setTimeout(() => S && go(w), 300 + j * 450)); }   // 계단 아래 앞에서, 계단을 보고 서요
   S.zone = stand(S.p.x, S.p.z, S.p.y)?.zone || S.zones[0];
   el.style.setProperty("--c", cfg.color); el.querySelector(".station-badge").textContent = cfg.kind === "stop" ? "🚏" : `${cfg.name}역`; paintCard();
-  // 조작: 왼쪽 아래 조이스틱 · 화면 끌어 둘러보기 · 방향키/WASD
+  // 조작: 왼쪽 아래 조이스틱(민 쪽으로 돌며 걸어요) · 화면 끌기(손가락 가는 쪽을 봐요) · 방향키/WASD
   const joy = el.querySelector(".station-joy"), knob = joy.firstChild; let jp = null, look = null;
   const move = (e) => { const r = joy.getBoundingClientRect(), R = r.width / 2; let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } S.joy.x = x; S.joy.y = -y; knob.style.transform = `translate(${x * R * 0.55}px, ${y * R * 0.55}px)`; };
   joy.addEventListener("pointerdown", (e) => { jp = e.pointerId; joy.setPointerCapture(jp); e.stopPropagation(); move(e); });
   joy.addEventListener("pointermove", (e) => { if (e.pointerId === jp && S) move(e); });
   for (const ev of ["pointerup", "pointercancel"]) joy.addEventListener(ev, (e) => { if (e.pointerId !== jp || !S) return; jp = null; S.joy.x = S.joy.y = 0; knob.style.transform = ""; });
-  el.addEventListener("pointerdown", (e) => { if (e.target.closest("button, .station-joy, .station-panel, .manner")) return; look = { id: e.pointerId, x: e.clientX, y: e.clientY, yaw: S.yaw, pitch: S.pitch }; el.setPointerCapture?.(e.pointerId); });
-  el.addEventListener("pointermove", (e) => { if (!look || e.pointerId !== look.id || !S) return; S.yaw = look.yaw + (e.clientX - look.x) * 0.006; S.pitch = Math.max(-0.7, Math.min(0.6, look.pitch + (e.clientY - look.y) * 0.004)); });
+  el.addEventListener("pointerdown", (e) => { if (look || e.target.closest("button, .station-joy, .station-panel, .manner")) return; look = { id: e.pointerId, x: e.clientX, y: e.clientY }; el.setPointerCapture?.(e.pointerId); });
+  // 끈 만큼만 더해요(덮어쓰지 않아요) — 다른 손가락으로 조이스틱을 돌리는 중이어도 둘이 함께 돌아가요
+  el.addEventListener("pointermove", (e) => { if (!look || e.pointerId !== look.id || !S) return; const dx = e.clientX - look.x, dy = e.clientY - look.y; look.x = e.clientX; look.y = e.clientY; S.yaw -= dx * 0.006; S.pitch = Math.max(-0.7, Math.min(0.6, S.pitch - dy * 0.004)); });
   for (const ev of ["pointerup", "pointercancel"]) el.addEventListener(ev, (e) => { if (look && e.pointerId === look.id) look = null; });
   const KEY = { ArrowUp: "w", ArrowDown: "s", ArrowLeft: "q", ArrowRight: "e", w: "w", s: "s", a: "a", d: "d", W: "w", S: "s", A: "a", D: "d", q: "q", e: "e" };
   S.onKey = (e) => { if (S && e.type === "keydown" && e.key === "Escape" && !S.el.querySelector(".station-panel").hidden) { closePanel(); return; }   // Esc: 열린 안내판 닫기

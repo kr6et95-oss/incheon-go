@@ -97,9 +97,9 @@
   }
   const redraw = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
   map.on("move", redraw); map.on("resize", redraw);
-  function setOn(v) {
+  function setOn(v, keep = true) {   // keep=false: 타는 동안만 잠깐 켜요(설정으로 저장하지 않음)
     on = Boolean(v); layer.hidden = !on && !busSel;
-    try { localStorage.setItem(KEY, on ? "1" : "0"); } catch { /* 저장소 없음 */ }
+    if (keep) try { localStorage.setItem(KEY, on ? "1" : "0"); } catch { /* 저장소 없음 */ }
     document.body.classList.toggle("transit-on", on);
     const sw = $("#transit-switch"); if (sw) sw.checked = on;
     redraw();
@@ -363,10 +363,10 @@
       <div class="ride-sign"><b class="ride-badge"></b><span class="ride-next"></span></div>
       <div class="ride-dash"><ol class="ride-strip"></ol><div class="ride-bar"><i></i></div><p class="ride-stat"></p>
         <div class="ride-btns"><button type="button" data-ride="tap">💳 카드 찍기</button><button type="button" data-ride="bell">🔔 하차벨</button><button type="button" data-ride="off">🚪 내리기</button><button type="button" data-ride="sit">💺 앉기</button><button type="button" data-ride="front">👀 앞</button><button type="button" data-ride="speed">⏩ 빠르게</button><button type="button" data-ride="stop" title="그만 타기">✕</button></div></div>
-      <div class="ride-fade"></div><div class="station-joy ride-joy"><i></i></div>
+      <div class="ride-fade"></div><div class="station-joy ride-joy"><i></i><b class="jl">↺</b><b class="jr">↻</b></div>
       <div class="ride-done glass" hidden></div>`;
     $("#app").append(rideEl);
-    // 화면을 끌면 고개를 돌려요 (옆 창문 보기)
+    // 화면을 끌면 손가락 가는 쪽으로 고개를 돌려요 (옆 창문 보기)
     let drag = null;
     // 전철 안에서는 조이스틱으로 칸 사이를 걸어 다녀요
     const joy = $(".ride-joy", rideEl), knob = joy.firstChild; let jp = null;
@@ -374,9 +374,10 @@
     joy.addEventListener("pointerdown", (e) => { jp = e.pointerId; joy.setPointerCapture(jp); e.stopPropagation(); jmove(e); });
     joy.addEventListener("pointermove", (e) => { if (e.pointerId === jp) jmove(e); });
     for (const ev of ["pointerup", "pointercancel"]) joy.addEventListener(ev, (e) => { if (e.pointerId !== jp) return; jp = null; if (ride) ride.joy.x = ride.joy.y = 0; knob.style.transform = ""; });
-    rideEl.addEventListener("pointerdown", (e) => { if (!ride || ride.done || e.target.closest("button, .ride-done, .ride-joy, .manner")) return; ride.lookTo = null; drag = { x: e.clientX, y: e.clientY, look: ride.look, down: ride.lookDown }; rideEl.setPointerCapture?.(e.pointerId); });
-    rideEl.addEventListener("pointermove", (e) => { if (!drag || !ride) return; ride.look = Math.max(-150, Math.min(150, drag.look - (e.clientX - drag.x) * 0.22)); ride.lookDown = Math.max(5, Math.min(20, drag.down + (e.clientY - drag.y) * 0.08)); });
-    for (const ev of ["pointerup", "pointercancel"]) rideEl.addEventListener(ev, () => { drag = null; });
+    rideEl.addEventListener("pointerdown", (e) => { if (drag || !ride || ride.done || e.target.closest("button, .ride-done, .ride-joy, .manner")) return; ride.lookTo = null; drag = { id: e.pointerId, x: e.clientX, y: e.clientY }; rideEl.setPointerCapture?.(e.pointerId); });
+    // 끈 손가락만, 끈 만큼만 더해요 — 조이스틱 손가락의 움직임이 섞이지 않고, 조이스틱으로 도는 것과 함께 돌아가요
+    rideEl.addEventListener("pointermove", (e) => { if (!drag || e.pointerId !== drag.id || !ride) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; ride.look = wrapDeg(ride.look + dx * 0.22); ride.lookDown = Math.max(5, Math.min(20, ride.lookDown + dy * 0.08)); });
+    for (const ev of ["pointerup", "pointercancel"]) rideEl.addEventListener(ev, (e) => { if (drag && e.pointerId === drag.id) drag = null; });
     rideEl.addEventListener("click", (e) => {
       const b = e.target.closest("[data-ride], [data-lm], [data-xfer], [data-trip]"); if (!b) return;
       if (b.dataset.trip === "next") { endRide(true); tripRun(); return; }
@@ -501,7 +502,7 @@
   };
   function stationCfg(line, i, mode, goalI = -1) {
     const st = line.stations, n = st.length, name = st[i][0], dirs = {}, E = EXPRESS[line.id], surface = isSurface(line, i), exits = exitsFor(name, surface);
-    if (i < n - 1) dirs[-1] = { label: st[n - 1][0], next: st[i + 1][0], d: 1 };   // 북쪽 승강장: 노선 끝 방면
+    if (i < n - 1) dirs[-1] = { label: st[n - 1][0], next: st[i + 1][0], d: 1, toward: line.toward || "" };   // 북쪽 승강장: 노선 끝 방면 (인천 밖으로 이어지는 노선은 진짜 종점 대신 'OO 방면'으로 보여 줘요)
     if (i > 0) dirs[1] = { label: st[0][0], next: st[i - 1][0], d: -1 };           // 남쪽 승강장: 노선 처음 방면
     if (E && E.stops.includes(name)) {   // 급행이 서는 역: 방면마다 급행 행선지와 앞으로 설 역
       const ahead = (d) => st.filter((s, k) => (d > 0 ? k > i : k < i) && E.stops.includes(s[0])).map((s) => s[0]);
@@ -624,10 +625,10 @@
       trip.stops.forEach((sp, k) => { if (!k) return; const a = trip.stops[k - 1].s, b = sp.s; if (b - a > 420 && !ride.lights.some((l) => l.s > a && l.s < b) && !trip.tunnels.some(([x, y]) => (a + b) / 2 > x && (a + b) / 2 < y)) ride.lights.push({ s: (a + b) / 2, red: k % 2 === 0, wait: 2.6, est: true }); });
       ride.lights.sort((a, b) => a.s - b.s); ride.tunnels = trip.tunnels; ride.bridges = trip.bridges; ride.laneAt = trip.lanes;
     }
-    try { map.setVerticalFieldOfView?.(58); } catch { /* 옛 지도 엔진: 좁은 시야 그대로 */ }
+    try { map.setVerticalFieldOfView?.(rideFov()); } catch { /* 옛 지도 엔진: 좁은 시야 그대로 */ }
     mapLabels(false);
     import(`./transit-cabin.js?v=${VER}`).then(() => { if (ride && !ride.done) { window.IncheonCabin.show(rideEl, kind === "bus" ? "bus" : src.id === "incheon1" ? "icn1" : src.id === "incheon2" ? "icn2" : "metro", color, kind === "bus" ? src.ref : src.name, kind === "bus" ? 1 : CARS[src.id] || 6, !opt.walked); rideEl.classList.add("has-cabin"); window.IncheonCabin.setInfo?.(ride.sign?.[0] || "", ride.name); } }).catch(() => { /* 실내 없이 창틀만 */ });
-    close(); if (kind === "bus") showBus(src); else setOn(true);
+    close(); if (kind === "bus") showBus(src); else setOn(true, false);
     const ui = rideUi(); ui.hidden = false; ui.style.setProperty("--c", color); $(".ride-done", ui).hidden = true; $(".ride-dash", ui).hidden = false; $(".ride-sign", ui).hidden = false;
     $(".ride-badge", ui).textContent = name; $('[data-ride="speed"]', ui).textContent = "⏩ 빠르게"; ui.dataset.kind = kind; ui.classList.toggle("need-tap", !opt.tapped);
     document.body.classList.add("transit-riding");
@@ -636,6 +637,9 @@
     else ui.classList.remove("ride-fadeout", "ride-fadein");
     ride.last = performance.now(); requestAnimationFrame(rideFrame);
   }
+  const wrapDeg = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
+  // 차 안 세로 시야각(도): 넓은 화면은 58°, 세로로 긴 폰은 옆이 74° 쯤 보이도록 넓혀요(최대 100°)
+  const rideFov = () => { const c = map.getContainer(), a = (c.clientWidth || 1) / (c.clientHeight || 1); return Math.max(58, Math.min(100, (2 * Math.atan(Math.tan(0.6458) / a) * 180) / Math.PI)); };
   const stopWord = () => (ride.kind === "bus" ? "정류장" : "역");
   function rideSign(big, small) { if (ride) ride.sign = [big, small]; window.IncheonCabin?.setInfo?.(big, ride?.name || ""); $(".ride-next", rideEl).innerHTML = `<b>${esc(big)}</b><small>${esc(small || "")}</small>`; }
   function paintStrip() {   // 문 위 노선도처럼: 지나온 곳 · 지금 · 앞으로 설 곳(목적지는 ★) — 내릴 곳을 가늠해요
@@ -673,10 +677,12 @@
   function rideFrame(now) {
     const R = ride; if (!R || R.done) return;
     const dt = rideEl.querySelector(".manner") ? 0 : Math.min(0.05, (now - R.last) / 1000); R.last = now;   // 예절 문제를 푸는 동안은 차가 멈춰 기다려요(읽다가 내릴 곳을 놓치지 않게)
-    const next = R.stops[R.i], vmax = R.vmax * (R.fast ? 4 : 1);
+    // 목적지 전 역까지는 저절로 두 배로 달려요(한 구간이 6~7분씩 걸려 지루하지 않게). 목적지로 가는 마지막 구간은 보통 속도로 — 내릴 준비할 시간
+    const cruise = !R.fast && R.goal != null && R.i < R.goal && !R.wrong && !R.wrongBus;
+    const next = R.stops[R.i], vmax = R.vmax * (R.fast ? 4 : cruise ? 2 : 1);
     if (R.dwell > 0) {
       if (R.needTap && R.dwell < 0.7) R.dwell = 0.7;   // 카드를 찍을 때까지 기다려요
-      else R.dwell -= dt * (R.fast && R.i > 1 && !R.arrived ? 2 : 1);
+      else R.dwell -= dt * ((R.fast || cruise) && R.i > 1 && !R.arrived ? 2 : 1);
       if (R.dwell <= 0) {
         if (R.i >= R.stops.length || (R.quit && R.arrived)) { if (R.kind === "bus" && !R.offAsked) { R.offAsked = true; R.needOff = true; R.dwell = 7; rideEl.classList.add("need-tap"); rideSign("뒷문이 열렸어요 — 내릴 때도 카드를 찍어요", "하차 태그를 해야 갈아탈 때 요금이 이어져요"); sfx.door(); } else if (!R.outDone && rideEl.classList.contains("has-cabin")) { if (!R.out) startOut(R); R.dwell = 0.2; } else return rideDone(); } else {
         const at = R.i - 1; R.arrived = false;
@@ -696,8 +702,8 @@
       R.v = R.v < vt ? Math.min(vt, R.v + (vmax / 4) * dt) : vt; R.s += R.v * dt;
       if (dist < R.vmax * 5 && R.told !== R.i) {
         R.told = R.i; const isGoal = R.i === R.goal, last = R.i === R.stops.length - 1;
-        rideSign(`이번 ${stopWord()}은 ${next.name}`, isGoal ? (R.kind === "bus" ? (R.bell ? "🎯 목적지예요! 곧 내려요" : "🎯 목적지예요! 하차벨을 눌러요") : "🎯 목적지예요! 문이 열리면 내리기를 눌러요") : last ? "종점이에요" : `다음은 ${R.stops[R.i + 1].name}`);
-        chime(); say(`이번 ${stopWord()}은 ${next.name}${R.kind === "bus" ? "" : "역"}입니다.${R.kind === "rail" ? " 내리실 문은 오른쪽입니다." : ""}`);
+        rideSign(`이번 ${stopWord()}은 ${next.name}`, isGoal ? (R.kind === "bus" ? (R.bell ? "🎯 목적지예요! 곧 내려요" : "🎯 목적지예요! 하차벨을 눌러요") : "🎯 목적지예요! 문이 열리면 내리기를 눌러요") : last ? (R.kind !== "bus" && R.dir > 0 && R.src?.toward ? `게임 속 노선은 여기까지 (진짜 열차는 ${R.src.toward}으로 더 가요)` : "종점이에요") : `다음은 ${R.stops[R.i + 1].name}`);
+        chime(); say(`이번 ${stopWord()}은 ${next.name}${R.kind === "bus" ? "" : "역"}입니다.`);
       }
       if (R.s >= next.s - 1.5) {
         R.s = next.s; R.v = 0; R.i++; R.arrived = true; R.dwell = R.kind === "bus" ? 0.9 : R.i - 1 === R.goal ? 8 : 3.4;   // 전철은 문이 열렸다 닫힐 동안 서 있어요(내릴 역에서는 넉넉히 8초)
@@ -715,11 +721,13 @@
       if (R.heading == null) R.heading = want; else { const d = ((want - R.heading + 540) % 360) - 180; R.heading += d * Math.min(1, dt * 2.4); }
     }
     const pitch = Math.max(70, Math.min(85, 90 - R.lookDown)), eye = R.kind === "bus" ? 4.2 : 5.2, bearing = (R.heading ?? 0) + R.look, br = bearing * 0.0174533;
+    if (R.tick % 20 === 0) { const want = rideFov(); if (Math.abs((map.getVerticalFieldOfView?.() ?? want) - want) > 0.5) try { map.setVerticalFieldOfView?.(want); } catch { /* 그대로 */ } }   // 화면을 돌리면(가로↔세로) 시야각도 맞춰요
     const fov = map.getVerticalFieldOfView?.() ?? 36.87, H = map.getContainer().clientHeight || 700;
     const camDist = eye / Math.cos(pitch * 0.0174533), ground = eye * Math.tan(pitch * 0.0174533);   // 눈에서 바라보는 땅 위 점까지
     const zoom = Math.min(20, Math.log2((78271.517 * Math.cos(P[1] * 0.0174533)) / (camDist / ((0.5 * H) / Math.tan(fov * 0.00872665)))));
     const center = [P[0] + (Math.sin(br) * ground) / (111320 * Math.cos(P[1] * 0.0174533)), P[1] + (Math.cos(br) * ground) / 111320];
     R.tick = (R.tick || 0) + 1;
+    if (R.tick % 15 === 1) { const dh = $(".ride-dash", rideEl)?.offsetHeight || 0; if (dh && dh !== R.dashH) { R.dashH = dh; rideEl.style.setProperty("--dash-h", `${dh}px`); } }   // 조이스틱은 계기판 바로 위에
     if (!window.IncheonCabin?.covered?.() || R.tick % 30 === 0) map.jumpTo({ center, bearing, pitch, zoom });   // 지하(지도가 가려진 동안)에는 지도를 가끔만 옮겨요 — 그리는 일을 덜어요
     if (R.lineTr && window.IncheonCabin?.setEnv) {   // 전철: 지하 구간이면 터널, 지하 역 가까이면 승강장
       const U = R.src.under || [], isUnder = (s) => U.some(([a, b]) => s >= a - 5 && s <= b + 5), sl = locate(R.lineTr, P).s;
@@ -744,13 +752,14 @@
     if (R.lookTo != null) { R.look += (R.lookTo - R.look) * Math.min(1, dt * 2.6); if (Math.abs(R.lookTo - R.look) < 0.6) { R.look = R.lookTo; R.lookTo = null; } }
     if (R.out) {   // 문으로 걸어 나가는 중: 먼저 문 앞까지 통로를 따라, 그다음 문 밖으로
       const O = R.out; O.t += dt / 1.25; const k = Math.min(1, O.t), a = Math.min(1, k / 0.55), b = Math.max(0, (k - 0.55) / 0.45), ea = a * a * (3 - 2 * a);
-      R.eye.z = O.z0 + (O.z1 - O.z0) * ea; R.eye.x = O.x0 + (0.3 - O.x0) * ea + (O.x1 - 0.3) * b * b; R.look = O.look0 + (90 - O.look0) * Math.min(1, k * 1.7); R.lookDown = 6;
+      R.eye.z = O.z0 + (O.z1 - O.z0) * ea; R.eye.x = O.x0 + (0.3 - O.x0) * ea + (O.x1 - 0.3) * b * b; R.look = O.look0 + wrapDeg(90 - O.look0) * Math.min(1, k * 1.7); R.lookDown = 6;
       if (k > 0.6) rideEl.classList.add("ride-fadeout");
       if (k >= 1) { R.out = null; R.outDone = true; }
     }
-    if (window.IncheonCabin?.setEye) {   // 열차 안 걷기: 보는 쪽으로 앞뒤·옆 걸음. 통로 폭 안에서만, 칸 사이 문은 가운데로.
+    if (window.IncheonCabin?.setEye) {   // 열차 안 걷기: 조이스틱 위아래로 보는 쪽 앞뒤 걸음, 옆으로 밀면 돌기. 통로 폭 안에서만, 칸 사이 문은 가운데로.
       const jl = Math.hypot(R.joy.x, R.joy.y);
-      if (jl > 0.08 && !R.sit && !R.out) { const a = R.look * 0.0174533, fx = Math.sin(a), fz = -Math.cos(a), bus2 = R.kind === "bus", sp = (bus2 ? 1.2 : 1.7) * dt, E = R.eye, zmax = bus2 ? 6.2 : (CARS[R.src.id] || 6) * 18 - 3.6, z0 = E.z; E.z = Math.max(bus2 ? -0.2 : -0.5, Math.min(zmax, E.z + (fz * R.joy.y + fx * R.joy.x) * sp)); const edge = (((E.z + 2.6) % 18) + 18) % 18, lim = edge < 1 || edge > 17 ? 0.3 : 0.55, nx = E.x + (fx * R.joy.y - fz * R.joy.x) * sp;
+      if (jl > 0.08 && !R.out && Math.abs(R.joy.x) > 0.05) { R.lookTo = null; R.look = wrapDeg(R.look + Math.sign(R.joy.x) * Math.abs(R.joy.x) ** 1.4 * 120 * dt); }   // 조이스틱을 옆으로 밀면 그쪽으로 몸을 돌려요(앉아서도 둘러봐요)
+      if (jl > 0.08 && !R.sit && !R.out) { const a = R.look * 0.0174533, fx = Math.sin(a), fz = -Math.cos(a), bus2 = R.kind === "bus", sp = (bus2 ? 1.2 : 1.7) * dt, jy = R.joy.y < 0 ? R.joy.y * 0.6 : R.joy.y, E = R.eye, zmax = bus2 ? 6.2 : (CARS[R.src.id] || 6) * 18 - 3.6, z0 = E.z; E.z = Math.max(bus2 ? -0.2 : -0.5, Math.min(zmax, E.z + fz * jy * sp)); const edge = (((E.z + 2.6) % 18) + 18) % 18, lim = edge < 1 || edge > 17 ? 0.3 : 0.55, nx = E.x + fx * jy * sp;
         if (bus2 && z0 < 0.5 && E.z >= 0.5 && nx > -0.15) E.z = 0.49;   // 앞문 앞 넓은 곳에서 뒤로 갈 때는 통로로 먼저 들어가야 해요(옆으로 확 밀리지 않게)
         E.x = bus2 ? (E.z < 0.5 ? Math.max(-0.75, Math.min(0.3, nx)) : Math.max(-0.85, Math.min(-0.15, nx))) : Math.max(-lim, Math.min(lim, nx)); }   // 버스 통로는 가운데가 x -0.5(실내를 왼쪽으로 옮겨 둬서) · 앞문 앞은 조금 넓어요
       window.IncheonCabin.setEye(R.eye.x, R.eye.y, R.eye.z);
@@ -758,7 +767,12 @@
     window.IncheonCabin?.frame(dt, R.look, 90 - pitch, fov, Math.min(1, R.v / R.vmax));
     const km = R.s / 1000, total = R.tr.len / 1000;
     $(".ride-bar i", rideEl).style.width = `${((R.s / R.tr.len) * 100).toFixed(1)}%`;
-    $(".ride-stat", rideEl).textContent = `${km.toFixed(1)} / ${total.toFixed(1)} km · 실제라면 약 ${Math.max(1, Math.round((km / R.kmh) * 60))}분째 · ${stopWord()} ${Math.max(0, R.i - 1)}/${R.stops.length - 1}`;
+    // 노선 전체(62 km·154 정류장)가 아니라 내 목적지까지 남은 만큼을 보여 줘요
+    const passed = Math.max(0, R.i - 1), gs = R.stops[R.goal], left = gs ? R.goal - passed : -1;
+    $(".ride-stat", rideEl).textContent = left > 0
+      ? `🎯 목적지까지 ${left}${R.kind === "bus" ? "정류장" : "개 역"} · ${Math.max(0, (gs.s - R.s) / 1000).toFixed(1)} km 남았어요`
+      : gs && left === 0 ? "🎯 목적지에 왔어요!"
+      : `${km.toFixed(1)} / ${total.toFixed(1)} km · 실제라면 약 ${Math.max(1, Math.round((km / R.kmh) * 60))}분째 · ${stopWord()} ${passed}/${R.stops.length - 1}`;
     requestAnimationFrame(rideFrame);
   }
   function quitRide() { if (ride && !ride.done) { rumble(0); endRide(); } }   // 그만 타기(기록 없이 나가요)
@@ -787,7 +801,7 @@
     box.innerHTML = `<span class="quiz-step">ARRIVED</span><h2>${esc(to.name)}${R.kind === "bus" ? "" : "역"}에 내렸어요</h2>
       <p class="ride-verdict${diff === 0 ? " ok" : ""}">${esc(verdict)}</p>${mHtml}
       <p class="ride-sum"><b style="color:${R.color}">${esc(R.name)}</b>${R.kind === "rail" ? ` (${CARS[R.src.id] || 6}칸 열차)` : ""} · ${esc(from.name)} → ${esc(to.name)}</p>
-      <ul class="ride-facts"><li><b>${lastI}</b>${word} 이동</li><li><b>${km.toFixed(1)}</b>km</li><li>실제로는 약 <b>${min}</b>분</li><li>걸어가면 약 <b>${(() => { const w = Math.max(1, Math.round((km * 1000 * 1.3) / 67)); return w >= 60 ? `${Math.floor(w / 60)}시간 ${w % 60}` : w; })()}</b>분</li></ul>
+      <ul class="ride-facts"><li><b>${lastI}</b>${word} 이동</li><li><b>${km.toFixed(1)}</b>km</li><li>실제로는 약 <b>${min}</b>분</li><li>걸어가면 약 <b>${(() => { const w = Math.max(1, Math.round((km * 1000 * 1.3) / 67)); return w >= 60 ? `${Math.floor(w / 60)}시간 ${w % 60}분` : `${w}분`; })()}</b></li></ul>
       ${fareHtml}${payHtml}${mnHtml}
       ${nb.length ? `<p class="ride-sub">가까운 랜드마크</p><p class="bus-lms">${nb.map(({ l, d }) => `<button type="button" class="transit-lm" data-lm="${esc(l.id)}">📍 ${esc(l.name)} <small>걸어서 약 ${walkMin(d)}분</small></button>`).join("")}</p>` : ""}
       ${xfer.length && !trip && !course ? `<p class="ride-sub">여기서 갈아타기</p><p class="bus-lms">${xfer.map((l) => `<button type="button" class="transit-xfer big" style="--c:${l.color}" data-xfer="${l.id}|${esc(to.name)}">${esc(l.name)}</button>`).join("")}</p>` : ""}
@@ -801,7 +815,7 @@
     rideEl.hidden = true; rideEl.classList.remove("has-cabin", "ride-fadeout", "ride-fadein"); document.body.classList.remove("transit-riding"); window.IncheonCabin?.hide();
     try { map.setVerticalFieldOfView?.(R.fov0); } catch { /* 그대로 */ }
     mapLabels(true);
-    if (R.kind === "bus") showBus(null); else if (!R.wasOn) setOn(false);
+    if (R.kind === "bus") showBus(null); else if (!R.wasOn) setOn(false, false);
     if (!keepView) map.flyTo({ ...R.back, duration: 1400, essential: true });
   }
   // 타는 곳·내리는 곳 고르기 (노선도 화면에서)

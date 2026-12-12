@@ -371,7 +371,9 @@ export function createNote(api) {
       const { kind, item, at } = g.userData, id = `${kind}:${item.id}`, d = dist(at);
       if (S.cool.has(id)) continue;
       if (kind === "stamp" && d < NEAR_STAMP && !has(`stamp:${item.id}`)) { S.cool.add(id); openStamp(item); return; }
-      if (kind === "story" && d < NEAR_STORY) { S.cool.add(id); openStory(item); return; }
+      // 이야기 카드: 처음 한 번은 저절로 열고, 읽은 뒤에는 그 표지를 눌러 찾아왔을 때만 다시 열어요(지나갈 때마다 걷기가 끊기지 않게)
+      const aimed = api.me.final && Math.hypot(api.me.final[0] - at[0], api.me.final[1] - at[1]) < NEAR_STORY + 1.5;
+      if (kind === "story" && d < NEAR_STORY && (!has(`story:${item.id}`) || aimed)) { S.cool.add(id); mark(`story:${item.id}`); openStory(item); return; }
     }
   }
   // 수상택시: 탄 정류장과 다른 정류장에서 내리면 체험 완료 · 카약을 타면 체험 완료
