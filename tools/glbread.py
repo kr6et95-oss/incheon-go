@@ -87,14 +87,28 @@ def decode_index_sequence(data, count):
     return out & 0xFFFFFFFF
 
 
+def decode_oct8(V):
+    """meshopt OCTAHEDRAL 필터(4바이트) 풀기: (u, v, 1, w) → 정규화된 int8 법선 (x, y, z, w). meshoptimizer decodeFilterOct 와 같은 계산."""
+    D = np.ascontiguousarray(V).view(np.int8).reshape(-1, 4).astype(np.float32)
+    x, y = D[:, 0].copy(), D[:, 1].copy(); z = D[:, 2] - np.abs(x) - np.abs(y)
+    t = np.minimum(z, 0.0); x += np.where(x >= 0, t, -t); y += np.where(y >= 0, t, -t)
+    l = np.sqrt(x * x + y * y + z * z); s = 127.0 / np.maximum(l, 1e-9)
+    r = lambda a: np.where(a >= 0, (a * s + 0.5).astype(np.int32), (a * s - 0.5).astype(np.int32))
+    out = np.stack([r(x), r(y), r(z), D[:, 3].astype(np.int32)], 1).astype(np.int8)
+    return out.view(np.uint8).reshape(V.shape)
+
+
 def view_bytes(js, bin_, vi):
     v = js["bufferViews"][vi]; ex = (v.get("extensions") or {}).get("EXT_meshopt_compression")
     if not ex:
         o = v.get("byteOffset", 0); return bin_[o:o + v["byteLength"]], v.get("byteStride")
-    assert ex.get("filter", "NONE") == "NONE", "필터가 있는 meshopt 는 아직 못 풀어요"
+    flt = ex.get("filter", "NONE")
+    assert flt in ("NONE", "OCTAHEDRAL"), "이 필터가 있는 meshopt 는 아직 못 풀어요"
     src = bin_[ex.get("byteOffset", 0):ex.get("byteOffset", 0) + ex["byteLength"]]
     if ex["mode"] == "ATTRIBUTES":
-        return decode_vertex_buffer(src, ex["count"], ex["byteStride"]).tobytes(), ex["byteStride"]
+        V = decode_vertex_buffer(src, ex["count"], ex["byteStride"])
+        if flt == "OCTAHEDRAL": V = decode_oct8(V)
+        return V.tobytes(), ex["byteStride"]
     if ex["mode"] == "INDICES":
         I = decode_index_sequence(src, ex["count"])
         return I.astype(np.uint16 if ex["byteStride"] == 2 else np.uint32).tobytes(), None
@@ -130,10 +144,11 @@ def _node_matrix(n):
     return T @ R @ S
 
 
-def read_triangles(path):
-    """모든 메시 삼각형을 장면 좌표로. 재질 이름이 ' glass' 로 끝나면 유리·물로 봐요(glbkit 재질 1번)."""
+def read_triangles(path, normals=False):
+    """모든 메시 삼각형을 장면 좌표로. 재질 이름이 ' glass' 로 끝나면 유리·물로 봐요(glbkit 재질 1번).
+    normals=True 면 모서리 법선(int8, 노드 회전 적용 전 그대로 — glbkit 파일은 회전 없음)도 끝에 하나 더 돌려줘요(없으면 None)."""
     js, bin_ = read_glb(path); cache = {}
-    Ts, Cs, Gs, Ns, names = [], [], [], [], []
+    Ts, Cs, Gs, Ns, names, Ws = [], [], [], [], [], []
     def visit(ni, M, label):
         n = js["nodes"][ni]; M = M @ _node_matrix(n); label = n.get("name") or label
         if "mesh" in n:
@@ -152,8 +167,17 @@ def read_triangles(path):
                 mat = js["materials"][p["material"]] if "material" in p else {}
                 glass = (mat.get("name") or "").endswith(" glass")   # glbkit: 재질 1번 이름은 "<모형> glass"
                 if label not in names: names.append(label)
+                if normals:
+                    if "NORMAL" in p["attributes"]:
+                        a = js["accessors"][p["attributes"]["NORMAL"]]; W = accessor(js, bin_, p["attributes"]["NORMAL"], cache)
+                        if W.dtype != np.int8: W = np.round(np.clip(W.astype(np.float64) / (np.iinfo(W.dtype).max if W.dtype.kind in "iu" else 1), -1, 1) * 127).astype(np.int8)
+                        Ws.append(W[I])
+                    else: Ws.append(None)
                 Ts.append(P[I]); Cs.append(C[I]); Gs.append(np.full(len(I), glass)); Ns.append(np.full(len(I), names.index(label)))
         for c in n.get("children", []): visit(c, M, label)
     for r in js["scenes"][js.get("scene", 0)]["nodes"]: visit(r, np.eye(4), "")
     extras = js["scenes"][js.get("scene", 0)].get("extras", {})
-    return np.concatenate(Ts), np.concatenate(Cs), np.concatenate(Gs), np.concatenate(Ns), names, extras
+    out = (np.concatenate(Ts), np.concatenate(Cs), np.concatenate(Gs), np.concatenate(Ns), names, extras)
+    if not normals: return out
+    if any(w is None for w in Ws): return out + (None,)
+    return out + (np.concatenate(Ws),)

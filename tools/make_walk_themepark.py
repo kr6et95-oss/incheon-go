@@ -66,6 +66,14 @@ def gondola_parts(wall, roof):
                np.array([x + (w / 2 + 0.12), y + 0.6, z]), np.array([x - (w / 2 + 0.12), y + 0.6, z]), roof)
         g.tri(np.array([x + sx * (w / 2 + 0.12), y - 0.05, z - (d / 2 + 0.15)]), np.array([x + sx * (w / 2 + 0.12), y - 0.05, z + (d / 2 + 0.15)]), np.array([x + sx * (w / 2 + 0.12), y + 0.6, z]), wall)
     g.beam((x, y + 0.6, z), (x, y + 1.1, z), 0.12, 0.12, C["steel2"])
+    # (다듬기) 용마루 관·처마 테, 창 가운데 살, 아랫벽 흰 띠, 처마 네 귀 전구
+    TP.tube(g, (x - (w / 2 + 0.16), y + 0.6, z), (x + (w / 2 + 0.16), y + 0.6, z), 0.055, C["white"], seg=8)
+    for sz in (-1, 1): g.beam((x - (w / 2 + 0.14), y - 0.05, z + sz * (d / 2 + 0.15)), (x + (w / 2 + 0.14), y - 0.05, z + sz * (d / 2 + 0.15)), 0.06, 0.06, C["white"])
+    for sz in (-1, 1): g.beam((x, y - h * 0.58, z + sz * (d / 2 - 0.05)), (x, y - 0.12, z + sz * (d / 2 - 0.05)), 0.05, 0.05, wall)
+    for sx in (-1, 1): g.beam((x + sx * (w / 2 - 0.05), y - h * 0.58, z), (x + sx * (w / 2 - 0.05), y - 0.12, z), 0.05, 0.05, wall)
+    g.box((x, y - h + 0.22, z), (w + 0.03, 0.07, d + 0.03), C["white"])
+    for sx in (-1, 1):
+        for sz in (-1, 1): TP.bulb(g, (x + sx * (w / 2 + 0.14), y - 0.1, z + sz * (d / 2 + 0.15)), 0.06, TP.BULB[(sx + sz + 2) // 2 % 4])
     return g, gl
 GNAMES = []
 for i, (_a, _b, p) in enumerate(TP.GONDS):

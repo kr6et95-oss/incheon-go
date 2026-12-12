@@ -246,6 +246,7 @@ export function createNote(api) {
   }
   function takePhoto() {
     const g = nearest("photo", NEAR_PHOTO); if (!g) return; const it = g.userData.item;
+    api.scene.traverse((o) => { const u = o.userData; if (u?.eyesShut?.length && u.blinkShut) { u.blinkShut = false; u.eyesOpen.forEach((e) => { e.visible = true; }); u.eyesShut.forEach((e) => { e.visible = false; }); } });   // 깜빡이던 눈은 뜬 채로 찍어요
     api.renderer.render(api.scene, api.camera);
     const src = api.renderer.domElement, w = 240, h = Math.round(240 * src.height / Math.max(1, src.width));
     const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").drawImage(src, 0, 0, w, h);

@@ -23,6 +23,142 @@ PARTS = []
 def build(fn, *a, **kw):
     out = Mesh(); fn(out, *a, **kw); return out
 
+# ── 모양 다듬기 도구 (이 장면 전용, 2026-12-12) ─────────────────────────────
+# 저장할 때 위치 눈금이 약 1.5 cm 라서, 겹치는 얇은 판은 3 cm 이상 띄우고 테두리는 4 cm 이상 두께로 만들어요.
+drng = np.random.default_rng(1234)                 # 꾸밈 전용 난수 (장면의 rnd 순서를 건드리지 않게 따로 써요)
+def dr_u(a, b): return float(drng.uniform(a, b))
+def P3(R, u, v, y): px, pz = R(u, v); return np.array([px, y, pz])
+
+def cbox(mm, c, size, col, yaw=0.0, e=0.05, top=None, bottom=False):
+    """모서리를 비스듬히 깎은 상자 (세로 모서리 4개 + 윗모서리). 날 선 판 대신 테두리에 빛이 맺혀요."""
+    cx, y0, cz = c; w, h, d = size; R = frame(cx, cz, yaw)
+    e = max(0.0, min(e, w / 4, d / 4, h / 2))
+    if e < 0.02: mm.box(c, size, col, yaw=yaw, top=top); return
+    def ring(a, b, k): return [(-a + k, -b), (a - k, -b), (a, -b + k), (a, b - k), (a - k, b), (-a + k, b), (-a, b - k), (-a, -b + k)]
+    lo = [P3(R, u, v, y0) for u, v in ring(w / 2, d / 2, e)]
+    mid = [P3(R, u, v, y0 + h - e) for u, v in ring(w / 2, d / 2, e)]
+    hi = [P3(R, u, v, y0 + h) for u, v in ring(w / 2 - e, d / 2 - e, e)]
+    tc = top if top is not None else col
+    for j in range(8):
+        k = (j + 1) % 8
+        mm.quad(lo[j], lo[k], mid[k], mid[j], col); mm.quad(mid[j], mid[k], hi[k], hi[j], col)
+    c1 = P3(R, 0, 0, y0 + h)
+    for j in range(8): mm.tri(c1, hi[j], hi[(j + 1) % 8], tc)
+    if bottom:
+        c0 = P3(R, 0, 0, y0)
+        for j in range(8): mm.tri(c0, lo[(j + 1) % 8], lo[j], col)
+
+def panel(mm, R, u, v, y, w, h, t, col, yaw, e=0.03):
+    """앞(로컬 -v 또는 +v)을 보는 세로 판: 가운데 (u, v), 아래 y, 가로 w, 높이 h, 두께 t."""
+    px, pz = R(u, v); cbox(mm, (px, y, pz), (w, h, t), col, yaw=yaw, e=e, bottom=True)
+
+def border(mm, R, u, v, y, w, h, b, t, col, yaw, front=1):
+    """세로 판 둘레 테두리 (가운데 (u, v), 아래 y, 바깥 크기 w×h, 띠 폭 b, 두께 t, 앞 = 로컬 front·v 쪽).
+    뒤는 벽·판에 붙어 안 보이니 앞면 고리·안쪽 턱·바깥 옆면만 그려요."""
+    vf, vb = v + front * t / 2, v - front * t / 2
+    def Q(uu, yy, vv): return P3(R, uu, vv, yy)
+    o = [(u - w / 2, y), (u + w / 2, y), (u + w / 2, y + h), (u - w / 2, y + h)]
+    i = [(u - w / 2 + b, y + b), (u + w / 2 - b, y + b), (u + w / 2 - b, y + h - b), (u - w / 2 + b, y + h - b)]
+    for k in range(4):
+        k2 = (k + 1) % 4
+        mm.quad(Q(*o[k], vf), Q(*o[k2], vf), Q(*i[k2], vf), Q(*i[k], vf), col)
+        mm.quad(Q(*i[k], vf), Q(*i[k2], vf), Q(*i[k2], vb), Q(*i[k], vb), shade(col, 0.12))
+        mm.quad(Q(*o[k], vf), Q(*o[k2], vf), Q(*o[k2], vb), Q(*o[k], vb), col)
+
+def ring_lathe(mm, x, z, prof, col, seg=16, cols=None):
+    """lathe 와 같지만 매끈하게 보이도록 칸을 넉넉히 (둥근 통·대야·전등갓)."""
+    lathe(mm, x, z, prof, col, seg=seg, cols=cols)
+
+def lamp2(x, z, y=None):
+    """바닷가 산책로 가로등: 둥근 받침, 가늘어지는 기둥(마디 띠 하나), 꼭대기 등롱(유리·갓)."""
+    y = LAND if y is None else y; dark, glow = hexcol("#3b4148"), hexcol("#fff2b0")
+    m.cyl((x, z), 0.17, 0.12, y, y + 0.45, dark, seg=10)
+    m.cyl((x, z), 0.08, 0.06, y + 0.45, y + 3.4, dark, seg=10, cap=False)
+    m.cyl((x, z), 0.1, 0.1, y + 2.9, y + 2.98, hexcol("#5a636c"), seg=10, cap=False)
+    ring_lathe(m, x, z, [(0.06, y + 3.38), (0.15, y + 3.48), (0.2, y + 3.66), (0.17, y + 3.9)], glow, seg=10, cols=[dark, glow, glow])
+    ring_lathe(m, x, z, [(0.17, y + 3.9), (0.3, y + 3.96), (0.04, y + 4.18)], dark, seg=10)
+
+def bench2(x, z, yaw, y=None):
+    """나무 벤치: 둥근 모서리 앉음판 3쪽 + 등판 2쪽, 무쇠 옆 다리(팔걸이)."""
+    y = LAND if y is None else y; R = frame(x, z, yaw); wood, iron = hexcol("#a07a55"), hexcol("#3b4148")
+    for k, v in enumerate((-0.15, 0.0, 0.15)):
+        px, pz = R(0, v + 0.02); cbox(m, (px, y + 0.42, pz), (1.8, 0.05, 0.13), wood if k != 1 else shade(wood, 0.06), yaw=yaw, e=0.02, bottom=True)
+    for k, yy in enumerate((0.55, 0.72)):
+        px, pz = R(0, -0.25 - k * 0.03); cbox(m, (px, y + yy, pz), (1.8, 0.11, 0.045), wood, yaw=yaw, e=0.015, bottom=True)
+    for u in (-0.75, 0.75):
+        a, b = P3(R, u, 0.2, y), P3(R, u, 0.1, y + 0.42); m.beam(a, b, 0.06, 0.06, iron)
+        a, b = P3(R, u, -0.2, y), P3(R, u, -0.25, y + 0.85); m.beam(a, b, 0.06, 0.06, iron)
+        a, b = P3(R, u, -0.22, y + 0.4), P3(R, u, 0.22, y + 0.4); m.beam(a, b, 0.06, 0.05, iron)
+        a, b = P3(R, u, -0.24, y + 0.62), P3(R, u, 0.22, y + 0.62); m.beam(a, b, 0.05, 0.05, iron)
+        a, b = P3(R, u, 0.22, y + 0.62), P3(R, u, 0.2, y + 0.4); m.beam(a, b, 0.05, 0.05, iron)
+
+# 간판 글씨 (획 = 네모 막대, ㅇ = 막대 고리). 글자 칸 0~1, 왼쪽 아래가 원점.
+_S1 = [(0.5, 0.97, 0.15, 0.55), (0.45, 0.8, 0.85, 0.55)]                       # 위 ㅅ
+_O_ = [(0.5, 0.45, 0.5, 0.25), (0.05, 0.22, 0.95, 0.22)]                       # 아래 ㅗ
+_AH = [(0.74, 0.98, 0.74, 0.02), (0.74, 0.52, 0.98, 0.52)]                     # ㅏ (긴)
+GLYPH = {
+    "소": _S1 + _O_,
+    "래": [(0.06, 0.9, 0.48, 0.9), (0.48, 0.9, 0.48, 0.55), (0.06, 0.55, 0.48, 0.55), (0.06, 0.55, 0.06, 0.12), (0.06, 0.12, 0.5, 0.12),
+          (0.68, 0.98, 0.68, 0.02), (0.9, 0.98, 0.9, 0.02), (0.68, 0.55, 0.9, 0.55)],
+    "포": [(0.12, 0.94, 0.88, 0.94), (0.33, 0.94, 0.33, 0.6), (0.67, 0.94, 0.67, 0.6), (0.08, 0.6, 0.92, 0.6), (0.5, 0.48, 0.5, 0.25), (0.05, 0.22, 0.95, 0.22)],
+    "구": [(0.12, 0.92, 0.85, 0.92), (0.85, 0.92, 0.85, 0.58), (0.05, 0.46, 0.95, 0.46), (0.5, 0.46, 0.5, 0.04)],
+    "종": [(0.16, 0.97, 0.84, 0.97), (0.5, 0.9, 0.2, 0.68), (0.5, 0.86, 0.8, 0.68), (0.5, 0.62, 0.5, 0.5), (0.05, 0.48, 0.95, 0.48), ("o", 0.5, 0.21, 0.16)],
+    "합": [(0.3, 0.99, 0.3, 0.93), (0.1, 0.9, 0.52, 0.9), ("o", 0.31, 0.7, 0.12), (0.76, 0.98, 0.76, 0.45), (0.76, 0.72, 0.94, 0.72),
+          (0.2, 0.4, 0.2, 0.04), (0.8, 0.4, 0.8, 0.04), (0.2, 0.22, 0.8, 0.22), (0.2, 0.04, 0.8, 0.04)],
+    "어": [("o", 0.3, 0.52, 0.22), (0.85, 0.98, 0.85, 0.02), (0.58, 0.52, 0.85, 0.52)],
+    "시": [(0.38, 0.92, 0.08, 0.12), (0.3, 0.6, 0.62, 0.12), (0.86, 0.98, 0.86, 0.02)],
+    "장": [(0.04, 0.95, 0.6, 0.95), (0.32, 0.88, 0.06, 0.6), (0.32, 0.82, 0.58, 0.6), (0.76, 0.98, 0.76, 0.4), (0.76, 0.7, 0.99, 0.7), ("o", 0.42, 0.2, 0.16)],
+    "수": [(0.5, 0.97, 0.15, 0.52), (0.45, 0.78, 0.85, 0.52), (0.05, 0.42, 0.95, 0.42), (0.5, 0.42, 0.5, 0.03)],
+    "산": [(0.3, 0.97, 0.06, 0.48), (0.26, 0.76, 0.52, 0.48), (0.72, 0.98, 0.72, 0.38), (0.72, 0.68, 0.98, 0.68), (0.14, 0.36, 0.14, 0.06), (0.14, 0.06, 0.88, 0.06)],
+    "회": [(0.38, 0.99, 0.38, 0.92), (0.15, 0.89, 0.62, 0.89), ("o", 0.38, 0.64, 0.14), (0.38, 0.47, 0.38, 0.3), (0.05, 0.26, 0.72, 0.26), (0.9, 0.98, 0.9, 0.02)],
+    "센": [(0.3, 0.95, 0.08, 0.5), (0.26, 0.78, 0.5, 0.5), (0.72, 0.98, 0.72, 0.38), (0.92, 0.98, 0.92, 0.38), (0.55, 0.68, 0.72, 0.68),
+          (0.12, 0.38, 0.12, 0.06), (0.12, 0.06, 0.9, 0.06)],
+    "터": [(0.08, 0.92, 0.58, 0.92), (0.08, 0.92, 0.08, 0.12), (0.08, 0.52, 0.55, 0.52), (0.08, 0.12, 0.6, 0.12), (0.88, 0.98, 0.88, 0.02), (0.65, 0.55, 0.88, 0.55)],
+    "바": [(0.1, 0.92, 0.1, 0.1), (0.52, 0.92, 0.52, 0.1), (0.1, 0.55, 0.52, 0.55), (0.1, 0.1, 0.52, 0.1)] + _AH,
+    "다": [(0.08, 0.88, 0.58, 0.88), (0.08, 0.88, 0.08, 0.14), (0.08, 0.14, 0.6, 0.14)] + _AH,
+    "역": [("o", 0.3, 0.7, 0.19), (0.85, 0.98, 0.85, 0.42), (0.6, 0.82, 0.85, 0.82), (0.6, 0.6, 0.85, 0.6), (0.12, 0.3, 0.86, 0.3), (0.86, 0.3, 0.86, 0.02)],
+    "사": [(0.4, 0.92, 0.08, 0.12), (0.32, 0.58, 0.62, 0.12)] + _AH,
+    "관": [(0.08, 0.95, 0.5, 0.95), (0.5, 0.95, 0.5, 0.68), (0.3, 0.62, 0.3, 0.5), (0.04, 0.48, 0.62, 0.48), (0.78, 0.98, 0.78, 0.36), (0.78, 0.66, 0.94, 0.66),
+          (0.12, 0.34, 0.12, 0.05), (0.12, 0.05, 0.9, 0.05)],
+    "게": [(0.06, 0.92, 0.5, 0.92), (0.5, 0.92, 0.5, 0.1), (0.72, 0.98, 0.72, 0.02), (0.92, 0.98, 0.92, 0.02), (0.55, 0.55, 0.72, 0.55)],
+    "새": [(0.32, 0.92, 0.06, 0.12), (0.26, 0.58, 0.5, 0.12), (0.68, 0.98, 0.68, 0.02), (0.9, 0.98, 0.9, 0.02), (0.68, 0.55, 0.9, 0.55)],
+    "우": [("o", 0.5, 0.74, 0.2), (0.05, 0.42, 0.95, 0.42), (0.5, 0.42, 0.5, 0.03)],
+}
+def stroke_bar(tm, a, b, depth, w, col):
+    """글씨 획 하나: 앞(+z)과 긴 옆면 두 개만 있는 납작한 막대 (뒷면은 간판에 붙고, 끝면은 이웃 획에 가려져요)."""
+    a, b = np.array(a, float), np.array(b, float); d = b - a; L = np.linalg.norm(d)
+    if L < 1e-6: return
+    d /= L; nrm = np.array([-d[1], d[0], 0.0]) * w / 2; zf, zb = np.array([0, 0, depth / 2]), np.array([0, 0, -depth / 2])
+    A = [a - nrm, b - nrm, b + nrm, a + nrm]
+    tm.quad(*(p + zf for p in A), col)
+    for k in (0, 2):
+        p, q = A[k], A[(k + 1) % 4]; tm.quad(p + zf, p + zb, q + zb, q + zf, col)
+def text_mesh(text, size, col, stroke=0.13, depth=0.06, ring_n=12):
+    """글자 줄 메시 (+x 로 늘어섬, 앞 = +z, 글자 아래 y = 0). (메시, 전체 폭) 을 돌려줘요. 빈칸은 반 칸."""
+    tm = Mesh(); w = stroke * size; ox = 0.0
+    for ch in text:
+        if ch == " ": ox += size * 0.55; continue
+        for s in GLYPH[ch]:
+            if s[0] == "o":
+                _, cx, cy, r = s
+                for j in range(ring_n):
+                    a0, a1 = 2 * np.pi * j / ring_n, 2 * np.pi * (j + 1) / ring_n
+                    rr = r * size * (1 + np.tan(np.pi / ring_n) ** 2) ** 0.5 * 0.98
+                    a0 -= 0.12 * np.pi / ring_n; a1 += 0.12 * np.pi / ring_n
+                    stroke_bar(tm, (ox + cx * size + rr * np.cos(a0), cy * size + rr * np.sin(a0) * 1.05, 0),
+                               (ox + cx * size + rr * np.cos(a1), cy * size + rr * np.sin(a1) * 1.05, 0), depth, w, col)
+            else:
+                x0, y0, x1, y1 = s; dd = np.array([x1 - x0, y1 - y0]); dd /= np.linalg.norm(dd); e = dd * stroke * 0.5
+                stroke_bar(tm, (ox + (x0 - e[0]) * size, (y0 - e[1]) * size, 0), (ox + (x1 + e[0]) * size, (y1 + e[1]) * size, 0), depth, w, col)
+        ox += size * 1.16
+    return tm, ox - size * 0.16
+
+def sign_text(mm, text, R, u, v, y, size, col, yaw, **kw):
+    """글자 줄을 (u, v) 가운데, 아래 y 에 세워요. yaw 쪽(로컬 +z)을 봐요."""
+    tm, W = text_mesh(text, size, col, **kw)
+    tm.p = [np.asarray(p, float) - np.array([W / 2, 0, 0]) for p in tm.p]
+    px, pz = R(u, v); place(mm, tm, px, y, pz, yaw)
+
 WY = -1.0                     # 물높이
 X0, X1, ZN, ZS = -200.0, 240.0, -75.0, 60.0
 ZNE = -96.0                   # 동쪽(염전) 북쪽 끝
@@ -174,10 +310,33 @@ def salt_shed(x, z, L=18.0, D=8.0):
                (x + L / 2 + 0.4, LAND + 5.0, z), (x - L / 2 - 0.4, LAND + 5.0, z), roof)
     for u in (-1, 1):                                                        # 박공 벽
         m.tri((x + u * L / 2, LAND + 3.0, z - D / 2), (x + u * L / 2, LAND + 3.0, z + D / 2), (x + u * L / 2, LAND + 4.9, z), wood2)
-    m.box((x - 3, LAND, z + D / 2 + 0.05), (1.6, 2.2, 0.06), hexcol("#3a2e25"))
-    m.box((x + 4, LAND, z + D / 2 + 0.05), (1.6, 2.2, 0.06), hexcol("#3a2e25"))
+    ov = 0.4; zr = D / 2 + 0.6
+    for v in (-1, 1):                                                        # 함석 골 (경사를 따라)
+        for u in np.arange(-L / 2 - ov + 0.3, L / 2 + ov - 0.1, 0.6):
+            for sd in (-1, 1):
+                m.quad((x + u + sd * 0.07, LAND + 3.0, z + v * zr), (x + u, LAND + 3.04, z + v * (zr + 0.02)), (x + u, LAND + 5.04, z + v * 0.02), (x + u + sd * 0.07, LAND + 5.0, z), shade(roof, 0.12))
+    m.beam((x - L / 2 - ov, LAND + 5.02, z), (x + L / 2 + ov, LAND + 5.02, z), 0.32, 0.14, hexcol("#3b3f45"))       # 용마루
+    for v in (-1, 1):
+        m.beam((x - L / 2 - ov, LAND + 2.95, z + v * (zr + 0.02)), (x + L / 2 + ov, LAND + 2.95, z + v * (zr + 0.02)), 0.08, 0.16, hexcol("#3a2e25"))  # 처마 판
+        for u in (-1, 1):                                                    # 박공 널
+            m.beam((x + u * (L / 2 + ov - 0.04), LAND + 2.95, z + v * (zr + 0.02)), (x + u * (L / 2 + ov - 0.04), LAND + 5.0, z), 0.08, 0.2, hexcol("#3a2e25"))
+    m.box((x, LAND, z), (L + 0.12, 0.35, D + 0.12), hexcol("#7d7a74"))      # 시멘트 굽
+    for su in (-1, 1):
+        for sv in (-1, 1): m.box((x + su * (L / 2 - 0.05), LAND + 0.35, z + sv * (D / 2 - 0.05)), (0.22, 2.65, 0.22), hexcol("#3a2e25"))
+    m.beam((x - L / 2, LAND + 2.85, z + D / 2 + 0.06), (x + L / 2, LAND + 2.85, z + D / 2 + 0.06), 0.12, 0.08, hexcol("#3a2e25"))
+    for dx in (-3, 4):                                                       # 미닫이 나무 문: 문틀 + 엇댄 띠 + 레일
+        m.box((x + dx, LAND, z + D / 2 + 0.05), (1.6, 2.2, 0.06), hexcol("#3a2e25"))
+        Rd = frame(x + dx, z + D / 2 + 0.08, 0.0)
+        border(m, Rd, 0, 0.0, LAND, 1.8, 2.35, 0.1, 0.08, hexcol("#6e5a48"), 0.0, front=1)
+        m.beam((x + dx - 0.7, LAND + 0.3, z + D / 2 + 0.11), (x + dx + 0.7, LAND + 1.9, z + D / 2 + 0.11), 0.1, 0.04, hexcol("#6e5a48"))
+        for yy in (0.3, 1.9): m.box((x + dx, LAND + yy - 0.05, z + D / 2 + 0.1), (1.5, 0.1, 0.04), hexcol("#6e5a48"))
+        m.box((x + dx, LAND + 2.36, z + D / 2 + 0.1), (2.6, 0.06, 0.08), hexcol("#2b2b2b"))
+    for u in (-1, 1):                                                        # 박공 환기창
+        m.box((x + u * (L / 2 + 0.03), LAND + 3.4, z), (0.06, 0.7, 1.2), hexcol("#2b2622"))
+        for yy in (3.5, 3.7, 3.9): m.box((x + u * (L / 2 + 0.07), LAND + yy, z), (0.04, 0.06, 1.2), hexcol("#6e5a48"))
     for k in range(4):                                                       # 소금 가마니 / 수레
-        m.box((x - 7 + k * 0.9, LAND, z + D / 2 + 0.9), (0.8, 0.5, 0.6), hexcol("#e9e3d2"))
+        cbox(m, (x - 7 + k * 0.9, LAND, z + D / 2 + 0.9 + (k % 2) * 0.08), (0.8, 0.42 + 0.05 * (k % 3), 0.6), tint(hexcol("#e2dbc8"), 0.1 * (k % 2)), yaw=0.08 * (k - 1.5), e=0.12)
+        if k < 2: cbox(m, (x - 6.55 + k * 0.9, LAND + 0.46, z + D / 2 + 0.95), (0.78, 0.36, 0.58), hexcol("#e9e3d2"), yaw=0.15 - 0.2 * k, e=0.12)
     m.box((x + 6.5, LAND + 0.4, z + D / 2 + 1.4), (1.6, 0.35, 0.9), hexcol("#7a5c40"))
     for v in (-1, 1): m.cyl((x + 6.0, z + D / 2 + 1.4 + v * 0.5), 0.35, 0.35, LAND + 0.35, LAND + 0.38, hexcol("#2a2a2a"), seg=10)
 salt_shed(150, -67 + DZ); salt_shed(198, -67 + DZ)
@@ -237,7 +396,7 @@ BX = 40.0; BZ = zc(BX); DECK = 2.6; BW = 3.0
 za, zb = BZ - QUAY, BZ + QUAY
 m.box((BX, DECK - 0.25, BZ), (BW, 0.25, zb - za), C["concrete"])                     # 바닥판
 for k in range(int((zb - za) / 0.5)):                                                # 나무 바닥
-    z = za + 0.25 + k * 0.5; m.box((BX, DECK, z), (BW - 0.2, 0.04, 0.44), C["plank"] if k % 2 else C["plank2"])
+    z = za + 0.25 + k * 0.5; m.box((BX, DECK, z), (BW - 0.2, 0.04, 0.44), C["plank"] if k % 2 else mix(C["plank"], C["plank2"], 0.4))   # 판자 색 차이는 은은하게
 for v in (-0.381, 0.381):                                                           # 협궤 레일 자국
     m.box((BX + v, DECK + 0.04, BZ), (0.07, 0.05, zb - za), hexcol("#6d6f73"))
 for v in (-1, 1):                                                                   # 붉은 철 거더·난간
@@ -245,6 +404,8 @@ for v in (-1, 1):                                                               
     m.box((BX + v * (BW / 2 - 0.05), DECK - 1.15, BZ), (0.4, 0.1, zb - za), C["red"])
     m.box((BX + v * (BW / 2 - 0.05), DECK - 0.3, BZ), (0.4, 0.1, zb - za), C["red"])
     railing(m, [(BX + v * (BW / 2 - 0.08), za), (BX + v * (BW / 2 - 0.08), zb)], DECK, 1.15, C["red"], post=1.0, w=0.06, bars=3)
+    for zz in np.arange(za + 0.6, zb - 0.3, 1.2):                                   # 거더 보강판
+        m.box((BX + v * (BW / 2 + 0.03), DECK - 1.05, zz), (0.06, 0.8, 0.12), shade(C["red"], 0.12))
 for k in range(-2, 3):                                                              # 교각: 둥근 기둥 두 개 + 머리보
     z = BZ + k * 9.2; base = WY - 0.4 if abs(k) < 2 else -0.9
     for v in (-1, 1): m.cyl((BX + v * 1.0, z), 0.42, 0.42, base, DECK - 1.15, C["concrete2"], seg=10)
@@ -370,37 +531,72 @@ def sitting_gull(x, y, z, yaw):
     place(m, g, x, y + 0.25 * 1.3, z, yaw, scale=1.3)
 
 # ── 북쪽: 소래역사관과 협궤열차 ───────────────────────────────────────
-def building(x, z, w, d, floors, wall, trim, yaw=0.0, glass=None, roof=None, sign=None, fh=3.2):
+def building(x, z, w, d, floors, wall, trim, yaw=0.0, glass=None, roof=None, sign=None, fh=3.2, framed=((0, 1), (0, -1)), skip_front=True, faces=((0, 1), (0, -1), (1, 0), (-1, 0))):
+    """네모 건물: 굽(걸레받이), 모서리 기둥, 층 띠(물끊기 턱), 처마 돌림띠, 난간벽(갓돌), 창 (framed 쪽 면은 알루미늄 테·가운데 살·창턱으로 쑥 들어가 보이게)."""
     R = frame(x, z, yaw); H = floors * fh + 0.5
     glass = glass if glass is not None else hexcol("#7fa9bd"); roof = roof if roof is not None else shade(wall, 0.25)
     m.box((x, LAND, z), (w, H, d), wall, yaw=yaw, top=roof)
-    for f in range(1, floors):                                                         # 층 띠
-        m.box((x, LAND + f * fh - 0.1, z), (w + 0.12, 0.2, d + 0.12), trim, yaw=yaw)
-    m.box((x, LAND + H, z), (w + 0.1, 0.5, d + 0.1), trim, yaw=yaw)                    # 난간벽
-    m.box((x, LAND + H - 0.01, z), (w - 0.4, 0.52, d - 0.4), roof, yaw=yaw)
-    for f in range(floors):                                                            # 창문 (네 면)
+    m.box((x, LAND, z), (w + 0.1, 0.5, d + 0.1), shade(wall, 0.32), yaw=yaw)                       # 굽
+    pil = mix(wall, trim, 0.35)
+    for su in (-1, 1):                                                                             # 모서리 기둥
+        for sv in (-1, 1):
+            px, pz = R(su * (w / 2 - 0.12), sv * (d / 2 - 0.12)); m.box((px, LAND + 0.5, pz), (0.44, H - 0.5, 0.44), pil, yaw=yaw)
+    for f in range(1, floors):                                                                     # 층 띠 + 위 턱
+        m.box((x, LAND + f * fh - 0.12, z), (w + 0.14, 0.22, d + 0.14), trim, yaw=yaw)
+        m.box((x, LAND + f * fh + 0.1, z), (w + 0.2, 0.05, d + 0.2), tint(trim, 0.35), yaw=yaw)
+    m.box((x, LAND + H - 0.16, z), (w + 0.28, 0.16, d + 0.28), trim, yaw=yaw)                      # 처마 돌림띠
+    for (L, D, nv) in ((w, d, (0, 1)), (w, d, (0, -1)), (d, w, (1, 0)), (d, w, (-1, 0))):           # 난간벽 4면 + 갓돌 (옥상이 안으로 들어가 보이게)
+        if nv[1]: px, pz = R(0, nv[1] * (D / 2 - 0.12)); sz, sz2 = (L, 0.6, 0.24), (L + 0.26, 0.08, 0.4)
+        else: px, pz = R(nv[0] * (D / 2 - 0.12), 0); sz, sz2 = (0.24, 0.6, L), (0.4, 0.08, L + 0.26)
+        m.box((px, LAND + H, pz), sz, trim, yaw=yaw); m.box((px, LAND + H + 0.6, pz), sz2, tint(trim, 0.45), yaw=yaw)
+    alu, sill = hexcol("#5a636c"), tint(trim, 0.4)
+    for f in range(floors):                                                                        # 창문 (네 면)
         y = LAND + f * fh + 0.9
         for (L, nrm, off) in ((w, (0, 1), d / 2), (w, (0, -1), d / 2), (d, (1, 0), w / 2), (d, (-1, 0), w / 2)):
             nwin = max(1, int((L - 1.0) / 2.4))
+            if (f == 0 and nrm == (0, -1) and skip_front) or nrm not in faces: continue
+            fr = nrm in framed; wy = yaw if nrm[1] != 0 else yaw + np.pi / 2
             for i in range(nwin):
                 t = -L / 2 + (i + 0.5) * L / nwin
-                if nrm[1] != 0: u, v, sz = t, nrm[1] * (off + 0.02), (1.3, 1.4, 0.05)
-                else: u, v, sz = nrm[0] * (off + 0.02), t, (0.05, 1.4, 1.3)
-                cx, cz = R(u, v)
-                if f == 0 and nrm == (0, -1): continue
-                m.box((cx, y, cz), sz, glass, yaw=yaw)
+                def at(e): return R(t, nrm[1] * (off + e)) if nrm[1] != 0 else R(nrm[0] * (off + e), t)
+                cx, cz = at(0.02); m.box((cx, y, cz), (1.3, 1.4, 0.05), glass, yaw=wy)
+                if fr:
+                    cx, cz = at(0.06); m.box((cx, y - 0.12, cz), (1.62, 0.08, 0.24), sill, yaw=wy)         # 창턱
+                    Rw = frame(*at(0.06), wy)
+                    border(m, Rw, 0, 0, y - 0.04, 1.46, 1.48, 0.08, 0.12, alu, wy, front=nrm[1] if nrm[1] else nrm[0])
+                    cx, cz = at(0.05); m.box((cx, y, cz), (0.06, 1.4, 0.07), alu, yaw=wy)                 # 가운데 살
     return R, H
 
 def museum():
+    """소래역사관: 사진처럼 크림색 벽에 갈색 가로 띠를 두르고, 북쪽 1층은 유리벽·차양, 붉은 벽돌 탑."""
     x, z = -136.0, -63.0
-    R, H = building(x, z, 26, 16, 2, hexcol("#d9d6cf"), hexcol("#8e8a82"), glass=hexcol("#6f97ab"), fh=4.2)
+    R, H = building(x, z, 26, 16, 2, hexcol("#e3ddd0"), hexcol("#8e8a82"), glass=hexcol("#6f97ab"), fh=4.2,
+                    framed=((0, 1), (0, -1), (1, 0), (-1, 0)))
+    for yy in (2.6, 3.4, 6.8, 7.6):                                                     # 갈색 가로 띠
+        m.box((x, LAND + yy, z), (26.06, 0.42, 16.06), hexcol("#8a4b3a"), yaw=0.0)
     fx, fz = R(0, -8.05); m.box((fx, LAND, fz), (18, 3.6, 0.1), hexcol("#5f8aa0"))      # 1층 유리벽
-    m.box((fx, LAND + 3.7, fz - 1.2), (20, 0.25, 2.6), hexcol("#8e8a82"))               # 차양
-    for u in (-9.5, 9.5): m.box((fx + u, LAND, fz - 2.3), (0.3, 3.7, 0.3), hexcol("#8e8a82"))
-    m.box((x - 12.5, LAND, z - 6), (5, 11.5, 5), hexcol("#a0523f"), top=hexcol("#7f3f31"))  # 붉은 벽돌 탑
-    for k in range(9): m.box((x - 12.5, LAND + 0.6 + k * 1.25, z - 8.53), (4.6, 0.06, 0.06), hexcol("#8a4535"))
-    m.box((x + 4, LAND + 4.9, fz - 0.06), (11, 1.2, 0.12), hexcol("#2f4f6f"))           # 간판 판
-    for k in range(5): m.box((x - 0.2 + k * 2.0, LAND + 5.1, fz - 0.14), (1.4, 0.8, 0.04), hexcol("#f4f2ea"))  # 글자 자리(소래역사관)
+    Rg = frame(fx, fz, 0.0)
+    for u in np.linspace(-9, 9, 11): m.box((fx + u, LAND, fz - 0.06), (0.1, 3.6, 0.1), hexcol("#4a525a"))   # 유리벽 살
+    m.box((fx, LAND + 2.7, fz - 0.06), (18, 0.08, 0.1), hexcol("#4a525a"))
+    m.box((fx, LAND, fz - 0.06), (18.1, 0.2, 0.14), hexcol("#4a525a"))
+    cbox(m, (fx, LAND + 3.7, fz - 1.2), (20, 0.25, 2.6), hexcol("#8e8a82"), e=0.06, bottom=True)   # 차양
+    m.box((fx, LAND + 3.62, fz - 2.47), (20.1, 0.4, 0.08), hexcol("#e9e6df"))                  # 차양 앞 돌림띠
+    for u in (-9.5, 9.5):
+        m.box((fx + u, LAND, fz - 2.3), (0.5, 0.12, 0.5), hexcol("#5a5e63"))
+        cbox(m, (fx + u, LAND + 0.12, fz - 2.3), (0.3, 3.58, 0.3), hexcol("#8e8a82"), e=0.05)
+    tx, tz = x - 12.5, z - 6                                                                   # 붉은 벽돌 탑
+    m.box((tx, LAND, tz), (5, 11.5, 5), hexcol("#a0523f"), top=hexcol("#7f3f31"))
+    m.box((tx, LAND, tz), (5.12, 0.6, 5.12), hexcol("#6e3a2e"))
+    for k in range(9): m.box((tx, LAND + 0.6 + k * 1.25, tz), (5.08, 0.08, 5.08), hexcol("#8a4535"))
+    m.box((tx, LAND + 11.3, tz), (5.4, 0.3, 5.4), hexcol("#e3ddd0")); m.box((tx, LAND + 11.6, tz), (5.2, 0.5, 5.2), hexcol("#a0523f"))
+    m.box((tx, LAND + 12.1, tz), (5.4, 0.1, 5.4), hexcol("#e3ddd0"))
+    for yy in (5.6, 8.1):                                                                        # 탑의 좁은 창 (동·남·서·북)
+        for (u, v, wy) in ((0, 2.52, 0.0), (0, -2.52, 0.0), (2.52, 0, np.pi / 2), (-2.52, 0, np.pi / 2)):
+            m.box((tx + u, LAND + yy, tz + v), (0.7, 1.7, 0.08), hexcol("#4f6f82"), yaw=wy)
+            m.box((tx + u * 1.02, LAND + yy - 0.1, tz + v * 1.02), (0.9, 0.1, 0.16), hexcol("#e3ddd0"), yaw=wy)
+    panel(m, R, 4, -8.12, LAND + 4.85, 11, 1.3, 0.14, hexcol("#2f4f6f"), 0.0)                  # 간판 판 + 테 + '소래역사관'
+    border(m, R, 4, -8.21, LAND + 4.85, 11, 1.3, 0.07, 0.05, hexcol("#e9e6df"), 0.0, front=-1)
+    sign_text(m, "소래역사관", R, 4, -8.24, LAND + 5.1, 0.8, hexcol("#f4f2ea"), np.pi, depth=0.06)
 museum()
 TZ = -49.5
 track(m, -148, -116, TZ, y=LAND + 0.06)
@@ -412,35 +608,288 @@ railing(m, [(-150, TZ + 2.6), (-114, TZ + 2.6)], LAND, 0.8, hexcol("#3b4148"), p
 m.box((-118, LAND, TZ + 3.4), (0.1, 1.2, 0.1), hexcol("#3b4148")); m.box((-118, LAND + 0.9, TZ + 3.4), (1.2, 0.8, 0.06), hexcol("#2f5f8f"))  # 안내판
 # 옛 소래역 승강장 표지 (작은 지붕 정자)
 for u in (-1, 1):
-    for v in (-1, 1): m.box((-106 + u * 2, LAND, -50 + v * 1.4), (0.18, 2.6, 0.18), hexcol("#6b4f37"))
-m.box((-106, LAND + 2.6, -50), (5.2, 0.2, 3.6), hexcol("#4a5a6a"))
+    for v in (-1, 1):
+        m.box((-106 + u * 2, LAND, -50 + v * 1.4), (0.36, 0.3, 0.36), hexcol("#9a958a"))
+        cbox(m, (-106 + u * 2, LAND + 0.3, -50 + v * 1.4), (0.2, 2.3, 0.2), hexcol("#6b4f37"), e=0.03)
+for u in (-1, 1): m.beam((-106 + u * 2, LAND + 2.45, -51.4), (-106 + u * 2, LAND + 2.45, -48.6), 0.16, 0.2, hexcol("#5a4230"))
+for v in (-1, 1): m.beam((-108, LAND + 2.45, -50 + v * 1.4), (-104, LAND + 2.45, -50 + v * 1.4), 0.16, 0.2, hexcol("#5a4230"))
+m.box((-106, LAND + 2.55, -50), (5.3, 0.14, 3.7), hexcol("#e9e6df"))                       # 처마 판
+cR = [(-108.7, -51.9), (-103.3, -51.9), (-103.3, -48.1), (-108.7, -48.1)]; ap = [(-106.8, -50.0), (-105.2, -50.0)]
+rf = hexcol("#4a5a6a"); yb_, yt_ = LAND + 2.69, LAND + 3.5
+m.quad((cR[0][0], yb_, cR[0][1]), (cR[1][0], yb_, cR[1][1]), (ap[1][0], yt_, ap[1][1]), (ap[0][0], yt_, ap[0][1]), rf)
+m.quad((cR[2][0], yb_, cR[2][1]), (cR[3][0], yb_, cR[3][1]), (ap[0][0], yt_, ap[0][1]), (ap[1][0], yt_, ap[1][1]), rf)
+m.tri((cR[1][0], yb_, cR[1][1]), (cR[2][0], yb_, cR[2][1]), (ap[1][0], yt_, ap[1][1]), shade(rf, 0.08))
+m.tri((cR[3][0], yb_, cR[3][1]), (cR[0][0], yb_, cR[0][1]), (ap[0][0], yt_, ap[0][1]), shade(rf, 0.08))
+m.beam((ap[0][0] - 0.05, yt_ + 0.02, -50.0), (ap[1][0] + 0.05, yt_ + 0.02, -50.0), 0.14, 0.12, hexcol("#33363b"))
+bench2(-106.0, -50.75, 0.0)
 
 # ── 북쪽: 파란 지붕 어시장 ───────────────────────────────────────────
+# 사진 참고: 둥근 파란 철판 지붕(골 진 이음매)·흰 철골 아치 트러스, 앞 간판 띠의 큰 파란 글씨,
+# 좌판마다 스테인리스 진열대·얼음·빨간 갓 전등·색 간판, 벽 쪽 활어 수조, 스티로폼 상자·파란 상자·빨간 고무 대야.
 HX0, HX1, HZ0, HZ1 = -92.0, -30.0, -72.0, -52.0                         # 시장 건물 (앞 = 남쪽 HZ1)
 EAVE, CROWN = 6.0, 9.0
 hx = (HX0 + HX1) / 2
-m.box((hx, LAND, HZ0 + 0.2), (HX1 - HX0, EAVE, 0.4), hexcol("#e6e2da"))           # 뒷벽
-for X in (HX0, HX1): m.box((X, LAND, (HZ0 + HZ1) / 2), (0.4, EAVE, HZ1 - HZ0), hexcol("#e6e2da"))
-for k in range(12): m.box((HX0 + 3 + k * 5.2, LAND + 4.2, HZ0 + 0.42), (3.6, 1.2, 0.05), hexcol("#86aabd"))  # 높은 창
-for X in np.linspace(HX0, HX1, 9):                                                   # 앞 기둥
-    m.box((X, LAND, HZ1 - 0.2), (0.5, EAVE, 0.5), hexcol("#c9ccd1"))
-m.box((hx, LAND + EAVE - 1.2, HZ1 - 0.2), (HX1 - HX0 + 0.4, 1.2, 0.5), hexcol("#f4f2ea"))  # 앞 간판 띠
-for k in range(9): m.box((hx - 13 + k * 3.2, LAND + EAVE - 1.0, HZ1 + 0.06), (2.2, 0.8, 0.04), hexcol("#c8312c") if k % 4 else hexcol("#2f5f8f"))
-arc = [(HZ0 - 0.6 + (HZ1 - HZ0 + 1.2) * (1 - np.cos(a)) / 2, EAVE + (CROWN - EAVE) * np.sin(a)) for a in np.linspace(0, np.pi, 9)]
-for (za_, ya_), (zb_, yb_) in zip(arc[:-1], arc[1:]):
-    for X in np.arange(HX0 - 0.6, HX1 + 0.6, 6.4):
-        Xb = min(X + 6.4, HX1 + 0.6)
-        m.quad((X, LAND + ya_ + 0.15, za_), (Xb, LAND + ya_ + 0.15, za_), (Xb, LAND + yb_ + 0.15, zb_), (X, LAND + yb_ + 0.15, zb_), hexcol("#3d6fae"))
-        m.quad((X, LAND + ya_, za_), (Xb, LAND + ya_, za_), (Xb, LAND + yb_, zb_), (X, LAND + yb_, zb_), hexcol("#d9dde2"))
-for X in (HX0, HX1):                                                                  # 지붕 끝 막이
-    for (za_, ya_), (zb_, yb_) in zip(arc[:-1], arc[1:]):
-        m.quad((X, LAND + EAVE, za_), (X, LAND + ya_, za_), (X, LAND + yb_, zb_), (X, LAND + EAVE, zb_), hexcol("#e6e2da"))
-for X in np.linspace(HX0 + 4, HX1 - 4, 6):                                          # 천장 등
-    for z in (-66, -58): m.box((X, LAND + 5.6, z), (1.6, 0.12, 0.3), hexcol("#fff6d0"))
-# 좌판 두 줄 (가운데 통로)
-for X in np.arange(HX0 + 3.0, HX1 - 2.5, 4.3):
-    market_stall(m, X, -68.2, np.pi, rnd, y=LAND, w=4.0, d=1.5)
-    market_stall(m, X, -61.0, 0.0, rnd, y=LAND, w=4.0, d=1.5)
+WALLC, STEEL, TRUSS = hexcol("#e6e2da"), hexcol("#c9ccd1"), hexcol("#b4bec8")
+ROOF, ROOF_RIB, ROOF_IN = hexcol("#3d6fae"), hexcol("#5b8ccb"), hexcol("#d9dde2")
+PLINTH, FASCIA, ALU = hexcol("#9a978f"), hexcol("#eef0f1"), hexcol("#59626b")
+m.box((hx, LAND, HZ0 + 0.2), (HX1 - HX0, EAVE, 0.4), WALLC)           # 뒷벽
+for X in (HX0, HX1): m.box((X, LAND, (HZ0 + HZ1) / 2), (0.4, EAVE, HZ1 - HZ0), WALLC)
+# 벽 아래 굽(걸레받이)과 벽 위 띠
+m.box((hx, LAND, HZ0 + 0.2), (HX1 - HX0 + 0.12, 0.6, 0.52), PLINTH)
+for X in (HX0, HX1): m.box((X, LAND, (HZ0 + HZ1) / 2), (0.52, 0.6, HZ1 - HZ0 + 0.12), PLINTH)
+m.box((hx, LAND + EAVE - 0.45, HZ0 + 0.2), (HX1 - HX0 + 0.12, 0.25, 0.52), FASCIA)
+# 높은 창 (안팎 모두 유리 + 알루미늄 테 + 창턱)
+for k in range(12):
+    wx = HX0 + 3 + k * 5.2
+    for sd, zf in ((1, HZ0 + 0.42), (-1, HZ0 - 0.02)):
+        m.box((wx, LAND + 4.2, zf), (3.6, 1.2, 0.05), hexcol("#86aabd"))
+        Rw = frame(wx, zf + sd * 0.03, 0.0)
+        border(m, Rw, 0, 0, LAND + 4.12, 3.76, 1.36, 0.08, 0.1, ALU, 0.0, front=sd)
+        m.box((wx, LAND + 4.12, zf + sd * 0.06), (0.06, 1.3, 0.08), ALU)          # 가운데 창살
+        m.box((wx, LAND + 4.04, zf + sd * 0.1), (3.95, 0.08, 0.2), FASCIA)        # 창턱
+# 앞 기둥: 모서리 깎은 철 기둥 + 받침판 + 머리 까치발
+COLX = np.linspace(HX0, HX1, 9)
+for X in COLX:
+    m.box((X, LAND, HZ1 - 0.2), (0.82, 0.14, 0.82), ALU)
+    cbox(m, (X, LAND + 0.14, HZ1 - 0.2), (0.5, EAVE - 1.34, 0.5), STEEL, e=0.07)
+    m.box((X, LAND + 0.14, HZ1 - 0.2), (0.62, 0.4, 0.62), PLINTH)
+    for s in (-1, 1):
+        if HX0 < X + s * 0.8 < HX1: m.beam((X + s * 0.2, LAND + EAVE - 2.1, HZ1 - 0.2), (X + s * 1.1, LAND + EAVE - 1.22, HZ1 - 0.2), 0.1, 0.1, STEEL)
+# 앞 간판 띠: 흰 띠 + 위아래 파란 테 + 큰 글씨 '소래포구 종합어시장' + 양쪽 가게 간판
+m.box((hx, LAND + EAVE - 1.2, HZ1 - 0.2), (HX1 - HX0 + 0.4, 1.2, 0.5), hexcol("#f4f2ea"))
+m.box((hx, LAND + EAVE - 1.32, HZ1 - 0.2), (HX1 - HX0 + 0.5, 0.14, 0.62), hexcol("#2f5f9f"))
+m.box((hx, LAND + EAVE - 0.06, HZ1 - 0.2), (HX1 - HX0 + 0.5, 0.14, 0.62), hexcol("#2f5f9f"))
+RF = frame(hx, HZ1 + 0.05, 0.0)
+sign_text(m, "소래포구 종합어시장", RF, 0, 0.03, LAND + EAVE - 1.1, 0.76, hexcol("#2a5aa6"), 0.0, depth=0.08, stroke=0.14)
+for k, (u, txt, col) in enumerate(((-9.8, "바다수산", "#c8312c"), (-16.4, "새우", "#e9a21f"), (-23.0, "회센터", "#1f7a5a"), (-28.6, "수산", "#c8312c"),
+                                   (9.8, "소래수산", "#c8312c"), (16.4, "포구수산", "#2f5f8f"), (23.0, "어시장", "#e9a21f"), (28.6, "회센터", "#c8312c"))):
+    pw = 4.6 if abs(u) < 25 else 3.2
+    panel(m, RF, u, 0.04, LAND + EAVE - 1.1, pw, 0.8, 0.06, hexcol(col), 0.0)
+    border(m, RF, u, 0.09, LAND + EAVE - 1.1, pw, 0.8, 0.05, 0.04, hexcol("#f8f6ee"), 0.0, front=1)
+    sign_text(m, txt, RF, u, 0.11, LAND + EAVE - 0.94, 0.48, hexcol("#f8f6ee"), 0.0, depth=0.05)
+# 둥근 지붕: 법선 쪽으로 두께를 띄운 겉(파란 철판)·안(밝은 천장), 골 진 이음매(세로 골), 처마 돌림띠·물받이
+ZC0, DZR, HC = (HZ0 + HZ1) / 2, HZ1 - HZ0 + 1.2, CROWN - EAVE
+def arc_pt(a): return np.array([HZ0 - 0.6 + DZR * (1 - np.cos(a)) / 2, EAVE + HC * np.sin(a)])      # (z, y)
+def arc_n(a): n = np.array([-HC * np.cos(a), DZR / 2 * np.sin(a)]); return n / np.linalg.norm(n)
+def roof_y(z):                                                                                         # 지붕 안쪽 높이 (천장에 매달 때)
+    a = np.arccos(np.clip(1 - 2 * (z - (HZ0 - 0.6)) / DZR, -1, 1)); return LAND + arc_pt(a)[1]
+AA = np.linspace(0, np.pi, 17)
+OUT = [arc_pt(a) + arc_n(a) * 0.15 for a in AA]; INN = [arc_pt(a) for a in AA]
+XR0, XR1 = HX0 - 0.6, HX1 + 0.6
+for i in range(len(AA) - 1):
+    for X in np.arange(XR0, XR1 - 0.01, 6.4):
+        Xb = min(X + 6.4, XR1)
+        (za_, ya_), (zb_, yb_) = OUT[i], OUT[i + 1]
+        m.quad((X, LAND + ya_, za_), (Xb, LAND + ya_, za_), (Xb, LAND + yb_, zb_), (X, LAND + yb_, zb_), ROOF)
+        (za_, ya_), (zb_, yb_) = INN[i], INN[i + 1]
+        m.quad((X, LAND + ya_, za_), (Xb, LAND + ya_, za_), (Xb, LAND + yb_, zb_), (X, LAND + yb_, zb_), ROOF_IN)
+for X in np.arange(XR0 + 0.55, XR1 - 0.3, 1.1):                                                       # 철판 골 (지붕 위 세로 이음매)
+    pk = [arc_pt(a) + arc_n(a) * 0.23 for a in AA]
+    for i in range(len(AA) - 1):
+        for s in (-1, 1):
+            m.quad((X + s * 0.06, LAND + OUT[i][1], OUT[i][0]), (X, LAND + pk[i][1], pk[i][0]), (X, LAND + pk[i + 1][1], pk[i + 1][0]),
+                   (X + s * 0.06, LAND + OUT[i + 1][1], OUT[i + 1][0]), ROOF_RIB)
+def arc_band(xc, hw, t0, t1, col, aa=AA):
+    """지붕 곡선을 따라가는 네모 띠 (xc ± hw, 법선 방향 t0~t1)."""
+    A = [(arc_pt(a) + arc_n(a) * t0, arc_pt(a) + arc_n(a) * t1) for a in aa]
+    for (p0, p1), (q0, q1) in zip(A[:-1], A[1:]):
+        for (a_, b_) in ((p1, q1), (p0, q0)):
+            m.quad((xc - hw, LAND + a_[1], a_[0]), (xc + hw, LAND + a_[1], a_[0]), (xc + hw, LAND + b_[1], b_[0]), (xc - hw, LAND + b_[1], b_[0]), col)
+        for xs in (xc - hw, xc + hw):
+            m.quad((xs, LAND + p0[1], p0[0]), (xs, LAND + p1[1], p1[0]), (xs, LAND + q1[1], q1[0]), (xs, LAND + q0[1], q0[0]), col)
+for X in (XR0 + 0.12, XR1 - 0.12): arc_band(X, 0.14, -0.05, 0.32, FASCIA)                            # 박공 끝 흰 테
+for X in (HX0, HX1):                                                                                     # 지붕 끝 막이 (박공 벽)
+    for (za_, ya_), (zb_, yb_) in zip(INN[:-1], INN[1:]):
+        m.quad((X, LAND + EAVE, za_), (X, LAND + ya_, za_), (X, LAND + yb_, zb_), (X, LAND + EAVE, zb_), WALLC)
+    xo = X + (-0.06 if X == HX0 else 0.06)                                                              # 둥근 환기창 (박공 가운데)
+    c = np.array([ZC0, LAND + EAVE + 1.45])
+    for j in range(14):
+        a0, a1 = 2 * np.pi * j / 14, 2 * np.pi * (j + 1) / 14
+        m.beam((xo, c[1] + 0.85 * np.sin(a0), c[0] + 0.85 * np.cos(a0)), (xo, c[1] + 0.85 * np.sin(a1), c[0] + 0.85 * np.cos(a1)), 0.16, 0.14, FASCIA)
+    for t in np.linspace(-0.6, 0.6, 5):
+        hw_ = np.sqrt(max(0.0, 0.78 ** 2 - t ** 2))
+        m.beam((xo, c[1] + t, c[0] - hw_), (xo, c[1] + t, c[0] + hw_), 0.08, 0.1, ALU)
+# 처마: 밑판(소핏) · 돌림띠 · 물받이 · 선홈통
+for zf, zs, sd in ((HZ1 - 0.45, HZ1 + 0.75, 1), (HZ0 - 0.75, HZ0 + 0.4, -1)):
+    m.box((hx, LAND + EAVE - 0.12, (zf + zs) / 2), (XR1 - XR0, 0.12, abs(zs - zf)), FASCIA)
+    ze = HZ1 + 0.78 if sd > 0 else HZ0 - 0.78
+    m.box((hx, LAND + EAVE - 0.12, ze), (XR1 - XR0 + 0.1, 0.36, 0.07), FASCIA)                           # 돌림띠
+    m.box((hx, LAND + EAVE - 0.12, ze + sd * 0.17), (XR1 - XR0 + 0.1, 0.06, 0.3), hexcol("#c4c9cd"))     # 물받이 바닥
+    m.box((hx, LAND + EAVE - 0.12, ze + sd * 0.31), (XR1 - XR0 + 0.1, 0.24, 0.05), hexcol("#c4c9cd"))    # 물받이 바깥 턱
+    for X in (XR0 + 0.5, XR1 - 0.5):
+        pz = ze + sd * 0.17
+        m.cyl((X, pz), 0.07, 0.07, LAND + 0.25, LAND + EAVE - 0.08, hexcol("#c4c9cd"), seg=10)
+        for yy in (1.2, 3.0, 4.8): m.cyl((X, pz), 0.09, 0.09, LAND + yy, LAND + yy + 0.06, ALU, seg=10)
+        m.beam((X, LAND + 0.28, pz), (X, LAND + 0.08, pz + sd * 0.3), 0.14, 0.14, hexcol("#c4c9cd"))
+# 안쪽 철골 아치 트러스 (기둥 줄마다) + 도리
+A9 = np.linspace(0, np.pi, 9)
+TOP = [arc_pt(a) - arc_n(a) * 0.12 for a in A9]
+BOT = [np.array([ZC0 + (p[0] - ZC0) * 0.94, EAVE + (p[1] - EAVE) * 0.78]) for p in TOP]
+for X in COLX[1:-1]:
+    for i in range(8):
+        m.beam((X, LAND + TOP[i][1], TOP[i][0]), (X, LAND + TOP[i + 1][1], TOP[i + 1][0]), 0.14, 0.14, TRUSS)
+        m.beam((X, LAND + BOT[i][1], BOT[i][0]), (X, LAND + BOT[i + 1][1], BOT[i + 1][0]), 0.14, 0.14, TRUSS)
+        a_, b_ = (TOP[i], BOT[i + 1]) if i % 2 == 0 else (BOT[i], TOP[i + 1])
+        m.beam((X, LAND + a_[1], a_[0]), (X, LAND + b_[1], b_[0]), 0.08, 0.08, TRUSS)
+        if 0 < i: m.beam((X, LAND + TOP[i][1], TOP[i][0]), (X, LAND + BOT[i][1], BOT[i][0]), 0.07, 0.07, TRUSS)
+for i in range(1, 8, 2):
+    p = TOP[i] + arc_n(A9[i]) * 0.02
+    m.beam((HX0 + 0.25, LAND + p[1], p[0]), (HX1 - 0.25, LAND + p[1], p[0]), 0.1, 0.1, TRUSS)
+# 천장 형광등: 갓 + 불빛 + 지붕에 매단 줄
+for X in np.linspace(HX0 + 4, HX1 - 4, 6):
+    for z in (-66, -58):
+        m.box((X, LAND + 5.62, z), (1.6, 0.1, 0.32), FASCIA)
+        m.box((X, LAND + 5.55, z), (1.46, 0.07, 0.14), hexcol("#fff6d0"))
+        for s in (-1, 1): m.beam((X + s * 0.6, LAND + 5.72, z), (X + s * 0.6, roof_y(z) - 0.02, z), 0.03, 0.03, ALU)
+# 바닥 가운데 배수로 (철 뚜껑)
+m.box((hx, LAND, -64.6), (HX1 - HX0 - 2.0, 0.03, 0.34), hexcol("#aaa69c"))
+for zz in (-64.75, -64.45): m.box((hx, LAND, zz), (HX1 - HX0 - 2.0, 0.045, 0.05), hexcol("#9a968d"))
+# 옆벽(박공 쪽) 바깥: 세로 골 판넬, 닫힌 셔터 문, 글씨
+for X, sd in ((HX0, -1), (HX1, 1)):
+    xo = X + sd * 0.2
+    for z in np.arange(HZ0 + 0.8, HZ1 - 0.5, 0.7): m.box((xo + sd * 0.02, LAND + 0.6, z), (0.05, EAVE - 1.05, 0.08), hexcol("#d7d3cb"))
+    Rs = frame(xo, -62.0, sd * np.pi / 2)                                                   # 로컬 +v = 바깥쪽
+    panel(m, Rs, 0, 0.06, LAND, 4.6, 3.7, 0.1, hexcol("#a9aeb3"), sd * np.pi / 2, e=0.02)
+    for yy in np.arange(LAND + 0.25, LAND + 3.6, 0.22): px, pz = Rs(0, 0.13); m.box((px, yy, pz), (4.4, 0.05, 0.04) if sd > 0 else (4.4, 0.05, 0.04), hexcol("#8f959b"), yaw=sd * np.pi / 2)
+    panel(m, Rs, 0, 0.16, LAND + 3.7, 4.9, 0.45, 0.32, ALU, sd * np.pi / 2)                    # 셔터 통
+    for u in (-2.45, 2.45): panel(m, Rs, u, 0.08, LAND, 0.16, 3.7, 0.16, ALU, sd * np.pi / 2, e=0.02)
+    sign_text(m, "소래포구 어시장", Rs, 0, 0.1, LAND + 4.3, 0.62, hexcol("#2a5aa6"), sd * np.pi / 2, depth=0.06)
+# 뒷벽 바깥(북쪽 광장 쪽): 세로 골 판넬, 셔터 문 두 개, 벽에 붙은 선홈통, 실외기
+SHUT = (-70.8, -49.6)
+for X in np.arange(HX0 + 0.9, HX1 - 0.5, 0.8):
+    if any(abs(X - sx) < 2.6 for sx in SHUT): continue
+    m.box((X, LAND + 0.6, HZ0 - 0.02), (0.08, 3.3, 0.05), hexcol("#d7d3cb"))
+for sx in SHUT:
+    Rb = frame(sx, HZ0, np.pi)
+    panel(m, Rb, 0, 0.06, LAND, 3.8, 3.3, 0.1, hexcol("#a9aeb3"), np.pi, e=0.02)
+    for yy in np.arange(LAND + 0.25, LAND + 3.2, 0.22): px, pz = Rb(0, 0.13); m.box((px, yy, pz), (3.6, 0.05, 0.04), hexcol("#8f959b"), yaw=np.pi)
+    panel(m, Rb, 0, 0.16, LAND + 3.3, 4.1, 0.4, 0.32, ALU, np.pi)
+    for u in (-2.05, 2.05): panel(m, Rb, u, 0.08, LAND, 0.16, 3.3, 0.16, ALU, np.pi, e=0.02)
+for X in (-81.2, -60.4, -39.6):
+    m.beam((X, LAND + EAVE - 0.08, HZ0 - 0.95), (X, LAND + EAVE - 0.75, HZ0 - 0.12), 0.12, 0.12, hexcol("#c4c9cd"))
+    m.cyl((X, HZ0 - 0.12), 0.07, 0.07, LAND + 0.2, LAND + EAVE - 0.7, hexcol("#c4c9cd"), seg=10)
+    for yy in (1.4, 3.2): m.box((X, LAND + yy, HZ0 - 0.06), (0.2, 0.06, 0.14), ALU)
+for X in (-86.0, -55.0):                                                                  # 실외기 두 대
+    cbox(m, (X, LAND, HZ0 - 0.55), (1.1, 0.85, 0.6), hexcol("#e9e9e4"), e=0.04)
+    flat(m, [(X - 0.12 + 0.28 * np.cos(t), LAND + 0.45 + 0.28 * np.sin(t), HZ0 - 0.87) for t in np.linspace(0, 2 * np.pi, 10, endpoint=False)], hexcol("#3b4148"))
+    m.beam((X + 0.4, LAND + 0.6, HZ0 - 0.25), (X + 0.4, LAND + 0.6, HZ0 - 0.02), 0.05, 0.05, ALU)
+# 좌판 두 줄 (가운데 통로): 원래 market_stall 과 똑같은 순서로 rnd 를 써서(생선·꽃게·대야 자리 그대로) 모양만 다듬어요
+STALL_NAMES = ["소래수산", "바다수산", "포구수산", "새우수산", "회센터", "어시장수산", "구포수산", "소래회센터", "다래수산", "장수산"]
+FISHC = [hexcol("#9fb0bb"), hexcol("#7a8c99"), hexcol("#c7cfd4")]
+TANK2 = Mesh(); TANK2.box((0, 0, 0), (3.44, 0.9, 0.76), hexcol("#9cc6d8"))
+def basin2(bx, y, bz, col, r=0.35, h=0.18):
+    """빨간·파란 고무 대야: 둥근 바닥, 벌어진 옆면, 말린 테두리."""
+    ring_lathe(m, bx, bz, [(0.02, y + 0.015), (r * 0.8, y + 0.015), (r, y + h), (r * 1.08, y + h + 0.02), (r * 0.98, y + h + 0.04)], col, seg=10,
+               cols=[shade(col, 0.25), col, tint(col, 0.12), tint(col, 0.12)])
+def styro(sx, y, sz, yaw, n):
+    """스티로폼 상자 더미 (뚜껑 이음 줄, 맨 위는 빨간 테이프)."""
+    for k in range(n):
+        m.box((sx, y + k * 0.27, sz), (0.62, 0.26, 0.42), hexcol("#f4f4ef"), yaw=yaw)
+        m.box((sx, y + k * 0.27 + 0.19, sz), (0.64, 0.03, 0.44), hexcol("#dcdcd4"), yaw=yaw)
+    m.box((sx, y + n * 0.27 - 0.03, sz), (0.08, 0.04, 0.44), hexcol("#d9342b"), yaw=yaw)
+def crate(cx, y, cz, yaw, col):
+    """플라스틱 상자 (옆에 손잡이 구멍·가로 홈)."""
+    cbox(m, (cx, y, cz), (0.56, 0.3, 0.38), col, yaw=yaw, e=0.03)
+    R = frame(cx, cz, yaw)
+    for v in (-1, 1):
+        for yy in (0.08, 0.16):
+            px, pz = R(0, v * 0.2); m.box((px, y + yy, pz), (0.44, 0.035, 0.04), shade(col, 0.35), yaw=yaw)
+def stall(x, z, yaw, idx, w=4.0, d=1.5, back_tank=False):
+    """어시장 좌판: 스테인리스 진열대(굽·테두리·얼음), 간판 틀(받침판 기둥·테두리·글씨판), 빨간 갓 전등, 대야·상자."""
+    R = frame(x, z, yaw); y = LAND
+    s0 = rnd.r.bit_generator.state
+    market_stall(Mesh(), x, z, yaw, rnd, y=y, w=w, d=d)                      # 원래 좌판이 rnd 를 쓰고 난 뒤 상태 (맞춰 보기용)
+    s1 = rnd.r.bit_generator.state; rnd.r.bit_generator.state = s0
+    for k in range(int(w / 0.5)):                                                                    # 생선 줄 (원래 자리 그대로)
+        for j in range(2):
+            fx, fz = R(-w / 2 + 0.3 + k * 0.5, -0.4 + j * 0.45)
+            if rnd.chance(0.35): crab(m, fx, y + 0.8, fz, yaw + rnd.u(-0.5, 0.5))
+            else: fish(m, fx, y + 0.8, fz, yaw + np.pi / 2 + rnd.u(-0.2, 0.2), rnd.pick(FISHC))
+    for k in range(3):                                                                               # 앞 대야
+        bx, bz = R(-w / 2 + 0.5 + k * 1.0, d / 2 + 0.5)
+        col = rnd.pick([hexcol("#d9342b"), hexcol("#2f6db5"), hexcol("#d9342b")])
+        basin2(bx, y, bz, col)
+        if rnd.chance(0.7):
+            for _ in range(3): crab(m, bx + rnd.u(-0.12, 0.12), y + 0.08, bz + rnd.u(-0.12, 0.12), rnd.u(0, 6))
+    sc = rnd.pick([hexcol("#f2c230"), hexcol("#2f6db5"), hexcol("#d9342b"), hexcol("#2a9d8f")])
+    if rnd.r.bit_generator.state != s1:
+        print("  [경고] market_stall 의 rnd 사용이 바뀌었어요 — 원래 상태로 맞춰요"); rnd.r.bit_generator.state = s1
+    steel, steel2, ice = hexcol("#b9c0c6"), hexcol("#9aa3ab"), hexcol("#dfeef3")
+    # 진열대: 어두운 굽 + 모서리 깎은 몸통 + 얼음 + 테두리
+    m.box((x, y, z), (w - 0.16, 0.12, d - 0.16), hexcol("#5d646b"), yaw=yaw)
+    cbox(m, (x, y + 0.12, z), (w, 0.62, d), steel, yaw=yaw, e=0.05)
+    m.box((x, y + 0.74, z), (w - 0.1, 0.05, d - 0.1), ice, yaw=yaw)
+    for v0, v1 in ((-(d / 2 - 0.05), -0.05), (0.05, d / 2 - 0.05)):                                    # 봉긋한 얼음 두 둑
+        vm = (v0 + v1) / 2
+        for va, ya, vb, yb in ((v0, 0.79, vm, 0.83), (vm, 0.83, v1, 0.79)):
+            m.quad(P3(R, -w / 2 + 0.05, va, y + ya), P3(R, w / 2 - 0.05, va, y + ya), P3(R, w / 2 - 0.05, vb, y + yb), P3(R, -w / 2 + 0.05, vb, y + yb), tint(ice, 0.35))
+    for u in (-w / 3, w / 3 - 0.2):                                                                   # 노란 값표
+        px, pz = R(u, -d / 2 + 0.12); m.box((px, y + 0.8, pz), (0.16, 0.11, 0.03), hexcol("#f2d43a"), yaw=yaw)
+    for v in (-1, 1):
+        px, pz = R(0, v * (d / 2 - 0.03)); m.box((px, y + 0.74, pz), (w, 0.1, 0.06), tint(steel, 0.25), yaw=yaw)
+    px, pz = R(0, -d / 2 - 0.015); m.box((px, y + 0.16, pz), (0.05, 0.5, 0.04), steel2, yaw=yaw)              # 통로 쪽 판 이음 줄
+    px, pz = R(0, -d / 2 - 0.02); m.box((px, y + 0.6, pz), (w - 0.16, 0.08, 0.05), sc, yaw=yaw)        # 값표 띠
+    # 간판 틀: 받침판 + 네모 철 기둥 + 위 가로대
+    pv = -d / 2 - 0.1
+    for u in (-w / 2 + 0.1, w / 2 - 0.1):
+        px, pz = R(u, pv); m.box((px, y, pz), (0.2, 0.04, 0.2), steel2, yaw=yaw)
+        m.beam((px, y, pz), (px, y + 2.92, pz), 0.08, 0.08, steel2)
+    a, b = R(-w / 2 + 0.1, pv), R(w / 2 - 0.1, pv); m.beam((a[0], y + 2.9, a[1]), (b[0], y + 2.9, b[1]), 0.07, 0.07, steel2)
+    panel(m, R, 0, pv, y + 2.25, w, 0.6, 0.1, sc, yaw)
+    border(m, R, 0, pv - 0.06, y + 2.25, w, 0.6, 0.05, 0.04, hexcol("#f8f6ee"), yaw, front=-1)
+    px, pz = R(0.2, pv - 0.06); m.box((px, y + 2.36, pz), (w * 0.64, 0.38, 0.04), hexcol("#f8f6ee"), yaw=yaw)
+    dark = shade(sc, 0.35) if sc[0] + sc[1] < 1.4 else hexcol("#2b2b2b")
+    sign_text(m, STALL_NAMES[idx % len(STALL_NAMES)], R, 0.2, pv - 0.09, y + 2.42, 0.25, dark, yaw + np.pi, depth=0.04, ring_n=10, stroke=0.12)
+    px, pz = R(0, pv + 0.06); m.box((px, y + 2.36, pz), (w * 0.64, 0.38, 0.04), hexcol("#f8f6ee"), yaw=yaw)  # 뒷면 글씨판
+    if not back_tank: sign_text(m, STALL_NAMES[(idx + 3) % len(STALL_NAMES)], R, 0, pv + 0.09, y + 2.42, 0.25, dark, yaw, depth=0.04, ring_n=10, stroke=0.12)
+    fx, fz = R(-w / 2 + 0.42, pv - 0.08); fc = hexcol("#f8f6ee")                                     # 물고기 그림 (간판 왼쪽)
+    tm = Mesh(); flat(tm, [(np.cos(t) * 0.17, 0.12 + np.sin(t) * 0.08, 0) for t in np.linspace(0, 2 * np.pi, 10, endpoint=False)], fc)
+    tm.tri((-0.12, 0.12, 0), (-0.27, 0.22, 0), (-0.27, 0.02, 0), fc); tm.tri((0.1, 0.14, 0.001), (0.12, 0.16, 0.001), (0.12, 0.13, 0.001), dark)
+    place(m, tm, fx, y + 2.33, fz, yaw + np.pi)
+    # 전등: 간판 기둥에서 진열대 위로 뻗은 팔 + 가로대 + 빨간 갓 전등 두 개
+    for u in (-w / 4, w / 4):
+        a, b = R(u, pv + 0.05), R(u, 0.0); m.beam((a[0], y + 2.3, a[1]), (b[0], y + 2.3, b[1]), 0.04, 0.04, steel2)    # 간판에서 뻗은 팔
+        lx, lz = b
+        m.beam((lx, y + 2.2, lz), (lx, y + 2.3, lz), 0.03, 0.03, hexcol("#2b2b2b"))
+        ring_lathe(m, lx, lz, [(0.03, y + 2.22), (0.09, y + 2.18), (0.16, y + 2.06)], hexcol("#d9342b"), seg=12)
+        sphere(m, lx, y + 2.09, lz, 0.06, hexcol("#fff1c2"), seg=8, rings=3)
+    # 대야 옆: 스티로폼 상자 더미와 파란 상자
+    sx, sz = R(w / 2 - 0.42, d / 2 + 0.45)
+    styro(sx, y, sz, yaw + dr_u(-0.08, 0.08), 2 + int(drng.integers(0, 2)))
+    if idx % 3 == 1:
+        cx_, cz_ = R(-w / 2 - 0.02, -d / 2 - 0.45); crate(cx_, y, cz_, yaw + dr_u(-0.2, 0.2), hexcol("#2f6db5"))
+    if back_tank:                                                                                    # 벽 쪽 활어 수조 (유리는 movers 'glass')
+        tv = 2.9; tx, tz = R(0, tv)
+        m.box((tx, y, tz), (3.4, 0.08, 0.72), hexcol("#5d646b"), yaw=yaw)
+        cbox(m, (tx, y + 0.08, tz), (3.56, 0.47, 0.84), steel, yaw=yaw, e=0.04)
+        for u in (-0.85, 0.85):
+            px, pz = R(u, tv - 0.43); m.box((px, y + 0.15, pz), (1.5, 0.32, 0.04), tint(steel, 0.2), yaw=yaw)
+        px, pz = R(0, tv + 0.36); m.box((px, y + 0.55, pz), (3.44, 0.9, 0.04), hexcol("#6fa3bf"), yaw=yaw)       # 뒤판(물빛)
+        px, pz = R(0, 0); m.quad(P3(R, -1.7, tv - 0.36, y + 1.3), P3(R, 1.7, tv - 0.36, y + 1.3), P3(R, 1.7, tv + 0.34, y + 1.3), P3(R, -1.7, tv + 0.34, y + 1.3), hexcol("#7fb8cf"))
+        for su in (-1, 1):
+            for sv in (-1, 1):
+                px, pz = R(su * 1.73, tv + sv * 0.39); m.beam((px, y + 0.55, pz), (px, y + 1.47, pz), 0.06, 0.06, ALU)
+        for yy in (0.57, 1.45):
+            a, b = R(-1.73, tv - 0.39), R(1.73, tv - 0.39); m.beam((a[0], y + yy, a[1]), (b[0], y + yy, b[1]), 0.06, 0.06, ALU)
+        for su in (-1, 1):
+            a, b = R(su * 1.73, tv - 0.39), R(su * 1.73, tv + 0.39); m.beam((a[0], y + 1.45, a[1]), (b[0], y + 1.45, b[1]), 0.06, 0.06, ALU)
+        px, pz = R(-0.88, tv); m.box((px, y + 1.48, pz), (1.76, 0.05, 0.82), steel2, yaw=yaw)                  # 반쯤 덮은 뚜껑
+        for q in range(3):
+            fx_, fz_ = R(dr_u(-1.4, 1.4), tv + dr_u(-0.2, 0.2))
+            fish(m, fx_, y + dr_u(0.62, 1.1), fz_, yaw + np.pi / 2 + dr_u(-0.5, 0.5), FISHC[int(drng.integers(0, 3))], L=0.42)
+        a = P3(R, 1.4, tv + 0.2, y + 1.48); b = P3(R, 1.4, tv + 0.2, y + 2.6); c = P3(R, 1.4, 3.35, y + 2.6)
+        tube(m, [a, b, c], [0.045, 0.045, 0.045], hexcol("#2f6db5"), n=8)                                  # 물 대는 파란 관
+        px, pz = R(1.0, tv + 0.25); m.box((px, y + 1.48, pz), (0.32, 0.18, 0.22), hexcol("#2f4f7f"), yaw=yaw)   # 산소 펌프
+        tube(m, [P3(R, 0.9, tv + 0.25, y + 1.6), P3(R, 0.6, tv + 0.1, y + 1.62), P3(R, 0.5, tv, y + 0.9)], [0.015] * 3, hexcol("#e9e9e4"), n=5)
+        PARTS.append((f"htank{idx}", "tank2", TANK2, (tx, y + 0.55, tz), yaw, {"kind": "glass"}))
+for k, X in enumerate(np.arange(HX0 + 3.0, HX1 - 2.5, 4.3)):
+    stall(X, -68.2, np.pi, 2 * k, back_tank=True)
+    stall(X, -61.0, 0.0, 2 * k + 1)
+# 통로 바닥 호스 (노란 물 호스가 둥글게 감긴 것)
+for hxp, hzp in ((-80.3, -64.0), (-48.6, -65.1), (-36.0, -64.2)):
+    pts = [(hxp + 0.28 * np.cos(t), LAND + 0.035 + 0.011 * t, hzp + 0.28 * np.sin(t)) for t in np.linspace(0, 6 * np.pi, 31)]
+    pts += [(hxp + 0.28 + 0.4, LAND + 0.035, hzp + 0.25), (hxp + 1.4, LAND + 0.035, hzp + 0.5)]
+    tube(m, pts, [0.035] * len(pts), hexcol("#e8c23a"), n=6)
 # 상인과 손님
 for k, X in enumerate(np.arange(HX0 + 3.0, HX1 - 2.5, 6.8)):
     standing_person(m, X + 0.4, LAND, -69.9, -np.pi / 2, hexcol("#f2efe6"), hexcol("#3a3f4a"), skin=SKIN[k % 3], hair=HAIR[k % 4],
@@ -453,21 +902,45 @@ for k in range(14):
     X = rnd.u(HX0 + 2, HX1 - 2); z = rnd.pick([-65.3, -58.2]) + rnd.u(-0.4, 0.4)
     crowd_person(m, X, z, rnd.pick([np.pi / 2, -np.pi / 2]) + rnd.u(-0.4, 0.4), rnd, y=LAND)
 # 시장 앞 광장: 파라솔 노점 · 통발 · 화물차
+def parasol(X, z, col, R1=1.85):
+    """노점 파라솔: 16쪽 천(색·흰색 번갈아), 가장자리 물결 술, 살대, 꼭지 구슬, 무거운 받침."""
+    white = hexcol("#f8f6ee"); n = 16; ya, ym, ye = LAND + 2.95, LAND + 2.68, LAND + 2.36
+    cbox(m, (X, LAND, z), (0.5, 0.12, 0.5), hexcol("#4a5058"), e=0.04)
+    m.cyl((X, z), 0.09, 0.07, LAND + 0.12, LAND + 0.3, hexcol("#4a5058"), seg=12)
+    m.cyl((X, z), 0.035, 0.035, LAND + 0.3, ya + 0.05, hexcol("#c9ccd1"), seg=10)
+    m.cyl((X, z), 0.06, 0.06, LAND + 1.95, LAND + 2.05, hexcol("#8f959b"), seg=10)
+    for j in range(n):
+        a0, a1 = 2 * np.pi * j / n, 2 * np.pi * (j + 1) / n; c = col if j % 2 else white
+        P = lambda a, r, y: (X + r * np.cos(a), y, z + r * np.sin(a))
+        m.tri((X, ya, z), P(a0, 0.95, ym), P(a1, 0.95, ym), c)
+        m.quad(P(a0, 0.95, ym), P(a0, R1, ye), P(a1, R1, ye), P(a1, 0.95, ym), c)
+        m.quad(P(a0, R1, ye), P(a0, R1, ye - 0.12), P(a1, R1, ye - 0.12), P(a1, R1, ye), c)       # 술 (드리운 천)
+        m.tri(P(a0, R1, ye - 0.12), P((a0 + a1) / 2, R1, ye - 0.22), P(a1, R1, ye - 0.12), c)
+        if j % 2 == 0: m.beam(P(a0, 0.05, LAND + 2.02), P(a0, R1 * 0.97, ye - 0.04), 0.025, 0.025, hexcol("#8f959b"))   # 살대
+    sphere(m, X, ya + 0.06, z, 0.06, hexcol("#f2f2ee"), seg=10, rings=5)
+def cart(X, z):
+    """얼음 진열 수레: 굽 + 모서리 깎은 스테인리스 몸통 + 얼음 + 테두리 + 작은 바퀴."""
+    steel = hexcol("#b9c0c6")
+    m.box((X, LAND + 0.1, z), (2.45, 0.06, 0.65), hexcol("#5d646b"))
+    for su in (-1, 1):
+        for sv in (-1, 1):
+            m.cyl((X + su * 1.1, z + sv * 0.28), 0.05, 0.05, LAND, LAND + 0.1, hexcol("#2b2b2b"), seg=8)
+    cbox(m, (X, LAND + 0.13, z), (2.6, 0.56, 0.8), steel, e=0.05)
+    m.box((X, LAND + 0.69, z), (2.5, 0.06, 0.7), hexcol("#dfeef3"))
+    for sv in (-1, 1): m.box((X, LAND + 0.69, z + sv * 0.37), (2.6, 0.1, 0.06), tint(steel, 0.25))
+    for su in (-1, 1): m.box((X + su * 1.27, LAND + 0.69, z), (0.06, 0.1, 0.68), tint(steel, 0.25))
+    for u in (-0.65, 0.65): m.box((X + u, LAND + 0.2, z - 0.415), (0.05, 0.42, 0.04), hexcol("#9aa3ab"))
 for k, X in enumerate(np.arange(-88, -32, 7.0)):
     z = -47.5
-    m.cyl((X, z), 0.05, 0.05, LAND, LAND + 2.5, hexcol("#9aa1a8"), seg=6)
     col = hexcol(["#d9342b", "#2f6db5", "#f2c230", "#2a9d8f"][k % 4])
-    for j in range(8):
-        a0, a1 = j * np.pi / 4, (j + 1) * np.pi / 4
-        m.tri((X, LAND + 2.9, z), (X + 1.8 * np.cos(a0), LAND + 2.35, z + 1.8 * np.sin(a0)), (X + 1.8 * np.cos(a1), LAND + 2.35, z + 1.8 * np.sin(a1)),
-              col if j % 2 else hexcol("#f8f6ee"))
+    parasol(X, z, col)
     for j in range(3):
-        bx = X - 1.1 + j * 1.1; basin(m, bx, LAND, z + 0.8, hexcol("#d9342b") if j != 1 else hexcol("#2f6db5"), r=0.4, h=0.22)
+        bx = X - 1.1 + j * 1.1; basin2(bx, LAND, z + 0.8, hexcol("#d9342b") if j != 1 else hexcol("#2f6db5"), r=0.4, h=0.22)
         if j != 1:
             for _ in range(2): crab(m, bx + rnd.u(-0.12, 0.12), LAND + 0.1, z + 0.8 + rnd.u(-0.12, 0.12), rnd.u(0, 6))
         else:
             for _ in range(3): fish(m, bx + rnd.u(-0.1, 0.1), LAND + 0.12, z + 0.8 + rnd.u(-0.1, 0.1), rnd.u(0, 6), hexcol("#9fb0bb"), L=0.35)
-    m.box((X, LAND, z - 0.6), (2.6, 0.75, 0.8), hexcol("#b9c0c6"), top=hexcol("#dfeef3"))
+    cart(X, z - 0.6)
     for j in range(4): fish(m, X - 0.9 + j * 0.6, LAND + 0.75, z - 0.6, np.pi / 2, hexcol(rnd.pick(["#9fb0bb", "#c7cfd4", "#d9a86a"])), L=0.42)
     if k % 2 == 0:
         standing_person(m, X + 0.2, LAND, z - 1.4, -np.pi / 2, hexcol("#e9e5d8"), hexcol("#3a3f4a"), skin=SKIN[k % 3], hair=HAIR[k % 4],
@@ -484,10 +957,10 @@ for X in np.arange(-196, XE - 2, 9.0):                                          
     elif r == 1: net_pile(m, X, LAND, z, hexcol(rnd.pick(["#3d8a4a", "#e07a2a", "#2f6db5"])), r=1.0)
     elif r == 2:
         for j in range(5): buoy(m, X + (j % 3) * 0.6, LAND, z + (j // 3) * 0.6, hexcol(rnd.pick(["#f06a2a", "#f2f2ee", "#f2c230"])))
-    else: bench(m, X, z, 0.0, y=LAND)
+    else: bench2(X, z, 0.0)
 for X in np.arange(-190, XE, 18.0):                                                  # 가로등
     if BX - 4 < X < BX + 20: continue
-    lamp(m, X, zc(X) - 24.6, y=LAND); lamp(m, X + 9, zc(X + 9) + 24.6, y=LAND)
+    lamp2(X, zc(X) - 24.6); lamp2(X + 9, zc(X + 9) + 24.6)
 for X in (-170, -60, 60): sitting_gull(X + 0.0, LAND + 1.2, zc(X) - QUAY - 0.25, 0.4)
 
 # ── 남쪽: 횟집 거리 ─────────────────────────────────────────────────
@@ -495,37 +968,102 @@ TANK = Mesh()
 TANK.box((0, 0, 0), (1.8, 1.0, 1.0), hexcol("#9cc6d8"))
 WALLS = ["#f2efe6", "#e8e1d0", "#dfe7ec", "#f4e9d8", "#e9ecef", "#efe0d6"]
 SIGNS = ["#c8312c", "#2f5f8f", "#e9a21f", "#1f7a5a", "#7a3b8f", "#c8312c"]
+SHOP_NAMES = ["소래회센터", "바다수산", "포구회센터", "새우수산", "어시장회센터", "소래수산", "바다회센터", "구포수산", "회센터", "포구수산",
+              "장수산", "다래회센터", "새우바다"]
+ALU2, STEEL1 = hexcol("#9aa3ab"), hexcol("#b9c0c6")
+def awning(X, fz, col, w=11.2, n=8):
+    """줄무늬 천 차양: 살짝 볼록한 천, 앞에 늘어진 물결 술, 양 끝 옆판, 밑의 철 까치발."""
+    white = hexcol("#f8f6ee"); prof = [(0.1, 2.97), (0.62, 2.88), (1.15, 2.7), (1.7, 2.44)]   # (벽에서 나온 거리, 높이)
+    sw = w / n
+    for j in range(n):
+        c = col if j % 2 else white; u0 = -w / 2 + j * sw; u1 = u0 + sw
+        for (va, ya), (vb, yb) in zip(prof[:-1], prof[1:]):
+            m.quad((X + u0, LAND + ya, fz - va), (X + u1, LAND + ya, fz - va), (X + u1, LAND + yb, fz - vb), (X + u0, LAND + yb, fz - vb), c)
+        ve, ye = prof[-1]
+        m.quad((X + u0, LAND + ye, fz - ve), (X + u1, LAND + ye, fz - ve), (X + u1, LAND + ye - 0.2, fz - ve), (X + u0, LAND + ye - 0.2, fz - ve), c)
+        for q in range(2):                                                                    # 물결 술 (한 줄에 둥근 혀 두 개)
+            ua, ub = u0 + q * sw / 2, u0 + (q + 1) * sw / 2
+            m.quad((X + ua, LAND + ye - 0.2, fz - ve), (X + ub, LAND + ye - 0.2, fz - ve), (X + ub - sw * 0.08, LAND + ye - 0.29, fz - ve), (X + ua + sw * 0.08, LAND + ye - 0.29, fz - ve), c)
+    for s_ in (-1, 1):                                                                        # 옆판
+        uu = X + s_ * w / 2; ve, ye = prof[-1]
+        flat(m, [(uu, LAND + 2.55, fz - 0.1)] + [(uu, LAND + y_, fz - v_) for v_, y_ in prof] + [(uu, LAND + ye - 0.2, fz - ve)], col)
+    for u in (-w / 2 + 0.4, 0.0, w / 2 - 0.4):                                                 # 까치발
+        m.beam((X + u, LAND + 2.2, fz - 0.06), (X + u, LAND + prof[-1][1] - 0.04, fz - prof[-1][0] + 0.05), 0.05, 0.05, hexcol("#3b4148"))
+        m.beam((X + u, LAND + prof[0][1] - 0.04, fz - 0.06), (X + u, LAND + prof[-1][1] - 0.04, fz - prof[-1][0] + 0.05), 0.05, 0.05, hexcol("#3b4148"))
+def shop_tank(tx, tz):
+    """횟집 앞 수조 받침과 틀 (유리 상자 TANK 는 movers 'glass'): 스테인리스 장, 알루미늄 모서리 기둥·테, 물낯, 뚜껑, 물 관·산소 펌프."""
+    m.box((tx, LAND, tz), (1.8, 0.1, 1.0), hexcol("#5d646b"))
+    cbox(m, (tx, LAND + 0.1, tz), (1.94, 0.5, 1.12), STEEL1, e=0.04)
+    for u in (-0.45, 0.45): m.box((tx + u, LAND + 0.17, tz - 0.565), (0.82, 0.34, 0.04), tint(STEEL1, 0.2))
+    m.quad((tx - 0.88, LAND + 1.45, tz - 0.48), (tx + 0.88, LAND + 1.45, tz - 0.48), (tx + 0.88, LAND + 1.45, tz + 0.48), (tx - 0.88, LAND + 1.45, tz + 0.48), hexcol("#7fb8cf"))
+    m.box((tx, LAND + 0.6, tz + 0.47), (1.78, 0.98, 0.04), hexcol("#6fa3bf"))                # 뒤판(물빛)
+    for su in (-1, 1):
+        for sv in (-1, 1): m.beam((tx + su * 0.93, LAND + 0.6, tz + sv * 0.53), (tx + su * 0.93, LAND + 1.62, tz + sv * 0.53), 0.06, 0.06, ALU2)
+    for yy in (0.62, 1.6): m.beam((tx - 0.93, LAND + yy, tz - 0.53), (tx + 0.93, LAND + yy, tz - 0.53), 0.06, 0.06, ALU2)
+    for su in (-1, 1): m.beam((tx + su * 0.93, LAND + 1.6, tz - 0.53), (tx + su * 0.93, LAND + 1.6, tz + 0.53), 0.06, 0.06, ALU2)
+    m.box((tx + 0.45, LAND + 1.62, tz), (0.96, 0.07, 1.1), STEEL1)
+    m.box((tx + 0.5, LAND + 1.69, tz + 0.2), (0.34, 0.2, 0.24), hexcol("#2f4f7f"))
+    tube(m, [(tx + 0.4, LAND + 1.78, tz + 0.2), (tx + 0.1, LAND + 1.8, tz + 0.1), (tx - 0.1, LAND + 1.0, tz)], [0.015] * 3, hexcol("#e9e9e4"), n=5)
+    return (tx - 0.6, LAND + 1.62, tz + 0.35)
 for k, X in enumerate(np.arange(-190, 22, 13.0)):
     z = zc(X) + 31.5 + 7.0; fl = 2 + (k % 3 == 0) + (k % 5 == 1)
-    R, H = building(X, z, 12.0, 14.0, fl, hexcol(WALLS[k % 6]), hexcol("#8e8a82"), yaw=0.0, fh=3.4)
+    wc, sc = hexcol(WALLS[k % 6]), hexcol(SIGNS[k % 6])
+    ends = (((-1, 0),) if k == 0 else ()) + (((1, 0),) if X + 13.0 >= 22 else ())
+    R, H = building(X, z, 12.0, 14.0, fl, wc, hexcol("#8e8a82"), yaw=0.0, fh=3.4, framed=((0, -1),), faces=((0, 1), (0, -1)) + ends)
     fz = z - 7.05
     m.box((X, LAND, fz), (10.5, 2.9, 0.08), hexcol("#7aa3b8"))                         # 1층 유리문
-    m.box((X, LAND + 3.0, fz - 0.06), (11.5, 1.1, 0.12), hexcol(SIGNS[k % 6]))          # 간판
-    for j in range(4): m.box((X - 3.6 + j * 2.4, LAND + 3.2, fz - 0.14), (1.6, 0.7, 0.04), hexcol("#f8f6ee"))
-    for j in range(8):                                                                # 줄무늬 차양
-        u0 = -5.6 + j * 1.4
-        m.quad((X + u0, LAND + 2.95, fz - 0.1), (X + u0 + 1.4, LAND + 2.95, fz - 0.1), (X + u0 + 1.4, LAND + 2.45, fz - 1.7), (X + u0, LAND + 2.45, fz - 1.7),
-               hexcol(SIGNS[k % 6]) if j % 2 else hexcol("#f8f6ee"))
+    for u in np.linspace(-5.25, 5.25, 7): m.box((X + u, LAND, fz - 0.03), (0.09, 2.9, 0.14), ALU2)   # 유리 칸 살
+    m.box((X, LAND + 2.2, fz - 0.03), (10.5, 0.08, 0.14), ALU2)
+    m.box((X, LAND, fz - 0.04), (10.6, 0.3, 0.16), hexcol("#5d646b"))                    # 아래 걸레받이
+    m.box((X, LAND + 2.9, fz + 0.0), (10.9, 0.16, 0.2), shade(wc, 0.2))                 # 문 위 인방
+    for u in (-0.2, 0.2): m.box((X + u, LAND + 0.85, fz - 0.14), (0.04, 0.6, 0.05), hexcol("#d9dde2"))   # 가운데 문 손잡이
+    # 간판: 모서리 깎은 판 + 흰 테 + 흰 글씨 (가게 이름) + 오른쪽 전화번호 띠
+    RS = frame(X, fz, 0.0)
+    panel(m, RS, 0, -0.14, LAND + 3.0, 11.6, 1.15, 0.2, sc, 0.0)
+    border(m, RS, 0, -0.26, LAND + 3.0, 11.6, 1.15, 0.07, 0.05, hexcol("#f8f6ee"), 0.0, front=-1)
+    name = SHOP_NAMES[k % len(SHOP_NAMES)]
+    tcol = hexcol("#f8f6ee") if k % 6 != 2 else hexcol("#7a2a1f")
+    sign_text(m, name, RS, -0.9, -0.28, LAND + 3.2, 0.68, tcol, np.pi, depth=0.07)
+    fc = hexcol("#f8f6ee"); tm = Mesh()
+    flat(tm, [(np.cos(t) * 0.42, np.sin(t) * 0.2, 0) for t in np.linspace(0, 2 * np.pi, 12, endpoint=False)], fc)     # 물고기 그림
+    tm.tri((-0.3, 0, 0), (-0.68, 0.24, 0), (-0.68, -0.24, 0), fc); tm.tri((0.22, 0.05, 0.01), (0.28, 0.1, 0.01), (0.28, 0.02, 0.01), sc)
+    fx_, fz_ = RS(4.3, -0.3); place(m, tm, fx_, LAND + 3.68, fz_, np.pi)
+    panel(m, RS, 4.3, -0.27, LAND + 3.14, 1.9, 0.16, 0.04, tint(sc, 0.75), 0.0, e=0.02)
+    awning(X, fz - 0.02, sc)
     for j, u in enumerate((-3.6, 3.6)):                                               # 수족관 (유리) + 받침 + 안의 물고기
         tx, tz = X + u, fz - 2.6
-        m.box((tx, LAND, tz), (1.9, 0.6, 1.1), hexcol("#b9c0c6"))
-        m.box((tx, LAND + 1.6, tz), (1.9, 0.08, 1.1), hexcol("#b9c0c6"))
+        pipe0 = shop_tank(tx, tz)
         PARTS.append((f"tank{k}_{j}", "tank", TANK, (tx, LAND + 0.6, tz), 0.0, {"kind": "glass"}))
         for q in range(4):
             fish(m, tx + rnd.u(-0.6, 0.6), LAND + 0.7 + rnd.u(0, 0.5), tz + rnd.u(-0.3, 0.3), rnd.u(0, 6),
                  hexcol(rnd.pick(["#9fb0bb", "#d98a6a", "#c7cfd4", "#5a6d7a"])), L=0.4)
         if j == 0: crab(m, tx + 0.3, LAND + 0.62, tz, 1.0)
+        tube(m, [pipe0, (pipe0[0], LAND + 2.02, pipe0[2]), (pipe0[0], LAND + 2.02, fz - 0.1)], [0.04] * 3, hexcol("#2f6db5"), n=8)   # 물 대는 파란 관
     if k % 2 == 0:                                                                    # 호객하는 주인
         standing_person(m, X, LAND, fz - 2.2, np.pi / 2, hexcol("#f2efe6"), hexcol("#2f3b4c"), skin=SKIN[k % 3], hair=HAIR[k % 4],
                         style=rnd.pick(HAIR_STYLES), sleeve="long", apron=hexcol(SIGNS[k % 6]), pose=1)
-    for j in range(2):                                                                # 옥상 물탱크·실외기
-        m.box((X - 3 + j * 6, LAND + fl * 3.4 + 0.5, z + 3), (1.4, 1.2, 1.0), hexcol("#c9ccd1"))
+    if k % 2 == 1:                                                                    # 세로 돌출 간판 (위층 모서리)
+        sx_, sy_ = X + 5.5, LAND + 4.3; chars = ["수산", "회센터"][(k // 2) % 2]
+        cbox(m, (sx_, sy_, fz - 0.55), (0.24, 2.5, 1.0), sc, e=0.04, bottom=True)
+        for sd in (-1, 1):
+            Rv = frame(sx_ + sd * 0.12, fz - 0.55, sd * np.pi / 2)
+            border(m, Rv, 0, 0.02, sy_, 1.0, 2.5, 0.06, 0.04, hexcol("#f8f6ee"), sd * np.pi / 2, front=1)
+            for q, ch in enumerate(chars):
+                yq = sy_ + 2.35 - (q + 1) * 0.66 - q * 0.1 - (3 - len(chars)) * 0.38
+                sign_text(m, ch, Rv, 0, 0.04, yq, 0.62, hexcol("#f8f6ee"), sd * np.pi / 2, depth=0.05)
+        for yy in (0.3, 2.1): m.beam((sx_, sy_ + yy, fz - 0.05), (sx_, sy_ + yy, fz + 0.06), 0.08, 0.08, hexcol("#3b4148"))
+    # 옥상: 스테인리스 물탱크와 실외기 (걸어 다니며 거의 안 보여서 간단히)
+    yr = LAND + H
+    m.box((X - 3, yr, z + 3), (1.2, 0.35, 1.2), hexcol("#5d646b"))
+    m.cyl((X - 3, z + 3), 0.65, 0.6, yr + 0.35, yr + 1.75, STEEL1, seg=10, top=hexcol("#9aa3ab"))
+    cbox(m, (X + 3, yr, z + 3), (1.2, 0.9, 0.7), hexcol("#e9e9e4"), e=0.05)
+    flat(m, [(X + 2.85 + 0.3 * np.cos(t), yr + 0.45 + 0.3 * np.sin(t), z + 3 - 0.38) for t in np.linspace(0, 2 * np.pi, 10, endpoint=False)], hexcol("#3b4148"))
 # 남쪽 공원 나무와 벤치
 for k in range(16):
     x = rnd.u(34, XE - 3); z = rnd.u(zc(x) + 33, ZS - 3)
     if abs(x - BX) < 4 and z < zc(BX) + 37: continue
     tree(m, x, z, rnd, y=LAND)
-for X in np.arange(36, XE, 12.0): bench(m, X, zc(X) + 25.5, np.pi, y=LAND)
+for X in np.arange(36, XE, 12.0): bench2(X, zc(X) + 25.5, np.pi)
 # 북쪽 광장 나무
 for x, z in ((-110, -66), (-100, -70), (-20, -66), (-10, -58), (0, -70), (20, -62), (60, -66), (80, -58), (95, -70)):
     tree(m, x, z, rnd, y=LAND)

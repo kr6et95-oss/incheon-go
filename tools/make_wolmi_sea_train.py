@@ -125,16 +125,44 @@ for k, s in enumerate(ss):
     if k % 4 == 0:                                                                                    # 바닥판 받침 까치발
         for sg in (-1, 1):
             m.beam(secpt(p, sd, sg * GW / 2, h + GT - 0.5), secpt(p, sd, sg * (DW / 2 - 0.15), h - 0.3), 0.12, 0.12, C["girder3"])
+    # (다듬기) 사진처럼 바닥판 가장자리에 파란 턱(바깥 면) + 흰 갓돌, 보 밑 날개판, 난간 아래 걸레받이, 6 m 마다 보 옆 보강살
+    sec["e"] = [[secpt(p, sd, sg * (DW / 2 + 0.03), h - 0.62), secpt(p, sd, sg * (DW / 2 + 0.03), h + 0.16), secpt(p, sd, sg * (DW / 2 - 0.1), h + 0.16)] for sg in (-1, 1)]
+    sec["f"] = [[secpt(p, sd, sg * (GW / 2 + 0.13), h + GB), secpt(p, sd, sg * (GW / 2 + 0.13), h + GB + 0.07), secpt(p, sd, sg * GW / 2, h + GB + 0.07)] for sg in (-1, 1)]
+    sec["k"] = [[secpt(p, sd, sg * (DW / 2 - 0.08), h + 0.16), secpt(p, sd, sg * (DW / 2 - 0.08), h + 0.3)] for sg in (-1, 1)]
+    if prev is not None:
+        for ea, eb in zip(prev["e"], sec["e"]):
+            m.quad(ea[0], eb[0], eb[1], ea[1], C["girder"]); m.quad(ea[1], eb[1], eb[2], ea[2], C["white"])
+        for fa, fb in zip(prev["f"], sec["f"]):
+            m.quad(fa[0], fb[0], fb[1], fa[1], C["girder2"]); m.quad(fa[1], fb[1], fb[2], fa[2], C["girder2"])
+        if not in_station(s):
+            for ka, kb in zip(prev["k"], sec["k"]): m.quad(ka[0], kb[0], kb[1], ka[1], C["white2"])
+    if k % 2 == 1:
+        for sg in (-1, 1):
+            for dl in (-0.07, 0.07):
+                a0 = secpt(p, sd, sg * (GW / 2 + 0.06), h + GB + 0.07) + np.r_[t[0], 0, t[1]] * dl; a1 = a0 + [0, GT - GB - 0.07, 0]
+                m.quad(a0, a1, a1 - np.r_[sd[0], 0, sd[1]] * sg * 0.06, a0 - np.r_[sd[0], 0, sd[1]] * sg * 0.06, C["girder2"])
+            a0 = secpt(p, sd, sg * (GW / 2 + 0.06), h + GB + 0.07); a1 = a0 + [0, GT - GB - 0.07, 0]
+            m.quad(a0 - np.r_[t[0], 0, t[1]] * 0.07, a0 + np.r_[t[0], 0, t[1]] * 0.07, a1 + np.r_[t[0], 0, t[1]] * 0.07, a1 - np.r_[t[0], 0, t[1]] * 0.07, C["girder3"])
     prev = sec
 
 # ── 기둥: 크림색 둥근 기둥 약 30 m 마다 (가는 길·오는 길이 나란한 곳은 한 기둥에 두 줄) ─────
 def pier(p, h, sd, width=0.0):
+    """(다듬기) 모 죽인 받침 + 기둥 + 위 띠 + 망치머리(사다리꼴) 기둥머리 + 받침 패드 두 개."""
     top = h + GB
-    m.cyl((p[0], p[1]), 0.95, 0.95, -0.2, 0.25, C["foot"], seg=14)
-    m.cyl((p[0], p[1]), 0.78, 0.7, 0.25, top - 0.55, C["pier"], seg=14)
-    m.cyl((p[0], p[1]), 0.7, 0.95, top - 0.55, top - 0.2, C["pier2"], seg=14)
-    yaw = math.atan2(-sd[1], sd[0])
-    m.box((p[0], top - 0.2, p[1]), (2.0 + width, 0.2, 1.6), C["cap"], yaw=yaw)
+    m.cyl((p[0], p[1]), 1.15, 1.15, -0.2, 0.12, C["foot"], seg=16); m.cyl((p[0], p[1]), 1.15, 0.86, 0.12, 0.3, C["foot"], seg=16, cap=False)
+    m.cyl((p[0], p[1]), 0.78, 0.7, 0.25, top - 0.9, C["pier"], seg=16, cap=False)
+    m.cyl((p[0], p[1]), 0.74, 0.74, top - 1.15, top - 0.95, C["pier2"], seg=16, cap=False)      # 위 띠
+    m.cyl((p[0], p[1]), 0.7, 0.7, top - 0.95, top - 0.9, C["pier2"], seg=16, cap=False)
+    yaw = math.atan2(-sd[1], sd[0]); c_, s_ = math.cos(yaw), math.sin(yaw)
+    def Pp(u, v, y): return np.array([p[0] + u * c_ + v * s_, y, p[1] - u * s_ + v * c_])
+    hw = (2.1 + width) / 2; y0, y1 = top - 0.95, top - 0.38                                             # 망치머리: 아래 좁고 위 넓게
+    lo_ = [Pp(-0.72, -0.72, y0), Pp(0.72, -0.72, y0), Pp(0.72, 0.72, y0), Pp(-0.72, 0.72, y0)]
+    hi_ = [Pp(-hw, -0.85, y1), Pp(hw, -0.85, y1), Pp(hw, 0.85, y1), Pp(-hw, 0.85, y1)]
+    for j in range(4): m.quad(lo_[j], lo_[(j + 1) % 4], hi_[(j + 1) % 4], hi_[j], C["cap"])
+    m.quad(*lo_, C["pier2"])
+    m.box((p[0], y1, p[1]), (2 * hw + 0.08, 0.18, 1.78), C["pier2"], yaw=yaw)
+    for ub in ((-width / 2, width / 2) if width > 0 else (0.0,)):
+        for vb in (-0.45, 0.45): m.box(tuple(Pp(ub, vb, 0)[[0, 1, 2]] * [1, 0, 1] + [0, y1 + 0.18, 0]), (0.5, top - y1 - 0.18, 0.35), C["dark"], yaw=yaw)
 pier_s = []
 s = 14.0
 while s < LEN - 10:
@@ -158,6 +186,57 @@ def frame_at(s, lat=0.0):
     p, t, sd = at(s)
     def W(u, v, y): return np.array([p[0] + t[0] * u + sd[0] * (v + lat), y, p[1] + t[1] * u + sd[1] * (v + lat)])
     return W, t, sd, p
+# (다듬기) 역 이름 글자: walkkit.hangul_text 와 같은 획 방식, 이 파일 안에만 둔 글자 모양 (x0, y0, x1, y1) · ("o", cx, cy, r)
+NAME_KO = {"park": "월미공원역", "culture": "월미문화의거리역", "museum": "월미박물관역"}
+_ST_GLYPHS = {
+    "월": [("o", 0.3, 0.84, 0.13), (0.05, 0.62, 0.58, 0.62), (0.32, 0.62, 0.32, 0.5), (0.86, 0.99, 0.86, 0.42), (0.68, 0.76, 0.86, 0.76),
+           (0.12, 0.36, 0.82, 0.36), (0.82, 0.36, 0.82, 0.2), (0.12, 0.2, 0.82, 0.2), (0.12, 0.2, 0.12, 0.03), (0.12, 0.03, 0.86, 0.03)],
+    "미": [(0.1, 0.85, 0.55, 0.85), (0.1, 0.85, 0.1, 0.15), (0.1, 0.15, 0.55, 0.15), (0.55, 0.85, 0.55, 0.15), (0.82, 0.98, 0.82, 0.02)],
+    "공": [(0.15, 0.95, 0.8, 0.95), (0.8, 0.95, 0.8, 0.7), (0.5, 0.6, 0.5, 0.46), (0.05, 0.46, 0.95, 0.46), ("o", 0.5, 0.19, 0.15)],
+    "원": [("o", 0.3, 0.84, 0.13), (0.05, 0.62, 0.58, 0.62), (0.32, 0.62, 0.32, 0.5), (0.86, 0.99, 0.86, 0.38), (0.68, 0.76, 0.86, 0.76),
+           (0.15, 0.32, 0.15, 0.05), (0.15, 0.05, 0.86, 0.05)],
+    "문": [(0.2, 0.96, 0.8, 0.96), (0.2, 0.96, 0.2, 0.72), (0.2, 0.72, 0.8, 0.72), (0.8, 0.96, 0.8, 0.72), (0.05, 0.56, 0.95, 0.56),
+           (0.5, 0.56, 0.5, 0.4), (0.18, 0.3, 0.18, 0.05), (0.18, 0.05, 0.86, 0.05)],
+    "화": [(0.22, 0.98, 0.42, 0.98), (0.08, 0.86, 0.56, 0.86), ("o", 0.32, 0.6, 0.14), (0.32, 0.42, 0.32, 0.28), (0.04, 0.22, 0.6, 0.22),
+           (0.78, 0.98, 0.78, 0.02), (0.78, 0.52, 0.96, 0.52)],
+    "의": [("o", 0.38, 0.66, 0.2), (0.04, 0.25, 0.66, 0.25), (0.85, 0.98, 0.85, 0.02)],
+    "거": [(0.08, 0.85, 0.55, 0.85), (0.55, 0.85, 0.4, 0.12), (0.62, 0.52, 0.82, 0.52), (0.82, 0.98, 0.82, 0.02)],
+    "리": [(0.08, 0.88, 0.6, 0.88), (0.6, 0.88, 0.6, 0.52), (0.08, 0.52, 0.6, 0.52), (0.08, 0.52, 0.08, 0.14), (0.08, 0.14, 0.62, 0.14), (0.82, 0.98, 0.82, 0.02)],
+    "박": [(0.1, 0.96, 0.1, 0.5), (0.5, 0.96, 0.5, 0.5), (0.1, 0.72, 0.5, 0.72), (0.1, 0.5, 0.5, 0.5), (0.75, 0.99, 0.75, 0.42), (0.75, 0.72, 0.92, 0.72),
+           (0.12, 0.3, 0.85, 0.3), (0.85, 0.3, 0.85, 0.02)],
+    "물": [(0.2, 0.97, 0.8, 0.97), (0.2, 0.97, 0.2, 0.76), (0.2, 0.76, 0.8, 0.76), (0.8, 0.97, 0.8, 0.76), (0.05, 0.63, 0.95, 0.63), (0.5, 0.63, 0.5, 0.5),
+           (0.15, 0.4, 0.82, 0.4), (0.82, 0.4, 0.82, 0.22), (0.15, 0.22, 0.82, 0.22), (0.15, 0.22, 0.15, 0.04), (0.15, 0.04, 0.86, 0.04)],
+    "관": [(0.08, 0.95, 0.42, 0.95), (0.42, 0.95, 0.42, 0.72), (0.27, 0.64, 0.27, 0.52), (0.04, 0.5, 0.56, 0.5), (0.75, 0.99, 0.75, 0.4), (0.75, 0.72, 0.92, 0.72),
+           (0.15, 0.32, 0.15, 0.05), (0.15, 0.05, 0.88, 0.05)],
+    "바": [(0.1, 0.92, 0.1, 0.12), (0.5, 0.92, 0.5, 0.12), (0.1, 0.55, 0.5, 0.55), (0.1, 0.12, 0.5, 0.12), (0.76, 0.98, 0.76, 0.02), (0.76, 0.52, 0.96, 0.52)],
+    "다": [(0.1, 0.86, 0.56, 0.86), (0.1, 0.86, 0.1, 0.14), (0.1, 0.14, 0.58, 0.14), (0.78, 0.98, 0.78, 0.02), (0.78, 0.52, 0.96, 0.52)],
+    "역": [("o", 0.32, 0.72, 0.2), (0.82, 0.98, 0.82, 0.4), (0.6, 0.82, 0.82, 0.82), (0.6, 0.62, 0.82, 0.62), (0.12, 0.3, 0.85, 0.3), (0.85, 0.3, 0.85, 0.02)],
+}
+def sign_text(mm, Wf, text, uc, vv, o, y0, size, col, stroke=0.12, depth=0.04, gap=0.18):
+    """벽(v = vv, 바깥 = o 쪽)에 붙인 글자 줄. 바깥에서 볼 때 왼쪽→오른쪽으로 읽히게 u 방향을 골라요."""
+    up = np.array([0.0, 1.0, 0.0]); n_ = (Wf(0, 1, 0) - Wf(0, 0, 0)) * o; du = Wf(1, 0, 0) - Wf(0, 0, 0)
+    sg = 1.0 if np.dot(np.cross(-n_, up), du) > 0 else -1.0
+    wt = len(text) * size * (1 + gap) - gap * size; w = stroke * size
+    def P(x, y, z): return Wf(uc + sg * (x - wt / 2), vv + o * (0.1 + z), y0 + y)
+    def seg(x0, y0_, x1, y1_):
+        a, b = np.array([x0, y0_]), np.array([x1, y1_]); d = b - a; L = np.linalg.norm(d); d = d / L; nn = np.array([-d[1], d[0]]) * w / 2
+        a = a - d * w / 2; b = b + d * w / 2
+        A = [a - nn, b - nn, b + nn, a + nn]
+        F = [P(q[0], q[1], depth / 2) for q in A]; B = [P(q[0], q[1], -depth / 2) for q in A]
+        if sg * o < 0: F = F[::-1]; B = B[::-1]
+        mm.quad(*F, col)
+        for j in range(4): mm.quad(F[j], B[j], B[(j + 1) % 4], F[(j + 1) % 4], col)
+    for k, ch in enumerate(text):
+        ox = k * size * (1 + gap)
+        for s_ in _ST_GLYPHS[ch]:
+            if s_[0] == "o":
+                _, cx, cy, r = s_
+                for j in range(12):
+                    a0, a1 = 2 * np.pi * j / 12, 2 * np.pi * (j + 1) / 12
+                    seg(ox + (cx + r * np.cos(a0)) * size, (cy + r * np.sin(a0)) * size, ox + (cx + r * np.cos(a1)) * size, (cy + r * np.sin(a1)) * size)
+            else:
+                x0, y0_, x1, y1_ = s_; seg(ox + x0 * size, y0_ * size, ox + x1 * size, y1_ * size)
+
 def oriented_box(mm, W, u0, u1, v0, v1, y0, y1, col, top=None, sides=None):
     A = [W(u0, v0, y0), W(u1, v0, y0), W(u1, v1, y0), W(u0, v1, y0)]; B = [W(u0, v0, y1), W(u1, v0, y1), W(u1, v1, y1), W(u0, v1, y1)]
     for j in range(4):
@@ -165,12 +244,17 @@ def oriented_box(mm, W, u0, u1, v0, v1, y0, y1, col, top=None, sides=None):
     mm.quad(*B, top or col); mm.quad(*A, col)
 
 def window_grid(mm, W, u0, u1, v, y0, y1, nu, nv, col, frame_col, out=1):
-    """벽(v 일정) 위에 창 격자."""
+    """벽(v 일정) 위에 창 격자. frame_col 을 주면 (다듬기) 창틀·가운데 살·창턱을 붙여요."""
     du = (u1 - u0) / nu; dy = (y1 - y0) / nv
     for i in range(nu):
         for j in range(nv):
             a, b = u0 + i * du + 0.18, u0 + (i + 1) * du - 0.18; c, d = y0 + j * dy + 0.35, y0 + (j + 1) * dy - 0.3
             mm.quad(W(a, v + out * 0.02, c), W(b, v + out * 0.02, c), W(b, v + out * 0.02, d), W(a, v + out * 0.02, d), col)
+            if frame_col is None: continue
+            vo, vi = v + out * 0.09, v + out * 0.02
+            oriented_box(mm, W, a - 0.08, b + 0.08, min(v, v + out * 0.16), max(v, v + out * 0.16), c - 0.12, c, frame_col)   # 창턱
+            for (ua, ub_, ya, yb) in ((a - 0.06, b + 0.06, d, d + 0.08), (a - 0.06, a, c, d), (b, b + 0.06, c, d), ((a + b) / 2 - 0.03, (a + b) / 2 + 0.03, c, d)):
+                oriented_box(mm, W, ua, ub_, min(vi, vo), max(vi, vo), ya, yb, frame_col)
 
 def platform_station(name, s, L, Wd, off, floors, wall, wall2, roof_green=False, deck=False, lighthouse=False, v2=None, mm=None, pw=4.6, roof_h=4.7):
     """철길 높이에 승강장이 있는 역: 아래는 역 건물, 위는 유리 벽과 흰 지붕을 씌운 승강장.
@@ -184,9 +268,21 @@ def platform_station(name, s, L, Wd, off, floors, wall, wall2, roof_green=False,
         y = f * fh
         oriented_box(m, W, -L / 2 - 0.05, L / 2 + 0.05, v0 - 0.05, v1 + 0.05, y + fh - 0.35, y + fh, wall2, top=C["station2"] if f == floors - 1 else None)
         for v, o in ((v0, -1), (v1, 1)):
-            window_grid(m, W, -L / 2 + 1.0, L / 2 - 1.0, v, y + 0.2, y + fh - 0.4, max(3, int(L / 3.2)), 1, C["glass"], None, out=o)
+            window_grid(m, W, -L / 2 + 1.0, L / 2 - 1.0, v, y + 0.2, y + fh - 0.4, max(3, int(L / 3.2)), 1, C["glass"], C["mull"], out=o)
     oriented_box(m, W, -3.0, 3.0, v1 + 0.02, v1 + 0.05, 0.0, 3.0, C["glass2"])      # 출입구 유리문
     oriented_box(m, W, -3.6, 3.6, v1, v1 + 2.0, 3.0, 3.3, C["white2"])            # 출입구 차양
+    # (다듬기) 건물 굽도리, 출입문 틀·가운데 문살, 차양 기둥·앞 띠·역 이름판, 모서리 기둥 띠
+    oriented_box(m, W, -L / 2 - 0.1, L / 2 + 0.1, v0 - 0.1, v1 + 0.1, 0.0, 0.55, C["dark"], top=C["station2"])
+    for (ua, ub_, ya, yb2) in ((-3.15, -3.0, 0, 3.0), (3.0, 3.15, 0, 3.0), (-0.05, 0.05, 0, 3.0), (-3.0, 3.0, 2.2, 2.3)):
+        oriented_box(m, W, ua, ub_, v1 + 0.02, v1 + 0.1, ya, yb2, C["mull"])
+    for u in (-3.3, 3.3):
+        a_ = W(u, v1 + 1.75, 0.0); m.cyl((a_[0], a_[2]), 0.11, 0.11, 0.0, 3.0, C["mull"], seg=12, cap=False)
+    oriented_box(m, W, -3.65, 3.65, v1 + 1.95, v1 + 2.05, 3.0, 3.55, C["sign"])
+    oriented_box(m, W, -3.4, 3.4, v1 + 2.05, v1 + 2.08, 3.12, 3.43, C["signw"])
+    oriented_box(m, W, -3.65, 3.65, v1 + 1.95, v1 + 2.08, 2.95, 3.0, C["orange"])
+    for su in (-1, 1):
+        for sv_, vv in ((-1, v0), (1, v1)):
+            oriented_box(m, W, su * L / 2 - 0.25, su * L / 2 + 0.25, vv - 0.25, vv + 0.25, 0.55, yb - 0.35, wall2)
     # 승강장: 철길(한 줄 또는 두 줄) 바깥쪽 바닥 + 두 줄 사이 섬 승강장 + 안전문 + 유리 벽 + 흰 지붕
     tv = sorted([0.0] + ([v2] if v2 is not None else []))
     pv0, pv1 = tv[0] - pw, tv[-1] + pw; mid = (pv0 + pv1) / 2; half = (pv1 - pv0) / 2
@@ -207,6 +303,11 @@ def platform_station(name, s, L, Wd, off, floors, wall, wall2, roof_green=False,
         m.quad(W(-L / 2, vv, h + 0.75), W(L / 2, vv, h + 0.75), W(L / 2, vv, h + roof_h - 0.1), W(-L / 2, vv, h + roof_h - 0.1), C["glass2"])
         for u in np.linspace(-L / 2, L / 2, int(L / 3) + 1):
             m.beam(W(u, vv, h + 0.75), W(u, vv, h + roof_h), 0.12, 0.12, C["mull"])
+        o_ = 1 if vv > mid else -1                                                         # (다듬기) 걸레받이 판·가운데 가로살·위 보, 승강장 판 옆 주황 띠
+        oriented_box(m, W, -L / 2, L / 2, min(vv, vv + o_ * 0.08), max(vv, vv + o_ * 0.08), h + 0.75, h + 1.15, C["station2"], top=C["mull"])
+        m.beam(W(-L / 2, vv + o_ * 0.03, h + 2.3), W(L / 2, vv + o_ * 0.03, h + 2.3), 0.07, 0.07, C["mull"])
+        oriented_box(m, W, -L / 2 - 0.1, L / 2 + 0.1, min(vv, vv + o_ * 0.2), max(vv, vv + o_ * 0.2), h + roof_h - 0.12, h + roof_h + 0.12, C["white2"])
+        m.quad(W(-L / 2, vv + o_ * 0.02, h - 0.2), W(L / 2, vv + o_ * 0.02, h - 0.2), W(L / 2, vv + o_ * 0.02, h + 0.2), W(-L / 2, vv + o_ * 0.02, h + 0.2), C["orange"])
     # 둥근 흰 지붕 (가운데가 볼록)
     n = 9; R = half + 0.8; vs = mid + np.linspace(-R, R, n); ys = h + roof_h + 0.9 * (1 - ((vs - mid) / R) ** 2)
     for i in range(n - 1):
@@ -216,13 +317,53 @@ def platform_station(name, s, L, Wd, off, floors, wall, wall2, roof_green=False,
         m.quad(W(u, vs[0], ys[0] - 0.3), W(u, vs[-1], ys[-1] - 0.3), W(u, vs[-1], ys[-1]), W(u, vs[0], ys[0]), C["orange2"])
         for i in range(n - 1):
             m.tri(W(u, vs[i], ys[i]), W(u, vs[i + 1], ys[i + 1]), W(u, mid, h + roof_h), C["white2"])
+    # (다듬기) 지붕 끝 주황 테를 곡면 따라, 긴 처마 물받이, 4 m 마다 지붕 갈빗대, 가운데 채광 띠
+    for u in (-L / 2 - 0.8, L / 2 + 0.8):
+        for i in range(n - 1): m.beam(W(u, vs[i], ys[i] + 0.04), W(u, vs[i + 1], ys[i + 1] + 0.04), 0.12, 0.14, C["orange"])
+    for i in (0, n - 1):
+        m.beam(W(-L / 2 - 0.8, vs[i], ys[i] - 0.06), W(L / 2 + 0.8, vs[i], ys[i] - 0.06), 0.16, 0.16, C["white2"])
+    for u in np.arange(-L / 2 + 2.0, L / 2 - 1.0, 4.0):
+        for i in range(n - 1): m.beam(W(u, vs[i], ys[i] + 0.04), W(u, vs[i + 1], ys[i + 1] + 0.04), 0.08, 0.06, C["white2"])
+    k_ = n // 2 - 1
+    m.quad(W(-L / 2 + 1.5, vs[k_], ys[k_] + 0.015), W(L / 2 - 1.5, vs[k_], ys[k_] + 0.015), W(L / 2 - 1.5, vs[k_ + 1], ys[k_ + 1] + 0.015), W(-L / 2 + 1.5, vs[k_ + 1], ys[k_ + 1] + 0.015), C["glass"])
     # 역 이름판 (파란 판)
     for vv, o in ((pv0, -1), (pv1, 1)):
         m.quad(W(-4, vv + o * 0.05, h + 3.4), W(4, vv + o * 0.05, h + 3.4), W(4, vv + o * 0.05, h + 4.3), W(-4, vv + o * 0.05, h + 4.3), C["sign"])
-        m.quad(W(-3.4, vv + o * 0.08, h + 3.7), W(3.4, vv + o * 0.08, h + 3.7), W(3.4, vv + o * 0.08, h + 4.0), W(-3.4, vv + o * 0.08, h + 4.0), C["signw"])
+        sign_text(m, W, NAME_KO.get(name, "월미공원역"), 0.3, vv, o, h + 3.68, 0.46, C["signw"])              # (다듬기) 흰 줄 대신 역 이름 글자
+        # (다듬기) 이름판 흰 테·주황 줄·두께, 왼쪽 열차 그림(흰 차체 + 주황 앞)
+        a_, b_ = sorted((vv + o * 0.03, vv + o * 0.14))                                # 유리벽 면과 겹치지 않게 살짝 띄워요
+        for (ua, ub_, ya, yb_) in ((-4.1, 4.1, 4.3, 4.4), (-4.1, 4.1, 3.3, 3.4), (-4.1, -4.0, 3.4, 4.3), (4.0, 4.1, 3.4, 4.3)):
+            oriented_box(m, W, ua, ub_, a_, b_, h + ya, h + yb_, C["white"])
+        m.quad(W(-3.4, vv + o * 0.085, h + 3.55), W(3.4, vv + o * 0.085, h + 3.55), W(3.4, vv + o * 0.085, h + 3.62), W(-3.4, vv + o * 0.085, h + 3.62), C["orange"])
+        m.quad(W(-3.9, vv + o * 0.09, h + 3.75), W(-3.5, vv + o * 0.09, h + 3.75), W(-3.48, vv + o * 0.09, h + 4.05), W(-3.9, vv + o * 0.09, h + 4.05), C["orange"])
     # 계단·승강기 탑
     oriented_box(m, W, L / 2 - 6, L / 2 - 1, v1, v1 + 4.5, 0, h + 3.0, wall2, top=C["roof"])
-    window_grid(m, W, L / 2 - 6, L / 2 - 1, v1 + 4.5, 0.5, h + 2.5, 1, 4, C["glass"], None)
+    window_grid(m, W, L / 2 - 6, L / 2 - 1, v1 + 4.5, 0.5, h + 2.5, 1, 4, C["glass"], C["mull"])
+    oriented_box(m, W, L / 2 - 6.12, L / 2 - 0.88, v1 - 0.12, v1 + 4.62, h + 2.85, h + 3.15, C["mull"], top=C["roof"])   # (다듬기) 탑 머리 돌림띠
+    oriented_box(m, W, L / 2 - 6.08, L / 2 - 0.92, v1 - 0.08, v1 + 4.58, 0.0, 0.5, C["dark"])
+    for uu, o in ((L / 2 - 6, -1), (L / 2 - 1, 1)):                                    # (다듬기) 탑 옆면에도 세로 긴 유리 + 틀, 꼭대기 주황 띠
+        a0, b0 = v1 + 1.0, v1 + 3.5
+        m.quad(W(uu + o * 0.02, a0, 0.6), W(uu + o * 0.02, b0, 0.6), W(uu + o * 0.02, b0, h + 2.4), W(uu + o * 0.02, a0, h + 2.4), C["glass"])
+        for (va, vb, ya, yb2) in ((a0 - 0.1, a0, 0.6, h + 2.4), (b0, b0 + 0.1, 0.6, h + 2.4), (a0 - 0.1, b0 + 0.1, h + 2.4, h + 2.5)):
+            lo_, hi_ = sorted((uu, uu + o * 0.08)); oriented_box(m, W, lo_, hi_, va, vb, ya, yb2, C["mull"])
+        for yy in np.arange(3.2, h + 2.0, 3.2):
+            lo_, hi_ = sorted((uu, uu + o * 0.06)); oriented_box(m, W, lo_, hi_, a0, b0, yy, yy + 0.08, C["mull"])
+    oriented_box(m, W, L / 2 - 6.13, L / 2 - 0.87, v1 - 0.13, v1 + 4.63, h + 2.55, h + 2.78, C["orange"])
+    # 역 건물 지붕 둘레 낮은 난간벽 + 실외기 상자 + 양 끝 벽 창
+    for (u0_, u1_, va, vb) in ((-L / 2, L / 2, v0, v0 + 0.2), (-L / 2, L / 2, v1 - 0.2, v1), (-L / 2, -L / 2 + 0.2, v0, v1), (L / 2 - 0.2, L / 2, v0, v1)):
+        oriented_box(m, W, u0_, u1_, va, vb, yb, yb + 0.55, wall2, top=C["mull"])
+    for k_, uu in enumerate(np.arange(-L / 2 + 3.0, -L / 2 + 3.0 + 2.6 * 3, 2.6)):
+        vv = v1 - (4.6 if roof_green else 2.2)
+        if pv0 - 0.8 < vv < pv1 + 0.8: continue                                        # 승강장 바로 밑이면 놓지 않아요
+        oriented_box(m, W, uu, uu + 1.8, vv - 0.6, vv + 0.6, yb, yb + 0.9, C["white2"], top=C["frame"])
+    for su in (-1, 1):
+        uu = su * L / 2
+        for f in range(floors):
+            y = f * fh; nwin = max(2, int(Wd / 4.0))
+            for k_ in range(nwin):
+                va = v0 + 1.2 + (Wd - 2.4) * k_ / nwin + 0.3; vb = v0 + 1.2 + (Wd - 2.4) * (k_ + 1) / nwin - 0.3
+                m.quad(W(uu + su * 0.02, va, y + 0.55), W(uu + su * 0.02, vb, y + 0.55), W(uu + su * 0.02, vb, y + fh - 0.7), W(uu + su * 0.02, va, y + fh - 0.7), C["glass"])
+                lo_, hi_ = sorted((uu, uu + su * 0.14)); oriented_box(m, W, lo_, hi_, va - 0.06, vb + 0.06, y + 0.45, y + 0.55, C["mull"])
     if roof_green:                                                                       # 옥상 정원
         for u in np.arange(-L / 2 + 2, L / 2 - 2, 4.0):
             for v in (v0 + 2.2, v1 - 2.2):
@@ -264,7 +405,7 @@ for u in np.arange(U0 + 2, U0 + 28, 6.5):                                       
         m.quad(BW(u, v + o * 0.03, 6.0), BW(u + 2.2, v + o * 0.03, 6.0), BW(u + 2.2, v + o * 0.03, 18.5), BW(u, v + o * 0.03, 18.5), C["glass"])
 for v, o in ((V0, -1), (V1, 1)):                                                        # 파란 역 이름판
     m.quad(BW(U0 + 6, v + o * 0.05, 18.8), BW(U0 + 22, v + o * 0.05, 18.8), BW(U0 + 22, v + o * 0.05, 20.4), BW(U0 + 6, v + o * 0.05, 20.4), C["sign"])
-    m.quad(BW(U0 + 7.5, v + o * 0.07, 19.3), BW(U0 + 20.5, v + o * 0.07, 19.3), BW(U0 + 20.5, v + o * 0.07, 19.9), BW(U0 + 7.5, v + o * 0.07, 19.9), C["signw"])
+    sign_text(m, BW, "월미바다역", U0 + 14.0, v, o, 19.12, 1.0, C["signw"])                # (다듬기) 흰 줄 대신 역 이름 글자
 oriented_box(m, BW, U0 + 30, U1, V0 - 0.5, V1 + 0.5, 0, 27.0, C["glass2"], top=C["dark"])  # 유리 탑
 for y in np.arange(0, 27.1, 3.6):
     oriented_box(m, BW, U0 + 29.9, U1 + 0.1, V0 - 0.6, V1 + 0.6, y, y + 0.25, C["mull"])
@@ -273,6 +414,28 @@ for u in np.linspace(U0 + 30, U1, 7):
         m.beam(BW(u, v, 0), BW(u, v, 27), 0.12, 0.12, C["mull"])
 oriented_box(m, BW, U0 + 33, U1 - 3, V1 + 0.5, V1 + 2.5, 3.2, 3.5, C["sign"])          # 1층 입구 차양
 oriented_box(m, BW, U0 + 34, U1 - 4, V1 + 0.52, V1 + 0.6, 0, 3.2, C["dark"])
+# (다듬기) 베이지 건물 위 갓돌·아래 굽도리, 긴 창 틀, 유리 탑 꼭대기 테, 탑 앞면 개통 홍보 그림판(하늘색 + 열차), 입구 차양 기둥
+oriented_box(m, BW, U0 - 0.25, U0 + 30.1, V0 - 0.25, V1 + 0.25, 21.0, 21.45, C["beige3"], top=C["beige2"])
+oriented_box(m, BW, U0 - 0.12, U0 + 30.0, V0 - 0.12, V1 + 0.12, 0.0, 0.9, C["beige2"])
+for u in np.arange(U0 + 2, U0 + 28, 6.5):
+    for v, o in ((V0, -1), (V1, 1)):
+        a_, b_ = sorted((v, v + o * 0.12))
+        for (ua, ub_, ya, yb_) in ((u - 0.12, u, 6.0, 18.5), (u + 2.2, u + 2.32, 6.0, 18.5), (u - 0.12, u + 2.32, 5.85, 6.0), (u - 0.12, u + 2.32, 18.5, 18.65), (u + 1.05, u + 1.15, 6.0, 18.5)):
+            oriented_box(m, BW, ua, ub_, a_, b_, ya, yb_, C["mull"])
+oriented_box(m, BW, U0 + 29.8, U1 + 0.2, V0 - 0.7, V1 + 0.7, 27.0, 27.6, C["mull"], top=C["dark"])
+PO = [(13.0, 25.8, C["sky"]), (8.0, 13.0, C["white"])]
+for y0_, y1_, cc in PO:
+    m.quad(BW(U0 + 31.5, V1 + 0.62, y0_), BW(U1 - 1.5, V1 + 0.62, y0_), BW(U1 - 1.5, V1 + 0.62, y1_), BW(U0 + 31.5, V1 + 0.62, y1_), cc)
+uc_ = (U0 + 31.5 + U1 - 1.5) / 2
+for k_, du in enumerate((-2.2, 0.4)):                                                    # 그림 속 두 칸 열차
+    m.quad(BW(uc_ + du - 1.2, V1 + 0.64, 15.0), BW(uc_ + du + 1.2, V1 + 0.64, 15.0), BW(uc_ + du + 1.2, V1 + 0.64, 17.2), BW(uc_ + du - 1.2, V1 + 0.64, 17.2), C["white"])
+    m.quad(BW(uc_ + du - 1.0, V1 + 0.66, 16.1), BW(uc_ + du + 1.0, V1 + 0.66, 16.1), BW(uc_ + du + 1.0, V1 + 0.66, 16.9), BW(uc_ + du - 1.0, V1 + 0.66, 16.9), C["win"])
+    m.quad(BW(uc_ + du - 1.2, V1 + 0.66, 15.0), BW(uc_ + du + 1.2, V1 + 0.66, 15.0), BW(uc_ + du + 1.2, V1 + 0.66, 15.7), BW(uc_ + du - 1.2, V1 + 0.66, 15.7), C["sky2"])
+m.quad(BW(uc_ + 1.6, V1 + 0.665, 15.0), BW(uc_ + 1.75, V1 + 0.665, 15.0), BW(uc_ + 1.75, V1 + 0.665, 17.2), BW(uc_ + 1.6, V1 + 0.665, 17.2), C["orange"])
+m.quad(BW(U0 + 31.5, V1 + 0.64, 14.2), BW(U1 - 1.5, V1 + 0.64, 14.2), BW(U1 - 1.5, V1 + 0.64, 14.6), BW(U0 + 31.5, V1 + 0.64, 14.6), C["girder"])
+m.quad(BW(U0 + 32.5, V1 + 0.64, 19.5), BW(U1 - 2.5, V1 + 0.64, 19.5), BW(U1 - 2.5, V1 + 0.64, 21.0), BW(U0 + 32.5, V1 + 0.64, 21.0), C["sign"])
+for u in (U0 + 33.3, U1 - 3.3):
+    a_ = BW(u, V1 + 2.2, 0.0); m.cyl((a_[0], a_[2]), 0.12, 0.12, 0.0, 3.2, C["mull"], seg=12, cap=False)
 
 # ── 열차: 두 칸 한 편성 (길이 15.3 m) ─────────────────────────────────
 CAR_L, CAR_W, GAP = 7.5, 2.39, 0.3

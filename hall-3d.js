@@ -11,13 +11,13 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { CSS3DRenderer, CSS3DObject } from "three/addons/renderers/CSS3DRenderer.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { buildAvatar, disposeAvatar, animateAvatar, decode as decodeAvatar, myAvatar, lanternCfg, buildNpc } from "./avatar.js?v=20261212-w184";
+import { buildAvatar, disposeAvatar, animateAvatar, decode as decodeAvatar, myAvatar, lanternCfg, buildNpc } from "./avatar.js?v=20261212-w185";
 
 const VER = new URL(import.meta.url).search || "";
 const NET = () => import(`./hall-net.js${VER}`);
 const VOICE = () => import(`./hall-voice.js${VER}`);
 const ASSET = "./assets/art-center/";
-const MODEL_V = "?v=20261208s";
+const MODEL_V = "?v=20261212q3";
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const LOW_POWER = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700;
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;

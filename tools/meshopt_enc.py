@@ -53,6 +53,20 @@ def encode_vertex_buffer(V):
     return b"".join(out)
 
 
+def encode_oct8(V, bits=8):
+    """법선 int8 (x, y, z, w) → meshopt OCTAHEDRAL 필터 입력 (u, v, one, w). bits 비트 팔면체 좌표(7비트면 one = 63).
+    meshoptimizer meshopt_encodeFilterOct 와 같은 계산이에요. 풀 때(MeshoptDecoder)는 다시 길이 127 의 법선이 돼요."""
+    D = np.ascontiguousarray(V).view(np.int8).reshape(-1, 4).astype(np.float64)
+    n = D[:, :3] / 127.0; nl = np.abs(n).sum(1); ns = np.where(nl == 0, 0.0, 1.0 / np.maximum(nl, 1e-12))
+    nx, ny, nz = n[:, 0] * ns, n[:, 1] * ns, n[:, 2]
+    u = np.where(nz >= 0, nx, (1 - np.abs(ny)) * np.where(nx >= 0, 1.0, -1.0))
+    v = np.where(nz >= 0, ny, (1 - np.abs(nx)) * np.where(ny >= 0, 1.0, -1.0))
+    sc = (1 << (bits - 1)) - 1
+    q = lambda a: np.where(a >= 0, np.floor(a * sc + 0.5), -np.floor(-a * sc + 0.5)).astype(np.int8)
+    out = np.stack([q(u), q(v), np.full(len(D), sc, np.int8), D[:, 3].astype(np.int8)], 1)
+    return out.view(np.uint8).reshape(V.shape)
+
+
 # ── 인덱스 (index sequence codec) ────────────────────────────────────────
 def encode_index_sequence(I):
     out = bytearray([0xD1]); last = [0, 0]; cur = 0
@@ -124,10 +138,13 @@ def compress_file(path, quiet=False):
         used = np.unique(allI)[np.argsort(first)]
         order = np.concatenate([used, np.setdiff1d(np.arange(nv), used)])
         remap = np.empty(nv, np.int64); remap[order] = np.arange(nv)
+        normals = {p["attributes"]["NORMAL"] for p in prims if "NORMAL" in p["attributes"]}
         for a in ai:
-            V = attrs[a][order]; st = V.shape[1]
+            V = attrs[a][order]; st = V.shape[1]; flt = {}
+            if a in normals and acc[a]["componentType"] == 5120 and st == 4:              # 법선: 팔면체 필터(2026-12-12)로 두 값만 남겨 더 작게
+                V = encode_oct8(V); flt = {"filter": "OCTAHEDRAL"}
             acc[a]["bufferView"] = add(encode_vertex_buffer(V), {"_len": nv * st, "_extra": {"byteStride": st, "target": 34962},
-                                                                 "byteStride": st, "count": nv, "mode": "ATTRIBUTES"})
+                                                                 "byteStride": st, "count": nv, "mode": "ATTRIBUTES", **flt})
             acc[a].pop("byteOffset", None)
         for p, I in zip(prims, idx):
             a = acc[p["indices"]]; isz = 2 if a["componentType"] == 5123 else 4

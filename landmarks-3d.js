@@ -229,6 +229,57 @@ function faceSun(root, meshes) {
   }
 }
 
+// 법선을 담아 온 코드 모형(tools/glbkit.py, 2026-12-12~: 둥근 곳은 매끈한 법선)도 면 방향이 제각각이라 같은 줄무늬가 생겨요.
+// 법선을 다시 만들면 매끈함이 사라지니, 해를 등진 삼각형은 감은 방향을 뒤집으면서 그 모서리 법선도 거꾸로 돌려요(양면 재질이라 밝기는 그대로).
+// 뒤집는 삼각형과 그대로인 삼각형이 나눠 쓰는 꼭짓점은 하나 더 만들어 따로 줘요.
+function faceSunKeepNormals(root, meshes) {
+  if (!meshes.length) return;
+  root.updateMatrixWorld(true);
+  const m3 = new THREE.Matrix3(), sun = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const raw = (attr) => (attr.isInterleavedBufferAttribute
+    ? { arr: attr.data.array, stride: attr.data.stride, off: attr.offset }
+    : { arr: attr.array, stride: attr.itemSize, off: 0 });
+  const done = new Set();
+  for (const mesh of meshes) {
+    const g = mesh.geometry, pos = g?.attributes.position, index = g?.index;
+    if (!pos || !index || !g.attributes.normal || done.has(g)) continue;
+    done.add(g);
+    sun.copy(SUN_DIRECTION).applyMatrix3(m3.setFromMatrix4(mesh.matrixWorld).invert());
+    const ix = index.array, nt = index.count / 3, nv = pos.count;
+    const flip = new Uint8Array(nt), useF = new Uint8Array(nv), useK = new Uint8Array(nv);
+    let flipped = 0;
+    for (let t = 0; t < nt; t++) {
+      const i0 = ix[3 * t], i1 = ix[3 * t + 1], i2 = ix[3 * t + 2];
+      a.fromBufferAttribute(pos, i0); b.fromBufferAttribute(pos, i1).sub(a); c.fromBufferAttribute(pos, i2).sub(a);
+      const f = b.cross(c).dot(sun) < 0 ? 1 : 0; flip[t] = f; flipped += f;
+      const u = f ? useF : useK; u[i0] = u[i1] = u[i2] = 1;
+    }
+    if (!flipped) continue;
+    const remap = new Int32Array(nv).fill(-1); let nn = nv;
+    for (let v = 0; v < nv; v++) if (useF[v] && useK[v]) remap[v] = nn++;          // 양쪽이 나눠 쓰는 점 → 뒤집는 쪽에 새 점
+    for (const [name, attr] of Object.entries(g.attributes)) {
+      const { arr, stride, off } = raw(attr), k = attr.itemSize, out = new arr.constructor(nn * k);
+      for (let v = 0; v < nv; v++) for (let j = 0; j < k; j++) out[v * k + j] = arr[v * stride + off + j];
+      for (let v = 0; v < nv; v++) if (remap[v] >= 0) for (let j = 0; j < k; j++) out[remap[v] * k + j] = arr[v * stride + off + j];
+      if (name === "normal") {
+        for (let v = 0; v < nv; v++) {
+          const tv = remap[v] >= 0 ? remap[v] : useF[v] ? v : -1;                 // 뒤집는 삼각형만 쓰는 점은 그 자리에서, 나눠 쓰는 점은 새 점에서
+          if (tv >= 0) for (let j = 0; j < 3; j++) out[tv * k + j] = -out[tv * k + j];
+        }
+      }
+      g.setAttribute(name, new THREE.BufferAttribute(out, k, attr.normalized));
+    }
+    const nix = nn > 65535 ? new Uint32Array(ix.length) : new Uint16Array(ix.length);
+    for (let t = 0; t < nt; t++) {
+      const i0 = ix[3 * t], i1 = ix[3 * t + 1], i2 = ix[3 * t + 2];
+      if (!flip[t]) { nix[3 * t] = i0; nix[3 * t + 1] = i1; nix[3 * t + 2] = i2; continue; }
+      const r = (v) => (remap[v] >= 0 ? remap[v] : v);
+      nix[3 * t] = r(i0); nix[3 * t + 1] = r(i2); nix[3 * t + 2] = r(i1);
+    }
+    g.setIndex(new THREE.BufferAttribute(nix, 1));
+  }
+}
+
 const SHINE_SIZE = 512;
 function addTextureShine(mesh, material, modes) {
   const image = material.map?.image;
@@ -372,12 +423,14 @@ function prepareModel(gltf, def, renderer, baseGltf = null) {
   source.updateMatrixWorld(true);
   const brightened = new Set(); // 여러 조각이 나눠 쓰는 재질은 밝기를 한 번만 바꿔요
   const noNormals = [];          // 법선 없이 온 조각(코드로 만든 모델) — 다 놓은 뒤 면을 해 쪽으로 돌려요
+  const kitNormals = [];         // 법선을 담아 온 코드 모형 조각 — 법선은 살리고 면만 해 쪽으로
   source.traverse((object) => {
     if (!object.isMesh) return;
     // 해 그림자를 드리우고 받습니다. 법선이 없는(코드로 만든, 면마다 평평한) 모델은 그림자 계산용 법선만 만들어 둡니다.
     object.castShadow = options.castShadow !== false;
     object.receiveShadow = options.receiveShadow !== false;
     if (object.geometry && !object.geometry.attributes.normal) { object.geometry.computeVertexNormals(); noNormals.push(object); }
+    else if (object.userData.kitNormals) kitNormals.push(object);
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     materials.forEach((material) => {
       if (!material) return;
@@ -446,6 +499,7 @@ function prepareModel(gltf, def, renderer, baseGltf = null) {
       if (!object.isMesh) return;
       object.castShadow = object.receiveShadow = true;
       if (!object.geometry.attributes.normal) { object.geometry.computeVertexNormals(); noNormals.push(object); }
+      else if (object.userData.kitNormals) kitNormals.push(object);
       const materials = Array.isArray(object.material) ? object.material : [object.material];
       materials.forEach((material) => { if (material) material.side = THREE.DoubleSide; });
     });
@@ -488,6 +542,7 @@ function prepareModel(gltf, def, renderer, baseGltf = null) {
   const [east, north] = options.offsetMeters || [0, 0];
   root.position.set(east, 0, -north);
   faceSun(root, noNormals);
+  faceSunKeepNormals(root, kitNormals);
   root.userData.groundY = 0;
   root.userData.fittedSize = fitted.size.toArray();
   return root;
@@ -757,7 +812,11 @@ function loadLandmark(entry) {
 // GLB 를 받아 지도에 놓을 Group 으로. lite = 지도용 가벼운 모형(model.map, 움직이는 조각까지 한 파일에 합쳐져 있어요).
 // wanted(): 받는 사이에 필요 없어졌으면(지도를 멀리 당겼으면) 무거운 배치 계산(prepareModel)을 하지 않고 null 을 돌려줘요.
 function loadModelRoot(def, lite, wanted = null) {
-  const load = (url) => gltfLoader.loadAsync(new URL(url, document.baseURI).href);
+  // 코드로 만든 모형(glbkit)이면 조각마다 표시해 둬요 → prepareModel 이 면을 해 쪽으로 돌려요(faceSunKeepNormals)
+  const load = (url) => gltfLoader.loadAsync(new URL(url, document.baseURI).href).then((gltf) => {
+    if (/^glbkit/.test(gltf.asset?.generator || "")) gltf.scene.traverse((o) => { if (o.isMesh) o.userData.kitNormals = true; });
+    return gltf;
+  });
   if (lite) return load(def.model.map).then((gltf) => prepareModel(gltf, def, landmarkLayer.renderer, null));
   // 받침(model.base)은 없어도 건물은 보여야 하므로, 받침을 못 받으면 건물만 세웁니다.
   const baseLoad = def.model.base

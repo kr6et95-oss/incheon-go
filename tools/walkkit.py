@@ -4,7 +4,7 @@
 모양은 인터넷 사진(소래철교·소래포구 어선·소래습지 풍차·광성보 돈대·차이나타운 패루 등)을 보고 맞췄어요.
 """
 import numpy as np
-from glbkit import Mesh, hexcol, mix
+from glbkit import Mesh, hexcol, mix, leaf_clump
 from figures import (sphere, lathe, loft, flat, tube, ellipsoid, superellipse, frame, standing_person, seated_person,
                      life_ring, SKIN, HAIR, HAIR_STYLES, EYE)
 
@@ -110,6 +110,9 @@ def blob(m, x, y, z, r, col, seg=6):
         m.cyl((x, z), r * rs[k] + 1e-3, r * rs[k + 1] + 1e-3, y + r * ys[k], y + r * ys[k + 1], col, seg=seg, cap=False)
 
 
+def _seed(x, z, j): return int(abs(np.sin(x * 12.9898 + z * 78.233 + j * 37.719)) * 1e9)
+
+
 def tree(m, x, z, rnd, kind="round", y=0.0, scale=1.0, leaves=None, puffs=7):
     """나무: round(둥근 잎) · pine(소나무: 굽은 줄기와 층층 잎) · reed 는 따로."""
     k = scale
@@ -127,19 +130,21 @@ def tree(m, x, z, rnd, kind="round", y=0.0, scale=1.0, leaves=None, puffs=7):
             pad = stem + np.array([np.cos(a) * d, rnd.u(0.1, 0.5) * k, np.sin(a) * d])
             if j < npad - 1: tube(m, [stem, pad], [0.1 * k, 0.05 * k], bark, n=4)
             c = PINE[j % 3]
-            ellipsoid(m, tuple(pad), (rr, rr * 0.34, rr * 0.85), a, tint(c, 0.05), n=9, k=5, under=shade(c, 0.3))
+            leaf_clump(m, tuple(pad), (rr, rr * 0.34, rr * 0.85), a, tint(c, 0.05), under=shade(c, 0.34), seed=_seed(x, z, j), n=11, k=6, lump=0.8)
         return
     # 가로수(느티·벚나무 꼴): 살짝 굽은 줄기에서 가지 3개가 벌어지고, 잎 덩이 여러 개가 둥근 지붕처럼 모여요.
     # 덩이마다 아래쪽은 그늘색, 위는 햇빛 받은 밝은 색.
     LV = leaves if leaves is not None else LEAF
     h = rnd.u(5.5, 8) * k; r = rnd.u(2.0, 2.7) * k; base = LV[rnd.i(len(LV))]
     top = np.array([x + rnd.u(-0.3, 0.3) * k, y + h * 0.5, z + rnd.u(-0.3, 0.3) * k])
-    tube(m, [np.array([x, y, z]), np.array([x, y + h * 0.25, z]), top], [0.3 * k, 0.24 * k, 0.2 * k], TRUNK, n=6)
+    tube(m, [np.array([x, y - 0.1, z]), np.array([x, y + h * 0.25, z]), top], [0.34 * k, 0.24 * k, 0.2 * k], TRUNK, n=9,
+         cols=[shade(TRUNK, 0.15), TRUNK, tint(TRUNK, 0.06)])
     a0 = rnd.u(0, 2 * np.pi)
     for j in range(3):
         a = a0 + j * 2.1 + rnd.u(-0.3, 0.3)
         tip = top + np.array([np.cos(a) * r * 0.55, h * 0.18, np.sin(a) * r * 0.55])
-        tube(m, [top, tip], [0.16 * k, 0.08 * k], TRUNK, n=5)
+        mid = top * 0.55 + tip * 0.45 + np.array([0, h * 0.03, 0])                                   # 가지가 살짝 휘어 올라가요
+        tube(m, [top, mid, tip], [0.17 * k, 0.12 * k, 0.07 * k], TRUNK, n=7)
     cy = y + h * 0.74
     for j in range(puffs):
         if j == 0: cx, cz, yy, rr = x, z, cy + r * 0.3, r * 0.85
@@ -147,7 +152,8 @@ def tree(m, x, z, rnd, kind="round", y=0.0, scale=1.0, leaves=None, puffs=7):
             a = a0 + j * 0.9 + rnd.u(-0.25, 0.25); d = r * rnd.u(0.5, 0.7)
             cx, cz, yy, rr = top[0] + np.cos(a) * d, top[2] + np.sin(a) * d, cy + rnd.u(-0.35, 0.25) * r, r * rnd.u(0.58, 0.74)
         c = mix(base, LV[(j + 1) % len(LV)], rnd.u(0, 0.5))
-        ellipsoid(m, (cx, yy, cz), (rr, rr * 0.82, rr), rnd.u(0, np.pi), tint(c, 0.06), n=8, k=5, under=shade(c, 0.28))
+        leaf_clump(m, (cx, yy, cz), (rr, rr * 0.82, rr), rnd.u(0, np.pi), tint(c, 0.08), under=shade(c, 0.34), seed=_seed(x, z, j),
+                   **({"n": 18, "k": 9} if j == 0 else {}))                                    # 가운데 큰 덩이는 더 둥글게(가까이서 잘 보여요)
 
 
 def reeds(m, x, z, rnd, n=8, y=0.0, col=None, h=1.2):

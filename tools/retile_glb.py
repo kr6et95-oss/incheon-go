@@ -25,16 +25,23 @@ def retile(path, tile=120.0):
     name = node.get("name") or os.path.splitext(os.path.basename(path))[0]
     extras = js["scenes"][js.get("scene", 0)].get("extras")
     t0 = np.array(node.get("translation", [0.0, 0.0, 0.0])); s0 = float(node.get("scale", [1.0])[0])
-    T, C, G, Ns, names, _ = read_triangles(path)
+    T, C, G, Ns, names, _, W = read_triangles(path, normals=True)
+    if W is None:
+        js = read_glb(path)[0]
+        if any("NORMAL" in pr["attributes"] for m_ in js["meshes"] for pr in m_["primitives"]):
+            print(f"  주의: {path} 는 법선이 일부 조각에만 있어 모두 버려요(면마다 평평하게 보여요)")
+        W = np.zeros((len(T), 3, 3), np.int8); hasN = False
+    else: hasN = True
     ppl = np.array(["-people-" in names[k] for k in Ns])
-    PT, PC, PG, PN = T[ppl], C[ppl], G[ppl], Ns[ppl]; T, C, G = T[~ppl], C[~ppl], G[~ppl]
+    PT, PC, PG, PN, PW = T[ppl], C[ppl], G[ppl], Ns[ppl], W[ppl]; T, C, G, W = T[~ppl], C[~ppl], G[~ppl], W[~ppl]
+    N4 = lambda w: np.concatenate([w.reshape(-1, 3), np.zeros((len(w.reshape(-1, 3)), 1), np.int8)], 1)
     pnode = {n.get("name"): n for n in js["nodes"] if isp(n)}
     # 원래 16비트 눈금(같은 원점·같은 간격)을 그대로 써요: 꼭짓점이 한 점도 움직이지 않고, 칸 경계에 틈도 안 생겨요.
-    Q = np.round((T.reshape(-1, 3) - t0) / s0).astype(np.int64); Cf = C.reshape(-1, 4)
+    Q = np.round((T.reshape(-1, 3) - t0) / s0).astype(np.int64); Cf = C.reshape(-1, 4); Wf = N4(W)
     assert np.abs(Q).max() <= 32767
-    # 같은 자리·같은 색 꼭짓점은 하나로 (원래 파일처럼 인덱스로 나눠 써요)
-    _, first, inv = np.unique(np.concatenate([Q, Cf.astype(np.int64)], 1), axis=0, return_index=True, return_inverse=True)
-    V, Cv, tri = Q[first].astype(np.int16), Cf[first], inv.reshape(-1, 3)
+    # 같은 자리·같은 색·같은 법선 꼭짓점은 하나로 (원래 파일처럼 인덱스로 나눠 써요)
+    _, first, inv = np.unique(np.concatenate([Q, Cf.astype(np.int64), Wf.astype(np.int64)], 1), axis=0, return_index=True, return_inverse=True)
+    V, Cv, Wv, tri = Q[first].astype(np.int16), Cf[first], Wf[first], inv.reshape(-1, 3)
     cen = T.mean(1)
     ix = np.floor((cen[:, 0] - cen[:, 0].min()) / tile).astype(np.int64); iz = np.floor((cen[:, 2] - cen[:, 2].min()) / tile).astype(np.int64)
     packs, nodes = [], []
@@ -43,16 +50,16 @@ def retile(path, tile=120.0):
         used, li = np.unique(tri[s].ravel(), return_inverse=True); lt = li.reshape(-1, 3); g = G[s]
         groups = [x for x in (lt[~g], lt[g]) if len(x)]
         mats = [0, 1] if len(groups) == 2 else ([1] if g.all() else [0])
-        packs.append((V[used], Cv[used], groups, mats, t0, s0, None))
+        packs.append((V[used], Cv[used], groups, mats, t0, s0, None, Wv[used] if hasN else None))
         nodes.append({"name": f"{name}-{kx}_{kz}", "mesh": len(packs) - 1, "translation": t0.tolist(), "scale": [s0] * 3})
     for k in sorted(set(PN.tolist())):                                    # 사람 칸: 같은 눈금으로 다시 담기만
         nd = pnode[names[k]]; tp = np.array(nd.get("translation", [0.0, 0.0, 0.0])); sp = float(nd.get("scale", [1.0])[0])
-        s = PN == k; Qp = np.round((PT[s].reshape(-1, 3) - tp) / sp).astype(np.int64); Cp = PC[s].reshape(-1, 4)
+        s = PN == k; Qp = np.round((PT[s].reshape(-1, 3) - tp) / sp).astype(np.int64); Cp = PC[s].reshape(-1, 4); Wp = N4(PW[s])
         assert np.abs(Qp).max() <= 32767
-        _, first, inv = np.unique(np.concatenate([Qp, Cp.astype(np.int64)], 1), axis=0, return_index=True, return_inverse=True)
+        _, first, inv = np.unique(np.concatenate([Qp, Cp.astype(np.int64), Wp.astype(np.int64)], 1), axis=0, return_index=True, return_inverse=True)
         lt = inv.reshape(-1, 3); g = PG[s]; groups = [x for x in (lt[~g], lt[g]) if len(x)]
         mats = [0, 1] if len(groups) == 2 else ([1] if g.all() else [0])
-        packs.append((Qp[first].astype(np.int16), Cp[first], groups, mats, tp, sp, None))
+        packs.append((Qp[first].astype(np.int16), Cp[first], groups, mats, tp, sp, None, Wp[first] if hasN else None))
         nodes.append({"name": names[k], "mesh": len(packs) - 1, "translation": tp.tolist(), "scale": [sp] * 3})
     print(f"retile {path}: {len(T)} tris -> {len(packs)} tiles of {tile} m")
     _write_packed(path, name, packs, nodes, list(range(len(nodes))), extras)

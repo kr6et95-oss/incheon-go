@@ -18,7 +18,7 @@ HAIR_STYLES = ("short", "short", "long", "pony", "bun")
 def _people_mark(kind):
     """사람 그리기에 덧씌워요: 그린 꼭짓점 범위와 옷차림을 m.people 에 적어 둬요(glbkit.split_people 이 떼어 내요).
     자리 표시 점 3개(발 가운데·앞·위)를 삼각형 없이 덧붙여, 뒤에 모형을 옮기거나 돌려도 자리·방향·크기를 다시 읽어요.
-    조각상(사람 피부색이 아님)·앞치마·장화·구명조끼·노 젓는 팔·다리 없는 사람은 굽힌 모양 그대로 둬요."""
+    조각상(사람 피부색이 아님)·노 젓는 팔·다리 없는 사람은 굽힌 모양 그대로 둬요. 앞치마·장화·구명조끼는 색을 적어 게임이 같이 입혀요."""
     import inspect, functools
     def deco(fn):
         sig = inspect.signature(fn)
@@ -30,14 +30,13 @@ def _people_mark(kind):
             A = sig.bind(m, *a, **kw); A.apply_defaults(); A = dict(A.arguments)
             skin = SKIN[0] if A.get("skin") is None else A["skin"]
             if not any(np.allclose(skin, q) for q in SKIN): return out
-            if A.get("apron") is not None or A.get("boots") is not None or A.get("vest") is not None: return out
             if kind == "sit" and (A.get("arms") != "lap" or A.get("legs") is not True): return out
             v1 = len(m.p); x, y, z, yaw, k = A["x"], A["y"], A["z"], A["yaw"], A["scale"]
             c, s_ = np.cos(yaw), np.sin(yaw)
             m.p += [np.array([x, y, z], float), np.array([x + 0.25 * k * c, y, z - 0.25 * k * s_], float), np.array([x, y + 0.5 * k, z], float)]
             m.c += [list(SHOE)] * 3
             A["skin"] = skin; A["hair"] = HAIR[0] if A.get("hair") is None else A["hair"]
-            rec.append({"kind": kind, "v0": v0, "v1": v1, "a": v1, "attrs": {q: A.get(q) for q in ("shirt", "pants", "hair", "skin", "style", "sleeve", "skirt", "bag", "cap", "pose")}})
+            rec.append({"kind": kind, "v0": v0, "v1": v1, "a": v1, "attrs": {q: A.get(q) for q in ("shirt", "pants", "hair", "skin", "style", "sleeve", "skirt", "bag", "cap", "pose", "apron", "boots", "vest")}})
             return out
         return wrap
     return deco

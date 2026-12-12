@@ -15,7 +15,7 @@ import os, sys, json, math
 os.environ.setdefault("GLB_AO_POINTS", "6000000")                                    # 넓은 언덕 장면이라 그늘 굽기 점을 넉넉히
 import numpy as np
 from glbkit import Mesh, hexcol, mix, save_parts
-from figures import standing_person, sphere, lathe, ellipsoid, frame, SKIN, HAIR
+from figures import standing_person, sphere, lathe, ellipsoid, frame, tube, SKIN, HAIR
 from walkkit import (hangul_text, car, add_walkers, Rand, shade, tint, railing, tree, lamp, bench, crowd_person, place, cloth_flag,
                      hanok_roof, red_lantern, stone_lantern_cn, stone_lantern_jp, stone_lion, GRANITE, PILLAR, DAN_G, DAN_R, DAN_B,
                      GOLD, shop_building, spoked_wheel, soft_t, soft_quad)
@@ -33,6 +33,105 @@ C = {k: hexcol(v) for k, v in dict(
     back="#a9a296", back2="#9f9889", grass="#7fa35a", grass2="#6f9550", brick="#9a5a4c", brick2="#8c5145", cobble="#8f8d8c",
     cobble2="#7f7d7d", conc="#b9b2a6", conc2="#aaa397", asph="#56585c", asph2="#4d4f53", step="#c3bcae", step2="#b5ae9f",
     plaza="#b2a894", plaza2="#a69c88", line="#eeeeea", yline="#e2b23a", glass="#3f5664", glass2="#4d6570", lit="#ecd9a2").items()}
+
+# ── 장식 도우미 (2026-12-12 손질: 테두리·창틀·처마·난간을 사진처럼) ─────────────────────
+# 새 장식은 따로 된 난수만 써요 → 원래 rnd 의 뽑기 순서(건물 색·창 색·사람)는 그대로예요.
+DR = Rand(1234)
+WOOD_D, WOOD_R, GOLD2 = hexcol("#3e2620"), hexcol("#6e231c"), hexcol("#c9962e")
+STONE_W, STONE_G = hexcol("#e4ddcc"), hexcol("#b9b2a3")
+def slab(mm, x0, x1, y0, y1, z0, z1, col, top=None, sides=True, bottom=True, back=False):
+    """로컬 좌표 상자 (x0~x1, y0~y1, z0~z1). 벽에 붙는 뒷면(z0)은 기본으로 안 그려요 (세모 아끼기)."""
+    mm.quad((x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1), col)
+    if top is not False: mm.quad((x0, y1, z0), (x0, y1, z1), (x1, y1, z1), (x1, y1, z0), top if top is not None else col)
+    if bottom: mm.quad((x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1), col)
+    if sides:
+        mm.quad((x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0), col)
+        mm.quad((x1, y0, z1), (x1, y0, z0), (x1, y1, z0), (x1, y1, z1), col)
+    if back: mm.quad((x1, y0, z0), (x0, y0, z0), (x0, y1, z0), (x1, y1, z0), col)
+def wbox(mm, o, tx, nz, u0, u1, y0, y1, d0, d1, col, top=None, bottom=True, sides=True, topf=True):
+    """sides = True(양쪽) · False · 0(u0 쪽만) · 1(u1 쪽만)."""
+    """벽 기준 상자: o = 벽 위 기준점 (x, z), tx = 벽을 따라가는 방향, nz = 바깥 방향. u = 벽을 따라, d = 바깥으로."""
+    P = lambda u, y, d: np.array([o[0] + tx[0] * u + nz[0] * d, y, o[1] + tx[1] * u + nz[1] * d])
+    mm.quad(P(u0, y0, d1), P(u1, y0, d1), P(u1, y1, d1), P(u0, y1, d1), col)
+    if topf: mm.quad(P(u0, y1, d0), P(u0, y1, d1), P(u1, y1, d1), P(u1, y1, d0), top if top is not None else col)
+    if bottom: mm.quad(P(u0, y0, d0), P(u1, y0, d0), P(u1, y0, d1), P(u0, y0, d1), col)
+    if sides is True or (sides is not False and sides == 0): mm.quad(P(u0, y0, d0), P(u0, y0, d1), P(u0, y1, d1), P(u0, y1, d0), col)
+    if sides is True or (sides is not False and sides == 1): mm.quad(P(u1, y0, d1), P(u1, y0, d0), P(u1, y1, d0), P(u1, y1, d1), col)
+def win_frame(mm, x0, x1, y0, y1, z, col, t=0.09, d=0.08, mull=1, transom=None, sill=None, head=None):
+    """로컬 창틀: 바깥 테(양옆·위·아래) + 가운데 살(mull 개) + 가로 살(transom 높이). z = 유리면."""
+    slab(mm, x0 - t, x0, y0, y1, z, z + d, col, bottom=False, top=False); slab(mm, x1, x1 + t, y0, y1, z, z + d, col, bottom=False, top=False)
+    slab(mm, x0 - t, x1 + t, y1, y1 + t, z, z + d, col); slab(mm, x0 - t, x1 + t, y0 - t, y0, z, z + d, col, bottom=False)
+    zf = z + d * 0.5                                                                                     # 살은 앞면만 (얇아서 옆면이 거의 안 보여요)
+    for k in range(mull): u = x0 + (x1 - x0) * (k + 1) / (mull + 1); mm.quad((u - t * 0.3, y0, zf), (u + t * 0.3, y0, zf), (u + t * 0.3, y1, zf), (u - t * 0.3, y1, zf), col)
+    if transom is not None: mm.quad((x0, transom - t * 0.3, zf), (x1, transom - t * 0.3, zf), (x1, transom + t * 0.3, zf), (x0, transom + t * 0.3, zf), col)
+    if sill is not None: slab(mm, x0 - t - 0.06, x1 + t + 0.06, y0 - t - 0.08, y0 - t, z, z + d + 0.1, sill)
+    if head is not None: slab(mm, x0 - t - 0.08, x1 + t + 0.08, y1 + t, y1 + t + 0.12, z, z + d + 0.08, head)
+def bordered_sign(mm, cx, y0, w, h, z, face, border, depth=0.12, bw=0.07):
+    """테두리가 도드라진 간판: 바탕 판 + 둘레 테 (앞으로 조금 나와요)."""
+    slab(mm, cx - w / 2, cx + w / 2, y0, y0 + h, z, z + depth, face)
+    for a, b, c, d in ((cx - w / 2, cx + w / 2, y0 + h - bw, y0 + h), (cx - w / 2, cx + w / 2, y0, y0 + bw),
+                       (cx - w / 2, cx - w / 2 + bw, y0 + bw, y0 + h - bw), (cx + w / 2 - bw, cx + w / 2, y0 + bw, y0 + h - bw)):
+        slab(mm, a, b, c, d, z + depth, z + depth + 0.035, border, bottom=False)
+def tile_eave(mm, x0, x1, y_wall, y_edge, z_wall, z_edge, tile, tile2, fascia, under, rib=0.24, ends=True, cap=None, lite=False, curl=1.0):
+    """벽에 붙은 기와 처마 (로컬): 기와면 + 골 기와(둥근 줄) + 처마 끝 막새 + 서까래 끝 점 + 밑판 + 양 끝 들린 귀."""
+    n = max(2, int((x1 - x0) / rib)); du = (x1 - x0) / n
+    for j in range(n):                                                                                   # 기와면 (암키와 줄)
+        u0 = x0 + j * du; mm.quad((u0, y_wall, z_wall), (u0 + du, y_wall, z_wall), (u0 + du, y_edge, z_edge), (u0, y_edge, z_edge), tile if j % 2 else tile2)
+    for j in range(n + 1 if not lite else 0):                                                            # 수키와 골 (도드라진 줄)
+        u = x0 + j * du; rc = shade(tile, 0.12)                                                         # 골 = 지붕 모양 두 면 (세모 4개)
+        mm.quad((u - 0.06, y_wall, z_wall), (u, y_wall + 0.07, z_wall), (u, y_edge + 0.07, z_edge + 0.04), (u - 0.06, y_edge, z_edge + 0.04), rc)
+        mm.quad((u, y_wall + 0.07, z_wall), (u + 0.06, y_wall, z_wall), (u + 0.06, y_edge, z_edge + 0.04), (u, y_edge + 0.07, z_edge + 0.04), tint(rc, 0.12))
+        mm.quad((u - 0.05, y_edge - 0.02, z_edge + 0.05), (u + 0.05, y_edge - 0.02, z_edge + 0.05), (u + 0.05, y_edge + 0.1, z_edge + 0.05), (u - 0.05, y_edge + 0.1, z_edge + 0.05), shade(tile, 0.3))
+    mm.beam((x0 - 0.05, y_wall + 0.08, z_wall + 0.06), (x1 + 0.05, y_wall + 0.08, z_wall + 0.06), 0.16, 0.16, cap if cap is not None else shade(tile, 0.2))   # 벽에 붙은 마루
+    th = 0.14                                                                                            # 밑판 (처마 밑 단청)
+    mm.quad((x0, y_wall - th, z_wall), (x1, y_wall - th, z_wall), (x1, y_edge - th, z_edge), (x0, y_edge - th, z_edge), under)
+    slab(mm, x0 - 0.04, x1 + 0.04, y_edge - th - 0.16, y_edge - 0.02, z_edge - 0.12, z_edge, fascia, back=True)  # 처마 도리(띠)
+    if ends and not lite:                                                                                # 서까래 끝 (파랑·초록 점)
+        for j in range(n):
+            u = x0 + (j + 0.5) * du; c = DAN_B if j % 2 else DAN_G
+            mm.quad((u - 0.05, y_edge - th - 0.13, z_edge + 0.002), (u + 0.05, y_edge - th - 0.13, z_edge + 0.002), (u + 0.05, y_edge - th - 0.04, z_edge + 0.002), (u - 0.05, y_edge - th - 0.04, z_edge + 0.002), c)
+    for s, xe in ((-1, x0), (1, x1)):                                                                    # 귀 끝이 위로 휘어 올라가요
+        a = np.array([xe, y_edge + 0.02, z_edge]); mm.beam(a, a + np.array([s * 0.3, 0.26, 0.14]) * curl, 0.12 * min(1, curl + 0.2), 0.12 * min(1, curl + 0.2), shade(tile, 0.15))
+def disc(mm, c, axis, r, col, n=16, ring=None):
+    """원판 (북돌 면·둥근 장식): c 가운데, axis 바라보는 방향. ring=(반지름, 색) 이면 가운데에 한 겹 더."""
+    c = np.asarray(c, float); a = np.asarray(axis, float); a /= np.linalg.norm(a)
+    u = np.cross(a, [0, 1.0, 0] if abs(a[1]) < 0.9 else [1.0, 0, 0]); u /= np.linalg.norm(u); v = np.cross(a, u)
+    for rr, cc, off in ((r, col, 0.0),) + (((ring[0], ring[1], 0.012),) if ring else ()):
+        ph = np.linspace(0, 2 * np.pi, n + 1)
+        for k in range(n): mm.tri(c + a * off, c + a * off + rr * (np.cos(ph[k]) * u + np.sin(ph[k]) * v), c + a * off + rr * (np.cos(ph[k + 1]) * u + np.sin(ph[k + 1]) * v), cc)
+def glyph(mm, cx, cy, s, z, col, seed):
+    """간판 한자처럼 보이는 획 (가로·세로·삐침 막대). 진짜 글자는 아니고 멀리서 글씨로 읽히게만 해요."""
+    r = np.random.default_rng(seed + 9001); t = s * 0.12; h = s / 2
+    def bar(x0, y0, x1, y1):                                                                             # (x0,y0)→(x1,y1) 굵기 t 획
+        d = np.array([x1 - x0, y1 - y0]); L = np.hypot(*d) + 1e-9; n = np.array([-d[1], d[0]]) / L * t / 2
+        mm.quad((cx + x0 - n[0], cy + y0 - n[1], z), (cx + x1 - n[0], cy + y1 - n[1], z), (cx + x1 + n[0], cy + y1 + n[1], z), (cx + x0 + n[0], cy + y0 + n[1], z), col)
+    kind = r.integers(0, 4)
+    if kind == 0:                                                                                        # 口 + 가운데 세로 (中 느낌)
+        bar(-h * 0.7, h * 0.35, h * 0.7, h * 0.35); bar(-h * 0.7, -h * 0.3, h * 0.7, -h * 0.3); bar(-h * 0.7, h * 0.35, -h * 0.7, -h * 0.3)
+        bar(h * 0.7, h * 0.35, h * 0.7, -h * 0.3); bar(0, h, 0, -h)
+    elif kind == 1:                                                                                      # 가로 여럿 + 세로 (華·春 느낌)
+        for yy in np.linspace(h * 0.8, -h * 0.5, int(r.integers(3, 5))): ww = h * r.uniform(0.55, 0.95); bar(-ww, yy, ww, yy)
+        bar(0, h * 0.95, 0, -h * 0.2); bar(0, -h * 0.2, -h * 0.8, -h); bar(0, -h * 0.2, h * 0.8, -h)
+    elif kind == 2:                                                                                      # 왼쪽 변 + 오른쪽 몸 (街·館 느낌)
+        bar(-h * 0.55, h, -h * 0.85, h * 0.3); bar(-h * 0.6, h * 0.45, -h * 0.6, -h)
+        for yy in (h * 0.8, h * 0.2, -h * 0.4): bar(-h * 0.2, yy, h * 0.85, yy)
+        bar(h * 0.32, h, h * 0.32, -h); bar(h * 0.85, h * 0.8, h * 0.85, -h * 0.9)
+    else:                                                                                                # 위 지붕 + 아래 두 다리 (家·食 느낌)
+        bar(0, h, 0, h * 0.75); bar(-h * 0.85, h * 0.7, h * 0.85, h * 0.7); bar(-h * 0.85, h * 0.7, -h * 0.85, h * 0.45)
+        bar(-h * 0.5, h * 0.2, h * 0.5, h * 0.2); bar(0, h * 0.2, -h * 0.75, -h); bar(0, h * 0.2, h * 0.75, -h); bar(-h * 0.5, -h * 0.35, h * 0.5, -h * 0.35)
+def lattice_rail(mm, x0, x1, y, h, z, col, post_col=None, step=0.9, cap=None):
+    """중국식 난간 (로컬 x 방향): 위아래 가로대, 기둥(머리 장식), 사이마다 '回' 무늬 격자."""
+    post_col = post_col if post_col is not None else col
+    n = max(1, int(round((x1 - x0) / step))); du = (x1 - x0) / n
+    slab(mm, x0, x1, y + h - 0.07, y + h, z - 0.05, z + 0.05, cap if cap is not None else col, back=True)
+    slab(mm, x0, x1, y + 0.08, y + 0.15, z - 0.03, z + 0.03, col, back=True)
+    for k in range(n + 1):
+        u = x0 + k * du; slab(mm, u - 0.06, u + 0.06, y, y + h + 0.1, z - 0.06, z + 0.06, post_col, bottom=False)
+        if k < n:
+            a, b = u + 0.14, u + du - 0.14; yb, yt = y + 0.25, y + h - 0.17
+            q = 0.025                                                                                    # 回 무늬: 얇은 판 띠 (앞면만)
+            for x0_, x1_, y0_, y1_ in ((a, b, yb - q, yb + q), (a, b, yt - q, yt + q), (a - q, a + q, yb, yt), (b - q, b + q, yb, yt), ((a + b) / 2 - q, (a + b) / 2 + q, yb, yt)):
+                mm.quad((x0_, y0_, z), (x1_, y0_, z), (x1_, y1_, z), (x0_, y1_, z), col)
 
 # ── 땅 높이 ──────────────────────────────────────────────────────────
 EL = np.array(D["elev"]["h"], float); EST = float(D["elev"]["step"])
@@ -117,6 +216,10 @@ def H(x, z):
     g = G0(x, z); d, rh, hw, _ = nearest_road(x, z)
     w = np.clip((hw + 5.0 - d) / 4.5, 0, 1); return g * (1 - w) + rh * w
 def H1(x, z): return float(H(x, z)[0])
+# 걸어 다니며 가까이 보는 길 (자세한 창틀·처마돌은 이 길에서 보이는 건물에만 — 세모 아끼기)
+WALK_NAMES = ("차이나타운로44번길", "차이나타운로", "차이나타운로55번길", "신포로23번길", "신포로27번길", "경계계단")
+WALK_PTS = np.concatenate([r["P"] for r in ROADS if r["name"] in WALK_NAMES] + [np.array([[-64.0, -40.0], [-64.0, -9.0], [-55.0, -12.0], [-43.0, -12.0]])])
+def near_walk(x, z, r=14.0): return bool(((WALK_PTS[:, 0] - x) ** 2 + (WALK_PTS[:, 1] - z) ** 2).min() < r * r)
 
 # ── 공원(자유공원) · 차지한 땅(길·건물) 칸 ───────────────────────────────────
 PARKS = [np.array(a["pts"]) for a in D["areas"]]
@@ -278,42 +381,81 @@ def tri_poly(pts):
 
 def facade(mm, w, style, k, floors_h, top_h, rname=""):
     """가게 앞면 한 칸(로컬: 가운데 x = 0, 앞면 z = 0, 앞 = +z, 바닥 y = 0). w = 칸 너비."""
-    if style == "cn":
-        mm.box((0, 0.0, 0.03), (w - 0.5, 2.9, 0.06), C["glass"])                                         # 1층 유리문
-        for u in (-w / 2 + 0.2, w / 2 - 0.2): mm.box((u, 0.0, 0.18), (0.32, 3.4, 0.32), PILLAR)           # 붉은 기둥
+    if style == "cn":                                                                                    # 사진: 붉은 기둥·금색 글씨 간판·초록 기와 처마·홍등
+        fr = WOOD_R if k % 3 else WOOD_D; near = LOD["near"]                                             # 가게 문틀 색 · 가까이 보이는 가게인지
+        mm.box((0, 0.0, 0.03), (w - 0.5, 2.9, 0.06), C["glass"])                                         # 1층 유리 (안쪽)
+        slab(mm, -w / 2 + 0.3, w / 2 - 0.3, 0.0, 0.3, 0.0, 0.16, STONE_G, top=STONE_W)                   # 돌 기단 띠
+        dw = min(1.7, w * 0.38)                                                                          # 가운데 문 폭
+        for s in (-1, 1) if near else ():                                                                # 양옆 진열창: 아래 붉은 판 + 창살
+            a, b = sorted((s * (dw / 2 + 0.12), s * (w / 2 - 0.4)))
+            if b - a < 0.5: continue
+            slab(mm, a, b, 0.3, 0.95, 0.06, 0.13, fr, top=GOLD2)
+            if near: slab(mm, a + 0.1, b - 0.1, 0.4, 0.85, 0.13, 0.15, shade(fr, 0.25), sides=False)    # 판 가운데 오목한 칸 느낌
+            win_frame(mm, a + 0.09, b - 0.09, 1.04, 2.3, 0.06, fr, t=0.09, d=0.07, mull=(1 if b - a < 1.6 else 2) if near else 0)
+        for s in (-1, 1) if near else (): slab(mm, s * dw / 2 - 0.07, s * dw / 2 + 0.07, 0.0, 2.45, 0.06, 0.18, fr, bottom=False)   # 문설주
+        slab(mm, -w / 2 + 0.3, w / 2 - 0.3, 2.3, 2.5, 0.06, 0.2, fr)                                       # 문 위 가로대
+        if near: mm.quad((-w / 2 + 0.35, 2.5, 0.075), (w / 2 - 0.35, 2.5, 0.075), (w / 2 - 0.35, 2.88, 0.075), (-w / 2 + 0.35, 2.88, 0.075), C["lit"])   # 교창 뒤 따뜻한 불빛
+        for i in range(max(2, int((w - 0.8) / 0.32)) if near else 0):                                    # 문 위 창살 (교창)
+            u = -w / 2 + 0.55 + i * 0.32
+            if u > w / 2 - 0.5: break
+            mm.quad((u - 0.025, 2.5, 0.09), (u + 0.025, 2.5, 0.09), (u + 0.025, 2.88, 0.09), (u - 0.025, 2.88, 0.09), fr)
+        for u in (-w / 2 + 0.2, w / 2 - 0.2):                                                            # 붉은 기둥: 돌 받침 · 금색 띠
+            mm.box((u, 0.0, 0.18), (0.32, 3.4, 0.32), PILLAR)
+            slab(mm, u - 0.23, u + 0.23, 0.0, 0.36, -0.05, 0.41, STONE_G, top=STONE_W, bottom=False)
+            if near: slab(mm, u - 0.18, u + 0.18, 2.72, 2.86, 0.0, 0.36, GOLD, bottom=False)
+        slab(mm, -w / 2, w / 2, 2.9, 3.02, 0.0, 0.36, DAN_G, top=DAN_B)                                  # 간판 아래 단청 들보
+        slab(mm, -w / 2 + 0.05, w / 2 - 0.05, 2.93, 2.97, 0.36, 0.375, GOLD, sides=False, bottom=False)
         sign = hexcol(["#c8312c", "#1f3f6f", "#1c1c1e", "#c8312c", "#2f6a4f"][k % 5])
-        mm.box((0, 3.0, 0.2), (w - 0.3, 0.85, 0.14), sign)                                                # 가로 간판
-        nch = max(2, int((w - 1.0) / 0.9))
-        for i in range(nch): mm.box((-(nch - 1) * 0.45 + i * 0.9, 3.12, 0.28), (0.6, 0.6, 0.04), GOLD if k % 5 != 3 else hexcol("#f6ead0"))
+        if near: bordered_sign(mm, 0, 3.02, w - 0.3, 0.83, 0.13, sign, GOLD if k % 5 != 1 else hexcol("#e9e1cc"), depth=0.14, bw=0.07)   # 가로 간판 (금테)
+        else: mm.box((0, 3.02, 0.2), (w - 0.3, 0.83, 0.14), sign)
+        nch = max(2, int((w - 1.0) / 0.9)); gc = GOLD if k % 5 != 3 else hexcol("#f6ead0")
+        for i in range(nch): glyph(mm, -(nch - 1) * 0.45 + i * 0.9, 3.44, 0.56, 0.28, gc, k * 13 + i)  # 금색 한자 (획)
         tiles = (hexcol("#2f7a5a"), hexcol("#3a8a66")) if k % 3 else (hexcol("#c9a23a"), hexcol("#b8902e"))
-        nt = max(2, int(w / 0.6))
-        for j in range(nt):                                                                              # 1층 위 기와 처마
-            u0 = -w / 2 - 0.1 + j * (w + 0.2) / nt; u1 = u0 + (w + 0.2) / nt
-            mm.quad((u0, 4.2, 0.05), (u1, 4.2, 0.05), (u1, 3.85, 1.05), (u0, 3.85, 1.05), tiles[j % 2])
-        mm.box((0, 3.82, 1.0), (w + 0.2, 0.08, 0.1), hexcol("#c8312c"))
-        for s in (-1, 1): mm.beam((s * (w / 2 + 0.05), 3.85, 1.05), (s * (w / 2 + 0.35), 4.15, 1.25), 0.1, 0.1, tiles[0])   # 들린 끝
-        red_lantern(mm, 0.0, 3.8, 0.95, r=0.24)
-        if floors_h > 6.0 and k % 2 == 0:                                                                 # 2층 발코니 난간
-            mm.box((0, 4.3, 0.45), (w - 0.4, 0.12, 0.9), hexcol("#6a2a22"))
-            railing(mm, [(-w / 2 + 0.3, 0.88), (w / 2 - 0.3, 0.88)], 4.42, 0.85, hexcol("#2f7a5a") if k % 4 else hexcol("#c8312c"), post=0.5, w=0.05, bars=2)
-        if k % 4 == 1 and top_h > 7.0:                                                                     # 세로 간판
-            u = w / 2 - 0.45; mm.box((u, 4.5, 0.45), (0.45, min(3.6, top_h - 5.0), 0.12), hexcol("#c8312c") if k % 2 else hexcol("#e0b23a"))
-            for i in range(int(min(3.6, top_h - 5.0) / 0.6)): mm.box((u, 4.65 + i * 0.6, 0.52), (0.28, 0.32, 0.03), GOLD if k % 2 else hexcol("#c8312c"))
+        tile_eave(mm, -w / 2 - 0.04, w / 2 + 0.04, 4.2, 3.86, 0.05, 1.05, tiles[0], tiles[1], hexcol("#c8312c"), DAN_G, rib=0.36, lite=not near)   # 1층 위 기와 처마
+        for u in (-w / 2 + 0.2, w / 2 - 0.2):                                                            # 처마 받침 까치발 (금·초록)
+            mm.beam((u, 3.4, 0.34), (u, 3.72, 0.92), 0.12, 0.12, DAN_G)
+        red_lantern(mm, 0.0, 3.76, 0.85, r=0.24)
+        if floors_h > 6.0 and k % 2 == 0:                                                                 # 2층 발코니: 단청 바닥판 · 까치발 · 회(回)무늬 난간
+            rc = hexcol("#2f7a5a") if k % 4 else hexcol("#c8312c")
+            slab(mm, -w / 2 + 0.2, w / 2 - 0.2, 4.45, 4.6, 0.0, 0.95, hexcol("#6a2a22"), top=hexcol("#8a3a2e"))
+            slab(mm, -w / 2 + 0.2, w / 2 - 0.2, 4.47, 4.58, 0.95, 0.99, GOLD, sides=False, top=GOLD)
+            if near: lattice_rail(mm, -w / 2 + 0.3, w / 2 - 0.3, 4.6, 0.85, 0.88, rc, post_col=hexcol("#c8312c"), step=1.0, cap=GOLD2)
+            else: railing(mm, [(-w / 2 + 0.3, 0.88), (w / 2 - 0.3, 0.88)], 4.6, 0.85, rc, post=0.9, w=0.05, bars=2)
+        if k % 4 == 1 and top_h > 7.0:                                                                     # 세로 간판 (팔걸이로 벽에 매달아요)
+            u = w / 2 - 0.45; hh = min(3.6, top_h - 5.0); vc = hexcol("#c8312c") if k % 2 else hexcol("#e0b23a")
+            mm.box((u, 4.5, 0.45), (0.45, hh, 0.12), vc)
+            for y_, d_ in ((4.5, 0.0), (4.5 + hh - 0.05, 0.0)): mm.box((u, y_ - 0.04, 0.45), (0.53, 0.08, 0.16), GOLD)
+            for y_ in (4.7, 4.5 + hh - 0.25): mm.beam((u, y_, 0.0), (u, y_, 0.4), 0.05, 0.05, hexcol("#2a2a2a"))
+            for i in range(int(hh / 0.6)): glyph(mm, u, 4.75 + i * 0.6 + 0.2, 0.3, 0.52, GOLD if k % 2 else hexcol("#c8312c"), k * 7 + i)
     elif style == "jp":
         kind = k % 3
         if kind < 2:                                                                                     # 일본식 목조 상점
             wood = hexcol(["#5a4636", "#6b5442", "#4f3e31"][k % 3])
             mm.box((0, 0.0, 0.03), (w - 0.2, 3.0, 0.08), wood)
-            for i in range(int((w - 0.6) / 0.25)): mm.box((-w / 2 + 0.4 + i * 0.25, 0.25, 0.1), (0.05, 2.4, 0.05), shade(wood, 0.25))
-            nt = max(2, int(w / 0.8))
-            for j in range(nt):
-                u0 = -w / 2 + j * w / nt; mm.quad((u0, 3.35, 0.0), (u0 + w / nt, 3.35, 0.0), (u0 + w / nt, 3.0, 0.9), (u0, 3.0, 0.9), hexcol("#4a4e54") if j % 2 else hexcol("#575b62"))
-            mm.box((0, 3.55, 0.08), (min(2.6, w - 0.6), 0.55, 0.08), hexcol("#2a2a2a")); mm.box((0, 3.62, 0.13), (min(2.2, w - 1.0), 0.38, 0.02), hexcol("#e8e4d8"))
+            slab(mm, -w / 2 + 0.1, w / 2 - 0.1, 0.0, 0.22, 0.0, 0.16, STONE_G, top=STONE_W)                # 돌 문턱
+            for u in (-w / 2 + 0.16, w / 2 - 0.16): slab(mm, u - 0.12, u + 0.12, 0.0, 3.1, 0.06, 0.22, shade(wood, 0.3), bottom=False)   # 굵은 나무 기둥
+            for y_ in (0.22, 2.62): slab(mm, -w / 2 + 0.28, w / 2 - 0.28, y_, y_ + 0.12, 0.06, 0.16, shade(wood, 0.3))       # 문틀 위아래
+            st_ = 0.25 if LOD["near"] else 0.5
+            for i in range(int((w - 0.6) / st_)): slab(mm, -w / 2 + 0.375 + i * st_, -w / 2 + 0.425 + i * st_, 0.34, 2.62, 0.11, 0.15, shade(wood, 0.25), bottom=False, sides=False)   # 격자 살 (고시)
+            if k % 2 == 0:                                                                                # 쪽빛 노렌 (가게 천 가림막)
+                for j in range(3): u0 = -0.75 + j * 0.5; mm.quad((u0 + 0.02, 2.0, 0.2), (u0 + 0.48, 2.0, 0.2), (u0 + 0.48, 2.6, 0.2), (u0 + 0.02, 2.6, 0.2), hexcol("#2c3e63"))
+                mm.beam((-0.85, 2.6, 0.2), (0.85, 2.6, 0.2), 0.04, 0.04, hexcol("#2a2a2a"))
+            tile_eave(mm, -w / 2 - 0.02, w / 2 + 0.02, 3.4, 3.02, 0.0, 0.9, hexcol("#4a4e54"), hexcol("#575b62"), shade(wood, 0.2), shade(wood, 0.1), rib=0.36, ends=False, lite=not LOD["near"])
+            for u in (-w / 2 + 0.16, w / 2 - 0.16): mm.beam((u, 2.7, 0.2), (u, 2.85, 0.75), 0.1, 0.12, shade(wood, 0.3))   # 처마 까치발
+            if LOD["near"]: bordered_sign(mm, 0, 3.55, min(2.6, w - 0.6), 0.55, 0.06, hexcol("#e8e4d8"), hexcol("#2a2a2a"), depth=0.08, bw=0.08)
+            else: mm.box((0, 3.55, 0.1), (min(2.6, w - 0.6), 0.55, 0.08), hexcol("#e8e4d8"))
+            for i in range(int(min(2.2, w - 1.0) / 0.5)): glyph(mm, -(int(min(2.2, w - 1.0) / 0.5) - 1) * 0.25 + i * 0.5, 3.82, 0.36, 0.15, hexcol("#1c1c1e"), k * 5 + i)
         else:                                                                                            # 서양식 돌집 (아치 창)
             stone = hexcol("#d4cdbd")
             mm.box((0, 0.0, 0.02), (w, 0.6, 0.12), hexcol("#b3ab9b"))
-            for u in (-w / 2 + 0.25, w / 2 - 0.25): mm.box((u, 0.0, 0.1), (0.4, 4.0, 0.2), tint(stone, 0.2))
+            for u in (-w / 2 + 0.25, w / 2 - 0.25):                                                       # 붙임 기둥: 받침 · 머리
+                mm.box((u, 0.0, 0.1), (0.4, 4.0, 0.2), tint(stone, 0.2)); mm.box((u, 0.0, 0.1), (0.52, 0.7, 0.28), STONE_G, top=STONE_W)
+                mm.box((u, 3.9, 0.1), (0.54, 0.12, 0.3), STONE_W); mm.box((u, 4.02, 0.1), (0.62, 0.1, 0.36), tint(stone, 0.3))
+            slab(mm, -w / 2, w / 2, 4.42, 4.62, 0.0, 0.32, tint(stone, 0.25), top=STONE_W)                 # 처마돌 띠
+            slab(mm, -w / 2, w / 2, 4.12, 4.42, 0.0, 0.06, shade(stone, 0.04), sides=False)
             cx = 0.0; mm.box((cx, 0.7, 0.05), (min(1.6, w - 1.2), 2.6, 0.06), C["glass"])
+            gw_ = min(1.6, w - 1.2) / 2; win_frame(mm, cx - gw_, cx + gw_, 0.7, 3.3, 0.08, hexcol("#f2ede2"), t=0.08, d=0.07, mull=1, transom=2.4, sill=STONE_W)
+            slab(mm, cx - 0.14, cx + 0.14, 4.02, 4.38, 0.08, 0.3, STONE_W)                                   # 아치 쐐기돌
             for kk in range(6):
                 a0, a1 = np.pi * kk / 6, np.pi * (kk + 1) / 6
                 P = lambda a, r_: (cx + r_ * np.cos(a), 3.3 + r_ * np.sin(a), 0.08)
@@ -323,6 +465,11 @@ def facade(mm, w, style, k, floors_h, top_h, rname=""):
         mm.box((0, 0.0, 0.02), (w, 0.45, 0.1), hexcol("#8f877a"))
         pw = min(2.6, w - 0.5); X = 0.0; y0, y1 = 0.7, 2.6
         mm.box((X, y0 - 0.12, 0.05), (pw + 0.24, y1 - y0 + 0.24, 0.06), hexcol("#6b4a2a"))               # 나무 틀
+        for a, b, c, d in ((-pw / 2 - 0.2, pw / 2 + 0.2, y1 + 0.02, y1 + 0.2), (-pw / 2 - 0.2, pw / 2 + 0.2, y0 - 0.22, y0 - 0.04),
+                           (-pw / 2 - 0.2, -pw / 2 - 0.02, y0 - 0.04, y1 + 0.02), (pw / 2 + 0.02, pw / 2 + 0.2, y0 - 0.04, y1 + 0.02)):
+            slab(mm, a, b, c, d, 0.08, 0.15, hexcol("#c8312c"))                                        # 붉은 테 (사진: 붉은 타일 벽)
+        slab(mm, -pw / 2 - 0.02, pw / 2 + 0.02, y1, y1 + 0.03, 0.08, 0.16, GOLD, sides=False)
+        tile_eave(mm, -pw / 2 - 0.35, pw / 2 + 0.35, y1 + 0.62, y1 + 0.38, 0.02, 0.55, hexcol("#b0603a"), hexcol("#9a5232"), DAN_G, DAN_G, rib=0.3, curl=0.45)   # 벽화 위 작은 기와 처마
         sky = hexcol(["#c9d9e2", "#e8d3a8", "#d8c0a0", "#bcd0c0"][k % 4]); land = hexcol(["#9a8a5a", "#7a8a5a", "#a98a62", "#6f7f5a"][k % 4])
         mm.quad((X - pw / 2, y0 + 0.8, 0.09), (X + pw / 2, y0 + 0.8, 0.09), (X + pw / 2, y1, 0.09), (X - pw / 2, y1, 0.09), sky)
         mm.quad((X - pw / 2, y0, 0.09), (X + pw / 2, y0, 0.09), (X + pw / 2, y0 + 0.8, 0.09), (X - pw / 2, y0 + 0.8, 0.09), land)
@@ -341,13 +488,20 @@ def facade(mm, w, style, k, floors_h, top_h, rname=""):
         mm.box((X, y0 - 0.42, 0.06), (1.4, 0.22, 0.05), hexcol("#2a2a2a")); mm.box((X, y0 - 0.38, 0.09), (1.1, 0.14, 0.02), hexcol("#e8e4d8"))   # 장면 이름판
     else:                                                                                                # 한국 길가 상가
         mm.box((0, 0.0, 0.02), (w - 0.4, 2.9, 0.06), hexcol("#33414c"))
+        al = hexcol("#c9ccd0")
+        for u in np.arange(-w / 2 + 0.2, w / 2 - 0.1, 1.6) if LOD["near"] else (): slab(mm, u - 0.04, u + 0.04, 0.0, 2.9, 0.08, 0.13, al, bottom=False)   # 알루미늄 문살
+        slab(mm, -w / 2 + 0.2, w / 2 - 0.2, 2.2, 2.27, 0.08, 0.13, al); slab(mm, -w / 2 + 0.2, w / 2 - 0.2, 0.0, 0.25, 0.04, 0.12, hexcol("#8f939a"))
         sc = hexcol(["#2f6db5", "#c8312c", "#2a9d6a", "#e8a33a", "#7a4fb0", "#f2f2ee"][k % 6])
-        mm.box((0, 3.0, 0.1), (w - 0.2, 0.7, 0.16), sc)
+        if LOD["near"]: bordered_sign(mm, 0, 3.0, w - 0.2, 0.7, 0.02, sc, tint(sc, 0.45) if k % 6 != 5 else hexcol("#9aa0a6"), depth=0.16, bw=0.05)
+        else: mm.box((0, 3.0, 0.1), (w - 0.2, 0.7, 0.16), sc)
         tx = hexcol("#f6f4ee") if k % 6 != 5 else hexcol("#2b2b2b"); nl = 3 + k % 3; lw = min(0.8, (w - 1.2) / nl * 0.8)
         for i in range(nl): mm.box((-(nl - 1) * lw * 0.6 + i * lw * 1.2, 3.16, 0.19), (lw, 0.36, 0.02), tx)
-        if k % 3 == 0: mm.quad((-w / 2 + 0.3, 2.9, 0.12), (w / 2 - 0.3, 2.9, 0.12), (w / 2 - 0.3, 2.5, 1.1), (-w / 2 + 0.3, 2.5, 1.1), sc)
+        if k % 3 == 0:                                                                                   # 천 차양 + 늘어진 띠 + 받침 팔
+            mm.quad((-w / 2 + 0.3, 2.9, 0.12), (w / 2 - 0.3, 2.9, 0.12), (w / 2 - 0.3, 2.5, 1.1), (-w / 2 + 0.3, 2.5, 1.1), sc)
+            mm.quad((-w / 2 + 0.3, 2.5, 1.1), (w / 2 - 0.3, 2.5, 1.1), (w / 2 - 0.3, 2.3, 1.12), (-w / 2 + 0.3, 2.3, 1.12), tint(sc, 0.5))
+            for u in (-w / 2 + 0.35, w / 2 - 0.35): mm.beam((u, 2.45, 0.05), (u, 2.52, 1.08), 0.04, 0.04, hexcol("#6a6e74"))
 
-BUILT = []
+BUILT = []; LOD = {'near': True}
 BOCC = np.zeros_like(OCC)                                                                            # 건물이 선 칸 (옆집과 붙은 벽엔 창을 안 그려요)
 def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind=None, bare=()):
     """poly = [(x, z)], fronts = {변 번호: 길 높이}. 비탈에선 낮은 쪽 벽이 땅 아래까지 내려가요."""
@@ -363,11 +517,17 @@ def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind
     for t in tris: m.tri(*[np.array([poly[j][0], top + 0.02, poly[j][1]]) for j in t], shade(wall, 0.3))
     if not detail: return top
     cx, cz = np.mean([p[0] for p in poly]), np.mean([p[1] for p in poly])
+    near = near_walk(cx, cz); LOD['near'] = near; COP = []; roofed = False                                                                             # 걷는 길에서 보이는 건물만 창틀·처마돌을 자세히
+    fcol = {"cn": hexcol("#efe6d2") if wall[0] + wall[1] + wall[2] < 1.9 else WOOD_R, "jp": hexcol("#f0ebe0") if wall[0] + wall[1] > 1.0 else hexcol("#2e241d"),
+            "kr": hexcol("#d7dadc"), "mural": hexcol("#d7dadc")}[style]
     for i in range(n):
         a, b = np.array(poly[i]), np.array(poly[(i + 1) % n]); d = b - a; L = float(np.hypot(*d))
+        t0 = d / max(L, 1e-6); n0 = np.array([t0[1], -t0[0]]) * sg; q0 = (a + b) / 2 + n0 * 1.2
+        if near and L > 0.5 and not BOCC[int(np.clip(q0[1] - OZ0, 0, len(GZ) - 1)), int(np.clip(q0[0] - OX0, 0, len(GX) - 1))]:   # 옥상 난간 머릿돌 (옆집과 붙은 벽은 빼요)
+            COP.append((a, t0, n0, L))                                                                   # 지붕을 얹지 않을 때만 마지막에 그려요
         if L < 2.4: continue
         t_ = d / L; nn = np.array([t_[1], -t_[0]]) * sg                                                    # 바깥쪽
-        yaw = math.atan2(nn[0], nn[1])
+        yaw = math.atan2(nn[0], nn[1]); enear = near and near_walk(*((a + b) / 2 + nn * 1.0), r=14.0)     # 걷는 길 쪽을 보는 벽만 창틀까지
         if i in fronts:                                                                                  # 길 쪽: 칸마다 그 자리 땅 높이에 가게 앞면
             nb = max(1, int(L / 4.2)); bw = L / nb
             for q in range(nb):
@@ -388,9 +548,26 @@ def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind
                 if style == "jp" and (wall[0] + wall[1] < 1.0): col = hexcol("#cdbf9e")
                 p0, p1 = p - t_ * hw_, p + t_ * hw_
                 m.quad((p0[0], y, p0[1]), (p1[0], y, p1[1]), (p1[0], y + 1.4, p1[1]), (p0[0], y + 1.4, p0[1]), col)
-                s0, s1 = p0 - t_ * 0.08 + nn * 0.04, p1 + t_ * 0.08 + nn * 0.04
-                m.quad((s0[0], y - 0.08, s0[1]), (s1[0], y - 0.08, s1[1]), (s1[0], y, s1[1]), (s0[0], y, s0[1]), tint(wall, 0.4))
+                if enear and f < 3:                                                                       # 창틀(아래 세 줄): 양옆 · 머리돌 · 창턱 · 가운데 살
+                    tf = 0.09
+                    for u0, u1, sd in ((-hw_ - tf, -hw_, 1), (hw_, hw_ + tf, 0)): wbox(m, p, t_, nn, u0, u1, y - 0.02, y + 1.42, 0.0, 0.08, fcol, bottom=False, topf=False, sides=sd)
+                    wbox(m, p, t_, nn, -hw_ - 0.16, hw_ + 0.16, y + 1.42, y + 1.58, 0.0, 0.13, fcol if style != "cn" else trim, top=tint(trim, 0.2), bottom=False, sides=False)
+                    wbox(m, p, t_, nn, -hw_ - 0.13, hw_ + 0.13, y - 0.12, y - 0.02, -0.02, 0.16, tint(wall, 0.4), sides=False)
+                    q0, q1 = p - t_ * 0.03 + nn * 0.03, p + t_ * 0.03 + nn * 0.03                         # 가운데 살 (앞면만)
+                    m.quad((q0[0], y, q0[1]), (q1[0], y, q1[1]), (q1[0], y + 1.4, q1[1]), (q0[0], y + 1.4, q0[1]), fcol)
+                    if style == "cn": q0, q1 = p0 + nn * 0.03, p1 + nn * 0.03; m.quad((q0[0], y + 0.98, q0[1]), (q1[0], y + 0.98, q1[1]), (q1[0], y + 1.04, q1[1]), (q0[0], y + 1.04, q0[1]), fcol)
+                else:                                                                                    # 높은 층·먼 건물: 창턱 + (가까우면) 머리 띠만
+                    s0, s1 = p0 - t_ * 0.08 + nn * 0.04, p1 + t_ * 0.08 + nn * 0.04
+                    m.quad((s0[0], y - 0.08, s0[1]), (s1[0], y - 0.08, s1[1]), (s1[0], y, s1[1]), (s0[0], y, s0[1]), tint(wall, 0.4))
+                    if enear: m.quad((s0[0], y + 1.4, s0[1]), (s1[0], y + 1.4, s1[1]), (s1[0], y + 1.52, s1[1]), (s0[0], y + 1.52, s0[1]), fcol if style != "cn" else trim)
+            if enear and style in ("cn", "kr") and f > 0:                                                 # 층마다 가로 띠
+                wbox(m, a, t_, nn, 0.0, L, y - 0.95, y - 0.8, -0.02, 0.07, tint(trim, 0.15) if style == "kr" else trim, top=tint(trim, 0.3), sides=False, bottom=False)
             f += 1
+        if near:                                                                                          # 꼭대기 처마돌 (cn 은 초록·금 띠 위에)
+            wbox(m, a, t_, nn, -0.24, L + 0.24, top - 0.24, top, -0.02, 0.24, tint(trim, 0.4), top=tint(trim, 0.5))
+            if style == "cn":
+                wbox(m, a, t_, nn, 0.0, L, top - 0.5, top - 0.24, -0.02, 0.05, DAN_G, sides=False, bottom=False)
+                wbox(m, a, t_, nn, 0.0, L, top - 0.53, top - 0.47, -0.02, 0.08, GOLD, sides=False)
     # 지붕 위
     area = abs(0.5 * sum(poly[i][0] * poly[(i + 1) % n][1] - poly[(i + 1) % n][0] * poly[i][1] for i in range(n)))
     if style == "cn" and n == 4 and area < 260 and rnd.chance(0.45):                                     # 초록·노란 기와 지붕
@@ -398,7 +575,7 @@ def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind
         i = int(np.argmax(e)); d = np.array(poly[(i + 1) % 4]) - np.array(poly[i]); yaw_r = -math.atan2(d[1], d[0])
         tile = (hexcol("#2f7a5a"), hexcol("#3a8a66")) if rnd.chance(0.6) else (hexcol("#d9a43a"), hexcol("#c8932e"))
         hanok_roof(m, cx, top + 0.45, cz, e[i] - 0.6, min(e[(i + 1) % 4], e[(i + 3) % 4]) - 0.6, yaw=yaw_r, rise=1.5, oh=0.7, tile=tile[0], tile2=tile[1],
-                   under=hexcol("#c8312c"), curl=0.55, ridge=hexcol("#c9a23a"), hip=False)
+                   under=hexcol("#c8312c"), curl=0.55, ridge=hexcol("#c9a23a"), hip=False); roofed = True
     elif style == "jp" and n == 4 and area < 300 and rnd.chance(0.6):                                    # 박공 기와지붕
         e = [np.hypot(poly[(i + 1) % 4][0] - poly[i][0], poly[(i + 1) % 4][1] - poly[i][1]) for i in range(4)]
         i = int(np.argmax(e)); A_, B_, C_, D_ = [np.array(poly[(i + j) % 4]) for j in range(4)]
@@ -406,8 +583,11 @@ def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind
         for E0, E1 in ((A_, B_), (D_, C_)):
             m.quad((E0[0] - ov[0], top + 0.4, E0[1] - ov[1]), (E1[0] + ov[0], top + 0.4, E1[1] + ov[1]), (mid1[0] + ov[0], rid, mid1[1] + ov[1]), (mid0[0] - ov[0], rid, mid0[1] - ov[1]), hexcol("#4a4e54"))
         for E0, E1, M_ in ((A_, D_, mid0), (B_, C_, mid1)): m.tri((E0[0], top + 0.45, E0[1]), (E1[0], top + 0.45, E1[1]), (M_[0], rid - 0.1, M_[1]), wall)
+        roofed = True
     elif style == "kr" and rnd.chance(0.4):
         m.cyl((cx + rnd.u(-1, 1), cz + rnd.u(-1, 1)), 0.9, 0.9, top + 0.45, top + 2.2, hexcol("#5a8fb5"), seg=10)
+    if not roofed:                                                                                       # 옥상 난간 머릿돌 (두께가 보이게)
+        for a_, t0, n0, L_ in COP: wbox(m, a_, t0, n0, -0.1, L_ + 0.1, top + 0.45, top + 0.56, -0.14, 0.1, tint(trim, 0.35), bottom=False)
     BUILT.append((poly, top)); mark_poly(poly, BOCC); return top
 
 def front_edges(poly):
@@ -539,10 +719,24 @@ ped_signal(-62.8, CWZ - 3.0, 0.0); ped_signal(-47.2, CWZ + 3.0, np.pi)
 # 제1패루 (中華街): 붉은 기둥 네 개, 단청 들보, 현판, 처마가 크게 들린 노란 기와지붕 세 개, 돌사자
 def paeru(M):
     gold_tile, gold2 = hexcol("#d9a43a"), hexcol("#c8932e")
-    for z in (-6.0, -2.9, 2.9, 6.0):
+    stone, stone2 = hexcol("#cfcac0"), hexcol("#e2ded5")
+    for z in (-6.0, -2.9, 2.9, 6.0):                                                                     # 기둥: 두 단 돌 받침 · 북돌(포고석) · 금빛 용 기둥
         h = 7.6 if abs(z) < 3 else 6.0
-        M.box((0, -0.6, z), (1.3, 1.5, 1.3), hexcol("#cfcac0")); M.cyl((0, z), 0.38, 0.36, 0.9, h, PILLAR, seg=12)
-        for s in (-1, 1): M.box((s * 0.75, -0.6, z), (0.25, 2.2, 0.5), hexcol("#cfcac0"))
+        M.box((0, -0.6, z), (1.3, 1.1, 1.3), stone); M.box((0, 0.5, z), (1.42, 0.12, 1.42), stone2); M.box((0, 0.62, z), (0.98, 0.28, 0.98), stone, top=stone2)
+        M.cyl((0, z), 0.38, 0.36, 0.9, h, PILLAR, seg=16)
+        for s in (-1, 1):                                                                                # 북돌: 받침 위에 둥근 북을 세워 기둥을 앞뒤로 잡아요
+            M.box((s * 0.71, -0.6, z), (0.36, 1.62, 0.44), stone, top=stone2)
+            tube(M, [(s * 0.71, 1.4, z - 0.19), (s * 0.71, 1.4, z + 0.19)], [0.4, 0.4], stone2, n=16)
+            for e in (-1, 1): disc(M, (s * 0.71, 1.4, z + e * 0.19), (0, 0, e), 0.4, stone2, n=16, ring=(0.26, hexcol("#b9b3a6")))
+        M.cyl((0, z), 0.42, 0.42, 0.9, 1.05, GOLD, seg=16); M.cyl((0, z), 0.4, 0.4, h - 0.45, h - 0.3, GOLD, seg=16, cap=False)
+        if abs(z) > 3:                                                                                   # 바깥 기둥: 금빛 판에 휘감은 용 (사진: 기둥을 감싼 금색 용 조각)
+            M.cyl((0, z), 0.44, 0.44, 1.05, 4.1, GOLD2, seg=16)
+            for y_ in (1.05, 3.98): M.cyl((0, z), 0.48, 0.48, y_, y_ + 0.12, DAN_G, seg=16)
+            ts = np.linspace(0, 1, 24); sgn = 1 if z > 0 else -1
+            pts = [(0.47 * np.cos(sgn * 2 * np.pi * 1.6 * t), 1.35 + 2.4 * t, z + 0.47 * np.sin(sgn * 2 * np.pi * 1.6 * t)) for t in ts]
+            tube(M, pts, [0.035 + 0.06 * np.sin(np.pi * min(1, t * 1.25)) for t in ts], hexcol("#f0cc55"), n=7)
+            hx, hy, hz = pts[-1]; sphere(M, hx, hy + 0.05, hz, 0.15, hexcol("#e9c24a"), seg=8, rings=4)
+            sphere(M, 0.5, 2.9, z, 0.13, hexcol("#d8272b"), seg=8, rings=4)                               # 여의주
     def beams(z0, z1, ytop, n=3):
         for i in range(n):
             y = ytop - i * 0.55
@@ -551,14 +745,41 @@ def paeru(M):
                 zz = min(z0, z1) + 0.35 + k * 0.7
                 for s in (-1, 1): M.box((s * 0.285, y + 0.08, zz), (0.02, 0.3, 0.5), [GOLD, hexcol("#f2efe6"), hexcol("#2f6a8f")][(i + k) % 3])
     beams(-2.9, 2.9, 6.7); beams(-6.0, -2.9, 5.2, 2); beams(2.9, 6.0, 5.2, 2)
-    M.box((0, 5.3, 0), (0.4, 1.5, 3.0), hexcol("#1f3f6f"))
-    for i in range(3):
-        for s in (-1, 1): M.box((s * 0.24, 5.6, -0.9 + i * 0.9), (0.02, 0.9, 0.6), GOLD)
+    M.box((0, 5.42, 0), (0.7, 1.56, 2.9), hexcol("#1f3f6f"))                                           # 현판 '中華街': 파란 바탕 · 금테 · 금색 글씨 (양쪽 면)
+    for sx in (-1, 1):
+        pl = Mesh(); bordered_sign(pl, 0, 5.42, 2.9, 1.56, 0.0, hexcol("#1f3f6f"), GOLD, depth=0.0, bw=0.12)
+        for i in range(3): glyph(pl, -0.85 + i * 0.85, 6.2, 0.72, 0.05, GOLD, 77 + i)
+        place(M, pl, sx * 0.35, 0.0, 0.0, sx * np.pi / 2)
+    for zc_, zs in ((0.0, 2.9), (-4.45, 1.55), (4.45, 1.55)):                                           # 들보 아래 금빛 낙양각(雀替)
+        yb_ = 5.6 if zc_ == 0 else 4.65
+        for e in (-1, 1):
+            z0_ = zc_ + e * zs; z1_ = z0_ - e * (1.0 if zc_ == 0 else 0.7)
+            for sx in (-1, 1):
+                M.tri((sx * 0.29, yb_, z0_), (sx * 0.29, yb_, z1_), (sx * 0.29, yb_ - 0.65, z0_), GOLD)
+                M.tri((sx * 0.3, yb_ - 0.06, z0_ - e * 0.08), (sx * 0.3, yb_ - 0.06, z1_ + e * 0.25), (sx * 0.3, yb_ - 0.45, z0_ - e * 0.08), hexcol("#c8312c"))
+            M.quad((-0.29, yb_, z1_), (0.29, yb_, z1_), (0.29, yb_ - 0.65, z0_), (-0.29, yb_ - 0.65, z0_), GOLD2)
     M.box((0, 7.25, 0), (1.1, 0.5, 6.8), DAN_G)
+    def dougong(xo, y0, z0, z1, step=0.5):                                                               # 공포: 처마 밑에 줄지어 받친 나무 받침 (파랑·초록 · 금 머리)
+        nb = max(2, int(round((z1 - z0) / step)))
+        for j in range(nb + 1):
+            zz = z0 + (z1 - z0) * j / nb
+            for sx in (-1, 1):
+                M.box((sx * (xo + 0.08), y0, zz), (0.16, 0.26, 0.2), DAN_B if j % 2 else DAN_G)
+                M.box((sx * (xo + 0.16), y0 + 0.26, zz), (0.32, 0.14, 0.28), GOLD)
+    dougong(0.55, 7.33, -3.2, 3.2)
+    for s in (-1, 1): dougong(0.45, 5.78, s * 4.45 - 1.55, s * 4.45 + 1.55)
     hanok_roof(M, 0, 7.9, 0.0, 6.6, 1.4, yaw=-np.pi / 2, rise=1.3, oh=1.0, tile=gold_tile, tile2=gold2, under=DAN_G, curl=0.9, ridge=hexcol("#2f7a5a"), hip=False)
     for s in (-1, 1):
         zc_ = s * 4.45; M.box((0, 5.75, zc_), (0.9, 0.4, 3.6), DAN_G)
         hanok_roof(M, 0, 6.35, zc_, 3.2, 1.2, yaw=-np.pi / 2, rise=1.0, oh=0.8, tile=gold_tile, tile2=gold2, under=DAN_G, curl=0.9, ridge=hexcol("#2f7a5a"), hip=False)
+    for zc_, r_, yr in ((0.0, 2.95, 7.9 + 1.3 + 0.12), (-4.45, 1.3, 6.35 + 1.0 + 0.12), (4.45, 1.3, 6.35 + 1.0 + 0.12)):   # 용마루 양 끝 치미 · 가운데 보주
+        for e in (-1, 1):
+            zz = lambda d: zc_ + e * (r_ + d)
+            tube(M, [(0, yr + 0.02, zz(0.1)), (0, yr + 0.3, zz(0.42)), (0, yr + 0.72, zz(0.46)), (0, yr + 0.92, zz(0.22)), (0, yr + 0.74, zz(0.02))],
+                 [0.17, 0.16, 0.14, 0.11, 0.07], hexcol("#2f7a5a"), n=10)
+            sphere(M, 0, yr + 0.66, zz(0.0), 0.08, GOLD, seg=8, rings=4)
+        big = zc_ == 0
+        lathe(M, 0, zc_, [(0.3 if big else 0.2, yr + 0.1), (0.34 if big else 0.22, yr + 0.25), (0.14, yr + 0.4), (0.26 if big else 0.18, yr + 0.62), (0.05, yr + (1.1 if big else 0.85))], GOLD, seg=12)
     for s in (-1, 1): stone_lion(M, -2.4, -0.2, s * 4.4, 0.0)
 MAIN = next(r for r in ROADS if r["name"] == "차이나타운로44번길")
 def road_point(r, x_target):
@@ -608,13 +829,30 @@ p, h, t_, n_ = road_point(MAIN, 88.0); SPOT["lantern"] = (p[0], h + 0.06, p[1])
 a, b, nn, L = edge_facing_road(GONGHWA); yb, top = body(GONGHWA, 4 * 3.4 + 0.6, hexcol("#b8382c"))
 def gonghwa_front(M, w, h):
     M.box((0, 0.0, 0.03), (w - 1.0, 3.2, 0.08), C["glass"])
-    for u in np.linspace(-w / 2 + 0.4, w / 2 - 0.4, 6): M.box((u, 0.0, 0.25), (0.45, h - 0.6, 0.45), PILLAR)
+    slab(M, -w / 2, w / 2, 0.0, 0.35, 0.0, 0.2, STONE_G, top=STONE_W)                                     # 돌 기단
+    PU = np.linspace(-w / 2 + 0.4, w / 2 - 0.4, 6)
+    for k_, (u0, u1) in enumerate(zip(PU[:-1], PU[1:])):                                                 # 1층 칸마다: 문틀 · 아래 판 · 창살 · 위 교창
+        a_, b_ = u0 + 0.35, u1 - 0.35
+        if k_ == 2: slab(M, a_, b_, 0.35, 2.6, 0.08, 0.14, WOOD_D, sides=False, bottom=False); slab(M, -0.04, 0.04, 0.35, 2.6, 0.14, 0.18, GOLD, bottom=False)
+        else: slab(M, a_, b_, 0.35, 0.9, 0.08, 0.16, WOOD_R, top=GOLD2); win_frame(M, a_ + 0.08, b_ - 0.08, 0.98, 2.5, 0.08, WOOD_R, mull=2, transom=2.0)
+        slab(M, a_ - 0.05, b_ + 0.05, 2.6, 2.76, 0.08, 0.22, WOOD_R)
+        for i in range(int((b_ - a_) / 0.3)):
+            uu = a_ + 0.15 + i * 0.3; M.quad((uu - 0.03, 2.76, 0.1), (uu + 0.03, 2.76, 0.1), (uu + 0.03, 3.2, 0.1), (uu - 0.03, 3.2, 0.1), GOLD2)
+    for u in PU:                                                                                         # 붉은 기둥: 돌 받침 · 층마다 금 띠
+        M.box((u, 0.0, 0.25), (0.45, h - 0.6, 0.45), PILLAR); M.box((u, 0.0, 0.25), (0.62, 0.5, 0.62), STONE_G, top=STONE_W)
+        for f in range(1, 4): M.box((u, f * 3.4 - 0.42, 0.25), (0.52, 0.12, 0.52), GOLD)
     for f in range(1, 4):
         M.box((0, f * 3.4 - 0.15, 0.2), (w, 0.3, 0.4), hexcol("#e9dcc0"))
-        for u in np.linspace(-w / 2 + 1.6, w / 2 - 1.6, 5): M.box((u, f * 3.4 + 0.6, 0.05), (1.6, 2.0, 0.06), C["glass"])
-        for u in np.linspace(-w / 2 + 1.6, w / 2 - 1.6, 5): red_lantern(M, u, f * 3.4 - 0.2, 0.55, r=0.26)
-    M.box((0, 3.4, 0.45), (w * 0.6, 1.6, 0.2), hexcol("#1c1c1e")); M.box((0, 3.5, 0.56), (w * 0.6 - 0.3, 1.4, 0.04), hexcol("#c8312c"))
-    for i in range(3): M.box((-2.2 + i * 2.2, 3.62, 0.6), (1.3, 1.15, 0.05), GOLD)                       # 共和春
+        slab(M, -w / 2, w / 2, f * 3.4 - 0.4, f * 3.4 - 0.15, 0.0, 0.36, DAN_G, top=DAN_G)                # 띠 밑 단청 (초록 · 금줄)
+        slab(M, -w / 2, w / 2, f * 3.4 - 0.32, f * 3.4 - 0.27, 0.36, 0.38, GOLD, sides=False, bottom=False)
+        for u in np.linspace(-w / 2 + 1.6, w / 2 - 1.6, 5):
+            M.box((u, f * 3.4 + 0.6, 0.05), (1.6, 2.0, 0.06), C["glass"])
+            win_frame(M, u - 0.8, u + 0.8, f * 3.4 + 0.6, f * 3.4 + 2.6, 0.08, hexcol("#efe2c2"), t=0.1, d=0.08, mull=2, transom=f * 3.4 + 2.0, head=GOLD)
+        lattice_rail(M, -w / 2 + 0.7, w / 2 - 0.7, f * 3.4 + 0.15, 0.8, 0.34, hexcol("#c8312c"), post_col=hexcol("#c8312c"), step=1.2, cap=GOLD)   # 붉은 회(回)무늬 난간
+        for u in np.linspace(-w / 2 + 1.6, w / 2 - 1.6, 5): red_lantern(M, u, f * 3.4 - 0.4, 0.55, r=0.26)
+    M.box((0, 3.4, 0.45), (w * 0.6, 1.6, 0.2), hexcol("#1c1c1e"))                                        # 큰 간판 '共和春': 검은 바탕 · 붉은 판 · 금테 · 금 글씨
+    bordered_sign(M, 0, 3.5, w * 0.6 - 0.3, 1.4, 0.55, hexcol("#c8312c"), GOLD, depth=0.04, bw=0.1)
+    for i in range(3): glyph(M, -2.2 + i * 2.2, 4.2, 1.15, 0.64, GOLD, 300 + i)
 gw = Mesh(); gonghwa_front(gw, L - 0.4, top - yb); mid = (a + b) / 2; g_front = H1(*(mid + nn * 3))
 place(m, gw, mid[0] + nn[0] * 0.02, g_front, mid[1] + nn[1] * 0.02, math.atan2(nn[0], nn[1]))
 gc = GONGHWA.mean(0); gd = (b - a) / L
@@ -624,27 +862,53 @@ SPOT["gonghwa"] = tuple(map(float, (mid[0] + nn[0] * 6, g_front + 0.06, mid[1] +
 
 # 짜장면박물관 (옛 공화춘, 1908년 무렵 문을 연 음식점 건물): 회색 벽돌 2층, 청록 창틀, 붉은·검은 바탕 금색 간판
 a, b, nn, L = edge_facing_road(JJAJANG); yb, top = body(JJAJANG, 8.6, hexcol("#8f8a82"), roofc=hexcol("#6a665f"))
-def jjajang_front(M, w):
-    brick2, teal = hexcol("#7f7a73"), hexcol("#2f9a8f")
+def jjajang_front(M, w, ht=8.6):
+    """사진(2023): 회색 벽돌 2층, 붉은 벽돌 띠·톱니 처마, 청록 창틀(여섯 칸 창), 위층 창 위 붉은 벽돌 아치, 1층 창 위 반달 그림판, 금색 글씨 간판."""
+    brick2, teal, rb, rb2 = hexcol("#7f7a73"), hexcol("#2f9a8f"), hexcol("#a5523f"), hexcol("#c0705a")
     for r in range(20): M.box((0, r * 0.42 + 0.2, 0.02), (w, 0.04, 0.03), brick2)
+    slab(M, -w / 2 - 0.05, w / 2 + 0.05, 0.0, 0.55, 0.0, 0.1, hexcol("#b9b3a8"), top=hexcol("#cfc9bd"))   # 돌 기단
     M.box((0, 4.0, 0.05), (w + 0.1, 0.25, 0.1), hexcol("#6a665f"))
+    slab(M, -w / 2 - 0.05, w / 2 + 0.05, 3.88, 4.0, 0.0, 0.14, rb); slab(M, -w / 2 - 0.05, w / 2 + 0.05, 4.25, 4.4, 0.0, 0.16, rb)   # 붉은 벽돌 띠
+    for k in range(int(w / 0.3)): x_ = -w / 2 + 0.15 + k * 0.3; slab(M, x_ - 0.07, x_ + 0.07, 4.4, 4.52, 0.0, 0.12, rb2, sides=False)   # 톱니(덴틸)
+    slab(M, -w / 2 - 0.08, w / 2 + 0.08, ht - 0.75, ht - 0.6, 0.0, 0.14, rb)                             # 꼭대기 처마: 붉은 띠 · 톱니 · 회색 머리돌
+    for k in range(int(w / 0.3)): x_ = -w / 2 + 0.15 + k * 0.3; slab(M, x_ - 0.07, x_ + 0.07, ht - 0.6, ht - 0.45, 0.0, 0.13, rb2, sides=False)
+    slab(M, -w / 2 - 0.12, w / 2 + 0.12, ht - 0.45, ht - 0.3, 0.0, 0.2, rb); slab(M, -w / 2 - 0.15, w / 2 + 0.15, ht - 0.3, ht - 0.12, 0.0, 0.26, hexcol("#8a857c"), top=hexcol("#a19b91"))
+    def six_pane(cx, y0, y1, half):                                                                      # 여섯 칸 창살 (청록 밝은 살)
+        lc = hexcol("#56b8aa")
+        for x_ in (cx - half / 3, cx + half / 3): M.quad((x_ - 0.03, y0, 0.125), (x_ + 0.03, y0, 0.125), (x_ + 0.03, y1, 0.125), (x_ - 0.03, y1, 0.125), lc)
+        ym = (y0 + y1) / 2; M.quad((cx - half, ym - 0.03, 0.125), (cx + half, ym - 0.03, 0.125), (cx + half, ym + 0.03, 0.125), (cx - half, ym + 0.03, 0.125), lc)
+    def arch(cx, yc, r0, r1, sq, cols, z, nk=7):                                                       # 벽돌 아치 (납작한 반달 띠)
+        for k in range(nk):
+            a0, a1 = np.pi * k / nk, np.pi * (k + 1) / nk
+            P = lambda a_, r_: (cx + r_ * np.cos(a_), yc + r_ * sq * np.sin(a_), z)
+            M.quad(P(a0, r0), P(a1, r0), P(a1, r1), P(a0, r1), cols[k % len(cols)])
     n = 6
     for i in range(n):
         cx = -w / 2 + (i + 0.5) * w / n
         if i in (2, 3):
-            if i == 2: M.box((0, 0.0, 0.04), (2.4, 3.0, 0.08), teal); M.box((0, 0.1, 0.06), (2.0, 2.7, 0.06), hexcol("#1f2a2e"))
+            if i == 2:                                                                                   # 정문: 청록 두 짝 문 · 위 유리 · 돌 문틀
+                M.box((0, 0.0, 0.04), (2.4, 3.0, 0.08), teal); M.box((0, 0.1, 0.06), (2.0, 2.7, 0.06), hexcol("#1f2a2e"))
+                for s_ in (-1, 1):
+                    slab(M, s_ * 0.5 - 0.42, s_ * 0.5 + 0.42, 0.12, 2.2, 0.09, 0.13, teal)
+                    slab(M, s_ * 0.5 - 0.3, s_ * 0.5 + 0.3, 1.05, 2.05, 0.13, 0.14, hexcol("#4f6f78"), sides=False)
+                    slab(M, s_ * 1.3 - 0.12, s_ * 1.3 + 0.12, 0.0, 3.15, 0.0, 0.16, hexcol("#d8d2c6"), bottom=False)
+                slab(M, -1.42, 1.42, 3.0, 3.18, 0.0, 0.18, hexcol("#d8d2c6"))
         else:
             M.box((cx, 0.7, 0.04), (1.3, 2.4, 0.08), teal); M.box((cx, 0.85, 0.06), (1.0, 2.1, 0.06), hexcol("#4f6f78"))
+            six_pane(cx, 0.85, 2.95, 0.5); slab(M, cx - 0.78, cx + 0.78, 0.55, 0.7, 0.0, 0.2, hexcol("#d8d2c6"))   # 돌 창턱
             for k in range(7):
                 a0, a1 = np.pi * k / 7, np.pi * (k + 1) / 7
                 P = lambda a_, r_: (cx + r_ * np.cos(a_), 3.1 + r_ * 0.55 * np.sin(a_), 0.08)
                 M.quad(P(a0, 0.7), P(a1, 0.7), P(a1, 0.95), P(a0, 0.95), hexcol("#5b7fb0") if k % 2 else hexcol("#e8e4d8"))
+            arch(cx, 3.1, 0.95, 1.12, 0.6, (rb, rb2), 0.1)
         M.box((cx, 4.7, 0.04), (1.2, 2.6, 0.08), teal); M.box((cx, 4.85, 0.06), (0.9, 2.3, 0.06), hexcol("#4f6f78"))
+        six_pane(cx, 4.85, 7.15, 0.45); slab(M, cx - 0.74, cx + 0.74, 4.52, 4.68, 0.0, 0.2, hexcol("#d8d2c6"))
+        arch(cx, 7.15, 0.62, 0.82, 0.45, (rb, rb2, rb), 0.09, nk=9)                                     # 위층 창 위 붉은 벽돌 아치
     for j, (col, u) in enumerate(((hexcol("#c8312c"), -w / 3), (hexcol("#1c1c1e"), 0.0), (hexcol("#c8312c"), w / 3))):
-        M.box((u, 3.35, 0.12), (min(5.0, w / 3 - 0.6), 1.0, 0.12), col)
+        sw = min(5.0, w / 3 - 0.6); bordered_sign(M, u, 3.35, sw, 1.0, 0.12, col, hexcol("#2a1a14") if j != 1 else GOLD2, depth=0.12, bw=0.09)
         kk = 4 if j != 1 else 3
-        for k in range(kk): M.box((u - 1.5 + k * 3.0 / (kk - 1), 3.45, 0.2), (0.7, 0.7, 0.04), GOLD)
-jw = Mesh(); jjajang_front(jw, L - 0.3); mid = (a + b) / 2; j_front = H1(*(mid + nn * 3))
+        for k in range(kk): glyph(M, u - 1.5 + k * 3.0 / (kk - 1), 3.85, 0.68, 0.25, GOLD, 500 + j * 10 + k)
+jw = Mesh(); mid = (a + b) / 2; j_front = H1(*(mid + nn * 3)); jjajang_front(jw, L - 0.3, top - j_front)
 place(m, jw, mid[0] + nn[0] * 0.02, j_front, mid[1] + nn[1] * 0.02, math.atan2(nn[0], nn[1]))
 SPOT["jjajang"] = tuple(map(float, (mid[0] + nn[0] * 4.5, j_front + 0.06, mid[1] + nn[1] * 4.5)))
 
@@ -659,13 +923,48 @@ while s < STAIR_LEN - 0.01:
     ds = RUN if stair_h(s + RUN + 0.01) != y or stair_h(s + 0.01) != stair_h(s - 0.01) else 1.0
     p, d = stair_at(s + ds / 2)
     m.box((p[0], y - 2.0, p[1]), (ds + 0.02, 2.0, 7.0), C["step"] if int(s / RUN) % 2 else C["step2"], yaw=yaw)
+    if s > 0.01 and stair_h(s - 0.01) < y - 0.01:                                                        # 디딤 앞 모서리: 어두운 돌 띠 (코)
+        pn, _ = stair_at(s + 0.03); m.box((pn[0], y - 0.07, pn[1]), (0.12, 0.078, 6.96), hexcol("#9a9387"), yaw=yaw)
     s += ds
 for side, lan in ((-1, stone_lantern_cn), (1, stone_lantern_jp)):          # nn 은 오르는 방향의 오른쪽(동남쪽)
     for k, s in enumerate(np.arange(0.5, STAIR_LEN, 1.2)):
         p, d = stair_at(s); nn = np.array([-d[1], d[0]]); q = p + nn * 4.0 * side
         if np.cross(np.r_[d, 0], np.r_[nn * side, 0])[2] > 0: pass
         y = stair_h(s); m.box((q[0], y - 2.0, q[1]), (1.25, 3.0, 0.9), GRANITE[(k + side) % 4], yaw=-math.atan2(d[1], d[0]))
-        if k % 5 == 2: lan(m, q[0], y + 1.0, q[1], -math.atan2(d[1], d[0]))
+        m.box((q[0], y + 1.0, q[1]), (1.27, 0.12, 1.06), hexcol("#e6e0d4"), yaw=-math.atan2(d[1], d[0]))   # 돌담 머릿돌
+        if k % 5 == 2: lan(m, q[0], y + 1.12, q[1], -math.atan2(d[1], d[0]))
+# 계단 양옆 검은 가로등과 그 사이 오색 등 줄 (사진: 빨강·파랑·주황·초록 등이 줄줄이)
+def mini_lantern(mm, x, y, z, r, col):
+    mm.beam((x, y, z), (x, y - 0.1, z), 0.015, 0.015, hexcol("#2a2a2a"))
+    mm.cyl((x, z), r * 0.4, r * 0.45, y - 0.14, y - 0.1, GOLD, seg=8)
+    sphere(mm, x, y - 0.14 - r * 0.85, z, r, col, seg=10, rings=4, sy=0.85)
+    mm.cyl((x, z), r * 0.45, r * 0.3, y - 0.14 - r * 1.7, y - 0.12 - r * 1.62, GOLD, seg=8)
+def stair_lamp(mm, x, y, z, yaw):
+    """검은 쇠 가로등: 받침 · 기둥 · 꺾인 팔 · 네모 등집(우윳빛 유리) · 검은 지붕."""
+    R = frame(x, z, yaw); hx, hz = R(0.0, 0.55); ink = hexcol("#232427")
+    lathe(mm, x, z, [(0.16, y), (0.16, y + 0.12), (0.09, y + 0.22), (0.07, y + 0.5)], ink, seg=10)
+    mm.cyl((x, z), 0.06, 0.05, y + 0.5, y + 3.9, ink, seg=10)
+    mm.beam((x, y + 3.75, z), (hx, y + 3.75, hz), 0.05, 0.05, ink); mm.beam((x, y + 3.35, z), (hx * 0.5 + x * 0.5, y + 3.75, hz * 0.5 + z * 0.5), 0.035, 0.035, ink)
+    mm.box((hx, y + 3.12, hz), (0.36, 0.46, 0.36), hexcol("#f2e8c8"), yaw=yaw)
+    for u, v in ((-0.18, -0.18), (0.18, -0.18), (0.18, 0.18), (-0.18, 0.18)):
+        cx_, cz_ = R(u, 0.55 + v); mm.beam((cx_, y + 3.08, cz_), (cx_, y + 3.62, cz_), 0.04, 0.04, ink)
+    mm.box((hx, y + 3.04, hz), (0.42, 0.08, 0.42), ink, yaw=yaw)
+    mm.cyl((hx, hz), 0.36, 0.05, y + 3.58, y + 3.82, ink, seg=4)
+LCOLS = [hexcol(c) for c in ("#d8272b", "#2f6fd0", "#f08a24", "#3aa35a", "#e05a8a", "#d8272b", "#f2c230")]
+lc_i = 0
+for side in (-1, 1):
+    posts = []
+    for k, s_ in enumerate(np.arange(0.5, STAIR_LEN, 1.2)):
+        if k % 6 != 5 or k % 5 == 2: continue                                                            # 석등 자리는 비워요
+        p, d = stair_at(s_); nn = np.array([-d[1], d[0]]); q = p + nn * 4.0 * side; y = stair_h(s_) + 1.12
+        stair_lamp(m, q[0], y, q[1], math.atan2(-nn[0] * side, -nn[1] * side)); posts.append(np.array([q[0], y + 3.55, q[1]]))
+    for A, B in zip(posts[:-1], posts[1:]):
+        L_ = float(np.linalg.norm(B - A)); n_ = max(2, int(L_ / 1.4))
+        pts = [A + (B - A) * t - np.array([0, 0.55 * 4 * t * (1 - t), 0]) for t in np.linspace(0, 1, 9)]
+        for P0, P1 in zip(pts[:-1], pts[1:]): m.beam(P0, P1, 0.02, 0.02, hexcol("#2a2a2a"))
+        for j in range(1, n_):
+            t = j / n_; P = A + (B - A) * t - np.array([0, 0.55 * 4 * t * (1 - t), 0])
+            mini_lantern(m, P[0], P[1], P[2], 0.17, LCOLS[lc_i % len(LCOLS)]); lc_i += 1
 # 어느 쪽이 서쪽(청)인지: 계단을 오를 때 왼쪽이 서쪽이어야 해요
 _, d0 = stair_at(10); _nl = np.array([d0[1], -d0[0]])                                                  # 오르는 방향 기준 왼쪽
 assert _nl[0] < 0 or True
@@ -689,12 +988,26 @@ hanok_roof(m, c18[0], top, c18[1], L + 0.2, 13.0, yaw=-math.atan2(d18[1], d18[0]
            under=hexcol("#dcd6c8"), curl=0.05, ridge=hexcol("#3a3d42"), hip=True)
 def bank_front(M, w):
     for r in range(11): M.box((0, 0.5 + r * 0.5, 0.02), (w, 0.03, 0.03), hexcol("#c4bcab"))
-    for u in (-w / 2 + 0.3, w / 2 - 0.3): M.box((u, 0.0, 0.08), (0.6, 5.6, 0.16), hexcol("#ece6da"))
-    for u in (-w / 3, w / 3): M.box((u, 1.2, 0.05), (1.3, 2.8, 0.06), C["glass"]); M.box((u, 4.0, 0.08), (1.6, 0.3, 0.06), hexcol("#ece6da"))
+    WH, WH2 = hexcol("#ece6da"), hexcol("#d6cfbf")
+    slab(M, -w / 2, w / 2, 0.0, 0.5, 0.0, 0.1, hexcol("#b3ab9b"), top=WH2)                                # 돌 기단
+    for u in (-w / 2 + 0.3, w / 2 - 0.3):                                                                # 모서리 붙임 기둥: 받침 · 머리
+        M.box((u, 0.0, 0.08), (0.6, 5.6, 0.16), WH); M.box((u, 0.0, 0.1), (0.72, 0.6, 0.22), WH2); M.box((u, 4.55, 0.1), (0.72, 0.18, 0.24), WH2)
+    for u in (-w / 3, w / 3):                                                                            # 긴 창: 흰 창틀 · 창턱 · 머리 장식(쐐기돌)
+        M.box((u, 1.2, 0.05), (1.3, 2.8, 0.06), C["glass"]); M.box((u, 4.0, 0.08), (1.6, 0.3, 0.06), WH)
+        win_frame(M, u - 0.65, u + 0.65, 1.2, 4.0, 0.08, WH, t=0.1, d=0.07, mull=1, transom=3.2, sill=WH2)
+        slab(M, u - 0.16, u + 0.16, 3.95, 4.42, 0.08, 0.22, WH2)
+    slab(M, -w / 2, w / 2, 4.75, 5.05, 0.0, 0.08, WH, sides=False)                                       # 처마 밑 띠 · 톱니
+    for k in range(int(w / 0.35)): x_ = -w / 2 + 0.175 + k * 0.35; slab(M, x_ - 0.08, x_ + 0.08, 5.05, 5.2, 0.0, 0.14, WH2, sides=False)
+    slab(M, -w / 2 - 0.1, w / 2 + 0.1, 5.2, 5.45, 0.0, 0.28, WH, top=WH2)
     M.box((0, 0.0, 0.6), (3.6, 0.3, 1.4), hexcol("#c4bcab"))
-    for u in (-1.3, 1.3): M.cyl((u, 1.1), 0.22, 0.2, 0.3, 4.4, hexcol("#ece6da"), seg=10)
-    M.box((0, 4.4, 0.9), (3.8, 0.5, 1.8), hexcol("#ece6da")); M.box((0, 0.3, 0.04), (1.8, 2.9, 0.06), hexcol("#3a2e25"))
-    M.box((0, 4.95, 0.12), (2.6, 0.45, 0.05), hexcol("#2a2a2a"))
+    for u in (-1.3, 1.3):                                                                                # 현관 둥근 기둥: 받침 · 머리
+        M.cyl((u, 1.1), 0.22, 0.2, 0.3, 4.4, WH, seg=16)
+        lathe(M, u, 1.1, [(0.32, 0.3), (0.32, 0.42), (0.25, 0.52)], WH2, seg=16); lathe(M, u, 1.1, [(0.2, 4.1), (0.3, 4.3), (0.3, 4.4)], WH2, seg=16)
+    M.box((0, 4.4, 0.9), (3.8, 0.5, 1.8), WH); M.box((0, 4.9, 0.9), (4.0, 0.12, 1.9), WH2)
+    M.box((0, 0.3, 0.04), (1.8, 2.9, 0.06), hexcol("#3a2e25"))
+    for s_ in (-1, 1): slab(M, s_ * 0.45 - 0.35, s_ * 0.45 + 0.35, 0.5, 2.9, 0.07, 0.1, hexcol("#4a3a2e"), sides=False)   # 두 짝 나무 문
+    bordered_sign(M, 0, 4.95, 2.6, 0.45, 0.12, hexcol("#2a2a2a"), GOLD2, depth=0.05, bw=0.05)
+    for i in range(4): glyph(M, -0.9 + i * 0.6, 5.17, 0.32, 0.18, hexcol("#e8e4d8"), 700 + i)
 bw_ = Mesh(); bank_front(bw_, L - 0.3); mid = (a + b) / 2; b_front = H1(*(mid + nn * 3))
 place(m, bw_, mid[0], b_front, mid[1], math.atan2(nn[0], nn[1]))
 SPOT["bank18"] = tuple(map(float, (mid[0] + nn[0] * 4.0, b_front + 0.06, mid[1] + nn[1] * 4.0)))
@@ -706,6 +1019,8 @@ def portmus_front(M, w):
     for r in range(13): M.box((0, 0.8 + r * 0.55, 0.02), (w, 0.03, 0.03), stone2)
     for u in (-w / 2 + 1.6, w / 2 - 1.6):
         M.box((u, 2.0, 0.05), (1.4, 3.6, 0.1), hexcol("#4a5f6a"))
+        win_frame(M, u - 0.7, u + 0.7, 2.0, 5.6, 0.1, hexcol("#ece6da"), t=0.1, d=0.07, mull=1, transom=4.6, sill=hexcol("#e2dccf"))
+        slab(M, u - 0.15, u + 0.15, 6.45, 6.85, 0.07, 0.22, hexcol("#e2dccf"))                          # 아치 쐐기돌
         for k in range(6):
             a0, a1 = np.pi * k / 6, np.pi * (k + 1) / 6
             P = lambda a_, r_: (u + r_ * np.cos(a_), 5.6 + r_ * np.sin(a_), 0.07)
@@ -713,14 +1028,21 @@ def portmus_front(M, w):
     # 가운데 현관: 앞으로 나온 돌 바닥 위에 기둥 네 개, 그 위 두꺼운 처마돌(엔태블러처)과 삼각 박공, 안쪽에 나무 문
     M.box((0, 0.0, 1.1), (6.0, 0.8, 2.2), stone2)
     for i in range(4): M.box((0, 0.0, 2.2 + 0.32 * (3 - i)), (4.2, 0.2 * (i + 1), 0.32), stone2)
-    for u in (-2.2, -0.75, 0.75, 2.2):
-        M.box((u, 0.8, 1.75), (0.7, 0.3, 0.7), hexcol("#e2dccf")); M.cyl((u, 1.75), 0.26, 0.22, 1.1, 5.5, hexcol("#ece6da"), seg=12)
+    for u in (-2.2, -0.75, 0.75, 2.2):                                                                   # 기둥: 네모 주춧돌 · 둥근 받침 · 세로 홈 · 소용돌이 머리
+        M.box((u, 0.8, 1.75), (0.7, 0.3, 0.7), hexcol("#e2dccf")); M.cyl((u, 1.75), 0.26, 0.22, 1.1, 5.5, hexcol("#ece6da"), seg=16)
+        lathe(M, u, 1.75, [(0.33, 1.1), (0.33, 1.2), (0.27, 1.32)], hexcol("#e2dccf"), seg=16)
+        for q in range(8): aa = q * np.pi / 4; M.beam((u + 0.24 * np.cos(aa), 1.4, 1.75 + 0.24 * np.sin(aa)), (u + 0.21 * np.cos(aa), 5.2, 1.75 + 0.21 * np.sin(aa)), 0.035, 0.035, hexcol("#d2cbbb"))
+        lathe(M, u, 1.75, [(0.22, 5.2), (0.3, 5.38), (0.32, 5.5)], hexcol("#e2dccf"), seg=16)
+        for e in (-1, 1): tube(M, [(u - 0.28, 5.42, 1.75 + e * 0.3), (u + 0.28, 5.42, 1.75 + e * 0.3)], [0.09, 0.09], hexcol("#e2dccf"), n=8)
         M.box((u, 5.5, 1.75), (0.66, 0.3, 0.66), hexcol("#e2dccf"))
     M.box((0, 5.8, 1.1), (6.0, 0.9, 2.2), hexcol("#d9d2c2")); M.box((0, 6.7, 1.15), (6.4, 0.18, 2.3), hexcol("#bdb5a3"))
+    for k in range(16): x_ = -2.85 + k * 0.38; M.box((x_, 6.52, 2.2), (0.16, 0.18, 0.14), hexcol("#ece6da"))   # 처마돌 아래 톱니
     M.tri((-3.1, 6.88, 2.28), (3.1, 6.88, 2.28), (0, 8.0, 2.28), hexcol("#d9d2c2")); M.tri((3.1, 6.88, 0.0), (-3.1, 6.88, 0.0), (0, 8.0, 0.0), hexcol("#d9d2c2"))
     M.quad((-3.1, 6.88, 0.0), (-3.1, 6.88, 2.28), (0, 8.0, 2.28), (0, 8.0, 0.0), hexcol("#6f7377")); M.quad((3.1, 6.88, 2.28), (3.1, 6.88, 0.0), (0, 8.0, 0.0), (0, 8.0, 2.28), hexcol("#6f7377"))
     M.box((0, 0.8, 0.05), (2.0, 3.4, 0.08), hexcol("#3a2e25")); M.box((0, 4.3, 0.06), (2.4, 1.0, 0.06), hexcol("#4a5f6a"))
     M.box((0, 5.95, 2.22), (3.2, 0.55, 0.05), hexcol("#2a2a2a")); M.box((0, 6.02, 2.26), (2.8, 0.38, 0.02), hexcol("#e8e4d8"))
+    for i in range(4): glyph(M, -1.0 + i * 0.66, 6.21, 0.3, 2.285, hexcol("#2a2a2a"), 720 + i)
+    disc(M, (0, 7.3, 2.3), (0, 0, 1), 0.32, hexcol("#e2dccf"), n=16, ring=(0.2, hexcol("#bdb5a3")))       # 박공 가운데 둥근 장식
 pw = Mesh(); portmus_front(pw, L - 0.3); mid = (a + b) / 2; p_front = H1(*(mid + nn * 3))
 place(m, pw, mid[0], p_front, mid[1], math.atan2(nn[0], nn[1]))
 pc = PORTMUS.mean(0)
@@ -729,14 +1051,31 @@ lathe(m, pc[0], pc[1], [(2.2, top), (2.2, top + 0.9), (2.0, top + 1.5), (1.6, to
 SPOT["museum"] = tuple(map(float, (mid[0] + nn[0] * 4.5, p_front + 0.06, mid[1] + nn[1] * 4.5)))
 
 a, b, nn, L = edge_facing_road(DAEBUL, "신포로23번길"); yb, top = body(DAEBUL, 3 * 3.6 + 0.5, hexcol("#a5523f"))
-def hotel_front(M, w):
+def hotel_front(M, w, ht=11.3):
+    WH, WH2 = hexcol("#efe9dc"), hexcol("#d9d0bd")
+    slab(M, -w / 2, w / 2, 0.0, 0.6, 0.0, 0.1, hexcol("#8a8378"), top=WH2)                                # 돌 기단
     for f in range(3):
         for i in range(5):
             cx = -w / 2 + (i + 0.5) * w / 5
-            M.box((cx, f * 3.6 + 0.9, 0.04), (1.1, 1.9, 0.08), hexcol("#4f6670")); M.box((cx, f * 3.6 + 2.8, 0.06), (1.4, 0.3, 0.06), hexcol("#efe9dc"))
-        M.box((0, f * 3.6 + 3.5, 0.05), (w, 0.18, 0.1), hexcol("#efe9dc"))
-    M.box((0, 0.0, 0.05), (2.2, 2.8, 0.08), hexcol("#3a2e25")); M.box((0, 2.9, 0.1), (3.2, 0.5, 0.06), hexcol("#2a2a2a"))
-hw__ = Mesh(); hotel_front(hw__, L - 0.3); mid = (a + b) / 2; h_front = H1(*(mid + nn * 3))
+            if f == 0 and i == 2: continue                                                               # 정문 자리
+            M.box((cx, f * 3.6 + 0.9, 0.04), (1.1, 1.9, 0.08), hexcol("#4f6670")); M.box((cx, f * 3.6 + 2.8, 0.06), (1.4, 0.3, 0.06), WH)
+            win_frame(M, cx - 0.55, cx + 0.55, f * 3.6 + 0.9, f * 3.6 + 2.8, 0.08, WH, t=0.08, d=0.06, mull=1, transom=f * 3.6 + 2.2, sill=WH2)
+            slab(M, cx - 0.13, cx + 0.13, f * 3.6 + 2.78, f * 3.6 + 3.18, 0.08, 0.2, WH2)                # 쐐기돌
+        M.box((0, f * 3.6 + 3.5, 0.05), (w, 0.18, 0.1), WH)
+    for s_ in (-1, 1):                                                                                   # 모서리 돌쌓기 (흰 돌 엇갈려 쌓기)
+        for j in range(int((ht - 0.6) / 0.5)):
+            ww = 0.7 if j % 2 else 0.45; x_ = s_ * (w / 2) - s_ * ww / 2
+            slab(M, x_ - ww / 2, x_ + ww / 2, 0.6 + j * 0.5 + 0.03, 0.6 + j * 0.5 + 0.47, 0.0, 0.06, WH2, sides=False)
+    slab(M, -w / 2 - 0.05, w / 2 + 0.05, ht - 0.8, ht - 0.6, 0.0, 0.1, WH)                               # 꼭대기 처마돌 · 톱니
+    for k in range(int(w / 0.4)): x_ = -w / 2 + 0.2 + k * 0.4; slab(M, x_ - 0.09, x_ + 0.09, ht - 0.6, ht - 0.45, 0.0, 0.16, WH2, sides=False)
+    slab(M, -w / 2 - 0.15, w / 2 + 0.15, ht - 0.45, ht - 0.2, 0.0, 0.32, WH, top=WH2)
+    M.box((0, 0.0, 0.05), (2.2, 2.8, 0.08), hexcol("#3a2e25"))
+    for s_ in (-1, 1): slab(M, s_ * 0.55 - 0.45, s_ * 0.55 + 0.45, 0.2, 2.6, 0.08, 0.11, hexcol("#5a4232"), sides=False)
+    slab(M, -1.35, 1.35, 2.8, 2.95, 0.0, 1.3, WH, top=WH2)                                                # 정문 차양
+    for s_ in (-1, 1): M.beam((s_ * 1.2, 3.7, 0.0), (s_ * 1.2, 2.96, 1.2), 0.05, 0.05, hexcol("#2a2d31"))   # 차양을 벽에서 잡아 주는 쇠막대
+    bordered_sign(M, 0, 2.95, 3.2, 0.5, 0.1, hexcol("#2a2a2a"), GOLD2, depth=0.06, bw=0.05)
+    for i in range(4): glyph(M, -1.05 + i * 0.7, 3.2, 0.36, 0.17, hexcol("#e8e4d8"), 740 + i)
+hw__ = Mesh(); mid = (a + b) / 2; h_front = H1(*(mid + nn * 3)); hotel_front(hw__, L - 0.3, top - h_front)
 place(m, hw__, mid[0], h_front, mid[1], math.atan2(nn[0], nn[1]))
 SPOT["hotel"] = tuple(map(float, (mid[0] + nn[0] * 4.0, h_front + 0.06, mid[1] + nn[1] * 4.0)))
 
@@ -760,8 +1099,11 @@ for rname in ("신포로23번길", "신포로27번길"):
             if not (IX0 < p[0] < IX1 and IZ0 < p[1] < IZ1): continue
             for s in (-1, 1):
                 q = p + N[i] * s * (r["hw"] - 0.5); y = H1(*q)
-                m.cyl((q[0], q[1]), 0.1, 0.08, y, y + 3.8, hexcol("#2a2d31"), seg=8)
-                lathe(m, q[0], q[1], [(0.05, y + 4.05), (0.24, y + 3.8), (0.2, y + 3.35), (0.06, y + 3.25)], hexcol("#f6e7b0"), seg=6)
+                ink = hexcol("#2a2d31")                                                                  # 옛 가스등: 받침 · 가는 기둥 · 육각 등집 · 검은 갓 · 꼭지
+                lathe(m, q[0], q[1], [(0.2, y), (0.2, y + 0.18), (0.13, y + 0.3), (0.1, y + 0.75)], ink, seg=10)
+                m.cyl((q[0], q[1]), 0.08, 0.06, y + 0.75, y + 3.3, ink, seg=10); m.cyl((q[0], q[1]), 0.1, 0.1, y + 3.15, y + 3.27, ink, seg=10)
+                lathe(m, q[0], q[1], [(0.06, y + 3.25), (0.2, y + 3.35), (0.24, y + 3.8), (0.05, y + 4.05)], hexcol("#f6e7b0"), seg=6)
+                lathe(m, q[0], q[1], [(0.27, y + 3.78), (0.3, y + 3.84), (0.12, y + 4.0), (0.04, y + 4.12)], ink, seg=6); sphere(m, q[0], y + 4.15, q[1], 0.05, ink, seg=6, rings=3)
 # 차이나타운 길 가로등 (등롱 달린 붉은 기둥)
 for r in [r for r in ROADS if r["name"].startswith("차이나타운로")]:
     T, N = normals(r["P"])
@@ -769,7 +1111,14 @@ for r in [r for r in ROADS if r["name"].startswith("차이나타운로")]:
         p = r["P"][i]
         if not (IX0 < p[0] < IX1 and IZ0 < p[1] < IZ1) or p[0] < -36: continue
         q = p + N[i] * (r["hw"] - 0.4) * (1 if i % 16 < 8 else -1); y = H1(*q)
-        m.cyl((q[0], q[1]), 0.09, 0.08, y, y + 3.6, hexcol("#9c2a22"), seg=8); m.beam((q[0], y + 3.6, q[1]), (q[0] - N[i][0] * 0.6, y + 3.6, q[1] - N[i][1] * 0.6), 0.06, 0.06, hexcol("#9c2a22"))
+        # 사진: 노란 받침 · 파랑 띠 · 붉은 기둥 · 금빛 용 판 (차이나타운 가로등)
+        lathe(m, q[0], q[1], [(0.27, y), (0.27, y + 0.22), (0.2, y + 0.3), (0.2, y + 0.55), (0.12, y + 0.72)], hexcol("#e8c02a"), seg=12)
+        m.cyl((q[0], q[1]), 0.11, 0.1, y + 0.72, y + 1.35, hexcol("#2f62b0"), seg=12)
+        m.cyl((q[0], q[1]), 0.09, 0.08, y + 1.35, y + 3.6, hexcol("#b02a22"), seg=12)
+        for y_ in (1.3, 2.9): m.cyl((q[0], q[1]), 0.12, 0.12, y + y_, y + y_ + 0.08, GOLD, seg=12)
+        T_ = T[i]; m.beam((q[0] - T_[0] * 0.3, y + 3.3, q[1] - T_[1] * 0.3), (q[0] + T_[0] * 0.3, y + 3.3, q[1] + T_[1] * 0.3), 0.06, 0.62, GOLD2)   # 금빛 용 판
+        for e in (-1, 1): disc(m, (q[0] + N[i][0] * 0.035 * e, y + 3.3, q[1] + N[i][1] * 0.035 * e), (N[i][0] * e, 0, N[i][1] * e), 0.16, hexcol("#d8272b"), n=10, ring=(0.09, GOLD))
+        m.beam((q[0], y + 3.6, q[1]), (q[0] - N[i][0] * 0.6, y + 3.6, q[1] - N[i][1] * 0.6), 0.06, 0.06, hexcol("#9c2a22"))
         red_lantern(m, q[0] - N[i][0] * 0.6, y + 3.55, q[1] - N[i][1] * 0.6, r=0.28)
 
 # ── 자유공원 비탈 나무 ────────────────────────────────────────────────

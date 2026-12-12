@@ -12,7 +12,7 @@ glbkit.save_small / Mesh.save 가 저장 직전에 부릅니다. 끄려면 환�
 import os
 import numpy as np
 
-BAKE_VERSION = "2-ground-soft"                 # 굽는 방법이 바뀌면 올려요(glbkit 캐시가 옛 결과를 쓰지 않게)
+BAKE_VERSION = "4-soft-leaf"                 # 굽는 방법이 바뀌면 올려요(glbkit 캐시가 옛 결과를 쓰지 않게)
 
 def _fib_dirs(n):
     """하늘 반구에 고르게 퍼진 방향 n 개 (y > 0)."""
@@ -21,8 +21,8 @@ def _fib_dirs(n):
     r = np.sqrt(1 - y * y); a = k * np.pi * (3 - np.sqrt(5))
     return np.stack([r * np.cos(a), y, r * np.sin(a)], 1)
 
-def subdivide(T, C, lmax, max_tris):
-    """T=(n,3,3) 삼각형, C=(n,3,3) 꼭짓점 색. 가장 긴 변이 lmax 보다 긴 삼각형을 네 개로 나눕니다."""
+def subdivide(T, C, lmax, max_tris, N=None):
+    """T=(n,3,3) 삼각형, C=(n,3,3) 꼭짓점 색, N=(n,3,3) 모서리 법선(있으면 같이 나눠요). 가장 긴 변이 lmax 보다 긴 삼각형을 네 개로 나눕니다."""
     for _ in range(8):
         e = np.stack([np.linalg.norm(T[:, 1] - T[:, 0], axis=1), np.linalg.norm(T[:, 2] - T[:, 1], axis=1),
                       np.linalg.norm(T[:, 0] - T[:, 2], axis=1)], 1).max(1)
@@ -37,7 +37,12 @@ def subdivide(T, C, lmax, max_tris):
         NT = np.concatenate([np.stack([A, ab, ca_], 1), np.stack([ab, B, bc], 1), np.stack([ca_, bc, Cc], 1), np.stack([ab, bc, ca_], 1)])
         NC = np.concatenate([np.stack([ca, kab, kca], 1), np.stack([kab, cb, kbc], 1), np.stack([kca, kbc, cc], 1), np.stack([kab, kbc, kca], 1)])
         T = np.concatenate([T[~big], NT]); C = np.concatenate([C[~big], NC])
-    return T, C
+        if N is not None:
+            na, nb, nc = N[big, 0], N[big, 1], N[big, 2]; u = lambda v: v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-12)
+            nab, nbc, nca = u(na + nb), u(nb + nc), u(nc + na)
+            NN = np.concatenate([np.stack([na, nab, nca], 1), np.stack([nab, nb, nbc], 1), np.stack([nca, nbc, nc], 1), np.stack([nab, nbc, nca], 1)])
+            N = np.concatenate([N[~big], NN])
+    return (T, C) if N is None else (T, C, N)
 
 def occlusion(T, ndirs=120, max_points=2_600_000, res_max=1600, seed=7):
     """꼭짓점(삼각형 모서리)마다 0(완전히 가림)~1(하늘이 다 보임) 값을 돌려줍니다. 모양 (n, 3)."""
@@ -96,17 +101,19 @@ def glossy_mask(C):
     hue_ok = (b >= r + 0.06) & (b >= g - 0.06)
     return hue_ok & (mx > 0.38) & (sat > 0.1) & (sat < 0.72)
 
-def bake(P, I, Ccols, name="model"):
-    """P(점), I(인덱스), Ccols(점마다 sRGB 색) → (삼각형 모서리 점, 모서리 색(sRGB), 반짝이 삼각형 표시)."""
+def bake(P, I, Ccols, name="model", N=None):
+    """P(점), I(인덱스), Ccols(점마다 sRGB 색) → (삼각형 모서리 점, 모서리 색(sRGB), 반짝이 삼각형 표시).
+    N=(삼각형 수, 3, 3) 모서리 법선을 주면 잘게 나눈 삼각형까지 이어 받아 네 번째 값으로 돌려줘요."""
     T = np.asarray(P, float)[np.asarray(I).reshape(-1, 3)]
     C = np.clip(np.asarray(Ccols, float), 0, 1)[np.asarray(I).reshape(-1, 3)][..., :3]
     if os.environ.get("GLB_BAKE", "1") == "0":
-        return T, C, glossy_mask(C.mean(1))
+        return (T, C, glossy_mask(C.mean(1))) + ((np.asarray(N, float),) if N is not None else ())
     n0 = len(T)
     ext = float(np.ptp(T.reshape(-1, 3)[:, [0, 2]], axis=0).max())
     lmax = float(os.environ.get("GLB_BAKE_LMAX", 0)) or max(2.2, ext / 80)        # 칸 나눠 저장할 때(save_tiles)는 전체 크기 기준으로 정해 줘요
     grow, extra = (1.3, 300) if os.environ.get("GLB_BAKE_LMAX") else (1.8, 6000)
-    T, C = subdivide(T, C, lmax=lmax, max_tris=int(n0 * grow) + extra)
+    sd = subdivide(T, C, lmax=lmax, max_tris=int(n0 * grow) + extra, N=None if N is None else np.asarray(N, float))
+    T, C = sd[:2]; N = sd[2] if N is not None else None
     ao, pix = occlusion(T)
     # 같은 자리·같은 색 꼭짓점은 그늘 값도 평균을 내서 맞춥니다(그래야 저장할 때 하나로 묶임).
     key = np.concatenate([np.round(T.reshape(-1, 3) / max(pix * 0.25, 1e-3)), np.round(C.reshape(-1, 3) * 255)], 1)
@@ -115,6 +122,9 @@ def bake(P, I, Ccols, name="model"):
     ao = (sums / cnts)[inv].reshape(-1, 3)
     gl = glossy_mask(C.mean(1))                                         # 그늘을 넣기 전 색으로 고릅니다
     shade = 0.3 + 0.7 * np.clip(ao, 0, 1) ** 1.5                          # 완전히 가려도 너무 까맣지 않게
+    # 꼭짓점마다 색이 다른 면(잎 덩이·줄기 — 이미 위는 밝고 아래는 그늘색)은 그늘을 옅게: 큰 삼각형마다 그늘이 세모 무늬로 찍히지 않게 (2026-12-12)
+    soft = np.ptp(C, axis=1).max(1) > 1e-3
+    shade[soft] = 0.72 + 0.28 * np.clip(ao[soft], 0, 1)
     # 평평한 땅(잔디·길): 나무 밑 그늘이 삼각형 모양 그대로 진하게 찍히면 '파인 구덩이'처럼 보여요.
     # 그래서 땅에서는 그늘을 둘레 약 5 m 로 고르게 번지게 하고, 덜 진하게 넣어요.
     e1, e2 = T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]; nn = np.cross(e1, e2)
@@ -134,4 +144,4 @@ def bake(P, I, Ccols, name="model"):
     C = (C ** 2.2 * shade[..., None]) ** (1 / 2.2)
     if os.environ.get("GLB_AO_DEBUG"): C = np.repeat(ao[..., None], 3, -1)
     print(f"  bake {name}: tris {n0} -> {len(T)}, ao mean {ao.mean():.2f}, pix {pix:.2f} m, glossy {gl.sum()}")
-    return T, C, gl
+    return (T, C, gl) if N is None else (T, C, gl, N)

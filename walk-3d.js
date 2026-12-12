@@ -8,10 +8,24 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { createNote } from "./walk-note.js?v=20261212-w182";
-import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261212-w184";
+import { createNote } from "./walk-note.js?v=20261212-w185";
+import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261212-w185";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+// 해 그림자는 미추 둘레 네모 칸(약 90 m)에만 져요. 칸 끝에서 그림자가 칼로 자른 듯 끊기지 않게 가장자리 20 % 에서 서서히 옅어지게 해요.
+// 걷기 화면의 renderer 가 그릴 때만 이 셰이더 조각을 써요(useEdgeFade). 지도(landmarks-3d)·전시관은 각자 renderer 라 그대로예요.
+const SHADOW_FADE_FROM = "return mix( 1.0, shadow, shadowIntensity );";
+const SHADOW_FADE = THREE.ShaderChunk.shadowmap_pars_fragment.includes(SHADOW_FADE_FROM)
+  ? THREE.ShaderChunk.shadowmap_pars_fragment.replace(SHADOW_FADE_FROM,
+    "shadow = mix( shadow, 1.0, smoothstep( 0.8, 1.0, max( abs( shadowCoord.x - 0.5 ), abs( shadowCoord.y - 0.5 ) ) * 2.0 ) );\n\t\treturn mix( 1.0, shadow, shadowIntensity );")
+  : (console.warn("걷기: three.js 그림자 셰이더가 바뀌어 그림자 가장자리 흐리기를 건너뛰어요."), null);
+function useEdgeFade(r) {
+  if (!SHADOW_FADE) return;
+  for (const k of ["render", "compile", "compileAsync"]) {
+    const f = r[k].bind(r);
+    r[k] = (...a) => { const prev = THREE.ShaderChunk.shadowmap_pars_fragment; THREE.ShaderChunk.shadowmap_pars_fragment = SHADOW_FADE; try { return f(...a); } finally { THREE.ShaderChunk.shadowmap_pars_fragment = prev; } };
+  }
+}
 const LOW_POWER = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700;
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const SAVE_KEY = "incheongo.walk.v1";
@@ -101,17 +115,18 @@ let clouds = null, skyMesh = null;
 function makeClouds() {
   const group = new THREE.Group(); let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const geo = new THREE.IcosahedronGeometry(1, 2); const pos = geo.attributes.position; const colors = []; const c = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) { c.setRGB(1, 1, 1).lerp(new THREE.Color(0xb9c6d4), Math.max(0, -pos.getY(i)) * 0.9); colors.push(c.r, c.g, c.b); }
-  geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0.92, depthWrite: false });
-  for (let k = 0; k < 28; k++) {
-    const cloud = new THREE.Group(); const a = rnd() * Math.PI * 2, d = 520 + rnd() * 820, s = 45 + rnd() * 55;
-    cloud.position.set(Math.cos(a) * d, 150 + rnd() * 170 + d * 0.1, Math.sin(a) * d); cloud.rotation.y = rnd() * Math.PI;
-    const n = 6 + Math.floor(rnd() * 6);
+  // 뭉게구름 꼴: 아래는 평평하고 살짝 회청색 그늘, 위로 갈수록 희고 둥글게 (2026-12-12: 걷기 카메라에 보이게 지평선 위 5~12° 높이로 내렸어요)
+  for (let i = 0; i < pos.count; i++) { const y = pos.getY(i); c.setRGB(1, 1, 1).lerp(new THREE.Color(0xaebdcd), Math.max(0, 0.35 - y) * 0.95); colors.push(c.r, c.g, c.b); pos.setY(i, Math.max(y, -0.35)); }
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3)); geo.computeVertexNormals();
+  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0.94, depthWrite: false });
+  for (let k = 0; k < 34; k++) {
+    const cloud = new THREE.Group(); const a = rnd() * Math.PI * 2, d = 620 + rnd() * 780, s = 40 + rnd() * 60;
+    cloud.position.set(Math.cos(a) * d, d * (0.09 + rnd() * 0.12), Math.sin(a) * d); cloud.rotation.y = rnd() * Math.PI;
+    const n = 7 + Math.floor(rnd() * 7);
     for (let j = 0; j < n; j++) {
-      const puff = new THREE.Mesh(geo, mat); const r = s * (0.45 + rnd() * 0.55) * (1 - Math.abs(j - n / 2) / n);
-      puff.position.set((j - n / 2) * s * 0.42 + (rnd() - 0.5) * s * 0.3, r * 0.2 + rnd() * s * 0.15, (rnd() - 0.5) * s * 0.6);
-      puff.scale.set(r * 1.25, r * 0.7, r); cloud.add(puff);
+      const puff = new THREE.Mesh(geo, mat); const mid = 1 - Math.abs(j - n / 2) / n, r = s * (0.4 + rnd() * 0.5) * mid;
+      puff.position.set((j - n / 2) * s * 0.36 + (rnd() - 0.5) * s * 0.3, r * 0.35 + rnd() * s * 0.22 * mid, (rnd() - 0.5) * s * 0.55);   // 밑면 높이를 맞춰 평평한 구름 밑바닥
+      puff.scale.set(r * 1.2, r * 0.8, r); cloud.add(puff);
     }
     group.add(cloud);
   }
@@ -549,6 +564,7 @@ function build() {
   });
 
   renderer = new THREE.WebGLRenderer({ canvas: ui.canvas, antialias: !LOW_POWER, powerPreference: "high-performance" });
+  useEdgeFade(renderer);
   qual.basePR = Math.min(LOW_POWER ? 1.5 : 2, window.devicePixelRatio || 1);
   renderer.setPixelRatio(qual.basePR);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -1506,7 +1522,7 @@ function npcify(list) {
   for (let i = list.length - 1; i >= 0; i--) if (gone.has(list[i].obj)) list.splice(i, 1);   // 떼어 낸 팔다리는 더 흔들지 않아요
 }
 // ── 배경 사람: 모형 속 앉은·선 사람(벤치·구경꾼·줄 선 사람)을 가까운 칸부터 진짜 3D 몸으로 바꿔 그려요 ──────────────
-// 모형 extras.people 한 명: [앉음, x, y, z, yaw, 크기, 칸, 윗옷, 바지, 머리색, 피부, 머리 모양, 긴소매, 치마, 가방, 모자, 자세] (tools/glbkit.py split_people)
+// 모형 extras.people 한 명: [앉음, x, y, z, yaw, 크기, 칸, 윗옷, 바지, 머리색, 피부, 머리 모양, 긴소매, 치마, 가방, 모자, 자세, 앞치마, 장화, 구명조끼] (tools/glbkit.py split_people)
 // 굽힌 모양은 '-people-칸' 노드로 따로 있어서, 가까운 칸만 숨기고 그 자리에 같은 사람을 InstancedMesh 로 세워요.
 // 먼 칸은 작게 보여 굽힌 모양 그대로 둬요(휴대폰 부담). 옷차림은 장면마다 몇 벌(CROWD_KINDS)로 묶어 비슷한 사람끼리 같은 본을 써요.
 const CROWD_NEAR = LOW_POWER ? 38 : 58, CROWD_KINDS = LOW_POWER ? 10 : 22;
@@ -1516,7 +1532,7 @@ const BAKED_SKIN = { "#f1c9a5": 1, "#e8b88f": 2, "#d9a27a": 3 };   // tools/figu
 const dRgb = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 const nearestIdx = (rgb, list, only) => { let best = 0, bd = Infinity; for (const i of only || list.keys()) { const d = dRgb(rgb, list[i]); if (d < bd) { bd = d; best = i; } } return best; };
 function crowdCfg(p) {
-  const [, x, , z, , k, , shirt, pants, hair, skin, style, longSleeve, skirt, bag, cap] = p;
+  const [, x, , z, , k, , shirt, pants, hair, skin, style, longSleeve, skirt, bag, cap, , apron, boots, vest] = p;
   let h = ((Math.round(x * 7) * 73856093) ^ (Math.round(z * 7) * 19349663)) >>> 0;
   const r = () => { h = (h * 1664525 + 1013904223) >>> 0; return h / 4294967296; };
   const adult = k > 0.85, c = { ...AV_DEFAULT };
@@ -1530,17 +1546,24 @@ function crowdCfg(p) {
   c.back = bag ? 3 : 0; if (bag) c.backColor = nearestIdx(rgbOf(bag), PAL_RGB);
   c.eyes = [0, 0, 1, 3][Math.floor(r() * 4)]; c.mouth = [0, 0, 1, 3][Math.floor(r() * 4)]; c.shoes = [10, 12, 7, 13][Math.floor(r() * 4)];
   c.hand = 0; c.glasses = adult && r() < 0.15 ? 1 : 0;
-  return { c, adult };
+  const extra = apron || boots || vest ? { apron: apron || null, boots: boots || null, vest: vest || null } : null;   // 어시장 앞치마·장화, 구명조끼 (모형 색 그대로)
+  if ((apron || boots) && skirt) {                                            // 일옷(앞치마·장화)은 긴 바지 위에: 치마였으면 바지 색을 따로 골라요(한 벌 원피스처럼 안 보이게)
+    c.bottom = 0; c.bottomColor = nearestIdx(rgbOf(pants), PAL_RGB);
+    if (c.bottomColor === c.topColor) c.bottomColor = c.topColor === 7 ? 12 : 7;
+  }
+  return { c, adult, extra, xkey: extra ? `${apron ? 1 : 0}${boots ? 1 : 0}${vest ? 1 : 0}` : "" };
 }
+const dHex = (a, b) => (a && b ? dRgb(rgbOf(a), rgbOf(b)) : 0);
 // 두 옷차림이 얼마나 달라 보이는지 (윗옷 색이 제일 눈에 띄어요). 어른·아이는 섞지 않아요
-const cfgDist = (a, b) => a.adult !== b.adult ? 1e9 : 3 * dRgb(PAL_RGB[a.c.topColor], PAL_RGB[b.c.topColor]) + 2 * dRgb(PAL_RGB[a.c.bottomColor], PAL_RGB[b.c.bottomColor])
+// 일옷 종류가 다르면 크게 떨어진 것으로 봐서(12) 종류마다 먼저 한 벌씩 고르지만, 벌 수가 모자라면 어른·아이만 지키고 가까운 일옷 없는 벌을 입어요
+const cfgDist = (a, b) => (a.adult !== b.adult ? 1e6 : 0) + (a.xkey !== b.xkey ? 12 : 0) + 2 * (dHex(a.extra?.apron, b.extra?.apron) + dHex(a.extra?.boots, b.extra?.boots) + dHex(a.extra?.vest, b.extra?.vest)) + 3 * dRgb(PAL_RGB[a.c.topColor], PAL_RGB[b.c.topColor]) + 2 * dRgb(PAL_RGB[a.c.bottomColor], PAL_RGB[b.c.bottomColor])
   + dRgb(HAIR_RGB[a.c.hairColor], HAIR_RGB[b.c.hairColor]) + (a.c.bottom !== b.c.bottom ? 2 : 0) + (a.c.hair !== b.c.hair ? 1 : 0) + (a.c.top !== b.c.top ? 0.6 : 0)
   + (a.c.hat !== b.c.hat ? 0.8 : 0) + (a.c.back !== b.c.back ? 0.3 : 0) + (a.c.skin !== b.c.skin ? 0.8 : 0);
 function makeCrowd(statics, grid) {
   const list = statics.userData?.people, T = +statics.userData?.peopleTile || 24;
   if (!Array.isArray(list) || !list.length) return null;
   // 옷차림 묶기: 서로 가장 다른 것부터 CROWD_KINDS 벌 고르고, 나머지는 가장 닮은 벌을 입어요
-  const uniq = new Map(), who = list.map((p) => { const q = crowdCfg(p), key = avEncode(q.c) + (q.adult ? "a" : "k"); if (!uniq.has(key)) uniq.set(key, { ...q, n: 0 }); const u = uniq.get(key); u.n++; return u; });
+  const uniq = new Map(), who = list.map((p) => { const q = crowdCfg(p), key = avEncode(q.c) + (q.adult ? "a" : "k") + (q.extra ? JSON.stringify(q.extra) : ""); if (!uniq.has(key)) uniq.set(key, { ...q, n: 0 }); const u = uniq.get(key); u.n++; return u; });
   const U = [...uniq.values()], chosen = [U.reduce((a, b) => (b.n > a.n ? b : a))], dmin = U.map((u) => cfgDist(u, chosen[0]));
   while (chosen.length < Math.min(CROWD_KINDS, U.length)) { let bi = 0; dmin.forEach((d, i) => { if (d > dmin[bi]) bi = i; }); if (dmin[bi] <= 0) break; chosen.push(U[bi]); U.forEach((u, i) => { dmin[i] = Math.min(dmin[i], cfgDist(u, U[bi])); }); }
   const tplOf = new Map(U.map((u) => [u, chosen.reduce((a, b) => (cfgDist(u, b) < cfgDist(u, a) ? b : a))]));
@@ -1566,7 +1589,7 @@ function makeCrowd(statics, grid) {
   const q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3();
   const build = (tp) => {   // 한 벌을 그 벌이 쓰는 자세마다 굳혀 InstancedMesh 둘(앞면·양면)로 — 처음 가까워질 때 한 번만
     let all;
-    try { all = buildNpcStatic(tp.tpl.c, tp.tpl.adult, tp.kinds.map((k) => k.pose)); } catch (err) { console.warn("배경 사람 본을 만들지 못했어요", err); tp.failed = true; return; }
+    try { all = buildNpcStatic(tp.tpl.c, tp.tpl.adult, tp.kinds.map((k) => k.pose), tp.tpl.extra); } catch (err) { console.warn("배경 사람 본을 만들지 못했어요", err); tp.failed = true; return; }
     for (const kind of tp.kinds) {
       const st = all[kind.pose]; kind.st = st;
       kind.ims = st.geos.map((g, j) => { if (!g) return null; const im = new THREE.InstancedMesh(g, st.mats[j], kind.people.length); im.count = 0; im.frustumCulled = false; im.castShadow = !LOW_POWER; im.receiveShadow = true; im.userData.npcShared = true; group.add(im); return im; });

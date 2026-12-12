@@ -135,22 +135,92 @@ def ground(m, rfun, col_in, col_out, rings=6, seg=48, y=0.0, hfun=None, colfun=N
             if i == 0: m.tri(a, c, d, col)
             else: m.quad(a, b, c, d, col)
 
-def blob(m, x, y, z, r, col, seg=7):
-    """낮은 다면체 공 (나뭇잎 덩어리, 덤불, 바위)."""
+def _foliage(col):
+    """잎 색인가: 풀빛(노랑연두~청록) 또는 연분홍 벚꽃. 살색·주황(감)·빨강(조각)·갈색(자루)은 아니에요."""
+    import colorsys
+    h, l, sv = colorsys.rgb_to_hls(*[float(v) for v in col[:3]]); h *= 360
+    return sv > 0.12 and (55 <= h <= 175 or (300 <= h <= 350 and l > 0.62))
+
+
+def blob(m, x, y, z, r, col, seg=7, leafy=None):
+    """둥근 덩이 (나뭇잎 덩어리, 덤불, 등 갓, 바위).
+    2026-12-12: 잎·덤불(풀빛·벚꽃빛, 또는 leafy=True)은 울퉁불퉁 매끈한 잎 덩이로, 아주 밝은 덩이(등 갓)는 매끈한 공으로,
+    나머지(바위·사람 머리·자루·감·조각)는 예전처럼 각진 다면체로 그려요."""
+    c = np.asarray(col, float)
+    leafy = _foliage(c) if leafy is None else leafy
+    if leafy or c.min() > 0.78:
+        sd = int(abs(np.sin(x * 12.9898 + y * 4.1414 + z * 78.233)) * 1e9)
+        leaf_clump(m, (x, y + r * 0.05, z), (r * 1.0, r * 0.92, r * 1.0), (sd % 628) / 100, mix(col, [1, 1, 1], 0.07 if leafy else 0.0),
+                   under=shade_(col, 0.3 if leafy else 0.12), seed=sd, n=max(9, int(1.5 * seg)), k=6, lump=1.0 if leafy else 0.0)
+        return
     ys = [-1, -0.55, 0.15, 0.75, 1]; rs = [0, 0.82, 1, 0.66, 0]
     for k in range(4):
         m.cyl((x, z), r * rs[k] + 1e-3, r * rs[k + 1] + 1e-3, y + r * ys[k], y + r * ys[k + 1], col, seg=seg, cap=False)
 
 TREE_COLS = {"round": ["#3f8a42", "#5ea64c", "#7cbf5a"], "dark": ["#2f6a3a", "#3f7e45", "#4f8f4a"],
              "cherry": ["#f2b5c8", "#e898b2", "#f6c6d4"], "autumn": ["#d9822b", "#e0a33a", "#c0562f"]}
+def _trunk(m, a, b, r0, r1, col, n=9):
+    """둥근 나무줄기: a(밑) → b(위)로 가늘어지는 원기둥. 아래는 살짝 어두운 색."""
+    a, b = np.asarray(a, float), np.asarray(b, float); t = b - a; L = np.linalg.norm(t); t /= L
+    up = np.array([1.0, 0, 0]) if abs(t[1]) > 0.9 else np.array([0, 1.0, 0])
+    u = np.cross(t, up); u /= np.linalg.norm(u); v = np.cross(t, u)
+    ph = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    rings = [a + t * L * s_ + (r0 + (r1 - r0) * s_) * (np.cos(ph)[:, None] * u + np.sin(ph)[:, None] * v) for s_ in (0.0, 0.5, 1.0)]
+    cols = [shade_(col, 0.18), col, mix(col, [1, 1, 1], 0.05)]
+    for q in range(2):
+        A, B = rings[q], rings[q + 1]
+        for j in range(n):
+            j2 = (j + 1) % n; m.quad(A[j], B[j], B[j2], A[j2], cols[q])
+
+
+
+def leaf_clump(m, c, rad, yaw, col, under=None, seed=0, n=14, k=8, lump=1.0, top=None):
+    """나무 잎 덩이 (2026-12-12): 울퉁불퉁한 둥근 덩이. 위는 햇빛 받은 밝은 색 → 아래는 그늘색으로 점마다 부드럽게 바뀌어요.
+    rad = (앞뒤, 위아래, 옆) 반지름. 같은 seed 면 같은 모양. 법선을 부드럽게 넣으면(glbkit CREASE) 매끈한 잎 뭉치가 돼요."""
+    g = np.random.default_rng(int(seed) & 0x7FFFFFFF)
+    D = g.normal(size=(11, 3)); D /= np.linalg.norm(D, axis=1, keepdims=True); A = g.uniform(0.08, 0.2, 11) * lump   # 잎 뭉치가 여럿 모인 듯 울퉁불퉁
+    ph0 = g.uniform(0, 2 * np.pi); f1, f2 = g.uniform(0, 2 * np.pi, 2)
+    under = shade_(col, 0.3) if under is None else under
+    top = mix(col, np.ones(3), 0.12) if top is None else top
+    cy, sy = np.cos(yaw), np.sin(yaw)
+    base = len(m.p)
+    def vert(d):
+        b = 1.0 + (A * np.maximum(D @ d, 0.0) ** 3).sum() - 0.5 * A.mean() + 0.035 * lump * np.sin(5 * np.arctan2(d[2], d[0]) + f1) * np.cos(4 * np.arcsin(np.clip(d[1], -1, 1)) + f2)
+        u, h, v = d[0] * rad[0] * b, d[1] * rad[1] * b, d[2] * rad[2] * b
+        m.p.append(np.array([c[0] + u * cy + v * sy, c[1] + h, c[2] - u * sy + v * cy]))
+        t = np.clip((d[1] + 0.55) / 1.3, 0, 1); t = t * t * (3 - 2 * t)
+        cc = np.asarray(mix(under, top, t), float) * (1 + g.uniform(-0.035, 0.035)); m.c.append(tuple(np.clip(cc, 0, 1)))
+    vert(np.array([0.0, -1.0, 0.0]))
+    lat = np.linspace(-np.pi / 2, np.pi / 2, k)[1:-1]
+    for q in lat:
+        for j in range(n):
+            ph = ph0 + 2 * np.pi * j / n + (0.5 * 2 * np.pi / n if (list(lat).index(q) % 2) else 0)
+            vert(np.array([np.cos(q) * np.cos(ph), np.sin(q), np.cos(q) * np.sin(ph)]))
+    vert(np.array([0.0, 1.0, 0.0]))
+    R = len(lat); bot, tp = base, base + 1 + R * n; i_start = len(m.i)
+    ring = lambda r, j: base + 1 + r * n + (j % n)
+    for j in range(n): m.i += [bot, ring(0, j + 1), ring(0, j)]
+    for r in range(R - 1):
+        off = 1 if (r % 2) else 0                                           # 엇갈린 고리: 삼각형이 고르게
+        for j in range(n):
+            a, b2 = ring(r, j), ring(r, j + 1); c2, d2 = ring(r + 1, j + off), ring(r + 1, j + 1 + off)
+            m.i += [a, b2, d2, a, d2, c2]
+    for j in range(n): m.i += [tp, ring(R - 1, j), ring(R - 1, j + 1)]
+    for q in range(i_start, len(m.i), 3): m.i[q + 1], m.i[q + 2] = m.i[q + 2], m.i[q + 1]   # 바깥을 보게 감아요
+
+
+def shade_(c, k): return mix(c, np.zeros(3), k)
+
+
 def tree(m, x, z, rng, kind="round", h=None, y0=0.0, trunk="#6b4f37"):
     """둥근 나무(round/dark/cherry/autumn) 또는 소나무(pine)."""
     h = h or rng.uniform(5.5, 8)
     if kind == "pine":
-        m.beam((x, y0, z), (x, y0 + h * 0.45, z), 0.4, 0.4, hexcol("#7a5638"))
+        _trunk(m, (x, y0 - 0.1, z), (x, y0 + h * 0.45, z), 0.24, 0.14, hexcol("#7a5638"))
         cols = [hexcol("#2f6a3a"), hexcol("#3d7a45")]
-        for k, (yy, rr) in enumerate([(0.28, 2.3), (0.48, 1.8), (0.66, 1.25), (0.82, 0.7)]):
-            m.cyl((x, z), rr, 0.05, y0 + h * yy, y0 + h * yy + 2.0, cols[k % 2], seg=8)
+        for k, (yy, rr) in enumerate([(0.28, 2.3), (0.48, 1.8), (0.66, 1.25), (0.82, 0.7)]):   # 층층 원뿔: 아래 테두리는 그늘색으로 살짝 처지게
+            m.cyl((x, z), rr, rr * 0.92, y0 + h * yy - 0.22, y0 + h * yy, shade_(cols[k % 2], 0.3), seg=14, cap=False)
+            m.cyl((x, z), rr, 0.05, y0 + h * yy, y0 + h * yy + 2.0, cols[k % 2], seg=14)
         return
     if kind == "korpine":                                                 # 굽은 우리 소나무: 붉은 줄기 + 납작한 잎 덩이
         lx, lz = rng.uniform(-1.2, 1.2), rng.uniform(-1.2, 1.2)
@@ -159,12 +229,16 @@ def tree(m, x, z, rng, kind="round", h=None, y0=0.0, trunk="#6b4f37"):
         for k, (dx, dy, dz, r) in enumerate([(lx, 0.82, lz, 1.9), (lx * 0.3 + 1.2, 0.62, lz * 0.3, 1.4), (lx * 0.3 - 1.1, 0.68, lz * 0.3 - 0.4, 1.3)]):
             m.cyl((x + dx, z + dz), r, r * 0.8, y0 + h * dy, y0 + h * dy + 0.9, hexcol(["#2f6a3a", "#3d7a45", "#356f3e"][k]), seg=8)
         return
-    m.beam((x, y0, z), (x + rng.uniform(-0.3, 0.3), y0 + h * 0.55, z + rng.uniform(-0.3, 0.3)), 0.38, 0.38, hexcol(trunk))
+    tx, tz = x + rng.uniform(-0.3, 0.3), z + rng.uniform(-0.3, 0.3)
+    tc = hexcol(trunk); sd = int(abs(np.sin(x * 12.9898 + z * 78.233)) * 1e9)
+    _trunk(m, (x, y0 - 0.1, z), (tx, y0 + h * 0.62, tz), 0.24, 0.13, tc)
     cols = [hexcol(c) for c in TREE_COLS[kind]]; r = rng.uniform(1.8, 2.5)
-    blob(m, x, y0 + h * 0.72, z, r, cols[0], seg=6)
+    cy0 = y0 + h * 0.72
+    leaf_clump(m, (x, cy0, z), (r, r * 0.86, r), sd % 7, mix(cols[0], [1, 1, 1], 0.06), under=shade_(cols[0], 0.32), seed=sd)
     for k in range(2):
-        a = rng.uniform(0, 2 * np.pi)
-        blob(m, x + np.cos(a) * r * 0.6, y0 + h * 0.72 + rng.uniform(-0.2, 0.6), z + np.sin(a) * r * 0.6, r * 0.7, cols[k + 1], seg=6)
+        a = rng.uniform(0, 2 * np.pi); yy = cy0 + rng.uniform(-0.2, 0.6)
+        leaf_clump(m, (x + np.cos(a) * r * 0.6, yy, z + np.sin(a) * r * 0.6), (r * 0.7, r * 0.62, r * 0.7), a, mix(cols[k + 1], [1, 1, 1], 0.06),
+                   under=shade_(cols[k + 1], 0.32), seed=sd + 17 * (k + 1))
 
 def ribbon(m, pts, w, y, col, col2=None, hfun=None):
     """점들을 잇는 폭 w 의 띠 (길, 물길). hfun(x, z) 를 주면 땅 높이를 따라갑니다."""
@@ -197,6 +271,54 @@ def smooth_path(pts, n=40):
 
 # ── 작은 GLB 로 저장 (2026-12-05 추가) ───────────────────────────────────
 _T0 = __import__("time").time()
+CREASE_DEG = float(os.environ.get("GLB_CREASE", 40))   # 이 각도보다 덜 꺾인 이웃 면끼리는 부드럽게 이어 칠해요 (0 이면 예전처럼 면마다 평평하게)
+
+
+def corner_normals(T, crease=None):
+    """삼각형 모서리마다 법선 (n,3,3). 같은 자리를 나눠 쓰는 이웃 면 가운데 crease 도보다 덜 꺾인 면들의 법선을 (넓이만큼) 모아 평균 내요.
+    둥근 몸통·잎 덩이·언덕은 매끈하게, 상자 모서리·지붕 꺾임·계단은 각지게 남아요."""
+    crease = CREASE_DEG if crease is None else crease
+    T = np.asarray(T, float); n = len(T)
+    cr = np.broadcast_to(np.asarray(crease, float), (n,))                     # 삼각형마다 다른 꺾임 각도도 돼요(두 면 가운데 작은 쪽을 써요)
+    crease = float(cr.max()) if n else 0.0
+    fn = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])                     # 길이 = 넓이 × 2
+    ln = np.linalg.norm(fn, axis=1); fh = fn / np.maximum(ln, 1e-12)[:, None]
+    deg = ln < 1e-9; fh[deg] = (0.0, 1.0, 0.0)                                   # 넓이 없는 삼각형: 이웃을 잇는 다리가 되지 않게 (아래 M)
+    if crease <= 0 or n == 0: return np.repeat(fh[:, None, :], 3, 1)
+    cth = np.cos(np.radians(crease)); cthf = np.cos(np.radians(cr))
+    V = T.reshape(-1, 3); lo = V.min(0); q = np.round((V - lo) / 2e-4).astype(np.int64)
+    _, gid = np.unique(q, axis=0, return_inverse=True); gid = gid.reshape(-1)
+    face = np.repeat(np.arange(n), 3)
+    order = np.argsort(gid, kind="stable"); gs = gid[order]
+    starts = np.flatnonzero(np.r_[True, gs[1:] != gs[:-1]]); sizes = np.diff(np.r_[starts, len(gs)])
+    out = np.repeat(fh, 3, 0).copy()
+    for sz in np.unique(sizes):
+        if sz == 1: continue
+        st = starts[sizes == sz]; idx = order[st[:, None] + np.arange(sz)[None, :]]      # (G, sz) 모서리 번호
+        for c0 in range(0, len(idx), max(1, 4_000_000 // (sz * sz))):
+            I = idx[c0:c0 + max(1, 4_000_000 // (sz * sz))]
+            F = face[I]; Nh = fh[F]; Nw = fn[F]                                          # (g, sz, 3)
+            Cf = cthf[F]; M = (np.einsum("gik,gjk->gij", Nh, Nh) > np.maximum(Cf[:, :, None], Cf[:, None, :])).astype(np.float32)   # 이웃 면이 덜 꺾였으면 1
+            D = deg[F]; M[D[:, :, None] | D[:, None, :]] = 0; M[:, np.arange(sz), np.arange(sz)] = 1
+            for _ in range(int(np.ceil(np.log2(max(sz, 2))))):                            # 덜 꺾인 면끼리 이어진 무리 전체를 한 묶음으로 (한 점에 법선 하나)
+                M = (np.einsum("gij,gjk->gik", M, M) > 0).astype(np.float32)
+            S = np.einsum("gij,gjk->gik", M, Nw)
+            L = np.linalg.norm(S, axis=2, keepdims=True)
+            out[I] = np.where(L > 1e-12, S / np.maximum(L, 1e-12), Nh)
+    return out.reshape(n, 3, 3)
+
+
+SOFT_DEG = 75.0   # 색이 꼭짓점마다 다른 면(잎 덩이·줄기·땅처럼 결이 있는 것)은 이만큼 꺾여도 매끈하게
+
+
+def mesh_corner_normals(P, I, C):
+    """모형(점·삼각형·색)의 모서리 법선. 한 삼각형 안에서 색이 꼭짓점마다 다르면(잎·나무줄기·언덕) SOFT_DEG, 한 색 면(상자·지붕)은 CREASE_DEG."""
+    I = np.asarray(I, np.int64).reshape(-1, 3); T = np.asarray(P, float)[I]
+    Cc = np.asarray(C, float)[I][..., :3]
+    soft = np.ptp(Cc, axis=1).max(1) > 1e-3
+    return corner_normals(T, np.where(soft, SOFT_DEG, CREASE_DEG))
+
+
 def _pack(mesh, name):
     """GLB_PACK_CACHE=폴더 이면 같은 모양(점·색·삼각형이 같음)의 손질 결과를 파일로 남겨 다음에 다시 써요.
     GLB_PACK_BUDGET=초 이면 그 시간을 넘긴 뒤 새로 손질해야 할 때 멈춰요(나머지는 다음 실행에서) — 시간 제한이 있는 곳에서 큰 모형을 여러 번에 나눠 만들 때."""
@@ -205,7 +327,9 @@ def _pack(mesh, name):
         import hashlib, pickle, time
         h = hashlib.md5(); h.update(np.asarray(mesh.p, np.float64).tobytes()); h.update(np.asarray(mesh.c, np.float64).tobytes()); h.update(np.asarray(mesh.i, np.int64).tobytes())
         from bake import BAKE_VERSION
-        h.update(os.environ.get("GLB_BAKE_LMAX", "").encode()); h.update(BAKE_VERSION.encode()); fn = os.path.join(cache, h.hexdigest() + ".pkl")
+        h.update(os.environ.get("GLB_BAKE_LMAX", "").encode()); h.update(BAKE_VERSION.encode()); h.update(f"n3{CREASE_DEG}s{SOFT_DEG}".encode())
+        if getattr(mesh, "cn", None) is not None: h.update(np.asarray(mesh.cn, np.float32).tobytes())
+        fn = os.path.join(cache, h.hexdigest() + ".pkl")
         if os.path.exists(fn):
             with open(fn, "rb") as f: return pickle.load(f)
         bud = float(os.environ.get("GLB_PACK_BUDGET", 0) or 0)
@@ -217,24 +341,36 @@ def _pack(mesh, name):
 
 
 def _pack_now(mesh, name):
-    """bake.py 로 손질한 뒤 같은 자리·같은 색 꼭짓점을 묶고 위치를 16비트 정수로 줄입니다.
-    돌려주는 값: (위치 int16 (n,3), 색 uint8 (n,4), 삼각형 묶음 [보통, 유리], 재질 번호, 가운데, 눈금, 크기)."""
+    """bake.py 로 손질한 뒤 같은 자리·같은 색·같은 법선 꼭짓점을 묶고 위치를 16비트 정수로 줄입니다.
+    돌려주는 값: (위치 int16 (n,3), 색 uint8 (n,4), 삼각형 묶음 [보통, 유리], 재질 번호, 가운데, 눈금, 크기, 법선 int8 (n,4) 또는 None)."""
     from bake import bake
-    T, C, gl = bake(mesh.p, mesh.i, mesh.c, name)
+    N0 = None
+    if CREASE_DEG > 0:      # 법선은 굽기(잘게 나누기) 전의 삼각형으로 구해 나눈 점까지 이어 받아요. 칸으로 나눈 모형은 전체에서 구한 값(mesh.cn)을 써서 칸 경계에 줄이 안 생겨요
+        N0 = getattr(mesh, "cn", None)
+        if N0 is None: N0 = mesh_corner_normals(mesh.p, mesh.i, mesh.c)
+    res = bake(mesh.p, mesh.i, mesh.c, name, N=N0) if N0 is not None else bake(mesh.p, mesh.i, mesh.c, name)
+    T, C, gl = res[:3]; NT = res[3] if len(res) > 3 else None
     P = T.reshape(-1, 3); I = np.arange(len(P), dtype=np.int64)
     Cl = np.clip(C.reshape(-1, 3), 0, 1) ** 2.2
     Cb = np.concatenate([np.round(Cl * 255).astype(np.uint8), np.full((len(Cl), 1), 255, np.uint8)], 1)
     lo, hi = P.min(0), P.max(0); c = (lo + hi) / 2; step = max((hi - lo).max() / 2, 1e-6) / 32767
     Q = np.round((P - c) / step).astype(np.int16)
-    key = np.concatenate([Q.view(np.uint16).astype(np.uint64)[:, :1] << np.uint64(48) | Q.view(np.uint16).astype(np.uint64)[:, 1:2] << np.uint64(32)
-                          | Q.view(np.uint16).astype(np.uint64)[:, 2:3] << np.uint64(16), Cb.view(np.uint32).astype(np.uint64)], 1)
+    cols = [Q.view(np.uint16).astype(np.uint64)[:, :1] << np.uint64(48) | Q.view(np.uint16).astype(np.uint64)[:, 1:2] << np.uint64(32)
+            | Q.view(np.uint16).astype(np.uint64)[:, 2:3] << np.uint64(16), Cb.view(np.uint32).astype(np.uint64)]
+    Nb = None
+    if NT is not None:
+        Nn = NT.reshape(-1, 3); Nn = Nn / np.maximum(np.linalg.norm(Nn, axis=1, keepdims=True), 1e-12)
+        Nb = np.concatenate([np.round(Nn * 127).astype(np.int8), np.zeros((len(P), 1), np.int8)], 1)
+        cols.append(Nb.view(np.uint32).astype(np.uint64))
+    key = np.concatenate(cols, 1)
     _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
     inv = inv.reshape(-1); Qu, Cu = Q[first], Cb[first]; idx = inv[I]
-    tri = idx.reshape(-1, 3); ok = (tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])
+    tri = idx.reshape(-1, 3); Qt = Qu[tri]                                       # 16비트로 줄였더니 두 점이 겹친 삼각형(법선만 달라도)은 버려요
+    ok = ~((Qt[:, 0] == Qt[:, 1]).all(1) | (Qt[:, 1] == Qt[:, 2]).all(1) | (Qt[:, 0] == Qt[:, 2]).all(1))
     tri, gl = tri[ok], gl[ok]
     groups = [g for g in (tri[~gl], tri[gl]) if len(g)]
     mats = [0, 1] if len(groups) == 2 else ([1] if gl.all() else [0])
-    return Qu, Cu, groups, mats, c, step, hi - lo
+    return Qu, Cu, groups, mats, c, step, hi - lo, (Nb[first] if Nb is not None else None)
 
 
 def _write_packed(path, name, packs, nodes, scene_nodes, extras=None):
@@ -245,17 +381,22 @@ def _write_packed(path, name, packs, nodes, scene_nodes, extras=None):
         v = {"buffer": 0, "byteOffset": off, "byteLength": len(b), "target": target}
         if stride: v["byteStride"] = stride
         views.append(v); return len(views) - 1
-    for Qu, Cu, groups, mats, c, step, size in packs:
+    for pk in packs:
+        Qu, Cu, groups, mats, c, step, size = pk[:7]; Nu = pk[7] if len(pk) > 7 else None
         nv = len(Qu); itype, ict = (np.uint16, 5123) if nv < 65536 else (np.uint32, 5125)
         Pb = np.concatenate([Qu, np.zeros((nv, 1), np.int16)], 1).tobytes()           # 꼭짓점마다 8바이트 (4바이트 맞춤)
         accessors.append({"bufferView": add_view(Pb, 8), "componentType": 5122, "count": nv, "type": "VEC3", "min": Qu.min(0).tolist(), "max": Qu.max(0).tolist()})
         accessors.append({"bufferView": add_view(Cu.tobytes(), 4), "componentType": 5121, "normalized": True, "count": nv, "type": "VEC4"})
         pa, ca = len(accessors) - 2, len(accessors) - 1; prims = []
+        attrs = {"POSITION": pa, "COLOR_0": ca}
+        if Nu is not None:                                                          # 법선: 1바이트씩 (KHR_mesh_quantization), 4바이트 맞춤
+            accessors.append({"bufferView": add_view(np.ascontiguousarray(Nu, np.int8).tobytes(), 4), "componentType": 5120, "normalized": True, "count": nv, "type": "VEC3"})
+            attrs["NORMAL"] = len(accessors) - 1
         for k, g in enumerate(groups):
             # 인덱스 길이를 실제 바이트로 적어야 해서 채우기 전 길이를 따로 둡니다.
             b = g.astype(itype).tobytes(); vi = add_view(b, None, 34963); views[vi]["byteLength"] = len(b)
             accessors.append({"bufferView": vi, "componentType": ict, "count": int(g.size), "type": "SCALAR"})
-            prims.append({"attributes": {"POSITION": pa, "COLOR_0": ca}, "indices": len(accessors) - 1, "material": mats[k]})
+            prims.append({"attributes": dict(attrs), "indices": len(accessors) - 1, "material": mats[k]})
         meshes.append({"primitives": prims})
     bb = b"".join(chunks)
     js = {
@@ -282,7 +423,7 @@ def save_small(mesh, path, name):
     같은 자리·같은 색 꼭짓점을 하나로 묶고(인덱스), 위치를 16비트 정수로 줄여(KHR_mesh_quantization) 저장하고, meshopt 방식으로 압축합니다.
     법선은 넣지 않아 뷰어가 면마다 평평하게 칠합니다. 재질은 두 가지: 0 = 보통(무광), 1 = 유리·물(반짝임)."""
     mesh, pm, tk, marks = split_people(mesh)
-    pk = _pack(mesh, name); Qu, Cu, groups, mats, c, step, size = pk
+    pk = _pack(mesh, name); Qu, Cu, groups, mats, c, step, size = pk[:7]
     print(name, "tris", sum(len(g) for g in groups), "verts", len(Qu), "size", size.round(1))
     packs, nodes = [pk], [{"name": name, "mesh": 0, "translation": c.tolist(), "scale": [step] * 3}]
     if marks:
@@ -342,7 +483,8 @@ def split_people(mesh, tile=PEOPLE_TILE):
         A = r["attrs"]
         marks.append([id(r), 1 if r["kind"] == "sit" else 0, round(float(b[0]), 3), round(float(b[1]), 3), round(float(b[2]), 3), round(yaw, 3), round(k, 3), key,
                       _hex(A["shirt"]), _hex(A["pants"]), _hex(A["hair"]), _hex(A["skin"]), A.get("style", "short"), 1 if A.get("sleeve") == "long" else 0,
-                      1 if A.get("skirt") else 0, _hex(A["bag"]) if A.get("bag") is not None else "", _hex(A["cap"]) if A.get("cap") is not None else "", int(A.get("pose", 0) or 0)])
+                      1 if A.get("skirt") else 0, _hex(A["bag"]) if A.get("bag") is not None else "", _hex(A["cap"]) if A.get("cap") is not None else "", int(A.get("pose", 0) or 0),
+                      *[_hex(A[q]) if A.get(q) is not None else "" for q in ("apron", "boots", "vest")]])
     main = Mesh(); main.p, main.c = mesh.p, mesh.c; main.i = I[~mine].ravel().tolist()
     pm = Mesh(); pm.p, pm.c = mesh.p, mesh.c; pm.i = I[mine].ravel().tolist()
     tri_keys = [keys[n] for n in o[mine, 0].tolist()]
@@ -397,10 +539,12 @@ def save_tile_groups(groups, path, name, extras=None):
     for mesh, prefix, tile in groups:
         if not len(mesh.i): continue
         P = np.asarray(mesh.p, float); I = np.asarray(mesh.i, np.int64).reshape(-1, 3); Cc = mesh.c
+        CN = mesh_corner_normals(P, I, Cc) if CREASE_DEG > 0 else None
         cen = P[I].mean(1); ix = np.floor(cen[:, 0] / tile).astype(np.int64); iz = np.floor(cen[:, 2] / tile).astype(np.int64)
         for kx, kz in sorted(set(zip(ix.tolist(), iz.tolist()))):
             sel = np.nonzero((ix == kx) & (iz == kz))[0]; tri = I[sel]; used, inv = np.unique(tri.ravel(), return_inverse=True)
             sub = Mesh(); sub.p = [P[u] for u in used]; sub.c = [Cc[u] for u in used]; sub.i = inv.tolist()
+            if CN is not None: sub.cn = CN[sel]
             pk = _pack(sub, f"{prefix} {kx},{kz}"); packs.append(pk)
             nodes.append({"name": f"{prefix}-{kx}_{kz}", "mesh": len(packs) - 1, "translation": pk[4].tolist(), "scale": [pk[5]] * 3})
         print(prefix, "tiles", sum(1 for n in nodes if n["name"].startswith(prefix + "-")))
@@ -420,7 +564,7 @@ def save_tiles(mesh, path, name, tile=160.0, extras=None):
     - 칸마다 따로 그려서, 화면 밖 칸은 뷰어가 건너뛰어요(frustum culling).
     삼각형은 무게중심이 든 칸으로 가요."""
     P = np.asarray(mesh.p, float); I = np.asarray(mesh.i, np.int64).reshape(-1, 3); Cc = mesh.c
-    cen = P[I].mean(1)
+    cen = P[I].mean(1); CN = mesh_corner_normals(P, I, Cc) if CREASE_DEG > 0 else None
     ix = np.floor(cen[:, 0] / tile).astype(np.int64); iz = np.floor(cen[:, 2] / tile).astype(np.int64)
     keys = sorted(set(zip(ix.tolist(), iz.tolist())))
     packs, nodes = [], []
@@ -431,6 +575,7 @@ def save_tiles(mesh, path, name, tile=160.0, extras=None):
         sel = np.nonzero((ix == kx) & (iz == kz))[0]
         tri = I[sel]; used, inv = np.unique(tri.ravel(), return_inverse=True)
         sub = Mesh(); sub.p = [P[u] for u in used]; sub.c = [Cc[u] for u in used]; sub.i = inv.tolist()
+        if CN is not None: sub.cn = CN[sel]
         subs.append((sub, f"{name} {kx},{kz}"))
     results = [_pack(*a) for a in subs]
     for (kx, kz), pk in zip(keys, results):

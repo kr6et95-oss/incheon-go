@@ -891,12 +891,13 @@ def save_sunward(m, path, name):
     import bake as bake_mod
     orig = bake_mod.bake
     def bake_sunward(*a, **k):
-        T, C, gl = orig(*a, **k)
+        res = orig(*a, **k); T, C, gl = res[:3]
         n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
         flip = n @ SUN < 0
         T[flip] = T[flip][:, [0, 2, 1]]; C[flip] = C[flip][:, [0, 2, 1]]
+        if len(res) > 3: N = res[3]; N[flip] = -N[flip][:, [0, 2, 1]]     # 모서리 법선도 같은 순서로, 뒤집은 면 쪽으로
         print(f"  해 쪽으로 뒤집은 삼각형 {int(flip.sum())} / {len(T)}")
-        return T, C, gl
+        return (T, C, gl) + tuple(res[3:])
     bake_mod.bake = bake_sunward
     try:
         save_small(m, path, name)

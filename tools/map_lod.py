@@ -81,13 +81,23 @@ def simplify(T, C, G, L, cell):
     return pos, col, tri, gsel
 
 
-def pack(P, Cb, tri, glass):
-    used, inv = np.unique(tri.ravel(), return_inverse=True); P = P[used]; Cb = Cb[used]; tri = inv.reshape(-1, 3)
-    lo, hi = P.min(0), P.max(0); c = (lo + hi) / 2; step = max((hi - lo).max() / 2, 1e-6) / 32767
-    Q = np.round((P - c) / step).astype(np.int16)
+def pack(P, Cb, tri, glass, CN=None):
+    """CN=(삼각형 수, 3, 3) 모서리 법선을 주면 같이 담아요(자세한 모형처럼 둥근 곳이 매끈해서, 지도를 당겨 모형이 바뀌어도 음영이 튀지 않게)."""
+    if CN is None:
+        used, inv = np.unique(tri.ravel(), return_inverse=True); P = P[used]; Cb = Cb[used]; tri = inv.reshape(-1, 3)
+    lo, hi = P[tri].reshape(-1, 3).min(0), P[tri].reshape(-1, 3).max(0); c = (lo + hi) / 2; step = max((hi - lo).max() / 2, 1e-6) / 32767
+    Nu = None
+    if CN is None:
+        Q = np.round((P - c) / step).astype(np.int16)
+    else:
+        Qc = np.round((P[tri].reshape(-1, 3) - c) / step).astype(np.int16); Cc = Cb[tri].reshape(-1, Cb.shape[1])
+        Nc = np.concatenate([np.round(CN.reshape(-1, 3) * 127).astype(np.int8), np.zeros((len(Qc), 1), np.int8)], 1)
+        key = np.concatenate([Qc.astype(np.int64) + 32768, Cc.view(np.uint32).astype(np.int64).reshape(len(Qc), -1), Nc.view(np.uint32).astype(np.int64)], 1)
+        _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+        Q, Cb, Nu, tri = Qc[first], Cc[first], Nc[first], inv.reshape(-1, 3)
     groups = [g for g in (tri[~glass], tri[glass]) if len(g)]
     mats = [0, 1] if len(groups) == 2 else ([1] if glass.all() else [0])
-    return Q, Cb, groups, mats, c, step, hi - lo
+    return Q, Cb, groups, mats, c, step, hi - lo, Nu
 
 
 def write_map_lod(path, extra=(), cell=0.5):
@@ -110,13 +120,15 @@ def build(out, cell, ins):
     P, Cb, tri, glass = simplify(T, C, G, L, np.where(L % 2 == 1, cell * 1.6, cell) * np.where(L >= 2, 1.6, 1.0))
     # 400 m 칸으로 나눠 저장: 멀리서 볼 때 쓰는 모형이라 그리는 횟수를 적게(칸이 작으면 화면 밖 칸을 더 건너뛰지만 횟수가 늘어요). 16비트 위치 눈금은 6 mm.
     if not len(tri): raise SystemExit(f"{out}: 줄이고 나니 남은 삼각형이 없어요 (cell 을 줄여 보세요)")
+    from glbkit import corner_normals, CREASE_DEG
+    CN = corner_normals(P[tri]) if CREASE_DEG > 0 else None
     tile = 400.0; cen = P[tri].mean(1)
     ix = np.floor((cen[:, 0] - cen[:, 0].min()) / tile).astype(np.int64); iz = np.floor((cen[:, 2] - cen[:, 2].min()) / tile).astype(np.int64)
     name = os.path.splitext(os.path.basename(out))[0]
     packs, nodes = [], []
     for kx, kz in sorted(set(zip(ix.tolist(), iz.tolist()))):
         s = (ix == kx) & (iz == kz)
-        pk = pack(P, Cb, tri[s], glass[s]); packs.append(pk)
+        pk = pack(P, Cb, tri[s], glass[s], None if CN is None else CN[s]); packs.append(pk)
         nodes.append({"name": f"{name}-{kx}_{kz}", "mesh": len(packs) - 1, "translation": pk[4].tolist(), "scale": [pk[5]] * 3})
     nv = sum(len(pk[0]) for pk in packs); nt = sum(sum(len(g) for g in pk[2]) for pk in packs)
     print(f"in tris {len(T)} -> out tris {nt}, verts {nv}, tiles {len(packs)}")

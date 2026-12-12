@@ -73,11 +73,25 @@ for key, s in (("f-mountain", 1600.0), ("f-landing", 2200.0), ("f-lock", 3650.0)
     p, t, sd = W.at(s); q = p + sd * 2.7; SPOTS[key] = sp([q[0], W.h_at(s) + 0.95, q[1]])   # 창밖 눈높이에 떠 있어요(열차 안에서 주워요)
 
 # 승강장 소품: 의자와 기다리는 사람
+def plat_bench(mm, x, z, yaw, y):
+    """(다듬기) 승강장 의자: 은색 다리 두 개 위 가로대에 파란 의자 넷(등받이 둥글게) — walkkit.bench 와 같은 방향(앉으면 +v 를 봐요)."""
+    c, s_ = math.cos(yaw), math.sin(yaw)
+    def P(u, v, yy): return np.array([x + u * c + v * s_, y + yy, z - u * s_ + v * c])
+    def ob(u0, u1, v0, v1, y0, y1, col):
+        A = [P(u0, v0, y0), P(u1, v0, y0), P(u1, v1, y0), P(u0, v1, y0)]; B = [P(u0, v0, y1), P(u1, v0, y1), P(u1, v1, y1), P(u0, v1, y1)]
+        for j in range(4): mm.quad(A[j], A[(j + 1) % 4], B[(j + 1) % 4], B[j], col)
+        mm.quad(*B, col); mm.quad(*A, col)
+    steel, seat, seat2 = H("#c9ced2"), H("#2f7fc4"), H("#246aa8")
+    for u in (-0.7, 0.7): ob(u - 0.04, u + 0.04, -0.2, 0.2, 0.0, 0.36, steel); ob(u - 0.06, u + 0.06, -0.24, 0.24, 0.0, 0.03, steel)
+    ob(-0.95, 0.95, -0.05, 0.05, 0.33, 0.39, steel)
+    for k in range(4):
+        u0 = -0.92 + k * 0.47; u1 = u0 + 0.42
+        ob(u0, u1, -0.2, 0.22, 0.39, 0.45, seat); ob(u0, u1, -0.25, -0.2, 0.45, 0.82, seat2)
 def deco_station(s, vs, n_people):
     Wf, t, sd, p = W.frame_at(s); h = W.h_at(s) + 0.75; yaw_t = math.atan2(-t[1], t[0])
     for u in (-14.0, -4.0, 6.0):
         for v in vs[:1]:
-            a = Wf(u, v, h); bench(wp, a[0], a[2], yaw_t + (math.pi / 2 if v > 0 else -math.pi / 2), y=h)
+            a = Wf(u, v, h); plat_bench(wp, a[0], a[2], yaw_t + (math.pi / 2 if v > 0 else -math.pi / 2), y=h)
     for k in range(n_people):
         u = rnd.u(-15, 15); v = rnd.pick(vs) + rnd.u(-0.5, 0.5); a = Wf(u, v, h)
         crowd_person(wp, a[0], a[2], yaw_t + rnd.pick([-math.pi / 2, math.pi / 2]) + rnd.u(-0.4, 0.4), rnd, y=h)
@@ -221,6 +235,47 @@ ROOFC = {"industrial": ["#868f92", "#8a8f86", "#7c8689"], "default": ["#8c8a84",
 GLASSW = H("#46667c")                                                               # 창: 살짝 반짝이는 유리
 track_buf = prep(TL.buffer(5.0)); landp = prep(LAND.buffer(3.0))
 nb = 0
+# (다듬기) 월미도 문화의거리(월미문화로) 가게 건물: 길 쪽 벽에 가게 유리·줄무늬 차양·테 두른 색 간판, 지붕 둘레 갓돌.
+# 새 장식은 따로 만든 난수(drng)만 써서 원래 rnd 뽑는 순서(건물 높이·색)는 그대로예요.
+drng = np.random.default_rng(1234)
+CULT = LineString(geo({e["id"]: e for e in ld("wolmi-coast-osm.json")}[231020887]))
+SIGNC = [H(c) for c in ("#e2413b", "#2f7fe0", "#ffd23a", "#7ccf3a", "#ff5f9e", "#8a5fd1", "#ff8a2a", "#1f9e8f")]
+AWNC = [H(c) for c in ("#e2413b", "#2f7fe0", "#ff8a2a", "#1f9e8f", "#ff5f9e")]
+n_shop = 0
+GLYPH_BLOCKS = [[(0.05, 0.15, 0.55, 0.27), (0.05, 0.73, 0.55, 0.85), (0.05, 0.15, 0.17, 0.85), (0.43, 0.15, 0.55, 0.85), (0.72, 0.05, 0.84, 0.95), (0.84, 0.44, 0.97, 0.56)],
+                [(0.05, 0.05, 0.95, 0.17), (0.44, 0.17, 0.56, 0.4), (0.2, 0.55, 0.8, 0.67), (0.44, 0.67, 0.56, 0.95)],
+                [(0.05, 0.83, 0.55, 0.95), (0.43, 0.3, 0.55, 0.95), (0.74, 0.05, 0.86, 0.95)],
+                [(0.1, 0.45, 0.22, 0.95), (0.1, 0.45, 0.9, 0.57), (0.05, 0.08, 0.95, 0.2)]]
+def shop_front(xa, za, xb, zb, nrm, y_top, wall):
+    """길을 보는 벽 한 면(a→b, 바깥 법선 nrm)에 1층 가게 유리·차양·간판을 붙여요."""
+    d = np.array([xb - xa, zb - za]); L = float(np.linalg.norm(d)); u = d / L
+    def Q(s_, o_, y): q = np.array([xa, za]) + u * s_ + nrm * o_; return np.array([q[0], y, q[1]])
+    nseg = max(1, int(L // 7.0)); segL = L / nseg
+    for k in range(nseg):
+        s0, s1 = k * segL + 0.35, (k + 1) * segL - 0.35
+        if s1 - s0 < 2.0: continue
+        sc.quad(Q(s0, 0.04, LY + 0.3), Q(s1, 0.04, LY + 0.3), Q(s1, 0.04, LY + 2.7), Q(s0, 0.04, LY + 2.7), GLASSW)            # 가게 유리
+        for s_ in np.linspace(s0, s1, max(2, int((s1 - s0) / 1.6) + 1)):                                                      # 유리 문살
+            sc.quad(Q(s_ - 0.04, 0.07, LY + 0.3), Q(s_ + 0.04, 0.07, LY + 0.3), Q(s_ + 0.04, 0.07, LY + 2.7), Q(s_ - 0.04, 0.07, LY + 2.7), H("#e9ecec"))
+        if y_top < 5.0: continue
+        ca, cb = AWNC[int(drng.integers(len(AWNC)))], H("#f6f6f2"); n_ = max(3, int((s1 - s0) / 0.55))     # 줄무늬 차양 + 물결 띠
+        for j in range(n_):
+            sa, sb = s0 + (s1 - s0) * j / n_, s0 + (s1 - s0) * (j + 1) / n_; c = ca if j % 2 else cb
+            sc.quad(Q(sa, 0.05, LY + 3.05), Q(sb, 0.05, LY + 3.05), Q(sb, 1.1, LY + 2.65), Q(sa, 1.1, LY + 2.65), c)
+            sc.quad(Q(sa, 1.1, LY + 2.65), Q(sb, 1.1, LY + 2.65), Q(sb, 1.1, LY + 2.45), Q(sa, 1.1, LY + 2.45), c)
+            sc.tri(Q(sa, 1.1, LY + 2.45), Q(sb, 1.1, LY + 2.45), Q((sa + sb) / 2, 1.1, LY + 2.3), c)
+        sg = SIGNC[int(drng.integers(len(SIGNC)))]; y0, y1 = LY + 3.3, LY + min(4.6, y_top - 0.4)                              # 테 두른 간판 + 글자 덩이
+        if y1 - y0 < 0.6: continue
+        sc.quad(Q(s0, 0.12, y0), Q(s1, 0.12, y0), Q(s1, 0.12, y1), Q(s0, 0.12, y1), H("#f6f6f2"))
+        sc.quad(Q(s0, 0.0, y1), Q(s1, 0.0, y1), Q(s1, 0.12, y1), Q(s0, 0.12, y1), H("#f6f6f2"))
+        sc.quad(Q(s0, 0.0, y0), Q(s1, 0.0, y0), Q(s1, 0.12, y0), Q(s0, 0.12, y0), H("#f6f6f2"))
+        sc.quad(Q(s0 + 0.12, 0.135, y0 + 0.12), Q(s1 - 0.12, 0.135, y0 + 0.12), Q(s1 - 0.12, 0.135, y1 - 0.12), Q(s0 + 0.12, 0.135, y1 - 0.12), sg)
+        tc = H("#ffffff") if sg[0] + sg[1] + sg[2] < 2.0 else H("#2e3338"); nl = int(drng.integers(2, 5)); gw = min(0.75, (s1 - s0 - 0.6) / nl)
+        hh = (y1 - y0) * 0.5; ym = (y0 + y1) / 2; sx = (s0 + s1) / 2 - gw * nl / 2
+        for g in range(nl):                                                                                                   # 한글처럼 보이는 획 덩이 (ㅁㅏ·소·기·느 꼴)
+            ga = sx + g * gw + gw * 0.1; cw = gw * 0.8; yb_ = ym - hh / 2
+            for (rx0, ry0, rx1, ry1) in GLYPH_BLOCKS[int(drng.integers(len(GLYPH_BLOCKS)))]:
+                sc.quad(Q(ga + rx0 * cw, 0.15, yb_ + ry0 * hh), Q(ga + rx1 * cw, 0.15, yb_ + ry0 * hh), Q(ga + rx1 * cw, 0.15, yb_ + ry1 * hh), Q(ga + rx0 * cw, 0.15, yb_ + ry1 * hh), tc)
 for e in ld("wolmi-buildings-osm.json"):
     t = e.get("tags", {}); kind = t.get("building", "yes")
     if kind in ("train_station",) or len(e.get("geometry", [])) < 4: continue
@@ -244,12 +299,21 @@ for e in ld("wolmi-buildings-osm.json"):
     y0, y1 = LY, LY + Hb
     if kind == "roof": y0 = LY + Hb - 0.4
     a = list(poly.exterior.coords)
+    near_track = TL.distance(poly.centroid) < 160.0; is_shop = kind != "roof" and fam != "industrial" and CULT.distance(poly) < 30.0
     for k in range(len(a) - 1):
         (xa, za), (xb, zb) = a[k], a[k + 1]; d = np.array([xb - xa, zb - za]); L = np.linalg.norm(d)
         if L < 0.2: continue
         nrm = np.array([d[1], -d[0]]) / L; lit = 0.86 + 0.14 * float(nrm @ SUN)
         col = mix(H("#000000"), wall, lit) if lit < 1 else wall
         sc.quad(np.array([xa, y0, za]), np.array([xb, y0, zb]), np.array([xb, y1, zb]), np.array([xa, y1, za]), col)
+        if kind != "roof" and fam != "industrial" and L > 2.0 and near_track:                                     # (다듬기) 지붕 둘레 갓돌 (철길에서 보이는 건물만)
+            o2 = nrm * 0.18; cap = mix(wall, H("#ffffff"), 0.35)
+            sc.quad(np.array([xa + o2[0], y1 - 0.45, za + o2[1]]), np.array([xb + o2[0], y1 - 0.45, zb + o2[1]]), np.array([xb + o2[0], y1 + 0.12, zb + o2[1]]), np.array([xa + o2[0], y1 + 0.12, za + o2[1]]), cap)
+            sc.quad(np.array([xa, y1 + 0.12, za]), np.array([xb, y1 + 0.12, zb]), np.array([xb + o2[0], y1 + 0.12, zb + o2[1]]), np.array([xa + o2[0], y1 + 0.12, za + o2[1]]), cap)
+        if is_shop and L > 4.0:
+            mid_ = Point((xa + xb) / 2 + nrm[0] * 0.5, (za + zb) / 2 + nrm[1] * 0.5); q_ = CULT.interpolate(CULT.project(mid_))
+            to = np.array([q_.x - mid_.x, q_.y - mid_.y]); dd = float(np.linalg.norm(to))
+            if dd < 30 and (dd < 1e-6 or float(nrm @ (to / dd)) > 0.55): shop_front(xa, za, xb, zb, nrm, Hb, wall); n_shop += 1
         if kind in ("roof",) or L < 4.5: continue
         o = nrm * 0.05; u = d / L
         if fam == "industrial":                                                            # 공장·창고: 높은 띠 창 한 줄과 셔터 색 띠
@@ -268,7 +332,7 @@ for e in ld("wolmi-buildings-osm.json"):
     if kind == "roof":
         for (x, z) in a[:-1:max(1, len(a) // 4)]: sc.beam(np.array([x, LY, z]), np.array([x, y0, z]), 0.25, 0.25, H("#9a9b97"))
     nb += 1
-tick("buildings"); print("buildings", nb)
+tick("buildings"); print("buildings", nb, "shop fronts", n_shop)
 
 # ── 움직이는 조각: 열차 세 편성(두 칸씩), 갈매기 ─────────────────────────────
 from figures import flat, superellipse
