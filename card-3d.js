@@ -117,7 +117,12 @@ async function drawFace(face, { gold, rainbow }) {
     const g = ctx.createLinearGradient(0, 0, TEX_W, TEX_H);
     g.addColorStop(0, "#fff1b0"); g.addColorStop(0.5, "#d6a52a"); g.addColorStop(1, "#fff1b0");
     ctx.strokeStyle = g;
-  } else ctx.strokeStyle = "rgba(255,255,255,.55)";
+  } else {   // 별 2개 실버, 별 1개 브론즈 테두리 (도감 카드와 같은 빛깔)
+    const [a, m] = face.stars >= 2 ? ["#ffffff", "#8d98a5"] : ["#f3c9a0", "#9a5a2c"];
+    const g = ctx.createLinearGradient(0, 0, TEX_W, TEX_H);
+    g.addColorStop(0, a); g.addColorStop(0.5, m); g.addColorStop(1, a);
+    ctx.strokeStyle = g;
+  }
   roundRect(ctx, 9, 9, TEX_W - 18, TEX_H - 18, 40); ctx.stroke();
   return toTexture(canvas);
 }

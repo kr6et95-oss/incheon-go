@@ -565,7 +565,9 @@ function getCardState(landmark) {
   const gold = stars === 3;
   // 레인보우 카드(가장 귀한 카드): 현장 방문과 도전 난이도 한 번에 정답을 모두 해낸 카드
   const rainbow = visited && master;
-  return { owned, perfect, visited, stars, gold, master, rainbow };
+  // 카드 빛깔: 별 1개 브론즈 → 2개 실버 → 3개 골드 (레인보우는 그 위의 특별한 카드)
+  const tier = !owned ? "" : rainbow ? "rainbow" : gold ? "gold" : stars === 2 ? "silver" : "bronze";
+  return { owned, perfect, visited, stars, gold, master, rainbow, tier };
 }
 
 // 카드 뒷면: 미션의 '알아두기'(역사 노트)와 랜드마크 이야기(story.landmarks)를 모아 보여 줍니다.
@@ -582,8 +584,8 @@ function renderCardBackHtml(landmark, state) {
     return `<p><b>${escapeHtml(who)}</b> ${escapeHtml(text)}</p>`;
   }).join("");
   return `
-    <div class="lm-card big card-back ${state.gold ? "gold" : ""}" style="--c1:${c1};--c2:${c2}">
-      <span class="card-top"><span>No.${number} · ${chapter.name}</span><span>${state.gold ? "GOLD" : "BACK"}</span></span>
+    <div class="lm-card big card-back ${state.gold ? "gold" : ""} ${state.tier === "silver" || state.tier === "bronze" ? state.tier : ""}" style="--c1:${c1};--c2:${c2}">
+      <span class="card-top"><span>No.${number} · ${chapter.name}</span><span>${state.gold ? "GOLD" : state.tier === "silver" ? "SILVER" : state.tier === "bronze" ? "BRONZE" : "BACK"}</span></span>
       <div class="back-head"><b>${escapeHtml(landmark.name)}</b><small>${escapeHtml(landmark.englishName || "")}${landmark.caption ? ` · ${escapeHtml(landmark.caption)}` : ""}</small></div>
       <div class="back-scroll">
         ${notes ? `<h5>📜 역사 노트</h5><ul>${notes}</ul>` : ""}
@@ -642,10 +644,10 @@ function renderCardHtml(landmark, { big = false, earned = false } = {}) {
   }
   const stars = "★".repeat(state.stars) + `<i>${"★".repeat(3 - state.stars)}</i>`;
   return `
-    <${tag} class="lm-card stars-${state.stars} ${state.gold ? "gold" : ""} ${state.rainbow ? "rainbow" : ""} ${big ? "big" : ""} ${earned ? "earned" : ""}" data-card="${landmark.id}"
+    <${tag} class="lm-card stars-${state.stars} ${state.gold ? "gold" : ""} ${state.tier === "silver" || state.tier === "bronze" ? state.tier : ""} ${state.rainbow ? "rainbow" : ""} ${big ? "big" : ""} ${earned ? "earned" : ""}" data-card="${landmark.id}"
       style="--c1:${c1};--c2:${c2}" ${big ? "" : 'type="button"'}>
       <span class="card-top"><span>No.${number} · ${chapter.name}</span><span class="card-stars">${stars}</span></span>
-      <span class="card-art">${cards.art(landmark.id)}${state.rainbow ? '<em class="gold-tag rainbow-tag">RAINBOW</em>' : state.gold ? '<em class="gold-tag">GOLD</em>' : ""}${setTag}</span>
+      <span class="card-art">${cards.art(landmark.id)}${state.rainbow ? '<em class="gold-tag rainbow-tag">RAINBOW</em>' : state.gold ? '<em class="gold-tag">GOLD</em>' : state.tier === "silver" ? '<em class="gold-tag silver-tag">SILVER</em>' : '<em class="gold-tag bronze-tag">BRONZE</em>'}${setTag}</span>
       <span class="card-name">${landmark.name}</span>
       <span class="card-sub">${landmark.caption || landmark.englishName}</span>
     </${tag}>`;
@@ -668,7 +670,7 @@ function renderAlbumGrid() {
   const challenge = LEVELS[getChallengeLevel()].name;
   albumSummary.innerHTML = `카드 <b>${owned}/${landmarks.length}</b>장 · 별 <b>${totalStars}/${landmarks.length * 3}</b>개 · <span class="gold-text">골드 카드 <b>${getGoldCardCount()}</b>장</span> · <span class="rainbow-text">레인보우 <b>${getRainbowCardCount()}</b>장</span>
     <details class="album-rules"><summary>ⓘ 별·골드 카드 모으는 법</summary>★ 랜드마크 해방 &nbsp; ★ 필수 미션을 모두 한 번에 정답 &nbsp; ★ 현장에 가거나, '${challenge}' 난이도로 모두 한 번에 정답<br>
-    <span class="gold-text">✦ 골드 카드: 별 3개를 모두 모으기</span><br>
+    <span class="gold-text">✦ 카드 빛깔: 별 1개 브론즈 → 2개 실버 → 3개 골드</span><br>
     <span class="rainbow-text">🌈 레인보우 카드: 현장에도 가고, '${challenge}' 난이도로도 모두 한 번에 정답</span></details>${setStripHtml()}`;
   requestAnimationFrame(() => albumSummary.querySelectorAll(".set-strip").forEach(markStripEnd));
   const shown = albumSetFilter ? landmarks.filter((landmark) => setByLandmark.get(landmark.id)?.id === albumSetFilter) : landmarks;
@@ -3006,7 +3008,7 @@ function finishMission({ message } = {}) {
   quizState.afterClose = () => {
     if (levelChange) showLevelChangeToast(levelChange);
     else if (cardUpgraded) {
-      showToast(`${landmark.name} 카드가 더 빛나요`, `별 ${cardAfter.stars}개 · 카드 도감에서 확인해 보세요`, { landmark: true, duration: 3200 });
+      showToast(`${landmark.name} 카드가 더 빛나요`, `별 ${cardAfter.stars}개 · ${cardAfter.tier === "silver" ? "실버 카드가 됐어요! " : ""}카드 도감에서 확인해 보세요`, { landmark: true, duration: 3200 });
       renderAlbumButton({ bump: true });
     }
     if (landmarkUnlocked) {

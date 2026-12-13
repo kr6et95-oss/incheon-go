@@ -9,3 +9,4 @@
 - 2026-12-13 다시 그린 카드: incheon-bridge(역Y자 주탑 둘), yeongjong-bridge(2층 트러스·공항철도), gapgotdon(바퀴 없는 우리 대포·거더교), goryeogung(사적지 모습), yeonmudang(글자 없는 비석), macarthur-statue(오른손 쌍안경·왼손 허리, 동상 사진을 참고 그림으로 넣음). 기존 카드 세 장을 화풍 참고 그림으로 넣어 ChatGPT 이미지 생성으로 그려 잘라 씀.
 - wolmi-sea-train.png, wolmi-theme-park.png (2026-12-13): 비어 있던 두 카드를 같은 화풍으로 ChatGPT 이미지 생성으로 새로 그렸습니다. 사진이 아니라 상상해서 그린 그림입니다.
 - 새 랜드마크 카드 10장 (2026-12-13): emigration-museum, landing-memorial, jayu-park, daebul-hotel, sinpo-market, art-platform, peace-observatory, daeryong-market, muuido-walkway, asiad-stadium. 기존 카드 세 장을 화풍 참고 그림으로 넣고 건물 모습을 글로 자세히 적어 ChatGPT 이미지 생성으로 그려 잘라 씀. 사진이 아니라 상상해서 그린 그림입니다.
+- yongheunggung.png (2026-12-13 다시 그림): 기존 카드 세 장을 참고 그림으로 넣어 ChatGPT 이미지 생성으로 다시 그림. 전봇대를 빼고 비각을 살창으로 둘러싼 모습으로 고침.
