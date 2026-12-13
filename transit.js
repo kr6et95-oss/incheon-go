@@ -437,8 +437,25 @@
 
   // ── 탑승 수첩: 타 본 노선·역·버스와 미션 도장을 이 기기에 적어 둬요 ──────────
   const LOG_KEY = "incheonGoTransitLog";
-  const loadLog = () => { try { return Object.assign({ rides: 0, km: 0, rail: {}, bus: [], missions: [] }, JSON.parse(localStorage.getItem(LOG_KEY) || "{}")); } catch { return { rides: 0, km: 0, rail: {}, bus: [], missions: [] }; } };
-  const saveLog = (L) => { try { localStorage.setItem(LOG_KEY, JSON.stringify(L)); } catch { /* 저장소 없음 */ } };
+  // 대원(프로필)마다 따로 저장해요 — 교실에서 한 기기를 여럿이 써도 도장이 섞이지 않게. 첫 대원(p1)은 예전 열쇠를 그대로 써서 옛 기록을 이어받아요
+  const logKey = (id = window.incheonGo?.getProfileId?.() || "p1") => (id === "p1" ? LOG_KEY : `${LOG_KEY}:${id}`);
+  const loadLog = () => { try { return Object.assign({ rides: 0, km: 0, rail: {}, bus: [], missions: [] }, JSON.parse(localStorage.getItem(logKey()) || "{}")); } catch { return { rides: 0, km: 0, rail: {}, bus: [], missions: [] }; } };
+  const saveLog = (L) => { try { localStorage.setItem(logKey(), JSON.stringify(L)); } catch { /* 저장소 없음 */ } };
+  // 이어하기 코드에 넣을 짧은 꼴: 역 이름 대신 노선 안의 순서 번호로
+  const packLog = () => { const L = loadLog(); if (!L.rides && !(L.trips || []).length && !L.missions.length && L.card == null) return null;
+    const rail = {}; for (const [id, names] of Object.entries(L.rail || {})) { const line = lines.find((x) => x.id === id); if (!line) continue;
+      // 타 본 역은 비트 지도(16진수 글자 하나에 역 4개)로: 이어하기 코드·QR 이 짧게
+      const bits = new Array(Math.ceil(line.stations.length / 4)).fill(0); names.forEach((n) => { const i = line.stations.findIndex((st) => st[0] === n); if (i >= 0) bits[i >> 2] |= 1 << (i & 3); });
+      rail[id] = bits.map((v) => v.toString(16)).join("").replace(/0+$/, ""); }
+    return { r: L.rides | 0, k: Math.round((L.km || 0) * 10) / 10, c: L.card, f: L.tripFrom, b: L.bus, m: L.missions, t: L.trips, o: L.courses, l: rail }; };
+  const importLog = (P, id) => { if (!P || typeof P !== "object") return;
+    const rail = {}; for (const [lid, idx] of Object.entries(P.l || {})) { const line = lines.find((x) => x.id === lid); if (!line) continue;
+      const list = Array.isArray(idx) ? idx : typeof idx === "string" ? [...idx].flatMap((ch, c) => { const v = parseInt(ch, 16) || 0; return [0, 1, 2, 3].filter((b) => v & (1 << b)).map((b) => c * 4 + b); }) : [];   // 예전 코드(번호 목록)도 읽어요
+      rail[lid] = list.map((i) => line.stations[i]?.[0]).filter(Boolean); }
+    const arr = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string").slice(0, 400) : []);
+    const L = { rides: Math.max(0, P.r | 0), km: Math.max(0, +P.k || 0), rail, bus: arr(P.b), missions: arr(P.m), trips: arr(P.t), courses: arr(P.o) };
+    if (typeof P.c === "number") L.card = Math.max(0, P.c); if (typeof P.f === "string" && stations.has(P.f)) L.tripFrom = P.f;
+    try { localStorage.setItem(logKey(id), JSON.stringify(L)); } catch { /* 저장소 없음 */ } };
   function logRide(R, lastI, km) {
     const L = loadLog(); L.rides++; L.km = Math.round((L.km + km) * 10) / 10;
     if (R.kind === "rail") { const set = new Set(L.rail[R.src.id] || []); R.stops.slice(0, lastI + 1).forEach((s) => set.add(s.name)); L.rail[R.src.id] = [...set]; }
@@ -638,8 +655,8 @@
     ride.last = performance.now(); requestAnimationFrame(rideFrame);
   }
   const wrapDeg = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
-  // 차 안 세로 시야각(도): 넓은 화면은 58°, 세로로 긴 폰은 옆이 74° 쯤 보이도록 넓혀요(최대 100°)
-  const rideFov = () => { const c = map.getContainer(), a = (c.clientWidth || 1) / (c.clientHeight || 1); return Math.max(58, Math.min(100, (2 * Math.atan(Math.tan(0.6458) / a) * 180) / Math.PI)); };
+  // 차 안 세로 시야각(도): 넓은 화면은 58°, 세로로 긴 폰은 넓히되 최대 80°까지만 — 더 넓으면 가까운 승객·기둥이 길게 늘어나 보여요
+  const rideFov = () => { const c = map.getContainer(), a = (c.clientWidth || 1) / (c.clientHeight || 1); return Math.max(58, Math.min(80, (2 * Math.atan(Math.tan(0.6458) / a) * 180) / Math.PI)); };
   const stopWord = () => (ride.kind === "bus" ? "정류장" : "역");
   function rideSign(big, small) { if (ride) ride.sign = [big, small]; window.IncheonCabin?.setInfo?.(big, ride?.name || ""); $(".ride-next", rideEl).innerHTML = `<b>${esc(big)}</b><small>${esc(small || "")}</small>`; }
   function paintStrip() {   // 문 위 노선도처럼: 지나온 곳 · 지금 · 앞으로 설 곳(목적지는 ★) — 내릴 곳을 가늠해요
@@ -714,6 +731,7 @@
     rumble(R.dwell > 0 ? 0 : Math.min(1, R.v / R.vmax), R.kind === "bus");
     if (R.stripAt !== Math.max(0, R.i - 1)) paintStrip();
     rideEl.classList.toggle("doors-open", R.kind === "rail" && R.dwell > 0 && R.i > 1 && R.arrived && !R.quit);
+    rideEl.classList.toggle("at-goal", R.goal != null && R.i - 1 === R.goal);   // '내리기'는 목적지에서만 빛나요(다른 역에서 잘못 내리지 않게)
     // 시점: 차 안 눈높이. 가는 방향은 앞뒤를 이은 선을 따라 천천히 돌고, 화면을 끌면 고개를 돌려요(look)
     const a = trackAt(R.tr, R.s - 8), b = trackAt(R.tr, Math.min(R.tr.len, R.s + 26)), P = trackAt(R.tr, R.s);
     if (meters(a, b) > 3) {
@@ -983,9 +1001,14 @@
     else if (a === "course-go" && course?.plan?.legs?.length) { const P = course.plan; trip = { ...P, legs: P.legs.slice(), k: 0, rides: 0, km: 0, min: 0, paid: 0 }; mission = null; chain = null; renderTrip(); tripRun(); }
     else if (a === "course-walk" && course?.plan && !course.plan.legs.length) { const L = loadLog(), lm = course.plan.lm; L.trips = L.trips || []; if (!L.trips.includes(lm.id)) L.trips.push(lm.id); saveLog(L); courseArrive(L, lm); sfx.ok(); renderTrip(); }
   }
+  // 처음 여행할 때 출발역: 지금 지도 가운데에서 가장 가까운 역(늘 부평이 아니라 내가 보고 있는 동네에서)
+  const mapNearStation = () => { try { const c = map.getCenter(); return nearStation([c.lng, c.lat]) || null; } catch { return null; } };
   function renderTrip() {
     const L = loadLog(), names = [...stations.keys()].filter((n) => !stations.get(n).lines.every((l) => l.id === "wolmi" || l.id === "maglev")).sort((a, b) => a.localeCompare(b, "ko")), lms = places.slice().sort((a, b) => a.name.localeCompare(b.name, "ko"));
-    const from = course?.start || tripDraft?.start || L.tripFrom || "부평", to = tripDraft?.lm?.id || "";
+    const to = tripDraft?.lm?.id || (!trip && !course ? window.incheonGo?.getNextLandmarkId?.() || "" : ""), toAt = places.find((l) => l.id === to)?.center;
+    // 출발 기본값: 지도 가운데 역은 목적지와 2 km 넘게 떨어졌을 때만(바로 옆 역이면 탈 것이 없어요)
+    const near = mapNearStation(), nearOk = near && (!toAt || meters(stations.get(near)?.at || toAt, toAt) > 2000);
+    const from = course?.start || tripDraft?.start || L.tripFrom || (nearOk ? near : "") || "부평";
     let body = "";
     if (trip) body = `<div class="trip-plan">${course ? `<p class="ride-sub">🗺️ ${esc(course.c.name)} · ${course.c.stops.length}곳 가운데 ${Math.min(course.k + 1, course.c.stops.length)}번째</p>` : ""}<p class="ride-sub">🧭 지금 하는 여행: ${esc(trip.start)}역 → 📍 ${esc(trip.lm.name)}</p>${planHtml(trip, trip.k)}<p class="ride-end"><button type="button" class="bus-show" data-trip="next">이어서 가기</button> <button type="button" class="bus-hide" data-trip="stop">여행 그만두기</button></p></div>`;
     else if (course) body = courseHtml();
@@ -1038,5 +1061,5 @@
   });
   tripPane.addEventListener("change", (e) => { if (e.target.closest("[data-trip-from], [data-trip-to]") && !trip) tripFind(); });
   if (tabs && busPane) { logPane.after(tripPane); $('[data-tab="mission"]', tabs)?.insertAdjacentHTML("beforebegin", `<button type="button" class="album-tab" role="tab" data-tab="trip" aria-selected="false">🧭 여행</button>`); }
-  window.IncheonTransit = { planTrip, trip: () => trip, openFor, open, close, setOn, pick, lines, stations, setTab, showBus, bus: () => bus, startRide, board: boardVia, ride: () => ride, tapCard, ringBell, getOff, missionList, startMission, log: loadLog };
+  window.IncheonTransit = { packLog, importLog, planTrip, trip: () => trip, openFor, open, close, setOn, pick, lines, stations, setTab, showBus, bus: () => bus, startRide, board: boardVia, ride: () => ride, tapCard, ringBell, getOff, missionList, startMission, log: loadLog };
 })();

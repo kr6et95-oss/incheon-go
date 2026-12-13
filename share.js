@@ -64,6 +64,8 @@
     w.bits(keys, new Set(keys.filter((k) => seen.has(`map:${k}`)))); w.bits(keys, new Set(keys.filter((k) => seen.has(`field:${k}`))));
     // 등불 잇기 이야기는 따로 맨 끝에 붙여요(예전 판은 여기까지 안 읽고 끝나요 · story.bridges 는 뒤에만 덧붙일 것)
     const bk = bridgeKeys(); w.bits(bk, new Set(bk.filter((k) => seen.has(`map:${k}`)))); w.bits(bk, new Set(bk.filter((k) => seen.has(`field:${k}`))));
+    // 교통 기록(타 본 노선·도장)은 그 뒤에 'T' 칸으로 붙여요 — 예전 판은 여기까지 안 읽어요
+    try { const tl = window.IncheonTransit?.packLog?.(); if (tl) { let j = JSON.stringify(tl); for (const k of ["o", "b", "t", "l"]) if (enc.encode(j).length > 500) { delete tl[k]; j = JSON.stringify(tl); } if (enc.encode(j).length <= 500) { w.u8(84); w.str16(j); } } } catch { /* 교통 기록 없이 */ }   // 너무 길면 코스·버스·여행 기록 순으로 빼고, 타 본 역 목록은 맨 마지막에 빼요
     const raw = w.done();
     return canZip ? "1" + b64(await pipe(raw, CompressionStream)) : "0" + b64(raw);
   }
@@ -80,10 +82,11 @@
     const keys = storyKeys(); const seenMap = r.bits(keys), seenField = r.bits(keys);
     const bk = bridgeKeys(), hasBridges = r.i < r.b.length - 1;   // 등불 잇기 칸이 없는 예전 코드
     if (hasBridges) { seenMap.push(...r.bits(bk)); seenField.push(...r.bits(bk)); }
+    let transit = null; try { if (r.i < r.b.length - 2 && r.u8() === 84) transit = JSON.parse(r.str16()); } catch { transit = null; }
     const data = { version: 1, mode, completed, completedField, perfect, gold, recovered, title: title || undefined,
       chapter: IDS.chapters[ci] || IDS.chapters[0],
       player: { grade: GRADE_IDS[gi - 1] || null, baseLevel, level, mode: pm ? pm : "auto", recent: [] },
-      storySeen: [...seenMap.map((k) => `map:${k}`), ...seenField.map((k) => `field:${k}`)], history: [], bridgesUnknown: !hasBridges || undefined };
+      storySeen: [...seenMap.map((k) => `map:${k}`), ...seenField.map((k) => `field:${k}`)], history: [], bridgesUnknown: !hasBridges || undefined, transit: transit || undefined };
     if (emberText) { const parts = emberText.split("\u001f"); data.myEmber = parts.length === 3 ? { when: parts[0], where: parts[1], text: parts[2], from: emberFrom, at: Date.now() } : { text: emberText, from: emberFrom, at: Date.now() }; }
     return { name, data };
   }
@@ -180,7 +183,9 @@
       try { await navigator.clipboard.writeText(url); t.textContent = "✅ 복사했어요"; } catch { const i = $("#share-input"); i.value = url; i.select(); t.textContent = "아래 칸의 주소를 복사하세요"; }
     } else if (t.hasAttribute("data-share-load")) tryLoad($("#share-input").value);
     else if (t.hasAttribute("data-share-accept")) {
+      const tr = pending.data.transit; delete pending.data.transit;
       const got = window.incheonGo.importProfile(pending.name, pending.data); pending = null;
+      if (tr) try { window.IncheonTransit?.importLog?.(tr, window.incheonGo.getProfileId?.()); } catch { /* 교통 기록 없이 */ }
       if (location.hash.startsWith("#continue=")) history.replaceState(null, "", location.pathname + location.search);
       body.innerHTML = `<div class="share-confirm"><p>✨ <b>${esc(got)}</b> 대원으로 이어서 할 수 있어요!</p><div class="share-row"><button class="share-btn primary" type="button" id="share-close">탐험 계속하기</button></div></div>`;
     } else if (t.hasAttribute("data-share-cancel")) { pending = null; close(); }

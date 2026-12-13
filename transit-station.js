@@ -515,7 +515,7 @@ const go = (w, hold) => { if (!w) return; w.i = 0; w.u = 0; w.dir = 1; w.on = tr
 function runTrain(s, dt, here) {
   const cfg = S.cfg, d = cfg.dirs[s]; let U = S.run[s]; if (!d) return null;
   if (!U) { if (!here) return null; U = S.run[s] = { state: "wait", t: 0, n: 0, open: 0, T: makeTrain(s) }; }
-  const T = U.T, ex = d.express && U.n % 2 === 0 ? d.express : null, dest = ex ? `급행 ${ex.label}행` : d.toward || `${d.label}행`, sec = (v) => Math.max(1, Math.ceil(v));
+  const T = U.T, ex = d.express && U.n % 2 === 0 ? d.express : null, dest = ex ? `급행 ${ex.label}행` : (d.express ? "일반 " : "") + (d.toward || `${d.label}행`), sec = (v) => Math.max(1, Math.ceil(v));
   U.t += S.panel && (U.state === "open" || U.state === "alight") ? 0 : dt; U.express = Boolean(ex);   // 안내·문제를 보는 동안은 문이 열린 채 기다려요
   if (U.state === "wait") { T.visible = false; const left = (U.n ? 9 : 6) - U.t; led(s, dest, left > 4 ? `전 역 출발 · 약 ${sec(left + 6)}초 뒤 도착` : "곧 도착해요 · 노란 선 뒤로", false); if (left <= 0) { U.state = "come"; U.t = 0; T.visible = true; if (here) cfg.onSound?.("arrive", { express: Boolean(ex), dest: ex ? ex.label : d.label }); } }
   else if (U.state === "come") { const k = Math.min(1, U.t / 6.5), e = 1 - (1 - k) ** 3; T.position.x = s * 170 * (1 - e) - 10 * e; led(s, dest, "열차가 들어오고 있어요", true); if (k >= 1) { U.state = "alight"; U.t = 0; S.built.alight[s].forEach((w, j) => setTimeout(() => S && go(w), 500 + j * 350)); if (here) cfg.onSound?.("door"); } }
@@ -558,7 +558,7 @@ const drop = (o) => { S.scene.remove(o); o.traverse((m) => { m.geometry?.dispose
 function runBus(s, dt) {   // 기다림 → 들어옴 → 문 열림 → 떠남 → 다음 버스(번호가 번갈아 와요)
   const cfg = S.cfg, list = cfg.sides[s].buses; if (!list.length) { led(s, "이 방향 버스가 없어요", "길 건너 정류장을 봐요", false); return null; }
   const U = (S.run[s] ||= { state: "wait", t: 0, n: 0 }), bus = list[U.n % list.length], nx = list[(U.n + 1) % list.length]; U.t += S.panel && U.state === "open" ? 0 : dt; U.bus = bus;
-  if (U.state === "wait") { const left = (U.n ? 7 : 4) - U.t; led(s, `${bus.ref}번  ${left > 3 ? "잠시 후 도착" : "곧 도착"}`, list.length > 1 ? `다음 버스: ${nx.ref}번` : "", false); if (left <= 0) { if (U.T) drop(U.T); U.T = makeBus(s, bus); U.state = "come"; U.t = 0; if (S.zone.s === s) cfg.onSound?.("bus", bus); } }
+  if (U.state === "wait") { const left = (U.n ? 7 : 4) - U.t; led(s, `${bus.ref}번  ${left > 1 ? `약 ${Math.ceil(left + 5)}초 뒤 도착` : "곧 도착"}`, list.length > 1 ? `다음 버스: ${nx.ref}번` : "", false); if (left <= 0) { if (U.T) drop(U.T); U.T = makeBus(s, bus); U.state = "come"; U.t = 0; if (S.zone.s === s) cfg.onSound?.("bus", bus); } }
   else if (U.state === "come") { const k = Math.min(1, U.t / 5), e = 1 - (1 - k) ** 3; U.T.position.x = -s * 110 * (1 - e); led(s, `${bus.ref}번  진입 중`, "한 걸음 물러서요", true); if (k >= 1) { U.state = "open"; U.t = 0; U.sent = false; S.built.busOff[s].forEach((w, j) => { if (j <= U.n % 2) setTimeout(() => S && go(w), 700 + j * 600); }); if (S.zone.s === s) cfg.onSound?.("door"); } }
   else if (U.state === "open") { led(s, `${bus.ref}번  도착`, `${bus.to} 방면 · 앞문으로 타요`, false); if (!U.sent && U.t > 2.4) { U.sent = true; const w = S.built.busOn[s][U.n % 2]; if (w) w.hold = false; } if (U.t > 11) { U.state = "go"; U.t = 0; if (S.zone.s === s) cfg.onSound?.("door"); } }
   else { led(s, `${bus.ref}번  출발`, list.length > 1 ? `다음 버스: ${nx.ref}번` : "다음 차를 기다려요", true); if (U.t > 1) { const k = U.t - 1; U.T.position.x = s * k * k * 2; if (k > 8) { drop(U.T); U.T = null; U.state = "wait"; U.t = 0; go(S.built.busOn[s][U.n % 2], true); U.n++; } } }
@@ -596,7 +596,10 @@ function stopFrame(dt, busy) {   // 버스 정류장에서 할 일. 정류장을
   if (S.gateBump > 0) hint("🚦 빨간불이에요! 기다려요", "초록불이 켜지면 좌우를 살피고 건너요");
   else if (q.id === "cross") hint(S.red ? "곧 빨간불이에요 — 어서 건너요" : "초록불 — 좌우를 살피며 건너요", "횡단보도 안으로, 뛰지 않고 빠르게");
   else if (cfg.mode === "out") { hint(`${cfg.name}에 내렸어요`, "버스가 떠난 뒤에 움직여요 · 정류장을 벗어나면 끝나요"); S.gT = (S.gT || 0) + dt; G.visible = !busy; G.position.set(-16, 1.75 + Math.abs(Math.sin(S.gT * 3.2)) * 0.28, S.startSide * 9.6); G.rotation.y = S.gT * 1.5; S.built.ring.position.y = -G.position.y + 0.03; }
-  else { const side = cfg.sides[q.s], U = S.run[q.s]; hint(`${side.label} 정류장`, U?.state === "open" ? `${U.bus.ref}번이 왔어요 — 내가 탈 번호인지 확인하고 앞문으로 가요` : `${cfg.goalName}에 가려면 ${cfg.wantRef}번 · 어느 쪽 정류장인지 '다음 정류장'을 보고 골라요`); }
+  else { const side = cfg.sides[q.s], U = S.run[q.s], ok = q.s === cfg.rightSide;
+    S.sideT = S.sideS === q.s ? (S.sideT || 0) + dt : 0; S.sideS = q.s;   // 한쪽 정류장에 머문 시간(잘못 섰으면 10초 뒤에 알려 줘요)
+    const eta = U?.state === "wait" && U.bus?.ref === cfg.wantRef ? `${cfg.wantRef}번 약 ${Math.max(1, Math.ceil((U.n ? 7 : 4) - U.t + 5))}초 뒤 도착` : `${cfg.wantRef}번을 기다려요`;
+    hint(`${side.label} 정류장`, U?.state === "open" ? `${U.bus.ref}번이 왔어요 — 내가 탈 번호인지 확인하고 앞문으로 가요` : ok && S.sideT > 8 ? `✅ ${cfg.goalName} 가는 쪽이 맞아요 · ${eta}` : !ok && S.sideT > 10 ? "↔ 길 건너 정류장이 맞아요 · 횡단보도로 건너가요" : `${cfg.goalName}에 가려면 ${cfg.wantRef}번 · 어느 쪽 정류장인지 '다음 정류장'을 보고 골라요`); }
   return false;
 }
 // 문으로 걸어 들어가는 움직임: 문 앞까지 스르르 걸어가며 화면이 어두워지고, 다 가면 then 을 불러요(차 안으로 이어져요)
@@ -652,7 +655,7 @@ function frame(now) {
     const here = id === "plat" && q.s === s, U = runTrain(s, dt, here); if (!U || !here) continue; const d = cfg.dirs[s];
     if (U.state === "come" && Math.abs(P.z) < 5.9 && !S.asked.yellow) { S.asked.yellow = true; cfg.onSlip?.("yellow"); S.warn = 3; }
     if (U.state === "alight" && Math.abs(P.z) < 6.9) S.waitOff = 0.5;   // 내리는 사람이 먼저 — 다 내릴 때까지 '타기'를 보여 주지 않아요
-    if (U.state === "open" && Math.abs(P.z) < 6.9) { const ex = U.express ? d.express : null; act = `🚇 ${ex ? `급행 ${ex.label}행` : d.toward || `${d.label}행`} 열차 타기`; fn = () => board(d, ex, U); }
+    if (U.state === "open" && Math.abs(P.z) < 6.9) { const ex = U.express ? d.express : null; act = `🚇 ${ex ? `급행 ${ex.label}행` : (d.express ? "일반 " : "") + (d.toward || `${d.label}행`)} 열차 타기`; fn = () => board(d, ex, U); }
   }
   else if (S.leaving) { const U = S.leaving; U.t += dt; if (U.t > 1.6) { const k = U.t - 1.6; U.T.position.x = -10 - U.s * k * k * 2.2; } U.open += ((U.t < 1.1 ? 1 : 0) - U.open) * Math.min(1, dt * 3); for (const p of S.built.psd[U.s]) p.position.x = p.userData.x0 + p.userData.k * 0.78 * U.open; slide(U.T, U.open); }
   if (id === "corridor" && cfg.mode === "out" && P.x < -33.5 && !S.fired) { S.fired = true; leaveWith(() => cfg.onTransfer()); return; }
@@ -705,6 +708,8 @@ function frame(now) {
     else if (id === "corridor") t = [-22.4, Y1, 0];
     else if (id === "stairB") t = [-17.4, Y2, s2 * 7.3];
     else if (id === "plat" && cfg.dirs[s2]) t = [Math.max(-30, Math.min(10, Math.round((P.x + 30) / 5) * 5 - 30)), Y2, s2 * 6.25];
+    // 바로 곁(2.4 m 안)에서는 머리 위 화살표가 눈앞을 덮으니 숨기고, 바닥 고리로만 알려 줘요
+    if (t) { const d = Math.hypot(P.x - t[0], P.z - t[2]), far = S.built.cone.visible ? d > 2.4 : d > 3.2; S.built.cone.visible = S.built.stem.visible = far; }   // 숨김 2.4 m · 다시 보임 3.2 m(경계에서 깜빡이지 않게)
     G.visible = Boolean(t) && !busy; if (t) { S.gT = (S.gT || 0) + dt; G.position.set(t[0], t[1] + 1.75 + Math.abs(Math.sin(S.gT * 3.2)) * 0.28, t[2]); G.rotation.y = S.gT * 1.5; S.built.ring.position.y = -(1.75 + Math.abs(Math.sin(S.gT * 3.2)) * 0.28) + 0.03; }
   }
   // 엘리베이터 타는 동안: 화면이 잠깐 어두워졌다 밝아져요
@@ -712,7 +717,7 @@ function frame(now) {
   // 눈
   const cam = S.camera; cam.position.set(P.x, P.y + EYE + Math.sin(S.bob) * 0.025, P.z); cam.rotation.set(S.pitch, S.yaw, 0);
   const cv = S.canvas, w = cv.clientWidth || 1, h = cv.clientHeight || 1, pr = S.renderer.getPixelRatio();
-  if (cv.width !== Math.round(w * pr) || cv.height !== Math.round(h * pr)) { S.renderer.setSize(w, h, false); cam.aspect = w / h; cam.fov = Math.max(72, Math.min(104, (2 * Math.atan(0.7 / cam.aspect) * 180) / Math.PI)); cam.updateProjectionMatrix(); }   // 세로로 긴 폰 화면: 옆 시야가 좁아지지 않게 세로 시야각을 넓혀요
+  if (cv.width !== Math.round(w * pr) || cv.height !== Math.round(h * pr)) { S.renderer.setSize(w, h, false); cam.aspect = w / h; cam.fov = Math.max(66, Math.min(82, (2 * Math.atan(0.7 / cam.aspect) * 180) / Math.PI)); cam.updateProjectionMatrix(); }   // 세로로 긴 폰 화면: 옆 시야가 좁아지지 않게 세로 시야각을 넓혀요
   S.renderer.render(S.scene, cam);
 }
 function tap() {
@@ -743,8 +748,9 @@ function enter(host, cfg) {
 }
 function enterIn(K, THREE, el, canvas, cfg) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); el.__renderer = renderer; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, matchMedia("(pointer: coarse)").matches ? 1.5 : 2));
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.06;
-  const scene = new THREE.Scene(); scene.background = new THREE.Color(0xe6f1f8); scene.fog = new THREE.Fog(0xdfecf5, 70, 235); scene.add(new THREE.HemisphereLight(0xffffff, 0xa9a49a, 2.15)); const sun = new THREE.DirectionalLight(0xfff4de, 1.6); sun.position.set(0.55, 1, 0.35); scene.add(sun);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.98;
+  const scene = new THREE.Scene(); scene.background = new THREE.Color(0xe6f1f8); scene.fog = new THREE.Fog(0xdfecf5, 70, 235); scene.add(new THREE.HemisphereLight(0xffffff, 0x8c8479, 1.7)); const sun = new THREE.DirectionalLight(0xfff4de, 1.4); sun.position.set(0.55, 1, 0.35); scene.add(sun);
+  // 땅빛을 조금 짙게 하고 해는 살짝 낮춰요: 바닥과 벽이 하얗게 뜨지 않고 면이 갈려 보이게
   const camera = new THREE.PerspectiveCamera(72, 1, 0.08, 320); camera.rotation.order = "YXZ";
   const built = build(K, cfg); scene.add(built.root);
   S = { K, cfg, el, canvas, renderer, scene, camera, built, zones: null, run: {}, asked: {}, joy: { x: 0, y: 0 }, keys: {}, yaw: Math.PI / 2, pitch: -0.05, bob: 0, fade: 0, last: performance.now(), tapped: cfg.mode === "xfer", panel: false };

@@ -343,6 +343,7 @@ window.INCHEON_GO_WORLD = {
       // spot 은 tools/make_central_park.py 가 움직이는 조각 파일(extras.spots)에 적어 둔 자리 이름입니다.
       walk: {
         start: "start",
+        startShift: [8, -2],   // 첫 화면: 바로 왼쪽 큰 나무가 화면을 덮지 않게 시작 자리를 물가 길 앞쪽으로 조금
         crowd: 2,   // 산책로 하나에 사람을 2명씩 더 세워 북적이게 (휴대폰은 1명) — walk-3d.js addCrowd
         crowdLines: "./assets/central-park/crowd-lines.json?v=20261207c",   // 공원 곳곳 산책로에 더 세울 사람 자리 (tools/make_park_crowd.py)
         // 걸어 보기 때 둘레에 함께 세우는 랜드마크 (실제 자리)
@@ -779,7 +780,7 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         indoor: true,   // 실내: 밤·불꽃놀이 단추를 두지 않아요
         ambience: "공항 비행기 사람들",
-        model: { url: "./assets/walk/airport.glb?v=20261212q3", parts: "./assets/walk/airport-movers.glb?v=20261212q3", brightness: 0.95 },
+        model: { url: "./assets/walk/airport.glb?v=20261212q3", parts: "./assets/walk/airport-movers.glb?v=20261212q3", brightness: 0.85 },
         fragments: [
           { spot: "doors", title: "바다를 메운 땅 위의 공항", text: "인천국제공항은 2001년 3월 29일에 문을 열었어요. 영종도와 용유도 사이의 얕은 바다와 갯벌을 메워 넓은 땅을 만들고 그 위에 지었어요. 자동차는 높은 찻길을 타고 3층 출발층 문 앞까지 올라와 사람을 내려 줘요.", michu: "여기가 원래 바다였다니! 땅을 만든 거야?" },
           { spot: "counter", title: "체크인 카운터", text: "비행기를 타기 전에 먼저 카운터에서 여권을 보여 주고 큰 짐을 맡겨요. 짐은 벨트를 타고 비행기까지 옮겨지고, 우리는 자리 번호가 적힌 탑승권을 받아요. A부터 알파벳이 적힌 높은 기둥으로 카운터를 찾아요.", michu: "내 가방은 벨트 타고 먼저 출발! 비행기에서 다시 만나자." },

@@ -59,6 +59,11 @@ const stats = { frameMs: 0, fps: 0 };
 //   해상도 비율(pr) · 그림자(2 부드러운, 1 보통, 0 끔) · 먼 곳 보이는 거리 비율(far)
 const QUALITY = [{ pr: 1, sh: 2, far: 1 }, { pr: 0.85, sh: 1, far: 1 }, { pr: 0.72, sh: 0, far: 0.9 }, { pr: 0.6, sh: 0, far: 0.75 }, { pr: 0.5, sh: 0, far: 0.6 }];
 const QKEY = "incheon-go:walk-quality";
+// 빛 세트: 해(직접광)와 하늘·주변 빛(간접광)을 약 3:1로 — 면이 갈려 보여 입체감이 살아요. 실내(공항 등)는 천창 빛 정도로 해를 줄여요
+const LIGHT_DAY = { amb: 0, hemi: 0.6, sun: 3.0, fill: 0.35, env: 0.3, sky: 0xd4ecff, ground: 0x9a8b74, sunC: 0xfff0d6 };
+const LIGHT_IN = { amb: 0, hemi: 1.0, sun: 1.2, fill: 0.3, env: 0.45, sky: 0xeef3f6, ground: 0xb8ab98, sunC: 0xfff0d6 };
+const LIGHT_NIGHT = { amb: 0.16, hemi: 0.28, sun: 0.35, fill: 0.15, env: 0.14 };
+let LT = LIGHT_DAY;
 const qual = { level: 0, minLevel: 0, basePR: 1, buf: [], since: 0, good: 0, bad: 0, drops: {} };
 // ── 처음 걸어 보는 대원에게 미추가 하나씩 알려 줘요 (대원마다 한 번) ─────────────────
 // 0: 눌러서 걷기(땅에 '여기 눌러 봐' 고리) → 1: 끌어서 둘러보기 → 2: 빛기둥 = 기억 조각
@@ -92,7 +97,7 @@ function radialTexture(stops) {
 }
 
 // 하늘(배경·반사): 위는 파랗고 지평선은 밝게. 지도(landmarks-3d.js)와 같은 색.
-const ZENITH = new THREE.Color(0x3f7fd6), HORIZON = new THREE.Color(0xe6eef4), GROUND = new THREE.Color(0x6d7166);
+const ZENITH = new THREE.Color(0x4a8fe0), HORIZON = new THREE.Color(0xcfe2f0), FOG_DAY = new THREE.Color(0xc9dbe6), GROUND = new THREE.Color(0x6d7166);
 function skyDome(radius, withSun) {
   const geo = new THREE.SphereGeometry(radius, 48, 24); const pos = geo.attributes.position; const colors = []; const c = new THREE.Color();
   for (let i = 0; i < pos.count; i++) {
@@ -502,8 +507,8 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL) {
 // ── 화면 ─────────────────────────────────────────────────────────────────────
 let ui = null, renderer, scene, camera, sunLight, raf = 0, lastTime = 0, ambLight = null, hemiLight = null, fillLight = null;
 let world = null;        // 지금 열린 랜드마크: { id, def, root, statics, movers, grid, frags, spots }
-let michuNightK = -1; const MICHU_WARM = new THREE.Color(0xffc870);
-let michu = null, michuShadow = null, michuGlow = null, michuPivot = null;   // michuPivot: 몸 가운데 축 (구르기·빙글·기울기는 여기서, 미추 위치는 그대로)
+let michuNightK = -1; const MICHU_WARM = new THREE.Color(0xb8e070);
+let michuPool = null, michu = null, michuShadow = null, michuGlow = null, michuPivot = null;   // michuPivot: 몸 가운데 축 (구르기·빙글·기울기는 여기서, 미추 위치는 그대로)
 const michuMats = []; let michuOp = 1;   // 카메라가 바짝 붙으면 미추를 살짝 비치게 (앞을 가리지 않게)
 const cache = new Map(); // 랜드마크 id → 불러온 gltf 들 (다시 열 때 빠르게). 넣은·쓴 순서대로라 맨 앞이 가장 오래 안 쓴 장면이에요.
 // 장면 하나가 꼭짓점 수십만~백만 개라, 최근에 걸은 곳 몇 개만 남기고 나머지는 GPU·메모리에서 비워요 (태블릿은 하나만).
@@ -569,29 +574,30 @@ function build() {
   qual.basePR = Math.min(LOW_POWER ? 1.5 : 2, window.devicePixelRatio || 1);
   renderer.setPixelRatio(qual.basePR);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.0;
-  renderer.shadowMap.enabled = !LOW_POWER;
+  renderer.toneMapping = THREE.NeutralToneMapping;   // ACES 는 흰색·파스텔을 회백색으로 눌러요 — Neutral 은 색을 그대로 살려요
+  renderer.toneMappingExposure = 1.15;
+  renderer.shadowMap.enabled = false;   // 화질 단계(applyQuality)가 켜요 — 폰도 1단계 그림자까지
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(HORIZON.clone(), LOW_POWER ? 120 : 160, LOW_POWER ? 520 : 900);   // 휴대폰은 먼 곳을 안 그려서 안개도 가깝게
+  scene.fog = new THREE.Fog(FOG_DAY.clone(), LOW_POWER ? 120 : 160, LOW_POWER ? 440 : 900);   // 휴대폰은 먼 곳을 안 그려서 안개도 가깝게
   camera = new THREE.PerspectiveCamera(50, 1, 0.3, 2400);
   scene.add(camera);
-  ambLight = new THREE.AmbientLight(0xe2ece8, 0.3); scene.add(ambLight);
-  hemiLight = new THREE.HemisphereLight(0xecf9ff, 0x6b7268, 0.9); scene.add(hemiLight);
-  sunLight = new THREE.DirectionalLight(0xfff5df, 2.8);
-  sunLight.castShadow = !LOW_POWER;
+  ambLight = new THREE.AmbientLight(0xe2ece8, LT.amb); scene.add(ambLight);
+  hemiLight = new THREE.HemisphereLight(LT.sky, LT.ground, LT.hemi); scene.add(hemiLight);
+  sunLight = new THREE.DirectionalLight(LT.sunC, LT.sun);
+  sunLight.castShadow = false;
   sunLight.shadow.mapSize.set(2048, 2048);
-  Object.assign(sunLight.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 400 });
+  const SE = LOW_POWER ? 25 : 45;   // 폰은 그림자 범위를 좁혀(±25 m) 1024 그림자도 또렷하게
+  Object.assign(sunLight.shadow.camera, { left: -SE, right: SE, top: SE, bottom: -SE, near: 1, far: 400 });
   sunLight.shadow.camera.updateProjectionMatrix();
   sunLight.shadow.bias = -0.0005; sunLight.shadow.normalBias = 0.04;
   scene.add(sunLight, sunLight.target);
-  fillLight = new THREE.DirectionalLight(0x9fd8ef, 0.9); fillLight.position.set(75, 45, -80); scene.add(fillLight);
+  fillLight = new THREE.DirectionalLight(0x9fd8ef, LT.fill); fillLight.position.set(75, 45, -80); scene.add(fillLight);
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene(); envScene.add(skyDome(50, true));
   scene.environment = pmrem.fromScene(envScene, 0.02).texture;
-  scene.environmentIntensity = 0.5;
+  scene.environmentIntensity = LT.env;
   skyMesh = skyDome(2000, false); scene.add(skyMesh);
   clouds = makeClouds(); scene.add(clouds);
 
@@ -602,13 +608,20 @@ function build() {
     map: radialTexture([[0, "rgba(20,30,20,.45)"], [1, "rgba(20,30,20,0)"]]), transparent: true, depthWrite: false }));
   michuShadow.rotation.x = -Math.PI / 2; scene.add(michuShadow);
   michuGlow = new THREE.PointLight(0xffc860, LOW_POWER ? 0 : 6, 7, 1.6); michuGlow.position.y = 0.55; michu.add(michuGlow);
+  // 폰은 점광원을 못 켜서, 대신 발밑에 따뜻한 빛 웅덩이를 그려요(등불지기다운 빛 · 밤에 더 또렷)
+  if (LOW_POWER) {
+    michuPool = new THREE.Mesh(new THREE.CircleGeometry(1.2, 32), new THREE.MeshBasicMaterial({
+      map: radialTexture([[0, "rgba(255,200,96,.35)"], [1, "rgba(255,200,96,0)"]]), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    michuPool.rotation.x = -Math.PI / 2; michuPool.renderOrder = 1; scene.add(michuPool);
+  }
   loader.load(new URL("./assets/michu/michu.glb?v=1", document.baseURI).href, (gltf) => {
     const root = gltf.scene; const box = new THREE.Box3().setFromObject(root);
     const size = box.getSize(new THREE.Vector3()); const center = box.getCenter(new THREE.Vector3());
     root.position.sub(center); root.position.y += size.y / 2;
     const holder = new THREE.Group(); holder.scale.setScalar(MICHU_SIZE / size.y); holder.add(root);
     holder.rotation.y = Math.PI / 2; // 미추 모형의 얼굴은 -x 쪽이라, 얼굴이 가는 쪽(+z)을 보게 돌려요
-    root.traverse((o) => { if (o.isMesh) { o.castShadow = true; [].concat(o.material).forEach((m) => { if (m && !michuMats.some((x) => x.m === m)) michuMats.push({ m, t: m.transparent, o: m.opacity, dw: m.depthWrite, e: m.emissive?.clone(), ei: m.emissiveIntensity ?? 1 }); }); } });
+    root.traverse((o) => { if (o.isMesh) { o.castShadow = true; [].concat(o.material).forEach((m) => { if (m && !michuMats.some((x) => x.m === m)) michuMats.push({ m, t: m.transparent, o: m.opacity, dw: m.depthWrite, e: m.emissive?.clone(), ei: m.emissiveIntensity ?? 1 }); if (m?.map && m.emissive && !m.emissiveMap) { m.emissiveMap = m.map; m.needsUpdate = true; } }); } });
+    // 밤에 스스로 빛날 때 제 그림(색) 그대로 밝아지게: 빛의 색 대신 몸 그림을 빛 지도로 써요(한 가지 색으로 물들지 않게)
     holder.position.y = -MICHU_SIZE / 2; michuPivot.add(holder); michuNightK = -1;
   });
 
@@ -622,12 +635,13 @@ function build() {
 function applyQuality(lv, remember = true) {
   const q = QUALITY[lv]; qual.level = lv;
   renderer.setPixelRatio(Math.max(LOW_POWER ? Math.min(1, qual.basePR) : 0.5, qual.basePR * q.pr));   // 폰은 화면 점 1:1 아래로는 안 내려요(글자·선이 깨져 보여요) — 대신 먼 곳을 덜 그려요
-  const sh = LOW_POWER ? 0 : q.sh, on = sh > 0, type = sh === 2 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap, size = sh === 2 ? 2048 : 1024;
+  const sh = LOW_POWER ? Math.min(1, q.sh) : q.sh, on = sh > 0, type = sh === 2 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap, size = sh === 2 ? 2048 : 1024;
   if (renderer.shadowMap.enabled !== on || (on && (renderer.shadowMap.type !== type || sunLight.shadow.mapSize.x !== size))) {
     renderer.shadowMap.enabled = on; renderer.shadowMap.type = type; sunLight.castShadow = on;
     sunLight.shadow.mapSize.set(size, size); sunLight.shadow.map?.dispose(); sunLight.shadow.map = null;
     scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { if (m) m.needsUpdate = true; }); });
   }
+  if (michuShadow) michuShadow.material.opacity = on ? 0.45 : 1;   // 해 그림자가 있으면 둥근 그림자는 옅게(둘이 겹쳐 보이지 않게)
   fx.composer?.setPixelRatio(renderer.getPixelRatio());
   resize();
   if (remember) saveQuality();
@@ -656,7 +670,10 @@ function tuneQuality(ms, t) {
 function resize() {
   if (!ui || ui.wrap.hidden) return;
   const w = ui.wrap.clientWidth, h = ui.wrap.clientHeight;
-  renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
+  renderer.setSize(w, h, false); camera.aspect = w / Math.max(1, h);
+  // 세로 화면: 미추를 화면 가운데보다 13% 아래에 — 발밑 빈 바닥 대신 앞쪽 경치가 더 들어와요
+  if (camera.aspect < 1) camera.setViewOffset(w, h, 0, -0.13 * h, w, h); else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
   fx.composer?.setSize(w, h);
 }
 
@@ -809,8 +826,9 @@ function tapAt(clientX, clientY) {
     const g = f.group.position, d = ray.distanceSqToSegment(axis.set(g.x, g.y, g.z), tmp.set(g.x, g.y + 8, g.z));
     return { f, d, far: ray.origin.distanceTo(g) };
   }).filter((x) => x.far < 90 && x.d < (1.6 + x.far * 0.012) ** 2).sort((a, b) => a.far - b.far)[0];
-  if (frag) { const g = frag.f.group.position; walkTo(g.x, g.z, false, g.y); showGoalMark(g); if (coach?.stage === 0) coachStage(1); else if (!coach) ui.hint.classList.add("faded"); return; }
   const hit = raycaster.intersectObject(world.statics, true).find((h) => !noWalk(h.object));   // 멀리 보이기만 하는 땅·산은 건너뛰어요
+  // 벽·건물 뒤에 가려진 빛기둥은 누른 것으로 치지 않아요
+  if (frag && (!hit || frag.far <= hit.distance + 3)) { const g = frag.f.group.position; walkTo(g.x, g.z, false, g.y); showGoalMark(g); if (coach?.stage === 0) coachStage(1); else if (!coach) ui.hint.classList.add("faded"); return; }
   if (!hit) return;
   // 바닥을 눌렀으면 그 층까지 (면의 방향은 모형 안 좌표라, 세상 좌표로 돌려서 봐요 — 돌려 놓은 모형도 바닥을 알아보게)
   const up = hit.face ? tmpN.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).y : 0;
@@ -834,7 +852,7 @@ function showGoalMark(p) {
 const orbTexture = () => radialTexture([[0, "rgba(255,250,220,1)"], [0.25, "rgba(255,214,110,.85)"], [1, "rgba(255,190,60,0)"]]);
 const beamTexture = () => {
   const c = document.createElement("canvas"); c.width = 4; c.height = 128; const ctx = c.getContext("2d");
-  const g = ctx.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, "rgba(255,220,120,0)"); g.addColorStop(1, "rgba(255,206,90,.32)");
+  const g = ctx.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, "rgba(255,220,120,0)"); g.addColorStop(0.45, "rgba(255,214,100,.1)"); g.addColorStop(0.88, "rgba(255,206,90,.3)"); g.addColorStop(1, "rgba(255,206,90,.12)");   // 위는 사라지고 땅에 닿는 곳도 살짝 흐리게
   ctx.fillStyle = g; ctx.fillRect(0, 0, 4, 128); return new THREE.CanvasTexture(c);
 };
 function makeFragment(spotPos) {
@@ -842,9 +860,9 @@ function makeFragment(spotPos) {
   const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 2), new THREE.MeshStandardMaterial({ color: 0xffe08a, emissive: 0xffb830, emissiveIntensity: 2.2, roughness: 0.3 }));
   orb.position.y = 1.6; g.add(orb);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: orbTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
-  glow.scale.setScalar(3.2); orb.add(glow);
+  glow.scale.setScalar(2.2); glow.material.opacity = 0.75; orb.add(glow);   // 밝은 바닥에서 화면을 하얗게 태우지 않게
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.9, 40, 16, 1, true), new THREE.MeshBasicMaterial({
-    map: beamTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false }));
+    map: beamTexture(), color: 0xffd76a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide, fog: false }));   // 앞면만: 두 번 더해져 하얗게 뜨지 않게, 금빛으로
   beam.position.y = 20; g.add(beam);
   const ring = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.5, 48), new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08; g.add(ring);
@@ -872,7 +890,7 @@ async function buildWorld(def) {
     const done = new Set();
     city.scene.traverse((o) => {
       if (!o.isMesh) return;
-      o.receiveShadow = true; o.castShadow = !LOW_POWER;
+      o.receiveShadow = true; o.castShadow = !LOW_POWER;   // 폰: 배경 도시는 그림자를 받기만(그림자 그리는 일을 줄여요)
       [].concat(o.material).forEach((mt) => { if (done.has(mt)) return; done.add(mt); mt.side = THREE.DoubleSide; if (wm.brightness) mt.color.multiplyScalar(wm.brightness); addCityWindows(mt); });
     });
     city.scene.userData.layer = "city"; root.add(city.scene);
@@ -883,8 +901,12 @@ async function buildWorld(def) {
     if (tuned.has(m)) return; tuned.add(m);
     m.side = THREE.DoubleSide; if (wm.brightness) m.color.multiplyScalar(wm.brightness); if (water) addWaterShader(m);
   };
+  statics.scene.updateMatrixWorld(true);
+  const bigBox = new THREE.Box3(), bigSize = new THREE.Vector3();
   statics.scene.traverse((o) => {
     if (!o.isMesh) return;
+    // 폰: 땅·바다처럼 아주 넓고 납작한(3 m 안) 조각은 그림자를 드리우지 않아요(받기만) — 그림자 그리는 삼각형이 크게 줄어요
+    if (LOW_POWER && bigBox.setFromObject(o).getSize(bigSize) && Math.max(bigSize.x, bigSize.z) > 70 && bigSize.y < 3) { o.receiveShadow = true; o.castShadow = false; [].concat(o.material).forEach((m) => tune(m, true)); return; }
     o.receiveShadow = true; o.castShadow = !/-(ceil|mural|hall)/.test(o.name || "") && !/-(ceil|mural|hall)/.test(o.parent?.name || "");   // 실내 장면의 천장·벽 그림·전시실 벽은 그림자를 드리우지 않아요
     [].concat(o.material).forEach((m) => tune(m, true));
   });
@@ -1527,7 +1549,7 @@ function npcify(list) {
     try { av = buildNpc(cfgs[(i * 7 + Math.floor(rnd() * NPC_KINDS)) % NPC_KINDS], k > 0.85); } catch (err) { console.warn("산책객을 만들지 못했어요", err); return; }   // 실패하면 원래 사람 그대로
     for (const o of [...obj.children]) { if (strideObjs.has(o)) gone.add(o); o.removeFromParent(); }   // 원래 몸·팔다리는 떼어 내요 (숨기기만 하면 위치 계산은 계속돼요)
     av.scale.setScalar(NPC_SCALE * k); av.rotation.y = Math.PI / 2;      // 아바타 앞(+z) → 모형 앞(+x)
-    av.traverse((o) => { if (o.isMesh) o.castShadow = !LOW_POWER && o.name !== "avatar-shadow"; });
+    av.traverse((o) => { if (o.isMesh) o.castShadow = o.name !== "avatar-shadow"; });
     obj.add(av); it.npc = av; it.npcK = NPC_SCALE * k; it.cull = it.cull || 150;   // 이름이 walker 가 아닌 산책객(차이나타운 등)도 멀면 안 그려요
   });
   for (let i = list.length - 1; i >= 0; i--) if (gone.has(list[i].obj)) list.splice(i, 1);   // 떼어 낸 팔다리는 더 흔들지 않아요
@@ -2202,8 +2224,31 @@ async function open(id) {
   // 첫 화면: 가장 가까운 남은 조각 쪽을 바라보게
   const next = frags.filter((f) => !f.taken).sort((a, b) => a.pos.distanceTo(me.pos) - b.pos.distanceTo(me.pos))[0];
   if (next) view.yaw = Math.atan2(me.pos.x - next.pos.x, me.pos.z - next.pos.z);
+  // walk.startShift: [앞(+)·뒤(-), 오른쪽(+)·왼쪽(-)] m — 시작 자리를 첫 조각 쪽 기준으로 조금 옮겨요(바로 옆 큰 나무가 첫 화면을 덮는 장면용). 옮긴 곳이 땅일 때만
+  const [ahead = 0, side = 0] = def.walk?.startShift || [];
+  if ((ahead || side) && next) {
+    const nx = me.pos.x - Math.sin(view.yaw) * ahead + Math.cos(view.yaw) * side, nz = me.pos.z - Math.cos(view.yaw) * ahead - Math.sin(view.yaw) * side, nh = data.grid.dropAt(nx, nz, me.h);
+    if (data.grid.surface(nx, nz, nh) !== null && Math.abs(nh - me.h) < 1.5) { me.pos.set(nx, 0, nz); me.h = nh; view.yaw = Math.atan2(me.pos.x - next.pos.x, me.pos.z - next.pos.z); }
+  }
   view.yaw += world?.def?.walk?.startTurn || 0;   // 첫 화면을 나무·벽이 가리는 장면은 조금 돌려서 시작해요
-  view.dist = Math.min(14, data.camMax || 14); view.cd = null; view.lift = 0; view.pitch = 0.4; view.target.set(me.pos.x, me.h + HOVER, me.pos.z);
+  view.dist = Math.min(14, data.camMax || 14); view.cd = null; view.lift = 0; view.pitch = 0.5; view.target.set(me.pos.x, me.h + HOVER, me.pos.z);
+  // 첫 화면에 나무·지붕이 미추를 가리면, 조금(±23°) 돌리거나 카메라를 당겨서 가리지 않는 시선을 찾아 시작해요
+  try {
+    world.statics.updateMatrixWorld(true);
+    const blocked = (yaw) => { const c = Math.cos(view.pitch), d = new THREE.Vector3(Math.sin(yaw) * c, Math.sin(view.pitch), Math.cos(yaw) * c);
+      const side = new THREE.Vector3(d.z, 0, -d.x).normalize();
+      // 가운데 시선 + 화면 양옆(±3 m)으로 가는 시선: 카메라 바로 옆 나무 잎이 화면 한쪽을 덮는 것도 잡아요
+      for (const off of [0, 3, -3]) { raycaster.set(tmp.copy(view.target).addScaledVector(side, off), d); raycaster.far = view.dist;
+        if (raycaster.intersectObject(world.statics, true).some((h) => h.distance > 1 && !noWalk(h.object))) return true; }
+      return false; };
+    // 조금만(±23°) 돌려 보고, 그래도 막히면 돌리지 말고 카메라를 미추 쪽으로 당겨요(크게 돌면 첫 기억 조각이 화면 밖으로 나가요)
+    if (blocked(view.yaw)) {
+      const y0 = view.yaw, d0 = view.dist, near = Math.max(7, d0 * 0.6);
+      const tries = [[0.4, d0], [-0.4, d0], [0, near], [0.4, near], [-0.4, near], [0, 7], [0.4, 7], [-0.4, 7]];
+      const ok = tries.find(([o, d]) => { view.dist = d; return !blocked(y0 + o); });
+      if (ok) { view.yaw = y0 + ok[0]; view.dist = ok[1]; } else view.dist = d0;
+    }
+  } catch { /* 그대로 */ } finally { raycaster.far = Infinity; }
   updateCount();
   ui.loading.hidden = true;
   // 처음 걸어 보는 대원이면 미추가 차근차근 알려 줘요. 아니면 짧은 도움말만.
@@ -2272,7 +2317,7 @@ function applyMyAvatar() {
   let real;
   try { real = buildAvatar(decode(want)); } catch (err) { console.warn("아바타를 만들지 못했어요", err); meAv.on = false; meAv.code = ""; michu.scale.setScalar(1); michuShadow.visible = true; dropTrail(); return; }
   real.scale.setScalar(PLAYER_SCALE);
-  real.traverse((o) => { if (o.isMesh) o.castShadow = !LOW_POWER && o.name !== "avatar-shadow"; });
+  real.traverse((o) => { if (o.isMesh) o.castShadow = o.name !== "avatar-shadow"; });
   meAv.carrier = new THREE.Group(); meAv.carrier.name = "carrier"; meAv.carrier.position.y = 1.05 / PLAYER_SCALE; meAv.carrier.scale.setScalar(1 / PLAYER_SCALE); real.add(meAv.carrier);
   michu.children.filter((o) => o.name === "carry").forEach((o) => meAv.carrier.add(o));
   meAv.mats = real.userData.mats.filter((m) => !m.map).map((m) => ({ m, t: m.transparent, o: m.opacity, dw: m.depthWrite }));
@@ -2605,7 +2650,7 @@ function onFriend(uid, d) {
     if (p) dropFriendAv(p.av);
     const a = av.makeAvatar(c, name, code, null, true);   // (가벼운 몸을 못 만들면 makeAvatar 가 자세한 몸으로 대신해요) a.scale.setScalar(FRIEND_SCALE);   // 친구는 가벼운(합친) 몸
     a.userData.label.scale.multiplyScalar(1.5); a.userData.label.position.y += 0.12;   // 멀리서도 이름이 보이게
-    a.traverse((o) => { if (o.isMesh) o.castShadow = !LOW_POWER && o.name !== "avatar-shadow"; });
+    a.traverse((o) => { if (o.isMesh) o.castShadow = o.name !== "avatar-shadow"; });
     const q = p || { pos: new THREE.Vector3(+d.x || 0, +d.y || 0, +d.z || 0), yaw: +d.r || 0, spd: 0 };
     a.position.copy(q.pos); a.rotation.y = q.yaw; scene.add(a);
     Object.assign(q, { av: a, key, name }); together.peers.set(uid, q);
@@ -2908,6 +2953,7 @@ function syncMore() {   // 보이는 '늘 있는 단추'가 하나뿐이면 접�
 }
 function moreOpen(on) { ui.actions.classList.toggle("open", on); const m = ui.actions.querySelector(".walk-more"); if (m) m.textContent = on ? "✕ 닫기" : "⋯ 더보기"; }
 function setupFun(data) {
+  LT = world?.def?.walk?.indoor && !data.dusk ? LIGHT_IN : LIGHT_DAY;   // 실내(어스름 장면 빼고)는 실내 빛 세트
   sky.t = 0; sky.seenF = 0; social.cheered = false;
   // 센트럴파크(extras.fun)가 아닌 바깥 장면도 밤·불꽃놀이는 할 수 있어요(lite). 실내(walk.indoor, 공항 터미널)는 빼요.
   fun.data = data.fun || (world?.def?.walk?.indoor ? null : { lite: true }); fun.btn = {}; fun.ride = null; fun.plan = null; fun.hop = null; fun.bursts.forEach((b) => b.obj.removeFromParent()); fun.bursts = []; fun.show = null; fun.cam = null; fun.watch = 0;
@@ -3449,13 +3495,14 @@ const _skyBase = new THREE.Color(1, 1, 1), _c = new THREE.Color();
 function applyNight(k) {
   fun.night = k; waterUniforms.uNight.value = k;
   if (skyMesh) skyMesh.traverse((o) => { if (o.isMesh && o.material?.color) o.material.color.copy(_skyBase).lerp(NIGHT_SKY, k); });
-  if (scene?.fog) scene.fog.color.copy(HORIZON).lerp(NIGHT_FOG, k);
+  if (scene?.fog) scene.fog.color.copy(FOG_DAY).lerp(NIGHT_FOG, k);
   if (clouds) clouds.traverse((o) => { if (o.isMesh) { o.material.color.setScalar(1 - 0.85 * k); o.material.opacity = 0.92 - 0.72 * k; } });
-  if (sunLight) { sunLight.intensity = 2.8 - 2.45 * k; sunLight.color.setHex(0xfff5df).lerp(_c.setHex(0x9fb6ff), k); }
-  if (hemiLight) hemiLight.intensity = 0.9 - 0.62 * k;
-  if (ambLight) ambLight.intensity = 0.3 - 0.14 * k;
-  if (fillLight) fillLight.intensity = 0.9 - 0.75 * k;
-  if (scene) scene.environmentIntensity = 0.5 - 0.36 * k;
+  const N = LIGHT_NIGHT, mixL = (key) => LT[key] + (N[key] - LT[key]) * k;
+  if (sunLight) { sunLight.intensity = mixL("sun"); sunLight.color.setHex(LT.sunC).lerp(_c.setHex(0x9fb6ff), k); }
+  if (hemiLight) { hemiLight.intensity = mixL("hemi"); if (!fun.flashOn) hemiLight.color.setHex(LT.sky); hemiLight.groundColor.setHex(LT.ground); }
+  if (ambLight) ambLight.intensity = mixL("amb");
+  if (fillLight) fillLight.intensity = mixL("fill");
+  if (scene) scene.environmentIntensity = mixL("env");
   if (fun.lights) { fun.lights.visible = k > 0.02; fun.lights.material.opacity = k; }
 }
 function updateNight(dt) {
@@ -3692,7 +3739,7 @@ function startFireworks(o = null) {
 }
 function fwLightsReset() {
   if (!fun.flashOn) return; fun.flashOn = false;
-  hemiLight?.color.setHex(0xecf9ff); fillLight?.color.setHex(0x9fd8ef); fillLight?.position.set(75, 45, -80); applyNight(fun.night);
+  hemiLight?.color.setHex(LT.sky); fillLight?.color.setHex(0x9fd8ef); fillLight?.position.set(75, 45, -80); applyNight(fun.night);
 }
 // 시험용: 원하는 불꽃 하나를 정한 순간에 멈춰 세워요 (IncheonWalk.debug().fwTest("willow", 1.5))
 function fwTest(type, at = 1, c1 = FWC.gold, c2 = FWC.white, lat = 0, dep = 0, h = 90) {
@@ -3774,14 +3821,14 @@ function updateFireworks(t, dt) {
   if (skyMesh && (dark > 0.002 || fun.skyDark)) {
     const kk = flash > 0.003 ? Math.min(0.06, Math.min(1.6, flash) * 0.04) : 0, fc = flash > 0.003 ? _fc.clone().multiplyScalar(1 / flash) : _fc;
     skyMesh.traverse((o) => { if (o.isMesh && o.material?.color) o.material.color.copy(_skyBase).lerp(NIGHT_SKY, fun.night).lerp(SHOW_SKY, dark).lerp(fc, kk); });
-    if (scene.fog) scene.fog.color.copy(HORIZON).lerp(NIGHT_FOG, fun.night).lerp(SHOW_FOG, dark);
+    if (scene.fog) scene.fog.color.copy(FOG_DAY).lerp(NIGHT_FOG, fun.night).lerp(SHOW_FOG, dark);
     fun.skyDark = dark > 0.002;
   }
   // 터질 때마다 공원이 그 색으로 번쩍 (하늘빛 + 그쪽에서 오는 빛)
   if (flash > 0.003 && hemiLight && fillLight) {
     const F = Math.min(1.6, flash), k = fun.night; _fc.multiplyScalar(1 / flash);
-    hemiLight.intensity = 0.9 - 0.62 * k + F * 0.32; hemiLight.color.setHex(0xecf9ff).lerp(_fc, Math.min(1, F) * 0.7);
-    fillLight.intensity = 0.9 - 0.75 * k + F * 0.6; fillLight.color.copy(_fc); fillLight.position.set(fdx, fdy, fdz).normalize().multiplyScalar(100);
+    hemiLight.intensity = LT.hemi + (LIGHT_NIGHT.hemi - LT.hemi) * k + F * 0.32; hemiLight.color.setHex(LT.sky).lerp(_fc, Math.min(1, F) * 0.7);
+    fillLight.intensity = LT.fill + (LIGHT_NIGHT.fill - LT.fill) * k + F * 0.6; fillLight.color.copy(_fc); fillLight.position.set(fdx, fdy, fdz).normalize().multiplyScalar(100);
     if (skyMesh && !fun.skyDark) { const kk = Math.min(0.06, F * 0.04); skyMesh.traverse((o) => { if (o.isMesh && o.material?.color) o.material.color.copy(_skyBase).lerp(NIGHT_SKY, k).lerp(_fc, kk); }); }   // 하늘도 그 색으로 살짝
     fun.flashOn = true;
   } else fwLightsReset();
@@ -3806,7 +3853,7 @@ function frame(now) {
     const boost = (world.viewFar || 1) * (50 / camera.fov), far = (LOW_POWER ? 460 : 1100) * boost, fq = QUALITY[qual.level].far;
     for (const tl of world.tiles) tl.o.visible = Math.hypot(tl.c.x - camera.position.x, tl.c.z - camera.position.z) - tl.r < (tl.far ? tl.far * Math.min(boost, 2) : far) * fq;
     // 화질을 낮춰 먼 칸을 더 가까이서 숨길 때(fq < 1)는 안개도 같이 당겨요: 칸이 맑은 하늘에서 '툭' 사라지지 않게
-    if (scene.fog) { scene.fog.near = (LOW_POWER ? 120 : 160) * boost * fq; scene.fog.far = (LOW_POWER ? 520 : 900) * boost * fq; }
+    if (scene.fog) { scene.fog.near = (LOW_POWER ? 120 : 160) * boost * fq; scene.fog.far = (LOW_POWER ? 440 : 900) * boost * fq; }   // 폰 안개 끝(440 m)은 먼 칸을 숨기는 460 m 보다 앞 — '툭' 사라지지 않게
     const cf = Math.min(6000, 2400 * Math.max(1, boost * 0.8)); if (Math.abs(camera.far - cf) > 1) { camera.far = cf; camera.updateProjectionMatrix(); }
   }
   if (clouds) clouds.rotation.y += dt * 0.004;
@@ -3874,7 +3921,11 @@ function frame(now) {
 
   // 미추: 둥실둥실, 가는 쪽을 보며 살짝 기울기
   const bob = calm ? 0 : Math.sin(t * 2.2) * 0.12;
-  const groundY = hopY !== null ? hopY : fun.ride ? fun.ride.y : me.h;
+  // 보이는 높이(vh): 한 칸 아래로 내려설 때 '뚝' 끊기지 않고 톡 떨어지듯(중력), 오를 때는 빠르게 따라가요. 순간이동(6 m 넘게)은 바로 맞춰요
+  if (me.vh == null || hopY !== null || fun.ride || Math.abs(me.h - me.vh) > 6) { me.vh = me.h; me.vy = 0; }
+  else if (me.vh > me.h) { me.vy = (me.vy || 0) + 24 * dt; me.vh = Math.max(me.h, me.vh - me.vy * dt); if (me.vh === me.h) me.vy = 0; }
+  else { me.vh = Math.min(me.h, me.vh + Math.max(3, (me.h - me.vh) * 16) * dt); me.vy = 0; }
+  const groundY = hopY !== null ? hopY : fun.ride ? fun.ride.y : me.vh;
   michu.position.set(me.pos.x, groundY + HOVER + (riding ? bob * 0.3 : bob), me.pos.z);
   const wantYaw = Math.atan2(me.dir.x, me.dir.z);
   let dy = wantYaw - michu.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
@@ -3884,14 +3935,17 @@ function frame(now) {
   updateFloaters(t);
   if (social.pending && !fun.ride && !fun.plan && !fun.hop) { if (skyNow() - social.pending.t < 90e3) gatherTo(social.pending); else social.pending = null; }
   michu.rotation.z = calm ? 0 : Math.sin(t * 1.7) * 0.06 + (t - me.bump < 0.4 ? Math.sin((t - me.bump) * 40) * 0.12 : 0);
-  michuShadow.position.set(me.pos.x, groundY + 0.04, me.pos.z);
+  const footY = hopY !== null || fun.ride ? groundY : me.h;
+  michuShadow.position.set(me.pos.x, footY + 0.04, me.pos.z);
+  if (michuPool) { const nk = fun.night || 0; michuPool.position.set(me.pos.x, footY + 0.05, me.pos.z); michuPool.visible = michuShadow.visible && nk > 0.03; michuPool.material.opacity = 0.75 * nk; }
+  // 발밑 그림자·빛 웅덩이는 진짜 땅 높이(me.h)에: 내려앉는 동안(me.vh) 같이 공중에 뜨지 않게, 빛 웅덩이는 밤에만
   michuShadow.scale.setScalar(1 - bob * 0.6);
   if (meAv.on) updateMyAv(t, dt, groundY, riding, bob, calm);
   michuGlow.intensity = LOW_POWER ? 0 : (5 + Math.sin(t * 3) * 1.2) * (1 + fun.night * 1.5);
   // 밤: 폰에서는 빛(PointLight)을 끄는 대신 몸이 스스로 은은하게 빛나요(검게 보이지 않게, 비용 거의 없음)
   if (fun.night !== michuNightK) {
-    michuNightK = fun.night; const k = fun.night * (LOW_POWER ? 0.55 : 0.2);
-    for (const x of michuMats) if (x.e && x.m.emissive) { x.m.emissive.copy(x.e).lerp(MICHU_WARM, Math.min(1, k * 1.6)); x.m.emissiveIntensity = x.ei + k; }
+    michuNightK = fun.night; const k = fun.night * (LOW_POWER ? 0.42 : 0.28);
+    for (const x of michuMats) if (x.e && x.m.emissive) { if (x.m.emissiveMap) { x.m.emissive.setScalar(k); x.m.emissiveIntensity = 1; } else { x.m.emissive.copy(x.e).lerp(MICHU_WARM, Math.min(1, k)); x.m.emissiveIntensity = x.ei + k * 0.5; } }   // 그림 없는 재질(예비): 연둣빛으로 조금만
   }
 
   // 기억 조각: 빛 구슬이 둥실, 가까이 가면 주워요
@@ -3995,6 +4049,8 @@ function frame(now) {
   if (meAv.av) meAv.av.visible = rail.fp < 0.6;
   // 해 그림자는 미추 둘레만 (멀리는 이미 그늘이 구워져 있어요)
   sunLight.position.copy(view.target).addScaledVector(SUN, 200); sunLight.target.position.copy(view.target);
+  // 폰: 그림자 지도는 두 장면에 한 번만 다시 그려요(그림자 켠 비용을 반으로)
+  if (LOW_POWER && renderer.shadowMap.enabled) { renderer.shadowMap.autoUpdate = false; if ((qual.shN = (qual.shN || 0) + 1) % 2 === 0) renderer.shadowMap.needsUpdate = true; }
   // 하늘 공·구름은 카메라를 따라와요 (공원이 1.4 km 로 넓어 끝에서 하늘 밖이 보이지 않게)
   if (skyMesh) skyMesh.position.set(camera.position.x, 0, camera.position.z);
   if (clouds) { clouds.position.x = camera.position.x; clouds.position.z = camera.position.z; }

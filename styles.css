@@ -2471,7 +2471,8 @@ body.transit-riding .transit-layer, body.transit-riding .maplibregl-control-cont
 .ride:not(.need-tap)[data-kind="bus"] .ride-btns [data-ride="bell"] { display: inline-block; background: #e0312b; color: #fff; }
 .ride.bell-on .ride-btns [data-ride="bell"] { background: #7a1f1c; opacity: .8; }
 .ride:not(.need-tap)[data-kind="rail"] .ride-btns [data-ride="off"] { display: inline-block; opacity: .55; }
-.ride.doors-open .ride-btns [data-ride="off"] { opacity: 1; background: #c7ff58; color: #10202b; }
+.ride.doors-open .ride-btns [data-ride="off"] { opacity: 1; }
+.ride.doors-open.at-goal .ride-btns [data-ride="off"] { background: #c7ff58; color: #10202b; }
 .ride-btns button[data-ride="stop"] { margin-left: auto; background: rgba(255,255,255,.1); color: #cfd8de; padding: 0 12px; }
 .ride-verdict { margin: 2px 0 8px; padding: 8px 12px; border-radius: 10px; background: rgba(255,255,255,.08); font-size: 14px; font-weight: 800; }
 .ride-verdict.ok { background: rgba(199,255,88,.18); color: #c7ff58; }
@@ -2833,3 +2834,13 @@ body:has(.station) .trip-chip { display: none; }
 }
 
 .walk-hint { word-break: keep-all; }
+/* 폰 도감: 한 줄로 흐르는 세트 칩이 창 폭을 밀어내 카드 격자가 화면 밖으로 잘리지 않게 */
+.album-sheet { min-width: 0; max-width: 100%; }
+.album-sheet > *, .album-summary, .set-strip, #album-grid { min-width: 0; max-width: 100%; }
+/* 창 뒤 배경: 까만 막 대신 지도가 은은히 비치는 초록빛 막 — 결과·보상 창이 검은 구덩이 위에 떠 보이지 않게 */
+.quiz-modal { background: rgba(6,20,16,.48); -webkit-backdrop-filter: blur(5px) saturate(1.15); backdrop-filter: blur(5px) saturate(1.15); }
+.album-modal { background: rgba(6,20,16,.58); -webkit-backdrop-filter: blur(5px) saturate(1.15); backdrop-filter: blur(5px) saturate(1.15); }
+.album-modal.earned-mode { background: radial-gradient(circle at 50% 40%, rgba(199,255,88,.2), transparent 60%), rgba(6,20,16,.5); }
+.artifact-viewer { background: rgba(6,20,16,.62); }
+/* 이야기를 보는 동안 아래 미션 패널 글자가 그림 사이로 비쳐 보이지 않게 */
+body:has(#story-box:not([hidden])) #mission-panel { opacity: .18; transition: opacity .3s; }

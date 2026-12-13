@@ -242,7 +242,7 @@ function persist() {
 let missionFilter = "all"; // 미션 목록 보기: all | games | events
 const GAME_KINDS = {
   order: { icon: "🧭", name: "연표 잇기" }, map: { icon: "🗺️", name: "지도 탐정" }, match: { icon: "🃏", name: "카드 짝 맞추기" },
-  sort: { icon: "🗂️", name: "시대 나누기" }, ox: { icon: "⭕", name: "OX 스피드" }, spot: { icon: "🔍", name: "그림 속 찾기" },
+  sort: { icon: "🗂️", name: "분류하기" }, ox: { icon: "⭕", name: "O/X" }, spot: { icon: "🔍", name: "그림 속 찾기" },
   beacon: { icon: "🗼", name: "등대 불빛 게임" }, word: { icon: "🔤", name: "글자 퍼즐" }, puzzle: { icon: "🧩", name: "그림 조각 퍼즐" }, year: { icon: "🔐", name: "연도 금고" },
 };
 let currentMode = "overview";
@@ -771,8 +771,7 @@ function flushBadges() {
   if (badgeQueue.length === 0) return;
   if (!storyBox.hidden || !quizModal.hidden) { window.setTimeout(flushBadges, 1500); return; }
   const badge = badgeQueue.shift();
-  sfx("stamp");
-  showToast(`${badge.icon} 새 칭호: ${badge.title}`, `${badge.desc} · 도감의 '칭호'에서 달 수 있어요`, { landmark: true, duration: 3200 });
+  showToast(`${badge.icon} 새 칭호: ${badge.title}`, `${badge.desc} · 도감의 '칭호'에서 달 수 있어요`, { landmark: true, duration: 3200, sound: "stamp" });
   if (badgeQueue.length) window.setTimeout(flushBadges, 3500);
 }
 
@@ -1045,7 +1044,7 @@ function replayJournal(key) {
   if (key.startsWith("epilogue:")) playRestoreCinematic(key.slice("epilogue:".length), replayLines);
   else if (key === "intro") playOpeningCinematic(replayLines);
   else if (key === "finale") playFinaleCinematic(replayLines);
-  else if (key.startsWith("meet:")) playTimePortal(key.slice("meet:".length), replayLines);
+  else if (key.startsWith("meet:")) playTimePortal(key.slice("meet:".length), replayLines, { replay: true });
   else if (key.startsWith("chapter:")) playCinematic("playRegionFlyover", key.slice("chapter:".length), replayLines);
   else if (key.startsWith("bridge:")) playCinematic("playLanternRelay", (story.bridges || []).find((b) => `bridge:${b.id}` === key), replayLines);
   else replayLines();
@@ -1081,11 +1080,17 @@ function playFinaleCinematic(next) {
 
 // 시간의 문(three.js): 옛날 사람을 만나러 갈 때만. '오늘' 장면이면 바로 넘어갑니다.
 // 터널에는 그 사이 시대의 '기억 사진'이 스쳐 가요: 역사 사건 장면 + 이미 만나 본 장면.
-function playTimePortal(missionId, next) {
+let lastPortal = null;   // 바로 앞에 지난 시간의 문: { year, chapter }
+function playTimePortal(missionId, next, { replay = false } = {}) {
   const cinematic = window.IncheonRestoreCinematic;
   const scene = story.scenes?.[missionId];
   const when = scene?.when || "";
   if (!cinematic?.playTimePortal || !when || /^오늘/.test(when)) { next(); return; }
+  // 바로 앞에 지난 시간의 문과 20년 안쪽 시대면 다시 지나지 않아요(미션마다 같은 영상이 되풀이되지 않게)
+  // (같은 지역에서 바로 앞 문과 20년 안쪽 시대일 때만 · 일지 다시 보기는 언제나 보여 줘요)
+  const year = Number(String(when).match(/(\d{3,4})년/)?.[1]) || null, chapter = missionById.get(missionId)?.chapter;
+  if (!replay && year && lastPortal?.year && lastPortal.chapter === chapter && Math.abs(year - lastPortal.year) <= 20) { next(); return; }
+  if (!replay) lastPortal = { year, chapter };
   cinematic.playTimePortal({ when, image: scene.image || "", memories: getTimeMemories(missionId, when) }).catch(() => {}).then(() => next());
 }
 
@@ -1803,6 +1808,11 @@ window.incheonGo = {
     const index = missions.findIndex((m) => m.id === id);
     if (index >= 0 && !quizState && !storyState) openMission(index);
   },
+  // 다음에 풀 미션의 랜드마크 id(교통 '여행' 탭의 가고 싶은 곳 기본값)
+  getNextLandmarkId: () => {
+    const open = getChapterMissions(getActiveChapter().id).filter((m) => !isMissionComplete(m.id) && isMissionUnlocked(m));
+    return (open.find((m) => m.required && m.landmark) || open.find((m) => m.landmark))?.landmark || null;
+  },
   getGuideTarget: () => {
     const chapter = getActiveChapter();
     const open = getChapterMissions(chapter.id).filter((m) => !isMissionComplete(m.id) && isMissionUnlocked(m));
@@ -1836,7 +1846,12 @@ map.addControl(new maplibregl.ScaleControl({ unit: "metric", maxWidth: 110 }), "
 
 const groupedReplacementRebuilders = [];
 
+// 지도 글자 정리: 가게·식당 이름(poi)과 번지수는 숨겨요 — 아이들이 찾는 랜드마크 표지와 겹쳐 어지럽지 않게(역·정류장 이름은 남겨요)
+function hideMapClutter(m) {
+  try { for (const l of m.getStyle()?.layers || []) if ((/^poi/.test(l.id) && !/transit|rail|station/.test(l.id)) || /housenumber/.test(l.id)) m.setLayoutProperty(l.id, "visibility", "none"); } catch { /* 그대로 */ }
+}
 map.on("load", async () => {
+  hideMapClutter(map);
   addBuildingLayer(map, "incheon-buildings-3d", "openfreemap-3d", false);
   addHighlightLayer(map, "openfreemap-3d");
   addGroupedBuildingReplacements(map, "openfreemap-3d", false);
@@ -1853,6 +1868,7 @@ map.on("load", async () => {
 });
 
 colorMap.on("load", () => {
+  hideMapClutter(colorMap);
   addBuildingLayer(colorMap, "restored-buildings-3d", "color-buildings-source", true);
   addHighlightLayer(colorMap, "color-buildings-source");
   addGroupedBuildingReplacements(colorMap, "color-buildings-source", true);
@@ -2611,11 +2627,12 @@ function renderMissionUI() {
     missionList.innerHTML = filterBar + `<div class="game-grid">${list.map((m) => {
       const index = missions.indexOf(m); const complete = isMissionComplete(m.id); const unlocked = isMissionUnlocked(m);
       const kind = m.event ? { icon: "📜", name: `${m.event.year} 사건 속으로` } : (GAME_KINDS[m.levels[1].type] || { icon: "🎮", name: "미니게임" });
-      const need = (m.requires || []).map((id) => missionById.get(id)).filter((x) => x && !isMissionComplete(x.id)).map((x) => `'${x.title}'`).join(", ");
+      const needList = (m.requires || []).map((id) => missionById.get(id)).filter((x) => x && !isMissionComplete(x.id));
+      const need = needList.length > 2 ? `관련 미션 ${needList.length}개를 더` : needList.map((x) => `'${x.title}'`).join(", ") + " 미션을";   // 길게 늘어놓지 않게
       return `<button class="game-tile mission-item ${complete ? "complete" : ""}" data-mission="${index}" type="button" ${unlocked ? "" : "disabled"}>
         <span class="game-icon">${complete ? "✓" : unlocked ? kind.icon : "🔒"}</span>
         <b>${escapeHtml(m.title)}</b><small>${kind.name}</small>
-        <em>${complete ? "다시 하기" : unlocked ? "지금 할 수 있어요" : `${escapeHtml(need)} 미션을 풀면 열려요`}</em>
+        <em>${complete ? "다시 하기" : unlocked ? "지금 할 수 있어요" : `${escapeHtml(need)} 풀면 열려요`}</em>
       </button>`;
     }).join("")}</div>`;
   } else missionList.innerHTML = filterBar + getMissionGroups(chapter).map((group) => {
@@ -2921,20 +2938,19 @@ function finishMission({ message } = {}) {
   renderAlbumButton();
 
   const sequence = [];
-  // 미션을 처음 풀었을 때 이어지는 짧은 이야기
+  // 순서: 방금 푼 문제의 짧은 해설(학습이 바로 이어지게) → 색이 차오르는 쇼케이스 → 그 자리에서 미추의 감탄 → 3D 카드·카드 받기 → 지역 이야기
   if (isNewCompletion && story.after?.[mission.id]) sequence.push((next) => playStory(`after:${mission.id}`, story.after[mission.id], next));
-  if (areaJustRestored) sequence.push((next) => playStory(`area:${mission.chapter}`, chapterStory.areaDone, next));
+  if (cardEarned) sequence.push((next) => playCinematic("playLandmarkShowcase", landmark.id, next));
   if (landmarkUnlocked) sequence.push((next) => playStory(`landmark:${landmark.id}`, story.landmarks?.[landmark.id], next));
+  if (goldEarned || rainbowEarned) sequence.push((next) => playCinematic("playCardUpgrade", { id: landmark.id, tier: rainbowEarned ? "rainbow" : "gold" }, next));
+  if (cardEarned || goldEarned || rainbowEarned) sequence.push((next) => showCardEarned(landmark.id, next, { gold: goldEarned, rainbow: rainbowEarned }));
+  if (areaJustRestored) sequence.push((next) => playStory(`area:${mission.chapter}`, chapterStory.areaDone, next));
   // 인물 이야기: 이 지역에서 n번째로 되살린 랜드마크면 n화
   if (landmarkUnlocked) sequence.push((next) => {
     const n = getChapterLandmarks(mission.chapter).filter((l) => isLandmarkRestored(l.id)).length;
     const episode = story.episodes?.[mission.chapter]?.[n - 1];
     playStory(`episode:${mission.chapter}:${n}`, episode?.lines, next);
   });
-  // 보상 장면(three.js): 처음 받는 카드면 랜드마크에 색이 차오르는 쇼케이스, 골드·레인보우면 빙글 도는 3D 카드
-  if (cardEarned) sequence.push((next) => playCinematic("playLandmarkShowcase", landmark.id, next));
-  if (goldEarned || rainbowEarned) sequence.push((next) => playCinematic("playCardUpgrade", { id: landmark.id, tier: rainbowEarned ? "rainbow" : "gold" }, next));
-  if (cardEarned || goldEarned || rainbowEarned) sequence.push((next) => showCardEarned(landmark.id, next, { gold: goldEarned, rainbow: rainbowEarned }));
   // 유물: 카드 다음에 "새 유물 획득!" 팝업(3D 로 돌려 보기)을 띄우고, 닫으면 유물 이야기를 들려줍니다.
   if (landmarkUnlocked) sequence.push((next) => {
     const art = (window.INCHEON_GO_ARTIFACTS || []).find((x) => x.landmark === landmark.id);
@@ -3028,8 +3044,28 @@ function josa(word, withFinal, withoutFinal) {
   return `${word}${code % 28 ? withFinal : withoutFinal}`;
 }
 
-function showToast(title, detail, { landmark = false, duration = 2600 } = {}) {
-  window.clearTimeout(toastTimer);
+// 정답 뒤 연출(쇼케이스·3D 카드·카드 받는 창·이야기)이 이어지는 동안 알림은 줄을 서서 기다렸다가 하나씩 떠요
+// (골드 카드 같은 깜짝 보상을 미리 알려 버리거나 연출 위에 겹치지 않게). now: true 면 바로 띄워요.
+const toastBusy = () => sequenceBusy || !!document.querySelector(".restore-cine, .card3d-overlay.show") || (!albumModal.hidden && albumModal.classList.contains("earned-mode"));
+const toastLine = [];
+let toastShownAt = 0, toastShownDur = 0;
+const toastFresh = () => restoreToast.classList.contains("visible") && Date.now() - toastShownAt < toastShownDur - 300;
+let toastWait = 0;
+function showToast(title, detail, opts = {}) {
+  if (opts.now || (!toastLine.length && !toastBusy() && !toastFresh())) { opts.sound && sfx(opts.sound); showToastNow(title, detail, opts); return; }
+  if (toastLine.length < 6) toastLine.push([title, detail, opts, Date.now()]);
+  if (!toastWait) toastWait = window.setInterval(drainToasts, 500);
+}
+function drainToasts() {
+  if (!toastLine.length) { window.clearInterval(toastWait); toastWait = 0; return; }
+  const [title, detail, opts, at] = toastLine[0];
+  if (toastBusy() && Date.now() - at < 120000) return;
+  if (toastFresh()) return;   // 앞 알림을 다 읽을 시간
+  toastLine.shift();
+  opts.sound && sfx(opts.sound); showToastNow(title, detail, opts);
+}
+function showToastNow(title, detail, { landmark = false, duration = 2600 } = {}) {
+  window.clearTimeout(toastTimer); toastShownAt = Date.now(); toastShownDur = duration;
   restoreToast.classList.toggle("landmark", landmark);
   restoreToastTitle.textContent = title;
   restoreToastDetail.textContent = detail;
@@ -3060,7 +3096,7 @@ function showRestorationToast(mission, { landmarkUnlocked = false } = {}) {
     detail = `${landmark.name}의 봉인 조각을 ${countComplete(required)}/${required.length} 복구했어요`;
   }
 
-  showToast(title, detail, { landmark: landmarkUnlocked });
+  showToast(title, detail, { landmark: landmarkUnlocked, now: true });
   colorMapElement.classList.remove("restoration-pulse");
   void colorMapElement.offsetWidth;
   colorMapElement.classList.add("restoration-pulse");
@@ -3392,7 +3428,7 @@ startGameButton.addEventListener("click", () => {
   if (!save.player.grade) {   // 학년을 먼저 골라요
     gradeOptions.classList.remove("nudge"); void gradeOptions.offsetWidth; gradeOptions.classList.add("nudge");
     gradeOptions.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    showToast("먼저 학년을 골라 주세요", "학년에 맞는 문제가 나와요", { duration: 2200 });
+    showToast("먼저 학년을 골라 주세요", "학년에 맞는 문제가 나와요", { duration: 2200, now: true });
     return;
   }
   commitExplorerName();
@@ -4189,6 +4225,7 @@ function startOxRound() {
 function showOxStatement() {
   const { game, variant } = quizState;
   const s = variant.statements[game.list[game.at]];
+  quizFeedback.textContent = ""; quizFeedback.classList.remove("ok", "wrong");   // 앞 문장의 해설이 새 문장 밑에 남지 않게
   answerOptions.querySelector(".ox-text").textContent = s[0];
   answerOptions.querySelector(".ox-count").textContent = `(${game.at + 1}/${game.list.length})`;
   answerOptions.querySelectorAll(".ox-btn").forEach((b) => { b.disabled = false; b.classList.remove("correct", "wrong"); });
@@ -4682,7 +4719,6 @@ function isBridgeReady(bridge) {
 function playBridges(onDone) {
   const ready = (story.bridges || []).filter((b) => isBridgeReady(b) && !save.storySeen.includes(`${gameMode}:bridge:${b.id}`));
   if (!ready.length) { onDone?.(); return; }
-  showToast("🏮 등불의 계보가 이어졌어요", `${ready[0].from} → ${ready[0].to}`, { duration: 3000 });
   // 이야기마다 앞에 '등불 잇기' 장면(three.js): 등불이 지도 위를 건너가요
   const chain = ([bridge, ...rest]) => {
     if (!bridge) { onDone?.(); return; }
