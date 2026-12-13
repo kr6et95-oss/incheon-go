@@ -2814,7 +2814,9 @@ body:has(#quiz-modal:not([hidden])) .restore-toast { top: max(8px, env(safe-area
 .album-rules[open] summary { margin-bottom: 6px; color: var(--lime); }
 @media (max-width: 720px) { .set-strip { display: flex !important; flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .set-strip::-webkit-scrollbar { display: none; }
-.set-strip .set-chip { flex: none; } }
+.set-strip .set-chip { flex: none; }
+.set-strip { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 44px), transparent); }
+.set-strip.at-end { -webkit-mask-image: none; mask-image: none; } }
 /* 노선도: 숨긴 미션 목록이 다른 탭에 새어 나오지 않게 */
 .transit-missions[hidden] { display: none; }
 /* 역 안에서는 여행 칩이 안내판(목적지·급행 경고)을 덮어요 — 역 안내판에 이미 같은 정보가 있어 숨겨요 */

@@ -612,6 +612,9 @@ function getSetProgress(set) {
   return { have, total: set.landmarks.length, done: have === set.landmarks.length };
 }
 let albumSetFilter = "";
+// 폰에서 옆으로 미는 세트 줄: 오른쪽 끝을 흐리게 해 '옆에 더 있어요'를 보여 주고, 끝까지 밀었거나 다 보이면 흐림을 없애요
+function markStripEnd(strip) { strip.classList.toggle("at-end", strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 4); }
+document.addEventListener("scroll", (e) => { if (e.target?.classList?.contains("set-strip")) markStripEnd(e.target); }, true);
 function setStripHtml() {
   if (!CARD_SETS.length) return "";
   return `<span class="set-strip">${CARD_SETS.map((set) => {
@@ -667,6 +670,7 @@ function renderAlbumGrid() {
     <details class="album-rules"><summary>ⓘ 별·골드 카드 모으는 법</summary>★ 랜드마크 해방 &nbsp; ★ 필수 미션을 모두 한 번에 정답 &nbsp; ★ 현장에 가거나, '${challenge}' 난이도로 모두 한 번에 정답<br>
     <span class="gold-text">✦ 골드 카드: 별 3개를 모두 모으기</span><br>
     <span class="rainbow-text">🌈 레인보우 카드: 현장에도 가고, '${challenge}' 난이도로도 모두 한 번에 정답</span></details>${setStripHtml()}`;
+  requestAnimationFrame(() => albumSummary.querySelectorAll(".set-strip").forEach(markStripEnd));
   const shown = albumSetFilter ? landmarks.filter((landmark) => setByLandmark.get(landmark.id)?.id === albumSetFilter) : landmarks;
   albumGrid.innerHTML = shown.map((landmark) => renderCardHtml(landmark)).join("");
   albumGrid.hidden = false;
