@@ -1220,7 +1220,7 @@ function cardFaceData(landmark) {
     chapter: chapterById.get(landmark.chapter)?.name || "",
     name: landmark.name,
     caption: landmark.caption || landmark.englishName || "",
-    art: cards.customImages?.[landmark.id] || `./assets/cards/${landmark.id}.png?v=20261203`,
+    art: cards.customImages?.[landmark.id] || `./assets/cards/${landmark.id}.png?v=20261213`,
     c1, c2,
     stars: Math.max(1, state.stars),
     setIcon: setByLandmark.get(landmark.id)?.icon || "",
@@ -1444,7 +1444,7 @@ function playStory(key, lines, onDone, { replay = false } = {}) {
   // 만남 장면(meet:미션 id)에 따로 정한 그림이 없으면 그 미션의 장면 그림을 씁니다.
   const meetArt = /^(meet|after):/.test(key) ? story.scenes?.[key.slice(key.indexOf(":") + 1)]?.image : "";
   // 랜드마크가 풀린 뒤 장면(landmark:id)에 따로 정한 그림이 없으면 그 랜드마크의 카드 그림을 씁니다.
-  const landmarkArt = key.startsWith("landmark:") && landmarkById.has(key.slice(9)) ? `./assets/cards/${key.slice(9)}.png?v=20261203` : "";
+  const landmarkArt = key.startsWith("landmark:") && landmarkById.has(key.slice(9)) ? `./assets/cards/${key.slice(9)}.png?v=20261213` : "";
   const artSrc = story.art?.[key] || meetArt || landmarkArt || "";
   if (showStoryVideo(story.videos?.[key], artSrc)) storyArt.hidden = true;
   else showArt(storyArt, artSrc);

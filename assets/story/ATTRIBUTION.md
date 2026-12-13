@@ -29,3 +29,7 @@
 - q-ep-songdo-4.jpg: 할머니 발치의 어색한 등불 생물을 지우고, 할머니가 평범한 등불을 높이 든 장면으로 다시 그림. 기존 장면을 참고 그림으로 넣어 ChatGPT 이미지 생성으로 그림(2026-12-05).
 
 - q-seatrain-loop, q-seatrain-galaxy, q-tpark-wheel, q-tpark-science.jpg 4장과 faces/f-seatrain-guide, f-galaxy-inspector, f-wheel-guide, f-ride-safety.jpg 4장: 월미바다열차·월미테마파크 장면과 인물 그림. 기존 월미도 장면·인물 그림과 열차·대관람차 참고 사진(위키미디어 공용, 공공누리 제1유형)을 참고 그림으로 넣어 ChatGPT 이미지 생성으로 네 장씩 그려 잘라 씀(2026-12-08). 상상해서 그린 그림이며 사진이나 실제 인물의 초상이 아닙니다.
+
+- 2026-12-13 다시 그리거나 새로 그린 장면 24장 (그림이 퀴즈 답이나 이야기와 어긋나던 것): q-temple-hall(나부상), q-ganghwa-altar·q-altar-day·q-altar-shape(아래는 둥글고 위는 네모난 참성단), q-hwadojin-treaty(청나라 용 깃발 뺌), q-songdo-bridge(주탑 두 개), ev-1876·ev-1883(계절·옷차림), q-flat-spoonbill(검은 얼굴), q-neung-envoy(해 뜨기 전), q-ganghwa-word(새로 그림: 불탄 외규장각 마당), q-hongye-history(1906년 공사), q-gyeyang-wall, q-bp-return, q-school-first, q-dohobu-ginkgo, q-palace-capital(고려 복두), q-palace-library, q-statue-landing, q-temple-fortress, q-jajang-hwagyo, q-dolmen-tomb, ev-safe-old·ev-safe-new(새로 그림: 연도 금고 장면). 기존 장면 세 장을 화풍 참고 그림으로 넣어 ChatGPT 이미지 생성으로 여섯 장씩 그려 잘라 씀. 상상해서 그린 그림이며 사진이나 기록화가 아닙니다.
+
+- 2026-12-13 새 랜드마크 장면 20장: q-emig-voyage, q-emig-sugarcane, q-landing-tide, q-landing-hall, q-jayu-first, q-jayu-tower, q-daebul-guest, q-daebul-glass, q-sinpo-veg, q-sinpo-name, q-artp-warehouse, q-artp-residency, q-peace-view, q-peace-bow, q-daeryong-refuge, q-daeryong-bridge, q-muui-deck, q-muui-tide, q-asiad-games, q-asiad-seats. 기존 장면 세 장을 화풍 참고 그림으로 넣어 ChatGPT 이미지 생성으로 여섯 장씩 그려 잘라 씀. 상상해서 그린 그림이며 사진이나 기록화, 실제 인물의 초상이 아닙니다.

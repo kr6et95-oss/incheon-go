@@ -23,4 +23,4 @@ window.INCHEON_GO_ARTIFACTS = [
   { id: "altar-model", landmark: "chamseongdan", name: "참성단 돌 제단 모형", era: "아주 먼 옛날 · 마니산", desc: "아래는 둥글고 위는 네모난 참성단을 작게 만든 모형이에요. 지금도 개천절 행사가 열리고 전국체전 성화를 피우는 곳이에요." },
   { id: "mason-tools", landmark: "hongyemun", name: "석공의 정과 메", era: "1908년 · 홍예문", desc: "단단한 화강암을 정과 메로 쪼아 다듬었어요. 무지개 모양 홍예문의 돌 하나하나에 일꾼들의 손길이 남아 있어요." },
   { id: "church-bell", landmark: "dapdong", name: "답동성당의 종", era: "1897년 · 답동", desc: "종소리로 사람들을 불러 모으던 성당의 종을 떠올리며 만든 모형이에요. 언덕 위 종탑에서 울린 소리가 항구까지 퍼졌을 거예요." },
-].map((a) => ({ ...a, model: `./assets/artifacts/${a.id}.glb?v=1`, image: `./assets/artifacts/${a.id}.jpg` }));
+].map((a) => ({ ...a, model: `./assets/artifacts/${a.id}.glb?v=2`, image: `./assets/artifacts/${a.id}.jpg?v=2` }));

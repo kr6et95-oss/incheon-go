@@ -90,10 +90,35 @@ window.INCHEON_GO_SETS = [
   },
   {
     id: "citizens", icon: "🎈", name: "오늘의 인천", title: "함께 사는 이웃",
-    landmarks: ["munhak-stadium", "incheon-city-hall", "incheon-grand-park", "sorae-port"],
+    landmarks: ["munhak-stadium", "asiad-stadium", "incheon-city-hall", "incheon-grand-park", "sorae-port"],
     story: [
-      ["happy", "온 시민이 함께 응원한 경기장, 담장을 허문 시청 마당, 봄마다 붐비는 공원, 그리고 북적이는 포구!"],
+      ["happy", "온 시민이 함께 응원한 두 경기장, 담장을 허문 시청 마당, 봄마다 붐비는 공원, 그리고 북적이는 포구!"],
       ["normal", "옛이야기만 기억이 되는 건 아니야. 오늘 우리가 함께 보내는 하루도 언젠가 인천의 소중한 기억이 될 거야."],
+    ],
+  },
+  // 2026-12-13 새 랜드마크와 함께 추가
+  {
+    id: "bonds", icon: "🤝", name: "바다 건너 맺은 인연", title: "세계의 친구",
+    landmarks: ["jayu-park", "emigration-museum", "daebul-hotel", "art-platform", "sinpo-market"],
+    story: [
+      ["happy", "여러 나라 사람이 함께 걷던 공원, 바다 건너 하와이로 떠난 사람들, 외국 손님이 묵던 호텔, 외국 배 회사가 쓰던 건물, 여러 나라 사람이 함께 장사한 시장까지!"],
+      ["normal", "인천의 바다는 사람을 떠나보내기도 하고 맞이하기도 했어. 그 오고 감 속에 반가운 만남도, 아픈 일도 함께 있었지."],
+    ],
+  },
+  {
+    id: "hometown", icon: "🏡", name: "고향을 그리는 마음", title: "마음 잇는 사람",
+    landmarks: ["landing-memorial", "peace-observatory", "daeryong-market"],
+    story: [
+      ["normal", "전쟁으로 고향을 떠나야 했던 사람들을 기억하는 곳, 고향 쪽으로 절하는 제단, 고향 시장을 본떠 만든 골목까지 모았어."],
+      ["happy", "그리운 마음을 알아주는 것, 그게 평화의 첫걸음이야. 언젠가 모두 고향에 갈 수 있기를."],
+    ],
+  },
+  {
+    id: "outing", icon: "🎡", name: "섬과 바다 나들이", title: "나들이 대장",
+    landmarks: ["wolmi-sea-train", "wolmi-theme-park", "muuido-walkway"],
+    story: [
+      ["happy", "하늘을 달리는 바다열차, 바닷가 대관람차, 그리고 절벽 아래 바다 위 나무 길까지!"],
+      ["normal", "역사를 배우는 것만큼 신나게 노는 것도 중요해. 오늘 하루도 인천의 좋은 기억이 됐지?"],
     ],
   },
 ];

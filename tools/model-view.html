@@ -7,6 +7,7 @@
 // 개발용: tools/model-view.html?m=<랜드마크 id>&az=30&el=35 로 GLB 를 한 각도에서 봅니다.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 const q = new URLSearchParams(location.search);
 const id = q.get("m"), az = +(q.get("az") ?? 30) * Math.PI / 180, el = +(q.get("el") ?? 35) * Math.PI / 180, zoom = +(q.get("z") ?? 1);
 const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); r.outputColorSpace = THREE.SRGBColorSpace;
@@ -14,7 +15,7 @@ document.body.appendChild(r.domElement);
 const s = new THREE.Scene(); s.background = new THREE.Color(0xcfd8dc);
 s.add(new THREE.HemisphereLight(0xffffff, 0x667766, 2.2)); const d = new THREE.DirectionalLight(0xffffff, 1.6); d.position.set(-1, 2, 1.5); s.add(d);
 const cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.5, 5000);
-new GLTFLoader().load(`../assets/${id}/${id}.glb?t=${Date.now()}`, (g) => {
+new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(`../assets/${id}/${id}.glb?t=${Date.now()}`, (g) => {
   s.add(g.scene);
   const box = new THREE.Box3().setFromObject(g.scene), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
   const R = Math.max(size.x, size.z) * 0.95 / zoom;

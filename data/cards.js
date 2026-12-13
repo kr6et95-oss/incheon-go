@@ -84,6 +84,18 @@ window.INCHEON_GO_CARDS = {
     "incheon-lock": '<path d="M10 30v54M90 30v54"/><path d="M10 84h80"/><path d="M10 54q20-6 40 0t40 0"/><path d="M28 54l6-12h32l6 12"/><path d="M44 42V32h12v10"/><path d="M4 30h12M84 30h12"/>',
     "ara-waterway": '<path d="M34 70a20 26 0 1 1 32 0a20 6 0 0 1-32 0z"/><path d="M42 50a8 10 0 1 0 16 0a8 10 0 1 0-16 0"/><path d="M80 80V20h10v60"/><path d="M4 88q22-6 46 0t46 0"/>',
     yongheunggung: '<path d="M8 50q42-24 84 0"/><path d="M18 50v34h64V50"/><path d="M42 84V64h16v20"/><path d="M26 58h10v10H26zM64 58h10v10H64z"/><path d="M8 88h84"/>',
+    // 새 랜드마크 (2026-12-13)
+    "emigration-museum": '<path d="M12 88V40q38-14 76 0v48z"/><path d="M8 88V22h10v66"/><path d="M28 62h52M40 62v26M68 62v26"/><path d="M30 34q20 10 40 0l-6 10H36z"/><path d="M50 34V20"/>',
+    "landing-memorial": '<path d="M6 88l34-34v34zM94 88L60 54v34z"/><path d="M14 80h18M14 72h12M68 80h18M74 72h12"/><path d="M46 88V58h8v30M47 58V14h6v44"/><path d="M42 88h16"/>',
+    "jayu-park": '<path d="M8 88L40 18l4 70M92 88L60 18l-4 70"/><path d="M20 88L46 28M80 88L54 28"/><path d="M6 88h88"/><circle cx="50" cy="78" r="6"/>',
+    "daebul-hotel": '<path d="M14 88V34h72v54z"/><path d="M10 34l40-14 40 14"/><path d="M22 42h10v12H22zM45 42h10v12H45zM68 42h10v12H68z"/><path d="M14 64h72M20 64v24M38 64v24M62 64v24M80 64v24"/><path d="M44 88V74a6 6 0 0 1 12 0v14"/>',
+    "sinpo-market": '<path d="M8 88V50q42-34 84 0v38"/><path d="M20 88V58M40 88V48M60 88V48M80 88V58"/><path d="M26 74h28v14M62 70h14v18"/><circle cx="30" cy="70" r="4"/><circle cx="40" cy="68" r="4"/>',
+    "art-platform": '<path d="M8 86V44l20-12 20 12v42zM52 86V44l20-12 20 12v42z"/><path d="M16 86V62h24v24M60 86V62h24v24M28 62v24M72 62v24"/><path d="M40 54h20M40 50v8M60 50v8"/>',
+    "peace-observatory": '<path d="M14 88V48h22v40M36 88V30h24v58M60 88V56h26v32"/><path d="M40 38h16M40 46h16M40 54h16M64 64h18"/><path d="M48 30V18M42 18h12"/><path d="M4 92q22-6 46 0t46 0"/>',
+    "asiad-stadium": '<ellipse cx="50" cy="60" rx="40" ry="22"/><ellipse cx="50" cy="60" rx="24" ry="11"/><path d="M10 56q10-30 50-34 20 0 28 10M90 64q-10 20-40 22"/><path d="M50 49v22"/>',
+    // 새 랜드마크 (2026-12-13)
+    "daeryong-market": '<path d="M6 88V50l14-10 14 10v38M34 88V46l16-10 16 10v42M66 88V52l14-10 14 10v36"/><path d="M12 62h16v10H12zM40 58h20v10H40zM72 64h16v10H72z"/><path d="M20 40V14M80 42V14M20 20q30 10 60 0"/>',
+    "muuido-walkway": '<path d="M4 64h92M4 70h92"/><path d="M14 70v20M34 70v20M54 70v20M74 70v20M14 64V54M34 64V54M54 64V54M74 64V54M10 54h70"/><path d="M60 50V30l10-14 10 8 10 26z"/><circle cx="88" cy="60" r="5"/>',
   },
 
   customImages: {},
