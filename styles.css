@@ -1471,7 +1471,7 @@ body:not(.game-active) .gallery-button { display: none; }
   box-shadow: 0 10px 34px rgba(255,200,60,.55), inset 0 0 0 3px #fff1a8, inset 0 0 0 5px rgba(120,70,0,.55) !important;
 }
 .lm-card.gold .card-top, .lm-card.gold .card-name, .lm-card.gold .card-sub { color: #2b1a02; text-shadow: 0 1px 0 rgba(255,255,255,.45); }
-.lm-card.gold .card-stars { color: #fffbe0; text-shadow: 0 0 1px #6b3c00, 0 0 1px #6b3c00, 0 1px 1px rgba(90,50,0,.9), 0 0 8px rgba(255,255,255,.95), 0 0 14px rgba(255,236,150,.9); }   /* 금빛 바탕에서도 '불 켜진' 별로 또렷하게 (갈색이면 꺼진 별처럼 보였어요) */
+.lm-card.gold .card-stars { color: #ffae00; text-shadow: 0 0 1px #4a2800, 0 0 1px #4a2800, 0 0 1px #4a2800, 0 1px 2px rgba(60,30,0,.7); }   /* 연한 금빛 바탕에서도 '켜진' 별로 또렷하게: 진한 금색 + 짙은 테두리 */
 .lm-card.gold .card-stars i { color: rgba(110,65,0,.28); text-shadow: none; }   /* 아직 못 모은 별은 흐리게 */
 .lm-card.gold .card-art { box-shadow: inset 0 0 0 2px rgba(255,248,200,.9), 0 0 0 2px rgba(120,70,0,.5); }
 .lm-card.gold::after {
@@ -2870,3 +2870,44 @@ body:has(.station) .trip-chip { display: none; }
 .artifact-viewer { background: rgba(6,20,16,.62); }
 /* 이야기를 보는 동안 아래 미션 패널 글자가 그림 사이로 비쳐 보이지 않게 */
 body:has(#story-box:not([hidden])) #mission-panel { opacity: .18; transition: opacity .3s; }
+
+/* 누르는 범위 넓히기 (2026-12-13): 보이는 모양은 그대로 두고, 아이 손가락으로 누르기 쉽게 44px 안팎으로 */
+.close-quiz::after { content: ""; position: absolute; inset: -8px; }
+.story-skip { position: relative; }
+.story-skip::after { content: ""; position: absolute; inset: -7px -10px; }   /* 위아래로 너무 넓히면 대사 넘기려던 손가락이 이야기를 통째로 건너뛰어요 */
+.panel-link { position: relative; min-height: 32px; }
+.panel-link::after { content: ""; position: absolute; inset: -2px -5px; }
+
+/* 가로로 든 폰(높이 500px 이하): 퀴즈·이야기 그림을 줄여 답 단추와 대사가 한 화면에 보이게 */
+@media (max-height: 500px) {
+  .quiz-art { max-height: 84px !important; margin-top: 6px !important; }
+  .quiz-card { padding: 16px 20px; }
+  .quiz-icon { display: none; }
+  .story-art { max-height: 30vh !important; margin-bottom: 6px !important; }
+}
+
+/* 터치 화면(폰·태블릿)의 거리 걷기 단추: 키보드 글자(W·A·S·D) 대신 화살표로 보여요 */
+@media (pointer: coarse) {
+  .keys kbd { font-size: 0 !important; }
+  .keys kbd::before { font-size: 17px; line-height: 1; }
+  .keys [data-walk-key="w"] kbd::before { content: "↑"; }
+  .keys [data-walk-key="s"] kbd::before { content: "↓"; }
+  .keys [data-walk-key="a"] kbd::before { content: "↺"; }
+  .keys [data-walk-key="d"] kbd::before { content: "↻"; }
+}
+
+/* 레인보우 카드 글씨를 또렷하게 (2026-12-13): 무지개 줄무늬 위에서 무지개 글씨는 읽기 어려워서 흰 글씨 + 짙은 그림자로.
+   아래 설명 줄은 오른쪽 아래 보석 그림과 겹치지 않게 비켜 둬요. */
+.lm-card.rainbow .card-name {
+  background: none !important; -webkit-background-clip: border-box !important; background-clip: border-box !important;
+  color: #fff !important; -webkit-text-fill-color: #fff;
+  text-shadow: 0 1px 2px rgba(20,0,40,.85), 0 0 8px rgba(60,0,110,.6) !important;
+  filter: none; animation: none;
+}
+.lm-card.rainbow .card-sub { padding-right: 26px; }
+
+/* 레인보우 카드 뒷면: 흰 글씨가 잘 읽히게 어두운 받침, 글을 읽는 동안에는 반짝임 애니메이션을 멈춰요 */
+.card-back.rainbow .back-story p { background: rgba(20,0,45,.5) !important; }
+.card-back.rainbow li { border-left-color: rgba(255,255,255,.55) !important; }
+.card-back.rainbow .back-head { border-bottom-color: rgba(255,255,255,.35) !important; }
+.lm-card.card-back.rainbow { animation: none !important; }

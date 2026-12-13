@@ -769,6 +769,8 @@ function attachRoot(entry, root, status) {
   entry.root = root;
   entry.status = status;
   root.visible = false;
+  // 해방 장면이 모형을 받는 동안 시작됐다면, 모형이 나타나는 지금부터 다시 솟아오르게 해요
+  if (entry.revealStartedAt !== null) entry.revealStartedAt = performance.now();
   landmarkLayer.scene?.add(root);
   map.getContainer().dataset[`landmark_${entry.def.id.replace(/-/g, "_")}`] = status;
   map.triggerRepaint();
@@ -904,8 +906,15 @@ function inView(view, def) {
 
 // 모델은 카메라가 가까이 왔을 때만 받습니다. 해방된 랜드마크도 화면에 들어온 것부터 받아서,
 // 여러 곳을 되찾은 플레이어도 처음부터 수십 MB 를 한꺼번에 받지 않게 합니다.
+// 폰·데이터 절약 모드에서는 아직 잠긴 랜드마크 모형을 미리 받지 않아요(처음 시작할 때 수십 MB 를 받던 문제).
+// 잠긴 랜드마크는 해방할 때 받아요 — 다 받으면 그때 솟아오르는 장면을 처음부터 보여 줘요(attachRoot).
+const LIGHT_DEVICE = (() => {
+  try {
+    return window.matchMedia("(pointer: coarse)").matches || Boolean(navigator.connection?.saveData) || (navigator.deviceMemory || 8) <= 4;
+  } catch { return false; }
+})();
 function shouldLoad(entry, mapCenter, zoom, view) {
-  if (zoom >= PRELOAD_MIN_ZOOM && distanceKm(mapCenter, entry.def.center) <= PRELOAD_RANGE_KM) return true;
+  if ((entry.restored || !LIGHT_DEVICE) && zoom >= PRELOAD_MIN_ZOOM && distanceKm(mapCenter, entry.def.center) <= PRELOAD_RANGE_KM) return true;
   return entry.restored && zoom >= RESTORED_LOAD_MIN_ZOOM && inView(view, entry.def);
 }
 

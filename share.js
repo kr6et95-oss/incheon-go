@@ -164,7 +164,7 @@
   function renderPending() {
     const { name, data } = pending; const n = new Set([...data.completed, ...data.completedField]).size;
     body.innerHTML = `<div class="share-confirm"><p>📦 <b>${esc(name || "이름 없는 대원")}</b>${name ? " 대원" : ""}의 기록이 도착했어요.<br>푼 미션 <b>${n}</b>개</p>
-      <p><small>이 기기에 같은 이름의 대원이 있으면 그 기록을 이 기록으로 바꿔요.</small></p>
+      <p><small>이 기기에 같은 이름의 대원이 있으면 두 기록을 합쳐요. 이 기기에서 더 푼 미션은 지워지지 않아요.</small></p>
       <div class="share-row"><button class="share-btn primary" type="button" data-share-accept>이 기기로 가져오기</button><button class="share-btn" type="button" data-share-cancel>그만두기</button></div></div>`;
   }
   async function tryLoad(text) {

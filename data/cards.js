@@ -6,8 +6,8 @@
 //   ★ 현장 방문 현장 탐험으로 직접 찾아가 해방
 //
 // 카드 그림: 기본은 data/card-art.js 의 일러스트입니다(없는 랜드마크는 아래 선 그림 emblems).
-// assets/cards/<랜드마크 id>.png 를 넣으면 그 사진·그림이 대신 들어갑니다(가로 4 : 세로 3 권장).
-// 예) assets/cards/gtower.png
+// assets/cards/<랜드마크 id>.jpg 를 넣으면 그 사진·그림이 대신 들어갑니다(가로 4 : 세로 3 권장, 480×360).
+// 예) assets/cards/gtower.jpg
 // ---------------------------------------------------------------------------
 window.INCHEON_GO_CARDS = {
   // 지역별 카드 색
@@ -98,24 +98,22 @@ window.INCHEON_GO_CARDS = {
     "muuido-walkway": '<path d="M4 64h92M4 70h92"/><path d="M14 70v20M34 70v20M54 70v20M74 70v20M14 64V54M34 64V54M54 64V54M74 64V54M10 54h70"/><path d="M60 50V30l10-14 10 8 10 26z"/><circle cx="88" cy="60" r="5"/>',
   },
 
-  customImages: {},
-  probed: false,
-  // 도감을 처음 열 때 한 번만 assets/cards/ 의 그림을 찾아봅니다.
-  probeCustomImages(ids, onFound) {
-    if (this.probed) return;
-    this.probed = true;
-    ids.forEach((id) => {
-      const image = new Image();
-      image.onload = () => {
-        this.customImages[id] = image.src;
-        onFound?.();
-      };
-      image.src = `./assets/cards/${id}.png?v=20261213`;
-    });
+  // 카드 그림: assets/cards/<id>.jpg (480×360). 그림을 바꾸면 imageVersion 을 올려 주세요(폰이 옛 그림을 기억하지 않게).
+  // 그림은 화면에 보일 때만 받아요(loading="lazy") — 예전처럼 시작하자마자 72장을 미리 받지 않아요.
+  imageVersion: "20261213b",
+  imageUrl(id) {
+    return `./assets/cards/${String(id).replace(/[^a-z0-9-]/g, "")}.jpg?v=${this.imageVersion}`;
   },
+  customImages: {},          // 예전 코드와 맞추려고 남겨 둔 빈 자리
+  probeCustomImages() {},    // 더 이상 미리 찾지 않아요
 
   art(id) {
-    if (this.customImages[id]) return `<img src="${this.customImages[id]}" alt="" />`;
+    const safe = String(id).replace(/[^a-z0-9-]/g, "");
+    return `<img src="${this.imageUrl(safe)}" alt="" loading="lazy" decoding="async" onerror="this.outerHTML=window.INCHEON_GO_CARDS.fallbackArt('${safe}')" />`;
+  },
+
+  // 카드 그림 파일이 없을 때 쓰는 그림: data/card-art.js 의 일러스트, 없으면 간단한 상징
+  fallbackArt(id) {
     const illustration = window.INCHEON_GO_CARD_ART?.[id];
     if (illustration) return illustration;
     const emblem = this.emblems[id] || '<circle cx="50" cy="50" r="30"/>';

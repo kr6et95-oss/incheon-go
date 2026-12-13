@@ -10,7 +10,10 @@
 const SDK = "https://www.gstatic.com/firebasejs/13.4.0";
 const CONFIG = window.INCHEON_GO_FIREBASE;
 const VER = new URL(import.meta.url).search || "";
-const NET = () => import(`./hall-net.js${VER}`);   // 대원별 Firebase 앱 이름, 별명 검사를 아트홀과 함께 써요
+// 아트홀 모듈(hall-3d·hall-net)은 index.html 의 hall-3d.js 꼬리표(?v=)와 똑같은 주소로 불러와요.
+// 주소가 조금이라도 다르면 브라우저가 다른 모듈로 여겨 두 번 실행돼요(아트홀 화면이 두 겹으로 열리던 문제).
+const HALL_VER = new URL(document.querySelector('script[src*="hall-3d.js"]')?.src || "http://x/").search || "";
+const NET = () => import(`./hall-net.js${HALL_VER}`);   // 대원별 Firebase 앱 이름, 별명 검사를 아트홀과 함께 써요
 const PROFILE_BASE = "incheonGo.galleryProfile";
 const explorerId = () => window.incheonGo?.getProfileId?.() || "p1";
 const profileKey = () => (explorerId() === "p1" ? PROFILE_BASE : `${PROFILE_BASE}:${explorerId()}`);   // 첫 대원은 예전 저장 자리
@@ -259,7 +262,7 @@ function nearestLandmark() {
 
 function isVerifiedAt(landmarkId) {
   const status = window.incheonGo?.getFieldStatus?.();
-  if (status?.mode !== "field" || !status.position) return false;
+  if (status?.mode !== "field" || !status.position || status.test) return false;   // 점검 모드(?fieldtest)는 인증하지 않아요
   const l = landmarkById.get(landmarkId);
   const center = l.checkin?.center || l.center;
   return window.incheonGo.distanceMeters(status.position.center, center) <= (l.checkin?.radiusM ?? 150) + Math.min(status.position.accuracy || 0, 50);

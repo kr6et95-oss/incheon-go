@@ -32,7 +32,7 @@
 
   // ── ① 지도 위 노선 ─────────────────────────────────────────────────────
   const layer = document.createElementNS(NS, "svg");
-  layer.setAttribute("class", "transit-layer"); layer.setAttribute("aria-hidden", "true"); layer.hidden = true;
+  layer.setAttribute("class", "transit-layer"); layer.setAttribute("aria-hidden", "true"); layer.setAttribute("hidden", "");   // <svg> 에는 .hidden 속성이 없어서 hidden 속성(attribute)으로 숨겨요
   const gBus = document.createElementNS(NS, "g"), gLines = document.createElementNS(NS, "g"), gDots = document.createElementNS(NS, "g"), gText = document.createElementNS(NS, "g");
   layer.append(gBus, gLines, gDots, gText);
   ($("#site-markers") || $("#map")).before(layer);
@@ -52,7 +52,7 @@
   let busSel = null, busDrawn = null;   // 지도에 그리는 버스 노선 (하나)
   function draw() {
     queued = false;
-    if (layer.hidden) return;
+    if (layer.hasAttribute("hidden")) return;
     const box = map.getContainer(), W = box.clientWidth, H = box.clientHeight, zoom = map.getZoom();
     const ok = (p) => p.x > -W && p.x < W * 2 && p.y > -H && p.y < H * 2;   // 화면에서 너무 먼 점(지평선 너머)은 잇지 않아요
     const cen = map.getCenter(), nearBy = (pt) => !ride || meters(pt, [cen.lng, cen.lat]) < 1200;   // 타 보기(낮은 시점)에서는 먼 점이 엉뚱한 곳에 찍혀요 → 가까운 곳만 그려요
@@ -98,7 +98,7 @@
   const redraw = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
   map.on("move", redraw); map.on("resize", redraw);
   function setOn(v, keep = true) {   // keep=false: 타는 동안만 잠깐 켜요(설정으로 저장하지 않음)
-    on = Boolean(v); layer.hidden = !on && !busSel;
+    on = Boolean(v); layer.toggleAttribute("hidden", !on && !busSel);
     if (keep) try { localStorage.setItem(KEY, on ? "1" : "0"); } catch { /* 저장소 없음 */ }
     document.body.classList.toggle("transit-on", on);
     const sw = $("#transit-switch"); if (sw) sw.checked = on;
@@ -223,7 +223,7 @@
       const c = BUS_COLOR[r.kind];
       busDrawn = { casing: el("path", { class: "transit-casing" }, gBus), stroke: el("path", { class: "transit-stroke", stroke: c }, gBus), stops: r.stops.map(([name, lng, lat]) => ({ at: [lng, lat], dot: el("circle", { class: "transit-dot bus", stroke: c }, gBus), text: Object.assign(el("text", { class: "transit-name bus" }, gBus), { textContent: name }) })) };
     }
-    layer.hidden = !on && !busSel; redraw();
+    layer.toggleAttribute("hidden", !on && !busSel); redraw();
   }
   function fitBus(r) {
     const pts = r.paths.flat(); if (!pts.length) return;

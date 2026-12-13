@@ -559,7 +559,7 @@ function build() {
   for (const ev of ["pointerdown", "wheel", "keydown"]) $("[data-w-social]").addEventListener(ev, (e) => e.stopPropagation());   // 브라우저가 자동 재생을 막았으면 화면을 누를 때 음악을 다시 틀어요
   ui.me.addEventListener("click", () => {
     const c = Number(loadProfile().c);
-    import(`./avatar-editor.js${VER}`).then((m) => m.openAvatarEditor({ colorIdx: Number.isInteger(c) ? c : 5, firstWalk: "avatar" })).catch((e) => { console.warn(e); toast("꾸미기 창을 열지 못했어요."); });
+    import(`./avatar-editor.js${HALL_VER}`).then((m) => m.openAvatarEditor({ colorIdx: Number.isInteger(c) ? c : 5, firstWalk: "avatar" })).catch((e) => { console.warn(e); toast("꾸미기 창을 열지 못했어요."); });
   });
   ui.together.addEventListener("click", () => { if (!ui.join.hidden) { ui.join.hidden = true; return; } openJoin().catch((e) => { console.warn(e); toast("함께 걷기를 열지 못했어요."); }); });
   for (const ev of ["pointerdown", "wheel", "keydown"]) ui.join.addEventListener(ev, (e) => e.stopPropagation());   // 글 쓰는 동안 미추가 움직이지 않게
@@ -2461,8 +2461,11 @@ window.addEventListener("incheon-go:avatar", (e) => {
 // 연결은 hall-net.js 의 joinWalk (Firebase 면 선생님이 연 학급 코드, 아니면 같은 컴퓨터 창끼리 '연습 모드')
 // 친구 캐릭터 모양·걸음은 hall-3d.js 의 makeAvatar·animateAvatar 를 그대로 써요.
 const VER = new URL(import.meta.url).search || "";
-const NET = () => import(`./hall-net.js${VER}`);
-const AVATAR = () => import(`./hall-3d.js${VER}`);
+// 아트홀 모듈(hall-3d·hall-net)은 index.html 의 hall-3d.js 꼬리표(?v=)와 똑같은 주소로 불러와요.
+// 주소가 조금이라도 다르면 브라우저가 다른 모듈로 여겨 두 번 실행돼요(아트홀 화면이 두 겹으로 열리던 문제).
+const HALL_VER = new URL(document.querySelector('script[src*="hall-3d.js"]')?.src || "http://x/").search || "";
+const NET = () => import(`./hall-net.js${HALL_VER}`);
+const AVATAR = () => import(`./hall-3d.js${HALL_VER}`);
 const PROFILE_KEY = "incheongo.hall.profile";   // 아트홀과 같은 별명·색·학급 코드
 const FRIEND_SCALE = 1.35;                       // 아트홀 캐릭터(1.2 m)를 공원 사람 키에 맞게
 const together = { room: null, peers: new Map(), avs: new Map(), mod: null, nick: "", color: 0, teacher: false, place: "", last: 0, sent: "", auto: null, busy: false };
@@ -2776,7 +2779,7 @@ function gatherTo(c) {
   toast("📣 선생님 곁으로 모였어요!", 2600);
 }
 // 🎙 선생님 방송: 아트홀과 같은 '홀 안내 방송' 소리(hall-voice.js). 방송하는 동안 배경 음악은 작아져요.
-const VOICE = () => import(`./hall-voice.js${VER}`);
+const VOICE = () => import(`./hall-voice.js${HALL_VER}`);
 const onAir = { known: null, since: 0, lastQ: -1, timer: 0, starting: false, mod: null, pa: null, caster: null };
 function paUnlock() {
   if (!onAir.mod) return;

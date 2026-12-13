@@ -14,7 +14,7 @@ window.INCHEON_GO_ARTIFACTS = [
   { id: "dolmen", landmark: "dolmen", name: "작은 고인돌", era: "청동기 시대 · 강화", desc: "큰 덮개돌을 굄돌 위에 얹은 청동기 시대의 무덤이에요. 강화 고인돌은 세계유산이에요." },
   { id: "lighthouse-lamp", landmark: "palmido-lighthouse", name: "팔미도 등대의 불", era: "1903년 · 팔미도", desc: "1903년 팔미도에 우리나라 첫 등대의 불이 켜졌어요. 둥근 렌즈가 작은 불빛을 모아 먼바다까지 보내 주었어요." },
   { id: "gate-lantern", landmark: "camp-market", name: "순이 어머니의 등", era: "1941년 · 부평", desc: "공장에 간 딸이 길을 잃지 않도록 어머니가 대문 앞에 걸어 두던 등이에요. 기다림과 기억을 지켜 온 불빛이에요." },
-  { id: "mokgan", landmark: "gyeyang-fortress", name: "『논어』 목간", era: "삼국시대 · 계양산성", desc: "종이가 귀하던 때 나무 조각에 글을 썼어요. 계양산성의 우물에서 『논어』 구절이 적힌 목간이 나왔어요." },
+  { id: "mokgan", landmark: "gyeyang-fortress", name: "『논어』 목간", era: "삼국 시대 · 계양산성", desc: "종이가 귀하던 때 나무 조각에 글을 썼어요. 계양산성의 우물에서 『논어』 구절이 적힌 목간이 나왔어요." },
   { id: "gramophone", landmark: "jemulpo-club", name: "제물포구락부의 축음기", era: "1900년대 · 제물포구락부", desc: "개항장의 외국인들이 모이던 사교 클럽에서는 축음기로 음악을 들었을 거예요. 새 문물이 처음 들어오던 인천의 분위기를 떠올리게 해요." },
   { id: "cotton-armor", landmark: "gwangseongbo", name: "무명 갑옷(면제배갑)", era: "1871년 · 광성보", desc: "무명천을 여러 겹 겹쳐 만든 조선군의 갑옷이에요. 총알을 막으려고 만들었지만 무겁고 더웠대요. 신미양요 때 광성보를 지킨 군사들을 떠올리게 해요." },
   { id: "hongipo", landmark: "chojijin", name: "초지진의 대포", era: "1870년대 · 초지진", desc: "강화 바닷길을 지키던 조선의 대포를 떠올리며 만든 모형이에요. 초지진 성벽 옆 소나무에는 그때의 포탄 자국이 남아 있어요." },

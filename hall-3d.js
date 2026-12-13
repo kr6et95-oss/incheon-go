@@ -14,8 +14,11 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { buildAvatar, disposeAvatar, animateAvatar, decode as decodeAvatar, myAvatar, lanternCfg, buildNpc } from "./avatar.js?v=20261212-w185";
 
 const VER = new URL(import.meta.url).search || "";
-const NET = () => import(`./hall-net.js${VER}`);
-const VOICE = () => import(`./hall-voice.js${VER}`);
+// 아트홀 모듈(hall-3d·hall-net)은 index.html 의 hall-3d.js 꼬리표(?v=)와 똑같은 주소로 불러와요.
+// 주소가 조금이라도 다르면 브라우저가 다른 모듈로 여겨 두 번 실행돼요(아트홀 화면이 두 겹으로 열리던 문제).
+const HALL_VER = new URL(document.querySelector('script[src*="hall-3d.js"]')?.src || "http://x/").search || "";
+const NET = () => import(`./hall-net.js${HALL_VER}`);
+const VOICE = () => import(`./hall-voice.js${HALL_VER}`);
 const ASSET = "./assets/art-center/";
 const MODEL_V = "?v=20261212q3";
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -131,12 +134,12 @@ function build() {
   $("[data-h-close]").addEventListener("click", close);
   ui.form.addEventListener("submit", (e) => { e.preventDefault(); submitJoin(); });
   ui.form.addEventListener("click", (e) => {
-    if (e.target.closest("[data-h-avatar]")) { import(`./avatar-editor.js${VER}`).then((m) => m.openAvatarEditor({ colorIdx: me.color, teacher: me.teacher, firstWalk: "michu" })); return; }
+    if (e.target.closest("[data-h-avatar]")) { import(`./avatar-editor.js${HALL_VER}`).then((m) => m.openAvatarEditor({ colorIdx: me.color, teacher: me.teacher, firstWalk: "michu" })); return; }
     const c = e.target.closest("[data-h-color]"); if (!c) return;
     me.color = Number(c.dataset.hColor); markColor();
   });
   ui.asTeacher.addEventListener("click", () => { me.teacher = !me.teacher; joinTeacherMode(); if (me.teacher) NET().then((n) => n.warmUp?.()); });
-  $("[data-h-me]").addEventListener("click", () => import(`./avatar-editor.js${VER}`).then((m) => m.openAvatarEditor({ colorIdx: me.color, teacher: me.teacher, firstWalk: "michu" })));
+  $("[data-h-me]").addEventListener("click", () => import(`./avatar-editor.js${HALL_VER}`).then((m) => m.openAvatarEditor({ colorIdx: me.color, teacher: me.teacher, firstWalk: "michu" })));
   ui.sit.addEventListener("click", () => { if (me.seat >= 0 || me.mode !== "walk") standUp(); else autoSit(); });
   ui.first.addEventListener("click", () => { view.seatPref = "first"; setView("first"); });
   ui.big.addEventListener("click", () => {
@@ -447,7 +450,7 @@ function buildFrames(list) {
 }
 async function resolveSrc(src) {
   if (!src) return "";
-  if (src.startsWith("card:")) return `./assets/cards/${src.slice(5).replace(/[^a-z0-9-]/g, "")}.png`;
+  if (src.startsWith("card:")) return window.INCHEON_GO_CARDS?.imageUrl?.(src.slice(5)) || `./assets/cards/${src.slice(5).replace(/[^a-z0-9-]/g, "")}.jpg`;
   if (src.startsWith("post:")) { try { return await (await NET()).galleryImage(src.slice(5)); } catch { return ""; } }
   return /^https:\/\//i.test(src) ? src : "";
 }
@@ -1130,7 +1133,7 @@ function renderPanel() {
   let body = "";
   if (panelTab === "video") body = `<label class="hall-row">유튜브 영상 주소<input data-p-url placeholder="https://www.youtube.com/watch?v=..."></label><button type="button" class="answer-button continue" data-p-playvideo>▶ 모두에게 틀기</button>`;
   else if (panelTab === "images") body = `<label class="hall-row">그림 주소 <small>한 줄에 하나씩 (https:// 로 시작하는 그림 주소, 줄 끝에 | 를 쓰고 설명)</small><textarea data-p-urls rows="4" placeholder="https://.../그림.jpg | 모네, 수련"></textarea></label>${musicRow}<button type="button" class="answer-button continue" data-p-showurls>🖼 모두에게 보여 주기</button>`;
-  else if (panelTab === "cards") body = `<p class="hall-small">인천 랜드마크 카드 그림을 골라요 (${pickCards.size}개 고름)</p><div class="hall-pick">${landmarksAll().map((l) => `<button type="button" class="${pickCards.has(l.id) ? "on" : ""}" data-p-card="${esc(l.id)}" title="${esc(l.name)}"><img src="./assets/cards/${esc(l.id)}.png" alt="" loading="lazy"><span>${esc(l.name)}</span></button>`).join("")}</div>${musicRow}<button type="button" class="answer-button continue" data-p-showcards>🃏 모두에게 보여 주기</button>`;
+  else if (panelTab === "cards") body = `<p class="hall-small">인천 랜드마크 카드 그림을 골라요 (${pickCards.size}개 고름)</p><div class="hall-pick">${landmarksAll().map((l) => `<button type="button" class="${pickCards.has(l.id) ? "on" : ""}" data-p-card="${esc(l.id)}" title="${esc(l.name)}"><img src="${window.INCHEON_GO_CARDS?.imageUrl?.(l.id) || `./assets/cards/${esc(l.id)}.jpg`}" alt="" loading="lazy"><span>${esc(l.name)}</span></button>`).join("")}</div>${musicRow}<button type="button" class="answer-button continue" data-p-showcards>🃏 모두에게 보여 주기</button>`;
   else if (panelTab === "gallery") {
     if (room?.mode !== "firebase") body = `<p class="hall-small">갤러리 사진은 선생님이 Firebase 를 연결한 뒤에 쓸 수 있어요. (docs/HALL_SETUP.md)</p>`;
     else if (!postList) { body = `<p class="hall-small">승인한 사진을 불러오는 중…</p>`; NET().then((n) => n.galleryList()).then((l) => { postList = l; if (panelTab === "gallery") renderPanel(); }).catch(() => { postList = []; if (panelTab === "gallery") renderPanel(); }); }

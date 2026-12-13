@@ -428,7 +428,7 @@ async function playSet(faces) {
   if (reducedMotion() || running?.busy || !faces?.length) return;
   setup();
   if (R.failed) return;
-  const textures = await Promise.all(faces.map((f) => drawFace(f, {})));
+  const textures = await Promise.all(faces.map((f) => drawFace(f, { gold: Boolean(f.gold), rainbow: Boolean(f.rainbow) })));
   const scene = new THREE.Scene();
   const camera = R.camera;
   const n = faces.length;

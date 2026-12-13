@@ -4,6 +4,15 @@
 // 기억을 되찾을수록 안개가 걷히는 모습이 저절로 만들어집니다.
 // 움직임 줄이기 설정이면 멈춘 안개로, WebGL 이 약하면 그리지 않아요.
 import * as THREE from "three";
+// 지도가 화면 가득 다른 것에 가려져 있으면(걷기·아트홀·연출·카드 3D·도감) 지도를 일부러 다시 그리지 않아요 — 폰 배터리·발열
+const mapCovered = () => {
+  const b = document.body.classList;
+  if (b.contains("walk-open") || b.contains("hall-open")) return true;
+  if (document.querySelector(".restore-cine, .card3d-overlay.show")) return true;
+  const album = document.getElementById("album-modal");
+  return Boolean(album && !album.hidden);
+};
+
 
 const api = window.incheonGo;
 const map = api?.map;
@@ -140,7 +149,7 @@ if (map && window.maplibregl) {
   const tick = (now) => {
     requestAnimationFrame(tick);
     if (document.hidden || reducedMotion() || now - lastFrame < 1000 / FPS) return;
-    if (document.body.classList.contains("walk-open")) return; // 걸어 보기 중에는 지도를 다시 그리지 않아요
+    if (mapCovered()) return; // 걷기·아트홀·연출·도감이 지도를 덮고 있으면 다시 그리지 않아요
     lastFrame = now;
     map.triggerRepaint();
   };

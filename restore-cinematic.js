@@ -1607,7 +1607,7 @@ function loadCardImage(id) {
     const img = new Image();
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
-    img.src = `./assets/cards/${id}.png`;
+    img.src = window.INCHEON_GO_CARDS?.imageUrl?.(id) || `./assets/cards/${id}.jpg`;
   });
 }
 

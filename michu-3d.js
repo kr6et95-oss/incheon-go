@@ -4,6 +4,15 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+// 지도가 화면 가득 다른 것에 가려져 있으면(걷기·아트홀·연출·카드 3D·도감) 지도를 일부러 다시 그리지 않아요 — 폰 배터리·발열
+const mapCovered = () => {
+  const b = document.body.classList;
+  if (b.contains("walk-open") || b.contains("hall-open")) return true;
+  if (document.querySelector(".restore-cine, .card3d-overlay.show")) return true;
+  const album = document.getElementById("album-modal");
+  return Boolean(album && !album.hidden);
+};
+
 
 const api = window.incheonGo;
 const map = api?.colorMap;
@@ -115,7 +124,17 @@ if (map) {
       this.camera.projectionMatrix = mapMatrix.multiply(local);
       this.renderer.render(this.scene, this.camera);
       // 미추가 둥실거리도록 다시 그려요. 매 화면마다가 아니라 1초에 30번(터치 기기 24번)만 — 지도 전체를 다시 그리는 일이라 무거워요.
-      if (!this.tick) this.tick = setTimeout(() => { this.tick = 0; this.map.triggerRepaint(); }, COARSE ? 42 : 33);
+      // 지도가 가려져 있으면 다시 그리지 않고 0.4초마다 살펴보다가, 걷히면 이어서 둥실거려요
+      if (!this.tick) {
+        const wait = () => {
+          this.tick = setTimeout(() => {
+            this.tick = 0;
+            if (mapCovered()) { wait(); return; }
+            this.map.triggerRepaint();
+          }, mapCovered() ? 400 : COARSE ? 42 : 33);
+        };
+        wait();
+      }
     },
   };
   // 말풍선: 다음에 풀 기억(미션) 이름을 보여 주고, 누르면 그 미션을 엽니다.
