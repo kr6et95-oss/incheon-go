@@ -36,7 +36,7 @@ const walkSpeed = () => (meAv.on ? AV_SPEED : SPEED) * (me.spd || 1);
 const HOVER = 1.3;       // 미추가 땅 위에 떠 있는 높이 (m)
 const MICHU_SIZE = 1.7;   // 미추 키 (m)
 const DEFAULT_CELL = 0.5; // 걸을 곳 칸 크기 (m) — 넓은 장면은 extras.cell 로 키워요
-const LAYERS = 4;         // 한 칸에 적어 두는 높이(층) 수: 땅, 다리, 나무 위 등
+const LAYERS = 6;         // 한 칸에 적어 두는 높이(층) 수: 땅, 다리, 나무 위, 누각 위층·계단 등 (2026-12-15: 4 → 6, 석정루 나선 계단)
 const STEP_UP = 0.6, STEP_DOWN = 1.6; // 한 번에 오를 수 있는 턱 / 내려갈 수 있는 높이
 const MIN_WALK_Y = -0.3;  // 이보다 낮은 곳(물가 돌 비탈·물)은 내려가지 않아요. 미추가 수로에 빠져 보이지 않게.
 const PICK_RADIUS = 3.4;  // 기억 조각을 줍는 거리 (m)
