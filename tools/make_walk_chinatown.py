@@ -25,6 +25,7 @@ rnd = Rand(33)
 m = Mesh(); PARTS = []
 MD = Mesh()                                                                                    # 잔손질 층(가게 앞면·창틀·처마돌·가로등): 가까이(약 260 m 안)에서만 그려요 → chinatown-detail.glb
 HERE = os.path.dirname(os.path.abspath(__file__))
+SIGNS = []
 GLOW = {"lamp": [], "red": []}                                                                    # 밤 불빛 자리: 가로등 머리(흰 노랑) · 붉은 등(주황)
 D = json.load(open(os.path.join(HERE, "data", "chinatown_osm.json"), encoding="utf-8"))
 def build(fn, *a, **kw):
@@ -200,14 +201,15 @@ PADS = [(MON, 44.0, 58.0, Y_MON), (MAC, 12.0, 21.0, Y_MAC), (SJR, 12.5, 18.0, Y_
 _RO = MON + JPK.RAMP_O
 def VIEW_CUT(x, z):
     """석정루 서쪽 바다 쪽 전망: 누각 앞(서쪽 부채꼴 45 m)은 나무를 세우지 않아요 (월미도·영종도 쪽이 트여 보이게)."""
+    # 기념탑 입장 지점에서 뒤로 10 m 물러선 카메라와 광장 사이를 비워요.
+    delta = np.array([x,z]) - _RO
+    if 19 < delta @ JPK.RAMP_DIR < 44 and abs(delta @ JPK.RAMP_N) < 11:
+        return True
     dx, dz = x - SJR[0], z - SJR[1]; d = math.hypot(dx, dz)
     return d < 45 and dx < 0 and abs(math.atan2(dz, -dx)) < 0.75
-def SUNK(x, z):
-    """땅을 그리지 않을 칸: 기념탑의 꺼진 광장과 경사로 (광장 바닥·옹벽이 따로 있어요)."""
-    dx, dz = x - MON[0], z - MON[1]
-    if max(abs(dx), abs(dz)) < JPK.HALF - 0.2: return True
-    q = np.array([x, z]) - _RO; a = float(q @ JPK.RAMP_DIR); b = float(q @ JPK.RAMP_N)
-    return -0.5 < a < JPK.RAMP_L - 0.3 and abs(b) < JPK.RAMP_W / 2 + 0.3
+# 칸 중심만 검사하면 대각선 경사로가 풀밭 삼각형에 가려져요.
+# 균일한 지형 격자를 수정하는 작업이 끝나면 잘라 둔 경계 조각을 붙여요.
+_mon_edges = []
 def NEAR_MON(x, z):
     """기념탑 광장·경사로 둘레(길을 그리지 않을 곳): 길이 꺼진 광장 위를 판처럼 덮지 않게."""
     x = np.asarray(x, float); z = np.asarray(z, float)
@@ -304,6 +306,33 @@ def GS(x, z):
     i = fx.astype(int); j = fz.astype(int); u = fx - i; v = fz - j
     return _GSM[j, i] * (1 - u) * (1 - v) + _GSM[j, i + 1] * u * (1 - v) + _GSM[j + 1, i] * (1 - u) * v + _GSM[j + 1, i + 1] * u * v
 STAIR_ID = next(i for i, r in enumerate(ROADS) if r["kind"] == "stairs")
+# OSM 차이나타운로 계단 → 자유공원서로 → 숲길 교차점 → 벚꽃길.
+# SRTM을 보간한 높이를 기준으로 교차점과 중간 쉼터를 평평하게 유지해요.
+HILL_X = [157.09, 225.44, 246.74, 270.03]
+HILL_Z = [-27.8, -28.4, -28.41, -27.96]
+def hill_z(x):
+    return np.interp(x, HILL_X, HILL_Z)
+HILL_PADS = [(157.09,0), (174,1.35), (190,1.45), (206,1.5),
+             (225.44,4.1), (237,.95), (246.74,2.0), (258,.95), (270.03,1.55)]
+HILL_KNOTS = [(x+d, float(GS(x,hill_z(x)))) for x,w in HILL_PADS for d in ((-w,w) if w else (0,))]
+def hill_y(x):
+    return np.interp(x, *zip(*HILL_KNOTS))
+
+# 서쪽 산책로가 교차하는 곳에서 한쪽 길의 옹벽이 다른 쪽 길을 막지 않도록 해요.
+TRAIL_JUNCTIONS = [(246.74,-28.41,43.05), (272.8,-27.9,51.42), (285.3,-23.7,56.0)]
+def at_trail_junction(q):
+    return any((q[0]-x)**2+(q[1]-z)**2 < 2.65**2 for x,z,_ in TRAIL_JUNCTIONS)
+
+# 자유공원남로 → 서쪽 숲길 합류점 → 연오정 마당. OSM 계단 축의 거리(m).
+CLUB_FOOT = np.array([382.13,96.19])
+CLUB_AXIS = np.array([407.67,60.97])-CLUB_FOOT
+CLUB_LEN = np.linalg.norm(CLUB_AXIS)
+CLUB_AXIS /= CLUB_LEN
+CLUB_SIDE = np.array([-CLUB_AXIS[1],CLUB_AXIS[0]])
+CLUB_RUN = [0,2.1,12.0,15.6,26.4,28.7,41.6,CLUB_LEN]
+CLUB_LEVEL = [33.05,33.05,36.5,36.5,41.05,41.05,46.55,46.55]
+TRAIL_JUNCTIONS.append((390.2,85.,36.5))
+
 def H(x, z):
     """땅 높이: 길 둘레는 부드럽게 편 판(GS), 길에서 멀어지면 원래 땅 높이로 이어져요. 경계계단 둘레만 계단 높이를 따라요.
     어디서나 끊김 없이 이어지는 한 판이라, 길·보도·땅이 서로 뚫고 나오지 않아요."""
@@ -314,6 +343,21 @@ def H(x, z):
     h = g * (1 - w) + base * w
     for c, r0, r1, y in PADS:                                                                        # 자유공원 평평한 자리
         t = 1.0 - sstep(r0, r1, np.hypot(x - c[0], z - c[1])); h = h * (1 - t) + y * t
+    # 기념탑의 평탄한 기단을 서쪽 숲길까지 끌어올리면 절벽이 생겨요.
+    # 실제 보행로의 교차점에서 정상 마당까지 오르막을 나눠 이어 줘요.
+    ridge = (1-sstep(7,18,np.abs(z+29))) * sstep(267,272,x) * (1-sstep(294,300,x))
+    trail = np.interp(x, [270,273,285.3,294], [hill_y(270),51.5,56.0,Y_MON])
+    h += ridge * (trail-h)
+    apron = np.interp(x,[211,222,229,239],[2.9,6.8,6.8,2.0])
+    corridor = (1-sstep(apron,apron+4,np.abs(z-hill_z(x)))) * sstep(154,157,x) * (1-sstep(271.58,275,x))
+    h += corridor * (hill_y(x)-h)
+    dx,dz=x-CLUB_FOOT[0],z-CLUB_FOOT[1]
+    along = dx*CLUB_AXIS[0]+dz*CLUB_AXIS[1]
+    across = dx*CLUB_SIDE[0]+dz*CLUB_SIDE[1]
+    width = 1-sstep(2.25,6.2,np.abs(across))
+    h += width*sstep(-3,0,along)*(1-sstep(CLUB_LEN,CLUB_LEN+4,along))*(np.interp(along,CLUB_RUN,CLUB_LEVEL)-h)
+    for cx,cz,y in TRAIL_JUNCTIONS:
+        h += (y-h)*(1-sstep(1.25,3.6,np.hypot(x-cx,z-cz)))
     return h
 def H1(x, z): return float(H(x, z)[0])
 for _r in ROADS:                                                                                  # 길 가운데 높이도 같은 판에서
@@ -387,14 +431,38 @@ def terrain(x0, x1, z0, z1, step, skip=None):
     for j in range(len(zs) - 1):
         for i in range(len(xs) - 1):
             cx, cz = (xs[i] + xs[i + 1]) / 2, (zs[j] + zs[j + 1]) / 2
-            if (skip and skip(cx, cz)) or SUNK(cx, cz) or UNDER[j, i]: continue
+            if (skip and skip(cx, cz)) or UNDER[j, i]: continue
+            if abs(cx - MON[0]) < 32 and abs(cz - MON[1]) < 32:
+                cell = [np.array([xs[a], YY[b,a], zs[b]]) for a,b in
+                        ((i,j),(i+1,j),(i+1,j+1),(i,j+1))]
+                if JPK.cut_ramp_ground(_mon_edges, cell, MON):
+                    continue
             P_ = lambda a, b: np.array([xs[a], YY[b, a], zs[b]])
             Q = [P_(i, j), P_(i + 1, j), P_(i + 1, j + 1), P_(i, j + 1)]; n = len(m.p)              # 꼭짓점마다 얼룩 색 (칸마다 끊기는 바둑판 없이)
             m.p += Q; m.i += [n, n + 1, n + 2, n, n + 2, n + 3]
             m.c += [mix(FOREST, FOREST2, soft_t(q[0] * 1.7, q[2] * 1.7)) if park[b_, a_] else mix(C["back"], C["back2"], soft_t(q[0], q[2]))
                     for q, (a_, b_) in zip(Q, ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)))]
     return XX, ZZ, YY
-terrain(IX0, IX1, IZ0, IZ1, 2.5)
+# 비탈에서 계단을 가로지르는 지형만 낮추기 위해 원래 삼각형의 높이 격자를 보관해요.
+GROUND_CELL = 2.5
+ground_start = len(m.p)
+_, _, ground_heights = terrain(IX0, IX1, IZ0, IZ1, GROUND_CELL)
+ground_end = len(m.p)
+
+def clear_tread(a, b, y):
+    """디딤판 앞뒤 가장자리를 따라 지형 삼각형을 검사하고, 튀어나오는 만큼만 깎아요."""
+    for x, z in np.linspace(a, b, max(3, math.ceil(np.linalg.norm(b - a) / 0.4) + 1)):
+        u, v = (x - IX0) / GROUND_CELL, (z - IZ0) / GROUND_CELL
+        i, j = math.floor(u), math.floor(v)
+        if not (0 <= i < ground_heights.shape[1] - 1 and 0 <= j < ground_heights.shape[0] - 1): continue
+        u -= i; v -= j
+        # terrain()의 왼쪽 위 → 오른쪽 아래 대각선과 같은 두 삼각형. 공유 꼭짓점을 함께 내려 틈을 막아요.
+        patch = ground_heights[j:j + 2, i:i + 2]
+        weights = np.array([[1 - max(u, v), max(u - v, 0)], [max(v - u, 0), min(u, v)]])
+        excess = (patch * weights).sum() - (y - 0.08)
+        if excess > 0:
+            patch -= weights * (excess / (weights * weights).sum())
+
 terrain(OX0, OX1, OZ0, OZ1, 10.0, skip=lambda x, z: IX0 < x < IX1 and IZ0 < z < IZ1)
 for a, b in (((OX0, OZ0), (OX1, OZ0)), ((OX1, OZ0), (OX1, OZ1)), ((OX1, OZ1), (OX0, OZ1)), ((OX0, OZ1), (OX0, OZ0))):   # 바깥 끝 벽
     for k in range(32):
@@ -423,14 +491,57 @@ def strip(E0, E1, lift, c1, c2):
     for i in range(len(E0) - 1):
         soft_quad(m, (E0[i][0], y0[i], E0[i][1]), (E0[i + 1][0], y0[i + 1], E0[i + 1][1]), (E1[i + 1][0], y1[i + 1], E1[i + 1][1]), (E1[i][0], y1[i], E1[i][1]), c1, c2, 0.5)
 STEP_C, STEP_C2, RISER_C, CHEEK_C = hexcol("#c2bbad"), hexcol("#b3ab9c"), hexcol("#958e82"), hexcol("#a39b8c")
-def draw_steps(P, hw, lift):
+# 제물량로와 차이나타운로44번길이 만나는 중심점. 교차로와 횡단보도는 같은 축을 써요.
+JUNCTION = np.array([-52.38,-11.08])
+ROAD_AXIS = np.array([.192,1.0])
+ROAD_AXIS /= np.linalg.norm(ROAD_AXIS)
+ROAD_EAST = np.array([ROAD_AXIS[1],-ROAD_AXIS[0]])
+
+def brick_paving(P,T,N,inner,hw,lift):
+    """오르막 주도로. 선형을 따라 적벽돌과 바깥쪽 회색 경계석을 엇갈려 깔아요."""
+    palette = [hexcol(x) for x in ("#ad6551","#b86854","#a65c4e","#aa6051","#b46c57","#ba705d")]
+    outside = [hexcol(x) for x in ("#d3c6b3","#b3a89d","#c1b5a4","#98928a")]
+    # OSM의 길은 차도 중앙까지 겹쳐요. 벽돌은 인도에서 시작하여 교차로 노면을 침범하지 않게 해요.
+    if np.linalg.norm(P[0]-JUNCTION)<1.0:
+        i0 = np.flatnonzero((P-JUNCTION)@ROAD_EAST > 9.1)[0]
+        P = np.vstack((JUNCTION+ROAD_EAST*7.49-ROAD_AXIS*.61,P[i0:]))
+        T,N = normals(P)
+        N[0] = ROAD_AXIS
+    def band(a,b,cols,rows,curb=False):
+        left,right = edge_line(P,T,N,a),edge_line(P,T,N,b)
+        for i in range(len(P)-1):
+            A,B = left[i:i+2],right[i:i+2]
+            def pt(t,u):
+                start = A[0]*(1-u) + B[0]*u
+                end = A[1]*(1-u) + B[1]*u
+                return start*(1-t)+end*t
+            for row in range(rows):
+                # 단마다 정점을 일치시키고 두 칸을 한 장으로 묶어 엇갈린 줄눈을 만들어요.
+                u = np.linspace(0,1,cols+1 if curb else 2*cols+1)
+                edges = np.array([pt(t,u[:,None]) for t in (row/rows,(row+1)/rows)])
+                h=H(edges[:,:,0].ravel(),edges[:,:,1].ravel()).reshape(edges.shape[:2])+lift
+                V=np.insert(edges,1,h,axis=2)
+                for j in range(len(u)-1):
+                    block = j if curb else (j+row%2)//2
+                    idx = 7*i+3*row+5*block+i*block
+                    color = outside[idx%4] if curb else palette[idx%6]
+                    if not curb and j in (0,len(u)-2): color = hexcol("#864a41")
+                    m.quad(V[0,j],V[1,j],V[1,j+1],V[0,j+1],color)
+    band(inner,-inner,max(4,round(2*inner/.56)),6)
+    for side in (-1,1):
+        band(side*inner,side*(inner+.22),1,6,True)
+        band(side*(inner+.22),side*hw,3,6,True)
+
+def draw_steps(P, hw, lift, sides=None, ends=None):
     """OSM 계단(highway=steps)·가파른 산책길: 경사로가 아니라 같은 높이(16 cm)의 챌판과 디딤판, 양옆 돌턱으로 그려요.
     디딤판 길이는 땅 기울기를 따라 달라져요(가파르면 짧고, 완만하면 길어 쉼터처럼). 챌판은 살짝 기울여
     걷기 칸 계산에서 벽으로 보지 않게 해요(위에 패루 들보가 있어도 막히지 않게)."""
     T, N = normals(P); L = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]
+    if sides is not None: N = sides
     if L[-1] < 1.5: return False
     sd = np.linspace(0, L[-1], max(8, int(L[-1] / 0.25)))
     hd = H(np.interp(sd, L, P[:, 0]), np.interp(sd, L, P[:, 1]))
+    if ends is not None: hd[0],hd[-1] = ends
     ya, yb = float(hd[0]), float(hd[-1])
     if abs(yb - ya) < 0.5: return False
     n = max(2, int(round(abs(yb - ya) / 0.16))); rise = (yb - ya) / n; sg = 1.0 if rise > 0 else -1.0
@@ -441,32 +552,37 @@ def draw_steps(P, hw, lift):
     if sk[n - 1] > L[-1] - 0.3: sk = [L[-1] * k / n for k in range(n + 1)]
     def at(s_):
         x = np.interp(s_, L, P[:, 0]); z = np.interp(s_, L, P[:, 1]); k = int(np.clip(np.searchsorted(L, s_, side="right") - 1, 0, len(N) - 1))
-        return np.array([x, z]), N[k]
+        # 계단이 휘어지는 곳에서도 양옆 돌턱 방향이 점진적으로 바뀌게 해요.
+        side = np.array([np.interp(s_, L, N[:, axis]) for axis in (0, 1)])
+        length = np.linalg.norm(side)
+        return np.array([x, z]), side / length if length > 1e-6 else N[k]
     Y = [ya + rise * (k + 0.5) + lift for k in range(n)]
+    if sides is not None: Y[0], Y[-1] = ya + lift, yb + lift
     lo_s = list(sk[:-1]); hi_s = list(sk[1:]); NOSE = 0.09
     # 디딤판은 끝까지 이어 깔고(걷기 칸이 칸 가운데 한 점으로 바닥을 읽어서, 틈이 있으면 막혀요), 챌판은 위 디딤판 코 밑으로 살짝 들어가게 기울여요
     for k in range(n):
         (a_, na), (b_, nb) = at(lo_s[k]), at(hi_s[k]); y = Y[k]
         A0, A1, B1, B0 = a_ + na * hw, b_ + nb * hw, b_ - nb * hw, a_ - na * hw
+        clear_tread(A0, B0, y)
+        clear_tread(A1, B1, y)
         soft_quad(m, (A0[0], y, A0[1]), (A1[0], y, A1[1]), (B1[0], y, B1[1]), (B0[0], y, B0[1]), STEP_C, STEP_C2, 0.5)
         if k + 1 < n:                                                                               # 챌판: 아래 디딤판 끝 → 위 디딤판 앞 (살짝 기울게)
             sj = hi_s[k]                                                                            # 챌판 밑은 낮은 디딤판 끝, 위는 높은 디딤판 쪽으로 9 cm 들어간 곳
             if rise > 0: s_lo, s_hi, y_lo, y_hi = sj, sj + NOSE, Y[k], Y[k + 1]
             else: s_lo, s_hi, y_lo, y_hi = sj, sj - NOSE, Y[k + 1], Y[k]
             (p0, n0), (p1, n1) = at(s_lo), at(s_hi)
-            for (u, v) in ((1, -1), (-1, 1)):
-                m.quad((p0[0] + n0[0] * hw * u, y_lo, p0[1] + n0[1] * hw * u), (p0[0] + n0[0] * hw * v, y_lo, p0[1] + n0[1] * hw * v),
-                       (p1[0] + n1[0] * hw * v, y_hi, p1[1] + n1[1] * hw * v), (p1[0] + n1[0] * hw * u, y_hi, p1[1] + n1[1] * hw * u), RISER_C)
+            # 양면 재질이므로 한 겹만 그려요. 챌판은 디딤판 코 안쪽에서 이어요.
+            m.quad((p0[0] + n0[0] * hw, y_lo, p0[1] + n0[1] * hw), (p0[0] - n0[0] * hw, y_lo, p0[1] - n0[1] * hw),
+                   (p1[0] - n1[0] * hw, y_hi, p1[1] - n1[1] * hw), (p1[0] + n1[0] * hw, y_hi, p1[1] + n1[1] * hw), RISER_C)
+        if sides is not None and at_trail_junction((a_+b_)/2): continue
         # 양옆 돌턱: 윗면은 디딤판 가운데 높이를 잇는 비스듬한 선(+40 cm) — 톱니처럼 튀어나오지 않고 난간턱처럼 매끈하게
         ta = (Y[k - 1] + y) / 2 + 0.4 if k > 0 else y + 0.4; tb = (y + Y[k + 1]) / 2 + 0.4 if k + 1 < n else y + 0.4
         for sgn_, (pa, pb, ua, ub) in ((1, (A0, A1, na, nb)), (-1, (B0, B1, na, nb))):
             q0, q1 = pa + ua * sgn_ * 0.3, pb + ub * sgn_ * 0.3
-            ga, gb = min(H1(*q0), ta) - 0.4, min(H1(*q1), tb) - 0.4
+            ga, gb = min(H1(*q0) - 0.4, ta - 0.65), min(H1(*q1) - 0.4, tb - 0.65)
             m.quad((pa[0], ta, pa[1]), (pb[0], tb, pb[1]), (q1[0], tb, q1[1]), (q0[0], ta, q0[1]), CHEEK_C)
-            m.quad((q0[0], ta, q0[1]), (q1[0], tb, q1[1]), (pb[0], tb, pb[1]), (pa[0], ta, pa[1]), CHEEK_C)
             for (u0, u1) in ((pa, pb), (q0, q1)):
                 m.quad((u0[0], ta, u0[1]), (u1[0], tb, u1[1]), (u1[0], gb, u1[1]), (u0[0], ga, u0[1]), CHEEK_C)
-                m.quad((u1[0], tb, u1[1]), (u0[0], ta, u0[1]), (u0[0], ga, u0[1]), (u1[0], gb, u1[1]), CHEEK_C)
     return True
 def steep_runs(Q, lim=0.17):
     """산책길에서 기울기가 lim(약 10°)보다 가파른 토막: 계단으로 그려요. [(시작, 끝, 가파름?)]"""
@@ -475,25 +591,146 @@ def steep_runs(Q, lim=0.17):
     st = sl > lim; out = []; a = 0
     for i in range(1, len(Q) + 1):
         if i == len(Q) or st[i] != st[a]:
-            out.append((max(0, a - (1 if a else 0)), i, bool(st[a]) and L[i - 1] - L[a] >= 3.0)); a = i
+            out.append((a, min(i, len(Q) - 1), bool(st[a]) and L[i - 1] - L[a] >= 3.0)); a = i
     return out
+
+def park_walk(Q, hw, lift, c1, c2, curb=False):
+    # 계단과 포장길이 접하는 단면을 공유해요. 급한 옆비탈에서도 길 양끝은 중앙 높이를 따릅니다.
+    T, N = normals(Q)
+    left, right = (edge_line(Q, T, N, sign * hw) for sign in (1, -1))
+    heights = H(*Q.T) + lift
+    # 다른 방향의 긴 계단이 같은 갈림길을 지날 때 각각의 평균 기울기로
+    # 교차점을 지나치지 않도록 공통 높이의 짧은 포장 구간에서 계단을 끊어요.
+    breaks = set()
+    for cx,cz,y in TRAIL_JUNCTIONS:
+        dist = np.hypot(Q[:,0]-cx,Q[:,1]-cz)
+        if dist.min() > .9: continue
+        joint = np.flatnonzero(dist <= 1.85)
+        heights[joint] = y+lift
+        breaks.update(map(int,joint))
+    runs = []
+    for a,b,steep in steep_runs(Q):
+        knots = [a] + sorted(j for j in breaks if a<j<b) + [b]
+        for start,end in zip(knots,knots[1:]):
+            runs.append((start,end,steep and not (start in breaks and end in breaks)))
+    for a, b, steep in runs:
+        if b <= a: continue
+        if steep and draw_steps(Q[a:b+1], hw, lift, N[a:b+1], (heights[a]-lift, heights[b]-lift)): continue
+        for i in range(a, b):
+            y0, y1 = heights[i:i+2]
+            A, B = left[i], right[i]
+            C_, D_ = left[i+1], right[i+1]
+            clear_tread(A, B, y0)
+            clear_tread(C_, D_, y1)
+            soft_quad(m, (A[0], y0, A[1]), (C_[0], y1, C_[1]), (D_[0], y1, D_[1]), (B[0], y0, B[1]), c1, c2, 0.5)
+            if at_trail_junction((Q[i]+Q[i+1])/2): continue
+            for edge, sign in ((left, 1), (right, -1)):
+                u, v = edge[i:i+2]
+                if np.linalg.norm(v - u) < 0.05: continue
+                lip = 0.08 if curb and not (NEAR_MON(*u) or NEAR_MON(*v)) else 0
+                x, z = u + sign * N[i] * lip
+                xx, zz = v + sign * N[i+1] * lip
+                # 낮은 쪽에 드러나는 포장 옆면도 흙 속까지 이어 공중에 뜨지 않게 해요.
+                top0, top1 = (x, y0 + lip, z), (xx, y1 + lip, zz)
+                MD.quad(top0, top1, (xx, min(y1, H1(xx, zz)) - 0.8, zz), (x, min(y0, H1(x, z)) - 0.8, z), CHEEK_C)
+                if lip:
+                    MD.quad((u[0], y0, u[1]), (v[0], y1, v[1]), top1, top0, STEP_C)
+def hill_stairs():
+    """쉼터가 있는 황제의 계단. 계단 옆 석축과 난간은 길찾기를 방해하지 않게 나눠 그려요."""
+    stone, edge, gold, red, pine = map(hexcol, ["#d0c5b1","#978e82","#f2b644","#ac3326","#31564c"])
+    def point(x,y,d):
+        return (x,y,hill_z(x)+d)
+    for i,((a,h0),(b,h1)) in enumerate(zip(HILL_KNOTS,HILL_KNOTS[1:])):
+        town = a < 222
+        landing = h0 == h1
+        hw = 2.4 if town else 1.65
+        if landing and a < 225 < b: hw = 6.8
+        if landing and a < 247 < b: hw = 2.15
+        if landing and a < 270 < b: hw = 1.85
+        n = max(1,round((h1-h0)/.16))
+        rail = red if town else pine
+        for k in range(n):
+            x = a+(b-a)*k/n
+            xx = a+(b-a)*(k+1)/n
+            y = h0+.205+(h1-h0)*(k+.5)/n
+            for u in (x,xx):
+                clear_tread(np.array([u,hill_z(u)-hw]),np.array([u,hill_z(u)+hw]),y)
+            m.quad(point(x,y,-hw),point(x,y,hw),point(xx,y,hw),point(xx,y,-hw),stone if landing else STEP_C)
+            if landing: continue
+            # 챌판을 안쪽으로 눕혀서 보행 격자가 수직 벽으로 판정하지 않아요.
+            lo = y-(h1-h0)/n if k else h0+.11
+            colors = [red, gold, DAN_G, DAN_B, gold, rail]
+            count = 24 if town else 1
+            for j in range(count):
+                d,dd = hw*(2*j/count-1),hw*(2*(j+1)/count-1)
+                c = colors[(min(j,count-1-j)+k//2+i)%6] if town else RISER_C
+                m.quad(point(x,lo,d),point(x+.095,y,d),point(x+.095,y,dd),point(x,lo,dd),c)
+            for side in (-1,1):
+                d = side*hw
+                top = float(hill_y(x))+.44
+                end = float(hill_y(xx))+.44
+                m.quad(point(x,top,d),point(xx,end,d),point(xx,end,d+side*.24),point(x,top,d+side*.24),stone)
+                for off in (d,d+side*.24):
+                    m.quad(point(x,top,off),point(xx,end,off),point(xx,end-1.1,off),point(x,top-1.1,off),edge)
+        if landing: continue
+        for side in (-1,1):
+            d=side*(hw+.11)
+            for high in (.79,1.15):
+                MD.beam(point(a,h0+high,d),point(b,h1+high,d),.07,.072,rail)
+            for x in np.linspace(a,b,1+math.ceil((b-a)/1.65)):
+                y=float(hill_y(x)); z=hill_z(x)+d
+                MD.box((x,y+.42,z),(.105,.77,.105),rail)
+                MD.box((x,y+1.17,z),(.135,.075,.135),gold if town else stone)
+            if town:
+                x=a+.35; y=float(hill_y(x)); z=hill_z(x)+d
+                MD.cyl((x,z),.074,.062,y+.25,y+3.08,red,seg=8)
+                MD.beam((x,y+3,z),(x,y+3,z-side*.65),.075,.07,gold)
+                MD.beam((x,y+3,z-side*.55),(x,y+2.56,z-side*.55),.026,.026,gold)
+                red_lantern(MD,x,y+2.56,z-side*.55,.31)
+                GLOW["red"].append([float(x),y+2.56,float(z-side*.55)])
+hill_stairs()
+
+def club_stairs():
+    # 돌턱과 손잡이가 합류하는 숲길을 막지 않도록 각 계단참에서 끊어요.
+    bronze, cap = hexcol("#40574e"), hexcol("#c3ac80")
+    for a,b,ya,yb in zip(CLUB_RUN,CLUB_RUN[1:],CLUB_LEVEL,CLUB_LEVEL[1:]):
+        P = CLUB_FOOT + np.linspace(a,b, max(3,math.ceil(b-a)+1))[:,None]*CLUB_AXIS
+        if ya == yb:
+            for u,v in zip(P,P[1:]):
+                p,q = u-2*CLUB_SIDE, u+2*CLUB_SIDE
+                r,t = v+2*CLUB_SIDE, v-2*CLUB_SIDE
+                clear_tread(p,q,ya+.17)
+                clear_tread(r,t,ya+.17)
+                soft_quad(m,*[(x,ya+.17,z) for x,z in (p,q,r,t)],STEP_C,STEP_C2,.5)
+            continue
+        draw_steps(P,2.,.17,ends=(ya,yb))
+        for side in (-1,1):
+            def rail(t,offset):
+                x,z=CLUB_FOOT+t*CLUB_AXIS+side*2.09*CLUB_SIDE
+                return (x,ya+(yb-ya)*(t-a)/(b-a)+offset,z)
+            for off in (.83,1.13):
+                MD.beam(rail(a,off),rail(b,off),.064,.068,bronze)
+            for d in np.linspace(a,b,1+math.ceil((b-a)/1.65)):
+                MD.box(rail(d,.81),(.095,.71,.095),bronze)
+                MD.box(rail(d,1.17),(.125,.06,.125),cap)
+club_stairs()
 for k, r in enumerate(ROADS):
     if r["kind"] == "stairs": continue
     P, hw = r["P"], r["hw"]; T, N = normals(P); st = road_style(r); lift = LAYER[st] + 0.004 * (k % 7)
+    if r["kind"] == "steps" and any(np.linalg.norm(P[0]-[x,hill_z(x)]) < .3 for x in HILL_X[:2]): continue
+    if r["kind"] == "steps" and np.linalg.norm(P[0]-CLUB_FOOT)<.3: continue
     if r["kind"] == "steps" and draw_steps(P, hw, lift): continue
     if r.get("park") and float(np.median(near_path(P[:, 0], P[:, 1]))) < 1.2: continue          # 공원 산책길과 같은 길(OSM 두 벌): 한 번만 (아래 산책길에서 계단까지 그려요)
     if r.get("park"):
-        _done = False
-        for a0, a1, steep in steep_runs(P):
-            R_ = P[a0:a1 + 1]
-            if len(R_) < 2: continue
-            if steep and draw_steps(R_, hw, lift): continue
-            T2, N2 = normals(R_); strip(edge_line(R_, T2, N2, hw), edge_line(R_, T2, N2, -hw), lift, hexcol("#c4baa6"), hexcol("#b2a893"))
+        park_walk(P, hw, lift, hexcol("#c4baa6"), hexcol("#b2a893"))
         continue
     c1, c2 = {"asph": (C["asph"], C["asph2"]), "brick": (C["brick"], C["brick2"]), "cobble": (C["cobble"], C["cobble2"]), "conc": (C["conc"], C["conc2"]),
               "park": (hexcol("#c4baa6"), hexcol("#b2a893"))}[st]
     walk = st == "brick" and hw > 3.5                                                             # 붉은 벽돌길 가장자리 회색 보도
     inner = hw - 1.6 if walk else hw
+    if r["name"] == "차이나타운로44번길" and walk and np.ptp(P[:,0]) > 120:
+        brick_paving(P,T,N,inner,hw,lift)
+        continue
     nc = max(1, int(math.ceil(2 * inner / 3.5)))                                                  # 너비도 3.5 m 쯤씩 나눠 땅 굴곡을 따라가요
     offs = np.linspace(inner, -inner, nc + 1); E = [edge_line(P, T, N, o) for o in offs]
     for j in range(nc): strip(E[j], E[j + 1], lift, c1, c2)
@@ -578,6 +815,57 @@ def tri_poly(pts):
     if len(idx) == 3: out.append(tuple(idx))
     return out, sg
 
+# 실제로 읽어야 하는 현판과 수레 메뉴는 12칸짜리 획으로 그려요. 왼쪽 위가 (0, 0).
+# 각 튜플은 이어 그릴 점들. 평면에 그려 글꼴 파일이나 추가 재질이 필요 없어요.
+_CN_STROKES = {
+    "탕": [(5,1,0,1,0,6,5,6),(0,3.5,5,3.5),(8,0,8,7),(8,3,11,3),("o",5,9.6,2.3)],
+    "후": [(4,0,8,0),(1,2,11,2),("o",6,5,2),(0,9,12,9),(6,9,6,12)],
+    "루": [(2,1,10,1,10,3.5,2,3.5,2,6,10,6),(0,8.5,12,8.5),(6,8.5,6,12)],
+    "월": [("o",3,2,2),(0,5.2,6.5,5.2),(3.5,5,3.5,7),(6,6.5,10,6.5),(10,0,10,8),(2,8,10,8,10,10,2,10,2,12,10,12)],
+    "병": [(0,0,0,6,5,6,5,0),(0,3,5,3),(6.5,2,10,2),(6.5,5,10,5),(10,0,10,7),("o",5,9.7,2.3)],
+    "자": [(0,1,7,1),(4,1,4,6,0,10),(4,6,7,10),(9,0,9,12),(9,5,12,5)],
+    "장": [(0,1,6,1),(3,1,3,3,0,6),(3,3,6,6),(9,0,9,7),(9,3,12,3),("o",5.5,9.6,2.4)],
+    "면": [(0,1,5,1,5,6,0,6,0,1),(6,2,10,2),(6,5,10,5),(10,0,10,9),(2,8,2,12,10,12)],
+    "선": [(3,0,3,3,0,7),(3,3,6,7),(6,4,10,4),(10,0,10,9),(2,8,2,12,10,12)],
+    "린": [(0,1,6,1,6,3.5,0,3.5,0,6,6,6),(10,0,10,8),(2,8,2,12,10,12)],
+    "문": [(2,0,10,0,10,4,2,4,2,0),(0,6,12,6),(6,6,6,9),(2,8,2,12,10,12)],
+
+    "中": [(1,3,11,3,11,9,1,9,1,3), (6,0,6,12)],
+    "華": [(1,1.5,11,1.5), (3.5,0,3.5,3), (8.5,0,8.5,3), (1,4,11,4), (0,6,12,6),
+          (1,8,11,8), (1,10,11,10), (6,4,6,12), (3,4,3,8), (9,4,9,8)],
+    "街": [(2,0,0,2.5), (2,3,0,6), (1.4,4,1.4,12), (3.5,2,7.5,2), (5.5,0,5.5,4),
+          (3,4,8,4), (3.5,7,7.5,7), (5.5,5.5,5.5,10), (3,10.5,8,9.5),
+          (9,1,12,1), (8.8,4.5,12,4.5), (10.5,4.5,10.5,11.6,9,11)],
+    "共": [(1,3,11,3), (4,0,4,7), (8,0,8,7), (0,7,12,7), (4,9,1,12), (8,9,11,12)],
+    "和": [(0,2,5,0.5), (0,5,5.5,5), (3,1.5,3,12), (3,5,0,10), (3,5,5,8), (7,2.5,11.5,2.5,11.5,10,7,10,7,2.5)],
+    "春": [(1.5,1.5,10.5,1.5), (2,3.5,10,3.5), (0,5.5,12,5.5), (6,0,5,4,3,7,0,9),
+          (8,5.5,9,7,12,9), (3,7.5,9,7.5,9,12,3,12,3,7.5), (3,9.7,9,9.7)],
+    "화": [(2,0,5,0), (0,2,7,2), (3.5,7,3.5,10), (0,10,7.5,9.5), (9,0,9,12), (9,5,12,5), ("o",3.5,5.1,1.9)],
+    "덕": [(5,1,0,1,0,6,5,6), (6,3.5,10,3.5), (10,0,10,7), (1,8.5,10,8.5,10,12)],
+    "만": [(0,1,5,1,5,6,0,6,0,1), (9,0,9,8), (9,3.5,12,3.5), (2,8,2,12,10,12)],
+    "두": [(10,0,2,0,2,5,10,5), (0,8,12,8), (6,8,6,12)],
+    "공": [(2,0,10,0,10,4), (5,2.5,5,5.5), (0,5.5,12,5.5), ("o",6,9.5,2.4)],
+    "갈": [(0,0,5,0,5,4), (9,0,9,5), (9,2,12,2), (1,6.5,9,6.5,9,9.2,1,9.2,1,12,10,12)],
+    "빵": [(0,0,0,5.5,3,5.5,3,0), (0,2.5,3,2.5), (4.6,0,4.6,5.5,7.6,5.5,7.6,0), (4.6,2.5,7.6,2.5),
+          (10,0,10,6), (10,3,12,3), ("o",5.5,9.7,2.3)],
+}
+def cn_label(mm, text, cy, size, pitch, z, col, weight=0.95, cx=0):
+    unit = size / 12
+    for i, ch in enumerate(text):
+        x = cx + (i - (len(text) - 1) / 2) * pitch
+        for path in _CN_STROKES[ch]:
+            if path[0] == "o":
+                _, u, v, r = path
+                pts = [(u + r * math.cos(a), v + r * math.sin(a)) for a in np.linspace(0, 2 * np.pi, 11)]
+            else:
+                pts = list(zip(path[::2], path[1::2]))
+            for (u, v), (a, b) in zip(pts, pts[1:]):
+                d = np.array([a - u, v - b, 0]) * (weight * unit / (2 * math.hypot(a - u, v - b)))
+                n = np.array([-d[1], d[0], 0])
+                p0 = np.array([x + (u - 6) * unit, cy + (6 - v) * unit, z]) - d
+                p1 = np.array([x + (a - 6) * unit, cy + (6 - b) * unit, z]) + d
+                mm.quad(p0 - n, p1 - n, p1 + n, p0 + n, col)
+
 def facade(mm, w, style, k, floors_h, top_h, rname=""):
     """가게 앞면 한 칸(로컬: 가운데 x = 0, 앞면 z = 0, 앞 = +z, 바닥 y = 0). w = 칸 너비."""
     if style == "cn":                                                                                    # 사진: 붉은 기둥·금색 글씨 간판·초록 기와 처마·홍등
@@ -607,13 +895,21 @@ def facade(mm, w, style, k, floors_h, top_h, rname=""):
         sign = hexcol(["#c8312c", "#1f3f6f", "#1c1c1e", "#c8312c", "#2f6a4f"][k % 5])
         if near: bordered_sign(mm, 0, 3.02, w - 0.3, 0.83, 0.13, sign, GOLD if k % 5 != 1 else hexcol("#e9e1cc"), depth=0.14, bw=0.07)   # 가로 간판 (금테)
         else: mm.box((0, 3.02, 0.2), (w - 0.3, 0.83, 0.14), sign)
-        nch = max(2, int((w - 1.0) / 0.9)); gc = GOLD if k % 5 != 3 else hexcol("#f6ead0")
-        for i in range(nch): glyph(mm, -(nch - 1) * 0.45 + i * 0.9, 3.44, 0.56, 0.28, gc, k * 13 + i)  # 금색 한자 (획)
+        name = ("화덕만두","공갈빵","월병","탕후루","자장면","만두")[k % 6]
+        size = min(.49,(w-.72)/(1.22*len(name)))
+        gc = hexcol("#fff2bc") if k % 5 != 3 else hexcol("#fffbea")
+        cn_label(mm, name, 3.44, size, size*1.22, .305, gc, weight=1.21)
+        if near:
+            # 두 짝 유리문, 황동 손잡이와 무늬 띠
+            slab(mm,-.038,.038,.28,2.31,.07,.14,fr)
+            for side in (-1,1):
+                mm.box((side*.135,.98,.16),(.037,.42,.065),GOLD)
+                mm.box((side*dw*.25,.88,.083),(dw*.41,.046,.02),GOLD2)
         tiles = (hexcol("#2f7a5a"), hexcol("#3a8a66")) if k % 3 else (hexcol("#c9a23a"), hexcol("#b8902e"))
         tile_eave(mm, -w / 2 - 0.04, w / 2 + 0.04, 4.2, 3.86, 0.05, 1.05, tiles[0], tiles[1], hexcol("#c8312c"), DAN_G, rib=0.36, lite=not near)   # 1층 위 기와 처마
         for u in (-w / 2 + 0.2, w / 2 - 0.2):                                                            # 처마 받침 까치발 (금·초록)
             mm.beam((u, 3.4, 0.34), (u, 3.72, 0.92), 0.12, 0.12, DAN_G)
-        red_lantern(mm, 0.0, 3.76, 0.85, r=0.24)
+        for u in (-.33*w,.33*w) if near else (.33*w,): red_lantern(mm,u,3.76,.85,r=.227,segments=10)
         if floors_h > 6.0 and k % 2 == 0:                                                                 # 2층 발코니: 단청 바닥판 · 까치발 · 회(回)무늬 난간
             rc = hexcol("#2f7a5a") if k % 4 else hexcol("#c8312c")
             slab(mm, -w / 2 + 0.2, w / 2 - 0.2, 4.45, 4.6, 0.0, 0.95, hexcol("#6a2a22"), top=hexcol("#8a3a2e"))
@@ -622,10 +918,15 @@ def facade(mm, w, style, k, floors_h, top_h, rname=""):
             else: railing(mm, [(-w / 2 + 0.3, 0.88), (w / 2 - 0.3, 0.88)], 4.6, 0.85, rc, post=0.9, w=0.05, bars=2)
         if k % 4 == 1 and top_h > 7.0:                                                                     # 세로 간판 (팔걸이로 벽에 매달아요)
             u = w / 2 - 0.45; hh = min(3.6, top_h - 5.0); vc = hexcol("#c8312c") if k % 2 else hexcol("#e0b23a")
-            mm.box((u, 4.5, 0.45), (0.45, hh, 0.12), vc)
-            for y_, d_ in ((4.5, 0.0), (4.5 + hh - 0.05, 0.0)): mm.box((u, y_ - 0.04, 0.45), (0.53, 0.08, 0.16), GOLD)
-            for y_ in (4.7, 4.5 + hh - 0.25): mm.beam((u, y_, 0.0), (u, y_, 0.4), 0.05, 0.05, hexcol("#2a2a2a"))
-            for i in range(int(hh / 0.6)): glyph(mm, u, 4.75 + i * 0.6 + 0.2, 0.3, 0.52, GOLD if k % 2 else hexcol("#c8312c"), k * 7 + i)
+            # 길을 따라 걸을 때도 읽히도록 세로 간판을 벽과 직각으로 달아요.
+            mm.box((u,4.5,.68),(.15,hh,1.1),vc)
+            for yy in (4.5,4.5+hh-.07): mm.box((u,yy,.61),(.2,.07,1.26),GOLD)
+            pitch = min(.78,(hh-.24)/len(name))
+            for side in (-1,1):
+                letters=Mesh()
+                for idx,ch in enumerate(name):
+                    cn_label(letters,ch,4.5+hh/2+pitch*((len(name)-1)*.5-idx),pitch*.75,0,0,gc,weight=1.26)
+                place(mm,letters,u+side*.105,0,.68,side*np.pi/2)
     elif style == "jp":
         kind = k % 3
         if kind < 2:                                                                                     # 일본식 목조 상점
@@ -774,7 +1075,7 @@ def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind
     if style == "cn" and n == 4 and area < 260 and rnd.chance(0.45):                                     # 초록·노란 기와 지붕
         e = [np.hypot(poly[(i + 1) % 4][0] - poly[i][0], poly[(i + 1) % 4][1] - poly[i][1]) for i in range(4)]
         i = int(np.argmax(e)); d = np.array(poly[(i + 1) % 4]) - np.array(poly[i]); yaw_r = -math.atan2(d[1], d[0])
-        tile = (hexcol("#2f7a5a"), hexcol("#3a8a66")) if rnd.chance(0.6) else (hexcol("#d9a43a"), hexcol("#c8932e"))
+        tile = (hexcol("#2f7a5a"), hexcol("#3a8a66")) if rnd.chance(0.6) else (hexcol("#f9b631"), hexcol("#e3901b"))
         hanok_roof(m, cx, top + 0.45, cz, e[i] - 0.6, min(e[(i + 1) % 4], e[(i + 3) % 4]) - 0.6, yaw=yaw_r, rise=1.5, oh=0.7, tile=tile[0], tile2=tile[1],
                    under=hexcol("#c8312c"), curl=0.55, ridge=hexcol("#c9a23a"), hip=False); roofed = True
     elif style == "jp" and n == 4 and area < 300 and rnd.chance(0.6):                                    # 박공 기와지붕
@@ -814,7 +1115,10 @@ def _club_front_zone():
         q = (a + b) / 2 + nn * 4.0; dd = nearest_road(q[0], q[1])[0][0]
         if best is None or dd < best[0]: best = (dd, a, b, nn)
     _, a, b, nn = best; t_ = (b - a) / np.hypot(*(b - a))
-    return np.array([a - t_ * 2, b + t_ * 2, b + t_ * 2 + nn * 13, a - t_ * 2 + nn * 13])
+    # 정면 마당에서 시작할 때 카메라 뒤로 이어지는 좁은 시야도 비운다.
+    center = (a + b) / 2
+    return np.array([a-t_*2,b+t_*2,b+t_*2+nn*13,center+t_*4+nn*13,
+                     center+t_*4+nn*28,center-t_*4+nn*28,center-t_*4+nn*13,a-t_*2+nn*13])
 CLUB_FRONT = _club_front_zone()
 # 1) 지도에 있는 건물
 SPECIAL = [GONGHWA, JJAJANG, BANK18, PORTMUS]
@@ -923,47 +1227,63 @@ bus_stop(-63.8, 4.0)
 SPOT["start"] = (-64.0, 0.06, -9.0)                                                    # 역 앞 광장 남쪽, 패루가 보이는 곳
 
 # 횡단보도 (역 앞 → 패루) · 신호등
-CWZ = -12.5
-for x in np.arange(-62.0, -47.6, 1.0): m.box((x + 0.25, 0.0, CWZ), (0.5, 0.075, 5.0), C["line"])
+CWZ = -11.5
+# 제물량로의 포장과 중앙선보다 높게 노면을 따라가며 그려요.
+for offset in np.linspace(-6.95,6.95,15):
+    center = JUNCTION - ROAD_AXIS*.42 + ROAD_EAST*offset
+    stripe = center + np.linspace(-2.48,2.48,6)[:,None]*ROAD_AXIS
+    strip(stripe-.26*ROAD_EAST,stripe+.26*ROAD_EAST,LAYER["asph"]+.068,C["line"],hexcol("#faf7e9"))
+
 def ped_signal(x, z, yaw):
     m.cyl((x, z), 0.07, 0.07, 0.06, 3.3, hexcol("#8e9297"), seg=8); R = frame(x, z, yaw); cx, cz = R(0.18, 0)
     m.box((cx, 2.3, cz), (0.32, 1.0, 0.42), hexcol("#1e1f22"), yaw=yaw); fx_, fz_ = R(0.35, 0)
     m.box((fx_, 2.85, fz_), (0.03, 0.34, 0.3), hexcol("#4a2522"), yaw=yaw); m.box((fx_, 2.4, fz_), (0.03, 0.34, 0.3), hexcol("#7cf0a0"), yaw=yaw)
-ped_signal(-62.8, CWZ - 3.0, 0.0); ped_signal(-47.2, CWZ + 3.0, np.pi)
+ped_signal(-61.2, CWZ - 1.4, 0.0); ped_signal(-43.95, CWZ + 1.55, np.pi)
 
 # 제1패루 (中華街): 붉은 기둥 네 개, 단청 들보, 현판, 처마가 크게 들린 노란 기와지붕 세 개, 돌사자
-def paeru(M):
-    gold_tile, gold2 = hexcol("#d9a43a"), hexcol("#c8932e")
+def paeru(M, title="中華街"):
+    gold_tile, gold2 = hexcol("#f9b631"), hexcol("#e3901b")
     stone, stone2 = hexcol("#cfcac0"), hexcol("#e2ded5")
     for z in (-6.0, -2.9, 2.9, 6.0):                                                                     # 기둥: 두 단 돌 받침 · 북돌(포고석) · 금빛 용 기둥
         h = 7.6 if abs(z) < 3 else 6.0
         M.box((0, -0.6, z), (1.3, 1.1, 1.3), stone); M.box((0, 0.5, z), (1.42, 0.12, 1.42), stone2); M.box((0, 0.62, z), (0.98, 0.28, 0.98), stone, top=stone2)
-        M.cyl((0, z), 0.38, 0.36, 0.9, h, PILLAR, seg=16)
+        M.cyl((0, z), 0.38, 0.36, 0.9, h, PILLAR, seg=24)
         for s in (-1, 1):                                                                                # 북돌: 받침 위에 둥근 북을 세워 기둥을 앞뒤로 잡아요
             M.box((s * 0.71, -0.6, z), (0.36, 1.62, 0.44), stone, top=stone2)
-            tube(M, [(s * 0.71, 1.4, z - 0.19), (s * 0.71, 1.4, z + 0.19)], [0.4, 0.4], stone2, n=16)
-            for e in (-1, 1): disc(M, (s * 0.71, 1.4, z + e * 0.19), (0, 0, e), 0.4, stone2, n=16, ring=(0.26, hexcol("#b9b3a6")))
-        M.cyl((0, z), 0.42, 0.42, 0.9, 1.05, GOLD, seg=16); M.cyl((0, z), 0.4, 0.4, h - 0.45, h - 0.3, GOLD, seg=16, cap=False)
+            tube(M, [(s * 0.71, 1.4, z - 0.19), (s * 0.71, 1.4, z + 0.19)], [0.4, 0.4], stone2, n=20)
+            for e in (-1, 1): disc(M, (s * 0.71, 1.4, z + e * 0.19), (0, 0, e), 0.4, stone2, n=20, ring=(0.26, hexcol("#b9b3a6")))
+        M.cyl((0, z), 0.42, 0.42, 0.9, 1.05, GOLD, seg=24); M.cyl((0, z), 0.4, 0.4, h - 0.45, h - 0.3, GOLD, seg=24, cap=False)
         if abs(z) > 3:                                                                                   # 바깥 기둥: 금빛 판에 휘감은 용 (사진: 기둥을 감싼 금색 용 조각)
-            M.cyl((0, z), 0.44, 0.44, 1.05, 4.1, GOLD2, seg=16)
-            for y_ in (1.05, 3.98): M.cyl((0, z), 0.48, 0.48, y_, y_ + 0.12, DAN_G, seg=16)
+            M.cyl((0, z), 0.44, 0.44, 1.05, 4.1, GOLD2, seg=24)
+            for y_ in (1.05, 3.98): M.cyl((0, z), 0.48, 0.48, y_, y_ + 0.12, DAN_G, seg=24)
             ts = np.linspace(0, 1, 24); sgn = 1 if z > 0 else -1
             pts = [(0.47 * np.cos(sgn * 2 * np.pi * 1.6 * t), 1.35 + 2.4 * t, z + 0.47 * np.sin(sgn * 2 * np.pi * 1.6 * t)) for t in ts]
             tube(M, pts, [0.035 + 0.06 * np.sin(np.pi * min(1, t * 1.25)) for t in ts], hexcol("#f0cc55"), n=7)
-            hx, hy, hz = pts[-1]; sphere(M, hx, hy + 0.05, hz, 0.15, hexcol("#e9c24a"), seg=8, rings=4)
-            sphere(M, 0.5, 2.9, z, 0.13, hexcol("#d8272b"), seg=8, rings=4)                               # 여의주
+            hx, hy, hz = pts[-1]; sphere(M, hx, hy + 0.05, hz, 0.15, hexcol("#e9c24a"), seg=12, rings=6)
+            sphere(M, 0.5, 2.9, z, 0.13, hexcol("#d8272b"), seg=12, rings=6)                               # 여의주
     def beams(z0, z1, ytop, n=3):
         for i in range(n):
             y = ytop - i * 0.55
             M.box((0, y, (z0 + z1) / 2), (0.55, 0.45, abs(z1 - z0) + 0.7), [DAN_G, DAN_B, DAN_R][i % 3])
-            for k in range(int(abs(z1 - z0) / 0.7)):
-                zz = min(z0, z1) + 0.35 + k * 0.7
-                for s in (-1, 1): M.box((s * 0.285, y + 0.08, zz), (0.02, 0.3, 0.5), [GOLD, hexcol("#f2efe6"), hexcol("#2f6a8f")][(i + k) % 3])
+            # 청록 바탕, 금빛 이중 띠 안에 연꽃과 마름모를 교대로 배치해요.
+            nmed = round(abs(z1-z0)/.8)
+            for side in (-1,1):
+                for yy in (y+.045,y+.40):
+                    M.box((side*.285,yy,(z0+z1)*.5),(.04,.035,z1-z0),GOLD)
+                for zz in np.linspace(z0,z1,2*nmed+1)[1::2]:
+                    if abs(zz)<1.47 and y<6.7: continue
+                    x = side*.31
+                    for flip in (-1,1):
+                        M.quad((x,y+.22,zz+flip*.06),(x,y+.355,zz+flip*.22),
+                               (x,y+.22,zz+flip*.35),(x,y+.085,zz+flip*.22),hexcol("#71d9be"))
+                        M.quad((x+side*.014,y+.22,zz+flip*.125),(x+side*.014,y+.292,zz+flip*.22),
+                               (x+side*.014,y+.22,zz+flip*.30),(x+side*.014,y+.148,zz+flip*.22),GOLD)
+                    disc(M,(x+side*.012,y+.22,zz),(side,0,0),.138,hexcol("#ffdf78"),n=10,ring=(.082,DAN_R))
     beams(-2.9, 2.9, 6.7); beams(-6.0, -2.9, 5.2, 2); beams(2.9, 6.0, 5.2, 2)
     M.box((0, 5.42, 0), (0.7, 1.56, 2.9), hexcol("#1f3f6f"))                                           # 현판 '中華街': 파란 바탕 · 금테 · 금색 글씨 (양쪽 면)
     for sx in (-1, 1):
         pl = Mesh(); bordered_sign(pl, 0, 5.42, 2.9, 1.56, 0.0, hexcol("#1f3f6f"), GOLD, depth=0.0, bw=0.12)
-        for i in range(3): glyph(pl, -0.85 + i * 0.85, 6.2, 0.72, 0.05, GOLD, 77 + i)
+        cn_label(pl, title, 6.2, 0.71, 0.865, 0.04, hexcol("#ffe08c"), weight=1.12)
         place(M, pl, sx * 0.35, 0.0, 0.0, sx * np.pi / 2)
     for zc_, zs in ((0.0, 2.9), (-4.45, 1.55), (4.45, 1.55)):                                           # 들보 아래 금빛 낙양각(雀替)
         yb_ = 5.6 if zc_ == 0 else 4.65
@@ -983,10 +1303,21 @@ def paeru(M):
                 M.box((sx * (xo + 0.16), y0 + 0.26, zz), (0.32, 0.14, 0.28), GOLD)
     dougong(0.55, 7.33, -3.2, 3.2)
     for s in (-1, 1): dougong(0.45, 5.78, s * 4.45 - 1.55, s * 4.45 + 1.55)
-    hanok_roof(M, 0, 7.9, 0.0, 6.6, 1.4, yaw=-np.pi / 2, rise=1.3, oh=1.0, tile=gold_tile, tile2=gold2, under=DAN_G, curl=0.9, ridge=hexcol("#2f7a5a"), hip=False)
+    hanok_roof(M, 0, 7.9, 0.0, 6.6, 1.4, yaw=-np.pi / 2, rise=1.3, oh=1.0, tile=gold_tile, tile2=gold2, under=DAN_G, ns=18, curl=0.9, ridge=hexcol("#d59332"), hip=False)
     for s in (-1, 1):
         zc_ = s * 4.45; M.box((0, 5.75, zc_), (0.9, 0.4, 3.6), DAN_G)
-        hanok_roof(M, 0, 6.35, zc_, 3.2, 1.2, yaw=-np.pi / 2, rise=1.0, oh=0.8, tile=gold_tile, tile2=gold2, under=DAN_G, curl=0.9, ridge=hexcol("#2f7a5a"), hip=False)
+        hanok_roof(M, 0, 6.35, zc_, 3.2, 1.2, yaw=-np.pi / 2, rise=1.0, oh=0.8, tile=gold_tile, tile2=gold2, under=DAN_G, ns=18, curl=0.9, ridge=hexcol("#d59332"), hip=False)
+    # 기와 골과 막새의 높이는 지붕의 3단 곡면을 그대로 따라가요.
+    for center,a,b,e,rise,limit in ((0,4.3,1.7,7.9,1.3,2.95),(-4.45,2.4,1.4,6.35,1.,1.3),(4.45,2.4,1.4,6.35,1.,1.3)):
+        for side in (-1,1):
+            for u in np.linspace(-a,a,round(2*a/.235)+1):
+                lift=rise*.9*(abs(u)/a)**5
+                end=np.clip(u,-limit,limit)
+                edge=(side*b,e-.23+lift,center+u)
+                bend=(side*b*.55,e+rise*.3+lift*.3+.02,center+u*.55+end*.45)
+                peak=(0,e+rise+.02,center+end)
+                tube(M,[edge,bend,peak],[.072,.061,.052],hexcol("#ffce50"),n=6)
+                disc(M,(side*(b+.078),edge[1]-.045,center+u),(side,0,0),.088,GOLD,n=8,ring=(.043,hexcol("#ffe799")))
     for zc_, r_, yr in ((0.0, 2.95, 7.9 + 1.3 + 0.12), (-4.45, 1.3, 6.35 + 1.0 + 0.12), (4.45, 1.3, 6.35 + 1.0 + 0.12)):   # 용마루 양 끝 치미 · 가운데 보주
         for e in (-1, 1):
             zz = lambda d: zc_ + e * (r_ + d)
@@ -1003,7 +1334,7 @@ gp, gh, gt, gn = road_point(MAIN, -43.0)
 place(m, build(paeru), gp[0], gh, gp[1], yaw=-math.atan2(gt[1], gt[0]))
 SPOT["gate"] = (gp[0] + gt[0] * 6, gh + 0.06, gp[1] + gt[1] * 6)
 # 제3패루 선린문: 차이나타운에서 자유공원으로 오르는 큰 계단 가운데 (구글 지도 표시 자리). 계단은 동쪽(+x)으로 올라가요.
-_sl = np.array([225.0, -28.0]); place(m, build(paeru), _sl[0], H1(*_sl) + 0.25, _sl[1], yaw=0.0)
+_sl = np.array([HILL_X[1], HILL_Z[1]]); place(m, build(paeru, "선린문"), _sl[0], H1(*_sl) + 0.25, _sl[1], yaw=0.0)
 mark_poly(np.array([_sl + [-2, -7], _sl + [2, -7], _sl + [2, 7], _sl + [-2, 7]]))
 
 # 큰길 위 빨간 등 줄 (흔들려요) · 가게 앞 깃발 · 요리사 · 판매대
@@ -1011,7 +1342,7 @@ def lantern_string(mm, span, n, sag=0.5):
     zs = np.linspace(-span / 2, span / 2, n + 2)[1:-1]
     pts = [(0.0, -sag * (1 - (2 * z / span) ** 2), z) for z in np.linspace(-span / 2, span / 2, 12)]
     for a, b in zip(pts[:-1], pts[1:]): mm.beam(a, b, 0.025, 0.025, hexcol("#2a2a2a"))
-    for z in zs: red_lantern(mm, 0.0, -sag * (1 - (2 * z / span) ** 2), z, r=0.3)
+    for z in zs: red_lantern(mm, 0.0, -sag * (1 - (2 * z / span) ** 2), z, r=0.3, segments=12)
 STR = build(lantern_string, 2 * MAIN["hw"] + 3.0, 5)
 li = 0
 for rr in [MAIN] + [r for r in ROADS if r["name"] == "차이나타운로" and r["P"][:, 1].max() > 50]:
@@ -1069,10 +1400,10 @@ def gonghwa_front(M, w, h):
             M.box((u, f * 3.4 + 0.6, 0.05), (1.6, 2.0, 0.06), C["glass"])
             win_frame(M, u - 0.8, u + 0.8, f * 3.4 + 0.6, f * 3.4 + 2.6, 0.08, hexcol("#efe2c2"), t=0.1, d=0.08, mull=2, transom=f * 3.4 + 2.0, head=GOLD)
         lattice_rail(M, -w / 2 + 0.7, w / 2 - 0.7, f * 3.4 + 0.15, 0.8, 0.34, hexcol("#c8312c"), post_col=hexcol("#c8312c"), step=1.2, cap=GOLD)   # 붉은 회(回)무늬 난간
-        for u in np.linspace(-w / 2 + 1.6, w / 2 - 1.6, 5): red_lantern(M, u, f * 3.4 - 0.4, 0.55, r=0.26)
+        for u in np.linspace(-w / 2 + 1.6, w / 2 - 1.6, 5): red_lantern(M, u, f * 3.4 - 0.4, 0.55, r=0.26, segments=12)
     M.box((0, 3.4, 0.45), (w * 0.6, 1.6, 0.2), hexcol("#1c1c1e"))                                        # 큰 간판 '共和春': 검은 바탕 · 붉은 판 · 금테 · 금 글씨
     bordered_sign(M, 0, 3.5, w * 0.6 - 0.3, 1.4, 0.55, hexcol("#c8312c"), GOLD, depth=0.04, bw=0.1)
-    for i in range(3): glyph(M, -2.2 + i * 2.2, 4.2, 1.15, 0.64, GOLD, 300 + i)
+    cn_label(M, "共和春", 4.2, 0.99, min(2.2, w * 0.19), 0.62, GOLD, weight=1.1)
 gw = Mesh(); gonghwa_front(gw, L - 0.4, top - yb); mid = (a + b) / 2; g_front = H1(*(mid + nn * 3))
 place(m, gw, mid[0] + nn[0] * 0.02, g_front, mid[1] + nn[1] * 0.02, math.atan2(nn[0], nn[1]))
 gc = GONGHWA.mean(0); gd = (b - a) / L
@@ -1126,7 +1457,10 @@ def jjajang_front(M, w, ht=8.6):
         arch(cx, 7.15, 0.62, 0.82, 0.45, (rb, rb2, rb), 0.09, nk=9)                                     # 위층 창 위 붉은 벽돌 아치
     for j, (col, u) in enumerate(((hexcol("#c8312c"), -w / 3), (hexcol("#1c1c1e"), 0.0), (hexcol("#c8312c"), w / 3))):
         sw = min(5.0, w / 3 - 0.6); bordered_sign(M, u, 3.35, sw, 1.0, 0.12, col, hexcol("#2a1a14") if j != 1 else GOLD2, depth=0.12, bw=0.09)
-        kk = 4 if j != 1 else 3
+        if j == 1:
+            cn_label(M, "共和春", 3.85, 0.64, min(1.45, sw * 0.30), 0.26, GOLD, cx=u)
+            continue
+        kk = 4
         for k in range(kk): glyph(M, u - 1.5 + k * 3.0 / (kk - 1), 3.85, 0.68, 0.25, GOLD, 500 + j * 10 + k)
 jw = Mesh(); mid = (a + b) / 2; j_front = H1(*(mid + nn * 3)); jjajang_front(jw, L - 0.3, top - j_front)
 place(m, jw, mid[0] + nn[0] * 0.02, j_front, mid[1] + nn[1] * 0.02, math.atan2(nn[0], nn[1]))
@@ -1340,7 +1674,7 @@ for r in [r for r in ROADS if r["name"].startswith("차이나타운로") and r["
         T_ = T[i]; m.beam((q[0] - T_[0] * 0.3, y + 3.3, q[1] - T_[1] * 0.3), (q[0] + T_[0] * 0.3, y + 3.3, q[1] + T_[1] * 0.3), 0.06, 0.62, GOLD2)   # 금빛 용 판
         for e in (-1, 1): disc(m, (q[0] + N[i][0] * 0.035 * e, y + 3.3, q[1] + N[i][1] * 0.035 * e), (N[i][0] * e, 0, N[i][1] * e), 0.16, hexcol("#d8272b"), n=10, ring=(0.09, GOLD))
         m.beam((q[0], y + 3.6, q[1]), (q[0] - N[i][0] * 0.6, y + 3.6, q[1] - N[i][1] * 0.6), 0.06, 0.06, hexcol("#9c2a22"))
-        red_lantern(m, q[0] - N[i][0] * 0.6, y + 3.55, q[1] - N[i][1] * 0.6, r=0.28); GLOW["red"].append([round(float(q[0] - N[i][0] * 0.6), 2), round(y + 3.5, 2), round(float(q[1] - N[i][1] * 0.6), 2)])
+        red_lantern(m, q[0] - N[i][0] * 0.6, y + 3.55, q[1] - N[i][1] * 0.6, r=0.28, segments=12); GLOW["red"].append([round(float(q[0] - N[i][0] * 0.6), 2), round(y + 3.5, 2), round(float(q[1] - N[i][1] * 0.6), 2)])
 
 m = _m_main
 # ── 자유공원 (2026-12-14) ───────────────────────────────────────────────────
@@ -1428,17 +1762,22 @@ print("school field", _okf)
 _yo = np.array([424.0, 51.0]); pavilion(m, _yo[0], H1(*_yo) + 0.15, _yo[1], 0.35, 4.6, 4.6, nL=2, nD=2, col_h=2.9, rail=True, base=hexcol("#c9c1b0"))
 mark_poly(np.array([_yo + [-4, -4], _yo + [4, -4], _yo + [4, 4], _yo + [-4, 4]]))
 for j_, Q in enumerate(PPATHS):
-    T, N = normals(Q)
-    for a0, a1, steep in steep_runs(Q):                                                              # 가파른 토막(약 10° 넘게)은 계단으로
-        R_ = Q[a0:a1 + 1] if a1 < len(Q) else Q[a0:]
-        if len(R_) < 2: continue
-        if steep and draw_steps(R_, 1.25, 0.17): continue
-        T2, N2 = normals(R_); strip(edge_line(R_, T2, N2, 1.25), edge_line(R_, T2, N2, -1.25), 0.17 + 0.004 * (j_ % 5), PATH_C, PATH_C2)
+    park_walk(Q, 1.25, 0.17 + 0.004 * (j_ % 5), PATH_C, PATH_C2, curb=True)
     for (x, z) in Q:
         i0, i1, j0, j1 = cells(x - 2.2, x + 2.2, z - 2.2, z + 2.2); OCC[j0:j1, i0:i1] = True
+# 마지막 계단까지 검사한 뒤 지형에만 반영해요. 건물과 길, 조각 위치의 기준 높이 H는 그대로예요.
+for vertex in m.p[ground_start:ground_end]:
+    vertex[1] = ground_heights[round((vertex[2] - IZ0) / GROUND_CELL), round((vertex[0] - IX0) / GROUND_CELL)]
+
 # 기념탑 광장: 꺼진 네모 광장 · 경사로 · 삼각 날 8개 (make_jayu_park.py 와 같은 모양)
+for _tri in _mon_edges:
+    m.tri(*_tri, mix(FOREST, FOREST2, .46))
+_mon_edges.clear()
 mon = Mesh(); JPK.plaza(mon); JPK.ramp(mon); JPK.blades(mon)
 place(m, mon, MON[0], Y_MON - JPK.GND, MON[1])
+_mon_detail = Mesh()
+JPK.walk_garden(_mon_detail)
+place(MD, _mon_detail, MON[0], Y_MON - JPK.GND, MON[1])
 mark_poly(np.array([MON + [-26, -26], MON + [26, -26], MON + [26, 26], MON + [-26, 26]]))
 _ra = _RO + JPK.RAMP_DIR * (JPK.RAMP_L + 3.0)
 SPOT["p-monument"] = (float(MON[0] + 4.5), float(Y_MON - JPK.GND + JPK.PLZ + 0.05), float(MON[1] + 6.5))
@@ -1536,77 +1875,161 @@ mark_poly(np.array([SJR + [-7.5, -7.5], SJR + [7.5, -7.5], SJR + [7.5, 7.5], SJR
 _aw = np.pi                                                                                          # 위층 서쪽 마루(바다 쪽, 계단 구멍 바깥 r 2.75 m)
 _sq = SJR + np.array([math.cos(_aw), math.sin(_aw)]) * 2.75; SPOT["p-sjr"] = (float(_sq[0]), float(DY1 + 0.06), float(_sq[1]))   # 위층 마루 위 (올라가야 주워요)
 _sq0 = SJR + [9.0, 0.0]; SPOT["p-sjr-start"] = (float(_sq0[0]), H1(*_sq0) + 0.06, float(_sq0[1]))
-# 제물포구락부(1901) — 사진(위키미디어 공용 'Former Jemulpo Club 20230430 005.jpg', Mobius6, CC BY-SA 4.0)을 보고 맞췄어요:
-#   흰 회벽 2층 · 연한 노란 밑돌(기단) · 앞 가운데로 조금 나온 부분 위 낮은 세모 박공(가운데 장식) · 굵은 처마 돌림띠 ·
-#   짙은 갈색 창틀의 길쭉한 창 · 청회색 함석 모임지붕(꼭대기는 작은 평평한 마루).
-CLUB = np.array(next(b["pts"] for b in D["buildings"] if b.get("name") == "제물포구락부"), float)
-mark_poly(CLUB)
-a, b, nn, L = edge_facing_road(CLUB); CW = hexcol("#f1eee6"); CW2 = hexcol("#dcd6c8"); CBASE = hexcol("#e3d3ae")
-yb, top = body(CLUB, 7.8, CW)
-cc = CLUB.mean(0); dcl = (b - a) / L
-D2 = float(min(np.hypot(*(CLUB[(i + 1) % 4] - CLUB[i])) for i in range(4)))                        # 짧은 변 = 집 깊이
-hanok_roof(m, cc[0], top, cc[1], L + 0.5, D2 + 0.5, yaw=-math.atan2(dcl[1], dcl[0]), rise=3.3, oh=0.9, tile=hexcol("#6d7b76"), tile2=hexcol("#77857f"),
-           under=CW, curl=0.0, ridge=hexcol("#5d6965"), hip=True)
-WINF = hexcol("#4e3224")
-def club_win(M, u, y0, y1):
-    M.box((u, y0, 0.04), (0.95, y1 - y0, 0.06), C["glass"])
-    win_frame(M, u - 0.48, u + 0.48, y0, y1, 0.08, WINF, t=0.1, d=0.08, mull=2, transom=y1 - 0.5, sill=CW2)   # 격자 나무 창틀
-    slab(M, u - 0.6, u + 0.6, y1 + 0.02, y1 + 0.22, 0.0, 0.12, CW2, sides=False)                     # 창 머리 돌림
-def club_side(M, w, front=False, drop=0.0):
-    slab(M, -w / 2, w / 2, -drop, 1.0, 0.0, 0.1, CBASE, top=CW2)                                    # 노란 밑돌(반지하 창 줄) — 비탈 아래쪽은 땅까지 길게
-    slab(M, -w / 2, w / 2, 4.05, 4.25, 0.0, 0.09, CW2, sides=False)                                 # 층 띠
-    slab(M, -w / 2, w / 2, 7.2, 7.8, 0.0, 0.22, CW2, sides=False)                                   # 처마 돌림띠
-    for s_ in (-1, 1): M.box((s_ * (w / 2 - 0.25), 1.0, 0.05), (0.5, 6.2, 0.1), CW2)                 # 모서리 붙임 기둥
-    n = max(2, int(w / 2.4)); xs = [(-w / 2 + (k + 0.5) * w / n) for k in range(n)]
-    if front:
-        bw = min(5.4, w * 0.36)
-        slab(M, -bw / 2, bw / 2, 0.0, 7.8, 0.1, 0.55, CW)                                            # 앞 가운데 나온 부분
-        tri = Mesh(); tri.tri((-bw / 2 - 0.3, 7.8, 0.6), (bw / 2 + 0.3, 7.8, 0.6), (0, 9.4, 0.6), CW)
-        tri.quad((-bw / 2 - 0.3, 7.8, 0.6), (0, 9.4, 0.6), (0, 9.4, -0.6), (-bw / 2 - 0.3, 7.8, -0.6), hexcol("#7a8781"))
-        tri.quad((0, 9.4, 0.6), (bw / 2 + 0.3, 7.8, 0.6), (bw / 2 + 0.3, 7.8, -0.6), (0, 9.4, -0.6), hexcol("#7a8781"))
-        place(M, tri, 0, 0, 0)                                                                       # 세모 박공
-        M.box((0, 8.2, 0.62), (1.4, 0.4, 0.06), CW2)                                                 # 박공 가운데 장식
-        for u in (-bw / 3, 0, bw / 3): club_win(M, u, 4.7, 6.8)
-        for u in (-bw / 3, bw / 3): club_win(M, u, 1.5, 3.5)
-        # 가운데 현관 (반지하 위 1층 마루로 오르는 돌계단 · 짙은 갈색 두 짝 문 · 격자 채광창 · 문 위 작은 차양)
-        #   자료: 벽돌조 지상 1층 + 반지하 1층, 격자무늬 나무 창틀 (인천시 '굿모닝인천', 디지털 인천문화유산 해설)
-        M.box((0, 1.0, 0.62), (1.7, 2.5, 0.08), hexcol("#35211a")); M.box((0, 3.5, 0.62), (1.7, 0.08, 0.1), CW2)
-        M.box((0, 3.6, 0.6), (1.6, 0.55, 0.06), C["glass"]); win_frame(M, -0.8, 0.8, 3.58, 4.15, 0.66, WINF, t=0.07, d=0.06, mull=3)
-        M.box((0, 2.25, 0.665), (0.05, 2.5, 0.03), hexcol("#2e1c14"))                                # 두 짝 문 사이 줄
-        # 돌계단: 문 앞 층계참에서 벽을 따라 옆으로 내려가요(비탈 아래쪽 반지하 집의 현관 — 앞 길로 튀어나오지 않게)
-        _hs = 1.0 + drop; _ns = max(4, int(math.ceil(_hs / 0.2))); _rs = _hs / _ns; _run = 0.28
-        slab(M, -1.1, 1.1, -drop, 1.0, 0.6, 2.0, CBASE, top=CW2)                                       # 층계참
-        for k in range(_ns):
-            x0_ = 1.1 + k * _run; yt = 1.0 - (k + 1) * _rs
-            slab(M, x0_, x0_ + _run, -drop, yt, 0.6, 2.0, CBASE, top=CW2)
-            slab(M, x0_, x0_ + _run, yt, yt + 0.55, 1.86, 2.0, CW2)                                    # 바깥쪽 낮은 돌난간 (디딤판을 따라 내려가요)
-        slab(M, -1.1, 1.1, 1.0, 1.55, 1.86, 2.0, CW2); slab(M, -1.24, -1.1, 1.0, 1.55, 0.6, 2.0, CW2)
-        slab(M, -1.3, 1.3, 4.25, 4.4, 0.6, 1.55, hexcol("#6d7b76"), top=hexcol("#77857f"))             # 문 위 차양 (지붕과 같은 양철 색)
-        for s_ in (-1, 1): M.beam((s_ * 1.1, 3.75, 0.66), (s_ * 1.1, 4.25, 1.45), 0.08, 0.08, CW2)
-        xs = [u for u in xs if abs(u) > bw / 2 + 0.6]
-        d_ = xs[0] if xs else -w / 2 + 1.2                                                           # 옆 현관 문 (짙은 갈색 두 짝)
-        M.box((d_, 1.0, 0.05), (1.4, 2.6, 0.06), WINF); slab(M, d_ - 0.9, d_ + 0.9, 0.0, 1.0, 0.1, 1.6, CW2, top=CBASE)
-        xs = xs[1:]
-    for u in xs: club_win(M, u, 4.7, 6.8); club_win(M, u, 1.5, 3.5)
-for i in range(4):
-    p0, p1 = CLUB[i], CLUB[(i + 1) % 4]; w_ = float(np.hypot(*(p1 - p0))); t_ = (p1 - p0) / w_
-    on = np.array([t_[1], -t_[0]]); mid_ = (p0 + p1) / 2
-    if np.dot(on, mid_ - cc) < 0: on = -on
-    # 비탈에 선 집: 처마 돌림띠가 지붕 밑(top)에 맞게 올리고, 그 아래 비탈 쪽은 밑돌을 땅까지 내려요 (위쪽 빈 벽 띠가 생기지 않게)
-    _isf = bool(np.allclose(p0, a) and np.allclose(p1, b))
-    _base = top - 7.8; _g = min(H1(*mid_), H1(*(mid_ + on * (0.6 + 0.32 * 14)))) if _isf else H1(*mid_); _drop = max(0.0, _base - _g + 0.3)
-    M_ = Mesh(); club_side(M_, w_ - 0.4, front=bool(np.allclose(p0, a) and np.allclose(p1, b)), drop=_drop)
-    place(m, M_, mid_[0], _base, mid_[1], math.atan2(on[0], on[1]))
-mid = (a + b) / 2
-_pc = mid + nn * 9.0; SPOT["p-club"] = (float(_pc[0]), H1(*_pc) + 0.06, float(_pc[1]))                 # 현관 돌계단 발치 앞 마당
-_cands = [mid + nn * o + dcl * s_ for o, s_ in ((12.0, 0.0), (11.0, 2.0), (11.0, -2.0), (10.0, 0.0), (9.0, 3.0), (9.0, -3.0))] + \
-         [mid + nn * o + dcl * s_ for o in (5.0, 7.0, 9.0) for s_ in (-14.0, 14.0, -10.0, 10.0)]          # 먼저: 구락부 정면 맞은편(정면이 화면 가운데), 안 되면 앞 길 위에서 비스듬히          # 구락부 앞 길 위에서 비스듬히 (골목·건물 속이 아닌 곳)
-_dd = nearest_road(np.array([q[0] for q in _cands]), np.array([q[1] for q in _cands]))
-_inb = lambda q: any(pip(np.array([q[0]]), np.array([q[1]]), np.array(b_["pts"], float))[0] for b_ in D["buildings"] if np.hypot(*(np.mean(b_["pts"], 0) - q)) < 40)
-_ok = [k for k in range(len(_cands)) if _dd[0][k] < _dd[2][k] - 0.8]                                 # 길 위만 (정면 맞은편은 OSM 에 없는 집 속일 수 있어요)
-print("club start cands", [(k, round(float(_dd[0][k]), 1), _inb(_cands[k])) for k in range(6)])
-_cs = _cands[_ok[0]] if _ok else mid + nn * 6.0 + dcl * 12.0
-SPOT["p-club-start"] = (float(_cs[0]), H1(*_cs) + 0.06, float(_cs[1]))
+# 제물포구락부. 인천투어 외관 사진과 길 쪽에서 본 구락부를 참고한 축약 모형.
+# https://itour.incheon.go.kr/ssst/ssst/detail.do?cotId=ITD21122909382535100
+# https://en.trippose.com/tour/jemulpo-gurakbu
+def jemulpo_club():
+    P = _CLUBP
+    mark_poly(P)
+    mark_poly(CLUB_FRONT)
+    a, b, N, width = edge_facing_road(P)
+    F = (a + b) / 2
+    right = np.array([N[1], -N[0]])
+    yaw = math.atan2(*N)
+    def site(u, v):
+        return F + right*u + N*v
+
+    # 비탈 윗변의 높이를 기준으로 잡으면 길 쪽에 5 m 넘는 빈 벽이 생긴다.
+    # 정면을 기준으로 뒤층이 언덕에 묻히는 구조를 잡고, 창은 노출된 층에만 낸다.
+    base = H1(*F) - .22
+    eaves = 9.0
+    body(P, base + eaves - H(P[:,0], P[:,1]).max(), hexcol("#f2ebdf"))
+    cream, ivory, stone, ochre, sill, wood, oak, glass, zinc, seam, iron = map(hexcol, (
+        "#f2ebdf", "#fff9ed", "#b3a48b", "#dec8a2", "#ded6c8", "#42281f", "#80503a",
+        "#40505a", "#72827f", "#465958", "#374041"))
+
+    # 사각 마루와 네 모서리 접합부, 함석판의 세로 이음매.
+    roof = Mesh()
+    center = P.mean(0)
+    half = width/2 + .53
+    deep = max(abs((P-center) @ N)) + .53
+    def ring(x, z, y):
+        return np.array([[-x,y,z],[x,y,z],[x,y,-z],[-x,y,-z]])
+    low = ring(half, deep, eaves+.08)
+    high = ring(half-deep+1.12, 1.12, eaves+2.97)
+    roof.box((0,eaves-.09,0), (2*half,.16,2*deep), seam)
+    roof.quad(*high, zinc)
+    for k in range(4):
+        l, r = low[k-1], low[k]
+        u, v = high[k-1], high[k]
+        roof.quad(l,r,v,u,zinc)
+        roof.beam(r,v,.113,.113,seam)
+        roof.beam(u,v,.087,.087,seam)
+        run = np.linalg.norm(r-l)
+        inset = (run-np.linalg.norm(v-u))/2
+        for t in np.arange(.45, run-.2, .55):
+            ratio = min(t/inset, (run-t)/inset, 1.)
+            start = l+(r-l)*(t/run)
+            end = start+(u+v-l-r)*(.5*ratio)
+            roof.beam(start,end,.031,.035,seam)
+    place(m, roof, center[0], base, center[1], yaw)
+
+    def window(M, x, y, z, h, w=1.2):
+        # 유리와 창틀은 중앙의 돌출 벽을 기준으로 같은 깊이에 붙인다.
+        x0,x1 = x-w/2,x+w/2
+        slab(M,x0-.16,x1+.16,y-.14,y+h+.18,z,z+.056,sill)
+        slab(M,x0,x1,y,y+h,z+.05,z+.082,glass,sides=False,top=False,bottom=False)
+        M.quad((x0,y+h*.68,z+.09),(x1,y+h*.68,z+.09),(x1,y+h,z+.09),(x0,y+h,z+.09),hexcol("#829598"))
+        win_frame(M,x0,x1,y,y+h,z+.096,wood,t=.085,d=.09,mull=3,transom=y+.68*h)
+        slab(M,x0,x1,y+.32*h,y+.32*h+.043,z+.111,z+.13,wood,sides=False,top=False,bottom=False)
+        slab(M,x0-.23,x1+.23,y-.17,y-.088,z,z+.26,stone,top=ivory)
+        slab(M,x0-.18,x1+.18,y+h+.12,y+h+.20,z,z+.2,ivory)
+
+    for i,p in enumerate(P):
+        q = P[(i+1)%4]
+        mid = (p+q)/2
+        w = np.linalg.norm(p-q)
+        out = np.array([q[1]-p[1],p[0]-q[0]]) / w
+        if (mid-center) @ out < 0: out = -out
+        front = out @ N > .99
+        M = Mesh()
+        def course(left,right,z):
+            for y0,y1,d,c in ((-1.6,1.26,.09,ochre),(1.26,1.4,.18,stone),(1.4,1.48,.21,sill),
+                              (4.54,4.68,.12,sill),(4.68,4.76,.17,ivory),(8.34,8.47,.13,stone),
+                              (8.47,8.78,.22,sill),(8.78,8.87,.35,ivory)):
+                slab(M,left,right,y0,y1,z-.02,z+d,c)
+        course(-w/2,w/2,0)
+        for s in (-1,1):
+            for j in range(14):
+                M.box((s*(w/2-.27),1.49+j*.49,.036),(.54,.455,.13),ivory if j%2 else sill)
+            M.cyl((s*(w/2-.72),.136),.058,.058,-.95,8.92,seam,seg=7)
+        if front:
+            slab(M,-3.12,3.12,-1.45,8.93,-.04,.58,cream)
+            course(-3.12,3.12,.58)
+            for x in (-1.88,0,1.88): window(M,x,5.33,.58,2.6,1.04)
+            for s in (-1,1):
+                window(M,2.13*s,2.0,.58,1.88,.92)
+                M.box((s*2.97,1.48,.62),(.28,6.86,.18),ivory)
+                # 박공과 처마 끝은 뒤쪽 함석면에 닿게 닫는다.
+                M.tri((0,8.87,.89),(3.42*s,8.87,.89),(0,10.24,.89),ivory)
+                M.quad((0,10.24,1.04),(3.46*s,8.93,1.04),(3.46*s,8.93,-3.1),(0,10.24,-3.1),zinc)
+                M.beam((0,10.24,1.04),(3.46*s,8.93,1.04),.15,.16,seam)
+                M.beam((0,10.03,.92),(2.69*s,9.01,.92),.084,.084,stone)
+            M.box((0,9.18,.94),(.97,.5,.13),wood)
+            for j in range(4): M.box((0,9.21+.117*j,1.02),(.9,.052,.07),oak)
+            xs = [s*x for s in (-1,1) for x in (4.48,6.46,8.43)]
+        else:
+            xs = np.linspace(-w/2+1.87,w/2-1.87,7 if w>16 else 5)
+        for x in xs:
+            window(M,x,5.33,0,2.6)
+            g = H1(*(mid + np.array([out[1],-out[0]])*x + out*.25))-base
+            if g < 1.82: window(M,x,2.0,0,1.88)
+        place(m,M,mid[0],base,mid[1],math.atan2(*out))
+
+    M = Mesh()
+    # 두 짝 목문, 채광창, 놋쇠 손잡이, 작은 박공지붕.
+    M.box((0,1.39,.72),(2.12,2.84,.25),wood)
+    for s in (-1,1):
+        x = s*.46
+        M.box((x,1.51,.86),(.88,2.42,.09),oak)
+        M.box((x,1.64,.92),(.65,.57,.05),wood)
+        M.box((x,2.37,.92),(.68,1.42,.05),glass)
+        win_frame(M,x-.34,x+.34,2.37,3.79,.95,wood,t=.052,d=.04,mull=1,transom=3.08)
+        M.box((s*.12,2.23,.99),(.044,.34,.09),GOLD)
+        M.box((1.19*s,1.46,2.01),(.145,3.03,.145),wood)
+        M.beam((1.19*s,3.78,2.01),(.65*s,4.37,2.01),.11,.11,oak)
+        M.quad((0,5.09,.64),(0,5.09,2.39),(1.63*s,4.42,2.39),(1.63*s,4.42,.64),zinc)
+        M.beam((0,5.09,2.39),(1.63*s,4.42,2.39),.12,.13,wood)
+        M.tri((0,5.09,2.22),(1.63*s,4.42,2.22),(0,4.42,2.22),oak)
+    M.box((0,3.97,2.12),(2.65,.52,.21),wood)
+    px,pz = site(0,2.25)
+    SIGNS.append(dict(at=[px,base+4.23,pz], yaw=yaw,w=2.49,h=.46,t="제물포구락부",
+                      bg="#42271e",fg="#fff5cc",edge="#c99d65"))
+    slab(M,-1.43,1.43,-1.44,1.48,.74,2.25,stone,top=sill)
+    count = 14
+    rise = (base+1.48-H1(*site(0,6.45))-.08)/count
+    for j in range(count):
+        v = 2.25+j*.3
+        y = 1.48-rise*(j+1)
+        slab(M,-1.43,1.43,-2.15,y,v,v+.3,stone,top=sill)
+        for s in (-1,1):
+            if j%3==0 or j==13: M.box((1.33*s,y-.04,v+.12),(.056,.96,.056),iron)
+    for s in (-1,1):
+        M.beam((1.33*s,2.4-rise,2.37),(1.33*s,2.4-14*rise,6.27),.077,.077,wood)
+    place(m,M,F[0],base,F[1],yaw)
+
+    # 경사진 마당을 따라 꽃과 화강석을 놓고 중앙 통행로는 비운다.
+    rng = np.random.default_rng(1901)
+    for s in (-1,1):
+        for i in range(12):
+            x,z = site(s*(2.17+i*.60),3.12+rng.uniform(-.24,.24))
+            g = H1(x,z)
+            ellipsoid(m,(x,g+.28,z),(.65,.56,.72),yaw,hexcol("#547637"),n=8,k=5)
+            for j in range(3):
+                sphere(MD,x+rng.uniform(-.38,.38),g+rng.uniform(.64,.82),z+.24,.18,
+                       hexcol("#facd42" if j else "#ffe286"),seg=6,rings=4)
+        x,z = site(s*8.65,5.85)
+        JPK.broad_tree(m,x,z,H1(x,z)-.14,7.35,rng,cols=[hexcol(c) for c in
+                       ("#f7c5ce","#ffdcd9","#f5cbdd","#e5a6ba")],close=True,root_depth=1.0)
+    for j in range(12):
+        v = 6.4+j*.55
+        for i in range(-3,3):
+            corners = [site(i*.55+u,v+d) for u,d in ((0,0),(0,.55),(.55,.55),(.55,0))]
+            m.quad(*[(x,H1(x,z)+.085,z) for x,z in corners],sill if (i+j)%2 else hexcol("#c8bfae"))
+    for key,d in (("p-club",7.4),("p-club-start",12.)):
+        x,z = site(0,d)
+        SPOT[key] = (float(x),H1(x,z)+.1,float(z))
+jemulpo_club()
 # 산책길 이야기 자리: 길 위 점 중 정한 곳에 가장 가까운 점
 _PP = np.concatenate(PPATHS) if PPATHS else np.array([[300.0, -40.0]])
 def path_spot(x, z):
@@ -1618,6 +2041,7 @@ SPOT["p-sabatin"] = path_spot(355.0, 48.0)     # 남쪽 산책길
 SPOT["p-cherry"] = path_spot(270.0, -40.0)     # 서쪽 벚나무 길
 # 벚나무 길: 서쪽·남쪽 산책길 양옆 (봄마다 벚꽃 축제가 열려요)
 CHERRY = [hexcol(c) for c in ("#efb8c9", "#e8a3b9", "#f3c7d4", "#f6d3de")]
+cherry_trees = []  # 꽃잎이 흩날릴 실제 나무 밑동과 키
 _rng = np.random.default_rng(1888)
 nc = 0
 for Q in PPATHS:
@@ -1628,7 +2052,9 @@ for Q in PPATHS:
             q = Q[i] + N[i] * s_ * (3.0 + _rng.uniform(0, 1.0))
             j_, i_ = int(q[1] - OZ0), int(q[0] - OX0)
             if not (0 <= j_ < len(GZ) and 0 <= i_ < len(GX)) or OCC[j_, i_] or VIEW_CUT(*q): continue
-            JPK.broad_tree(m, q[0], q[1], H1(*q) - 0.1, _rng.uniform(6.5, 8.5), _rng, cols=CHERRY); nc += 1
+            height = _rng.uniform(6.5, 8.5)
+            cherry_trees.append((q[0], H1(*q), q[1], height))
+            JPK.broad_tree(m, q[0], q[1], H1(*q) - 0.1, height, _rng, cols=CHERRY, close=True, root_depth=1.6); nc += 1
             OCC[max(0, j_ - 1):j_ + 2, max(0, i_ - 1):i_ + 2] = True
     for i in range(3, len(Q), 14):                                                                   # 벤치 · 가로등
         q = Q[i] + N[i] * (2.6 if (i // 14) % 2 else -2.6); j_, i_ = int(q[1] - OZ0), int(q[0] - OX0)
@@ -1648,7 +2074,7 @@ for _ in range(9000):
     j, i = int(z - OZ0), int(x - OX0)
     if not PARKOCC[j, i] or OCC[max(0, j - 2):j + 3, max(0, i - 2):i + 3].any() or VIEW_CUT(x, z): continue
     if rnd.u(0, 1) < 0.45: JPK.red_pine(m, x, z, H1(x, z) - 0.1, _rng.uniform(8.0, 11.0), _rng)
-    else: JPK.broad_tree(m, x, z, H1(x, z) - 0.1, _rng.uniform(8.5, 12.0), _rng)
+    else: JPK.broad_tree(m, x, z, H1(x, z) - 0.1, _rng.uniform(8.5, 12.0), _rng, root_depth=1.6)
     OCC[max(0, j - 2):j + 3, max(0, i - 2):i + 3] = True; nt += 1
 # 빽빽한 숲 지붕: 위성 사진에서 자유공원은 길·마당 말고는 나무 지붕이 거의 이어져 있어요.
 # 길에서 먼 숲 안쪽은 가벼운 나무(줄기 + 큰 잎 덩이 둘셋)를 5~6 m 간격으로 채워 지붕이 겹치게 해요.
@@ -1663,33 +2089,16 @@ for gz in np.arange(OZ0 + 3, OZ1 - 3, 4.7):
         if VIEW_CUT(x, z) or NEAR_MON(x, z) or any(np.hypot(x - c[0], z - c[1]) < (r0 if c is not MON else 0.0) for c, r0, r1, _y in PADS) or near_walk(x, z, 4.0): continue
         if bool(NEAR_MON(x + 3.5, z)) or bool(NEAR_MON(x - 3.5, z)) or bool(NEAR_MON(x, z + 3.5)) or bool(NEAR_MON(x, z - 3.5)): continue
         h = _fr.uniform(9.0, 14.0); y0 = H1(x, z) - 0.1; col = FCOL[int(_fr.integers(len(FCOL)))]
-        _trunk(m, (x, y0 - 0.1, z), (x + _fr.uniform(-0.4, 0.4), y0 + h * 0.55, z + _fr.uniform(-0.4, 0.4)), 0.24, 0.15, hexcol("#5e4a3c"), n=5)
+        _trunk(m, (x, y0 - 1.6, z), (x + _fr.uniform(-0.4, 0.4), y0 + h * 0.55, z + _fr.uniform(-0.4, 0.4)), 0.24, 0.15, hexcol("#5e4a3c"), n=5)
         for k in range(2 + int(_fr.random() < 0.6)):
             a = _fr.uniform(0, 6.28); d = _fr.uniform(0.3, 1.6); rr = _fr.uniform(2.8, 3.9)
             c = (x + math.cos(a) * d, y0 + h * _fr.uniform(0.62, 0.82), z + math.sin(a) * d)
             leaf_clump(m, c, (rr, rr * 0.72, rr * _fr.uniform(0.85, 1.1)), a, mix(JPK.tone(col, int(_fr.integers(999)), 0.07), [1, 1, 1], 0.03), under=shade(col, 0.35),
-                       seed=int(_fr.integers(1 << 30)), n=7, k=4)                                          # 가벼운 잎 덩이(28 세모): 멀리서 보는 숲 지붕
+                       seed=int(_fr.integers(1 << 30)), n=8, k=5, lump=0.55)                               # 가벼운 잎 덩이(48 세모): 멀리서 보는 숲 지붕
         OCC[max(0, j - 1):j + 2, max(0, i - 1):i + 2] = True; nf += 1
 print("forest trees", nt, "canopy", nf)
 
 # ── 잔손질(2026-12-15, 디테일 검토 반영) ───────────────────────────────────────────
-# A) 공원 포장길 양옆 화강석 경계석(낮은 턱 8 cm — 걷기 칸이 벽으로 보지 않아요). 가파른 계단 토막은 빼요.
-CURB = hexcol("#bdb8ae"); CURB2 = hexcol("#a9a49a")
-def curb_line(E, lift):
-    y = H(E[:, 0], E[:, 1]) + lift
-    for i in range(len(E) - 1):
-        a_, b_ = E[i], E[i + 1]
-        if np.hypot(*(b_ - a_)) < 0.05: continue
-        MD.quad((a_[0], y[i] + 0.08, a_[1]), (b_[0], y[i + 1] + 0.08, b_[1]), (b_[0], y[i + 1] - 0.15, b_[1]), (a_[0], y[i] - 0.15, a_[1]), CURB2)
-        MD.quad((b_[0], y[i + 1] + 0.08, b_[1]), (a_[0], y[i] + 0.08, a_[1]), (a_[0], y[i] - 0.15, a_[1]), (b_[0], y[i + 1] - 0.15, b_[1]), CURB2)
-for j_, Q in enumerate(PPATHS):
-    for a0, a1, steep in steep_runs(Q):
-        R_ = Q[a0:a1 + 1]
-        if steep or len(R_) < 2: continue
-        T2, N2 = normals(R_)
-        for o in (1.32, -1.32):
-            E = edge_line(R_, T2, N2, o); keep = ~NEAR_MON(E[:, 0], E[:, 1])
-            if keep.sum() >= 2: curb_line(E[keep], 0.17)
 # B) 벚나무 길을 공원 전체 산책길로 넓혀요 (4월 벚꽃 축제 — 자유공원의 대표 풍경) + 나무 밑 떨어진 꽃잎
 _cr = np.random.default_rng(415); ncb = 0; PETAL = [hexcol(c) for c in ("#f7d5de", "#f3c1cf", "#fbe4ea")]
 for Q in PPATHS:
@@ -1699,55 +2108,184 @@ for Q in PPATHS:
         for s_ in (1, -1):
             q = Q[i] + N[i] * s_ * (3.2 + _cr.uniform(0, 0.8)); j2, i2 = int(q[1] - OZ0), int(q[0] - OX0)
             if not (0 <= j2 < len(GZ) and 0 <= i2 < len(GX)) or OCC[j2, i2] or not PARKOCC[j2, i2] or VIEW_CUT(*q) or NEAR_MON(*q): continue
-            JPK.broad_tree(m, q[0], q[1], H1(*q) - 0.1, _cr.uniform(6.0, 8.0), _cr, cols=CHERRY); ncb += 1
+            height = _cr.uniform(6.0, 8.0)
+            cherry_trees.append((q[0], H1(*q), q[1], height))
+            JPK.broad_tree(m, q[0], q[1], H1(*q) - 0.1, height, _cr, cols=CHERRY, close=True, root_depth=1.6); ncb += 1
             OCC[max(0, j2 - 1):j2 + 2, max(0, i2 - 1):i2 + 2] = True
             for _ in range(14):                                                                         # 꽃잎 (땅 위 작은 분홍 조각)
                 pp = q + _cr.normal(0, 1.6, 2); yy = H1(*pp) + 0.04; rr_ = _cr.uniform(0.12, 0.25); a_ = _cr.uniform(0, 6.28)
                 MD.tri((pp[0] + math.cos(a_) * rr_, yy, pp[1] + math.sin(a_) * rr_), (pp[0] + math.cos(a_ + 2.1) * rr_, yy, pp[1] + math.sin(a_ + 2.1) * rr_),
                        (pp[0] + math.cos(a_ + 4.2) * rr_, yy, pp[1] + math.sin(a_ + 4.2) * rr_), PETAL[int(_cr.integers(3))])
 print("more cherry", ncb)
-# D) 차이나타운 큰길 먹거리 수레(공갈빵·화덕만두·탕후루): 약 25 m 마다 길가에, 빨간 수레 + 노란·빨간 줄 차양 + 유리 진열장
-def food_cart(M):
-    M.box((0, 0.35, 0), (1.6, 0.75, 0.8), hexcol("#c8102e"), top=hexcol("#a50d26"))                    # 수레 몸통
-    M.box((0, 1.1, 0), (1.5, 0.4, 0.7), hexcol("#cde7f0"), top=hexcol("#e6f3f8"))                       # 유리 진열장
-    for k in range(5): M.box((-0.6 + k * 0.3, 1.12, 0), (0.18, 0.12, 0.18), hexcol(["#e9c37a", "#d9a35a", "#f2d9a0", "#c8102e", "#e9c37a"][k]))   # 빵·만두
-    for sx in (-0.75, 0.75):
-        for sz in (-0.38, 0.38): M.cyl((sx, sz), 0.03, 0.03, 0.0, 0.35, hexcol("#333333"), seg=6)       # 바퀴 축 대신 다리
-        M.cyl((sx, 0.0), 0.025, 0.025, 1.1, 2.05, hexcol("#555555"), seg=4)                             # 차양 기둥
-    for k in range(6):                                                                                   # 차양: 노랑·빨강 줄
-        x0_ = -0.95 + k * 0.32; M.quad((x0_, 2.1, -0.55), (x0_ + 0.32, 2.1, -0.55), (x0_ + 0.32, 1.95, 0.6), (x0_, 1.95, 0.6), hexcol("#ffd23f" if k % 2 else "#d7262e"))
-        M.quad((x0_ + 0.32, 2.1, -0.55), (x0_, 2.1, -0.55), (x0_, 1.95, 0.6), (x0_ + 0.32, 1.95, 0.6), hexcol("#c9a72f" if k % 2 else "#a51d24"))
-    slab(M, -0.5, 0.5, 2.1, 2.42, -0.56, -0.5, hexcol("#b3121f")); glyph(M, -0.22, 2.26, 0.26, -0.49, GOLD, 31); glyph(M, 0.22, 2.26, 0.26, -0.49, GOLD, 57)
-CART = build(food_cart); ncart = 0
-for r in [r for r in ROADS if r["name"] in ("차이나타운로", "차이나타운로44번길") and r["kind"] != "steps"]:
+# D) 차이나타운 큰길 먹거리 수레. 진열대 앞을 열어 둬서 빵이 불투명한 유리에 가리지 않아요.
+def food_cart(M, dumplings, body=False):
+    face = hexcol("#a32221" if dumplings else "#165a53")
+    trim = hexcol("#ffdda0")
+    iron = hexcol("#352e2b")
+    if body:   # 걷기 충돌 검사에 쓰는 본 장면에 몸체만 남겨요.
+        M.box((0, 0.32, 0), (1.6, 0.68, 0.8), face)
+        return
+    M.box((0, 1, 0), (1.68, 0.08, 0.88), WOOD_D, top=GOLD2)
+    for y in (0.37, 0.93):
+        slab(M, -0.78, 0.78, y, y + 0.035, 0.40, 0.415, trim, bottom=False, top=False)
+    cn_label(M, "화덕만두" if dumplings else "공갈빵", 0.67, 0.27, 0.36, 0.415, trim, weight=1.25)
+    for sx in (-0.73, 0.73):
+        for sz in (-0.32, 0.32):
+            M.box((sx, -0.14, sz), (0.08, 0.46, 0.08), iron)
+        M.box((sx, 1.08, 0), (0.055, 0.96, 0.055), iron)
+    # 두 단짜리 대나무 찜통과 만두, 노릇한 공갈빵을 담은 나무 쟁반
+    if dumplings:
+        for x, h in ((-0.34, 1.24), (0.34, 1.37)):
+            M.cyl((x, 0), 0.30, 0.30, 1.08, h, hexcol("#ce8746"), seg=14, top=WOOD_D)
+            for y in ([h] if x < 0 else [h - 0.14, h]):
+                M.cyl((x, 0), 0.31, 0.31, y - 0.035, y + 0.015, trim, seg=14, cap=False)
+            for dx, dz in ((0, -0.13), (-0.125, 0.09), (0.125, 0.09)):
+                lathe(M, x + dx, dz, [(0.095, h), (0.11, h + 0.045), (0.097, h + 0.09), (0.062, h + 0.125)], STONE_W, seg=10)
+                M.cyl((x + dx, dz), 0.063, 0.02, h + 0.125, h + 0.14, STONE_W, seg=10, top=trim)
+    else:
+        M.box((0, 1.08, 0), (1.36, 0.06, 0.68), WOOD_R, top=WOOD_D)
+        for i, (x, z) in enumerate(((-0.44, 0.11), (0, 0.11), (0.44, 0.11), (-0.22, -0.13), (0.22, -0.13))):
+            lathe(M, x, z, [(0.155, 1.14), (0.19, 1.17), (0.20, 1.215), (0.18, 1.27), (0.12, 1.315)], GOLD2, seg=12,
+                  cols=[GOLD2, GOLD2, hexcol("#e9b460" if i % 2 else "#da9743"), hexcol("#edb860")])
+            M.cyl((x, z), 0.121, 0.052, 1.315, 1.33, hexcol("#edb860"), seg=12, top=trim)
+    for k in range(6):
+        x = -0.96 + k * 0.32
+        c = trim if k % 2 else face
+        M.quad((x, 2.10, -0.55), (x + 0.32, 2.10, -0.55), (x + 0.32, 1.95, 0.6), (x, 1.95, 0.6), c)
+        # 줄무늬 차양 끝을 둥글게 말아요.
+        hem = [(x + 0.16 - 0.16 * math.cos(t), 1.95 - 0.13 * math.sin(t), 0.6) for t in np.linspace(0, math.pi, 7)]
+        for a, b in zip(hem, hem[1:]): M.tri((x + 0.16, 1.95, 0.6), a, b, c)
+CARTS = [(build(food_cart, kind, body=True), build(food_cart, kind)) for kind in (True, False)]
+# 건물 돌출부·기둥·가로등을 피해 길 가장자리에 놓아요. 위치 후보 주변만 검사해요.
+cart_obstacles = {}
+for mesh in (m, MD):
+    points = np.asarray(mesh.p)
+    points = points[(points[:, 0] > -35) & (points[:, 0] < 300) & (points[:, 2] < 185)]
+    for x, y, z in points:
+        cart_obstacles.setdefault((math.floor(x / 5), math.floor(z / 5)), []).append((x, y, z))
+
+def cart_site(p, tangent, front, hw, lift):
+    base = p - front * (hw - 1.0)
+    ix, iz = np.floor(base / 5).astype(int)
+    nearby = np.array([v for i in range(ix - 1, ix + 2) for j in range(iz - 1, iz + 2)
+                       for v in cart_obstacles.get((i, j), ())])
+    for shift in (0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8):
+        for inset in (0, 0.35, 0.65):
+            if hw - 1.0 - inset < 1.65: continue
+            q = base + tangent * shift + front * inset
+            y = H1(*q) + lift
+            if nearby.size:
+                delta = nearby[:, ::2] - q
+                hit = (abs(delta @ tangent) < 1.04) & (abs(delta @ front) < 0.72)
+                if np.any(hit & (nearby[:, 1] > y + 0.22) & (nearby[:, 1] < y + 2.35)): continue
+            if BOCC[int(q[1] - OZ0), int(q[0] - OX0)]: continue
+            return q, y
+    return None
+
+ncart = 0
+for road_idx, r in enumerate(ROADS):
+    if r["name"] not in ("차이나타운로", "차이나타운로44번길") or r["kind"] in ("steps", "stairs") or r["hw"] < 3.0: continue
     T, N = normals(r["P"]); L_ = 0.0
     for i in range(1, len(r["P"])):
         L_ += float(np.hypot(*(r["P"][i] - r["P"][i - 1])))
         if L_ < 25: continue
         L_ = 0.0; p = r["P"][i]
         if not (IX0 < p[0] < IX1 and IZ0 < p[1] < IZ1) or p[0] < -30: continue
-        sd = 1 if (i // 7) % 2 else -1; q = p + N[i] * sd * (r["hw"] - 1.0)
-        place(MD, CART, q[0], H1(*q), q[1], yaw=-math.atan2(N[i][1], N[i][0]) * 1 + (0 if sd > 0 else np.pi) + np.pi / 2); ncart += 1
+        sd = 1 if (i // 7) % 2 else -1
+        # 수레의 +z 면이 도로 중앙을 향하도록 돌리고 보도 높이를 더해요.
+        front = -sd * N[i]
+        lift = LAYER[road_style(r)] + 0.004 * (road_idx % 7) - (0.008 if r["hw"] > 3.5 else 0)
+        site = cart_site(p, T[i], front, r["hw"], lift)
+        if site is None:
+            front = -front
+            site = cart_site(p, T[i], front, r["hw"], lift)
+        if site is None: continue
+        q, cart_y = site
+        for layer, part in zip((m, MD), CARTS[ncart % 2]):
+            place(layer, part, q[0], cart_y, q[1], yaw=math.atan2(*front))
+        ncart += 1
+del cart_obstacles, points
 print("food carts", ncart)
-# F) 안내판: 랜드마크마다 길가에 (짙은 남색 테 + 밝은 판 + 글씨 자리)
+# F) 표지판의 몸체는 걷기 격자에 포함하고 글씨는 makeSigns로 그려요.
 def info_board(M):
-    for sx in (-0.55, 0.55): M.box((sx, 0.0, 0), (0.08, 1.9, 0.08), hexcol("#3b4a5a"))
-    slab(M, -0.66, 0.66, 0.9, 1.9, -0.05, 0.05, hexcol("#3b4a5a"), back=True); slab(M, -0.6, 0.6, 0.96, 1.84, 0.05, 0.07, hexcol("#f0ebdd"))
-    slab(M, -0.6, 0.6, 1.66, 1.84, 0.07, 0.08, hexcol("#2f6b8a"))
-    for k in range(5): slab(M, -0.5, 0.5 - 0.2 * (k % 2), 1.5 - k * 0.11, 1.53 - k * 0.11, 0.07, 0.08, hexcol("#8a8f96"))
+    navy, brass = hexcol("#193e42"), hexcol("#d9b670")
+    for sx in (-0.55, 0.55):
+        M.box((sx, -0.32, 0), (0.08, 2.22, 0.08), navy)
+        M.box((sx, 0.77, 0), (0.1, 0.09, 0.1), brass)
+    slab(M, -0.66, 0.66, 0.9, 1.9, -0.055, 0.055, navy, back=True)
+    slab(M, -0.7, 0.7, 1.9, 1.95, -0.1, 0.1, brass, back=True)
+
 BOARD = build(info_board)
-for key, tgt in (("p-sjr-start", SJR), ("p-start", MON), ("p-mac-start", MAC), ("p-club-start", None), ("p-first", None)):
-    if key not in SPOT: continue
-    sp_ = np.array([SPOT[key][0], SPOT[key][2]]); tg = tgt if tgt is not None else sp_ + [0, -1.0]
-    d_ = tg - sp_; d_ = d_ / (np.hypot(*d_) + 1e-9); q = sp_ + np.array([-d_[1], d_[0]]) * 2.6
-    place(MD, BOARD, q[0], H1(*q), q[1], yaw=math.atan2(-d_[0], -d_[1]) + np.pi)
+for x,z,yaw,up,down in [
+    (393.6,-5.4,-2.05,"연오정 · 구락부","한미수교 기념탑"),
+    (416.4,55.6,-.62,"연오정 · 동상","제물포구락부"),
+    (392.7,86.8,-.62,"자유공원","제물포구락부"),
+    (384.9,96.8,-.62,"자유공원","구락부 ↙")]:
+    y=H1(x,z)
+    place(m,BOARD,x,y,z,yaw=yaw)
+    for angle,title in ((yaw,up),(yaw+math.pi,down)):
+        SIGNS.append(dict(at=[x+.08*math.sin(angle),y+1.4,z+.08*math.cos(angle)],yaw=angle,
+                          w=1.23,h=.89,t=title,s="자유공원 남쪽 산책길",bg="#24463c",fg="#fff6d2",edge="#cfac61"))
+for name,d in [("club-foot",0),("club-fork",13.8),("club-top",CLUB_LEN)]:
+    x,z=CLUB_FOOT+d*CLUB_AXIS
+    SPOT[name]=(float(x),float(np.interp(d,CLUB_RUN,CLUB_LEVEL))+.17,float(z))
+# 표지판은 길 밖, 양방향 모두 읽을 수 있게 설치해요.
+for x,z,up,down in [
+    (143.1,-24.8,"황제의 계단 →","← 인천역 · 중화가"),
+    (157.4,-30.95,"황제의 계단","차이나타운"),
+    (222.1,-31.55,"선린문 · 자유공원","황제의 계단"),
+    (269.9,-30.25,"자유공원 · 기념탑","선린문 · 차이나타운"),
+    (287.9,-25.3,"기념탑 ↖","차이나타운 ↘")]:
+    y = H1(x,z)
+    yaw = 0 if x<150 else -math.pi/2
+    place(m,BOARD,x,y,z,yaw=yaw)
+    for turn,title,sub in [(0,up,"차이나타운  →  자유공원"),(math.pi,down,"자유공원  →  차이나타운")]:
+        angle=yaw+turn
+        SIGNS.append(dict(at=[x+.08*math.sin(angle),y+1.4,z+.08*math.cos(angle)],yaw=angle,w=1.23,h=.89,
+                          t=title,s=sub,bg="#164740",fg="#fff6d2",edge="#cfac61"))
+for name,x in [("emperor",157.09), ("seonrin",225.44), ("park-west",270.03)]:
+    SPOT[name]=(x,H1(x,hill_z(x))+.2,float(hill_z(x)))
+for key, tgt, title, hint in (
+    ("p-sjr-start", SJR, "석정루", "나선 계단 위로 펼쳐지는 바다"),
+    ("p-start", MON, "한미수교 100주년 기념탑", "여덟 개의 날을 올려다보세요"),
+    ("p-mac-start", MAC, "맥아더 장군 동상", "동상 앞 인천항 전망"),
+    ("p-club-start", np.array(SPOT["p-club"])[::2], "제물포구락부", "1901년에 지은 벽돌 건물"),
+    ("p-first", None, "자유공원", "1888년에 문을 연 만국공원"),
+):
+    sp_ = np.array(SPOT[key])[::2]
+    d_ = tgt - sp_ if tgt is not None else np.array([0., -1.])
+    d_ /= np.linalg.norm(d_)
+    # 길 옆에서 진입 지점을 비스듬히 바라봐요. 판과 글씨의 정면은 모두 로컬 +Z.
+    q = sp_ + np.array([-d_[1], d_[0]]) * 2.6 + d_ * 2.0
+    front = (sp_ - q) / np.linalg.norm(sp_ - q)
+    yaw = math.atan2(*front)
+    y = H1(*q)
+    place(m, BOARD, q[0], y, q[1], yaw=yaw)
+    x, z = q + front * 0.075
+    SIGNS.append({"at": [x, y + 1.4, z], "yaw": yaw, "w": 1.22, "h": 0.88,
+                  "t": title, "s": hint, "bg": "#fffae9", "fg": "#143c40", "edge": "#c79a55"})
 # H) 비둘기 떼: 기념탑 광장 · 연오정 앞 마당 · 맥아더 동상 마당
 PIG = [hexcol("#8d8f9a"), hexcol("#9a9ca6"), hexcol("#7f8290")]
-for c_, n_ in (((MON[0] + 16, MON[1] + 14), 9), ((414.0, 42.0), 10), ((MAC[0] - 10, MAC[1] + 6), 8)):
+for flock, (c_, n_) in enumerate((((MON[0] - 6, MON[1] + 5), 9), ((414.0, 42.0), 10), ((MAC[0] - 10, MAC[1] + 6), 8))):
     for k in range(n_):
         q = np.array(c_) + _cr.normal(0, 1.8, 2); y = H1(*q); a_ = _cr.uniform(0, 6.28)
-        ellipsoid(MD, (q[0], y + 0.13, q[1]), (0.17, 0.1, 0.09), -a_, PIG[k % 3], n=6, k=4)
-        sphere(MD, q[0] + math.cos(a_) * 0.15, y + 0.24, q[1] + math.sin(a_) * 0.15, 0.06, hexcol("#6c7a86"), seg=6, rings=3)
+        # 기념탑 광장은 공원 땅보다 1.15m 낮아요. 통로·조각·담에서 떨어져 모이를 쪼게 해요.
+        if flock == 0:
+            q = MON + [-6 + 1.8 * math.cos(k*2.4), 5 + 1.55 * math.sin(k*2.4)]
+            y = Y_MON - JPK.GND + JPK.PLZ
+        def bird_point(u, h, v=0.):
+            return (q[0]+u*math.cos(a_)-v*math.sin(a_),y+h,q[1]+u*math.sin(a_)+v*math.cos(a_))
+        feather = PIG[k%3]
+        dark = hexcol("#465164")
+        bill = hexcol("#b77850")
+        ellipsoid(MD, bird_point(0,.14), (.17,.10,.09), -a_, feather, n=9,k=6)
+        ellipsoid(MD, bird_point(-.16,.14), (.115,.03,.063), -a_, dark, n=8,k=4)
+        sphere(MD, *bird_point(.13,.24), .073, hexcol("#466665"), seg=9,rings=5)
+        MD.beam(bird_point(.18,.23),bird_point(.23,.217),.025,.024,bill)
+        for side in (-1,1):
+            ellipsoid(MD,bird_point(-.04,.14,side*.065),(.135,.066,.038),-a_,dark,n=7,k=4)
+            MD.beam(bird_point(0,.09,side*.037),bird_point(.01,-.012,side*.037),.018,.018,bill)
+            sphere(MD,*bird_point(.155,.255,.066*side),.014,hexcol("#151a1e"),seg=5,rings=3)
 
 # ── 사람들 ────────────────────────────────────────────────────────────
 def people_on(r, n, spread=0.8):
@@ -1780,7 +2318,9 @@ os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
 m.save(out, "chinatown-walk")
 _dout = os.path.join(os.path.dirname(out) or ".", "chinatown-detail.glb"); print("detail tris", len(MD.i) // 3)
 MD.save(_dout, "chinatown-detail")
-from retile_glb import retile; retile(out); retile(_dout, 60.0)   # 120 m 칸으로 나눠 화면 밖·먼 칸은 안 그려요 (잔손질 층도) 나눠 화면 밖 칸은 안 그리게 (tools/retile_glb.py)
+from retile_glb import retile
+retile(out, smooth_leaves=True)
+retile(_dout, 60.0)
 
 # ── 움직이는 것 ────────────────────────────────────────────────────────
 # 걷는 사람: 땅 높이를 따라 걸어요(ground) — 큰길 오르막, 벽화거리, 개항장 거리, 계단
@@ -1824,7 +2364,7 @@ CAR = {}
 for name, kind, col in (("car_w", "sedan", "#eceeef"), ("car_s", "sedan", "#a9aeb4"), ("car_k", "sedan", "#26292e"), ("car_b", "sedan", "#2f4f7f"),
                         ("car_r", "sedan", "#9e2b2b"), ("taxi", "taxi", "#d98a3a"), ("bus", "bus", "#2f8fd0"), ("bus_g", "bus", "#3f9a5a")):
     CAR[name] = build(car, kind, hexcol(col))
-zone = [-63.0, CWZ - 3.0, -47.0, CWZ + 3.0]
+zone = [-63.0, CWZ - 3.0, -45.0, CWZ + 3.0]
 for li, (off, rev, names, spd) in enumerate(((-5.0, False, ["bus", "car_w", "taxi", "car_s", "bus_g", "car_k", "taxi"], 9.0),
                                              (-1.8, False, ["car_k", "car_s", "taxi", "car_r", "car_w", "car_b"], 11.0),
                                              (1.8, True, ["car_b", "taxi", "car_w", "car_s", "car_r", "car_k"], 11.5),
@@ -1864,7 +2404,8 @@ NIGHT = {"glow": GLOW, "spots": [{"at": [float(MON[0] + sx * 9), _mon_y, float(M
                                  for sx, sz in ((-1, -1), (1, 1), (-1, 1), (1, -1))],              # 앞 둘(대각선)만 진짜 빛: 양쪽 무리를 다 비춰요
          "warm": [[float(SJR[0]), Y_SJR + 6.0, float(SJR[1])], [424.0, H1(424.0, 51.0) + 3.0, 51.0], [225.0, H1(225.0, -28.0) + 6.5, -28.0], [float(gp[0]), gh + 6.5, float(gp[1])]]}
 print("night glows", {k: len(v) for k, v in GLOW.items()})
-extras = {"water": -50.0, "minWalkY": -0.5, "spots": SPOTS, "backdrop": "town", "camCollide": 1, "camFar": 7000, "farView": FAR, "night": NIGHT, "peopleFar": 190,
+extras = {"water": -50.0, "minWalkY": -0.5, "spots": SPOTS, "signs": SIGNS, "backdrop": "town", "camCollide": 1, "camFar": 7000, "farView": FAR, "night": NIGHT, "peopleFar": 190,
+          "cherry": [sp(p) + [round(float(p[3]), 2)] for p in cherry_trees],
           "ground": {"y": -0.6, "color": "#a49d90", "hole": [[OX0, OZ0], [OX1, OZ0], [OX1, OZ1], [OX0, OZ1]], "holes": [_clamp(SEA)]}}
 save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "chinatown-movers.glb"), "chinatown movers", extras)
 print("spots", SPOTS)

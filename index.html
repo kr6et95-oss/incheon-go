@@ -11,7 +11,8 @@
       }
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#07110f" />
+    <meta name="theme-color" content="#0b1b29" />
+    <link rel="icon" type="image/png" href="./assets/michu/happy.png" />
     <meta
       name="description"
       content="인천을 건물 높이와 함께 둘러보는 인터랙티브 3D 지도"
@@ -21,7 +22,7 @@
       rel="stylesheet"
       href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css"
     />
-    <link rel="stylesheet" href="./styles.css?v=20261215-w280" />
+    <link rel="stylesheet" href="./styles.css?v=20261215-w287" />
     <script type="importmap">
       {
         "imports": {
@@ -174,20 +175,26 @@
       </footer>
 
       <section id="game-intro" class="game-intro" aria-labelledby="intro-title">
-        <div class="intro-scanlines"></div>
-        <div class="intro-orbit orbit-one"></div>
-        <div class="intro-orbit orbit-two"></div>
+        <div class="harbor-cover">
+          <div class="harbor-view" aria-hidden="true">
+            <div class="harbor-art"><i></i></div>
+          </div>
+          <header class="harbor-heading">
+            <span class="intro-kicker">인천 역사 탐험대</span>
+            <h1 id="intro-title">INCHEON <em>GO!</em></h1>
+          </header>
+          <div class="harbor-story">
+            <p>인천의 색을 앗아간 망각의 안개.<br />미추와 함께 도시의 기억을 되찾아 주세요.</p>
+            <button id="opening-preview" hidden type="button"><span aria-hidden="true">▶</span> 오프닝 보기</button>
+          </div>
+        </div>
         <div class="intro-card">
-          <div id="intro-michu" class="intro-michu" aria-hidden="true"></div>
-          <span class="intro-kicker">인천 역사 탐험대</span>
-          <h1 id="intro-title"><span>INCHEON</span> GO!</h1>
-          <p class="intro-subtitle">인천의 색과 기억을 되찾는 시간 여행 탐험</p>
-          <div class="story-log">
-            <span>긴급 기록 · 20XX. 07. 13</span>
-            <p>'망각의 안개'가 인천의 기억을 덮어 도시의 색이 모두 사라졌습니다. <br />시간 등불지기 미추와 함께 과거로 떠나 기억과 색을 되찾아 주세요.</p>
+          <div class="crew-heading">
+            <h2>탐험 준비</h2>
+            <div id="intro-michu" class="intro-michu" aria-hidden="true"></div>
           </div>
           <div class="explorer-picker">
-            <label class="grade-label" for="explorer-name">탐험대원 이름 <small>이름마다 진행 상황과 카드가 따로 저장돼요 (별명도 좋아요)</small></label>
+            <label class="grade-label" for="explorer-name">탐험대원 이름 <small>이름별로 진행 상황과 카드를 저장해요</small></label>
             <div class="explorer-row">
               <input id="explorer-name" type="text" maxlength="12" autocomplete="off" placeholder="이름 또는 별명" />
               <div id="explorer-list" class="explorer-list" role="group" aria-label="이 기기의 탐험대원"></div>
@@ -203,7 +210,7 @@
             </button>
           </div>
           <div class="grade-picker">
-            <span class="grade-label">나는 몇 학년인가요? <small>학년에 맞는 문제가 나오고, 풀이에 따라 난이도가 조금씩 바뀌어요</small></span>
+            <span class="grade-label">나는 몇 학년인가요? <small>학년과 풀이에 맞춰 난이도가 달라져요</small></span>
             <div id="grade-options" class="grade-options" role="group" aria-label="학년 선택"></div>
           </div>
           <button id="start-game" class="start-game" type="button" disabled>
@@ -324,7 +331,7 @@
     </main>
 
     <script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
-    <script src="./data/world.js?v=20261215-w280"></script>
+    <script src="./data/world.js?v=20261215-w287"></script>
     <script src="./data/card-art.js?v=20261213-w235"></script>
     <script src="./data/cards.js?v=20261213-w235"></script>
     <script src="./data/story.js?v=20261215-w280"></script>
@@ -335,7 +342,7 @@
     <script src="./data/glossary.js?v=20261213-w235"></script>
     <script src="./sound.js?v=20261212-w182"></script>
     <script src="./gallery-config.js?v=20261212-w182"></script>
-    <script src="./app.js?v=20261215-w280"></script>
+    <script src="./app.js?v=20261215-w283"></script>
     <script src="./data/transit.js?v=20261212-w182"></script>
     <script src="./transit.js?v=20261213-w235"></script>
     <script src="./vendor/qrcode.js"></script>
@@ -346,11 +353,11 @@
     <script type="module" src="./gallery.js?v=20261215-w280"></script>
     <script type="module" src="./landmarks-3d.js?v=20261213-w235"></script>
     <script type="module" src="./michu-3d.js?v=20261213-w235"></script>
-    <script type="module" src="./restore-cinematic.js?v=20261213-w235"></script>
+    <script type="module" src="./restore-cinematic.js?v=20261215-w284"></script>
     <script type="module" src="./artifact-viewer.js?v=20261212-w182"></script>
     <script type="module" src="./fog-3d.js?v=20261213-w235"></script>
     <script type="module" src="./card-3d.js?v=20261213-w235"></script>
-    <script type="module" src="./walk-3d.js?v=20261215-w280"></script>
+    <script type="module" src="./walk-3d.js?v=20261215-w287"></script>
     <script type="module" src="./hall-3d.js?v=20261215-w280"></script>
   </body>
 </html>

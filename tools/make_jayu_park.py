@@ -7,7 +7,7 @@
     광장 쪽 면은 짙은 녹흑색에 밝은 회색 줄눈이 삼각형·마름모 격자로, 바깥(위) 면은 햇빛에 바랜 청록 녹빛, 모서리는 청록 띠.
   - 날 사이 낮게 꺼진 네모 광장(연회색 정사각 타일), 둘레 높이 약 1.2 m 타일 담과 검은 명판(글자 없이),
     가운데 낮은 네모 받침 위 검은 청동 추상 조각(굵은 고리가 서로 얽힌 모양), 받침 뒤 계단.
-  - 남동쪽 모서리로 들어오는 경사로(양옆 돌 타일 옹벽, 입구 벽의 이름판 자리는 글자 없이), 두 갈래 등,
+  - 남동쪽 모서리로 들어오는 경사로(양옆 돌 타일 옹벽, 걷기 장면의 옹벽에는 두 줄로 기념문 새김), 두 갈래 등,
     북서쪽·서쪽으로 나가는 계단, 둘레 숲(느티·소나무·벚나무), 길가를 따라 낮고 넓은 진달래·회양목 덤불, 공원 산책길.
     땅 받침 가장자리는 매끈한 곡선으로 자르고 마지막 약 7 m 는 지도 바탕색(#fff5e7)으로 스며들어요.
 
@@ -83,7 +83,7 @@ def seg_quad(m, a, b, n, w, col):
     """면 위 a→b 를 잇는 가는 줄눈(폭 w), 면 법선 n 쪽으로 살짝 띄움."""
     d = b - a; L = np.linalg.norm(d)
     if L < 1e-6: return
-    side = np.cross(n, d / L) * w / 2; off = n * 0.03
+    side = np.cross(n, d / L) * w / 2; off = n * 0.018
     m.quad(a - side + off, b - side + off, b + side + off, a + side + off, col)
 
 
@@ -97,11 +97,18 @@ def grid_face(m, A, B, T, base_col, line_col, rows, cols, seed, vary=None, insid
     for j in range(rows):                                                     # 판: 줄마다 아주 조금씩 다른 색(녹 얼룩)
         t0, t1 = ts[j], ts[j + 1]
         col = mix(base_col, vary, rr.uniform(0, 0.35)) if vary is not None else base_col
-        m.quad(Pt(0, t0), Pt(1, t0), Pt(1, t1), Pt(0, t1), col)
-    w = 0.1
+        # 구리판마다 산화된 정도를 다르게 하고 마지막 줄은 삼각형으로 닫아요.
+        for k in range(cols):
+            lo, hi = k / cols, (k + 1) / cols
+            panel = tone(col, seed * 100 + j * cols + k, 0.115)
+            if j == rows - 1:
+                m.tri(Pt(lo, t0), Pt(hi, t0), T, panel)
+            else:
+                m.quad(Pt(lo, t0), Pt(hi, t0), Pt(hi, t1), Pt(lo, t1), panel)
+    w = 0.048
     for j in range(1, rows):                                                  # 가로 줄
         seg_quad(m, Pt(0, ts[j]), Pt(1, ts[j]), n, w, line_col)
-    for j in range(rows):                                                     # 빗금 두 방향 (칸마다 한 번씩)
+    for j in range(rows-1):                                                   # 빗금 두 방향 (칸마다 한 번씩)
         for k in range(cols):
             a0, a1 = k / cols, (k + 1) / cols
             if (j + k) % 2 == 0: seg_quad(m, Pt(a0, ts[j]), Pt(a1, ts[j + 1]), n, w, line_col)
@@ -197,7 +204,7 @@ def plaza(m):
     # (받침은 옆면만, 타일과 줄눈은 한 겹으로 같은 높이에 겹치지 않게 깔아 깜빡임이 없어요)
     for (ax, az), (bx, bz) in zip([(-HALF, -HALF), (HALF, -HALF), (HALF, HALF), (-HALF, HALF)], [(HALF, -HALF), (HALF, HALF), (-HALF, HALF), (-HALF, -HALF)]):
         m.quad(P3(ax, -0.3, az), P3(bx, -0.3, bz), P3(bx, PLZ, bz), P3(ax, PLZ, az), C["tile2"])
-    n = 20; s = 2 * HALF / n; jw = 0.06; jc = mix(C["tile2"], C["wjoint"], 0.5)
+    n = 32; s = 2 * HALF / n; jw = 0.025; jc = mix(C["tile2"], C["wjoint"], 0.5)
     for i in range(n):
         for j in range(n):
             x0, z0 = -HALF + i * s, -HALF + j * s
@@ -237,7 +244,7 @@ def plaza(m):
     rings_sculpture(m, (0.0, PLZ + 0.68, 0.0))
 
 
-def torus(m, c, axis_u, axis_v, R, r, col, n=18, k=8, col2=None):
+def torus(m, c, axis_u, axis_v, R, r, col, n=32, k=12, col2=None):
     c = np.asarray(c, float); U = np.asarray(axis_u, float); V = np.asarray(axis_v, float); W = np.cross(U, V)
     rings = []
     for a in np.linspace(0, 2 * math.pi, n, endpoint=False):
@@ -263,12 +270,20 @@ def rings_sculpture(m, base):
 def ramp(m):
     """남동쪽에서 광장으로 내려오는 경사로: 판석 바닥, 양옆 돌 타일 옹벽(광장 쪽이 높음), 입구 벽 이름판 자리, 두 갈래 등."""
     def W(a, b, y): p = RAMP_O + RAMP_DIR * a + RAMP_N * b; return P3(p[0], y, p[1])
-    n = 16; As = np.linspace(-0.4, RAMP_L, n + 1)
+    n = 32; As = np.linspace(-0.4, RAMP_L, n + 1)
+    def floor(u, v, l, r, col):
+        m.quad(W(u, l, ramp_y(u)+.01), W(v, l, ramp_y(v)+.01),
+               W(v, r, ramp_y(v)+.01), W(u, r, ramp_y(u)+.01), col)
     for i in range(n):
         a0, a1 = As[i], As[i + 1]
-        for jb, (b0, b1) in enumerate(((-RAMP_W / 2, 0.0), (0.0, RAMP_W / 2))):
-            col = C["ramp"] if (i + jb) % 2 else C["ramp2"]
-            m.quad(W(a0, b0, ramp_y(a0) + 0.01), W(a1, b0, ramp_y(a1) + 0.01), W(a1, b1, ramp_y(a1) + 0.01), W(a0, b1, ramp_y(a0) + 0.01), col)
+        # 석재 판석과 배수띠. 판과 줄눈은 서로 겹치지 않게 한 평면에 깔아요.
+        for jb in range(6):
+            b0 = RAMP_W * (jb/6 - .5)
+            b1 = b0 + RAMP_W/6
+            col = tone(C["tile2"] if 0 < jb < 5 else C["ramp2"], i*6+jb, .055)
+            floor(a0, a1-.019, b0, b1-.017, col)
+            floor(a0, a1-.019, b1-.017, b1, C["wjoint"])
+        floor(a1-.019, a1, -RAMP_W/2, RAMP_W/2, C["wjoint"])
         m.quad(W(a0, -RAMP_W / 2, -0.3), W(a1, -RAMP_W / 2, -0.3), W(a1, RAMP_W / 2, -0.3), W(a0, RAMP_W / 2, -0.3), C["ramp2"])
     for sb in (-1, 1):                                                            # 옹벽: 위 끝은 땅보다 0.5 m 높은 담
         b_in, b_out = sb * (RAMP_W / 2 + 0.02), sb * (RAMP_W / 2 + 0.5)
@@ -282,23 +297,30 @@ def ramp(m):
                 ya0, ya1 = fl0 + y, fl1 + y
                 if ya0 > t0 - 0.05: continue
                 bb = b_in - sb * 0.015
-                m.quad(W(a0, bb, ya0 - 0.02), W(a1, bb, min(ya1, t1 - 0.05) - 0.02), W(a1, bb, min(ya1, t1 - 0.05) + 0.02), W(a0, bb, ya0 + 0.02), C["wjoint"])
+                m.quad(W(a0, bb, ya0 - 0.011), W(a1, bb, min(ya1, t1 - 0.05) - 0.011), W(a1, bb, min(ya1, t1 - 0.05) + 0.011), W(a0, bb, ya0 + 0.011), C["wjoint"])
             bb = b_in - sb * 0.015                                                 # 세로 줄눈
-            for a in np.arange(a0, a1, 0.45):
+            for a in (a0, (a0+a1)/2):
                 fl = ramp_y(a)
-                m.quad(W(a - 0.02, bb, fl), W(a + 0.02, bb, fl), W(a + 0.02, bb, t0), W(a - 0.02, bb, t0), C["wjoint"])
+                m.quad(W(a - 0.011, bb, fl), W(a + 0.011, bb, fl), W(a + 0.011, bb, t0), W(a - 0.011, bb, t0), C["wjoint"])
         e = W(RAMP_L, b_in, 0)                                                     # 끝 막음
         m.quad(W(RAMP_L, b_in, GND - 0.3), W(RAMP_L, b_out, GND - 0.3), W(RAMP_L, b_out, GND + 0.55), W(RAMP_L, b_in, GND + 0.55), C["wall2"])
-    # 이름판 자리 (오른쪽 옹벽 바깥 끝, 글자 없이 밝은 돌판)
-    a0, a1 = RAMP_L - 4.2, RAMP_L - 0.8; b = RAMP_W / 2 + 0.53
-    m.quad(W(a0, b, GND + 0.05), W(a1, b, GND + 0.05), W(a1, b, GND + 0.45), W(a0, b, GND + 0.45), C["sign"])
+        # 갓돌 아래 그늘띠와 옹벽 앞단 모서리.
+        m.quad(W(0, b_in - sb*.025, t0-.08), W(RAMP_L, b_in - sb*.025, t0-.08),
+               W(RAMP_L, b_in - sb*.025, t0), W(0, b_in - sb*.025, t0), C["wjoint"])
+    # 깎아 낸 잔디 지형과 높이 차가 생기지 않게 끝단을 연장해요.
+    for j in range(6):
+        b = -1.8+j*.6
+        m.quad(W(RAMP_L,b,GND+.01),W(RAMP_L+3,b,GND+.035),W(RAMP_L+3,b+.6,GND+.035),W(RAMP_L,b+.6,GND+.01), C["tile2" if j%2 else "tile"])
     # 두 갈래 등 (경사로 입구 왼쪽)
     p = W(RAMP_L - 1.0, -RAMP_W / 2 - 1.2, 0)
     m.cyl((p[0], p[2]), 0.09, 0.07, GND, GND + 4.3, C["lamp"], seg=8)
+    for y, r, h in ((0,.195,.12),(.12,.145,.38),(.5,.16,.055),(3.83,.109,.12),(4.26,.108,.08)):
+        m.cyl((p[0],p[2]),r,r*.93,GND+y,GND+y+h,C["lamp"],seg=12)
     for sgn in (-1, 1):
         q = p + np.array([sgn * 0.55, 0, 0])
         m.beam(P3(p[0], GND + 3.9, p[2]), P3(q[0], GND + 4.05, q[2]), 0.05, 0.05, C["lamp"])
-        sphere(m, q[0], GND + 3.85, q[2], 0.2, C["globe"], seg=8, rings=5)
+        m.cyl((q[0],q[2]),.155,.052,GND+4.0,GND+4.09,C["lamp"],seg=12)
+        sphere(m, q[0], GND + 3.85, q[2], 0.2, C["globe"], seg=16, rings=9)
 
 
 # ── 공원 땅 · 나무 · 길 ─────────────────────────────────────────
@@ -402,11 +424,11 @@ def red_pine(m, x, z, y0, h, rng):
                    mix(col, [1, 1, 1], 0.04), under=shade_(col, 0.38), seed=int(rng.integers(1 << 30)), n=9, k=5, lump=1.3)
 
 
-def broad_tree(m, x, z, y0, h, rng, cols=None):
+def broad_tree(m, x, z, y0, h, rng, cols=None, *, close=False, root_depth=0.15):
     """활엽수(느티·은행·벚): 줄기 + 세 갈래 가지 + 크기 다른 잎 덩이 서넛 (가벼운 판)."""
     cols = BROAD_LEAF if cols is None else cols
     fork = np.array([x + rng.uniform(-0.3, 0.3), y0 + h * 0.42, z + rng.uniform(-0.3, 0.3)])
-    _trunk(m, (x, y0 - 0.15, z), fork, 0.26, 0.17, hexcol("#6b5442"), n=6)
+    _trunk(m, (x, y0 - root_depth, z), fork, 0.26, 0.17, hexcol("#6b5442"), n=6)
     ang0 = rng.uniform(0, 6.28)
     for k in range(3 + int(rng.random() < 0.5)):
         a = ang0 + k * 2.1 + rng.uniform(-0.4, 0.4); d = h * rng.uniform(0.12, 0.24)
@@ -414,7 +436,7 @@ def broad_tree(m, x, z, y0, h, rng, cols=None):
         if k < 3: m.beam(fork, c - np.array([0, 0.6, 0]), 0.14, 0.14, hexcol("#6b5442"))
         r = h * rng.uniform(0.19, 0.25); col = tone(cols[int(rng.integers(len(cols)))], int(rng.integers(999)), 0.08)
         leaf_clump(m, c, (r, r * 0.78, r * rng.uniform(0.85, 1.1)), a, mix(col, [1, 1, 1], 0.05), under=shade_(col, 0.34),
-                   seed=int(rng.integers(1 << 30)), n=10, k=6)
+                   seed=int(rng.integers(1 << 30)), n=12 if close else 10, k=7 if close else 6, lump=0.62 if close else 1.0)
 
 
 def shrub_mass(m, x, z, yaw, L, W, hgt, col, seed):
@@ -517,6 +539,105 @@ def build():
     site(m); plaza(m); ramp(m); blades(m); paths(m); greenery(m, rng); visitors(m, rng)
     edge_fade(m)
     return m
+
+
+# 걷기 장면에만 들어가는 경사로 지형, 식재와 벽면 기념문
+def cut_ramp_ground(triangles, cell, center):
+    """광장, 경사로 옹벽 안쪽을 뺀 지형. 사선으로 자른 부분도 원래 땅의 높이와 맞춰요."""
+    def clip(poly, distance):
+        outside, inside = [], []
+        a = poly[-1]
+        da = distance(a)
+        for b in poly:
+            db = distance(b)
+            if (da < 0) != (db < 0):
+                p = a + da / (da-db) * (b-a)
+                outside.append(p)
+                inside.append(p)
+            (outside if db < 0 else inside).append(b)
+            a, da = b, db
+        return outside, inside
+
+    def subtract(polys, distances):
+        result = []
+        for poly in polys:
+            for distance in distances:
+                outer, poly = clip(poly, distance)
+                if len(outer) >= 3:
+                    result.append(outer)
+                if len(poly) < 3:
+                    break
+        return result
+
+    cx, cz = center
+    x, _, z = (cell[0]+cell[2])/2
+    a, b = ramp_coord(x-cx, z-cz)
+    square = max(abs(x-cx),abs(z-cz)) < HALF+2
+    ramp_area = -3 < a < RAMP_L+3 and abs(b) < RAMP_W/2+3
+    if not (square or ramp_area):
+        return False
+    polys = [cell[:3], [cell[0],cell[2],cell[3]]]
+    if square:
+        polys = subtract(polys, (lambda p: HALF+p[0]-cx, lambda p: HALF-p[0]+cx,
+                                 lambda p: HALF+p[2]-cz, lambda p: HALF-p[2]+cz))
+    if ramp_area:
+        def uv(p):
+            return ramp_coord(p[0]-cx, p[2]-cz)
+        polys = subtract(polys, (lambda p: uv(p)[0]+.4, lambda p: RAMP_L-uv(p)[0],
+                                 lambda p: RAMP_W/2+.18+uv(p)[1], lambda p: RAMP_W/2+.18-uv(p)[1]))
+    for poly in polys:
+        for i in range(2,len(poly)):
+            if np.linalg.norm(np.cross(poly[i-1]-poly[0],poly[i]-poly[0])) > 1e-5:
+                triangles.append((poly[0],poly[i-1],poly[i]))
+    return True
+
+
+def walk_garden(m):
+    """경사로 옆에 키 낮은 상록수와 철쭉을 심고, 중앙 통로와 산책로를 비워요."""
+    rng = np.random.default_rng(1882)
+    for side in (-1,1):
+        for i in range(17):
+            a = 2.85+i*1.16
+            x,z = RAMP_O + RAMP_DIR*a + side*RAMP_N*rng.uniform(3.27,3.61)
+            h = rng.uniform(.46,.75)
+            col = tone(C["hedge2"] if i%3 else C["hedge"],i,.13)
+            leaf_clump(m,(x,GND+.12,z),(1.02,h,.8),-.82,col,under=shade_(col,.33),seed=i,n=10,k=6)
+            if i%6 in (1,2,3):
+                for j in range(6):
+                    theta = j*2.4
+                    bx,bz = x+.52*math.cos(theta), z+.44*math.sin(theta)
+                    pink = tone(C["azalea2"] if j%2 else C["azalea"], i+j,.1)
+                    leaf_clump(m,(bx,GND+h*.84+.12,bz),(.23,.14,.22),theta,pink,
+                               under=shade_(pink,.23),seed=i+j,n=7,k=4)
+
+    # AURUM 한미수교 100주년 기념탑 사진에 보이는 옹벽의 두 줄 표기.
+    # https://www.aurum.re.kr/Bits/BuildingDoc.aspx?mm=4&num=538&ss=1
+    # 글꼴을 포함하지 않고 빌드 환경에 설치된 한글 글꼴을 사용해요.
+    from PIL import Image, ImageDraw, ImageFont
+    def plate(u,v,h,k,offset,col):
+        def P(a,y):
+            x,z = RAMP_O+RAMP_DIR*a-RAMP_N*(RAMP_W/2-offset)
+            return P3(x,y,z)
+        m.quad(P(u,h),P(v,h),P(v,k),P(u,k),col)
+    # 경사로에서 가장 높은 쪽의 영문까지 바닥에 묻히지 않게 벽 높이에 맞춰요.
+    plate(11,16,.98,1.73,.021,C["cope"])
+    for text, size, y, height in (("한미수교 100주년 기념탑",28,1.32,.30),
+                                  ("KOREA·U.S.A. CENTENNIAL MONUMENT",15,1.09,.14)):
+        for fontfile in ("malgunbd.ttf","AppleGothic.ttf","NotoSansCJK-Bold.ttc"):
+            try:
+                font = ImageFont.truetype(fontfile,size)
+                break
+            except OSError:
+                continue
+        else:
+            continue
+        image = Image.new("L",(600,60))
+        ImageDraw.Draw(image).text((1,1),text,font=font,fill=255)
+        mask = np.array(image.crop(image.getbbox())) > 107
+        for i,row in enumerate(mask):
+            y1 = y+height*(1-i/len(mask))
+            for a,b in np.flatnonzero(np.diff(np.r_[False,row,False])).reshape(-1,2):
+                plate(11.32+4.36*a/len(row),11.32+4.36*b/len(row),y1-height/len(mask),y1,.045,C["plaque"])
 
 
 if __name__ == "__main__":

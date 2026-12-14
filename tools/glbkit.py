@@ -192,9 +192,9 @@ def leaf_clump(m, c, rad, yaw, col, under=None, seed=0, n=14, k=8, lump=1.0, top
         cc = np.asarray(mix(under, top, t), float) * (1 + g.uniform(-0.035, 0.035)); m.c.append(tuple(np.clip(cc, 0, 1)))
     vert(np.array([0.0, -1.0, 0.0]))
     lat = np.linspace(-np.pi / 2, np.pi / 2, k)[1:-1]
-    for q in lat:
+    for row, q in enumerate(lat):
         for j in range(n):
-            ph = ph0 + 2 * np.pi * j / n + (0.5 * 2 * np.pi / n if (list(lat).index(q) % 2) else 0)
+            ph = ph0 + 2 * np.pi * j / n + (0.5 * 2 * np.pi / n if (row % 2) else 0)
             vert(np.array([np.cos(q) * np.cos(ph), np.sin(q), np.cos(q) * np.sin(ph)]))
     vert(np.array([0.0, 1.0, 0.0]))
     R = len(lat); bot, tp = base, base + 1 + R * n; i_start = len(m.i)
@@ -204,7 +204,7 @@ def leaf_clump(m, c, rad, yaw, col, under=None, seed=0, n=14, k=8, lump=1.0, top
         off = 1 if (r % 2) else 0                                           # 엇갈린 고리: 삼각형이 고르게
         for j in range(n):
             a, b2 = ring(r, j), ring(r, j + 1); c2, d2 = ring(r + 1, j + off), ring(r + 1, j + 1 + off)
-            m.i += [a, b2, d2, a, d2, c2]
+            m.i += [a, b2, c2, b2, d2, c2]   # 반 칸 앞선 윗줄과 짧은 대각선으로 이어 접힘을 막아요
     for j in range(n): m.i += [tp, ring(R - 1, j), ring(R - 1, j + 1)]
     for q in range(i_start, len(m.i), 3): m.i[q + 1], m.i[q + 2] = m.i[q + 2], m.i[q + 1]   # 바깥을 보게 감아요
 

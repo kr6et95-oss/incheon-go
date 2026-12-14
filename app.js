@@ -1103,6 +1103,8 @@ function playRestoreCinematic(chapterId, next) {
 }
 
 // 여는 장면(three.js): 안개에 색을 잃은 인천과 미추의 등불.
+// 이번 화면에서 오프닝을 직접 봤으면 시작할 때 곧바로 미추의 대사로 이어요.
+let openingPreviewed = false;
 function playOpeningCinematic(next) {
   const cinematic = window.IncheonRestoreCinematic;
   if (!cinematic?.playOpening) { next(); return; }
@@ -2634,13 +2636,16 @@ function startGameExperience(moveToChapter = true) {
   const firstLaunch = Boolean(story.intro?.length) && !save.storySeen.includes(`${gameMode}:intro`);
   // '먼저 지도를 둘러볼게요'(moveToChapter=false)로 들어오면 첫 미션을 저절로 열지 않아요.
   const playIntro = () => playStory("intro", story.intro, () => recoverMissedEndings(() => playChapterPrologue({ firstLaunch: firstLaunch && moveToChapter })));
-  if (firstLaunch) playOpeningCinematic(playIntro);
-  else playIntro();
-
-  if (!moveToChapter) return;
-  const launch = () => goToPlace(placeById.get(getActiveChapter().place), 2800);
-  if (mapReady) launch();
-  else map.once("load", launch);
+  // 3D 오프닝 동안 뒤에서 지도 비행과 건물 로딩이 동시에 시작되지 않게 해요.
+  const enter = () => {
+    playIntro();
+    if (!moveToChapter) return;
+    const launch = () => goToPlace(placeById.get(getActiveChapter().place), 2800);
+    if (mapReady) launch();
+    else map.once("load", launch);
+  };
+  if (firstLaunch && !openingPreviewed) playOpeningCinematic(enter);
+  else enter();
 }
 
 // 지역 마지막 미션을 맞힌 뒤 마무리 이야기(불씨)가 나오기 전에 창을 닫았거나 폰이 꺼졌다면,
@@ -3978,6 +3983,22 @@ document.querySelectorAll("[data-walk-key]").forEach((button) => {
 if (window.matchMedia("(max-width: 760px)").matches) missionToggle.click();
 
 // 시작 화면의 안내 캐릭터. 직접 넣은 이미지가 있으면 불러온 뒤 바꿔 그립니다.
+const preview = $("#opening-preview");
+window.addEventListener("load", () => {
+  preview.hidden = !window.IncheonRestoreCinematic?.playOpening;
+});
+preview.addEventListener("click", async () => {
+  if (preview.disabled) return;
+  preview.disabled = true;
+  try {
+    if (await window.IncheonRestoreCinematic.playOpening({ preview: true })) openingPreviewed = true;
+  } catch (error) {
+    console.warn("오프닝을 재생하지 못했어요.", error);
+  } finally {
+    preview.disabled = false;
+    preview.focus({ preventScroll: true });
+  }
+});
 const introGuide = $("#intro-michu");
 const renderIntroGuide = () => {
   if (introGuide && story.portrait) introGuide.innerHTML = story.portrait("happy");

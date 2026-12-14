@@ -73,6 +73,8 @@ const QUALITY = [{ pr: 1, sh: 2, far: 1 }, { pr: 0.85, sh: 1, far: 1 }, { pr: 0.
 const QKEY = "incheon-go:walk-quality";
 // 빛 세트: 해(직접광)와 하늘·주변 빛(간접광)을 약 3:1로 — 면이 갈려 보여 입체감이 살아요. 실내(공항 등)는 천창 빛 정도로 해를 줄여요
 const LIGHT_DAY = { amb: 0, hemi: 0.6, sun: 3.0, fill: 0.35, env: 0.3, sky: 0xd4ecff, ground: 0x9a8b74, sunC: 0xfff0d6 };
+// 붉은 상가와 숲 그늘에도 간접광을 채워 입면 장식이 읽히게 해요.
+const LIGHT_PORT = { ...LIGHT_DAY, hemi: 1.28, fill: .74, sun: 2.64, ground: 0xe4cbad };
 const LIGHT_IN = { amb: 0, hemi: 1.0, sun: 1.2, fill: 0.3, env: 0.45, sky: 0xeef3f6, ground: 0xb8ab98, sunC: 0xfff0d6 };
 const LIGHT_NIGHT = { amb: 0.16, hemi: 0.28, sun: 0.35, fill: 0.15, env: 0.14 };
 let LT = LIGHT_DAY;
@@ -151,7 +153,7 @@ function makeClouds() {
 }
 
 // ── 물결 셰이더: 물 높이 근처의 파란 면만 골라, 시간에 따라 일렁이는 법선과 매끈한 반사를 줍니다 ──────
-const waterUniforms = { uTime: { value: 0 }, uWaterY: { value: -0.75 }, uWaterY2: { value: -999 }, uSway: { value: 0 }, uNight: { value: 0 }, uShow: { value: 0 }, uGlare: { value: 0 }, uSee: { value: 0 }, uSeeTo: { value: new THREE.Vector3() } };   // uSee·uSeeTo: 카메라와 미추 사이를 가리는 나뭇잎·처마를 비쳐 보이게(미추 자리)   // uGlare: 작은 장면의 불꽃놀이 동안(0~1) 가까운 가로등·창 불빛을 줄여요   // uShow: 불꽃놀이 블룸이 켜진 만큼(0~1) 도시 창문 불빛을 줄여요   // uSway: 잎·풀 살랑임 세기(장면 extras.sway)   // uWaterY2: 둘째 물 높이(트라이볼 물마당 등)
+const waterUniforms = { uTime: { value: 0 }, uWaterY: { value: -0.75 }, uWaterY2: { value: -999 }, uSway: { value: 0 }, uNight: { value: 0 }, uShow: { value: 0 }, uGlare: { value: 0 }, uSee: { value: 0 }, uBlock: { value: 0 }, uSeeTo: { value: new THREE.Vector3() } };   // uSee·uSeeTo: 카메라와 미추 사이를 가리는 나뭇잎·처마를 비쳐 보이게(미추 자리)   // uGlare: 작은 장면의 불꽃놀이 동안(0~1) 가까운 가로등·창 불빛을 줄여요   // uShow: 불꽃놀이 블룸이 켜진 만큼(0~1) 도시 창문 불빛을 줄여요   // uSway: 잎·풀 살랑임 세기(장면 extras.sway)   // uWaterY2: 둘째 물 높이(트라이볼 물마당 등)
 // 바람: 초록 잎(과 분홍 벚꽃)·풀 포기의 꼭짓점을 높이에 따라 조금씩 흔들어요. 자리마다 박자가 달라 숲이 물결치듯 살랑여요.
 // 꼭짓점 색으로 고르니 땅(낮은 곳)·건물은 그대로예요. 같은 자리 꼭짓점은 같이 움직여 틈이 벌어지지 않아요.
 const SWAY_VERTEX = `#include <begin_vertex>
@@ -167,29 +169,65 @@ if (uSway > 0.0) {
   }
 }
 #endif`;
-function addWaterShader(material, fixedY = null) {   // fixedY: 장면 물 높이와 다른 물(트라이볼 물마당 등)
+// 카메라와 대원 사이의 벽·나뭇잎만 걷어 내요. 깊이를 쓰는 재질이라 반투명 면의 정렬 문제를 피합니다.
+const walkSight = pos => `
+vec3 sightNormal = cross(dFdx(${pos}), dFdy(${pos}));
+bool sightFloor = abs(sightNormal.y) > .64 * length(sightNormal);
+if (uSee > 0.0 && ${pos}.y > uSeeTo.y + (sightFloor ? .65 - 1.42*uBlock : mix(.65, -1.18, uBlock))) {
+  vec3 ray = uSeeTo - cameraPosition, point = ${pos} - cameraPosition;
+  float depth = dot(point, ray) / max(dot(ray, ray), 1.0);
+  if (depth > 0.0 && depth < 0.97 && point.y > ray.y * depth - .85) {
+    float radius = mix(.35 + 2.4 * (1. - depth), 1.75 + 3.1 * (1. - depth), uBlock) * uSee;
+    vec3 diff = point - ray * depth;
+    float offset = length(diff * vec3(1.-.31*uBlock,1.,1.-.31*uBlock));
+    if (offset < radius) {
+      float cover = smoothstep(0.60 * radius, radius, offset);
+      float grain = fract(52.982 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+      if (cover <= grain) discard;
+    }
+  }
+}`;
+// 개항장 골목의 붉은 벽돌과 밝은 돌판. 멀어지면 줄눈이 한 픽셀보다 작아지기 전에 없애요.
+const portSurface = `
+{
+  vec3 face = abs(sightNormal) / max(length(sightNormal), 1.e-10);
+  vec3 ink = diffuseColor.rgb;
+  bool stone = face.y > .93 && ink.r > .19 && ink.r < .68 && ink.b > .52*ink.r && ink.g < ink.r*1.04;
+  bool brick = face.y < .08 && ink.r > .13 && ink.r > 3.*ink.g && ink.g > .012;
+  vec2 wall = vec2(face.x > face.z ? vWalkPos.z : vWalkPos.x, vWalkPos.y);
+  vec2 cell = stone ? vWalkPos.xz / vec2(.86,.56) : wall / vec2(.34,.135);
+  vec2 footprint = max(fwidth(cell),vec2(.0001));
+  float visible = 1. - smoothstep(.13,.48,max(footprint.x,footprint.y));
+  if ((stone || brick) && visible > .0) {
+    cell.x += .5 * mod(floor(cell.y), 2.);
+    vec2 tile = floor(cell);
+    float tone = fract(52.982 * fract(dot(tile,vec2(.06711,.00584))));
+    vec2 border = .5 - abs(fract(cell)-.5);
+    vec2 width = stone ? vec2(.007,.011) : vec2(.016,.038);
+    vec2 joint = 1. - smoothstep(width-.48*footprint, width+.48*footprint, border);
+    float seam = max(joint.x,joint.y);
+    diffuseColor.rgb *= 1. + visible * ((tone-.5)*.105 + (stone ? -.18 : .19)*seam);
+  }
+}
+`;
+function addWaterShader(material, fixedY = null, port = false) {   // fixedY: 장면 물 높이와 다른 물(트라이볼 물마당 등)
   const waterY = fixedY == null ? waterUniforms.uWaterY : typeof fixedY === "object" ? fixedY : { value: fixedY };   // 물건({value})이면 오르내리는 물(갑문 안)
   const waterY2 = fixedY == null ? waterUniforms.uWaterY2 : { value: -999 };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = waterUniforms.uTime; shader.uniforms.uWaterY = waterY; shader.uniforms.uWaterY2 = waterY2;
     shader.uniforms.uSway = fixedY == null ? waterUniforms.uSway : { value: 0 };
-    shader.uniforms.uNight = waterUniforms.uNight; shader.uniforms.uGlare = waterUniforms.uGlare; shader.uniforms.uSee = waterUniforms.uSee; shader.uniforms.uSeeTo = waterUniforms.uSeeTo;
+    shader.uniforms.uNight = waterUniforms.uNight; shader.uniforms.uGlare = waterUniforms.uGlare; shader.uniforms.uSee = waterUniforms.uSee; shader.uniforms.uSeeTo = waterUniforms.uSeeTo; shader.uniforms.uBlock = waterUniforms.uBlock;
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWalkPos; uniform float uTime; uniform float uSway;")
       .replace("#include <begin_vertex>", SWAY_VERTEX)
       .replace("#include <project_vertex>", "#include <project_vertex>\nvWalkPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
-varying vec3 vWalkPos; uniform float uTime; uniform float uWaterY; uniform float uWaterY2; uniform float uNight; uniform float uGlare; uniform float uSee; uniform vec3 uSeeTo; float walkWater = 0.0; vec2 walkG = vec2(0.0);
+varying vec3 vWalkPos; uniform float uTime; uniform float uWaterY; uniform float uWaterY2; uniform float uNight; uniform float uGlare; uniform float uSee; uniform float uBlock; uniform vec3 uSeeTo; float walkWater = 0.0; vec2 walkG = vec2(0.0);
 vec2 walkWave(vec2 p, vec2 d, float k, float s, float a) { return a * k * d * cos(dot(p, d) * k + uTime * s); }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
-if (uSee > 0.0 && vWalkPos.y > uSeeTo.y + 0.7) {   // 카메라와 미추 사이를 가리는 것(나뭇잎·처마)은 구멍을 내어 미추가 보이게 — 미추 머리보다 높은 것만
-  vec3 seeAB = uSeeTo - cameraPosition, seeP = vWalkPos - cameraPosition; float seeT = dot(seeP, seeAB) / max(dot(seeAB, seeAB), 1.0);
-  if (seeT > 0.02 && seeT < 0.92) {
-    float seeR = length(seeP - seeAB * seeT), seeLim = (0.3 + 2.4 * (1.0 - seeT)) * uSee;
-    if (seeR < seeLim * 0.65 || (seeR < seeLim && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0)) discard;
-  }
-}
+${walkSight('vWalkPos')}
+${port ? portSurface : ""}
 walkWater = max(step(abs(vWalkPos.y - uWaterY), 0.07), step(abs(vWalkPos.y - uWaterY2), 0.03)) * step(diffuseColor.r + 0.08, diffuseColor.b);
 if (walkWater > 0.5) {
   vec2 p = vWalkPos.xz;
@@ -210,7 +248,7 @@ if (uNight > 0.0) {   // 밤: 가로등 유리(연노랑)는 환하게, 한옥 �
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
 if (walkWater > 0.5) normal = normalize((viewMatrix * vec4(normalize(vec3(-walkG.x, 1.0, -walkG.y)), 0.0)).xyz);`);
   };
-  material.customProgramCacheKey = () => (fixedY == null ? "walk-water" : "walk-water-fixed");
+  material.customProgramCacheKey = () => port ? "walk-port" : fixedY == null ? "walk-water" : "walk-water-fixed";
   material.needsUpdate = true;
 }
 
@@ -525,7 +563,7 @@ let ui = null, renderer, scene, camera, sunLight, raf = 0, lastTime = 0, ambLigh
 let world = null;        // 지금 열린 랜드마크: { id, def, root, statics, movers, grid, frags, spots }
 let michuNightK = -1; const MICHU_WARM = new THREE.Color(0xb8e070);
 let michuPool = null, michu = null, michuShadow = null, michuGlow = null, michuPivot = null;   // michuPivot: 몸 가운데 축 (구르기·빙글·기울기는 여기서, 미추 위치는 그대로)
-const michuMats = []; let michuOp = 1;   // 카메라가 바짝 붙으면 미추를 살짝 비치게 (앞을 가리지 않게)
+const michuMats = []; let michuOp = 1;   // 가까운 벽에 가려지면 살짝 비치게
 const cache = new Map(); // 랜드마크 id → 불러온 gltf 들 (다시 열 때 빠르게). 넣은·쓴 순서대로라 맨 앞이 가장 오래 안 쓴 장면이에요.
 // 장면 하나가 꼭짓점 수십만~백만 개라, 최근에 걸은 곳 몇 개만 남기고 나머지는 GPU·메모리에서 비워요 (태블릿은 하나만).
 const WALK_CACHE_MAX = LOW_POWER ? 1 : 2;
@@ -847,6 +885,7 @@ function updateCoach(t, keyMove, dt) {
 function setGoal(x, z, y = null) { me.goal = new THREE.Vector3(x, 0, z); me.goalY = y; me.goalFrom = [me.pos.x, me.pos.z, me.h]; me.bestDist = Infinity; me.stuckAt = performance.now() / 1000; }
 // 누른 곳까지 길을 찾아 들를 점(route)을 차례로 목표로 삼아요.
 function walkTo(x, z, replan = false, y = null) {
+  if (world.hillWalk && (x !== world.hillWalk.to?.[0] || z !== world.hillWalk.to?.[1])) stopHillWalk();
   if (!replan) me.replans = 0;
   me.final = [x, z, y];
   const route = world.grid.findPath(me.pos.x, me.pos.z, me.h, x, z, y) || [[x, z]];
@@ -854,6 +893,22 @@ function walkTo(x, z, replan = false, y = null) {
   if (route.length) setGoal(route[0][0], route[0][1], route[0][2] ?? null); else me.goal = null;
 }
 const raycaster = new THREE.Raycaster(), tmpN = new THREE.Vector3();
+// 가려진 벽을 통과해서 보이는 길을 누르면 같은 시야 범위에서 벽 너머의 바닥을 선택해요.
+function blocksTap(hit) {
+  if (noWalk(hit.object)) return false;
+  const strength = waterUniforms.uSee.value, block = waterUniforms.uBlock.value;
+  if (!strength) return true;
+  const horizontal = hit.face && Math.abs(tmpN.copy(hit.face.normal).transformDirection(hit.object.matrixWorld).y) > .64;
+  if (hit.point.y <= view.target.y + (horizontal ? .65 - 1.42*block : .65 - 1.83*block)) return true;
+  const axis = view.target.clone().sub(camera.position);
+  const point = hit.point.clone().sub(camera.position);
+  const depth = point.dot(axis) / Math.max(axis.lengthSq(),1);
+  if (depth <= 0 || depth >= .97 || point.y <= axis.y*depth-.85) return true;
+  point.addScaledVector(axis,-depth);
+  const width = 1 - .31*block;
+  const radius = THREE.MathUtils.lerp(.35 + 2.4*(1-depth), 1.75 + 3.1*(1-depth), block);
+  return Math.hypot(point.x*width,point.y,point.z*width) > .8 * radius * strength;
+}
 function tapAt(clientX, clientY) {
   if (fun.ride?.kind === "seat" && !fun.ride.obj && fun.ride.S.quick) { fun.ride.t0 = -1e9; return; }   // 제자리에서 들여다보는 자리(달동네 가게 등): 화면을 누르면 그만 봐요
   if (ui.actions.classList.contains("open")) { moreOpen(false); return; }   // 더보기를 펼친 채 화면을 누르면 먼저 닫기만 해요
@@ -873,7 +928,7 @@ function tapAt(clientX, clientY) {
     const g = f.group.position, d = ray.distanceSqToSegment(axis.set(g.x, g.y, g.z), tmp.set(g.x, g.y + 8, g.z));
     return { f, d, far: ray.origin.distanceTo(g) };
   }).filter((x) => x.far < 90 && x.d < (1.6 + x.far * 0.012) ** 2).sort((a, b) => a.far - b.far)[0];
-  const hit = raycaster.intersectObject(world.statics, true).find((h) => !noWalk(h.object));   // 멀리 보이기만 하는 땅·산은 건너뛰어요
+  const hit = raycaster.intersectObject(world.statics, true).find(blocksTap);   // 멀리 보이기만 하는 땅·산은 건너뛰어요
   // 벽·건물 뒤에 가려진 빛기둥은 누른 것으로 치지 않아요
   if (frag && (!hit || frag.far <= hit.distance + 3)) { const g = frag.f.group.position; walkTo(g.x, g.z, false, g.y); showGoalMark(g); if (coach?.stage === 0) coachStage(1); else if (!coach) ui.hint.classList.add("faded"); return; }
   if (!hit) return;
@@ -946,7 +1001,7 @@ async function buildWorld(def) {
   const tuned = new Set();
   const tune = (m, water) => {
     if (tuned.has(m)) return; tuned.add(m);
-    m.side = THREE.DoubleSide; if (wm.brightness) m.color.multiplyScalar(wm.brightness); if (water) addWaterShader(m);
+    m.side = THREE.DoubleSide; if (wm.brightness) m.color.multiplyScalar(wm.brightness); if (water) addWaterShader(m, null, def.id === "paeru");
   };
   statics.scene.updateMatrixWorld(true);
   const bigBox = new THREE.Box3(), bigSize = new THREE.Vector3();
@@ -1018,6 +1073,7 @@ async function buildWorld(def) {
   let crowd = null;
   try { crowd = makeCrowd(statics.scene, grid); if (crowd) root.add(crowd.group); } catch (err) { console.warn("배경 사람을 세우지 못했어요 (굽힌 모양 그대로)", err); crowd = null; }
   const data = { crowd, root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, viewFar: +extras.viewFar || 1, camFar: +extras.camFar || 0, night: extras.night || null, wakes: ownWakes, camMax: +extras.camMax || 0, dusk: Math.min(1, Math.max(0, +extras.dusk || 0)) };
+  if (extras.cherry?.length) data.petals = makeJayuPetals(root, extras.cherry);
   cache.set(def.id, data);
   loadNeighbors(near, root, url, grid); // 둘레 랜드마크는 장면이 뜬 뒤 하나씩 나타나요
   return data;
@@ -1042,6 +1098,58 @@ function makeSigns(list) {
     m.position.set(it.at[0], it.at[1], it.at[2]); m.rotation.y = +it.yaw || 0; g.add(m);
   }
   return g;
+}
+
+// 자유공원 벚꽃길. 실제 벚나무 가까이에서만 한 묶음으로 그려요. 걷기·그림자 계산에서는 제외해요.
+function makeJayuPetals(root, trees) {
+  const limit = LOW_POWER ? 12 : 24, perTree = LOW_POWER ? 9 : 15, radius = LOW_POWER ? 19 : 28;
+  const geo = new THREE.BufferGeometry();
+  // 끝이 살짝 갈라지고 가운데가 접힌 꽃잎
+  geo.setAttribute("position", new THREE.Float32BufferAttribute([
+    0, -.55, 0, -.34, .08, .12, -.22, .45, .09, 0, .32, 0, .22, .45, .09, .34, .08, .12,
+  ], 3));
+  geo.setIndex([0, 1, 3, 1, 2, 3, 0, 3, 5, 3, 4, 5]); geo.computeVertexNormals();
+  const petals = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), limit * perTree);
+  petals.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  petals.name = "jayu-petals"; petals.visible = false; petals.frustumCulled = false;
+  const colors = ["#ffdce6", "#ffafc8", "#fff1f2"].map(hex => new THREE.Color(hex));
+  for (let i = 0; i < limit * perTree; i++) petals.setColorAt(i, colors[i % colors.length]);
+  root.add(petals);
+  const grove = trees.map(([x, y, z, h], i) => ({ x, y, z, h, phase: i * 2.4, d: 0 }));
+  const near = [], pose = new THREE.Object3D();
+  let next = 0, lastX = 0, lastZ = 0;
+  return (t, calm) => {
+    if (calm) { petals.visible = false; return; }
+    // 같은 장면에서 입장 위치가 바뀌면 이전 장소의 꽃잎을 즉시 비워요.
+    if (t >= next || Math.abs(camera.position.x - lastX) + Math.abs(camera.position.z - lastZ) > 4) {
+      lastX = camera.position.x; lastZ = camera.position.z;
+      next = t + .3; near.length = 0;
+      for (const tree of grove) {
+        tree.d = (tree.x - camera.position.x) ** 2 + (tree.z - camera.position.z) ** 2;
+        if (tree.d < radius * radius) near.push(tree);
+      }
+      near.sort((a, b) => a.d - b.d);
+      if (near.length > limit) near.length = limit;
+    }
+    petals.visible = near.length > 0;
+    if (!petals.visible) return;
+    let n = 0;
+    const breeze = .65 * Math.sin(t * .85);
+    for (const tree of near) {
+      const fade = Math.min(1, (radius - Math.sqrt(tree.d)) / 6);
+      for (let j = 0; j < perTree; j++) {
+        const a = tree.phase + j * 2.4, u = (t * (.13 + .021 * Math.sin(a)) + a * .16) % 1;
+        const spin = t * 2.1 + a;
+        pose.position.set(tree.x + 1.65 * Math.cos(a) + u * (1.8 + breeze) + .38 * Math.sin(spin),
+          tree.y + tree.h * .68 * (1 - u) + .1 * Math.sin(2 * spin),
+          tree.z + 1.75 * Math.sin(a) + .45 * Math.cos(spin));
+        pose.rotation.set(spin, a + t * 1.5, Math.sin(spin));
+        pose.scale.setScalar((.105 + .025 * Math.cos(a)) * fade * Math.min(1, 10 * u, 8 * (1 - u)));
+        pose.updateMatrix(); petals.setMatrixAt(n++, pose.matrix);
+      }
+    }
+    petals.count = n; petals.instanceMatrix.needsUpdate = true;
+  };
 }
 
 // ── 둘레 랜드마크: walk.neighbors 에 적은 다른 랜드마크 모형을 실제 자리(경도·위도 차이 → 미터)에 세워요 ──
@@ -1179,11 +1287,13 @@ function softenNeighbor(g, def = {}, baseY = 0) {
     diffuseColor.rgb *= 1.0 - 0.06 * step(0.93, fract(hy / 1.15));                    // 흰 판 이음줄: 종이를 겹쳐 쌓은 듯한 가는 가로줄` : ""}${mat.name === "glass" ? `
     totalEmissiveRadiance += vec3(1.0, 0.82, 0.55) * uNight * 0.9;                     // 밤: 유리 건물 안 불빛` : ""}`;
       mat.onBeforeCompile = (sh) => {
+        sh.uniforms.uSee = waterUniforms.uSee; sh.uniforms.uSeeTo = waterUniforms.uSeeTo; sh.uniforms.uBlock = waterUniforms.uBlock;
         sh.uniforms.uHaze = { value: HORIZON }; sh.uniforms.uNight = waterUniforms.uNight; sh.uniforms.uShow = waterUniforms.uShow;
         sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vNbPos;")
           .replace("#include <project_vertex>", "#include <project_vertex>\nvNbPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
         sh.fragmentShader = sh.fragmentShader
-          .replace("#include <common>", "#include <common>\nuniform vec3 uHaze; uniform float uNight; uniform float uShow; varying vec3 vNbPos;")
+          .replace("#include <common>", "#include <common>\nuniform vec3 uHaze; uniform float uNight; uniform float uShow; uniform float uSee; uniform float uBlock; uniform vec3 uSeeTo; varying vec3 vNbPos;")
+          .replace("#include <color_fragment>", `#include <color_fragment>\n${walkSight("vNbPos")}`)
           .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
 {
   vec3 nN = normalize(cross(dFdx(vNbPos), dFdy(vNbPos)));
@@ -1774,6 +1884,8 @@ function updateCrowd(cr, fq = 1, t = 0) {
       const k = p.kind; if (!k.ims) continue;
       cr.sph.center.set(p.x, p.y + 0.6 * p.S, p.z); cr.sph.radius = 1.3 * p.S;   // 앉은 사람 발끝까지 들어가게 넉넉히
       if (!cr.frus.intersectsSphere(cr.sph)) continue;
+      // 카메라에 너무 가까운 행인이 화면을 채우지 않게 해요.
+      if (world.id === "paeru" && cr.sph.center.distanceToSquared(camera.position) < 6.25) continue;
       for (const im of k.ims) if (im) im.setMatrixAt(k.n, p.m);
       k.n++;
       if (sh && (k.pose === "stand" || k.pose === "wave")) sh.im.setMatrixAt(ns++, cr.tmp.multiplyMatrices(p.m, sh.local));
@@ -2331,12 +2443,18 @@ async function open(id) {
     const s = f.at || data.spots[f.spot]; if (!s) return null;   // at: 모형 속 자리가 걸어서 닿지 않는 곳일 때 데이터에서 옮겨 둔 자리 [x, 높이, z]
     const p = new THREE.Vector3(s[0], data.grid.dropAt(s[0], s[2], s[1]), s[2]);
     const group = makeFragment(p); group.visible = !found.has(f.spot); scene.add(group);
+    if ((def.sceneId || id) === "paeru") {
+      const beam = group.userData.beam;
+      beam.scale.set(.52,.15,.52);
+      beam.position.y = 3;
+    }
     if (def.walk.lowBeams) { const b = group.userData.beam; b.scale.set(0.55, 0.22, 0.55); b.position.y = 4.4; }   // 실내: 빛기둥을 가늘고 짧게(천장 아래로, 여러 개가 겹쳐 눈부시지 않게)
     return { ...f, index: i, group, pos: p, taken: found.has(f.spot) };
   }).filter(Boolean);
   world = { id: def.sceneId || id, landId: id, def, ...data, data, frags, done: false };
   trimWalkCache();
   setupFun(data); note.setup(data, def);
+  me.route = me.final = null; me.cardOpen = false;
   const st = data.spots[def.walk.start] || [0, 0, 0];
   me.pos.set(st[0], 0, st[2]); me.h = data.grid.dropAt(st[0], st[2], st[1]); me.goal = null; me.moving = false;
   // 시작 자리가 물·벽 속이면 가장 가까운 땅으로 옮겨요
@@ -2352,9 +2470,20 @@ async function open(id) {
     if (data.grid.surface(nx, nz, nh) !== null && Math.abs(nh - me.h) < 1.5) { me.pos.set(nx, 0, nz); me.h = nh; view.yaw = Math.atan2(me.pos.x - next.pos.x, me.pos.z - next.pos.z); }
   }
   view.yaw += world?.def?.walk?.startTurn || 0;   // 첫 화면을 나무·벽이 가리는 장면은 조금 돌려서 시작해요
-  view.dist = Math.min(meAv.on ? 10 : 14, data.camMax || 14); view.cd = null; view.lift = 0; view.pitch = 0.5; view.target.set(me.pos.x, me.h + HOVER, me.pos.z);
-  // 첫 화면에 나무·지붕이 미추를 가리면, 조금(±23°) 돌리거나 카메라를 당겨서 가리지 않는 시선을 찾아 시작해요
-  try {
+  const entry = byId(id).walk;
+  view.dist = Math.min(entry.startDistance ?? (meAv.on ? 10 : 14), data.camMax || 14);
+  view.pitch = entry.startPitch ?? .5;
+  view.opacity = 1; view.hillLift = 0;
+  waterUniforms.uBlock.value = 0;
+  view.target.set(me.pos.x, me.h + HOVER, me.pos.z);
+  // 입구에서 대표 건물을 향해 서요. 조각을 이미 주웠어도 같은 풍경이 보이게 해요.
+  const focus = data.spots[entry.startLook];
+  if (focus) {
+    view.yaw = Math.atan2(me.pos.x - focus[0], me.pos.z - focus[2]);
+    me.dir.set(-Math.sin(view.yaw), 0, -Math.cos(view.yaw));
+    michu.rotation.y = Math.atan2(me.dir.x, me.dir.z);
+    if (meAv.on) meAv.yaw = michu.rotation.y;
+  } else try {
     world.statics.updateMatrixWorld(true);
     const blocked = (yaw) => { const c = Math.cos(view.pitch), d = new THREE.Vector3(Math.sin(yaw) * c, Math.sin(view.pitch), Math.cos(yaw) * c);
       const side = new THREE.Vector3(d.z, 0, -d.x).normalize();
@@ -2421,6 +2550,22 @@ function makeTrail() {
   return pts;
 }
 function dropTrail() { if (!meAv.trail) return; meAv.trail.removeFromParent(); meAv.trail.geometry.dispose(); meAv.trail.material.map?.dispose(); meAv.trail.material.dispose(); meAv.trail = null; }
+// 반투명 상태에서 머리 안쪽 얼굴이나 옷 속 팔다리가 앞에 그려지지 않도록
+// 원래 불투명한 부품의 가장 가까운 깊이만 먼저 기록해요. 정점과 애니메이션은 공유합니다.
+const avatarDepth = new THREE.MeshBasicMaterial({colorWrite:false, depthWrite:true, transparent:true});
+function prepareAvatarDepth(avatar) {
+  const parts = [];
+  avatar.traverse(o => {
+    if (o.isMesh && !o.material.transparent && !o.material.map) parts.push(o);
+  });
+  return parts.map(part => {
+    const depth = new THREE.Mesh(part.geometry, avatarDepth);
+    depth.renderOrder = -10;
+    depth.visible = false;
+    part.add(depth);
+    return depth;
+  });
+}
 function applyMyAvatar() {
   if (!scene || !michu) return;
   const { code, walkAs } = myAvatar(), want = walkAs === "avatar" && code ? code : "";
@@ -2429,7 +2574,7 @@ function applyMyAvatar() {
   const keep = want && meAv.on && meAv.yaw !== null;                         // 옷만 바꿨으면 보던 쪽·미추 자리를 그대로 이어요
   if (michuPivot) michuPivot.rotation.set(0, 0, 0);                         // 구르기·빙글 중에 바꿔도 바로 서요
   if (!want && meAv.yaw !== null) michu.rotation.set(0, meAv.yaw, 0);      // 다시 미추로 걸을 때도 보던 쪽 그대로
-  meAv.av = null; meAv.mats = []; meAv.code = want; meAv.on = !!want; michuOp = 2;
+  meAv.depth = []; meAv.av = null; meAv.mats = []; meAv.code = want; meAv.on = !!want; michuOp = 2;
   if (!keep) { meAv.mp = null; meAv.yaw = null; meAv.still = 0; meAv.spot = null; meAv.flipAt = -9; meAv.spinAt = -9; dropTrail(); }
   michu.scale.setScalar(want ? 0.42 : 1);
   if (!want) { michuShadow.visible = true; michuShadow.scale.setScalar(1); return; }
@@ -2439,6 +2584,7 @@ function applyMyAvatar() {
   try { real = buildAvatar(decode(want)); } catch (err) { console.warn("아바타를 만들지 못했어요", err); meAv.on = false; meAv.code = ""; michu.scale.setScalar(1); michuShadow.visible = true; dropTrail(); return; }
   real.scale.setScalar(PLAYER_SCALE);
   real.traverse((o) => { if (o.isMesh) o.castShadow = o.name !== "avatar-shadow"; });
+  meAv.depth = prepareAvatarDepth(real);
   meAv.carrier = new THREE.Group(); meAv.carrier.name = "carrier"; meAv.carrier.position.y = 1.05 / PLAYER_SCALE; meAv.carrier.scale.setScalar(1 / PLAYER_SCALE); real.add(meAv.carrier);
   michu.children.filter((o) => o.name === "carry").forEach((o) => meAv.carrier.add(o));
   meAv.mats = real.userData.mats.filter((m) => !m.map).map((m) => ({ m, t: m.transparent, o: m.opacity, dw: m.depthWrite }));
@@ -2975,6 +3121,71 @@ function voiceTick(on) {
 
 // 함께 쓰는 장면: 1초마다 가장 가까운 조각의 주인(랜드마크)을 '지금 있는 곳'으로 — 위 이름표와 조각 수가 따라 바뀌어요
 let zoneAt = 0;
+// 먼저 큰길을 걷고 황제의 계단을 거쳐 정상 광장 옆 산책로로 들어가요.
+// 그때그때 다음 구간만 탐색해 건물·옹벽을 가로지르는 지름길을 피합니다.
+function hillRoute(spots, club) {
+  const at = key => {
+    const [x,y,z] = spots[key];
+    return [x,z,y];
+  };
+  if (club) return [
+    at("p-monument"), at("p-start"), [366,-17,57.5], [392,-2,51],
+    [410,12,47], [425,20,46], [419,42,49], [414,55,48],
+    at("club-top"), at("club-fork"), at("club-foot"), [387,104,33], at("p-club-start"), at("p-club"),
+  ];
+  return [
+    at("gate"), at("hwagyo"), at("lantern"), at("gonghwa"),
+    [143,-27.6,21.5], at("emperor"), at("seonrin"),
+    [246.74,-28.4,43.2], at("park-west"), [272.8,-27.9,51.6],
+    [285.3,-23.7,56.2], [294,-36.4,62.5], [306,-39,62.5],
+    [328,-32,62.5], at("p-start"), at("p-monument"),
+  ];
+}
+function stopHillWalk() {
+  world.hillWalk = null;
+  fun.checkAt = 0;
+  me.goal = me.route = me.final = null;
+}
+function nearClub() {
+  return me.pos.z > 60 && me.pos.x > 355 && me.pos.x < 421;
+}
+function toggleHillWalk(club = false) {
+  if (world.hillWalk) { stopHillWalk(); ui.hint.classList.add("faded"); return; }
+  endCoach();
+  stopHillWalk();
+  const up = club ? nearClub() : me.pos.x < world.spots.seonrin[0];
+  const route = hillRoute(world.spots, club);
+  // 동상 광장에서 출발하면 연오정 옆 보행축을 따라 남쪽 계단으로 합류해요.
+  if (club && !up && me.pos.x > 430 && me.pos.z > 48) {
+    route.splice(0, 7, [449,64,49], [429,55,49], [421.6,51.4,48.7]);
+  }
+  if (club ? up : !up) route.reverse();
+  const distance = ([x,z]) => Math.hypot(me.pos.x-x, me.pos.z-z);
+  const nearest = route.reduce((i,p,j) => distance(p) < distance(route[i]) ? j : i, 0);
+  const rest = route.slice(nearest);
+  if (distance(rest[0]) < 2) rest.shift();
+  world.hillWalk = { rest, up, club };
+  fun.checkAt = 0;
+  if (club) toast(up ? "구락부 → 남쪽 계단 → 자유공원 기념탑" : "연오정 마당 → 남쪽 계단 → 제물포구락부");
+  else toast(up ? "황제의 계단 → 선린문 → 자유공원" : "선린문 → 황제의 계단 → 중화가");
+}
+function advanceHillWalk() {
+  const trail = world.hillWalk;
+  if (!trail || me.goal || !ui.card.hidden || fun.show) return;
+  if (trail.to && Math.hypot(me.pos.x-trail.to[0],me.pos.z-trail.to[1]) > 1.6) {
+    stopHillWalk();
+    toast("길이 막혔어요. 큰길 가까이에서 다시 눌러 주세요.");
+    return;
+  }
+  trail.to = trail.rest.shift();
+  if (!trail.to) {
+    stopHillWalk();
+    toast(trail.up ? "자유공원 기념탑에 도착했어요" : trail.club ? "제물포구락부에 도착했어요" : "차이나타운 입구에 도착했어요");
+    return;
+  }
+  const [x,z,y] = trail.to;
+  walkTo(x,z,false,y);
+}
 function updateZone(t) {
   if (!world?.def?.members || t < zoneAt) return; zoneAt = t + 1;
   let best = null, bd = Infinity;
@@ -3093,7 +3304,7 @@ function syncMore() {   // 보이는 '늘 있는 단추'가 하나뿐이면 접�
 }
 function moreOpen(on) { ui.actions.classList.toggle("open", on); const m = ui.actions.querySelector(".walk-more"); if (m) m.textContent = on ? "✕ 닫기" : "⋯ 더보기"; }
 function setupFun(data) {
-  LT = world?.def?.walk?.indoor && !data.dusk ? LIGHT_IN : LIGHT_DAY;   // 실내(어스름 장면 빼고)는 실내 빛 세트
+  LT = world.id === "paeru" ? LIGHT_PORT : world.def.walk.indoor && !data.dusk ? LIGHT_IN : LIGHT_DAY;   // 실내(어스름 장면 빼고)는 실내 빛 세트
   sky.t = 0; sky.seenF = 0; social.cheered = false;
   // 센트럴파크(extras.fun)가 아닌 바깥 장면도 밤·불꽃놀이는 할 수 있어요(lite). 실내(walk.indoor, 공항 터미널)는 빼요.
   fun.data = data.fun || (world?.def?.walk?.indoor ? null : { lite: true }); fun.btn = {}; fun.ride = null; fun.plan = null; fun.hop = null; fun.bursts.forEach((b) => b.obj.removeFromParent()); fun.bursts = []; fun.show = null; fun.cam = null; fun.watch = 0;
@@ -3106,6 +3317,8 @@ function setupFun(data) {
   if (fun.data.lite && data.night) { fun.glow = makeNightGlow(data.night); data.root.add(fun.glow); }   // 밤 불빛(가로등·등롱·투광등)
   if (fun.data.lite) {
     fun.water = null; fun.stops = [];
+    if (world.id === "paeru" && data.spots.seonrin) mk("hill", "산책길", toggleHillWalk).classList.add("hill-walk");
+    if (world.id === "paeru" && data.spots["club-top"]) mk("club", "남쪽 산책길", () => toggleHillWalk(true));
     mk("night", "🌙 밤으로", () => { toggleNight(); shareSky(); }); mk("fw", "🎆 불꽃놀이", () => { if (canSetSky()) { startFireworks({ at: skyNow(), c: null }); shareSky(true); } else startFireworks(); });
     applyNight(fun.nightOn ? 1 : 0); return;
   }
@@ -3129,6 +3342,17 @@ function updateFunButtons(t) {
   if (!fun.data || t < fun.checkAt) return; fun.checkAt = t + 0.3;
   ui.actions.hidden = !ui.card.hidden;                                         // 기억 조각 카드가 떠 있으면 단추는 잠깐 숨겨요(휴대폰에서 겹치지 않게)
   const R = fun.ride, busy = !!(R || fun.plan), d = (q) => (q ? Math.hypot(q[0] - me.pos.x, q[1] - me.pos.z) : Infinity);
+  if (fun.btn.hill) {
+    const south = fun.btn.club && (nearClub() || (me.pos.x > 380 && me.pos.z > 0));
+    fun.btn.hill.hidden = !!fun.show || !!world.hillWalk?.club || (!world.hillWalk && !!south);
+    if (fun.btn.club) {
+      fun.btn.club.hidden = !!fun.show || (world.hillWalk ? !world.hillWalk.club : me.pos.x < 300);
+      fun.btn.club.textContent = world.hillWalk?.club ? "■ 걷기 중지" :
+        nearClub() ? "↗ 자유공원까지 걷기" : "↘ 제물포구락부까지 걷기";
+    }
+    fun.btn.hill.textContent = world.hillWalk && !world.hillWalk.club ? "■ 걷기 중지" :
+      me.pos.x < world.spots.seonrin[0] ? "↗ 자유공원까지 걷기" : "↘ 차이나타운까지 걷기";
+  }
   const nearStop = fun.stops?.some((s) => d([s.x, s.z]) < 28);
   if (fun.btn.taxi) {
     fun.btn.taxi.hidden = busy || !nearStop;
@@ -3997,6 +4221,31 @@ function updateFireworks(t, dt) {
   } else fwLightsReset();
 }
 
+// 비탈을 등지고 내려갈 때에만 카메라를 같은 반지름의 호 위로 올려요.
+// 발밑에서 연속된 층만 따라가므로 높은 벽과 지붕은 시점을 움직이지 않아요.
+function hillPitch(dt) {
+  const {target, yaw, dist, pitch} = view;
+  const dx = Math.sin(yaw), dz = Math.cos(yaw);
+  // 적용 범위를 두 갈래 계단과 정상 진입로로 한정해요.
+  const west = THREE.MathUtils.smoothstep(target.x,135,158) * (1-THREE.MathUtils.smoothstep(target.x,295,315))
+    * (1-THREE.MathUtils.smoothstep(Math.abs(target.z+28),14,32));
+  const south = (1-THREE.MathUtils.smoothstep(Math.abs(target.x+.725*target.z-451.9),6,18))
+    * THREE.MathUtils.smoothstep(target.z,44,60) * (1-THREE.MathUtils.smoothstep(target.z,99,115));
+  const approach = Math.max(west,south);
+  if (!approach) { view.hillLift = 0; return pitch; }
+  let floor = target.y - HOVER, slope = 0;
+  const reach = Math.cos(pitch)*dist;
+  for (let d = .5; d <= reach+.25; d += .5) {
+    const y = world.grid.floorNear(target.x+dx*d, target.z+dz*d, floor+.27);
+    if (y == null || Math.abs(y-floor) > .72) break;
+    floor = y;
+    if (d >= 3) slope = Math.max(slope, (y+1.25-target.y)/d);
+  }
+  const lift = approach * Math.max(0, Math.atan(slope) - pitch);
+  view.hillLift += (lift - view.hillLift) * (1-Math.exp(-dt*(lift > view.hillLift ? 13 : 4)));
+  return Math.min(1.25, pitch + Math.max(view.hillLift, lift-.045));
+}
+
 function frame(now) {
   raf = requestAnimationFrame(frame);
   if (document.body.classList.contains("av-editing")) { lastTime = now / 1000; return; }   // 꾸미기 창이 열린 동안은 쉬어요(휴대폰은 그림판 두 개를 같이 돌리기 버거워요)
@@ -4011,14 +4260,6 @@ function frame(now) {
   waterUniforms.uTime.value = t;
   animateMovers(world.movers, t, dt); updateTrains(t, dt); updateWakes(t, dt);
   updateWalkSound(t); updateZone(t);
-  if (world.tiles?.length) {
-    // viewFar: 산꼭대기처럼 높은 곳 장면은 멀리까지 그려요. 망원경으로 확대하면(fov 가 좁아지면) 그만큼 더 멀리
-    const boost = (world.viewFar || 1) * (50 / camera.fov), far = (LOW_POWER ? 460 : 1100) * boost, fq = QUALITY[qual.level].far;
-    for (const tl of world.tiles) tl.o.visible = Math.hypot(tl.c.x - camera.position.x, tl.c.z - camera.position.z) - tl.r < (tl.far ? tl.far * Math.min(boost, 2) : far) * fq;
-    // 화질을 낮춰 먼 칸을 더 가까이서 숨길 때(fq < 1)는 안개도 같이 당겨요: 칸이 맑은 하늘에서 '툭' 사라지지 않게
-    if (scene.fog) { scene.fog.near = (LOW_POWER ? 120 : 160) * boost * fq; scene.fog.far = (LOW_POWER ? 440 : 900) * boost * fq; }   // 폰 안개 끝(440 m)은 먼 칸을 숨기는 460 m 보다 앞 — '툭' 사라지지 않게
-    const cf = Math.min(world.camFar || 6000, Math.max(world.camFar || 0, 2400 * Math.max(1, boost * 0.8))); if (Math.abs(camera.far - cf) > 1) { camera.far = cf; camera.updateProjectionMatrix(); }   // camFar: 먼 바다·섬이 보이는 장면은 카메라 끝도 멀리
-  }
   if (clouds) clouds.rotation.y += dt * 0.004;
 
   // 키보드: 카메라가 보는 쪽 기준으로 움직이기, Q/E 로 돌기
@@ -4030,6 +4271,7 @@ function frame(now) {
   if (!ui.card.hidden) kdir.set(0, 0, 0);                                   // 조각 이야기를 읽는 동안은 걷지 않아요
   else if (stick.on) kdir.addScaledVector(fwd, -stick.y).addScaledVector(right, stick.x);
   me.spd = stick.on ? 0.35 + 0.65 * Math.min(1, Math.hypot(stick.x, stick.y)) : 1;   // 막대를 조금만 끌면 천천히
+  if (kdir.lengthSq() > 0 && world.hillWalk) stopHillWalk();
   if (kdir.lengthSq() > 0 && fun.plan && !fun.hop && /Board$/.test(fun.plan.kind)) cancelPlan();
   if (kdir.lengthSq() > 0 && !fun.ride && !fun.plan && !fun.hop) { kdir.normalize(); me.route = null; me.final = null; setGoal(me.pos.x + kdir.x * 3, me.pos.z + kdir.z * 3); }
   if (kdir.lengthSq() > 0) kdir.normalize();
@@ -4038,6 +4280,7 @@ function frame(now) {
     me.cardOpen = false;
     if (me.final && !me.goal && !fun.ride && !fun.plan && !fun.hop) walkTo(me.final[0], me.final[1], false, me.final[2] ?? null);
   }
+  if (world.hillWalk) advanceHillWalk();
   updateFunButtons(t); note.update(t, dt); updateRailButtons(t); updateSeatButtons(t); updateNight(dt); updateFireworks(t, dt);
   updatePlan(t); updateRailPlan(t); updateSeatPlan(t); updateIdle(t);
   const hopY = fun.hop ? stepHop(t) : null;
@@ -4157,51 +4400,57 @@ function frame(now) {
     let d = behind - view.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); view.yaw += d * Math.min(1, dt * 0.9);
   }
   view.target.lerp(tmp.set(me.pos.x, groundY + HOVER, me.pos.z), Math.min(1, dt * 6));
-  // 미추와 카메라 사이에 건물 벽이 있으면: 먼저 카메라를 위로 들어 내려다보고, 그래도 막히면 벽 앞으로 당겨요(골목·언덕 동네)
-  const camAllow = (pitch) => {
-    const walls = world?.camCollide && world.grid?.camBlocked;   // 장면 벽: 골목이 좁은 동네 장면만 (공원은 나무에 걸려 가까워지지 않게)
-    const cols = world?.root?.userData.cols;                     // 둘레 건물(트라이볼 등): 모든 장면
-    if (!walls && !cols?.length) return view.dist;
-    const c = Math.cos(pitch), s_ = Math.sin(pitch);
-    for (let s = 1.8; s < view.dist; s += 0.25) {
-      const x = view.target.x + Math.sin(view.yaw) * c * s, z = view.target.z + Math.cos(view.yaw) * c * s, y = view.target.y + s_ * s;
-      if ((walls && world.grid.camBlocked(x, z, y)) || (cols?.length && colBlocked(cols, x, z, y))) return Math.max(1.5, s - 0.6);
-    }
-    return view.dist;
-  };
-  let best = camAllow(view.pitch), lift = 0;
-  if (best < view.dist * 0.75) {
-    for (const up of [0.3, 0.6, 0.95]) {
-      const p = Math.min(1.35, view.pitch + up), a = camAllow(p);
-      if (a > best + 0.5) { best = a; lift = p - view.pitch; }
-      if (a >= view.dist * 0.75) break;
-    }
-    if (best < 2.2 && world?.camCollide) { const top = camAllow(1.35); if (top > best + 0.5) { lift = 1.35 - view.pitch; best = top; } }   // 사방이 막힌 좁은 골목: 벽 속으로 들어가지 말고 미추 바로 위에서 내려다봐요
-  }
-  view.lift = (view.lift ?? 0) + (lift - (view.lift ?? 0)) * Math.min(1, dt * 3);
-  const allow = camAllow(view.pitch + view.lift);                     // 지금 실제 각도에서 막히지 않는 거리
-  waterUniforms.uSeeTo.value.copy(view.target); waterUniforms.uSee.value = fpOn || view.cd < 4 ? 0 : 1 - rail.fp;
-  view.cd = view.cd == null ? allow : view.cd + (allow - view.cd) * Math.min(1, dt * (allow < view.cd ? 14 : 2.5));
-  // 카메라가 미추에 바짝 붙으면(벽 앞·처마 밑·가까이 당겨 볼 때) 미추를 살짝 비치게 해서 앞이 보이게: 5 m 이상 또렷, 2.5 m 이하 35%
-  const op = 0.35 + 0.65 * Math.min(1, Math.max(0, (view.cd - 2.5) / 2.5));
-  if ((michuMats.length || meAv.mats.length) && Math.abs(op - michuOp) > 0.01) {
-    michuOp = op;
-    for (const x of meAv.on ? michuMats.concat(meAv.mats) : michuMats) { const tr = op < 0.99 || x.t; x.m.opacity = x.o * (op < 0.99 ? op : 1); if (x.m.transparent !== tr) { x.m.transparent = tr; x.m.depthWrite = op < 0.99 ? false : x.dw; x.m.needsUpdate = true; } }   // 원래 값으로 돌아가요
-  }
-  // 다리·지붕 밑에 있으면 카메라를 그 판보다 낮게: 위에서 판만 내려다보며 미추가 가려지지 않게 (판 밑으로 따라가요)
-  const ceil = world?.grid?.ceilingAbove ? world.grid.ceilingAbove(me.pos.x, me.pos.z, groundY) : null;
-  const capP = ceil === null ? 9 : Math.asin(Math.max(-0.2, Math.min(1, (ceil - 0.5 - view.target.y) / Math.max(1, view.cd))));
-  view.capP = view.capP == null ? capP : view.capP + (capP - view.capP) * Math.min(1, dt * (capP < view.capP ? 6 : 2));
-  const pp = Math.min(view.pitch + view.lift, view.capP);
+  // 가림은 불투명도로 처리하고 사용자가 정한 거리는 유지해요.
+  view.cd = view.dist;
+  waterUniforms.uSeeTo.value.copy(view.target);
+  waterUniforms.uSee.value = fpOn ? 0 : (1 - rail.fp) * THREE.MathUtils.smoothstep(view.dist, 3.5, 4.5);
+  const pp = world.id === "paeru" && !fpOn && !fun.ride ? hillPitch(dt) : view.pitch;
   const cp = Math.cos(pp), sp = Math.sin(pp);
-  camera.position.set(view.target.x + Math.sin(view.yaw) * cp * view.cd, view.target.y + sp * view.cd, view.target.z + Math.cos(view.yaw) * cp * view.cd);
+  const dxCam = Math.sin(view.yaw) * cp, dzCam = Math.cos(view.yaw) * cp;
+  const cols = world.root.userData.cols;
+  let clearance = view.dist;
+  if (!fpOn && (world.camCollide || cols?.length)) {
+    for (let d = 1.8; d < view.dist; d += .25) {
+      const x = view.target.x + dxCam*d, z = view.target.z + dzCam*d, y = view.target.y + sp*d;
+      if ((world.camCollide && world.grid.camBlocked(x,z,y)) || (cols?.length && colBlocked(cols,x,z,y))) {
+        clearance = d;
+        break;
+      }
+    }
+  }
+  // 내리막에서 카메라 뒤쪽 비탈이 대원을 덮지 않도록 경사면의 가림도 검사해요.
+  const block = waterUniforms.uBlock;
+  block.value += ((clearance < view.dist ? 1 : 0) - block.value) * (1 - Math.exp(-20 * dt));
+  const wantedOpacity = .35 + .65 * THREE.MathUtils.smoothstep(clearance, 2.5, 5);
+  view.opacity += (wantedOpacity - view.opacity) * (1 - Math.exp(-12 * dt));
+  const op = Math.abs(view.opacity - wantedOpacity) < .015 ? wantedOpacity : view.opacity;
+  if ((michuMats.length || meAv.mats.length) && Math.abs(op - michuOp) > 0.01) {
+    const faded = op < .99;
+    if (meAv.on && faded !== (michuOp < .99)) {
+      for (const depth of meAv.depth) depth.visible = faded;
+    }
+    michuOp = op;
+    for (const x of meAv.on ? michuMats.concat(meAv.mats) : michuMats) {
+      x.m.opacity = x.o * (faded ? op : 1);
+      x.m.depthWrite = faded ? false : x.dw;
+      if (x.m.transparent !== (faded || x.t)) {
+        x.m.transparent = faded || x.t;
+        x.m.needsUpdate = true;
+      }
+    }
+  }
+  camera.position.set(view.target.x + dxCam * view.dist, view.target.y + sp * view.dist, view.target.z + dzCam * view.dist);
   camera.position.y = Math.max(camera.position.y, groundY + 0.8);
   if (fun.watch > 0.001) {
     // 불꽃놀이 볼 때: 미추는 화면 아래에 두고 하늘 쪽(위로 15°)을 올려다봐요
     const dx = view.target.x - camera.position.x, dz = view.target.z - camera.position.z, l = Math.hypot(dx, dz) || 1, dd = camera.position.distanceTo(view.target), el = 0.27 + (fun.lookUp || 0);
     _look.set(camera.position.x + (dx / l) * dd * Math.cos(el), camera.position.y + dd * Math.sin(el), camera.position.z + (dz / l) * dd * Math.cos(el));
     camera.lookAt(_look.lerp(view.target, 1 - fun.watch));
-  } else camera.lookAt(view.target);
+  } else {
+    camera.lookAt(view.target);
+    // 낮은 각도에서는 대원을 화면 아래쪽에 두어 처마와 기념탑 꼭대기까지 보여 줘요.
+    if (world.id === "paeru" && !fpOn) camera.rotateX(.125 * (1 - THREE.MathUtils.smoothstep(pp,.18,.55)));
+  }
   rail.fp += ((fpOn ? 1 : 0) - rail.fp) * Math.min(1, dt * 2.5);                   // 타고 내릴 때 시점이 부드럽게 바뀌어요
   const fov = fpOn && fun.ride?.S?.zoom ? 50 / fun.ride.S.zoom : userFp ? 62 : 50;             // 망원경: 확대해서 봐요
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 2.5); camera.updateProjectionMatrix(); }
@@ -4219,9 +4468,28 @@ function frame(now) {
   sunLight.position.copy(view.target).addScaledVector(SUN, 200); sunLight.target.position.copy(view.target);
   // 폰: 그림자 지도는 두 장면에 한 번만 다시 그려요(그림자 켠 비용을 반으로)
   if (LOW_POWER && renderer.shadowMap.enabled) { renderer.shadowMap.autoUpdate = false; if ((qual.shN = (qual.shN || 0) + 1) % 2 === 0) renderer.shadowMap.needsUpdate = true; }
-  // 하늘 공·구름은 카메라를 따라와요 (공원이 1.4 km 로 넓어 끝에서 하늘 밖이 보이지 않게)
+  // 입장 첫 프레임부터 새 카메라 위치로 근처 건물의 세부 장식을 표시해요.
+  if (world.tiles?.length) {
+    // viewFar: 산꼭대기처럼 높은 곳 장면은 멀리까지 그려요. 망원경으로 확대하면(fov 가 좁아지면) 그만큼 더 멀리
+    const boost = (world.viewFar || 1) * (50 / camera.fov), far = (LOW_POWER ? 460 : 1100) * boost, fq = QUALITY[qual.level].far;
+    for (const tl of world.tiles) tl.o.visible = Math.hypot(tl.c.x - camera.position.x, tl.c.z - camera.position.z) - tl.r < (tl.far ? tl.far * Math.min(boost, 2) : far) * fq;
+    // 화질을 낮춰 먼 칸을 더 가까이서 숨길 때(fq < 1)는 안개도 같이 당겨요: 칸이 맑은 하늘에서 '툭' 사라지지 않게
+    if (scene.fog) { scene.fog.near = (LOW_POWER ? 120 : 160) * boost * fq; scene.fog.far = (LOW_POWER ? 440 : 900) * boost * fq; }   // 폰 안개 끝(440 m)은 먼 칸을 숨기는 460 m 보다 앞 — '툭' 사라지지 않게
+    const cf = Math.min(world.camFar || 6000, Math.max(world.camFar || 0, 2400 * Math.max(1, boost * 0.8))); if (Math.abs(camera.far - cf) > 1) { camera.far = cf; camera.updateProjectionMatrix(); }   // camFar: 먼 바다·섬이 보이는 장면은 카메라 끝도 멀리
+  }
   if (skyMesh) skyMesh.position.set(camera.position.x, 0, camera.position.z);
   if (clouds) { clouds.position.x = camera.position.x; clouds.position.z = camera.position.z; }
+  // 카메라가 기억 조각을 통과할 때 잘린 구와 빛기둥이 화면을 덮지 않게 해요. 수집 판정은 그대로예요.
+  if (world.id === "paeru") for (const f of world.frags) {
+    if (!f.group.visible) continue;
+    const { orb, beam, glow, fly } = f.group.userData;
+    if (fly !== undefined) continue;
+    const d = camera.position.distanceTo(tmp.copy(f.group.position).add(orb.position));
+    orb.scale.setScalar(.78 * THREE.MathUtils.smoothstep(d, 0.5, 1.65));
+    glow.material.opacity *= THREE.MathUtils.smoothstep(d, 0.8, 2.8);
+    beam.material.opacity *= THREE.MathUtils.smoothstep(Math.hypot(camera.position.x - f.pos.x, camera.position.z - f.pos.z), 1, 2.4);
+  }
+  world.petals?.(t, calm);
   if (world?.crowd) { camera.updateMatrixWorld(); updateCrowd(world.crowd, QUALITY[qual.level].far, t); }   // 이번 프레임 카메라로 걸러요 (빨리 돌려도 가장자리 사람이 늦게 안 나타나게)
   if (fx.composer && fx.k > 0.01) fx.composer.render(dt); else renderer.render(scene, camera);
   stats.frameMs = stats.frameMs * 0.95 + (performance.now() - t0) * 0.05;

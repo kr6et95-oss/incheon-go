@@ -54,6 +54,10 @@
 ## 자유공원 (차이나타운 장면에 이어 붙임, chinatown.glb)
 - 만든 방법: `tools/make_walk_chinatown.py` (2026-12-14). 산책길은 OpenStreetMap footway·path(`tools/data/jayu_park_osm.json`, © OpenStreetMap contributors, ODbL),
   한미수교100주년기념탑 광장·경사로·날은 지도 모형 `tools/make_jayu_park.py` 와 같은 코드, 맥아더 장군 동상은 지도 모형(macarthur-statue.glb)을 그대로 세워요.
+- [한국관광공사의 인천 도보 여행기](https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=2ec15022-74d9-4664-943d-0e11b33bf531)와 [인천광역시관광협의회의 황제의 계단 소개](https://www.incheontour.or.kr/place-emperor_stairs)를 참고했어요.
+  두 OSM 계단 구간과 자유공원서로, 숲길이 만나는 위치를 기준으로 높이를 보간했어요. 30m 간격의 지형 자료로는 실제 계단 수나 쉼터의 길이를 알 수 없어 걷기에 맞게 정했어요. 계단 문양과 안내판도 게임용으로 그렸어요.
+- 자유공원 남쪽 계단은 [인천연구원 공원녹지 정비 연구 77쪽](https://hanzhong.ii.re.kr/storage/report/BB0000032022.pdf#page=77)과 [연합뉴스 자유공원 답사](https://www.yna.co.kr/view/AKR20250312147100542)를 참고했어요.
+  OSM의 자유공원남로 계단과 숲길 합류점을 따라 30m 지형 자료를 보간했어요. 계단참과 난간, 이정표는 게임용으로 구성했어요.
 - 석정루(팔각정)의 자리와 모양, 제물포구락부의 창·현관 모양, 나무·벤치 자리는 어림이에요.
 - 기억 조각 글의 사실 확인: 인천광역시 지명유래(자유공원)·굿모닝인천(2004 자유공원, 2020 제물포구락부, 2026 자유공원), 경기일보(2003, 사바틴 설계·이름 변천·석정루),
   인천 중구 문화관광(제물포구락부 1901년·2층 벽돌), 인천광역시 영문 관광 안내(4월 벚꽃 축제, 1982년 기념탑).

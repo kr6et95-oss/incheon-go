@@ -732,11 +732,11 @@ def sujagi(m, w=4.0, h=4.4):
 LANTERN_R, GOLD = hexcol("#d8272b"), hexcol("#e0b23a")
 
 
-def red_lantern(m, x, y, z, r=0.32):
+def red_lantern(m, x, y, z, r=0.32, *, segments=10):
     """빨간 등롱: 둥근 몸, 위아래 금색 테, 아래 술. (x, y, z) = 매단 고리."""
     m.beam((x, y, z), (x, y - 0.18, z), 0.02, 0.02, hexcol("#2a2a2a"))
     m.cyl((x, z), r * 0.45, r * 0.5, y - 0.26, y - 0.18, GOLD, seg=8)
-    sphere(m, x, y - 0.26 - r * 0.85, z, r, LANTERN_R, seg=10, rings=5, sy=0.85)
+    sphere(m, x, y - 0.26 - r * 0.85, z, r, LANTERN_R, seg=segments, rings=segments // 2, sy=0.85)
     m.cyl((x, z), r * 0.5, r * 0.45, y - 0.26 - r * 1.7, y - 0.26 - r * 1.62, GOLD, seg=8)
     m.beam((x, y - 0.26 - r * 1.7, z), (x, y - 0.26 - r * 1.7 - 0.3, z), 0.06, 0.06, GOLD)
 

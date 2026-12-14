@@ -446,7 +446,7 @@ window.INCHEON_GO_WORLD = {
       },
       map: { clearing: [126.62232, 37.47448, 126.62278, 37.47482], groupedFeatureIds: [4689259600, 10683119630] },
       // 걸어 보기: 차이나타운·자유공원 장면을 같이 써요(자유공원 남쪽 계단 아래). 이 조각은 '제물포구락부'에 저장돼요.
-      walk: { scene: "paeru", start: "p-club-start", startTurn: -0.8, ambience: "산 공원 새소리 바람", fragments: [
+      walk: { scene: "paeru", start: "p-club-start", startLook: "p-club", startPitch: .12, startDistance: 13, ambience: "산 공원 새소리 바람", fragments: [
         { spot: "p-club", title: "제물포구락부", text: "1901년에 지은 2층 벽돌 건물이에요. 개항 뒤 인천에 살던 미국·영국·독일·프랑스 같은 여러 나라 사람들이 모여 친목을 나누던 사교 클럽이었어요. 지금은 시민을 위한 문화 공간이에요.", michu: "'구락부'는 '클럽'을 옛날에 부르던 말이래!" },
       ] },
     },
@@ -850,10 +850,10 @@ window.INCHEON_GO_WORLD = {
       model: { url: "./assets/paeru/paeru.glb", headingDeg: 90, brightness: 0.9 },
       // 걸어 보기: 코드로 만든 차이나타운·개항장 거리 장면 (tools/make_walk_chinatown.py: OpenStreetMap 길·건물 자리 + SRTM 땅 높이로 만든 언덕 동네, assets/walk/ATTRIBUTION.md)
       walk: {
-        start: "start",
+        start: "start", startLook: "gate", startPitch: .15,
         fwLift: 45,   // 불꽃놀이: 건물 위로 보이게 더 높이 쏘아요
         ambience: "차이나타운 골목 사람들",
-        model: { url: "./assets/walk/chinatown.glb?v=20261215m", parts: "./assets/walk/chinatown-movers.glb?v=20261215m", detail: "./assets/walk/chinatown-detail.glb?v=20261215m", detailFar: 150, detailPhone: true, brightness: 0.95 },
+        model: { url: "./assets/walk/chinatown.glb?v=20261215r", parts: "./assets/walk/chinatown-movers.glb?v=20261215r", detail: "./assets/walk/chinatown-detail.glb?v=20261215r", detailFar: 150, detailPhone: true, brightness: 0.95 },
         // 자유공원도 같은 장면이에요(아래 jayu-park 의 walk.scene). 맥아더 장군 동상은 지도 모형을 실제 자리·땅 높이에 세워요.
         neighbors: [{ id: "macarthur-statue", at: [482.4, 79.7], lift: 49.87, solid: true }],
         fragments: [
@@ -1497,7 +1497,7 @@ window.INCHEON_GO_WORLD = {
       // 조각 글의 사실 확인: 인천광역시 지명유래·굿모닝인천, 경기일보(2003), 인천 중구 문화관광(제물포구락부), 인천시 영문 관광 안내. assets/walk/ATTRIBUTION.md
       walk: {
         scene: "paeru",
-        start: "p-start",
+        start: "p-start", startLook: "p-monument", startPitch: .15,
         ambience: "산 공원 새소리 바람",
         fragments: [
           { spot: "p-first", title: "우리나라 첫 서양식 공원", text: "자유공원은 1888년에 만든 우리나라 최초의 서양식 공원이에요. 서울 탑골공원보다 9년이나 먼저 생겼어요. 인천항이 열린 뒤 이곳에 모여 살던 여러 나라 사람들을 위해 만들었어요.", michu: "백 년이 훨씬 넘은 공원이래! 나무들도 엄청 크다." },

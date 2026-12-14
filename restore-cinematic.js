@@ -9,6 +9,7 @@
 // 쓰는 법: window.IncheonRestoreCinematic.play("songdo") / .playOpening()
 //          → 장면이 끝나면 resolve 되는 Promise
 // WebGL 을 못 쓰거나, 움직임 줄이기 설정이면 바로 끝납니다(기존 이야기만 나옴).
+import { facadeTexture, makeBridge, treeGeometry, makeVessel, addWake, rippleWater } from "./harbor-3d.js?v=20261215-w284";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
@@ -626,7 +627,7 @@ function insidePolygon([x, y], polygon) {
   return inside;
 }
 
-function buildIncheon(scene, uniforms) {
+function buildIncheon(scene, uniforms, opening) {
   const root = new THREE.Group();
   const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, flatShading: true, ...extra });
   const landXY = Object.values(LANDS).map((poly) => poly.map(toXY));
@@ -660,8 +661,8 @@ function buildIncheon(scene, uniforms) {
   // 산
   MOUNTAINS.forEach(([lng, lat, h, r]) => {
     [[0, 0, 1], [r * 0.6, r * 0.3, 0.7], [-r * 0.5, -r * 0.4, 0.6]].forEach(([dx, dz, k]) => {
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(r * k, h * k, 7), flat(0x5f9f58));
-      cone.position.copy(toWorld(lng, lat, LAND_TOP + (h * k) / 2)).add(new THREE.Vector3(dx, 0, dz));
+      const cone = new THREE.Mesh(new THREE.SphereGeometry(r*k, 12, 6, 0, Math.PI*2, 0, Math.PI/2).scale(1,h/r,1), flat(0x5f9f58));
+      cone.position.copy(toWorld(lng, lat, LAND_TOP - .01)).add(new THREE.Vector3(dx, 0, dz));
       root.add(cone);
     });
   });
@@ -686,7 +687,7 @@ function buildIncheon(scene, uniforms) {
     }
   });
   const boxGeometry = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
-  const city = new THREE.InstancedMesh(boxGeometry, flat(0xffffff, { roughness: 0.7 }), boxes.length);
+  const city = new THREE.InstancedMesh(boxGeometry, flat(0xffffff, { roughness: 0.7, map:facadeTexture(boxGeometry) }), boxes.length);
   const m = new THREE.Matrix4(); const q = new THREE.Quaternion(); const color = new THREE.Color();
   boxes.forEach((b, i) => {
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), b.rot);
@@ -705,13 +706,17 @@ function buildIncheon(scene, uniforms) {
     if (boxes.some((b) => Math.abs(b.x - x) < 0.5 && Math.abs(-b.z - y) < 0.5)) continue;
     trees.push({ x, z: -y, s: 0.12 + random() * 0.16, c: [0x4f9a4c, 0x5fae55, 0x3f8a48, 0x76b85a][Math.floor(random() * 4)] });
   }
-  const forest = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 2.2, 6).translate(0, 1.1, 0), flat(0xffffff), trees.length);
+  const forest = new THREE.InstancedMesh(treeGeometry(), flat(0xffffff, {vertexColors:true}), trees.length);
+  const shadows = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.7,2).rotateX(-Math.PI/2),
+    new THREE.MeshBasicMaterial({color:0x314526,transparent:true,opacity:.42,alphaMap:radialFadeTexture(14),depthWrite:false}),trees.length);
   trees.forEach((tr, i) => {
     m.compose(new THREE.Vector3(tr.x, LAND_TOP, tr.z), new THREE.Quaternion(), new THREE.Vector3(tr.s, tr.s, tr.s));
     forest.setMatrixAt(i, m);
+    m.setPosition(tr.x+.37*tr.s, .283, tr.z-.23*tr.s);
+    shadows.setMatrixAt(i,m);
     forest.setColorAt(i, color.setHex(tr.c));
   });
-  root.add(forest);
+  root.add(forest,shadows);
 
   // 공항 활주로와 여객터미널
   [[126.425, 37.465], [126.437, 37.463], [126.449, 37.461]].forEach(([lng, lat]) => {
@@ -739,7 +744,7 @@ function buildIncheon(scene, uniforms) {
       root.add(pylon);
     });
   }
-  bridge([126.612, 37.398], [126.54, 37.426], [0.42, 0.5], 0.75);
+  if (!opening) bridge([126.612, 37.398], [126.54, 37.426], [0.42, 0.5], 0.75);
   bridge([126.588, 37.508], [126.622, 37.548], [0.5], 0.4);
 
   // 팔미도 등대와 돌아가는 불빛
@@ -759,15 +764,24 @@ function buildIncheon(scene, uniforms) {
     [[126.595, 37.452], [126.50, 37.395]], [[126.60, 37.442], [126.555, 37.405]], [[126.55, 37.385], [126.40, 37.32]],
     [[126.33, 37.56], [126.29, 37.44]], [[126.42, 37.585], [126.33, 37.555]], [[126.585, 37.43], [126.47, 37.34]],
   ];
-  const ships = lanes.map(([a, b], i) => {
+  const tide = {value:0}, strength = {value:1};
+  const west = toWorld(126.54,37.426,0), east = toWorld(126.612,37.398,0);
+  const span = east.clone().sub(west).normalize();
+  const outward = new THREE.Vector3(-span.z,0,span.x);
+  const route = (x,z) => west.clone().lerp(east,.54).addScaledVector(span,x).addScaledVector(outward,z);
+  const nearby = opening ? [
+    [route(-.35,1.15), route(2.1,1.15), 1.08, .14],
+    [route(1.26,-1.12), route(-1.6,-1.12), 1.12, .083],
+    [route(-1.18,.45), route(-2.65,.45), .48, .11],
+  ] : [];
+  const ships = lanes.map(([start,end], i) => {
     const ship = new THREE.Group();
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.12), flat([0xe63946, 0x1d3557, 0xf4a261, 0x2a9d8f][i % 4]));
-    hull.position.y = 0.04;
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.1), flat(0xffffff));
-    cabin.position.set(-0.1, 0.12, 0);
-    ship.add(hull, cabin);
+    const vessel = makeVessel(["ferry","cargo","tug"][i%3]);
+    const [a,b,size,speed] = nearby[i] || [toWorld(...start,0),toWorld(...end,0),.49,.05+(i%3)*.015];
+    ship.scale.setScalar(size);
+    ship.add(vessel);
     root.add(ship);
-    return { ship, a: toWorld(a[0], a[1], 0.02), b: toWorld(b[0], b[1], 0.02), offset: i * 0.37, speed: 0.05 + (i % 3) * 0.015 };
+    return { ship, vessel, a, b, offset: nearby[i] ? 0 : i*.37, speed };
   });
 
   // 비행기: 공항에서 떠올라 바다 위를 크게 돌아요
@@ -781,6 +795,10 @@ function buildIncheon(scene, uniforms) {
   const planeCenter = toWorld(126.40, 37.46, 0);
 
   addColorControl(root, uniforms);
+  if (opening) {
+    rippleWater(sea.material, tide, west, span);
+    for (let i=0;i<nearby.length;i++) addWake(ships[i].ship,tide,strength);
+  }
   scene.add(root);
 
   // speed: 1 = 평소, 0 = 멈춤 (안개가 덮으면 도시가 멈춥니다)
@@ -790,8 +808,12 @@ function buildIncheon(scene, uniforms) {
     beam,
     update(t, dt, speed) {
       shipClock += dt * speed;
-      ships.forEach((s) => {
-        const k = (shipClock * s.speed + s.offset) % 2;
+      tide.value = opening ? Math.min(t,3) + (1-Math.exp(-Math.max(0,t-3)*.66))/.66 : shipClock;
+      strength.value = speed;
+      ships.forEach((s,i) => {
+        s.vessel.rotation.x = .029*Math.sin(tide.value*2.7+i);
+        s.vessel.rotation.z = .009*Math.sin(tide.value*3+i);
+        const k = (tide.value * s.speed + s.offset) % 2;
         const forward = k < 1;
         const p = forward ? k : 2 - k;
         s.ship.position.copy(s.a).lerp(s.b, p);
@@ -814,7 +836,7 @@ async function setupIncheon(shell, { startColor }) {
   const { scene } = shell;
   const portrait = window.innerWidth / window.innerHeight < 1;
   const uniforms = makeColorUniforms(startColor);
-  const world = buildIncheon(scene, uniforms);
+  const world = buildIncheon(scene, uniforms, shell.overlay.classList.contains("first-light"));
   scene.fog = new THREE.FogExp2(0xcfe6f2, 0.01);
   const hemi = new THREE.HemisphereLight(0xfff6e0, 0x5a7a66, 1.8);
   const sun = new THREE.DirectionalLight(0xffe7c4, 2.2);
@@ -862,71 +884,192 @@ function makeSay(shell) {
 // ---------------------------------------------------------------------------
 // 여는 장면: 맑은 인천 → 서해에서 밀려오는 안개 → 어둠 속 개항장 위 미추의 등불 → 제목
 // ---------------------------------------------------------------------------
-async function playOpening(options = {}) {
-  if (reducedMotion()) return;
-  const shell = createShell({ ariaLabel: "INCHEON GO! 여는 장면", className: "opening", options });
-  if (!shell) return;
-  shell.label.textContent = "등불을 준비하는 중…";
-  const stage = await setupIncheon(shell, { startColor: 1 });
-  if (!stage) return shell.done;
-  const { scene, sky, title, sound } = shell;
-  sound?.play("whoosh");
-  const { uniforms, world, hemi, sun, michu, glow, lamp, lampSpot, mist, fogDay, fogNight, mistDay, mistNight } = stage;
-  michu.visible = false;
-  let litPlayed = false;
-  const say = makeSay(shell);
-
-  shell.run(OPEN.end, (t, dt) => {
-    // 1) 안개가 서쪽 바다에서 밀려오며 도시의 색을 서쪽부터 지웁니다. 도시도 점점 멈춰요.
-    const fog = easeInOut(phase(t, OPEN.fogIn, OPEN.fogLen));
-    const front = -34 + fog * 80;
-    uniforms.uSweep.value = t < OPEN.fogIn ? -1e4 : front;
-    world.update(t, dt, 1 - fog);
-    const night = easeInOut(phase(t, OPEN.fogIn + 1.2, OPEN.fogLen));
-    mist.forEach((sprite) => {
-      sprite.material.opacity = 0.42 * clamp01((front - sprite.position.x) / 10);
-      sprite.material.color.copy(mistDay).lerp(mistNight, night);
-    });
-    scene.fog.density = (0.15 + fog * 0.75) / shell.camDistance;
-    scene.fog.color.copy(fogDay).lerp(fogNight, night);
-    sky.style.opacity = String(1 - fog);
-    shell.tagOpacity = 1 - fog;
-    world.beam.material.opacity = 0.35 * (1 - fog);
-
-    // 2) 빛이 꺼지고, 어둠 속 개항장 위로 등불 하나가 깜박이며 켜집니다. 그 둘레만 색이 돌아와요.
-    const lampOn = phase(t, OPEN.lampOn, 1.2);
-    hemi.intensity = 1.8 * (1 - fog) + 0.03 + lampOn * 0.05;
-    sun.intensity = 2.2 * (1 - fog) + 0.01;
-    michu.visible = t >= OPEN.lampOn;
-    const glowUp = easeInOut(lampOn);
-    uniforms.uLampR.value = t >= OPEN.lampOn ? 0.01 + glowUp * 3.2 + Math.sin(t * 2.4) * 0.08 * glowUp : 0;
-    if (michu.visible) {
-      const flicker = lampOn < 1 ? (Math.sin(t * 38) > 0.2 ? 1 : 0.25) : 1;
-      michu.scale.setScalar(0.7 + 0.3 * glowUp);
-      michu.position.y = lampSpot.y + Math.sin(t * 2.2) * 0.08;
-      michu.rotation.y = Math.sin(t * 0.8) * 0.4;
-      glow.material.opacity = 0.95 * flicker;
-      glow.scale.setScalar((1.6 + 2.4 * glowUp) * (1 + Math.sin(t * 2.4) * 0.08));
-      lamp.intensity = 28 * flicker * glowUp;
-      if (!litPlayed && lampOn >= 1) {
-        litPlayed = true;
-        shell.spawnBurst(lampSpot.clone().setY(LAND_TOP), 1.4, { ring: true, scale: 3 });
-        sound?.play("blip");
+// 첫 장면의 다리 케이블, 햇살에 반짝이는 수면, 등불에서 피어오르는 불씨.
+function openingDetails(shell, lampSpot) {
+  const { scene, dot } = shell;
+  const west = toWorld(126.54, 37.426, 0.31), east = toWorld(126.612, 37.398, 0.31);
+  const bridge = west.clone().lerp(east, 0.54);
+  const wires = [];
+  for (const pivot of [0.5, 0.58]) {
+    for (let i = 1; i <= 7; i++) for (const side of [-1, 1]) {
+      const top = west.clone().lerp(east, pivot);
+      top.y += 0.42 + i * 0.04;
+      const inner = (pivot === 0.5) === (side === 1);
+      wires.push(top, west.clone().lerp(east, pivot + side * i * (inner ? 0.0055 : 0.022)));
+    }
+  }
+  const cables = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(wires),
+    new THREE.LineBasicMaterial({ color: 0xfff8eb, transparent: true, opacity: 0.85 }));
+  // 교각은 한 번에 그리고, 다리 양쪽에 작은 주행등을 서로 반대 방향으로 흘려요.
+  const supports = makeBridge(west,east);
+  const pos = new THREE.Vector3();
+  scene.add(cables, supports);
+  const rand = seeded(735);
+  const specks = (count, size, color) => {
+    const geo = new THREE.BufferGeometry();
+    const attr = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
+    geo.setAttribute("position", attr);
+    const points = new THREE.Points(geo, new THREE.PointsMaterial({
+      size, color, map: dot, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending,
+    }));
+    points.frustumCulled = false;
+    scene.add(points);
+    return { points, attr };
+  };
+  const traffic = specks(20, 0.051, 0xffdf93);
+  const fire = specks(94, 0.066, 0xffc55c);
+  fire.points.position.copy(lampSpot);
+  const dust = Array.from({length:fire.attr.count}, () => [rand() * 6.28, rand(), 0.14 + rand() * 0.16, 0.55 + rand() * 2.4]);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.978, 1, 96), new THREE.MeshBasicMaterial({
+    color: 0xffcb60, transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite:false,
+  }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.copy(lampSpot).setY(LAND_TOP + 0.06);
+  scene.add(ring);
+  return { bridge, update(t, fog, lit) {
+    cables.material.opacity = 0.85 * (1 - fog);
+    supports.material.color.setHex(0xffffff).multiplyScalar(1 - 0.88 * fog);
+    traffic.points.visible = fog < 0.85;
+    traffic.points.material.opacity = 1 - fog;
+    if (traffic.points.visible) {
+      for (let i = 0; i < 20; i++) {
+        const k = (i * 0.618 + t * 0.06) % 1;
+        pos.lerpVectors(west, east, i % 2 ? k : 1 - k);
+        traffic.attr.setXYZ(i, pos.x, 0.322, pos.z + (i % 2 ? 0.021 : -0.021));
       }
+      traffic.attr.needsUpdate = true;
     }
-    shell.focus.amount = easeInOut(phase(t, OPEN.lampOn - 0.4, 2.4));
+    fire.points.visible = ring.visible = lit > 0;
+    if (!lit) return;
+    const pulse = phase(t, OPEN.lampOn, 2.9);
+    ring.scale.setScalar(0.1 + pulse * 4.5);
+    ring.material.opacity = Math.sin(pulse * Math.PI) * 0.75;
+    fire.points.material.opacity = lit * 0.95;
+    dust.forEach(([angle, start, speed, r], i) => {
+      const life = (start + t * speed) % 1;
+      const a = angle + life * 1.8;
+      const radius = r * (0.24 + life) * lit;
+      fire.attr.setXYZ(i, Math.cos(a) * radius, -0.7 + life * 4.7, Math.sin(a) * radius);
+    });
+    fire.attr.needsUpdate = true;
+  }};
+}
 
-    // 3) 글자
-    if (t < OPEN.fogIn) say("20XX년 7월 13일, 인천");
-    else if (t < OPEN.dark) say("서해에서 '망각의 안개'가 밀려왔어요…");
-    else if (t < OPEN.lampOn) say("인천의 색과 기억이 모두 사라졌어요");
-    else if (t < OPEN.title) say("…그런데, 꺼지지 않은 불빛이 하나 있었어요");
-    else if (title.hidden) {
-      shell.showTitle("INCHEON EDUCATION ADVENTURE", "INCHEON GO!", "등불을 들고 인천의 색과 기억을 되찾아 주세요");
-      sound?.play("ember");
-    }
-  });
-  return shell.done;
+async function playOpening(options = {}) {
+  if (reducedMotion() && !options.preview) return false;
+  const shell = createShell({ ariaLabel: "INCHEON GO! 여는 장면", className: "opening first-light", options });
+  if (!shell) return false;
+  const { scene, sky, title, sound, camera, overlay } = shell;
+  const skip = overlay.querySelector(".restore-cine-skip");
+  skip.textContent = "건너뛰기  ›";
+  skip.focus({ preventScroll: true });
+  const onKey = (e) => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); shell.close(); }
+    if (e.key === "Tab") { e.preventDefault(); skip.focus(); }
+  };
+  overlay.addEventListener("keydown", onKey);
+  const progress = document.createElement("div");
+  progress.className = "opening-progress";
+  overlay.append(progress);
+  shell.label.textContent = "인천항에 다가가는 중…";
+  try {
+    const stage = await Promise.race([setupIncheon(shell, { startColor: 1 }), shell.done]);
+    if (!stage) return false;
+    const { uniforms, world, hemi, sun, michu, glow, lamp, lampSpot, mist, fogDay, fogNight, mistDay, mistNight } = stage;
+    const details = openingDetails(shell, lampSpot);
+    // 등불의 광원은 얼굴 뒤로. 눈·입에 강한 반사가 맺히지 않게 직접광과 후광을 분리해요.
+    glow.position.set(0, 0.66, -0.55);
+    lamp.position.set(0, 0.22, -0.88);
+    michu.traverse(o => {
+      if (!o.isMesh) return;
+      for (const m of [].concat(o.material)) {
+        if (m.isMeshStandardMaterial) {
+          m.metalness = 0;
+          m.roughness = 0.94;
+          m.fog = false;
+        }
+      }
+    });
+    const fogOffsets = mist.map(sprite => sprite.position.clone());
+    const target = new THREE.Vector3(), eye = new THREE.Vector3();
+    const fill = new THREE.DirectionalLight(0xfff0c9, 0);
+    fill.position.set(4, 7, 14);
+    scene.add(fill);
+    fogDay.setHex(0xffe3bb); fogNight.setHex(0x172537); mistNight.setHex(0x475875);
+    const say = makeSay(shell);
+    let swept = false, litPlayed = false;
+    shell.run(OPEN.end, (t, dt) => {
+      const fog = easeInOut(phase(t, OPEN.fogIn, OPEN.fogLen));
+      const night = easeInOut(phase(t, OPEN.fogIn + 0.6, OPEN.fogLen));
+      const front = -32 + fog * 76;
+      const lit = easeInOut(phase(t, OPEN.lampOn, 1.35));
+      const wide = easeInOut(phase(t, 1.45, 3.05));
+      const close = easeInOut(phase(t, OPEN.lampOn - 1.1, 3.5));
+      const narrow = clamp01((1 - camera.aspect) * 1.7);
+      // 다리 옆 수면에서 출발해 도시를 내려다보고, 안개를 뚫고 개항장 등불로 내려가요.
+      target.copy(details.bridge); target.x += -.47 + .29*t - .32*narrow; target.z += .52;
+      target.lerp(shell.lookAt, wide);
+      target.lerp(lampSpot, close);
+      target.y += close * 1.22;
+      const yaw = -.25 + t*.046 + .21*(1-wide);
+      const pitch = 0.27 + wide * 0.39 - close * 0.51;
+      const distance = THREE.MathUtils.lerp(3.15 + narrow * 2.25, shell.camDistance * 0.94, wide);
+      const near = 5.7 + narrow * 1.5 - 0.42 * phase(t, OPEN.title, 3);
+      const radius = Math.exp(THREE.MathUtils.lerp(Math.log(distance), Math.log(near), close));
+      eye.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+      camera.position.copy(target).addScaledVector(eye, radius);
+      camera.lookAt(target);
+      progress.style.transform = `scaleX(${clamp01(t / OPEN.end)})`;
+      uniforms.uSweep.value = t < OPEN.fogIn ? -1e4 : front;
+      world.update(t, dt, 1 - fog);
+      details.update(t, fog, lit);
+      mist.forEach((sprite, i) => {
+        const base = fogOffsets[i];
+        sprite.position.x = base.x + 4.2 * Math.sin(t * 0.36 + i);
+        sprite.position.y = base.y + 0.55 * Math.sin(t * 0.64 + i);
+        sprite.material.opacity = 0.64 * phase(front - base.x, 0, 9) * (1 - 0.86 * lit);
+        sprite.material.color.copy(mistDay).lerp(mistNight, night);
+      });
+      scene.fog.density = THREE.MathUtils.lerp(0.062, 0.006, wide) + 0.012 * fog + 0.145 * close;
+      scene.fog.color.copy(fogDay).lerp(fogNight, night);
+      sky.style.background = "linear-gradient(#74b7e2, #ffe3bb "+(Math.max(0,14-60*wide))+"%)";
+      sky.style.opacity = String(1 - night);
+      shell.tagOpacity = wide * (1 - fog);
+      world.beam.material.opacity = .09 * wide * (1 - fog);
+      if (!swept && t >= OPEN.fogIn) { swept = true; sound?.play("whoosh"); }
+      hemi.intensity = 1.72 * (1 - fog) + 0.16 + lit * 0.74;
+      sun.intensity = 2.65 * (1 - fog) + 0.06;
+      fill.intensity = lit * 1.85;
+      michu.visible = lit > 0;
+      uniforms.uLampR.value = lit * (3.4 + Math.sin(t * 2.4) * 0.08);
+      if (lit > 0) {
+        michu.scale.setScalar(0.28 + 0.72 * lit);
+        michu.position.y = lampSpot.y - 0.55 * (1 - lit) + Math.sin(t * 2.2) * 0.065;
+        michu.rotation.y = yaw + Math.sin(t * 1.3) * 0.16;
+        glow.material.opacity = lit * 0.89;
+        glow.scale.setScalar(2 + 1.5 * lit + 0.14 * Math.sin(t * 2.4));
+        lamp.intensity = 8 * lit;
+        if (!litPlayed) { litPlayed = true; sound?.play("blip"); }
+      }
+      if (t < OPEN.fogIn) say("20XX년 7월 13일, 인천");
+      else if (t < 5.65) say("서해에서 망각의 안개가 밀려왔어요.");
+      else if (t < OPEN.lampOn) say("도시의 색도, 사람들의 기억도 사라졌죠.");
+      else if (t < OPEN.title) say("그때, 작은 등불 하나가 켜졌어요.");
+      else if (title.hidden) {
+        shell.showTitle("인천 역사 탐험대", "INCHEON ", "미추와 함께 인천의 색과 기억을 되찾아 주세요.");
+        const go = document.createElement("em");
+        go.textContent = "GO!";
+        title.querySelector("b").append(go);
+        sound?.play("ember");
+      }
+    }, { moveCamera:false });
+    await shell.done;
+    return !title.hidden;
+  } catch (error) {
+    shell.close();
+    await shell.done;
+    throw error;
+  }
 }
 
 // ---------------------------------------------------------------------------

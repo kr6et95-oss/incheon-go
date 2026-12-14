@@ -2,7 +2,7 @@
 
 장면이 메시 하나뿐이면 카메라 뒤·화면 밖 부분까지 매번 다 그리고(70만 삼각형), 길을 누를 때마다 레이캐스트가 모든 삼각형을 검사해요.
 칸으로 나누면 화면 밖 칸은 three.js 가 건너뛰고(frustum culling), 걸어 보기(walk-3d.js)가 먼 칸을 숨기고, 레이캐스트도 칸의 경계 구로 먼저 걸러요.
-삼각형·색·재질(보통/유리·물)·16비트 위치 눈금까지 원래 파일과 똑같아요(칸마다 노드만 나뉘어요).
+삼각형·재질(보통/유리·물)·16비트 위치 눈금은 그대로예요. smooth_leaves를 켜면 잎의 그늘 경계만 다듬어요.
 
 사용: python tools/retile_glb.py <장면.glb> [칸 m = 120]   → 그 자리에서 바꿔요 (이미 노드가 여럿이면 건너뜀)
       make_walk_*.py 가 저장한 뒤 retile(out) 로 불러요.
@@ -14,7 +14,24 @@ from glbread import read_glb, read_triangles
 from glbkit import _write_packed
 
 
-def retile(path, tile=120.0):
+def blend_leaf_shade(points, colors, normals):
+    """잎의 윗면에만 지면용 그늘이 구워져 생긴 삼각형 자국을 이어요."""
+    # 곡면에서만 같은 위치·법선을 공유하는 꼭짓점을 모아요. 간판·단청 등의 평면은 제외해요.
+    curved = np.any(np.ptp(normals.reshape(-1, 3, 4).astype(np.int16), axis=1) > 8, axis=1)
+    r, g, b = colors[:, :3].T.astype(float)
+    foliage = (g > np.maximum(r, b)) | ((r > b) & (b > g))
+    idx = np.flatnonzero(np.repeat(curved, 3) & foliage)
+    if not len(idx): return
+    keys = np.column_stack((points[idx], normals[idx, :3]))
+    _, inv = np.unique(keys, axis=0, return_inverse=True)
+    inv = inv.ravel()
+    count = np.bincount(inv)
+    for channel in range(3):
+        avg = np.bincount(inv, weights=colors[idx, channel]) / count
+        colors[idx, channel] = np.rint(avg[inv]).astype(np.uint8)
+
+
+def retile(path, tile=120.0, *, smooth_leaves=False):
     js, _ = read_glb(path)
     # 사람 칸 노드(-people-, glbkit.split_people)는 자기 눈금 그대로 옮겨 담고, 나머지 한 덩어리만 나눠요
     isp = lambda n: "-people-" in (n.get("name") or "")
@@ -39,6 +56,7 @@ def retile(path, tile=120.0):
     # 원래 16비트 눈금(같은 원점·같은 간격)을 그대로 써요: 꼭짓점이 한 점도 움직이지 않고, 칸 경계에 틈도 안 생겨요.
     Q = np.round((T.reshape(-1, 3) - t0) / s0).astype(np.int64); Cf = C.reshape(-1, 4); Wf = N4(W)
     assert np.abs(Q).max() <= 32767
+    if hasN and smooth_leaves: blend_leaf_shade(Q, Cf, Wf)
     # 같은 자리·같은 색·같은 법선 꼭짓점은 하나로 (원래 파일처럼 인덱스로 나눠 써요)
     _, first, inv = np.unique(np.concatenate([Q, Cf.astype(np.int64), Wf.astype(np.int64)], 1), axis=0, return_index=True, return_inverse=True)
     V, Cv, Wv, tri = Q[first].astype(np.int16), Cf[first], Wf[first], inv.reshape(-1, 3)
