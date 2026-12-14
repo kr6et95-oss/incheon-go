@@ -982,9 +982,21 @@ function loadWorld(def) {
 async function buildWorld(def) {
   const url = (u) => new URL(u, document.baseURI).href;
   const wm = walkModel(def);
+  // 일시적인 전송 오류로 꽃과 난간이 빠진 채 장면이 캐시되지 않게 한 번 재시도해요.
+  async function loadDetail() {
+    if (!wm.detail || (LOW_POWER && !wm.detailPhone)) return null;
+    const src = url(wm.detail);
+    try { return await loader.loadAsync(src); }
+    catch (error) {
+      const status = error.response?.status;
+      if (status && status < 500 && status !== 408 && status !== 429) return null;
+      await new Promise(resolve => setTimeout(resolve, 350));
+      return loader.loadAsync(src).catch(() => null);
+    }
+  }
   const [statics, movers, city, detail] = await Promise.all([loader.loadAsync(url(wm.url)), wm.parts ? loader.loadAsync(url(wm.parts)) : null,
     wm.city ? loader.loadAsync(url(wm.city)).catch(() => null) : null,
-    wm.detail && (!LOW_POWER || wm.detailPhone) ? loader.loadAsync(url(wm.detail)).catch(() => null) : null]);   // detailPhone: 휴대폰도 (가까이서만) 그려요   // 잔손질(풀 포기·덤불·수련)은 컴퓨터에서만
+    loadDetail()]);
   const root = new THREE.Group();
   root.add(statics.scene);
   // 둘레 도시(진짜 건물 자리·높이로 만든 아파트·빌딩·길): 보기만 하는 배경이라 걸을 곳 지도에는 넣지 않아요. 벽에는 창문 무늬.
@@ -1074,6 +1086,7 @@ async function buildWorld(def) {
   try { crowd = makeCrowd(statics.scene, grid); if (crowd) root.add(crowd.group); } catch (err) { console.warn("배경 사람을 세우지 못했어요 (굽힌 모양 그대로)", err); crowd = null; }
   const data = { crowd, root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, viewFar: +extras.viewFar || 1, camFar: +extras.camFar || 0, night: extras.night || null, wakes: ownWakes, camMax: +extras.camMax || 0, dusk: Math.min(1, Math.max(0, +extras.dusk || 0)) };
   if (extras.cherry?.length) data.petals = makeJayuPetals(root, extras.cherry);
+  if (data.spots["club-foot"]) data.butterflies = gardenButterflies(root, data.night?.glow?.lamp || []);
   cache.set(def.id, data);
   loadNeighbors(near, root, url, grid); // 둘레 랜드마크는 장면이 뜬 뒤 하나씩 나타나요
   return data;
@@ -1098,6 +1111,49 @@ function makeSigns(list) {
     m.position.set(it.at[0], it.at[1], it.at[2]); m.rotation.y = +it.yaw || 0; g.add(m);
   }
   return g;
+}
+
+// 남쪽 화단의 육각등을 기준으로 날아다닌다. 한 번의 그리기로 양 날개를 따로 움직인다.
+function gardenButterflies(root, lamps) {
+  const beds = lamps.filter(([x,,z]) => x>378 && x<413 && z>59 && z<111);
+  if (!beds.length) return;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute([
+    0,0,0, .055,0,-.062, .117,0,-.082, .126,0,-.041, .088,0,.006,
+    .096,0,.051, .058,0,.075, .007,0,.036,
+  ],3));
+  geo.setIndex([0,1,2, 0,2,3, 0,3,4, 0,4,5, 0,5,6, 0,6,7]);
+  const wings = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({side:THREE.DoubleSide}), beds.length*2);
+  wings.name = "garden-butterflies";
+  wings.frustumCulled = false;
+  wings.visible = false;
+  wings.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const pose = new THREE.Object3D(), colors = [0xffdc68,0xfff4d6,0xffae48].map(c=>new THREE.Color(c));
+  root.add(wings);
+  return (t, calm) => {
+    wings.visible = false;
+    if (calm || fun.night>.6 || me.pos.x<350 || me.pos.x>444 || me.pos.z<30 || me.pos.z>141) return;
+    let n = 0;
+    for (let i=0; i<beds.length; i++) {
+      const [x,y,z] = beds[i];
+      const d = Math.hypot(x-me.pos.x,z-me.pos.z);
+      if (d>21) continue;
+      const phase = t*(.72+.08*(i%4))+i*2.39;
+      const scale = (1-THREE.MathUtils.smoothstep(d,13,21))*(1-fun.night/.6);
+      pose.position.set(x+1.16*Math.sin(phase), y-1.74+.28*Math.sin(phase*2.8), z+.82*Math.cos(phase));
+      const flap = .45+.65*Math.sin(t*26+i);
+      for (const side of [-1,1]) {
+        pose.rotation.set(0,phase-Math.PI/2,side===1 ? flap : Math.PI-flap,"YXZ");
+        pose.scale.setScalar(scale);
+        pose.updateMatrix();
+        wings.setColorAt(n,colors[i%3]);
+        wings.setMatrixAt(n++,pose.matrix);
+      }
+    }
+    wings.count = n;
+    wings.visible = n>0;
+    if (n) wings.instanceMatrix.needsUpdate = wings.instanceColor.needsUpdate = true;
+  };
 }
 
 // 자유공원 벚꽃길. 실제 벚나무 가까이에서만 한 묶음으로 그려요. 걷기·그림자 계산에서는 제외해요.
@@ -3314,7 +3370,7 @@ function setupFun(data) {
   if (!fun.data) { fun.nightOn = false; applyNight(data.dusk || 0); return; }   // 실내: 장면이 정한 어스름(extras.dusk)
   const mk = actButton;
   if (fun.glow) { fun.glow.removeFromParent(); fun.glow = null; }
-  if (fun.data.lite && data.night) { fun.glow = makeNightGlow(data.night); data.root.add(fun.glow); }   // 밤 불빛(가로등·등롱·투광등)
+  if (fun.data.lite && data.night) { fun.glow = makeNightGlow(data.night, data.spots); data.root.add(fun.glow); }   // 밤 불빛(가로등·등롱·투광등)
   if (fun.data.lite) {
     fun.water = null; fun.stops = [];
     if (world.id === "paeru" && data.spots.seonrin) mk("hill", "산책길", toggleHillWalk).classList.add("hill-walk");
@@ -3877,7 +3933,7 @@ function applyNight(k) {
 }
 // 밤 불빛(extras.night): glow.lamp(흰 노랑 가로등 머리) · glow.red(붉은 등) · warm(처마 큰 불빛) — 빛 번짐 점,
 // spots — 기념탑 같은 큰 탑을 아래에서 비추는 투광등(진짜 빛, 두 개까지: 휴대폰 부담).
-function makeNightGlow(N) {
+function makeNightGlow(N, spots) {
   const g = new THREE.Group(); g.visible = false;
   const pts = (list, hex, size, op = 1) => {
     if (!list?.length) return;
@@ -3886,15 +3942,45 @@ function makeNightGlow(N) {
     p.userData.op = op; p.frustumCulled = false; g.add(p);
   };
   pts(N.glow?.lamp, 0xfff0c4, 2.2); pts(N.glow?.red, 0xff7a3c, 1.7); pts(N.warm, 0xffc977, 10, 0.7);
+  const lights = [];
   for (const sp of (N.spots || []).slice(0, 2)) {
     const L = new THREE.SpotLight(new THREE.Color(sp.color || "#ffffff"), 0, 55, 0.75, 0.6, 1);
     L.position.set(...sp.at); L.target.position.set(...sp.to); L.userData.power = 75 * (sp.power || 1); g.add(L, L.target);
+    lights.push(L);
+  }
+  // 기념탑에서 멀어지면 같은 두 광원을 남쪽 계단과 현관에 쓴다.
+  // 두 구역 사이에서는 밝기를 먼저 낮춰 빛이 갑자기 이동하지 않게 한다.
+  const fork = spots?.["club-fork"], door = spots?.["p-club"];
+  if (fork && door && lights.length === 2) {
+    const [x,y,z] = fork, [u,v,w] = door;
+    const south = [
+      {at:[x+1,y+13,z+3], to:[x+3,y+1,z-4], color:0xffdfaf, power:42, angle:1.04},
+      {at:[u-2,v+6,w+3], to:[u+2,v+2,w-4], color:0xffd59a, power:22, angle:1.02},
+    ];
+    let local = false;
+    g.userData.updateLights = (pos, night) => {
+      const d = Math.hypot(pos.x-x,pos.z-z);
+      if (local !== (d < 72)) {
+        local = !local;
+        lights.forEach((light,i) => {
+          const sp = local ? south[i] : N.spots[i];
+          light.position.set(...sp.at);
+          light.target.position.set(...sp.to);
+          light.color.set(sp.color || "#ffffff");
+          light.angle = sp.angle ?? .75;
+          light.userData.power = local ? sp.power : 75*(sp.power || 1);
+        });
+      }
+      const fade = THREE.MathUtils.smoothstep(Math.abs(d-72),0,18);
+      for (const light of lights) light.intensity = night * fade * light.userData.power;
+    };
   }
   return g;
 }
 function updateNight(dt) {
   const want = fun.data && fun.nightOn ? 1 : (fun.data ? 0 : world?.data?.dusk || 0);
   if (Math.abs(fun.night - want) > 1e-3) applyNight(fun.night + Math.sign(want - fun.night) * Math.min(Math.abs(want - fun.night), dt / 2.5));
+  if (fun.glow?.visible) fun.glow.userData.updateLights?.(me.pos, fun.night);
 }
 // ── 불꽃놀이 쇼: 진짜 불꽃처럼 ─────────────────────────────────────────────────────────────
 // 실제 불꽃 사진·영상이 예쁜 까닭: ① 별 하나하나가 긴 빛줄기(잔상)로 보이고 ② 빛이 번져(블룸) 하늘이 환해지고
@@ -4490,6 +4576,7 @@ function frame(now) {
     beam.material.opacity *= THREE.MathUtils.smoothstep(Math.hypot(camera.position.x - f.pos.x, camera.position.z - f.pos.z), 1, 2.4);
   }
   world.petals?.(t, calm);
+  world.butterflies?.(t, calm);
   if (world?.crowd) { camera.updateMatrixWorld(); updateCrowd(world.crowd, QUALITY[qual.level].far, t); }   // 이번 프레임 카메라로 걸러요 (빨리 돌려도 가장자리 사람이 늦게 안 나타나게)
   if (fx.composer && fx.k > 0.01) fx.composer.render(dt); else renderer.render(scene, camera);
   stats.frameMs = stats.frameMs * 0.95 + (performance.now() - t0) * 0.05;

@@ -1949,6 +1949,15 @@ def jemulpo_club():
                               (8.47,8.78,.22,sill),(8.78,8.87,.35,ivory)):
                 slab(M,left,right,y0,y1,z-.02,z+d,c)
         course(-w/2,w/2,0)
+        # 언덕에 드러나는 기단에 엇갈린 줄눈과 서로 다른 빛깔의 장대석을 깐다.
+        blocks = [hexcol(c) for c in ("#ae9981","#bca98e","#b29f87","#c4b299","#ab9986")]
+        for row in range(8):
+            y = 1.24-(row+1)*.365
+            for col in range(math.ceil(w/.94)+1):
+                x = -w/2 + .94*col - .47*(row%2)
+                l,r=max(x,-w/2)+.012,min(x+.94,w/2)-.012
+                if r<=l: continue
+                slab(M,l,r,y,y+.342,.088,.114,blocks[(col*7+row*3)%5],bottom=False)
         for s in (-1,1):
             for j in range(14):
                 M.box((s*(w/2-.27),1.49+j*.49,.036),(.54,.455,.13),ivory if j%2 else sill)
@@ -2117,6 +2126,102 @@ for Q in PPATHS:
                 MD.tri((pp[0] + math.cos(a_) * rr_, yy, pp[1] + math.sin(a_) * rr_), (pp[0] + math.cos(a_ + 2.1) * rr_, yy, pp[1] + math.sin(a_ + 2.1) * rr_),
                        (pp[0] + math.cos(a_ + 4.2) * rr_, yy, pp[1] + math.sin(a_ + 4.2) * rr_), PETAL[int(_cr.integers(3))])
 print("more cherry", ncb)
+
+# 남쪽 산책길. 충돌 격자와 난수 순서를 바꾸지 않도록 작은 장식은 근경 레이어에 그린다.
+def south_garden():
+    rng = np.random.default_rng(190104)
+    greens = [hexcol(c) for c in ("#426a42","#608340","#779c47","#3c704d","#92a948")]
+    petals = [hexcol(c) for c in ("#f05e82","#ff96a3","#f9dfbe","#d74a75","#fff0d9")]
+    stone = [hexcol(c) for c in ("#a29584","#968977","#b7ad9c","#c6bba4")]
+    iron, brass, milk = map(hexcol, ("#29423d","#b69756","#fff2bb"))
+    def point(t,d):
+        return CLUB_FOOT+t*CLUB_AXIS+d*CLUB_SIDE
+    def shrub(q,r,bloom=None):
+        x,z=q
+        y=H1(x,z)
+        c=greens[rng.integers(len(greens))]
+        leaf_clump(MD,(x,y+.28*r,z),(r,.76*r,r*.88),rng.uniform(0,6.28),c,
+                   seed=rng.integers(100000),n=9,k=6,lump=1.22)
+        if bloom is None: return
+        # 잎 표면에 작은 꽃송이를 나선형으로 흩어 놓는다.
+        for i in range(10):
+            a=i*2.4+x
+            d=.74*math.sqrt((i+.5)/10)
+            u,v=x+math.cos(a)*d*r,z+math.sin(a)*d*r*.9
+            h=y+r*(.29+.76*math.sqrt(1-d*d))
+            sphere(MD,u,h,v,r*rng.uniform(.115,.195),petals[bloom if i%4 else (bloom+1)%5],seg=5,rings=3,sy=.82)
+    def light(q):
+        x,z=q
+        y=H1(x,z)
+        # 주철 받침과 황동 띠, 유백색 육각 유리 갓
+        for a,b,h,k,c in [(.25,.24,-.42,.19,iron),(.21,.14,.19,.68,iron),(.16,.16,.66,.73,brass),
+                           (.09,.062,.72,2.87,iron),(.105,.105,2.7,2.78,brass),(.1,.23,2.84,2.96,iron),
+                           (.2,.29,2.96,3.49,milk),(.34,.34,3.49,3.55,iron),(.34,.065,3.55,3.76,iron)]:
+            MD.cyl((x,z),a,b,y+h,y+k,c,seg=6 if h>2.8 else 10)
+        for a in np.arange(6)*math.pi/3:
+            MD.beam((x+.205*math.cos(a),y+2.95,z+.205*math.sin(a)),
+                    (x+.296*math.cos(a),y+3.5,z+.296*math.sin(a)),.035,.035,iron)
+        sphere(MD,x,y+3.8,z,.081,brass,seg=8,rings=4)
+        GLOW["lamp"].append([float(x),y+3.22,float(z)])
+    # 양쪽 돌단 사이에 철쭉을 심고, 서쪽 숲길과 만나는 곳은 여유 있게 연다.
+    for sign in (-1,1):
+        for t in np.arange(3.2,41.6,.86):
+            if 11<t<16.6 or 26<t<29: continue
+            q=point(t,sign*rng.uniform(2.87,3.28))
+            shrub(q,rng.uniform(.48,.76),[0,1,None,3,2,None][int(t/3)%6])
+            u=point(t,sign*rng.uniform(3.7,4.35))
+            shrub(u,rng.uniform(.7,1.13))
+            x,z=point(t,sign*2.47)
+            ellipsoid(MD,(x,H1(x,z)+.08,z),(.33,.24,.51),-.63,stone[rng.integers(4)],n=7,k=4)
+        for t in (3.1,16.2,29.3,41.0):
+            light(point(t,sign*2.62))
+    # 수관 사이로 정자와 구락부 지붕을 볼 수 있도록 높이와 수종을 섞는다.
+    for t,d,h,pink in [(7,-5.3,8,True),(20,-6,10,False),(27,-8,8,True),(34,-5.8,9,False),
+                       (39,-11,11,False),(23,6.1,9,False),(31,5.6,8,True),(38,6.4,10,False)]:
+        x,z=point(t,d)
+        JPK.broad_tree(m,x,z,H1(x,z)-.16,h,rng,cols=CHERRY if pink else FCOL,close=True,root_depth=1.3)
+        if pink: cherry_trees.append([float(x),H1(x,z),float(z),h])
+    for _ in range(86):
+        t,d=rng.uniform(18,41),rng.uniform(5,13)
+        if rng.random()<.55: d=-d
+        x,z=point(t,d)
+        if d>0 and t<21 or near_path(np.array([x]),np.array([z]))[0]<2.4: continue
+        shrub((x,z),rng.uniform(.62,1.48))
+    # 구락부 앞 화단의 바깥쪽에 낮은 돌 테와 주철 울타리를 둔다.
+    a,b,N,width=edge_facing_road(_CLUBP)
+    F=(a+b)/2
+    right=np.array([N[1],-N[0]])
+    for sign in (-1,1):
+        def site(u,v):
+            return F+right*sign*u+N*v
+        for x in np.arange(2.25,9.75,.63):
+            q=site(x,4.02)
+            g=H1(*q)
+            wbox(MD,q,right,N,-.309,.309,g-.35,g+.26,-.16,.16,stone[rng.integers(4)],top=stone[3])
+            shrub(site(x,4.65),rng.uniform(.39,.54),3 if x<5 else 2)
+        light(site(2.34,5.55))
+        for x in (3.1,5.05,7.0,8.95):
+            q=site(x,5.35)
+            g=H1(*q)
+            wbox(MD,q,right,N,-.15,.15,g-.26,g+.74,-.15,.15,stone[1])
+            wbox(MD,q,right,N,-.2,.2,g+.74,g+.83,-.2,.2,stone[3])
+            if x>8: continue
+            r=site(x+1.95,5.35)
+            y=H1(*r)
+            for h in (.18,.64):
+                MD.beam((q[0],g+h,q[1]),(r[0],y+h,r[1]),.055,.055,iron)
+            for f in np.arange(1,10)/10:
+                u,v=q*(1-f)+r*f
+                MD.box((u,g*(1-f)+y*f+.41,v),(.035,.49,.035),iron)
+    # 정상 산책길의 숲 경계. 광장과 보행로는 피한다.
+    for _ in range(190):
+        x,z=rng.uniform(349,435),rng.uniform(-26,54)
+        i,j=int(x-OX0),int(z-OZ0)
+        if not PARKOCC[j,i] or OCC[j,i] or VIEW_CUT(x,z): continue
+        d,_,w,_=nearest_road(np.array([x]),np.array([z]))
+        if d[0]<w[0]+1 or d[0]>w[0]+5: continue
+        shrub((x,z),rng.uniform(.5,1.05),rng.choice([0,2,3]) if rng.random()<.35 else None)
+south_garden()
 # D) 차이나타운 큰길 먹거리 수레. 진열대 앞을 열어 둬서 빵이 불투명한 유리에 가리지 않아요.
 def food_cart(M, dumplings, body=False):
     face = hexcol("#a32221" if dumplings else "#165a53")
