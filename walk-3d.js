@@ -929,7 +929,7 @@ async function buildWorld(def) {
   const wm = walkModel(def);
   const [statics, movers, city, detail] = await Promise.all([loader.loadAsync(url(wm.url)), wm.parts ? loader.loadAsync(url(wm.parts)) : null,
     wm.city ? loader.loadAsync(url(wm.city)).catch(() => null) : null,
-    wm.detail && !LOW_POWER ? loader.loadAsync(url(wm.detail)).catch(() => null) : null]);   // 잔손질(풀 포기·덤불·수련)은 컴퓨터에서만
+    wm.detail && (!LOW_POWER || wm.detailPhone) ? loader.loadAsync(url(wm.detail)).catch(() => null) : null]);   // detailPhone: 휴대폰도 (가까이서만) 그려요   // 잔손질(풀 포기·덤불·수련)은 컴퓨터에서만
   const root = new THREE.Group();
   root.add(statics.scene);
   // 둘레 도시(진짜 건물 자리·높이로 만든 아파트·빌딩·길): 보기만 하는 배경이라 걸을 곳 지도에는 넣지 않아요. 벽에는 창문 무늬.
@@ -1004,13 +1004,14 @@ async function buildWorld(def) {
   finally { ownWakes = wakes.splice(0, wakes.length, ...keepWakes); }   // 실패해도 지금 장면의 자국은 제자리로
   // 넓은 장면은 칸(타일)마다 나눠 저장돼 있어요: 카메라에서 먼 칸은 안 그려요 (안개 너머라 티가 안 나요. 휴대폰은 더 가깝게)
   const tiles = [];
-  for (const [sc, far] of [[statics.scene, 0], [city?.scene, 0], [detail?.scene, 220]]) {
+  const dFar = (wm.detailFar || 220) * (LOW_POWER ? 0.55 : 1);   // 잔손질 층은 가까이서만
+  for (const [sc, far] of [[statics.scene, 0], [city?.scene, 0], [detail?.scene, dFar]]) {
     if (!sc || sc.children.length < 4) continue;
     sc.updateMatrixWorld(true);
     sc.traverse((o) => {
       if (!o.isMesh) return;
       o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld);
-      const f = /-(props|people)-/.test(o.name || o.parent?.name || "") ? (LOW_POWER ? 240 : 420) : far;   // 나무·가로등·사람 칸은 가까이서만 그려요 (멀리는 안개 속)
+      const f = /-(props|people)-/.test(o.name || o.parent?.name || "") ? (LOW_POWER ? Math.min(240, +extras.peopleFar || 240) * 0.75 : (+extras.peopleFar || 420)) : far;   // 나무·가로등·사람 칸은 가까이서만 그려요 (멀리는 안개 속)
       tiles.push({ o, c: bs.center, r: bs.radius, far: f });
     });
   }

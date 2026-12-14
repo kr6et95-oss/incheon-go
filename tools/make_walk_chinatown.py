@@ -23,6 +23,7 @@ from walkkit import (hangul_text, car, add_walkers, Rand, shade, tint, railing, 
 
 rnd = Rand(33)
 m = Mesh(); PARTS = []
+MD = Mesh()                                                                                    # 잔손질 층(가게 앞면·창틀·처마돌·가로등): 가까이(약 260 m 안)에서만 그려요 → chinatown-detail.glb
 HERE = os.path.dirname(os.path.abspath(__file__))
 GLOW = {"lamp": [], "red": []}                                                                    # 밤 불빛 자리: 가로등 머리(흰 노랑) · 붉은 등(주황)
 D = json.load(open(os.path.join(HERE, "data", "chinatown_osm.json"), encoding="utf-8"))
@@ -731,7 +732,7 @@ def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind
             nb = max(1, int(L / 4.2)); bw = L / nb
             for q in range(nb):
                 u = (q + 0.5) * bw; p = a + t_ * u; y0 = max(yb + 0.2, H1(*(p + nn * 1.5)))
-                sub = Mesh(); facade(sub, bw - 0.1, style, rnd.i(97), Ht, top - y0); place(m, sub, p[0] + nn[0] * 0.01, y0, p[1] + nn[1] * 0.01, yaw)
+                sub = Mesh(); facade(sub, bw - 0.1, style, rnd.i(97), Ht, top - y0); place(MD, sub, p[0] + nn[0] * 0.01, y0, p[1] + nn[1] * 0.01, yaw)
             ymin = max(H1(*(a + nn * 1.5)), H1(*(b + nn * 1.5))) + 4.4
         else:
             q = (a + b) / 2 + nn * 1.2
@@ -749,9 +750,9 @@ def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind
                 m.quad((p0[0], y, p0[1]), (p1[0], y, p1[1]), (p1[0], y + 1.4, p1[1]), (p0[0], y + 1.4, p0[1]), col)
                 if enear and f < 3:                                                                       # 창틀(아래 세 줄): 양옆 · 머리돌 · 창턱 · 가운데 살
                     tf = 0.09
-                    for u0, u1, sd in ((-hw_ - tf, -hw_, 1), (hw_, hw_ + tf, 0)): wbox(m, p, t_, nn, u0, u1, y - 0.02, y + 1.42, 0.0, 0.08, fcol, bottom=False, topf=False, sides=sd)
-                    wbox(m, p, t_, nn, -hw_ - 0.16, hw_ + 0.16, y + 1.42, y + 1.58, 0.0, 0.13, fcol if style != "cn" else trim, top=tint(trim, 0.2), bottom=False, sides=False)
-                    wbox(m, p, t_, nn, -hw_ - 0.13, hw_ + 0.13, y - 0.12, y - 0.02, -0.02, 0.16, tint(wall, 0.4), sides=False)
+                    for u0, u1, sd in ((-hw_ - tf, -hw_, 1), (hw_, hw_ + tf, 0)): wbox(MD, p, t_, nn, u0, u1, y - 0.02, y + 1.42, 0.0, 0.08, fcol, bottom=False, topf=False, sides=sd)
+                    wbox(MD, p, t_, nn, -hw_ - 0.16, hw_ + 0.16, y + 1.42, y + 1.58, 0.0, 0.13, fcol if style != "cn" else trim, top=tint(trim, 0.2), bottom=False, sides=False)
+                    wbox(MD, p, t_, nn, -hw_ - 0.13, hw_ + 0.13, y - 0.12, y - 0.02, -0.02, 0.16, tint(wall, 0.4), sides=False)
                     q0, q1 = p - t_ * 0.03 + nn * 0.03, p + t_ * 0.03 + nn * 0.03                         # 가운데 살 (앞면만)
                     m.quad((q0[0], y, q0[1]), (q1[0], y, q1[1]), (q1[0], y + 1.4, q1[1]), (q0[0], y + 1.4, q0[1]), fcol)
                     if style == "cn": q0, q1 = p0 + nn * 0.03, p1 + nn * 0.03; m.quad((q0[0], y + 0.98, q0[1]), (q1[0], y + 0.98, q1[1]), (q1[0], y + 1.04, q1[1]), (q0[0], y + 1.04, q0[1]), fcol)
@@ -760,13 +761,13 @@ def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind
                     m.quad((s0[0], y - 0.08, s0[1]), (s1[0], y - 0.08, s1[1]), (s1[0], y, s1[1]), (s0[0], y, s0[1]), tint(wall, 0.4))
                     if enear: m.quad((s0[0], y + 1.4, s0[1]), (s1[0], y + 1.4, s1[1]), (s1[0], y + 1.52, s1[1]), (s0[0], y + 1.52, s0[1]), fcol if style != "cn" else trim)
             if enear and style in ("cn", "kr") and f > 0:                                                 # 층마다 가로 띠
-                wbox(m, a, t_, nn, 0.0, L, y - 0.95, y - 0.8, -0.02, 0.07, tint(trim, 0.15) if style == "kr" else trim, top=tint(trim, 0.3), sides=False, bottom=False)
+                wbox(MD, a, t_, nn, 0.0, L, y - 0.95, y - 0.8, -0.02, 0.07, tint(trim, 0.15) if style == "kr" else trim, top=tint(trim, 0.3), sides=False, bottom=False)
             f += 1
         if near:                                                                                          # 꼭대기 처마돌 (cn 은 초록·금 띠 위에)
-            wbox(m, a, t_, nn, -0.24, L + 0.24, top - 0.24, top, -0.02, 0.24, tint(trim, 0.4), top=tint(trim, 0.5))
+            wbox(MD, a, t_, nn, -0.24, L + 0.24, top - 0.24, top, -0.02, 0.24, tint(trim, 0.4), top=tint(trim, 0.5))
             if style == "cn":
-                wbox(m, a, t_, nn, 0.0, L, top - 0.5, top - 0.24, -0.02, 0.05, DAN_G, sides=False, bottom=False)
-                wbox(m, a, t_, nn, 0.0, L, top - 0.53, top - 0.47, -0.02, 0.08, GOLD, sides=False)
+                wbox(MD, a, t_, nn, 0.0, L, top - 0.5, top - 0.24, -0.02, 0.05, DAN_G, sides=False, bottom=False)
+                wbox(MD, a, t_, nn, 0.0, L, top - 0.53, top - 0.47, -0.02, 0.08, GOLD, sides=False)
     # 지붕 위
     area = abs(0.5 * sum(poly[i][0] * poly[(i + 1) % n][1] - poly[(i + 1) % n][0] * poly[i][1] for i in range(n)))
     if style == "cn" and n == 4 and area < 260 and rnd.chance(0.45):                                     # 초록·노란 기와 지붕
@@ -786,7 +787,7 @@ def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind
     elif style == "kr" and rnd.chance(0.4):
         m.cyl((cx + rnd.u(-1, 1), cz + rnd.u(-1, 1)), 0.9, 0.9, top + 0.45, top + 2.2, hexcol("#5a8fb5"), seg=10)
     if not roofed:                                                                                       # 옥상 난간 머릿돌 (두께가 보이게)
-        for a_, t0, n0, L_ in COP: wbox(m, a_, t0, n0, -0.1, L_ + 0.1, top + 0.45, top + 0.56, -0.14, 0.1, tint(trim, 0.35), bottom=False)
+        for a_, t0, n0, L_ in COP: wbox(MD, a_, t0, n0, -0.1, L_ + 0.1, top + 0.45, top + 0.56, -0.14, 0.1, tint(trim, 0.35), bottom=False)
     BUILT.append((poly, top)); mark_poly(poly, BOCC); return top
 
 def front_edges(poly):
@@ -1321,6 +1322,7 @@ for rname in ("신포로23번길", "신포로27번길"):
                 lathe(m, q[0], q[1], [(0.06, y + 3.25), (0.2, y + 3.35), (0.24, y + 3.8), (0.05, y + 4.05)], hexcol("#f6e7b0"), seg=6)
                 lathe(m, q[0], q[1], [(0.27, y + 3.78), (0.3, y + 3.84), (0.12, y + 4.0), (0.04, y + 4.12)], ink, seg=6); sphere(m, q[0], y + 4.15, q[1], 0.05, ink, seg=6, rings=3)
 # 차이나타운 길 가로등 (등롱 달린 붉은 기둥)
+_m_main = m; m = MD                                                                                  # 가로등은 잔손질 층으로
 for r in [r for r in ROADS if r["name"].startswith("차이나타운로") and r["kind"] != "steps"]:   # 계단 위에는 세우지 않아요(걷는 길 · 계단 높이와 어긋나요)
     T, N = normals(r["P"])
     for i in range(3, len(r["P"]), 8):
@@ -1337,6 +1339,7 @@ for r in [r for r in ROADS if r["name"].startswith("차이나타운로") and r["
         m.beam((q[0], y + 3.6, q[1]), (q[0] - N[i][0] * 0.6, y + 3.6, q[1] - N[i][1] * 0.6), 0.06, 0.06, hexcol("#9c2a22"))
         red_lantern(m, q[0] - N[i][0] * 0.6, y + 3.55, q[1] - N[i][1] * 0.6, r=0.28); GLOW["red"].append([round(float(q[0] - N[i][0] * 0.6), 2), round(y + 3.5, 2), round(float(q[1] - N[i][1] * 0.6), 2)])
 
+m = _m_main
 # ── 자유공원 (2026-12-14) ───────────────────────────────────────────────────
 # 차이나타운 장면에 자유공원을 이어 붙였어요: OSM 산책길(footway·path) · 한미수교100주년기념탑 광장(지도 모형과 같은 코드) ·
 # 맥아더 장군 동상 자리(동상은 게임이 지도 모형을 그대로 세워요 — data/world.js 의 neighbors) · 석정루(팔각정, 자리는 어림) ·
@@ -1654,7 +1657,9 @@ if os.environ.get("PROBE"):                                                     
 out = sys.argv[1] if len(sys.argv) > 1 else "chinatown.glb"
 os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
 m.save(out, "chinatown-walk")
-from retile_glb import retile; retile(out)   # 120 m 칸으로 나눠 화면 밖 칸은 안 그리게 (tools/retile_glb.py)
+_dout = os.path.join(os.path.dirname(out) or ".", "chinatown-detail.glb"); print("detail tris", len(MD.i) // 3)
+MD.save(_dout, "chinatown-detail")
+from retile_glb import retile; retile(out); retile(_dout, 60.0)   # 120 m 칸으로 나눠 화면 밖·먼 칸은 안 그려요 (잔손질 층도) 나눠 화면 밖 칸은 안 그리게 (tools/retile_glb.py)
 
 # ── 움직이는 것 ────────────────────────────────────────────────────────
 # 걷는 사람: 땅 높이를 따라 걸어요(ground) — 큰길 오르막, 벽화거리, 개항장 거리, 계단
@@ -1738,7 +1743,7 @@ NIGHT = {"glow": GLOW, "spots": [{"at": [float(MON[0] + sx * 9), _mon_y, float(M
                                  for sx, sz in ((-1, -1), (1, 1), (-1, 1), (1, -1))],              # 앞 둘(대각선)만 진짜 빛: 양쪽 무리를 다 비춰요
          "warm": [[float(SJR[0]), Y_SJR + 6.0, float(SJR[1])], [424.0, H1(424.0, 51.0) + 3.0, 51.0], [225.0, H1(225.0, -28.0) + 6.5, -28.0], [float(gp[0]), gh + 6.5, float(gp[1])]]}
 print("night glows", {k: len(v) for k, v in GLOW.items()})
-extras = {"water": -50.0, "minWalkY": -0.5, "spots": SPOTS, "backdrop": "town", "camCollide": 1, "camFar": 7000, "farView": FAR, "night": NIGHT,
+extras = {"water": -50.0, "minWalkY": -0.5, "spots": SPOTS, "backdrop": "town", "camCollide": 1, "camFar": 7000, "farView": FAR, "night": NIGHT, "peopleFar": 190,
           "ground": {"y": -0.6, "color": "#a49d90", "hole": [[OX0, OZ0], [OX1, OZ0], [OX1, OZ1], [OX0, OZ1]], "holes": [_clamp(SEA)]}}
 save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "chinatown-movers.glb"), "chinatown movers", extras)
 print("spots", SPOTS)
