@@ -243,7 +243,11 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL) {
       if (v === NOV) { if (free < 0) free = k; continue; }
       if (Math.abs(v - y) < 25) { if (y > v) layers[o + k] = y; return; }
     }
-    if (free >= 0) layers[o + free] = y;
+    if (free >= 0) { layers[o + free] = y; return; }
+    // 칸이 꽉 찼으면(패루 지붕·들보처럼 머리 위 면이 여럿) 가장 높은 층을 이 낮은 면으로 바꿔요:
+    // 삼각형 순서(압축으로 섞여요)에 따라 발밑 계단이 빠져 길이 막히던 문제(2026-12-14)
+    let hiK = 0; for (let k = 1; k < LAYERS; k++) if (layers[o + k] > layers[o + hiK]) hiK = k;
+    if (y < layers[o + hiK]) layers[o + hiK] = y;
   };
   const addWall = (x, z, lo, hi) => {
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
@@ -985,6 +989,7 @@ async function buildWorld(def) {
     const sea = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: new THREE.Color(extras.sea.color || "#5f8796"), roughness: 0.4 }));
     sea.receiveShadow = true; sea.userData.layer = "ground"; addWaterShader(sea.material); root.add(sea);
   }
+  if (extras.farView) root.add(makeFarView(extras.farView));   // 멀리 보이는 바다·섬·항구 크레인 (자유공원에서 내려다보는 인천항·월미도·영종도)
   if (Array.isArray(extras.signs) && extras.signs.length) root.add(makeSigns(extras.signs));   // 가게 간판·표어·안내판 글씨
   const box = new THREE.Box3().setFromObject(statics.scene);
   const near = neighborSpots(def);
@@ -1011,7 +1016,7 @@ async function buildWorld(def) {
   }
   let crowd = null;
   try { crowd = makeCrowd(statics.scene, grid); if (crowd) root.add(crowd.group); } catch (err) { console.warn("배경 사람을 세우지 못했어요 (굽힌 모양 그대로)", err); crowd = null; }
-  const data = { crowd, root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, viewFar: +extras.viewFar || 1, wakes: ownWakes, camMax: +extras.camMax || 0, dusk: Math.min(1, Math.max(0, +extras.dusk || 0)) };
+  const data = { crowd, root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, viewFar: +extras.viewFar || 1, camFar: +extras.camFar || 0, wakes: ownWakes, camMax: +extras.camMax || 0, dusk: Math.min(1, Math.max(0, +extras.dusk || 0)) };
   cache.set(def.id, data);
   loadNeighbors(near, root, url, grid); // 둘레 랜드마크는 장면이 뜬 뒤 하나씩 나타나요
   return data;
@@ -1251,6 +1256,63 @@ function makeBackdrop(kind, box, extras = {}) {
   if (kind === "hills") return makeHills(box, extras);
   return new THREE.Group();
 }
+function inPoly(x, z, P) {
+  let c = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const [xi, zi] = P[i], [xj, zj] = P[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi + 1e-12) + xi) c = !c;
+  }
+  return c;
+}
+// 먼 풍경(extras.farView): 바다 다각형 · 섬(낮은 둥근 산) · 항구 크레인. 안개 끝(900 m)보다 먼 곳이라 안개를 끄고,
+// 대신 멀수록 하늘빛에 섞인 색을 미리 칠해 아지랑이처럼 보이게 해요. 밤에는 빛을 따라 어두워지게 Lambert 재질을 써요.
+//   sea: [[x, z], ...] (바다 쪽 다각형, 장면 미터 좌표), seaY, from: [x, z] (거리 기준점), islands: [{x, z, rx, rz, h, yaw}], cranes: [[x, z, yaw], ...]
+function makeFarView(fv) {
+  const g = new THREE.Group(); const from = fv.from || [0, 0];
+  const haze = (x, z, lo = 400, hi = 7500) => Math.min(1, Math.max(0, (Math.hypot(x - from[0], z - from[1]) - lo) / (hi - lo)));   // 0(가까이) ~ 1(7.5 km)
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false });
+  if (fv.sea?.length > 2) {
+    const S = fv.seaCell || 120, xs = fv.sea.map((p) => p[0]), zs = fv.sea.map((p) => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
+    const pos = [], col = [], c = new THREE.Color(), deep = new THREE.Color(fv.seaColor || "#3f7590"), y = typeof fv.seaY === "number" ? fv.seaY : -1.5;
+    for (let x = x0; x < x1; x += S) for (let z = z0; z < z1; z += S) {
+      if (!inPoly(x + S / 2, z + S / 2, fv.sea)) continue;
+      const q = [[x, z], [x + S, z + S], [x + S, z], [x, z], [x, z + S], [x + S, z + S]];
+      for (const [px, pz] of q) { pos.push(px, y, pz); c.copy(deep).lerp(FOG_DAY, 0.1 + haze(px, pz) * 0.55); col.push(c.r, c.g, c.b); }
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+    const sea = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, fog: false })); sea.userData.layer = "ground"; g.add(sea);
+  }
+  for (const it of fv.islands || []) {   // 섬: 납작한 반구를 산 모양으로 (꼭대기 쪽은 덜 흐리게 — 하늘에 비친 능선)
+    const geo = new THREE.SphereGeometry(1, 20, 7, 0, Math.PI * 2, 0, Math.PI / 2); const P = geo.attributes.position; const col = []; const c = new THREE.Color();
+    for (let i = 0; i < P.count; i++) { const y = P.getY(i); P.setY(i, Math.pow(Math.max(0, y), 1.6)); }
+    geo.scale(it.rx, it.h, it.rz); geo.rotateY(it.yaw || 0); geo.translate(it.x, (typeof fv.seaY === "number" ? fv.seaY : -1.5) - 0.5, it.z);
+    const base = new THREE.Color(it.color || "#5e7a55");
+    for (let i = 0; i < P.count; i++) { c.copy(base).multiplyScalar(0.8 + 0.25 * (P.getY(i) / it.h)).lerp(FOG_DAY, 0.12 + haze(P.getX(i), P.getZ(i)) * 0.5); col.push(c.r, c.g, c.b); }
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); geo.computeVertexNormals();
+    g.add(new THREE.Mesh(geo, mat));
+  }
+  if (fv.cranes?.length) {   // 항구 컨테이너 크레인: 두 다리 + 앞으로 내민 붐 (빨강·흰 줄)
+    const parts = [], c = new THREE.Color(), add = (w, h, d, x, y, z, hex) => { const b = new THREE.BoxGeometry(w, h, d); b.translate(x, y, z); const n = b.attributes.position.count, cl = []; c.set(hex); for (let i = 0; i < n; i++) cl.push(c.r, c.g, c.b); b.setAttribute("color", new THREE.Float32BufferAttribute(cl, 3)); parts.push(b); };
+    for (const [x, z, yaw] of fv.cranes) {
+      const grp = []; const tmp = [];
+      add(1.6, 40, 1.6, -9, 20, -7, "#c8443a"); add(1.6, 40, 1.6, 9, 20, -7, "#c8443a"); add(1.6, 40, 1.6, -9, 20, 7, "#e9e4dc"); add(1.6, 40, 1.6, 9, 20, 7, "#e9e4dc");
+      add(20, 3, 16, 0, 41, 0, "#c8443a"); add(3, 2.4, 70, 0, 44, -25, "#e9e4dc"); add(5, 6, 6, 0, 47, 6, "#e9e4dc");
+      const k = parts.length - 7; for (let j = k; j < parts.length; j++) { parts[j].rotateY(yaw || 0); parts[j].translate(x, -0.6, z); }
+    }
+    const merged = mergeBoxes(parts); const P = merged.attributes.position, C = merged.attributes.color;
+    for (let i = 0; i < P.count; i++) { c.setRGB(C.getX(i), C.getY(i), C.getZ(i)).lerp(FOG_DAY, 0.1 + haze(P.getX(i), P.getZ(i)) * 0.5); C.setXYZ(i, c.r, c.g, c.b); }
+    g.add(new THREE.Mesh(merged, mat));
+  }
+  return g;
+}
+function mergeBoxes(list) {
+  let n = 0; for (const b of list) n += b.toNonIndexed().attributes.position.count;
+  const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), nor = new Float32Array(n * 3); let o = 0;
+  for (const b0 of list) { const b = b0.toNonIndexed(); pos.set(b.attributes.position.array, o * 3); col.set(b.attributes.color.array, o * 3); nor.set(b.attributes.normal.array, o * 3); o += b.attributes.position.count; }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.BufferAttribute(col, 3)); geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+  return geo;
+}
 function inArc(a, arc) {
   if (!arc) return true;
   const [a0, a1] = arc; const t = (x) => ((x % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
@@ -1272,6 +1334,7 @@ function makeTown(box, extras) {
     if (!inArc(-a, extras.backdropArc)) continue;
     const x = cx + Math.cos(a) * hx * r, z = cz + Math.sin(a) * hz * r;
     if ((extras.avoid || []).some((p) => Math.hypot(x - p.x, z - p.z) < p.r + 15)) continue;
+    if (extras.farView?.sea && inPoly(x, z, extras.farView.sea)) continue;   // 바다 위에는 집을 세우지 않아요
     const w = 10 + rnd() * 16, d = 10 + rnd() * 14, h = 8 + rnd() * rnd() * 30, c = rnd();
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.round(rnd() * 4) * 0.4);
     m.compose(new THREE.Vector3(x, -0.3, z), q, new THREE.Vector3(w, h, d)); mesh.setMatrixAt(n, m);
@@ -3921,7 +3984,7 @@ function frame(now) {
     for (const tl of world.tiles) tl.o.visible = Math.hypot(tl.c.x - camera.position.x, tl.c.z - camera.position.z) - tl.r < (tl.far ? tl.far * Math.min(boost, 2) : far) * fq;
     // 화질을 낮춰 먼 칸을 더 가까이서 숨길 때(fq < 1)는 안개도 같이 당겨요: 칸이 맑은 하늘에서 '툭' 사라지지 않게
     if (scene.fog) { scene.fog.near = (LOW_POWER ? 120 : 160) * boost * fq; scene.fog.far = (LOW_POWER ? 440 : 900) * boost * fq; }   // 폰 안개 끝(440 m)은 먼 칸을 숨기는 460 m 보다 앞 — '툭' 사라지지 않게
-    const cf = Math.min(6000, 2400 * Math.max(1, boost * 0.8)); if (Math.abs(camera.far - cf) > 1) { camera.far = cf; camera.updateProjectionMatrix(); }
+    const cf = Math.min(world.camFar || 6000, Math.max(world.camFar || 0, 2400 * Math.max(1, boost * 0.8))); if (Math.abs(camera.far - cf) > 1) { camera.far = cf; camera.updateProjectionMatrix(); }   // camFar: 먼 바다·섬이 보이는 장면은 카메라 끝도 멀리
   }
   if (clouds) clouds.rotation.y += dt * 0.004;
 

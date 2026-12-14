@@ -175,6 +175,10 @@ def _pad_y(c, r):
 Y_MON = _pad_y(MON, 14.0); Y_MAC = _pad_y(np.array([470.0, 80.0]), 8.0); Y_SJR = _pad_y(SJR, 9.0)
 PADS = [(MON, 44.0, 58.0, Y_MON), (MAC, 12.0, 21.0, Y_MAC), (SJR, 12.5, 18.0, Y_SJR)]                # 기념탑: 경사로 끝(약 38 m)까지 평평하게
 _RO = MON + JPK.RAMP_O
+def VIEW_CUT(x, z):
+    """석정루 서쪽 바다 쪽 전망: 누각 앞(서쪽 부채꼴 45 m)은 나무를 세우지 않아요 (월미도·영종도 쪽이 트여 보이게)."""
+    dx, dz = x - SJR[0], z - SJR[1]; d = math.hypot(dx, dz)
+    return d < 45 and dx < 0 and abs(math.atan2(dz, -dx)) < 0.75
 def SUNK(x, z):
     """땅을 그리지 않을 칸: 기념탑의 꺼진 광장과 경사로 (광장 바닥·옹벽이 따로 있어요)."""
     dx, dz = x - MON[0], z - MON[1]
@@ -210,6 +214,8 @@ for r in D["roads"]:
     if r["kind"] not in WIDTH: continue
     if r["kind"] == "steps" and any(abs(p[0] - 200) < 3 and abs(p[1] - 122) < 3 for p in r["pts"]):
         STAIR_PTS = np.array(r["pts"], float); continue                           # 청일조계지 경계계단은 따로 만들어요
+    if r["kind"] == "steps" and len(r["pts"]) <= 3 and any(np.hypot(p[0] - qx, p[1] - qz) < 8 for p in r["pts"] for qx, qz in ((178.5, 157.5), (209.0, 100.0))) \
+            and sum(np.hypot(*np.diff(np.array(r["pts"], float), axis=0).T)) < 8: continue   # 경계계단 위아래 끝에 겹치던 짧은 토막
     if r["kind"] == "pedestrian" and len(r["pts"]) >= 4 and np.hypot(*(np.subtract(r["pts"][0], r["pts"][-1]))) < 0.5:
         _pp = np.array(r["pts"][:-1], float)
         if not NEAR_MON(*_pp.mean(0)) and (_pp[:, 0].min() > OX0 + 2) and (_pp[:, 0].max() < OX1 - 2) and (_pp[:, 1].min() > OZ0 + 2) and (_pp[:, 1].max() < OZ1 - 2):
@@ -219,6 +225,7 @@ for r in D["roads"]:
     if P is None: continue
     hw = NAMED_W.get(r["name"], WIDTH[r["kind"]]) / 2
     if r["kind"] == "primary": hw = 7.5
+    if r["kind"] == "steps" and r["name"] == "차이나타운로": hw = 2.4                   # 선린문 아래 자유공원 오르는 큰 계단 (넓어요)
     parkway = r["kind"] in ("pedestrian", "footway", "path") and pip(P[:, 0], P[:, 1], PARK_POLY).mean() > 0.5
     if parkway: hw = 1.5                                                          # 자유공원 안 보행로: 좁은 산책길로 (넓은 판이 겹쳐 풀밭이 조각나지 않게)
     inside = (P[:, 0] > OX0 + hw + 1) & (P[:, 0] < OX1 - hw - 1) & (P[:, 1] > OZ0 + hw + 1) & (P[:, 1] < OZ1 - hw - 1)   # 땅 밖으로 나간 길은 잘라요
@@ -311,7 +318,7 @@ def poly_free(poly, grid=OCC):
     XX, ZZ = np.meshgrid(GX[i0:i1], GZ[j0:j1]); return not (grid[j0:j1, i0:i1] & pip(XX, ZZ, poly)).any()
 for r in ROADS:
     for (x, z) in r["P"]:
-        rr = r["hw"] + 0.8; i0, i1, j0, j1 = cells(x - rr, x + rr, z - rr, z + rr)
+        rr = r["hw"] + (3.2 if r["kind"] == "steps" else 0.8); i0, i1, j0, j1 = cells(x - rr, x + rr, z - rr, z + rr)
         if i1 <= i0 or j1 <= j0: continue
         XX, ZZ = np.meshgrid(GX[i0:i1], GZ[j0:j1]); OCC[j0:j1, i0:i1] |= (XX - x) ** 2 + (ZZ - z) ** 2 < rr * rr
 for P in RAILS:
@@ -392,9 +399,71 @@ def strip(E0, E1, lift, c1, c2):
     y0 = H(E0[:, 0], E0[:, 1]) + lift; y1 = H(E1[:, 0], E1[:, 1]) + lift
     for i in range(len(E0) - 1):
         soft_quad(m, (E0[i][0], y0[i], E0[i][1]), (E0[i + 1][0], y0[i + 1], E0[i + 1][1]), (E1[i + 1][0], y1[i + 1], E1[i + 1][1]), (E1[i][0], y1[i], E1[i][1]), c1, c2, 0.5)
+STEP_C, STEP_C2, RISER_C, CHEEK_C = hexcol("#c2bbad"), hexcol("#b3ab9c"), hexcol("#958e82"), hexcol("#a39b8c")
+def draw_steps(P, hw, lift):
+    """OSM 계단(highway=steps)·가파른 산책길: 경사로가 아니라 같은 높이(16 cm)의 챌판과 디딤판, 양옆 돌턱으로 그려요.
+    디딤판 길이는 땅 기울기를 따라 달라져요(가파르면 짧고, 완만하면 길어 쉼터처럼). 챌판은 살짝 기울여
+    걷기 칸 계산에서 벽으로 보지 않게 해요(위에 패루 들보가 있어도 막히지 않게)."""
+    T, N = normals(P); L = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]
+    if L[-1] < 1.5: return False
+    sd = np.linspace(0, L[-1], max(8, int(L[-1] / 0.25)))
+    hd = H(np.interp(sd, L, P[:, 0]), np.interp(sd, L, P[:, 1]))
+    ya, yb = float(hd[0]), float(hd[-1])
+    if abs(yb - ya) < 0.5: return False
+    n = max(2, int(round(abs(yb - ya) / 0.16))); rise = (yb - ya) / n; sg = 1.0 if rise > 0 else -1.0
+    g = np.maximum.accumulate(sg * hd) + sd * 1e-5
+    sk = [0.0] + [float(np.interp(sg * (ya + rise * k), g, sd)) for k in range(1, n)] + [float(L[-1])]
+    for k in range(1, n):                                                                            # 디딤판이 너무 짧지 않게 (30 cm 이상)
+        sk[k] = max(sk[k], sk[k - 1] + 0.3)
+    if sk[n - 1] > L[-1] - 0.3: sk = [L[-1] * k / n for k in range(n + 1)]
+    def at(s_):
+        x = np.interp(s_, L, P[:, 0]); z = np.interp(s_, L, P[:, 1]); k = int(np.clip(np.searchsorted(L, s_, side="right") - 1, 0, len(N) - 1))
+        return np.array([x, z]), N[k]
+    Y = [ya + rise * (k + 0.5) + lift for k in range(n)]
+    lo_s = list(sk[:-1]); hi_s = list(sk[1:]); NOSE = 0.09
+    # 디딤판은 끝까지 이어 깔고(걷기 칸이 칸 가운데 한 점으로 바닥을 읽어서, 틈이 있으면 막혀요), 챌판은 위 디딤판 코 밑으로 살짝 들어가게 기울여요
+    for k in range(n):
+        (a_, na), (b_, nb) = at(lo_s[k]), at(hi_s[k]); y = Y[k]
+        A0, A1, B1, B0 = a_ + na * hw, b_ + nb * hw, b_ - nb * hw, a_ - na * hw
+        soft_quad(m, (A0[0], y, A0[1]), (A1[0], y, A1[1]), (B1[0], y, B1[1]), (B0[0], y, B0[1]), STEP_C, STEP_C2, 0.5)
+        if k + 1 < n:                                                                               # 챌판: 아래 디딤판 끝 → 위 디딤판 앞 (살짝 기울게)
+            sj = hi_s[k]                                                                            # 챌판 밑은 낮은 디딤판 끝, 위는 높은 디딤판 쪽으로 9 cm 들어간 곳
+            if rise > 0: s_lo, s_hi, y_lo, y_hi = sj, sj + NOSE, Y[k], Y[k + 1]
+            else: s_lo, s_hi, y_lo, y_hi = sj, sj - NOSE, Y[k + 1], Y[k]
+            (p0, n0), (p1, n1) = at(s_lo), at(s_hi)
+            for (u, v) in ((1, -1), (-1, 1)):
+                m.quad((p0[0] + n0[0] * hw * u, y_lo, p0[1] + n0[1] * hw * u), (p0[0] + n0[0] * hw * v, y_lo, p0[1] + n0[1] * hw * v),
+                       (p1[0] + n1[0] * hw * v, y_hi, p1[1] + n1[1] * hw * v), (p1[0] + n1[0] * hw * u, y_hi, p1[1] + n1[1] * hw * u), RISER_C)
+        for sgn_, (pa, pb, ua, ub) in ((1, (A0, A1, na, nb)), (-1, (B0, B1, na, nb))):              # 양옆 낮은 돌턱
+            q0, q1 = pa + ua * sgn_ * 0.25, pb + ub * sgn_ * 0.25; top = y + 0.35
+            ga, gb = H1(*q0) - 0.3, H1(*q1) - 0.3
+            m.quad((pa[0], top, pa[1]), (pb[0], top, pb[1]), (q1[0], top, q1[1]), (q0[0], top, q0[1]), CHEEK_C)
+            for (u0, u1) in ((pa, pb), (q0, q1)):
+                m.quad((u0[0], top, u0[1]), (u1[0], top, u1[1]), (u1[0], min(gb, top - 0.5), u1[1]), (u0[0], min(ga, top - 0.5), u0[1]), CHEEK_C)
+                m.quad((u1[0], top, u1[1]), (u0[0], top, u0[1]), (u0[0], min(ga, top - 0.5), u0[1]), (u1[0], min(gb, top - 0.5), u1[1]), CHEEK_C)
+    return True
+def steep_runs(Q, lim=0.17):
+    """산책길에서 기울기가 lim(약 10°)보다 가파른 토막: 계단으로 그려요. [(시작, 끝, 가파름?)]"""
+    L = np.r_[0, np.cumsum(np.hypot(*np.diff(Q, axis=0).T))]; y = H(Q[:, 0], Q[:, 1])
+    sl = np.abs(np.gradient(y, L + np.arange(len(L)) * 1e-6)); sl = np.convolve(np.pad(sl, 2, mode="edge"), np.ones(5) / 5, mode="valid")
+    st = sl > lim; out = []; a = 0
+    for i in range(1, len(Q) + 1):
+        if i == len(Q) or st[i] != st[a]:
+            out.append((max(0, a - (1 if a else 0)), i, bool(st[a]) and L[i - 1] - L[a] >= 3.0)); a = i
+    return out
 for k, r in enumerate(ROADS):
     if r["kind"] == "stairs": continue
     P, hw = r["P"], r["hw"]; T, N = normals(P); st = road_style(r); lift = LAYER[st] + 0.004 * (k % 7)
+    if r["kind"] == "steps" and draw_steps(P, hw, lift): continue
+    if r.get("park") and float(np.median(near_path(P[:, 0], P[:, 1]))) < 1.2: continue          # 공원 산책길과 같은 길(OSM 두 벌): 한 번만 (아래 산책길에서 계단까지 그려요)
+    if r.get("park"):
+        _done = False
+        for a0, a1, steep in steep_runs(P):
+            R_ = P[a0:a1 + 1]
+            if len(R_) < 2: continue
+            if steep and draw_steps(R_, hw, lift): continue
+            T2, N2 = normals(R_); strip(edge_line(R_, T2, N2, hw), edge_line(R_, T2, N2, -hw), lift, hexcol("#c4baa6"), hexcol("#b2a893"))
+        continue
     c1, c2 = {"asph": (C["asph"], C["asph2"]), "brick": (C["brick"], C["brick2"]), "cobble": (C["cobble"], C["cobble2"]), "conc": (C["conc"], C["conc2"]),
               "park": (hexcol("#c4baa6"), hexcol("#b2a893"))}[st]
     walk = st == "brick" and hw > 3.5                                                             # 붉은 벽돌길 가장자리 회색 보도
@@ -891,6 +960,9 @@ def road_point(r, x_target):
 gp, gh, gt, gn = road_point(MAIN, -43.0)
 place(m, build(paeru), gp[0], gh, gp[1], yaw=-math.atan2(gt[1], gt[0]))
 SPOT["gate"] = (gp[0] + gt[0] * 6, gh + 0.06, gp[1] + gt[1] * 6)
+# 제3패루 선린문: 차이나타운에서 자유공원으로 오르는 큰 계단 가운데 (구글 지도 표시 자리). 계단은 동쪽(+x)으로 올라가요.
+_sl = np.array([225.0, -28.0]); place(m, build(paeru), _sl[0], H1(*_sl) + 0.25, _sl[1], yaw=0.0)
+mark_poly(np.array([_sl + [-2, -7], _sl + [2, -7], _sl + [2, 7], _sl + [-2, 7]]))
 
 # 큰길 위 빨간 등 줄 (흔들려요) · 가게 앞 깃발 · 요리사 · 판매대
 def lantern_string(mm, span, n, sag=0.5):
@@ -1209,7 +1281,7 @@ for rname in ("신포로23번길", "신포로27번길"):
                 lathe(m, q[0], q[1], [(0.06, y + 3.25), (0.2, y + 3.35), (0.24, y + 3.8), (0.05, y + 4.05)], hexcol("#f6e7b0"), seg=6)
                 lathe(m, q[0], q[1], [(0.27, y + 3.78), (0.3, y + 3.84), (0.12, y + 4.0), (0.04, y + 4.12)], ink, seg=6); sphere(m, q[0], y + 4.15, q[1], 0.05, ink, seg=6, rings=3)
 # 차이나타운 길 가로등 (등롱 달린 붉은 기둥)
-for r in [r for r in ROADS if r["name"].startswith("차이나타운로")]:
+for r in [r for r in ROADS if r["name"].startswith("차이나타운로") and r["kind"] != "steps"]:   # 계단 위에는 세우지 않아요(걷는 길 · 계단 높이와 어긋나요)
     T, N = normals(r["P"])
     for i in range(3, len(r["P"]), 8):
         p = r["P"][i]
@@ -1282,7 +1354,11 @@ _yo = np.array([424.0, 51.0]); pavilion(m, _yo[0], H1(*_yo) + 0.15, _yo[1], 0.35
 mark_poly(np.array([_yo + [-4, -4], _yo + [4, -4], _yo + [4, 4], _yo + [-4, 4]]))
 for j_, Q in enumerate(PPATHS):
     T, N = normals(Q)
-    strip(edge_line(Q, T, N, 1.25), edge_line(Q, T, N, -1.25), 0.17 + 0.004 * (j_ % 5), PATH_C, PATH_C2)
+    for a0, a1, steep in steep_runs(Q):                                                              # 가파른 토막(약 10° 넘게)은 계단으로
+        R_ = Q[a0:a1 + 1] if a1 < len(Q) else Q[a0:]
+        if len(R_) < 2: continue
+        if steep and draw_steps(R_, 1.25, 0.17): continue
+        T2, N2 = normals(R_); strip(edge_line(R_, T2, N2, 1.25), edge_line(R_, T2, N2, -1.25), 0.17 + 0.004 * (j_ % 5), PATH_C, PATH_C2)
     for (x, z) in Q:
         i0, i1, j0, j1 = cells(x - 2.2, x + 2.2, z - 2.2, z + 2.2); OCC[j0:j1, i0:i1] = True
 # 기념탑 광장: 꺼진 네모 광장 · 경사로 · 삼각 날 8개 (make_jayu_park.py 와 같은 모양)
@@ -1415,7 +1491,7 @@ for Q in PPATHS:
         for s_ in (1, -1):
             q = Q[i] + N[i] * s_ * (3.0 + _rng.uniform(0, 1.0))
             j_, i_ = int(q[1] - OZ0), int(q[0] - OX0)
-            if not (0 <= j_ < len(GZ) and 0 <= i_ < len(GX)) or OCC[j_, i_]: continue
+            if not (0 <= j_ < len(GZ) and 0 <= i_ < len(GX)) or OCC[j_, i_] or VIEW_CUT(*q): continue
             JPK.broad_tree(m, q[0], q[1], H1(*q) - 0.1, _rng.uniform(6.5, 8.5), _rng, cols=CHERRY); nc += 1
             OCC[max(0, j_ - 1):j_ + 2, max(0, i_ - 1):i_ + 2] = True
     for i in range(3, len(Q), 14):                                                                   # 벤치 · 가로등
@@ -1432,7 +1508,7 @@ for _ in range(9000):
     if nt >= 170: break
     x, z = rnd.u(OX0 + 4, OX1 - 4), rnd.u(OZ0 + 4, OZ1 - 4)
     j, i = int(z - OZ0), int(x - OX0)
-    if not PARKOCC[j, i] or OCC[max(0, j - 2):j + 3, max(0, i - 2):i + 3].any(): continue
+    if not PARKOCC[j, i] or OCC[max(0, j - 2):j + 3, max(0, i - 2):i + 3].any() or VIEW_CUT(x, z): continue
     if rnd.u(0, 1) < 0.45: JPK.red_pine(m, x, z, H1(x, z) - 0.1, _rng.uniform(8.0, 11.0), _rng)
     else: JPK.broad_tree(m, x, z, H1(x, z) - 0.1, _rng.uniform(8.5, 12.0), _rng)
     OCC[max(0, j - 2):j + 3, max(0, i - 2):i + 3] = True; nt += 1
@@ -1446,7 +1522,7 @@ for gz in np.arange(OZ0 + 3, OZ1 - 3, 4.7):
     for gx in np.arange(OX0 + 3, OX1 - 3, 4.7):
         x, z = gx + _fr.uniform(-1.6, 1.6), gz + _fr.uniform(-1.6, 1.6); j, i = int(z - OZ0), int(x - OX0)
         if not (0 <= j < len(GZ) and 0 <= i < len(GX)) or not PARKOCC[j, i] or OCC[max(0, j - 2):j + 3, max(0, i - 2):i + 3].any(): continue
-        if NEAR_MON(x, z) or any(np.hypot(x - c[0], z - c[1]) < (r0 if c is not MON else 0.0) for c, r0, r1, _y in PADS) or near_walk(x, z, 4.0): continue
+        if VIEW_CUT(x, z) or NEAR_MON(x, z) or any(np.hypot(x - c[0], z - c[1]) < (r0 if c is not MON else 0.0) for c, r0, r1, _y in PADS) or near_walk(x, z, 4.0): continue
         if bool(NEAR_MON(x + 3.5, z)) or bool(NEAR_MON(x - 3.5, z)) or bool(NEAR_MON(x, z + 3.5)) or bool(NEAR_MON(x, z - 3.5)): continue
         h = _fr.uniform(9.0, 14.0); y0 = H1(x, z) - 0.1; col = FCOL[int(_fr.integers(len(FCOL)))]
         _trunk(m, (x, y0 - 0.1, z), (x + _fr.uniform(-0.4, 0.4), y0 + h * 0.55, z + _fr.uniform(-0.4, 0.4)), 0.24, 0.15, hexcol("#5e4a3c"), n=5)
@@ -1468,12 +1544,22 @@ def people_on(r, n, spread=0.8):
         crowd_person(m, p[0], p[1], yaw, rnd, y=H1(*p))
 people_on(MAIN, 26)
 for nm, n in (("차이나타운로", 14), ("차이나타운로55번길", 8), ("신포로23번길", 14), ("신포로27번길", 6)):
-    for r in [r for r in ROADS if r["name"] == nm]: people_on(r, n // max(1, len([q for q in ROADS if q["name"] == nm])) + 1)
+    _rs = [r for r in ROADS if r["name"] == nm and r["kind"] != "steps"]                                 # 계단 위에는 서 있는 사람을 두지 않아요(걷는 길을 막지 않게)
+    for r in _rs: people_on(r, n // max(1, len(_rs)) + 1)
 for k in range(6):                                                                                      # 계단을 오르내리는 사람
     s = rnd.u(1, STAIR_LEN - 1); p, d = stair_at(s); nn = np.array([-d[1], d[0]]); q = p + nn * rnd.u(-2.2, 2.2)
     crowd_person(m, q[0], q[1], -math.atan2(d[1], d[0]) + rnd.pick([0.0, np.pi]), rnd, y=stair_h(s))
 for k in range(6): crowd_person(m, -70 + rnd.u(-3, 3), rnd.u(-60, 0), rnd.u(0, 6), rnd, y=0.06)
 
+if os.environ.get("PROBE"):                                                                           # 디버그: 걷기 칸을 막는 세로 면 찾기 (PROBE="x,z")
+    px_, pz_ = map(float, os.environ["PROBE"].split(",")); Pp = np.array(m.p, float); Ii = np.array(m.i).reshape(-1, 3)
+    A, B, Cc = Pp[Ii[:, 0]], Pp[Ii[:, 1]], Pp[Ii[:, 2]]; nrm = np.cross(B - A, Cc - A); ln = np.linalg.norm(nrm, axis=1) + 1e-12; ny = np.abs(nrm[:, 1]) / ln
+    mnx = np.minimum(np.minimum(A[:, 0], B[:, 0]), Cc[:, 0]); mxx = np.maximum(np.maximum(A[:, 0], B[:, 0]), Cc[:, 0])
+    mnz = np.minimum(np.minimum(A[:, 2], B[:, 2]), Cc[:, 2]); mxz = np.maximum(np.maximum(A[:, 2], B[:, 2]), Cc[:, 2])
+    sel = (mnx < px_ + 0.3) & (mxx > px_ - 0.3) & (mnz < pz_ + 0.3) & (mxz > pz_ - 0.3) & (ny < 0.35)
+    for k in np.flatnonzero(sel)[:40]:
+        print("PROBE wall", np.round([A[k], B[k], Cc[k]], 2).tolist(), "ny", round(float(ny[k]), 2))
+    sys.exit(0)
 out = sys.argv[1] if len(sys.argv) > 1 else "chinatown.glb"
 os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
 m.save(out, "chinatown-walk")
@@ -1539,7 +1625,23 @@ for li, (off, rev, names, spd) in enumerate(((-5.0, False, ["bus", "car_w", "tax
 def sp(p): return [round(float(p[0]), 2), round(float(p[1]), 2), round(float(p[2]), 2)]
 SPOTS = {k: sp(v) for k, v in SPOT.items()}
 xs_ = [b for b in (OX0, OX1)]; zs_ = [OZ0, OZ1]
-extras = {"water": -50.0, "minWalkY": -0.5, "spots": SPOTS, "backdrop": "town", "camCollide": 1,
-          "ground": {"y": -0.6, "color": "#a49d90", "hole": [[OX0, OZ0], [OX1, OZ0], [OX1, OZ1], [OX0, OZ1]]}}
+# 먼 풍경: 자유공원(해발 약 60 m)에서 서쪽으로 인천항·월미도·영종도 바다가 내려다보여요. 자리는 실제 위·경도에서 장면 미터로 바꿨어요(어림).
+#   바다: 인천역 서쪽 북성포구 바깥 · 북쪽 만석·화수부두 바깥, 남서쪽 내항 부두(땅)는 비워요. 월미도(월미산 약 105 m) · 작약도 · 영종도 산줄기 · 내항 크레인.
+SEA = [[-560, -360], [-300, -520], [300, -950], [700, -1200], [1400, -1650], [2600, -2400], [2600, -6200], [-6500, -6200], [-6500, 6000], [-950, 6000], [-950, 150], [-560, 150]]
+FAR = {"from": [330, 0], "seaY": -1.8, "sea": SEA, "seaCell": 150,
+       "islands": [{"x": -1640, "z": 100, "rx": 430, "rz": 640, "h": 104, "color": "#5e7a55"},
+                   {"x": -2830, "z": -2300, "rx": 200, "rz": 150, "h": 45},
+                   {"x": -5300, "z": -3200, "rx": 900, "rz": 700, "h": 130}, {"x": -6100, "z": -2300, "rx": 1300, "rz": 900, "h": 250},
+                   {"x": -5600, "z": -600, "rx": 1000, "rz": 900, "h": 120}, {"x": -5500, "z": 1300, "rx": 1000, "rz": 1100, "h": 90},
+                   {"x": -5900, "z": 3300, "rx": 1300, "rz": 1000, "h": 70}],
+       "cranes": [[-905, 260, 1.5708], [-905, 420, 1.5708], [-905, 590, 1.5708], [-905, 780, 1.5708], [-905, 960, 1.5708]]}
+def _clamp(P):
+    Q = []
+    for x, z in P:
+        q = [max(-1990, min(1990, x)), max(-1990, min(1990, z))]
+        if not Q or q != Q[-1]: Q.append(q)
+    return Q[:-1] if Q[0] == Q[-1] else Q
+extras = {"water": -50.0, "minWalkY": -0.5, "spots": SPOTS, "backdrop": "town", "camCollide": 1, "camFar": 7000, "farView": FAR,
+          "ground": {"y": -0.6, "color": "#a49d90", "hole": [[OX0, OZ0], [OX1, OZ0], [OX1, OZ1], [OX0, OZ1]], "holes": [_clamp(SEA)]}}
 save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "chinatown-movers.glb"), "chinatown movers", extras)
 print("spots", SPOTS)

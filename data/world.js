@@ -853,7 +853,7 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         fwLift: 45,   // 불꽃놀이: 건물 위로 보이게 더 높이 쏘아요
         ambience: "차이나타운 골목 사람들",
-        model: { url: "./assets/walk/chinatown.glb?v=20261214i", parts: "./assets/walk/chinatown-movers.glb?v=20261214i", brightness: 0.95 },
+        model: { url: "./assets/walk/chinatown.glb?v=20261214p", parts: "./assets/walk/chinatown-movers.glb?v=20261214p", brightness: 0.95 },
         // 자유공원도 같은 장면이에요(아래 jayu-park 의 walk.scene). 맥아더 장군 동상은 지도 모형을 실제 자리·땅 높이에 세워요.
         neighbors: [{ id: "macarthur-statue", at: [482.4, 79.7], lift: 43.87, solid: true }],
         fragments: [
@@ -1505,7 +1505,7 @@ window.INCHEON_GO_WORLD = {
           { spot: "p-names", title: "이름이 여러 번 바뀐 공원", text: "처음에는 여러 나라 사람들의 공원이라는 뜻으로 '각국공원' 또는 '만국공원'이라고 불렀어요. 일제강점기에는 '서공원'이 되었다가, 광복 뒤 다시 '만국공원'으로 돌아왔어요. 1957년부터 '자유공원'이라고 불러요.", michu: "이름이 네 개나 있었네! 지금 이름은 자유공원." },
           { spot: "p-sabatin", title: "러시아 기사가 잰 공원", text: "공원을 만들 때 러시아 사람 토목 기사 사바틴이 땅을 재고 설계해 지금 공원의 모습을 갖추었다고 전해져요.", michu: "다른 나라 사람이 설계한 우리나라 공원이구나." },
           { spot: "p-monument", title: "한미수교 100주년 기념탑", text: "1882년 조선과 미국이 조약을 맺은 지 100년이 된 1982년에 세운 탑이에요. 뾰족한 날 8개가 하늘의 한 점을 향해 서로 마주 보고 있어요.", michu: "가운데 서서 위를 올려다봐! 날 끝이 거의 만날 것 같아." },
-          { spot: "p-sjr", title: "2층 누각 석정루", text: "'석정루'는 지붕이 여덟 모인 2층 누각이에요. 1966년 이 공원을 30년 넘게 산책하던 한 시민이 지어 기증했어요. 위층에 오르면 월미도와 영종도 쪽 바다가 내려다보여요.", michu: "지붕 모서리가 여덟 개야! 게임 속 석정루 자리는 어림이래." },
+          { spot: "p-sjr", title: "2층 누각 석정루", text: "'석정루'는 지붕이 여덟 모인 2층 누각이에요. 1966년 이 공원을 30년 넘게 산책하던 한 시민이 지어 기증했어요. 위층에 오르면 월미도와 영종도 쪽 바다가 내려다보여요.", michu: "지붕 모서리가 여덟 개야! 위층에서 서쪽을 보면 월미도랑 바다가 보여." },
           { spot: "p-cherry", title: "벚꽃 피는 산책길", text: "봄이면 공원 산책길에 벚꽃이 가득 피어요. 해마다 4월쯤 벚꽃 축제가 열려 많은 사람이 찾아와요.", michu: "분홍 꽃잎이 눈처럼 날리면 좋겠다!" },
         ],
       },
