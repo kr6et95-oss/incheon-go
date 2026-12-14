@@ -445,6 +445,10 @@ window.INCHEON_GO_WORLD = {
         brightness: 0.85,
       },
       map: { clearing: [126.62232, 37.47448, 126.62278, 37.47482], groupedFeatureIds: [4689259600, 10683119630] },
+      // 걸어 보기: 차이나타운·자유공원 장면을 같이 써요(자유공원 남쪽 계단 아래). 이 조각은 '제물포구락부'에 저장돼요.
+      walk: { scene: "paeru", start: "p-club-start", ambience: "산 공원 새소리 바람", fragments: [
+        { spot: "p-club", title: "제물포구락부", text: "1901년에 지은 2층 벽돌 건물이에요. 개항 뒤 인천에 살던 미국·영국·독일·프랑스 같은 여러 나라 사람들이 모여 친목을 나누던 사교 클럽이었어요. 지금은 시민을 위한 문화 공간이에요.", michu: "'구락부'는 '클럽'을 옛날에 부르던 말이래!" },
+      ] },
     },
     {
       id: "jajang-museum",
@@ -532,6 +536,10 @@ window.INCHEON_GO_WORLD = {
       camera: { zoom: 18.9, pitch: 62, bearing: 70 },
       // 사진을 보고 코드로 만든 모델 (tools/make_macarthur_statue.py, 2026-12-13). 청동은 금속 재질로 따로 담겨 있어요.
       model: { url: "./assets/macarthur-statue/macarthur-statue.glb?v=20261213m9", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      // 걸어 보기: 차이나타운·자유공원 장면을 같이 써요(동상은 자유공원 동쪽 끝). 이 조각은 '맥아더 장군 동상'에 저장돼요.
+      walk: { scene: "paeru", start: "p-mac-start", ambience: "산 공원 새소리 바람", fragments: [
+        { spot: "p-mac", title: "맥아더 장군 동상", text: "6·25 전쟁 때 인천상륙작전을 지휘한 맥아더 장군의 동상이에요. 1957년 10월 3일 개천절에 이 동상을 세우면서 공원 이름을 '자유공원'으로 바꾸었어요.", michu: "동상이 바다 쪽을 바라보고 있어. 월미도 쪽일까?" },
+      ] },
     },
     {
       id: "dongincheon-station",
@@ -845,7 +853,9 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         fwLift: 45,   // 불꽃놀이: 건물 위로 보이게 더 높이 쏘아요
         ambience: "차이나타운 골목 사람들",
-        model: { url: "./assets/walk/chinatown.glb?v=20261212q3", parts: "./assets/walk/chinatown-movers.glb?v=20261212q3", brightness: 0.95 },
+        model: { url: "./assets/walk/chinatown.glb?v=20261214i", parts: "./assets/walk/chinatown-movers.glb?v=20261214i", brightness: 0.95 },
+        // 자유공원도 같은 장면이에요(아래 jayu-park 의 walk.scene). 맥아더 장군 동상은 지도 모형을 실제 자리·땅 높이에 세워요.
+        neighbors: [{ id: "macarthur-statue", at: [482.4, 79.7], lift: 43.87, solid: true }],
         fragments: [
           { spot: "gate", title: "차이나타운의 문, 패루", text: "패루는 중국식 전통 대문이에요. 1884년 이곳에 청나라 조계가 생기면서 중국 사람들이 모여 살기 시작했고, 지금의 차이나타운이 되었어요.", michu: "현판 글씨 '중화가'는 중국 사람들의 거리라는 뜻이래!" },
           { spot: "hwagyo", title: "화교와 세 자루 칼", text: "다른 나라에 자리 잡고 사는 중국 사람들을 '화교'라고 해요. 1882년 임오군란 때 청나라 군대를 따라 상인 40여 명이 들어온 것이 우리나라 화교의 시작이에요. 화교들은 요리칼, 옷감 자르는 가위, 면도칼, 이렇게 '세 자루 칼'로 음식점·양복점·이발소를 하며 자리를 잡았대요.", michu: "저 요리사 아저씨도 칼 한 자루로 맛있는 요리를 만들겠지?" },
@@ -1474,15 +1484,31 @@ window.INCHEON_GO_WORLD = {
       facts: ["자유공원은 1888년에 만든 우리나라 첫 서양식 공원이에요", "기념탑은 1882년 조선과 미국이 맺은 조약의 100주년을 기념해 1982년에 세웠어요", "뾰족한 구조물 8개가 하늘의 한 점을 향해 마주 보는 모양이에요"],
       checkin: { radiusM: 200 },
       chapter: "port",
-      name: "자유공원 한미수교 100주년 기념탑",
-      englishName: "KOREA-U.S. CENTENNIAL MONUMENT",
-      caption: "1982 · 언덕 위 뾰족한 탑",
+      name: "자유공원",
+      englishName: "JAYU PARK",
+      caption: "1888 · 우리나라 첫 서양식 공원",
       center: [126.621684, 37.47602],
       height: 21,
       camera: { zoom: 18, pitch: 50, bearing: 315 },
       // 코드로 직접 만든 모델(tools/make_jayu_park.py). 탑 높이(약 21 m)와 날 너비는 공식 수치가 없어 사진으로 어림했어요.
-      model: { url: "./assets/jayu-park/jayu-park.glb?v=20261213r", fit: "none", recenter: false, groundShadow: false, brightness: 0.92 },
+      model: { url: "./assets/jayu-park/jayu-park.glb?v=20261214e", fit: "none", recenter: false, groundShadow: false, brightness: 0.92 },
       map: { clearing: [126.621118, 37.475568, 126.62225, 37.476436] },
+      // 걸어 보기: 차이나타운(패루) 장면을 같이 써요. 차이나타운으로 들어와도, 자유공원으로 들어와도 두 곳을 이어서 걸어요.
+      // 조각 글의 사실 확인: 인천광역시 지명유래·굿모닝인천, 경기일보(2003), 인천 중구 문화관광(제물포구락부), 인천시 영문 관광 안내. assets/walk/ATTRIBUTION.md
+      walk: {
+        scene: "paeru",
+        start: "p-start",
+        ambience: "산 공원 새소리 바람",
+        fragments: [
+          { spot: "p-first", title: "우리나라 첫 서양식 공원", text: "자유공원은 1888년에 만든 우리나라 최초의 서양식 공원이에요. 서울 탑골공원보다 9년이나 먼저 생겼어요. 인천항이 열린 뒤 이곳에 모여 살던 여러 나라 사람들을 위해 만들었어요.", michu: "백 년이 훨씬 넘은 공원이래! 나무들도 엄청 크다." },
+          { spot: "p-hill", title: "응봉산 위의 공원", text: "자유공원은 '응봉산'이라는 작은 산 위에 있어요. 높은 곳이라 인천항과 바다, 인천 시내가 한눈에 내려다보여요.", michu: "헉헉, 오르막이다! 그래도 위에서 보면 바다가 보일 거야." },
+          { spot: "p-names", title: "이름이 여러 번 바뀐 공원", text: "처음에는 여러 나라 사람들의 공원이라는 뜻으로 '각국공원' 또는 '만국공원'이라고 불렀어요. 일제강점기에는 '서공원'이 되었다가, 광복 뒤 다시 '만국공원'으로 돌아왔어요. 1957년부터 '자유공원'이라고 불러요.", michu: "이름이 네 개나 있었네! 지금 이름은 자유공원." },
+          { spot: "p-sabatin", title: "러시아 기사가 잰 공원", text: "공원을 만들 때 러시아 사람 토목 기사 사바틴이 땅을 재고 설계해 지금 공원의 모습을 갖추었다고 전해져요.", michu: "다른 나라 사람이 설계한 우리나라 공원이구나." },
+          { spot: "p-monument", title: "한미수교 100주년 기념탑", text: "1882년 조선과 미국이 조약을 맺은 지 100년이 된 1982년에 세운 탑이에요. 뾰족한 날 8개가 하늘의 한 점을 향해 서로 마주 보고 있어요.", michu: "가운데 서서 위를 올려다봐! 날 끝이 거의 만날 것 같아." },
+          { spot: "p-sjr", title: "2층 누각 석정루", text: "'석정루'는 지붕이 여덟 모인 2층 누각이에요. 1966년 이 공원을 30년 넘게 산책하던 한 시민이 지어 기증했어요. 위층에 오르면 월미도와 영종도 쪽 바다가 내려다보여요.", michu: "지붕 모서리가 여덟 개야! 게임 속 석정루 자리는 어림이래." },
+          { spot: "p-cherry", title: "벚꽃 피는 산책길", text: "봄이면 공원 산책길에 벚꽃이 가득 피어요. 해마다 4월쯤 벚꽃 축제가 열려 많은 사람이 찾아와요.", michu: "분홍 꽃잎이 눈처럼 날리면 좋겠다!" },
+        ],
+      },
     },
     {
       id: "daebul-hotel",

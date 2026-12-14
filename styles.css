@@ -2911,3 +2911,18 @@ body:has(#story-box:not([hidden])) #mission-panel { opacity: .18; transition: op
 .card-back.rainbow li { border-left-color: rgba(255,255,255,.55) !important; }
 .card-back.rainbow .back-head { border-bottom-color: rgba(255,255,255,.35) !important; }
 .lm-card.card-back.rainbow { animation: none !important; }
+/* 👀 1인칭 · 🕹 움직이기 막대 (걸어 보기) */
+.walk-fp { position: absolute; right: 14px; top: 114px; width: 42px; height: 42px; border: 1px solid rgba(255,255,255,.12); border-radius: 12px; background: rgba(10,22,18,.78); color: var(--ink); font-size: 20px; cursor: pointer; }
+.walk-fp.on { border-color: #ffd76a; background: rgba(255,215,106,.25); }
+.walk-stick { position: absolute; left: 18px; bottom: 18px; width: 116px; height: 116px; border-radius: 50%; background: radial-gradient(circle, rgba(10,22,18,.25), rgba(10,22,18,.55)); border: 2px solid rgba(255,255,255,.28); touch-action: none; z-index: 2; cursor: grab; }
+.walk-stick i { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; margin: -24px 0 0 -24px; border-radius: 50%; background: rgba(255,215,106,.85); box-shadow: 0 4px 12px rgba(0,0,0,.35); transition: transform .08s; }
+.walk-stick.on i { transition: none; background: #ffd76a; }
+.walk-stick::after { content: "🕹"; position: absolute; left: 50%; top: -22px; transform: translateX(-50%); font-size: 14px; opacity: .7; pointer-events: none; }
+.walk-view .walk-social { bottom: 150px; }
+@media (max-width: 760px) {
+  .walk-fp { right: 10px; top: 102px; width: 38px; height: 38px; font-size: 18px; }
+  .walk-stick { left: 12px; bottom: 14px; width: 104px; height: 104px; }
+  .walk-view .walk-social { bottom: 132px; }
+  .walk-view .walk-hint { bottom: 136px; max-width: calc(100% - 200px); white-space: normal; text-align: center; }   /* 왼쪽 아래 막대를 가리지 않게 */
+}
+.walk-view:has([data-w-card]:not([hidden])) .walk-stick { display: none; }   /* 조각 이야기 카드를 가리지 않게 */

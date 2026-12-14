@@ -65,7 +65,7 @@ def occlusion(T, ndirs=120, max_points=2_600_000, res_max=1600, seed=7):
     S = np.concatenate([S, T.reshape(-1, 3)])                       # 꼭짓점 자체도 찍어 둡니다
     Q = T.reshape(-1, 3); NQ = np.repeat(N, 3, axis=0)
     dirs = _fib_dirs(ndirs)
-    vis = np.zeros((len(Q), ndirs), np.float32)
+    vis = np.zeros((len(Q), ndirs), np.bool_)                       # 참/거짓만 담아 메모리를 아껴요(큰 장면)
     bias = 2.2 * pix
     for k, d in enumerate(dirs):
         a = np.cross(d, [0.0, 1.0, 0.0] if abs(d[1]) < 0.9 else [1.0, 0.0, 0.0]); a /= np.linalg.norm(a); b = np.cross(d, a)
@@ -85,9 +85,12 @@ def occlusion(T, ndirs=120, max_points=2_600_000, res_max=1600, seed=7):
         cosn = np.abs(NQ @ d); slope = np.sqrt(np.maximum(1 - cosn * cosn, 0)) / np.maximum(cosn, 0.15)
         vis[:, k] = d2[jv, ju] <= qd + bias * (1 + 1.5 * slope)
     # 앞·뒤 두 면 중 더 트인 쪽을 보이는 면으로 봅니다(양면 재질이라 감은 방향을 믿을 수 없음).
-    w_pos = np.maximum(NQ @ dirs.T, 0); w_neg = np.maximum(-(NQ @ dirs.T), 0)
-    ao_pos = (vis * w_pos).sum(1) / np.maximum(w_pos.sum(1), 1e-6)
-    ao_neg = (vis * w_neg).sum(1) / np.maximum(w_neg.sum(1), 1e-6)
+    ao_pos = np.empty(len(Q)); ao_neg = np.empty(len(Q)); D32 = dirs.T.astype(np.float32)
+    for c0 in range(0, len(Q), 200_000):                              # 큰 장면도 메모리가 넘치지 않게 나눠 셉니다(결과는 같아요)
+        c1 = c0 + 200_000; dot = NQ[c0:c1].astype(np.float32) @ D32; vv = vis[c0:c1]
+        wp = np.maximum(dot, 0); wn = np.maximum(-dot, 0)
+        ao_pos[c0:c1] = (wp * vv).sum(1) / np.maximum(wp.sum(1), 1e-6)
+        ao_neg[c0:c1] = (wn * vv).sum(1) / np.maximum(wn.sum(1), 1e-6)
     # 아래를 보는 면(처마 밑 등)은 땅 쪽이 늘 가려져 있으니 반만 셉니다.
     down = (NQ[:, 1] < -0.3)
     ao = np.maximum(ao_pos, ao_neg)

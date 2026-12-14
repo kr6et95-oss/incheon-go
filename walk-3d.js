@@ -31,6 +31,8 @@ const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce
 const SAVE_KEY = "incheongo.walk.v1";
 const SUN = new THREE.Vector3(-90, 130, 95).normalize(); // 지도와 같은 해 방향
 const SPEED = 6.5;        // 미추가 가는 빠르기 (m/s)
+const AV_SPEED = 4.2;     // 내 아바타가 걷는 빠르기 (m/s) — 좁은 골목에서 다루기 쉽게 미추보다 느려요
+const walkSpeed = () => (meAv.on ? AV_SPEED : SPEED) * (me.spd || 1);
 const HOVER = 1.3;       // 미추가 땅 위에 떠 있는 높이 (m)
 const MICHU_SIZE = 1.7;   // 미추 키 (m)
 const DEFAULT_CELL = 0.5; // 걸을 곳 칸 크기 (m) — 넓은 장면은 extras.cell 로 키워요
@@ -47,7 +49,17 @@ const sound = (name) => { try { window.IncheonSound?.play(name); } catch { /* �
 
 // ── 저장: 대원(프로필)마다 랜드마크별로 찾은 조각 자리 이름 ─────────────────────
 function saveKey() { return `${SAVE_KEY}:${window.incheonGo?.getProfileId?.() ?? "default"}`; }
-function loadSave() { try { return JSON.parse(localStorage.getItem(saveKey())) || {}; } catch { return {}; } }
+// 2026-12-14: 맥아더 동상·제물포구락부 조각이 자유공원에서 제 랜드마크로 옮겨 갔어요. 예전에 자유공원에 저장된 것은 옮겨 줘요.
+const MOVED_SPOTS = { "p-mac": "macarthur-statue", "p-club": "jemulpo-club" };
+function migrateSave(all) {
+  const jp = all["jayu-park"]; if (!Array.isArray(jp)) return all;
+  for (const [spot, to] of Object.entries(MOVED_SPOTS)) {
+    if (!jp.includes(spot)) continue;
+    all[to] = [...new Set([...(all[to] || []), spot])]; all["jayu-park"] = all["jayu-park"].filter((x) => x !== spot);
+  }
+  return all;
+}
+function loadSave() { try { return migrateSave(JSON.parse(localStorage.getItem(saveKey())) || {}); } catch { return {}; } }
 function foundSet(id) { return new Set(loadSave()[id] || []); }
 function markFound(id, spot) {
   const all = loadSave(); const list = new Set(all[id] || []); list.add(spot); all[id] = [...list];
@@ -67,7 +79,7 @@ let LT = LIGHT_DAY;
 const qual = { level: 0, minLevel: 0, basePR: 1, buf: [], since: 0, good: 0, bad: 0, drops: {} };
 // ── 처음 걸어 보는 대원에게 미추가 하나씩 알려 줘요 (대원마다 한 번) ─────────────────
 // 0: 눌러서 걷기(땅에 '여기 눌러 봐' 고리) → 1: 끌어서 둘러보기 → 2: 빛기둥 = 기억 조각
-const HINT = "가고 싶은 곳을 눌러요 · 끌어서 둘러보기";
+const HINT = "가고 싶은 곳을 눌러요 · 🕹 막대로 걷기 · 끌어서 둘러보기";
 const coachKey = () => `incheongo.walk.coach:${window.incheonGo?.getProfileId?.() ?? "default"}`;
 const coachSeen = () => { try { return localStorage.getItem(coachKey()) === "1"; } catch { return true; } };
 const COACH = () => [
@@ -525,6 +537,8 @@ function build() {
     <button class="close-quiz walk-close" type="button" data-w-close aria-label="걸어 보기 닫기">×</button>
     <button class="walk-together" type="button" data-w-together title="같은 학급 코드 친구들과 함께 걸어요">👥 함께 걷기</button>
     <button class="walk-me" type="button" data-w-me title="내 아바타 꾸미기" aria-label="내 아바타 꾸미기">🧑</button>
+    <button class="walk-fp" type="button" data-w-fp title="1인칭으로 보기 (V)" aria-pressed="false">👀</button>
+    <div class="walk-stick" data-w-stick aria-label="움직이기 막대: 끌어서 걸어요" role="application"><i></i></div>
     <p class="hall-toast walk-toast" data-w-toast hidden></p>
     <p class="hall-onair walk-onair" data-w-onair hidden><i></i>📢 선생님 방송 중</p>
     <div class="walk-social" data-w-social hidden>
@@ -549,7 +563,7 @@ function build() {
   const $ = (s) => wrap.querySelector(s);
   ui = { wrap, canvas: $("canvas"), name: $("[data-w-name]"), count: $("[data-w-count]"), hint: $("[data-w-hint]"), loading: $("[data-w-loading]"),
     card: $("[data-w-card]"), step: $("[data-w-step]"), title: $("[data-w-title]"), text: $("[data-w-text]"), michu: $("[data-w-michu]"), ok: $("[data-w-ok]"),
-    actions: $("[data-w-actions]"), together: $("[data-w-together]"), me: $("[data-w-me]"), toast: $("[data-w-toast]"), join: $("[data-w-join]"), music: $("[data-w-music]"), social: $("[data-w-social]"), lead: $("[data-w-lead]"), mic: $("[data-w-mic]"), onair: $("[data-w-onair]"), extra: $("[data-w-extra]"), flash: $("[data-w-flash]") };
+    actions: $("[data-w-actions]"), together: $("[data-w-together]"), me: $("[data-w-me]"), fp: $("[data-w-fp]"), stick: $("[data-w-stick]"), toast: $("[data-w-toast]"), join: $("[data-w-join]"), music: $("[data-w-music]"), social: $("[data-w-social]"), lead: $("[data-w-lead]"), mic: $("[data-w-mic]"), onair: $("[data-w-onair]"), extra: $("[data-w-extra]"), flash: $("[data-w-flash]") };
   $("[data-w-close]").addEventListener("click", close);
   wrap.addEventListener("pointerdown", bgmKick, true);
   wrap.addEventListener("pointerdown", () => { if (onAir.known) paUnlock(); }, true);   // 방송 소리가 막힌 기기도 화면을 누르면 들려요
@@ -557,6 +571,8 @@ function build() {
   $("[data-w-call]").addEventListener("click", (e) => { e.stopPropagation(); callAll(); });
   $("[data-w-mic]").addEventListener("click", (e) => { e.stopPropagation(); toggleMic(); });
   for (const ev of ["pointerdown", "wheel", "keydown"]) $("[data-w-social]").addEventListener(ev, (e) => e.stopPropagation());   // 브라우저가 자동 재생을 막았으면 화면을 누를 때 음악을 다시 틀어요
+  ui.fp.addEventListener("click", () => setUserFp(!view.fpUser));
+  bindStick(ui.stick);
   ui.me.addEventListener("click", () => {
     const c = Number(loadProfile().c);
     import(`./avatar-editor.js${HALL_VER}`).then((m) => m.openAvatarEditor({ colorIdx: Number.isInteger(c) ? c : 5, firstWalk: "avatar" })).catch((e) => { console.warn(e); toast("꾸미기 창을 열지 못했어요."); });
@@ -677,6 +693,31 @@ function resize() {
   fx.composer?.setSize(w, h);
 }
 
+// ── 🕹 움직이기 막대: 왼쪽 아래 동그라미를 끌면 그쪽으로 걸어요(조금 끌면 천천히, 끝까지 끌면 빠르게) ──
+const stick = { x: 0, y: 0, on: false };
+function bindStick(el) {
+  const knob = el.querySelector("i"); let id = null;
+  const set = (e) => {
+    const r = el.getBoundingClientRect(), R = r.width / 2;
+    let x = (e.clientX - (r.left + R)) / R, y = (e.clientY - (r.top + R)) / R; const l = Math.hypot(x, y);
+    if (l > 1) { x /= l; y /= l; }
+    const r_ = Math.hypot(x, y), k = r_ < 0.12 ? 0 : (r_ - 0.12) / 0.88 / r_;   // 둥근 가운데 쉼 자리(대각선도 고르게)
+    stick.x = x * k; stick.y = y * k; stick.on = k > 0;
+    knob.style.transform = `translate(${x * R * 0.62}px, ${y * R * 0.62}px)`;
+  };
+  const end = () => { id = null; stick.x = stick.y = 0; stick.on = false; knob.style.transform = ""; el.classList.remove("on"); };
+  el.addEventListener("pointerdown", (e) => { e.preventDefault(); id = e.pointerId; try { el.setPointerCapture(id); } catch { /* 이미 뗌 */ } el.classList.add("on"); set(e); endCoach?.(); });
+  el.addEventListener("pointermove", (e) => { if (e.pointerId === id) set(e); });
+  el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end); el.addEventListener("lostpointercapture", end);
+}
+// 👀 1인칭: 내 눈높이에서 봐요. 끌면 둘러보고, 막대·키보드는 보는 쪽으로 걸어요.
+function setUserFp(on) {
+  view.fpUser = !!on; ui.fp.setAttribute("aria-pressed", String(view.fpUser)); ui.fp.classList.toggle("on", view.fpUser);
+  if (view.fpUser) { view.yaw = Math.atan2(-me.dir.x, -me.dir.z); view.pitch = 0.3; }
+  else { view.pitch = 0.4; }
+  setHint(view.fpUser ? "👀 1인칭이에요 · 끌어서 둘러보고 🕹 막대로 걸어요" : HINT);
+}
+
 // ── 조작: 누르면 그곳으로, 끌면 둘러보기, 휠·두 손가락으로 거리 ─────────────────────
 function bindInput() {
   const pointers = new Map(); let downAt = null, pinch = null;
@@ -695,7 +736,7 @@ function bindInput() {
     }
     if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 8) downAt.moved = true;
     if (downAt?.moved) {
-      view.yaw -= dx * 0.006; view.pitch = THREE.MathUtils.clamp(view.pitch + dy * 0.004, 0.12, 1.25); view.lastDrag = performance.now() / 1000;
+      view.yaw -= dx * 0.006; view.pitch = THREE.MathUtils.clamp(view.pitch + dy * 0.004, view.fpUser ? -0.17 : 0.12, 1.25); view.lastDrag = performance.now() / 1000;
     }
   });
   const up = (e) => {
@@ -708,6 +749,7 @@ function bindInput() {
   window.addEventListener("keydown", (e) => {
     if (!ui || ui.wrap.hidden || document.body.classList.contains("av-editing")) return;   // 아바타 꾸미기 창이 열려 있으면 그 창의 키예요
     if (e.key === "Escape") { if (!ui.card.hidden) ui.card.hidden = true; else close(); return; }
+    if (e.key.toLowerCase() === "v" && !e.repeat && !/input|textarea|select/i.test(e.target?.tagName || "") && !e.target?.isContentEditable) { setUserFp(!view.fpUser); return; }
     const k = { w: "f", arrowup: "f", s: "b", arrowdown: "b", a: "l", arrowleft: "l", d: "r", arrowright: "r", q: "tl", e: "tr" }[e.key.toLowerCase()];
     if (k) { keys.add(k); e.preventDefault(); }
   });
@@ -727,17 +769,18 @@ function coachStage(n) {
   coach = { stage: n, at: performance.now() / 1000 };
   setHint(COACH()[n], true); sound("page");
   // "저기 빛기둥 보여?" 할 때는 카메라가 가장 가까운 조각 쪽으로 천천히 돌아봐요.
-  const f = n === 2 && world?.frags.filter((x) => !x.taken).sort((a, b) => a.pos.distanceTo(me.pos) - b.pos.distanceTo(me.pos))[0];
+  const f = n === 2 && world && mineFirst(world.frags.filter((x) => !x.taken), world.landId).sort((a, b) => a.pos.distanceTo(me.pos) - b.pos.distanceTo(me.pos))[0];
   if (f) coach.look = Math.atan2(me.pos.x - f.pos.x, me.pos.z - f.pos.z);
   if (tapMark) tapMark.visible = n === 0;
 }
 // 마지막 조각 하나가 남으면: 미추가 "저쪽이야!" 하고 카메라가 그쪽을 돌아보고, 땅에 그쪽 화살표를 잠깐 보여 줘요.
 function hintLast() {
   if (!world || world.done || coach) return;
-  const left = world.frags.filter((x) => !x.taken); if (left.length !== 1) return;
+  const left = mineFirst(world.frags.filter((x) => !x.taken), world.landId); if (left.length !== 1) return;
   const f = left[0], m = Math.hypot(f.pos.x - me.pos.x, f.pos.z - me.pos.z);
   const far = m < 15 ? "바로 근처에" : `저쪽으로 ${m < 40 ? Math.round(m / 5) * 5 : Math.round(m / 10) * 10}m쯤 가면`;
-  setHint(`마지막 기억 조각이 하나 남았어! ${far} 빛기둥이 있어. 같이 가 보자!`, true); sound("page");
+  const solo = world.frags.filter((x) => !x.owner || x.owner === world.landId).length === 1;   // 조각이 하나뿐인 곳(동상·구락부)
+  setHint(solo ? `여기에도 기억 조각이 하나 있어! ${far} 빛기둥이 보여. 같이 가 보자!` : `마지막 기억 조각이 하나 남았어! ${far} 빛기둥이 있어. 같이 가 보자!`, true); sound("page");
   lastHint = { at: performance.now() / 1000, look: Math.atan2(me.pos.x - f.pos.x, me.pos.z - f.pos.z), f };
   showTapMark(f.pos);
 }
@@ -1002,7 +1045,7 @@ function neighborSpots(def) {
   //   at = [x, z] 장면 좌표를 직접 줌 — 장면 모형과 같은 방식으로 잰 자리라 바닷가 축대 등이 딱 맞아요)
   return (def.walk?.neighbors || []).map((e) => ({ e: typeof e === "string" ? { id: e } : e })).map(({ e }) => ({ e, n: byId(e.id) }))
     .filter(({ n }) => n?.model?.url && n.center)
-    .map(({ e, n }) => ({ def: n, pool: e.pool, sink: e.sink || 0, lift: e.lift || 0, x: e.at ? e.at[0] : (n.center[0] - lon0) * kx, z: e.at ? e.at[1] : -(n.center[1] - lat0) * ky, r: 40 + (n.height || 20) * 0.2 }));
+    .map(({ e, n }) => ({ def: n, pool: e.pool, sink: e.sink || 0, lift: e.lift || 0, solid: !!e.solid, x: e.at ? e.at[0] : (n.center[0] - lon0) * kx, z: e.at ? e.at[1] : -(n.center[1] - lat0) * ky, r: 40 + (n.height || 20) * 0.2 }));
 }
 function fitNeighbor(n, scene) {
   // landmarks-3d.js 가 지도에 놓는 방식과 같게: 긴 축 맞추기 → 높이·바닥 크기 맞추기 → 가운데·바닥 맞추기 → 방향
@@ -1081,7 +1124,7 @@ function loadNeighbors(list, root, url, grid) {
       });
       const g = fitNeighbor(nb.def, gltf.scene); g.position.set(nb.x, -0.25 - nb.sink + nb.lift, nb.z);   // lift: 산꼭대기 전망대처럼 높이 올려 세워요. sink: 모형 밑받침(모형에 붙은 물)을 물마당 아래로 내려요
       softenNeighbor(g, nb.def, g.position.y);
-      const walkable = !!nb.def.model.walkable;   // 걸어 올라갈 수 있는 모형(잔디 동산·계단): 바닥은 카메라 벽으로 치지 않아요
+      const walkable = !!nb.def.model.walkable || nb.solid;   // solid: 이 장면에서만 걸어 다닐 수 있는 모형으로 (동상 마당·받침·울타리)   // 걸어 올라갈 수 있는 모형(잔디 동산·계단): 바닥은 카메라 벽으로 치지 않아요
       addNeighborCols(root, g, walkable ? ["ground", "paver"] : []);
       const fade = [g];
       if (nb.pool) {
@@ -2168,7 +2211,7 @@ function disposeWorldData(data) {
 function trimWalkCache() {
   for (const [id, data] of cache) {
     if (cache.size <= WALK_CACHE_MAX) break;
-    if (data === world?.data || id === wantedId) continue;      // 지금 걷는 장면, 지금 열려는 장면은 비우지 않아요
+    if (data === world?.data || id === wantedId || id === wantedScene) continue;      // 지금 걷는 장면, 지금 열려는 장면은 비우지 않아요
     cache.delete(id);
     disposeWorldData(data);
   }
@@ -2176,9 +2219,23 @@ function trimWalkCache() {
 
 let openSeq = 0;   // 열 때마다 하나씩 늘어요: 느리게 불러온 예전 장소가 나중 장소를 덮지 않게
 let wantedId = null;   // 마지막으로 열려고 한 장소
+// 한 장면을 함께 쓰는 랜드마크(walk.scene): 예) 자유공원은 차이나타운 장면을 같이 써요. 어느 쪽으로 들어와도
+// 두 곳의 기억 조각이 모두 있고, 찾은 조각은 그 조각의 랜드마크에 저장돼요. 장면(모형·이웃·불꽃 등)은 바탕 랜드마크 것을 써요.
+// 함께 쓰는 장면: 들어온 랜드마크의 조각이 남아 있으면 그것만(먼 다른 곳으로 안내하지 않게), 다 찾았으면 전부
+function mineFirst(list, landId) { const mine = list.filter((f) => !f.owner || f.owner === landId); return mine.length ? mine : list; }
+function walkDef(raw) {
+  if (!raw?.walk) return raw;
+  const base = raw.walk.scene ? byId(raw.walk.scene) : raw;
+  if (!base?.walk) return raw;
+  const members = [base, ...landmarks().filter((l) => l.walk?.scene === base.id)];
+  if (members.length === 1) return raw;
+  const fragments = members.flatMap((m) => (m.walk.fragments || []).map((f) => ({ ...f, owner: m.id, ownerName: m.name })));
+  return { ...raw, sceneId: base.id, members, walk: { ...base.walk, ...raw.walk, model: base.walk.model, neighbors: base.walk.neighbors, fragments } };
+}
+let wantedScene = null;   // 함께 쓰는 장면이면 바탕 랜드마크 id (캐시 열쇠)
 async function open(id) {
-  const def = byId(id), seq = ++openSeq;
-  wantedId = id;
+  const def = walkDef(byId(id)), seq = ++openSeq;
+  wantedId = id; wantedScene = def?.sceneId || id;
   if (!def?.walk || !walkModel(def)?.url) return;
   if (!ui) build();
   ui.wrap.hidden = false; document.body.classList.add("walk-open");
@@ -2190,7 +2247,7 @@ async function open(id) {
   sound("open");
   try { window.IncheonSound?.ambience(def.walk.ambience || "수로 공원 새들"); } catch { /* 소리 없음 */ }
   let data;
-  try { data = await loadWorld(def); } catch (error) {
+  try { data = await loadWorld(def.sceneId ? byId(def.sceneId) : def); } catch (error) {
     console.error("걸어 보기 모형을 불러오지 못했습니다.", error);
     if (seq !== openSeq) return;
     ui.loading.textContent = "모형을 불러오지 못했어요. 잠시 뒤 다시 해 보세요."; return;
@@ -2205,15 +2262,16 @@ async function open(id) {
   wakes.push(...(data.wakes || []));
   scene.add(data.root);
   waterUniforms.uWaterY.value = data.water; waterUniforms.uWaterY2.value = data.water2; waterUniforms.uSway.value = data.sway;
-  const found = foundSet(id);
+  const foundBy = new Map(); const foundOf = (o) => { if (!foundBy.has(o)) foundBy.set(o, foundSet(o)); return foundBy.get(o); };
   const frags = def.walk.fragments.map((f, i) => {
+    const found = foundOf(f.owner || id);
     const s = f.at || data.spots[f.spot]; if (!s) return null;   // at: 모형 속 자리가 걸어서 닿지 않는 곳일 때 데이터에서 옮겨 둔 자리 [x, 높이, z]
     const p = new THREE.Vector3(s[0], data.grid.dropAt(s[0], s[2], s[1]), s[2]);
     const group = makeFragment(p); group.visible = !found.has(f.spot); scene.add(group);
     if (def.walk.lowBeams) { const b = group.userData.beam; b.scale.set(0.55, 0.22, 0.55); b.position.y = 4.4; }   // 실내: 빛기둥을 가늘고 짧게(천장 아래로, 여러 개가 겹쳐 눈부시지 않게)
     return { ...f, index: i, group, pos: p, taken: found.has(f.spot) };
   }).filter(Boolean);
-  world = { id, def, ...data, data, frags, done: false };
+  world = { id: def.sceneId || id, landId: id, def, ...data, data, frags, done: false };
   trimWalkCache();
   setupFun(data); note.setup(data, def);
   const st = data.spots[def.walk.start] || [0, 0, 0];
@@ -2222,7 +2280,7 @@ async function open(id) {
   if (data.grid.surface(me.pos.x, me.pos.z, me.h) === null) { const n = data.grid.nearest(st[0], st[2], st[1]); if (n) { me.pos.set(n[0], 0, n[1]); me.h = n[2]; } }
   me.checkAt = 0;
   // 첫 화면: 가장 가까운 남은 조각 쪽을 바라보게
-  const next = frags.filter((f) => !f.taken).sort((a, b) => a.pos.distanceTo(me.pos) - b.pos.distanceTo(me.pos))[0];
+  const next = mineFirst(frags.filter((f) => !f.taken), id).sort((a, b) => a.pos.distanceTo(me.pos) - b.pos.distanceTo(me.pos))[0];
   if (next) view.yaw = Math.atan2(me.pos.x - next.pos.x, me.pos.z - next.pos.z);
   // walk.startShift: [앞(+)·뒤(-), 오른쪽(+)·왼쪽(-)] m — 시작 자리를 첫 조각 쪽 기준으로 조금 옮겨요(바로 옆 큰 나무가 첫 화면을 덮는 장면용). 옮긴 곳이 땅일 때만
   const [ahead = 0, side = 0] = def.walk?.startShift || [];
@@ -2231,7 +2289,7 @@ async function open(id) {
     if (data.grid.surface(nx, nz, nh) !== null && Math.abs(nh - me.h) < 1.5) { me.pos.set(nx, 0, nz); me.h = nh; view.yaw = Math.atan2(me.pos.x - next.pos.x, me.pos.z - next.pos.z); }
   }
   view.yaw += world?.def?.walk?.startTurn || 0;   // 첫 화면을 나무·벽이 가리는 장면은 조금 돌려서 시작해요
-  view.dist = Math.min(14, data.camMax || 14); view.cd = null; view.lift = 0; view.pitch = 0.5; view.target.set(me.pos.x, me.h + HOVER, me.pos.z);
+  view.dist = Math.min(meAv.on ? 10 : 14, data.camMax || 14); view.cd = null; view.lift = 0; view.pitch = 0.5; view.target.set(me.pos.x, me.h + HOVER, me.pos.z);
   // 첫 화면에 나무·지붕이 미추를 가리면, 조금(±23°) 돌리거나 카메라를 당겨서 가리지 않는 시선을 찾아 시작해요
   try {
     world.statics.updateMatrixWorld(true);
@@ -2279,7 +2337,7 @@ function close() {
   try { window.IncheonSound?.ambience(null); } catch { /* 소리 없음 */ }
   // 지도 쪽 그리기(미추·안개)를 다시 깨웁니다.
   try { window.incheonGo?.map?.triggerRepaint(); window.incheonGo?.colorMap?.triggerRepaint(); } catch { /* 지도 없음 */ }
-  window.dispatchEvent(new CustomEvent("incheon-go:walk-closed", { detail: { id: world?.id } }));
+  window.dispatchEvent(new CustomEvent("incheon-go:walk-closed", { detail: { id: world?.landId || world?.id, scene: world?.id } }));
 }
 
 // ── 🧑 내 아바타로 걷기: 꾸미기 창(avatar-editor.js)에서 '내 아바타로 걷기'를 고르면 미추 대신 내 아바타가 걷고, 미추는 어깨 위에서 따라와요 ──
@@ -2366,7 +2424,7 @@ function updateMyAv(t, dt, groundY, riding, bob, calm) {
   const yaw = meAv.yaw;
   av.position.set(me.pos.x, groundY, me.pos.z); av.rotation.y = yaw;
   const sitting = !!fun.ride && fun.ride.kind !== "train";
-  animateAvatar(av, t, dt, moving && !sitting, sitting, moving && !sitting ? Math.min(3.2, SPEED / PLAYER_SCALE) : 0);   // 발이 조금 미끄러져도 다리를 너무 빨리 젓지 않게
+  animateAvatar(av, t, dt, moving && !sitting, sitting, moving && !sitting ? Math.min(3.2, walkSpeed() / PLAYER_SCALE) : 0);   // 발이 조금 미끄러져도 다리를 너무 빨리 젓지 않게
 
   // 미추 짝꿍: 아이 둘레를 도는 각도·거리·높이로 움직여요 (곧게 가로지르지 않으니 아이 몸을 지나가지 않아요)
   const onRide = !!(fun.ride || fun.hop);
@@ -2855,6 +2913,10 @@ function voiceTick(on) {
 function updateCount() {
   const total = world.frags.length, got = world.frags.filter((f) => f.taken).length;
   let txt = got >= total ? `기억 조각 ${got}/${total} ✓` : `기억 조각 ${got}/${total}`;
+  if (world.def.members) {                                                   // 함께 쓰는 장면: 들어온 곳 조각 수 + 모두
+    const mine = world.frags.filter((f) => f.owner === world.landId), mg = mine.filter((f) => f.taken).length;
+    txt = `조각 ${mg}/${mine.length}${mg >= mine.length ? " ✓" : ""} · 모두 ${got}/${total}`;
+  }
   // 함께 걷는 중이면 지금 같이 있는 친구들이 찾은 조각까지 모아 '우리 반'으로 세어요
   if (together.room && total) {
     const n = Math.min(total, 30); let m = myMask(), cls = 0;
@@ -2868,14 +2930,16 @@ function updateCount() {
 }
 
 function collect(f) {
-  f.taken = true; markFound(world.id, f.spot);
+  f.taken = true; markFound(f.owner || world.landId || world.id, f.spot);
   f.group.userData.fly = 0; sound("correct");
   const total = world.frags.length, got = world.frags.filter((x) => x.taken).length;
   world.done = got >= total;
   updateCount();
   ui.step.textContent = `기억 조각 ${got}/${total}`; cardOk = null; ui.extra.hidden = true; ui.extra.innerHTML = ""; ui.ok.hidden = false;
   ui.title.textContent = f.title; ui.text.textContent = f.text; ui.michu.textContent = f.michu || "";
-  ui.ok.textContent = world.done ? `${world.def.name}의 기억을 모두 찾았어요! 지도로 →` : "계속 걷기 →";
+  const ownDone = f.owner && world.frags.filter((x) => x.owner === f.owner).every((x) => x.taken);
+  ui.ok.textContent = world.done ? `${world.def.members ? world.def.members.map((m) => m.name.split(" ")[0]).join("·") : world.def.name}의 기억을 모두 찾았어요! 지도로 →`
+    : ownDone ? `${f.ownerName}의 조각을 다 모았어요! 계속 걷기 →` : "계속 걷기 →";
   if (world.done) setTimeout(() => sound("mission"), 400);
   ui.card.hidden = false; me.goal = null;
   if (coach?.stage === 2) endCoach();
@@ -3867,6 +3931,9 @@ function frame(now) {
   if (keys.has("tr")) view.yaw -= dt * 1.6;
   const kdir = new THREE.Vector3();
   if (keys.has("f")) kdir.add(fwd); if (keys.has("b")) kdir.sub(fwd); if (keys.has("l")) kdir.sub(right); if (keys.has("r")) kdir.add(right);
+  if (!ui.card.hidden) kdir.set(0, 0, 0);                                   // 조각 이야기를 읽는 동안은 걷지 않아요
+  else if (stick.on) kdir.addScaledVector(fwd, -stick.y).addScaledVector(right, stick.x);
+  me.spd = stick.on ? 0.35 + 0.65 * Math.min(1, Math.hypot(stick.x, stick.y)) : 1;   // 막대를 조금만 끌면 천천히
   if (kdir.lengthSq() > 0 && fun.plan && !fun.hop && /Board$/.test(fun.plan.kind)) cancelPlan();
   if (kdir.lengthSq() > 0 && !fun.ride && !fun.plan && !fun.hop) { kdir.normalize(); me.route = null; me.final = null; setGoal(me.pos.x + kdir.x * 3, me.pos.z + kdir.z * 3); }
   if (kdir.lengthSq() > 0) kdir.normalize();
@@ -3895,7 +3962,7 @@ function frame(now) {
       // 따라갈 높이: 이 구간의 시작 높이에서 끝 높이까지 걸어온 만큼 섞어요(긴 다리 위에서 끝 높이만 보고 다리 아래로 떨어지지 않게)
       let ty = me.goalY;
       if (ty != null && me.goalFrom) { const F = me.goalFrom, L = Math.hypot(me.goal.x - F[0], me.goal.z - F[1]); if (L > 0.5) ty = F[2] + (ty - F[2]) * Math.max(0, Math.min(1, 1 - dist / L)); }
-      const step = stepToward(world.grid, me, tmp.normalize(), Math.min(dist, SPEED * dt), ty);
+      const step = stepToward(world.grid, me, tmp.normalize(), Math.min(dist, walkSpeed() * dt), ty);
       if (step) { me.moving = true; me.dir.lerp(step, Math.min(1, dt * 8)).normalize(); }
       // 오래 제자리면(막다른 곳) 멈춰요
       if (dist < me.bestDist - 0.5) { me.bestDist = dist; me.stuckAt = t; }
@@ -3981,14 +4048,15 @@ function frame(now) {
 
   // 바다열차 1인칭: 열차 지붕 위 미추 눈높이에서 앞과 바다를 봐요. 끌면 둘러보고, 열차가 굽으면 시선도 같이 돌아요(자리에 앉은 것처럼).
   // 화면을 멀리 당기면(줌 아웃) 예전처럼 밖에서 열차를 보는 시점이 돼요.
-  const fpOn = (fun.ride?.kind === "train" || fun.ride?.kind === "seat") && !fun.hop && view.dist < 22;
-  if (fpOn) {
+  const userFp = !!view.fpUser && !fun.ride && !fun.hop;
+  const fpOn = ((fun.ride?.kind === "train" || fun.ride?.kind === "seat") && !fun.hop && view.dist < 22) || userFp;
+  if (fpOn && !userFp) {
     const base = Math.atan2(-me.dir.x, -me.dir.z);
     if (rail.fpYaw == null) rail.look = 0; else rail.look += view.yaw - rail.fpYaw;   // 끈 만큼 시선을 돌려 둬요
     view.yaw = base + rail.look; rail.fpYaw = view.yaw;
   } else rail.fpYaw = null;
   // 카메라: 미추 뒤를 부드럽게 따라가요. 걷는 동안(조금 전에 끌지 않았다면) 천천히 뒤쪽으로 돌아요.
-  if (!fpOn && me.moving && t - view.lastDrag > 1.5 && kdir.lengthSq() === 0) {
+  if ((!fpOn || userFp) && me.moving && t - view.lastDrag > 1.5 && kdir.lengthSq() === 0) {   // 1인칭에서 눌러 걸을 때도 가는 쪽을 봐요
     const behind = Math.atan2(-me.dir.x, -me.dir.z);
     let d = behind - view.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); view.yaw += d * Math.min(1, dt * 0.9);
   }
@@ -4039,12 +4107,13 @@ function frame(now) {
     camera.lookAt(_look.lerp(view.target, 1 - fun.watch));
   } else camera.lookAt(view.target);
   rail.fp += ((fpOn ? 1 : 0) - rail.fp) * Math.min(1, dt * 2.5);                   // 타고 내릴 때 시점이 부드럽게 바뀌어요
-  const fov = fpOn && fun.ride.S?.zoom ? 50 / fun.ride.S.zoom : 50;             // 망원경: 확대해서 봐요
+  const fov = fpOn && fun.ride?.S?.zoom ? 50 / fun.ride.S.zoom : userFp ? 62 : 50;             // 망원경: 확대해서 봐요
   if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 2.5); camera.updateProjectionMatrix(); }
   if (rail.fp > 0.005) {
     const k = rail.fp * rail.fp * (3 - 2 * rail.fp), lp = THREE.MathUtils.clamp(0.28 - view.pitch, -0.95, 0.45);
     const dx = -Math.sin(view.yaw), dz = -Math.cos(view.yaw);
-    _fpEye.set(me.pos.x - dx * 0.6, groundY + HOVER + 0.35, me.pos.z - dz * 0.6);
+    const back = userFp ? 0.1 : 0.6;                                             // 걸을 때 1인칭은 눈을 거의 미추(아바타) 자리에
+    _fpEye.set(me.pos.x - dx * back, groundY + (userFp && meAv.on ? 1.55 : HOVER + 0.35), me.pos.z - dz * back);
     _fpLook.set(_fpEye.x + dx * Math.cos(lp) * 10, _fpEye.y + Math.sin(lp) * 10, _fpEye.z + dz * Math.cos(lp) * 10);
     camera.position.lerp(_fpEye, k); camera.lookAt(_look.copy(view.target).lerp(_fpLook, k));
   }
