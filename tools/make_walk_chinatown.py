@@ -801,12 +801,24 @@ def front_edges(poly):
         if dd[0] < hw[0] + 1.5 and ROADS[rid[0]]["kind"] not in ("stairs",): out[i] = ROADS[rid[0]]["name"]
     return out
 
+# 제물포구락부 앞마당: 정면(길을 보는 변) 앞 13 m 안의 작은 건물은 짓지 않아요 — 현관과 돌계단이 길에서 보이게 (검수 6차)
+_CLUBP = np.array(next(b["pts"] for b in D["buildings"] if b.get("name") == "제물포구락부"), float)
+def _club_front_zone():
+    poly = [tuple(p) for p in _CLUBP]; _, sg = tri_poly(poly); best = None
+    for i in range(len(poly)):
+        a, b = np.array(poly[i]), np.array(poly[(i + 1) % len(poly)]); d = b - a; L = np.hypot(*d); t_ = d / L; nn = np.array([t_[1], -t_[0]]) * sg
+        q = (a + b) / 2 + nn * 4.0; dd = nearest_road(q[0], q[1])[0][0]
+        if best is None or dd < best[0]: best = (dd, a, b, nn)
+    _, a, b, nn = best; t_ = (b - a) / np.hypot(*(b - a))
+    return np.array([a - t_ * 2, b + t_ * 2, b + t_ * 2 + nn * 13, a - t_ * 2 + nn * 13])
+CLUB_FRONT = _club_front_zone()
 # 1) 지도에 있는 건물
 SPECIAL = [GONGHWA, JJAJANG, BANK18, PORTMUS]
 for b in D["buildings"]:
     P = np.array(b["pts"], float); cx, cz = P.mean(0)
     if any(S is not None and S.shape == P.shape and np.allclose(P, S) for S in SPECIAL): continue
     if any(np.hypot(cx - sx, cz - sz) < 4 for sx, sz in SKIP_NEAR): continue
+    if pip(np.r_[P[:, 0], cx], np.r_[P[:, 1], cz], CLUB_FRONT).any(): continue                      # 구락부 앞마당
     if not (P[:, 0].min() > OX0 + 1 and P[:, 0].max() < OX1 - 1 and P[:, 1].min() > OZ0 + 1 and P[:, 1].max() < OZ1 - 1): continue
     if OCC[int(np.clip(cz - OZ0, 0, len(GZ) - 1)), int(np.clip(cx - OX0, 0, len(GX) - 1))]: continue      # 길·랜드마크·광장 자리
     inner = IX0 < cx < IX1 and IZ0 < cz < IZ1
@@ -835,7 +847,7 @@ for r in ROADS:
             ok = False
             for d in (rnd.u(10, 15), 8.0, 6.0):
                 poly = np.array([F - tt * w / 2, F + tt * w / 2, F + tt * w / 2 + nn * d, F - tt * w / 2 + nn * d])
-                if poly_free(poly): ok = True; break
+                if poly_free(poly) and not pip(np.r_[poly[:, 0], poly[:, 0].mean()], np.r_[poly[:, 1], poly[:, 1].mean()], CLUB_FRONT).any(): ok = True; break   # 구락부 앞마당은 비워요
             if not ok: t += 2.5; continue
             inner = IX0 < F[0] < IX1 and IZ0 < F[1] < IZ1
             st = district(F[0], F[1], r["name"])
@@ -1004,6 +1016,8 @@ for rr in [MAIN] + [r for r in ROADS if r["name"] == "차이나타운로" and r[
         if rr is MAIN and p[0] < -36: continue
         T, N = normals(rr["P"]); yaw = -math.atan2(T[i][1], T[i][0])
         PARTS.append((f"lan{li}", "lanterns", STR, (p[0], h + 6.6, p[1]), yaw, {"kind": "sway", "phase": li * 0.7})); li += 1
+        for z_ in np.linspace(-(MAIN["hw"] + 1.5), MAIN["hw"] + 1.5, 7)[1:-1]:                           # 밤: 매단 등롱도 빛나게
+            q_ = p + N[i] * z_; GLOW["red"].append([round(float(q_[0]), 2), round(float(h + 6.6 - 0.5 * (1 - (2 * z_ / (2 * MAIN["hw"] + 3.0)) ** 2)), 2), round(float(q_[1]), 2)])
 BAN = build(cloth_flag, 0.8, 2.2, [hexcol("#c8312c")] * 4, cols=4)
 for k, x in enumerate(np.arange(-28.0, 130.0, 19.0)):
     p, h, t_, n_ = road_point(MAIN, x)
@@ -1511,13 +1525,17 @@ def club_side(M, w, front=False, drop=0.0):
         for u in (-bw / 3, bw / 3): club_win(M, u, 1.5, 3.5)
         # 가운데 현관 (반지하 위 1층 마루로 오르는 돌계단 · 짙은 갈색 두 짝 문 · 격자 채광창 · 문 위 작은 차양)
         #   자료: 벽돌조 지상 1층 + 반지하 1층, 격자무늬 나무 창틀 (인천시 '굿모닝인천', 디지털 인천문화유산 해설)
-        M.box((0, 1.0, 0.62), (1.7, 2.5, 0.08), WINF); M.box((0, 3.5, 0.62), (1.7, 0.08, 0.1), CW2)
+        M.box((0, 1.0, 0.62), (1.7, 2.5, 0.08), hexcol("#35211a")); M.box((0, 3.5, 0.62), (1.7, 0.08, 0.1), CW2)
         M.box((0, 3.6, 0.6), (1.6, 0.55, 0.06), C["glass"]); win_frame(M, -0.8, 0.8, 3.58, 4.15, 0.66, WINF, t=0.07, d=0.06, mull=3)
         M.box((0, 2.25, 0.665), (0.05, 2.5, 0.03), hexcol("#2e1c14"))                                # 두 짝 문 사이 줄
-        _hs = 1.0 + drop; _ns = max(4, int(math.ceil(_hs / 0.2))); _rs = _hs / _ns                  # 돌계단: 문턱(1층 마루)에서 앞 땅까지 같은 높이로
+        # 돌계단: 문 앞 층계참에서 벽을 따라 옆으로 내려가요(비탈 아래쪽 반지하 집의 현관 — 앞 길로 튀어나오지 않게)
+        _hs = 1.0 + drop; _ns = max(4, int(math.ceil(_hs / 0.2))); _rs = _hs / _ns; _run = 0.28
+        slab(M, -1.1, 1.1, -drop, 1.0, 0.6, 2.0, CBASE, top=CW2)                                       # 층계참
         for k in range(_ns):
-            slab(M, -1.6, 1.6, -drop, 1.0 - k * _rs, 0.6 + k * 0.32, 0.6 + (k + 1) * 0.32, CBASE, top=CW2)
-        for s_ in (-1, 1): slab(M, s_ * 1.6 - 0.18, s_ * 1.6 + 0.18, -drop, 1.35, 0.6, 0.6 + _ns * 0.32, CW2)   # 계단 양옆 돌난간
+            x0_ = 1.1 + k * _run; yt = 1.0 - (k + 1) * _rs
+            slab(M, x0_, x0_ + _run, -drop, yt, 0.6, 2.0, CBASE, top=CW2)
+            slab(M, x0_, x0_ + _run, yt, yt + 0.55, 1.86, 2.0, CW2)                                    # 바깥쪽 낮은 돌난간 (디딤판을 따라 내려가요)
+        slab(M, -1.1, 1.1, 1.0, 1.55, 1.86, 2.0, CW2); slab(M, -1.24, -1.1, 1.0, 1.55, 0.6, 2.0, CW2)
         slab(M, -1.3, 1.3, 4.25, 4.4, 0.6, 1.55, hexcol("#6d7b76"), top=hexcol("#77857f"))             # 문 위 차양 (지붕과 같은 양철 색)
         for s_ in (-1, 1): M.beam((s_ * 1.1, 3.75, 0.66), (s_ * 1.1, 4.25, 1.45), 0.08, 0.08, CW2)
         xs = [u for u in xs if abs(u) > bw / 2 + 0.6]
@@ -1530,11 +1548,12 @@ for i in range(4):
     on = np.array([t_[1], -t_[0]]); mid_ = (p0 + p1) / 2
     if np.dot(on, mid_ - cc) < 0: on = -on
     # 비탈에 선 집: 처마 돌림띠가 지붕 밑(top)에 맞게 올리고, 그 아래 비탈 쪽은 밑돌을 땅까지 내려요 (위쪽 빈 벽 띠가 생기지 않게)
-    _base = top - 7.8; _g = H1(*mid_); _drop = max(0.0, _base - _g + 0.3)
+    _isf = bool(np.allclose(p0, a) and np.allclose(p1, b))
+    _base = top - 7.8; _g = min(H1(*mid_), H1(*(mid_ + on * (0.6 + 0.32 * 14)))) if _isf else H1(*mid_); _drop = max(0.0, _base - _g + 0.3)
     M_ = Mesh(); club_side(M_, w_ - 0.4, front=bool(np.allclose(p0, a) and np.allclose(p1, b)), drop=_drop)
     place(m, M_, mid_[0], _base, mid_[1], math.atan2(on[0], on[1]))
 mid = (a + b) / 2
-SPOT["p-club"] = tuple(map(float, (mid[0] + nn[0] * 6.0, H1(*(mid + nn * 6.0)) + 0.06, mid[1] + nn[1] * 6.0)))
+_pc = mid + nn * 9.0; SPOT["p-club"] = (float(_pc[0]), H1(*_pc) + 0.06, float(_pc[1]))                 # 현관 돌계단 발치 앞 마당
 _cands = [mid + nn * o + dcl * s_ for o, s_ in ((12.0, 0.0), (11.0, 2.0), (11.0, -2.0), (10.0, 0.0), (9.0, 3.0), (9.0, -3.0))] + \
          [mid + nn * o + dcl * s_ for o in (5.0, 7.0, 9.0) for s_ in (-14.0, 14.0, -10.0, 10.0)]          # 먼저: 구락부 정면 맞은편(정면이 화면 가운데), 안 되면 앞 길 위에서 비스듬히          # 구락부 앞 길 위에서 비스듬히 (골목·건물 속이 아닌 곳)
 _dd = nearest_road(np.array([q[0] for q in _cands]), np.array([q[1] for q in _cands]))
@@ -1716,7 +1735,7 @@ def _clamp(P):
 # 밤 조명: 기념탑은 광장 네 귀퉁이에서 날을 비추는 투광등(실제 자유공원도 밤에 탑과 산책로를 밝혀요), 석정루·연오정·선린문 처마 불빛
 _mon_y = Y_MON + 0.3
 NIGHT = {"glow": GLOW, "spots": [{"at": [float(MON[0] + sx * 9), _mon_y, float(MON[1] + sz * 9)], "to": [float(MON[0]), _mon_y + 14, float(MON[1])], "color": "#cfe6ff", "power": 1.0}
-                                 for sx in (-1, 1) for sz in (-1, 1)],
+                                 for sx, sz in ((-1, -1), (1, 1), (-1, 1), (1, -1))],              # 앞 둘(대각선)만 진짜 빛: 양쪽 무리를 다 비춰요
          "warm": [[float(SJR[0]), Y_SJR + 6.0, float(SJR[1])], [424.0, H1(424.0, 51.0) + 3.0, 51.0], [225.0, H1(225.0, -28.0) + 6.5, -28.0], [float(gp[0]), gh + 6.5, float(gp[1])]]}
 print("night glows", {k: len(v) for k, v in GLOW.items()})
 extras = {"water": -50.0, "minWalkY": -0.5, "spots": SPOTS, "backdrop": "town", "camCollide": 1, "camFar": 7000, "farView": FAR, "night": NIGHT,
