@@ -31,7 +31,7 @@ from glbkit import Mesh, save_small, hexcol, mix, tree, blob, ribbon, smooth_pat
 from figures import tube, standing_person, sphere
 
 C = {k: hexcol(v) for k, v in dict(
-    inner="#1d2824", inner2="#24302b", outer="#76968a", outer2="#86a597", outer3="#678679", band="#4f9784", band2="#3f7f6e",
+    inner="#2a3a33", inner2="#31423a", outer="#76968a", outer2="#86a597", outer3="#678679", band="#4f9784", band2="#3f7f6e",
     gridi="#9fa9a3", grido="#3e544d", tile="#c9c9c3", tile2="#bdbdb6", tile3="#d3d3cd", wall="#c4c3bc", wall2="#b6b5ae", wjoint="#8f8e88",
     cope="#d7d5cd", plaque="#24272a", gran="#cfcbc1", gran2="#bdb8ad", bronze="#3a362f", bronze2="#524b40", ramp="#b9b3a7", ramp2="#aaa498",
     grass="#7aa653", grass2="#6a9a4b", forest="#5c8a45", path="#cfc5ae", path2="#bfb39a", soil="#6b5a45", hedge="#4f7d3c", hedge2="#5f8f45",

@@ -853,7 +853,7 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         fwLift: 45,   // 불꽃놀이: 건물 위로 보이게 더 높이 쏘아요
         ambience: "차이나타운 골목 사람들",
-        model: { url: "./assets/walk/chinatown.glb?v=20261214u", parts: "./assets/walk/chinatown-movers.glb?v=20261214u", brightness: 0.95 },
+        model: { url: "./assets/walk/chinatown.glb?v=20261214z", parts: "./assets/walk/chinatown-movers.glb?v=20261214z", brightness: 0.95 },
         // 자유공원도 같은 장면이에요(아래 jayu-park 의 walk.scene). 맥아더 장군 동상은 지도 모형을 실제 자리·땅 높이에 세워요.
         neighbors: [{ id: "macarthur-statue", at: [482.4, 79.7], lift: 49.87, solid: true }],
         fragments: [
@@ -1491,7 +1491,7 @@ window.INCHEON_GO_WORLD = {
       height: 21,
       camera: { zoom: 18, pitch: 50, bearing: 315 },
       // 코드로 직접 만든 모델(tools/make_jayu_park.py). 탑 높이(약 21 m)와 날 너비는 공식 수치가 없어 사진으로 어림했어요.
-      model: { url: "./assets/jayu-park/jayu-park.glb?v=20261214e", fit: "none", recenter: false, groundShadow: false, brightness: 0.92 },
+      model: { url: "./assets/jayu-park/jayu-park.glb?v=20261214f", fit: "none", recenter: false, groundShadow: false, brightness: 0.92 },
       map: { clearing: [126.621118, 37.475568, 126.62225, 37.476436] },
       // 걸어 보기: 차이나타운(패루) 장면을 같이 써요. 차이나타운으로 들어와도, 자유공원으로 들어와도 두 곳을 이어서 걸어요.
       // 조각 글의 사실 확인: 인천광역시 지명유래·굿모닝인천, 경기일보(2003), 인천 중구 문화관광(제물포구락부), 인천시 영문 관광 안내. assets/walk/ATTRIBUTION.md

@@ -1016,7 +1016,7 @@ async function buildWorld(def) {
   }
   let crowd = null;
   try { crowd = makeCrowd(statics.scene, grid); if (crowd) root.add(crowd.group); } catch (err) { console.warn("배경 사람을 세우지 못했어요 (굽힌 모양 그대로)", err); crowd = null; }
-  const data = { crowd, root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, viewFar: +extras.viewFar || 1, camFar: +extras.camFar || 0, wakes: ownWakes, camMax: +extras.camMax || 0, dusk: Math.min(1, Math.max(0, +extras.dusk || 0)) };
+  const data = { crowd, root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, viewFar: +extras.viewFar || 1, camFar: +extras.camFar || 0, night: extras.night || null, wakes: ownWakes, camMax: +extras.camMax || 0, dusk: Math.min(1, Math.max(0, +extras.dusk || 0)) };
   cache.set(def.id, data);
   loadNeighbors(near, root, url, grid); // 둘레 랜드마크는 장면이 뜬 뒤 하나씩 나타나요
   return data;
@@ -3101,6 +3101,8 @@ function setupFun(data) {
   ui.actions.hidden = !fun.data && !rail.data && !seatRide.list.length;
   if (!fun.data) { fun.nightOn = false; applyNight(data.dusk || 0); return; }   // 실내: 장면이 정한 어스름(extras.dusk)
   const mk = actButton;
+  if (fun.glow) { fun.glow.removeFromParent(); fun.glow = null; }
+  if (fun.data.lite && data.night) { fun.glow = makeNightGlow(data.night); data.root.add(fun.glow); }   // 밤 불빛(가로등·등롱·투광등)
   if (fun.data.lite) {
     fun.water = null; fun.stops = [];
     mk("night", "🌙 밤으로", () => { toggleNight(); shareSky(); }); mk("fw", "🎆 불꽃놀이", () => { if (canSetSky()) { startFireworks({ at: skyNow(), c: null }); shareSky(true); } else startFireworks(); });
@@ -3643,6 +3645,27 @@ function applyNight(k) {
   if (fillLight) fillLight.intensity = mixL("fill");
   if (scene) scene.environmentIntensity = mixL("env");
   if (fun.lights) { fun.lights.visible = k > 0.02; fun.lights.material.opacity = k; }
+  if (fun.glow) {
+    fun.glow.visible = k > 0.02;
+    fun.glow.traverse((o) => { if (o.isPoints) o.material.opacity = k * (o.userData.op || 1); else if (o.isLight) o.intensity = k * o.userData.power; });
+  }
+}
+// 밤 불빛(extras.night): glow.lamp(흰 노랑 가로등 머리) · glow.red(붉은 등) · warm(처마 큰 불빛) — 빛 번짐 점,
+// spots — 기념탑 같은 큰 탑을 아래에서 비추는 투광등(진짜 빛, 두 개까지: 휴대폰 부담).
+function makeNightGlow(N) {
+  const g = new THREE.Group(); g.visible = false;
+  const pts = (list, hex, size, op = 1) => {
+    if (!list?.length) return;
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(list.flat(), 3));
+    const p = new THREE.Points(geo, new THREE.PointsMaterial({ size, color: new THREE.Color(hex), map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, fog: true }));
+    p.userData.op = op; p.frustumCulled = false; g.add(p);
+  };
+  pts(N.glow?.lamp, 0xfff0c4, 2.2); pts(N.glow?.red, 0xff7a3c, 1.7); pts(N.warm, 0xffc977, 10, 0.7);
+  for (const sp of (N.spots || []).slice(0, 2)) {
+    const L = new THREE.SpotLight(new THREE.Color(sp.color || "#ffffff"), 0, 55, 0.75, 0.6, 1);
+    L.position.set(...sp.at); L.target.position.set(...sp.to); L.userData.power = 75 * (sp.power || 1); g.add(L, L.target);
+  }
+  return g;
 }
 function updateNight(dt) {
   const want = fun.data && fun.nightOn ? 1 : (fun.data ? 0 : world?.data?.dusk || 0);

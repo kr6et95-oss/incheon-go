@@ -24,6 +24,7 @@ from walkkit import (hangul_text, car, add_walkers, Rand, shade, tint, railing, 
 rnd = Rand(33)
 m = Mesh(); PARTS = []
 HERE = os.path.dirname(os.path.abspath(__file__))
+GLOW = {"lamp": [], "red": []}                                                                    # 밤 불빛 자리: 가로등 머리(흰 노랑) · 붉은 등(주황)
 D = json.load(open(os.path.join(HERE, "data", "chinatown_osm.json"), encoding="utf-8"))
 def build(fn, *a, **kw):
     out = Mesh(); fn(out, *a, **kw); return out
@@ -725,7 +726,8 @@ def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind
         if L < 2.4: continue
         t_ = d / L; nn = np.array([t_[1], -t_[0]]) * sg                                                    # 바깥쪽
         yaw = math.atan2(nn[0], nn[1]); enear = near and near_walk(*((a + b) / 2 + nn * 1.0), r=14.0)     # 걷는 길 쪽을 보는 벽만 창틀까지
-        if i in fronts:                                                                                  # 길 쪽: 칸마다 그 자리 땅 높이에 가게 앞면
+        far_ = not near_walk(*((a + b) / 2 + nn * 1.0), r=60.0) and not near_walk(cx, cz, r=60.0)          # 걷는 길에서 60 m 넘게 먼 건물(공원에서 내려다보는 지붕 바다): 가게 앞면 대신 창 줄만 (세모 아끼기)
+        if i in fronts and not far_:                                                                     # 길 쪽: 칸마다 그 자리 땅 높이에 가게 앞면
             nb = max(1, int(L / 4.2)); bw = L / nb
             for q in range(nb):
                 u = (q + 0.5) * bw; p = a + t_ * u; y0 = max(yb + 0.2, H1(*(p + nn * 1.5)))
@@ -894,7 +896,7 @@ for z0 in np.arange(-70.0, 10.0, 2.0):
     for x0 in np.arange(-74.0, -62.5, 2.0):
         soft_quad(m, (x0, 0.06, z0), (x0 + 2, 0.06, z0), (x0 + 2, 0.06, z0 + 2), (x0, 0.06, z0 + 2), C["plaza"], C["plaza2"], 0.4)
 for z in (-60.0, -50.0, -32.0, -22.0, 0.0): tree(m, -66.0, z, rnd, y=0.06, scale=0.85)
-for z in (-55.0, -27.0, -17.0): lamp(m, -63.2, z, y=0.06)
+for z in (-55.0, -27.0, -17.0): lamp(m, -63.2, z, y=0.06); GLOW["lamp"].append([-63.2, 3.84, z])
 bench(m, -70.0, -45.0, np.pi / 2, y=0.06); bench(m, -70.0, -36.0, np.pi / 2, y=0.06)
 def bus_stop(x, z):
     m.box((x, 2.5, z), (1.6, 0.12, 4.2), hexcol("#3d6f8f"))
@@ -1319,7 +1321,7 @@ for r in [r for r in ROADS if r["name"].startswith("차이나타운로") and r["
         T_ = T[i]; m.beam((q[0] - T_[0] * 0.3, y + 3.3, q[1] - T_[1] * 0.3), (q[0] + T_[0] * 0.3, y + 3.3, q[1] + T_[1] * 0.3), 0.06, 0.62, GOLD2)   # 금빛 용 판
         for e in (-1, 1): disc(m, (q[0] + N[i][0] * 0.035 * e, y + 3.3, q[1] + N[i][1] * 0.035 * e), (N[i][0] * e, 0, N[i][1] * e), 0.16, hexcol("#d8272b"), n=10, ring=(0.09, GOLD))
         m.beam((q[0], y + 3.6, q[1]), (q[0] - N[i][0] * 0.6, y + 3.6, q[1] - N[i][1] * 0.6), 0.06, 0.06, hexcol("#9c2a22"))
-        red_lantern(m, q[0] - N[i][0] * 0.6, y + 3.55, q[1] - N[i][1] * 0.6, r=0.28)
+        red_lantern(m, q[0] - N[i][0] * 0.6, y + 3.55, q[1] - N[i][1] * 0.6, r=0.28); GLOW["red"].append([round(float(q[0] - N[i][0] * 0.6), 2), round(y + 3.5, 2), round(float(q[1] - N[i][1] * 0.6), 2)])
 
 # ── 자유공원 (2026-12-14) ───────────────────────────────────────────────────
 # 차이나타운 장면에 자유공원을 이어 붙였어요: OSM 산책길(footway·path) · 한미수교100주년기념탑 광장(지도 모형과 같은 코드) ·
@@ -1489,10 +1491,10 @@ hanok_roof(m, cc[0], top, cc[1], L + 0.5, D2 + 0.5, yaw=-math.atan2(dcl[1], dcl[
 WINF = hexcol("#4e3224")
 def club_win(M, u, y0, y1):
     M.box((u, y0, 0.04), (0.95, y1 - y0, 0.06), C["glass"])
-    win_frame(M, u - 0.48, u + 0.48, y0, y1, 0.08, WINF, t=0.1, d=0.08, mull=1, transom=y1 - 0.5, sill=CW2)
+    win_frame(M, u - 0.48, u + 0.48, y0, y1, 0.08, WINF, t=0.1, d=0.08, mull=2, transom=y1 - 0.5, sill=CW2)   # 격자 나무 창틀
     slab(M, u - 0.6, u + 0.6, y1 + 0.02, y1 + 0.22, 0.0, 0.12, CW2, sides=False)                     # 창 머리 돌림
-def club_side(M, w, front=False):
-    slab(M, -w / 2, w / 2, 0.0, 1.0, 0.0, 0.1, CBASE, top=CW2)                                      # 노란 밑돌(반지하 창 줄)
+def club_side(M, w, front=False, drop=0.0):
+    slab(M, -w / 2, w / 2, -drop, 1.0, 0.0, 0.1, CBASE, top=CW2)                                    # 노란 밑돌(반지하 창 줄) — 비탈 아래쪽은 땅까지 길게
     slab(M, -w / 2, w / 2, 4.05, 4.25, 0.0, 0.09, CW2, sides=False)                                 # 층 띠
     slab(M, -w / 2, w / 2, 7.2, 7.8, 0.0, 0.22, CW2, sides=False)                                   # 처마 돌림띠
     for s_ in (-1, 1): M.box((s_ * (w / 2 - 0.25), 1.0, 0.05), (0.5, 6.2, 0.1), CW2)                 # 모서리 붙임 기둥
@@ -1505,7 +1507,19 @@ def club_side(M, w, front=False):
         tri.quad((0, 9.4, 0.6), (bw / 2 + 0.3, 7.8, 0.6), (bw / 2 + 0.3, 7.8, -0.6), (0, 9.4, -0.6), hexcol("#7a8781"))
         place(M, tri, 0, 0, 0)                                                                       # 세모 박공
         M.box((0, 8.2, 0.62), (1.4, 0.4, 0.06), CW2)                                                 # 박공 가운데 장식
-        for u in (-bw / 3, 0, bw / 3): club_win(M, u, 4.7, 6.8); club_win(M, u, 1.5, 3.5)
+        for u in (-bw / 3, 0, bw / 3): club_win(M, u, 4.7, 6.8)
+        for u in (-bw / 3, bw / 3): club_win(M, u, 1.5, 3.5)
+        # 가운데 현관 (반지하 위 1층 마루로 오르는 돌계단 · 짙은 갈색 두 짝 문 · 격자 채광창 · 문 위 작은 차양)
+        #   자료: 벽돌조 지상 1층 + 반지하 1층, 격자무늬 나무 창틀 (인천시 '굿모닝인천', 디지털 인천문화유산 해설)
+        M.box((0, 1.0, 0.62), (1.7, 2.5, 0.08), WINF); M.box((0, 3.5, 0.62), (1.7, 0.08, 0.1), CW2)
+        M.box((0, 3.6, 0.6), (1.6, 0.55, 0.06), C["glass"]); win_frame(M, -0.8, 0.8, 3.58, 4.15, 0.66, WINF, t=0.07, d=0.06, mull=3)
+        M.box((0, 2.25, 0.665), (0.05, 2.5, 0.03), hexcol("#2e1c14"))                                # 두 짝 문 사이 줄
+        _hs = 1.0 + drop; _ns = max(4, int(math.ceil(_hs / 0.2))); _rs = _hs / _ns                  # 돌계단: 문턱(1층 마루)에서 앞 땅까지 같은 높이로
+        for k in range(_ns):
+            slab(M, -1.6, 1.6, -drop, 1.0 - k * _rs, 0.6 + k * 0.32, 0.6 + (k + 1) * 0.32, CBASE, top=CW2)
+        for s_ in (-1, 1): slab(M, s_ * 1.6 - 0.18, s_ * 1.6 + 0.18, -drop, 1.35, 0.6, 0.6 + _ns * 0.32, CW2)   # 계단 양옆 돌난간
+        slab(M, -1.3, 1.3, 4.25, 4.4, 0.6, 1.55, hexcol("#6d7b76"), top=hexcol("#77857f"))             # 문 위 차양 (지붕과 같은 양철 색)
+        for s_ in (-1, 1): M.beam((s_ * 1.1, 3.75, 0.66), (s_ * 1.1, 4.25, 1.45), 0.08, 0.08, CW2)
         xs = [u for u in xs if abs(u) > bw / 2 + 0.6]
         d_ = xs[0] if xs else -w / 2 + 1.2                                                           # 옆 현관 문 (짙은 갈색 두 짝)
         M.box((d_, 1.0, 0.05), (1.4, 2.6, 0.06), WINF); slab(M, d_ - 0.9, d_ + 0.9, 0.0, 1.0, 0.1, 1.6, CW2, top=CBASE)
@@ -1515,8 +1529,10 @@ for i in range(4):
     p0, p1 = CLUB[i], CLUB[(i + 1) % 4]; w_ = float(np.hypot(*(p1 - p0))); t_ = (p1 - p0) / w_
     on = np.array([t_[1], -t_[0]]); mid_ = (p0 + p1) / 2
     if np.dot(on, mid_ - cc) < 0: on = -on
-    M_ = Mesh(); club_side(M_, w_ - 0.4, front=bool(np.allclose(p0, a) and np.allclose(p1, b)))
-    place(m, M_, mid_[0], yb + 0.8, mid_[1], math.atan2(on[0], on[1]))
+    # 비탈에 선 집: 처마 돌림띠가 지붕 밑(top)에 맞게 올리고, 그 아래 비탈 쪽은 밑돌을 땅까지 내려요 (위쪽 빈 벽 띠가 생기지 않게)
+    _base = top - 7.8; _g = H1(*mid_); _drop = max(0.0, _base - _g + 0.3)
+    M_ = Mesh(); club_side(M_, w_ - 0.4, front=bool(np.allclose(p0, a) and np.allclose(p1, b)), drop=_drop)
+    place(m, M_, mid_[0], _base, mid_[1], math.atan2(on[0], on[1]))
 mid = (a + b) / 2
 SPOT["p-club"] = tuple(map(float, (mid[0] + nn[0] * 6.0, H1(*(mid + nn * 6.0)) + 0.06, mid[1] + nn[1] * 6.0)))
 _cands = [mid + nn * o + dcl * s_ for o, s_ in ((12.0, 0.0), (11.0, 2.0), (11.0, -2.0), (10.0, 0.0), (9.0, 3.0), (9.0, -3.0))] + \
@@ -1551,10 +1567,10 @@ for Q in PPATHS:
             JPK.broad_tree(m, q[0], q[1], H1(*q) - 0.1, _rng.uniform(6.5, 8.5), _rng, cols=CHERRY); nc += 1
             OCC[max(0, j_ - 1):j_ + 2, max(0, i_ - 1):i_ + 2] = True
     for i in range(3, len(Q), 14):                                                                   # 벤치 · 가로등
-        q = Q[i] + N[i] * 2.0; j_, i_ = int(q[1] - OZ0), int(q[0] - OX0)
-        if 0 <= j_ < len(GZ) and 0 <= i_ < len(GX) and not OCC[j_, i_]:
+        q = Q[i] + N[i] * (2.6 if (i // 14) % 2 else -2.6); j_, i_ = int(q[1] - OZ0), int(q[0] - OX0)
+        if 0 <= j_ < len(GZ) and 0 <= i_ < len(GX) and not BOCC[j_, i_] and not PLAZOCC[j_, i_] and float(near_path(q[0], q[1])[0]) > 1.9:   # 길 옆(다른 길·마당·건물 위가 아닌 곳)
             if i % 28 == 3: bench(m, q[0], q[1], -math.atan2(T[i][1], T[i][0]) + np.pi, y=H1(*q))
-            else: lamp(m, q[0], q[1], y=H1(*q))
+            else: lamp(m, q[0], q[1], y=H1(*q)); GLOW["lamp"].append([round(float(q[0]), 2), round(H1(*q) + 3.78, 2), round(float(q[1]), 2)])
             OCC[max(0, j_ - 1):j_ + 2, max(0, i_ - 1):i_ + 2] = True
 print("park paths", len(PPATHS), "cherry", nc)
 
@@ -1586,7 +1602,7 @@ for gz in np.arange(OZ0 + 3, OZ1 - 3, 4.7):
             a = _fr.uniform(0, 6.28); d = _fr.uniform(0.3, 1.6); rr = _fr.uniform(2.8, 3.9)
             c = (x + math.cos(a) * d, y0 + h * _fr.uniform(0.62, 0.82), z + math.sin(a) * d)
             leaf_clump(m, c, (rr, rr * 0.72, rr * _fr.uniform(0.85, 1.1)), a, mix(JPK.tone(col, int(_fr.integers(999)), 0.07), [1, 1, 1], 0.03), under=shade(col, 0.35),
-                       seed=int(_fr.integers(1 << 30)), n=8, k=5)
+                       seed=int(_fr.integers(1 << 30)), n=7, k=4)                                          # 가벼운 잎 덩이(28 세모): 멀리서 보는 숲 지붕
         OCC[max(0, j - 1):j + 2, max(0, i - 1):i + 2] = True; nf += 1
 print("forest trees", nt, "canopy", nf)
 
@@ -1697,7 +1713,13 @@ def _clamp(P):
         q = [max(-1990, min(1990, x)), max(-1990, min(1990, z))]
         if not Q or q != Q[-1]: Q.append(q)
     return Q[:-1] if Q[0] == Q[-1] else Q
-extras = {"water": -50.0, "minWalkY": -0.5, "spots": SPOTS, "backdrop": "town", "camCollide": 1, "camFar": 7000, "farView": FAR,
+# 밤 조명: 기념탑은 광장 네 귀퉁이에서 날을 비추는 투광등(실제 자유공원도 밤에 탑과 산책로를 밝혀요), 석정루·연오정·선린문 처마 불빛
+_mon_y = Y_MON + 0.3
+NIGHT = {"glow": GLOW, "spots": [{"at": [float(MON[0] + sx * 9), _mon_y, float(MON[1] + sz * 9)], "to": [float(MON[0]), _mon_y + 14, float(MON[1])], "color": "#cfe6ff", "power": 1.0}
+                                 for sx in (-1, 1) for sz in (-1, 1)],
+         "warm": [[float(SJR[0]), Y_SJR + 6.0, float(SJR[1])], [424.0, H1(424.0, 51.0) + 3.0, 51.0], [225.0, H1(225.0, -28.0) + 6.5, -28.0], [float(gp[0]), gh + 6.5, float(gp[1])]]}
+print("night glows", {k: len(v) for k, v in GLOW.items()})
+extras = {"water": -50.0, "minWalkY": -0.5, "spots": SPOTS, "backdrop": "town", "camCollide": 1, "camFar": 7000, "farView": FAR, "night": NIGHT,
           "ground": {"y": -0.6, "color": "#a49d90", "hole": [[OX0, OZ0], [OX1, OZ0], [OX1, OZ1], [OX0, OZ1]], "holes": [_clamp(SEA)]}}
 save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "chinatown-movers.glb"), "chinatown movers", extras)
 print("spots", SPOTS)
