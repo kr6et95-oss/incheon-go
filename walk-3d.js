@@ -1295,10 +1295,9 @@ function makeFarView(fv) {
   if (fv.cranes?.length) {   // 항구 컨테이너 크레인: 두 다리 + 앞으로 내민 붐 (빨강·흰 줄)
     const parts = [], c = new THREE.Color(), add = (w, h, d, x, y, z, hex) => { const b = new THREE.BoxGeometry(w, h, d); b.translate(x, y, z); const n = b.attributes.position.count, cl = []; c.set(hex); for (let i = 0; i < n; i++) cl.push(c.r, c.g, c.b); b.setAttribute("color", new THREE.Float32BufferAttribute(cl, 3)); parts.push(b); };
     for (const [x, z, yaw] of fv.cranes) {
-      const grp = []; const tmp = [];
       add(1.6, 40, 1.6, -9, 20, -7, "#c8443a"); add(1.6, 40, 1.6, 9, 20, -7, "#c8443a"); add(1.6, 40, 1.6, -9, 20, 7, "#e9e4dc"); add(1.6, 40, 1.6, 9, 20, 7, "#e9e4dc");
       add(20, 3, 16, 0, 41, 0, "#c8443a"); add(3, 2.4, 70, 0, 44, -25, "#e9e4dc"); add(5, 6, 6, 0, 47, 6, "#e9e4dc");
-      const k = parts.length - 7; for (let j = k; j < parts.length; j++) { parts[j].rotateY(yaw || 0); parts[j].translate(x, -0.6, z); }
+      const k = parts.length - 7, sc = fv.craneScale || 1; for (let j = k; j < parts.length; j++) { parts[j].scale(sc, sc, sc); parts[j].rotateY(yaw || 0); parts[j].translate(x, -0.6, z); }
     }
     const merged = mergeBoxes(parts); const P = merged.attributes.position, C = merged.attributes.color;
     for (let i = 0; i < P.count; i++) { c.setRGB(C.getX(i), C.getY(i), C.getZ(i)).lerp(FOG_DAY, 0.1 + haze(P.getX(i), P.getZ(i)) * 0.5); C.setXYZ(i, c.r, c.g, c.b); }
@@ -2973,11 +2972,21 @@ function voiceTick(on) {
   }, 200);
 }
 
+// 함께 쓰는 장면: 1초마다 가장 가까운 조각의 주인(랜드마크)을 '지금 있는 곳'으로 — 위 이름표와 조각 수가 따라 바뀌어요
+let zoneAt = 0;
+function updateZone(t) {
+  if (!world?.def?.members || t < zoneAt) return; zoneAt = t + 1;
+  let best = null, bd = Infinity;
+  for (const f of world.frags) { if (!f.owner) continue; const dd = (f.pos.x - me.pos.x) ** 2 + (f.pos.z - me.pos.z) ** 2; if (dd < bd) { bd = dd; best = f; } }
+  if (!best || best.owner === (world.zone || world.landId)) return;
+  world.zone = best.owner; ui.name.textContent = best.ownerName || world.def.name; updateCount();
+}
 function updateCount() {
   const total = world.frags.length, got = world.frags.filter((f) => f.taken).length;
   let txt = got >= total ? `기억 조각 ${got}/${total} ✓` : `기억 조각 ${got}/${total}`;
   if (world.def.members) {                                                   // 함께 쓰는 장면: 들어온 곳 조각 수 + 모두
-    const mine = world.frags.filter((f) => f.owner === world.landId), mg = mine.filter((f) => f.taken).length;
+    const zone = world.zone || world.landId;                                   // 지금 걷는 곳(가장 가까운 조각의 주인) — 차이나타운에서 자유공원으로 올라가면 바뀌어요
+    const mine = world.frags.filter((f) => f.owner === zone), mg = mine.filter((f) => f.taken).length;
     txt = `조각 ${mg}/${mine.length}${mg >= mine.length ? " ✓" : ""} · 모두 ${got}/${total}`;
   }
   // 함께 걷는 중이면 지금 같이 있는 친구들이 찾은 조각까지 모아 '우리 반'으로 세어요
@@ -3977,7 +3986,7 @@ function frame(now) {
   const calm = reducedMotion();
   waterUniforms.uTime.value = t;
   animateMovers(world.movers, t, dt); updateTrains(t, dt); updateWakes(t, dt);
-  updateWalkSound(t);
+  updateWalkSound(t); updateZone(t);
   if (world.tiles?.length) {
     // viewFar: 산꼭대기처럼 높은 곳 장면은 멀리까지 그려요. 망원경으로 확대하면(fov 가 좁아지면) 그만큼 더 멀리
     const boost = (world.viewFar || 1) * (50 / camera.fov), far = (LOW_POWER ? 460 : 1100) * boost, fq = QUALITY[qual.level].far;

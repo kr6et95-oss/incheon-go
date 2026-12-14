@@ -446,7 +446,7 @@ window.INCHEON_GO_WORLD = {
       },
       map: { clearing: [126.62232, 37.47448, 126.62278, 37.47482], groupedFeatureIds: [4689259600, 10683119630] },
       // 걸어 보기: 차이나타운·자유공원 장면을 같이 써요(자유공원 남쪽 계단 아래). 이 조각은 '제물포구락부'에 저장돼요.
-      walk: { scene: "paeru", start: "p-club-start", ambience: "산 공원 새소리 바람", fragments: [
+      walk: { scene: "paeru", start: "p-club-start", startTurn: -0.8, ambience: "산 공원 새소리 바람", fragments: [
         { spot: "p-club", title: "제물포구락부", text: "1901년에 지은 2층 벽돌 건물이에요. 개항 뒤 인천에 살던 미국·영국·독일·프랑스 같은 여러 나라 사람들이 모여 친목을 나누던 사교 클럽이었어요. 지금은 시민을 위한 문화 공간이에요.", michu: "'구락부'는 '클럽'을 옛날에 부르던 말이래!" },
       ] },
     },
@@ -853,9 +853,9 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         fwLift: 45,   // 불꽃놀이: 건물 위로 보이게 더 높이 쏘아요
         ambience: "차이나타운 골목 사람들",
-        model: { url: "./assets/walk/chinatown.glb?v=20261214p", parts: "./assets/walk/chinatown-movers.glb?v=20261214p", brightness: 0.95 },
+        model: { url: "./assets/walk/chinatown.glb?v=20261214u", parts: "./assets/walk/chinatown-movers.glb?v=20261214u", brightness: 0.95 },
         // 자유공원도 같은 장면이에요(아래 jayu-park 의 walk.scene). 맥아더 장군 동상은 지도 모형을 실제 자리·땅 높이에 세워요.
-        neighbors: [{ id: "macarthur-statue", at: [482.4, 79.7], lift: 43.87, solid: true }],
+        neighbors: [{ id: "macarthur-statue", at: [482.4, 79.7], lift: 49.87, solid: true }],
         fragments: [
           { spot: "gate", title: "차이나타운의 문, 패루", text: "패루는 중국식 전통 대문이에요. 1884년 이곳에 청나라 조계가 생기면서 중국 사람들이 모여 살기 시작했고, 지금의 차이나타운이 되었어요.", michu: "현판 글씨 '중화가'는 중국 사람들의 거리라는 뜻이래!" },
           { spot: "hwagyo", title: "화교와 세 자루 칼", text: "다른 나라에 자리 잡고 사는 중국 사람들을 '화교'라고 해요. 1882년 임오군란 때 청나라 군대를 따라 상인 40여 명이 들어온 것이 우리나라 화교의 시작이에요. 화교들은 요리칼, 옷감 자르는 가위, 면도칼, 이렇게 '세 자루 칼'로 음식점·양복점·이발소를 하며 자리를 잡았대요.", michu: "저 요리사 아저씨도 칼 한 자루로 맛있는 요리를 만들겠지?" },
