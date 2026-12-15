@@ -37,7 +37,7 @@ def check(path):
     assert spots["club-foot"][1] < spots["club-fork"][1] < spots["club-turn"][1] < spots["club-top"][1]
 
     flights = data["stairArt"]
-    assert len(flights) == 5
+    assert len(flights) == 4   # 선린문 바로 앞 넓은 계단은 그림 없는 화강석(2023-04-30 사진)
     assert all(group and all(len(r) == 7 and all(map(math.isfinite, r)) and r[4] > r[1]
                              for r in group) for group in flights)
     # The vertical art extends under the landings. Compare the tops of successive treads.

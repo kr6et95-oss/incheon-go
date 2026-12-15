@@ -3,6 +3,7 @@
 좌표는 미터, x = 동쪽, y = 위, z = 남쪽. 모든 함수는 첫 인자로 그릴 Mesh(m)를 받아요.
 모양은 인터넷 사진(소래철교·소래포구 어선·소래습지 풍차·광성보 돈대·차이나타운 패루 등)을 보고 맞췄어요.
 """
+import math
 import numpy as np
 from glbkit import Mesh, hexcol, mix, leaf_clump
 from figures import (sphere, lathe, loft, flat, tube, ellipsoid, superellipse, frame, standing_person, seated_person,
@@ -505,7 +506,7 @@ DAN_G, DAN_R, DAN_B = hexcol("#2f8f6f"), hexcol("#b8352b"), hexcol("#2f6a8f")   
 PILLAR = hexcol("#a8322b")
 
 
-def hanok_roof(m, cx, y_e, cz, L, D, yaw=0.0, rise=None, oh=1.3, tile=TILE, tile2=TILE2, under=DAN_G, ns=6, hip=False, curl=0.28, ridge=None):
+def hanok_roof(m, cx, y_e, cz, L, D, yaw=0.0, rise=None, oh=1.3, tile=TILE, tile2=TILE2, under=DAN_G, ns=6, hip=False, curl=0.28, ridge=None, eave_c=None, ends=True):
     """팔작지붕: 처마 끝이 버선코처럼 들리고, 지붕면이 오목하게 휘어요. 용마루는 u(길이 L) 방향.
     (cx, y_e, cz) = 처마(기둥 윗선) 높이의 가운데. hip=True 면 우진각(합각 없음)."""
     R = frame(cx, cz, yaw); rise = rise if rise is not None else D * 0.5
@@ -527,13 +528,13 @@ def hanok_roof(m, cx, y_e, cz, L, D, yaw=0.0, rise=None, oh=1.3, tile=TILE, tile
     loft(m, [E, M, Rr], lambda s, j: tile if j % 2 else tile2)
     loft(m, [E - np.array([0, 0.14, 0]), U], lambda s, j: under)                     # 처마 밑(서까래 단청)
     for k in range(len(E)):                                                          # 처마 끝 기와 마구리
-        m.beam(E[k], E[(k + 1) % len(E)], 0.14, 0.14, hexcol("#2c2f34"))
+        m.beam(E[k], E[(k + 1) % len(E)], 0.14, 0.14, hexcol("#2c2f34") if eave_c is None else eave_c)
     if r > 0:
         RG = ridge if ridge is not None else RIDGE
         m.beam(W(-r - 0.3, 0, y_e + rise + 0.12), W(r + 0.3, 0, y_e + rise + 0.12), 0.4, 0.34, RG)  # 용마루
         m.beam(W(-r - 0.3, 0, y_e + rise - 0.04), W(r + 0.3, 0, y_e + rise - 0.04), 0.46, 0.08, hexcol("#e9e5da"))
         for s in (-1, 1):
-            m.beam(W(s * (r + 0.2), 0, y_e + rise + 0.1), W(s * (r + 0.55), 0, y_e + rise + 0.55), 0.3, 0.3, RG)  # 취두(들린 끝)
+            if ends: m.beam(W(s * (r + 0.2), 0, y_e + rise + 0.1), W(s * (r + 0.55), 0, y_e + rise + 0.55), 0.3, 0.3, RG)  # 취두(들린 끝)
             if not hip:                                                                # 합각(세모 벽)
                 m.tri(W(s * (r - 0.02), -D * 0.27, y_e + rise * 0.55), W(s * (r - 0.02), D * 0.27, y_e + rise * 0.55), W(s * (r - 0.02), 0, y_e + rise - 0.05), hexcol("#7a3b2a"))
     else:
@@ -741,32 +742,49 @@ def red_lantern(m, x, y, z, r=0.32, *, segments=10):
     m.beam((x, y - 0.26 - r * 1.7, z), (x, y - 0.26 - r * 1.7 - 0.3, z), 0.06, 0.06, GOLD)
 
 
+def _square(m, x, z, yaw, prof, col):
+    """네모 단면을 차례로 이은 돌. prof = [(반 너비, 높이), ...]."""
+    R = frame(x, z, yaw); rings = [[np.array([R(u * w, v * w)[0], h, R(u * w, v * w)[1]]) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for w, h in prof]
+    for a, b in zip(rings, rings[1:]):
+        for k in range(4): m.quad(a[(k + 1) % 4], a[k], b[k], b[(k + 1) % 4], col)
+    m.quad(*rings[-1][::-1], col)
+
+
 def stone_lantern_cn(m, x, y, z, yaw=0.0, col=None):
-    """중국식 석등: 네모 받침 · 기둥 · 구멍 뚫린 등집 · 처마가 들린 네모 지붕 · 꼭지."""
-    col = col if col is not None else hexcol("#e4e1d8"); dk = hexcol("#9a968d")
-    m.box((x, y, z), (0.9, 0.35, 0.9), col, yaw=yaw); m.box((x, y + 0.35, z), (0.7, 0.2, 0.7), col, yaw=yaw)
-    m.cyl((x, z), 0.18, 0.16, y + 0.55, y + 1.45, col, seg=8)
-    m.box((x, y + 1.45, z), (0.75, 0.15, 0.75), col, yaw=yaw)
-    m.box((x, y + 1.6, z), (0.6, 0.55, 0.6), col, yaw=yaw)
-    R = frame(x, z, yaw)
-    for u, v, sz in ((0.305, 0, (0.02, 0.3, 0.26)), (-0.305, 0, (0.02, 0.3, 0.26)), (0, 0.305, (0.26, 0.3, 0.02)), (0, -0.305, (0.26, 0.3, 0.02))):
-        px, pz = R(u, v); m.box((px, y + 1.72, pz), sz, dk, yaw=yaw)
-    hanok_roof(m, x, y + 2.25, z, 0.5, 0.5, yaw=yaw, rise=0.45, oh=0.22, tile=col, tile2=col, under=col, ns=3, hip=True, curl=0.6, ridge=col)
-    sphere(m, x, y + 2.8, z, 0.1, col, seg=6, rings=3)
+    """중국식 석등(경계계단 사진): 잘록한 굽, 꽃을 새긴 네모 기둥, 창 뚫린 등집, 네 귀가 들린 지붕, 양파 꼴 꼭지."""
+    col = col if col is not None else hexcol("#d3d0c7"); dk, mid = hexcol("#6d6a64"), shade(col, .12); R = frame(x, z, yaw)
+    _square(m, x, z, yaw, [(.36, y), (.36, y + .14), (.25, y + .22), (.22, y + .3), (.29, y + .38), (.29, y + .44)], col)
+    _square(m, x, z, yaw, [(.23, y + .44), (.22, y + 1.12)], col); _square(m, x, z, yaw, [(.22, y + 1.12), (.3, y + 1.2), (.3, y + 1.28), (.2, y + 1.3)], col)
+    _square(m, x, z, yaw, [(.22, y + 1.3), (.22, y + 1.68)], mid)
+    for a in range(4):                                                                 # 면마다: 새김 판과 꽃, 등집 창
+        ca, sa = math.cos(a * math.pi / 2), math.sin(a * math.pi / 2); f = lambda d, v, h: np.array([R(d * ca - v * sa, d * sa + v * ca)[0], y + h, R(d * ca - v * sa, d * sa + v * ca)[1]])
+        for q, c in (([f(.245, -.15, .56), f(.245, .15, .56), f(.24, .15, 1.0), f(.24, -.15, 1.0)], mid), ([f(.24, -.1, 1.38), f(.24, .1, 1.38), f(.24, .1, 1.62), f(.24, -.1, 1.62)], dk)): m.quad(*q, c); m.quad(*q[::-1], c)
+        for t in range(5): b = t * 1.2566; sphere(m, *f(.25, .075 * math.cos(b), .78 + .075 * math.sin(b)), .045, col, seg=6, rings=4)
+    E = []                                                                             # 오목한 네 귀 지붕
+    for a in range(4):
+        for t in range(4):
+            u, v = [(-1 + t / 2, -1), (1, -1 + t / 2), (1 - t / 2, 1), (-1, 1 - t / 2)][a]; E.append((u, v, (abs(u) * abs(v)) ** 4))
+    ring = lambda w, h, lift: [np.array([R(u * w * (1 + .06 * c), v * w * (1 + .06 * c))[0], y + h + lift * c, R(u * w * (1 + .06 * c), v * w * (1 + .06 * c))[1]]) for u, v, c in E]
+    rs = [ring(.2, 1.66, 0), ring(.46, 1.7, .13), ring(.47, 1.78, .16), ring(.27, 1.92, .05), ring(.12, 2.12, 0)]
+    for a, b in zip(rs, rs[1:]):
+        for i in range(16): m.quad(a[(i + 1) % 16], a[i], b[i], b[(i + 1) % 16], col)
+    lathe(m, x, z, [(.15, y + 2.1), (.15, y + 2.15), (.07, y + 2.2), (.13, y + 2.3), (.11, y + 2.4), (.015, y + 2.52)], col, seg=10)
 
 
 def stone_lantern_jp(m, x, y, z, yaw=0.0, col=None):
-    """일본식 석등(가스가 형): 둥근 기둥, 육각 등집, 넓고 낮은 육각 지붕과 보주."""
-    col = col if col is not None else hexcol("#e4e1d8"); dk = hexcol("#9a968d")
-    lathe(m, x, z, [(0.5, y), (0.5, y + 0.25), (0.3, y + 0.35)], col, seg=6)
-    m.cyl((x, z), 0.15, 0.15, y + 0.35, y + 1.35, col, seg=10)
-    lathe(m, x, z, [(0.18, y + 1.35), (0.42, y + 1.5), (0.42, y + 1.58)], col, seg=6)
-    m.cyl((x, z), 0.3, 0.3, y + 1.58, y + 2.0, col, seg=6, cap=False)
+    """일본식 석등(가스가 형): 연꽃 굽 두 단, 둥근 기둥과 가락지, 육각 등집, 끝이 말린 육각 지붕과 보주."""
+    col = col if col is not None else hexcol("#d8d5cc"); dk = hexcol("#6d6a64")
+    lathe(m, x, z, [(.4, y), (.4, y + .12), (.34, y + .16), (.3, y + .26), (.2, y + .3)], col, seg=12)
+    lathe(m, x, z, [(.15, y + .3), (.145, y + .66), (.19, y + .69), (.19, y + .76), (.145, y + .79), (.15, y + 1.14)], col, seg=12)
+    lathe(m, x, z, [(.16, y + 1.12), (.3, y + 1.2), (.36, y + 1.28), (.36, y + 1.34), (.22, y + 1.36)], col, seg=12)
+    for k in range(8): a = k * np.pi / 4; sphere(m, x + .27 * np.cos(a), y + 1.22, z + .27 * np.sin(a), .085, shade(col, .06), seg=6, rings=4)
+    m.cyl((x, z), .22, .22, y + 1.36, y + 1.7, col, seg=6, cap=False)
     for k in range(6):
         a = k * np.pi / 3 + np.pi / 6
-        if k % 2 == 0: m.box((x + 0.29 * np.cos(a), y + 1.66, z + 0.29 * np.sin(a)), (0.08, 0.26, 0.2), dk, yaw=-a)
-    lathe(m, x, z, [(0.3, y + 2.0), (0.62, y + 2.05), (0.58, y + 2.15), (0.12, y + 2.42)], col, seg=6)
-    sphere(m, x, y + 2.52, z, 0.1, col, seg=6, rings=3)
+        if k % 2 == 0: m.box((x + .19 * np.cos(a), y + 1.42, z + .19 * np.sin(a)), (.03, .22, .14), dk, yaw=-a)
+    lathe(m, x, z, [(.22, y + 1.68), (.48, y + 1.73), (.5, y + 1.83), (.3, y + 1.9), (.13, y + 2.04)], col, seg=6)
+    for k in range(6): a = k * np.pi / 3; sphere(m, x + .49 * np.cos(a), y + 1.86, z + .49 * np.sin(a), .06, col, seg=6, rings=4)
+    lathe(m, x, z, [(.14, y + 2.02), (.16, y + 2.08), (.07, y + 2.13), (.14, y + 2.24), (.12, y + 2.34), (.015, y + 2.48)], col, seg=10)
 
 
 def stone_lion(m, x, y, z, yaw, col=None):

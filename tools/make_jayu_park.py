@@ -31,8 +31,8 @@ from glbkit import Mesh, save_small, hexcol, mix, tree, blob, ribbon, smooth_pat
 from figures import tube, standing_person, sphere
 
 C = {k: hexcol(v) for k, v in dict(
-    inner="#2a3a33", inner2="#31423a", outer="#76968a", outer2="#86a597", outer3="#678679", band="#4f9784", band2="#3f7f6e",
-    gridi="#9fa9a3", grido="#3e544d", tile="#c9c9c3", tile2="#bdbdb6", tile3="#d3d3cd", wall="#c4c3bc", wall2="#b6b5ae", wjoint="#8f8e88",
+    inner="#2a3a33", inner2="#2d3d36", outer="#b9c6a6", outer2="#c9d3b4", outer3="#a9b999", band="#4f9784", band2="#3f7f6e",
+    gridi="#8fa097", grido="#8d9c84", tile="#c9c9c3", tile2="#bdbdb6", tile3="#d3d3cd", wall="#c4c3bc", wall2="#b6b5ae", wjoint="#77736a",
     cope="#d7d5cd", plaque="#24272a", gran="#cfcbc1", gran2="#bdb8ad", bronze="#3a362f", bronze2="#524b40", ramp="#b9b3a7", ramp2="#aaa498",
     grass="#7aa653", grass2="#6a9a4b", forest="#5c8a45", path="#cfc5ae", path2="#bfb39a", soil="#6b5a45", hedge="#4f7d3c", hedge2="#5f8f45",
     azalea="#d9809f", azalea2="#e7a6bf", lamp="#3a3f44", globe="#f4f1e4", bench="#9d7a55", bench2="#3b4148", sign="#cfcbc1").items()}
@@ -87,7 +87,7 @@ def seg_quad(m, a, b, n, w, col):
     m.quad(a - side + off, b - side + off, b + side + off, a + side + off, col)
 
 
-def grid_face(m, A, B, T, base_col, line_col, rows, cols, seed, vary=None, inside=None):
+def grid_face(m, A, B, T, base_col, line_col, rows, cols, seed, vary=None, inside=None, w=0.03, diag=True):
     """삼각 면 A-B(밑변)-T(끝): 짙은 판 + 줄눈(가로 줄 + 두 방향 빗금 = 삼각·마름모 격자). inside = 날 속 점(줄눈을 바깥으로 띄우려고)."""
     n = np.cross(B - A, T - A); n /= np.linalg.norm(n)
     if inside is not None and n @ ((A + B + T) / 3 - inside) < 0: n = -n
@@ -105,10 +105,9 @@ def grid_face(m, A, B, T, base_col, line_col, rows, cols, seed, vary=None, insid
                 m.tri(Pt(lo, t0), Pt(hi, t0), T, panel)
             else:
                 m.quad(Pt(lo, t0), Pt(hi, t0), Pt(hi, t1), Pt(lo, t1), panel)
-    w = 0.048
     for j in range(1, rows):                                                  # 가로 줄
         seg_quad(m, Pt(0, ts[j]), Pt(1, ts[j]), n, w, line_col)
-    for j in range(rows-1):                                                   # 빗금 두 방향 (칸마다 한 번씩)
+    for j in range(rows-1 if diag else 0):                                                   # 빗금 두 방향 (칸마다 한 번씩)
         for k in range(cols):
             a0, a1 = k / cols, (k + 1) / cols
             if (j + k) % 2 == 0: seg_quad(m, Pt(a0, ts[j]), Pt(a1, ts[j + 1]), n, w, line_col)
@@ -124,9 +123,9 @@ def blade(m, base_mid, tip, wb, db, inward, seed):
     A = base_mid - along * wb / 2; B = base_mid + along * wb / 2; Bk = base_mid - inward * db
     if inward[0] < 0: A, B = B, A                                              # 감은 방향 맞추기 (광장 쪽 면이 바깥을 보게)
     core = (A + B + Bk) / 3 * 0.75 + tip * 0.25
-    grid_face(m, A, B, tip, C["inner"], C["gridi"], 16, 4, seed, vary=C["inner2"], inside=core)
-    grid_face(m, B, Bk, tip, C["outer"], C["grido"], 16, 3, seed + 1, vary=C["outer2"], inside=core)
-    grid_face(m, Bk, A, tip, C["outer3"], C["grido"], 16, 3, seed + 2, vary=C["outer"], inside=core)
+    grid_face(m, A, B, tip, C["inner"], C["gridi"], 24, 6, seed, vary=C["inner2"], inside=core, w=0.032)
+    grid_face(m, B, Bk, tip, C["outer"], C["grido"], 22, 5, seed + 1, vary=C["outer2"], inside=core, diag=False)
+    grid_face(m, Bk, A, tip, C["outer3"], C["grido"], 22, 5, seed + 2, vary=C["outer"], inside=core, diag=False)
     # 광장 쪽 면 두 모서리를 따라 청록 띠 (바깥 면 위, 폭 약 0.35 m → 끝으로 가늘게)
     for E0, F in ((A, Bk), (B, Bk)):
         q0, q1 = E0, tip
@@ -169,7 +168,7 @@ def wall_run(m, p0, p1, y0, y1, inner_n, plaques=()):
     d = p1 - p0; L = np.linalg.norm(d); t = d / L; n = np.asarray(inner_n, float)
     out = -n * WALL_T
     q = [P3(p0[0], y0, p0[1]), P3(p1[0], y0, p1[1]), P3(p1[0], y1, p1[1]), P3(p0[0], y1, p0[1])]
-    m.quad(*q, C["wall"])
+    m.quad(*q, C["wjoint"])
     qo = [P3(p0[0] + out[0], y0, p0[1] + out[1]), P3(p1[0] + out[0], y0, p1[1] + out[1]), P3(p1[0] + out[0], y1, p1[1] + out[1]), P3(p0[0] + out[0], y1, p0[1] + out[1])]
     m.quad(*qo, C["wall2"])
     for a, b in ((q[0], qo[0]), (q[1], qo[1])):
@@ -181,14 +180,12 @@ def wall_run(m, p0, p1, y0, y1, inner_n, plaques=()):
     for cc in (c0[:2], c0[2:]):
         m.quad(cc[0], cc[1], cc[1] + [0, 0.14, 0], cc[0] + [0, 0.14, 0], C["cope"])
     m.quad(*[c + np.array([0, 0.14, 0]) for c in c0], C["cope"])
-    # 안쪽 타일 줄눈
-    nn = np.array([n[0], 0, n[1]]) * 0.015
-    for y in np.arange(y0 + 0.6, y1 - 0.05, 0.6):
-        m.quad(P3(p0[0], y - 0.02, p0[1]) + nn, P3(p1[0], y - 0.02, p1[1]) + nn, P3(p1[0], y + 0.02, p1[1]) + nn, P3(p0[0], y + 0.02, p0[1]) + nn, C["wjoint"])
-    for s in np.arange(0.6, L - 0.05, 0.6):
-        a = p0 + t * s
-        m.quad(P3(a[0] - t[0] * 0.02, y0, a[1] - t[1] * 0.02) + nn, P3(a[0] + t[0] * 0.02, y0, a[1] + t[1] * 0.02) + nn,
-               P3(a[0] + t[0] * 0.02, y1, a[1] + t[1] * 0.02) + nn, P3(a[0] - t[0] * 0.02, y1, a[1] - t[1] * 0.02) + nn, C["wjoint"])
+    # 안쪽 면: 작은 혹두기 돌(한 변 약 24 cm)과 짙은 줄눈
+    nu, nv = max(1, round(L / .3)), max(1, round((y1 - y0) / .24)); nn = np.array([n[0], 0, n[1]]) * 0.02
+    for a in range(nu):
+        for b in range(nv):
+            u0, u1 = L * (a + .04) / nu, L * (a + .96) / nu; v0, v1 = y0 + (y1 - y0) * (b + .05) / nv, y0 + (y1 - y0) * (b + .95) / nv; e, f = p0 + t * u0, p0 + t * u1
+            m.quad(P3(e[0], v0, e[1]) + nn, P3(f[0], v0, f[1]) + nn, P3(f[0], v1, f[1]) + nn, P3(e[0], v1, e[1]) + nn, tone(C["wall"], int(a * 31 + b * 7 + L * 10), .11))
     for (s0, w) in plaques:                                                    # 검은 명판 (글자 없이)
         a = p0 + t * s0; b = p0 + t * (s0 + w); off = np.array([n[0], 0, n[1]]) * 0.05
         yl, yh = y0 + 0.35, y1 - 0.15
@@ -214,7 +211,7 @@ def plaza(m):
             m.quad(P3(x0, PLZ, z0), P3(xa, PLZ, z0), P3(xa, PLZ, za), P3(x0, PLZ, za), col)
             if i < n - 1: m.quad(P3(xa, PLZ, z0), P3(x0 + s, PLZ, z0), P3(x0 + s, PLZ, z0 + s), P3(xa, PLZ, z0 + s), jc)
             if j < n - 1: m.quad(P3(x0, PLZ, za), P3(xa, PLZ, za), P3(xa, PLZ, z0 + s), P3(x0, PLZ, z0 + s), jc)
-    y0, y1 = PLZ, GND + 0.05
+    y0, y1 = PLZ, GND + 0.42
     H_ = HALF
     # 담: 동·서·남·북. 남동 모서리(경사로), 북서 모서리(계단), 서쪽 가운데(계단)는 열려 있어요.
     gap_se = RAMP_W / 2 + 0.35
@@ -267,7 +264,12 @@ def rings_sculpture(m, base):
 
 
 # ── 경사로 ────────────────────────────────────────────────────
-def ramp(m):
+def ramp_top(a):
+    """옹벽 윗선: 들어갈 때는 허리 높이, 안으로 갈수록 머리 위로 높아져요(사진 014)."""
+    return GND + 0.62 + 0.9 * (1 - _smooth(RAMP_L - 6.5, RAMP_L - 1.0, a)) if a > 0 else GND + 1.52
+
+
+def ramp(m, bank=True, joints=True):
     """남동쪽에서 광장으로 내려오는 경사로: 판석 바닥, 양옆 돌 타일 옹벽(광장 쪽이 높음), 입구 벽 이름판 자리, 두 갈래 등."""
     def W(a, b, y): p = RAMP_O + RAMP_DIR * a + RAMP_N * b; return P3(p[0], y, p[1])
     n = 32; As = np.linspace(-0.4, RAMP_L, n + 1)
@@ -277,36 +279,33 @@ def ramp(m):
     for i in range(n):
         a0, a1 = As[i], As[i + 1]
         # 석재 판석과 배수띠. 판과 줄눈은 서로 겹치지 않게 한 평면에 깔아요.
-        for jb in range(6):
+        if not joints: floor(a0, a1, -RAMP_W/2, RAMP_W/2, C["tile2"])                           # 걷기 장면은 바닥 무늬를 셰이더가 그려요
+        for jb in range(6 if joints else 0):
             b0 = RAMP_W * (jb/6 - .5)
             b1 = b0 + RAMP_W/6
             col = tone(C["tile2"] if 0 < jb < 5 else C["ramp2"], i*6+jb, .055)
             floor(a0, a1-.019, b0, b1-.017, col)
             floor(a0, a1-.019, b1-.017, b1, C["wjoint"])
-        floor(a1-.019, a1, -RAMP_W/2, RAMP_W/2, C["wjoint"])
+        if joints: floor(a1-.019, a1, -RAMP_W/2, RAMP_W/2, C["wjoint"])
         m.quad(W(a0, -RAMP_W / 2, -0.3), W(a1, -RAMP_W / 2, -0.3), W(a1, RAMP_W / 2, -0.3), W(a0, RAMP_W / 2, -0.3), C["ramp2"])
     for sb in (-1, 1):                                                            # 옹벽: 위 끝은 땅보다 0.5 m 높은 담
         b_in, b_out = sb * (RAMP_W / 2 + 0.02), sb * (RAMP_W / 2 + 0.5)
         for i in range(n):
-            a0, a1 = As[i], As[i + 1]; t0, t1 = GND + 0.55, GND + 0.55
+            a0, a1 = As[i], As[i + 1]; t0, t1 = ramp_top(a0), ramp_top(a1)
             fl0, fl1 = ramp_y(a0), ramp_y(a1)
-            m.quad(W(a0, b_in, fl0), W(a1, b_in, fl1), W(a1, b_in, t1), W(a0, b_in, t0), C["wall"])
+            m.quad(W(a0, b_in, fl0), W(a1, b_in, fl1), W(a1, b_in, t1), W(a0, b_in, t0), C["wjoint"])
             m.quad(W(a0, b_out, fl0 - 0.3), W(a1, b_out, fl1 - 0.3), W(a1, b_out, t1), W(a0, b_out, t0), C["wall2"])
-            m.quad(W(a0, b_in - sb * 0.06, t0), W(a1, b_in - sb * 0.06, t1), W(a1, b_out + sb * 0.06, t1), W(a0, b_out + sb * 0.06, t0), C["cope"])
-            for y in np.arange(0.45, 2.0, 0.45):                                  # 돌 타일 줄눈 (가로)
-                ya0, ya1 = fl0 + y, fl1 + y
-                if ya0 > t0 - 0.05: continue
-                bb = b_in - sb * 0.015
-                m.quad(W(a0, bb, ya0 - 0.011), W(a1, bb, min(ya1, t1 - 0.05) - 0.011), W(a1, bb, min(ya1, t1 - 0.05) + 0.011), W(a0, bb, ya0 + 0.011), C["wjoint"])
-            bb = b_in - sb * 0.015                                                 # 세로 줄눈
-            for a in (a0, (a0+a1)/2):
-                fl = ramp_y(a)
-                m.quad(W(a - 0.011, bb, fl), W(a + 0.011, bb, fl), W(a + 0.011, bb, t0), W(a - 0.011, bb, t0), C["wjoint"])
+            for y_, h_ in ((0, 0), (0.1, 0.1)): m.quad(W(a0, b_in - sb * 0.07, t0 + y_), W(a1, b_in - sb * 0.07, t1 + y_), W(a1, b_out + sb * 0.06, t1 + y_), W(a0, b_out + sb * 0.06, t0 + y_), C["cope"])
+            for b_ in (b_in - sb * 0.07, b_out + sb * 0.06): m.quad(W(a0, b_, t0), W(a1, b_, t1), W(a1, b_, t1 + 0.1), W(a0, b_, t0 + 0.1), C["cope"])
+            if bank: m.quad(W(a0, b_out, t0 - 0.12), W(a1, b_out, t1 - 0.12), W(a1, b_out + sb * 2.6, GND - 0.04), W(a0, b_out + sb * 2.6, GND - 0.04), C["grass2"])   # 담 뒤로 북돋운 흙 (걷기 장면은 실제 땅에 맞춰 따로 만들어요)
+            nv = 10                                                                # 작은 혹두기 돌 (높이는 담을 열 켜로 나눠요)
+            for r in range(nv):
+                for c in range(3):
+                    u0, u1 = a0 + (a1 - a0) * (c + .04) / 3, a0 + (a1 - a0) * (c + .96) / 3; f = lambda u, k: ramp_y(u) + (ramp_top(u) - ramp_y(u)) * k
+                    bb = b_in - sb * 0.02; k0, k1 = (r + .05) / nv, (r + .95) / nv
+                    m.quad(W(u0, bb, f(u0, k0)), W(u1, bb, f(u1, k0)), W(u1, bb, f(u1, k1)), W(u0, bb, f(u0, k1)), tone(C["wall"], i * 131 + r * 17 + c * 5 + (sb > 0), .11))
         e = W(RAMP_L, b_in, 0)                                                     # 끝 막음
-        m.quad(W(RAMP_L, b_in, GND - 0.3), W(RAMP_L, b_out, GND - 0.3), W(RAMP_L, b_out, GND + 0.55), W(RAMP_L, b_in, GND + 0.55), C["wall2"])
-        # 갓돌 아래 그늘띠와 옹벽 앞단 모서리.
-        m.quad(W(0, b_in - sb*.025, t0-.08), W(RAMP_L, b_in - sb*.025, t0-.08),
-               W(RAMP_L, b_in - sb*.025, t0), W(0, b_in - sb*.025, t0), C["wjoint"])
+        m.quad(W(RAMP_L, b_in, GND - 0.3), W(RAMP_L, b_out, GND - 0.3), W(RAMP_L, b_out, ramp_top(RAMP_L) + .1), W(RAMP_L, b_in, ramp_top(RAMP_L) + .1), C["cope"])
     # 깎아 낸 잔디 지형과 높이 차가 생기지 않게 끝단을 연장해요.
     for j in range(6):
         b = -1.8+j*.6
@@ -592,10 +591,10 @@ def cut_ramp_ground(triangles, cell, center):
     return True
 
 
-def walk_garden(m):
+def walk_garden(m, clumps=True):
     """경사로 옆에 키 낮은 상록수와 철쭉을 심고, 중앙 통로와 산책로를 비워요."""
     rng = np.random.default_rng(1882)
-    for side in (-1,1):
+    for side in (-1,1) if clumps else ():              # 걷기 장면은 잎 무늬 관목(walk-foliage.js)을 대신 심어요
         for i in range(17):
             a = 2.85+i*1.16
             x,z = RAMP_O + RAMP_DIR*a + side*RAMP_N*rng.uniform(3.27,3.61)
