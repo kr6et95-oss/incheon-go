@@ -62,6 +62,8 @@
 - [한국관광공사의 인천 도보 여행기](https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=2ec15022-74d9-4664-943d-0e11b33bf531)와 [인천광역시관광협의회의 황제의 계단 소개](https://www.incheontour.or.kr/place-emperor_stairs)를 참고했어요.
   두 OSM 계단 구간과 자유공원서로, 숲길이 만나는 위치를 기준으로 높이를 보간했어요. 30m 간격의 지형 자료로는 실제 계단 수나 쉼터의 길이를 알 수 없어 걷기에 맞게 정했어요. 계단 문양과 안내판도 게임용으로 그렸어요.
   [아이오아이의 차이나타운 디자인 계단사업 기본 및 실시설계](https://ioidesign0710.tistory.com/entry/차이나타운-디자인-계단사업)와 [인천광역시관광협의회 안내](https://www.incheontour.or.kr/place-emperor_stairs)를 참고했습니다. 붉은 바탕과 금빛 문양, 황좌, 구름과 산수, 장성과 도화원이라는 주제를 게임의 네 구간으로 압축했어요. 그림과 기와 담장의 둥근 정원 창은 직접 디자인했으며 실물의 정확한 도안과 배치는 아닙니다. [선린문 사진](https://www.eslc.go.kr/newsletter/201808/pdf/002.pdf#page=12)을 참고해 계단에서 보이는 정면에 한자 현판을 넣었습니다.
+- [인천투어 제물포구락부 외관 사진](https://itour.incheon.go.kr/ssst/ssst/detail.do?cotId=ITD21122909382535100), [서울신문 현장 취재](https://img.seoul.co.kr/news/plan/sentence-travel/2026/09/11/20260911014001), [경인일보의 정면 사진](https://v.daum.net/v/35t6J9nQwf)을 참고해 계단 중간에서 공원 쪽 2층 문으로 이어지게 했습니다.
+  지도상 남로와 숲길의 교차점, 게임 건물의 문턱을 높이 기준으로 삼고, 남쪽 사면에서 전망용 높이 보정을 일부 줄였어요. 계단 양 끝의 높이 차 11.6m와 계단참, 난간, 현관 연결로의 세부 위치는 게임용 추정치입니다.
 - 자유공원 남쪽 계단은 [인천연구원 공원녹지 정비 연구 77쪽](https://hanzhong.ii.re.kr/storage/report/BB0000032022.pdf#page=77)과 [연합뉴스 자유공원 답사](https://www.yna.co.kr/view/AKR20250312147100542)를 참고했어요.
   OSM의 자유공원남로 계단과 숲길 합류점을 따라 30m 지형 자료를 보간했어요. 계단참과 난간, 이정표는 게임용으로 구성했어요.
 - [자유공원 벚꽃길과 돌계단 사진](https://ktourtop10.kr/guide/01_guide.pdf#page=26)과 [공원 답사 사진](https://kimtj57.tistory.com/92)의 녹지 경계와 꽃 색을 참고했습니다. OSM 산책로를 따라 관목과 꽃, 자연석의 위치를 게임용으로 생성했고 길에서 떨어진 비탈의 작은 굴곡은 실측값이 아닙니다.

@@ -1057,6 +1057,7 @@ async function buildWorld(def) {
     sea.receiveShadow = true; sea.userData.layer = "ground"; addWaterShader(sea.material); root.add(sea);
   }
   if (extras.farView) root.add(makeFarView(extras.farView));   // 멀리 보이는 바다·섬·항구 크레인 (자유공원에서 내려다보는 인천항·월미도·영종도)
+  if (extras.spots?.["club-turn"]) root.add(clubDirections(extras.spots,extras.clubEdges));
   if (extras.woodland?.length) {
     const shrubs=jayuWoodland(extras.woodland);
     root.add(shrubs);
@@ -1122,6 +1123,47 @@ async function buildWorld(def) {
   cache.set(def.id, data);
   loadNeighbors(near, root, url, grid); // 둘레 랜드마크는 장면이 뜬 뒤 하나씩 나타나요
   return data;
+}
+
+// 계단을 내려오거나 남로에서 올라올 때 모두 보이도록 계단참에 양면 이정표를 둔다.
+function clubDirections(spots,edges) {
+  const [x,y,z]=spots["club-turn"],[u,,v]=spots["club-top"];
+  const yaw=Math.atan2(u-x,v-z),s=Math.sin(yaw),c=Math.cos(yaw);
+  const g=new THREE.Group();
+  g.position.set(x+s*1.54+c*2.51,y,z+c*1.54-s*2.51);
+  g.rotation.y=yaw;
+  const paint=new THREE.MeshLambertMaterial({color:0x243c37});
+  const bronze=new THREE.MeshLambertMaterial({color:0xc7a269});
+  const post=new THREE.Mesh(new THREE.CylinderGeometry(.048,.07,2.54,10),paint);
+  post.position.y=.96;g.add(post);
+  const finial=new THREE.Mesh(new THREE.SphereGeometry(.09,12,8),bronze);
+  finial.position.y=2.24;g.add(finial);
+  const panels=[];
+  for(const [h,title,back,sub] of [[1.88,"← 구락부 2층","구락부 2층 →","Jemulpo Club"],
+                                   [1.36,"자유공원남로 ↑","자유공원 ↑",""]]){
+    const plank=new THREE.Mesh(new THREE.BoxGeometry(1.38,.46,.105),paint);
+    plank.position.y=h;g.add(plank);
+    for(const side of [1,-1])panels.push({at:[0,h,side*.061],yaw:side>0?0:Math.PI,
+      w:1.33,h:.419,t:side>0?title:back,s:sub,bg:"#1d413a",fg:"#fff3db",edge:"#be995b"});
+  }
+  g.add(makeSigns(panels));
+  if (edges?.length) {
+    // 디딤판 앞의 화강석 코와 어두운 미끄럼 방지 띠. 충돌 격자에는 넣지 않는다.
+    const strips=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),
+      new THREE.MeshLambertMaterial(),edges.length*2);
+    const mat=new THREE.Matrix4(),tint=new THREE.Color();
+    edges.forEach(([a,b,d],i)=>{
+      const dx=a-g.position.x,dz=d-g.position.z;
+      const u=c*dx-s*dz,v=s*dx+c*dz;
+      mat.makeScale(3.995,.115,.065).setPosition(u,b-y-.05,v+.022);
+      strips.setMatrixAt(i*2,mat);strips.setColorAt(i*2,tint.setHex(0xc7bca7));
+      mat.makeScale(3.94,.009,.042).setPosition(u,b-y+.008,v+.08);
+      strips.setMatrixAt(i*2+1,mat);strips.setColorAt(i*2+1,tint.setHex(0x796f62));
+    });
+    strips.receiveShadow=true;
+    g.add(strips);
+  }
+  return g;
 }
 
 // 길 아래 지형과 같은 삼각형에서 읽은 높이와 경사를 따라 숲의 하층을 배치한다.
@@ -3741,7 +3783,7 @@ function voiceTick(on) {
 let zoneAt = 0;
 // 먼저 큰길을 걷고 황제의 계단을 거쳐 정상 광장 옆 산책로로 들어가요.
 // 그때그때 다음 구간만 탐색해 건물·옹벽을 가로지르는 지름길을 피합니다.
-function hillRoute(spots, club) {
+function hillRoute(spots, club, fromRoad = false) {
   const at = key => {
     const [x,y,z] = spots[key];
     return [x,z,y];
@@ -3749,7 +3791,8 @@ function hillRoute(spots, club) {
   if (club) return [
     at("p-monument"), at("p-start"), [366,-17,57.5], [392,-2,51],
     [410,12,47], [425,20,46], [419,42,49], [414,55,48],
-    at("club-top"), at("club-fork"), at("club-foot"), [387,104,33], at("p-club-start"), at("p-club"),
+    at("club-top"), at("club-turn"),
+    ...(fromRoad ? [at("club-fork"), at("club-foot")] : [at("p-club-start"), at("p-club")]),
   ];
   return [
     at("gate"), at("hwagyo"), at("lantern"), at("gonghwa"),
@@ -3772,7 +3815,9 @@ function toggleHillWalk(club = false) {
   endCoach();
   stopHillWalk();
   const up = club ? nearClub() : me.pos.x < world.spots.seonrin[0];
-  const route = hillRoute(world.spots, club);
+  // 남로에서 올라갈 때는 현관으로 되돌아가지 않고 서쪽 숲길 갈림목을 지난다.
+  const fromRoad = club && up && me.pos.z > world.spots["club-fork"][2]-1;
+  const route = hillRoute(world.spots, club, fromRoad);
   // 동상 광장에서 출발하면 연오정 옆 보행축을 따라 남쪽 계단으로 합류해요.
   if (club && !up && me.pos.x > 430 && me.pos.z > 48) {
     route.splice(0, 7, [449,64,49], [429,55,49], [421.6,51.4,48.7]);
@@ -3784,7 +3829,7 @@ function toggleHillWalk(club = false) {
   if (distance(rest[0]) < 2) rest.shift();
   world.hillWalk = { rest, up, club };
   fun.checkAt = 0;
-  if (club) toast(up ? "구락부 → 남쪽 계단 → 자유공원 기념탑" : "연오정 마당 → 남쪽 계단 → 제물포구락부");
+  if (club) toast(up ? "구락부 → 남쪽 계단 → 자유공원 기념탑" : "연오정 마당 → 남쪽 계단 → 구락부 2층 입구");
   else toast(up ? "황제의 계단 → 선린문 → 자유공원" : "선린문 → 황제의 계단 → 중화가");
 }
 function advanceHillWalk() {

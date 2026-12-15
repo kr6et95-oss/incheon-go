@@ -329,8 +329,17 @@ CLUB_AXIS = np.array([407.67,60.97])-CLUB_FOOT
 CLUB_LEN = np.linalg.norm(CLUB_AXIS)
 CLUB_AXIS /= CLUB_LEN
 CLUB_SIDE = np.array([-CLUB_AXIS[1],CLUB_AXIS[0]])
-CLUB_RUN = [0,2.1,12.0,15.6,26.4,28.7,41.6,CLUB_LEN]
-CLUB_LEVEL = [33.05,33.05,36.5,36.5,41.05,41.05,46.55,46.55]
+# 남로, 서쪽 숲길, 구락부 윗층 문턱, 공원 쪽을 별도 높이 기준으로 둔다.
+# 계단참과 단높이는 실측값이 아닌 보간값이다.
+CLUB_BASE = 33.36
+CLUB_PORCH = CLUB_BASE + 4.76
+CLUB_ENTRY = 20.65
+CLUB_RUN = [0,1.6,6.2,7.6,12.,15.6,18.9,22.45,30.4,32.3,41.6,CLUB_LEN]
+CLUB_LEVEL = np.repeat([33.05,34.78,36.5,CLUB_PORCH-.17,41.1,44.65],2)
+def club_point(t,d=0):
+    return CLUB_FOOT+t*CLUB_AXIS+d*CLUB_SIDE
+def by_porch(t,d):
+    return 16.8<t<24.3 and 1.4<d<12.3
 TRAIL_JUNCTIONS.append((390.2,85.,36.5))
 
 # 연오정 앞 무대와 관람석 사이도 하나의 광장이다. 분리된 포장 면 사이에 숲이 생기지 않도록 묶는다.
@@ -358,6 +367,13 @@ def H(x, z):
     dx,dz=x-CLUB_FOOT[0],z-CLUB_FOOT[1]
     along = dx*CLUB_AXIS[0]+dz*CLUB_AXIS[1]
     across = dx*CLUB_SIDE[0]+dz*CLUB_SIDE[1]
+    # 전망용 융기를 남쪽 사면에 그대로 적용하면 계단 위가 과하게 솟는다.
+    h -= 1.9*sstep(22,42,along)*(1-sstep(44,62,along))*(1-sstep(5,21,np.abs(across)))
+    # 자유공원남로에 면한 기단과 배면 2층 현관 앞의 수평 석재 바닥.
+    street = along-.15*across
+    h += (CLUB_BASE-h)*(1-sstep(1,5,np.abs(street-2.8)))*sstep(3,7,across)*(1-sstep(25,31,across))
+    patio = (1-sstep(1.87,4.65,np.abs(along-CLUB_ENTRY)))*sstep(1.6,3,across)*(1-sstep(10,14,across))
+    h += (CLUB_PORCH-.23-h)*patio
     width = 1-sstep(2.25,6.2,np.abs(across))
     h += width*sstep(-3,0,along)*(1-sstep(CLUB_LEN,CLUB_LEN+4,along))*(np.interp(along,CLUB_RUN,CLUB_LEVEL)-h)
     for cx,cz,y in TRAIL_JUNCTIONS:
@@ -556,7 +572,7 @@ def brick_paving(P,T,N,inner,hw,lift):
         band(side*inner,side*(inner+.22),1,6,True)
         band(side*(inner+.22),side*hw,3,6,True)
 
-def draw_steps(P, hw, lift, sides=None, ends=None):
+def draw_steps(P, hw, lift, sides=None, ends=None, edges=None):
     """OSM 계단(highway=steps)·가파른 산책길: 경사로가 아니라 같은 높이(16 cm)의 챌판과 디딤판, 양옆 돌턱으로 그려요.
     디딤판 길이는 땅 기울기를 따라 달라져요(가파르면 짧고, 완만하면 길어 쉼터처럼). 챌판은 살짝 기울여
     걷기 칸 계산에서 벽으로 보지 않게 해요(위에 패루 들보가 있어도 막히지 않게)."""
@@ -582,6 +598,12 @@ def draw_steps(P, hw, lift, sides=None, ends=None):
         return np.array([x, z]), side / length if length > 1e-6 else N[k]
     Y = [ya + rise * (k + 0.5) + lift for k in range(n)]
     if sides is not None: Y[0], Y[-1] = ya + lift, yb + lift
+    if edges is not None:
+        for t,y in zip(sk[:-1],Y):
+            x,z=at(t)[0]
+            edges.append([round(float(v),4) for v in (x,y,z)])
+        x,z=P[-1]
+        edges.append([float(x),yb+lift,float(z)])
     lo_s = list(sk[:-1]); hi_s = list(sk[1:]); NOSE = 0.09
     # 디딤판은 끝까지 이어 깔고(걷기 칸이 칸 가운데 한 점으로 바닥을 읽어서, 틈이 있으면 막혀요), 챌판은 위 디딤판 코 밑으로 살짝 들어가게 기울여요
     for k in range(n):
@@ -714,6 +736,7 @@ def hill_stairs():
                 GLOW["red"].append([float(x),y+2.56,float(z-side*.55)])
 hill_stairs()
 
+CLUB_EDGES = []
 def club_stairs():
     # 돌턱과 손잡이가 합류하는 숲길을 막지 않도록 각 계단참에서 끊어요.
     bronze, cap = hexcol("#40574e"), hexcol("#c3ac80")
@@ -727,13 +750,15 @@ def club_stairs():
                 clear_tread(r,t,ya+.17)
                 soft_quad(m,*[(x,ya+.17,z) for x,z in (p,q,r,t)],STEP_C,STEP_C2,.5)
             continue
-        draw_steps(P,2.,.17,ends=(ya,yb))
+        draw_steps(P,2.,.17,ends=(ya,yb),edges=CLUB_EDGES)
         for side in (-1,1):
             def rail(t,offset):
                 x,z=CLUB_FOOT+t*CLUB_AXIS+side*2.09*CLUB_SIDE
                 return (x,ya+(yb-ya)*(t-a)/(b-a)+offset,z)
-            for off in (.83,1.13):
-                MD.beam(rail(a,off),rail(b,off),.064,.068,bronze)
+            for off in (.73,1.13):
+                MD.beam(rail(a,off),rail(b,off),.072,.078,WOOD_D if off>1 else bronze)
+            for d in np.arange(a+.24,b-.13,.31):
+                MD.box(rail(d,.565),(.034,.54,.034),bronze)
             for d in np.linspace(a,b,1+math.ceil((b-a)/1.65)):
                 MD.box(rail(d,.81),(.095,.71,.095),bronze)
                 MD.box(rail(d,1.17),(.125,.06,.125),cap)
@@ -2053,7 +2078,7 @@ def jemulpo_club():
 
     # 비탈 윗변의 높이를 기준으로 잡으면 길 쪽에 5 m 넘는 빈 벽이 생긴다.
     # 정면을 기준으로 뒤층이 언덕에 묻히는 구조를 잡고, 창은 노출된 층에만 낸다.
-    base = H1(*F) - .22
+    base = CLUB_BASE
     eaves = 9.0
     body(P, base + eaves - H(P[:,0], P[:,1]).max(), hexcol("#f2ebdf"))
     cream, ivory, stone, ochre, sill, wood, oak, glass, zinc, seam, iron = map(hexcol, (
@@ -2142,42 +2167,62 @@ def jemulpo_club():
         else:
             xs = np.linspace(-w/2+1.87,w/2-1.87,7 if w>16 else 5)
         for x in xs:
+            if out @ N < -.99 and x>4: continue  # 뒤쪽 현관의 박공과 창이 겹치지 않게 한다.
             window(M,x,5.33,0,2.6)
             g = H1(*(mid + np.array([out[1],-out[0]])*x + out*.25))-base
             if g < 1.82: window(M,x,2.0,0,1.88)
         place(m,M,mid[0],base,mid[1],math.atan2(*out))
 
     M = Mesh()
-    # 두 짝 목문, 채광창, 놋쇠 손잡이, 작은 박공지붕.
-    M.box((0,1.39,.72),(2.12,2.84,.25),wood)
-    for s in (-1,1):
-        x = s*.46
-        M.box((x,1.51,.86),(.88,2.42,.09),oak)
-        M.box((x,1.64,.92),(.65,.57,.05),wood)
-        M.box((x,2.37,.92),(.68,1.42,.05),glass)
-        win_frame(M,x-.34,x+.34,2.37,3.79,.95,wood,t=.052,d=.04,mull=1,transom=3.08)
-        M.box((s*.12,2.23,.99),(.044,.34,.09),GOLD)
-        M.box((1.19*s,1.46,2.01),(.145,3.03,.145),wood)
-        M.beam((1.19*s,3.78,2.01),(.65*s,4.37,2.01),.11,.11,oak)
-        M.quad((0,5.09,.64),(0,5.09,2.39),(1.63*s,4.42,2.39),(1.63*s,4.42,.64),zinc)
-        M.beam((0,5.09,2.39),(1.63*s,4.42,2.39),.12,.13,wood)
-        M.tri((0,5.09,2.22),(1.63*s,4.42,2.22),(0,4.42,2.22),oak)
-    M.box((0,3.97,2.12),(2.65,.52,.21),wood)
-    px,pz = site(0,2.25)
-    SIGNS.append(dict(at=[px,base+4.23,pz], yaw=yaw,w=2.49,h=.46,t="제물포구락부",
-                      bg="#42271e",fg="#fff5cc",edge="#c99d65"))
-    slab(M,-1.43,1.43,-1.44,1.48,.74,2.25,stone,top=sill)
-    count = 14
-    rise = (base+1.48-H1(*site(0,6.45))-.08)/count
-    for j in range(count):
-        v = 2.25+j*.3
-        y = 1.48-rise*(j+1)
-        slab(M,-1.43,1.43,-2.15,y,v,v+.3,stone,top=sill)
-        for s in (-1,1):
-            if j%3==0 or j==13: M.box((1.33*s,y-.04,v+.12),(.056,.96,.056),iron)
-    for s in (-1,1):
-        M.beam((1.33*s,2.4-rise,2.37),(1.33*s,2.4-14*rise,6.27),.077,.077,wood)
+    # 도로 쪽은 닫힌 옛 출입구. 관람객은 계단 중간에서 북쪽 윗층으로 접근한다.
+    for side in (-1,1):
+        slab(M,min(0,side*.86),max(0,side*.86),1.48,3.95,.59,.72,wood)
+        for j in range(3):
+            slab(M,side*.44-.32,side*.44+.32,1.7+j*.71,2.28+j*.71,.72,.77,oak)
     place(m,M,F[0],base,F[1],yaw)
+    rear=(P[0]+P[1])/2-right*6.1
+    door=Mesh()
+    door.box((0,-.3,.44),(3.24,3.27,.88),ivory)
+    door.box((0,0,.94),(2.18,2.61,.19),wood)
+    for side in (-1,1):
+        door.box((side*.493,.025,1.06),(.95,2.46,.1),hexcol("#a34329"))
+        for j in range(3):
+            for k in range(2):
+                door.box((side*(.29+k*.395),1.11+j*.411,1.118),(.34,.349,.028),glass)
+        for off in (.29,.68):
+            door.box((side*off,.16,1.12),(.32,.73,.045),oak)
+        door.box((side*.108,.87,1.18),(.043,.45,.062),GOLD2)
+        door.quad((0,3.68,-.15),(0,3.68,1.68),(side*1.97,2.95,1.68),(side*1.97,2.95,-.15),zinc)
+        door.tri((0,3.61,1.5),(side*1.89,2.91,1.5),(0,2.91,1.5),oak)
+        door.beam((0,3.68,1.68),(side*1.97,2.95,1.68),.115,.15,wood)
+        door.box((side*1.41,2.37,1.02),(.11,.6,.14),wood)
+        door.beam((side*1.41,2.56,1.06),(side*1.41,2.92,1.44),.093,.093,wood)
+    door.box((0,2.63,1.1),(1.92,.37,.12),wood)
+    place(m,door,rear[0],CLUB_PORCH,rear[1],yaw+math.pi)
+    px,pz=rear-N*1.18
+    SIGNS.append(dict(at=[px,CLUB_PORCH+2.81,pz],yaw=yaw+math.pi,w=1.88,h=.34,t="제물포구락부",
+                      bg="#42271e",fg="#fff5cc",edge="#c99d65"))
+    # 연결로의 포장과 아래쪽 석축, 목재 손스침. 하단 숲길은 그대로 통과 가능하다.
+    for j in range(10):
+        d=1.99+j*.84
+        for k in range(4):
+            t=18.99+k*.83
+            wbox(m,CLUB_FOOT,CLUB_AXIS,CLUB_SIDE,t,t+.83,CLUB_PORCH-1.48,CLUB_PORCH,d,d+.84,
+                 stone,top=sill if (j+k)%3 else hexcol("#d2c8b8"))
+            wbox(MD,CLUB_FOOT,CLUB_AXIS,CLUB_SIDE,t,t+.018,CLUB_PORCH,CLUB_PORCH+.007,d,d+.84,stone)
+    def rail(t,d,y):
+        x,z=club_point(t,d)
+        return (x,CLUB_PORCH+y,z)
+    for t,end in ((19.1,6.7),(22.18,10.22)):
+        for d in np.linspace(2.24,end,6):
+            MD.box(rail(t,d,-.1),(.085,1.05,.085),iron)
+        for y in (.43,.94):
+            MD.beam(rail(t,2.24,y),rail(t,end,y),.083,.078,oak if y>.8 else iron)
+    for j in range(3):
+        for k in range(5):
+            d=2.08+k*.88+.28*(j%2)
+            wbox(MD,CLUB_FOOT,CLUB_AXIS,CLUB_SIDE,18.89,19.,CLUB_PORCH-1.17+j*.38,
+                 CLUB_PORCH-.81+j*.38,d,d+.855,stone if (k+j)%2 else sill)
 
     # 경사진 마당을 따라 꽃과 화강석을 놓고 중앙 통행로는 비운다.
     rng = np.random.default_rng(1901)
@@ -2192,14 +2237,11 @@ def jemulpo_club():
         x,z = site(s*8.65,5.85)
         JPK.broad_tree(m,x,z,H1(x,z)-.14,7.35,rng,cols=[hexcol(c) for c in
                        ("#f7c5ce","#ffdcd9","#f5cbdd","#e5a6ba")],close=True,root_depth=1.0)
-    for j in range(12):
-        v = 6.4+j*.55
-        for i in range(-3,3):
-            corners = [site(i*.55+u,v+d) for u,d in ((0,0),(0,.55),(.55,.55),(.55,0))]
-            m.quad(*[(x,H1(x,z)+.085,z) for x,z in corners],sill if (i+j)%2 else hexcol("#c8bfae"))
-    for key,d in (("p-club",7.4),("p-club-start",12.)):
-        x,z = site(0,d)
-        SPOT[key] = (float(x),H1(x,z)+.1,float(z))
+    for key,t,d,y in [("p-club",CLUB_ENTRY,8.5,CLUB_PORCH),("club-turn",CLUB_ENTRY,0,CLUB_PORCH),
+                      ("p-club-start",CLUB_ENTRY,2.5,CLUB_PORCH)]:
+        x,z=club_point(t,d)
+        SPOT[key]=(float(x),float(y),float(z))
+    mark_poly(np.array([club_point(t,d) for t,d in [(17,1),(24,1),(24,12),(17,12)]]))
 jemulpo_club()
 # 산책길 이야기 자리: 길 위 점 중 정한 곳에 가장 가까운 점
 _PP = np.concatenate(PPATHS) if PPATHS else np.array([[300.0, -40.0]])
@@ -2328,7 +2370,7 @@ def south_garden():
     # 양쪽 돌단 사이에 철쭉을 심고, 서쪽 숲길과 만나는 곳은 여유 있게 연다.
     for sign in (-1,1):
         for t in np.arange(3.2,41.6,.86):
-            if 11<t<16.6 or 26<t<29: continue
+            if 11<t<16.6 or 30<t<32.5 or by_porch(t,sign*3): continue
             q=point(t,sign*rng.uniform(2.87,3.28))
             shrub(q,rng.uniform(.48,.76),[0,1,None,3,2,None][int(t/3)%6])
             u=point(t,sign*rng.uniform(3.7,4.35))
@@ -2339,7 +2381,7 @@ def south_garden():
             light(point(t,sign*2.62))
     # 수관 사이로 정자와 구락부 지붕을 볼 수 있도록 높이와 수종을 섞는다.
     for t,d,h,pink in [(7,-5.3,8,True),(20,-6,10,False),(27,-8,8,True),(34,-5.8,9,False),
-                       (39,-11,11,False),(23,6.1,9,False),(31,5.6,8,True),(38,6.4,10,False)]:
+                       (39,-11,11,False),(26,6.1,9,False),(31,5.6,8,True),(38,6.4,10,False)]:
         x,z=point(t,d)
         JPK.broad_tree(m,x,z,H1(x,z)-.16,h,rng,cols=CHERRY if pink else FCOL,close=True,root_depth=1.3)
         if pink: cherry_trees.append([float(x),H1(x,z),float(z),h])
@@ -2347,7 +2389,7 @@ def south_garden():
         t,d=rng.uniform(18,41),rng.uniform(5,13)
         if rng.random()<.55: d=-d
         x,z=point(t,d)
-        if d>0 and t<21 or near_path(np.array([x]),np.array([z]))[0]<2.4: continue
+        if d>0 and t<25 or near_path(np.array([x]),np.array([z]))[0]<2.4: continue
         shrub((x,z),rng.uniform(.62,1.48))
     # 구락부 앞 화단의 바깥쪽에 낮은 돌 테와 주철 울타리를 둔다.
     a,b,N,width=edge_facing_road(_CLUBP)
@@ -2683,8 +2725,8 @@ BOARD = build(info_board)
 for x,z,yaw,up,down in [
     (393.6,-5.4,-2.05,"연오정 · 구락부","한미수교 기념탑"),
     (416.4,55.6,-.62,"연오정 · 동상","제물포구락부"),
-    (392.7,86.8,-.62,"자유공원","제물포구락부"),
-    (384.9,96.8,-.62,"자유공원","구락부 ↙")]:
+    (392.7,86.8,-.62,"자유공원","구락부 2층 ↑"),
+    (384.9,96.8,-.62,"자유공원","구락부 2층 ↑")]:
     y=H1(x,z)
     place(m,BOARD,x,y,z,yaw=yaw)
     for angle,title in ((yaw,up),(yaw+math.pi,down)):
@@ -2888,6 +2930,8 @@ def woodland_sites():
     sites=[]
     for i in np.flatnonzero(good):
         a,b=x[i],z[i]
+        delta=np.array([a,b])-CLUB_FOOT
+        if by_porch(delta@CLUB_AXIS,delta@CLUB_SIDE): continue
         ix,iz=int(a-OX0),int(b-OZ0)
         if (BOCC[iz-1:iz+2,ix-1:ix+2].any() or PLAZOCC[iz-1:iz+2,ix-1:ix+2].any()
                 or not PARKOCC[iz,ix] or VIEW_CUT(a,b)): continue
@@ -2902,7 +2946,7 @@ def woodland_sites():
     print("woodland sites",len(sites))
     return sites
 
-extras = {"woodland": woodland_sites(), "stairArt": STAIR_ART, "steam": STEAM, "water": -50.0, "minWalkY": -0.5, "spots": SPOTS, "signs": SIGNS, "backdrop": "town", "camCollide": 1, "camFar": 7000, "farView": FAR, "night": NIGHT, "peopleFar": 190,
+extras = {"clubEdges": CLUB_EDGES, "woodland": woodland_sites(), "stairArt": STAIR_ART, "steam": STEAM, "water": -50.0, "minWalkY": -0.5, "spots": SPOTS, "signs": SIGNS, "backdrop": "town", "camCollide": 1, "camFar": 7000, "farView": FAR, "night": NIGHT, "peopleFar": 190,
           "cherry": [sp(p) + [round(float(p[3]), 2)] for p in cherry_trees],
           "ground": {"y": -0.6, "color": "#a49d90", "hole": [[OX0, OZ0], [OX1, OZ0], [OX1, OZ1], [OX0, OZ1]], "holes": [_clamp(SEA)]}}
 save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "chinatown-movers.glb"), "chinatown movers", extras)
