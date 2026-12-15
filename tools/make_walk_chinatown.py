@@ -652,6 +652,7 @@ def park_walk(Q, hw, lift, c1, c2, curb=False):
                 MD.quad(top0, top1, (xx, min(y1, H1(xx, zz)) - 0.8, zz), (x, min(y0, H1(x, z)) - 0.8, z), CHEEK_C)
                 if lip:
                     MD.quad((u[0], y0, u[1]), (v[0], y1, v[1]), top1, top0, STEP_C)
+STAIR_ART = []
 def hill_stairs():
     """쉼터가 있는 황제의 계단. 계단 옆 석축과 난간은 길찾기를 방해하지 않게 나눠 그려요."""
     stone, edge, gold, red, pine = map(hexcol, ["#d0c5b1","#978e82","#f2b644","#ac3326","#31564c"])
@@ -676,12 +677,11 @@ def hill_stairs():
             if landing: continue
             # 챌판을 안쪽으로 눕혀서 보행 격자가 수직 벽으로 판정하지 않아요.
             lo = y-(h1-h0)/n if k else h0+.11
-            colors = [red, gold, DAN_G, DAN_B, gold, rail]
-            count = 24 if town else 1
-            for j in range(count):
-                d,dd = hw*(2*j/count-1),hw*(2*(j+1)/count-1)
-                c = colors[(min(j,count-1-j)+k//2+i)%6] if town else RISER_C
-                m.quad(point(x,lo,d),point(x+.095,y,d),point(x+.095,y,dd),point(x,lo,dd),c)
+            # Store the actual lower and upper edges so the continuous mural follows each riser.
+            m.quad(point(x,lo,-hw),point(x+.095,y,-hw),point(x+.095,y,hw),point(x,lo,hw),red if town else RISER_C)
+            if town:
+                if k == 0: STAIR_ART.append([])
+                STAIR_ART[-1].append([x,lo,hill_z(x),x+.095,y,hill_z(x+.095),hw])
             for side in (-1,1):
                 d = side*hw
                 top = float(hill_y(x))+.44
@@ -2460,7 +2460,7 @@ def freedom_square():
         m.cyl(STAGE,radius,radius,y-.47,y+level,c,seg=64)
     for k in range(-20,21):
         x=k*.25; half=math.sqrt(5.31**2-x*x)
-        MD.box((396.7+x,y+.61,25.3),(.016,.006,2*half),WOOD_D)
+        MD.box((396.7+x,y+.622,25.3),(.021,.012,2*half),WOOD_D)
     for r in (11.5,13.7,15.9):
         for a in np.linspace(.06,1.55,12):
             if abs(a-.78)<.16: continue
@@ -2531,17 +2531,48 @@ def park_planting():
                 leaf_clump(MD,(x,h+.2,z),(r,r*.78,r),i,FCOL[i%5],seed=i*11,n=8,k=5)
                 if i%3==0:flower(q+N[i]*.52,colors[i%5])
                 if i%5==0:ellipsoid(MD,(x+.55,h-.14,z),(.83,.63,.88),i,STONE_G,n=8,k=5)
+    # Low evergreen groups behind the stage. Keep the uphill walk and sightline open.
+    for i,a in enumerate(np.linspace(1.95,5.33,49)):
+        q=STAGE+np.array([math.cos(a),math.sin(a)])*rng.uniform(10.6,12.2)
+        x,z=q; iz,ix=int(z-OZ0),int(x-OX0)
+        if OCC[iz,ix] or near_path(x,z)[0]<2.2: continue
+        h=H1(x,z)
+        leaf_clump(MD,(x,h+.28,z),(1.15,.81,1.04),a,FCOL[i%5],seed=i+30,n=10,k=6)
+        if i%3: flower(STAGE+(q-STAGE)*.91,colors[(i//7)%5])
     # 황제의 계단 서측 돌축대와 비탈의 초목
     for x in np.arange(161,218,1.0):
         z=hill_z(x)-3.17; h=H1(x,z)
         if BOCC[int(z-OZ0),int(x-OX0)]: continue
         for j in range(3): MD.box((x,h-.56+j*.33,z),(.987,.316,.55),STONE_G if j%2 else STONE_W)
         flower((x,z-.14),colors[int(x//7)%5])
+
+def garden_windows():
+    # Stepped tiled garden wall along the north retaining bank, clear of the landings.
+    blue,teal,cream=map(hexcol,("#23474c","#427672","#f2dfb6"))
+    for index,flight in enumerate(STAIR_ART):
+        a,b=flight[0][0],flight[-1][0]
+        for j in range(3):
+            w=(b-a-.5)/3
+            x=a+.25+w*(j+.5)
+            z=hill_z(x)-3.25
+            y=float(hill_y(x))
+            if BOCC[int(z-OZ0),int(x-OX0)]: continue
+            wall=Mesh()
+            wall.box((0,-1.35,0),(w,3.68,.26),hexcol("#ae3725"))
+            wall.box((0,.44,.14),(w-.2,1.51,.06),cream)
+            wall.box((0,.36,.17),(w,.105,.11),WOOD_R)
+            for u in (-w/2+.09,w/2-.09):
+                wall.box((u,-.75,.135),(.19,3.15,.18),WOOD_R)
+                wall.box((u,1.88,.18),(.23,.09,.23),GOLD2)
+            tile_eave(wall,-w/2,w/2,2.56,2.31,-.18,.43,blue,teal,WOOD_R,DAN_G,rib=.19,curl=.12)
+            place(MD,wall,x,y,z)
+            SIGNS.append(dict(at=[x,y+1.21,z+.195],yaw=0,w=1.46,h=1.46,story="garden",panel=index*3+j))
 _street_rng=np.random.default_rng(212)
 historic_walk()
 neighbourhood()
 freedom_square()
 park_planting()
+garden_windows()
 # D) 차이나타운 큰길 먹거리 수레. 진열대 앞을 열어 둬서 빵이 불투명한 유리에 가리지 않아요.
 def food_cart(M, dumplings, body=False):
     face = hexcol("#a32221" if dumplings else "#165a53")
@@ -2830,7 +2861,7 @@ NIGHT = {"glow": GLOW, "spots": [{"at": [float(MON[0] + sx * 9), _mon_y, float(M
                                  for sx, sz in ((-1, -1), (1, 1), (-1, 1), (1, -1))],              # 앞 둘(대각선)만 진짜 빛: 양쪽 무리를 다 비춰요
          "warm": [[float(SJR[0]), Y_SJR + 6.0, float(SJR[1])], [424.0, H1(424.0, 51.0) + 3.0, 51.0], [225.0, H1(225.0, -28.0) + 6.5, -28.0], [float(gp[0]), gh + 6.5, float(gp[1])]]}
 print("night glows", {k: len(v) for k, v in GLOW.items()})
-extras = {"steam": STEAM, "water": -50.0, "minWalkY": -0.5, "spots": SPOTS, "signs": SIGNS, "backdrop": "town", "camCollide": 1, "camFar": 7000, "farView": FAR, "night": NIGHT, "peopleFar": 190,
+extras = {"stairArt": STAIR_ART, "steam": STEAM, "water": -50.0, "minWalkY": -0.5, "spots": SPOTS, "signs": SIGNS, "backdrop": "town", "camCollide": 1, "camFar": 7000, "farView": FAR, "night": NIGHT, "peopleFar": 190,
           "cherry": [sp(p) + [round(float(p[3]), 2)] for p in cherry_trees],
           "ground": {"y": -0.6, "color": "#a49d90", "hole": [[OX0, OZ0], [OX1, OZ0], [OX1, OZ1], [OX0, OZ1]], "holes": [_clamp(SEA)]}}
 save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "chinatown-movers.glb"), "chinatown movers", extras)

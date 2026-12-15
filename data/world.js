@@ -853,7 +853,7 @@ window.INCHEON_GO_WORLD = {
         start: "start", startLook: "gate", startPitch: .15,
         fwLift: 45,   // 불꽃놀이: 건물 위로 보이게 더 높이 쏘아요
         ambience: "차이나타운 골목 사람들",
-        model: { url: "./assets/walk/chinatown.glb?v=20261215u", parts: "./assets/walk/chinatown-movers.glb?v=20261215u", detail: "./assets/walk/chinatown-detail.glb?v=20261215u", detailFar: 150, detailPhone: true, brightness: 0.95 },
+        model: { url: "./assets/walk/chinatown.glb?v=20261215v", parts: "./assets/walk/chinatown-movers.glb?v=20261215v", detail: "./assets/walk/chinatown-detail.glb?v=20261215v", detailFar: 150, detailPhone: true, brightness: 0.95 },
         // 자유공원도 같은 장면이에요(아래 jayu-park 의 walk.scene). 맥아더 장군 동상은 지도 모형을 실제 자리·땅 높이에 세워요.
         neighbors: [{ id: "macarthur-statue", at: [482.4, 79.7], lift: 49.87, solid: true }],
         fragments: [
