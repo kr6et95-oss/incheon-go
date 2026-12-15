@@ -1067,7 +1067,7 @@ async function buildWorld(def) {
   // 배 뒤 물결 자국은 장면마다 따로 둬요: 새 장면을 불러오는 동안 지금 장면의 자국은 그대로, 다시 열 때 그 장면 것으로 바꿔 끼워요(open).
   const keepWakes = wakes.splice(0);
   let movers3d, ownWakes;
-  try { movers3d = setupMovers(movers?.scene, extras.canal, extras.taxi, typeof extras.water === "number" ? extras.water : -0.75, { grid, crowd: def.walk?.crowd, lines: crowdLines }); }
+  try { movers3d = setupMovers(movers?.scene, extras.canal, extras.taxi, typeof extras.water === "number" ? extras.water : -0.75, { grid, crowd: def.walk?.crowd, lines: crowdLines, market: !!extras.steam?.length }); }
   finally { ownWakes = wakes.splice(0, wakes.length, ...keepWakes); }   // 실패해도 지금 장면의 자국은 제자리로
   // 넓은 장면은 칸(타일)마다 나눠 저장돼 있어요: 카메라에서 먼 칸은 안 그려요 (안개 너머라 티가 안 나요. 휴대폰은 더 가깝게)
   const tiles = [];
@@ -1085,6 +1085,24 @@ async function buildWorld(def) {
   let crowd = null;
   try { crowd = makeCrowd(statics.scene, grid); if (crowd) root.add(crowd.group); } catch (err) { console.warn("배경 사람을 세우지 못했어요 (굽힌 모양 그대로)", err); crowd = null; }
   const data = { crowd, root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, viewFar: +extras.viewFar || 1, camFar: +extras.camFar || 0, night: extras.night || null, wakes: ownWakes, camMax: +extras.camMax || 0, dusk: Math.min(1, Math.max(0, +extras.dusk || 0)) };
+  if (extras.steam?.length) {
+    data.steam = makeStreetSteam(root, extras.steam);
+    addMarketMurals(root);
+    // 홍등 고리 아래 몸통과 가게 차양 끝에 빛 번짐을 맞춘다.
+    const glow = extras.night?.glow;
+    if (glow) {
+      glow.red = (glow.red || []).map(([x,y,z]) => [x,y-.5,z]);
+      glow.shop = [];
+      for (const sign of extras.signs || []) {
+        if (!sign.market || sign.vertical || sign.s || sign.t.includes("짜장면") || sign.w < 3.51) continue;
+        const [x,y,z] = sign.at, a = sign.yaw;
+        for (const side of [-1,1]) {
+          const d = (side<0 ? -.375 : .375)*(sign.w-.12);
+          glow.shop.push([x+.65*Math.sin(a)+d*Math.cos(a),y-1.16,z+.65*Math.cos(a)-d*Math.sin(a)]);
+        }
+      }
+    }
+  }
   if (extras.cherry?.length) data.petals = makeJayuPetals(root, extras.cherry);
   if (data.spots["club-foot"]) data.butterflies = gardenButterflies(root, data.night?.glow?.lamp || []);
   cache.set(def.id, data);
@@ -1093,24 +1111,233 @@ async function buildWorld(def) {
 }
 
 // ── 글자판: extras.signs = [{ t: 큰 글씨, s: 작은 글씨, at: [x, y, z], yaw, w, h (m), bg, fg, edge }] ──
+// 기와담 타일 벽화. 현장 사진의 색과 구획을 참고해 고사별 풍경과 인물을 그린다.
+function storyPanel(it) {
+  const chu = it.story === "chu", i = it.panel;
+  const titles = chu ? ["홍문의 연회","한신의 등장","한중으로 가는 길","초한의 대치","홍구의 약속","사면초가","오강의 이별","한나라의 시작"]
+    : ["도원결의","삼고초려","적벽의 바람","초선차전","형주의 봄","출사표"];
+  const c = document.createElement("canvas"); c.width=768; c.height=432;
+  const g = c.getContext("2d"), ink="#293638", gold="#d5a75c", red="#a23929";
+  let seed = (chu ? 371 : 917)+i*71;
+  const random = () => (seed = seed*16807%2147483647)/2147483647;
+  const fill = (color,...points) => {
+    g.fillStyle=color; g.beginPath();
+    for (const [x,y] of points) g.lineTo(x,y);
+    g.closePath(); g.fill();
+  };
+  const circle=(x,y,r,color)=>{g.fillStyle=color;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();};
+  const sky=g.createLinearGradient(0,0,0,350);
+  sky.addColorStop(0,["#8fb9b0","#dd9859","#96b6cb","#7a93a0"][i%4]);
+  sky.addColorStop(1,"#fff0c9");g.fillStyle=sky;g.fillRect(0,0,768,432);
+  circle(160+random()*390,72+random()*51,42,"#fbe6b8");
+  for (let j=0;j<3;j++) {
+    const points=[];
+    for(let x=0;x<=780;x+=15) points.push([x,129+j*49+Math.sin(x*.017+i+j)*39+Math.sin(x*.048+j)*13+random()*12]);
+    fill(["#81958a","#536f68","#294f4c"][j],[0,360],...points,[780,360]);
+  }
+  g.fillStyle="#86aaa2";g.fillRect(0,253,768,135);
+  for(let n=0;n<60;n++) {g.fillStyle="#cdd8b7";g.fillRect(760*random(),256+random()*94,6+random()*60,2);}
+  function pavilion(x,y,k) {
+    g.save();g.translate(x,y);g.scale(k,k);
+    for(let j=0;j<2;j++) {
+      g.fillStyle=red; g.fillRect(-57,-58,114,58);
+      for(let d=-48;d<=48;d+=19){g.fillStyle=gold;g.fillRect(d,-48,13,34);}
+      fill(ink,[-100,-80],[-62,-72],[-25,-89],[0,-107],[25,-89],[62,-72],[100,-80],[80,-55],[-80,-55]);
+      g.fillStyle=gold;g.fillRect(-80,-58,160,5);
+      g.translate(0,-73);g.scale(.71,.71);
+    }
+    g.restore();
+  }
+  const boat = chu ? i===6 : i===2 || i===3;
+  if (boat) {
+    for (let j=0;j<4;j++) {
+      const x=90+j*138, y=267+(j%2)*24;
+      fill("#593b28",[x-68,y-14],[x+54,y-9],[x+76,y-22],[x+44,y+8],[x-46,y+8]);
+      fill("#eed29d",[x-39,y-26],[x+4,y-121],[x+26,y-31]);
+      g.fillStyle=ink;g.fillRect(x, y-132,4,130);
+    }
+  } else pavilion(i%2 ? 190 : 484,251,.7+random()*.5);
+  fill("#807641",[0,309],[171,269],[351,314],[591,276],[768,297],[768,432],[0,432]);
+  // 두루마리·성문·복숭아나무 등 이야기의 중심 소재에 맞춰 앞뒤 층을 나눈다.
+  if ((chu && (i===4||i===7)) || (!chu && i===4)) {
+    g.fillStyle="#ac8764"; g.fillRect(0,224,632,45);
+    for(let b=0;b<630;b+=29) g.fillRect(b,211,19,21);
+    g.fillStyle=ink;g.fillRect(i%2?164:458,223,49,46);
+  }
+  const party=chu ? [4,2,3,2,2,1,2,4][i] : [3,3,2,2,3,1][i];
+  for(let j=0;j<party;j++) {
+    const x=(i%2 ? 408 : 125)+(j-(party-3)*.5)*78, y=353-random()*22, robe=[red,"#286968","#443b5b","#9b5b2f"][(i+j)%4];
+    fill(ink,[x-39,y],[x-22,y-94],[x+21,y-94],[x+42,y]);
+    fill(robe,[x-32,y-7],[x-17,y-93],[x+17,y-93],[x+36,y-7]);
+    fill(gold,[x-17,y-91],[x+13,y-55],[x+7,y-51]);
+    g.fillStyle=ink;g.fillRect(x-28,y-42,56,6);
+    g.fillStyle=gold;g.fillRect(x-23,y-42,9,6);
+    fill(robe,[x-14,y-92],[x-33,y-81],[x-42,y-51],[x-17,y-49],[x+4,y-74]);
+    fill(gold,[x-42,y-51],[x-18,y-49],[x-19,y-54],[x-42,y-56]);
+    circle(x,y-109,19,ink);circle(x+(j>0?-5:5),y-106,14,"#edbe86");
+    circle(x+(j>0?-11:11),y-108,2,ink);
+    fill(ink,[x-13,y-99],[x+11,y-98],[x+2,y-70]);
+    g.fillStyle=ink;g.fillRect(x-21,y-126,42,12);circle(x,y-131,8,ink);
+  }
+  for(let j=0;j<125;j++) circle(random()*750,360+random()*44,2+random()*6,["#502f21","#aa602e","#42543b"][j%3]);
+  if (!chu && !i) {
+    fill("#533c33",[4,335],[52,277],[85,118],[226,35],[206,21],[59,93],[8,217]);
+    for(let j=0;j<270;j++)circle(random()*620,random()*75,random()*11,j%3?"#f2a5a3":"#ffe0ca");
+  } else if((chu && !i)||(!chu && i===5)) {
+    g.fillStyle="#692f23";g.fillRect(112,301,274,17);g.fillRect(134,308,12,52);g.fillRect(354,308,12,52);
+    g.fillStyle="#f6d898";g.fillRect(148,291,155,10);
+    for(const x of [142,191,243,323])circle(x,289,9,"#fff1cc");
+  } else {
+    for(let j=0;j<7;j++){
+      const x=40+random()*490,y=38+random()*53;
+      fill(ink,[x-17,y-6],[x,y],[x+17,y-8],[x,y+5]);
+    }
+  }
+  g.fillStyle="#fff0ce";g.fillRect(633,0,135,432);
+  g.fillStyle=ink;g.textAlign="center";g.font="bold 35px serif";
+  Array.from(titles[i].replaceAll(" ","")).forEach((ch,j)=>g.fillText(ch,702,55+43*j));
+  g.fillStyle=red;g.fillRect(653,350,96,45);g.fillStyle="#fff5dc";g.font="bold 25px serif";
+  g.fillText(chu?"초한지":"삼국지",701,382);
+  g.fillStyle="rgba(43,35,28,.17)";
+  for(let x=0;x<768;x+=48)g.fillRect(x,0,1,432);
+  for(let y=0;y<432;y+=48)g.fillRect(0,y,768,1);
+  g.lineWidth=11;g.strokeStyle="#f1ddbb";g.strokeRect(0,0,768,432);
+  return c;
+}
+
 // 모형(꼭짓점 색)으로는 한글을 쓰기 어려워, 그림판에 써서 판(앞면만)으로 세워요. 빛을 받지 않는 재질이라 어두운 실내에서도 읽혀요.
 function makeSigns(list) {
   const g = new THREE.Group(); g.name = "walk-signs"; const fam = '"Pretendard", "Noto Sans KR", sans-serif';
+  // 같은 모양의 양면 간판과 가로 현판은 글씨를 한 번만 그리고 묶어서 렌더링해요.
+  const shops = new Map();
   for (const it of list) {
     if (!Array.isArray(it.at) || !(it.w > 0) || !(it.h > 0)) continue;
-    const pxH = it.h >= 0.9 ? 320 : it.h >= 0.4 ? 192 : 128, pxW = Math.max(64, Math.min(2048, Math.round((pxH * it.w) / it.h)));
+    if (it.story) {
+      const key = it.story + it.panel;
+      if (!shops.has(key)) {
+        const tx = new THREE.CanvasTexture(storyPanel(it));
+        tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+        shops.set(key,{tx,items:[]});
+      }
+      shops.get(key).items.push(it);
+      continue;
+    }
+    const key = it.market && JSON.stringify([it.t,it.s,it.bg,it.fg,it.vertical]);
+    if (key && shops.has(key)) { shops.get(key).items.push(it); continue; }
+    const pxH = it.vertical ? 512 : it.market ? 144 : it.h >= 0.9 ? 320 : it.h >= 0.4 ? 192 : 128, pxW = Math.max(64, Math.min(2048, Math.round((pxH * it.w) / it.h)));
     const c = document.createElement("canvas"); c.width = pxW; c.height = pxH; const x = c.getContext("2d");
     x.fillStyle = it.bg || "#f1ead6"; x.fillRect(0, 0, pxW, pxH);
-    const ew = Math.max(3, Math.round(pxH * 0.035)); x.strokeStyle = it.edge || "rgba(0,0,0,.28)"; x.lineWidth = ew; x.strokeRect(ew / 2, ew / 2, pxW - ew, pxH - ew);
+    const ew = Math.max(3, Math.round(Math.min(pxW,pxH) * 0.035)); x.strokeStyle = it.edge || "rgba(0,0,0,.28)"; x.lineWidth = ew; x.strokeRect(ew / 2, ew / 2, pxW - ew, pxH - ew);
     x.fillStyle = it.fg || "#222"; x.textAlign = "center"; x.textBaseline = "middle";
     const fit = (txt, size, weight, maxW) => { let f = size; x.font = `${weight} ${f}px ${fam}`; while (x.measureText(txt).width > maxW && f > 10) { f -= 2; x.font = `${weight} ${f}px ${fam}`; } };
-    fit(String(it.t || ""), Math.round(pxH * (it.s ? 0.46 : 0.6)), 800, pxW * 0.9); x.fillText(String(it.t || ""), pxW / 2, pxH * (it.s ? 0.4 : 0.53));
+    if (it.market) {
+      x.lineWidth = 2;
+      x.strokeRect(ew+4,ew+4,pxW-2*ew-8,pxH-2*ew-8);
+      x.shadowColor = "rgba(25,9,4,.62)"; x.shadowOffsetY = 3;
+    }
+    if (it.vertical) {
+      const letters = Array.from(it.t);
+      const pitch = Math.min(pxW*.91,(pxH-36)/letters.length);
+      fit(letters[0], Math.round(pitch*.84), 900, pxW*.76);
+      letters.forEach((ch,i) => x.fillText(ch,pxW/2,pxH/2+(i-(letters.length-1)/2)*pitch));
+    } else {
+      fit(String(it.t || ""), Math.round(pxH * (it.s ? 0.46 : 0.6)), 800, pxW * 0.9);
+      x.fillText(String(it.t || ""), pxW / 2, pxH * (it.s ? 0.4 : 0.53));
+    }
     if (it.s) { fit(String(it.s), Math.round(pxH * 0.22), 600, pxW * 0.9); x.fillText(String(it.s), pxW / 2, pxH * 0.79); }
     const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+    if (key) { shops.set(key, {tx,items:[it]}); continue; }
     const m = new THREE.Mesh(new THREE.PlaneGeometry(it.w, it.h), new THREE.MeshBasicMaterial({ map: tx, fog: true, color: new THREE.Color().setScalar(it.dim ?? 0.9) }));
     m.position.set(it.at[0], it.at[1], it.at[2]); m.rotation.y = +it.yaw || 0; g.add(m);
   }
+  const pose = new THREE.Object3D();
+  for (const {tx,items} of shops.values()) {
+    const panels = new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),items[0].story ? new THREE.MeshLambertMaterial({map:tx}) : new THREE.MeshBasicMaterial({map:tx}),items.length);
+    items.forEach((it,i) => {
+      pose.position.set(...it.at);
+      pose.rotation.y = it.yaw;
+      pose.scale.set(it.w,it.h,1);
+      pose.updateMatrix();
+      panels.setMatrixAt(i,pose.matrix);
+    });
+    g.add(panels);
+  }
   return g;
+}
+
+// 중화가 골목 입면 두 곳에 직접 그린 둥근 음식 그림 간판.
+function addMarketMurals(root) {
+  for (const [x,y,z,yaw,noodles] of [[23.20,6.8,-15.65,-1.666,false],[62.603,11.25,-12.1,-1.614,true]]) {
+    const c = document.createElement("canvas"); c.width=c.height=512;
+    const ctx=c.getContext("2d"), gold="#f3c462", ivory="#fff1cc", ink="#321d1a";
+    const oval=(u,v,rx,ry,color)=>{
+      ctx.fillStyle=color; ctx.beginPath(); ctx.ellipse(u,v,rx,ry,0,0,2*Math.PI); ctx.fill();
+    };
+    const line=(a,b,d,e,w,color)=>{
+      ctx.strokeStyle=color; ctx.lineWidth=w; ctx.beginPath(); ctx.moveTo(a,b); ctx.lineTo(d,e); ctx.stroke();
+    };
+    const base=noodles?"#193f3c":"#94271e";
+    for (const [r,col] of [[256,ink],[248,gold],[240,base],[226,gold],[223,base]]) oval(256,256,r,r,col);
+    ctx.fillStyle=ivory; ctx.textAlign="center"; ctx.font='900 53px "Noto Sans KR",sans-serif';
+    ctx.fillText(noodles?"짜장면":"찐만두",256,385);
+    ctx.font='bold 27px serif'; ctx.fillStyle=gold; ctx.fillText("中  華  街",256,428);
+    if (noodles) {
+      oval(256,217,132,99,ivory); oval(256,206,134,51,gold); oval(256,207,124,41,ink);
+      for (let i=0;i<6;i++) {
+        ctx.strokeStyle=gold; ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(208+i*13,137-i*2);
+        ctx.bezierCurveTo(175+i*12,169,295+i*10,195,241+i*11,221);ctx.stroke();
+      }
+      for (const dy of [0,16]) line(170,133+dy,387,68+dy,8,ivory);
+      for (let i=0;i<3;i++) line(173+i*16,179,204+i*12,220,7,"#8cbb68");
+      line(193,282,319,282,6,"#bc3625");
+    } else {
+      ctx.fillStyle=gold;ctx.fillRect(119,202,274,78);
+      oval(256,279,137,39,gold); oval(256,203,137,53,gold); oval(256,204,126,45,ink);
+      for (const u of [191,256,321]) {
+        oval(u,199,39,29,ivory);oval(u,175,16,11,ivory);
+        for (let j=-1;j<2;j++) line(u+j*4,177,u+j*17,199,3,gold);
+        ctx.strokeStyle=ivory;ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(u,146);
+        ctx.bezierCurveTo(u+29,122,u-24,116,u,88);ctx.stroke();
+      }
+      oval(256,271,127,34,"#ab5526");oval(256,261,129,34,gold);
+    }
+    const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
+    const sign=new THREE.Mesh(new THREE.PlaneGeometry(3.85,3.85),new THREE.MeshBasicMaterial({map,alphaTest:.5}));
+    sign.position.set(x,y,z);sign.rotation.y=yaw;root.add(sign);
+  }
+}
+
+// 인근 찜통에서만 얇은 김이 솟다가 차양에 닿기 전 흩어져요.
+function makeStreetSteam(root, carts) {
+  const group = new THREE.Group();
+  group.name = "dumpling-steam";
+  group.visible = false;
+  root.add(group);
+  const map = radialTexture([[0,"rgba(255,255,255,.95)"],[.45,"rgba(255,255,255,.4)"],[1,"rgba(255,255,255,0)"]]);
+  const count = LOW_POWER ? 5 : 9;
+  for (let i=0;i<count;i++) group.add(new THREE.Sprite(new THREE.SpriteMaterial({
+    map, color:0xfff8e9, transparent:true, depthWrite:false, opacity:0,
+  })));
+  return (t,calm) => {
+    group.visible = false;
+    if (calm) return;
+    let nearest = null, dist = 18;
+    for (const q of carts) {
+      const d = Math.hypot(q[0]-me.pos.x,q[2]-me.pos.z);
+      if (d < dist) { dist=d; nearest=q; }
+    }
+    if (!nearest) return;
+    group.visible = true;
+    const [x,y,z] = nearest;
+    const fade = 1-THREE.MathUtils.smoothstep(dist,10,18);
+    group.children.forEach((p,i) => {
+      const f = (t*.86+i/count)%1;
+      const size = .13+f*.28;
+      p.position.set(x+.12*Math.sin(i*4.1+f*3)+f*f*.16,y+.47*f,z+.12*Math.cos(i*2.3+f*2));
+      p.scale.set(size,size*1.23,1);
+      p.material.opacity = .31*fade*Math.sin(Math.PI*f);
+    });
+  };
 }
 
 // 남쪽 화단의 육각등을 기준으로 날아다닌다. 한 번의 그리기로 양 날개를 따로 움직인다.
@@ -1638,8 +1865,37 @@ function hideStaticWake(obj, xCut, yCut) {
     o.material = mats.length === 1 ? mats[0] : mats;
   });
 }
+// 앞뒤 어느 쪽에서도 같은 모양으로 보이는 매듭과 물결 문양.
+function marketBanner() {
+  const c = document.createElement("canvas");
+  c.width = 192; c.height = 528;
+  const ctx = c.getContext("2d");
+  const red = ctx.createLinearGradient(0,0,0,528);
+  red.addColorStop(0,"#922021"); red.addColorStop(.5,"#e63320"); red.addColorStop(1,"#ab1815");
+  ctx.fillStyle = red; ctx.fillRect(0,0,192,528);
+  ctx.strokeStyle = "#ffda7a"; ctx.lineWidth = 4;
+  for (const d of [7,14]) ctx.strokeRect(d,d,192-2*d,528-2*d);
+  ctx.save(); ctx.translate(96,200); ctx.rotate(Math.PI/4);
+  ctx.lineWidth = 7;
+  ctx.strokeRect(-46,-46,92,92);
+  for (const x of [-34,0]) for (const y of [-34,0]) ctx.strokeRect(x,y,34,34);
+  ctx.restore();
+  ctx.beginPath(); ctx.moveTo(96,17); ctx.lineTo(96,135);
+  for (let i=-2; i<=2; i++) {
+    ctx.moveTo(96,265); ctx.lineTo(96+i*7,295); ctx.lineTo(96+i*7,374-i*i*6);
+  }
+  ctx.stroke();
+  for (let j=0;j<4;j++) for (let i=0;i<3;i++) {
+    ctx.beginPath(); ctx.arc(32+i*64,450+j*19,30,Math.PI,2*Math.PI); ctx.stroke();
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshLambertMaterial({map,side:THREE.DoubleSide});
+}
+
 function setupMovers(scene, canal, taxiPath, water = -0.75, opt = {}) {
   if (!scene) return [];
+  const banner = opt.market ? marketBanner() : null;
   wakes.forEach((w) => w.mesh.removeFromParent()); wakes.length = 0;
   const list = [];
   let loop = null;
@@ -1692,6 +1948,26 @@ function setupMovers(scene, canal, taxiPath, water = -0.75, opt = {}) {
       }
       item.s = (item.phase % 1) * item.len; item.v = item.speed;
     }
+    if (opt.market && item.kind === "sway") {
+      obj.traverse(o => {
+        if (!o.isMesh || !o.material.emissive) return;
+        if (!list.lantern) {
+          list.lantern = o.material.clone();
+          list.lantern.emissive.setHex(0xff3210);
+          list.lantern.emissiveIntensity = 0;
+          // 홍등의 붉은 천만 발광시키고 같은 메시의 줄과 금속은 그대로 둔다.
+          list.lantern.onBeforeCompile = shader => {
+            shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", `
+              #include <emissivemap_fragment>
+              #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
+                totalEmissiveRadiance *= smoothstep(.02,.23,vColor.r-vColor.g);
+              #endif
+            `);
+          };
+        }
+        o.material = list.lantern;
+      });
+    }
     if (item.kind === "flag") {
       // 깃발: 조각마다 모양을 따로 갖고, 깃대에서 멀수록 크게 물결쳐요 (깃발 앞 = +x)
       // 모형은 점 좌표가 압축(정수)되어 있어, 조각 기준 미터 좌표(소수)로 풀어 둔 뒤 움직여요.
@@ -1701,6 +1977,15 @@ function setupMovers(scene, canal, taxiPath, water = -0.75, opt = {}) {
         for (let i = 0; i < src.count; i++) { v.fromBufferAttribute(src, i).applyMatrix4(o.matrix); arr[i * 3] = v.x; arr[i * 3 + 1] = v.y; arr[i * 3 + 2] = v.z; }
         o.geometry = o.geometry.clone(); o.geometry.setAttribute("position", new THREE.BufferAttribute(arr, 3));
         o.position.set(0, 0, 0); o.quaternion.identity(); o.scale.set(1, 1, 1); o.frustumCulled = false;
+        if (banner && ex.len === .8) {
+          const uv = new Float32Array(src.count*2);
+          for (let i=0;i<src.count;i++) {
+            uv[i*2] = arr[i*3]/ex.len;
+            uv[i*2+1] = 1+arr[i*3+1]/2.2;
+          }
+          o.geometry.setAttribute("uv",new THREE.BufferAttribute(uv,2));
+          o.material = banner;
+        }
         o.userData.rest = arr.slice();
       });
       item.len = ex.len || 2;
@@ -2188,6 +2473,7 @@ function updateWakes(t, dt) {
 
 function animateMovers(movers, t, dt) {
   const loop = movers.loop;
+  if (movers.lantern) movers.lantern.emissiveIntensity = fun.night*.39;
   for (const it of movers) {
     const { obj, phase } = it;
     if (it.cull) {
@@ -3942,6 +4228,7 @@ function makeNightGlow(N, spots) {
     p.userData.op = op; p.frustumCulled = false; g.add(p);
   };
   pts(N.glow?.lamp, 0xfff0c4, 2.2); pts(N.glow?.red, 0xff7a3c, 1.7); pts(N.warm, 0xffc977, 10, 0.7);
+  pts(N.glow?.shop, 0xffcc78, 1.65, .68);
   const lights = [];
   for (const sp of (N.spots || []).slice(0, 2)) {
     const L = new THREE.SpotLight(new THREE.Color(sp.color || "#ffffff"), 0, 55, 0.75, 0.6, 1);
@@ -3957,11 +4244,38 @@ function makeNightGlow(N, spots) {
       {at:[x+1,y+13,z+3], to:[x+3,y+1,z-4], color:0xffdfaf, power:42, angle:1.04},
       {at:[u-2,v+6,w+3], to:[u+2,v+2,w-4], color:0xffd59a, power:22, angle:1.02},
     ];
-    let local = false;
+    // 큰길의 다섯 등 가운데 가장 낮게 매단 홍등을 골라 짝수·홀수 줄을 교대로 비춘다.
+    const rows = (N.glow?.red || []).filter(([x,y,z],i,a) =>
+      x >= -34 && x < 137 && Math.abs(z-(.075*x-9)) < 2 &&
+      a[i-1]?.[1] > y && a[i+1]?.[1] > y && Math.abs(a[i-1][0]-x)<.5 && Math.abs(a[i+1][0]-x)<.5);
+    let zone = "park";
     g.userData.updateLights = (pos, night) => {
       const d = Math.hypot(pos.x-x,pos.z-z);
-      if (local !== (d < 72)) {
-        local = !local;
+      const streetDist = Math.hypot(Math.max(-34-pos.x,0,pos.x-136),pos.z-(.075*pos.x-9));
+      if (rows.length && streetDist < 34) {
+        zone = "market";
+        const fade = 1-THREE.MathUtils.smoothstep(streetDist,10,34);
+        for (let i=0;i<2;i++) {
+          const light = lights[i];
+          let reach = 8, lamp;
+          for (let j=i;j<rows.length;j+=2) {
+            const dx = Math.abs(rows[j][0]-pos.x);
+            if (dx<reach) { reach=dx; lamp=rows[j]; }
+          }
+          light.intensity = 0;
+          if (!lamp) continue;
+          const [a,b,c] = lamp;
+          light.position.set(a,b,c);
+          light.target.position.set(a,b-5,c);
+          light.angle = 1.19;
+          light.color.set(0xffbc82);
+          light.intensity = 12*night*fade*(1-THREE.MathUtils.smoothstep(reach,0,8));
+        }
+        return;
+      }
+      const local = d<72, next = local ? "club" : "park";
+      if (zone !== next) {
+        zone = next;
         lights.forEach((light,i) => {
           const sp = local ? south[i] : N.spots[i];
           light.position.set(...sp.at);
@@ -4577,6 +4891,7 @@ function frame(now) {
   }
   world.petals?.(t, calm);
   world.butterflies?.(t, calm);
+  world.steam?.(t, calm);
   if (world?.crowd) { camera.updateMatrixWorld(); updateCrowd(world.crowd, QUALITY[qual.level].far, t); }   // 이번 프레임 카메라로 걸러요 (빨리 돌려도 가장자리 사람이 늦게 안 나타나게)
   if (fx.composer && fx.k > 0.01) fx.composer.render(dt); else renderer.render(scene, camera);
   stats.frameMs = stats.frameMs * 0.95 + (performance.now() - t0) * 0.05;
