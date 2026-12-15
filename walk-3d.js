@@ -1057,6 +1057,11 @@ async function buildWorld(def) {
     sea.receiveShadow = true; sea.userData.layer = "ground"; addWaterShader(sea.material); root.add(sea);
   }
   if (extras.farView) root.add(makeFarView(extras.farView));   // 멀리 보이는 바다·섬·항구 크레인 (자유공원에서 내려다보는 인천항·월미도·영종도)
+  if (extras.woodland?.length) {
+    const shrubs=jayuWoodland(extras.woodland);
+    root.add(shrubs);
+    root.userData.woodlandTiles=shrubs.children;
+  }
   if (extras.stairArt?.length) {
     root.add(stairMurals(extras.stairArt), jayuStage());
     // 차이나타운에서 보는 정면은 한자 현판, 공원에서 내려올 때는 한글 표기를 유지한다.
@@ -1117,6 +1122,93 @@ async function buildWorld(def) {
   cache.set(def.id, data);
   loadNeighbors(near, root, url, grid); // 둘레 랜드마크는 장면이 뜬 뒤 하나씩 나타나요
   return data;
+}
+
+// 길 아래 지형과 같은 삼각형에서 읽은 높이와 경사를 따라 숲의 하층을 배치한다.
+function jayuWoodland(sites) {
+  const forest=new THREE.Group(), tiles=new Map();
+  const pose=new THREE.Object3D(), color=new THREE.Color();
+  const crown=new THREE.IcosahedronGeometry(1,1);
+  const pebble=new THREE.IcosahedronGeometry(1,0);
+  const material=new THREE.MeshLambertMaterial();
+  const greens=[0x385934,0x557531,0x44672d,0x668943,0x366147,0x769544];
+  const stone=[0x847e71,0x706e64,0x958e7c,0x777970];
+  const petals=[0xfb6665,0xffb2b4,0xe64b72,0xffcf72,0xfff2db];
+  let seed=195709;
+  const rand=()=> (seed=seed*16807%2147483647)/2147483647;
+  const pick=list=>list[Math.floor(rand()*list.length)];
+  // 선린문 위 네 계단의 난간 밖. 중간 숲길과 만나는 부분은 좌우로 엇갈려 비운다.
+  // make_walk_chinatown.py의 HILL_KNOTS에서 계단참을 제외한 구간이다.
+  const beds=[];
+  const stairs=[[229.54,236.05,35.37,39.10],[237.95,244.74,39.10,43.05],
+                [248.74,257.05,43.05,47.55],[258.95,268.48,47.55,50.80]];
+  for(const [a,b,low,high] of stairs) for(const side of [-1,1]){
+    const slope=(high-low)/(b-a);
+    for(let x=a+.5;x<b-.35;x+=.69){
+      if(x>242+side && x<250+side) continue;
+      const z=-28.41+Math.max(0,x-246.74)*.0193+side*2.51;
+      beds.push([x,low+(x-a)*slope,z,slope,0,1,true]);
+    }
+  }
+  for(const [x,y,z,dx,dz,clearance,bed] of sites.concat(beds)){
+    const u=Math.floor(x/48),v=Math.floor(z/48);
+    const key=u*100+v;
+    if(!tiles.has(key)) tiles.set(key,{x:u*48+24,z:v*48+24,large:[],small:[]});
+    const tile=tiles.get(key);
+    const steep=Math.hypot(dx,dz);
+    const rock=!bed && rand()<(steep>.32 ? .37:.09);
+    const size=bed ? .54+rand()*.11 : Math.min(clearance-.28,.69+rand()*.83);
+    const shade=pick(greens);
+    const blossom=bed ? Math.sin(x*.83)>-.46 : !rock && clearance<6 && Math.cos(x*.33-z*.24)+rand()>1;
+    const flower=bed ? petals[Math.floor(x/6)%petals.length] : pick(petals);
+    const height=(rock ? .42:.43+rand()*.42)*size;
+    // 중심 관목과 낮은 가장자리의 색, 크기를 달리해 반복되는 구형 실루엣을 줄인다.
+    const count=rock?3:4;
+    for(let j=0;j<count;j++){
+      const angle=rand()*Math.PI*2,offset=j?size*(.33+rand()*.31):0;
+      const a=Math.cos(angle)*offset,b=Math.sin(angle)*offset;
+      const r=j?size*(.3+rand()*.19):size*.77;
+      const h=j?height*(.38+rand()*.4):height;
+      const base=y+a*dx+b*dz;
+      const tint=rock?pick(stone):j===0?shade:pick(greens);
+      (rock||j>0?tile.small:tile.large).push([x+a,base+h*.16,z+b,r,h,r*.85,angle,tint]);
+      if(blossom && j>0){
+        for(let n=0;n<4;n++){
+          const t=n*1.57+angle,rad=.065+rand()*.061;
+          tile.small.push([x+a+r*.41*Math.cos(t),base+h*1.03,z+b+r*.4*Math.sin(t),
+            rad,rad*.95,rad,t,rand()<.84?flower:0xffe0cc]);
+        }
+      }
+    }
+    // 작은 풀잎과 바위 틈의 이끼를 등고선을 따라 모은다.
+    if(clearance<6 || rock){
+      const t=Math.atan2(dx,-dz)+rand()*.7;
+      const a=Math.cos(t)*size*.78,b=Math.sin(t)*size*.78;
+      for(let k=0;k<5;k++){
+        const angle=t+k*1.257;
+        const ox=a+.13*Math.cos(angle),oz=b+.13*Math.sin(angle);
+        tile.small.push([x+ox,y+ox*dx+oz*dz+.083,z+oz,.092,.14+rand()*.21,.085,angle,
+          pick(greens),.54]);
+      }
+    }
+  }
+  for(const tile of tiles.values()){
+    const group=new THREE.Group();
+    group.position.set(tile.x,0,tile.z);
+    for(const [geometry,items] of [[crown,tile.large],[pebble,tile.small]]){
+      if(!items.length)continue;
+      const mesh=new THREE.InstancedMesh(geometry,material,items.length);
+      items.forEach(([x,y,z,w,h,d,yaw,tint,lean=0],i)=>{
+        pose.position.set(x-tile.x,y,z-tile.z);
+        pose.rotation.set(0,yaw,-lean,"YXZ");pose.scale.set(w,h,d);pose.updateMatrix();
+        mesh.setMatrixAt(i,pose.matrix);mesh.setColorAt(i,color.setHex(tint));
+      });
+      mesh.receiveShadow=true;
+      group.add(mesh);
+    }
+    forest.add(group);
+  }
+  return forest;
 }
 
 // ── 글자판: extras.signs = [{ t: 큰 글씨, s: 작은 글씨, at: [x, y, z], yaw, w, h (m), bg, fg, edge }] ──
@@ -4991,6 +5083,11 @@ function frame(now) {
   const pp = world.id === "paeru" && !fpOn && !fun.ride ? hillPitch(dt) : view.pitch;
   const cp = Math.cos(pp), sp = Math.sin(pp);
   const dxCam = Math.sin(view.yaw) * cp, dzCam = Math.cos(view.yaw) * cp;
+  const tiles=world.root.userData.woodlandTiles;
+  if (tiles) for(const tile of tiles) {
+    const x=tile.position.x-view.target.x,z=tile.position.z-view.target.z;
+    tile.visible=x*x+z*z<112*112;
+  }
   const cols = world.root.userData.cols;
   let clearance = view.dist;
   if (!fpOn && (world.camCollide || cols?.length)) {

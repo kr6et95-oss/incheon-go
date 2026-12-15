@@ -441,6 +441,13 @@ def terrain(x0, x1, z0, z1, step, skip=None):
     dip = np.maximum(dip, 0.3 * _pl)                                                                       # 광장 밑 땅도 내려요                                      # 기념탑 경사로 끝 둘레                  # 공원 산책길 밑도
     YY = YY - dip.reshape(XX.shape)
     park = PARKOCC[np.clip(((ZZ - OZ0)).astype(int), 0, len(GZ) - 1), np.clip(((XX - OX0)).astype(int), 0, len(GX) - 1)]
+    if step == GROUND_CELL:
+        # 작은 둔덕과 골. 길의 삼각형을 공유하는 가장자리와 광장, 기념탑 기단은 고정한다.
+        x,z=XX.ravel(),ZZ.ravel()
+        fade=sstep(4.8,9.,np.minimum(near_path(x,z),_dv-_hv))
+        interior=pip(x,z,PARK_POLY) & ~_pl & ~NEAR_MON(x,z)
+        ripple=.27*np.sin(.41*x+.19*z)+.17*np.cos(.35*z-.22*x)+.08*np.sin(.86*z+.33*x)
+        YY += (interior*fade*ripple).reshape(XX.shape)
     # 길이 완전히 덮는 칸은 땅을 그리지 않아요: 땅이 길 위로 삐죽 나와 바닥이 깨져 보이지 않게 (경계계단은 빼고)
     CXs, CZs = np.meshgrid((xs[:-1] + xs[1:]) / 2, (zs[:-1] + zs[1:]) / 2)
     _d, _, _hw, _rid = nearest_road(CXs.ravel(), CZs.ravel())
@@ -2861,7 +2868,41 @@ NIGHT = {"glow": GLOW, "spots": [{"at": [float(MON[0] + sx * 9), _mon_y, float(M
                                  for sx, sz in ((-1, -1), (1, 1), (-1, 1), (1, -1))],              # 앞 둘(대각선)만 진짜 빛: 양쪽 무리를 다 비춰요
          "warm": [[float(SJR[0]), Y_SJR + 6.0, float(SJR[1])], [424.0, H1(424.0, 51.0) + 3.0, 51.0], [225.0, H1(225.0, -28.0) + 6.5, -28.0], [float(gp[0]), gh + 6.5, float(gp[1])]]}
 print("night glows", {k: len(v) for k, v in GLOW.items()})
-extras = {"stairArt": STAIR_ART, "steam": STEAM, "water": -50.0, "minWalkY": -0.5, "spots": SPOTS, "signs": SIGNS, "backdrop": "town", "camCollide": 1, "camFar": 7000, "farView": FAR, "night": NIGHT, "peopleFar": 190,
+def woodland_sites():
+    # 나무 아래에도 심되 도로, 시설물, 계단 옆 보행 공간을 비운다.
+    rng=np.random.default_rng(19570915)
+    u,v=np.meshgrid(np.arange(225,501,2.4),np.arange(-139,105,2.4))
+    q=np.column_stack((u.ravel(),v.ravel()))+rng.uniform(-.92,.92,(u.size,2))
+    x,z=q[pip(*q.T,PARK_POLY)].T
+    d,_,hw,_=nearest_road(x,z)
+    dist=np.minimum(near_path(x,z)-1.25,d-hw)
+    dist=np.where((x>225)&(x<272),np.minimum(dist,np.abs(z-hill_z(x))-1.65),dist)
+    good=(dist>1.26)&(dist<20)&~NEAR_MON(x,z)
+    def sample(x,z):
+        # clear_tread 이후의 실제 지형 삼각형에서 높이를 읽는다.
+        a,b=(x-IX0)/GROUND_CELL,(z-IZ0)/GROUND_CELL
+        i,j=int(a),int(b)
+        a-=i; b-=j
+        y=ground_heights[j:j+2,i:i+2]
+        return y[0,0]*(1-max(a,b))+y[1,1]*min(a,b)+y[1,0]*max(0,b-a)+y[0,1]*max(0,a-b)
+    sites=[]
+    for i in np.flatnonzero(good):
+        a,b=x[i],z[i]
+        ix,iz=int(a-OX0),int(b-OZ0)
+        if (BOCC[iz-1:iz+2,ix-1:ix+2].any() or PLAZOCC[iz-1:iz+2,ix-1:ix+2].any()
+                or not PARKOCC[iz,ix] or VIEW_CUT(a,b)): continue
+        if np.linalg.norm([a-SJR[0],b-SJR[1]])<8 or np.linalg.norm([a-424,b-51])<5: continue
+        # 숲 안은 군락 사이로 낙엽 바닥이 보이도록 간격을 둔다.
+        patch=math.sin(.28*a+.19*b)*math.cos(.24*b-.06*a)
+        if rng.random()>(.94 if dist[i]<5 else .57)+.41*patch: continue
+        dx=sample(a+.5,b)-sample(a-.5,b)
+        dz=sample(a,b+.5)-sample(a,b-.5)
+        if math.hypot(dx,dz)>1.25: continue
+        sites.append([round(float(t),2) for t in (a,sample(a,b),b,dx,dz,dist[i])])
+    print("woodland sites",len(sites))
+    return sites
+
+extras = {"woodland": woodland_sites(), "stairArt": STAIR_ART, "steam": STEAM, "water": -50.0, "minWalkY": -0.5, "spots": SPOTS, "signs": SIGNS, "backdrop": "town", "camCollide": 1, "camFar": 7000, "farView": FAR, "night": NIGHT, "peopleFar": 190,
           "cherry": [sp(p) + [round(float(p[3]), 2)] for p in cherry_trees],
           "ground": {"y": -0.6, "color": "#a49d90", "hole": [[OX0, OZ0], [OX1, OZ0], [OX1, OZ1], [OX0, OZ1]], "holes": [_clamp(SEA)]}}
 save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "chinatown-movers.glb"), "chinatown movers", extras)
