@@ -1074,7 +1074,7 @@ async function buildWorld(def) {
   }
   if (Array.isArray(extras.signs) && extras.signs.length) root.add(makeSigns(extras.signs));   // 가게 간판·표어·안내판 글씨
   const box = new THREE.Box3().setFromObject(statics.scene);
-  const near = neighborSpots(def);
+  const near = neighborSpots(def, extras.spots);
   for (const kind of [].concat(extras.backdrop || "towers")) { const bd = makeBackdrop(kind, box, { ...extras, avoid: near }); bd.userData.layer = "city"; root.add(bd); }
   // 더 세울 산책객 줄 (공원 산책로 지도에서 뽑은 곧은 토막) — 없으면 모형 속 산책객 길만 써요
   let crowdLines = null;
@@ -1255,7 +1255,7 @@ function jayuWoodland(sites) {
 
 // ── 글자판: extras.signs = [{ t: 큰 글씨, s: 작은 글씨, at: [x, y, z], yaw, w, h (m), bg, fg, edge }] ──
 // 기와담 타일 벽화. 현장 사진의 색과 구획을 참고해 고사별 풍경과 인물을 그린다.
-// 연오정 앞 원형 무대. 얇은 판재 이음매가 멀리서 깜빡이지 않도록 한 장으로 그린다.
+// 중앙광장 원형 무대. 얇은 판재 이음매가 멀리서 깜빡이지 않도록 한 장으로 그린다.
 function jayuStage() {
   const stage=new THREE.Group();
   stage.position.set(396.7,49.74,25.3);
@@ -1356,7 +1356,7 @@ function imperialArtwork(scene, windowIndex = -1) {
     }
   } else {
     const sky=g.createLinearGradient(0,0,0,495);
-    sky.addColorStop(0,scene===2?"#378aba":"#efa495");sky.addColorStop(1,"#fff1c5");
+    sky.addColorStop(0,["#378aba","#e5a34f","#eda4b4"][scene-2]);sky.addColorStop(1,"#fff1c5");
     rect(0,0,600,600,sky);oval(396,112,62,62,"#fff3c6");
     for(let j=0;j<4;j++){
       const ridge=[];
@@ -1378,6 +1378,8 @@ function imperialArtwork(scene, windowIndex = -1) {
         rect(x-40,y-69,80,10,"#745139");
         for(let j=-2;j<=2;j++)rect(x+j*16-5,y-81,10,16,"#986c47");
       }
+    } else if (scene===4) {
+      // 다섯 번째 계단은 도화원이다. 앞 구간의 성벽과 구별되도록 열매를 중앙에 둔다.
       for(const side of [1,-1]){
         g.save();if(side<0){g.translate(600,0);g.scale(-1,1);}
         line([[0,373],[81,140],[168,108],[231,55]],15,"#663e37");
@@ -1393,6 +1395,19 @@ function imperialArtwork(scene, windowIndex = -1) {
         }
         g.restore();
       }
+      for (const side of [-1,1]) {
+        oval(300+side*99,377,98,30,"#1f6449",side*-.45);
+        oval(300+side*75,409,88,21,"#629248",side*.25);
+      }
+      const peach=g.createRadialGradient(254,332,10,293,286,132);
+      peach.addColorStop(0,"#fff2b7");peach.addColorStop(.53,"#ffb781");peach.addColorStop(1,"#d73e64");
+      g.fillStyle=peach;g.beginPath();g.moveTo(303,164);
+      g.bezierCurveTo(283,222,156,208,188,322);
+      g.bezierCurveTo(215,433,408,422,415,308);
+      g.bezierCurveTo(421,216,338,225,303,164);g.fill();
+      g.strokeStyle="#ffc189";g.lineWidth=5;g.beginPath();g.moveTo(302,175);
+      g.bezierCurveTo(325,240,253,269,295,357);g.stroke();
+      cloud(409,452,.86);
     }
   }
   if(round){
@@ -1430,7 +1445,7 @@ function stairMurals(flights) {
 }
 
 function storyPanel(it) {
-  if (it.story==="garden") return imperialArtwork(2+it.panel%2,it.panel);
+  if (it.story==="garden") return imperialArtwork(2+it.panel%3,it.panel);
   const chu = it.story === "chu", i = it.panel;
   const titles = chu ? ["홍문의 연회","한신의 등장","한중으로 가는 길","초한의 대치","홍구의 약속","사면초가","오강의 이별","한나라의 시작"]
     : ["도원결의","삼고초려","적벽의 바람","초선차전","형주의 봄","출사표"];
@@ -1754,13 +1769,23 @@ function makeJayuPetals(root, trees) {
 }
 
 // ── 둘레 랜드마크: walk.neighbors 에 적은 다른 랜드마크 모형을 실제 자리(경도·위도 차이 → 미터)에 세워요 ──
-function neighborSpots(def) {
+function neighborSpots(def, spots = {}) {
   const [lon0, lat0] = def.center || [0, 0]; const kx = 111320 * Math.cos((lat0 * Math.PI) / 180), ky = 110950;
+  // baseSpot은 장면에서 내보낸 [x, 지면 높이, z]다. 지면에 바로 놓을 때 공통 침하량 0.25m를 보정한다.
   // neighbors 항목: "id" 또는 { id, pool: [가로, 세로], sink, lift, at } (pool = 건물 아래 얕은 물마당, lift = 올려 세울 높이 m,
   //   at = [x, z] 장면 좌표를 직접 줌 — 장면 모형과 같은 방식으로 잰 자리라 바닷가 축대 등이 딱 맞아요)
   return (def.walk?.neighbors || []).map((e) => ({ e: typeof e === "string" ? { id: e } : e })).map(({ e }) => ({ e, n: byId(e.id) }))
     .filter(({ n }) => n?.model?.url && n.center)
-    .map(({ e, n }) => ({ def: n, pool: e.pool, sink: e.sink || 0, lift: e.lift || 0, solid: !!e.solid, x: e.at ? e.at[0] : (n.center[0] - lon0) * kx, z: e.at ? e.at[1] : -(n.center[1] - lat0) * ky, r: 40 + (n.height || 20) * 0.2 }));
+    .map(({ e, n }) => {
+      const base = e.baseSpot && spots?.[e.baseSpot];
+      return {
+        def: n, pool: e.pool, sink: e.sink || 0, solid: !!e.solid,
+        x: base?.[0] ?? e.at?.[0] ?? (n.center[0] - lon0) * kx,
+        z: base?.[2] ?? e.at?.[1] ?? -(n.center[1] - lat0) * ky,
+        lift: base ? base[1] + 0.25 : e.lift || 0,
+        r: 40 + (n.height || 20) * 0.2,
+      };
+    });
 }
 function fitNeighbor(n, scene) {
   // landmarks-3d.js 가 지도에 놓는 방식과 같게: 긴 축 맞추기 → 높이·바닥 크기 맞추기 → 가운데·바닥 맞추기 → 방향
@@ -3783,23 +3808,27 @@ function voiceTick(on) {
 let zoneAt = 0;
 // 먼저 큰길을 걷고 황제의 계단을 거쳐 정상 광장 옆 산책로로 들어가요.
 // 그때그때 다음 구간만 탐색해 건물·옹벽을 가로지르는 지름길을 피합니다.
-function hillRoute(spots, club, fromRoad = false) {
+function hillRoute(spots, club, fromRoad = false, fromStatue = false) {
   const at = key => {
     const [x,y,z] = spots[key];
     return [x,z,y];
   };
-  if (club) return [
-    at("p-monument"), at("p-start"), [366,-17,57.5], [392,-2,51],
-    [410,12,47], [425,20,46], [419,42,49], [414,55,48],
-    at("club-top"), at("club-turn"),
-    ...(fromRoad ? [at("club-fork"), at("club-foot")] : [at("p-club-start"), at("p-club")]),
-  ];
+  if (club) {
+    const approach = fromStatue
+      ? [at("garden-path"), at("garden-top"), at("garden-foot")]
+      : [at("p-monument"), at("p-start"), at("park-east"), [392,-2,51],
+         [410,12,47], [425,20,46], [419,42,49]];
+    return [
+      ...approach, [414,55,48], at("club-top"), at("club-turn"),
+      ...(fromRoad ? [at("club-fork"), at("club-foot")] : [at("p-club-start"), at("p-club")]),
+    ];
+  }
   return [
     at("gate"), at("hwagyo"), at("lantern"), at("gonghwa"),
     [143,-27.6,21.5], at("emperor"), at("seonrin"),
     [246.74,-28.4,43.2], at("park-west"), [272.8,-27.9,51.6],
-    [285.3,-23.7,56.2], [294,-36.4,62.5], [306,-39,62.5],
-    [328,-32,62.5], at("p-start"), at("p-monument"),
+    at("west-fork"), at("west-turn"), at("west-square"),
+    at("west-ramp"), at("p-start"), at("p-monument"),
   ];
 }
 function stopHillWalk() {
@@ -3817,11 +3846,8 @@ function toggleHillWalk(club = false) {
   const up = club ? nearClub() : me.pos.x < world.spots.seonrin[0];
   // 남로에서 올라갈 때는 현관으로 되돌아가지 않고 서쪽 숲길 갈림목을 지난다.
   const fromRoad = club && up && me.pos.z > world.spots["club-fork"][2]-1;
-  const route = hillRoute(world.spots, club, fromRoad);
-  // 동상 광장에서 출발하면 연오정 옆 보행축을 따라 남쪽 계단으로 합류해요.
-  if (club && !up && me.pos.x > 430 && me.pos.z > 48) {
-    route.splice(0, 7, [449,64,49], [429,55,49], [421.6,51.4,48.7]);
-  }
+  const fromStatue = club && !up && me.pos.x > 430 && me.pos.z > 48;
+  const route = hillRoute(world.spots, club, fromRoad, fromStatue);
   if (club ? up : !up) route.reverse();
   const distance = ([x,z]) => Math.hypot(me.pos.x-x, me.pos.z-z);
   const nearest = route.reduce((i,p,j) => distance(p) < distance(route[i]) ? j : i, 0);
@@ -3829,7 +3855,7 @@ function toggleHillWalk(club = false) {
   if (distance(rest[0]) < 2) rest.shift();
   world.hillWalk = { rest, up, club };
   fun.checkAt = 0;
-  if (club) toast(up ? "구락부 → 남쪽 계단 → 자유공원 기념탑" : "연오정 마당 → 남쪽 계단 → 구락부 2층 입구");
+  if (club) toast(up ? "구락부 → 남쪽 계단 → 자유공원 기념탑" : "중앙광장 → 남쪽 계단 → 구락부 2층 입구");
   else toast(up ? "황제의 계단 → 선린문 → 자유공원" : "선린문 → 황제의 계단 → 중화가");
 }
 function advanceHillWalk() {

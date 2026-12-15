@@ -195,10 +195,18 @@ import make_jayu_park as JPK                                                    
 MON = np.array([325.4, -57.5]); MAC = np.array([482.4, 79.7]); SJR = np.array([231.5, 48.0])      # 기념탑·동상: OSM node, 석정루: OSM 팔각 광장 가운데 (구글 지도 표시와도 맞아요)
 def _pad_y(c, r):
     a = np.linspace(0, 2 * np.pi, 13)[:-1]; return float(np.mean(G0(c[0] + np.cos(a) * r, c[1] + np.sin(a) * r)))
-Y_MON = _pad_y(MON, 14.0); Y_MAC = _pad_y(np.array([470.0, 80.0]), 8.0); Y_SJR = _pad_y(SJR, 9.0)
+# 인천연구원 BB0000006659 본문 18–19쪽의 두 부지 표고 차만 사용한다.
+# 역 앞이 0인 게임 좌표계에서 두 기존 추정치의 평균은 유지한다.
+SITE_DELTA = 65.0 - 62.0
+site_mean = (_pad_y(MON, 14.0) + _pad_y(np.array([470., 80.]), 8.0)) / 2
+Y_MON, Y_MAC = site_mean + SITE_DELTA / 2, site_mean - SITE_DELTA / 2
+Y_SJR = _pad_y(SJR, 9.0)
+YEO = np.array([295., -27.])  # 벚꽃길 갈림길과 기념탑 사이 추정 위치
 print("pads", round(Y_MON, 2), round(Y_MAC, 2), round(Y_SJR, 2), "bump at MAC", round(float(PARK_BUMP(482.4, 79.7)), 2), "SJR", round(float(PARK_BUMP(231.5, 48.0)), 2), "MON", round(float(PARK_BUMP(325.4, -57.5)), 2))
-PADS = [(MON, 44.0, 58.0, Y_MON), (MAC, 12.0, 21.0, Y_MAC), (SJR, 12.5, 18.0, Y_SJR)]                # 기념탑: 경사로 끝(약 38 m)까지 평평하게
+PADS = [(MON, 44.0, 58.0, Y_MON), (MAC, 14.0, 36.0, Y_MAC), (SJR, 12.5, 18.0, Y_SJR)]                # 기념탑: 경사로 끝(약 38 m)까지 평평하게
 _RO = MON + JPK.RAMP_O
+# make_jayu_park.ramp은 경사로 끝에서 3m 더 뻗는 판석을 이미 갖고 있다.
+RAMP_ENTRY = _RO + JPK.RAMP_DIR * (JPK.RAMP_L + 3.)
 def VIEW_CUT(x, z):
     """석정루 서쪽 바다 쪽 전망: 누각 앞(서쪽 부채꼴 45 m)은 나무를 세우지 않아요 (월미도·영종도 쪽이 트여 보이게)."""
     # 기념탑 입장 지점에서 뒤로 10 m 물러선 카메라와 광장 사이를 비워요.
@@ -228,6 +236,11 @@ for w in JP["ways"]:
     cut_ = np.flatnonzero(np.diff(np.r_[0, keep.astype(int), 0]))                                   # 공원 안 토막만 (밖으로 나간 길은 잘라요)
     for a0, a1 in zip(cut_[::2], cut_[1::2]):
         if a1 - a0 >= 3: PPATHS.append(Q[a0:a1])
+# 중앙광장 → 맥아더 동상. 계단의 연장선에 폭 약 3.8m인 보행 면(1541064669)이 있다.
+GARDEN_FOOT, GARDEN_TOP = np.array(next(w["p"] for w in JP["ways"] if w["id"] == 1541064694))
+GARDEN_RUN = np.linalg.norm(GARDEN_TOP - GARDEN_FOOT)
+GARDEN_AXIS = (GARDEN_TOP - GARDEN_FOOT) / GARDEN_RUN
+GARDEN_SIDE = np.array([-GARDEN_AXIS[1], GARDEN_AXIS[0]])
 ROADS, RAILS = [], []
 PLAZAS = []                                                                       # 닫힌 보행 구역(광장·산책 마당): 선이 아니라 면으로 깔아요
 STAIR_PTS = None
@@ -251,6 +264,7 @@ for r in D["roads"]:
     hw = NAMED_W.get(r["name"], WIDTH[r["kind"]]) / 2
     if r["kind"] == "primary": hw = 7.5
     if r["kind"] == "steps" and r["name"] == "차이나타운로": hw = 2.4                   # 선린문 아래 자유공원 오르는 큰 계단 (넓어요)
+    if r["kind"] == "steps" and np.linalg.norm(P[0]-GARDEN_FOOT) < .2: hw = 1.9
     parkway = r["kind"] in ("pedestrian", "footway", "path") and pip(P[:, 0], P[:, 1], PARK_POLY).mean() > 0.5
     if parkway: hw = 1.5                                                          # 자유공원 안 보행로: 좁은 산책길로 (넓은 판이 겹쳐 풀밭이 조각나지 않게)
     inside = (P[:, 0] > OX0 + hw + 1) & (P[:, 0] < OX1 - hw - 1) & (P[:, 1] > OZ0 + hw + 1) & (P[:, 1] < OZ1 - hw - 1)   # 땅 밖으로 나간 길은 잘라요
@@ -312,18 +326,20 @@ HILL_X = [157.09, 225.44, 246.74, 270.03]
 HILL_Z = [-27.8, -28.4, -28.41, -27.96]
 def hill_z(x):
     return np.interp(x, HILL_X, HILL_Z)
-HILL_PADS = [(157.09,0), (174,1.35), (190,1.45), (206,1.5),
+# 왕의 길, 황좌, 무릉도원, 만리장성, 도화원. 중간 계단참의 위치는 보간값.
+HILL_PADS = [(157.09,0), (171,1.2), (185,1.25), (198,1.25), (210.5,1.25),
              (225.44,4.1), (237,.95), (246.74,2.0), (258,.95), (270.03,1.55)]
 HILL_KNOTS = [(x+d, float(GS(x,hill_z(x)))) for x,w in HILL_PADS for d in ((-w,w) if w else (0,))]
 def hill_y(x):
     return np.interp(x, *zip(*HILL_KNOTS))
 
 # 서쪽 산책로가 교차하는 곳에서 한쪽 길의 옹벽이 다른 쪽 길을 막지 않도록 해요.
-TRAIL_JUNCTIONS = [(246.74,-28.41,43.05), (272.8,-27.9,51.42), (285.3,-23.7,56.0)]
+Y_FORK = np.interp(285.3, [273., 294.], [51.5, Y_MON])
+TRAIL_JUNCTIONS = [(246.74,-28.41,43.05), (272.8,-27.9,51.42), (285.3,-23.7,Y_FORK)]
 def at_trail_junction(q):
     return any((q[0]-x)**2+(q[1]-z)**2 < 2.65**2 for x,z,_ in TRAIL_JUNCTIONS)
 
-# 자유공원남로 → 서쪽 숲길 합류점 → 연오정 마당. OSM 계단 축의 거리(m).
+# 자유공원남로 → 서쪽 숲길 합류점 → 중앙광장. OSM 계단 축의 거리(m).
 CLUB_FOOT = np.array([382.13,96.19])
 CLUB_AXIS = np.array([407.67,60.97])-CLUB_FOOT
 CLUB_LEN = np.linalg.norm(CLUB_AXIS)
@@ -342,7 +358,7 @@ def by_porch(t,d):
     return 16.8<t<24.3 and 1.4<d<12.3
 TRAIL_JUNCTIONS.append((390.2,85.,36.5))
 
-# 연오정 앞 무대와 관람석 사이도 하나의 광장이다. 분리된 포장 면 사이에 숲이 생기지 않도록 묶는다.
+# 중앙광장 무대와 관람석 사이도 하나의 광장이다. 분리된 포장 면 사이에 숲이 생기지 않도록 묶는다.
 STAGE = np.array([396.7,25.3])
 PADS.append((STAGE,9.,16.,49.74))
 PARK_SQUARE = np.array([[379.6,31.6],[383,21],[391,13],[399,9],[413,17],[424,25],[422,35],[413,47],[398,53],[389,45]])
@@ -354,13 +370,22 @@ def H(x, z):
     w = np.clip((hw + 5.0 - d) / 4.5, 0, 1)
     base = np.where(rid == STAIR_ID, rh, GS(x, z))
     h = g * (1 - w) + base * w
+    # 동상 앞 정형화단 길의 횡단면을 평평하게 잡고, 단차는 광장과 만나는 계단에 둔다.
+    # 중간 높이 및 비탈의 폭은 추정값이다. 동상 뒤편과 양쪽 사면은 원 지형으로 잇는다.
+    dx, dz = x-GARDEN_FOOT[0], z-GARDEN_FOOT[1]
+    run = dx*GARDEN_AXIS[0] + dz*GARDEN_AXIS[1]
+    side = dx*GARDEN_SIDE[0] + dz*GARDEN_SIDE[1]
+    profile = np.interp(run, [0, GARDEN_RUN, 47], [49.35, 52.25, Y_MAC])
+    weight = sstep(-9,0,run)*(1-sstep(65,89,run))*(1-sstep(9,30,np.abs(side)))
+    h += weight*(profile-h)
     for c, r0, r1, y in PADS:                                                                        # 자유공원 평평한 자리
         t = 1.0 - sstep(r0, r1, np.hypot(x - c[0], z - c[1])); h = h * (1 - t) + y * t
     # 기념탑의 평탄한 기단을 서쪽 숲길까지 끌어올리면 절벽이 생겨요.
     # 실제 보행로의 교차점에서 정상 마당까지 오르막을 나눠 이어 줘요.
     ridge = (1-sstep(7,18,np.abs(z+29))) * sstep(267,272,x) * (1-sstep(294,300,x))
-    trail = np.interp(x, [270,273,285.3,294], [hill_y(270),51.5,56.0,Y_MON])
+    trail = np.interp(x, [270,273,285.3,294], [hill_y(270),51.5,Y_FORK,Y_MON])
     h += ridge * (trail-h)
+    h += (Y_MON-h)*(1-sstep(3.9,6.2,np.hypot(x-YEO[0],z-YEO[1])))
     apron = np.interp(x,[211,222,229,239],[2.9,6.8,6.8,2.0])
     corridor = (1-sstep(apron,apron+4,np.abs(z-hill_z(x)))) * sstep(154,157,x) * (1-sstep(271.58,275,x))
     h += corridor * (hill_y(x)-h)
@@ -461,6 +486,10 @@ def terrain(x0, x1, z0, z1, step, skip=None):
         # 작은 둔덕과 골. 길의 삼각형을 공유하는 가장자리와 광장, 기념탑 기단은 고정한다.
         x,z=XX.ravel(),ZZ.ravel()
         fade=sstep(4.8,9.,np.minimum(near_path(x,z),_dv-_hv))
+        # 3m 연장부에서 사면의 잔물결이 판석을 약 35cm까지 뚫고 올라왔다.
+        entry_dist = np.hypot(x-RAMP_ENTRY[0], z-RAMP_ENTRY[1])
+        fade *= sstep(4.5,7.,entry_dist)
+        YY -= (.1*(1-sstep(3.6,5.,entry_dist))).reshape(XX.shape)
         interior=pip(x,z,PARK_POLY) & ~_pl & ~NEAR_MON(x,z)
         ripple=.27*np.sin(.41*x+.19*z)+.17*np.cos(.35*z-.22*x)+.08*np.sin(.86*z+.33*x)
         YY += (interior*fade*ripple).reshape(XX.shape)
@@ -763,6 +792,9 @@ def club_stairs():
                 MD.box(rail(d,.81),(.095,.71,.095),bronze)
                 MD.box(rail(d,1.17),(.125,.06,.125),cap)
 club_stairs()
+# 마지막 디딤판과 광장 포장 사이의 열린 챌판을 돌로 닫는다.
+m.box((GARDEN_TOP[0], H1(*GARDEN_TOP)-.09, GARDEN_TOP[1]), (3.8,.23,.24),
+      STEP_C, yaw=math.atan2(*GARDEN_AXIS))
 for k, r in enumerate(ROADS):
     if r["kind"] == "stairs": continue
     P, hw = r["P"], r["hw"]; T, N = normals(P); st = road_style(r); lift = LAYER[st] + 0.004 * (k % 7)
@@ -814,6 +846,10 @@ def poly_of(name=None, near=None):
         if near is not None and pip(np.array([near[0]]), np.array([near[1]]), P)[0]: return P
     return None
 GONGHWA = poly_of("공화춘"); JJAJANG = poly_of(near=(17, 72)); BANK18 = poly_of("인천개항장근대건축전시관"); PORTMUS = poly_of(near=(302, 295))
+# 황제의 계단을 올려다봤을 때 오른쪽 연경 본점, 왼쪽 중국제과담.
+# 연경은 인접 OSM 건물 외곽, 건물 데이터가 없는 제과점은 길가 추정 외곽.
+YEONGYEONG = poly_of(near=(159,-17))
+BAKERY = np.array([[147.,-42.8],[147.,-31.7],[156.6,-31.7],[156.6,-42.8]])
 STATION = np.array([[-88.0, -78.0], [-74.0, -78.0], [-74.0, -16.0], [-88.0, -16.0]])
 SKIP_NEAR = [(311, 300), (402.1, 95.6)]                                                             # + 제물포구락부(자유공원 쪽에서 따로 지어요)                                                                            # 대불호텔 자리의 작은 건물
 # 대불호텔: 신포로23번길 남쪽, 개항박물관 동쪽 (실제 주소 순서 77 → 89 → 101)
@@ -824,7 +860,7 @@ _r, _i, _p, _t, _n = along("신포로23번길", 330.0)
 _s = 1 if _n[1] > 0 else -1; _n = _n * _s                                                         # 남쪽(+z) 을 보는 쪽
 _f = _p + _n * (_r["hw"] + 1.6)
 DAEBUL = np.array([_f - _t * 8, _f + _t * 8, _f + _t * 8 + _n * 13, _f - _t * 8 + _n * 13])
-for P in (GONGHWA, JJAJANG, BANK18, PORTMUS, STATION, DAEBUL): mark_poly(P)
+for P in (GONGHWA, JJAJANG, BANK18, PORTMUS, STATION, DAEBUL, YEONGYEONG, BAKERY): mark_poly(P)
 # 계단 꼭대기 광장 · 인천역 앞 광장 · 패루 둘레는 비워 둬요
 TOP_DIR = (ST_ - SM_) / np.hypot(*(ST_ - SM_)); TOP_N = np.array([-TOP_DIR[1], TOP_DIR[0]])
 TOPC = ST_ + TOP_DIR * 5.5
@@ -1242,7 +1278,9 @@ def _club_front_zone():
                      center+t_*4+nn*28,center-t_*4+nn*28,center-t_*4+nn*13,a-t_*2+nn*13])
 CLUB_FRONT = _club_front_zone()
 # 1) 지도에 있는 건물
-SPECIAL = [GONGHWA, JJAJANG, BANK18, PORTMUS]
+SPECIAL = [GONGHWA, JJAJANG, BANK18, PORTMUS, YEONGYEONG]
+for lot in (BAKERY, YEONGYEONG):
+    mark_poly(lot, BOCC)
 for b in D["buildings"]:
     P = np.array(b["pts"], float); cx, cz = P.mean(0)
     if any(S is not None and S.shape == P.shape and np.allclose(P, S) for S in SPECIAL): continue
@@ -1312,6 +1350,74 @@ def body(P, h_extra, wall, roofc=None, sink=0.8):
     return yb, top
 SPOT = {}
 
+def stair_shops(lot, restaurant):
+    # 건물의 높이 기준을 길가 입구로 잡아 경사면 위쪽에서 층 하나가 더 생기지 않게 한다.
+    crimson, deep, amber, glass = map(hexcol,["#b83825","#712524","#efaa4a","#253947"])
+    floors = 4 if restaurant else 2
+    storey = 3.52
+    entry = H1(*((lot[0]+lot[1])/2))+.08
+    roof = entry + storey*floors
+    body(lot,roof-max(H(*lot.T)),crimson if restaurant else deep,hexcol("#66554d"))
+    # 보행로를 향하는 두 면. 같은 층의 띠와 창호는 모퉁이에서 높이를 맞춘다.
+    for edge in (0,3 if restaurant else 1):
+        a,b = lot[edge],lot[(edge+1)%4]
+        w = np.linalg.norm(b-a)
+        u = (b-a)/w
+        n = np.array([-u[1],u[0]])
+        yaw = math.atan2(n[0],n[1])
+        center=(a+b)/2
+        wall,detail=Mesh(),Mesh()
+        bays = max(3,round(w/3.05))
+        spans=np.linspace(-w/2+.2,w/2-.2,bays+1)
+        def sign(x,y,z,width,height,label,bg,fg,vertical=False):
+            q=center+x*u+z*n
+            wall.box((x,y-height/2,z-.11),(width+.1,height,.18),deep)
+            SIGNS.append(dict(at=[q[0],entry+y,q[1]],yaw=yaw,t=label,w=width,h=height,
+                              bg=bg,fg=fg,edge="#d7a75a",vertical=vertical))
+        for x in spans:
+            wall.box((x,-.38,.12),(.29,storey*floors+.38,.29),crimson)
+            for f in range(floors):
+                detail.box((x,storey*f+.23,.13),(.32,.09,.32),amber)
+        for f in range(floors):
+            y = f*storey
+            for i,(l,r) in enumerate(zip(spans,spans[1:])):
+                x = (l+r)/2
+                # 계단 뒤로 묻히는 아래층 창문은 생략한다.
+                if H1(*(center+x*u)) > entry+y+1.5: continue
+                bottom = y+(.16 if f==0 else .73)
+                wall.box((x,bottom,.044),(r-l-.45,y+2.86-bottom,.06),glass)
+                win_frame(detail,l+.23,r-.23,bottom,y+2.86,.083,amber if restaurant else WOOD_R,
+                          t=.08,d=.095,mull=3,transom=y+2.32)
+                if f==0 and not restaurant:
+                    for k in range(3):
+                        detail.box((x,.46+.43*k,.26),(r-l-.38,.08,.34),amber)
+                        for dx in np.linspace(-.75,.75,5):
+                            detail.box((x+dx,.54+.43*k,.26),(.32,.28,.24),[WOOD_R,STONE_W,GOLD2][k])
+                if (f==0 or restaurant and f==2) and not (edge==0 and abs(x)<2.1):
+                    red_lantern(detail,x,y+3.05,.48,.255,segments=10)
+                    q=center+x*u+.48*n
+                    GLOW["red"].append([float(q[0]),float(entry+y+2.8),float(q[1])])
+            wall.box((0,y+3.04,.13),(w,.29,.45),deep)
+            wall.box((0,y+3.03,.36),(w,.065,.06),amber)
+            if restaurant and f:
+                lattice_rail(detail,-w/2+.2,w/2-.2,y+.1,.78,.36,crimson,step=1.15,cap=amber)
+            if f==0 or f==floors-1:
+                tile_eave(wall,-w/2-.22,w/2+.22,y+3.87,y+3.34,-.04,.81,
+                          crimson if restaurant else DAN_G,deep if restaurant else DAN_B,
+                          amber,WOOD_R,rib=.24,curl=.35)
+        if restaurant:
+            if edge==0:
+                sign(0,4.14,1.,6.2,1.48,"연 경","#241919","#fcdd89")
+                sign(-w/2+1.6,8.82,.64,1.86,5.85,"燕京","#952a1e","#ffe195",True)
+            else:
+                sign(w/2-5.4,4.52,.94,7.96,1.27,"연경  燕京","#93211e","#ffe5a1")
+        else:
+            sign(0,3.08,.94,w-1.05,1.04,"중국제과담  譚","#842822","#ffe3a0")
+        place(m,wall,center[0],entry,center[1],yaw)
+        place(MD,detail,center[0],entry,center[1],yaw)
+stair_shops(YEONGYEONG,True)
+stair_shops(BAKERY,False)
+
 # 인천역 (1960년 역사: 2층 세로 창 줄, 지붕 위 파란 '인천역' 글자). 앞 = 동쪽(제물량로 쪽)
 def station(S):
     WT, WT2, GLS, BL = hexcol("#ecebe6"), hexcol("#d9d8d2"), hexcol("#3f5664"), hexcol("#1f5fbf")
@@ -1361,9 +1467,11 @@ def ped_signal(x, z, yaw):
     m.box((fx_, 2.85, fz_), (0.03, 0.34, 0.3), hexcol("#4a2522"), yaw=yaw); m.box((fx_, 2.4, fz_), (0.03, 0.34, 0.3), hexcol("#7cf0a0"), yaw=yaw)
 ped_signal(-61.2, CWZ - 1.4, 0.0); ped_signal(-43.95, CWZ + 1.55, np.pi)
 
-# 제1패루 (中華街): 붉은 기둥 네 개, 단청 들보, 현판, 처마가 크게 들린 노란 기와지붕 세 개, 돌사자
+# 역 앞 중화가와 선린문. 2025년 조사와 2018년 사진 설명을 각각 참고한 근사 모형.
 def paeru(M, title="中華街"):
-    gold_tile, gold2 = hexcol("#f9b631"), hexcol("#e3901b")
+    main = title == "中華街"
+    tile, shade, cap, roll = map(hexcol, (["#edac32","#c88020","#d59332","#ffce50"] if main
+                                         else ["#198472","#106453","#164f51","#3eaa91"]))
     stone, stone2 = hexcol("#cfcac0"), hexcol("#e2ded5")
     for z in (-6.0, -2.9, 2.9, 6.0):                                                                     # 기둥: 두 단 돌 받침 · 북돌(포고석) · 금빛 용 기둥
         h = 7.6 if abs(z) < 3 else 6.0
@@ -1374,7 +1482,7 @@ def paeru(M, title="中華街"):
             tube(M, [(s * 0.71, 1.4, z - 0.19), (s * 0.71, 1.4, z + 0.19)], [0.4, 0.4], stone2, n=20)
             for e in (-1, 1): disc(M, (s * 0.71, 1.4, z + e * 0.19), (0, 0, e), 0.4, stone2, n=20, ring=(0.26, hexcol("#b9b3a6")))
         M.cyl((0, z), 0.42, 0.42, 0.9, 1.05, GOLD, seg=24); M.cyl((0, z), 0.4, 0.4, h - 0.45, h - 0.3, GOLD, seg=24, cap=False)
-        if abs(z) > 3:                                                                                   # 바깥 기둥: 금빛 판에 휘감은 용 (사진: 기둥을 감싼 금색 용 조각)
+        if main and abs(z) > 3:                                                                                   # 바깥 기둥: 금빛 판에 휘감은 용 (사진: 기둥을 감싼 금색 용 조각)
             M.cyl((0, z), 0.44, 0.44, 1.05, 4.1, GOLD2, seg=24)
             for y_ in (1.05, 3.98): M.cyl((0, z), 0.48, 0.48, y_, y_ + 0.12, DAN_G, seg=24)
             ts = np.linspace(0, 1, 24); sgn = 1 if z > 0 else -1
@@ -1424,12 +1532,20 @@ def paeru(M, title="中華街"):
                 M.box((sx * (xo + 0.16), y0 + 0.26, zz), (0.32, 0.14, 0.28), GOLD)
     dougong(0.55, 7.33, -3.2, 3.2)
     for s in (-1, 1): dougong(0.45, 5.78, s * 4.45 - 1.55, s * 4.45 + 1.55)
-    hanok_roof(M, 0, 7.9, 0.0, 6.6, 1.4, yaw=-np.pi / 2, rise=1.3, oh=1.0, tile=gold_tile, tile2=gold2, under=DAN_G, ns=18, curl=0.9, ridge=hexcol("#d59332"), hip=False)
-    for s in (-1, 1):
-        zc_ = s * 4.45; M.box((0, 5.75, zc_), (0.9, 0.4, 3.6), DAN_G)
-        hanok_roof(M, 0, 6.35, zc_, 3.2, 1.2, yaw=-np.pi / 2, rise=1.0, oh=0.8, tile=gold_tile, tile2=gold2, under=DAN_G, ns=18, curl=0.9, ridge=hexcol("#d59332"), hip=False)
-    # 기와 골과 막새의 높이는 지붕의 3단 곡면을 그대로 따라가요.
-    for center,a,b,e,rise,limit in ((0,4.3,1.7,7.9,1.3,2.95),(-4.45,2.4,1.4,6.35,1.,1.3),(4.45,2.4,1.4,6.35,1.,1.3)):
+    # 중화가에는 가운데 아래 처마와 그 위의 짧은 지붕 사이에 공포층을 끼운다.
+    roofs = [(0.,6.6,1.4,1.,7.9,1.3)]
+    if main:
+        roofs = [(0.,6.7,1.5,1.05,7.65,.70),(0.,5.65,1.3,.88,8.87,1.18)]
+        M.box((0,8.03,0),(1.38,.70,5.78),DAN_B)
+        for y in (8.17,8.54): M.box((0,y,0),(1.44,.066,5.82),GOLD)
+        dougong(.69,8.28,-2.73,2.73)
+    for side in (-1,1):
+        M.box((0,5.75,side*4.45),(.9,.4,3.6),DAN_G)
+        roofs.append((side*4.45,3.2,1.2,.8,6.35,1.))
+    for index,(center,L,D,oh,e,rise) in enumerate(roofs):
+        hanok_roof(M,0,e,center,L,D,yaw=-np.pi/2,rise=rise,oh=oh,tile=tile,
+                   tile2=shade,under=DAN_G,ns=18,curl=.9,ridge=cap,hip=False)
+        a,b,limit = L/2+oh,D/2+oh,L/2-D/4
         for side in (-1,1):
             for u in np.linspace(-a,a,round(2*a/.235)+1):
                 lift=rise*.9*(abs(u)/a)**5
@@ -1437,9 +1553,10 @@ def paeru(M, title="中華街"):
                 edge=(side*b,e-.23+lift,center+u)
                 bend=(side*b*.55,e+rise*.3+lift*.3+.02,center+u*.55+end*.45)
                 peak=(0,e+rise+.02,center+end)
-                tube(M,[edge,bend,peak],[.072,.061,.052],hexcol("#ffce50"),n=6)
+                tube(M,[edge,bend,peak],[.072,.061,.052],roll,n=6)
                 disc(M,(side*(b+.078),edge[1]-.045,center+u),(side,0,0),.088,GOLD,n=8,ring=(.043,hexcol("#ffe799")))
-    for zc_, r_, yr in ((0.0, 2.95, 7.9 + 1.3 + 0.12), (-4.45, 1.3, 6.35 + 1.0 + 0.12), (4.45, 1.3, 6.35 + 1.0 + 0.12)):   # 용마루 양 끝 치미 · 가운데 보주
+        if main and index==0: continue
+        zc_,r_,yr = center,limit,e+rise+.12
         for e in (-1, 1):
             zz = lambda d: zc_ + e * (r_ + d)
             tube(M, [(0, yr + 0.02, zz(0.1)), (0, yr + 0.3, zz(0.42)), (0, yr + 0.72, zz(0.46)), (0, yr + 0.92, zz(0.22)), (0, yr + 0.74, zz(0.02))],
@@ -1867,7 +1984,7 @@ m = _m_main
 # 맥아더 장군 동상 자리(동상은 게임이 지도 모형을 그대로 세워요 — data/world.js 의 neighbors) · 석정루(팔각정, 자리는 어림) ·
 # 제물포구락부(1901, 2층 벽돌집) · 벚나무 길 · 소나무·느티 숲 · 벤치·가로등 · 산책하는 사람들.
 PATH_C, PATH_C2 = hexcol("#c4baa6"), hexcol("#b2a893")                                              # 포장 산책길 (위성 사진·현장 사진: 밝은 돌·블록 포장)
-# 광장: OSM 의 닫힌 보행 구역을 면으로 깔아요 (맥아더 동상 마당 · 연오정 앞 큰 마당과 둥근 화단 · 석정루 팔각 마당 · 긴 산책 마당).
+# 광장: OSM 의 닫힌 보행 구역을 면으로 깔아요 (맥아더 동상 마당 · 중앙광장과 둥근 화단 · 석정루 팔각 마당 · 긴 산책 마당).
 def _earcut(P):
     """작은 다각형(점 40개 안쪽)을 세모로 나눠요 (귀 자르기). P: (n,2), 반시계(xz 넓이 +)."""
     idx = list(range(len(P))); tris = []
@@ -1906,7 +2023,7 @@ for rank, k in enumerate(np.argsort(_pa)[::-1]):                                
     P = PLAZAS[k]; ctr = P.mean(0); round_ = len(P) >= 9 and np.ptp(np.hypot(P[:, 0] - ctr[0], P[:, 1] - ctr[1])) < 1.5 and _pa[k] < 120
     lift = 0.10 + 0.0015 * min(rank, 12)
     if np.linalg.norm(ctr-STAGE)<1. and _pa[k]>180: continue
-    if round_:                                                                                       # 둥근 화단 (연오정 앞 마당 가운데): 낮은 돌테 + 꽃
+    if round_:                                                                                       # 둥근 화단 (중앙광장 가운데): 낮은 돌테 + 꽃
         fill_poly(P, lift + 0.25, BED_C, BED_C2)
         for i in range(len(P)):
             a_, b_ = P[i], P[(i + 1) % len(P)]; m.quad((a_[0], H1(*a_) + lift + 0.27, a_[1]), (b_[0], H1(*b_) + lift + 0.27, b_[1]), (b_[0], H1(*b_) + lift - 0.1, b_[1]), (a_[0], H1(*a_) + lift - 0.1, a_[1]), hexcol("#bdb4a2"))
@@ -1945,9 +2062,49 @@ if _okf:
                 JPK.broad_tree(m, q[0], q[1], H1(*q) - 0.1, _rr.uniform(7.5, 10.0), _rr); OCC[max(0, j - 2):j + 3, max(0, i - 2):i + 3] = True
     mark_poly(_fld)
 print("school field", _okf)
-# 연오정(演娛亭): 큰 마당 동쪽 끝의 정자 (구글 지도 표시 자리)
-_yo = np.array([424.0, 51.0]); pavilion(m, _yo[0], H1(*_yo) + 0.15, _yo[1], 0.35, 4.6, 4.6, nL=2, nD=2, col_h=2.9, rail=True, base=hexcol("#c9c1b0"))
-mark_poly(np.array([_yo + [-4, -4], _yo + [4, -4], _yo + [4, 4], _yo + [-4, 4]]))
+# 연오정(然吾亭). 육각 평면과 벚꽃길 쪽 배치는 답사 기록에 따른다. 세부 치수는 추정.
+def yeonojeong():
+    x,z = YEO
+    y = Y_MON
+    stone, wood, tile, ridge = map(hexcol, ["#c5beb2","#8e392c","#46535e","#68727a"])
+    corners = np.column_stack((np.cos(np.arange(6)*np.pi/3),np.sin(np.arange(6)*np.pi/3)))
+    m.cyl(YEO,3.58,3.58,y-.55,y+.16,stone,seg=6)
+    m.cyl(YEO,3.13,3.13,y+.16,y+.32,hexcol("#998f80"),seg=6,top=hexcol("#d9d0bf"))
+    for i,a in enumerate(corners):
+        b = corners[(i+1)%6]
+        def point(t,r,h):
+            xx,zz = YEO + r*(a*(1-t)+b*t)
+            return (xx,y+h,zz)
+        post = YEO+2.57*a
+        m.cyl(post,.255,.235,y+.32,y+.64,stone,seg=10)
+        m.cyl(post,.156,.137,y+.64,y+3.06,wood,seg=16)
+        for r,h,w,c in [(2.57,2.80,.16,DAN_R),(2.57,3.09,.26,DAN_G),(2.67,3.27,.1,wood)]:
+            m.beam(point(0,r,h),point(1,r,h),w,w,c)
+        # 입구를 양쪽에 두고 나머지 네 면에만 살난간을 두른다.
+        if i not in (2,5):
+            for h in (.47,1.04):
+                m.beam(point(0,2.57,h),point(1,2.57,h),.11,.09,wood)
+            for t in np.linspace(.1,.9,11):
+                MD.beam(point(t,2.57,.49),point(t,2.57,1.03),.04,.04,DAN_R)
+        # 처마와 지붕 골은 같은 곡면을 따라 끝에서만 살짝 들린다.
+        def roof(t):
+            lift = .33*(2*t-1)**4
+            return [point(t,3.82,3.19+lift),point(t,2.67,3.49+lift*.42),
+                    point(t,1.23,4.11+lift*.14),point(t,.14,5.04)]
+        for j in range(14):
+            t = j/14
+            left,right = roof(t),roof(t+1/14)
+            for k in range(3):
+                m.quad(left[k],left[k+1],right[k+1],right[k],tile)
+            m.beam(left[0],right[0],.12,.14,DAN_G)
+            m.quad(left[0],right[0],point(t+1/14,.02,3.28),point(t,.02,3.28),DAN_G)
+            if j==0: tube(m,left,[.135,.111,.09,.076],ridge,n=8)
+            else: tube(MD,left,[.049,.034,.025,.012],ridge,n=5)
+            if j%2==0: MD.beam(point(t,2.48,3.19),np.array(left[0])-[0,.09,0],.085,.115,wood)
+    m.cyl(YEO,.24,.13,y+4.96,y+5.26,ridge,seg=10)
+    sphere(m,x,y+5.31,z,.144,tile,seg=10,rings=6)
+    mark_poly(YEO+4.1*corners)
+yeonojeong()
 for j_, Q in enumerate(PPATHS):
     park_walk(Q, 1.25, 0.17 + 0.004 * (j_ % 5), PATH_C, PATH_C2, curb=True)
     for (x, z) in Q:
@@ -1966,7 +2123,14 @@ _mon_detail = Mesh()
 JPK.walk_garden(_mon_detail)
 place(MD, _mon_detail, MON[0], Y_MON - JPK.GND, MON[1])
 mark_poly(np.array([MON + [-26, -26], MON + [26, -26], MON + [26, 26], MON + [-26, 26]]))
-_ra = _RO + JPK.RAMP_DIR * (JPK.RAMP_L + 3.0)
+# 마지막 3m를 더 포장해 중앙 산책로에 맞닿게 한다. 시작점은 기존과 같다.
+_ra = RAMP_ENTRY
+for col in range(6):
+    offset=(col-2.5)*JPK.RAMP_W/6
+    for row in range(4):
+        q=_ra + JPK.RAMP_DIR*(row+.5)*.75 + JPK.RAMP_N*offset
+        m.box((q[0],Y_MON-.18,q[1]),(JPK.RAMP_W/6,.22,.75),
+              JPK.C["tile2" if (row+col)%2 else "tile"],yaw=math.atan2(*JPK.RAMP_DIR))
 SPOT["p-monument"] = (float(MON[0] + 4.5), float(Y_MON - JPK.GND + JPK.PLZ + 0.05), float(MON[1] + 6.5))
 SPOT["p-start"] = (float(_ra[0]), H1(*_ra) + 0.06, float(_ra[1]))
 # 맥아더 장군 동상 자리: 동상·받침·마당은 지도 모형(macarthur-statue.glb)을 게임이 세워요. 여기엔 걸어서 뚫고 지나가지 않게 받침 속 돌 덩이만.
@@ -2502,7 +2666,7 @@ def historic_walk():
             JPK.broad_tree(m,x,z,H1(x,z)-.2,7.6,_street_rng,root_depth=1.2)
 
 def freedom_square():
-    # 원형 마당과 낮은 목재 무대, 석재 포장 띠. 남동쪽 연오정 방향으로 관람석을 연다.
+    # 원형 마당과 낮은 목재 무대, 석재 포장 띠. 남동쪽 동상 방향으로 관람석을 연다.
     slate,cream,wood,bronze=map(hexcol,("#756e65","#e0d5ba","#9f6946","#314f46"))
     y=49.74
     for radius,level,c in [(8.9,.14,slate),(8.36,.155,cream),(6.15,.18,slate),(5.95,.31,slate),(5.65,.46,slate),(5.34,.61,wood)]:
@@ -2545,10 +2709,16 @@ def park_planting():
         ellipsoid(MD,(x,h+.18,z),(.49,.36,.46),0,hexcol("#557935"),n=7,k=4)
         for i in range(4):
             sphere(MD,x+rng.uniform(-.27,.27),h+rng.uniform(.44,.59),z+rng.uniform(-.28,.28),rng.uniform(.092,.156),c,seg=5,rings=3)
-    T=np.array([.906,.423]);N=np.array([-.423,.906])
+    T,N=GARDEN_AXIS,GARDEN_SIDE
+    # 광장 쪽에서 층계 양옆으로 보이는 띠 화단. 식재와 보행면은 겹치지 않게 한다.
+    for sign in (-1,1):
+        for i,t in enumerate(np.linspace(.7,GARDEN_RUN-.65,12)):
+            for j,d in enumerate([2.82,3.44,4.06,4.68]):
+                q=GARDEN_FOOT+T*t+N*sign*d
+                flower(q,colors[0 if j in (0,3) or i in (0,11) else 1])
     for sign in (-1,1):
         for k in range(3):
-            q=np.array([429.1,54.9])+T*(5.39+k*9.37)+N*sign*6.6
+            q=GARDEN_TOP+T*(5.39+k*9.37)+N*sign*6.6
             for i in range(-4,5):
                 for j in range(-4,5):
                     p=q+T*i*.67+N*j*.66
@@ -2723,8 +2893,8 @@ def info_board(M):
 
 BOARD = build(info_board)
 for x,z,yaw,up,down in [
-    (393.6,-5.4,-2.05,"연오정 · 구락부","한미수교 기념탑"),
-    (416.4,55.6,-.62,"연오정 · 동상","제물포구락부"),
+    (393.6,-5.4,-2.05,"중앙광장 · 구락부","한미수교 기념탑"),
+    (416.4,55.6,-.62,"맥아더 동상","제물포구락부"),
     (392.7,86.8,-.62,"자유공원","구락부 2층 ↑"),
     (384.9,96.8,-.62,"자유공원","구락부 2층 ↑")]:
     y=H1(x,z)
@@ -2749,6 +2919,14 @@ for x,z,up,down in [
         angle=yaw+turn
         SIGNS.append(dict(at=[x+.08*math.sin(angle),y+1.4,z+.08*math.cos(angle)],yaw=angle,w=1.23,h=.89,
                           t=title,s=sub,bg="#164740",fg="#fff6d2",edge="#cfac61"))
+# 지형을 갱신할 때 자동 산책과 인접 모형도 같은 높이를 사용한다.
+SPOT["mac-base"] = (float(MAC[0]), float(Y_MAC), float(MAC[1]))
+for key,(x,z) in {
+    "west-fork": (285.3,-23.7), "west-turn": (294,-36.4), "west-square": (306,-39),
+    "west-ramp": (328,-32), "park-east": (366,-17), "garden-foot": GARDEN_FOOT,
+    "garden-top": GARDEN_TOP, "garden-path": GARDEN_TOP + 22*GARDEN_AXIS,
+}.items():
+    SPOT[key]=(float(x),H1(x,z)+.14,float(z))
 for name,x in [("emperor",157.09), ("seonrin",225.44), ("park-west",270.03)]:
     SPOT[name]=(x,H1(x,hill_z(x))+.2,float(hill_z(x)))
 for key, tgt, title, hint in (
@@ -2770,7 +2948,7 @@ for key, tgt, title, hint in (
     x, z = q + front * 0.075
     SIGNS.append({"at": [x, y + 1.4, z], "yaw": yaw, "w": 1.22, "h": 0.88,
                   "t": title, "s": hint, "bg": "#fffae9", "fg": "#143c40", "edge": "#c79a55"})
-# H) 비둘기 떼: 기념탑 광장 · 연오정 앞 마당 · 맥아더 동상 마당
+# H) 비둘기 떼: 기념탑 광장 · 중앙광장 · 맥아더 동상 마당
 PIG = [hexcol("#8d8f9a"), hexcol("#9a9ca6"), hexcol("#7f8290")]
 for flock, (c_, n_) in enumerate((((MON[0] - 6, MON[1] + 5), 9), ((414.0, 42.0), 10), ((MAC[0] - 10, MAC[1] + 6), 8))):
     for k in range(n_):
@@ -2908,7 +3086,7 @@ def _clamp(P):
 _mon_y = Y_MON + 0.3
 NIGHT = {"glow": GLOW, "spots": [{"at": [float(MON[0] + sx * 9), _mon_y, float(MON[1] + sz * 9)], "to": [float(MON[0]), _mon_y + 14, float(MON[1])], "color": "#cfe6ff", "power": 1.0}
                                  for sx, sz in ((-1, -1), (1, 1), (-1, 1), (1, -1))],              # 앞 둘(대각선)만 진짜 빛: 양쪽 무리를 다 비춰요
-         "warm": [[float(SJR[0]), Y_SJR + 6.0, float(SJR[1])], [424.0, H1(424.0, 51.0) + 3.0, 51.0], [225.0, H1(225.0, -28.0) + 6.5, -28.0], [float(gp[0]), gh + 6.5, float(gp[1])]]}
+         "warm": [[float(SJR[0]), Y_SJR + 6.0, float(SJR[1])], [float(YEO[0]), Y_MON + 3., float(YEO[1])], [225.0, H1(225.0, -28.0) + 6.5, -28.0], [float(gp[0]), gh + 6.5, float(gp[1])]]}
 print("night glows", {k: len(v) for k, v in GLOW.items()})
 def woodland_sites():
     # 나무 아래에도 심되 도로, 시설물, 계단 옆 보행 공간을 비운다.

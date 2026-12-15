@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>인천고 · 자유공원과 차이나타운 현장 대조</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f2ea;color:#193a36;font:16px/1.6 "맑은 고딕",sans-serif;word-break:keep-all;margin:0}
+main{max-width:944px;margin:auto;padding:clamp(16px,3vw,32px) 22px}header,footer,nav,.labels{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+header,footer{font-size:.87rem;font-weight:700}header{border-bottom:1px solid #bfcac1;padding-bottom:12px}
+a{color:#146453;text-underline-offset:4px}h1{font-size:clamp(22px,4vw,32px);letter-spacing:-.05em;margin:18px 0 12px}
+nav{justify-content:start;margin-bottom:14px}button{font:inherit;background:none;color:inherit;border:1px solid #b1c3b9;padding:7px 14px;border-radius:24px;cursor:pointer}
+button[aria-pressed=true]{color:white;background:#18574e;border-color:#18574e}
+figure{margin:0}#scene{aspect-ratio:900/560;position:relative;overflow:hidden;border-radius:13px;background:#ddded6;--divide:50%}
+img{width:100%;height:100%;display:block;position:absolute;object-fit:cover}#before{clip-path:inset(0 calc(100% - var(--divide)) 0 0)}
+#scene:after{position:absolute;content:"";left:var(--divide);top:0;bottom:0;width:2px;background:white;box-shadow:0 0 5px #10243280;pointer-events:none}
+.labels{margin:10px 0 0;flex-wrap:nowrap}input{min-width:50px;flex:1;accent-color:#18574e;cursor:ew-resize;height:30px}
+figcaption{min-height:3.2em;margin:12px 0 18px}footer{border-top:1px solid #bfcac1;padding-top:16px;color:#445c54}
+@media(max-width:550px){button,footer,header,.labels{font-size:13px}button{padding:7px 10px}main{padding:16px 12px}figcaption{font-size:15px}}
+</style>
+<main>
+<header><span>인천고　/　랜드마크 걷기</span><span>2026.12.15</span></header>
+<h1>같은 자리에서 본 자유공원과 차이나타운</h1>
+<nav aria-label="비교할 장소"></nav>
+<figure>
+<div id="scene"><img id="after" alt=""><img id="before" alt=""></div>
+<div class="labels"><b>이전 · 294</b><input aria-label="이전 버전이 보이는 비율" type="range" min="0" max="100" value="50"><b>수정 · 295</b></div>
+<figcaption aria-live="polite"></figcaption>
+</figure>
+<footer><span>양쪽 모두 게임 화면입니다. 막대를 움직여 두 버전을 비교하세요.</span><a id="source" target="_blank" rel="noopener">관련 자료 보기 ↗</a></footer>
+</main>
+<script>
+const views=[
+ [415,"중앙광장","정자가 가리던 동상 쪽 시야를 열고, 지도에 표시된 계단을 따라 양쪽에 띠 화단을 심었습니다.","https://www.openstreetmap.org/way/1541064694"],
+ [428,"동상 앞 꽃길","광장에서 계단을 올라 화단 사이로 걷습니다. 기념탑 터와 동상 터의 높이 차를 약 12.9m에서 3m로 맞췄습니다. 2004년 보고서에 나온 표고 차를 적용한 값입니다.","https://www.ii.re.kr/storage/report/BB0000006659.pdf#page=36"],
+ [296,"연오정","석정루와 기념탑으로 이어지는 벚꽃길 갈림길 부근에 육각 정자를 세웠습니다. 세부 위치는 추정입니다.","https://wonhaeng.tistory.com/280?category=355183"],
+ [151,"계단 입구","오르막 왼쪽에 중국제과담, 오른쪽에 4층 연경 본점을 배치했습니다. 창호와 간판 크기는 추정입니다.","https://micropsjj.tistory.com/m/17041203"],
+ [209,"선린문","청록색 기와와 붉은 기둥으로 선린문을 구분했습니다. 마지막 계단에는 도화원의 복숭아를 따로 그렸습니다.","https://www.eslc.go.kr/newsletter/201808/pdf/002.pdf#page=12"],
+ [-64,"인천역 앞","제1패루 중화가의 지붕을 두 겹으로 나눴습니다. 장식과 채색은 자료를 바탕으로 단순화했습니다.","https://hanzhong.ii.re.kr/storage/data/2025/05/16/DATA_ATTACH_1747391429300.pdf#page=8"]
+];
+const $=s=>document.querySelector(s);
+$("input").oninput=e=>$("#scene").style.setProperty("--divide",e.target.value+"%");
+for(const [key,title,caption,url] of views){
+ const button=document.createElement("button");
+ button.textContent=title;
+ button.onclick=()=>{
+   document.querySelectorAll("button").forEach(el=>el.setAttribute("aria-pressed",String(el===button)));
+   for(const [id,file,label] of [["#before","base","이전"],["#after","audit","수정"]]){
+     $(id).src=file+key+".jpg";$(id).alt=title+" "+label+" 화면";
+   }
+   $("figcaption").textContent=caption;$("#source").href=url;
+ };
+ $("nav").append(button);
+}
+$("button").click();
+</script>
+</html>
