@@ -440,7 +440,10 @@ def save_parts(parts, path, name, extras=None):
     packs, mesh_of, nodes, top = [], {}, [], []
     for pname, key, mesh, pos, yaw, ex in parts:
         if key not in mesh_of:
+            lit, old = key.endswith("Night"), os.environ.get("GLB_BAKE")                                # 밤에 빛나는 조각에는 그늘을 굽지 않아요
+            if lit: os.environ["GLB_BAKE"] = "0"
             packs.append(_pack(mesh, f"{name} {key}")); mesh_of[key] = len(packs) - 1
+            if lit: os.environ.pop("GLB_BAKE"); old is None or os.environ.update(GLB_BAKE=old)
         pk = packs[mesh_of[key]]
         nodes.append({"mesh": mesh_of[key], "translation": pk[4].tolist(), "scale": [pk[5]] * 3})
         parent = {"name": pname, "children": [len(nodes) - 1], "translation": [float(v) for v in pos],

@@ -423,8 +423,20 @@ def split(bag, n):
         b = Bag(); b.t = [bag.t[i] for i in s]; b.c = [bag.c[i] for i in s]; b.w = [bag.w[i] for i in s]; out.append(b)
     return out
 parts = [("harbor-ground", gnd, True)] + [(f"harbor-town-{k}", b, False) for k, b in enumerate(split(town, 8))] + [("harbor-marks", marks, False), ("harbor-ships", ships, False), ("harbor-hills", hills, True), ("harbor-lod", lod, False), ("harbor-yard", yard, False)] + [(f"harbor-sail-{k}", b, False) for k, b in enumerate(sail)]
+# 밤 항구 불빛: 부두 가장자리 조명탑, 안쪽 마당의 높은 등, 크레인 꼭대기
+LAMPS, _lr = [], np.random.default_rng(1918)
+for p_ in polys(pier):
+    L_ = p_.exterior.length
+    for s_ in np.arange(0, L_, 62):
+        q_ = p_.exterior.interpolate(s_ + float(_lr.uniform(-9, 9))); LAMPS.append([round(float(q_.x), 1), round(float(_lr.uniform(11, 24)) + 2, 1), round(float(q_.y), 1)])
+    x0_, z0_, x1_, z1_ = p_.bounds
+    for _ in range(int(p_.area / 14000)):
+        q_ = Point(_lr.uniform(x0_, x1_), _lr.uniform(z0_, z1_))
+        if p_.contains(q_): LAMPS.append([round(float(q_.x), 1), round(float(_lr.uniform(20, 34)), 1), round(float(q_.y), 1)])
+LAMPS += [[-1180 + k * 95, 62, 2330 + k * 22] for k in range(5)] + [[-330 + k * 120, 48, 1290 + k * 62] for k in range(4)]
+print("port lamps", len(LAMPS))
 packs, nodes = [], []
 for name, bag, sm in parts:
     pk_ = pack(bag, sm); packs.append(pk_); nodes.append({"name": name, "mesh": len(packs) - 1, "translation": [float(v) for v in pk_[4]], "scale": [pk_[5]] * 3}); print(name, "tris", len(pk_[2][0]), "verts", len(pk_[0]))
-_write_packed(os.path.join(OUT, "harbor.glb"), "harbor", packs, nodes, list(range(len(nodes))), {"map": [X0, Z0, X1, Z1], "sea": SEA})
+_write_packed(os.path.join(OUT, "harbor.glb"), "harbor", packs, nodes, list(range(len(nodes))), {"map": [X0, Z0, X1, Z1], "sea": SEA, "lamps": LAMPS})
 print("bytes", os.path.getsize(os.path.join(OUT, "harbor.glb")), os.path.getsize(os.path.join(OUT, "harbor-map.webp")))

@@ -424,8 +424,8 @@ def clock_tower(M, x, y, z, yaw):
     for s in (-1, 1):
         for (a, u, e), (b, v, f) in zip(prof, prof[1:]):
             c = [np.array(q) for q in ((s * (u - e), a, .26), (s * u, a, .26), (s * v, b, .26), (s * (v - f), b, .26))]; d = np.array([0, 0, -.52])
-            for k, (p0, p1) in enumerate(zip(c, c[1:] + c[:1])): L.quad(p0, p1, p1 + d, p0 + d, w if k % 2 else w2); L.quad(p1, p0, p0 + d, p1 + d, w if k % 2 else w2)
-            for q in (c, [v_ + d for v_ in c]): L.quad(*q, w); L.quad(*q[::-1], w)
+            for k, (p0, p1) in enumerate(zip(c, c[1:] + c[:1])): (L.quad(p0, p1, p1 + d, p0 + d, w if k % 2 else w2) if s < 0 else L.quad(p1, p0, p0 + d, p1 + d, w if k % 2 else w2)) if k % 2 else None
+            L.quad(*(c if s > 0 else c[::-1]), w); q = [v_ + d for v_ in c]; L.quad(*(q[::-1] if s > 0 else q), w)
     for h, r in ((1.75, .17), (5.2, .2)):                                           # 마름모 홈
         for s in (-1, 1): q = [np.array(v) for v in ((-r * .55, h, s * .29), (0, h - r * 1.9, s * .29), (r * .55, h, s * .29), (0, h + r * 1.9, s * .29))]; L.quad(*q, hexcol("#a9adac")); L.quad(*q[::-1], hexcol("#a9adac"))
     pent = lambda r, zz: [np.array([r * math.sin(k * 2 * math.pi / 5), 8.15 + r * math.cos(k * 2 * math.pi / 5), zz]) for k in range(5)]
@@ -444,7 +444,7 @@ def clock_tower(M, x, y, z, yaw):
 def stone_beacon(M, D, x, y, z):
     """광장 바다 쪽 화강석 기둥: 두 단 받침, 배흘림 북, 줄눈과 네모 못 장식이 있는 몸통, 겹갓과 둥근 머리."""
     a, b, d = hexcol("#c8c0b4"), hexcol("#aba396"), hexcol("#938c82")
-    lathe(M, x, z, [(1.62, y - .6), (1.62, y + .36), (1.5, y + .42), (1.04, y + .42), (.86, y + .6), (.8, y + .85), (.86, y + 1.08), (.98, y + 1.2), (1.0, y + 1.4), (.9, y + 1.46), (.74, y + 1.48), (.7, y + 3.0),
+    lathe(M, x, z, [(1.16, y - .6), (1.16, y + .36), (1.1, y + .42), (1.0, y + .42), (.86, y + .6), (.8, y + .85), (.86, y + 1.08), (.98, y + 1.2), (1.0, y + 1.4), (.9, y + 1.46), (.74, y + 1.48), (.7, y + 3.0),
                     (.66, y + 5.3), (.78, y + 5.32), (.8, y + 5.46), (.7, y + 5.52), (.6, y + 5.72), (.6, y + 5.95), (.7, y + 6.16), (.84, y + 6.22), (.86, y + 6.36), (.74, y + 6.42), (.78, y + 6.5), (.74, y + 6.6), (.2, y + 6.68)], a, seg=28)
     sphere(M, x, y + 6.9, z, .28, b, seg=16, rings=10)
     lathe(M, x, z, [(.7, y + 2.72), (.84, y + 2.77), (.86, y + 2.9), (.7, y + 2.95)], a, seg=28)

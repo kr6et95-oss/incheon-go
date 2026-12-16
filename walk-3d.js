@@ -8,7 +8,8 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { makeFoliage } from "./walk-foliage.js?v=20261216-w297";
+import { makeFoliage } from "./walk-foliage.js?v=20261216-w298";
+import { makeNightArt, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261216-w298";
 import { createNote } from "./walk-note.js?v=20261213-w192";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261212-w185";
 
@@ -101,7 +102,7 @@ const note = createNote({
   addButton: actButton,
 });
 let lastHint = null;   // 조각이 하나만 남았을 때 미추가 그쪽을 알려 주는 중: { at, look, f }
-window.IncheonWalk = { found: (id) => foundSet(id).size, foundTotal: () => Object.entries(loadSave()).reduce((n, [k, v]) => n + (!k.includes("#") && Array.isArray(v) ? v.length : 0), 0), stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv) => applyQuality(lv), debug: () => ({ me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together, social, onAir, rail, boardTrain, leaveRide, seatRide, boardSeat }) };
+window.IncheonWalk = { found: (id) => foundSet(id).size, foundTotal: () => Object.entries(loadSave()).reduce((n, [k, v]) => n + (!k.includes("#") && Array.isArray(v) ? v.length : 0), 0), stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv) => applyQuality(lv), debug: () => ({ keys, me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together, social, onAir, rail, boardTrain, leaveRide, seatRide, boardSeat }) };
 
 function radialTexture(stops) {
   const c = document.createElement("canvas"); c.width = c.height = 128;
@@ -132,6 +133,8 @@ function skyDome(radius, withSun) {
 
 // 뭉게구름: 납작한 공 여러 개를 뭉친 흰 구름이 하늘 높이 천천히 흘러가요. 아래쪽은 살짝 회색 그늘.
 let clouds = null, skyMesh = null;
+// 밤구름 빛깔: 자유공원은 남색 하늘과 보랏빛 지평선, 다른 곳은 제 밤하늘보다 조금 밝은 푸른색(setupFun 에서 골라요)
+const cloudNight = { uCloud: { value: new THREE.Color() }, uDusk: { value: new THREE.Color() } };
 function makeClouds() {
   const group = new THREE.Group(); let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const geo = new THREE.IcosahedronGeometry(1, 2); const pos = geo.attributes.position; const colors = []; const c = new THREE.Color();
@@ -139,6 +142,11 @@ function makeClouds() {
   for (let i = 0; i < pos.count; i++) { const y = pos.getY(i); c.setRGB(1, 1, 1).lerp(new THREE.Color(0xaebdcd), Math.max(0, 0.35 - y) * 0.95); colors.push(c.r, c.g, c.b); pos.setY(i, Math.max(y, -0.35)); }
   geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3)); geo.computeVertexNormals();
   const mat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, transparent: true, opacity: 0.94, depthWrite: false });
+  mat.onBeforeCompile = (sh) => {   // 밤: 덩이마다의 명암을 지우고, 낮게 뜬 구름에는 지평선의 보랏빛을 조금
+    sh.uniforms.uNight = waterUniforms.uNight; Object.assign(sh.uniforms, cloudNight); sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vSkyAt;").replace("#include <project_vertex>", "#include <project_vertex>\nvSkyAt = (modelMatrix * vec4(transformed, 1.)).xyz - cameraPosition;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vSkyAt; uniform float uNight; uniform vec3 uCloud, uDusk;").replace("#include <color_fragment>", `#include <color_fragment>
+diffuseColor.rgb = mix(diffuseColor.rgb, uCloud + uDusk * exp(-max(0., vSkyAt.y / length(vSkyAt)) * 7.5), uNight);`);
+  };
   for (let k = 0; k < 34; k++) {
     const cloud = new THREE.Group(); const a = rnd() * Math.PI * 2, d = 620 + rnd() * 780, s = 40 + rnd() * 60;
     cloud.position.set(Math.cos(a) * d, d * (0.09 + rnd() * 0.12), Math.sin(a) * d); cloud.rotation.y = rnd() * Math.PI;
@@ -201,9 +209,9 @@ const portSurface = `
   vec3 ink = diffuseColor.rgb;
   float cool = ink.b / max(ink.r, .001), green = ink.g / max(ink.r, .001);
   bool flat_ = face.y > .88, floor_ = flat_ && ink.r > .012;
-  bool grass = floor_ && green > .8 && cool < .48;
+  bool grass = face.y > .6 && ink.r > .012 && green > .8 && cool < .48;                            // 비탈의 풀에도 같은 결
   bool brick = !flat_ && face.y < .08 && ink.r > .13 && ink.r > 2.6*ink.g && ink.r < 8.*ink.g;
-  bool paver = face.y > .86 && ink.r > .03 && green < .62 && green > .2 && cool > .16 && cool < .62;
+  bool paver = face.y > .86 && ink.r > .03 && green < .62 && green > .2 && cool > .16 && cool < .62 && !(ink.r < .3 && green > .47 && cool > .36) && !(ink.r < .1 && green > .4);   // 마지막 조건: 나무 갑판에는 벽돌 줄눈을 그리지 않아요
   bool asphalt = floor_ && !grass && green > .93 && cool > 1.075 && cool < 1.5 && ink.r < .3;
   bool sett = floor_ && green > .93 && green < 1.06 && cool > .955 && cool <= 1.075 && ink.r < .6;
   bool stone = floor_ && green > .8 && green < 1.04 && cool > .5 && cool <= .955 && ink.r > .06 && ink.r < .72;
@@ -235,6 +243,22 @@ const portSurface = `
   }
 }
 `;
+// 브라우저에서 덧붙이는 조각(계단 코, 벽화)도 밤에 둘레 바닥처럼 가로등 빛을 받게 해요.
+function lampLit(material) {
+  material.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, nightUniforms); sh.uniforms.uNight = waterUniforms.uNight;
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vWalkPos;")
+      .replace("#include <project_vertex>", `#include <project_vertex>
+vec4 lampAt = vec4(transformed, 1.);
+#ifdef USE_INSTANCING
+lampAt = instanceMatrix * lampAt;
+#endif
+vWalkPos = (modelMatrix * lampAt).xyz;`);
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vWalkPos; uniform float uNight; ${NIGHT_HEAD}`)
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\nif (uNight > 0.) {${nightLamp("3.2", "8.5", "2.6")}}`);
+  };
+  material.customProgramCacheKey = () => "lampLit"; return material;
+}
 function addWaterShader(material, fixedY = null, port = false) {   // fixedY: 장면 물 높이와 다른 물(트라이볼 물마당 등)
   const waterY = fixedY == null ? waterUniforms.uWaterY : typeof fixedY === "object" ? fixedY : { value: fixedY };   // 물건({value})이면 오르내리는 물(갑문 안)
   const waterY2 = fixedY == null ? waterUniforms.uWaterY2 : { value: -999 };
@@ -242,6 +266,7 @@ function addWaterShader(material, fixedY = null, port = false) {   // fixedY: �
     shader.uniforms.uTime = waterUniforms.uTime; shader.uniforms.uWaterY = waterY; shader.uniforms.uWaterY2 = waterY2;
     shader.uniforms.uSway = fixedY == null ? waterUniforms.uSway : { value: 0 };
     shader.uniforms.uNight = waterUniforms.uNight; shader.uniforms.uGlare = waterUniforms.uGlare; shader.uniforms.uSee = waterUniforms.uSee; shader.uniforms.uSeeTo = waterUniforms.uSeeTo; shader.uniforms.uBlock = waterUniforms.uBlock;
+    if (port) Object.assign(shader.uniforms, nightUniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWalkPos; uniform float uTime; uniform float uSway;")
       .replace("#include <begin_vertex>", SWAY_VERTEX)
@@ -249,7 +274,8 @@ function addWaterShader(material, fixedY = null, port = false) {   // fixedY: �
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
 varying vec3 vWalkPos; uniform float uTime; uniform float uWaterY; uniform float uWaterY2; uniform float uNight; uniform float uGlare; uniform float uSee; uniform float uBlock; uniform vec3 uSeeTo; float walkWater = 0.0; vec2 walkG = vec2(0.0);
-vec2 walkWave(vec2 p, vec2 d, float k, float s, float a) { return a * k * d * cos(dot(p, d) * k + uTime * s); }${port ? portNoise : ""}`)
+vec2 walkWave(vec2 p, vec2 d, float k, float s, float a) { return a * k * d * cos(dot(p, d) * k + uTime * s); }${port ? `${portNoise}
+${NIGHT_HEAD} ${PROJ_HEAD}` : ""}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
 ${walkSight('vWalkPos')}
 ${port ? portSurface : ""}
@@ -265,10 +291,10 @@ if (walkWater > 0.5) {
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
 if (uNight > 0.0) {   // 밤: 가로등 유리(연노랑)는 환하게, 한옥 창호지(밝은 미색)는 은은하게
   vec3 dc = diffuseColor.rgb; float mx = max(dc.r, 1e-3);
-  float lampC = step(0.35, dc.r) * step(0.8, dc.g / mx) * step(dc.g / mx, 0.97) * step(0.25, dc.b / mx) * step(dc.b / mx, 0.6);
+  float lampC = step(${port ? "0.70" : "0.35"}, dc.r) * step(0.8, dc.g / mx) * step(dc.g / mx, 0.97) * step(0.25, dc.b / mx) * step(dc.b / mx, ${port ? "0.51" : "0.6"});   // 차이나타운의 베이지색 벽은 등불 유리가 아니에요
   lampC *= 1.0 - step(0.8, (vec4(normal, 0.0) * viewMatrix).y);   // 하늘을 보는 면(모랫길·마당)은 등불 유리가 아니에요 — 길이 번쩍이지 않게
-  float paper = step(0.45, dc.r) * step(0.9, dc.g / mx) * step(0.78, dc.b / mx) * step(dc.b / mx, 0.93) * step(vWalkPos.y, 4.0) * step(0.3, vWalkPos.y);
-  totalEmissiveRadiance += (vec3(1.0, 0.8, 0.45) * lampC * 3.5 * (1.0 - 0.75 * uGlare) + vec3(1.0, 0.78, 0.5) * paper * 0.35) * uNight;
+  float paper = ${port ? "0." : "step(0.45, dc.r) * step(0.9, dc.g / mx) * step(0.78, dc.b / mx) * step(dc.b / mx, 0.93) * step(vWalkPos.y, 4.0) * step(0.3, vWalkPos.y)"};   // 차이나타운의 미색 벽은 창호지가 아니에요
+  totalEmissiveRadiance += (vec3(1.0, 0.8, 0.45) * lampC * 3.5 * (1.0 - 0.75 * uGlare) + vec3(1.0, 0.78, 0.5) * paper * 0.35) * uNight;${port ? nightLamp("3.2", "8.5", "2.6") + nightProjector : ""}
 }`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
 if (walkWater > 0.5) normal = normalize((viewMatrix * vec4(normalize(vec3(-walkG.x, 1.0, -walkG.y)), 0.0)).xyz);`);
@@ -285,7 +311,7 @@ const NOV = -32768;
 const cmY = (y) => Math.max(-32767, Math.min(32767, Math.round(y * 100)));
 // 이름에 '-nowalk' 가 든 조각(멀리 보이기만 하는 땅·철길·산)은 걸을 곳 지도에 넣지 않아요. 지도 크기도 걷는 곳만큼만.
 const noWalk = (o) => /-nowalk/.test(o.name || "") || /-nowalk/.test(o.parent?.name || "");   // 재질이 둘인 조각은 이름이 부모(묶음)에 있어요
-function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck = []) {
+function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck = [], spirals = [], fences = []) {
   root.updateMatrixWorld(true);
   const box = new THREE.Box3();
   root.traverse((o) => { if (o.isMesh && !noWalk(o)) box.expandByObject(o); });
@@ -297,7 +323,17 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   const minWalkC = cmY(minWalkY), UPC = Math.round(STEP_UP * 100), DOWNC = Math.round(STEP_DOWN * 100);
   // 누각처럼 다리와 지붕 사이에 마루가 있는 자리(twoDeck: [x, z, 반지름])는 위아래 벽을 따로 기억해요. 한 덩어리로 묶으면 그 사이 마루까지 막혀요.
   const upper = new Map();
-  const walled = (cell, y) => { const u = upper.size && upper.get(cell); return (wallLo[cell] < y + 120 && wallHi[cell] > y + 30) || (!!u && u[0] < y + 120 && u[1] > y + 30); };   // 벽·나무줄기·울타리·사람 (y: cm)   // 칸마다 가장 높은 면(지붕·처마·나무 위). 카메라가 그 밑으로 들어가지 않게
+  // 나선 계단(spirals) 둘레 칸은 한 걸음에 0.6 m 넘게 내려서지 못해요. 난간 너머나 계단 구멍으로 떨어지지 않게(2026-12-16, 석정루)
+  const guard = new Set();
+  for (const S of spirals || []) for (let j = Math.floor((S.z - S.r - z0) / CELL); j <= (S.z + S.r - z0) / CELL; j++) for (let i = Math.floor((S.x - S.r - x0) / CELL); i <= (S.x + S.r - x0) / CELL; i++) {
+    if (i >= 0 && j >= 0 && i < W && j < H && Math.hypot(x0 + (i + 0.5) * CELL - S.x, z0 + (j + 0.5) * CELL - S.z) < S.r) guard.add(j * W + i);
+  }
+  const downOf = (cell) => (guard.size && guard.has(cell) ? UPC : DOWNC);
+  const walled = (cell, y) => {
+    if (wallLo[cell] < y + 120 && wallHi[cell] > y + 30) return true;
+    const u = upper.size && upper.get(cell); if (u) for (let k = 0; k < u.length; k += 2) if (u[k] < y + 120 && u[k + 1] > y + 30) return true;
+    return false;
+  };   // 벽·나무줄기·울타리·사람 (y: cm)   // 칸마다 가장 높은 면(지붕·처마·나무 위). 카메라가 그 밑으로 들어가지 않게
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3();
   const addLayer = (cell, ym) => {
     const y = cmY(ym);
@@ -379,17 +415,42 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     }
   };
   root.traverse((o) => { if (!noWalk(o)) addMesh(o); });
+  // 유리 난간의 가는 윗선·등기둥·돌기둥처럼 얇거나 속이 빈 것(extras.fences): 선 [x0, z0, x1, z1, 아래, 위]는 모서리 틈 없이 이어 막고, 둥근 자리 [x, z, 반지름, 아래, 위]는 속까지 막아요.
+  // topY 는 그대로 두어 카메라가 유리 너머로 지나가요
+  const fenceAt = (i, j, lo, hi) => { if (i < 0 || j < 0 || i >= W || j >= H) return; const cell = j * W + i; let u = upper.get(cell); if (!u) upper.set(cell, u = [32767, NOV]); u.push(cmY(lo), cmY(hi)); };
+  for (const F of fences || []) {
+    if (F.length === 5) {
+      const [x, z, r, lo, hi] = F;
+      for (let j = Math.floor((z - r - z0) / CELL); j <= (z + r - z0) / CELL; j++) for (let i = Math.floor((x - r - x0) / CELL); i <= (x + r - x0) / CELL; i++) {
+        const dx = Math.max(x0 + i * CELL - x, 0, x - x0 - (i + 1) * CELL), dz = Math.max(z0 + j * CELL - z, 0, z - z0 - (j + 1) * CELL); if (dx * dx + dz * dz < r * r) fenceAt(i, j, lo, hi);
+      }
+      continue;
+    }
+    const [ax, az, bx, bz, lo, hi] = F, n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / (CELL * 0.2))); let pi = null, pj = null;
+    for (let s = 0; s <= n; s++) {
+      const i = Math.floor((ax + (bx - ax) * s / n - x0) / CELL), j = Math.floor((az + (bz - az) * s / n - z0) / CELL); if (i === pi && j === pj) continue;
+      if (pi !== null && i !== pi && j !== pj) fenceAt(i, pj, lo, hi);
+      fenceAt(i, j, lo, hi); pi = i; pj = j;
+    }
+  }
+  // 발밑 높이의 층이 벽에 막힌 칸에서 그 아래 숨은 바닥(갑판 속·계단 밑)으로 꺼지지 않게 해요
+  const strict = !!fences?.length;
+  const sinks = (cell, hc, y) => {
+    if (!strict || y >= hc - 30) return false;
+    for (let k = 0; k < LAYERS; k++) { const v = layers[cell * LAYERS + k]; if (v !== NOV && v >= hc - 30 && v <= hc + UPC && v - y < 150 && walled(cell, v)) return true; }
+    return false;
+  };
   // 높이 h 에서 (x, z) 로 갈 때 디딜 높이. 오를 수 있는 가장 높은 층을 고릅니다(그래야 다리 끝에서 다리 위로 올라가요). 못 가면 null.
   const surface = (x, z, h) => {
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
     if (i < 0 || j < 0 || i >= W || j >= H) return null;
-    const cell = j * W + i, hc = cmY(h); let best = NOV;
+    const cell = j * W + i, hc = cmY(h), dn = downOf(cell); let best = NOV;
     for (let k = 0; k < LAYERS; k++) {
       const y = layers[cell * LAYERS + k];
-      if (y === NOV || y > hc + UPC || y < hc - DOWNC || y < minWalkC || walled(cell, y)) continue;
+      if (y === NOV || y > hc + UPC || y < hc - dn || y < minWalkC || walled(cell, y)) continue;
       if (y > best) best = y;
     }
-    return best === NOV ? null : best / 100;
+    return best === NOV || sinks(cell, hc, best) ? null : best / 100;
   };
   // 처음 설 곳: (x, z) 에서 높이 hint 에 가장 가까운 디딜 곳(벽 없는 곳)
   const dropAt = (x, z, hint = 0) => {
@@ -455,13 +516,13 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   };
   // 칸 cell 로 높이 h 에서 디딜 층 번호(가장 높은 것), 없으면 -1
   const layerFor = (cell, hc) => {     // hc: cm
-    let best = -1, by = NOV;
+    let best = -1, by = NOV; const dn = downOf(cell);
     for (let k = 0; k < LAYERS; k++) {
       const y = layers[cell * LAYERS + k];
-      if (y === NOV || y > hc + UPC || y < hc - DOWNC || y < minWalkC || walled(cell, y)) continue;
+      if (y === NOV || y > hc + UPC || y < hc - dn || y < minWalkC || walled(cell, y)) continue;
       if (y > by) { by = y; best = k; }
     }
-    return best;
+    return best >= 0 && sinks(cell, hc, by) ? -1 : best;
   };
   const NB = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
   const center = (cell) => [x0 + ((cell % W) + 0.5) * CELL, z0 + (Math.floor(cell / W) + 0.5) * CELL];
@@ -736,6 +797,7 @@ function applyQuality(lv, remember = true) {
     renderer.shadowMap.enabled = on; renderer.shadowMap.type = type; sunLight.castShadow = on;
     sunLight.shadow.mapSize.set(size, size); sunLight.shadow.map?.dispose(); sunLight.shadow.map = null;
     scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { if (m) m.needsUpdate = true; }); });
+    clearTimeout(qual.warm); qual.warm = setTimeout(warmNight, 700);   // 낮 화면부터 다시 그리고, 밤 셰이더도 새 그림자 설정으로 미리 엮어 둬요
   }
   if (michuShadow) michuShadow.material.opacity = on ? 0.45 : 1;   // 해 그림자가 있으면 둥근 그림자는 옅게(둘이 겹쳐 보이지 않게)
   fx.composer?.setPixelRatio(renderer.getPixelRatio());
@@ -1076,10 +1138,11 @@ async function buildWorld(def) {
       o.castShadow = true;
       [].concat(o.material).forEach((m) => tune(m, false));
       if (/-clear/.test(o.name || "") || /-clear/.test(o.parent?.name || "")) { o.material = o.material.clone(); o.material.fog = false; o.castShadow = false; }   // 먼 랜드마크: 안개에 묻히지 않게
+      if ([o, o.parent, o.parent?.parent].some((q) => q?.name === "hotel-clear")) { o.material = o.material.clone(); o.material.fog = false; o.material.roughness = .9; o.material.userData.base = o.material.color.clone(); o.castShadow = false; (movers.dim ||= []).push(o.material); }   // 하버파크호텔: 밤에는 짙은 유리로 가라앉아요(applyNight)
     });
   }
   const water = typeof extras.water === "number" ? extras.water : -0.75;
-  const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL, extras.twoDeck);
+  const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL, extras.twoDeck, extras.spirals, extras.fences);
   // 모형 밖: 둘레 땅(들판·갯벌·바다)과 멀리 보이는 배경(빌딩 숲·마을·산). 모형 자리는 비워 둬야 땅보다 낮은 물이 가려지지 않아요.
   const ground = extras.ground || {};
   if (ground !== false && extras.ground !== false) {
@@ -1136,7 +1199,7 @@ async function buildWorld(def) {
   }
   let crowd = null;
   try { crowd = makeCrowd(statics.scene, grid); if (crowd) root.add(crowd.group); } catch (err) { console.warn("배경 사람을 세우지 못했어요 (굽힌 모양 그대로)", err); crowd = null; }
-  const data = { clear: !!harbor, sail: harbor?.userData.sail || null, crowd, root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, viewFar: +extras.viewFar || 1, camFar: +extras.camFar || 0, night: extras.night || null, wakes: ownWakes, camMax: +extras.camMax || 0, dusk: Math.min(1, Math.max(0, +extras.dusk || 0)) };
+  const data = { dim: movers?.dim || null, spirals: extras.spirals || null, clear: !!harbor, sail: harbor?.userData.sail || null, portLamps: harbor?.userData.lampMesh || null, crowd, root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, viewFar: +extras.viewFar || 1, camFar: +extras.camFar || 0, night: extras.night || null, wakes: ownWakes, camMax: +extras.camMax || 0, dusk: Math.min(1, Math.max(0, +extras.dusk || 0)) };
   if (extras.steam?.length) {
     data.steam = makeStreetSteam(root, extras.steam);
     // 홍등 고리 아래 몸통과 가게 차양 끝에 빛 번짐을 맞춘다.
@@ -1187,7 +1250,7 @@ function clubDirections(spots,edges) {
   if (edges?.length) {
     // 디딤판 앞의 화강석 코와 어두운 미끄럼 방지 띠. 충돌 격자에는 넣지 않는다.
     const strips=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),
-      new THREE.MeshLambertMaterial(),edges.length*2);
+      lampLit(new THREE.MeshLambertMaterial()),edges.length*2);
     const mat=new THREE.Matrix4(),tint=new THREE.Color();
     edges.forEach(([a,b,d],i)=>{
       const dx=a-g.position.x,dz=d-g.position.z;
@@ -1403,7 +1466,7 @@ function stairMurals(flights) {
     geo.setIndex(indices);geo.computeVertexNormals();
     const map=new THREE.CanvasTexture(imperialArtwork(i));
     map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
-    group.add(new THREE.Mesh(geo,new THREE.MeshLambertMaterial({map})));
+    group.add(new THREE.Mesh(geo,lampLit(new THREE.MeshLambertMaterial({map}))));
   });
   return group;
 }
@@ -1418,7 +1481,7 @@ function addArt(group, list) {
   for (const [name, p] of sheets) {
     const tx = new THREE.TextureLoader().load(`./assets/walk/mural-${name}.webp?v=20261216b`); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
     const geo = new THREE.BufferGeometry(); for (const [key, data, size] of [["position", p.pos, 3], ["normal", p.nor, 3], ["uv", p.uv, 2]]) geo.setAttribute(key, new THREE.Float32BufferAttribute(data, size)); geo.setIndex(p.idx);
-    const mesh = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tx })); mesh.name = "walk-art-" + name; mesh.receiveShadow = true; group.add(mesh);
+    const mesh = new THREE.Mesh(geo, lampLit(new THREE.MeshLambertMaterial({ map: tx }))); mesh.name = "walk-art-" + name; mesh.receiveShadow = true; group.add(mesh);
   }
 }
 
@@ -1944,7 +2007,13 @@ if (vColor.a < 0.5 && abs(vFarN.y) < 0.4) {
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.68, 0.80), fr * 0.62);
   float s = pow(max(0.0, dot(reflect(-V, N), normalize(vec3(${SUN.x.toFixed(3)}, ${SUN.y.toFixed(3)}, ${SUN.z.toFixed(3)})))), 60.0); diffuseColor.rgb += s * 0.5 * (1.0 - uNight);
 }`));
-    sea.position.set(330, g.userData.sea, 0); g.add(sea); g.userData.layer = "city"; g.userData.clear = true;
+    sea.position.set(330, g.userData.sea, 0); g.add(sea);
+    if (g.userData.lamps?.length) {   // 밤 항구: 부두 조명탑과 크레인의 주황 불빛이 바다 건너까지 줄지어 보여요
+      const lamps = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(g.userData.lamps.flat(), 3)),
+        new THREE.PointsMaterial({ vertexColors: true, map: radialTexture([[0, "rgba(255,255,255,1)"], [0.16, "rgba(255,255,255,.92)"], [0.4, "rgba(255,255,255,.24)"], [1, "rgba(255,255,255,0)"]]), size: 30, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      const tint = new THREE.Color(); lamps.geometry.setAttribute("color", new THREE.Float32BufferAttribute(g.userData.lamps.flatMap((_, i) => tint.set(i % 6 === 4 ? 0xffe6c4 : 0xff9a3a).toArray()), 3));
+      lamps.visible = false; lamps.frustumCulled = false; g.userData.lampMesh = lamps; g.add(lamps);
+    } g.userData.layer = "city"; g.userData.clear = true;
     return g;
   } catch (err) { console.warn("먼 풍경을 불러오지 못해 간단한 배경을 써요", err); return null; }
 }
@@ -2284,6 +2353,14 @@ function setupMovers(scene, canal, taxiPath, water = -0.75, opt = {}) {
       // 노·팔·유리는 지도용으로 제자리에 놓여 있어요. 걸어 보기에서는 배에 붙여 함께 떠다녀요(노는 젓기도 해요).
       const boat = scene.getObjectByName(ex.boat);
       if (boat) { boat.add(obj); obj.position.fromArray(ex.pivot || [0, 0, 0]); obj.quaternion.identity(); }
+    }
+    if (/-nightlit/.test(obj.name || "")) {   // 밤에만 켜지는 불빛 조각(LED 줄·창문·간판): 색을 더해 그려요
+      obj.traverse((o) => { if (o.isMesh) { o.material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true, fog: !/-clear/.test(obj.name), polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); o.castShadow = o.receiveShadow = false; o.renderOrder = 1; } });
+      if (/-mul-/.test(obj.name)) {   // 벽을 비추는 등: 색을 덧칠하지 않고 벽의 그림과 색을 그대로 밝혀요(두 번 곱해요)
+        const meshes = []; obj.traverse((o) => { if (o.isMesh) meshes.push(o); });
+        for (const o of meshes) { Object.assign(o.material, { blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, fog: false }); o.userData.full = 1; const twin = o.clone(); twin.renderOrder = 2; o.parent.add(twin); }
+      }
+      obj.visible = false; (list.nightlit ||= []).push(obj);
     }
     if (item.kind === "glass") {
       // 투명 카약 몸통·수상택시 창문: 안에 탄 사람이 비쳐 보이는 유리
@@ -3088,7 +3165,7 @@ async function open(id) {
   setupFun(data); note.setup(data, def);
   me.route = me.final = null; me.cardOpen = false;
   const st = data.spots[def.walk.start] || [0, 0, 0];
-  me.pos.set(st[0], 0, st[2]); me.h = data.grid.dropAt(st[0], st[2], st[1]); me.goal = null; me.moving = false;
+  me.pos.set(st[0], 0, st[2]); me.h = data.grid.dropAt(st[0], st[2], st[1]); me.goal = null; me.moving = false; me.trail = []; me.hops = null;
   // 시작 자리가 물·벽 속이면 가장 가까운 땅으로 옮겨요
   if (data.grid.surface(me.pos.x, me.pos.z, me.h) === null) { const n = data.grid.nearest(st[0], st[2], st[1]); if (n) { me.pos.set(n[0], 0, n[1]); me.h = n[2]; } }
   me.checkAt = 0;
@@ -3132,6 +3209,8 @@ async function open(id) {
     }
   } catch { /* 그대로 */ } finally { raycaster.far = Infinity; }
   updateCount();
+  try { renderer.render(scene, camera); } catch { /* 첫 화면은 아래 그리기에서 다시 그려요 */ }   // 낮 셰이더를 먼저 엮고 나서 밤 것을 줄 세워요
+  warmNight();
   ui.loading.hidden = true;
   // 처음 걸어 보는 대원이면 미추가 차근차근 알려 줘요. 아니면 짧은 도움말만.
   if (coachSeen() || !next) { coach = null; if (tapMark) tapMark.visible = false; setHint(HINT); }
@@ -3866,8 +3945,45 @@ function collect(f) {
 }
 
 // 한 걸음: 곧장 갈 수 없으면 비스듬히(25°, 50°, 75°, 100°) 돌아서 사람·가로등·나무를 피해 가요. 간 쪽 방향(없으면 null)
+// 나선 계단 위에서 손으로 움직일 때: 미는 쪽을 계단이 도는 방향으로 맞추고, 카메라도 같이 돌려요(앞으로만 밀어도 끝까지 오르내려요).
+function spiralAssist(kdir, fwd, dt) {
+  for (const S of world?.data?.spirals || []) {
+    const x = me.pos.x - S.x, z = me.pos.z - S.z, r = Math.hypot(x, z);
+    if (r > S.ro + 0.35 || r < 0.15 || me.h < S.y0 + 0.2 || me.h > S.y1 - 0.12) continue;
+    const ux = x / r, uz = z / r, tx = -uz * S.turn, tz = ux * S.turn;                       // 오르막 쪽 접선
+    const along = kdir.x * tx + kdir.z * tz; if (Math.abs(along) < 0.15 && !me.spin) continue;
+    if (Math.abs(along) >= 0.15) me.spin = Math.sign(along);
+    const s = me.spin, pull = THREE.MathUtils.clamp((S.rm - r) * 1.4, -0.7, 0.7), ahead = kdir.dot(fwd);
+    kdir.set(tx * s + ux * pull, 0, tz * s + uz * pull).normalize();
+    me.spd = Math.min(me.spd || 1, 0.4);                                                     // 천천히: 한 바퀴를 어지럽지 않게
+    if (Math.abs(ahead) > 0.5) {                                                             // 앞(뒤)으로 밀 때만 카메라가 따라 돌아요
+      const g = ahead > 0 ? s : -s, want = Math.atan2(-tx * g, -tz * g); let dy = want - view.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      view.yaw += dy * Math.min(1, dt * 4.5);
+    }
+    return S;
+  }
+  me.spin = 0; return null;
+}
 // 한번 돈 쪽(왼쪽/오른쪽)을 기억해 계속 그쪽으로 돌아요. 번갈아 돌면 장애물 앞에서 제자리를 맴돌아요.
 const TURNS = [0.44, 0.87, 1.31, 1.75];
+// 가판대처럼 낮은 판 위에 올라섰을 때는 1.6 m까지 뛰어내릴 수 있어요(안 그러면 위에 갇혀요). 내려선 자리에서 방금 걸어온 길로
+// 다시 이어질 때만 허락해서, 나올 수 없는 구덩이로는 떨어지지 않아요. 나선 계단 둘레에서는 안 돼요.
+function hopDown(grid, who, x, z, h) {
+  if (who.h - h > 1.6 || !who.trail?.length || (world?.data?.spirals || []).some((S) => Math.hypot(x - S.x, z - S.z) < S.ro + 1.5)) return false;
+  const memo = (who.hops ||= new Map()), key = Math.round(x * 4) + "," + Math.round(z * 4) + "," + Math.round(h * 4);
+  if (memo.has(key)) return memo.get(key);
+  const C = 0.4, seen = new Set(["0,0"]), list = [[0, 0, h]]; let ok = false;
+  for (let n = 0; n < list.length && n < 900 && !ok; n++) {
+    const [i, j, y] = list[n], px = x + i * C, pz = z + j * C;
+    if (who.trail.some((q) => Math.abs(q.h - y) < 0.5 && (q.x - px) ** 2 + (q.z - pz) ** 2 < 0.64)) { ok = true; break; }
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const u = i + a, v = j + b, k = u + "," + v; if (seen.has(k)) continue;
+      const t = grid.surface(x + u * C, z + v * C, y); if (t === null || y - t > 1.25) continue;
+      seen.add(k); list.push([u, v, t]);
+    }
+  }
+  if (memo.size > 200) memo.clear(); memo.set(key, ok); return ok;
+}
 function stepToward(grid, who, dir, length, ty = null) {
   let moved = null, left = length;
   const side = who.turnSide || 1;
@@ -3878,6 +3994,7 @@ function stepToward(grid, who, dir, length, ty = null) {
       const c = Math.cos(a), sn = Math.sin(a), dx = dir.x * c - dir.z * sn, dz = dir.x * sn + dir.z * c;
       const h = grid.surface(who.pos.x + dx * s, who.pos.z + dz * s, who.h);   // 길 찾기가 곧은 길을 확인할 때와 같은 규칙(오를 수 있는 가장 높은 층)으로 디뎌요
       if (h === null) continue;
+      if (ty == null && who.h - h > 1.25 && !hopDown(grid, who, who.pos.x + dx * s, who.pos.z + dz * s, h)) continue;   // 손으로 움직일 때는 1.25 m 넘는 낭떠러지 앞에서 멈춰요(눌러서 가는 길 찾기는 내려설 자리를 알고 가요)
       // 가야 할 높이에서 멀어지는 층(계단 옆 아래층 등)으로 뚝 떨어지는 걸음은 버려요(옆으로 비켜 걸을 때는 더 엄격하게)
       if (ty != null && Math.abs(h - who.h) > (a !== 0 ? 0.3 : 1.0) && Math.abs(h - ty) > Math.abs(who.h - ty) + 0.2) continue;
       who.pos.x += dx * s; who.pos.z += dz * s; who.h = h; ok = true;
@@ -3885,6 +4002,10 @@ function stepToward(grid, who, dir, length, ty = null) {
       moved = (moved || new THREE.Vector3()).set(dx, 0, dz); break;
     }
     if (!ok) break;
+  }
+  if (moved) {
+    const T = (who.trail ||= []), p = who.pos;
+    if (!T.some((q) => (p.x - q.x) ** 2 + (p.z - q.z) ** 2 < 1 && Math.abs(who.h - q.h) < 0.45)) { T.push({ x: p.x, z: p.z, h: who.h }); if (T.length > 40) T.shift(); who.hops?.clear(); }
   }
   return moved;
 }
@@ -3895,7 +4016,7 @@ const tmp = new THREE.Vector3();
 // 진짜 센트럴파크처럼: 웨스트·이스트보트하우스에서 수상택시를 타고 호수를 돌고, 이스트보트하우스에서 카약을 빌려 노를 저어요.
 // 밤에는 가로등·한옥 창호지·빌딩 창문·호숫가 전구에 불이 켜지고(송도 불빛축제 느낌), 불꽃놀이도 볼 수 있어요.
 const fun = { data: null, water: null, night: 0, nightOn: false, lights: null, bursts: [], show: null, cam: null, watch: 0, flashOn: false, ride: null, plan: null, hop: null, idle: null, checkAt: 0, btn: {} };
-const NIGHT_FOG = new THREE.Color(0x0d1726), NIGHT_SKY = new THREE.Color(0.1, 0.13, 0.3);
+const NIGHT_FOG = new THREE.Color(0x0d1726), NIGHT_SKY = new THREE.Color(0.1, 0.13, 0.3), NIGHT_CLOUD = new THREE.Color(0.026, 0.032, 0.07);
 const SHOW_SKY = new THREE.Color(0.025, 0.032, 0.085), SHOW_FOG = new THREE.Color(0x070b14);   // 불꽃놀이 하는 동안의 깊은 밤하늘
 function isWater(x, z) {
   const W = fun.water; if (!W) return false;
@@ -3939,6 +4060,16 @@ function syncMore() {   // 보이는 '늘 있는 단추'가 하나뿐이면 접�
   ui.actions.classList.toggle("few", n <= 2); m.hidden = n <= 2; if (n <= 2 && ui.actions.classList.contains("open")) moreOpen(false);
 }
 function moreOpen(on) { ui.actions.classList.toggle("open", on); const m = ui.actions.querySelector(".walk-more"); if (m) m.textContent = on ? "✕ 닫기" : "⋯ 더보기"; }
+// 처음 밤을 켤 때 화면이 몇 초씩 멈추지 않게, 불러오는 동안 밤 그림과 셰이더를 준비해 둬요.
+// 켜진 조명 수가 달라지면 재질마다 셰이더가 새로 필요해서, 밤 등을 잠깐 켠 채로 한 번 엮어요(뒤에서 이어 만들어져요).
+function warmNight() {
+  const list = [fun.glow, fun.art].filter(Boolean); if (!list.length || !renderer || fun.night > 0) return;
+  try {
+    fun.art?.userData.build();
+    for (const o of list) o.visible = true;
+    renderer.compileAsync(scene, camera).catch(() => {});
+  } catch { /* 준비 못 해도 그리면서 만들어요 */ } finally { for (const o of list) o.visible = false; }
+}
 function setupFun(data) {
   LT = world.id === "paeru" ? LIGHT_PORT : world.def.walk.indoor && !data.dusk ? LIGHT_IN : LIGHT_DAY;   // 실내(어스름 장면 빼고)는 실내 빛 세트
   sky.t = 0; sky.seenF = 0; social.cheered = false;
@@ -3947,9 +4078,13 @@ function setupFun(data) {
   ui.actions.innerHTML = ""; ui.actions.classList.remove("open");
   setupRail(data); setupSeats(data);
   ui.actions.hidden = !fun.data && !rail.data && !seatRide.list.length;
+  if (fun.glow) { fun.glow.removeFromParent(); fun.glow = null; }
+  if (fun.art) { fun.art.removeFromParent(); fun.art.userData.free(); fun.art = null; }
+  fun.lit = data.movers?.nightlit || []; fun.dim = data.dim || []; fun.port = data.portLamps;
+  if (world.id === "paeru") { cloudNight.uCloud.value.copy(NIGHT_CLOUD).multiplyScalar(.72); cloudNight.uDusk.value.setRGB(.040, .024, .058); } else { cloudNight.uCloud.value.setRGB(.052, .085, .235); cloudNight.uDusk.value.setRGB(0, 0, 0); }
   if (!fun.data) { fun.nightOn = false; applyNight(data.dusk || 0); return; }   // 실내: 장면이 정한 어스름(extras.dusk)
   const mk = actButton;
-  if (fun.glow) { fun.glow.removeFromParent(); fun.glow = null; }
+  if (data.night?.art) { fun.art = makeNightArt(data.night, { low: LOW_POWER }); data.root.add(fun.art); }   // 자유공원 야간경관
   if (fun.data.lite && data.night) { fun.glow = makeNightGlow(data.night, data.spots); data.root.add(fun.glow); }   // 밤 불빛(가로등·등롱·투광등)
   if (fun.data.lite) {
     fun.water = null; fun.stops = [];
@@ -4498,7 +4633,10 @@ function applyNight(k) {
   fun.night = k; waterUniforms.uNight.value = k;
   if (skyMesh) skyMesh.traverse((o) => { if (o.isMesh && o.material?.color) o.material.color.copy(_skyBase).lerp(NIGHT_SKY, k); });
   if (scene?.fog) scene.fog.color.copy(FOG_DAY).lerp(NIGHT_FOG, k);
-  if (clouds) clouds.traverse((o) => { if (o.isMesh) { o.material.color.setScalar(1 - 0.85 * k); o.material.opacity = 0.92 - 0.72 * k; } });
+  if (clouds) { const m = clouds.children[0]?.children[0]?.material; if (m) { m.opacity = .94 + .06 * k; m.depthWrite = k > .5; } }   // 밤구름도 불투명하게: 옅게 하면 겹친 둥근 덩이가 비쳐 보여요
+  if (fun.port) { fun.port.visible = k > 0.02; fun.port.material.opacity = k; }
+  for (const m of fun.dim || []) m.color.copy(m.userData.base).multiply(_c.setRGB(1 - .70 * k, 1 - .67 * k, 1 - .55 * k));   // 하버파크호텔: 밤에는 유리가 검푸르게 가라앉아 LED 줄과 객실 불빛이 또렷해요
+  for (const o of fun.lit || []) { o.visible = k > 0.02; o.traverse((x) => { if (x.isMesh) x.material.color.setScalar((x.userData.full || 1.2) * k); }); }
   const N = LIGHT_NIGHT, mixL = (key) => LT[key] + (N[key] - LT[key]) * k;
   if (sunLight) { sunLight.intensity = mixL("sun"); sunLight.color.setHex(LT.sunC).lerp(_c.setHex(0x9fb6ff), k); }
   if (hemiLight) { hemiLight.intensity = mixL("hemi"); if (!fun.flashOn) hemiLight.color.setHex(LT.sky); hemiLight.groundColor.setHex(LT.ground); }
@@ -4522,7 +4660,7 @@ function makeNightGlow(N, spots) {
     p.userData.op = op; p.frustumCulled = false; g.add(p);
   };
   pts(N.glow?.lamp, 0xfff0c4, 2.2); pts(N.glow?.red, 0xff7a3c, 1.7); pts(N.warm, 0xffc977, 10, 0.7);
-  pts(N.glow?.shop, 0xffcc78, 1.65, .68);
+  pts(N.glow?.shop, 0xffcc78, 1.65, .68); pts(N.glow?.ball, 0xfff0d2, .85, .6);
   const lights = [];
   for (const sp of (N.spots || []).slice(0, 2)) {
     const L = new THREE.SpotLight(new THREE.Color(sp.color || "#ffffff"), 0, 55, 0.75, 0.6, 1);
@@ -4543,7 +4681,15 @@ function makeNightGlow(N, spots) {
       x >= -34 && x < 137 && Math.abs(z-(.075*x-9)) < 2 &&
       a[i-1]?.[1] > y && a[i+1]?.[1] > y && Math.abs(a[i-1][0]-x)<.5 && Math.abs(a[i+1][0]-x)<.5);
     let zone = "park";
+    const stage = N.art?.stage;
     g.userData.updateLights = (pos, night) => {
+      const near = stage ? Math.hypot(pos.x - stage.at[0], pos.z - stage.at[1]) : 99;
+      if (near < 48) {   // 중앙광장: 조명탑 두 곳에서 사람과 걸상, 배를 비춰요
+        zone = "stage"; const fade = 1 - THREE.MathUtils.smoothstep(near, 34, 48);
+        lights.forEach((light, i) => { const [at, to] = stage.lamps[i]; light.position.set(...at); light.target.position.set(...to); light.color.set(i ? 0x8fb0ff : 0xcdbcff); light.angle = 1.15; light.intensity = night * fade * (i ? 13 : 17); });
+        return;
+      }
+      const away = THREE.MathUtils.smoothstep(near, 48, 62);   // 광장을 막 벗어난 자리에서는 다음 등을 천천히 밝혀요
       const d = Math.hypot(pos.x-x,pos.z-z);
       const streetDist = Math.hypot(Math.max(-34-pos.x,0,pos.x-136),pos.z-(.075*pos.x-9));
       if (rows.length && streetDist < 34) {
@@ -4563,7 +4709,7 @@ function makeNightGlow(N, spots) {
           light.target.position.set(a,b-5,c);
           light.angle = 1.19;
           light.color.set(0xffbc82);
-          light.intensity = 12*night*fade*(1-THREE.MathUtils.smoothstep(reach,0,8));
+          light.intensity = 12*night*fade*away*(1-THREE.MathUtils.smoothstep(reach,0,8));
         }
         return;
       }
@@ -4580,7 +4726,7 @@ function makeNightGlow(N, spots) {
         });
       }
       const fade = THREE.MathUtils.smoothstep(Math.abs(d-72),0,18);
-      for (const light of lights) light.intensity = night * fade * light.userData.power;
+      for (const light of lights) light.intensity = night * fade * away * light.userData.power;
     };
   }
   return g;
@@ -4589,6 +4735,7 @@ function updateNight(dt) {
   const want = fun.data && fun.nightOn ? 1 : (fun.data ? 0 : world?.data?.dusk || 0);
   if (Math.abs(fun.night - want) > 1e-3) applyNight(fun.night + Math.sign(want - fun.night) * Math.min(Math.abs(want - fun.night), dt / 2.5));
   if (fun.glow?.visible) fun.glow.userData.updateLights?.(me.pos, fun.night);
+  fun.art?.userData.tick(performance.now() / 1000, fun.night, me.pos);
 }
 // ── 불꽃놀이 쇼: 진짜 불꽃처럼 ─────────────────────────────────────────────────────────────
 // 실제 불꽃 사진·영상이 예쁜 까닭: ① 별 하나하나가 긴 빛줄기(잔상)로 보이고 ② 빛이 번져(블룸) 하늘이 환해지고
@@ -4965,6 +5112,7 @@ function frame(now) {
   if (!ui.card.hidden) kdir.set(0, 0, 0);                                   // 조각 이야기를 읽는 동안은 걷지 않아요
   else if (stick.on) kdir.addScaledVector(fwd, -stick.y).addScaledVector(right, stick.x);
   me.spd = stick.on ? 0.35 + 0.65 * Math.min(1, Math.hypot(stick.x, stick.y)) : 1;   // 막대를 조금만 끌면 천천히
+  if (kdir.lengthSq() > 0 && !fun.ride && !fun.hop) spiralAssist(kdir.normalize(), fwd, dt);
   if (kdir.lengthSq() > 0 && world.hillWalk) stopHillWalk();
   if (kdir.lengthSq() > 0 && fun.plan && !fun.hop && /Board$/.test(fun.plan.kind)) cancelPlan();
   if (kdir.lengthSq() > 0 && !fun.ride && !fun.plan && !fun.hop) { kdir.normalize(); me.route = null; me.final = null; setGoal(me.pos.x + kdir.x * 3, me.pos.z + kdir.z * 3); }

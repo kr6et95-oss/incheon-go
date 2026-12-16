@@ -1,6 +1,7 @@
 // 걷기 장면의 나무·꽃나무·생울타리. 잎 무늬(그림판으로 그려요)를 붙인 판 수백 장과 갈라진 가지로 진짜 나무처럼 보이게 해요.
 // 자리와 종류는 장면 모형의 extras.foliage 에 있어요: { trees: [[x, y, z, 키, 종류]], bushes: [[x, y, z, 반지름, 높이 비율, 종류, 색, 방향]] }
 import * as THREE from "three";
+import { nightUniforms, NIGHT_HEAD, nightLamp } from "./walk-night.js?v=20261216-w298";
 
 const CELL = { broad: 0, fine: 1, needle: 2, blossom: 3, azalea: 4, hedge: 5, bark: 6, grass: 7 };
 const TREES = ["zelkova", "pine", "cherry", "blossom", "maple", "redmaple", "ginkgo", "plane"];
@@ -216,8 +217,11 @@ let shared = null;
 function leafMaterial(uniforms, sight, low) {
   const material = new THREE.MeshLambertMaterial({ map: drawAtlas(low ? 256 : 512), alphaTest: .42, side: THREE.DoubleSide });
   material.alphaToCoverage = !low;
+  if (!low) {                                                                       // 잎 가장자리가 화면을 비치게 만들지 않도록 화면의 불투명도는 늘 1로 둬요(아니면 뒤의 밝은 웹 배경이 하얀 점으로 새어 나와요)
+    material.blending = THREE.CustomBlending; material.blendSrc = THREE.OneFactor; material.blendDst = THREE.ZeroFactor; material.blendSrcAlpha = THREE.OneFactor; material.blendDstAlpha = THREE.OneFactor;
+  }
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uTime: uniforms.uTime, uNight: uniforms.uNight, uSee: uniforms.uSee, uBlock: uniforms.uBlock, uSeeTo: uniforms.uSeeTo });
+    Object.assign(shader.uniforms, { uTime: uniforms.uTime, uNight: uniforms.uNight, uSee: uniforms.uSee, uBlock: uniforms.uBlock, uSeeTo: uniforms.uSeeTo }, nightUniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec3 leafy; attribute vec3 barkTint; varying vec3 vLeafy; varying vec3 vBark; varying vec3 vWalkPos; uniform float uTime;")
       .replace("#include <begin_vertex>", `#include <begin_vertex>
@@ -227,7 +231,7 @@ vLeafy = leafy; vBark = barkTint;
   transformed += sway / max(length(instanceMatrix[0].xyz), .001); }`)
       .replace("#include <project_vertex>", "#include <project_vertex>\nvWalkPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vLeafy; varying vec3 vBark; varying vec3 vWalkPos; uniform float uSee; uniform float uBlock; uniform float uNight; uniform vec3 uSeeTo;")
+      .replace("#include <common>", "#include <common>\nvarying vec3 vLeafy; varying vec3 vBark; varying vec3 vWalkPos; uniform float uSee; uniform float uBlock; uniform float uNight; uniform vec3 uSeeTo; " + NIGHT_HEAD)
       .replace("#include <map_fragment>", `#include <map_fragment>
 { vec2 texel = vMapUv * vec2(textureSize(map, 0)); float lod = .5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))); diffuseColor.a *= 1. + .22 * max(0., lod); }`)
       .replace("#include <color_fragment>", `
@@ -235,11 +239,12 @@ vLeafy = leafy; vBark = barkTint;
   vec3 leaf = tex * vColor;
   if (vLeafy.x < .5) diffuseColor.rgb = tex * vBark * 2.2;
   else if (vLeafy.x < 1.5) diffuseColor.rgb = leaf * 1.5;
-  else if (vLeafy.x < 2.5) diffuseColor.rgb = mix(leaf * 1.25, tex * 1.5, smoothstep(.02, .07, colourful));
+  else if (vLeafy.x < 2.5) diffuseColor.rgb = mix(leaf * 1.25, min(tex, vec3(.34, .46, .20)) * 1.5, smoothstep(.06, .20, colourful));   // 흰 꽃잎과 초록 잎이 섞인 가장자리가 하얗게 뜨지 않게
   else diffuseColor.rgb = tex * vec3(.30, .46, .16) * 1.1;
   diffuseColor.rgb *= vLeafy.y; }
 ${sight}`)
-      .replace("#include <emissivemap_fragment>", "if (vLeafy.x > .5) totalEmissiveRadiance += diffuseColor.rgb * .2 * (1. - uNight);")   // 햇빛이 잎을 뚫고 비쳐요
+      .replace("#include <emissivemap_fragment>", `if (vLeafy.x > .5) totalEmissiveRadiance += diffuseColor.rgb * .2 * (1. - uNight);
+if (uNight > 0.) {${nightLamp("4.", "12.5", "2.1")} diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.30, .59, .11))), uNight * (1. - uLeaf.x) * 1.1) * mix(vec3(1.), uLeaf, uNight); }`)   // 햇빛이 잎을 뚫고 비쳐요
       .replace("#include <normal_fragment_begin>", "float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;");
   };
   material.customProgramCacheKey = () => "walk-foliage";
