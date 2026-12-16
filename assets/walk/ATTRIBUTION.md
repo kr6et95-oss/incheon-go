@@ -79,3 +79,16 @@
 - 다시 만든 것: 제1패루(중화가)·선린문·가로등·관광 안내도·석정루와 연오정 지붕·중앙광장 시계탑과 화강석 기둥·#팔미도 액자 꽃밭은 `tools/chinatown_gates.py`, 나무·철쭉·풀은 `walk-foliage.js`가 그린 잎 무늬예요.
 - 하버파크호텔 자리와 층수(15층)는 OpenStreetMap 값을 바탕으로 장면 가장자리에 맞춰 앞으로 조금 당겼어요.
 - 현판 네 장(`plaque-*.webp`, 中華街·善鄰門·石汀樓·然吾亭)은 컴퓨터 붓글씨 글꼴로 직접 그린 그림이에요(실제 현판 사진이 아니에요).
+
+## 차이나타운·자유공원 두 번째 손질 (2026-12-16, w297)
+- 벽화 그림 네 장(삼국지 세 형제, 초한지 인물 초상 여덟, 팔선, 호수 정원)은 ChatGPT 이미지 생성으로 새로 만들었어요. 실제 벽화를 찍거나 옮겨 그린 것이 아니에요.
+  제목 판·용·바닥 용무늬 타일은 코드로 그렸고, 모두 `mural-sam.webp`·`mural-chu.webp`·`mural-big.webp` 세 장에 모아 두었어요.
+- 거리 건물과 명소는 `tools/street_front.py`·`tools/chinatown_street.py`·`tools/chinatown_sights.py`, 공원 길과 시설은 `tools/park_sights.py`에서 만들어요.
+  모양과 순서는 위키미디어 공용의 2023년 4월 30일 사진 묶음(Mobius6, CC BY-SA 4.0)과 카카오맵 로드뷰를 눈으로 보고 맞췄고, 사진을 모델에 넣지는 않았어요. 치수는 어림이에요.
+
+## 차이나타운·자유공원에서 보이는 바다와 항구 (2026-12-16)
+- `harbor.glb`·`harbor-map.webp`는 `tools/make_harbor_view.py`로 만들어요. 사진이나 위성 사진은 쓰지 않았어요.
+- 해안선·물·건물 자리·길·숲·인천대교 노선: OpenStreetMap (© OpenStreetMap contributors, ODbL) — `tools/data/harbor_osm.json`
+- 땅과 산, 건물 높이: Copernicus GLO-30 DSM — `tools/data/harbor_dsm.npz`
+  © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved
+- 지도에 건물이 없는 골목의 집, 배, 크레인, 컨테이너, 내항 마당의 차는 자리와 모양이 어림이에요. 5 km 밖의 산과 다리는 보이는 크기를 지키면서 가까이 당겨 놓았어요.

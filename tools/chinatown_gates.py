@@ -126,14 +126,16 @@ def tiled_roof(M, zc, L, D, oh, y, rise, curl=.62, beasts=True, finial=False, pa
 
 def dragon_pillar(M, z, r, y0, y1, turn=1):
     """구름 속을 감아 오르는 금빛 용 기둥: 도드라진 구름 소용돌이, 비늘 마디, 길 쪽을 보는 용머리와 발톱."""
-    r = .37; M.cyl((0, z), r, r, y0, y1, GOLD_D, seg=20); rng = np.random.default_rng(int(abs(z) * 10) + turn)
-    at = lambda a, h, d=0.0: np.array([(r + d) * math.cos(a), h, z + (r + d) * math.sin(a)]); H_ = y1 - y0
+    r = .4; M.box((0, y0, z), (2 * r, y1 - y0, 2 * r), GOLD_D); rng = np.random.default_rng(int(abs(z) * 10) + turn)
+    def at(a, h, d=0.0):                                                            # 네모기둥(사진 002) 둘레를 따라가요
+        k = min((r + d) / max(abs(math.cos(a)), abs(math.sin(a))), (r + d) * 1.3); return np.array([k * math.cos(a), h, z + k * math.sin(a)])
+    H_ = y1 - y0
     for k in range(64):                                                             # 구름 소용돌이
         row, col = divmod(k, 8); h = y0 + .2 + row * (H_ - .35) / 7.6 + rng.uniform(-.05, .05); a = (col + (row % 2) / 2) * math.pi / 4 + rng.uniform(-.1, .1); e = 1 if rng.random() < .5 else -1; q = rng.uniform(.13, .19)
         pts = [at(a + e * q * (1 - t * .8) * math.cos(t * 7.2) / r, h + q * (1 - t * .8) * math.sin(t * 7.2), .02 + .035 * t) for t in np.linspace(0, 1, 8)]
         tube(M, pts, [.035, .05, .055, .052, .048, .045, .04, .03], (GREEN, CREAM, OCHRE, TEAL, GOLD, CREAM, GREEN, BLUE)[(k * 3 + row) % 8], n=5)
     ts = np.linspace(0, 1, 44); fa = math.pi if turn > 0 else math.pi                # 머리는 길 쪽(-x)
-    P = [at(fa + turn * (t - 1) * 2 * math.pi * 1.9, y0 + .22 + H_ * .62 * t, .1 + .02 * math.sin(t * 30)) for t in ts]; rad = [.05 + .115 * math.sin(math.pi * min(.62, .06 + t * .66)) for t in ts]
+    P = [at(fa + turn * (t - 1) * 2 * math.pi * 1.35, y0 + .22 + H_ * .62 * t, .05 + .02 * math.sin(t * 30)) for t in ts]; rad = [.05 + .115 * math.sin(math.pi * min(.62, .06 + t * .66)) for t in ts]
     tube(M, P, rad, GOLD, n=8, cols=[(GOLD, tint(GOLD, .22), OCHRE)[i % 3] for i in range(len(ts))])
     for i in range(1, len(P) - 1):                                                  # 등지느러미
         n = P[i] - np.array([0, P[i][1], z]); n /= np.linalg.norm(n); d = (P[i + 1] - P[i - 1]) * .3; M.tri(P[i] + n * rad[i] * .8 - d, P[i] + n * rad[i] * .8 + d, P[i] + n * (rad[i] + .1), GREEN if i % 2 else TEAL); M.tri(P[i] + n * rad[i] * .8 + d, P[i] + n * rad[i] * .8 - d, P[i] + n * (rad[i] + .1), GREEN if i % 2 else TEAL)
@@ -148,7 +150,7 @@ def dragon_pillar(M, z, r, y0, y1, turn=1):
         for j in range(4): tube(M, [h + [.04, .08 - .08 * j, s * .16], h + [.02, .12 - .12 * j, s * (.3 + .02 * j)], h + [-.06, .18 - .13 * j, s * (.38 + .02 * j)]], [.05, .04, .01], GREEN if j % 2 else TEAL, n=5)
         tube(M, [h + [-.36, 0, s * .07], h + [-.5, -.1, s * .2], h + [-.42, -.28, s * .28]], [.018, .014, .005], CREAM, n=4)
     sphere(M, *(h + [-.46, -.14, 0]), .075, RED, seg=8, rings=6)
-    for y, c in ((y0, GREEN), (y0 + .08, GOLD), (y1 - .2, GOLD), (y1 - .1, GREEN)): M.cyl((0, z), r + .07, r + .07, y, y + .1, c, seg=20)
+    for y, c in ((y0, GREEN), (y0 + .08, GOLD), (y1 - .2, GOLD), (y1 - .1, GREEN)): M.box((0, y, z), (2 * r + .16, .1, 2 * r + .16), c)
 
 
 def guardian(M, x, z, y0):

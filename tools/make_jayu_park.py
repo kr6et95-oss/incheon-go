@@ -234,8 +234,14 @@ def plaza(m):
         yy = PLZ + (GND - PLZ) * (k + 1) / 6; c = cpt + d * (0.4 + k * 0.38)
         m.box((c[0], 0.0, c[1]), (0.42, yy, 4.6), C["gran2"], yaw=math.radians(45), top=C["gran"])
     # 가운데: 낮은 네모 단 + 받침 + 청동 고리 조각, 단 뒤(북서) 계단 두 단
-    m.box((0, PLZ, 0), (6.4, 0.18, 6.4), C["gran2"], top=C["gran"])
-    m.box((0, PLZ + 0.18, 0), (3.4, 0.5, 3.4), C["gran"], top=hexcol("#d9d5cb"))
+    def prism(Q, y0_, y1_, side, top, seam=.62):                                                      # 각진 화강석 단(사진 009): 옆면은 판석 이음매
+        for a, b in zip(Q, Q[1:] + Q[:1]):
+            a, b = np.array(a, float), np.array(b, float); n_ = max(1, int(round(np.hypot(*(b - a)) / seam)))
+            for k in range(n_):
+                p, q = a + (b - a) * k / n_, a + (b - a) * ((k + 1) / n_ - .003); c_ = mix(side, C["gran2"], .25 + .5 * ((k * 7) % 4) / 3)
+                m.quad(P3(p[0], y0_, p[1]), P3(p[0], y1_, p[1]), P3(q[0], y1_, q[1]), P3(q[0], y0_, q[1]), c_); e = a + (b - a) * (k + 1) / n_; m.quad(P3(q[0], y0_, q[1]), P3(q[0], y1_, q[1]), P3(e[0], y1_, e[1]), P3(e[0], y0_, e[1]), C["wjoint"])
+        for k in range(1, len(Q) - 1): m.tri(P3(Q[0][0], y1_, Q[0][1]), P3(Q[k + 1][0], y1_, Q[k + 1][1]), P3(Q[k][0], y1_, Q[k][1]), top)
+    prism([(-3.3, -2.5), (2.9, -2.9), (3.5, 2.2), (-1.0, 3.3)], PLZ, PLZ + .5, C["gran"], hexcol("#d9d5cb")); prism([(-2.4, -1.7), (2.0, -1.9), (1.9, 1.3), (-.8, 1.7)], PLZ + .5, PLZ + .68, C["gran"], hexcol("#d2cdc1"))
     for k in range(2):
         m.box((-3.6 - k * 0.45, PLZ, -2.0), (0.45, 0.18 * (2 - k), 4.0), C["gran2"], top=C["gran"])
     rings_sculpture(m, (0.0, PLZ + 0.68, 0.0))
@@ -256,11 +262,26 @@ def torus(m, c, axis_u, axis_v, R, r, col, n=32, k=12, col2=None):
 
 
 def rings_sculpture(m, base):
-    """굵은 고리 셋이 서로 얽힌 검은 청동 추상 조각 (높이 약 1.7 m)."""
-    bx, by, bz = base
-    torus(m, (bx - 0.25, by + 0.62, bz), (1, 0, 0), (0, 1, 0), 0.52, 0.2, C["bronze"], col2=C["bronze2"])
-    torus(m, (bx + 0.25, by + 0.7, bz + 0.05), (0, 0.35, 0.94), (0.2, 0.94, -0.3), 0.52, 0.2, C["bronze"], col2=C["bronze2"])
-    torus(m, (bx + 0.05, by + 1.15, bz - 0.15), (0.94, 0.3, 0.1), (0.0, 0.3, -0.95), 0.45, 0.19, C["bronze"], col2=C["bronze2"])
+    """올리브빛 청동 추상 조각(높이 약 1.75 m, 사진 008·009): 굵은 덩어리 둘이 앞뒤로 얽히고, 위로 가는 팔이 접혀 올라가요."""
+    bx, by, bz = base; k = 18; c0, c1, c2 = hexcol("#4a4637"), hexcol("#6f6950"), hexcol("#a39b76"); q = math.radians(52); s = .74
+    o = lambda p: P3(bx + s * (p[0] * math.cos(q) + p[2] * math.sin(q)), by + s * p[1], bz + s * (-p[0] * math.sin(q) + p[2] * math.cos(q)))
+    def limb(P, n=10):
+        P = np.array(P, float); Z = np.vstack([2 * P[0] - P[1], P, 2 * P[-1] - P[-2]]); R = []
+        for i in range(len(P) - 1):
+            for t in np.arange(n) / n:
+                a, b, c, d = Z[i:i + 4]; R.append(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
+        R = np.array(R + [P[-1]]); t0, t1 = R[0] - R[1], R[-1] - R[-2]; cap = []
+        for e, t, sg in ((R[0], t0, 1), (R[-1], t1, -1)):                                              # 둥근 끝
+            t = t[:3] / np.linalg.norm(t[:3]); cap.append([np.r_[e[:3] + t * e[3] * math.sin(a), e[3] * math.cos(a)] for a in (np.array([1.45, 1.1, .7, .35]) if sg > 0 else np.array([.35, .7, 1.1, 1.45]))])
+        R = np.vstack([cap[0], R, cap[1]]); T = np.gradient(R[:, :3], axis=0); T /= np.linalg.norm(T, axis=1)[:, None]; u = np.cross(T[0], (.3, .2, 1.)); rows = []
+        for p, d in zip(R, T): u = u - d * (u @ d); u /= np.linalg.norm(u); v = np.cross(d, u); rows.append([p[:3] + p[3] * (math.cos(a) * u + math.sin(a) * v) for a in np.linspace(0, 2 * math.pi, k, endpoint=False)])
+        for A, B in zip(rows, rows[1:]):
+            for j in range(k):
+                f = (A[j], A[(j + 1) % k], B[(j + 1) % k], B[j]); c = np.mean(f, 0); nn = np.cross(f[1] - f[0], f[3] - f[0]); up = nn[1] / (np.linalg.norm(nn) + 1e-9); m.quad(*[o(p) for p in f], mix(c1, c2, up) if up > 0 else mix(c1, c0, -up))
+    limb([(-.78, 1.83, .02, .20), (-.42, 2.12, .0, .25), (.02, 2.2, -.05, .25), (.36, 1.82, -.1, .27), (.62, 1.36, -.12, .30), (.5, .95, -.12, .34)])     # 위로 접힌 팔
+    limb([(-.38, 1.34, .34, .17), (-.1, 1.22, .36, .27), (.3, 1.1, .36, .38), (.68, .78, .34, .34), (1.0, .46, .3, .27), (1.2, .33, .26, .26)])              # 앞의 굵은 덩어리
+    limb([(-1.06, 1.14, .05, .25), (-1.0, .8, .06, .22), (-.78, .46, .08, .34), (-.4, .4, .06, .4), (.05, .4, 0, .38), (.5, .36, -.1, .33)])                 # 왼쪽 아래
+    limb([(-.42, 1.05, -.2, .2), (-.1, .75, -.2, .3), (.25, .45, -.15, .32)])
 
 
 # ── 경사로 ────────────────────────────────────────────────────
@@ -306,6 +327,8 @@ def ramp(m, bank=True, joints=True):
                     m.quad(W(u0, bb, f(u0, k0)), W(u1, bb, f(u1, k0)), W(u1, bb, f(u1, k1)), W(u0, bb, f(u0, k1)), tone(C["wall"], i * 131 + r * 17 + c * 5 + (sb > 0), .11))
         e = W(RAMP_L, b_in, 0)                                                     # 끝 막음
         m.quad(W(RAMP_L, b_in, GND - 0.3), W(RAMP_L, b_out, GND - 0.3), W(RAMP_L, b_out, ramp_top(RAMP_L) + .1), W(RAMP_L, b_in, ramp_top(RAMP_L) + .1), C["cope"])
+        c = W(-.42, sb * (RAMP_W / 2 + .26), 0); y_ = ramp_top(-.4) + .16                             # 광장 담과 만나는 모서리: 돌기둥으로 닫아요
+        m.box((c[0], PLZ - .3, c[2]), (.66, y_ - PLZ + .3, .66), C["wall2"], yaw=math.radians(45)); m.box((c[0], y_, c[2]), (.78, .12, .78), C["cope"], yaw=math.radians(45))
     # 깎아 낸 잔디 지형과 높이 차가 생기지 않게 끝단을 연장해요.
     for j in range(6):
         b = -1.8+j*.6

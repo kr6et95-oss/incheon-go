@@ -30,7 +30,7 @@ class Mesh:
         lo = [P(u, v, y0) for u, v in k]; hi = [P(u, v, y0 + h) for u, v in k]
         for j in range(4):
             self.quad(lo[j], lo[(j + 1) % 4], hi[(j + 1) % 4], hi[j], col)
-        self.quad(*hi, top or col); self.quad(*lo, col)
+        self.quad(*hi, top if top is not None else col); self.quad(*lo, col)
 
     def prism(self, ring, y0, y1, col, top=None):
         """ring=[(x, z), ...] 볼록한 바닥 모양을 y0~y1 로 세웁니다."""
@@ -39,7 +39,7 @@ class Mesh:
             self.quad(lo[j], lo[(j + 1) % n], hi[(j + 1) % n], hi[j], col)
         cx = np.mean(hi, axis=0)
         for j in range(n):
-            self.tri(cx, hi[j], hi[(j + 1) % n], top or col)
+            self.tri(cx, hi[j], hi[(j + 1) % n], top if top is not None else col)
 
     def cyl(self, center, r0, r1, y0, y1, col, seg=24, top=None, cap=True):
         cx, cz = center; a = np.linspace(0, 2 * np.pi, seg + 1)
@@ -47,7 +47,7 @@ class Mesh:
         hi = [np.array([cx + r1 * np.cos(t), y1, cz + r1 * np.sin(t)]) for t in a]
         for j in range(seg):
             self.quad(lo[j], lo[j + 1], hi[j + 1], hi[j], col)
-            if cap: self.tri(np.array([cx, y1, cz]), hi[j], hi[j + 1], top or col)
+            if cap: self.tri(np.array([cx, y1, cz]), hi[j], hi[j + 1], top if top is not None else col)
 
     def beam(self, a, b, w, h, col):
         """a→b 를 잇는 네모 막대. w=가로 두께, h=세로 두께."""
