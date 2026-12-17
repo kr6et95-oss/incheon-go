@@ -1,11 +1,11 @@
 // 걷기 장면의 나무·꽃나무·생울타리. 잎 무늬(그림판으로 그려요)를 붙인 판 수백 장과 갈라진 가지로 진짜 나무처럼 보이게 해요.
 // 자리와 종류는 장면 모형의 extras.foliage 에 있어요: { trees: [[x, y, z, 키, 종류]], bushes: [[x, y, z, 반지름, 높이 비율, 종류, 색, 방향]] }
 import * as THREE from "three";
-import { nightUniforms, NIGHT_HEAD, nightLamp } from "./walk-night.js?v=20261216-w298";
+import { nightUniforms, NIGHT_HEAD, nightLamp } from "./walk-night.js?v=20261217-w299";
 
 const CELL = { broad: 0, fine: 1, needle: 2, blossom: 3, azalea: 4, hedge: 5, bark: 6, grass: 7 };
 const TREES = ["zelkova", "pine", "cherry", "blossom", "maple", "redmaple", "ginkgo", "plane"];
-const BUSHES = ["azalea", "shrub", "hedge", "grass", "bed"];
+const BUSHES = ["azalea", "shrub", "hedge", "grass", "bed", "planter"];
 
 function random(seed) {
   let s = (seed * 2654435761) >>> 0 || 1;
@@ -184,17 +184,37 @@ function bushShape(kind, seed, detail) {
     return out.geometry();
   }
   if (kind === "hedge") {                                                          // 깎은 생울타리: 길이 2 × 높이 1 × 두께 1, 윗모서리는 둥글게
-    const ring = [[-.5, 0], [-.52, .74], [-.36, .97], [0, 1.02], [.36, .97], [.52, .74], [.5, 0]], steps = detail ? 4 : 1;
-    const row = (x, e) => ring.map(([z, y], j) => out.vertex(V(x, y + (detail && e === 0 ? Math.sin(x * 9 + j * 2) * .025 : 0), z), V(0, y > .9 ? 1 : .35, z * 2).normalize(), uvIn(CELL.hedge, (x * .5 + .5) * .96, j / 6), [1, .5 + .5 * y, .1]));
+    const ring = [[-.5, -.3], [-.52, .74], [-.36, .97], [0, 1.02], [.36, .97], [.52, .74], [.5, -.3]], steps = detail ? 4 : 2, lap = [1, 0, .28, .64, .28, 0, 1];            // 잎 무늬는 둘레와 길이를 따라 같은 크기로, 마디에서 접어 이어요
+    const row = (x, e) => ring.map(([z, y], j) => out.vertex(V(x, y + (detail && e === 0 ? Math.sin(x * 9 + j * 2) * .025 : 0), z), V(0, y > .9 ? 1 : .35, z * 2).normalize(), uvIn(CELL.hedge, .02 + .96 * Math.abs(x), .02 + .96 * lap[j]), [1, .5 + .5 * y, .1]));
     let last = null; for (let k = 0; k <= steps; k++) { const r = row(-1 + 2 * k / steps, 0); if (last) for (let j = 0; j < 6; j++) out.i.push(last[j], last[j + 1], r[j], r[j], last[j + 1], r[j + 1]); last = r; }
     for (const s of [-1, 1]) { const c = out.vertex(V(s, .5, 0), V(s, .2, 0).normalize(), uvIn(CELL.hedge, .5, .5), [1, .7, .1]), r = ring.map(([z, y], j) => out.vertex(V(s, y, z), V(s, .2, 0).normalize(), uvIn(CELL.hedge, z + .5, 1 - y * .9), [1, .5 + .4 * y, .1])); for (let j = 0; j < 6; j++) out.i.push(c, r[j], r[j + 1]); }
     if (detail) for (let k = 0; k < 26; k++) { const a = .15 + rand() * 2.84, x = rand() * 1.9 - .95, p = V(x, .42 + Math.sin(a) * .56, Math.cos(a) * .5), n = V(0, Math.sin(a) + .2, Math.cos(a)).normalize(), r = V(1, (rand() - .5) * .9, 0).normalize(), s = .2 + rand() * .1; out.card(p, r.clone().multiplyScalar(s), new THREE.Vector3().crossVectors(n, r).normalize().multiplyScalar(s), CELL.fine, () => n, [1, .75 + .25 * Math.sin(a), .4]); }
     return out.geometry();
   }
+  if (kind === "planter") {                                                        // 나무 밑 화단(사진 035): 둥글게 깎은 산울타리 고리, 안쪽에 붉은 철쭉. 가로 반지름 1 · 세로 .7 · 높이 1
+    const N = detail ? 24 : 12, prof = [[1, -.34], [1.02, .42], [.97, .8], [.86, .98], [.7, .99], [.56, .8], [.52, .4]], J = prof.length - 1;
+    const at = (a, k) => { const c = Math.cos(a), s = Math.sin(a), e = .62; return [Math.sign(c) * Math.abs(c) ** e * k, Math.sign(s) * Math.abs(s) ** e * .7 * (k > .75 ? 1 - (1 - k) * 1.35 : k * .93)]; };
+    const fold = (t) => Math.abs((((t % 2) + 2) % 2) - 1), rows_ = [];
+    const M = 480, run = [0]; for (let i = 1; i <= M; i++) { const p = at((i - 1) / M * 6.28318, 1), q = at(i / M * 6.28318, 1); run.push(run[i - 1] + Math.hypot(q[0] - p[0], q[1] - p[1])); }      // 둘레를 같은 길이로 나눠, 모서리에서 잎 무늬가 늘어지지 않아요
+    for (let i = 0; i <= N; i++) {
+      const a = run.findIndex((l) => l >= i / N * run[M] - 1e-6) / M * 6.28318, wob = 1 + (detail ? .018 * Math.sin(a * 5 + seed) + .012 * Math.sin(a * 11) : 0);
+      rows_.push(prof.map(([k, y], j) => { const [x, z] = at(a, k * wob), out_ = j < 3 ? 1 : j < 5 ? .25 : -.8; return out.vertex(V(x, y, z), V(Math.cos(a) * out_, j > 1 && j < 5 ? 1 : .3, Math.sin(a) * out_).normalize(), uvIn(CELL.hedge, .02 + .96 * fold(i / N * 6), .02 + .96 * fold(j / 3)), [5, j < 1 ? .5 : .62 + .38 * Math.max(0, y) * (j < 5 ? 1 : .6), .06]); }));
+    }
+    for (let i = 0; i < N; i++) for (let j = 0; j < J; j++) { const a = rows_[i][j], b = rows_[i][j + 1], c = rows_[i + 1][j], d = rows_[i + 1][j + 1]; out.i.push(a, b, c, c, b, d); }
+    const bed = out.vertex(V(0, .62, 0), up, uvIn(CELL.azalea, .5, .5), [4, .62, .05]), edge = []; for (let i = 0; i <= 10; i++) { const a = i / 10 * 6.28318, [x, z] = at(a, .58); edge.push(out.vertex(V(x, .46, z), up, uvIn(CELL.azalea, .5 + .3 * Math.cos(a), .5 + .3 * Math.sin(a)), [4, .5, .05])); }
+    for (let i = 0; i < 10; i++) out.i.push(bed, edge[i + 1], edge[i]);
+    for (let k = 0; k < (detail ? 13 : 5); k++) { const a = k * 2.4, d = .46 * Math.sqrt((k + .4) / (detail ? 13 : 5)), [x, z] = [Math.cos(a) * d, Math.sin(a) * d * .62], n = V(Math.cos(a) * .5, 1, Math.sin(a) * .5).normalize(), r = V(1, (rand() - .5) * .5, (rand() - .5) * .9).normalize(), s = (detail ? .20 : .30) * (.85 + rand() * .3); out.card(V(x, .74 + rand() * .12, z), r.clone().multiplyScalar(s), new THREE.Vector3().crossVectors(n, r).normalize().multiplyScalar(s), CELL.azalea, () => n, [2, .9, .2]); }
+    if (detail) for (let k = 0; k < 24; k++) { const a = k / 24 * 6.28318 + rand() * .2, [x, z] = at(a, .95), t = rand(), n = V(Math.cos(a) * (1 - t * .6), .3 + t, Math.sin(a) * (1 - t * .6)).normalize(), r = V(-Math.sin(a), (rand() - .5) * .7, Math.cos(a)).normalize(), s = .11 + rand() * .06; out.card(V(x * (1 - t * .1), .3 + t * .64, z * (1 - t * .1)), r.clone().multiplyScalar(s), new THREE.Vector3().crossVectors(n, r).normalize().multiplyScalar(s), CELL.fine, () => n, [5, .8 + .2 * t, .25]); }
+    return out.geometry();
+  }
   const flat = kind === "bed" ? .5 : .84, cell = kind === "shrub" ? CELL.broad : CELL.azalea, tint = kind === "shrub" ? 1 : 2;
-  const rows = detail ? 4 : 3, cols = detail ? 9 : 6, core = [];                     // 속을 채우는 어두운 잎 덩이
-  for (let j = 0; j <= rows; j++) { const b = j / rows * 1.5708, row = []; for (let k = 0; k <= cols; k++) { const a = k / cols * 6.2832, n = V(Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b)); row.push(out.vertex(V(n.x * .8, n.y * flat * .82 - .08, n.z * .8), n, uvIn(CELL.hedge, k / cols, j / rows), [3, .42 + .4 * n.y, 0])); } core.push(row); }
-  for (let j = 0; j < rows; j++) for (let k = 0; k < cols; k++) { const a = core[j][k], b = core[j][k + 1], c = core[j + 1][k], d = core[j + 1][k + 1]; out.i.push(a, c, b, b, c, d); }
+  // 속을 채우는 덩이: 칸마다 잎(꽃) 무늬를 하나씩 입혀, 바깥 잎 사이로 검은 속이나 늘어진 줄무늬가 보이지 않아요. 밑자락은 흙 속까지 내려요.
+  const rows = detail ? 4 : 3, cols = detail ? 9 : 6, inner = kind === "shrub" ? CELL.hedge : CELL.azalea, code = kind === "shrub" ? 6 : 4;
+  const ball = (j, k) => { const b = Math.max(0, j / rows) * 1.5708, a = k / cols * 6.2832, lump = .86 + .14 * Math.sin(a * 3 + seed), r = (j < 0 ? .78 : Math.cos(b) * .87) * lump; return [V(Math.cos(a) * r, j < 0 ? -.5 : Math.sin(b) * flat * .88 * lump, Math.sin(a) * r), V(Math.cos(a) * Math.cos(b), Math.sin(b) + .12, Math.sin(a) * Math.cos(b)).normalize(), j < 0 ? .4 : .5 + .4 * Math.sin(b)]; };
+  for (let j = -1; j < rows; j++) for (let k = 0; k < cols; k++) {
+    const q = [[j, k, 0, 0], [j, k + 1, 1, 0], [j + 1, k, 0, 1], [j + 1, k + 1, 1, 1]].map(([r, c, u, v]) => { const [p, n, sh] = ball(r, c), w = (k + j) % 2 ? 1 - u : u; return out.vertex(p, n, uvIn(inner, .2 + .6 * w, .2 + .6 * v), [code, sh, 0]); });
+    out.i.push(q[0], q[2], q[1], q[1], q[2], q[3]);
+  }
   const count = detail ? 30 : 11;
   for (let j = 0; j < count; j++) {
     const y = .02 + .98 * (j + rand() * .8) / count, a = j * 2.39996, ring = Math.sqrt(1 - y * y), lump = .86 + .14 * Math.sin(a * 3 + seed), n = V(Math.cos(a) * ring, y + .12, Math.sin(a) * ring).normalize();
@@ -233,14 +253,18 @@ vLeafy = leafy; vBark = barkTint;
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vLeafy; varying vec3 vBark; varying vec3 vWalkPos; uniform float uSee; uniform float uBlock; uniform float uNight; uniform vec3 uSeeTo; " + NIGHT_HEAD)
       .replace("#include <map_fragment>", `#include <map_fragment>
-{ vec2 texel = vMapUv * vec2(textureSize(map, 0)); float lod = .5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))); diffuseColor.a *= 1. + .22 * max(0., lod); }`)
+{ vec2 texel = vMapUv * vec2(textureSize(map, 0)); float lod = .5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))); diffuseColor.a *= 1. + .22 * max(0., lod); }
+if (vLeafy.x > .5 && vLeafy.x < 2.5) { vec3 eye_ = cameraPosition - vWalkPos; float away = length(eye_); if (away < 30.) { vec3 card_ = cross(dFdx(vWalkPos), dFdy(vWalkPos)); diffuseColor.a *= mix(smoothstep(.10, .30, abs(dot(card_, eye_)) / max(length(card_) * away, 1.e-9)), 1., smoothstep(18., 30., away)); } }`)      // 옆으로 누운 잎판은 가까이서 긴 줄무늬로 늘어져 보여, 사라지게 해요
       .replace("#include <color_fragment>", `
 { vec3 tex = diffuseColor.rgb; float colourful = max(tex.r, max(tex.g, tex.b)) - min(tex.r, min(tex.g, tex.b));
   vec3 leaf = tex * vColor;
   if (vLeafy.x < .5) diffuseColor.rgb = tex * vBark * 2.2;
   else if (vLeafy.x < 1.5) diffuseColor.rgb = leaf * 1.5;
   else if (vLeafy.x < 2.5) diffuseColor.rgb = mix(leaf * 1.25, min(tex, vec3(.34, .46, .20)) * 1.5, smoothstep(.06, .20, colourful));   // 흰 꽃잎과 초록 잎이 섞인 가장자리가 하얗게 뜨지 않게
-  else diffuseColor.rgb = tex * vec3(.30, .46, .16) * 1.1;
+  else if (vLeafy.x < 3.5) diffuseColor.rgb = tex * vec3(.30, .46, .16) * 1.1;
+  else if (vLeafy.x < 4.5) { diffuseColor.rgb = mix(leaf * 1.25, min(tex, vec3(.34, .46, .20)) * 1.5, smoothstep(.06, .20, colourful)); diffuseColor.a = 1.; }   // 꽃덤불 속
+  else if (vLeafy.x < 5.5) diffuseColor.rgb = tex * vec3(.23, .40, .075) * 1.5;                                                      // 화단 산울타리(꽃 색과 상관없이 초록)
+  else { diffuseColor.rgb = leaf * 1.35; diffuseColor.a = 1.; }                                                                      // 떨기나무 속
   diffuseColor.rgb *= vLeafy.y; }
 ${sight}`)
       .replace("#include <emissivemap_fragment>", `if (vLeafy.x > .5) totalEmissiveRadiance += diffuseColor.rgb * .2 * (1. - uNight);
@@ -253,7 +277,7 @@ if (uNight > 0.) {${nightLamp("4.", "12.5", "2.1")} diffuseColor.rgb = mix(diffu
 
 /** 나무·꽃나무를 칸마다 묶어 세워요. 돌려주는 update(카메라) 가 가까운 칸만 잎이 많은 나무로 바꿔요. */
 export function makeFoliage(data, { uniforms, sight, low }) {
-  const group = new THREE.Group(), SIZE = 40, tiles = new Map(), colour = new THREE.Color(), pose = new THREE.Object3D(), rand = random(915);
+  const UP = new THREE.Vector3(0, 1, 0), slope = new THREE.Vector3(), tilt = new THREE.Quaternion(), group = new THREE.Group(), SIZE = 40, tiles = new Map(), colour = new THREE.Color(), pose = new THREE.Object3D(), rand = random(915);
   const geometry = new Map(), material = (shared ||= leafMaterial(uniforms, sight, low));
   const shape = (family, kind, seed, detail) => { const key = [family, kind, seed, detail].join(); if (!geometry.has(key)) geometry.set(key, (family === "tree" ? treeShape : bushShape)(kind, seed, detail)); return geometry.get(key); };
   const put = (family, kind, item) => {
@@ -265,9 +289,9 @@ export function makeFoliage(data, { uniforms, sight, low }) {
     const kind = TREES[k] || "zelkova", tint = PALETTE[kind][Math.floor(rand() * PALETTE[kind].length)], s = h / 10;
     put("tree", kind, { x, y, z, sx: s * (.92 + rand() * .2), sy: s, yaw: rand() * 6.283, tint, light: .86 + rand() * .24 });
   }
-  for (const [x, y, z, r, ratio, k, hue, yaw] of data.bushes || []) {
+  for (const [x, y, z, r, ratio, k, hue, yaw, gx, gz] of data.bushes || []) {
     const kind = BUSHES[k] || "shrub", tint = hue || PALETTE[kind]?.[Math.floor(rand() * PALETTE[kind].length)] || "#ffffff";
-    put("bush", kind, { x, y, z, sx: r, sy: r * ratio, yaw: yaw ?? rand() * 6.283, tint, light: .9 + rand() * .18, deep: kind === "hedge" ? ratio * .8 : 0 });
+    put("bush", kind, { x, y, z, sx: r, sy: r * ratio, yaw: yaw ?? rand() * 6.283, tint, light: .9 + rand() * .18, deep: kind === "hedge" ? ratio * .8 : 0, lean: gx || gz ? [gx, gz] : null });      // lean: 비탈에 선 덤불은 땅 기울기만큼 기울어요
   }
   const list = [];
   for (const tile of tiles.values()) {
@@ -285,7 +309,7 @@ export function makeFoliage(data, { uniforms, sight, low }) {
           geo.setAttribute("barkTint", new THREE.InstancedBufferAttribute(new Float32Array(mine.length * 3), 3));
           const mesh = new THREE.InstancedMesh(geo, material, mine.length);
           mine.forEach((o, i) => {
-            pose.position.set(o.x - tile.x, o.y, o.z - tile.z); pose.rotation.set(0, o.yaw, 0); pose.scale.set(o.sx, o.sy, o.deep ? o.sx * o.deep : o.sx); pose.updateMatrix();
+            pose.position.set(o.x - tile.x, o.y, o.z - tile.z); pose.rotation.set(0, o.yaw, 0); if (o.lean) pose.quaternion.premultiply(tilt.setFromUnitVectors(UP, slope.set(-o.lean[0], 1, -o.lean[1]).normalize())); pose.scale.set(o.sx, o.sy, o.deep ? o.sx * o.deep : o.sx); pose.updateMatrix();
             mesh.setMatrixAt(i, pose.matrix); mesh.setColorAt(i, colour.set(o.tint).multiplyScalar(o.light)); bark.toArray(geo.attributes.barkTint.array, i * 3);
           });
           mesh.receiveShadow = !!detail; mesh.castShadow = family === "tree" ? !!detail || !low : !!detail && !low && kind !== "grass"; mesh.computeBoundingSphere();

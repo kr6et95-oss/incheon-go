@@ -31,7 +31,7 @@ def blend_leaf_shade(points, colors, normals):
         colors[idx, channel] = np.rint(avg[inv]).astype(np.uint8)
 
 
-def retile(path, tile=120.0, *, smooth_leaves=False):
+def retile(path, tile=120.0, *, smooth_leaves=False, tag=None):
     js, _ = read_glb(path)
     # 사람 칸 노드(-people-, glbkit.split_people)는 자기 눈금 그대로 옮겨 담고, 나머지 한 덩어리만 나눠요
     isp = lambda n: "-people-" in (n.get("name") or "")
@@ -51,6 +51,9 @@ def retile(path, tile=120.0, *, smooth_leaves=False):
     else: hasN = True
     ppl = np.array(["-people-" in names[k] for k in Ns])
     PT, PC, PG, PN, PW = T[ppl], C[ppl], G[ppl], Ns[ppl], W[ppl]; T, C, G, W = T[~ppl], C[~ppl], G[~ppl], W[~ppl]
+    if tag is not None:                                                   # 세모마다 꼬리표(바닥 무늬 방향)를 투명도 자리에 적어요
+        t_ = tag(T, W); C = C.copy(); G = G & ~((t_ != 255) & (C[..., 0].mean(1) > .12 * (255 if C.dtype == np.uint8 else 1)))      # 하늘색으로 칠한 바닥은 유리가 아니에요(줄눈이 비쳐야 해요)
+        C[..., 3] = np.where(G[:, None], C[..., 3], t_[:, None])
     N4 = lambda w: np.concatenate([w.reshape(-1, 3), np.zeros((len(w.reshape(-1, 3)), 1), np.int8)], 1)
     pnode = {n.get("name"): n for n in js["nodes"] if isp(n)}
     # 원래 16비트 눈금(같은 원점·같은 간격)을 그대로 써요: 꼭짓점이 한 점도 움직이지 않고, 칸 경계에 틈도 안 생겨요.

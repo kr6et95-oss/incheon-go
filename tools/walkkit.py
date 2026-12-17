@@ -856,7 +856,7 @@ def _modern_car(m, kind, col):
         c = sum(A) / n
         for i in range(n): j = (i + 1) % n; m.tri(*((c, A[j], A[i]) if f < 0 else (c, A[i], A[j])), col)
     def skin(x, v, s, off=.012):                                                            # 몸통 겉면 위의 점: 단면 x, 둘레 v(0=가운데 위, 4.5=어깨 아래)
-        A = ring(x); i = int(v); q = A[i] + (A[i + 1] - A[i]) * (v - i); return np.array([q[0], q[1] + off * (.6 if v < 4 else .1), (q[2] + off) * s])
+        A = ring(x); i = int(v); q = A[i] + (A[i + 1] - A[i]) * (v - i); e_ = max(.006, off * 1.6); return np.array([q[0] + (e_ if x > 2 else -e_ if x < -1.9 else 0), q[1] + off * (.6 if v < 4 else .1), (q[2] + off * 1.5) * s])
     def patch(X, V, s, c):
         X = sorted(set(X) | {float(x) for x in st if min(X) < x < max(X)}); V = sorted(set(V) | {float(v) for v in range(10) if min(V) < v < max(V)})      # 몸통이 꺾이는 마디마다 나눠 겉면에 붙여요
         for x0, x1 in zip(X, X[1:]):
@@ -877,11 +877,17 @@ def _modern_car(m, kind, col):
     for x, s in ((r1, 1), (r0, -1)):                                                        # 지붕 앞뒤 끝: 곧은 창틀과 볼록한 지붕 사이를 메워요
         for z0, z1 in zip(zz[1:], zz[2:]): m.tri(*((cr(x, -1), cr(x, z1), cr(x, z0)) if s < 0 else (cr(x, -1), cr(x, z0), cr(x, z1))), col)
     g0, g1 = .06, .93
+    def knot(v, K): i = min(max(int(np.searchsorted(K, v, "right")) - 1, 0), len(K) - 2); return K[i], K[i + 1], (v - K[i]) / (K[i + 1] - K[i])
+    def shell(f, t, s):                                                                      # 실제로 그린 면 위의 점: 유리가 곡면 밑으로 파묻혀 조각나지 않게 해요
+        t0, t1, u = knot(t, T); f0, f1, w = knot(f, (0, .2, .4, .6, .8, 1.)); g = lambda f_, t_: P(ex(t_)[0] + (ex(t_)[1] - ex(t_)[0]) * f_, t_, s)
+        return (g(f0, t0) * (1 - w) + g(f1, t0) * w) * (1 - u) + (g(f0, t1) * (1 - w) + g(f1, t1) * w) * u
+    tr = [g0, .34, .68, .9, g1]
     for s in (-1, 1):                                                                       # 옆 창: 앞문·뒷문·쪽창 (사이는 기둥)
         (a0, c0), (a1, c1) = ex(g0), ex(g1); cuts = ((.045, .30), (.325, .60), (.625, .955)) if kind != "suv" else ((.03, .24), (.265, .58), (.605, .955))
         for f0, f1 in cuts:
-            rows = [[P(ex(t)[0] + (ex(t)[1] - ex(t)[0]) * f, t, s) + (0, 0, s * .008) for f in (f0, f1)] for t in (g0, .5, g1)]
-            for A, B in zip(rows, rows[1:]): q = [A[0], A[1], B[1], B[0]]; m.quad(*(q if s > 0 else q[::-1]), GL)
+            fs = [f0] + [f for f in (.2, .4, .6, .8) if f0 + .02 < f < f1 - .02] + [f1]; rows = [[shell(f, t, s) + (0, .002, s * .012) for f in fs] for t in tr]
+            for A, B in zip(rows, rows[1:]):
+                for k in range(len(fs) - 1): q = [A[k], A[k + 1], B[k + 1], B[k]]; m.quad(*(q if s > 0 else q[::-1]), GL)
         m.beam(P(a0 + .06, .03, s) + (0, 0, s * .012), P(c0 - .05, .03, s) + (0, 0, s * .012), .014, .02, MT)
         for x, lean in ((.98, -.14), (-.12, 0), (-1.12, .16)):                              # 문 틈
             L_ = [skin(x + lean * max(0, v - 5.5), v, s, .003) for v in (2.6, 3.2, 4, 4.6, 5, 5.6, 6.2, 7)]
@@ -890,11 +896,12 @@ def _modern_car(m, kind, col):
         m.box((.98, belt(.98) + .05, s * (wb + .09)), (.11, .12, .17), col); m.beam((-1.0, .30, s * .9), (1.0, .30, s * .9), .03, .07, BK)
         xf, xr = xs[-1], xs[0]
         patch((1.90, 2.0, 2.2, xf), (3.45, 4, 4.55), s, LT); patch((1.84, 1.90), (3.45, 4, 4.45), s, shade(LT, .45)); patch((2.24, xf), (2.35, 3, 3.45), s, LT)     # 앞등: 모서리를 얇게 감싸요
-        z0, z1 = .46, half(xf) * .95; y0, y1 = belt(xf) - .17, belt(xf) - .055; q = [np.array([xf + .006, y, s * z]) for y, z in ((y0, z0 + .05), (y0, z1), (y1, z1 - .02), (y1, z0))]; m.quad(*(q if s > 0 else q[::-1]), LT)
-        patch((xr, -2.27, -2.1, -1.98), (3.35, 4, 5.1), s, TL); z0, z1 = .40, half(xr) * .97; y0, y1 = belt(xr) - .20, belt(xr) - .07
-        q = [np.array([xr - .006, y, s * z]) for y, z in ((y0, z0), (y0, z1), (y1, z1 - .02), (y1, z0))]; m.quad(*(q if s < 0 else q[::-1]), TL)
+        z0, z1 = .46, half(xf) * .95; y0, y1 = belt(xf) - .17, belt(xf) - .055; q = [np.array([xf + .022, y, s * z]) for y, z in ((y0, z0 + .05), (y0, z1), (y1, z1 - .02), (y1, z0))]; m.quad(*(q if s > 0 else q[::-1]), LT)
+        patch((xr, -2.27, -2.14, -2.06), (3.3, 4, 4.14), s, TL); patch((-2.06, -2.03), (3.3, 4, 4.12), s, shade(TL, .55)); z0, z1 = .46, half(xr) * .97; y0, y1 = belt(xr) - .175, belt(xr) - .075      # 뒷등: 모서리를 가늘게 감싼 띠
+        for a_, b_, c_, d_ in ((z0 + .03, z0 + .13, .018, hexcol("#e9e4da")), (z0 + .16, z1 - .05, .03, tint(TL, .28))): q = [np.array([xr - .042, y, s * z]) for y, z in ((y0 + .02, a_), (y0 + .02, b_), (y0 + .02 + c_ + .025, b_), (y0 + .02 + c_ + .025, a_))]; m.quad(*(q if s < 0 else q[::-1]), d_)      # 후진등과 밝은 속띠
+        q = [np.array([xr - .024, y, s * z]) for y, z in ((y0, z0), (y0, z1), (y1, z1 - .02), (y1, z0))]; m.quad(*(q if s < 0 else q[::-1]), TL)
     for x, s in ((1, 1), (0, -1)):                                                           # 앞유리와 뒷유리
-        rows = [[P(ex(t)[x], t, z) * (1, 1, .9) + (s * .012, .008, 0) for z in (1, -1)] for t in (g0 + .02, .5, .91)]
+        rows = [[shell(x, t, z) * (1, 1, .9) + (s * .012, .01, 0) for z in (1, -1)] for t in (g0 + .02, .34, .68, .9, .915)]
         for A, B in zip(rows, rows[1:]): q = [A[0], A[1], B[1], B[0]]; m.quad(*(q if s > 0 else q[::-1]), GL)
     xf, xr = xs[-1], xs[0]
     m.box((xf - .02, .40, 0), (.07, .15, 1.0), BK); m.box((xf + .02, .42, 0), (.03, .11, .50), hexcol("#f3f3ee"))
@@ -902,7 +909,7 @@ def _modern_car(m, kind, col):
     if kind == "taxi": m.box(((r0 + r1) / 2, top + .02, 0), (.3, .13, .62), hexcol("#f4f1e0"), top=hexcol("#f0a83a"))
     for u in (1.43, -1.42):                                                                  # 바퀴집과 바퀴: 다섯 갈래 휠
         for s in (-1, 1):
-            r, w = .335, half(u); z = s * (w + .004); A = [np.array([u + .42 * np.cos(a), .335 + .42 * np.sin(a), z]) for a in np.linspace(-.28, np.pi + .28, 12)]; c = np.array([u, .30, z])
+            r, w = .335, half(u); z = s * (w + .004); A = [np.array([u + .42 * np.cos(a), .335 + .42 * np.sin(a), z]) for a in np.linspace(-.1, np.pi + .1, 12)]; c = np.array([u, .30, z])
             for p, q in zip(A, A[1:]): m.tri(*((c, p, q) if s > 0 else (c, q, p)), BK)
             o = s * (w + .016); tube(m, [np.array([u, r, o - s * .2]), np.array([u, r, o - s * .02]), np.array([u, r, o])], [r, r, r * .93], hexcol("#222326"), n=16)
             D = [np.array([u + r * .66 * np.cos(a), r + r * .66 * np.sin(a), o + s * .003]) for a in np.arange(16) * np.pi / 8]; c = np.array([u, r, o + s * .003])

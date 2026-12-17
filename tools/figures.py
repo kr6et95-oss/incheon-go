@@ -4,6 +4,7 @@ make_central_park.py 가 씁니다. 좌표는 미터, x = 동쪽, y = 위, z = �
 '앞(u)·옆(v)' 좌표는 yaw 로 돌린 몸 기준입니다: 앞 = +x 를 yaw 만큼 돌린 쪽 (glbkit.Mesh.box 와 같은 방향).
 배 모양은 송도 센트럴파크 사진(수상택시·투명 카약·문보트·패밀리보트)을 보고 맞췄어요.
 """
+import math
 import numpy as np
 from glbkit import hexcol, mix
 
@@ -60,6 +61,10 @@ def lathe(m, x, z, prof, col, seg=16, cols=None):
     for k in range(len(prof) - 1):
         (r0, y0), (r1, y1) = prof[k], prof[k + 1]
         m.cyl((x, z), r0 + 1e-3, r1 + 1e-3, y0, y1, cols[k] if cols else col, seg=seg, cap=False)
+    r, y = prof[-1]                                                                                    # 맨 위가 열려 속이 들여다보이지 않게 덮어요
+    if r > .012 and y >= prof[0][1]:
+        c = cols[-1] if cols else col; P = [(x + r * math.cos(a), y, z + r * math.sin(a)) for a in (2 * math.pi * k / seg for k in range(seg))]
+        for k in range(seg): m.tri((x, y, z), P[(k + 1) % seg], P[k], c)
 
 
 def loft(m, rings, col_of, closed=True):

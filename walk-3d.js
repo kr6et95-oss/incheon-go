@@ -8,8 +8,8 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { makeFoliage } from "./walk-foliage.js?v=20261216-w298";
-import { makeNightArt, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261216-w298";
+import { makeFoliage } from "./walk-foliage.js?v=20261217-w299";
+import { makeNightArt, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261217-w299";
 import { createNote } from "./walk-note.js?v=20261213-w192";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261212-w185";
 
@@ -200,34 +200,153 @@ if (uSee > 0.0 && ${pos}.y > uSeeTo.y + (sightFloor ? .65 - 1.42*uBlock : mix(.6
 //   푸른 기운이 도는 회색 = 아스팔트 · 완전한 회색 = 작은 돌블록(차이나타운 큰길) · 노란 기운의 회색 = 넓은 돌판 · 붉은색 = 벽돌 · 초록 = 풀밭
 // 멀어지면 줄눈이 한 픽셀보다 작아지기 전에 없애요.
 const portNoise = `
-float portHash(vec2 p) { return fract(52.982 * fract(dot(p, vec2(.06711, .00584)))); }
+float portHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }   // 줄무늬가 생기지 않는 흩뿌림
 float portNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
   return mix(mix(portHash(i), portHash(i+vec2(1.,0.)), f.x), mix(portHash(i+vec2(0.,1.)), portHash(i+vec2(1.,1.)), f.x), f.y); }`;
+// 길을 따라 놓인 무늬: extras.paving 의 길 가운데 선을 작은 표 두 장에 적어 두고, 바닥 한 점이 길을 따라 몇 m(s), 가운데에서 몇 m(u) 떨어졌는지 물어요.
+// 그래서 굽은 길에서도 벽돌과 판석 줄이 길과 나란하고, 축대의 돌 줄도 길을 따라 끊기지 않아요.
+const blankPave = new THREE.DataTexture(new Uint8Array(4), 1, 1), blankPts = new THREE.DataTexture(new Float32Array(16), 2, 2, THREE.RGBAFormat, THREE.FloatType);
+blankPave.needsUpdate = blankPts.needsUpdate = true;
+const paveUniforms = { uPaveIdx: { value: blankPave }, uPavePts: { value: blankPts }, uPaveBox: { value: new THREE.Vector4(0, 0, 0, 0) } };
+function setPaving(paths) {                                                          // 칸마다 후보 넷(넓은 길 둘, 산책길 둘)을 적어, 구역이 '내 길' 을 집어낼 수 있게 해요
+  const CELL = 1.25, STEP = 2, pts = []; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; const segs = [];
+  for (const [id, [hw, style, flat]] of paths.entries()) {
+    const P = []; for (let i = 0; i < flat.length; i += 2) P.push([flat[i], flat[i + 1]]);
+    const L = [0]; for (let i = 1; i < P.length; i++) L.push(L[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    const n = Math.max(1, Math.round(L[L.length - 1] / STEP)), at = (s) => { let k = 1; while (k < L.length - 1 && L[k] < s) k++; const t = (s - L[k - 1]) / Math.max(L[k] - L[k - 1], 1e-6); return [P[k - 1][0] + (P[k][0] - P[k - 1][0]) * t, P[k - 1][1] + (P[k][1] - P[k - 1][1]) * t]; };
+    const Q = []; for (let k = 0; k <= n; k++) Q.push(at(L[L.length - 1] * k / n));
+    for (let pass = 0; pass < 2; pass++) { const R = Q.map((q) => q.slice()); for (let k = 1; k < n; k++) for (const c of [0, 1]) Q[k][c] = (R[k - 1][c] + 2 * R[k][c] + R[k + 1][c]) / 4; }
+    const base = pts.length; let s = 0;
+    Q.forEach((q, k) => {
+      const a = Q[Math.max(0, k - 1)], b = Q[Math.min(n, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; if (k) s += Math.hypot(q[0] - Q[k - 1][0], q[1] - Q[k - 1][1]);
+      pts.push([q[0], q[1], s, (k === n ? -1 : 1) * (hw + style * 100), (b[0] - a[0]) / l, (b[1] - a[1]) / l, id]);
+      x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]);
+      if (k < n) segs.push([base + k, q, Q[k + 1], hw, style > 0 ? 1 : 0, id]);
+    });
+  }
+  x0 -= 9; z0 -= 9; const W = Math.ceil((x1 + 9 - x0) / CELL), H = Math.ceil((z1 + 9 - z0) / CELL), idx = new Uint8Array(W * H * 8), best = [0, 1, 2, 3].map(() => new Float32Array(W * H).fill(1e9)), who = [0, 1, 2, 3].map(() => new Int16Array(W * H).fill(-1));
+  const put = (w, o, d, id, i) => { best[w][o] = d; who[w][o] = id; const at = ((w >> 1) * W * H + o) * 4 + (w & 1) * 2; idx[at] = i & 255; idx[at + 1] = i >> 8; };
+  for (const [i, a, b, hw, wide, id] of segs) {                                        // 칸마다 가장 가까운 토막: 빨강·초록 = 넓은 길, 파랑·투명 = 산책길
+    const r = hw + (wide ? 3.2 : 2), ux = b[0] - a[0], uz = b[1] - a[1], ll = ux * ux + uz * uz;
+    for (let v = Math.max(0, Math.floor((Math.min(a[1], b[1]) - r - z0) / CELL)); v <= Math.min(H - 1, (Math.max(a[1], b[1]) + r - z0) / CELL); v++)
+      for (let u = Math.max(0, Math.floor((Math.min(a[0], b[0]) - r - x0) / CELL)); u <= Math.min(W - 1, (Math.max(a[0], b[0]) + r - x0) / CELL); u++) {
+        const x = x0 + (u + .5) * CELL - a[0], z = z0 + (v + .5) * CELL - a[1], t = Math.min(1, Math.max(0, (x * ux + z * uz) / ll)), d = Math.hypot(x - ux * t, z - uz * t) - hw, o = v * W + u, w = wide ? 0 : 1;
+        if (d > r - hw + .9) continue; const same = who[w][o] === id;
+        if (d < best[w][o]) { if (!same && who[w][o] >= 0) { const at = o * 4 + w * 2; put(w + 2, o, best[w][o], who[w][o], idx[at] + idx[at + 1] * 256); } put(w, o, d, id, i + 1); }
+        else if (!same && d < best[w + 2][o]) put(w + 2, o, d, id, i + 1);
+      }
+  }
+  const N = pts.length, data = new Float32Array(N * 8); pts.forEach((p, i) => { data.set(p.slice(0, 4), i * 4); data.set([p[4], p[5], p[6], 0], (N + i) * 4); });
+  const T = new THREE.DataTexture(data, N, 2, THREE.RGBAFormat, THREE.FloatType), I = new THREE.DataTexture(idx, W, H * 2);
+  for (const t of [T, I]) { t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.unpackAlignment = 1; t.needsUpdate = true; }
+  paveUniforms.uPavePts.value = T; paveUniforms.uPaveIdx.value = I; paveUniforms.uPaveBox.value.set(x0, z0, 1 / CELL, 1);
+}
+const PAVE_HEAD = `
+uniform highp sampler2D uPavePts; uniform highp sampler2D uPaveIdx; uniform vec4 uPaveBox;
+bool paveSeg(int i, vec2 p, out vec4 su) {                                          // su = (s, u, 길 반폭, 길 종류)
+  for (int k = 0; k < 2; k++) {
+    vec4 A = texelFetch(uPavePts, ivec2(i, 0), 0), B = texelFetch(uPavePts, ivec2(i + 1, 0), 0);
+    float da = dot(p - A.xy, texelFetch(uPavePts, ivec2(i, 1), 0).xy), db = dot(B.xy - p, texelFetch(uPavePts, ivec2(i + 1, 1), 0).xy);
+    if (k == 0 && da < 0. && A.z > .01) { i--; continue; }
+    if (k == 0 && db < 0. && B.w > 0.) { i++; continue; }
+    vec2 d = normalize(B.xy - A.xy); float style = floor(abs(A.w) / 100.);
+    su = vec4(mix(A.z, B.z, da / max(da + db, .01)), dot(p - A.xy, vec2(-d.y, d.x)), abs(A.w) - style * 100., style);
+    return da > -.12 && db > -.12;
+  }
+  return false;
+}
+bool paveAt(vec2 p, float reach, out vec4 su) {
+  if (uPaveBox.w < .5) return false;
+  ivec2 c = ivec2(floor((p - uPaveBox.xy) * uPaveBox.z)), n = textureSize(uPaveIdx, 0); n.y /= 2; if (any(lessThan(c, ivec2(0))) || any(greaterThanEqual(c, n))) return false;
+  ivec4 t = ivec4(texelFetch(uPaveIdx, c, 0) * 255. + .5); int a = t.r + t.g * 256, b = t.b + t.a * 256;
+  if (a > 0 && paveSeg(a - 1, p, su) && abs(su.y) < su.z + reach) return true;
+  return b > 0 && paveSeg(b - 1, p, su) && abs(su.y) < su.z + reach;
+}
+bool paveOn(vec2 p, int id, out vec4 su) {                                          // 정해진 길(id)을 기준으로만: 길 끝을 지나면 곧게 이어 봐요
+  ivec2 c = ivec2(floor((p - uPaveBox.xy) * uPaveBox.z)), n = textureSize(uPaveIdx, 0); n.y /= 2; if (uPaveBox.w < .5 || any(lessThan(c, ivec2(0))) || any(greaterThanEqual(c, n))) return false;
+  for (int k = 0; k < 2; k++) { ivec4 t = ivec4(texelFetch(uPaveIdx, c + ivec2(0, k * n.y), 0) * 255. + .5); int a = t.r + t.g * 256, b = t.b + t.a * 256;
+    if (a > 0 && int(texelFetch(uPavePts, ivec2(a - 1, 1), 0).z + .5) == id) { paveSeg(a - 1, p, su); return true; }
+    if (b > 0 && int(texelFetch(uPavePts, ivec2(b - 1, 1), 0).z + .5) == id) { paveSeg(b - 1, p, su); return true; } }
+  return false;
+}
+vec3 stoneCells(vec2 p) {                                                           // 막돌: (이웃 돌까지 거리, 돌마다 다른 수, 안쪽 깊이)
+  vec2 c = floor(p), f = p - c; float a = 9., b = 9., id = 0.;
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 g = vec2(float(i), float(j)), h = g + .5 + .78 * (vec2(portHash(c + g), portHash(c + g + 37.)) - .5) - f; float d = dot(h, h); if (d < a) { b = a; a = d; id = portHash(c + g + 11.); } else if (d < b) b = d; }
+  return vec3(sqrt(b) - sqrt(a), id, sqrt(a));
+}`;
 const portSurface = `
+diffuseColor.a = opacity;
 {
   vec3 face = abs(sightNormal) / max(length(sightNormal), 1.e-10);
   vec3 ink = diffuseColor.rgb;
   float cool = ink.b / max(ink.r, .001), green = ink.g / max(ink.r, .001);
   bool flat_ = face.y > .88, floor_ = flat_ && ink.r > .012;
-  bool grass = face.y > .6 && ink.r > .012 && green > .8 && cool < .48;                            // 비탈의 풀에도 같은 결
+  bool grass = face.y > .25 && ink.r > .012 && green > .8 && cool < .48;                            // 비탈의 풀에도 같은 결
   bool brick = !flat_ && face.y < .08 && ink.r > .13 && ink.r > 2.6*ink.g && ink.r < 8.*ink.g;
   bool paver = face.y > .86 && ink.r > .03 && green < .62 && green > .2 && cool > .16 && cool < .62 && !(ink.r < .3 && green > .47 && cool > .36) && !(ink.r < .1 && green > .4);   // 마지막 조건: 나무 갑판에는 벽돌 줄눈을 그리지 않아요
   bool asphalt = floor_ && !grass && green > .93 && cool > 1.075 && cool < 1.5 && ink.r < .3;
   bool sett = floor_ && green > .93 && green < 1.06 && cool > .955 && cool <= 1.075 && ink.r < .6;
-  bool stone = floor_ && green > .8 && green < 1.04 && cool > .5 && cool <= .955 && ink.r > .06 && ink.r < .72;
-  if (grass) {                                                           // 풀밭: 얼룩 + 잔풀 결
-    vec2 q = vWalkPos.xz; float big = portNoise(q * .55) * .6 + portNoise(q * 1.9) * .4;
-    float fine = 1. - smoothstep(.15, .7, max(fwidth(q.x), fwidth(q.y)) * 14.);
-    float blade = portNoise(q * vec2(31., 13.)) * .6 + portNoise(q.yx * vec2(27., 11.) + 7.) * .4;
-    diffuseColor.rgb *= .80 + .40 * big + fine * (blade - .5) * .62;
+  bool stone = floor_ && ink.r > .06 && ink.r < .72 && cool <= .955 && (green > .8 && green < 1.04 && cool > .57 || green > .68 && green <= .8 && cool > .6);   // 뒤쪽은 석정루 오르막의 분홍 돌판
+#ifdef USE_COLOR_ALPHA
+  stone = stone || floor_ && vColor.a < .998 && green > 1.2 && cool > .7 && ink.r > .07;               // 자유공원 색칠한 산책로: 칠 아래로 둘레와 똑같은 돌판 줄눈이 이어져 비쳐요
+#endif
+  bool cut = green > 1.032 && green < 1.12 && cool > .78 && cool < 1.02 && ink.r > .012;               // 다듬은 화강석(경계석·갓돌·디딤돌·축대)은 아주 옅은 풀빛을 섞어 두었어요
+  bool tactile = floor_ && green > .62 && green < .78 && cool > .12 && cool < .31 && ink.r > .06;      // 노란 유도 블록
+  bool soil = floor_ && !tactile && green > .62 && green < .8 && cool > .31 && cool < .58;             // 흙 마당
+  if (ink.r > .04 && green > .80 && green < .93 && cool > .47 && cool <= .57 && !(floor_ && cool < .48)) {   // 자연석: 얼룩과 잔금, 윗면에는 이끼 기운
+    vec2 q = vWalkPos.xz + vWalkPos.y * vec2(.71, .53), r = vec2(vWalkPos.y * 1.3 + vWalkPos.x * .6, vWalkPos.z - vWalkPos.x * .5); float fine = 1. - smoothstep(.2, .9, max(fwidth(q.x), fwidth(q.y)) * 26.);
+    float big = portNoise(q * 2.1) * .6 + portNoise(r * 3.7 + 4.) * .4; diffuseColor.rgb *= .78 + .42 * big + fine * ((portNoise(q * 23.) - .5) * .26 + (portNoise(r * 41.) - .5) * .16);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.80, 1.02, .78), smoothstep(.35, .8, face.y) * smoothstep(.42, .72, portNoise(q * 1.3 + 8.)) * .8);
+  } else if (cut && face.y < .4 && ink.r < .44) {                                              // 돌 축대: 벚꽃길은 엇결(마름모)로 쌓은 돌, 자유공원로는 막돌
+    vec4 su; bool near_ = paveAt(vWalkPos.xz, 1.9, su); bool rough_ = near_ && su.w > 2.5, lattice = !rough_ && (green > 1.077 || near_ && su.w > 1.5); vec2 w = vec2(near_ ? fwidth(su.y) > fwidth(su.x) ? su.y : su.x : face.x > face.z ? vWalkPos.z : vWalkPos.x, vWalkPos.y);   // 길에서 꺾여 들어간 벽은 길을 가로지르는 쪽으로 재요
+    float px = max(fwidth(w.x), fwidth(w.y)), seen = 1. - smoothstep(.02, .085, px), edge, tone_;
+    if (rough_) { vec3 c = stoneCells(w / vec2(.46, .29)); edge = c.x * .3; tone_ = c.y; }
+    else if (!lattice) { vec2 g = w / vec2(.36, .25), b = .5 - abs(fract(g) - .5); edge = min(b.x * .36, b.y * .25); tone_ = .25 + .5 * portHash(floor(g)); }   // 그 밖의 담: 줄을 맞춰 쌓은 네모 돌 (사진 007·014)
+    else { vec2 g = vec2(w.x + w.y, w.y - w.x) / .47; g.x += .42 * mod(floor(g.y), 2.); vec2 c = floor(g); g.y += .05 * sin(g.x * 2.3 + c.y); vec2 b = .5 - abs(fract(g) - .5); edge = min(b.x, b.y) * .47; tone_ = portHash(c); }
+    float rough = portNoise(w * 7.) * .6 + portNoise(w * 19.) * .4;
+    diffuseColor.rgb *= mix(1., .74 + .46 * tone_, .25 + .75 * seen) * mix(vec3(1.), mix(vec3(1.05, 1., .92), vec3(.94, 1., 1.06), fract(tone_ * 7.)), seen);
+    diffuseColor.rgb *= mix(1., (.86 + .28 * rough) * mix(.5, 1., smoothstep(.004, .004 + max(.010, px * 1.2), edge)) * mix(.9, 1.06, smoothstep(.012, .07, edge)), seen);
+  } else if (cut && (face.y > .6 || face.y < .4)) {                                       // 경계석·갓돌·디딤돌: 긴 돌 사이의 이음매 하나와 화강석 알갱이
+    vec4 su; float c = -1.; if (paveAt(vWalkPos.xz, 1.9, su)) c = abs(su.y) > su.z - .04 ? su.x : su.y / 1.25 + .5;
+    float px = fwidth(c), fine = 1. - smoothstep(.2, .9, max(fwidth(vWalkPos.x), fwidth(vWalkPos.z)) * 46.);
+    if (c > -.9) { float b = .5 - abs(fract(c) - .5); diffuseColor.rgb *= (1. - .30 * (1. - smoothstep(.007 - .5 * px, .007 + .5 * px + .001, b)) * (1. - smoothstep(.02, .10, px))) * (.95 + .10 * portHash(vec2(floor(c), 3.))); }
+    diffuseColor.rgb *= 1. + fine * ((portNoise(vWalkPos.xz * 47.) - .5) * .14 + (portNoise(vWalkPos.zx * 23. + 5.) - .5) * .10);
+  } else if (tactile) {                                                  // 유도 블록: 30 cm 판마다 긴 돌기 네 줄
+    vec4 su; vec2 q = paveAt(vWalkPos.xz, .3, su) ? su.xy : vWalkPos.xz; vec2 t = vec2(q.x / .3, q.y / .3 + .5), b = .5 - abs(fract(t) - .5), px = max(fwidth(t), vec2(.0001));
+    float near_ = 1. - smoothstep(.04, .22, max(px.x, px.y)), bar = smoothstep(.10, .17, .5 - abs(fract(t.y * 4.) - .5)) * smoothstep(.04, .08, b.x);
+    diffuseColor.rgb *= mix(1., (.80 + .30 * bar) * (1. - .34 * (1. - smoothstep(.012, .012 + px.x + .004, b.x))), near_) * (.95 + .1 * portHash(floor(t)));
+  } else if (soil) {                                                     // 흙 마당: 얼룩과 모래알
+    vec2 q = vWalkPos.xz; float fine = 1. - smoothstep(.2, .9, max(fwidth(q.x), fwidth(q.y)) * 34.);
+    diffuseColor.rgb *= .86 + .28 * (portNoise(q * .6) * .6 + portNoise(q * 2.3 + 9.) * .4) + fine * ((portNoise(q * 33.) - .5) * .22 + (portNoise(q.yx * 13. + 2.) - .5) * .14);
+  } else if (grass) {                                                           // 풀밭: 얼룩 + 잔풀 결
+    vec2 q = vWalkPos.xz, q_ = q - vec2(.6, .8) * vWalkPos.y; q += vec2(.6, .8) * vWalkPos.y;   // 가파른 비탈에서는 높이도 섞어, 결이 길게 늘어지지 않게 해요
+    float big = portNoise(q * .55) * .6 + portNoise(q_ * 1.9) * .4;
+    vec2 p = vWalkPos.xz, e = vec2(face.x > face.z ? vWalkPos.z : vWalkPos.x, vWalkPos.y); float top = smoothstep(.62, .86, face.y), blade = 0.;
+    float fine = 1. - smoothstep(.16, .62, max(max(fwidth(p.x), fwidth(p.y)), fwidth(e.y)) * 17.);
+    if (fine > .01) {                                                            // 풀잎: 세 방향으로 흩어진 짧고 가는 획. 비탈에서는 아래로 늘어져요
+      if (top > 0.) blade += top * max(max(portNoise(mat2(.94, .34, -.34, .94) * p * vec2(43., 8.)), portNoise(mat2(.26, .97, -.97, .26) * p * vec2(37., 7.) + 9.)), portNoise(mat2(-.64, .77, -.77, -.64) * p * vec2(41., 9.) + 23.));
+      if (top < 1.) blade += (1. - top) * max(max(portNoise(mat2(.97, .24, -.24, .97) * e * vec2(43., 7.)), portNoise(mat2(.95, -.31, .31, .95) * e * vec2(39., 8.) + 9.)), portNoise(e * vec2(31., 5.) + 23.));
+    }
+    diffuseColor.rgb *= .80 + .40 * big + fine * (blade - .70) * .95;
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.45, 1.02, .75), smoothstep(.56, .82, portNoise(q * .31 + 4.)) * .55);
   } else if (asphalt) {
     vec2 q = vWalkPos.xz; float fine = 1. - smoothstep(.2, .8, max(fwidth(q.x), fwidth(q.y)) * 40.);
-    diffuseColor.rgb *= .9 + .2 * portNoise(q * .7) + fine * ((portNoise(q * 23.) - .5) * .2 + (portNoise(q.yx * 61. + 3.) - .5) * .22);
+    vec2 a = mat2(.809, .588, -.588, .809) * q, b = mat2(.43, -.903, .903, .43) * q;                  // 두 방향으로 돌려 겹쳐, 천을 짠 듯한 무늬가 생기지 않게 해요
+    diffuseColor.rgb *= .9 + .2 * portNoise(a * .7) + fine * ((portNoise(a * 47.) - .5) * .20 + (portNoise(b * 83. + 3.) - .5) * .22 + step(.93, portHash(floor(b * 60.))) * .16);
   } else if (stone || brick || paver || sett) {
-    vec2 size = stone ? vec2(.60,.30) : sett ? vec2(.24,.12) : paver ? vec2(.21,.105) : vec2(.34,.135);
+    vec4 su; vec2 lay = vWalkPos.zx; bool way = false;                                                // 구역마다 정해 둔 무늬 방향(꼭짓점의 투명도 자리): 1~100 = 그 길을 따라, 128~254 = 정해진 각도, 255 = 가까운 길을 따라
+#ifdef USE_COLOR_ALPHA
+    int tag = int(vColor.a * 255. + .5);
+    if (tag >= 128 && tag < 255) { float t = float(tag - 128) / 126. * 3.14159265; lay = vec2(dot(vWalkPos.xz, vec2(cos(t), sin(t))), dot(vWalkPos.xz, vec2(-sin(t), cos(t)))); }
+    else if (tag > 0 && tag <= 100) way = !brick && paveOn(vWalkPos.xz, tag - 1, su);
+    else
+#endif
+    way = !brick && !sett && paveAt(vWalkPos.xz, .02, su);
+    if (way && su.w == 1.) { paver = true; stone = false; }                                          // 석정루 오르막은 분홍·회색 모두 작은 벽돌이에요(사진 043)
+    bool side_ = way && su.w > 2.5;
+    vec2 size = stone ? side_ ? vec2(.90,.45) : vec2(.60,.30) : sett ? vec2(.24,.12) : paver ? vec2(.21,.105) : vec2(.34,.135);
     vec2 wall = vec2(face.x > face.z ? vWalkPos.z : vWalkPos.x, vWalkPos.y);
-    vec2 cell = (brick ? wall : vWalkPos.zx) / size;
+    vec2 cell = (brick ? wall : !way ? lay : side_ ? su.xy : su.yx) / size;
     vec2 footprint = max(fwidth(cell), vec2(.0001));
     float visible = 1. - smoothstep(.16, .62, max(footprint.x, footprint.y));
     float wide = 1. - smoothstep(.5, 2.2, max(footprint.x, footprint.y));
@@ -239,7 +358,7 @@ const portSurface = `
     vec2 joint = 1. - smoothstep(width - .48*footprint, width + .48*footprint, border);
     float seam = max(joint.x, joint.y), spread = brick ? .105 : stone ? .17 : .30;
     diffuseColor.rgb *= 1. + wide * (tone - .5) * spread + (brick ? 0. : (worn - .5) * .12) + visible * (brick ? .19 : stone ? -.3 : -.42) * seam;
-    if (paver && tone > .86) diffuseColor.rgb *= mix(vec3(1.), vec3(.72, .78, .86), wide);
+    if (paver && tone > .86 && green < .62) diffuseColor.rgb *= mix(vec3(1.), vec3(.72, .78, .86), wide);
   }
 }
 `;
@@ -266,7 +385,7 @@ function addWaterShader(material, fixedY = null, port = false) {   // fixedY: �
     shader.uniforms.uTime = waterUniforms.uTime; shader.uniforms.uWaterY = waterY; shader.uniforms.uWaterY2 = waterY2;
     shader.uniforms.uSway = fixedY == null ? waterUniforms.uSway : { value: 0 };
     shader.uniforms.uNight = waterUniforms.uNight; shader.uniforms.uGlare = waterUniforms.uGlare; shader.uniforms.uSee = waterUniforms.uSee; shader.uniforms.uSeeTo = waterUniforms.uSeeTo; shader.uniforms.uBlock = waterUniforms.uBlock;
-    if (port) Object.assign(shader.uniforms, nightUniforms);
+    if (port) Object.assign(shader.uniforms, nightUniforms, paveUniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWalkPos; uniform float uTime; uniform float uSway;")
       .replace("#include <begin_vertex>", SWAY_VERTEX)
@@ -275,6 +394,7 @@ function addWaterShader(material, fixedY = null, port = false) {   // fixedY: �
       .replace("#include <common>", `#include <common>
 varying vec3 vWalkPos; uniform float uTime; uniform float uWaterY; uniform float uWaterY2; uniform float uNight; uniform float uGlare; uniform float uSee; uniform float uBlock; uniform vec3 uSeeTo; float walkWater = 0.0; vec2 walkG = vec2(0.0);
 vec2 walkWave(vec2 p, vec2 d, float k, float s, float a) { return a * k * d * cos(dot(p, d) * k + uTime * s); }${port ? `${portNoise}
+${PAVE_HEAD}
 ${NIGHT_HEAD} ${PROJ_HEAD}` : ""}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
 ${walkSight('vWalkPos')}
@@ -297,6 +417,7 @@ if (uNight > 0.0) {   // 밤: 가로등 유리(연노랑)는 환하게, 한옥 �
   totalEmissiveRadiance += (vec3(1.0, 0.8, 0.45) * lampC * 3.5 * (1.0 - 0.75 * uGlare) + vec3(1.0, 0.78, 0.5) * paper * 0.35) * uNight;${port ? nightLamp("3.2", "8.5", "2.6") + nightProjector : ""}
 }`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+${port ? "if (!gl_FrontFacing && dot(normal, normalize(vViewPosition)) < -0.02) normal = -normal;   // 자리를 줄여 담다가 뒤집힌 실낱 바닥 조각이 검은 점으로 보이지 않게" : ""}
 if (walkWater > 0.5) normal = normalize((viewMatrix * vec4(normalize(vec3(-walkG.x, 1.0, -walkG.y)), 0.0)).xyz);`);
   };
   material.customProgramCacheKey = () => port ? "walk-port" : fixedY == null ? "walk-water" : "walk-water-fixed";
@@ -311,11 +432,12 @@ const NOV = -32768;
 const cmY = (y) => Math.max(-32767, Math.min(32767, Math.round(y * 100)));
 // 이름에 '-nowalk' 가 든 조각(멀리 보이기만 하는 땅·철길·산)은 걸을 곳 지도에 넣지 않아요. 지도 크기도 걷는 곳만큼만.
 const noWalk = (o) => /-nowalk/.test(o.name || "") || /-nowalk/.test(o.parent?.name || "");   // 재질이 둘인 조각은 이름이 부모(묶음)에 있어요
-function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck = [], spirals = [], fences = []) {
+function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck = [], spirals = [], fences = [], phase = null) {
   root.updateMatrixWorld(true);
   const box = new THREE.Box3();
   root.traverse((o) => { if (o.isMesh && !noWalk(o)) box.expandByObject(o); });
-  const x0 = box.min.x - 1, z0 = box.min.z - 1;
+  // 칸 금은 장면마다 정해 둔 자리(phase)에 맞춰요: 장면 끝이 몇 cm 달라져도 나선 계단·난간의 칸 나눔이 그대로예요
+  const snap = (v, p) => (phase ? Math.floor((v - p) / CELL) * CELL + p : v), x0 = snap(box.min.x - 1, phase?.[0]), z0 = snap(box.min.z - 1, phase?.[1]);
   const W = Math.ceil((box.max.x + 1 - x0) / CELL), H = Math.ceil((box.max.z + 1 - z0) / CELL);
   const layers = new Int16Array(W * H * LAYERS).fill(NOV);
   const wallLo = new Int16Array(W * H).fill(32767), wallHi = new Int16Array(W * H).fill(NOV);
@@ -441,17 +563,20 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     return false;
   };
   // 높이 h 에서 (x, z) 로 갈 때 디딜 높이. 오를 수 있는 가장 높은 층을 고릅니다(그래야 다리 끝에서 다리 위로 올라가요). 못 가면 null.
+  let home = null;   // 돌아 나올 수 있는 자리(칸 × 층). 건물 속처럼 들어가면 못 나오는 자리는 벽으로 봐요 (findHome)
   const surface = (x, z, h) => {
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
     if (i < 0 || j < 0 || i >= W || j >= H) return null;
-    const cell = j * W + i, hc = cmY(h), dn = downOf(cell); let best = NOV;
+    const cell = j * W + i, hc = cmY(h), dn = downOf(cell); let best = NOV, bk = 0;
     for (let k = 0; k < LAYERS; k++) {
       const y = layers[cell * LAYERS + k];
       if (y === NOV || y > hc + UPC || y < hc - dn || y < minWalkC || walled(cell, y)) continue;
-      if (y > best) best = y;
+      if (y > best) { best = y; bk = k; }
     }
-    return best === NOV || sinks(cell, hc, best) ? null : best / 100;
+    return best === NOV || sinks(cell, hc, best) || (home && !home[cell * LAYERS + bk]) ? null : best / 100;
   };
+  // 대각선으로 놓인 벽은 칸이 모서리만 맞닿아요. 그 모서리 사이로 건물 속에 새어 들지 않게 막아요(2026-12-17)
+  const pinched = (ax, az, bx, bz, h) => Math.floor((ax - x0) / CELL) !== Math.floor((bx - x0) / CELL) && Math.floor((az - z0) / CELL) !== Math.floor((bz - z0) / CELL) && surface(bx, az, h) === null && surface(ax, bz, h) === null;
   // 처음 설 곳: (x, z) 에서 높이 hint 에 가장 가까운 디딜 곳(벽 없는 곳)
   const dropAt = (x, z, hint = 0) => {
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
@@ -475,7 +600,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
         const cell = j * W + i;
         for (let k = 0; k < LAYERS; k++) {
           const yc = layers[cell * LAYERS + k];
-          if (yc === NOV || yc < minWalkC || walled(cell, yc)) continue;
+          if (yc === NOV || yc < minWalkC || walled(cell, yc) || (home && !home[cell * LAYERS + k])) continue;
           const y = yc / 100, d = (i - ci) ** 2 + (j - cj) ** 2 + Math.abs(y - hint);
           if (d < bestD) { bestD = d; best = [x0 + (i + 0.5) * CELL, z0 + (j + 0.5) * CELL, y]; }
         }
@@ -522,7 +647,33 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
       if (y === NOV || y > hc + UPC || y < hc - dn || y < minWalkC || walled(cell, y)) continue;
       if (y > by) { by = y; best = k; }
     }
-    return best >= 0 && sinks(cell, hc, by) ? -1 : best;
+    return best >= 0 && (sinks(cell, hc, by) || (home && !home[cell * LAYERS + best])) ? -1 : best;
+  };
+  // 갇히는 자리 없애기: 들를 곳(출발점·조각·타는 곳)에서 거꾸로 거슬러, 그곳들로 걸어 돌아올 수 있는 칸만 남겨요.
+  // 건물 속·담 사이처럼 한번 들어가면 못 나오는 칸은 벽과 같아져요. 화면이 멈칫하지 않게 조금씩 나눠 셈해요(2026-12-17).
+  let homeRun = 0;
+  const findHome = async (seeds, rest = null) => {
+    home = null; const run = ++homeRun;
+    const mark = new Uint8Array(W * H * LAYERS); let queue = new Int32Array(1 << 16), head = 0, tail = 0, t0 = performance.now();
+    const put = (s) => { if (mark[s]) return; mark[s] = 1; if (tail === queue.length) { const q = new Int32Array(queue.length * 2); q.set(queue); queue = q; } queue[tail++] = s; };
+    const stands = (cell, y) => y !== NOV && y >= minWalkC && !walled(cell, y);
+    for (const [x, z, y] of seeds) {
+      const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL); if (i < 0 || j < 0 || i >= W || j >= H) continue;
+      const cell = j * W + i; let b = -1, bd = 250;
+      for (let k = 0; k < LAYERS; k++) { const v = layers[cell * LAYERS + k]; if (stands(cell, v) && Math.abs(v - cmY(y)) < bd) { bd = Math.abs(v - cmY(y)); b = k; } }
+      if (b >= 0) put(cell * LAYERS + b);
+    }
+    if (!tail) return null;
+    while (head < tail) {
+      if (rest && (head & 1023) === 0 && performance.now() - t0 > 5) { await rest(); if (run !== homeRun) return null; t0 = performance.now(); }
+      const s = queue[head++], cell = (s / LAYERS) | 0, i = cell % W, j = (cell / W) | 0, k = s % LAYERS, y = layers[s];
+      for (let q = 0; q < 4; q++) {
+        const ni = i + NB[q][0], nj = j + NB[q][1]; if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
+        const o = (nj * W + ni) * LAYERS;
+        for (let m = 0; m < LAYERS; m++) { const v = layers[o + m]; if (mark[o + m] || v === NOV || y > v + UPC || y < v - DOWNC || !stands(nj * W + ni, v)) continue; if (layerFor(cell, v) === k) put(o + m); }
+      }
+    }
+    home = mark; return tail;
   };
   const NB = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
   const center = (cell) => [x0 + ((cell % W) + 0.5) * CELL, z0 + (Math.floor(cell / W) + 0.5) * CELL];
@@ -654,7 +805,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     for (const [dx, dz] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) { const c = ceilingAt(x + dx, z + dz, h); if (c === null) return null; lo = Math.min(lo, c); hi = Math.max(hi, c); }
     return hi - lo < 50 ? lo / 100 : null;
   };
-  return { surface, dropAt, nearest, findPath, pathStats, camBlocked, floorNear, addObject, ceilingAbove, cell: CELL };
+  return { findHome, pinched, surface, dropAt, nearest, findPath, pathStats, camBlocked, floorNear, addObject, ceilingAbove, cell: CELL };
 }
 
 // ── 화면 ─────────────────────────────────────────────────────────────────────
@@ -1142,7 +1293,7 @@ async function buildWorld(def) {
     });
   }
   const water = typeof extras.water === "number" ? extras.water : -0.75;
-  const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL, extras.twoDeck, extras.spirals, extras.fences);
+  const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL, extras.twoDeck, extras.spirals, extras.fences, extras.phase);
   // 모형 밖: 둘레 땅(들판·갯벌·바다)과 멀리 보이는 배경(빌딩 숲·마을·산). 모형 자리는 비워 둬야 땅보다 낮은 물이 가려지지 않아요.
   const ground = extras.ground || {};
   if (ground !== false && extras.ground !== false) {
@@ -1169,6 +1320,7 @@ async function buildWorld(def) {
     foliage = makeFoliage({ trees: extras.foliage.trees, bushes: [...extras.foliage.bushes, ...bushes] }, { uniforms: waterUniforms, sight: walkSight("vWalkPos"), low: LOW_POWER });
     root.add(foliage.group);
   }
+  if (extras.paving?.length) setPaving(extras.paving);
   if (extras.stairArt?.length) {
     root.add(stairMurals(extras.stairArt));
   }
@@ -1301,7 +1453,7 @@ function jayuWoodland(sites) {
       const key=Math.floor(x/48)*100+Math.floor(z/48);
       if(!tiles.has(key)) tiles.set(key,{x:Math.floor(x/48)*48+24,z:Math.floor(z/48)*48+24,items:[]});
       for(let j=0;j<3;j++){
-        const t=rand()*6.283,o=j?size*(.6+rand()*.4):0,r=size*(j?.28+rand()*.2:.62);
+        const t=rand()*6.283,o_=j?size*(.6+rand()*.4):0,r=size*(j?.28+rand()*.2:.62),o=Math.min(o_,Math.max(0,clearance-r-.2));
         tiles.get(key).items.push([x+Math.cos(t)*o,y+o*(Math.cos(t)*dx+Math.sin(t)*dz)+r*.16,z+Math.sin(t)*o,r,r*.62,r*.8,rand()*6.283,pick(stone)]);
       }
     }
@@ -1309,7 +1461,7 @@ function jayuWoodland(sites) {
     const patch=Math.sin(x*.21+z*.13)+Math.sin(z*.27-x*.08), bloom=bed || !rock && clearance<5.5 && patch>.15;
     if(!rock || bed) bushes.push([x,y-.12,z,size,bed?.82:.7+rand()*.3,bloom?0:1,bloom?azalea[Math.abs(Math.floor(x/9)*3+Math.floor(z/11))%azalea.length]:0]);
     for(let k=0;k<(clearance<6?2:1);k++){
-      const t=rand()*6.283,o=size*(1.05+rand()*.5),ox=Math.cos(t)*o,oz=Math.sin(t)*o;
+      const t=rand()*6.283,o=bed?size*(1.05+rand()*.5):Math.min(size*(1.05+rand()*.5),clearance-.2),ox=Math.cos(t)*o,oz=Math.sin(t)*o;
       bushes.push([x+ox,y+ox*dx+oz*dz-.04,z+oz,.34+rand()*.3,.9+rand()*.5,3,0]);
     }
   }
@@ -1491,7 +1643,7 @@ function addSignSheets(group, list, paint) {
   for (const it of list) {
     const key = JSON.stringify([it.t, it.s, it.bg, it.fg, it.edge, it.w, it.h, it.vertical, it.brush]);
     if (!faces.has(key)) {
-      const k = Math.min(dense * (it.h < .7 ? 1.5 : 1), (size - 8) / it.w, (size - 8) / it.h);
+      const k = Math.min(dense * (it.h < .5 ? 2.6 : it.h < .7 ? 1.5 : 1), (size - 8) / it.w, (size - 8) / it.h);
       faces.set(key, { it, W: Math.max(16, Math.round(it.w * k)), H: Math.max(16, Math.round(it.h * k)), users: [] });
     }
     faces.get(key).users.push(it);
@@ -1828,7 +1980,7 @@ function loadNeighbors(list, root, url, grid) {
       // 아주 먼 높은 빌딩(포스코타워)은 안개에 묻히지 않게 해요 — 맑은 날 공원에서 또렷이 보이듯
       if (Math.hypot(nb.x, nb.z) > 700) g.traverse((m) => { if (m.isMesh) [].concat(m.material).forEach((mat) => { if (mat) mat.fog = false; }); });
       g.userData.layer = `nb:${nb.def.id}`; root.add(g); fadeIn(fade);
-      if (walkable && grid?.addObject) { root.updateMatrixWorld(true); grid.addObject(g, ["water"], ["ground"]); }   // 동산 위·계단을 걷고, 흰 벽은 막혀요
+      if (walkable && grid?.addObject) { root.updateMatrixWorld(true); grid.addObject(g, ["water"], ["ground"]); grid.findHomeAgain?.(); }   // 동산 위·계단을 걷고, 흰 벽은 막혀요
     }).catch(() => { /* 못 불러와도 걷기는 계속 */ });
   }
 }
@@ -1959,7 +2111,7 @@ function farMaterial(opt, color, light = "") {
     sh.uniforms.uNight = waterUniforms.uNight; sh.uniforms.uTime = waterUniforms.uTime; sh.uniforms.uLodNear = lodNear;
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vFar; varying vec3 vFarN;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvFar = (modelMatrix * vec4(transformed, 1.0)).xyz; vFarN = normal;");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vFar; varying vec3 vFarN; uniform float uNight; uniform float uTime; uniform float uLodNear;")
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vFar; varying vec3 vFarN; uniform float uNight; uniform float uTime; uniform float uLodNear;\nfloat fh(vec2 p) { vec3 a = fract(vec3(p.xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }\nfloat fn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(fh(i), fh(i + vec2(1.0, 0.0)), f.x), mix(fh(i + vec2(0.0, 1.0)), fh(i + 1.0), f.x), f.y); }")
       .replace("#include <color_fragment>", `#include <color_fragment>\n${color}`).replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n${light}`).replace("#include <fog_fragment>", HAZE);
   };
   mat.customProgramCacheKey = () => `far-${color.length}-${light.length}`;
@@ -1976,14 +2128,34 @@ async function loadHarbor(src, mapSrc) {
 if (vColor.a < 0.5 && abs(vFarN.y) < 0.4) {
   float al = abs(vFarN.x) > abs(vFarN.z) ? vFar.z : vFar.x; vec2 uv = vec2(al / 3.1, vFar.y / 3.1), c = floor(uv), f = fract(uv);
   float w = step(0.22, f.x) * step(f.x, 0.78) * step(0.3, f.y) * step(f.y, 0.78);
-  farWin = mix(w, 0.27, smoothstep(0.25, 0.7, max(fwidth(uv.x), fwidth(uv.y))));
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.36, 0.45, 0.54), farWin);
-  farLit = farWin * step(0.62, fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453));
+  float px = max(fwidth(uv.x), fwidth(uv.y)), nearF = 1.0 - smoothstep(0.035, 0.12, px), h = fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453);
+  farWin = mix(w, 0.27, smoothstep(0.25, 0.7, px));
+  vec3 wallC = diffuseColor.rgb, farC = mix(wallC, wallC * vec3(0.36, 0.45, 0.54), farWin);
+  // 가까운 집: 흰 창틀·가운데 창살·비친 하늘빛 유리·창턱과 층 사이 띠
+  float pane = step(0.25, f.x) * step(f.x, 0.75) * step(0.335, f.y) * step(f.y, 0.745) * step(0.016, abs(f.x - 0.5)), sill = step(0.19, f.x) * step(f.x, 0.81) * step(0.255, f.y) * step(f.y, 0.3), band = step(f.y, 0.05);
+  vec3 nearC = mix(wallC, vec3(dot(wallC, vec3(0.3, 0.55, 0.15))), 0.22) * (1.0 - 0.14 * band) * (0.97 + 0.06 * fract(h * 7.0));
+  nearC = mix(nearC, vec3(0.62, 0.6, 0.56), sill); nearC = mix(nearC, mix(vec3(0.66, 0.65, 0.62), mix(vec3(0.04, 0.085, 0.12), vec3(0.17, 0.29, 0.38), clamp((f.y - 0.33) * 1.5 + h * 0.45 - 0.1, 0.0, 1.0)), pane), w);
+  diffuseColor.rgb = mix(farC, nearC, nearF);
+  farLit = mix(farWin, w * pane, nearF) * step(0.62, h);
 }`, lit = "totalEmissiveRadiance += farLit * uNight * vec3(1.0, 0.78, 0.46) * 0.9;";
     const wall = farMaterial({ vertexColors: true, side: THREE.DoubleSide }, win, lit);
     const lodWall = farMaterial({ vertexColors: true, side: THREE.DoubleSide }, `if (distance(vFar.xz, cameraPosition.xz) < uLodNear) discard;\n${win}`, lit);
-    const plain = farMaterial({ vertexColors: true, side: THREE.DoubleSide }, "");
-    const land = farMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide }, "");
+    // 공원 담 너머 가까운 땅: 흐릿한 지도 색 위에 풀결·흙알·포장 이음을 얹어요. 멀어지면(250 m) 사라져 반짝이지 않아요.
+    const near = (leafy) => `{
+  float d = distance(vFar, cameraPosition), k = 1.0 - smoothstep(110.0, 250.0, d);
+  if (k > 0.01) {
+    vec2 q = vFar.xz; float px = max(fwidth(q.x), fwidth(q.y));
+    float big = fn(q * 0.16) * 0.6 + fn(q * 0.45) * 0.4, mid = fn(q * 1.7 + vFar.y * 1.3) * 0.6 + fn(q * 4.1 - vFar.y * 2.1) * 0.4, fine = mix(fn(q * 13.0) * 0.5 + fn(q * 29.0) * 0.5, 0.5, smoothstep(0.02, 0.09, px));
+    float green = ${leafy ? "1.0" : "smoothstep(1.02, 1.22, diffuseColor.g / max(diffuseColor.r, 0.01))"};
+    vec3 lawn = diffuseColor.rgb * vec3(0.5 + 0.5 * big, 0.62 + 0.38 * big, 0.6) * (0.5 + 0.75 * mid) * (0.72 + 0.56 * fine);
+    vec3 lot = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.34))), 0.35) * (0.62 + 0.34 * big) * (0.86 + 0.22 * mid) * (0.8 + 0.4 * fine);
+    vec2 s = abs(fract(q / 5.5 + fn(floor(q / 22.0)) * 0.3) - 0.5); float joint = smoothstep(0.492 - px * 0.2, 0.499, max(s.x, s.y)) * (1.0 - smoothstep(0.05, 0.2, px));
+    lot *= 1.0 - 0.25 * joint; lot = mix(lot, vec3(0.1, 0.16, 0.045) * (0.6 + 0.8 * mid), smoothstep(0.6, 0.72, big * 0.65 + mid * 0.35) * 0.85);
+    diffuseColor.rgb = mix(diffuseColor.rgb, mix(lot, lawn, green), k);
+  }
+}`;
+    const plain = farMaterial({ vertexColors: true, side: THREE.DoubleSide }, near(true));
+    const land = farMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide }, near(false));
     g.traverse((o) => {
       if (!o.isMesh) return;
       const name = o.name || o.parent?.name || "";
@@ -3169,6 +3341,8 @@ async function open(id) {
   // 시작 자리가 물·벽 속이면 가장 가까운 땅으로 옮겨요
   if (data.grid.surface(me.pos.x, me.pos.z, me.h) === null) { const n = data.grid.nearest(st[0], st[2], st[1]); if (n) { me.pos.set(n[0], 0, n[1]); me.h = n[2]; } }
   me.checkAt = 0;
+  { const G = data.grid, at = [[me.pos.x, me.pos.z, me.h], ...Object.values(data.spots).filter((s) => Array.isArray(s) && s.length > 2).map((s) => [s[0], s[2], s[1]]), ...frags.map((f) => [f.pos.x, f.pos.z, f.pos.y])];
+    G.findHomeAgain = () => G.findHome(at, () => new Promise((r) => setTimeout(r, 0))); G.findHomeAgain(); }
   // 첫 화면: 가장 가까운 남은 조각 쪽을 바라보게
   const next = mineFirst(frags.filter((f) => !f.taken), id).sort((a, b) => a.pos.distanceTo(me.pos) - b.pos.distanceTo(me.pos))[0];
   if (next) view.yaw = Math.atan2(me.pos.x - next.pos.x, me.pos.z - next.pos.z);
@@ -3992,8 +4166,8 @@ function stepToward(grid, who, dir, length, ty = null) {
     const s = Math.min(left, grid.cell * 0.45); left -= s; let ok = false;
     for (const a of order) {
       const c = Math.cos(a), sn = Math.sin(a), dx = dir.x * c - dir.z * sn, dz = dir.x * sn + dir.z * c;
-      const h = grid.surface(who.pos.x + dx * s, who.pos.z + dz * s, who.h);   // 길 찾기가 곧은 길을 확인할 때와 같은 규칙(오를 수 있는 가장 높은 층)으로 디뎌요
-      if (h === null) continue;
+      const nx = who.pos.x + dx * s, nz = who.pos.z + dz * s, h = grid.surface(nx, nz, who.h);   // 길 찾기가 곧은 길을 확인할 때와 같은 규칙(오를 수 있는 가장 높은 층)으로 디뎌요
+      if (h === null || grid.pinched(who.pos.x, who.pos.z, nx, nz, who.h)) continue;
       if (ty == null && who.h - h > 1.25 && !hopDown(grid, who, who.pos.x + dx * s, who.pos.z + dz * s, h)) continue;   // 손으로 움직일 때는 1.25 m 넘는 낭떠러지 앞에서 멈춰요(눌러서 가는 길 찾기는 내려설 자리를 알고 가요)
       // 가야 할 높이에서 멀어지는 층(계단 옆 아래층 등)으로 뚝 떨어지는 걸음은 버려요(옆으로 비켜 걸을 때는 더 엄격하게)
       if (ty != null && Math.abs(h - who.h) > (a !== 0 ? 0.3 : 1.0) && Math.abs(h - ty) > Math.abs(who.h - ty) + 0.2) continue;
@@ -5151,7 +5325,7 @@ function frame(now) {
         // 길을 따라가다 걸리면 그 자리에서 길을 다시 찾아요(세 번까지). 그래도 안 되면 멈춰요.
         // 들를 점 바로 옆인데 그 점이 한 칸 아래층이면(계단 끝에서 바닥으로) 폴짝 내려서요 — 길 찾기는 내려설 수 있다고 본 곳이에요
         const G = me.goal, gy = me.goalY, down = gy != null ? world.grid.surface(G.x, G.z, gy + 0.05) : null;
-        if (dist < 0.9 && gy != null && gy < me.h - 0.3 && me.h - gy < 2.6 && down !== null && Math.abs(down - gy) < 0.3) {
+        if (dist < 0.9 && gy != null && gy < me.h - 0.3 && me.h - gy < (world.data.spirals?.some((S) => Math.hypot(me.pos.x - S.x, me.pos.z - S.z) < S.r) ? 0.62 : 2.6) && down !== null && Math.abs(down - gy) < 0.3) {
           me.pos.x = G.x; me.pos.z = G.z; me.h = down; me.stuckAt = t; me.bestDist = Infinity;
         }
         else if (dist < 0.9 && me.route?.length) { const nx = me.route.shift(); setGoal(nx[0], nx[1], nx[2] ?? null); }   // 점 바로 옆(벽 모서리 등)에서 더 못 다가가면 그 점은 들른 셈 치고 다음 점으로

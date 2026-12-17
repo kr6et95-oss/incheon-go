@@ -7,6 +7,7 @@ from glbkit import Mesh, mix
 from walkkit import shade, tint, place, car
 from figures import sphere, lathe, tube, ellipsoid
 from street_front import hexcol
+from park_layout import WC_DOORS, flushy
 
 Y = 49.74; TOP = Y + .10                                                                              # 광장 땅 높이와 포장 윗면
 C0 = np.array([396.7, 25.3])                                                                          # 둥근 무늬의 한가운데
@@ -107,7 +108,7 @@ def paving(G):
     for a, b in zip(EDGE, EDGE[1:]):                                                                   # 꽃밭 쪽 가장자리 띠와 낮은 화강석 턱
         t = (b - a) / np.hypot(*(b - a)); o = np.array([-t[1], t[0]]); o = o if (a - C0) @ o > 0 else -o; line(a - o * .75 + t * .3, b - o * .75 - t * .3, .4, .125, slate)
     S_ = np.array([(398.9, 8.95), (413, 17), (424, 23.8), (433, 28.7)], float)                          # 돌판과 흰 바닥의 경계: 높이가 4 cm 달라 옆면이 있는 낮은 경계석으로 이어요
-    for a, b in zip(S_, S_[1:]): e = (b - a) / np.hypot(*(b - a)) * .06; m.beam(V(a - e, Y + .06), V(b + e, Y + .06), .2, .2, GRAN2)
+    for a, b in zip(S_, S_[1:]): e = (b - a) / np.hypot(*(b - a)) * .06; m.beam(V(a - e, Y + .015), V(b + e, Y + .015), .2, .2, GRAN2)      # 걸려 넘어질 턱 없이 바닥과 나란한 돌띠 (항공사진)
 
 
 def rail_wall(G, GL, pts, base=46.6, h=.5, glass=1.36):
@@ -222,7 +223,8 @@ def stage(G, NL):
     for k in range(int(L / .3)): S.box((-L / 2 + .15 + k * .3, .421, -d / 2), (.275, .008, d - .06), [hexcol(v) for v in ("#4d3a31", "#45342c", "#533f36", "#423129")][(k * 7) % 4])
     B.box((0, -.2, .17), (L, .41, .34), hexcol("#3f3b37")); S.box((0, .41, .0), (L, .03, .06), hexcol("#c8b98e"))           # 앞 단
     for s in (-1, 1): B.box((s * (L / 2 - .9), 0, .3), (1.5, .21, .62), hexcol("#4d3a31"))                                  # 낮은 발판
-    W, H = 11.6, 6.3; z = -d + .1; gr, gd, lt = map(hexcol, ("#d3d7da", "#aab0b5", "#e4e7e8")); B.box((0, -2.4, z - 1.15), (W + .9, H + 2.75, 2.1), gr, top=hexcol("#8d9296")); B.box((0, .75, z - .06), (W, H - .9, .12), hexcol("#14161a"))      # 흰 컨테이너 꼴 화면 틀과 꺼진 화면
+    W, H = 11.6, 6.3; z = -d + .1; gr, gd, lt = map(hexcol, ("#d3d7da", "#aab0b5", "#e4e7e8")); B.box((0, .36, z - 1.15), (W + .9, H - .01, 2.1), gr, top=hexcol("#8d9296")); cut_ = [-W / 2 - .45] + [v for d_ in WC_DOORS[::-1] for v in (-d_[1], -d_[0])] + [W / 2 + .45]; [B.box(((u + v) / 2, -2.4, z - 1.15), (v - u, 2.76, 2.1), gr) for u, v in zip(cut_[::2], cut_[1::2])]     # 밑은 지하 화장실 어귀 자리를 비워요
+    B.box((0, .75, z - .06), (W, H - .9, .12), hexcol("#14161a"))      # 흰 컨테이너 꼴 화면 틀과 꺼진 화면
     for k in range(13): S.box((-W / 2 + k * W / 12, .75, z + .004), (.02, H - .9, .012), hexcol("#23262c"))
     for k in range(7): S.box((0, .75 + k * (H - .9) / 6, z + .004), (W, .02, .012), hexcol("#23262c"))
     ht = H + .35
@@ -236,12 +238,7 @@ def stage(G, NL):
         for k in range(8): S.box((xs_, .42 + k * .23, zp - 1.35), (.135, .15, 2.26), [hexcol(v) for v in ("#6b4d3c", "#5f4435", "#735342")][k % 3])
         for k in (-1, 1): B.box((xs_, .3, zp - 1.35 + k * 1.16), (.15, 2.05, .1), shade(pn, .25))
     for zz in (z - .08, z - 2.22): B.box((0, ht - .1, zz), (W + .9, .22, .2), lt)
-    for k in range(26): S.box((-W / 2 + .2 + k * (W - .4) / 25, -.2, z - 2.222), (.1, ht - .1, .04), gd)                     # 뒷면 골판
-    blue = [hexcol(v) for v in ("#2c5f9e", "#3570b0", "#265590", "#3d79b8")]; rq = np.random.default_rng(93)                 # 뒤쪽 파란 천막: 쇠파이프 위에 늘어진 천
-    xs = np.linspace(-W / 2 + .4, W / 2 - .6, 11); prof = [(z - 2.25, 2.55), (z - 3.2, 2.5), (z - 4.2, 2.05), (z - 4.75, 1.1), (z - 4.85, -1.6)]; sag = [[(yy - (.16 if i % 2 else 0) + rq.uniform(-.05, .05)) for zz, yy in prof] for i in range(11)]
-    for i in range(10):
-        for j in range(4): B.quad((xs[i], sag[i][j], prof[j][0]), (xs[i + 1], sag[i + 1][j], prof[j][0]), (xs[i + 1], sag[i + 1][j + 1], prof[j + 1][0]), (xs[i], sag[i][j + 1], prof[j + 1][0]), blue[(i * 3 + j) % 4])
-        if i % 2 == 0: [S.beam((xs[i], prof[j][1] + .03, prof[j][0]), (xs[i], prof[j + 1][1] + .03, prof[j + 1][0]), .04, .04, hexcol("#9aa1a7")) for j in range(4)]
+    for k in range(26): S.box((-W / 2 + .2 + k * (W - .4) / 25, .44, z - 2.222), (.1, ht - .74, .04), gd)                     # 뒷면 골판
     wh = hexcol("#f2f4f5"); xs = np.linspace(-L / 2 - .35, L / 2 + .35, 17); za, zb = zp - .4, zp + .4                       # 네모 트러스
     for y_, z_ in ((8.35, za), (8.35, zb), (9.15, za), (9.15, zb)): B.beam((xs[0], y_, z_), (xs[-1], y_, z_), .1, .1, wh)
     for i, (u0, u1) in enumerate(zip(xs, xs[1:])):
@@ -312,41 +309,49 @@ def cafe(G, NL):
     for (x0, z0), (x1, z1) in zip(el[1:], el[2:]): B.tri((-L / 2, 3.7, -D / 2), (x0, 3.7, z0), (x1, 3.7, z1), hexcol("#6e6a63"))
     B.tri((-L / 2, 3.7, -D / 2), (*(el[0][0], 3.7), el[0][1]), (el[1][0], 3.7, el[1][1]), hexcol("#6e6a63")); B.box((-L / 2 - 1.2, -2.4, -D / 2 - .8), (2.8, 2.4, D - 2.0), hexcol("#8b8780"))
     x0, x1 = L / 2 - 3.4, L / 2 - .2                                                                       # 줄무늬 차양과 벽돌 옆채
-    for k in range(8): u0, u1 = x0 + (x1 - x0) * k / 8, x0 + (x1 - x0) * (k + 1) / 8; c_ = wh if k % 2 else hexcol("#b9b6ae"); S.quad((u0, 2.7, .42), (u1, 2.7, .42), (u1, 2.15, 1.75), (u0, 2.15, 1.75), c_); S.quad((u0, 2.15, 1.75), (u1, 2.15, 1.75), (u1, 1.97, 1.76), (u0, 1.97, 1.76), shade(c_, .1))
-    for x in (x0 + .05, x1 - .05): S.beam((x, 2.16, 1.7), (x, 0, 1.7), .035, .035, dk)
-    bk_ = hexcol("#a24a35"); B.box((L / 2 + 2.3, -2.4, -2.5), (4.2, 5.0, 3.6), bk_, top=hexcol("#7c7871")); B.box((L / 2 + 2.3, 2.6, -2.5), (4.4, .14, 3.8), hexcol("#c9c4ba")); S.box((L / 2 + 1.5, 0, -.68), (.9, 2.05, .05), dk); S.box((L / 2 + 3.2, .95, -.68), (1.1, .9, .05), gl)
-    for k in range(7):                                                                                     # 흰 울타리와 그림판
-        x = L / 2 + 5.0 + k * 1.75; q_ = c + np.array([math.cos(ya), -math.sin(ya)]) * x + f * -1.2; y_ = H1(*q_) - y; S.box((x, y_ - .3, -1.2), (.12, 1.75, .12), wh)
-        if k < 6: S.box((x + .875, y_ + .28, -1.2), (1.6, .95, .05), hexcol(("#e9e4d6", "#d9c68f", "#e3e6e4", "#c9d6d8", "#e9e4d6", "#dccfae")[k])); S.box((x + .875, y_ + 1.28, -1.2), (1.75, .07, .08), wh)
+    for k in range(8): u0, u1 = x0 + (x1 - x0) * k / 8, x0 + (x1 - x0) * (k + 1) / 8; c_ = wh if k % 2 else hexcol("#b9b6ae"); S.quad((u0, 2.7, .42), (u1, 2.7, .42), (u1, 2.3, 1.3), (u0, 2.3, 1.3), c_); S.quad((u0, 2.3, 1.3), (u1, 2.3, 1.3), (u1, 2.12, 1.31), (u0, 2.12, 1.31), shade(c_, .1))
+    S.beam((x0, 2.3, 1.3), (x1, 2.3, 1.3), .05, .05, wh); S.box(((x0 + x1) / 2, 2.62, .42), (x1 - x0 + .06, .15, .14), wh)
+    for x in (x0 + .25, x1 - .25): e_ = .55 if x < (x0 + x1) / 2 else -.55; S.beam((x, 2.58, .42), (x + e_, 2.42, .86), .045, .045, dk); S.beam((x + e_, 2.42, .86), (x, 2.29, 1.28), .04, .04, dk)      # 접이식 팔: 보도에 기둥을 세우지 않아요
+    for (xa, za), (xb, zb) in zip(el, el[1:]):                                                              # 꺾여 돌아가는 유리벽의 창살과 문지방
+        n_ = np.array([zb - za, -(xb - xa)]); l_ = float(np.hypot(*n_)); n_ = n_ / l_ * (1 if n_[0] < 0 or n_[1] < 0 else -1); yw_ = math.atan2(*n_); k_ = max(2, round(l_ / .95))
+        for j in range(k_ + 1): u = j / k_; S.box((xa + (xb - xa) * u - n_[0] * .4, 0, za + (zb - za) * u - n_[1] * .4), (.07, 2.75, .1), wh, yaw=yw_)
+        for h_ in (.0, 2.1): S.box(((xa + xb) / 2 - n_[0] * .4, h_, (za + zb) / 2 - n_[1] * .4), (l_, .1 if h_ else .22, .09), wh if h_ else dk, yaw=yw_)
+    bk_ = hexcol("#a24a35"); B.box((L / 2 + 2.3, -2.4, -2.5), (4.2, 5.0, 3.6), bk_, top=hexcol("#7c7871")); B.box((L / 2 + 2.3, 2.6, -2.5), (4.4, .14, 3.8), hexcol("#c9c4ba")); X = L / 2; cr_, dr_, zb_ = hexcol("#d9d4c8"), hexcol("#54453a"), -.7
+    for x, y_, w_, h_ in ((X + 1.45, 0, 1.0, 2.15), (X + 3.2, .95, 1.3, 1.05)):                              # 문과 창: 돌 문틀, 안으로 들어간 판, 위 인방과 창턱
+        for s in (-1, 1): S.box((x + s * (w_ / 2 + .05), y_, zb_ + .03), (.1, h_, .1), cr_)
+        S.box((x, y_ + h_, zb_ + .04), (w_ + .42, .17, .13), cr_); y_ > 0 and S.box((x, y_ - .1, zb_ + .07), (w_ + .34, .1, .2), cr_)
+    S.box((X + 1.45, .02, zb_ + .015), (1.0, 2.13, .04), dr_); S.box((X + 1.45, 1.15, zb_ + .04), (.62, .78, .02), gl); [S.box((X + 1.45, h_, zb_ + .042), (.7, .04, .03), shade(dr_, .2)) for h_ in (1.11, 1.93)]; S.box((X + 1.45, .25, zb_ + .04), (.66, .66, .02), shade(dr_, .14)); S.beam((X + 1.83, .95, zb_ + .1), (X + 1.83, 1.25, zb_ + .1), .03, .03, hexcol("#c9cdcd")); B.box((X + 1.45, -.02, zb_ + .28), (1.5, .1, .5), hexcol("#b4b0a6"))
+    S.box((X + 3.2, .95, zb_ + .015), (1.3, 1.05, .04), gl); [S.box((X + 3.2 + u, .95, zb_ + .045), (.05, 1.05, .05), dk) for u in (-.62, 0, .62)]; [S.box((X + 3.2, h_, zb_ + .045), (1.3, .05, .05), dk) for h_ in (.95, 1.95)]
+    B.box((X + 2.3, -.2, -2.5), (4.28, .42, 3.68), hexcol("#8d8983")); S.box((X + 2.3, 2.44, -2.5), (4.3, .1, 3.7), shade(bk_, .16)); S.cyl((X + 4.2, zb_ + .06), .045, .045, .1, 2.6, hexcol("#b7b4ab"), seg=8); S.box((X + 2.33, 2.0, zb_ + .07), (.16, .24, .14), dk); N_.box((X + 2.33, 2.03, zb_ + .13), (.1, .16, .06), hexcol("#ffe2a6"))
+    S.box((X + 4.44, .5, -2.2), (.34, .62, .85), hexcol("#dcdad2")); S.box((X + 4.62, .58, -2.2), (.02, .46, .52), hexcol("#85888a")); S.box((X + 4.425, 1.35, -3.3), (.05, .7, .9), gl); [S.box((X + 4.45, h_, -3.3), (.07, .07, 1.04), cr_) for h_ in (1.28, 2.05)]
+    S.beam((X + .62, .02, .42), (X + .62, .95, .2), .5, .03, dr_); S.beam((X + .62, .02, -.06), (X + .62, .95, .18), .5, .03, dr_); S.beam((X + .62, .2, .395), (X + .62, .88, .235), .42, .015, hexcol("#2c3a33"))     # 세워 둔 차림판
+    ex = np.array([math.cos(ya), -math.sin(ya)]); FP = []                                                    # 흰 울타리와 그림판: 보도 바깥 가장자리를 따라 찻길과 나란히 가요
+    for q_ in ((430.46, 1.9), (432.44, 3.48), (434.5, 4.83), (436.6, 5.97), (438.2, 6.8), (440.3, 7.89), (442.4, 8.97)): d_ = np.array(q_) - c; FP.append((float(d_ @ ex), H1(*q_) - y, float(d_ @ f)))
+    for k, (x, y_, z) in enumerate(FP):
+        S.box((x, y_ - .3, z), (.12, 1.75, .12), wh, yaw=-.1)
+        if k < 6:
+            (x1, y1, z1) = FP[k + 1]; g_ = lambda h: ((x, y_ + h, z), (x1, y1 + h, z1)); S.beam(*g_(.755), .05, .95, hexcol(("#e9e4d6", "#d9c68f", "#e3e6e4", "#c9d6d8", "#e9e4d6", "#dccfae")[k])); S.beam(*g_(1.31), .08, .07, wh)
     place(m, B, c[0], y, c[1], ya); place(MD, S, c[0], y, c[1], ya); place(NL, N_, c[0], y, c[1], ya); p = c + f * .42
     G["SIGNS"].append(dict(at=[float(p[0]), y + 3.22, float(p[1])], yaw=ya, w=2.6, h=.5, t="공원 카페", bg="#ecebe6", fg="#26282a", edge="#ecebe6")); G["mark_poly"](np.array([a - t * 2.8, b + t * 4.6, b + t * 4.6 - f * 7, a - t * 2.8 - f * 7]))
     return [float(c[0] + f[0] * 1.5), float(c[1] + f[1] * 1.5)]
 
 
 def road(G):
-    """광장 북쪽 흰 바닥과 벽돌빛 화분 줄, 그 너머 자유공원로(주차한 차)."""
-    m, MD, H1 = G["m"], G["MD"], G["H1"]; a, b = np.array([405.2, 4.2]), np.array([426.8, 14.9]); t = (b - a) / np.hypot(*(b - a)); o = np.array([t[1], -t[0]]); ya = f_yaw(o); L = float(np.hypot(*(b - a))); brick, soil = hexcol("#a5593c"), hexcol("#4f3c2a"); fl = ("#e2557a", "#f5c21f", "#f4f1e8", "#d8447f", "#ef9a29")
-    for k, s_ in enumerate((.9, 2.95, 6.6, 9.0, 11.4, 13.8, 16.2, 18.6, 21.2)):                        # 네모 벽돌 화분(사진 자리: 둘째와 셋째 사이로 드나들어요)
-        q = a + t * s_; y = H1(*q) + .1; m.box((q[0], y - .1, q[1]), (1.9, .62, .72), brick, yaw=ya, top=soil); MD.box((q[0], y + .46, q[1]), (2.0, .08, .82), tint(brick, .15), yaw=ya)
-        MD.box((q[0], y + .53, q[1]), (1.7, .02, .54), soil, yaw=ya)
+    """광장 북쪽 어귀의 나무 화분 줄과, 그 너머 비스듬히 선 차 (바닥은 park_layout 이 한 장으로 깔아요)."""
+    m, MD, H1 = G["m"], G["MD"], G["H1"]; a, b = np.array([405.2, 4.2]), np.array([426.8, 14.9]); t = (b - a) / np.hypot(*(b - a)); o = np.array([t[1], -t[0]]); ya = f_yaw(o); L = float(np.hypot(*(b - a))); soil = hexcol("#4f3c2a"); wd = [hexcol(c) for c in ("#b36a35", "#a9622f", "#bd733c", "#a05c2c")]; fl = ("#e2557a", "#f5c21f", "#f4f1e8", "#d8447f", "#ef9a29")
+    for k, s_ in enumerate((.9, 2.95, 6.6, 9.0, 11.4, 13.8, 16.2, 18.6, 21.2)):                        # 세로 널을 댄 나무 화분 (거리뷰 2025-07)
+        q = a + t * s_; y = H1(*q) + .15; B = Mesh(); B.box((0, .03, 0), (1.8, .56, .6), shade(wd[0], .25), top=soil)
+        for j in range(15): x = -.91 + (j + .5) * 1.82 / 15; [B.box((x, .02, z), (.108, .6, .035), wd[(j * 3 + k) % 4]) for z in (-.315, .315)]
+        for j in range(5): z = -.315 + (j + .5) * .63 / 5; [B.box((x, .02, z), (.035, .6, .112), wd[(j * 2 + k) % 4]) for x in (-.92, .92)]
+        for z in (-.33, .33): B.box((0, .58, z), (1.92, .06, .09), tint(wd[2], .08))
+        for x in (-.93, .93): B.box((x, .58, 0), (.09, .06, .75), tint(wd[2], .08))
+        place(m if k % 2 else MD, B, q[0], y, q[1], ya); k % 2 == 0 and m.box((q[0], y, q[1]), (1.8, .56, .6), shade(wd[0], .25), yaw=ya, top=soil)
         for j in range(4): p = q + t * (-.62 + j * .41); G["bush"]("bed", p[0], p[1], y + .5, .27, 1.0, fl[(k + j) % 5])
-    asph = hexcol("#63666b"); E = np.array([a + o * .65, b + o * .65]); W = 6.6
-    lift = lambda k: .14 if 0 <= k <= 28 else .1
-    for k in range(-4, 30):                                                                            # 촘촘히 나눠 아래 길이 비집고 나오지 않게. 서쪽 끝과 동쪽 안길은 산책길 밑으로 들어가요
-        for j in range(8 if k < 28 else 0): up(m, [V(v, H1(*v) + d_) for v, d_ in [(E[0] + t * (L * (k + i) / 28) + o * (W * (j + h) / 8), lift(k + i)) for i, h in ((0, 0), (1, 0), (1, 1), (0, 1))]], asph)
-        if k >= 28:
-            for j in range(3, 8): up(m, [V(v, H1(*v) + d_) for v, d_ in [(E[0] + t * (L * (k + i) / 28) + o * (W * (j + h) / 8), lift(k + i)) for i, h in ((0, 0), (1, 0), (1, 1), (0, 1))]], asph)
-    for k in range(14):
-        p, q = E[0] + t * L * k / 14, E[0] + t * L * (k + 1) / 14
-        for d in (-.12, W + .1):
-            u, v = p + o * d, q + o * d; c = (u + v) / 2
-            if d < 0 and 2.9 < k * L / 14 < 5.2 or d > 0 and G["nearest_road"](np.array([c[0]]), np.array([c[1]]))[0][0] < 3.4: continue      # 건너는 자리와 찻길 이어지는 곳은 비워요
-            m.beam(V(u, H1(*u) + .08), V(v, H1(*v) + .08), .24, .2, GRAN2)
-    for j in range(3): u, v = E[1] + o * (W * j / 8 - .12), E[1] + o * (W * (j + 1) / 8 - .12); m.beam(V(u, H1(*u) + .04), V(v, H1(*v) + .04), .24, .3, GRAN2)     # 동쪽 끝 잔디와 만나는 경계석
-    tilt = math.radians(48); nose = -o * math.sin(tilt) - t * math.cos(tilt); sid = np.array([-nose[1], nose[0]])     # 앞머리를 화단 쪽으로 비스듬히 댄 차(항공사진)
+        if k in (1, 3, 5, 7): p = q + t * 1.22; MD.cyl((p[0], p[1]), .062, .058, y - .05, y + .86, hexcol("#23262a"), seg=8); [MD.cyl((p[0], p[1]), .0655, .0655, y + h, y + h + .045, hexcol("#eceae4"), seg=8, cap=False) for h in (.68, .77)]
+    E = np.array([a + o * .65, b + o * .65]); tilt = math.radians(48); nose = -o * math.sin(tilt) - t * math.cos(tilt); sid = np.array([-nose[1], nose[0]]); fy = lambda q: H1(*q) + .15 + float(flushy(*q))     # 앞머리를 화단 쪽으로 비스듬히 댄 차(항공사진)
     for s_, col, kind in ((.1, "#26292e", "sedan"), (7.5, "#aab3bb", "sedan"), (11.2, "#dbe2e8", "sedan"), (14.9, "#22252a", "suv"), (18.6, "#a3adb6", "sedan")):
-        q = E[0] + t * (s_ + 1.2) + o * 2.35; C = Mesh(); car(C, kind, hexcol(col)); place(m, C, q[0], H1(*q) + .145, q[1], -math.atan2(nose[1], nose[0])); G["occ"](q, 2)
-        for s in (-1, 1): u, v = q + sid * 1.24 * s + nose * 2.2, q + sid * 1.24 * s - nose * 2.5; w_ = sid * .05; up(MD, [V(x_, H1(*x_) + .156) for x_ in (u - w_, u + w_, v + w_, v - w_)], hexcol("#e4e4df"))
+        q = E[0] + t * (s_ + 1.2) + o * 2.35; C = Mesh(); car(C, kind, hexcol(col)); place(m, C, q[0], fy(q) + .005, q[1], -math.atan2(nose[1], nose[0])); G["occ"](q, 2)
+        for s in (-1, 1): u, v = q + sid * 1.24 * s + nose * 2.2, q + sid * 1.24 * s - nose * 2.5; w_ = sid * .05; up(MD, [V(x_, fy(x_) + .012) for x_ in (u - w_, u + w_, v + w_, v - w_)], hexcol("#e4e4df"))
     G["mark_poly"](np.array([a - t, b + t, b + t + o * 8, a - t + o * 8]))
 
 
@@ -370,6 +375,8 @@ def ground(G):
             for d in (.2, .9, 1.7, 2.6): G["clear_tread"](p - o * d, q - o * d, y)
     for k in range(30):
         for v in np.linspace(0, 1, 9): G["clear_tread"](I[k] + (O[k] - I[k]) * v, I[k + 1] + (O[k + 1] - I[k + 1]) * v, Y + .1)
+    for x in np.arange(372.8, 381.2, .5):                                                              # 무대 뒤 모퉁이: 땅이 높아 포장이 비탈로 들리지 않게, 광장 높이로 평평하게
+        z0, z1 = 21.4 - (x - 373.) * 1.757 if x > 373 else 23., 24.8 + (x - 372.6) * .84; z0 = max(z0, 15.5); G["clear_tread"](np.array([x, z0]), np.array([x, z1]), Y + .1)
     for a, b in list(zip(sq[2:5], sq[3:6])):                                                           # 무대 뒤와 북서쪽 변
         t = (b - a) / np.hypot(*(b - a)); o = np.array([-t[1], t[0]]); o = o if (a - C0) @ o > 0 else -o; p, q = a - t * .1 + o * .15, b + t * .1 + o * .15; L = float(np.hypot(*(q - p))); c = (p + q) / 2
         m.box((c[0], 47.2, c[1]), (L, TOP + .03 - 47.2, .34), GRAN, yaw=f_yaw(o), top=GRAN2)
@@ -598,14 +605,14 @@ def night(G, OUT_):
             MD.beam(V(q, y - .1), V(q, y + h), .014, .014, hexcol("#4a4d50")); sphere(MD, q[0], y + h + R_, q[1], R_, hexcol("#eceeea"), seg=8, rings=5); sphere(NL, q[0], y + h + R_, q[1], R_ * 1.1, hexcol("#e9d9b4"), seg=12, rings=7); G["GLOW"].setdefault("ball", []).append(r3((q[0], y + h + R_, q[1])))
         c = at(a) + o * 8.4; pool(c, 9, (.95, .84, .60), None, 1.15); pool(c + t * 9, 8, PUR, None, .9); pool(c - t * 9 + o * 3, 8, PUR, None, .9); e = t if H1(*(c + t * 7.6)) > H1(*(c - t * 7.6)) else -t; q = c + e * 7.7 - o * .6; y = H1(*q); fr = o * .62 - e * .78; ya = f_yaw(fr); sd = np.array([-fr[1], fr[0]])
         for u in (-1.75, 1.75): p = q + sd * u; m.box((p[0], y - .3, p[1]), (.09, 3.1, .09), hexcol("#3a3d40"), yaw=ya)
-        m.box((q[0], y + .75, q[1]), (3.5, 2.05, .07), hexcol("#26282c"), yaw=ya); p = q + fr * .06; pair = dict(at=r3((p[0], y + 1.775, p[1])), yaw=round(ya, 4), w=3.3, h=1.9); G["occ_mark"](c, 4); G["LIGHT_FOREST"][:] = [c, t, o]; print("light forest at", c.round(1), "balls", len(pts))
+        m.box((q[0], y + .75, q[1]), (3.5, 2.05, .07), hexcol("#26282c"), yaw=ya); G["SIGNS"].append(dict(at=[float(q[0] + fr[0] * .04), float(y + 1.775), float(q[1] + fr[1] * .04)], yaw=ya, w=3.3, h=1.9, t="빛의 숲", s="밤에 오면 이 화면과 꽃밭이 환하게 켜져요", bg="#20463f", fg="#f3ead2", edge="#2f6a5d", atlas=True)); [MD.box((q[0] - fr[0] * .045, y + .95 + .3 * k_, q[1] - fr[1] * .045), (3.2, .05, .02), hexcol("#4a4f53"), yaw=ya) for k_ in range(6)]; p = q + fr * .06; pair = dict(at=r3((p[0], y + 1.775, p[1])), yaw=round(ya, 4), w=3.3, h=1.9); G["occ_mark"](c, 4); G["LIGHT_FOREST"][:] = [c, t, o]; print("light forest at", c.round(1), "balls", len(pts))
     gx, gz = float(G["HILL_X"][1]), float(G["HILL_Z"][1]); gy = float(G["_sly"])
     sq = np.array(G["PARK_SQUARE"]); edge_ = np.array([[397.2, 9.1], sq[6], (sq[6] + sq[7]) / 2, sq[7], (sq[7] + sq[8]) / 2, sq[8], (sq[8] + sq[9]) / 2, sq[9]]); out_e = np.array([[398.2, 5.4], [401.6, 3.4], [405.4, 4.9], [411.0, 7.7], [416.4, 10.4], [421.8, 13.1], [427.0, 15.7], [432.6, 18.8]])
     apron = [[edge_[i] + (out_e[i] - edge_[i]) * v for v in np.linspace(0, 1, 5)] for i in range(len(edge_))]      # 광장 북쪽 흰 바닥까지 이어지는 빛그림 자락
     knots = G["HILL_KNOTS"]; hy = lambda x: next((h0 + (h1 - h0) * (x - a) / (b - a) for (a, h0), (b, h1) in zip(knots, knots[1:]) if a <= x <= b), gy) + .22      # 문 앞 계단에 비치는 큰 꽃
     steps = [r3((x, hy(x), gz + z, r)) for x, z, r in ((gx - 5.6, -3.4, 1.0), (gx - 6.6, .4, 1.25), (gx - 5.0, 3.8, 1.35), (gx - 8.8, -2.0, 1.1), (gx - 9.2, 3.0, 1.0))]
     wall = [r3((A[0], y0, A[1], B[0], y1, B[1], h, s0, s0 + 1.1)) for A, B, y0, y1, h, s0 in G["ART_WALL"]]; ps = OUT_["poles"]
-    return dict(box=[-80, -130, 560, 300], pools=pools, beams=rays, blades=blades, wall=wall, screen={k: ([round(q, 3) for q in v] if isinstance(v, list) else round(v, 4)) for k, v in OUT_["screen"].items()}, pair=pair, sky=dict(port=[-.6, .8]),
+    return dict(box=[-80, -164, 560, 300], pools=pools, beams=rays, blades=blades, wall=wall, screen={k: ([round(q, 3) for q in v] if isinstance(v, list) else round(v, 4)) for k, v in OUT_["screen"].items()}, pair=pair, sky=dict(port=[-.6, .8]),
                 floor=dict(poly=[r3(q) for q in G["PARK_SQUARE"]], y=round(Y + .142, 3), c=r3(C0), hull=[r3(q) for q in OUT_["hull"]], apron=[[r3((q[0], G["yard_y"](*q) + .027, q[1])) for q in row] for row in apron]), gate=dict(end=round(gx + 1.3, 2), at=[gx - 19.5, gy + 7.6, gz], to=[gx - 3.2, gy + 2.7, gz], fov=38, aspect=1.35,
                     plate=r3((gx - .5, gy + 6.16, gz, 2.34, 1.72)), big=[r3((gx - .5, gy + 6.16, gz, 2.15))] + [r3((gx - .45, gy + 5.7, gz + s * 3.6, 1.3)) for s in (-1, 1)], step=steps),
                 stage=dict(at=[402, 32], lamps=[[r3(ps[1]), r3((398, Y, 36))], [r3(ps[3]), r3((402, Y, 30))]]))

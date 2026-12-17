@@ -137,28 +137,39 @@ def blade(m, base_mid, tip, wb, db, inward, seed):
             if nn @ ((E0 + F + tip) / 3 - core) < 0: nn = -nn
             m.quad(a0 + nn * 0.04, a1 + nn * 0.04, a1 + inn * w1 + nn * 0.04, a0 + inn * w0 + nn * 0.04, C["band"])
     # 밑동: 흙에 묻히는 콘크리트 받침
-    ring = [A, B, Bk]
-    cen = sum(ring) / 3
-    for p, q in zip(ring, ring[1:] + ring[:1]):
-        pp, qq = cen + (p - cen) * 1.12, cen + (q - cen) * 1.12
-        m.quad(P3(pp[0], GND - 0.4, pp[2]), P3(qq[0], GND - 0.4, qq[2]), P3(qq[0], GND + 0.25, qq[2]), P3(pp[0], GND + 0.25, pp[2]), C["gran2"])
+    cen = (A + B + Bk) / 3; return [tuple((cen + (p - cen) * 1.17)[[0, 2]]) for p in (A, B, Bk)]
+
+
+def blade_base(m, rings):
+    """날 네 장을 함께 받치는 콘크리트 단: 바깥선을 하나로 잇고 윗면을 덮어, 모서리마다 얇은 판이 어긋나 보이지 않아요."""
+    import shapely
+    U = shapely.union_all([shapely.Polygon(r).buffer(.10, join_style="mitre", mitre_limit=1.6) for r in rings]).buffer(.35, join_style="mitre").buffer(-.35, join_style="mitre")
+    for g in getattr(U, "geoms", [U]):
+        g = shapely.geometry.polygon.orient(shapely.Polygon(g.exterior).simplify(.01), 1.0); top, lip = g.buffer(-.07, join_style="mitre"), GND + .26; R, r = np.array(g.exterior.coords), np.array(shapely.geometry.polygon.orient(top, 1.0).exterior.coords)
+        for a, b in zip(R, R[1:]): m.quad(P3(a[0], GND - 1.5, a[1]), P3(b[0], GND - 1.5, b[1]), P3(b[0], lip - .07, b[1]), P3(a[0], lip - .07, a[1]), C["gran2"])
+        bev = g.difference(top)
+        for part, hy in ((bev, None), (top, lip)):
+            for t in shapely.constrained_delaunay_triangles(part).geoms:
+                q = np.array(shapely.geometry.polygon.orient(t, -1.0).exterior.coords)[:3]; y = [lip if hy is not None or top.boundary.distance(shapely.Point(p)) < 1e-6 else lip - .07 for p in q]
+                m.tri(*[P3(p[0], h, p[1]) for p, h in zip(q, y)], C["gran"])
 
 
 def blades(m):
     """동·서 두 무리 × (바깥 큰 날 2 + 안쪽 작은 날 2). 큰 날 끝은 가운데 하늘의 한 점 가까이, 작은 날은 그 아래쪽에서 멈춰요."""
     k = 0
     for sx in (1, -1):
-        inward = np.array([-sx, 0.0, 0.0])
+        inward = np.array([-sx, 0.0, 0.0]); rings = []
         for sz in (-1, 1):
             # 바깥 큰 날
             bm = P3(sx * (HALF + 1.5), GND - 0.3, sz * 6.4)
             tip = TIP + P3(sx * 0.9, -0.2, sz * 0.75)
-            blade(m, bm, tip, 5.6, 3.2, inward, 100 + k); k += 1
+            rings.append(blade(m, bm, tip, 5.6, 3.2, inward, 100 + k)); k += 1
             # 안쪽 작은 날 (끝은 같은 점을 향하지만 2/3쯤에서 멈춤)
             bm2 = P3(sx * (HALF + 1.1), GND - 0.3, sz * 2.2)
             aim = TIP + P3(sx * 0.6, 0.0, sz * 0.3)
             tip2 = bm2 + (aim - bm2) * 0.68
-            blade(m, bm2, tip2, 3.9, 2.3, inward, 200 + k); k += 1
+            rings.append(blade(m, bm2, tip2, 3.9, 2.3, inward, 200 + k)); k += 1
+        blade_base(m, rings)
 
 
 # ── 광장 · 담 · 조각 ───────────────────────────────────────────
@@ -196,7 +207,7 @@ def wall_run(m, p0, p1, y0, y1, inner_n, plaques=()):
             m.quad(P3(aa[0], yy, aa[1]) + off * 1.4, P3(bb[0], yy, bb[1]) + off * 1.4, P3(bb[0], yy + 0.04, bb[1]) + off * 1.4, P3(aa[0], yy + 0.04, aa[1]) + off * 1.4, mix(C["plaque"], C["cope"], 0.25))
 
 
-def plaza(m):
+def plaza(m, steps=True):
     # 바닥: 연회색 정사각 타일 (1.2 m 칸, 칸마다 조금씩 다른 색)
     # (받침은 옆면만, 타일과 줄눈은 한 겹으로 같은 높이에 겹치지 않게 깔아 깜빡임이 없어요)
     for (ax, az), (bx, bz) in zip([(-HALF, -HALF), (HALF, -HALF), (HALF, HALF), (-HALF, HALF)], [(HALF, -HALF), (HALF, HALF), (-HALF, HALF), (-HALF, -HALF)]):
@@ -217,20 +228,25 @@ def plaza(m):
     gap_se = RAMP_W / 2 + 0.35
     wall_run(m, (H_, -H_), (H_, H_ - 3.2), y0, y1, (-1, 0), plaques=((4.0, 2.4), (13.0, 2.4)))                  # 동
     wall_run(m, (H_ - 3.2, H_), (-H_, H_), y0, y1, (0, -1), plaques=((7.5, 2.4),))                              # 남
-    wall_run(m, (-H_, H_), (-H_, 3.0), y0, y1, (1, 0))                                                          # 서 (남쪽 토막)
-    wall_run(m, (-H_, -1.5), (-H_, -H_ + 3.4), y0, y1, (1, 0), plaques=((2.5, 2.4),))                           # 서 (북쪽 토막)
+    if steps:
+        wall_run(m, (-H_, H_), (-H_, 3.0), y0, y1, (1, 0))                                                      # 서 (남쪽 토막)
+        wall_run(m, (-H_, -1.5), (-H_, -H_ + 3.4), y0, y1, (1, 0), plaques=((2.5, 2.4),))                       # 서 (북쪽 토막)
+    else: wall_run(m, (-H_, H_), (-H_, -H_ + 3.4), y0, y1, (1, 0), plaques=((13.6, 2.4),))                      # 걷기 장면: 사진 008·009 처럼 서쪽 담이 끊기지 않아요
     wall_run(m, (-H_ + 3.4, -H_), (H_, -H_), y0, y1, (0, 1), plaques=((6.0, 2.4), (14.5, 2.4)))                # 북
     # 남동 모서리: 경사로 양옆 날개 담 (모서리를 비스듬히 자름)
     a = RAMP_O + RAMP_N * gap_se; b = RAMP_O - RAMP_N * gap_se
     wall_run(m, (H_, H_ - 3.2), (b[0], b[1]), y0, y1, (-0.7, -0.7))         # (2026-12-14 고침: 두 날개 담의 끝점이 바뀌어 경사로 입구를 막고 있었어요)
     wall_run(m, (a[0], a[1]), (H_ - 3.2, H_), y0, y1, (-0.7, -0.7))
+    for px, pz in ((-H_, H_), (H_, -H_), (H_, H_ - 3.2), (H_ - 3.2, H_)):                               # 담이 꺾이는 모서리마다 네모 기둥: 두 담의 끝이 어긋나 보이지 않게
+        ox, oz = np.sign(px) * WALL_T / 2 if abs(px) == H_ else 0., np.sign(pz) * WALL_T / 2 if abs(pz) == H_ else 0.
+        m.box((px + ox, GND - 0.5, pz + oz), (WALL_T + .24, y1 - GND + 0.5 + .14, WALL_T + .24), C["wall2"]); m.box((px + ox, y1 + .14, pz + oz), (WALL_T + .4, .12, WALL_T + .4), C["cope"])
     # 서쪽 계단 (광장 → 서쪽 숲길) · 북서 모서리 계단
-    for k in range(6):
+    for k in range(6 if steps else 0):                                                                 # 걷기 장면은 park_corner.monument 가 흙막이 담까지 갖춘 계단을 놓아요
         yy = PLZ + (GND - PLZ) * (k + 1) / 6
         m.box((-H_ + 0.3 - k * 0.38 - 0.2, 0.0, 0.75), (0.42, yy, 4.4), C["gran2"], top=C["gran"])
     pts = [(-H_ + 3.4, -H_), (-H_, -H_ + 3.4)]
     d = np.array([-0.7071, -0.7071]); cpt = np.array([-H_ + 1.7, -H_ + 1.7])
-    for k in range(6):
+    for k in range(6 if steps else 0):
         yy = PLZ + (GND - PLZ) * (k + 1) / 6; c = cpt + d * (0.4 + k * 0.38)
         m.box((c[0], 0.0, c[1]), (0.42, yy, 4.6), C["gran2"], yaw=math.radians(45), top=C["gran"])
     # 가운데: 낮은 네모 단 + 받침 + 청동 고리 조각, 단 뒤(북서) 계단 두 단
@@ -241,9 +257,7 @@ def plaza(m):
                 p, q = a + (b - a) * k / n_, a + (b - a) * ((k + 1) / n_ - .003); c_ = mix(side, C["gran2"], .25 + .5 * ((k * 7) % 4) / 3)
                 m.quad(P3(p[0], y0_, p[1]), P3(p[0], y1_, p[1]), P3(q[0], y1_, q[1]), P3(q[0], y0_, q[1]), c_); e = a + (b - a) * (k + 1) / n_; m.quad(P3(q[0], y0_, q[1]), P3(q[0], y1_, q[1]), P3(e[0], y1_, e[1]), P3(e[0], y0_, e[1]), C["wjoint"])
         for k in range(1, len(Q) - 1): m.tri(P3(Q[0][0], y1_, Q[0][1]), P3(Q[k + 1][0], y1_, Q[k + 1][1]), P3(Q[k][0], y1_, Q[k][1]), top)
-    prism([(-3.3, -2.5), (2.9, -2.9), (3.5, 2.2), (-1.0, 3.3)], PLZ, PLZ + .5, C["gran"], hexcol("#d9d5cb")); prism([(-2.4, -1.7), (2.0, -1.9), (1.9, 1.3), (-.8, 1.7)], PLZ + .5, PLZ + .68, C["gran"], hexcol("#d2cdc1"))
-    for k in range(2):
-        m.box((-3.6 - k * 0.45, PLZ, -2.0), (0.45, 0.18 * (2 - k), 4.0), C["gran2"], top=C["gran"])
+    prism([(-3.3, -2.5), (2.9, -2.9), (3.5, 2.2), (-1.0, 3.3)], PLZ, PLZ + .5, C["gran"], hexcol("#d9d5cb")); prism([(.35 + (x - .35) * .62, (z + .1) * .62 - .1) for x, z in ((-3.3, -2.5), (2.9, -2.9), (3.5, 2.2), (-1.0, 3.3))], PLZ + .5, PLZ + .68, C["gran"], hexcol("#d2cdc1"))      # 윗단은 아랫단과 나란한 모양
     rings_sculpture(m, (0.0, PLZ + 0.68, 0.0))
 
 
