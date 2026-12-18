@@ -104,6 +104,23 @@ const note = createNote({
 let lastHint = null;   // 조각이 하나만 남았을 때 미추가 그쪽을 알려 주는 중: { at, look, f }
 window.IncheonWalk = { found: (id) => foundSet(id).size, foundTotal: () => Object.entries(loadSave()).reduce((n, [k, v]) => n + (!k.includes("#") && Array.isArray(v) ? v.length : 0), 0), stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv) => applyQuality(lv), debug: () => ({ keys, me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together, social, onAir, rail, boardTrain, leaveRide, seatRide, boardSeat }) };
 
+// 휴대폰: 그림을 그래픽 메모리에 올린 뒤에는 원본(그림판·사진)을 놓아 줘요. 같은 그림을 두 벌 들고 있지 않게 해서 튕김을 줄여요.
+// 다시 올릴 일이 없는 고정된 그림에만 써요. 그래픽이 끊겼다 돌아오면 장면을 새로 불러요(webglcontextrestored).
+function freeAfterUpload(tx) {
+  if (!LOW_POWER || !tx?.isTexture || tx.userData.freeHook) return tx;
+  tx.userData.freeHook = true;
+  const prev = tx.onUpdate;
+  tx.onUpdate = (t) => {
+    prev?.call(tx, t);
+    const im = tx.image; if (!im) return;
+    if (tx.userData.freed) { console.warn("비운 그림을 다시 올리려 했어요", tx.name || tx.uuid); return; }
+    tx.userData.freed = true; const w = im.width, h = im.height;
+    try { if (typeof im.close === "function") im.close(); else if (im.getContext) im.width = im.height = 1; } catch { /* 그대로 */ }
+    tx.image = { width: w, height: h };
+  };
+  return tx;
+}
+
 function radialTexture(stops) {
   const c = document.createElement("canvas"); c.width = c.height = 128;
   const ctx = c.getContext("2d"); const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -878,6 +895,15 @@ function build() {
   });
 
   renderer = new THREE.WebGLRenderer({ canvas: ui.canvas, antialias: !LOW_POWER, powerPreference: "high-performance" });
+  // 그래픽이 끊기면(휴대폰이 메모리가 모자랄 때 등) 멈춘 화면 대신 안내를 띄우고, 돌아오면 장면을 새로 불러요.
+  ui.canvas.addEventListener("webglcontextlost", () => { if (!ui.wrap.hidden) { ui.loading.hidden = false; ui.loading.textContent = "화면을 다시 준비하고 있어요…"; } });
+  ui.canvas.addEventListener("webglcontextrestored", () => {
+    const id = ui.wrap.hidden ? null : wantedId;
+    dropWorlds(null);
+    try { scene.environment?.dispose(); scene.environment = makeEnv(); } catch (error) { console.warn("하늘 빛을 다시 만들지 못했어요", error); }   // 그려서 만든 그림(환경광)은 저절로 돌아오지 않아요
+    if (qual.level < QUALITY.length - 1) applyQuality(qual.level + 1);   // 메모리가 모자라 끊겼을 수 있어요: 한 단계 가볍게
+    if (id) open(id);
+  });
   useEdgeFade(renderer);
   qual.basePR = Math.min(LOW_POWER ? 1.5 : 2, window.devicePixelRatio || 1);
   renderer.setPixelRatio(qual.basePR);
@@ -902,9 +928,9 @@ function build() {
   sunLight.shadow.bias = -0.0005; sunLight.shadow.normalBias = 0.04;
   scene.add(sunLight, sunLight.target);
   fillLight = new THREE.DirectionalLight(0x9fd8ef, LT.fill); fillLight.position.set(75, 45, -80); scene.add(fillLight);
-  const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene(); envScene.add(skyDome(50, true));
-  scene.environment = pmrem.fromScene(envScene, 0.02).texture;
+  const makeEnv = () => { const pmrem = new THREE.PMREMGenerator(renderer); try { return pmrem.fromScene(envScene, 0.02).texture; } finally { pmrem.dispose(); } };   // 만드는 도구는 쓰고 바로 정리(그래픽 메모리 약 6MB)
+  scene.environment = makeEnv();
   scene.environmentIntensity = LT.env;
   skyMesh = skyDome(2000, false); scene.add(skyMesh);
   clouds = makeClouds(); scene.add(clouds);
@@ -1248,6 +1274,12 @@ async function buildWorld(def) {
   const [statics, movers, city, detail, harbor] = await Promise.all([loader.loadAsync(url(wm.url)), wm.parts ? loader.loadAsync(url(wm.parts)) : null,
     wm.city ? loader.loadAsync(url(wm.city)).catch(() => null) : null,
     loadDetail(), wm.harbor ? loadHarbor(url(wm.harbor), url(wm.harborMap)) : null]);
+  if (LOW_POWER) {
+    const texs = new Set(), bySource = new Map();
+    for (const sc of [statics?.scene, movers?.scene, city?.scene, detail?.scene]) sc?.traverse((o) => { for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v?.isTexture) texs.add(v); });
+    for (const v of texs) bySource.set(v.source, (bySource.get(v.source) || 0) + 1);
+    for (const v of texs) if (bySource.get(v.source) === 1) freeAfterUpload(v);
+  }
   const root = new THREE.Group();
   root.add(statics.scene);
   // 둘레 도시(진짜 건물 자리·높이로 만든 아파트·빌딩·길): 보기만 하는 배경이라 걸을 곳 지도에는 넣지 않아요. 벽에는 창문 무늬.
@@ -1348,6 +1380,19 @@ async function buildWorld(def) {
       const f = /-(props|people)-/.test(o.name || o.parent?.name || "") ? (LOW_POWER ? Math.min(240, +extras.peopleFar || 240) * 0.75 : (+extras.peopleFar || 420)) : far;   // 나무·가로등·사람 칸은 가까이서만 그려요 (멀리는 안개 속)
       tiles.push({ o, c: bs.center, r: bs.radius, far: f });
     });
+  }
+  // 휴대폰: 한동안 멀리 있던 칸은 그래픽 메모리에서 내려요(다시 가까워지면 다시 올려요). 모형을 함께 쓰는 칸은 그대로 둬요.
+  // 한 모형의 여러 재질 조각은 꼭짓점 자료를 함께 써요 → 함께 쓰는 칸끼리 이어진 무리 전체로 묶어서(A-B, B-C 면 A·B·C),
+  // 무리가 모두 오래 안 보일 때만 같이 내려요. 칸이 아닌 것과 함께 쓰는 자료가 하나라도 있으면 그 무리는 그대로 둬요.
+  if (LOW_POWER) {
+    const users = new Map(), tileOf = new Map(tiles.map((t) => [t.o, t])), owner = new Map(), unsafe = new Set(), up = new Map(tiles.map((t) => [t, t]));
+    const bufsOf = (g) => [...Object.values(g.attributes), g.index].filter(Boolean).map((a) => (a.isInterleavedBufferAttribute ? a.data : a));
+    const find = (t) => { while (up.get(t) !== t) { up.set(t, up.get(up.get(t))); t = up.get(t); } return t; };
+    root.traverse((o) => { const g = o.geometry; if (!g) return; users.set(g, (users.get(g) || 0) + 1); const t = tileOf.get(o);
+      for (const b of bufsOf(g)) { if (!t) { unsafe.add(b); continue; } const u = owner.get(b); if (u) up.set(find(u), find(t)); else owner.set(b, t); } });
+    for (const t of tiles) t.solo = users.get(t.o.geometry) === 1 && !t.o.isInstancedMesh && !t.o.isSkinnedMesh && bufsOf(t.o.geometry).every((b) => !unsafe.has(b));
+    const groups = new Map(); for (const t of tiles) { const r = find(t); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(t); }
+    for (const g of groups.values()) { const ok = g.every((t) => t.solo); for (const t of g) { t.solo = ok; t.mates = g; } }
   }
   let crowd = null;
   try { crowd = makeCrowd(statics.scene, grid); if (crowd) root.add(crowd.group); } catch (err) { console.warn("배경 사람을 세우지 못했어요 (굽힌 모양 그대로)", err); crowd = null; }
@@ -1631,7 +1676,7 @@ function addArt(group, list) {
     for (let k = 0; k < 4; k++) p.nor.push(it.road ? 0 : S, it.road ? 1 : 0, it.road ? 0 : C);
     p.uv.push(u0, v0, u1, v0, u1, v1, u0, v1); p.idx.push(n, n + 1, n + 2, n, n + 2, n + 3); }
   for (const [name, p] of sheets) {
-    const tx = new THREE.TextureLoader().load(`./assets/walk/mural-${name}.webp?v=20261216b`); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+    const tx = freeAfterUpload(new THREE.TextureLoader().load(`./assets/walk/mural-${name}.webp?v=20261216b`)); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
     const geo = new THREE.BufferGeometry(); for (const [key, data, size] of [["position", p.pos, 3], ["normal", p.nor, 3], ["uv", p.uv, 2]]) geo.setAttribute(key, new THREE.Float32BufferAttribute(data, size)); geo.setIndex(p.idx);
     const mesh = new THREE.Mesh(geo, lampLit(new THREE.MeshLambertMaterial({ map: tx }))); mesh.name = "walk-art-" + name; mesh.receiveShadow = true; group.add(mesh);
   }
@@ -1665,7 +1710,7 @@ function addSignSheets(group, list, paint) {
     x += f.W + 6; row = Math.max(row, f.H);
   }
   for (const p of pages) {
-    const tx = new THREE.CanvasTexture(p.c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+    const tx = freeAfterUpload(new THREE.CanvasTexture(p.c)); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(p.pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(p.uv, 2)); geo.setIndex(p.idx);
     group.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tx, alphaTest: .5, color: new THREE.Color().setScalar(.86) })));
   }
@@ -1708,7 +1753,7 @@ function makeSigns(list) {
     if (it.story) {
       const key = it.story + it.panel;
       if (!shops.has(key)) {
-        const tx = new THREE.CanvasTexture(imperialArtwork(2 + it.panel % 3, it.panel));
+        const tx = freeAfterUpload(new THREE.CanvasTexture(imperialArtwork(2 + it.panel % 3, it.panel)));
         tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
         shops.set(key,{tx,items:[]});
       }
@@ -1719,7 +1764,7 @@ function makeSigns(list) {
     if (key && shops.has(key)) { shops.get(key).items.push(it); continue; }
     const pxH = it.vertical ? 512 : it.market ? 144 : it.h >= 0.9 ? 320 : it.h >= 0.4 ? 192 : 128, pxW = Math.max(64, Math.min(2048, Math.round((pxH * it.w) / it.h)));
     const c = paint(it, pxW, pxH);
-    const tx = it.img ? new THREE.TextureLoader().load("./assets/walk/" + it.img) : new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+    const tx = freeAfterUpload(it.img ? new THREE.TextureLoader().load("./assets/walk/" + it.img) : new THREE.CanvasTexture(c)); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
     if (key) { shops.set(key, {tx,items:[it]}); continue; }
     const m = new THREE.Mesh(new THREE.PlaneGeometry(it.w, it.h), new THREE.MeshBasicMaterial({ map: tx, fog: true, color: new THREE.Color().setScalar(it.dim ?? 0.9) }));
     m.position.set(it.at[0], it.at[1], it.at[2]); m.rotation.y = +it.yaw || 0; g.add(m);
@@ -2123,6 +2168,11 @@ async function loadHarbor(src, mapSrc) {
   try {
     const [gltf, map] = await Promise.all([loader.loadAsync(src), new THREE.TextureLoader().loadAsync(mapSrc)]);
     const g = gltf.scene, [x0, z0, x1, z1] = g.userData.map; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; map.flipY = false;
+    if (LOW_POWER && Math.max(map.image?.width || 0, map.image?.height || 0) > 1024) {   // 휴대폰: 먼 바다·항구 바닥 그림은 1024 로 줄여요 (그래픽 메모리 약 16 MB 덜 써요)
+      const im = map.image, k = 1024 / Math.max(im.width, im.height), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); map.image = c;
+    }
+    freeAfterUpload(map);
     // 벽(알파 0)에는 층·창 칸. 멀어서 창이 점보다 작아지면 고르게 섞어 반짝임을 막아요. 밤에는 군데군데 불이 켜져요.
     const win = `float farWin = 0.0, farLit = 0.0;
 if (vColor.a < 0.5 && abs(vFarN.y) < 0.4) {
@@ -3273,6 +3323,36 @@ function trimWalkCache() {
   }
 }
 
+// 휴대폰: 무거운 장면(차이나타운·자유공원처럼 모형·그림이 큰 곳)은 걸어 보기를 닫으면 메모리에서 내려놓아요.
+// 지도로 돌아가 다른 곳을 열 때 두 장면이 한꺼번에 메모리에 있지 않게 해서 튕김을 줄여요. 가벼운 장면은 다시 열 때 빠르게 그대로 둬요.
+const HEAVY_MB = 150;
+let releaseTimer = 0;
+function worldMB(data) {
+  if (data.mb != null) return data.mb;
+  const seen = new Set(), ims = new Set(); let b = 0;
+  data.root.traverse((o) => {
+    const g = o.geometry;
+    if (g && !seen.has(g)) { seen.add(g); for (const a of Object.values(g.attributes)) { const x = a.isInterleavedBufferAttribute ? a.data.array : a.array; if (x && !seen.has(x)) { seen.add(x); b += x.byteLength * 2; } } if (g.index?.array) b += g.index.array.byteLength * 2; }
+    for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v?.isTexture && !ims.has(v)) { ims.add(v); const im = v.image; if (im?.width) b += im.width * im.height * 5.3; }
+  });
+  return (data.mb = b / 1048576);
+}
+// keepId 장면만 남기고 나머지 장면을 내려놓아요 (keepId 가 없으면 전부). 화면에 있던 장면이면 먼저 화면에서 떼요.
+function dropWorlds(keepId) {
+  if (world && world.id !== keepId) {
+    cancelAnimationFrame(raf); raf = 0;   // 내려놓은 장면을 계속 그리지 않게 (새 장면을 다 만들면 open 이 다시 켜요)
+    scene.remove(world.root, ...world.frags.map((f) => f.group)); world.frags.forEach((f) => disposeTree(f.group)); world.frags = [];
+    if (world.data) { world.data.wakes = wakes.splice(0); world.data.wakes.forEach((w) => w.mesh.removeFromParent()); }
+  }
+  for (const [id, data] of [...cache]) { if (id === keepId) continue; cache.delete(id); try { disposeWorldData(data); } catch (error) { console.warn("장면을 내려놓지 못했어요", error); } }
+  renderer?.renderLists.dispose();
+}
+function releaseWalkMemory(force = false) {
+  if (!ui || !ui.wrap.hidden || pendingWorlds.size) return;
+  const heavy = [...cache.values()].some((d) => worldMB(d) > HEAVY_MB);
+  if (force || heavy) dropWorlds(null);
+}
+
 let openSeq = 0;   // 열 때마다 하나씩 늘어요: 느리게 불러온 예전 장소가 나중 장소를 덮지 않게
 let wantedId = null;   // 마지막으로 열려고 한 장소
 // 한 장면을 함께 쓰는 랜드마크(walk.scene): 예) 자유공원은 차이나타운 장면을 같이 써요. 어느 쪽으로 들어와도
@@ -3290,25 +3370,32 @@ function walkDef(raw) {
 }
 let wantedScene = null;   // 함께 쓰는 장면이면 바탕 랜드마크 id (캐시 열쇠)
 async function open(id) {
-  const def = walkDef(byId(id)), seq = ++openSeq;
-  wantedId = id; wantedScene = def?.sceneId || id;
+  const def = walkDef(byId(id));
   if (!def?.walk || !walkModel(def)?.url) return;
+  const seq = ++openSeq;
+  wantedId = id; wantedScene = def.sceneId || id; clearTimeout(releaseTimer);
   if (!ui) build();
   ui.wrap.hidden = false; document.body.classList.add("walk-open");
   meAv.mp = meAv.spot = null; meAv.still = 0; meAv.idle = 0;   // 새 장소: 미추 자리를 새로 잡아요
   applyMyAvatar();   // 대원이 바뀌었을 수 있어요
-  ui.name.textContent = def.name; ui.count.textContent = ""; ui.loading.hidden = false; ui.card.hidden = true;
+  ui.name.textContent = def.name; ui.count.textContent = ""; ui.loading.textContent = "가는 중…"; ui.loading.hidden = false; ui.card.hidden = true;
   ui.hint.classList.remove("faded");
   resize();
   sound("open");
   try { window.IncheonSound?.ambience(def.walk.ambience || "수로 공원 새들"); } catch { /* 소리 없음 */ }
   let data;
+  // 휴대폰: 새 장면을 받기 전에 다른 장면을 먼저 내려놓아요 (두 장면이 한꺼번에 메모리에 있지 않게)
+  if (LOW_POWER && !cache.has(wantedScene) && !pendingWorlds.has(wantedScene)) dropWorlds(wantedScene);
   try { data = await loadWorld(def.sceneId ? byId(def.sceneId) : def); } catch (error) {
     console.error("걸어 보기 모형을 불러오지 못했습니다.", error);
     if (seq !== openSeq) return;
     ui.loading.textContent = "모형을 불러오지 못했어요. 잠시 뒤 다시 해 보세요."; return;
   }
-  if (ui.wrap.hidden || seq !== openSeq) { trimWalkCache(); return; } // 불러오는 사이 닫았거나 다른 곳을 열었어요 (안 쓴 장면이 자리만 차지하지 않게)
+  if (ui.wrap.hidden || seq !== openSeq) {
+    const sid = def.sceneId || id;
+    if (LOW_POWER && sid !== wantedScene && data !== world?.data && cache.get(sid) === data) { cache.delete(sid); disposeWorldData(data); }
+    trimWalkCache(); if (LOW_POWER && ui.wrap.hidden) releaseWalkMemory(); return;
+  } // 불러오는 사이 닫았거나 다른 곳을 열었어요 (안 쓴 장면이 자리만 차지하지 않게)
   if (world) {
     scene.remove(world.root, ...world.frags.map((f) => f.group));
     world.frags.forEach((f) => disposeTree(f.group));   // 기억 조각 빛은 열 때마다 새로 만들어요
@@ -3386,6 +3473,7 @@ async function open(id) {
   try { renderer.render(scene, camera); } catch { /* 첫 화면은 아래 그리기에서 다시 그려요 */ }   // 낮 셰이더를 먼저 엮고 나서 밤 것을 줄 세워요
   warmNight();
   ui.loading.hidden = true;
+  if (renderer.getContext().isContextLost?.()) { ui.loading.hidden = false; ui.loading.textContent = "화면을 다시 준비하고 있어요…"; }
   // 처음 걸어 보는 대원이면 미추가 차근차근 알려 줘요. 아니면 짧은 도움말만.
   if (coachSeen() || !next) { coach = null; if (tapMark) tapMark.visible = false; setHint(HINT); }
   else { coachStage(0); showTapMark(next.pos); }
@@ -3415,6 +3503,7 @@ function close() {
   // 지도 쪽 그리기(미추·안개)를 다시 깨웁니다.
   try { window.incheonGo?.map?.triggerRepaint(); window.incheonGo?.colorMap?.triggerRepaint(); } catch { /* 지도 없음 */ }
   window.dispatchEvent(new CustomEvent("incheon-go:walk-closed", { detail: { id: world?.landId || world?.id, scene: world?.id } }));
+  if (LOW_POWER) { clearTimeout(releaseTimer); releaseTimer = setTimeout(releaseWalkMemory, 1200); }
 }
 
 // ── 🧑 내 아바타로 걷기: 꾸미기 창(avatar-editor.js)에서 '내 아바타로 걷기'를 고르면 미추 대신 내 아바타가 걷고, 미추는 어깨 위에서 따라와요 ──
@@ -5494,6 +5583,12 @@ function frame(now) {
     // viewFar: 산꼭대기처럼 높은 곳 장면은 멀리까지 그려요. 망원경으로 확대하면(fov 가 좁아지면) 그만큼 더 멀리
     const boost = (world.viewFar || 1) * (50 / camera.fov), far = (LOW_POWER ? 460 : 1100) * boost, fq = QUALITY[qual.level].far; lodNear.value = far * fq - 4;
     for (const tl of world.tiles) tl.o.visible = Math.hypot(tl.c.x - camera.position.x, tl.c.z - camera.position.z) - tl.r < (tl.far ? tl.far * Math.min(boost, 2) : far) * fq;
+    if (LOW_POWER) {   // 휴대폰: 30초 넘게 멀리 있던 칸의 모형은 그래픽 메모리에서 내려요 (4초마다 살펴요)
+      const now = performance.now();
+      for (const tl of world.tiles) if (tl.o.visible || tl.seen === undefined) tl.seen = now;   // 처음부터 안 보이던 칸도 지금부터 셉니다
+      const stale = (u) => !u.o.visible && (u.seen === 0 || now - u.seen > 30000);   // seen 0 = 이미 내려놓은 칸
+      if (now - (world.gpuSweep || 0) > 4000) { world.gpuSweep = now; for (const tl of world.tiles) if (tl.solo && tl.seen && stale(tl) && tl.mates.every(stale)) for (const u of tl.mates) { if (u.seen) u.o.geometry.dispose(); u.seen = 0; } }
+    }
     // 화질을 낮춰 먼 칸을 더 가까이서 숨길 때(fq < 1)는 안개도 같이 당겨요: 칸이 맑은 하늘에서 '툭' 사라지지 않게
     world.sail?.forEach((o, i) => {   // 바다를 천천히 도는 배: 길쭉한 타원을 따라가며 뱃머리를 돌려요 [가운데 x, z, 긴 반지름, 짧은 반지름, 방향, 빠르기 m/s]
       const [x, z, a, b, dir, v] = SAIL[i] || SAIL[0], w = waterUniforms.uTime.value * v / a + i * 2.1, C = Math.cos(dir), S = Math.sin(dir), u = a * Math.cos(w), n = b * Math.sin(w), du = -a * Math.sin(w), dn = b * Math.cos(w);
