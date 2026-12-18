@@ -32,8 +32,8 @@ from figures import tube, standing_person, sphere
 
 C = {k: hexcol(v) for k, v in dict(
     inner="#2a3a33", inner2="#2d3d36", outer="#b9c6a6", outer2="#c9d3b4", outer3="#a9b999", band="#4f9784", band2="#3f7f6e",
-    gridi="#8fa097", grido="#8d9c84", tile="#c9c9c3", tile2="#bdbdb6", tile3="#d3d3cd", wall="#c4c3bc", wall2="#b6b5ae", wjoint="#77736a",
-    cope="#d7d5cd", plaque="#24272a", gran="#cfcbc1", gran2="#bdb8ad", bronze="#3a362f", bronze2="#524b40", ramp="#b9b3a7", ramp2="#aaa498",
+    gridi="#8fa097", grido="#8d9c84", tile="#cbc6bc", tile2="#bfbab0", tile3="#d4cfc5", wall="#bab5ab", wall2="#ada89e", wjoint="#8d887e",
+    cope="#cbc7be", plaque="#24272a", gran="#cfcbc1", gran2="#bdb8ad", bronze="#3a362f", bronze2="#524b40", ramp="#b9b3a7", ramp2="#aaa498",
     grass="#7aa653", grass2="#6a9a4b", forest="#5c8a45", path="#cfc5ae", path2="#bfb39a", soil="#6b5a45", hedge="#4f7d3c", hedge2="#5f8f45",
     azalea="#d9809f", azalea2="#e7a6bf", lamp="#3a3f44", globe="#f4f1e4", bench="#9d7a55", bench2="#3b4148", sign="#cfcbc1").items()}
 
@@ -333,10 +333,10 @@ def ramp(m, bank=True, joints=True):
             for y_, h_ in ((0, 0), (0.1, 0.1)): m.quad(W(a0, b_in - sb * 0.07, t0 + y_), W(a1, b_in - sb * 0.07, t1 + y_), W(a1, b_out + sb * 0.06, t1 + y_), W(a0, b_out + sb * 0.06, t0 + y_), C["cope"])
             for b_ in (b_in - sb * 0.07, b_out + sb * 0.06): m.quad(W(a0, b_, t0), W(a1, b_, t1), W(a1, b_, t1 + 0.1), W(a0, b_, t0 + 0.1), C["cope"])
             if bank: m.quad(W(a0, b_out, t0 - 0.12), W(a1, b_out, t1 - 0.12), W(a1, b_out + sb * 2.6, GND - 0.04), W(a0, b_out + sb * 2.6, GND - 0.04), C["grass2"])   # 담 뒤로 북돋운 흙 (걷기 장면은 실제 땅에 맞춰 따로 만들어요)
-            nv = 10                                                                # 작은 혹두기 돌 (높이는 담을 열 켜로 나눠요)
+            nv = 16                                                                # 작은 혹두기 돌 (사진 014: 담 높이에 스무 켜 가까이 쌓인 잔돌이라 열여섯 켜로 나눠요)
             for r in range(nv):
-                for c in range(3):
-                    u0, u1 = a0 + (a1 - a0) * (c + .04) / 3, a0 + (a1 - a0) * (c + .96) / 3; f = lambda u, k: ramp_y(u) + (ramp_top(u) - ramp_y(u)) * k
+                for c in range(4):
+                    u0, u1 = a0 + (a1 - a0) * (c + .04) / 4, a0 + (a1 - a0) * (c + .96) / 4; f = lambda u, k: ramp_y(u) + (ramp_top(u) - ramp_y(u)) * k
                     bb = b_in - sb * 0.02; k0, k1 = (r + .05) / nv, (r + .95) / nv
                     m.quad(W(u0, bb, f(u0, k0)), W(u1, bb, f(u1, k0)), W(u1, bb, f(u1, k1)), W(u0, bb, f(u0, k1)), tone(C["wall"], i * 131 + r * 17 + c * 5 + (sb > 0), .11))
         e = W(RAMP_L, b_in, 0)                                                     # 끝 막음

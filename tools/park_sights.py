@@ -17,7 +17,7 @@ import park_plaza as PLAZA_
 from park_plaza import bench as seat
 
 PINK, GREY, BRICK, BRICK2, GRAN = (hexcol(c) for c in ("#bea5a0", "#b8b1aa", "#c07f68", "#b4745d", "#c2beb4"))
-HUES = ("#d8447f", "#e2557a", "#f4eef0", "#cf3350", "#e8662e", "#a83a9a")
+HUES = ("#d8447f", "#e2557a", "#f4eef0", "#cf3350", "#c8327a", "#a83a9a")   # 사진 023·047: 주황 철쭉은 없어요 (분홍·빨강·흰색·자주)
 
 
 def arc(P):

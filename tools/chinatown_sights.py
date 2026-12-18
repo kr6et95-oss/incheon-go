@@ -390,7 +390,8 @@ def photo_zone(G, c, yaw):
     for a in np.linspace(0, 2 * math.pi, 18, endpoint=False): q = np.array([2.75 + 1.53 * math.cos(a), 1.85 + 1.53 * math.sin(a), 1.06]); L.beam(q + [-.07, 0, 0], q + [.07, 0, 0], .05, .02, hexcol("#f3d27a")); L.beam(q + [0, -.07, 0], q + [0, .07, 0], .05, .02, hexcol("#f3d27a"))
     rr = np.random.default_rng(5)
     for k in range(26): a = k * .2417 * math.pi; r = .72 + .34 * rr.random(); tube(L, [(2.75 + r * math.cos(a + t * .9), 1.85 + r * math.sin(a + t * .9) * .95, 1.12 + .05 * math.sin(t * 6)) for t in np.linspace(0, 1, 6)], [.055] * 6, hexcol("#f6efd9"), n=6)
-    for k in range(24): a, r = k * 2.4, .16 + .03 * k; sphere(L, 2.75 + r * math.cos(a), 1.85 + r * math.sin(a), 1.1, .2, hexcol(("#2b1a14", "#3a241b", "#23150f")[k % 3]), seg=8, rings=4, sy=.9)
+    ellipsoid(L, (2.75, 1.8, 1.1), (.17, .68, .76), math.pi / 2, hexcol("#2a1912"), n=22, k=9)          # 짜장: 면 위에 윤기 나는 납작한 소스 한 덩이 (검은 구슬 더미가 아니라)
+    for k in range(9): a, r = k * 2.4, .18 + .05 * k; sphere(L, 2.75 + r * math.cos(a), 1.8 + r * .9 * math.sin(a), 1.24 - .012 * k, .075 + .01 * (k % 3), hexcol(("#4a2c1c", "#5b3a22", "#3b2316")[k % 3]), seg=7, rings=4, sy=.7)   # 고기·양파 건더기
     ellipsoid(L, (2.9, 2.15, 1.32), (.1, .27, .24), math.pi / 2, wh, n=12, k=7); sphere(L, 2.9, 2.15, 1.42, .14, yl, seg=10, rings=6)
     for k in range(7): sphere(L, 2.45 + .12 * math.cos(k * 2), 1.5 + .13 * math.sin(k * 2.3), 1.32, .055, hexcol("#6fa83a"), seg=6, rings=4)
     for s in (0, .28): L.beam((2.95 + s, 2.2, 1.3), (4.25 + s, 4.15 - s * .3, 1.15), .085, .085, hexcol("#b9854a"))
