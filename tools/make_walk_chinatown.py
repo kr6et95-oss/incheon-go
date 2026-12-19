@@ -3633,16 +3633,71 @@ for flock, (c_, n_) in enumerate((((MON[0] - 6, MON[1] + 5), 9), ((414.0, 42.0),
             for b_ in (-.05,-.1): MD.beam(bird_point(b_,.212,side*.076),bird_point(b_-.03,.15,side*.095),.02,.008,slate)
 
 # ── 사람들 ────────────────────────────────────────────────────────────
+# 제물량로 찻길 위(횡단보도 둘레)에 뽑힌 사람은 차가 뚫고 지나가요 → 패루 쪽 횡단보도 끝 보도에서 신호를 기다리게 옮겨요.
+# 자리는 찻길 기준(t = JUNCTION 에서 찻길 따라, co = 찻길 가운데에서 동쪽으로): 줄무늬 띠(t -2.90 ~ 2.06) 양옆 바깥,
+# 난간 끝 기둥(t ±3.7 부터, co 7.62)과 패루 돌받침 사이 보도. 패루가 찻길과 12° 비스듬해서 패루 축으로 잡으면 찻길·줄무늬 끝에 걸려요.
+# 한 자리에 한 사람만(앞뒤 0.8 m 넘게), 줄무늬를 건너 패루로 걷는 길은 비워요. 높이는 그 자리 보도 윗면을 모형에서 직접 읽어요.
+_cf = np.array(gt, float) / np.linalg.norm(gt); _cf = -_cf if _cf @ (JUNCTION - np.array(gp)) < 0 else _cf   # 패루 → 찻길 쪽
+_cl = np.array([-_cf[1], _cf[0]])
+CW0 = JUNCTION - ROAD_AXIS * .42                                                                    # 횡단보도 가운데(줄무늬와 같은 축)
+CW_SLOTS = [(t_, co_, back_, JUNCTION + ROAD_AXIS * t_ + ROAD_EAST * co_) for t_, co_, back_ in
+            ((-3.3, 8.1, 0), (-3.45, 8.95, 1), (2.6, 8.0, 0), (-3.35, 9.8, 2))]   # 남쪽(t+)은 난간·돌받침 사이가 좁아 한 자리만
+def _cw_check():
+    """기다리는 자리가 찻길·줄무늬·패루 돌받침·난간 기둥과 겹치지 않는지 만들 때 확인해요(어기면 멈춰요)."""
+    posts = [JUNCTION + ROAD_EAST * 7.62 + ROAD_AXIS * s_ * t_ for s_ in (-1, 1) for t_ in np.arange(3.7, 16.5, 1.6)]
+    bases = [(s_ * 2.9, .625, .85) for s_ in (-1, 1)] + [(s_ * 6.1, .75, .875) for s_ in (-1, 1)]            # (옆 l, 반너비, 반깊이) — chinatown_gates.first_gate
+    for k_, (t_, co_, _, q_) in enumerate(CW_SLOTS):
+        rel = q_ - np.array(gp, float); l_, d_ = float(rel @ _cl), float(rel @ _cf)
+        gap_b = min(math.hypot(max(0., abs(l_ - bl) - bw), max(0., abs(d_) - bd)) for bl, bw, bd in bases)
+        gap_p = min(float(np.hypot(*(q_ - pp))) for pp in posts)
+        gap_o = min([float(np.hypot(*(q_ - o_[3]))) for o_ in CW_SLOTS if o_ is not CW_SLOTS[k_]])
+        print(f"crosswalk slot t {t_:+.2f} co {co_:.2f} -> ({q_[0]:.2f}, {q_[1]:.2f}) base {gap_b:.2f} post {gap_p:.2f} other {gap_o:.2f}")
+        assert co_ >= 7.9 and (t_ <= -2.9 - .3 or t_ >= 2.06 + .25), "자리가 찻길이나 줄무늬 위예요"
+        assert gap_b >= .5 and gap_p >= .45 and gap_o >= .8, "자리가 돌받침·난간 기둥·다른 사람과 너무 가까워요"
+_cw_check()
+_SURF = []
+def surface_y(x, z, near):
+    """(x, z) 를 덮는 눕힌 면 가운데 near 둘레(아래 1 m ~ 위 0.6 m)의 가장 높은 윗면 높이. 없으면 None.
+    처음 부를 때의 m·MD 면을 봐요(다 쓰면 _SURF.clear() 로 비워요). 큰 삼각형도 놓치지 않게 삼각형 테두리 상자로 골라요."""
+    if not _SURF:
+        for M_ in (m, MD):
+            P_ = np.asarray(M_.p, np.float32); I_ = np.asarray(M_.i, np.int64).reshape(-1, 3)
+            X_, Z_ = P_[:, 0][I_], P_[:, 2][I_]; _SURF.append((P_, I_, X_.min(1), X_.max(1), Z_.min(1), Z_.max(1)))
+    best = None
+    for P_, I_, x0_, x1_, z0_, z1_ in _SURF:
+        T_ = I_[(x0_ <= x + 1e-4) & (x1_ >= x - 1e-4) & (z0_ <= z + 1e-4) & (z1_ >= z - 1e-4)]
+        if not len(T_): continue
+        A, B, C_ = (P_[T_[:, j]].astype(float) for j in range(3))
+        v0, v1, v2 = B[:, [0, 2]] - A[:, [0, 2]], C_[:, [0, 2]] - A[:, [0, 2]], np.array([x, z]) - A[:, [0, 2]]
+        den = v0[:, 0] * v1[:, 1] - v1[:, 0] * v0[:, 1]; ok = np.abs(den) > 1e-9; dd = np.where(ok, den, 1.0)
+        u = (v2[:, 0] * v1[:, 1] - v1[:, 0] * v2[:, 1]) / dd; v = (v0[:, 0] * v2[:, 1] - v2[:, 0] * v0[:, 1]) / dd
+        y = A[:, 1] + u * (B[:, 1] - A[:, 1]) + v * (C_[:, 1] - A[:, 1])
+        nrm = np.cross(B - A, C_ - A); ny = np.abs(nrm[:, 1]) / (np.linalg.norm(nrm, axis=1) + 1e-12)
+        sel = ok & (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6) & (ny > .7) & (y < near + .6) & (y > near - 1.0)
+        if sel.any(): yy = float(y[sel].max()); best = yy if best is None else max(best, yy)
+    return best
 def people_on(r, n, spread=0.8):
     T, N = normals(r["P"])
     for _ in range(n):
         i = rnd.i(len(r["P"])); p = r["P"][i] + N[i] * rnd.u(-r["hw"] * spread, r["hw"] * spread)
         if not (IX0 < p[0] < IX1 and IZ0 < p[1] < IZ1): continue
         yaw = -math.atan2(T[i][1], T[i][0]) + rnd.pick([0.0, np.pi]) + rnd.u(-0.4, 0.4)
+        cw_ = p - CW0; co_, ct_ = float(cw_ @ ROAD_EAST), float(cw_ @ ROAD_AXIS); mm_ = m; moved_ = False
+        if abs(co_) < 7.9 and abs(ct_) < 14:
+            if CW_SLOTS:                                                                               # 가장 가까운 쪽 자리, 같은 쪽이면 앞줄부터 (t 는 둘 다 JUNCTION 기준)
+                k_ = min(range(len(CW_SLOTS)), key=lambda j: abs(CW_SLOTS[j][0] - (ct_ - .42)) + .3 * CW_SLOTS[j][2]); p = CW_SLOTS.pop(k_)[3]
+                yaw = math.atan2(ROAD_EAST[1], -ROAD_EAST[0]) + .25 * math.sin(p[0] * 2.1 + p[1])            # 찻길(역) 쪽을 봐요
+                i = int(np.argmin(np.hypot(*(r["P"] - p).T))); moved_ = True
+            else: mm_ = Mesh()                                                                         # 자리가 다 찼으면 세우지 않아요(뽑기 순서는 그대로 — 다른 사람·나무 자리가 안 바뀌게)
         st_ = road_style(r); o_ = abs(float((p - r["P"][i]) @ N[i])); main_ = r["name"] == "차이나타운로44번길" and np.ptp(r["P"][:, 0]) > 120
         edge_ = (min(1.75, r["hw"] * .42) if main_ else min(2.7, r["hw"] * .62)) + .44
-        crowd_person(m, p[0], p[1], yaw, rnd, y=H1(*p) + LAYER.get(st_, .06) + (.085 if st_ == "sett" and r["hw"] > 3 and o_ > edge_ else 0))
+        y_ = H1(*p) + LAYER.get(st_, .06) + (.085 if st_ == "sett" and r["hw"] > 3 and o_ > edge_ else 0)
+        if moved_:
+            sy_ = surface_y(float(p[0]), float(p[1]), y_); print("crosswalk waiter", np.round(p, 2).tolist(), "y", round(y_, 3), "->", None if sy_ is None else round(sy_, 3))
+            if sy_ is not None: y_ = sy_
+        crowd_person(mm_, p[0], p[1], yaw, rnd, y=y_)
 people_on(MAIN, 26)
+_SURF.clear()                                                                                       # 높이 읽기용 면 복사본은 이제 필요 없어요(메모리)
 for nm, n in (("차이나타운로", 14), ("차이나타운로55번길", 8), ("신포로23번길", 14), ("신포로27번길", 6)):
     _rs = [r for r in ROADS if r["name"] == nm and r["kind"] != "steps"]                                 # 계단 위에는 서 있는 사람을 두지 않아요(걷는 길을 막지 않게)
     for r in _rs: people_on(r, n // max(1, len(_rs)) + 1)
