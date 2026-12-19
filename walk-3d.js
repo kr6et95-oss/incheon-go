@@ -807,8 +807,19 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     for (let k = 0; k < LAYERS; k++) { const yc = layers[(j * W + i) * LAYERS + k]; if (yc === NOV) continue; const y = yc / 100; if (Math.abs(y - h) < 1.5 && (best === null || Math.abs(y - h) < Math.abs(best - h))) best = y; }
     return best;
   };
+  // 걷는 사람의 길 짜기(planWalk): (x, z) 의 모든 바닥 높이와, 높이 y 에 선 몸이 벽·나무줄기·서 있는 사람에 걸리는지
+  const floorsAt = (x, z) => {
+    const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL), L = [];
+    if (i >= 0 && j >= 0 && i < W && j < H) for (let k = 0; k < LAYERS; k++) { const y = layers[(j * W + i) * LAYERS + k]; if (y !== NOV && y >= minWalkC) L.push(y / 100); }
+    return L;
+  };
+  const wallAt = (x, z, y) => {
+    const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
+    return i >= 0 && j >= 0 && i < W && j < H && walled(j * W + i, cmY(y));
+  };
   // 장면이 뜬 뒤에 불러온 모형(걸을 수 있는 둘레 랜드마크: 문자박물관 동산 등)의 바닥·벽을 걸을 곳 지도에 더해요
   const addObject = (obj, skip = [], bury = []) => {
+    api.rev++;                                                             // 바닥이 바뀌었으니 걷는 사람 길을 다시 짜요
     obj.updateMatrixWorld(true);
     obj.traverse((m) => { if (m.isMesh && m.visible && !skip.includes(m.material?.name)) addMesh(m, bury.includes(m.material?.name)); });
   };
@@ -826,7 +837,8 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     for (const [dx, dz] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) { const c = ceilingAt(x + dx, z + dz, h); if (c === null) return null; lo = Math.min(lo, c); hi = Math.max(hi, c); }
     return hi - lo < 50 ? lo / 100 : null;
   };
-  return { findHome, pinched, surface, dropAt, nearest, findPath, pathStats, camBlocked, floorNear, addObject, ceilingAbove, cell: CELL };
+  const api = { findHome, pinched, surface, dropAt, nearest, findPath, pathStats, camBlocked, floorNear, floorsAt, wallAt, addObject, ceilingAbove, cell: CELL, rev: 0 };
+  return api;
 }
 
 // ── 화면 ─────────────────────────────────────────────────────────────────────
@@ -2668,17 +2680,19 @@ function addCrowd(scene, list, grid, crowd, lines = null) {
     return true;
   };
   let n = 0;
-  const spawn = (tpl, base, yaw, len, speed, phase, ground) => {
+  const spawn = (tpl, base, yaw, len, speed, phase, ground, side = 0) => {
     const obj = tpl.obj.clone(true); obj.name = `walkerc${n++}`;
     obj.position.copy(base); obj.rotation.set(0, yaw, 0, "YXZ"); scene.add(obj);
-    list.push({ obj, kind: "cruise", phase, base, yaw, yawNow: yaw, len, speed, steady: true, ground, gy: base.y, cull: 110 });   // 더 세운 사람은 110 m 안에서만 그려요(그리기 부담 줄이기)
+    list.push({ obj, kind: "cruise", phase, base, yaw, yawNow: yaw, len, speed, steady: true, ground, gy: base.y, side, cull: 110 }); const item = list[list.length - 1];   // 더 세운 사람은 110 m 안에서만 그려요(그리기 부담 줄이기)
     // 팔다리: 본뜬 사람의 흔들기를 새 빠르기에 맞춰요 (네 팔다리가 같은 만큼 박자를 옮겨 서로 어긋나지 않게)
     const shift = rnd() * Math.PI * 2;
     for (const limb of obj.children) {
       const src = byName.get(limb.name); if (src?.kind !== "stride") continue;
       list.push({ obj: limb, kind: "stride", speed: src.speed * (speed / tpl.speed), amp: src.amp, phase: src.phase + shift, base: limb.position.clone(), yaw: 0 });
     }
+    return item;
   };
+  const together = (a, b) => { a.mate = b; b.mate = a; };                  // 나란히 걷는 둘은 길도 같이 짜요 (한쪽만 일찍 돌아서지 않게)
   if (grid && lines?.length) {
     const taken = walkers.map((w) => [w.base.x + Math.cos(w.yaw) * w.len / 2, w.base.z - Math.sin(w.yaw) * w.len / 2]);
     const order = lines.map((l, i) => [rnd(), i]).sort((a, b) => a[0] - b[0]).map(([, i]) => lines[i]);
@@ -2692,10 +2706,12 @@ function addCrowd(scene, list, grid, crowd, lines = null) {
       taken.push([mx, mz]);
       const tpl = walkers[Math.floor(rnd() * walkers.length)], speed = 0.95 + rnd() * 0.4, phase = rnd() * 2;
       const pair = rnd() < 0.33 && okLine(line, 0.7) && okLine(line, -0.7);
+      const two = [];
       for (const off of pair ? [-0.35, 0.35] : [0]) {
         const base = new THREE.Vector3(x + Math.sin(yaw) * off, y + 0.04, z + Math.cos(yaw) * off);
-        spawn(pair && off > 0 ? walkers[Math.floor(rnd() * walkers.length)] : tpl, base, yaw, len, speed, phase, true);
+        two.push(spawn(pair && off > 0 ? walkers[Math.floor(rnd() * walkers.length)] : tpl, base, yaw, len, speed, phase, true, off));
       }
+      if (pair) together(two[0], two[1]);
       placed++;
     }
   }
@@ -2709,7 +2725,8 @@ function addCrowd(scene, list, grid, crowd, lines = null) {
       const speed = pair ? it.speed : it.speed * (0.82 + rnd() * 0.36);
       const phase = pair ? it.phase : (it.phase + ((j + 1) * 2) / (crowd + 1) + (rnd() - 0.5) * 0.3) % 2;
       const base = it.base.clone(); base.x += Math.sin(it.yaw) * off; base.z += Math.cos(it.yaw) * off;
-      spawn(tpl, base, it.yaw, it.len, speed, phase, it.ground);
+      const extra = spawn(tpl, base, it.yaw, it.len, speed, phase, it.ground, pair ? off : 0);
+      if (pair) { it.side = -off; together(it, extra); }
     }
   }
 }
@@ -3101,8 +3118,91 @@ function updateWakes(t, dt) {
   }
 }
 
+// 언덕·계단을 걷는 사람의 길: 0.5 m 마다 디딜 바닥과 옆으로 비킬 거리를 한 번에 골라 둬요(가장 싼 길 찾기).
+// 매 순간 가까운 바닥을 따라가면 수레·화단을 딛고 올라가 그대로 허공을 걷거나 땅속으로 꺼졌어요(2026-12-19).
+// 비키는 쪽은 길 옆(sin yaw, cos yaw)으로 1.5 m 까지, 몸이 벽·나무줄기·서 있는 사람에 걸리거나 머리 밑에 다른 바닥이 지나는 자리·찻길은 피해요.
+const WALK_STEP = 0.25, WALK_SIDE = 6;
+function carLines(movers) {
+  const L = [], seen = new Set();                                          // 같은 길을 여러 대가 달려도 길은 한 번만 적어요
+  const add = (...v) => { const k = v.map((x) => Math.round(x * 10)).join(); if (!seen.has(k)) { seen.add(k); L.push(v); } };
+  for (const it of movers) {
+    if (it.kind !== "drive" || it.air) continue;
+    if (it.path) { for (let i = 1; i < it.path.length; i++) add(it.path[i - 1][0], it.path[i - 1][2], it.path[i][0], it.path[i][2], (it.path[i - 1][1] + it.path[i][1]) / 2); continue; }
+    const n = it.wave ? Math.ceil(it.len / 6) : 1; let a = null;
+    for (let i = 0; i <= n; i++) {
+      const x = it.base.x + Math.cos(it.yaw) * it.len * i / n, z = it.base.z - Math.sin(it.yaw) * it.len * i / n + (it.wave ? it.wave[0] * (Math.sin(x / it.wave[1]) - Math.sin(it.base.x / it.wave[1])) : 0);
+      if (a) add(a[0], a[1], x, z, it.base.y); a = [x, z];
+    }
+  }
+  return L;
+}
+function planWalk(it, grid, cars) {
+  const n = Math.max(2, Math.ceil(it.len / 0.5) + 1), dx = Math.cos(it.yaw), dz = -Math.sin(it.yaw), sx = Math.sin(it.yaw), sz = Math.cos(it.yaw);
+  const ex = it.base.x + dx * it.len, ez = it.base.z + dz * it.len, M = 4;
+  const near = cars.filter(([ax, az, bx, bz]) => Math.max(ax, bx) > Math.min(it.base.x, ex) - M && Math.min(ax, bx) < Math.max(it.base.x, ex) + M && Math.max(az, bz) > Math.min(it.base.z, ez) - M && Math.min(az, bz) < Math.max(it.base.z, ez) + M);
+  const onRoad = (x, z, y) => near.some(([ax, az, bx, bz, cy]) => { if (Math.abs(cy - y) > 2.5) return false; const ux = bx - ax, uz = bz - az, u = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz || 1))); return Math.hypot(x - ax - ux * u, z - az - uz * u) < 1.8; });
+  const beside = (x, z, y, r) => grid.wallAt(x + sx * r, z + sz * r, y) || grid.wallAt(x - sx * r, z - sz * r, y);
+  let prev = null; const cols = [];
+  for (let i = 0; i < n; i++) {
+    const s = (it.len * i) / (n - 1), col = [];
+    for (let o = -WALK_SIDE; o <= WALK_SIDE; o++) {
+      if (it.side && o * it.side < 0) continue;
+      const w = o * WALK_STEP, x = it.base.x + dx * s + sx * w, z = it.base.z + dz * s + sz * w, floors = grid.floorsAt(x, z);
+      for (const y of floors.length ? floors : [null]) {
+        let c = Math.abs(o) * 0.06, bad = y === null;
+        if (bad) c += 12;
+        else {
+          if (floors.some((f) => f > y + 0.12 && f < y + 1.7)) { c += 8; bad = true; }
+          if (near.length && onRoad(x, z, y)) { c += 30; bad = true; }
+          if (grid.wallAt(x, z, y)) { c += 8; bad = true; }
+          else if (beside(x, z, y, 0.25) || grid.wallAt(x + dx * 0.25, z + dz * 0.25, y) || grid.wallAt(x - dx * 0.25, z - dz * 0.25, y)) c += 1.5;   // 어깨가 스치지 않게 조금 떨어져요
+          else if (beside(x, z, y, 0.5)) c += 0.8;
+        }
+        let best = Infinity, from = -1, fy = y;
+        if (!prev) { best = y === null ? 0 : Math.abs(y - it.base.y) * 2; if (y === null) fy = it.base.y; }
+        else for (let k = 0; k < prev.length; k++) {
+          const p = prev[k], d = Math.abs(p.o - o); if (d > 1) continue;
+          const h = y === null ? 0 : Math.abs(y - p.y), q = p.c + d * 0.25 + (h < 0.45 ? h * 0.3 : 3 + (h - 0.45) * 15);
+          if (q < best) { best = q; from = k; if (y === null) fy = p.y; }
+        }
+        if (best < Infinity) col.push({ o, y: fy, c: best + c, from, bad });
+      }
+    }
+    cols.push(prev = col);
+  }
+  let k = prev.reduce((b, p, i) => (p.c < prev[b].c ? i : b), 0);
+  const ys = new Float32Array(n), os = new Float32Array(n), bad = [];
+  for (let i = n - 1; i >= 0; i--) { const p = cols[i][k]; ys[i] = p.y; os[i] = p.o * WALK_STEP; bad[i] = p.bad; k = p.from; }
+  return { ys, os, bad, n };
+}
+// 짠 길을 걷는 사람(나란히 걷는 짝이면 둘이 함께)에게 줘요. 비켜 갈 틈이 없는 곳이 있으면 막히지 않은 가장 긴 구간만 오가요.
+function layWalk(it, movers, grid) {
+  const who = it.mate ? [it, it.mate] : [it], cars = movers.cars || (movers.cars = carLines(movers));
+  const R = who.map((w) => { const L = w.line || (w.line = { base: w.base.clone(), len: w.len }); w.base.copy(L.base); w.len = L.len; return planWalk(w, grid, cars); });
+  const n = Math.min(...R.map((r) => r.n)), ds = it.len / (n - 1); let a = 0, b = -1, from = 0;
+  for (let i = 0; i <= n; i++) {
+    const bad = i === n || R.some((r) => r.bad[i]);
+    if (!bad && (i === from || R.every((r) => Math.abs(r.ys[i] - r.ys[i - 1]) < 0.6))) continue;
+    if (i - 1 - from > b - a) { a = from; b = i - 1; }
+    from = bad ? i + 1 : i;
+  }
+  who.forEach((w, q) => {
+    if ((b - a) * ds < 2) { w.plan = { none: true, rev: grid.rev }; return; }   // 오갈 곳이 없으면 세우지 않아요
+    const ys = R[q].ys.slice(a, b + 1), os = R[q].os.slice(a, b + 1), raw = os.slice(), m = ys.length, dx = Math.cos(w.yaw), dz = -Math.sin(w.yaw);
+    for (const A of [ys, os, os]) { let p = A[0]; for (let i = 1; i < m - 1; i++) { const v = A[i]; A[i] = (p + 2 * v + A[i + 1]) / 4; p = v; } }   // 모서리 없이 부드럽게
+    w.base.x += dx * a * ds; w.base.z += dz * a * ds; w.len = (b - a) * ds;
+    const hits = (i, o) => [-0.25, 0, 0.25].filter((e) => grid.wallAt(w.base.x + dx * (i * ds + e) - dz * o, w.base.z + dz * (i * ds + e) + dx * o, ys[i])).length;
+    for (let i = 1; i < m - 1; i++) if (hits(i, os[i]) > hits(i, raw[i])) os[i] = raw[i];   // 부드럽게 깎다가 벽·나무에 닿으면 그 자리만 원래대로
+    w.plan = { ys, os, n: m, rev: grid.rev };
+  });
+}
+// 장면이 처음 보이기 전에 둘레 사람들의 길을 미리 짜 둬요 (늦게 툭 나타나지 않게)
+function layNearWalks(movers, grid) {
+  for (const it of movers) if (it.kind === "cruise" && it.steady && it.ground && it.plan?.rev !== grid.rev && Math.hypot(it.base.x - me.pos.x, it.base.z - me.pos.z) < (it.cull || 150)) layWalk(it, movers, grid);
+}
+
 function animateMovers(movers, t, dt) {
-  const loop = movers.loop;
+  const loop = movers.loop; let planT = 0;
   if (movers.lantern) movers.lantern.emissiveIntensity = fun.night*.39;
   for (const it of movers) {
     const { obj, phase } = it;
@@ -3146,20 +3246,23 @@ function animateMovers(movers, t, dt) {
       else { const s = 0.8 + 0.2 * Math.sin(t * 1.6 + phase); obj.scale.set(1 + (1 - s) * 0.3, s, 1 + (1 - s) * 0.3); }
     } else if (it.kind === "cruise") {
       // 정해진 길(처음 뱃머리 방향으로 len m)을 오가요. 끝에서 천천히 돌아서요.
+      const onFoot = it.steady && it.ground && world?.grid;
+      if (onFoot && it.plan?.rev !== world.grid.rev) {                      // 언덕·계단을 걷는 사람: 처음 보일 때(바닥이 바뀌면 다시) 길을 짜요
+        if (planT > 4) { if (!it.plan) { obj.visible = false; continue; } }   // 한 화면에 4 ms 까지만 (남은 사람은 다음 화면에)
+        else { const t0 = performance.now(); layWalk(it, movers, world.grid); planT += performance.now() - t0; }
+        obj.visible = true;
+      }
+      if (onFoot && it.plan.none) { obj.visible = false; continue; }
       const u = ((t * it.speed) / it.len + phase) % 2, fwd = u < 1;
-      const s = it.len * (fwd ? u : 2 - u), want = it.yaw + (fwd ? 0 : Math.PI);
-      let diff = want - it.yawNow; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); it.yawNow += diff * Math.min(1, dt * 1.2);
+      const s = it.len * (fwd ? u : 2 - u); let want = it.yaw + (fwd ? 0 : Math.PI), off = 0;
+      if (onFoot) {                                                         // 짜 둔 길의 높이를 따라가고, 나무·기둥은 옆으로 비켜요
+        const P = it.plan, f = Math.min(P.n - 1.001, (s / it.len) * (P.n - 1)), i = Math.floor(f), m = P.os[i + 1] - P.os[i];
+        it.gy = P.ys[i] + (P.ys[i + 1] - P.ys[i]) * (f - i); off = P.os[i] + m * (f - i);
+        want -= Math.atan((m * (P.n - 1)) / it.len);
+      }
+      let diff = want - it.yawNow; diff = Math.atan2(Math.sin(diff), Math.cos(diff)); it.yawNow += diff * Math.min(1, dt * (onFoot ? Math.max(1.2, 4 - Math.abs(diff) * 2.4) : 1.2));   // 옆으로 비킬 때(조금 돌 때)는 빨리, 끝에서 돌아설 때는 천천히
       if (it.steady) {                                                     // 걷는 사람: 출렁이지 않고 걸음마다 살짝 통통
-        const x = it.base.x + Math.cos(it.yaw) * s, z = it.base.z - Math.sin(it.yaw) * s;
-        if (it.ground && world?.grid) {                                   // 언덕·계단: 발밑 땅 높이를 따라가요
-          let g = world.grid.floorNear(x, z, it.gy + 0.3);
-          if (g !== null && it.gyOk && g > it.gy + 0.75) g = null;   // 화단·담 턱처럼 한 번에 0.75 m 넘게 높은 바닥은 타고 오르지 않아요 (계단 한 칸은 낮아요)
-          // 길 조각이 늦게 불러지면 비탈·벽면을 타고 아래로 빠질 수 있어요 → 처음 높이 둘레에 바닥이 있고 그쪽이 훨씬 가까우면 그리로 돌아와요
-          const gb = Math.abs(it.gy - it.base.y) > 1 ? world.grid.floorNear(x, z, it.base.y + 0.3) : null;
-          if (gb !== null && (g === null || Math.abs(gb - it.base.y) < Math.abs(g - it.base.y) - 1)) g = gb;
-          // 한 번에 2 m 넘게 꺼지는 땅은 무시해요
-          if (g !== null && g > it.gy - 2) { it.gy += (g - it.gy) * Math.min(1, dt * 12); it.gyOk = true; }
-        }
+        const x = it.base.x + Math.cos(it.yaw) * s + Math.sin(it.yaw) * off, z = it.base.z - Math.sin(it.yaw) * s + Math.cos(it.yaw) * off;
         obj.position.set(x, (it.ground ? it.gy : it.base.y) + (it.npc ? 0 : Math.abs(Math.sin(t * it.speed * 4.2 + phase)) * 0.035), z);
         obj.rotation.set(0, it.yawNow, 0, "YXZ");
         if (it.npc) {                                                      // 가까운 사람만 팔다리를 움직여요 (멀면 그대로 두어 부담 줄이기)
@@ -3513,6 +3616,7 @@ async function open(id) {
     }
   } catch { /* 그대로 */ } finally { raycaster.far = Infinity; }
   updateCount();
+  if (world.movers && world.grid) layNearWalks(world.movers, world.grid);
   try { renderer.render(scene, camera); } catch { /* 첫 화면은 아래 그리기에서 다시 그려요 */ }   // 낮 셰이더를 먼저 엮고 나서 밤 것을 줄 세워요
   warmNight();
   ui.loading.hidden = true;
