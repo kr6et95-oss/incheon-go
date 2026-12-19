@@ -1321,8 +1321,10 @@ async function buildWorld(def) {
     const [hx, hz, hr, hy = 0] = wm.harborAt; harbor.rotation.y = hr; harbor.position.set(hx, hy, hz); harbor.updateMatrixWorld(true);
     const cut = harbor.userData.cut;
     if (cut && wm.harborCut?.length > 2) { wm.harborCut.slice(0, 16).forEach(([x, z], i) => cut.uCut.value[i].set(x, z)); cut.uCutN.value = Math.min(16, wm.harborCut.length); }
-    if (wm.harborDrop?.length > 2) dropFarBuildings(harbor, wm.harborDrop);
-    // 먼 풍경은 차이나타운 장면 자리를 비워 두고 만들었어요. 여기서는 그 자리가 멀리 보이니 낮은 품질 모형으로 늘 채워요.
+  }
+  // 장면이 덮는 자리의 먼 건물은 통째로 빼요(다른 장면으로 옮긴 먼 풍경 · 장면 밖으로 이어 붙인 홍예문 길 둘레)
+  if (harbor && wm.harborDrop?.length > 2) dropFarBuildings(harbor, wm.harborDrop);
+  if (harbor && wm.harborAt) {   // 먼 풍경은 차이나타운 장면 자리를 비워 두고 만들었어요. 여기서는 그 자리가 멀리 보이니 낮은 품질 모형으로 늘 채워요.
     harbor.traverse((o) => { if (o.isMesh && (o.name || o.parent?.name || "").startsWith("harbor-lod")) { o.visible = true; if (harbor.userData.wall) o.material = harbor.userData.wall; } });
   }
   if (harbor) { root.add(harbor); extras.farView = null; extras.ground = false; extras.backdrop = []; }   // 실제 지도로 만든 먼 풍경이 있으면 어림 배경(둘레 땅·마을·섬) 대신 써요
@@ -5015,6 +5017,16 @@ function makeNightGlow(N, spots) {
           light.color.set(0xffbc82);
           light.intensity = 12*night*fade*away*(1-THREE.MathUtils.smoothstep(reach,0,8));
         }
+        return;
+      }
+      const gate = N.gate, dg = gate ? Math.hypot(pos.x-gate.at[0], pos.z-gate.at[1]) : 999;
+      if (dg < 90) {   // 홍예문: 남북 두 길 바닥에서 돌문 앞면을 올려 비춰요
+        if (zone !== "gate") {
+          zone = "gate";
+          lights.forEach((light,i) => { const sp = gate.spots[i]; light.position.set(...sp.at); light.target.position.set(...sp.to); light.color.set(sp.color || "#ffffff"); light.angle = sp.angle ?? .6; light.userData.power = 75*(sp.power || 1); });
+        }
+        const fade = 1-THREE.MathUtils.smoothstep(dg,60,90);
+        for (const light of lights) light.intensity = night * fade * light.userData.power;
         return;
       }
       const local = d<72, next = local ? "club" : "park";

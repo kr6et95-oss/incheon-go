@@ -118,9 +118,11 @@ def build(G):
             for s in (-1, 1): q = at(a) + n(a) * s * (2.95 - abs(rr.normal(0, .25))); w = rr.uniform(0, 6.28); r = rr.uniform(.02, .036); in_e(q) or MD.quad(*[(q[0] + r * f_ * math.cos(w + v), H1(*at(a)) + .172, q[1] + r * f_ * math.sin(w + v)) for v, f_ in PETAL], hexcol(("#f7d5de", "#f3c1cf", "#fbe4ea")[int(rr.integers(3))]))
         if tail == "5622":                                                                            # 장면 끝: 산울타리와 차 막이 말뚝으로 길을 맺어요
             e, t_ = at(L), np.array([n(L)[1], -n(L)[0]]); t_ = t_ if t_[0] > 0 else -t_
-            for u in np.linspace(-2.7, 2.7, 5): q = e - t_ * .7 + n(L) * u; lathe(m, q[0], q[1], [(.13, H1(*q) - .2), (.13, H1(*q) + .75), (.16, H1(*q) + .8), (.05, H1(*q) + .95)], GRAN, seg=10)
-            for u in np.arange(-4.6, 4.7, .75): q = e + t_ * .6 + n(L) * u; bush("hedge", q[0], q[1], H1(*q), .72, 1.35, yaw=-math.atan2(n(L)[1], n(L)[0]))
-            for u in (-3.6, 0, 3.6): q = e + t_ * 3.2 + n(L) * u; plant("zelkova", q[0], q[1], H1(*q) - .1, 8.0); occ(q, 2)
+            through = G.get("HONGYE")                                                                 # 홍예문 길이 이어지면 말뚝 셋만(차는 막고 사람은 지나가요)
+            for u in ((-2.1, 0., 2.1) if through else np.linspace(-2.7, 2.7, 5)): q = e - t_ * .7 + n(L) * u; lathe(m, q[0], q[1], [(.13, H1(*q) - .2), (.13, H1(*q) + .75), (.16, H1(*q) + .8), (.05, H1(*q) + .95)], GRAN, seg=10)
+            if not through:
+                for u in np.arange(-4.6, 4.7, .75): q = e + t_ * .6 + n(L) * u; bush("hedge", q[0], q[1], H1(*q), .72, 1.35, yaw=-math.atan2(n(L)[1], n(L)[0]))
+                for u in (-3.6, 0, 3.6): q = e + t_ * 3.2 + n(L) * u; plant("zelkova", q[0], q[1], H1(*q) - .1, 8.0); occ(q, 2)
         if tail == "5622": continue
         last = -9; cols_ = [hexcol(v) for v in ("#d8342c", "#3d9a58", "#e8a02c", "#ec7f9c", "#3f74b8", "#e6cf3c", "#e2603a")]; kk = 0
         tie = [at(a) + n(a) * (3.1 if j % 2 else -3.1) for j, a in enumerate(np.arange(60, L - 24, 9.2))]      # 벚나무 사이에 건 색등 줄 (사진 046)

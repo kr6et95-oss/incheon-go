@@ -539,6 +539,15 @@ window.INCHEON_GO_WORLD = {
       camera: { zoom: 18.4, pitch: 62, bearing: 20 },
       // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/hongyemun/ATTRIBUTION.md 참고.
       model: { url: "./assets/hongyemun/hongyemun.glb?v=20261208cl", headingDeg: 20, brightness: 0.85 },
+      // 걸어 보기: 차이나타운·자유공원 장면을 같이 써요(자유공원 벚꽃길 동쪽 끝 → 송학로 → 홍예문 위 다리 · 양옆 돌계단 · 북쪽 절개지). tools/park_hongyemun.py
+      // 조각 글의 사실 확인: 한국민족문화대백과 '홍예문', 디지털 문화유산 위키 '홍예문', 서울신문(2012-07-25). assets/walk/ATTRIBUTION.md
+      walk: { scene: "paeru", start: "hy-start", startLook: "hy-gate", startPitch: .12, startDistance: 6, ambience: "산 공원 새소리 바람", fragments: [
+        { spot: "hy-north", title: "무지개 모양 돌문, 홍예문", text: "'홍예'는 무지개라는 뜻이에요. 돌을 무지개처럼 둥글게 쌓은 문이라서 홍예문이라고 불러요. 1906년에 공사를 시작해 1908년에 완성했어요.", michu: "와, 정말 무지개처럼 둥글다!" },
+        { spot: "hy-vault", title: "문 안의 붉은 벽돌", text: "문 안쪽 아래 벽은 다듬은 화강석으로 쌓고, 둥근 천장은 붉은 벽돌로 마무리했어요. 통로 폭이 4.5 m쯤이라 차가 한 대씩 지나가요.", michu: "천장을 올려다봐! 벽돌이 빼곡해." },
+        { spot: "hy-cut", title: "언덕을 깎아 낸 길", text: "항구 쪽 일본인 거주지에서 만석동 쪽으로 가는 길을 내려고 언덕을 9 m쯤 깎고, 양쪽에 마름모꼴로 다듬은 돌을 쌓아 축대를 만들었어요. 공사 중에 큰 바위가 나와 일이 오래 걸렸대요.", michu: "이 돌벽을 다 하나하나 쌓았다니!" },
+        { spot: "hy-top", title: "문 위를 지나는 길", text: "홍예문 위로는 송학로가 지나가요. 그래서 홍예문은 자유공원과 내동을 잇는 다리 노릇도 해요. 1960년대에는 이 난간에서 인천항과 팔미도가 보였대요.", michu: "발밑으로 차가 지나가!" },
+        { spot: "hy-sign", title: "인천의 문화유산", text: "홍예문은 일본 공병대가 만들었는데, 우리나라 사람과 중국 사람 일꾼들도 공사에 함께했어요. 2002년에 인천광역시 문화유산으로 지정되었어요.", michu: "100년도 더 된 문을 지금도 쓰고 있구나." },
+      ] },
     },
     {
       id: "macarthur-statue",
@@ -872,7 +881,7 @@ window.INCHEON_GO_WORLD = {
         start: "start", startLook: "gate", startPitch: .15,
         fwLift: 45,   // 불꽃놀이: 건물 위로 보이게 더 높이 쏘아요
         ambience: "차이나타운 골목 사람들",
-        model: { url: "./assets/walk/chinatown.glb?v=20261219b", parts: "./assets/walk/chinatown-movers.glb?v=20261219a", detail: "./assets/walk/chinatown-detail.glb?v=20261219a", harbor: "./assets/walk/harbor.glb?v=20261219a", harborMap: "./assets/walk/harbor-map.webp?v=20261216b", detailFar: 150, detailPhone: true, brightness: 0.95 },
+        model: { url: "./assets/walk/chinatown.glb?v=20261219c", parts: "./assets/walk/chinatown-movers.glb?v=20261219c", detail: "./assets/walk/chinatown-detail.glb?v=20261219c", harbor: "./assets/walk/harbor.glb?v=20261219a", harborMap: "./assets/walk/harbor-map.webp?v=20261216b", detailFar: 150, harborDrop: [[553.7,75.3],[687.9,115.5],[679.6,137.0],[694.4,155.0],[714.9,151.5],[731.2,131.5],[752.9,131.2],[774.1,120.4],[798.5,153.1],[808.7,160.3],[823.9,160.9],[834.2,149.9],[834.5,99.7],[827.5,64.0],[808.6,40.4],[793.5,33.0],[772.1,30.5],[782.0,14.4],[782.3,-1.2],[766.9,-15.2],[746.7,-11.2],[734.1,9.1],[701.1,32.5],[663.7,28.5],[604.2,34.1],[590.0,30.5],[556.2,33.2],[550.2,40.5],[550.0,68.5]], detailPhone: true, brightness: 0.95 },
         // 자유공원도 같은 장면이에요(아래 jayu-park 의 walk.scene). 맥아더 장군 동상은 지도 모형을 실제 자리·땅 높이에 세워요.
         neighbors: [{ id: "macarthur-statue", baseSpot: "mac-base", solid: true }],
         fragments: [

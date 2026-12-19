@@ -99,3 +99,12 @@
 - 광장(2023년 새 단장): 인천관광공사·가톨릭평화신문 사진을 보고 높이 칸·계단·경사로·십자가의 길 14처 벽돌 기둥·돌기둥·흰 성상 자리를 어림했어요(설계 도면은 아니에요). 14처 청동 부조와 말씀 돌기둥 글귀는 어림해 만든 모양이에요.
 - 길·건물 자리: OpenStreetMap (© OpenStreetMap contributors, ODbL), 땅 높이: Copernicus GLO-30 DSM — 차이나타운 장면과 같은 자료(`tools/data/`).
 - 먼 풍경은 차이나타운 장면의 `harbor.glb`를 이 장면 좌표로 옮겨 쓰고, 성당 장면 자리의 먼 땅·건물만 빼요(`data/world.js`의 harborAt·harborCut·harborDrop).
+
+## 자유공원에서 홍예문까지 (chinatown.glb 에 이어 붙임) (2026-12-19, w302)
+- 만든 방법: `tools/park_hongyemun.py` — 벚꽃길 동쪽 끝에서 송학로를 따라 홍예문 위 다리, 양옆 돌계단, 문 통로, 북쪽 절개지까지. 모두 코드로 그렸고 AI 그림·사진은 넣지 않았어요.
+- 문 모양: 위키미디어 공용(Wikimedia Commons)의 사진 `Hongyemoon2026.jpg`, `홍예문3.jpg`, `20160909_홍예문.jpg`, `인천_자유공원_홍예문.jpg`를 보고 어림했어요(줄 맞춰 쌓은 앞면, 쐐기돌, 갓돌과 쇠 난간, 통로 아래 화강석과 붉은 벽돌 천장, 마름모꼴 축대, 볼록 거울, 흰 조형물). 설계 도면은 아니에요.
+- 크기와 사실: 높이 13 m · 폭 7 m, 1906년 착공·1908년 준공, 옆벽은 마름모꼴로 다듬은 화강석, 안쪽 윗부분은 붉은 벽돌, 공사 중 큰 바위 때문에 오래 걸림 — [한국민족문화대백과 '홍예문'](https://encykorea.aks.ac.kr/Article/E0076941).
+  일본 공병대가 만들고 한국인·중국인 일꾼이 함께 일함, 제물포항과 축현역(동인천역)을 이음, 2002년 인천광역시 문화재 지정 — [디지털 문화유산 위키 '홍예문'](https://dh.aks.ac.kr/~heritage/wiki/index.php/%ED%99%8D%EC%98%88%EB%AC%B8).
+  통로 폭 4.5 m(차가 한 대씩), 산마루를 약 9 m 깎음, 문 위가 자유공원과 내동을 잇는 다리, 1960년대 난간에서 인천항·팔미도가 보임 — [서울신문 2012-07-25](https://m.seoul.co.kr/news/plan/road/2012/07/25/20120725021004).
+  통로 길이(10 m), 계단 자리, 절개지 벽 높이의 변화, 둘레 집들은 자료가 없어 어림이에요.
+- 길 자리(송학로·홍예문로): OpenStreetMap (© OpenStreetMap contributors, ODbL) — `tools/data/jayu_park_osm.json`, 땅 높이는 차이나타운 장면의 먼 풍경 땅(Copernicus GLO-30 DSM)을 따라요. 이 자리의 먼 건물은 `data/world.js`의 harborDrop 으로 빼요.

@@ -17,6 +17,8 @@ import numpy as np
 import shapely
 from glbkit import Mesh, hexcol, mix, save_parts
 import chinatown_gates as GATE, chinatown_street as STREET, chinatown_sights as SIGHTS, park_sights as PARKS_, park_plaza as PLAZA_, park_ground as GROUND_, park_layout as LAYOUT_, park_corner as CORNER_
+import park_hongyemun as HONGYE_                                                                  # 벚꽃길 동쪽 끝에서 송학로를 따라 홍예문까지 (2026-12-19)
+HONGYE = True
 from walkkit import pavilion
 from figures import standing_person, sphere, lathe, ellipsoid, frame, tube, SKIN, HAIR
 from walkkit import (hangul_text, car, add_walkers, Rand, shade, tint, railing, tree, lamp, bench, crowd_person, place, cloth_flag,
@@ -2505,7 +2507,8 @@ for Q in PPATHS:                                                                
     for (x, z) in Q: i0, i1, j0, j1 = cells(x - 2.4, x + 2.4, z - 2.4, z + 2.4); OCC[j0:j1, i0:i1] = True
 fill_poly(HOTEL_LOT(-42, 12.5, 27, 20.6), .12, hexcol("#cdc7bb"), hexcol("#c0b9ad"), step=1.6)           # 하버파크호텔 앞마당과 가로수(사진: 길에서 현관과 간판이 바로 보여요)
 for _x in (-36, -24, 10, 18, 25): _p = HOTEL_LOT(_x, 19.4, _x, 19.4)[0]; FOLIAGE["trees"].append([round(float(_p[0]), 2), round(float(H1(*_p)) + .1, 2), round(float(_p[1]), 2), 6.4, FOL_TREE.index("zelkova")]); _n0 = len(m.p); m.cyl(_p, .12, .1, H1(*_p) - .6, H1(*_p) + .95, hexcol("#5e4a3c"), seg=5, cap=False); POSTS.append((m, _n0, len(m.p)))
-for z in np.arange(49.6, 56.9, 1.2): m.box((553.35, float(H1(553.35, z)) - .4, z), (.32, .82, 1.2), hexcol("#b9b3a6")); bush("hedge", 554.6, z, float(H1(554.6, z)), .8, .95, yaw=math.pi / 2)      # 벚꽃길 동쪽 끝(장면 끝)
+if not HONGYE:                                                                                        # 벚꽃길 동쪽 끝(장면 끝) — 홍예문 길을 이으면 막지 않아요
+    for z in np.arange(49.6, 56.9, 1.2): m.box((553.35, float(H1(553.35, z)) - .4, z), (.32, .82, 1.2), hexcol("#b9b3a6")); bush("hedge", 554.6, z, float(H1(554.6, z)), .8, .95, yaw=math.pi / 2)      # 벚꽃길 동쪽 끝(장면 끝)
 # ── 공원 바닥 한 장 (2026-12-17) ── 산책길·마당·찻길·계단을 겹치지 않는 면으로 한꺼번에 깔고, 그 둘레에만 경계석과 흙을 둘러요
 STONE_RUNS = LAYOUT_.stone_runs(globals()); LAYOUT_.monument_steps(globals()); SHEET = LAYOUT_.layout(globals()); SHEET.mesh()
 SHEET.draw_stairs(m, MD, rail=lambda s: s["name"] == "산책길6" and s["P"][:, 0].min() > 290 or len(s["P"]) > 30); _loops = SHEET.emit(m, MD)
@@ -3778,6 +3781,7 @@ for li, (off, rev, names, spd) in enumerate(((-5.0, False, ["bus", "car_w", "tax
                       "half": 5.5 if nm.startswith("bus") else 2.3, "lane": li, "stop": round(stop, 2), "zone": zone}))
 
 def sp(p): return [round(float(p[0]), 2), round(float(p[1]), 2), round(float(p[2]), 2)]
+HONGYE_INFO = HONGYE_.make(m, MD, globals()) if HONGYE else None                                   # 홍예문 가는 길: 땅·문·절개지·계단·집·나무·차·사람·밤빛
 SPOTS = {k: sp(v) for k, v in SPOT.items()}
 xs_ = [b for b in (OX0, OX1)]; zs_ = [OZ0, OZ1]
 # 먼 풍경: 자유공원(해발 약 60 m)에서 서쪽으로 인천항·월미도·영종도 바다가 내려다보여요. 자리는 실제 위·경도에서 장면 미터로 바꿨어요(어림).
@@ -3801,6 +3805,7 @@ _mon_y = Y_MON + 0.3
 NIGHT = {"glow": GLOW, "spots": [{"at": [float(MON[0] + sx * 9), _mon_y, float(MON[1] + sz * 9)], "to": [float(MON[0]), _mon_y + 14, float(MON[1])], "color": "#cfe6ff", "power": 1.0}
                                  for sx, sz in ((-1, -1), (1, 1), (-1, 1), (1, -1))],              # 앞 둘(대각선)만 진짜 빛: 양쪽 무리를 다 비춰요
          "warm": [[float(SJR[0]), Y_SJR + 6.9, float(SJR[1])], [float(YEO[0]), Y_YEO + 3., float(YEO[1])], [float(gp[0]), gh + 6.5, float(gp[1])]]}
+if HONGYE_INFO: NIGHT["gate"] = HONGYE_INFO["gate"]; print("harborDrop", json.dumps(HONGYE_INFO["drop"]))
 print("night glows", {k: len(v) for k, v in GLOW.items()})
 def occ_mark(q, r): OCC[int(q[1] - OZ0) - r:int(q[1] - OZ0) + r + 1, int(q[0] - OX0) - r:int(q[0] - OX0) + r + 1] = True
 LIGHT_FOREST = []
