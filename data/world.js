@@ -493,8 +493,8 @@ window.INCHEON_GO_WORLD = {
         start: "start", startLook: "towers", startPitch: .1, startDistance: 6,
         ambience: "성당 종소리 공원 새들 사람들",
         // 먼 풍경은 차이나타운 장면의 것을 이 장면 좌표로 옮겨 써요: harborAt = [x, z, 돌림, 높이]. harborCut 안의 먼 땅은 비우고, harborDrop 안에 걸친 먼 건물은 통째로 빼요.
-        model: { url: "./assets/walk/dapdong.glb?v=20261219h", parts: "./assets/walk/dapdong-movers.glb?v=20261219h", harbor: "./assets/walk/harbor.glb?v=20261219a", harborMap: "./assets/walk/harbor-map.webp?v=20261216b",
-          harborAt: [-1080.92, -364.39, 0.1158, -14], harborCut: [[-125.25, -82.0], [64.0, -82.0], [64.0, 21.5], [-163.07, 21.5]], harborDrop: [[-124.2, -80.5], [-160.92, 20.0], [62.5, 20.0], [62.5, -80.5]], port: true, brightness: 1 },
+        model: { url: "./assets/walk/dapdong.glb?v=20261219k", parts: "./assets/walk/dapdong-movers.glb?v=20261219k", harbor: "./assets/walk/harbor.glb?v=20261219a", harborMap: "./assets/walk/harbor-map.webp?v=20261216b",
+          harborAt: [-1080.9217, -364.3913, 0.1158, -24.73], harborCut: [[-125.25, -82.0], [64.0, -82.0], [64.0, 62.0], [-88.0, 62.0], [-163.07, 21.5]], harborDrop: [[-124.2, -80.5], [-161.22, 20.8], [-87.62, 60.5], [62.5, 60.5], [62.5, -80.5]], port: "dapdong", brightness: 1 },
         fragments: [
           { spot: "stairs", title: "답동 언덕", text: "성당은 '답동'이라는 동네의 언덕 위에 있어요. 옛날 이 근처에 논이 많아 '논골'이라 불렀는데, 그 이름을 한자로 바꾼 것이 '답동'이라고 전해져요.", michu: "계단 끝까지 올라가 보자! 언덕 위라서 탑이 훨씬 높아 보여." },
           { spot: "plaza", title: "광장과 십자가의 길", text: "성당 앞을 가리던 건물을 없애고 2023년에 넓은 광장과 잔디밭을 만들었어요. 광장에는 예수가 십자가를 지고 걸어간 이야기를 14장면으로 새긴 청동 조각이 있어요.", michu: "청동 조각을 하나씩 따라가 볼까? 모두 14개래!" },

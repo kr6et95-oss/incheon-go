@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { nightUniforms, NIGHT_HEAD, nightLamp } from "./walk-night.js?v=20261217-w299";
 
 const CELL = { broad: 0, fine: 1, needle: 2, blossom: 3, azalea: 4, hedge: 5, bark: 6, grass: 7 };
-const TREES = ["zelkova", "pine", "cherry", "blossom", "maple", "redmaple", "ginkgo", "plane"];
+const TREES = ["zelkova", "pine", "cherry", "blossom", "maple", "redmaple", "ginkgo", "plane", "bonsai", "ginkgot", "oldpine"];   // bonsai: 다듬은 정원 소나무(납작한 잎 구름) · ginkgot: 가지치기한 길가 은행나무(달걀꼴) · oldpine: 층층이 구름처럼 퍼진 큰 소나무
 const BUSHES = ["azalea", "shrub", "hedge", "grass", "bed", "planter"];
 
 function random(seed) {
@@ -137,23 +137,30 @@ const FORM = {
   redmaple: { cell: "fine", fork: .18, limbs: 5, lean: .74, lobes: 11, crown: [4.3, .63, .2], lobe: 1.6, card: .95, trunk: .2 },
   ginkgo: { cell: "fine", fork: .3, limbs: 5, lean: .3, lobes: 12, crown: [2.5, .62, .32], lobe: 1.35, card: .92, trunk: .24 },
   pine: { cell: "needle", fork: .5, limbs: 5, lean: .8, lobes: 11, crown: [3.0, .78, .17], lobe: 1.25, card: .9, trunk: .22 },
+  bonsai: { cell: "needle", fork: .50, limbs: 9, lean: 1.5, lobes: 36, pads: 9, crown: [4.9, .74, .17], lobe: 1.15, card: .92, trunk: .40 },
+  ginkgot: { cell: "broad", fork: .26, limbs: 6, lean: .42, lobes: 30, crown: [1.18, .645, .30], lobe: .92, card: .60, trunk: .17, taper: .62, straight: .22 },
+  oldpine: { cell: "needle", fork: .56, limbs: 8, lean: 1.2, lobes: 32, pads: 8, crown: [3.5, .80, .17], lobe: 1.0, card: .84, trunk: .20 },
 };
 function treeShape(kind, seed, detail) {
   const f = FORM[kind], rand = random(seed * 97 + TREES.indexOf(kind) * 13 + 5), out = new Shape(), V = (x, y, z) => new THREE.Vector3(x, y, z), up = V(0, 1, 0);
-  const pine = kind === "pine", bend = V((rand() - .5) * (pine ? 2.2 : .8), 0, (rand() - .5) * (pine ? 2.2 : .8)), top = 10 * f.fork;
+  const pine = kind === "pine" || kind === "bonsai" || kind === "oldpine", sway = pine ? 2.2 : f.straight || .8, bend = V((rand() - .5) * sway, 0, (rand() - .5) * sway), top = 10 * f.fork;
   const stem = (t) => V(bend.x * t * t + Math.sin(t * 4 + seed) * .12, top * t, bend.z * t * t + Math.cos(t * 3 + seed) * .1), rings = detail ? 5 : 2, sides = detail ? 8 : 5;
   const trunk = [], width = []; for (let j = 0; j <= rings; j++) { const t = j / rings; trunk.push(stem(t)); width.push(f.trunk * (1 - .3 * t) * (j ? 1 : 1.5)); } trunk[0].y = -.55;
   out.tube(trunk, width, sides, .86);
-  const fork = stem(1), [radius, mid, half] = f.crown, centre = V(fork.x * 1.1, 10 * mid, fork.z * 1.1), lobes = [];
+  const fork = stem(1), [radius, mid, half] = f.crown, centre = V(fork.x * 1.1, 10 * mid, fork.z * 1.1), lobes = [], pads = [];
+  for (let k = 0; k < (f.pads || 0); k++) {                                       // 소나무 구름: 가지 끝마다 납작한 잎 판이 층층이 얹혀요
+    const a = k * 2.39996 + rand() * .5, far = k ? .46 + .34 * rand() : .08; pads.push(centre.clone().add(V(Math.cos(a) * radius * far, 10 * half * (1 - 2 * (k + .3) / f.pads + (rand() - .5) * .3), Math.sin(a) * radius * far)));
+  }
   for (let k = 0; k < f.lobes; k++) {                                             // 잎 덩이를 나무 머리에 고르게 흩어요(금빛 각)
-    const a = k * 2.39996 + rand() * .55, y = 1 - 2 * (k + .5) / f.lobes, ring = Math.sqrt(1 - y * y * .85), reach = radius * (.68 + rand() * .22) * ring;
+    const a = k * 2.39996 + rand() * .55, y = 1 - 2 * (k + .5) / f.lobes, ring = Math.sqrt(1 - y * y * .85), reach = radius * (.68 + rand() * .22) * ring * (f.taper ? 1.12 - f.taper * Math.max(0, .5 + .62 * y) : 1);
     let height = y * 10 * half * (.86 + rand() * .2); if (!pine && ring > .8) height -= .2 + rand() * .4;
-    const c = centre.clone().add(V(Math.cos(a) * reach, height, Math.sin(a) * reach)); c.r = f.lobe * (.82 + rand() * .42); lobes.push(c);
+    if (f.pads) { const m = Math.floor(k / f.pads), w = m * 2.1 + rand() * 1.4, far = m ? radius * (.19 + .09 * rand()) : 0, c = pads[k % f.pads].clone().add(V(Math.cos(w) * far, (m ? -.16 : .12) + (rand() - .5) * .22, Math.sin(w) * far)); c.r = f.lobe * (.84 + rand() * .34); lobes.push(c); continue; }
+    const c = centre.clone().add(V(Math.cos(a) * reach, height, Math.sin(a) * reach)); c.r = f.lobe * (.82 + rand() * .42) * (f.taper && y > .3 ? 1.22 - .6 * y : 1); lobes.push(c);
   }
   if (!pine) { const c = centre.clone().add(V(0, .6, 0)); c.r = f.lobe * 1.25; lobes.push(c); }
   const limbs = []; for (let k = 0; k < f.limbs; k++) {                            // 굵은 가지: 위로 휘며 벌어져요
     const a = k * 6.283 / f.limbs + rand() * .7, reach = radius * .52, from = pine ? stem(.62 + .38 * k / f.limbs) : fork.clone();
-    const end = V(fork.x + Math.cos(a) * reach * f.lean * 1.25, 10 * mid + (rand() - .35) * 10 * half * .7, fork.z + Math.sin(a) * reach * f.lean * 1.25);
+    const end = f.pads ? pads[k % f.pads].clone().add(V(0, -.28, 0)) : V(fork.x + Math.cos(a) * reach * f.lean * 1.25, 10 * mid + (rand() - .35) * 10 * half * .7, fork.z + Math.sin(a) * reach * f.lean * 1.25);
     const bow = from.clone().lerp(end, .5).add(V(Math.cos(a) * reach * .16, -.25, Math.sin(a) * reach * .16));
     out.tube(detail ? [from, from.clone().lerp(bow, .5).add(V(0, .08, 0)), bow, end] : [from, end], detail ? [f.trunk * .62, f.trunk * .5, f.trunk * .4, f.trunk * .22] : [f.trunk * .55, f.trunk * .2], detail ? 6 : 3, .8);
     limbs.push(bow, end);
@@ -165,7 +172,7 @@ function treeShape(kind, seed, detail) {
   const perLobe = detail ? (pine ? 20 : 25) : 7, scale = detail ? 1 : 1.75, d = V(0, 0, 0), n = V(0, 0, 0), right = V(0, 0, 0), top_ = V(0, 0, 0);
   for (const c of lobes) for (let j = 0; j < perLobe; j++) {
     const y = 1 - 2 * (j + rand()) / perLobe, a = j * 2.39996 + rand() * .8, ring = Math.sqrt(Math.max(0, 1 - y * y));
-    d.set(Math.cos(a) * ring, y * (pine ? .55 : .8), Math.sin(a) * ring);
+    d.set(Math.cos(a) * ring, y * (f.pads ? .34 : pine ? .55 : .8), Math.sin(a) * ring);
     const p = c.clone().addScaledVector(d, c.r * (detail ? .62 + rand() * .42 : .5 + rand() * .3)), size = f.card * scale * (.78 + rand() * .46);
     n.copy(d).multiplyScalar(.75).add(V((rand() - .5) * 1.2, pine ? 1.1 : .42, (rand() - .5) * 1.2)).normalize();
     right.crossVectors(n, Math.abs(n.y) > .95 ? V(1, 0, 0) : up).normalize(); top_.crossVectors(right, n);
@@ -228,10 +235,10 @@ function bushShape(kind, seed, detail) {
 const PALETTE = {
   zelkova: ["#86b84f", "#74a848", "#95c05c", "#679a45", "#7dae4e"], plane: ["#8bb85a", "#9cc468", "#7cac50"], cherry: ["#7dae4e", "#8ab85a", "#71a24a", "#9ab95e"],
   blossom: ["#fbe9ee", "#f8dfe7", "#f4d3de", "#fdf3f4"], maple: ["#93c452", "#a0cc5c", "#86b84a"], redmaple: ["#7a4a3e", "#6a3f38", "#86513f"],
-  ginkgo: ["#93c25a", "#86b652"], pine: ["#58813f", "#64894a", "#4e7740", "#6d9150"],
+  ginkgo: ["#93c25a", "#86b652"], pine: ["#58813f", "#64894a", "#4e7740", "#6d9150"], bonsai: ["#4d7a38", "#57843f"], oldpine: ["#4f7c3d", "#5a8746", "#47733a"], ginkgot: ["#4f8a3c", "#478038", "#599344"],
   shrub: ["#77a048", "#87ac4f", "#688f42", "#95b558"], hedge: ["#84a94b", "#79a046", "#8fb052"], grass: ["#93b257", "#84a54d", "#a6bd63"],
 };
-const BARK = { zelkova: "#8a7a6a", plane: "#a39a84", cherry: "#6d564b", blossom: "#6a5248", maple: "#8b7d6d", redmaple: "#77695e", ginkgo: "#85776a", pine: "#a4694a", shrub: "#6b5a4a" };
+const BARK = { zelkova: "#8a7a6a", plane: "#a39a84", cherry: "#6d564b", blossom: "#6a5248", maple: "#8b7d6d", redmaple: "#77695e", ginkgo: "#85776a", pine: "#a4694a", bonsai: "#7d6250", oldpine: "#8d6049", ginkgot: "#6f665c", shrub: "#6b5a4a" };
 
 let shared = null;
 function leafMaterial(uniforms, sight, low) {

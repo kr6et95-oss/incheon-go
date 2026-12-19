@@ -104,11 +104,14 @@ def glossy_mask(C):
     hue_ok = (b >= r + 0.06) & (b >= g - 0.06)
     return hue_ok & (mx > 0.38) & (sat > 0.1) & (sat < 0.72)
 
-def bake(P, I, Ccols, name="model", N=None):
+def bake(P, I, Ccols, name="model", N=None, tags_out=None):
     """P(점), I(인덱스), Ccols(점마다 sRGB 색) → (삼각형 모서리 점, 모서리 색(sRGB), 반짝이 삼각형 표시).
-    N=(삼각형 수, 3, 3) 모서리 법선을 주면 잘게 나눈 삼각형까지 이어 받아 네 번째 값으로 돌려줘요."""
+    N=(삼각형 수, 3, 3) 모서리 법선을 주면 잘게 나눈 삼각형까지 이어 받아 네 번째 값으로 돌려줘요.
+    tags_out=빈 사전이면 "tags" 에 삼각형마다 재질 번호(glbkit.tagged, 없으면 255)를 담아요."""
+    from glbkit import tags_of
     T = np.asarray(P, float)[np.asarray(I).reshape(-1, 3)]
     C = np.clip(np.asarray(Ccols, float), 0, 1)[np.asarray(I).reshape(-1, 3)][..., :3]
+    if tags_out is not None: tags_out["tags"] = tags_of(C[:, 0])
     if os.environ.get("GLB_BAKE", "1") == "0":
         return (T, C, glossy_mask(C.mean(1))) + ((np.asarray(N, float),) if N is not None else ())
     n0 = len(T)
@@ -117,6 +120,7 @@ def bake(P, I, Ccols, name="model", N=None):
     grow, extra = (1.3, 300) if os.environ.get("GLB_BAKE_LMAX") else (1.8, 6000)
     sd = subdivide(T, C, lmax=lmax, max_tris=int(n0 * grow) + extra, N=None if N is None else np.asarray(N, float))
     T, C = sd[:2]; N = sd[2] if N is not None else None
+    if tags_out is not None: tags_out["tags"] = tags_of(C).min(1)              # 잘게 나눈 뒤 다시 읽어요(한 면 안에서는 색이 같아 번호도 그대로)
     ao, pix = occlusion(T)
     # 같은 자리·같은 색 꼭짓점은 그늘 값도 평균을 내서 맞춥니다(그래야 저장할 때 하나로 묶임).
     key = np.concatenate([np.round(T.reshape(-1, 3) / max(pix * 0.25, 1e-3)), np.round(C.reshape(-1, 3) * 255)], 1)

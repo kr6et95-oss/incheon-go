@@ -93,10 +93,10 @@
   © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved
 - 지도에 건물이 없는 골목의 집, 배, 크레인, 컨테이너, 내항 마당의 차는 자리와 모양이 어림이에요. 5 km 밖의 산과 다리는 보이는 크기를 지키면서 가까이 당겨 놓았어요.
 
-## 답동성당 걸어 보기 (dapdong.glb, dapdong-movers.glb, mural-dapdong.webp) (2026-12-19, w300)
+## 답동성당 걸어 보기 (dapdong.glb, dapdong-movers.glb, mural-dapdong.webp) (2026-12-19, w304)
 - 만든 방법: `tools/make_walk_dapdong.py` (광장·길·둘레 건물·조형물), `tools/dapdong_cathedral.py` (성당 안팎), `tools/dapdong_glass.py` (색유리 무늬 그림). 모두 코드로 그렸고 AI 그림·사진은 넣지 않았어요.
-- 성당 모양: 위키미디어 공용(Wikimedia Commons)의 답동성당 사진들과 OpenStreetMap 건물 윤곽을 보고 어림했어요(크기·창 수·탑 모양). 색유리는 실제 창의 그림이 아니라 비슷한 느낌으로 새로 그린 무늬예요.
-- 광장(2023년 새 단장): 인천관광공사·가톨릭평화신문 사진을 보고 높이 칸·계단·경사로·십자가의 길 14처 벽돌 기둥·돌기둥·흰 성상 자리를 어림했어요(설계 도면은 아니에요). 14처 청동 부조와 말씀 돌기둥 글귀는 어림해 만든 모양이에요.
+- 성당 모양: 위키미디어 공용(Wikimedia Commons)의 답동성당 사진들, OpenStreetMap 건물 윤곽, 공개된 실측 도면과 안내 사진을 눈으로 보고 길이·창 수·탑 모양을 쟀어요. 색유리는 실제 창의 그림이 아니라 비슷한 느낌으로 새로 그린 무늬예요.
+- 광장·초입(2023년 새 단장)·우현로50번길·우현로 건너편: 카카오맵 하늘 지도와 거리 사진, 인천관광공사·가톨릭평화신문 사진을 눈으로만 보고 자리와 높이를 쟀어요(지도 그림·사진은 넣지 않았고, 설계 도면도 아니에요). 14처 청동 부조, 말씀 돌기둥 글귀, 현수막 글은 어림해 만든 것이고, 가게 이름은 실제 가게가 아니라 지어낸 이름이에요.
 - 길·건물 자리: OpenStreetMap (© OpenStreetMap contributors, ODbL), 땅 높이: Copernicus GLO-30 DSM — 차이나타운 장면과 같은 자료(`tools/data/`).
 - 먼 풍경은 차이나타운 장면의 `harbor.glb`를 이 장면 좌표로 옮겨 쓰고, 성당 장면 자리의 먼 땅·건물만 빼요(`data/world.js`의 harborAt·harborCut·harborDrop).
 

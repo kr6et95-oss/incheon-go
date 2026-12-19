@@ -8,7 +8,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { makeFoliage } from "./walk-foliage.js?v=20261217-w299";
+import { makeFoliage } from "./walk-foliage.js?v=20261219-w304";
 import { makeNightArt, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261217-w299";
 import { createNote } from "./walk-note.js?v=20261213-w192";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261212-w185";
@@ -383,6 +383,96 @@ diffuseColor.a = opacity;
   }
 }
 `;
+// ── 답동성당 재질: 꼭짓점 투명도 자리의 번호(101~127, tools/dapdong_kit.py 의 MAT)로 골라 그려요. 벽돌·쌓은 돌·마름모 슬레이트·판석은 크기가 실제와 같아요.
+const churchSurface = `
+int mt = 0;
+#ifdef USE_COLOR_ALPHA
+mt = int(vColor.a * 255. + .5);
+#endif
+if (mt > 100 && mt < 128) {
+  diffuseColor.a = opacity;
+  vec3 n_ = sightNormal / max(length(sightNormal), 1.e-10), ink = diffuseColor.rgb, p3 = vWalkPos, c_ = ink;
+  float an = atan(n_.z, n_.x), a8 = floor(an / .7853982 + .5) * .7853982, ar = floor((an - .3503) / 1.5707963 + .5) * 1.5707963 + .3503, dir = abs(an - a8) < abs(an - ar) ? a8 : ar;
+  bool up_ = abs(n_.y) > .8; float tilt = max(sqrt(max(1. - n_.y * n_.y, 0.)), .2);
+  vec2 w = vec2(dot(p3.xz, vec2(-sin(dir), cos(dir))), p3.y), q = up_ ? p3.xz : w;
+  float px = max(max(fwidth(q.x), fwidth(q.y)), 1.e-4), big = portNoise(q * .37 + 3.) * .6 + portNoise(q * 1.3 + 11.) * .4;
+  #define SEEN(size) (1. - smoothstep((size) * .34, (size) * 1.15, px))
+  if (mt == 101 || mt == 102) {                                         // 벽돌: 101 성당(붉고 고른 벽돌, 군데군데 그을린 벽돌) · 102 마당 담(밤색·주황·자줏빛이 섞인 거친 벽돌)
+    bool rough_ = mt == 102; vec2 sz = rough_ ? vec2(.215, .068) : vec2(.225, .0745), g = w / sz; g.x += .5 * mod(floor(g.y), 2.);
+    vec2 id = floor(g), f = fract(g), d = min(f, 1. - f) * sz; float h = portHash(id), h2 = portHash(id + 31.7), near_ = SEEN(.075), mid_ = SEEN(.26);
+    c_ *= 1. + mid_ * (h - .5) * (rough_ ? .62 : .42);
+    c_ = mix(c_, ink * (rough_ ? vec3(.50, .47, .56) : vec3(.58, .55, .64)), mid_ * step(rough_ ? .78 : .88, h2));
+    c_ = mix(c_, ink * (rough_ ? vec3(1.5, 1.62, 1.42) : vec3(1.28, 1.24, 1.12)), mid_ * step(h2, rough_ ? .2 : .1));
+    vec3 mo = ink.r * (rough_ ? vec3(1.02, .93, .84) : vec3(.92, .80, .68)); float m_ = 1. - smoothstep(.0028, .0052 + px * .55, min(d.x, d.y));
+    c_ = mix(c_, mo, mix(.16, .82 * m_, near_));
+    c_ *= (.88 + .24 * big) * (1. + SEEN(.02) * (portNoise(w * 61.) - .5) * .34);
+    c_ *= 1. - .16 * smoothstep(.52, .8, portNoise(vec2(w.x * 2.6, w.y * .22)));                   // 빗물이 흘러내린 자국
+  } else if (mt == 103) {                                               // 마름모 슬레이트 지붕
+    float sl = p3.y / (floor(tilt * 32. + .5) / 32.); vec2 g = vec2(w.x + sl, sl - w.x) / .40, id = floor(g), f = fract(g), d = min(f, 1. - f) * .40; float h = portHash(id), h2 = portHash(id + 17.), mid_ = SEEN(.30);
+    c_ *= 1. + mid_ * (h - .5) * .46; c_ = mix(c_, ink * vec3(1.42, 1.38, 1.26), mid_ * step(h2, .13)); c_ = mix(c_, ink * vec3(.62, .60, .60), mid_ * step(.88, h2));
+    c_ *= 1. - SEEN(.10) * .55 * (1. - smoothstep(.004, .010 + px * .6, min(d.x, d.y))); c_ *= 1. + SEEN(.10) * .16 * (smoothstep(.0, .10, min(f.x, f.y)) - .5);
+    c_ *= .84 + .32 * big; c_ = mix(c_, ink * vec3(1.45, 1.42, 1.3), .30 * smoothstep(.62, .85, portNoise(vec2(w.x * 1.7, sl * .16))));   // 흰 물때
+    c_ = mix(c_, ink * vec3(.88, .96, .72), .30 * smoothstep(.55, .8, portNoise(q * .8 + 21.)));                                   // 이끼
+  } else if (mt == 104 || mt == 114 || mt == 127) {                     // 104 가지런히 쌓은 화강석 · 114 막돌 축대 · 127 철망에 채운 잔돌
+    float h, e_, size = .3;
+    if (mt == 114) { vec3 s_ = stoneCells(w / vec2(.52, .34)); h = s_.y; e_ = s_.x * .22; }
+    else if (mt == 127) { vec3 s_ = stoneCells(q / vec2(.19, .13)); h = s_.y; e_ = s_.x * .075; size = .12; }
+    else { float row = floor(w.y / .335), ln = .56 + .30 * portHash(vec2(row, 5.)); vec2 g = vec2(w.x / ln + portHash(vec2(row, 9.)) * 7., w.y / .335), id = floor(g), f = fract(g), d = min(f, 1. - f) * vec2(ln, .335); h = portHash(id); e_ = min(d.x, d.y); }
+    float mid_ = SEEN(size); c_ *= 1. + mid_ * (h - .5) * (mt == 104 ? .30 : .62); c_ *= mix(vec3(1.), mix(vec3(1.06, .98, .86), vec3(.95, .99, 1.03), fract(h * 7.3)), mid_);
+    c_ *= mix(1., mt == 127 ? .24 : mt == 114 ? .42 : .60, SEEN(.12) * (1. - smoothstep(.004, .011 + px * .6, e_))); c_ *= 1. + SEEN(.12) * .12 * (smoothstep(.0, .05, e_) - .6);
+    c_ *= (.84 + .32 * big) * (1. + SEEN(.03) * ((portNoise(w * 41.) - .5) * .26 + (portNoise(w * 17. + 7.) - .5) * .18));
+    c_ = mix(c_, c_ * vec3(.80, .68, .48), .55 * smoothstep(.52, .78, portNoise(vec2(w.x * 1.1, w.y * .5) + 40.)));                // 누런 물때
+  } else if (mt == 105 || mt == 107 || mt == 122 || mt == 124 || mt == 125 || mt == 126) {                     // 105 화강석 판벽 0.8 × 1.05 m(줄 맞춤) · 107 흰 작은 타일 · 122 좁고 긴 세로 판(가로줄 없음) · 124 네모 돌판 .50 × .47 · 125 잿빛 네모 타일 · 126 크림빛 긴 줄 타일
+    vec2 sz = mt == 105 ? vec2(.80, 1.05) : mt == 122 ? vec2(.62, 40.) : mt == 124 ? vec2(.50, .47) : mt == 125 ? vec2(.30, .33) : mt == 126 ? vec2(.34, .085) : vec2(.20, .10), g = (mt == 122 ? vec2(w.x, w.y + 20.) : w) / sz; if (mt == 126) g.x += .5 * mod(floor(g.y), 2.); vec2 id = floor(g), f = fract(g), d = min(f, 1. - f) * sz;
+    float h = portHash(id), k = SEEN(min(sz.x, sz.y) * .6); c_ *= 1. + k * (h - .5) * .13; c_ *= 1. - k * (mt == 126 ? .24 : .50) * (1. - smoothstep(.003, .0065 + px * .6, mt == 126 ? min(d.x * 1.8, d.y) : min(d.x, d.y)));
+    c_ *= (.92 + .16 * big) * (1. + SEEN(.015) * (portNoise(w * 90.) - .5) * .24); c_ *= 1. - .14 * smoothstep(.55, .85, portNoise(vec2(w.x * 1.8, w.y * .25)));
+  } else if (mt == 106) {                                               // 인조석 물갈기 바닥(성당 안): 잔 돌 조각과 닳은 자리
+    float k = SEEN(.028), a = portHash(floor(q * 46.)), b = portHash(floor(q * 46. + 99.)), s_ = portNoise(q * 70.); vec2 f = fract(q / 1.5), d = min(f, 1. - f) * 1.5;
+    c_ *= 1. + k * (a - .5) * .34; c_ = mix(c_, vec3(.46, .42, .36), k * step(.9, b) * .6); c_ = mix(c_, vec3(.10, .09, .08), k * step(.93, a) * step(.4, s_) * .7);
+    c_ *= (.80 + .40 * big) * (1. - SEEN(.2) * .35 * (1. - smoothstep(.003, .007 + px * .6, min(d.x, d.y))));
+  } else if (mt == 108 || mt == 109) {                                  // 108 붉은 벽돌 바닥(두 장씩 엇갈린 무늬) · 109 밝은 화강석 판석
+    vec2 sz = mt == 108 ? vec2(.20, .10) : vec2(.60, .30), g = p3.zx / sz; g.x += .5 * mod(floor(g.y), 2.); vec2 id = floor(g), f = fract(g), d = min(f, 1. - f) * sz;
+    float h = portHash(id), h2 = portHash(id + 13.), k = SEEN(sz.y), m_ = SEEN(sz.x * 1.3); c_ *= 1. + m_ * (h - .5) * (mt == 108 ? .44 : .17); if (mt == 108) { c_ = mix(c_, ink * vec3(.60, .60, .70), m_ * step(.87, h2)); c_ = mix(c_, ink * vec3(1.30, 1.36, 1.24), m_ * step(h2, .12)); }
+    c_ *= 1. - k * (mt == 108 ? .46 : .24) * (1. - smoothstep(.002, .0055 + px * .6, min(d.x, d.y))); c_ *= (.88 + .24 * big) * (1. + SEEN(.02) * ((portNoise(q * 57.) - .5) * .22 + (portNoise(q.yx * 23.) - .5) * .12));
+  } else if (mt == 110 || mt == 117) {                                  // 나뭇결: 110 세로 · 117 가로
+    vec2 g = mt == 110 ? vec2(w.x * 46., p3.y * 2.1) : vec2((p3.y + (abs(n_.y) > .5 ? p3.x : 0.)) * 46., (p3.z + (abs(n_.z) > .7 ? p3.x : 0.)) * 2.1);
+    float k = SEEN(.05), a = portNoise(g) * .6 + portNoise(g * vec2(2.7, 1.6) + 9.) * .4; c_ *= 1. + k * (a - .5) * .62; c_ *= .90 + .20 * big; c_ = mix(c_, c_ * vec3(.62, .52, .46), k * .5 * smoothstep(.70, .86, portNoise(g * vec2(.32, .5) + 31.)));
+  } else if (mt == 111) {                                               // 회벽
+    c_ *= (.95 + .10 * big) * (1. + SEEN(.04) * (portNoise(q * 24.) - .5) * .07);
+  } else if (mt == 112) {                                               // 돔: 올리브빛 돌에 낀 이끼와 물때
+    float a = portNoise(vec2(w.x * 3.1, p3.y * .8)), b = portNoise(p3.xz * 2.3 + p3.y * 1.7), k = SEEN(.05);
+    c_ *= .72 + .56 * (a * .55 + b * .45); c_ = mix(c_, ink * vec3(.60, .61, .52), .60 * smoothstep(.5, .74, portNoise(w * vec2(1.4, .7) + 5.))); c_ *= 1. + k * ((portNoise(w * 27.) - .5) * .42 + (portNoise(w * 63.) - .5) * .22);
+  } else if (mt == 113 || mt == 118) {                                  // 화강석 디딤돌: 113 성당 앞(옆으로 = z) · 118 우현로 쪽 계단(옆으로 = 길 방향)
+    float t = mt == 113 ? p3.z : dot(p3.xz, vec2(-.3432, .9393)), row = floor(p3.y / .155 + .31), x_ = t / 1.25 + portHash(vec2(row, 3.)) * 5., f = fract(x_), d = min(f, 1. - f) * 1.25, h = portHash(vec2(floor(x_), row));
+    c_ *= 1. + SEEN(.5) * (h - .5) * .20; c_ *= 1. - SEEN(.12) * .42 * (1. - smoothstep(.003, .008 + px * .6, d)); c_ *= (.86 + .28 * big) * (1. + SEEN(.02) * ((portNoise(q * 63.) - .5) * .24 + (portNoise(q * 29. + 4.) - .5) * .16));
+    c_ = mix(c_, c_ * vec3(.86, .74, .54), .45 * smoothstep(.5, .8, portNoise(q * 1.7 + 50.)));
+  } else if (mt == 115 || mt == 119) {                                  // 115 골진 기와·강판 지붕 · 119 세로 골판 벽
+    float sl = p3.y / (floor(tilt * 32. + .5) / 32.), r_ = abs(fract(w.x / (mt == 115 ? .26 : .22)) - .5) * 2., k = SEEN(.12); c_ *= 1. + k * (mt == 115 ? .42 : .18) * (r_ - .5);
+    if (mt == 115) { float f = fract(sl / .34); c_ *= 1. - k * .34 * (1. - smoothstep(.04, .10 + px * 2., f)); c_ *= 1. + SEEN(.2) * (portHash(floor(vec2(w.x / .26, sl / .34))) - .5) * .24; } c_ *= .88 + .24 * big;
+  } else if (mt == 120) {                                               // 먼 아파트·건물 벽: 층마다 창 줄
+    vec2 g = w / vec2(3.3, 2.9), f = fract(g); float h = portHash(floor(g)), k = SEEN(1.2), win = step(.14, f.x) * step(f.x, .86) * step(.34, f.y) * step(f.y, .80) * (1. - step(abs(f.x - .5), .018));
+    c_ = mix(c_, mix(c_ * .62, mix(vec3(.05, .08, .11), vec3(.20, .28, .35), h * .7), k), win * mix(.55, 1., k)); c_ *= 1. - .12 * k * step(f.y, .06);
+  } else if (mt == 121) {                                               // 다듬은 돌(아치·갓돌·돌림띠): 고운 알갱이와 흘러내린 때
+    c_ *= (.88 + .24 * big) * (1. + SEEN(.025) * ((portNoise(q * 47.) - .5) * .20 + (portNoise(q * 19. + 7.) - .5) * .14));
+    if (!up_) c_ *= mix(vec3(1.), vec3(.66, .62, .56), .55 * smoothstep(.50, .82, portNoise(vec2(w.x * 3.7, w.y * .42) + 12.)));
+${LOW_POWER ? `  } else if (mt == 123) {                                               // 마당 잔디(폰): 무늬 계산을 줄인 가벼운 꼴
+    vec2 g = p3.xz; float fine = (1. - smoothstep(.16, .62, px * 17.)) * smoothstep(.62, .86, n_.y), blade = fine > .01 ? max(portNoise(mat2(.94, .34, -.34, .94) * g * vec2(47., 9.)), portNoise(mat2(.26, .97, -.97, .26) * g * vec2(41., 8.) + 9.)) : .7;
+    float tuft = portNoise(g * 8. + 3.), clump = portNoise(g * 1.6 + 5.), dry = portNoise(g * .62 + 61.); c_ *= .90 + .20 * clump + fine * (blade - .66) * .85 + SEEN(.16) * (tuft - .5) * .50;
+    c_ = mix(c_, c_ * vec3(1.42, 1.06, .80), .62 * smoothstep(.56, .78, dry)); c_ = mix(c_, c_ * vec3(.70, .84, .66), .42 * smoothstep(.58, .80, clump * .7 + tuft * .3));
+` : `  } else if (mt == 123) {                                               // 마당 잔디: 가까이는 풀잎 획, 멀리서도 남는 풀 포기 얼룩, 누렇게 마른 자리와 짙은 자리
+    vec2 g = p3.xz, e = vec2(abs(n_.x) > abs(n_.z) ? p3.z : p3.x, p3.y); float top = smoothstep(.62, .86, n_.y), fine = 1. - smoothstep(.16, .62, px * 17.), blade = 0.;
+    if (fine > .01) { if (top > 0.) blade += top * max(max(portNoise(mat2(.94, .34, -.34, .94) * g * vec2(47., 9.)), portNoise(mat2(.26, .97, -.97, .26) * g * vec2(41., 8.) + 9.)), portNoise(mat2(-.64, .77, -.77, -.64) * g * vec2(45., 10.) + 23.)); if (top < 1.) blade += (1. - top) * max(portNoise(e * vec2(43., 7.)), portNoise(e * vec2(31., 5.) + 23.)); }
+    float tuft = portNoise(g * 11. + 3.) * .55 + portNoise(g.yx * 5.3 + 17.) * .45, clump = portNoise(g * 2.1 + 5.) * .6 + portNoise(g.yx * .83 + 29.) * .4, dry = portNoise(g * .47 + 61.) * .6 + portNoise(g * 1.9 + 7.) * .4;
+    c_ *= .90 + .20 * clump + fine * (blade - .70) * .85 + SEEN(.16) * (tuft - .5) * .60 + SEEN(.45) * (portNoise(g * 3.7 + 41.) - .5) * .26;
+    c_ = mix(c_, c_ * vec3(1.42, 1.06, .80), .62 * smoothstep(.54, .74, dry)); c_ = mix(c_, c_ * vec3(.70, .84, .66), .50 * smoothstep(.56, .76, portNoise(g * .9 + 83.) * .7 + tuft * .3));
+    if (SEEN(.05) > 0.) c_ = mix(c_, vec3(.80, .80, .70), SEEN(.05) * step(.965, portHash(floor(g * 9.))) * step(.72, portNoise(g * .7 + 19.)) * (1. - smoothstep(.12, .20, length(fract(g * 9.) - .5))));   // 토끼풀 꽃
+`}  } else c_ *= (.95 + .10 * big) * (1. + SEEN(.03) * (portNoise(q * 33.) - .5) * .06);   // 116: 무늬 없는 면(고운 얼룩만)
+  diffuseColor.rgb = c_;
+} else {
+${portSurface}
+}
+`;
+// ── 답동성당 재질 끝
 // 브라우저에서 덧붙이는 조각(계단 코, 벽화)도 밤에 둘레 바닥처럼 가로등 빛을 받게 해요.
 function lampLit(material) {
   material.onBeforeCompile = (sh) => {
@@ -419,7 +509,7 @@ ${PAVE_HEAD}
 ${NIGHT_HEAD} ${PROJ_HEAD}` : ""}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
 ${walkSight('vWalkPos')}
-${port ? portSurface : ""}
+${port === "dapdong" ? churchSurface : port ? portSurface : ""}
 walkWater = max(step(abs(vWalkPos.y - uWaterY), 0.07), step(abs(vWalkPos.y - uWaterY2), 0.03)) * step(diffuseColor.r + 0.08, diffuseColor.b);
 if (walkWater > 0.5) {
   vec2 p = vWalkPos.xz;
@@ -441,7 +531,7 @@ if (uNight > 0.0) {   // 밤: 가로등 유리(연노랑)는 환하게, 한옥 �
 ${port ? "if (!gl_FrontFacing && dot(normal, normalize(vViewPosition)) < -0.02) normal = -normal;   // 자리를 줄여 담다가 뒤집힌 실낱 바닥 조각이 검은 점으로 보이지 않게" : ""}
 if (walkWater > 0.5) normal = normalize((viewMatrix * vec4(normalize(vec3(-walkG.x, 1.0, -walkG.y)), 0.0)).xyz);`);
   };
-  material.customProgramCacheKey = () => port ? "walk-port" : fixedY == null ? "walk-water" : "walk-water-fixed";
+  material.customProgramCacheKey = () => port === "dapdong" ? "walk-port-dapdong" : port ? "walk-port" : fixedY == null ? "walk-water" : "walk-water-fixed";
   material.needsUpdate = true;
 }
 
@@ -501,7 +591,8 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
       const u = upper.get(cell), near = (a, b) => l < b + 100 && h > a - 100;
       if (!near(wallLo[cell], wallHi[cell])) {
         if (h > topY[cell]) topY[cell] = h;
-        if (u) { u[0] = Math.min(u[0], l); u[1] = Math.max(u[1], h); }
+        if (u && h < wallLo[cell]) { u[0] = Math.min(u[0], wallLo[cell]); u[1] = Math.max(u[1], wallHi[cell]); wallLo[cell] = l; wallHi[cell] = h; }   // 벽이 세 겹이면 맨 아래 것만 따로, 위 둘은 한 묶음
+        else if (u) { u[0] = Math.min(u[0], l); u[1] = Math.max(u[1], h); }
         else if (l > wallHi[cell]) upper.set(cell, [l, h]);
         else { upper.set(cell, [wallLo[cell], wallHi[cell]]); wallLo[cell] = l; wallHi[cell] = h; }
         return;
@@ -1308,16 +1399,22 @@ async function buildWorld(def) {
     });
     city.scene.userData.layer = "city"; root.add(city.scene);
   }
+  // 맑은 유리(난간·지붕·앞방 창): 이름에 -pane 이 든 조각은 비치는 재질로 바꿔요. 얼마나 비치는지는 꼭짓점 투명도에 적혀 있어요.
+  let paneMaterial = null;
   // 여러 조각이 같은 재질을 나눠 쓰니, 밝기는 재질마다 한 번만 바꿔요 (조각마다 바꾸면 배가 점점 어두워져요).
   const tuned = new Set();
   const tune = (m, water) => {
     if (tuned.has(m)) return; tuned.add(m);
-    m.side = THREE.DoubleSide; if (wm.brightness) m.color.multiplyScalar(wm.brightness); if (water) addWaterShader(m, null, def.id === "paeru" || !!wm.port);
+    m.side = THREE.DoubleSide; if (wm.brightness) m.color.multiplyScalar(wm.brightness); if (water) addWaterShader(m, null, wm.port || def.id === "paeru");
   };
   statics.scene.updateMatrixWorld(true);
   const bigBox = new THREE.Box3(), bigSize = new THREE.Vector3();
   statics.scene.traverse((o) => {
     if (!o.isMesh) return;
+    if (/-pane(?![a-z])/.test((o.name || "") + (o.parent?.name || ""))) {
+      paneMaterial ||= new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: .16, metalness: 0, emissive: 0xbfd6d2, emissiveIntensity: .035 });
+      o.material = paneMaterial; o.receiveShadow = false; o.castShadow = false; o.renderOrder = 2; return;
+    }
     // 폰: 땅·바다처럼 아주 넓고 납작한(3 m 안) 조각은 그림자를 드리우지 않아요(받기만) — 그림자 그리는 삼각형이 크게 줄어요
     if (LOW_POWER && bigBox.setFromObject(o).getSize(bigSize) && Math.max(bigSize.x, bigSize.z) > 70 && bigSize.y < 3) { o.receiveShadow = true; o.castShadow = false; [].concat(o.material).forEach((m) => tune(m, true)); return; }
     o.receiveShadow = true; o.castShadow = !/-(ceil|mural|hall)/.test(o.name || "") && !/-(ceil|mural|hall)/.test(o.parent?.name || "");   // 실내 장면의 천장·벽 그림·전시실 벽은 그림자를 드리우지 않아요
@@ -1702,7 +1799,7 @@ function addArt(group, list) {
     for (let k = 0; k < 4; k++) p.nor.push(it.road ? 0 : S, it.road ? 1 : 0, it.road ? 0 : C);
     p.uv.push(u0, v0, u1, v0, u1, v1, u0, v1); p.idx.push(n, n + 1, n + 2, n, n + 2, n + 3); }
   for (const [name, p] of sheets) {
-    const tx = freeAfterUpload(new THREE.TextureLoader().load(`./assets/walk/mural-${name}.webp?v=20261216b`)); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+    const tx = freeAfterUpload(new THREE.TextureLoader().load(`./assets/walk/mural-${name}.webp?v=20261219a`)); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
     const geo = new THREE.BufferGeometry(); for (const [key, data, size] of [["position", p.pos, 3], ["normal", p.nor, 3], ["uv", p.uv, 2]]) geo.setAttribute(key, new THREE.Float32BufferAttribute(data, size)); geo.setIndex(p.idx);
     const glow = list.some((it) => it.art === name && it.glow);   // 색유리: 해를 등진 쪽에서도 빛이 비쳐 들어와 밝게 보여요
     const mesh = new THREE.Mesh(geo, glow ? new THREE.MeshBasicMaterial({ map: tx, color: new THREE.Color().setScalar(.92) }) : lampLit(new THREE.MeshLambertMaterial({ map: tx }))); mesh.name = "walk-art-" + name; mesh.receiveShadow = !glow; group.add(mesh);

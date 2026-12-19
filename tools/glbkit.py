@@ -114,6 +114,23 @@ def hexcol(h):
     h = h.lstrip("#"); return [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
 
 
+# ── 재질 번호 (2026-12-19) ─────────────────────────────────────────────
+# 색만으로는 가릴 수 없는 재질(성당 벽돌·마름모 슬레이트·쌓은 돌 …)에 번호(1~254)를 붙여요. 번호는 색 값의 눈에 안 보이는 작은 자리에 숨겨
+# 모형을 합치거나 옮겨도 따라다니고, 저장할 때 꼭짓점 색의 투명도 자리(보통 255)에 적혀요. 그리는 쪽(walk-3d.js)이 그 번호로 무늬를 골라요.
+_TAGQ = 4096.0
+def tagged(col, tag):
+    r, g, b = (min(max(float(x), 0.0), 0.9995) for x in col[:3])
+    return [(np.floor(r * _TAGQ) + 0.2 + tag / 256 * 0.6) / _TAGQ, (np.floor(g * _TAGQ) + 0.5) / _TAGQ, (np.floor(b * _TAGQ) + 0.5) / _TAGQ]
+
+
+def tags_of(C):
+    """색 (…,3) → 재질 번호 (…), 번호가 없으면 255."""
+    C = np.asarray(C, float); f = C * _TAGQ; f = f - np.floor(f)
+    t = np.round((f[..., 0] - 0.2) / 0.6 * 256)
+    ok = (np.abs(f[..., 1] - 0.5) < 1e-5) & (np.abs(f[..., 2] - 0.5) < 1e-5) & (t >= 1) & (t <= 254) & (np.abs((f[..., 0] - 0.2) / 0.6 * 256 - t) < 1e-3)
+    return np.where(ok, t, 255).astype(np.uint8)
+
+
 # ── 자연스러운 바닥·나무·길을 위한 도우미 (2026-12-03 추가) ─────────────────
 def mix(a, b, t):
     t = float(np.clip(t, 0, 1)); return [a[i] * (1 - t) + b[i] * t for i in range(3)]
@@ -348,11 +365,13 @@ def _pack_now(mesh, name):
     if CREASE_DEG > 0:      # 법선은 굽기(잘게 나누기) 전의 삼각형으로 구해 나눈 점까지 이어 받아요. 칸으로 나눈 모형은 전체에서 구한 값(mesh.cn)을 써서 칸 경계에 줄이 안 생겨요
         N0 = getattr(mesh, "cn", None)
         if N0 is None: N0 = mesh_corner_normals(mesh.p, mesh.i, mesh.c)
-    res = bake(mesh.p, mesh.i, mesh.c, name, N=N0) if N0 is not None else bake(mesh.p, mesh.i, mesh.c, name)
+    tg = {}; kw = {"N": N0} if N0 is not None else {}
+    if (tags_of(mesh.c) != 255).any(): kw["tags_out"] = tg                      # 재질 번호가 있는 모형만
+    res = bake(mesh.p, mesh.i, mesh.c, name, **kw)
     T, C, gl = res[:3]; NT = res[3] if len(res) > 3 else None
     P = T.reshape(-1, 3); I = np.arange(len(P), dtype=np.int64)
     Cl = np.clip(C.reshape(-1, 3), 0, 1) ** 2.2
-    Cb = np.concatenate([np.round(Cl * 255).astype(np.uint8), np.full((len(Cl), 1), 255, np.uint8)], 1)
+    Cb = np.concatenate([np.round(Cl * 255).astype(np.uint8), np.repeat(tg["tags"], 3).reshape(-1, 1) if tg else np.full((len(Cl), 1), 255, np.uint8)], 1)      # 넷째 자리 = 재질 번호(없으면 255)
     lo, hi = P.min(0), P.max(0); c = (lo + hi) / 2; step = max((hi - lo).max() / 2, 1e-6) / 32767
     Q = np.round((P - c) / step).astype(np.int16)
     cols = [Q.view(np.uint16).astype(np.uint64)[:, :1] << np.uint64(48) | Q.view(np.uint16).astype(np.uint64)[:, 1:2] << np.uint64(32)
