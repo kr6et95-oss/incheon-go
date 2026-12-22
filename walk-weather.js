@@ -41,13 +41,13 @@ if (walkWater < .5 && pl_px < 1.6) {   // 한 화소가 1.6 m 를 넘는 먼 곳
   vec3 pl_c = diffuseColor.rgb; vec2 pl_p = vWalkPos.xz;
   float pl_mx = max(pl_c.r, max(pl_c.g, pl_c.b)), pl_mn = min(pl_c.r, min(pl_c.g, pl_c.b)), pl_s = (pl_mx - pl_mn) / max(pl_mx, .001);
   #define PLSEE(w) (1. - smoothstep((w) * .35, (w) * 1.1, pl_px))
-  float pl_big = wxNoise(pl_p * .11) * .6 + wxNoise(pl_p * .47 + 9.) * .4; bool pl_up = abs(pl_n.y) > .72; vec2 pl_w = vec2(abs(pl_n.x) > abs(pl_n.z) ? vWalkPos.z : vWalkPos.x, vWalkPos.y);
+  float pl_big = wxNoise(pl_p * .11) * .6 + wxNoise(pl_p * .47 + 9.) * .4; bool pl_up = abs(pl_n.y) > .72 || (abs(pl_n.y) > .40 && pl_s > .30 && pl_c.g > pl_c.b * 1.3 && pl_c.r < pl_c.g * 1.35); vec2 pl_w = vec2(abs(pl_n.x) > abs(pl_n.z) ? vWalkPos.z : vWalkPos.x, vWalkPos.y);
   if (pl_up) {
-    if (pl_c.g > pl_c.r * 1.3 && pl_c.g > pl_c.b * 1.3 && pl_c.g < .20) {   // 숲 바닥: 떨기나무와 그늘이 뭉글뭉글
-      float a_ = wxNoise(pl_p * .34 + 4. * wxNoise(pl_p * .09)), b_ = wxNoise(pl_p * 1.1 + 13.), k = PLSEE(2.4); pl_c *= mix(1., .48 + 1.05 * smoothstep(.22, .78, a_ * .66 + b_ * .34), k) * (1. + PLSEE(.25) * (wxNoise(pl_p * 6.) - .5) * .5); pl_c = mix(pl_c, pl_c * vec3(1.35, 1.12, .7), .5 * smoothstep(.5, .75, wxNoise(pl_p * .06 + 31.)));
-    } else if (pl_c.g > pl_c.r * 1.06 && pl_c.g > pl_c.b * 1.22) {   // 풀밭: 풀잎 획 + 포기 얼룩 + 마른 자리
+    if (pl_c.g > pl_c.r * 1.06 && pl_c.g > pl_c.b * 1.22) {   // 풀밭: 풀잎 획 + 포기 얼룩 + 마른 자리. 짙은 숲 바닥은 떨기나무와 그늘이 뭉글뭉글 — 둘 사이는 부드럽게 이어요
+      float wood_ = smoothstep(1.18, 1.42, pl_c.g / max(pl_c.r, .001)) * smoothstep(1.2, 1.4, pl_c.g / max(pl_c.b, .001)) * (1. - smoothstep(.17, .23, pl_c.g)); vec3 base_ = pl_c;
       float tuft = wxNoise(pl_p * 8. + 3.), clump = wxNoise(pl_p * 1.7 + 5.), dry = wxNoise(pl_p * .5 + 61.), blade = max(wxNoise(mat2(.94, .34, -.34, .94) * pl_p * vec2(47., 9.)), wxNoise(mat2(.26, .97, -.97, .26) * pl_p * vec2(41., 8.) + 9.));
       pl_c *= .84 + .30 * clump + PLSEE(.09) * (blade - .66) * .9 + PLSEE(.2) * (tuft - .5) * .5; pl_c = mix(pl_c, pl_c * vec3(1.36, 1.06, .74), .55 * smoothstep(.55, .78, dry)); pl_c = mix(pl_c, pl_c * vec3(.68, .84, .66), .45 * smoothstep(.58, .8, clump * .7 + tuft * .3));
+      if (wood_ > .01) { float a_ = wxNoise(pl_p * .34 + 4. * wxNoise(pl_p * .09)), b_ = wxNoise(pl_p * 1.1 + 13.), k = PLSEE(2.4); base_ *= mix(1., .48 + 1.05 * smoothstep(.22, .78, a_ * .66 + b_ * .34), k) * (1. + PLSEE(.25) * (wxNoise(pl_p * 6.) - .5) * .5) * (1. + PLSEE(.09) * (blade - .62) * .55); base_ = mix(base_, base_ * vec3(1.35, 1.12, .7), .5 * smoothstep(.5, .75, wxNoise(pl_p * .06 + 31.))); pl_c = mix(pl_c, base_, wood_); }
     } else if ((pl_s < .09 && pl_mx < .30) || (pl_s < .26 && pl_c.b >= pl_c.r && pl_mx < .38)) {   // 아스팔트: 고운 돌 알갱이 + 넓은 얼룩 + 가는 금
       pl_c *= .90 + .20 * pl_big + PLSEE(.03) * ((wxNoise(pl_p * 58.) - .5) * .55 + (step(.93, wxHash(floor(pl_p * 46.))) * .42)); float cr = abs(wxNoise(pl_p * .7 + 31.) - .5); pl_c *= 1. - .22 * PLSEE(.08) * (1. - smoothstep(.0, .008, cr)) * step(.55, wxNoise(pl_p * .13));
     #ifdef HALL
@@ -60,7 +60,9 @@ if (walkWater < .5 && pl_px < 1.6) {   // 한 화소가 1.6 m 를 넘는 먼 곳
       pl_c *= (.93 + .14 * pl_big) * (1. + k * (h - .5) * .16) * (1. - k * gap * .30) * (1. + PLSEE(.03) * (wxNoise(pl_p * 52.) - .5) * .22);
     } else if (pl_c.r > pl_c.g && pl_c.g > pl_c.b) {   // 흙길·모래: 자갈 + 발자국 얼룩
       pl_c *= .86 + .28 * pl_big + PLSEE(.04) * (wxNoise(pl_p * 34.) - .5) * .34 + PLSEE(.12) * (wxNoise(pl_p * 6.) - .5) * .22; float pb = step(.955, wxHash(floor(pl_p * 15.))) * (1. - smoothstep(.18, .30, length(fract(pl_p * 15.) - .5))); pl_c = mix(pl_c, pl_c * 1.5 + .03, pb * PLSEE(.05) * .7);
-    } else pl_c *= .95 + .10 * pl_big;
+    } else {   // 풀과 흙 사이: 듬성듬성한 풀, 드러난 흙
+      float tuft = wxNoise(pl_p * 8. + 3.), clump = wxNoise(pl_p * 1.7 + 5.), blade = wxNoise(mat2(.94, .34, -.34, .94) * pl_p * vec2(44., 9.)); pl_c *= .86 + .28 * clump + PLSEE(.09) * (blade - .6) * .5 + PLSEE(.2) * (tuft - .5) * .4 + PLSEE(.04) * (wxNoise(pl_p * 34.) - .5) * .24; pl_c = mix(pl_c, pl_c * vec3(.78, 1.02, .66), .6 * smoothstep(.5, .75, clump * .6 + tuft * .4));
+    }
   } else if (abs(pl_n.y) < .5 && pl_pane < .5) {
     float str = wxNoise(vec2(pl_w.x * 2.3, pl_w.y * .22)), fine = wxNoise(pl_w * 31.);
     if (pl_s > .42 && pl_s < .82 && pl_mx < .55 && pl_c.r > pl_c.g * 1.55 && pl_c.g < pl_c.b * 2.1 && pl_c.g > pl_c.b * .95) {   // 붉은 벽돌

@@ -1557,6 +1557,7 @@ async function buildWorld(def) {
   let crowd = null;
   try { crowd = makeCrowd(statics.scene, grid); if (crowd) root.add(crowd.group); } catch (err) { console.warn("배경 사람을 세우지 못했어요 (굽힌 모양 그대로)", err); crowd = null; }
   const data = { pave, plain: plain && !def.walk?.indoor, dim: movers?.dim || null, spirals: extras.spirals || null, clear: !!harbor, sail: harbor?.userData.sail || null, portLamps: harbor?.userData.lampMesh || null, crowd, root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, viewFar: +extras.viewFar || 1, camFar: +extras.camFar || 0, night: extras.night || null, wakes: ownWakes, camMax: +extras.camMax || 0, dusk: Math.min(1, Math.max(0, +extras.dusk || 0)) };
+  if (extras.smoke?.length) data.smoke = makeSmoke(root, extras.smoke);
   if (extras.steam?.length) {
     data.steam = makeStreetSteam(root, extras.steam);
     // 홍등 고리 아래 몸통과 가게 차양 끝에 빛 번짐을 맞춘다.
@@ -1959,6 +1960,14 @@ function makeSigns(list) {
 }
 
 // 인근 찜통에서만 얇은 김이 솟다가 차양에 닿기 전 흩어져요.
+// 봉수대 연기: 굴뚝(extras.smoke: [[x, y, z, 크기]])에서 피어올라 바람을 타고 퍼져요. 멀리서도 보여요
+function makeSmoke(root, list) {
+  const group = new THREE.Group(), n = LOW_POWER ? 9 : 16, map = radialTexture([[0, "rgba(255,255,255,.9)"], [.5, "rgba(255,255,255,.35)"], [1, "rgba(255,255,255,0)"]]); group.name = "beacon-smoke"; root.add(group);
+  for (const q of list) for (let i = 0; i < n; i++) { const p = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: 0xc9c7c2, transparent: true, depthWrite: false, opacity: 0 })); p.userData = { q, i }; group.add(p); }
+  const day = new THREE.Color(0x8f8d89), dark = new THREE.Color(0x3a3f4a);
+  return (t, wind = 3, dir = 270, night = 0) => { const a = (dir + 180) * Math.PI / 180, wx = Math.sin(a), wz = -Math.cos(a), k = .35 + Math.min(1.6, wind * .14);
+    for (const p of group.children) { const { q, i } = p.userData, s = q[3] || 1, f = (t * .055 + i / n) % 1, h = 15 * f * s, w = f * f * 11 * k * s; p.position.set(q[0] + wx * w + Math.sin(i * 2.4 + f * 5) * .5 * f * s, q[1] + h, q[2] + wz * w + Math.cos(i * 1.7 + f * 4) * .5 * f * s); const z = (.9 + f * 5.2) * s; p.scale.set(z, z * .92, 1); p.material.rotation = i + f * .8; p.material.opacity = .85 * Math.min(1, f * 7) * Math.pow(1 - f, 1.3); p.material.color.copy(day).lerp(dark, night * .85); } };
+}
 function makeStreetSteam(root, carts) {
   const group = new THREE.Group();
   group.name = "dumpling-steam";
@@ -6010,6 +6019,7 @@ function frame(now) {
   world.petals?.(t, calm);
   world.butterflies?.(t, calm);
   world.steam?.(t, calm);
+  world.smoke?.(t, window.IncheonSky?.now().wind, window.IncheonSky?.now().windDir, waterUniforms.uNight.value);
   if (world?.crowd) { camera.updateMatrixWorld(); updateCrowd(world.crowd, QUALITY[qual.level].far, t); }   // 이번 프레임 카메라로 걸러요 (빨리 돌려도 가장자리 사람이 늦게 안 나타나게)
   if (fx.composer && fx.k > 0.01) fx.composer.render(dt); else renderer.render(scene, camera);
   stats.frameMs = stats.frameMs * 0.95 + (performance.now() - t0) * 0.05;
