@@ -413,7 +413,7 @@ const ridden = {
   start({ kind, line, color, name, pts, len, dir, stops }) {
     day = kst(); if (!sim.vehicles.length || !on) { sim.setDay({ weekend: day.off || day.dow === 0 || day.dow === 6, month: day.month, dow: day.dow }); }
     const info = kind === "rail" ? sim.tracks.get(line.id) : null, track = info ? info.track : new Track(pts.map((p) => toLocal(p[0], p[1])));
-    solo = { key: "solo", i: 3, x: 0, z: 0, tx: 1, tz: 0, p: 0, v: 0, next: 1, stop: -1, left: 0, run: { kind, info, track, dir: info ? dir : 1, cars: info ? info.cars : 1, carLen: info ? info.carLen : 11, color, name, plan: { loop: line?.id === "wolmi" }, src: line || {}, stops: (stops || []).map((x) => x[0]), S: (stops || []).map((x) => x[1] * (len ? track.len / len : 1)) }, yaw: kind === "bus" ? 18 : 30, pitch: kind === "bus" ? 74 : 67, zoom: nearZoom(kind === "bus", info?.cars || 1), brg: null, ratio: len ? track.len / len : 1 };
+    solo = { key: "solo", i: 3, x: 0, z: 0, tx: 1, tz: 0, p: 0, v: 0, next: 1, stop: -1, left: 0, run: { kind, info, track, dir: info ? dir : 1, cars: info ? info.cars : 1, carLen: info ? info.carLen : 11, color, name, plan: { loop: line?.id === "wolmi" }, src: line || {}, stops: (stops || []).map((x) => x[0]), S: (stops || []).map((x) => x[1] * (len ? track.len / len : 1)) }, yaw: kind === "bus" ? 18 : 30, pitch: kind === "bus" ? 74 : 67, zoom: nearZoom(kind === "bus", info?.cars || 1) + (kind === "bus" ? 0.9 : 0.7), brg: null, ratio: len ? track.len / len : 1 };
     addLines(); fleet.install(); dress("day"); route(solo); fleet.on = true; fleet.chase = true; fleet.solo = solo; fleet.showBus = busReady; T = day.t; if (T > 25 * H || T < 6 * H) T = 12 * H; sim.update(T, busReady); loadBuses().then(() => { if (solo) fleet.showBus = true; }).catch(() => {}); return ridden;
   },
   /** 달리는 동안 매번: 지금 자리(경위도)·빠르기 → 지도 카메라까지 옮겨요 */
@@ -424,7 +424,7 @@ frame(at, dist, speed, dt) {
     const want = Math.atan2(S.tx, -S.tz) * 57.29578; S.brg = S.brg == null ? want : S.brg + wrap(want - S.brg) * (1 - Math.exp(-dt * 2.4)); const [lng, lat] = focus(S);
     clearView(S, S, dt); map.jumpTo({ center: [lng, lat], zoom: S.zoom, pitch: Math.max(24, S.pitch - (S.lift || 0)), bearing: S.brg + S.yaw });
   },
-  drag(dx, dy) { if (solo) { if (!solo.hand && Math.abs(dx) + Math.abs(dy) > 1) { solo.pitch = Math.max(24, solo.pitch - (solo.lift || 0)); solo.hand = true; } solo.yaw -= dx * 0.32; solo.pitch = clamp(solo.pitch - dy * 0.22, 20, 82); } }, wheel(d) { if (solo) solo.zoom = clamp(solo.zoom - d, 13.5, 19.6); },
+  drag(dx, dy) { if (solo) { if (!solo.hand && Math.abs(dx) + Math.abs(dy) > 1) { solo.pitch = Math.max(24, solo.pitch - (solo.lift || 0)); solo.hand = true; } solo.yaw -= dx * 0.32; solo.pitch = clamp(solo.pitch - dy * 0.22, 20, 82); } }, wheel(d) { if (solo) solo.zoom = clamp(solo.zoom - d, 13.5, 20); },
   stop() { solo = null; fleet.solo = null; fleet.chase = false; route(null); hideLines(); undress(); if (!on) fleet.on = false; fleet.showBus = true; map.triggerRepaint(); },
 };
 window.IncheonTransitLive = { open, close, cityWalls, active: () => on, sim, fleet, ridden, station: openStation, follow: (v) => { selectVehicle(v); startFollow(v); }, tour: startTour, setT, setRate, time: () => T, dress, loadBuses, state: () => ({ T, rate, playing, follow, sel, station, tour, phase, busReady }) };

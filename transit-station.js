@@ -107,7 +107,7 @@ function build(K, cfg) {
   const shadeMat = new THREE.MeshBasicMaterial({ color: 0x1b2430, transparent: true, opacity: 0.17, depthWrite: false });
   const flat = (m, x, y, z, w, d, rz = 0) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m); o.rotation.x = -Math.PI / 2; o.rotation.z = rz; o.position.set(x, y, z); marks.add(o); return o; };
   const blob = (x, y, z, w, d = w) => flat(blobMat, x, y + 0.022, z, w, d);   // 발밑 그림자
-  const walkers = [], walker = (seed, pts, once) => { try { const m = K.mover(dyn, seed, pts[0], pts[1], "in"); try { fuse(THREE, m.o, 2); m.legs.forEach((l) => fuse(THREE, l, 2)); } catch { /* 그대로 그려요 */ } const sh = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), blobMat); sh.rotation.x = -Math.PI / 2; dyn.add(sh); const w = { m, sh, pts, i: 0, u: 0, dir: 1, sp: 1.05 + (seed % 5) * 0.09, once, on: !once, ph: seed }; m.o.visible = sh.visible = w.on; walkers.push(w); return w; } catch { return null; } };
+  const walkers = [], walker = (seed, pts, once) => { try { const m = K.mover(dyn, seed, pts[0]); const sh = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), blobMat); sh.rotation.x = -Math.PI / 2; dyn.add(sh); const w = { m, sh, pts, i: 0, u: 0, dir: 1, sp: 1.12 + (seed % 5) * 0.08, once, on: !once, ph: seed }; m.o.visible = sh.visible = w.on; walkers.push(w); return w; } catch { return null; } };
   const guide = new THREE.Group(), gm = new THREE.MeshBasicMaterial({ color: 0xffc81e }), cone = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.6, 14), gm); cone.rotation.x = Math.PI; cone.position.y = 0.3; const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.42, 10), gm); stem.position.y = 0.78; const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.56, 24), new THREE.MeshBasicMaterial({ color: 0xffc81e, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2; guide.add(cone, stem, ring); guide.visible = false; dyn.add(guide);
   const cuts = [];   // 소품이 차지한 자리(걸어서 통과하지 못하게): [x0, x1, z0, z1, y]
   const POSTERS = [["인천 GO! 탐험대", "시간 여행 탐험, 지금 출발!", "#0f4c81", "#ffd23f"], ["내리는 사람 먼저", "문 양옆에서 기다려요", "#2f7d4f", "#ffffff"], ["미추와 함께", "도시의 색을 되찾아라", "#7a3fa0", "#ffe27a"], ["계단에서는 천천히", "뛰지 않고 한 칸씩", "#c2512b", "#ffffff"], ["자리를 양보해요", "함께 타는 지하철", "#d6457a", "#ffffff"], ["노란 선 뒤에서", "안전하게 기다려요", "#22303c", "#f5c518"]];
@@ -130,29 +130,21 @@ function build(K, cfg) {
 
   // ── 길 위(땅·찻길·건물·하늘) ──
   if (STOP) slab(-150, 150, -150, 150, YS - 0.3, YS, [], M.ground);
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(250, 24, 12), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, map: K.canvasTex(512, 256, (x, W, H) => { const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#5b9be0"); g.addColorStop(0.45, "#a9d3f5"); g.addColorStop(0.52, "#e6f1f8"); g.addColorStop(1, "#e6f1f8"); x.fillStyle = g; x.fillRect(0, 0, W, H); x.fillStyle = "#ffffff"; let q = 5; const r = () => (q = (q * 16807) % 2147483647) / 2147483647; for (let k = 0; k < 16; k++) { const cx = r() * W, cy = 40 + r() * 60; x.globalAlpha = 0.5 + r() * 0.35; for (let j = 0; j < 5; j++) { x.beginPath(); const rx = 18 + r() * 10, ry = 7 + r() * 4; for (const w of [-W, 0, W]) { x.beginPath(); x.ellipse(cx + j * 14 - 28 + w, cy + (j % 2) * 4, rx, ry, 0, 0, 7); x.fill(); } } } x.globalAlpha = 1; }) })); sky.position.y = YS; dyn.add(sky);
-  const shopMats = new Map(), shopGeo = new Map(), shared = (key, w, h, make) => { if (!shopMats.has(key)) shopMats.set(key, make()); const gk = w.toFixed(1) + "x" + h; if (!shopGeo.has(gk)) shopGeo.set(gk, new THREE.PlaneGeometry(Number(w.toFixed(1)), h)); return new THREE.Mesh(shopGeo.get(gk).clone(), shopMats.get(key)); };
+  const sky = cfg.view ? new THREE.Group() : new THREE.Mesh(new THREE.SphereGeometry(250, 24, 12), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, map: K.canvasTex(512, 256, (x, W, H) => { const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#5b9be0"); g.addColorStop(0.45, "#a9d3f5"); g.addColorStop(0.52, "#e6f1f8"); g.addColorStop(1, "#e6f1f8"); x.fillStyle = g; x.fillRect(0, 0, W, H); x.fillStyle = "#ffffff"; let q = 5; const r = () => (q = (q * 16807) % 2147483647) / 2147483647; for (let k = 0; k < 16; k++) { const cx = r() * W, cy = 40 + r() * 60; x.globalAlpha = 0.5 + r() * 0.35; for (let j = 0; j < 5; j++) { x.beginPath(); const rx = 18 + r() * 10, ry = 7 + r() * 4; for (const w of [-W, 0, W]) { x.beginPath(); x.ellipse(cx + j * 14 - 28 + w, cy + (j % 2) * 4, rx, ry, 0, 0, 7); x.fill(); } } } x.globalAlpha = 1; }) })); sky.position.y = YS; dyn.add(sky);
   const SHOPS = TH.shops; let nb = TH.h % 5;   // 건물 차례도 역마다 달라요
-  const building = (x0, x1, z0, z1, h, face) => {   // face: 가게 간판이 보는 쪽 [dx, dz]
-    h = Math.max(5.5, h * TH.hK * (0.8 + ((TH.h >> (nb % 7)) & 3) * 0.14)); const m = M.bld[nb % M.bld.length]; B(x0, x1, YS, YS + h, z0, z1, m);
-    { const xa = Math.min(x0, x1), xb = Math.max(x0, x1), za = Math.min(z0, z1), zb = Math.max(z0, z1), sx = h * 0.4; let zn = za - h * 0.26; if (!UG && za > 0) zn = Math.max(cfg.clearZ || 9.6, zn); flat(shadeMat, xa - sx / 2, YS + 0.045, (za + zb) / 2, sx, zb - za); if (zn < za) flat(shadeMat, (xa - sx + xb) / 2, YS + 0.045, (zn + za) / 2, xb - xa + sx, za - zn); }   // 해 반대쪽으로 드리운 건물 그림자
-    if (face) { const along = face[0] ? Math.abs(z1 - z0) : Math.abs(x1 - x0), n = Math.max(1, Math.floor(along / 5)), cols = ["#d8382e", "#2f6fb5", "#2f7d4f", "#e08a1e", "#7a3fa0", "#1c1f22"]; for (let k = 0; k < n; k++) { const u = (k + 0.5) / n, px = face[0] ? (face[0] > 0 ? Math.max(x0, x1) + 0.03 : Math.min(x0, x1) - 0.03) : Math.min(x0, x1) + along * u, pz = face[0] ? Math.min(z0, z1) + along * u : face[1] > 0 ? Math.max(z0, z1) + 0.03 : Math.min(z0, z1) - 0.03; const sw = Math.min(4.2, along / n - 0.6), nm = SHOPS[(nb * 3 + k) % SHOPS.length], sc = cols[(nb + k) % cols.length]; put(st, shared(nm + sc, sw, 0.8, () => plate(K, nm, 4, 0.8, sc, "#ffffff", null, 288).material), px, YS + 3.3, pz, Math.atan2(face[0], face[1])); put(st, shared("door", sw, 2.6, () => new THREE.MeshBasicMaterial({ map: K.canvasTex(256, 166, (g, W, H) => { g.fillStyle = "#2b3138"; g.fillRect(0, 0, W, H); const gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, "#9fc3d8"); gr.addColorStop(1, "#5f8196"); g.fillStyle = gr; g.fillRect(8, 8, W * 0.62, H - 16); g.fillStyle = "#ffe9b0"; g.globalAlpha = 0.5; g.fillRect(8, H * 0.5, W * 0.62, H * 0.3); g.globalAlpha = 1; g.fillStyle = "#6b4a2e"; g.fillRect(W * 0.7, 14, W * 0.24, H - 22); g.fillStyle = "#d8c08a"; g.fillRect(W * 0.9, H * 0.5, 5, 14); }) })), px, YS + 1.5, pz, Math.atan2(face[0], face[1])); } }
+  const building = (x0, x1, z0, z1, h, face) => { if (cfg.view) return;   // face: 가게 간판이 보는 쪽 [dx, dz]
+    h = Math.max(5.5, h * TH.hK * (0.8 + ((TH.h >> (nb % 7)) & 3) * 0.14)); const P = TH.bld[nb % TH.bld.length], hx = (v) => parseInt(v.slice(1), 16), xa = Math.min(x0, x1), xb = Math.max(x0, x1), za = Math.min(z0, z1), zb = Math.max(z0, z1), f = face || [0, 1], alongX = Boolean(f[1]), W = alongX ? xb - xa : zb - za, D = alongX ? zb - za : xb - xa;
+    const g = K.St.block({ w: W, d: D, h, seed: nb * 7 + (TH.h % 89), wall: hx(P[0]), glass: P[1].map(hx), lit: hx(P[2]), frame: hx(P[3]), shops: SHOPS, tower: TH.key === "songdo" || (h > 24 && nb % 2 === 0) }); h = g.userData.h;   // 가게가 있는 앞면이 face 쪽을 봐요(transit-street.js)
+    if (alongX) { g.position.set((xa + xb) / 2, YS, f[1] > 0 ? zb : za); g.rotation.y = f[1] > 0 ? Math.PI : 0; } else { g.position.set(f[0] > 0 ? xb : xa, YS, (za + zb) / 2); g.rotation.y = f[0] > 0 ? -Math.PI / 2 : Math.PI / 2; } st.add(g);
+    { const sx = h * 0.4; let zn = za - h * 0.26; if (!UG && za > 0) zn = Math.max(cfg.clearZ || 9.6, zn); flat(shadeMat, xa - sx / 2, YS + 0.045, (za + zb) / 2, sx, zb - za); if (zn < za) flat(shadeMat, (xa - sx + xb) / 2, YS + 0.045, (zn + za) / 2, xb - xa + sx, za - zn); }   // 해 반대쪽으로 드리운 건물 그림자
     nb++;
   };
-  const grateM = mat(0x34383c), tree = (x, z) => { B(x - 0.6, x + 0.6, YS + 0.01, YS + 0.05, z - 0.6, z + 0.6, grateM); blob(x - 0.5, YS + 0.03, z - 0.3, 4.2, 3.4); K.tree3(crowns, x, YS, z, Math.abs(x * 3 + z) | 0, 2.6); };   // 가로수: 바닥과 같은 높이의 쇠 보호판 + 줄기·가지·잎 뭉치
-  const lampPost = (x, z, ry) => { B(x - 0.07, x + 0.07, YS, YS + 6, z - 0.07, z + 0.07, M.skirt); const n = [Math.sin(ry), Math.cos(ry)]; B(x + Math.min(0, n[0] * 1.6) - 0.05, x + Math.max(0, n[0] * 1.6) + 0.05, YS + 5.9, YS + 6, z + Math.min(0, n[1] * 1.6) - 0.05, z + Math.max(0, n[1] * 1.6) + 0.05, M.skirt); B(x + n[0] * 1.6 - 0.25, x + n[0] * 1.6 + 0.25, YS + 5.82, YS + 5.9, z + n[1] * 1.6 - 0.25, z + n[1] * 1.6 + 0.25, M.lamp); };
+  const treeM = [], grateM = mat(0x34383c), tree = (x, z) => { if (cfg.view) return; B(x - 0.6, x + 0.6, YS + 0.01, YS + 0.05, z - 0.6, z + 0.6, grateM); blob(x - 0.5, YS + 0.03, z - 0.3, 4.2, 3.4); const k = Math.abs(Math.round(x * 3 + z)) % 4, o = (treeM[k] ||= K.St.tree(k * 5 + 3, 5.4 + (k % 3) * 0.4, [0x4f8a3a, 0x5c9440, 0x477f38, 0x6c9a42][k])).clone(); o.position.set(x, YS, z); o.rotation.y = x + z; crowns.add(o); };   // 가로수: 바닥과 같은 높이의 쇠 보호판 + 줄기·가지·잎 뭉치
+  let lampG = null; const lampPost = (x, z, ry) => { if (cfg.view) return; const o = (lampG ||= K.St.lamp()).clone(); o.position.set(x, YS, z); o.rotation.y = ry + Math.PI / 2; marks.add(o); blob(x, YS, z, 0.8); };
   // 자동차: 차체(아래) + 유리 낀 지붕 칸 + 바퀴·휠 + 앞등·뒷등. 길을 따라 달리고, 횡단보도 앞에서는 멈춰요(traffic).
   const traffic = [], xw = [], carGlass = mat(0x24313c), tire = mat(0x15181b), hubM = mat(0xb9c0c6), headM = new THREE.MeshBasicMaterial({ color: 0xfff6dc }), tailM = new THREE.MeshBasicMaterial({ color: 0xd8261f });
-  const carModel = (c) => { const g = new THREE.Group(), body = mat(c);
-    box(g, 4.4, 0.5, 1.78, 0, 0.6, 0, body); box(g, 4.2, 0.14, 1.7, 0, 0.3, 0, mat(0x2a2e33));   // 차체 · 아래 검은 띠
-    { const sh = new THREE.Shape(); sh.moveTo(-1.62, 0.84); sh.lineTo(1.12, 0.84); sh.lineTo(0.42, 1.36); sh.lineTo(-1.2, 1.36); sh.closePath();   // 옆에서 본 유리 칸: 앞유리·뒷유리가 비스듬해요
-      const gl = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 1.56, bevelEnabled: false }), carGlass); gl.position.z = -0.78; g.add(gl);
-      box(g, 1.66, 0.07, 1.6, -0.39, 1.38, 0, body); for (const [x, w] of [[-1.42, 0.12], [-0.22, 0.1]]) box(g, w, 0.5, 1.6, x, 1.1, 0, body); }   // 지붕 · 기둥
-    box(g, 1.1, 0.12, 1.7, 1.55, 0.88, 0, body); box(g, 0.7, 0.12, 1.7, -1.85, 0.88, 0, body);   // 보닛 · 트렁크
-    for (const x of [-1.42, 1.38]) for (const z of [-0.8, 0.8]) { const t = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.22, 16), tire); t.rotation.x = Math.PI / 2; t.position.set(x, 0.33, z); g.add(t); const h = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.24, 12), hubM); h.rotation.x = Math.PI / 2; h.position.set(x, 0.33, z); g.add(h); }
-    for (const z of [-0.62, 0.62]) { box(g, 0.03, 0.14, 0.34, 2.21, 0.72, z, headM); box(g, 0.03, 0.14, 0.3, -2.21, 0.74, z, tailM); }
-    const sh = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 2.4), blobMat); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.02; g.add(sh); try { K.bake(g); fuse(THREE, g, 2); } catch { /* 그대로 */ } return g; };
-  const car = (x, z, alongX, c) => {   // 오른쪽으로 다녀요: x 를 따라가는 길이면 가운데보다 +z 쪽은 +x 로, z 를 따라가는 길이면 가운데보다 -x 쪽이 +z 로
+  const carModel = (c) => { const g = new THREE.Group(), [kind, col] = K.St.FLEET[(carN++ * 5 + TH.h) % K.St.FLEET.length], m = K.St.car(kind, col); void c; m.rotation.y = -Math.PI / 2; g.add(m); const sh = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 2.7), blobMat); sh.rotation.x = -Math.PI / 2; sh.position.y = 0.02; g.add(sh); return g; }; let carN = 0;   // 앞은 +x
+  const car = (x, z, alongX, c) => { if (cfg.view) return;   // 오른쪽으로 다녀요: x 를 따라가는 길이면 가운데보다 +z 쪽은 +x 로, z 를 따라가는 길이면 가운데보다 -x 쪽이 +z 로
     const g = carModel(c), mid = alongX ? (Math.abs(z) > 20 ? Math.sign(z) * midZ : 0) : midX, dir = alongX ? (z > mid ? 1 : -1) : x < mid ? 1 : -1; g.rotation.y = alongX ? (dir > 0 ? 0 : Math.PI) : dir > 0 ? -Math.PI / 2 : Math.PI / 2; g.position.set(x, YS, z); dyn.add(g);
     traffic.push({ g, ax: alongX ? "x" : "z", dir, lane: alongX ? z : x, v: 7 + ((Math.abs(x * 7 + z * 3) | 0) % 5), lo: -140, hi: alongX && UG && !STOP && Math.abs(z) > 20 ? midX : 140 }); };   // 지하역 남북 큰길은 동쪽 큰길과 만나는 네거리 한가운데서 돌아 나가요
   const road = (x0, x1, z0, z1, alongX) => {   // 왕복 4차로 찻길: 아스팔트 + 흰 점선 + 노란 중앙선 + 턱
@@ -165,22 +157,16 @@ function build(K, cfg) {
   const CARS = [0xd9dde0, 0x2f3b47, 0xc94f4a, 0x3b6fb6, 0xf1f1ef, 0x4f5961];
   if (STOP) {   // ── 버스 정류장: 찻길 양쪽에 정류장 하나씩(가는 방향이 서로 반대), 횡단보도와 보행 신호 ──
     road(-150, 150, -7, 7, true); crosswalk(14, 18, -7, 7, true);
-    const leds = { "-1": null, 1: null }, sig = {}, busOff = {}, busOn = {}, zones = [{ id: "cross", cross: true, x0: 14.2, x1: 17.8, z0: -7.3, z1: 7.3, y: 0 }];
+    const shelters = new THREE.Group(); dyn.add(shelters); const leds = { "-1": null, 1: null }, sig = {}, busOff = {}, busOn = {}, zones = [{ id: "cross", cross: true, x0: 14.2, x1: 17.8, z0: -7.3, z1: 7.3, y: 0 }];
     for (const s of [-1, 1]) {
       const side = cfg.sides[s], toRoad = s > 0 ? Math.PI : 0;
       [[-58, -44, 12], [-42, -26, 20], [-24, -10, 9], [-8, 8, 16], [10, 24, 26], [26, 40, 11], [42, 58, 18]].forEach(([a, b2, h]) => building(a + 0.6, b2 - 0.6, s * 13.6, s * 26, h, [0, -s]));
       for (let x = -50; x <= 50; x += 20) { lampPost(x, s * 7.7, toRoad); if (Math.abs(x - 9) > 4) tree(x + 9, s * 12.4); }
       [[-34, 1.8, 0], [38, 1.8, 3], [-70, 1.8, 5]].forEach(([x, z, k]) => car(s * x, s * z, true, CARS[(k + (s > 0 ? 1 : 0)) % 6]));
       B(-7, 7, 0.03, 0.045, s * 7.3, s * 7.65, M.yellow);
-      // 정류장 지붕·유리벽·의자
-      B(-3.2, 3.2, 2.5, 2.64, s * 8.2, s * 10.1, M.blue); B(-3.1, 3.1, 2.44, 2.5, s * 8.3, s * 10.0, M.white); B(-3, 3, 0.25, 2.44, s * 9.9, s * 9.96, M.glass);
-      for (const x of [-3.05, 3.05]) { B(x - 0.06, x + 0.06, 0, 2.5, s * 9.85, s * 9.99, M.skirt); B(x - 0.06, x + 0.06, 0, 2.5, s * 8.35, s * 8.49, M.skirt); }
-      for (let k = -2; k <= 1; k++) { B(k * 0.6 + 0.04, k * 0.6 + 0.56, 0.42, 0.5, s * 9.2, s * 9.7, M.bench); } B(-1.2, 1.2, 0, 0.42, s * 9.4, s * 9.5, M.steel); cuts.push([-1.5, 1.5, Math.min(s * 9.0, s * 10.1), Math.max(s * 9.0, s * 10.1), 0]);
-      put(st, plate(K, side.label, 5.2, 0.62, "#1d2b3a", "#ffffff", `다음 정류장 ${side.next}`), 0, 2.98, s * 8.19, toRoad); put(st, plate(K, cfg.name, 3.2, 0.5, "#2f6fb5", "#ffffff"), 0, 2.98, s * 10.11, s > 0 ? 0 : Math.PI);
-      // 정류장 표지 기둥(둥근 버스 표지 + 이름) · 서는 버스 안내판 · 도착 안내 전광판
-      B(4.4, 4.52, 0, 3.0, s * 8.0, s * 8.12, M.skirt); for (const ry of [Math.PI / 2, -Math.PI / 2]) { put(st, plate(K, "버스", 0.7, 0.7, "#2f6fb5", "#ffffff"), 4.46 + Math.sin(ry) * 0.07, 2.75, s * 8.06, ry); put(st, plate(K, cfg.name, 1.0, 0.34, "#ffffff", "#16222e"), 4.46 + Math.sin(ry) * 0.07, 2.2, s * 8.06, ry); }
-      put(st, plate(K, "이 정류장에 서는 버스", 1.6, 1.5, "#ffffff", "#16222e", side.buses.map((b) => b.ref).join(" · ") || "없음"), -2.1, 1.35, s * 9.88, toRoad); B(-2.95, -1.25, 0.55, 2.15, s * 9.9, s * 9.93, M.blue);
-      { const c = document.createElement("canvas"); c.width = 512; c.height = 128; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; put(dyn, new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.6), new THREE.MeshBasicMaterial({ map: t })), 1.4, 2.05, s * 9.86, toRoad); B(0.15, 2.65, 1.72, 2.38, s * 9.88, s * 9.93, M.black); leds[s] = { c, t, key: "" }; }
+      // 쉘터(지붕·유리벽·긴 의자·노선 안내판·도착 전광판·표지 기둥): transit-street.js 의 모형
+      { const c = document.createElement("canvas"); c.width = 512; c.height = 128; const lt = new THREE.CanvasTexture(c); lt.colorSpace = THREE.SRGBColorSpace; leds[s] = { c, t: lt, key: "" }; const sh = K.St.shelter({ name: cfg.name, next: side.next, buses: side.buses.map((b) => b.ref), ledMap: lt }), g = new THREE.Group(); sh.position.z = 0; g.add(sh); g.rotation.y = s > 0 ? 0 : Math.PI; g.position.set(0, 0, s * 8.42); shelters.add(g); }
+      cuts.push([-1.7, 1.7, Math.min(s * 9.2, s * 10.1), Math.max(s * 9.2, s * 10.1), 0], [s * 2.5 - 0.6, s * 2.5 + 0.6, Math.min(s * 8.9, s * 9.4), Math.max(s * 8.9, s * 9.4), 0], [s * -4.05 - 0.3, s * -4.05 + 0.3, Math.min(s * 8.1, s * 8.7), Math.max(s * 8.1, s * 8.7), 0], [-3.2, 3.2, Math.min(s * 9.85, s * 10.1), Math.max(s * 9.85, s * 10.1), 0]); { const p = plate(K, side.label, 2.9, 0.36, "#1d2b3a", "#ffffff"); put(st, p, 0, 2.98, s * 8.19, toRoad); }
       bin(6.2, 0, s * 9.6); blob(0, 0.01, s * 9.1, 7.4, 3.2);
       // 보행 신호등(건너편을 보고 서 있어요)
       B(13.5, 13.62, 0, 2.7, s * 7.5, s * 7.62, M.skirt); B(13.34, 13.78, 2.1, 2.95, s * 7.44, s * 7.68, M.black);
@@ -189,8 +175,8 @@ function build(K, cfg) {
       zones.push({ id: "walk", s, x0: -32, x1: 32, z0: Math.min(s * 7.3, s * 12.6), z1: Math.max(s * 7.3, s * 12.6), y: 0 });
       [[-20, 0, s * 11.2, 1.4], [4.2, 0, s * 10.8, s > 0 ? 3.0 : 0.1], [s * 2.4, 0, s * 9.3, s > 0 ? 3.14 : 0]].forEach(([x, y, z, yaw], k) => { try { K.human(st, x, y, z, yaw, 61 + k * 9 + (s > 0 ? 4 : 0), "stand"); blob(x, y, z, 0.95); cuts.push([x - 0.35, x + 0.35, z - 0.35, z + 0.35, y]); } catch { /* 괜찮아요 */ } });
       walker(201 + (s > 0 ? 9 : 0), [[-30, 0, s * 11.6], [30, 0, s * 11.6]]);
-      busOff[s] = [walker(243 + (s > 0 ? 3 : 0), [[s * -1.6, 0.3, s * 5.9], [s * -1.6, 0, s * 7.9], [s * -9, 0, s * 10.9], [s * -30, 0, s * 11.3]], true), walker(257 + (s > 0 ? 3 : 0), [[s * -1.6, 0.3, s * 5.9], [s * -1.9, 0, s * 8.2], [s * 8, 0, s * 11.9], [s * 30, 0, s * 12.1]], true)].filter(Boolean);
-      busOn[s] = [walker(271 + (s > 0 ? 3 : 0), [[s * 4.9, 0, s * 8.0], [s * 3.9, 0, s * 7.35], [s * 3.9, 0.3, s * 5.85]], true), walker(283 + (s > 0 ? 3 : 0), [[s * 5.9, 0, s * 8.35], [s * 3.9, 0, s * 7.35], [s * 3.9, 0.3, s * 5.85]], true)].filter(Boolean); for (const w of busOn[s]) { w.face = s > 0 ? -Math.PI / 2 : Math.PI / 2; go(w, true); }
+      busOff[s] = [walker(243 + (s > 0 ? 3 : 0), [[s * -0.82, 0.36, s * 5.9], [s * -0.82, 0, s * 7.7], [s * -9, 0, s * 10.9], [s * -30, 0, s * 11.3]], true), walker(257 + (s > 0 ? 3 : 0), [[s * -0.82, 0.36, s * 5.9], [s * -1.0, 0, s * 8.0], [s * 8, 0, s * 11.9], [s * 30, 0, s * 12.1]], true)].filter(Boolean);
+      busOn[s] = [walker(271 + (s > 0 ? 3 : 0), [[s * 4.9, 0, s * 8.0], [s * 3.9, 0, s * 7.35], [s * 3.9, 0.36, s * 5.85]], true), walker(283 + (s > 0 ? 3 : 0), [[s * 5.9, 0, s * 8.35], [s * 3.9, 0, s * 7.35], [s * 3.9, 0.36, s * 5.85]], true)].filter(Boolean); for (const w of busOn[s]) { w.face = s > 0 ? -Math.PI / 2 : Math.PI / 2; go(w, true); }
     }
     for (const c of cuts) for (const q of zones) if (q.y != null && c[0] < q.x1 && c[1] > q.x0 && c[2] < q.z1 && c[3] > q.z0) (q.cuts ||= []).push(c);
     grounded();
@@ -258,6 +244,21 @@ function stand(x, z, y) {   // 그 자리에 설 수 있으면 { zone, y }
   return best;
 }
 
+/** 걷는 사람들을 한 걸음 움직여요. P: 보는 사람 자리(가까운 사람만 그려요), nav: 개찰구를 지날 때 날개를 열어요 */
+function walkTick(built, P, dt, nav, far = 46) {
+  for (const w of built.walkers) {
+    const o = w.m.o; if (!w.on) { o.visible = w.sh.visible = false; continue; }
+    if (w.hold) { const a = w.pts[0], vis = Math.abs(a[1] - P.y) < 4.2 && Math.hypot(a[0] - P.x, a[2] - P.z) < far; o.visible = w.sh.visible = vis; o.position.set(a[0], a[1], a[2]); o.rotation.y = w.face ?? 0; if (w.k !== 0) { w.k = 0; w.m.rest(); } w.sh.position.set(a[0], a[1] + 0.024, a[2]); continue; }
+    const a = w.pts[w.i], b = w.pts[w.i + w.dir]; if (!b) { if (w.once) { w.on = false; continue; } w.dir = -w.dir; continue; }
+    const wy = a[1] + (b[1] - a[1]) * w.u; if (w.lane != null && nav) { const wx = a[0] + (b[0] - a[0]) * w.u; if (Math.abs(wx - nav.GX) < 1.9) { const g = nav.gates[w.lane]; if (g) g.npc = 0.35; } }
+    const len = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, cx = a[0] + (b[0] - a[0]) * w.u - P.x, cz = a[2] + (b[2] - a[2]) * w.u - P.z, dd = Math.hypot(cx, cz);
+    const yield_ = dd < 1.3 && Math.abs(wy - P.y) < 1.5 && cx * (b[0] - a[0]) + cz * (b[2] - a[2]) < 0;   // 내 쪽으로 걸어오다 부딪힐 것 같으면 멈춰서 비켜 주길 기다려요
+    if (!yield_) w.u += (w.sp * dt) / len; if (w.u >= 1) { w.u = 0; w.i += w.dir; continue; }
+    const x = a[0] + (b[0] - a[0]) * w.u, z = a[2] + (b[2] - a[2]) * w.u; if (!yield_) w.ph += (dt * w.sp * 6.2832) / w.m.stride; w.k = (w.k || 0) + ((yield_ ? 0 : 1) - (w.k || 0)) * Math.min(1, dt * 7);
+    const dP = Math.hypot(x - P.x, z - P.z); o.visible = Math.abs(wy - P.y) < 6 && dP < far && dP > 0.45; w.sh.visible = o.visible && Math.abs(b[1] - a[1]) < 0.4; if (!o.visible) continue;   // 같은 층, 가까운 사람만 그려요(내 몸과 겹치면 숨겨요)
+    w.m.step(w.ph, w.k); o.position.set(x, wy, z); const ry = Math.atan2(b[0] - a[0], b[2] - a[2]); let d = ry - (w.ry ?? ry); d = Math.atan2(Math.sin(d), Math.cos(d)); w.ry = (w.ry ?? ry) + d * Math.min(1, dt * 6); o.rotation.y = w.ry; w.sh.position.set(x, a[1] + 0.024, z);
+  }
+}
 function hud(host) {
   const el = document.createElement("div"); el.className = "station";
   el.innerHTML = `<canvas class="station-view"></canvas>
@@ -280,44 +281,18 @@ function led(s, a, b, hot) {   // 전광판: 윗줄(행선지) · 아랫줄(상�
   px = 34; x.font = `700 ${px}px sans-serif`; while (x.measureText(b).width > 488 && px > 14) { px -= 2; x.font = `700 ${px}px sans-serif`; } x.fillStyle = "#7dffa0"; x.fillText(b, 12, 94); L.t.needsUpdate = true;
 }
 
-// 노선마다 다른 열차 겉모습: body 차체 · belt 창을 두른 검은 띠 · st 색 띠 [아래, 위, 색] · nose 앞머리(flat 평평 · slope 비스듬 · round 둥근)
-const TRAINS = {
-  line1: { body: 0xd2d8dd, st: [[0.52, 0.66, 0x0052a4], [0.42, 0.47, 0xd8382e]], nose: "slope" }, incheon1: { body: 0xdde3e8, st: [[0.5, 0.66, 0x759cce], [1.8, 1.88, 0x2f5fa8]], nose: "flat" }, incheon2: { body: 0xf4f5f4, belt: true, st: [[0.26, 0.46, 0xf08a24]], nose: "slope" },
-  suin: { body: 0xd5dade, st: [[0.52, 0.66, 0xf5a200], [0.42, 0.47, 0x1c4d9e]], nose: "slope" }, line7: { body: 0xcdd3d8, st: [[0.46, 0.66, 0x747f00], [1.8, 1.86, 0x747f00]], nose: "flat" }, arex: { body: 0xf3f5f6, belt: true, st: [[0.3, 0.5, 0x0b5fa8], [0.5, 0.55, 0x59b7e8]], nose: "round" },
-  maglev: { body: 0xf5f6f6, belt: true, st: [[0.24, 0.42, 0xe8b800]], nose: "round" }, wolmi: { body: 0xd9473c, belt: true, st: [[0.3, 0.4, 0xffffff]], nose: "round" },
-};
-function makeTrain(E) {   // 승강장 가장자리 E 쪽 선로의 열차: 안이 들여다보이고(바닥·의자·손잡이·앉은 승객), 스크린도어와 맞는 자리마다 문짝이 진짜로 열려요
-  const K = S.K, { THREE, box, mat } = K, cfg = S.cfg, nav = S.built.nav, Q = TRAINS[cfg.lineId] || { body: 0xe9edf0, st: [[0.5, 0.62, new THREE.Color(cfg.color).getHex()]], nose: "flat" }, H = new THREE.Group(), g = new THREE.Group(), dL = new THREE.Group(), dR = new THREE.Group(); H.add(g, dL, dR);
-  const M = { body: mat(Q.body), band: mat(cfg.color), dark: mat(0x1c2126), glass: new THREE.MeshLambertMaterial({ color: 0x9fc8dc, transparent: true, opacity: 0.26 }), floor: mat(0x8f969d), seat: mat(cfg.color), steel: mat(0xcbd2d8), inn: mat(0xf4f5f3), lamp: new THREE.MeshBasicMaterial({ color: 0xffffff }), under: mat(0x2a2e33), roof: mat(0xa9b1b8), leaf: mat(0xdde2e6), pink: mat(0xe86aa6) }; M.body.userData.gloss = 0.6; M.leaf.userData.gloss = 0.6; M.dark.userData.gloss = 0.8; const st = Q.st.map(([a, b, c]) => [a, b, mat(c)]);
-  const Bx = (x0, x1, y0, y1, z0, z1, m, gr = g) => box(gr, x1 - x0, y1 - y0, z1 - z0, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, m);
-  const offs = nav.offs, dc = cfg.lineId === "incheon2" ? 3 : offs.length < 5 ? 2 : 4, L0 = offs[0] - 2.5, L1 = offs.at(-1) + 2.5, W = 1.45, HT = 2.28, fm = Q.belt ? M.dark : M.body;   // 문은 5 m 마다(스크린도어 간격)
-  Bx(L0, L1, -0.12, 0, -W, W, M.floor); Bx(L0, L1, HT, HT + 0.26, -W, W, M.body); Bx(L0, L1, HT + 0.26, HT + 0.34, -W + 0.16, W - 0.16, M.roof); Bx(L0, L1, -1.0, -0.12, -W + 0.12, W - 0.12, M.under); for (let x = L0 + 5; x < L1 - 3; x += 10) Bx(x - 1.7, x + 1.7, HT + 0.34, HT + 0.58, -0.75, 0.75, M.roof);   // 지붕 위 에어컨
-  Bx(L0, L1, 0, HT, -W, -W + 0.06, M.inn); Bx(L0, L1, 0.95, 1.7, -W + 0.06, -W + 0.075, M.dark); Bx(L0, L1, HT - 0.04, HT, -0.45, 0.45, M.lamp); Bx(L0, L1, HT - 0.05, HT, 0.5, W - 0.06, M.inn); Bx(L0, L1, HT - 0.05, HT, -W + 0.06, -0.5, M.inn);
-  offs.forEach((c, n) => {
-    const k = n - ((offs.length - 1) >> 1);
-    for (const [a, b] of [[c - 2.5, c - 0.65], [c + 0.65, c + 2.5]]) { Bx(a, b, 0, 0.85, W - 0.06, W, M.body); for (const [y0, y1, m] of st) Bx(a, b, y0, y1, W, W + 0.012, m); Bx(a, b, 1.75, HT, W - 0.06, W, M.body); Bx(a + 0.12, b - 0.12, 0.85, 1.75, W - 0.04, W - 0.02, M.glass); Bx(a, a + 0.12, 0.85, 1.75, W - 0.06, W, fm); Bx(b - 0.12, b, 0.85, 1.75, W - 0.06, W, fm); if (Q.belt) for (const [y0, y1] of [[0.78, 0.85], [1.75, 1.84]]) Bx(a, b, y0, y1, W, W + 0.008, M.dark); }
-    Bx(c - 0.65, c + 0.65, 1.95, HT, W - 0.06, W, M.body);
-    const wx = nav.XT + c * (E.n > 0 ? -1 : 1), onP = wx > nav.PX0 - 0.5 && wx < nav.PX1 + 0.5;   // 승강장 밖에 걸친 문은 닫힌 채로
-    for (const [gr, a, b] of [[onP ? dL : g, c - 0.65, c], [onP ? dR : g, c, c + 0.65]]) { Bx(a, b, 0, 1.95, W - 0.04, W + 0.004, M.leaf, gr); Bx(a + 0.12, b - 0.1, 0.95, 1.72, W + 0.004, W + 0.012, M.dark, gr); for (const [y0, y1, m] of st) if (y1 < 1.2) Bx(a, b, y0, y1, W + 0.004, W + 0.014, m, gr); }   // 문짝(왼쪽·오른쪽으로 갈라져 열려요)
-    for (const dx of [-0.78, 0.78]) Bx(c + dx - 0.02, c + dx + 0.02, 0, HT, W - 0.36, W - 0.32, M.steel);
-    const pr = n % 4 === 0 ? M.pink : M.seat, e1 = Math.min(c + 4.05, L1 - 0.1);
-    Bx(c + 0.95, e1, 0.4, 0.48, -W + 0.06, -W + 0.55, pr); Bx(c + 0.95, e1, 0.48, 0.95, -W + 0.06, -W + 0.14, pr); Bx(c + 0.95, e1, 0.4, 0.48, W - 0.55, W - 0.08, M.seat); Bx(c + 0.95, e1, 1.86, 1.9, -0.72, -0.68, M.steel); Bx(c + 0.95, e1, 1.86, 1.9, 0.68, 0.72, M.steel);
-    if ((n + 1) % dc === 0 && n < offs.length - 1) { Bx(c + 2.4, c + 2.6, -0.1, HT + 0.36, W - 0.03, W + 0.016, M.dark); for (const q of [-1, 1]) Bx(c + 2.5 + q * 0.14 - 0.02, c + 2.5 + q * 0.14 + 0.02, 0, HT, W, W + 0.014, M.steel); }   // 칸 사이
-    if (Math.abs(k) <= 3) { try { K.human(g, c + 1.5 + (k & 1) * 0.6, 0.48, -W + 0.32, 0, 91 + k * 7, "sit"); if (k % 2 === 0 && c + 3.4 < L1) K.human(g, c + 3.4, 0.48, -W + 0.32, 0, 17 + k * 5, "sit"); if (((k % 3) + 3) % 3 === 0) K.human(g, c - 1.3, 0, 0.15, 0.6, 43 + k * 3, "stand"); } catch { /* 사람 없이도 괜찮아요 */ } }
-  });
-  const flip = E.n > 0, fr = E.dir * (flip ? -1 : 1), PR = { flat: [[0, -0.7], [0.42, -0.7], [0.55, 0.1], [0.5, 2.4], [0.4, 2.6], [0, 2.6]], slope: [[0, -0.7], [0.95, -0.7], [1.15, 0.05], [1.05, 0.78], [0.42, 2.36], [0.2, 2.58], [0, 2.6]], round: [[0, -0.7], [1.5, -0.7], [1.95, -0.1], [1.98, 0.35], [1.72, 0.95], [1.12, 1.78], [0.5, 2.36], [0, 2.6]] }[Q.nose], gl = { flat: [2, 3], slope: [3, 4], round: [4, 6] }[Q.nose];   // 문은 승강장 쪽, 앞은 달리는 쪽
-  const face = (pts, w, m, e, d) => { const geo = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), { depth: 2 * w, bevelEnabled: false }); geo.setIndex(Array.from({ length: geo.attributes.position.count }, (_, i) => i)); geo.translate(0, 0, -w); if (d < 0) geo.rotateY(Math.PI); const o = new THREE.Mesh(geo, m); o.position.x = e; g.add(o); };
-  const tipX = (y) => { for (let k = 1; k < PR.length - 1; k++) { const [x0, y0] = PR[k], [x1, y1] = PR[k + 1]; if (y >= y0 && y <= y1) return x0 + ((x1 - x0) * (y - y0)) / Math.max(1e-3, y1 - y0); } return PR[1][0]; };
-  for (const [e, d] of [[L0, -1], [L1, 1]]) { face(PR, W, M.body, e, d); const G2 = PR.slice(gl[0], gl[1] + 1), up = G2.map(([x, y]) => [x + 0.02, y + 0.012]); if (Q.nose === "flat") { up[0][1] = 0.95; up[0][0] = tipX(0.95) + 0.02; up[1][1] = 2.0; } face([...up, ...G2.map(([x, y], k) => [up[k][0] - 0.06, up[k][1] - 0.02]).reverse()], W - 0.16, M.dark, e, d); for (const [y0, y1, m] of st) if (y1 < 0.9) face([[tipX(y0) + 0.016, y0], [tipX(y1) + 0.016, y1], [tipX(y1) - 0.03, y1], [tipX(y0) - 0.03, y0]], W + 0.004, m, e, d); }   // 앞머리: 창과 색 띠가 이어져요
-  {   // 앞쪽 전조등(빛무리까지) · 뒤쪽 빨간 꼬리등
-    const red = new THREE.MeshBasicMaterial({ color: 0xff3b30 }), F0 = fr < 0 ? L0 : L1, R0 = fr < 0 ? L1 : L0, ly = Q.nose === "flat" ? 0.36 : 0.12, tx = tipX(ly + 0.08); for (const z of [-1.12, 0.84]) for (const [e, d, m] of [[F0, fr, M.lamp], [R0, -fr, red]]) { const a = e + d * (tx - 0.1), b = e + d * (tx + 0.03); Bx(Math.min(a, b), Math.max(a, b), ly, ly + 0.16, z, z + 0.28, m); }
-    const glow = K.canvasTex(64, 64, (c) => { const r = c.createRadialGradient(32, 32, 1, 32, 32, 32); r.addColorStop(0, "rgba(255,246,220,.95)"); r.addColorStop(0.25, "rgba(255,240,205,.4)"); r.addColorStop(1, "rgba(255,240,205,0)"); c.fillStyle = r; c.fillRect(0, 0, 64, 64); }), gm = new THREE.MeshBasicMaterial({ map: glow, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
-    for (const z of [-0.98, 0.98]) { const o = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7), gm); o.rotation.y = (fr * Math.PI) / 2; o.position.set(F0 + fr * (tx + 0.08), ly + 0.08, z); H.add(o); }
-  }
-  for (const gr of [g, dL, dR]) try { K.bake(gr); fuse(THREE, gr, 2); } catch { /* 그대로 그려요 */ }
-  H.userData.doors = [dL, dR]; H.rotation.y = flip ? Math.PI : 0; H.position.set(nav.XT - E.dir * 170, nav.Yp, E.tz); H.visible = false; S.built.light?.(H, new THREE.Vector3(E.tz, nav.Yp, 1)); S.scene.add(H); return H;
+// 열차와 버스: transit-vehicles.js 의 모형을 역 방향에 맞춰 세워요(타고 나서 보이는 차와 같은 차예요)
+const NUM = { line1: "K1138", incheon1: "1127", incheon2: "2208", suin: "K6042", line7: "7044", arex: "A2015", maglev: "101", wolmi: "2" };
+function makeTrain(E) {   // 승강장 가장자리 E 쪽 선로의 열차: 스크린도어와 맞는 자리마다 문짝이 진짜로 열려요
+  const K = S.K, { THREE, V, P } = K, cfg = S.cfg, nav = S.built.nav, H = new THREE.Group(), G = new THREE.Group(), CL = V.CARS_L(cfg.lineId), dc = CL / 5, N = Math.round((nav.offs.length + (nav.offs.length > 12 ? 1 : 0)) / dc), L = N * CL, D = cfg.diagram, d = [cfg.dirs[-1], cfg.dirs[1]].find((q) => q && nav.edge[q === cfg.dirs[-1] ? -1 : 1] === E) || cfg.dirs[-1] || cfg.dirs[1] || {}, rev = nav.p.a === "head";
+  // 모형은 맨 앞이 0, 뒤로 갈수록 +z. 달리는 쪽(E.dir)이 앞이 되게 돌려요. 문은 5 m 마다라 어느 쪽으로 돌려도 스크린도어와 맞아요
+  const x0 = nav.offs[0] - 2.5, onP = (k) => { const wx = nav.XT + E.dir * (-x0 - 2.5 - 5 * k); return wx > nav.PX0 - 0.5 && wx < nav.PX1 + 0.5; }, m = V.makeTrain({ id: cfg.lineId, color: cfg.color, cars: N, view: "out", near: 1, names: D?.names, now: D?.i, goal: D?.goal, dest: d.express && E === nav.edgeX[-1] ? `급행 ${d.express.label}` : dirName({ label: "인천", ...d }), num: NUM[cfg.lineId] || "101", open: onP, seed: nav.p.h % 7 });
+  G.add(m.group); G.rotation.y = (-E.dir * Math.PI) / 2; G.position.x = E.dir * -x0; H.add(G); const sideP = E.dir > 0 ? -E.n : E.n;   // 승강장이 달리는 쪽에서 볼 때 오른쪽(+1)인지 왼쪽(-1)인지
+  const crowd = new THREE.Group(); let n = nav.p.h % 11; const mid = L / 2; for (const s of m.seats) { n = (n * 5 + 7) % 23; if (s.prio === 1 || n % 10 > 5 || Math.abs(s.z - mid) > 32) continue; P.human(crowd, s.x, s.y, s.z, s.yaw, n * 3 + Math.round(s.z * 5 + s.x * 9), "sit", { low: Math.abs(s.z - mid) > 11 || s.x * sideP > 0, body: s.prio === 2 ? ["si_knees", "si_shirt", "si_lap"][n % 3] : null }); } for (const [k, s] of m.stands.entries()) if ((k * 7 + n) % 4 === 0 && Math.abs(s.z - mid) < 32) P.human(crowd, s.x, 0, s.z, s.yaw, k * 11 + 3, s.hold ? "hold" : "stand", { low: Math.abs(s.z - mid) > 11 }); K.bake(crowd); m.group.add(crowd);
+  const F = E.dir * (-x0 + 0.9), gm = new THREE.MeshBasicMaterial({ map: K.canvasTex(64, 64, (c) => { const r = c.createRadialGradient(32, 32, 1, 32, 32, 32); r.addColorStop(0, "rgba(255,246,220,.95)"); r.addColorStop(0.25, "rgba(255,240,205,.4)"); r.addColorStop(1, "rgba(255,240,205,0)"); c.fillStyle = r; c.fillRect(0, 0, 64, 64); }), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }); for (const z of [-0.98, 0.98]) { const o = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7), gm); o.rotation.y = (E.dir * Math.PI) / 2; o.position.set(F, 0.22, z); H.add(o); }   // 전조등 빛무리
+  H.userData.leaves = m.leaves.filter((l) => l.side === sideP); H.position.set(nav.XT - E.dir * 170, nav.Yp, E.tz); H.visible = false; S.built.light?.(H, new THREE.Vector3(E.tz, nav.Yp, 1)); S.scene.add(H); return H;
 }
-const slide = (T, open, d = 0.62) => { const dd = T?.userData.doors; if (dd) { dd[0].position.x = -d * open; dd[1].position.x = d * open; } };
+const slide = (T, open, d = 0.62, out = 0) => { for (const l of T?.userData.leaves || []) { l.o.position.z = l.dir * d * open; if (out) l.o.position.x = out * Math.min(1, open * 5); } };
 const go = (w, hold) => { if (!w) return; w.i = 0; w.u = 0; w.dir = 1; w.on = true; w.hold = Boolean(hold); };   // 걷는 사람을 길 처음에 세워요(hold: 서서 기다림)
 // 열차 돌리기: 기다림 → 들어옴 → 내리는 사람 → 타는 시간 → 문 닫고 떠남 → 다음 열차. 급행이 있는 역에서는 급행과 일반이 번갈아 와요.
 function runTrain(s, dt, here, on = here) {
@@ -337,33 +312,12 @@ function slideDoors(s, far, T, open) {   // 스크린도어가 먼저, 열차 �
   const B = S.built, L = B.okLamps[`${s}${far ? "x" : ""}`]; for (const p of (far ? B.psdX : B.psd)[s] || []) p.position.x = p.userData.k * 0.68 * open; slide(T, Math.max(0, open * 1.25 - 0.25)); if (L) L.color.setHex(open > 0.25 ? 0x3cf08f : 0x2a3a33);
 }
 
-function makeBus(s, bus) {   // 정류장 s 쪽 찻길의 버스: 유리창과 문 너머로 안(운전석·의자·손잡이·승객)이 보이고, 앞문·뒷문이 진짜로 열려요
-  const K = S.K, { THREE, box, mat } = K, H = new THREE.Group(), g = new THREE.Group(), dA = new THREE.Group(), dB = new THREE.Group(); H.add(g, dA, dB);
-  const M = { body: mat(bus.color), white: mat(0xf2f3f4), dark: mat(0x14181c), glass: new THREE.MeshLambertMaterial({ color: 0x9fc8dc, transparent: true, opacity: 0.24 }), floor: mat(0x43484d), seat: mat(0x9b2335), yellow: mat(0xf2c21b), inn: mat(0xe6e9eb), lamp: new THREE.MeshBasicMaterial({ color: 0xffffff }) };
-  const Bx = (x0, x1, y0, y1, z0, z1, m, gr = g) => box(gr, x1 - x0, y1 - y0, z1 - z0, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, m);
-  const FL = 0.36, RF = 2.95, W = 1.25, X0 = -5.4, X1 = 5.4;   // 앞은 +x, 오른쪽(보도 쪽)은 +z
-  Bx(X0, X1, FL - 0.08, FL, -W, W, M.floor); Bx(X0, X1, RF - 0.12, RF, -W, W, M.white); Bx(X0, X1, 0.2, FL - 0.08, -W, W, M.body); Bx(X0, X1, RF - 0.16, RF - 0.12, -0.3, 0.3, M.lamp);
-  Bx(X0, X1, FL, 1.3, -W, -W + 0.06, M.body); Bx(X0, X1, 1.3, 2.3, -W, -W + 0.05, M.dark); Bx(X0, X1, 2.3, RF, -W, -W + 0.06, M.white);
-  Bx(X0, X0 + 0.06, FL, RF, -W, W, M.body); Bx(X0 - 0.01, X0, 1.5, 2.3, -W + 0.2, W - 0.2, M.dark);
-  Bx(X1 - 0.06, X1, FL, 1.25, -W, W, M.body); Bx(X1 - 0.04, X1 - 0.02, 1.25, 2.45, -W + 0.08, W - 0.08, M.glass); Bx(X1 - 0.06, X1, 2.45, RF, -W, W, M.dark); for (const z of [-W, W - 0.08]) Bx(X1 - 0.06, X1, 1.25, 2.45, z, z + 0.08, M.dark);
-  for (const [a, b] of [[X0, -2.2], [-1.0, 3.4], [4.4, X1]]) { Bx(a, b, FL, 1.3, W - 0.06, W, M.body); Bx(a, b, 1.06, 1.18, W, W + 0.012, M.white); Bx(a, b, 2.3, RF, W - 0.06, W, M.white); Bx(a, b, 1.3, 2.3, W - 0.04, W - 0.02, M.glass); for (let x = a; x <= b + 0.01; x += Math.max(0.5, (b - a) / Math.max(1, Math.round((b - a) / 1.5)))) Bx(Math.min(b - 0.07, x), Math.min(b, x + 0.07), 1.3, 2.3, W - 0.06, W, M.dark); }
-  for (const [a, b] of [[-2.2, -1.0], [3.4, 4.4]]) { Bx(a, b, 2.36, RF, W - 0.06, W, M.white); const m = (a + b) / 2; for (const [gr, p, q] of [[dA, a, m], [dB, m, b]]) { Bx(p, q, FL, 2.36, W - 0.035, W - 0.015, M.glass, gr); for (const e of [p, q - 0.045]) Bx(e, e + 0.045, FL, 2.36, W - 0.05, W, M.dark, gr); Bx(p, q, FL, FL + 0.5, W - 0.05, W, M.dark, gr); Bx(p, q, 2.3, 2.36, W - 0.05, W, M.dark, gr); } }   // 앞문·뒷문 문짝
-  for (const x of [-3.4, 3.2]) for (const z of [-W + 0.02, W - 0.3]) { Bx(x - 0.5, x + 0.5, 0, 1.0, z, z + 0.28, M.dark); Bx(x - 0.22, x + 0.22, 0.28, 0.72, z - 0.01, z + 0.29, M.white); }
-  // 안: 운전석과 기사님, 카드 단말기, 손잡이 기둥, 의자와 손님
-  Bx(4.25, 4.8, FL, FL + 0.5, -0.95, -0.35, M.dark); Bx(4.2, 4.28, FL + 0.5, FL + 1.25, -0.95, -0.35, M.dark); Bx(4.9, 5.25, FL + 0.6, FL + 0.95, -1.0, -0.2, M.dark);
-  Bx(3.15, 3.3, FL, FL + 1.05, 0.45, 0.6, M.yellow); Bx(3.1, 3.35, FL + 1.05, FL + 1.3, 0.4, 0.65, M.dark);
-  for (const x of [3.3, 4.5, -0.9, -2.3]) Bx(x - 0.02, x + 0.02, FL, RF - 0.12, 0.72, 0.76, M.yellow); Bx(X0 + 0.4, 3.2, RF - 0.42, RF - 0.38, -0.5, -0.46, M.yellow); Bx(X0 + 0.4, 3.2, RF - 0.42, RF - 0.38, 0.46, 0.5, M.yellow);
-  const seat = (x, z) => { Bx(x - 0.22, x + 0.22, FL + 0.4, FL + 0.48, z - 0.22, z + 0.22, M.seat); Bx(x - 0.26, x - 0.2, FL + 0.48, FL + 1.0, z - 0.22, z + 0.22, M.seat); }; let n = 0;
-  for (let x = -4.7; x <= 2.7; x += 0.88) { seat(x, -W + 0.34); if ((n++ * 5) % 3 !== 1) try { K.human(g, x, FL + 0.48, -W + 0.34, Math.PI / 2, 23 + n * 9, "sit"); } catch { /* 괜찮아요 */ } }
-  for (const x of [-4.7, -3.82, -2.94, -0.2, 0.68, 1.56, 2.44]) { seat(x, W - 0.34); if ((n++ * 7) % 4 === 0) try { K.human(g, x, FL + 0.48, W - 0.34, Math.PI / 2, 57 + n * 5, "sit"); } catch { /* 괜찮아요 */ } }
-  try { K.human(g, 4.5, FL + 0.5, -0.65, Math.PI / 2, 7, "sit", { drive: true }); K.human(g, 0.6, FL, 0.1, -0.4, 39, "stand"); } catch { /* 괜찮아요 */ }
-  // 번호판(전광판): 앞·옆·뒤
-  put(g, plate(K, `${bus.ref}`, 1.5, 0.36, "#0b0b0b", "#ffb000"), X1 + 0.012, 2.7, 0, Math.PI / 2); put(g, plate(K, `${bus.ref}`, 1.0, 0.3, "#0b0b0b", "#ffb000"), 2.5, 2.62, W + 0.012, 0); put(g, plate(K, `${bus.ref}`, 0.9, 0.3, "#0b0b0b", "#ffb000"), X0 - 0.012, 2.55, 0, -Math.PI / 2);
-  for (const z of [-0.85, 0.85]) Bx(X1, X1 + 0.02, 0.5, 0.68, z - 0.16, z + 0.16, M.lamp);
-  for (const gr of [g, dA, dB]) try { K.bake(gr); fuse(THREE, gr, 2); } catch { /* 그대로 그려요 */ }
-  H.userData.doors = [dA, dB]; H.rotation.y = s > 0 ? 0 : Math.PI; H.position.set(-s * 110, 0, s * 5.2); S.scene.add(H); return H;
+function makeBus(s, bus) {   // 정류장 s 쪽 찻길의 버스: 앞은 +x(뒤집으면 -x), 문은 보도 쪽. 앞문·뒷문이 진짜로 열려요
+  const K = S.K, { THREE, V, P } = K, H = new THREE.Group(), G = new THREE.Group(), m = V.makeBus({ color: bus.color, ref: bus.ref, dest: bus.to || "", stops: bus.stops, view: "out" }); G.add(m.group); G.rotation.y = -Math.PI / 2; G.position.x = 3.9 + 0.93; H.add(G);
+  const crowd = new THREE.Group(); let n = String(bus.ref).length * 3 + s; for (const q of m.seats) { n = (n * 5 + 7) % 23; if (n % 10 > 5) continue; P.human(crowd, q.x, q.y, q.z, q.yaw, n * 3 + Math.round(q.z * 5 + q.x * 9), "sit", { low: q.z > 7 || q.x < 0 }); } for (const q of m.stands.slice(1)) P.human(crowd, q.x, V.BUS.FL + V.BUS.lift(q.z), q.z, q.yaw, 39 + n, q.hold ? "hold" : "stand"); P.human(crowd, m.driver.x, m.driver.y, m.driver.z, m.driver.yaw, 7, "sit", { drive: true }); K.bake(crowd); m.group.add(crowd);
+  { const sh = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 12.2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, map: K.canvasTex(64, 128, (c, w, h) => { c.filter = "blur(7px)"; c.fillStyle = "rgba(0,0,0,.6)"; c.fillRect(12, 10, w - 24, h - 20); }) })); sh.rotation.x = -Math.PI / 2; sh.position.set(0, 0.045, V.BUS.L / 2); m.group.add(sh); }
+  H.userData.leaves = m.leaves; H.rotation.y = s > 0 ? 0 : Math.PI; H.position.set(-s * 110, 0, s * 5.55); S.scene.add(H); return H;
 }
-const drop = (o) => { S.scene.remove(o); o.traverse((m) => { m.geometry?.dispose(); m.material?.map?.dispose(); m.material?.dispose(); }); };   // 떠난 버스는 그림·모양까지 치워요(계속 쌓이지 않게)
 function runBus(s, dt) {   // 기다림 → 들어옴 → 문 열림 → 떠남 → 다음 버스(번호가 번갈아 와요)
   const cfg = S.cfg, list = cfg.sides[s].buses; if (!list.length) { led(s, "이 방향 버스가 없어요", "길 건너 정류장을 봐요", false); return null; }
   const U = (S.run[s] ||= { state: "wait", t: 0, n: 0 }), bus = list[U.n % list.length], nx = list[(U.n + 1) % list.length]; U.t += S.panel && U.state === "open" ? 0 : dt; U.bus = bus;
@@ -371,7 +325,7 @@ function runBus(s, dt) {   // 기다림 → 들어옴 → 문 열림 → 떠남 
   else if (U.state === "come") { const k = Math.min(1, U.t / 5), e = 1 - (1 - k) ** 3; U.T.position.x = -s * 110 * (1 - e); led(s, `${bus.ref}번  진입 중`, "한 걸음 물러서요", true); if (k >= 1) { U.state = "open"; U.t = 0; U.sent = false; S.built.busOff[s].forEach((w, j) => { if (j <= U.n % 2) setTimeout(() => S && go(w), 700 + j * 600); }); if (S.zone.s === s) cfg.onSound?.("door"); } }
   else if (U.state === "open") { led(s, `${bus.ref}번  도착`, `${bus.to} 방면 · 앞문으로 타요`, false); if (!U.sent && U.t > 2.4) { U.sent = true; const w = S.built.busOn[s][U.n % 2]; if (w) w.hold = false; } if (U.t > 11) { U.state = "go"; U.t = 0; if (S.zone.s === s) cfg.onSound?.("door"); } }
   else { led(s, `${bus.ref}번  출발`, list.length > 1 ? `다음 버스: ${nx.ref}번` : "다음 차를 기다려요", true); if (U.t > 1) { const k = U.t - 1; U.T.position.x = s * k * k * 2; if (k > 8) { drop(U.T); U.T = null; U.state = "wait"; U.t = 0; go(S.built.busOn[s][U.n % 2], true); U.n++; } } }
-  U.open = (U.open || 0) + ((U.state === "open" ? 1 : 0) - (U.open || 0)) * Math.min(1, dt * 3.2); slide(U.T, U.open, 0.46);
+  U.open = (U.open || 0) + ((U.state === "open" ? 1 : 0) - (U.open || 0)) * Math.min(1, dt * 3.2); slide(U.T, U.open, 0.50, 0.07);
   return U;
 }
 function moveTraffic(dt) {   // 차들: 제 차로를 달리다 끝에서 처음으로. 횡단보도 앞에서는 보행 신호가 초록이거나 내가 건너려 할 때 멈추고, 앞차와 거리를 둬요.
@@ -397,7 +351,7 @@ function stopFrame(dt, busy) {   // 버스 정류장에서 할 일. 정류장을
     const U = runBus(s, dt); if (!U || U.state !== "open" || q.id !== "walk" || q.s !== s || !near(s * 3.9, s * 7.6, 3)) continue; const b = U.bus;
     act = `🚌 ${b.ref}번 버스 타기 (앞문)`; fn = () => { const go = () => walkInto({ x: s * 3.9, z: s * 6.55 }, s > 0 ? 0 : Math.PI, () => cfg.onBoard(b)); if (!S.asked.busLine) { S.asked.busLine = true; quiz("busLine").then(() => { if (S && U.state === "open") go(); }); } else go(); };
   }
-  else if (S.leaving) { const U = S.leaving; U.t += dt; U.open += ((U.t < 1.6 ? 1 : 0) - U.open) * Math.min(1, dt * 3.2); slide(U.T, U.open, 0.46); if (U.t > 3) { const k = U.t - 3; U.T.position.x = U.s * k * k * 2; } led(U.s, `${cfg.bus?.ref || ""}번  출발`, "버스가 떠난 뒤에 움직여요", true); }
+  else if (S.leaving) { const U = S.leaving; U.t += dt; U.open += ((U.t < 1.6 ? 1 : 0) - U.open) * Math.min(1, dt * 3.2); slide(U.T, U.open, 0.50, 0.07); if (U.t > 3) { const k = U.t - 3; U.T.position.x = U.s * k * k * 2; } led(U.s, `${cfg.bus?.ref || ""}번  출발`, "버스가 떠난 뒤에 움직여요", true); }
   if (!act && q.id === "walk" && near(-2.1, q.s * 9.2, 1.9)) { act = "🚌 서는 버스 보기"; fn = () => openPanel(cfg.sides[q.s].html); }
   if (cfg.mode === "out" && !S.fired && (Math.abs(P.x) > 15.5 || (q.id === "walk" && q.s !== S.startSide))) { S.fired = true; leaveWith(() => cfg.onExit()); return true; }
   setAct(busy ? null : act, fn);
@@ -431,7 +385,7 @@ function frame(now) {
     S.el.querySelector(".station-fade").style.opacity = Math.max(0, (k - 0.55) / 0.42);
     if (k >= 1) { const f = A.then; leaveWith(f); return; }
   }
-  const busy = S.panel || S.fade > 0 || Boolean(S.anim) || (S.tapT > 0 && S.tapT < 0.84);
+  const busy = S.panel || S.fade > 0 || Boolean(S.anim) || (S.tapT > 0 && S.tapT < 0.92);
   let dx = 0, dz = 0;
   if (ml > 0.05 && !busy) {
     if (ml > 1) { mx /= ml; mz /= ml; }
@@ -502,18 +456,7 @@ function frame(now) {
   }
   }
   if (nav) moveGates(dt);
-  for (const w of S.built.walkers) {   // 걷는 사람들
-    if (!w.on) { w.m.o.visible = w.sh.visible = false; continue; }
-    if (w.hold) { const a = w.pts[0], vis = Math.abs(a[1] - P.y) < 4.2 && Math.hypot(a[0] - P.x, a[2] - P.z) < 40; w.m.o.visible = w.sh.visible = vis; w.m.o.position.set(a[0], a[1], a[2]); w.m.o.rotation.y = w.face ?? 0; w.m.legs[0].rotation.x = w.m.legs[1].rotation.x = 0; w.sh.position.set(a[0], a[1] + 0.024, a[2]); continue; }
-    const a = w.pts[w.i], b = w.pts[w.i + w.dir]; if (!b) { if (w.once) { w.on = false; continue; } w.dir = -w.dir; continue; }
-    const wy = a[1] + (b[1] - a[1]) * w.u; if (w.lane != null && nav) { const wx = a[0] + (b[0] - a[0]) * w.u; if (Math.abs(wx - nav.GX) < 1.9) { const g = nav.gates[w.lane]; if (g) g.npc = 0.35; } }
-    const len = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, cx = a[0] + (b[0] - a[0]) * w.u - P.x, cz = a[2] + (b[2] - a[2]) * w.u - P.z, dd = Math.hypot(cx, cz);
-    const yield_ = dd < 1.3 && Math.abs(wy - P.y) < 1.5 && cx * (b[0] - a[0]) + cz * (b[2] - a[2]) < 0;   // 내 쪽으로 걸어오다 부딪힐 것 같으면 멈춰서 비켜 주길 기다려요
-    if (!yield_) w.u += (w.sp * dt) / len; if (w.u >= 1) { w.u = 0; w.i += w.dir; continue; }
-    const x = a[0] + (b[0] - a[0]) * w.u, z = a[2] + (b[2] - a[2]) * w.u, st2 = (w.ph += yield_ ? 0 : dt * w.sp * 5.2);
-    const dP = Math.hypot(x - P.x, z - P.z); w.m.o.visible = Math.abs(wy - P.y) < 6 && dP < 46 && dP > 0.45; w.sh.visible = w.m.o.visible && Math.abs(b[1] - a[1]) < 0.4;   // 같은 층, 가까운 사람만 그려요(내 몸과 겹치면 숨겨요)
-    w.m.o.position.set(x, wy + Math.abs(Math.sin(st2)) * 0.03, z); w.m.o.rotation.y = Math.atan2(b[0] - a[0], b[2] - a[2]); w.m.legs[0].rotation.x = Math.sin(st2) * 0.55; w.m.legs[1].rotation.x = -Math.sin(st2) * 0.55; w.sh.position.set(x, a[1] + 0.024, z);
-  }
+  walkTick(S.built, P, dt, nav);
   for (const e of S.built.escs || []) { e.t = (((e.t + (dt * 1.5 * e.flow * (cfg.mode === "out" ? -1 : 1)) / Math.abs(e.pit)) % 1) + 1) % 1; if (e.ax === "x") e.g.position.x = e.t * e.pit; else e.g.position.z = e.t * e.pit; e.g.position.y = e.t * e.dy; }   // 디딤판이 진짜로 움직여요
   if (!S.built.stop) { // 길 안내 표시
     const G = S.built.guide, t = nav.guide(S.zone.id, S.zone, P, S);
@@ -543,20 +486,24 @@ function moveGates(dt) {   // 개찰구: 날개가 기계 속으로 미끄러져
     L.a.position.z = L.za - d + j; L.b.position.z = L.zb + d + j; const bad = L.hot > 0, ok = L.open > 0.3, m = bad ? B.padNo : ok ? B.padOk : null; L.pads.forEach((o, i) => { o.material = m || L.padB[i]; }); L.leds.forEach((o, i) => { o.material = bad ? B.noM : ok ? (i === (!S.back && (L.dir > 0 || (!L.dir && S.cfg.mode !== "out")) ? 1 : 0) ? B.goM : B.noM) : L.base[i]; });
   });
 }
-function makeHand() {   // 카드를 든 손: 찍을 때 화면 아래에서 올라와 단말기에 대요
-  const { THREE } = S.K, g = new THREE.Group(), skin = new THREE.MeshLambertMaterial({ color: 0xe8b894 }), sl = new THREE.MeshLambertMaterial({ color: 0x35608f }), card = new THREE.Mesh(new THREE.BoxGeometry(0.086, 0.004, 0.054), [0, 1, 2, 3, 4, 5].map((k) => new THREE.MeshBasicMaterial(k === 2 ? { map: S.K.canvasTex(256, 160, (x, W, H) => { const r = x.createLinearGradient(0, 0, W, H); r.addColorStop(0, "#2f7fd6"); r.addColorStop(1, "#1b3f86"); x.fillStyle = r; x.fillRect(0, 0, W, H); x.fillStyle = "rgba(255,255,255,.16)"; x.beginPath(); x.arc(W * 0.85, H * 0.1, H * 0.7, 0, 7); x.fill(); x.fillStyle = "#fff"; x.font = "900 34px sans-serif"; x.fillText(S.cfg.ticket ? "승차권" : "교통카드", 18, 52); x.font = "700 19px sans-serif"; x.fillText("INCHEON GO!", 18, 136); x.fillStyle = "#ffd24a"; x.fillRect(196, 104, 42, 32); }) } : { color: 0x1b3f86 })));
-  card.position.set(0, 0.012, -0.03); card.rotation.x = 0.1; g.add(card); const cap = (r, l, x, y, z, rx, rz, m) => { const o = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 5, 10), m); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); g.add(o); };
-  cap(0.03, 0.05, 0.012, -0.02, 0.055, Math.PI / 2, 0, skin); for (let k = 0; k < 4; k++) cap(0.0098, 0.055, -0.026 + k * 0.02, -0.008, 0.004 + Math.abs(k - 1.4) * 0.005, Math.PI / 2, 0, skin); cap(0.011, 0.035, -0.03, 0.022, 0.03, Math.PI / 2 - 0.3, 0.5, skin); cap(0.038, 0.46, 0.022, -0.03, 0.345, Math.PI / 2 - 0.05, 0, sl); cap(0.041, 0.012, 0.018, -0.024, 0.115, Math.PI / 2 - 0.05, 0, sl);
-  g.visible = false; g.traverse((o) => { o.frustumCulled = false; o.renderOrder = 5; }); return g;
+function makeHand() {   // 카드를 쥔 내 손(손가락 마디까지 있는 모형): 피부와 소매 색은 내 아바타를 따라가요
+  const { P, THREE } = S.K, map = S.K.canvasTex(512, 323, (x, W, H) => { const r = x.createLinearGradient(0, 0, W, H); r.addColorStop(0, "#3b8fe6"); r.addColorStop(0.55, "#1f5fb8"); r.addColorStop(1, "#143a7c"); x.fillStyle = r; x.fillRect(0, 0, W, H); x.fillStyle = "rgba(255,255,255,.14)"; for (const [a, b, c] of [[0.86, 0.1, 0.62], [0.98, 0.42, 0.42]]) { x.beginPath(); x.arc(W * a, H * b, H * c, 0, 7); x.fill(); } x.fillStyle = "#ffffff"; x.textBaseline = "middle"; x.font = "900 62px Pretendard, sans-serif"; x.fillText(S.cfg.ticket ? "승차권" : "교통카드", 32, 70); x.font = "800 34px Pretendard, sans-serif"; x.fillText("INCHEON GO!", 32, H - 48); x.fillStyle = "#ffd24a"; x.beginPath(); x.roundRect(W - 128, H - 98, 92, 66, 10); x.fill(); x.strokeStyle = "rgba(120,80,0,.6)"; x.lineWidth = 3; x.beginPath(); for (const k of [0.34, 0.66]) { x.moveTo(W - 128, H - 98 + 66 * k); x.lineTo(W - 36, H - 98 + 66 * k); } x.moveTo(W - 82, H - 98); x.lineTo(W - 82, H - 32); x.stroke(); }), g = new THREE.Group(), arm = P.myArm({ ...(S.cfg.avatar || {}), cardMap: map });
+  g.add(arm); g.userData = arm.userData; g.visible = false; g.traverse((o) => { o.frustumCulled = false; o.renderOrder = 5; }); return g;
 }
-function moveHand(dt) {
-  const h = S.hand; if (!S.tapT) { h.visible = false; return; } S.tapT += dt; const t = S.tapT, nav = S.built.nav, L = nav.gates[S.lane], up = t < 0.3 ? 0 : t < 0.64 ? 1 - (1 - (t - 0.3) / 0.34) ** 3 : t < 1.02 ? 1 : Math.max(0, 1 - (t - 1.02) / 0.3), dip = t > 0.62 && t < 0.88 ? Math.sin(((t - 0.62) / 0.26) * Math.PI) : 0;   // 개찰구 앞에 선 다음에 팔을 뻗어요
-  const pad = S.padV ||= new S.K.THREE.Vector3(); S.camera.updateMatrixWorld(); S.camera.worldToLocal(L.pads[S.cfg.mode === "out" ? 0 : 1].getWorldPosition(pad)); const mx = Math.tan((S.camera.fov * Math.PI) / 360) * S.camera.aspect * 0.78 * Math.max(0.3, -pad.z), tx = clampN(pad.x, mx) - 0.004, ty = Math.max(pad.y, -0.62) + 0.034, tz = Math.max(-0.86, Math.min(-0.36, pad.z)) + 0.055, tilt = (S.camera.aspect < 1 ? 0.42 : 0.2) * up; S.yaw -= tilt - (S.tilt || 0); S.tilt = tilt;
-  h.visible = up > 0; h.position.set(0.24 + (tx - 0.24) * up, -0.62 + (ty - 0.012 + 0.04 * (1 - dip) + 0.62) * up, -0.3 + (tz + 0.3) * up); h.rotation.set(0.5 - 0.6 * up, 0.02 + 0.3 * up, 0.03);
-  if (t < 0.45 && S.tapFrom) { const k = Math.min(1, t / 0.45), e = k * k * (3 - 2 * k), f = S.tapFrom, x = f.x + (f.tx - f.x) * e, z = f.z + (L.z - f.z) * e, c = stand(x, z, S.p.y); if (c && !c.zone.gate) { S.p.x = x; S.p.z = z; S.zone = c.zone; } S.yaw = f.yaw + f.dyaw * e - tilt; S.pitch = f.pitch + (-0.24 - f.pitch) * e; }   // 고른 칸 앞으로 다가서요
-  if (t > 0.72 && !S.tapped) { S.tapped = true; if (!S.paid) S.cfg.onTap?.(); S.paid = true; paintCard(); L.v = 0; }
-  if (t > 1.02 && S.tapFrom) S.pitch += (-0.05 - S.pitch) * Math.min(1, dt * 5);
-  if (t > 1.34) { S.yaw += S.tilt || 0; S.tilt = 0; S.tapT = 0; }
+function moveHand(dt) {   // 개찰구 앞에 선 다음 팔을 뻗어 카드를 단말기에 대고, 잠깐 누른 뒤 거둬요
+  const h = S.hand, K = S.K, { THREE } = K; if (!S.tapT) { h.visible = false; return; } S.tapT += dt; const t = S.tapT, nav = S.built.nav, L = nav.gates[S.lane], ez = (k) => k * k * k * (k * (k * 6 - 15) + 10), up = t < 0.28 ? 0 : t < 0.70 ? ez((t - 0.28) / 0.42) : t < 1.04 ? 1 : 1 - ez(Math.min(1, (t - 1.04) / 0.34)), dip = t > 0.60 && t < 0.98 ? Math.sin(((t - 0.60) / 0.38) * Math.PI) ** 1.5 : 0;
+  const pad = S.padV ||= new THREE.Vector3(); S.camera.updateMatrixWorld(); S.camera.worldToLocal(L.pads[S.cfg.mode === "out" ? 0 : 1].getWorldPosition(pad)); const mx = Math.tan((S.camera.fov * Math.PI) / 360) * S.camera.aspect * 0.78 * Math.max(0.3, -pad.z), tilt = (S.camera.aspect < 1 ? 0.42 : 0.2) * up; S.yaw -= tilt - (S.tilt || 0); S.tilt = tilt;
+  // 카드가 단말기 바로 위에 나란히 놓이는 자세 → 거기서부터 쉬는 자세(화면 오른쪽 아래)까지를 이어요
+  const U = h.userData, M = S.handM ||= { q: new THREE.Quaternion(), qc: new THREE.Quaternion(), v: new THREE.Vector3(), r: new THREE.Quaternion(), e: new THREE.Euler(), n: new THREE.Vector3(), tip: new THREE.Vector3() };
+  if (!U.tip) return; const flat = Math.atan2(-U.fw.y, -U.fw.z);   // 카드가 손보다 숙여진 각도
+  M.qc.copy(S.camera.quaternion).invert(); M.e.set(flat - 0.29 + 0.10 * (1 - dip), 0, 0);   // 카드 앞 모서리부터 닿게 살짝 세워요(엄지가 단말기에 파묻히지 않게)
+   M.q.setFromEuler(M.e); { const yaw = S.camera.rotation.y; M.r.setFromAxisAngle(M.n.set(0, 1, 0), yaw + 0.42 + (S.camera.aspect < 1 ? 0.1 : 0)); } M.q.premultiply(M.r).premultiply(M.qc);   // 세상에서 수평인 카드 → 눈 기준
+  M.tip.copy(U.tip).applyQuaternion(M.q); const px = Math.max(-mx, Math.min(mx, pad.x)), hov = 0.055 * (1 - dip) + 0.016; M.n.set(0, 1, 0).applyQuaternion(M.qc); const tx = px - M.tip.x + M.n.x * hov, ty = pad.y - M.tip.y + M.n.y * hov, tz = pad.z - M.tip.z + M.n.z * hov;
+  M.e.set(0.55, 0.35, -0.12); M.r.setFromEuler(M.e); h.quaternion.copy(M.r).slerp(M.q, Math.min(1, up * 1.15)); h.position.set(0.34 + (tx - 0.34) * up, -0.52 + (ty + 0.52) * up + 0.05 * Math.sin(up * Math.PI), -0.26 + (tz + 0.26) * up); h.visible = up > 0.001;
+  if (t < 0.45 && S.tapFrom) { const k = Math.min(1, t / 0.45), e = k * k * (3 - 2 * k), f = S.tapFrom, x = f.x + (f.tx - f.x) * e, z = f.z + (L.z - f.z) * e, c = stand(x, z, S.p.y); if (c && !c.zone.gate) { S.p.x = x; S.p.z = z; S.zone = c.zone; } S.yaw = f.yaw + f.dyaw * e - tilt; S.pitch = f.pitch + (-0.26 - f.pitch) * e; }   // 고른 칸 앞으로 다가서요
+  if (t > 0.79 && !S.tapped) { S.tapped = true; if (!S.paid) S.cfg.onTap?.(); S.paid = true; paintCard(); L.v = 0; }
+  if (t > 1.06 && S.tapFrom) S.pitch += (-0.05 - S.pitch) * Math.min(1, dt * 5);
+  if (t > 1.42) { S.yaw += S.tilt || 0; S.tilt = 0; S.tapT = 0; h.visible = false; }
 }
 function reflectFloor(dt, now) {   // 매끈한 바닥에 비친 역: 여유가 있는 기기에서만(느려지면 저절로 꺼져요)
   const B = S.built, U = B.U, nav = B.nav, P = S.p; if (S.mir === undefined) S.mir = matchMedia("(pointer: coarse)").matches || S.cfg.noMirror ? null : { ...mirror(S.K.THREE, S.renderer), slow: 0, n: 0 }; const M = S.mir; if (!M) { U.uMir.value.y = 0; return; }
@@ -601,7 +548,7 @@ function enterIn(K, THREE, el, canvas, cfg) {
   S = { K, cfg, el, canvas, renderer, scene, camera, built, zones: null, run: {}, asked: {}, joy: { x: 0, y: 0 }, keys: {}, yaw: Math.PI / 2, pitch: -0.05, bob: 0, fade: 0, last: performance.now(), tapped: cfg.mode === "xfer" || Boolean(cfg.free), panel: false };
   S.zones = built.zones; S.passed = cfg.mode === "xfer" || Boolean(cfg.free); S_board = (d, ex) => cfg.onBoard(d.d, Boolean(ex));
   // 처음 서는 곳
-  if (cfg.kind === "stop") { const out = cfg.mode === "out", sd = out ? cfg.side || 1 : 1; S.startSide = sd; S.p = { x: out ? -sd * 1.6 : 10, y: 0, z: sd * (out ? 7.75 : 10.6) }; S.yaw = out ? (sd > 0 ? Math.PI : 0) + 0.5 : Math.PI / 2 - 0.25; if (out && cfg.bus) { const T = makeBus(sd, cfg.bus); T.position.x = 0; S.leaving = { T, s: sd, t: 0, open: 1 }; setTimeout(() => S && go(built.busOff[sd][0]), 500); } }
+  if (cfg.kind === "stop") { const out = cfg.mode === "out", sd = out ? cfg.side || 1 : 1; S.startSide = sd; S.p = { x: out ? -sd * 0.82 : 10, y: 0, z: sd * (out ? 7.75 : 10.6) }; S.yaw = out ? (sd > 0 ? Math.PI : 0) + 0.5 : Math.PI / 2 - 0.25; if (out && cfg.bus) { const T = makeBus(sd, cfg.bus); T.position.x = 0; S.leaving = { T, s: sd, t: 0, open: 1 }; setTimeout(() => S && go(built.busOff[sd][0]), 500); } }
   else if (cfg.mode === "out") { const s = cfg.platform || -1, E = built.nav.edge[s], o = built.nav.start.out(s); S.p = { x: o.x, y: o.y, z: o.z }; S.yaw = o.yaw; const T = makeTrain(E); T.visible = true; T.position.x = built.nav.XT; S.leaving = { T, s, E, t: 0, open: 1 }; built.alight[s].forEach((w, j) => setTimeout(() => S && go(w), 300 + j * 700)); }   // 문 앞에 내려, 나가는 계단 쪽을 보고 서요
   else { const o = built.nav.start[cfg.mode === "xfer" ? "xfer" : "in"]; S.p = { x: o.x, y: o.y, z: o.z }; S.yaw = o.yaw; }
   S.zone = stand(S.p.x, S.p.z, S.p.y)?.zone || S.zones[0];
@@ -631,4 +578,13 @@ function enterIn(K, THREE, el, canvas, cfg) {
   if (cfg.mode === "out") { S.fade = 0.6; el.querySelector(".station-fade").style.opacity = 1; }   // 차에서 내리면 화면이 밝아지며 시작해요
   S.raf = requestAnimationFrame(frame);
 }
-window.IncheonStation = { planOf, enter, leave, active: () => Boolean(S), state: () => S, host: () => S?.el };
+/** 달리는 열차 창밖에 세울 역: 승강장 층만 지어 돌려줘요(대합실·길거리는 빼요). transit-cabin.js 가 자리를 잡고 매 프레임 tick 을 불러요 */
+function view(cfg) {
+  const K = window.IncheonCabin?.kit; if (!K) return null; cfg = { ...cfg, mode: "in", view: true, noMirror: true }; cfg.xfer ||= []; cfg.dirs ||= {}; cfg.plan ||= planOf(cfg.lineId, cfg.name); cfg.free = cfg.plan.free; cfg.surface = cfg.plan.surface;
+  const B = build(K, cfg), nav = B.nav, keep = S; B.guide.visible = false; for (const c of B.traffic) c.g.removeFromParent(); let open0 = 0;
+  const ledFor = (s) => { const d = cfg.dirs[s]; if (!d) return; S = { built: B }; led(s, d.toward || `${d.label}행`, "열차가 서 있어요 · 조심해서 타고 내려요", false); S = keep; };
+  return { root: B.root, nav, uS: B.U.uS.value, start: (s) => { for (const w of B.walkers) if (w.once) w.on = false; for (const w of B.boarders[s] || []) go(w, true); ledFor(s); },
+    door(s, far, open) { const L = B.okLamps[`${s}${far ? "x" : ""}`]; for (const p of (far ? B.psdX : B.psd)[s] || []) p.position.x = p.userData.k * 0.68 * open; if (L) L.color.setHex(open > 0.25 ? 0x3cf08f : 0x2a3a33); if (open > 0.5 && open0 <= 0.5) { B.alight[s].forEach((w, j) => setTimeout(() => go(w), j * 650)); for (const [j, w] of (B.boarders[s] || []).entries()) setTimeout(() => { w.hold = false; }, 1500 + j * 300); } open0 = open; },
+    tick(dt, s) { const E = nav.edge[s]; walkTick(B, { x: nav.XT, y: nav.Yp, z: E.tz }, dt, null, 60); }, free() { B.root.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m && !m.userData.keep) { m.map?.dispose(); m.dispose(); } }); } };
+}
+window.IncheonStation = { planOf, view, enter, leave, active: () => Boolean(S), state: () => S, host: () => S?.el };

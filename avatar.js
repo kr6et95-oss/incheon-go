@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+import { handData } from "./avatar-hands.js?v=20261222-w310";
 
 export const AV_VER = "1";
 export const FIELDS = ["skin", "hair", "hairColor", "eyes", "mouth", "top", "topColor", "bottom", "bottomColor", "shoes", "hat", "hatColor", "back", "backColor", "hand", "glasses"];
@@ -342,26 +343,9 @@ const ttube = (pts, r, seg = 24, rs = 6, end = 0.35) => {
 const rbox = (w, h, d, r = 0.012, s = 3) => new RoundedBoxGeometry(w, h, d, sg(s, 1), Math.min(r, w / 2 - 1e-4, h / 2 - 1e-4, d / 2 - 1e-4));
 const ell = (a, b, c, ws = 20, hs = 14) => new THREE.SphereGeometry(1, sg(ws, 10), sg(hs, 8)).scale(a, b, c);
 const caps = (r, len, seg = 14) => new THREE.CapsuleGeometry(r, len, sg(6, 3), sg(seg, 6));
-// 손: 손목(팔 끝 안) → 손바닥 → 둥근 끝. 앞뒤로 납작(zs). 펼친 손은 끝에 손가락 사이 홈 셋, 주먹은 앞쪽에 손가락 마디 홈
-function handGeo(prof, zs, fist) {
-  // 손가락 골을 새길 수 있게 윤곽을 촘촘히 (약 2.5 mm 마다)
-  const fine = [prof[0]];
-  const step = 0.0025 / Math.min(1, SEGK * 1.25);   // 손가락 자리(y -0.14 아래)만 잘게, 손바닥·손목은 원래 윤곽 그대로 (NPC 는 덜 잘게)
-  for (let i = 1; i < prof.length; i++) { const [r0, y0] = prof[i - 1], [r1, y1] = prof[i], n = Math.min(y0, y1) < -0.138 ? Math.max(1, Math.round(Math.hypot(r1 - r0, y1 - y0) / step)) : 1; for (let k = 1; k <= n; k++) fine.push([r0 + ((r1 - r0) * k) / n, y0 + ((y1 - y0) * k) / n]); }
-  const g = lathe(fine, sg(32, 16)).scale(1, 1, zs), q = g.attributes.position;
-  for (let i = 0; i < q.count; i++) {
-    const x = q.getX(i), y = q.getY(i), z = q.getZ(i);
-    const dip = 0.5 + 0.5 * Math.cos((2 * Math.PI * x) / 0.018);                   // x = 0, ±0.018 에서 1 (손가락 사이)
-    if (fist) {   // 쥔 손: 앞쪽에 가로로 말린 손가락 네 마디가 위아래로 포개져요 (손잡이를 감싸 쥔 모양)
-      const r = Math.hypot(x, z) || 1e-6, front = Math.max(0, z / r + 0.25) / 1.25;
-      const band = sm(-0.143, -0.15, y) * sm(-0.198, -0.19, y), row = 0.5 + 0.5 * Math.cos((2 * Math.PI * (y + 0.1465)) / 0.0125);
-      const k = 1 - 0.085 * band * row * front;
-      q.setX(i, x * k); q.setZ(i, z * k);
-    } else {      // 편 손: 손끝 쪽에 손가락 사이 골 셋 (손가락 넷), 끝은 하나씩 둥글게
-      const t = sm(-0.165, -0.192, y), d3 = dip * dip * dip; q.setZ(i, z * (1 - 0.22 * t * d3)); q.setY(i, y + 0.006 * t * d3);
-    }
-  }
-  g.computeVertexNormals(); return g;
+// 손: 손가락 다섯이 갈라진 모양(편 손·쥔 손). avatar-hands.js 에 담긴 꼭짓점을 그대로 써요. sx: 1 왼쪽(+x) 팔, -1 오른쪽 팔
+function handGeo(kind, sx) {
+  const { P, N, I } = handData(kind, SEGK < 0.9, sx > 0), g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array((P.length / 3) * 2), 2)); g.setIndex(new THREE.BufferAttribute(I, 1)); return g;
 }
 // 팔다리 한 마디: 관절(원점)에서 아래로 len, 굵기 r0 → r1 로 가늘어지고 가운데가 살짝 도톰해요. 양끝은 둥근 관절이라 굽혀도 이음이 안 보여요
 const limb = (r0, r1, len, bulge = 0.06, seg = 22, top = 0) => {
@@ -498,9 +482,7 @@ const G = {
   hanCuff: () => geo("hanCuff", () => lathe([[0.06, 0.0], [0.07, 0.0], [0.073, -0.035], [0.067, -0.044], [0.05, -0.044], [0.05, 0.0]], 22, 0.85)),
   wristCuff: () => geo("wristCuff", () => new THREE.TorusGeometry(0.045, 0.008, 8, 24).rotateX(Math.PI / 2)),
   wristCuffS: () => geo("wristCuffS", () => new THREE.TorusGeometry(0.035, 0.0065, 8, 24).rotateX(Math.PI / 2)),   // 가는 소매 끝단
-  hand: () => geo("hand", () => handGeo([[0.001, -0.108], [0.022, -0.11], [0.027, -0.122], [0.033, -0.138], [0.037, -0.155], [0.037, -0.17], [0.034, -0.184], [0.027, -0.195], [0.015, -0.202], [0.001, -0.204]], 0.7, false)),
-  fist: () => geo("fist", () => handGeo([[0.001, -0.108], [0.022, -0.11], [0.028, -0.122], [0.035, -0.138], [0.039, -0.155], [0.039, -0.17], [0.034, -0.184], [0.022, -0.194], [0.001, -0.197]], 0.92, true)),
-  thumb: () => geo("thumb", () => caps(0.0115, 0.022, 12)),
+  hand: (kind, sx) => geo(`hand:${kind}${sx}`, () => handGeo(kind, sx)),
   sleeveHem: () => geo("sleeveHem", () => new THREE.TorusGeometry(0.056, 0.0065, 6, 28).rotateX(Math.PI / 2)),
   earIn: () => geo("earIn", () => ell(0.011, 0.022, 0.012, 12, 10)),
   stripe: () => geo("stripe", () => rbox(0.012, 0.09, 0.01, 0.004)),
@@ -805,12 +787,9 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
       else if (top === 5) add(G.wristCuffS(), topDark, el, 0, -0.106, 0);
       if (top === 5) { add(G.stripe(), white, sh, 0.04 * sx, -0.07, 0); add(G.stripe(), white, el, 0.033 * sx, -0.05, 0).scale.y = 0.85; }   // 팔 겉면에 붙게
     }
-    // 손: 손바닥 + 살짝 굽은 네 손가락 덩어리 + 엄지. 물건을 든 손은 주먹(손가락 마디 넷이 앞으로 말려요)
-    // 손: 손목이 팔 끝 안에서 시작해 손바닥으로 넓어지고, 끝에 손가락 홈 셋. 물건을 든 손은 둥근 주먹에 엄지가 앞을 감싸요
+    // 손: 살짝 굽은 다섯 손가락이 갈라져 있어요. 물건을 든 손은 손잡이를 감싸 쥐어요
     const fist = sx === 1 && c.hand > 0;
-    add(fist ? G.fist() : G.hand(), skin, el, 0, 0, 0.004);
-    if (fist) add(G.thumb(), skin, el, -0.004 * sx, -0.146, 0.033).rotation.set(0.25, 0, 1.3 * sx);   // 엄지는 맨 위 손가락 앞을 가로질러 덮어요
-    else add(G.thumb(), skin, el, -0.031 * sx, -0.15, 0.014).rotation.set(0.35, 0, 0.38 * sx);
+    add(G.hand(fist ? "fist" : "open", sx), skin, el, 0, 0, 0);
     return sh;
   });
 

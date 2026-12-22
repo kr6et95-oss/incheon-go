@@ -210,6 +210,31 @@ function buildStatic(sim) {
 
 const rgbCache = new Map(); const rgbOf = (hex) => { let c = rgbCache.get(hex); if (!c) { const k = new THREE.Color(hex); c = [k.r, k.g, k.b]; rgbCache.set(hex, c); } return c; };
 
+// ── 내가 탄 차(밖에서 보기): 역과 차 안에서 보던 그 모형 그대로 지도 위를 달려요(transit-vehicles.js) ──
+class Mine {
+  constructor(run, U) { this.U = U; this.pull = run.kind === "bus" ? 3 : 24; this.M = new Map(); this.run = run; this.g = new THREE.Group(); this.g.visible = false; this.cars = []; this.ok = false; this.dead = false; }
+  async load(scene) {
+    const [VH, PP] = await Promise.all([import(`./transit-vehicles.js${V}`), import(`./transit-people.js${V}`)]); await PP.ready(); if (this.dead) return; const R = this.run, box = (inner, L, y) => { const o = new THREE.Group(); inner.position.set(0, y, -L / 2); o.add(inner); o.matrixAutoUpdate = false; this.g.add(o); return o; };
+    if (R.kind === "bus") {
+      const n = R.stops.length, m = VH.makeBus({ color: R.color, ref: R.src.ref || String(R.name).replace(/번 버스$/, ""), dest: R.stops[n - 1] || "", stops: Array.from({ length: Math.min(6, n) }, (_, j) => R.stops[Math.round((j * (n - 1)) / Math.max(1, Math.min(6, n) - 1))]), view: "out" }); const seen = [];
+      for (const [k, q] of m.seats.entries()) if ((k * 7) % 10 < 6) PP.human(m.group, q.x, q.y, q.z, q.yaw, PP.fresh(k * 5 + 3, "sit", null, seen), "sit", { low: true }); PP.human(m.group, m.driver.x, m.driver.y, m.driver.z, m.driver.yaw, 7, "sit", { drive: true, low: true }); this.cars = [box(m.group, VH.BUS.L, 0)]; this.L = VH.BUS.L;
+    } else {
+      const m = VH.makeTrain({ id: R.info.line.id, color: R.color, cars: Math.min(3, R.cars), view: "out", names: R.stops, dest: R.dir > 0 ? R.src.stations?.at(-1)?.[0] : R.src.stations?.[0]?.[0], near: 1 }), CL = m.CL, N = Math.min(3, R.cars), parts = Array.from({ length: N }, () => new THREE.Group()); this.L = CL;
+      m.group.updateMatrixWorld(true); m.group.traverse((o) => {   // 한 덩어리 열차를 칸마다 나눠요(굽은 선로를 따라 꺾이게)
+        if (!o.isMesh) return; const P = o.geometry.attributes.position, I = o.geometry.index, by = Array.from({ length: N }, () => []); for (let i = 0; i < I.count; i += 3) { const a = I.getX(i), b = I.getX(i + 1), c = I.getX(i + 2), z = (P.getZ(a) + P.getZ(b) + P.getZ(c)) / 3 + o.position.z; by[Math.max(0, Math.min(N - 1, Math.floor(z / CL)))].push(a, b, c); }
+        by.forEach((ix, k) => { if (!ix.length) return; const g = new THREE.BufferGeometry(); for (const n in o.geometry.attributes) g.setAttribute(n, o.geometry.attributes[n]); g.setIndex(ix); const e = new THREE.Mesh(g, o.material); e.renderOrder = o.renderOrder; e.position.copy(o.position); e.position.z -= k * CL; parts[k].add(e); }); });
+      for (let i = 0; i < R.cars; i++) { const k = i === 0 ? 0 : i === R.cars - 1 ? N - 1 : Math.min(1, N - 1); this.cars.push(box(i === 0 || i === R.cars - 1 ? parts[k] : parts[k].clone(), CL, 1.1)); }
+    }
+    this.g.traverse((o) => { o.frustumCulled = false; if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map((m) => this.mat(m)) : this.mat(o.material); }); scene.add(this.g); this.ok = true;
+  }
+  mat(m) {   // 지도의 역 건물·선로에 파묻히지 않게 깊이만 카메라 쪽으로 당긴 복제 재질(다른 열차들과 같은 방법)
+    let c = this.M.get(m); if (c) return c; c = m.clone(); c.userData = { keepMap: Boolean(m.userData.keep) }; c.onBeforeCompile = (s) => { s.uniforms.uCam = this.U.uCam; s.uniforms.uPull = { value: this.pull }; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nuniform vec3 uCam; uniform float uPull;").replace("#include <project_vertex>", "#include <project_vertex>\n{ vec3 wp = (modelMatrix * vec4(transformed, 1.)).xyz; vec4 q = projectionMatrix * viewMatrix * vec4(wp + normalize(uCam - wp) * uPull, 1.); if (q.w > 0.) gl_Position.z = q.z / q.w * gl_Position.w; }"); }; c.customProgramCacheKey = () => "mine"; this.M.set(m, c); return c;
+  }
+  put(i, x, y, z, tx, ty, tz, sx, sz) { const o = this.cars[i]; if (!o) return; o.visible = true; const l = Math.hypot(tx, ty, tz) || 1; tx /= l; ty /= l; tz /= l; const h = Math.hypot(tx, tz) || 1, rx = -tz / h, rz = tx / h, uy = h, Ux = -tx * ty / h, Uz = -tz * ty / h; o.matrix.set(rx * sx, Ux * sx, -tx * sz, x, 0, uy * sx, -ty * sz, y, rz * sx, Uz * sx, -tz * sz, z, 0, 0, 0, 1); o.matrixWorldNeedsUpdate = true; }
+  clear() { for (const c of this.cars) c.visible = false; }
+  free() { this.dead = true; this.g.removeFromParent(); this.g.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { if (!m.userData.keepMap) m.map?.dispose(); m.dispose(); } }); }
+}
+
 export class Fleet {
   constructor(map, sim) {
     this.map = map; this.sim = sim; this.on = false; this.selected = null; this.solo = null; this.showBus = true; this.chase = false; this.sky = { alt: 40, az: 180 }; this.M = new THREE.Matrix4(); this.Mi = new THREE.Matrix4(); this.c = [0, 0]; this.fade = 1; this.labels = [];
@@ -228,6 +253,7 @@ export class Fleet {
     this.h.q = new Herd(plane, 2600 * S, new THREE.ShaderMaterial({ vertexShader: QV, fragmentShader: QF, uniforms: this.U, ...PREMUL, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide })); this.h.q.mesh.renderOrder = 1;
     for (const k of ["midG", "endG", "liteG"]) this.h[k].mesh.renderOrder = 4; for (const k of ["midX", "endX", "busX"]) this.h[k].mesh.renderOrder = -2;   // 비쳐 보이는 모습은 차를 그리기 전에(건물에 가린 곳에만)
     for (const k in this.h) this.scene.add(this.h[k].mesh);
+    { const s = new THREE.DirectionalLight(0xfff4de, 2.1); s.position.set(-0.5, 0.9, 0.55); this.scene.add(new THREE.HemisphereLight(0xffffff, 0x9a948a, 1.9), s); }   // 내가 탄 차를 비추는 빛(나머지는 스스로 밝기를 셈해요)
     // 빛 점
     const N = 3200; this.pt = { n: 0, pos: new Float32Array(N * 3), tint: new Float32Array(N * 3), dot: new Float32Array(N * 2), max: N }; const pg = new THREE.BufferGeometry(); for (const [k, a, s] of [["position", this.pt.pos, 3], ["tint", this.pt.tint, 3], ["dot", this.pt.dot, 2]]) pg.setAttribute(k, new THREE.BufferAttribute(a, s).setUsage(THREE.DynamicDrawUsage));
     this.points = new THREE.Points(pg, new THREE.ShaderMaterial({ vertexShader: PV, fragmentShader: PF, uniforms: this.U, ...PREMUL, depthTest: false })); this.points.frustumCulled = false; this.points.renderOrder = 6; this.scene.add(this.points);
@@ -269,7 +295,8 @@ this.dither.value = this.chase ? 1 : 0; this.underMat.uniforms.uFade.value = ste
     for (let i = 0; i < n; i++) {
       const p = v.p + dir * ((n - 1) / 2 - i) * sp, half = sp * 0.36; tr.at(p + half, a); tr.at(p - half, b); let tx = (a.x - b.x) * dir, tz = (a.z - b.z) * dir; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l; const LA = level(info, p + half * dir), LB = level(info, p - half * dir), y = (LA.y + LB.y) / 2, under = LA.under && LB.under, gone = under ? 1 - Math.min(LA.k, LB.k) : 0, x = (a.x + b.x) / 2 - cx + tz * side, z = (a.z + b.z) / 2 - cz - tx * side, ty = (LA.y - LB.y) / (2 * half);
       const first = i === 0, last = i === n - 1, seed = ((v.i * 7 + i * 13) % 17) / 17, len = sp * 0.972;
-      if (lit) h[under ? "liteG" : "lite"].add(x, y, z, tx, ty, tz, W, H, len, col, first ? 1 : 0, hl, seed, gone);
+      const mine = v.key === "solo" && this.mine?.ok && zoom > 15.4 && !under; if (mine) this.mine.put(i, x, y, z, tx, ty, tz, W / 3.0, sp / this.mine.L);
+      else if (lit) h[under ? "liteG" : "lite"].add(x, y, z, tx, ty, tz, W, H, len, col, first ? 1 : 0, hl, seed, gone);
       else if (first) h[under ? "endG" : "end"].add(x, y, z, tx, ty, tz, W, H, len, col, 1, hl, seed, gone);
       else if (last) h[under ? "endG" : "end"].add(x, y, z, -tx, -ty, -tz, W, H, len, col, -1, hl, seed, gone);   // 꼬리 칸은 돌려 세워요(빨간 불)
       else h[under ? "midG" : "mid"].add(x, y, z, tx, ty, tz, W, H, len, col, 0, hl, seed, gone);
@@ -282,10 +309,11 @@ this.dither.value = this.chase ? 1 : 0; this.underMat.uniforms.uFade.value = ste
   drawBus(v, zoom, mpp, cx, cz) {
     const col = rgbOf(v.run.color), sel = v.key === this.selected || v.key === "solo" ? 1 : 0, x0 = v.x - cx, z0 = v.z - cz, far = Math.hypot(x0, z0), fade = 1 - step(14.4, 15.4, zoom), W = Math.max(2.5, lerp(5, 3.2, step(13, 16, zoom)) * mpp), side = -Math.max(2.4, W * 0.7), x = x0 + v.tz * side, z = z0 - v.tx * side;
     if (fade > 0 && far < 6000 * mpp) this.point(x, 3, z, col, -lerp(8, 15, step(9.5, 13.5, zoom)) * (sel ? 2 : 1), fade * (sel ? 1 : 0.92));
-    if (zoom > 13.6 && far < 3000 * mpp + 60) { const L = Math.max(11, 11 * mpp), H = 3.2 * Math.max(1, (W / 2.5) * 0.9); this.h.bus.add(x, 0.05, z, v.tx, 0, v.tz, W, H, L, col, 1, this.chase ? 0 : sel, ((v.i * 5) % 11) / 11); if (sel) this.h.busX.add(x, 0.05, z, v.tx, 0, v.tz, W, H, L, col); this.h.q.add(x, 0.1, z, v.tx, 0, v.tz, W * 1.8, 1, L * 1.15, col, 0); if (this.U.uNight.value > 0.2 && zoom > 14.4) this.h.q.add(x + v.tx * (L / 2 + 11), 0.3, z + v.tz * (L / 2 + 11), v.tx, 0, v.tz, 9, 1, 22, col, 1, 0.6); }
+    if (zoom > 13.6 && far < 3000 * mpp + 60) { const L = Math.max(11, 11 * mpp), H = 3.2 * Math.max(1, (W / 2.5) * 0.9); if (v.key === "solo" && this.mine?.ok && zoom > 15.4) this.mine.put(0, x, 0.05, z, v.tx, 0, v.tz, W / 2.5, L / 11); else this.h.bus.add(x, 0.05, z, v.tx, 0, v.tz, W, H, L, col, 1, this.chase ? 0 : sel, ((v.i * 5) % 11) / 11); if (sel) this.h.busX.add(x, 0.05, z, v.tx, 0, v.tz, W, H, L, col); this.h.q.add(x, 0.1, z, v.tx, 0, v.tz, W * 1.8, 1, L * 1.15, col, 0); if (this.U.uNight.value > 0.2 && zoom > 14.4) this.h.q.add(x + v.tx * (L / 2 + 11), 0.3, z + v.tz * (L / 2 + 11), v.tx, 0, v.tz, 9, 1, 22, col, 1, 0.6); }
     if (sel && !this.chase) this.h.q.add(x, 0.4, z, 0, 0, 1, Math.max(34, 60 * mpp), 1, Math.max(34, 60 * mpp), col, 2);
   }
   fill(zoom, mpp, cx, cz) {
+    if (this.mine && this.mine.key !== this.solo) { this.mine.free(); this.mine = null; } if (this.solo && !this.mine) { this.mine = new Mine(this.solo.run, this.U); this.mine.key = this.solo; this.mine.load(this.scene).then(() => this.map.triggerRepaint()).catch((e) => console.warn("내가 탄 차:", e)); } if (this.mine) { this.mine.clear(); this.mine.g.visible = zoom > 15.4; }
     for (const k in this.h) this.h[k].clear(); this.pt.n = 0; this.tl.n = 0;
     if (this.showBus) for (const v of this.sim.buses) this.drawBus(v, zoom, mpp, cx, cz);
     for (const v of this.sim.vehicles) this.drawRail(v, zoom, mpp, cx, cz);
