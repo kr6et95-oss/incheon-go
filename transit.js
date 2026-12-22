@@ -774,7 +774,7 @@
       let st = null, best = 170;
       const mk = (sp, k) => ({ dz: sp.s - R.s, name: sp.name, dir: R.dir, express: R.express, leaving: k === 0, open: !isUnder(sp.sOn), cfg: () => { const i = R.src.stations.findIndex((s) => s[0] === sp.name); return { ...stationCfg(R.src, Math.max(0, i), "in", -1), look: null }; } });   // 창밖 역은 걸어 다니는 그 역과 똑같은 모형이에요(transit-station.js 의 view)
       let bk = -1; R.stops.forEach((sp, k) => { const d = Math.abs(sp.s - R.s); if (d < best) { best = d; bk = k; } }); if (bk >= 0) st = mk(R.stops[bk], bk);
-      window.IncheonCabin.setEnv(isUnder(sl), R.v * dt, st, doorsOpen(R));
+      window.IncheonCabin.setLine?.(sl, R.dir); window.IncheonCabin.setEnv(isUnder(sl), R.v * dt, st, doorsOpen(R));
       if (R.v < 0.05 && R.dwell < 0.35 && R.i < R.stops.length && !R.quit && R.prep !== R.i && window.IncheonStation?.view) { R.prep = R.i; window.IncheonCabin.prepare?.(mk(R.stops[R.i], R.i)); }   // 문이 닫히고 떠나기 직전에 다음 역을 미리 지어요(달리는 중에 멈칫하지 않게)
       if (R.nowAt !== R.i - 1) { R.nowAt = R.i - 1; window.IncheonCabin.setNow?.(R.src.stations.findIndex((s) => s[0] === R.stops[R.i - 1]?.name)); }
       if (R.fresh && st && window.IncheonCabin.placed?.()) { R.fresh = false; const sd = window.IncheonCabin.side(); R.eye.x = 0.42 * sd; R.look = -90 * sd; }

@@ -191,7 +191,7 @@ export function buildStation(T, p) {
   };
   const zoneRamp = (o, ax, a, b, ya, yb, l0, l1) => { const [u0, u1] = mm(a, b), [y0, y1] = a < b ? [ya, yb] : [yb, ya], [v0, v1] = mm(l0, l1); Z.push(ax === "x" ? { ...o, ax, x0: u0, x1: u1, z0: v0, z1: v1, ya: y0, yb: y1 } : { ...o, ax, x0: v0, x1: v1, z0: u0, z1: u1, ya: y0, yb: y1 }); };
   const escal = (ax, a, b, ya, yb, c, flow) => {   // flow: 탈 때(들어갈 때) 움직이는 쪽(축 위의 +1/-1)
-    if (yb < ya) [a, b, ya, yb] = [b, a, yb, ya]; const w = 0.52, sg = Math.sign(b - a), k = (yb - ya) / Math.abs(b - a), pit = 0.4, n = Math.ceil(Math.abs(b - a) / pit), g = new THREE.Group(); dyn.add(g);
+    if (yb < ya) [a, b, ya, yb] = [b, a, yb, ya]; const w = 0.52, sg = Math.sign(b - a), k = (yb - ya) / Math.abs(b - a), pit = 0.4, n = Math.ceil(Math.abs(b - a) / pit), g = new THREE.Group(); if (!VIEW || cur === G.plat) dyn.add(g);   // 창밖 역에서는 승강장 층의 발판만
     for (let i = -1; i < n; i++) { const u = a + sg * i * pit, y = ya + i * pit * k + pit * k; box2(ax, u, u + sg * pit, y - 0.05, y, c - w + 0.04, c + w - 0.04, X.tread, g); box2(ax, u, u + sg * 0.02, y - pit * k, y - 0.05, c - w + 0.04, c + w - 0.04, X.black, g); box2(ax, u, u + sg * 0.03, y, y + 0.004, c - w + 0.06, c + w - 0.06, M.nose, g); }
     try { K.bake(g); T.fuse(THREE, g, 2); } catch { /* 그대로 그려요 */ } escs.push({ g, ax, pit: pit * sg, dy: pit * k, flow: flow * sg, t: 0, v: 0.5, u0: lo(a, b) - 0.6, u1: Math.max(a, b) + 0.6, c, y0: ya - 0.5, y1: yb + 0.8 });
     ramp(ax, a, b, ya, yb, c - w - 0.10, c + w + 0.10, -0.75, -0.42, X.dsteel);

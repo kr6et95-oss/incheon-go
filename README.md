@@ -102,4 +102,4 @@ python -m http.server 4173
 
 ## 데이터와 모델
 
-건물과 지형은 OpenStreetMap 및 OpenFreeMap 공개 타일을 사용합니다. 게임 속 하늘(낮밤·비·눈·안개·계절)은 지금 인천의 날씨를 따라가요: 날씨 자료 [Open-Meteo.com](https://open-meteo.com/)(CC BY 4.0, 비상업 무료), 초미세먼지 CAMS(코페르니쿠스). 인천의 한 자리(시청 둘레)만 물어보고 대원의 위치는 보내지 않습니다(`sky.js`). G타워는 사진을 참고해 코드(`tools/make_g_tower.py`)로 만든 모델이며 참고 자료와 변경 내역은 [`assets/g-tower/ATTRIBUTION.md`](./assets/g-tower/ATTRIBUTION.md)에 있습니다. 트라이볼은 `assets/tribowl-tripo/tribowl-rodin-v2.glb`(약 9.3MB)를 OSM 건물 외곽 약 72×90 m, 높이 18.5 m에 맞춰 배치합니다.
+건물과 지형은 OpenStreetMap 및 OpenFreeMap 공개 타일을 사용합니다. 게임 속 하늘(낮밤·비·눈·안개·계절)은 지금 인천의 날씨를 따라가요: 날씨 자료 [Open-Meteo.com](https://open-meteo.com/)(CC BY 4.0, 비상업 무료), 초미세먼지 CAMS(코페르니쿠스). 인천의 한 자리(시청 둘레)만 물어보고 대원의 위치는 보내지 않습니다(`sky.js`). 지상 구간 열차의 창밖은 노선과 거리마다 다른 풍경(원도심 골목·상가 거리·아파트 단지·공장·항구·논밭·갯벌·영종대교·소래철교 등)을 `transit-scenery.js`가 그려요. 실제 지역의 분위기를 어림으로 옮긴 배경이라 건물 하나하나가 실제와 같지는 않습니다. G타워는 사진을 참고해 코드(`tools/make_g_tower.py`)로 만든 모델이며 참고 자료와 변경 내역은 [`assets/g-tower/ATTRIBUTION.md`](./assets/g-tower/ATTRIBUTION.md)에 있습니다. 트라이볼은 `assets/tribowl-tripo/tribowl-rodin-v2.glb`(약 9.3MB)를 OSM 건물 외곽 약 72×90 m, 높이 18.5 m에 맞춰 배치합니다.

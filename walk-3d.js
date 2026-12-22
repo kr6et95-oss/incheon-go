@@ -11,6 +11,7 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { makeFoliage } from "./walk-foliage.js?v=20261222-w313";
 import { makeNightArt, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261217-w299";
 import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, skyMaterial, createWeather, makeUmbrella, litPanes, findLamps, makeLampGlow } from "./walk-weather.js?v=20261222-w313";
+import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261222-w314";
 import { createNote } from "./walk-note.js?v=20261213-w192";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261222-w312";
 
@@ -2629,25 +2630,10 @@ function cityGround(material, box) {   // 들판 바닥에 블록 길을 그려�
 function cityMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: .82 });
   m.onBeforeCompile = (s) => { Object.assign(s.uniforms, wxUniforms); s.uniforms.uTime = waterUniforms.uTime; s.uniforms.uNight = waterUniforms.uNight;
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aSz; varying vec3 vP, vN0, vWalkPos; varying vec4 vS;").replace("#include <project_vertex>", "#include <project_vertex>\nvP = position * aSz.xyz; vN0 = normal; vS = aSz; vWalkPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;");
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vP, vN0, vWalkPos; varying vec4 vS; uniform float uTime, uNight; float cyGlass = 0.; vec3 cyLit = vec3(0.);\n${WX_HEAD}`)
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aSz; varying vec3 vWalkPos; " + FACADE_VARY).replace("#include <project_vertex>", "#include <project_vertex>\n" + FACADE_VERT + " vWalkPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vWalkPos; ${FACADE_VARY} uniform float uTime, uNight; ${FACADE_HEAD}\n${WX_HEAD}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
-{ float ty = floor(vS.w), sd = fract(vS.w), px = max(length(dFdx(vP)), length(dFdy(vP))); bool sideX = abs(vN0.x) > .5; float u = sideX ? vP.z : vP.x, W = sideX ? vS.z : vS.x, y = vP.y; vec3 wall = diffuseColor.rgb, acc = .5 + .5 * cos(6.283 * (sd * 3. + vec3(0., .33, .62))); acc = mix(vec3(dot(acc, vec3(.33))), acc, .55) * .42;
-  vec3 gl = mix(vec3(.05, .08, .11), vec3(.26, .36, .46), .25 + .5 * wxHash(vec2(floor(u / 3.), floor(y / 3.)) + sd * 40.)); float see = 1. - smoothstep(.35, 1.4, px), aa = clamp(px, .01, .5);
-  if (abs(vN0.y) > .5) { vec2 q = vec2(vS.x, vS.z) * .5 - abs(vP.xz); float ed = 1. - smoothstep(.35, .5 + px, min(q.x, q.y)); wall = ty > 1.5 && ty < 2.5 && sd < .7 ? vec3(.075, .20, .12) : wall * .62; wall *= .85 + .3 * wxNoise(vP.xz * .8); wall = mix(wall, vec3(.42, .41, .39), ed); }
-  else if (ty < .5) {   // 아파트: 넓은 쪽은 발코니 창, 옆은 색 띠를 두른 벽
-    float fl = y / 2.85, fy = fract(fl), top = smoothstep(vS.y - 6.2, vS.y - 5.9, y); wall = mix(wall, mix(wall, acc, .55), top);
-    if (W > 24.) { float n = floor(W / 8.4 + .5), a = (u + W * .5) / W * n, fu = fract(a), big = step(.07, fu) * step(fu, .63), sm = step(.72, fu) * step(fu, .90) * step(.34, fy) * step(fy, .74), win = big * step(.24, fy) * step(fy, .86), id = wxHash(vec2(floor(a) + step(.66, fu) * .5, floor(fl)) + sd * 31.);
-      float bar = 1. - step(.05, abs(fract(fu * 7.14 - .5) - .5) * 1.0 + step(.63, fu)); vec3 c = mix(wall, vec3(.47, .46, .44), big * (1. - step(.24, fy)) * .6); c = mix(c, gl, max(win, sm)); c = mix(c, wall * .9, win * bar * .7); c *= 1. - .28 * step(.95, fy); if (y < 3.) c = mix(c, vec3(.10), step(.2, fu) * step(fu, .8) * .7);
-      wall = mix(mix(wall, gl, .34), c, see); cyGlass = max(win, sm) * see; cyLit = mix(vec3(1., .74, .42), vec3(.92, .94, 1.), step(.72, id)) * step(id, .5) * mix(.32, max(win, sm), see) * step(3., y); }
-    else { wall = mix(wall, acc, step(abs(u), W * .16) * .62); wall *= .93 + .10 * wxNoise(vec2(u * 2., y * .3)); }
-  } else if (ty < 1.5) {   // 사무 빌딩: 통유리와 가는 창틀
-    float fl = y / 3.8, a = u / 1.7, fx = fract(a), fy = fract(fl), fr = max(step(.93, fx), max(step(.90, fy), step(fy, .06))), id = wxHash(vec2(floor(a / 3.), floor(fl)) + sd * 17.); vec3 g2 = mix(gl, wall, .35) * (.85 + .3 * id); wall = mix(g2, mix(g2, wall * .8, fr), see); cyGlass = .9 * (1. - fr * see); cyLit = vec3(1., .88, .66) * step(id, .26) * mix(.62, 1. - fr, see) * .8;
-  } else if (ty < 2.5) {   // 낮은 상가·빌라: 1층 가게와 간판
-    float fl = (y - 3.3) / 3.05, fy = fract(fl), a = u / 3.1, fu = fract(a), win = step(.20, fu) * step(fu, .80) * step(.28, fy) * step(fy, .78) * step(3.3, y), id = wxHash(vec2(floor(a), floor(fl)) + sd * 23.), sh = floor(u / 5.2), hs = wxHash(vec2(sh, sd * 60.)); vec3 c = mix(wall * (.92 + .1 * wxNoise(vec2(u * 1.5, y * .4))), gl, win);
-    if (y < 3.3) { vec3 sg = .5 + .5 * cos(6.283 * (hs + vec3(0., .33, .67))); c = y > 2.45 ? mix(sg * .75, vec3(.8), step(.55, hs)) : mix(gl, wall * .5, step(.94, fract(u / 1.3))); cyLit = y > 2.45 ? c * .8 : vec3(1., .82, .55) * .8; } else cyLit = vec3(1., .76, .45) * win * step(id, .45);
-    wall = mix(mix(wall, gl, .25), c, see); cyGlass = win * see; cyLit *= mix(.4, 1., see); }
-  diffuseColor.rgb = wall; }`)
+${FACADE_COLOR}`)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .16, cyGlass);")
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += cyLit * uNight * .95; diffuseColor.rgb *= 1. - .25 * uNight * cyGlass;")
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>${wxSurface("0.")}`); };
