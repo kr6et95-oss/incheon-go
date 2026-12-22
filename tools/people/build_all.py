@@ -21,7 +21,8 @@ def job(a):
     elif kind=='arm':
         mkhand.H=.0016; m=mkhand.fp(); meta=m.pop('meta')
     else:
-        P=Person({**FIG,**WALK}[k]); m=P.build(hi).bake(); meta=dict(neck=[round(float(x),4) for x in P.neck],lean=round(float(np.arctan2(P.TR[2,1],P.TR[1,1])),3)); m['b']=np.where((m['c']==SKIN),.35,0)
+        P=Person({**FIG,**WALK}[k]); m=P.build(hi).bake(); meta=dict(neck=[round(float(x),4) for x in P.neck],lean=round(float(np.arctan2(P.TR[2,1],P.TR[1,1])),3)); m['b']=np.where((m['c']==SKIN),.35,0); gs=[a['g'] for a in {**FIG,**WALK}[k]['arms'] if 'g' in a]
+        if gs: meta['g']=gs[0]
         if kind=='walk': A,B,w,J=skin(P,m); m['bone']=np.stack([A,B,np.round(w*255)],-1).astype(np.uint8); meta['J']=[[round(float(x),4) for x in j] for j in J]
     return kind,k,hi,m,meta
 if __name__=='__main__':

@@ -16,7 +16,7 @@ class Head:
     def face(s,p):
         d=s.skull(p); d=smin(d,ell(p,(0,.030,.068),(.046,.010,.0135)),.024)
         for sx in(-1,1): d=smax(d,-ell(p,(sx*.0315,.007,.1030),(.0210,.0125,.0140)),.014)
-        nz=.0045 if (s.fem or s.kid) else .006; d=smin(d,cone(p,(0,.006,.0800),(0,-.0220,.0930+nz*.5),.0046,.0080 if s.fem else .0094),.012)
+        nz=.0045 if (s.fem or s.kid) else .006; d=smin(d,cone(p,(0,.009,.0812),(0,-.0220,.0930+nz*.5),.0046,.0080 if s.fem else .0094),.012)
         for sx in(-1,1): d=smin(d,ln(p-V(sx*.0096,-.0248,.0885))-.0058,.005)
         d=smin(d,ell(p,(0,-.0560,.0775),(.0215,.0100,.0090)),.014); d=d   # 입 둔덕과 입 가운데 골
         for sx in(-1,1):
@@ -25,10 +25,10 @@ class Head:
     def eyes(s):
         f=s.face; F=s.F; big=1.16 if s.kid else 1.05 if s.fem else .98
         for sx in(-1,1):
-            c=V(sx*.0315,.0060,.0790); R=.0148*big; tilt=rot('z',sx*3)
+            c=V(sx*.0315,.0060,.0752); R=.0148*big; tilt0=rot('z',sx*3); tilt=rot('y',sx*23)@tilt0   # 눈은 얼굴의 굽은 면을 따라 바깥으로 돌려 앉혀요(옆에서 봐도 튀어나오지 않게)
             # 흰자: 앞쪽만 보이는 납작한 공
             sc=lambda q,rx,ry,rz: c+tilt@(q*V(rx,ry,rz))
-            def cap(cc,rx,ry,rz,pal,nu=16,nv=5,mx=1.45,k=1.0):
+            def cap(cc,rx,ry,rz,pal,nu=16,nv=5,mx=1.45,k=1.0,tilt=tilt):
                 U,N=[],[]
                 for j in range(nv+1):
                     ph=j/nv*mx
@@ -40,19 +40,19 @@ class Head:
             shut=s.o.get('shut',0)
             if not shut:
                 cap(c,.0152*big,.0098*big if not s.old else .0078,.0118,WHITE,14,4)
-                cap(c+V(-sx*.0004,-.0004,.0046),.0088*big,.0096*big if not s.old else .0078,.0084,DARK,12,3,1.35)
-                cap(c+V(.0027,.0036,.0119),.0023,.0023,.0018,WHITE,8,2,1.4)
+                cap(c+V(sx*.0004,-.0004,.0049),.0088*big,.0096*big if not s.old else .0078,.0084,DARK,12,3,1.35,1.0,tilt0)
+                cap(c+V(.0030,.0036,.0121),.0023,.0023,.0018,WHITE,8,2,1.4,1.0,tilt0)
             # 윗눈꺼풀 선 · 아래 선 · 눈썹
             P=[]; 
             for t in np.linspace(-1.08,1.08,11): x=t*.0162*big; y=(.0092*big if not s.old else .0074)*np.sqrt(max(0,1-(t*.9)**2))*(1 if not shut else -.55)+(.0008 if t*sx>.6 else 0); z=.0120*np.sqrt(max(.05,1-(t*.86)**2)); P.append(c+tilt@V(x,y,z+.0012))
-            if not shut: PL=np.array(P)+tilt@V(0,.0024,-.0026); F.raw(*tube(PL,np.array([.0016,.0026,.0032,.0035,.0036,.0036,.0036,.0035,.0032,.0026,.0016]),6,1.0),SKIN,.97)
+            if not shut: PL=np.array(P)+tilt@V(0,.0024,-.0024); F.raw(*tube(PL,np.array([.0016,.0026,.0032,.0035,.0036,.0036,.0036,.0035,.0032,.0026,.0016]),6,1.0),SKIN,.97)
             F.raw(*tube(P,np.array([.0006,.0010,.0013,.0015,.0016,.0017,.0017,.0016,.0015,.0012,.0007])*(1.25 if s.fem or s.kid else 1.0),5,1.0),DARK,.9)
             if s.fem and not shut: e=P[-1 if sx>0 else 0]; F.raw(*tube([e,e+V(sx*.0040,.0016,-.0018)],np.array([.0011,.0003]),4),DARK,.9)
             by=.0315 if not s.old else .029; B=arc(f,sx*.0330,by,.0165,.0050 if not s.fem else .0042,m=8,skew=sx*-.0008); w=np.array([.0012,.0024,.0029,.0030,.0029,.0026,.0019,.0009])*(1 if not s.fem else .72); w=w if sx<0 else w[::-1]; w=w[::-1]; F.raw(*tube(B+V(0,0,.0006),w,5,.9,up=(0,0,1)),HAIR,.95)
         # 입술: 위·아래
         sm=s.o.get('smile',.0022); 
         for (y,h,r,wd) in ((-.0541,-.0006,.0027,.0178),(-.0586,-.0022,.0035,.0140)):
-            L=arc(f,0,y+sm*.7,wd,h-sm,m=9); ww=np.array([.15,.55,.85,.98,.9 if y>-.055 else 1.05,.98,.85,.55,.15])*r; F.raw(*tube(L-V(0,0,.0010),ww*(1 if not s.old else .7),6,.75,up=(0,0,1)),LIP)
+            L=arc(f,0,y+sm*.7,wd,h-sm,m=9); ww=np.array([.30,.60,.85,.98,.9 if y>-.055 else 1.05,.98,.85,.60,.30])*r; F.raw(*tube(L+V(0,0,.0003),ww*(1 if not s.old else .7),6,.75,up=(0,0,1)),LIP)
     def hairline(s,p,front,side,back):   # 머리카락이 나는 곳: 얼굴 쪽을 오려 내는 값(+ 이면 잘라 냄)
         a=np.arctan2(np.abs(p[...,0]),p[...,2]); y=np.interp(a,[0,.55,1.05,1.32,1.62,1.95,3.15],[front,front-.002,front-.022,side+.010,side,back+.01,back]); return y-p[...,1]
     def hair(s):
@@ -100,7 +100,7 @@ class Head:
         s.hi=hi; s.k=1 if hi else .36; s.F.hk=1 if hi else 1.5; s.F.add(s.face,(-.10,-.18,-.12),(.10,.13,.12),.0040 if hi else .006,SKIN,1300 if hi else 430); 
         if hi: s.eyes()
         else: 
-            for sx in(-1,1): s.F.raw(*tube([V(sx*.024,.0065,.0885),V(sx*.0315,.0075,.0915),V(sx*.039,.0065,.0870)],np.array([.004,.0085,.004]),5,.8),DARK); B=arc(s.face,sx*.0330,.0315,.0165,.004,m=3); s.F.raw(*tube(B,np.array([.002,.0034,.002]),4,.8),HAIR)
+            for sx in(-1,1): s.F.raw(*tube([V(sx*.0235,.0065,.0822),V(sx*.0310,.0072,.0800),V(sx*.0390,.0065,.0762)],np.array([.004,.0085,.004]),5,.8),DARK); B=arc(s.face,sx*.0330,.0315,.0165,.004,m=3); s.F.raw(*tube(B,np.array([.002,.0034,.002]),4,.8),HAIR)
             s.F.raw(*tube(arc(s.face,0,-.0560,.0165,-.003,m=3),np.array([.001,.0040,.001]),4,.7),LIP)
         s.hair(); g=s.o.get('glasses')
         if g and hi:
@@ -110,7 +110,7 @@ class Head:
         if s.o.get('mask'):
             f=lambda p: smax(smax(smin(s.skull(p),ell(p,(0,-.030,.080),(.018,.030,.024)),.02)-.0065,np.maximum(p[...,1]+.014+np.abs(p[...,0])*.12,-.104-p[...,1]),.004),np.maximum(np.abs(p[...,0])-.064,.030-p[...,2]),.006); s.F.add(f,(-.08,-.13,.01),(.08,.01,.13),.0036,WHITE,int(420*s.k))
         if s.o.get('buds') and hi:
-            for sx in(-1,1): s.F.raw(*tube([V(sx*.084,-.004,.004),V(sx*.085,-.014,.008),V(sx*.083,-.034,.012)],np.array([.0065,.0045,.0030]),6),WHITE)
+            for sx in(-1,1): s.F.raw(*tube([V(sx*.084,-.004,.004),V(sx*.085,-.014,.008),V(sx*.083,-.034,.012)],np.array([.0042,.0032,.0018]),6),WHITE)
         m=s.F.bake(); v=m['v']; b=np.zeros(len(v)); 
         for c,r,w in ((V(.047,-.026,.070),.024,.75),(V(-.047,-.026,.070),.024,.75),(V(0,-.022,.101),.013,.5),(V(.083,0,-.01),.03,.55),(V(-.083,0,-.01),.03,.55),(V(0,-.10,.06),.018,.25)): b=np.maximum(b,w*np.exp(-(ln(v-c)/r)**2))
         m['b']=np.where(m['c']==SKIN,b,0); m['a']=np.where(m['c']==WHITE,np.maximum(m['a'],.8),m['a']); m['a']=m['a']*np.interp(v[:,1],[-.18,-.13],[.55,1]) if 1 else m['a']; return m

@@ -13,7 +13,7 @@ const mat = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, side: THREE
 const LUX = { uCab: { value: new THREE.Vector4(0, 1.45, -1.3, 0.94) }, uCabZ: { value: new THREE.Vector2(-2.6, 200) }, uTube: { value: new THREE.Vector2(0.665, 0.066) }, uCave: { value: 0 }, uRun: { value: 0 }, uSun: { value: new THREE.Vector4(0.5, 0.6, -0.4, 1) }, uWin: { value: new THREE.Vector4(-0.44, 0.36, 5, 0) }, uClip: { value: new THREE.Vector2(1e4, -1e4) } };
 const LUX_HEAD = `uniform vec4 uCab; uniform vec2 uCabZ; uniform vec2 uTube; uniform float uCave, uRun, uGloss, uKind; uniform vec4 uSun; uniform vec4 uWin; uniform vec2 uClip; varying vec3 vLux; varying float vGl;
 float tubeS(float x, float b) { float d = abs(abs(x) - uTube.x) - uTube.y; return 1. - smoothstep(-b, b, d); }
-float winZ(float z) { if (uWin.w > .5) { float q = abs(fract((z - uCabZ.x) / uWin.z) - .5) * 2.; return smoothstep(1., .88, q); } float q = mod(z - uCabZ.x, uWin.z) - uWin.z * .5; float a = abs(q); float d = smoothstep(.10, .16, a) * smoothstep(.56, .50, a); float w = smoothstep(1.04, 1.12, a) * smoothstep(2.44, 2.38, a); return max(d, w); }
+float winZ(float z) { if (uWin.w > .5) { float q = abs(fract((z - uCabZ.x) / uWin.z) - .5) * 2.; return smoothstep(1., .88, q); } float q = mod(z - uCabZ.x, uWin.z) - uWin.z * .5; float a = abs(q); float d = smoothstep(.10, .16, a) * smoothstep(.56, .50, a); float w = smoothstep(1.26, 1.34, a) * smoothstep(2.44, 2.38, a); return max(d, w); }
 `;
 const LUX_BODY = `
   { vec3 p = vLux, nw = inverseTransformDirection(normal, viewMatrix), vw = normalize(cameraPosition - p); float gl = max(uGloss, vGl);
@@ -278,14 +278,15 @@ function setSun(deg) { if (!sunL) return; const a = ((208 - deg) * Math.PI) / 18
 
 // ── 차 안 차리기: 모형 + 손님 ──
 const FLOOR = -1.3, ZF = -2.6;   // 열차: 바닥 높이, 맨 앞
+const hash = (s) => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };   // 노선·역·열차 번호마다 다른 손님
 function crowd(root, model, dx, dy, dz, o) {   // 자리마다 손님을 앉혀요. 가까운 사람은 자세히, 먼 사람은 가볍게. 칸마다 한 덩어리로 합쳐요
   const by = new Map(), at = (k, tier) => { const id = k + tier; if (!by.has(id)) { const g = new THREE.Group(); if (tier) g.userData.tier = "far"; root.add(g); by.set(id, g); } return by.get(id); }, seats = [], seen = []; let n = o.seed || 0;
   for (const s of model.seats) {
     const z = s.z, car = s.car || 0, busy = s.prio === 1 ? false : ((n = (n * 5 + 7) % 23) % 10) < (o.fill ?? 6) - (car > 2 ? 3 : 0), near = z < (o.hi ?? 9); seats.push({ x: s.x + dx, z: s.z + dz, free: !busy }); if (!busy) continue; let body = null; if (s.prio === 2) body = ["si_knees", "si_shirt", "si_lap"][n % 3];
     P.human(at(car, car > 1 ? "far" : ""), s.x, s.y, s.z, s.yaw, P.fresh(Math.abs(Math.round(z * 7 + s.x * 13)) + n * 3 + (o.seed || 0), "sit", body, seen), "sit", { low: !near, body });
   }
-  seats.near = []; for (const [k, s] of model.stands.entries()) { const car = s.car || 0; if (car > 2 || (k * 7 + (o.seed || 0)) % 5 > (o.stand ?? 1) || s.z < 3) continue; const hi = s.z <= (o.hi ?? 9), g = hi ? new THREE.Group() : at(car, car > 1 ? "far" : ""); if (hi) { g.userData.dyn = true; root.add(g); seats.near.push({ o: g, x: s.x + dx, z: s.z + dz }); }   // 가까이 선 사람은 따로 두어, 내가 그 자리로 걸어가면 잠깐 비켜 줘요
-    P.human(g, s.x, BUS_LIFT(o, s.z), s.z, s.yaw, P.fresh(k * 11 + 3 + (o.seed || 0), s.hold ? "hold" : "stand", null, seen), s.hold ? "hold" : "stand", { low: !hi }); }
+  seats.near = []; for (const [k, s] of model.stands.entries()) { const car = s.car || 0; if (car > 2 || (k * 7 + (o.seed || 0)) % 5 > (o.stand ?? 0) || s.z < 3) continue; const hi = s.z <= (o.hi ?? 9), g = hi ? new THREE.Group() : at(car, car > 1 ? "far" : ""); if (hi) { g.userData.dyn = true; root.add(g); }   // 가까이 선 사람은 따로 두어, 내가 그 자리로 걸어가면 잠깐 비켜 줘요
+    const q = P.human(g, s.x, BUS_LIFT(o, s.z), s.z, s.yaw, P.fresh(k * 11 + 3 + (o.seed || 0), s.hold ? "hold" : "stand", s.body, seen), s.hold ? "hold" : "stand", { low: !hi, body: s.body, grab: s.hold }); if (hi) seats.near.push({ o: g, x: q.position.x + dx, z: q.position.z + dz }); }
   for (const g of by.values()) { bake(g); } void dy; return seats;
 }
 const BUS_LIFT = (o, z) => (o.bus ? V.BUS.FL + V.BUS.lift(z) : 0);
@@ -311,16 +312,16 @@ let warmCam = null; function warm() {
 let prep = null; const stKey = (s) => s.name + "|" + (s.leaving ? "L" : "") + (s.bus ? "|bus" : ""), dropPlatform = () => { platform?.userData.view?.free?.(); killGroup(platform); platform = null; }, dropPrep = (keep) => { if (prep && prep.g !== keep) { prep.g.userData.view?.free?.(); killGroup(prep.g); } prep = null; };
 let outside = null, introT = 0, introLen = 0, introAt = 0;
 window.IncheonCabin = {
-  kit: { THREE, mat, box, canvasTex, sign, human: P.human, mover: (parent, seed, from) => { const w = P.walker(parent, seed); w.o.position.set(...from); return w; }, bake, tree3, P, V, St },   // 역 안 걷기(transit-station.js)가 빌려 쓰는 도구
+  kit: { THREE, mat, box, canvasTex, sign, human: P.human, mover: (parent, seed, from) => { const w = P.walker(parent, P.fresh(seed, "walk", null, (parent.userData.seen ||= []))); w.o.position.set(...from); return w; }, bake, tree3, P, V, St },   // 역 안 걷기(transit-station.js)가 빌려 쓰는 도구
   /** style: "bus" 또는 열차. o: { id 노선, dest 행선지, names 역 이름들, now, goal, ref·stops 버스 번호와 정류장 } */
   show(host, style, color, name = "", cars = 1, intro = true, o = {}) {   // intro: 차가 들어오는 겉모습부터 보여 줄지(역·정류장에서 걸어서 탔으면 건너뛰어요)
     eye.x = eye.y = eye.z = 0; env.cars = cars; infoCol = "#" + new THREE.Color(color).getHexString(); ensure(host); dispose(); killGroup(outside); outside = null; dropPlatform(); dropPrep(); env.key = ""; env.dz = null;
     isRail = style !== "bus"; killGroup(track); track = null; cabin = new THREE.Group(); const B = V.BUS; lcdTex = blankTex(720, 214); ledTex = isRail ? null : blankTex(768, 128); drawInfo();
     if (isRail) {
-      const m = V.makeTrain({ id: o.id, color, cars, view: "in", lcd: lcdTex, names: o.names, now: o.now, goal: o.goal, open: (k) => k < (o.id === "incheon2" ? 6 : V.LINES[o.id]?.mini ? 4 : 11) }), g = m.group; g.position.set(0, FLOOR, ZF); cabin.add(g); const seats = crowd(g, m, 0, FLOOR, ZF, { seed: name.length * 3 + cars, hi: COARSE ? 7 : 14, fill: V.LINES[o.id]?.mini ? 4 : 6 }); ride = { kind: "rail", id: o.id, o, color, model: m, seats, CL: m.CL }; const nd = V.needleOf(); if (nd) { nd.root.userData.dyn = true; g.add(nd.root); ride.needle = nd.hand; }
+      const m = V.makeTrain({ id: o.id, color, cars, view: "in", lcd: lcdTex, names: o.names, now: o.now, goal: o.goal, open: (k) => k < (o.id === "incheon2" ? 6 : V.LINES[o.id]?.mini ? 4 : 11) }), g = m.group; g.position.set(0, FLOOR, ZF); cabin.add(g); const seats = crowd(g, m, 0, FLOOR, ZF, { seed: hash(`${o.id}|${o.now}|${o.num}`) % 389, hi: COARSE ? 7 : 14, fill: V.LINES[o.id]?.mini ? 4 : 6 }); if (m.pilot) { const d = new THREE.Group(); P.human(d, m.pilot.x, m.pilot.y, m.pilot.z, m.pilot.yaw, hash(o.num) % 50, "sit", { body: "pilot" }); g.add(d); } ride = { kind: "rail", id: o.id, o, color, model: m, seats, CL: m.CL }; const nd = V.needleOf(); if (nd) { nd.root.userData.dyn = true; g.add(nd.root); ride.needle = nd.hand; }
       LUX.uCab.value.set(0, V.XW, FLOOR, FLOOR + V.HC); LUX.uTube.value.set(0.665, 0.066); LUX.uCabZ.value.set(ZF, 400); LUX.uWin.value.set(FLOOR + 0.86, FLOOR + 1.66, 5, 0);
     } else {
-      const m = V.makeBus({ color, ref: o.ref || name, dest: o.dest || "", stops: o.stops, view: "in", lcd: lcdTex, led: ledTex }), g = m.group; g.position.set(-0.5, RY, -2.3); cabin.add(g); const seats = crowd(g, m, -0.5, RY, -2.3, { seed: name.length * 5 + 2, hi: COARSE ? 5 : 8, bus: true, stand: 2 }); { const d = new THREE.Group(); P.human(d, m.driver.x, m.driver.y, m.driver.z, m.driver.yaw, 7, "sit", { drive: true }); g.add(d); } ride = { kind: "bus", model: m, seats };
+      const m = V.makeBus({ color, ref: o.ref || name, dest: o.dest || "", stops: o.stops, view: "in", lcd: lcdTex, led: ledTex }), g = m.group; g.position.set(-0.5, RY, -2.3); cabin.add(g); const seats = crowd(g, m, -0.5, RY, -2.3, { seed: hash(`${name}|${o.dest}|${o.now ?? ""}`) % 389, hi: COARSE ? 5 : 8, bus: true, stand: 2 }); { const d = new THREE.Group(); P.human(d, m.driver.x, m.driver.y, m.driver.z, m.driver.yaw, 7, "sit", { drive: true }); g.add(d); } ride = { kind: "bus", model: m, seats };
       LUX.uCab.value.set(-0.5, B.W - 0.055, RY + B.FL, RY + B.HC); LUX.uTube.value.set(0, 0.075); LUX.uCabZ.value.set(-2.3, -2.3 + B.L); LUX.uWin.value.set(RY + 1.12, RY + 2.36, 1.45, 1);
     }
     litAll(cabin, 0); scene.add(cabin); startQuality(); setSun(0);
@@ -384,7 +385,7 @@ window.IncheonCabin = {
       introT = (performance.now() - introAt) / 1000; const u = Math.min(1, introT / introLen), e = 1 - (1 - u) * (1 - u); cabin.visible = false; outside.visible = true;
       if (isRail) { outside.position.set(0.4, -2.0, -34 + e * 20); outside.rotation.y = Math.PI + 0.5 - e * 0.2; camera.position.set(0, 0, 0); camera.rotation.set(-0.06, 0, 0); } else { outside.position.set(-0.5, RY, -34 * (1 - e) - 7.5); outside.rotation.y = Math.PI; camera.position.set(EDGE + 1.0, 0.05, -1.0); camera.rotation.set(-0.05, 0.28 + 0.12 * e, 0); outside.position.x = -LANE - 0.5; } renderer.render(scene, camera); if (introT >= introLen) { outside.visible = false; cabin.visible = true; } return;
     }
-    for (const n of ride.seats.near || []) n.o.visible = Math.hypot(n.x - eye.x, n.z - eye.z) > 0.5;
+    for (const n of ride.seats.near || []) n.o.visible = Math.hypot(n.x - eye.x, n.z - eye.z) > 0.42;
     LUX.uCave.value = ua; LUX.uRun.value = env.run; if (ride.needle) { const a = Math.PI * (1.2 - 1.4 * Math.min(1, speed * 0.72)); ride.needle.rotation.z += (a - ride.needle.rotation.z) * Math.min(1, dt * 5); }
     swayT += dt * (4 + speed * 9);
     camera.position.set(eye.x + Math.sin(swayT * 0.7) * 0.006 * speed, eye.y + Math.sin(swayT) * 0.012 * speed, eye.z);   // eye: 열차 안을 걸어 다닐 때 눈의 자리

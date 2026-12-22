@@ -356,6 +356,14 @@ const limb = (r0, r1, len, bulge = 0.06, seg = 22, top = 0) => {
   for (let k = 0; k <= 6; k++) { const a = (k / 6) * (Math.PI / 2); pts.push([r1 * Math.cos(a) + 1e-4, -len - r1 * Math.sin(a)]); }
   return lathe(top ? pts.map(([r, y]) => [r, y - top]) : pts, seg);   // top: 관절 위로 덜 솟게 내려요(짧은 소매 위로 안 보이게)
 };
+// 아래팔: 맨팔은 손목 굵기(0.026)까지 매끈하게 가늘어져 손과 이어지고, 소매는 공처럼 부풀지 않고 손목에서 반듯하게 끝나요
+const fore = (r0, r1, len, bulge, bare) => { const pts = []; for (let k = 0; k <= 6; k++) { const a = (k / 6) * (Math.PI / 2); pts.push([r0 * Math.sin(a) + 1e-4, r0 * Math.cos(a)]); }
+  for (let k = 1; k <= 12; k++) { const t = k / 12, b = Math.sin(Math.PI * Math.pow(t, 0.72)); pts.push([r0 + (r1 - r0) * t * t * (3 - 2 * t) + bulge * r0 * b * b, -len * t]); }
+  return lathe(bare ? [...pts, [r1 * 0.97, -len - 0.006], [r1 * 0.80, -len - 0.014], [1e-4, -len - 0.018]] : [...pts, [r1 + 0.0005, -len - 0.004], [r1 - 0.002, -len - 0.0075], [r1 - 0.006, -len - 0.006], [r1 - 0.012, -len + 0.004], [1e-4, -len + 0.006]], 22); };
+const twoFace = (g) => { const p = g.index ? g.toNonIndexed() : g, n = p.attributes.position.count, o = new THREE.BufferGeometry(); for (const k of ["position", "normal", "uv"]) { const A = p.attributes[k]; if (!A) continue; const s = A.itemSize, a = new Float32Array(n * 2 * s); a.set(A.array.subarray(0, n * s)); for (let i = 0; i < n; i++) { const j = i - (i % 3) + (2 - (i % 3)); for (let q = 0; q < s; q++) a[(n + i) * s + q] = (k === "normal" ? -1 : 1) * A.array[j * s + q]; } o.setAttribute(k, new THREE.BufferAttribute(a, s)); } o.setIndex(Array.from({ length: n * 2 }, (_, i) => i)); return o; };   // 안쪽도 보이는 얇은 옷(뒤로 젖힌 모자)
+// 리본: 길을 따라 휘어 늘어진 얇은 천(앞뒤 두 면). 너비는 w0 → w1 로 넓어져요
+const ribbon = (pts, w0, w1, n = 16) => { const c = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), P = [], I = [], N = []; for (const f of [1, -1]) for (let k = 0; k <= n; k++) { const t = k / n, p = c.getPoint(t), d = c.getTangent(t), l = Math.hypot(d.x, d.y) || 1, w = (w0 + (w1 - w0) * Math.sqrt(t)) / 2, sx = -d.y / l, sy = d.x / l, nz = l, ny = -d.z * (d.y / l), q = Math.hypot(ny, nz) || 1; for (const e of [-1, 0, 1]) { P.push(p.x + sx * w * e, p.y + sy * w * e, p.z + 0.0016 * f - (e ? 0.0012 : 0)); N.push(e * 0.35 * f, (ny / q) * f, (nz / q) * f); } } for (const [b, f] of [[0, 1], [(n + 1) * 3, -1]]) for (let k = 0; k < n; k++) for (let e = 0; e < 2; e++) { const a = b + k * 3 + e, z = [a, a + 1, a + 3, a + 1, a + 4, a + 3]; I.push(...(f > 0 ? [z[0], z[2], z[1], z[3], z[5], z[4]] : z)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array((P.length / 3) * 2), 2)); g.setIndex(I); return g; };
 // 머리카락 한 가닥(물방울 모양): 뿌리가 y=0, 끝이 y=-1 쪽. 너비 w, 길이 len, 두께 d
 const lockGeo = (w, len, d) => geo(`lock${w},${len},${d}`, () => lathe([[0.001, 0.05], [0.55, 0.03], [0.92, -0.12], [1, -0.32], [0.86, -0.56], [0.55, -0.8], [0.22, -0.95], [0.001, -1]], 16, 1).scale(w, len, d));
 // 머리카락 선: 머리 둘레 각도 a(0 = 앞, ±π = 뒤)마다 이 높이보다 위만 남겨요 (반지름 1 기준).
@@ -445,7 +453,7 @@ const G = {
   neck: () => geo("neck", () => new THREE.CylinderGeometry(0.038, 0.042, 0.06, 16)),
   collar: () => geo("collar", () => new THREE.TorusGeometry(0.058, 0.012, 8, 24).rotateX(Math.PI / 2)),
   hoodCape: () => geo("hoodCape", () => lathe([[0.001, 0.86], [0.1, 0.862], [0.142, 0.84], [0.164, 0.805], [0.172, 0.775], [0.16, 0.765], [0.001, 0.77]], 32, 0.86)),   // 고깔모자 아래 어깨 덮개
-  hoodBack: () => geo("hoodBack", () => shell(0.11, (x, y, z) => z < 0.25 && y > -0.55).scale(1.15, 0.7, 0.75)),
+  hoodBack: () => geo("hoodBack", () => twoFace(shell(0.11, (x, y, z) => z < 0.25 && y > -0.55).scale(1.15, 0.7, 0.75))),
   hoodRim: () => geo("hoodRim", () => new THREE.TorusGeometry(0.082, 0.024, 10, 28).rotateX(Math.PI / 2).scale(0.9, 1, 0.9)),
   pouchPocket: () => geo("pouchPocket", () => rbox(0.17, 0.075, 0.03, 0.014)),
   aglet: () => geo("aglet", () => new THREE.CylinderGeometry(0.0085, 0.0085, 0.02, 10)),
@@ -475,7 +483,7 @@ const G = {
   toggle: () => geo("toggle", () => caps(0.008, 0.026, 8).rotateZ(Math.PI / 2)),
   // 팔
   upperArm: () => geo("upperArm", () => limb(0.046, 0.04, 0.095, 0.06, 22, 0.04)), upperArmW: () => geo("upperArmW", () => limb(0.054, 0.048, 0.095, 0.04, 22, 0.04)),
-  foreArm: () => geo("foreArm", () => limb(0.04, 0.034, 0.11, 0.08)), foreArmW: () => geo("foreArmW", () => limb(0.048, 0.044, 0.1, 0.02)),
+  foreArm: () => geo("foreArm", () => fore(0.04, 0.0345, 0.108, 0.05)), foreArmW: () => geo("foreArmW", () => fore(0.048, 0.044, 0.1, 0.02)), foreArmBare: () => geo("foreArmBare", () => fore(0.04, 0.0272, 0.106, 0.07, true)),
   sleeveShort: () => geo("sleeveShort", () => lathe([[0.001, 0.018], [0.04, 0.016], [0.053, 0.0], [0.057, -0.03], [0.058, -0.056], [0.055, -0.064], [0.05, -0.062]], 24)),
   hanSleeve: () => geo("hanSleeve", () => lathe([[0.001, 0.03], [0.05, 0.03], [0.064, -0.06], [0.07, -0.15], [0.001, -0.15]], 22, 0.85)),
   hanSleeveLo: () => geo("hanSleeveLo", () => lathe([[0.001, 0.02], [0.06, 0.02], [0.068, -0.005], [0.073, -0.035], [0.069, -0.075], [0.001, -0.075]], 22, 0.85)),   // 윗단은 위 소매 안쪽에서 시작
@@ -733,16 +741,16 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
     // 깃은 V 자로 여며요: 겉섶(입은 사람 왼쪽)이 위로 덮고, 고름은 입은 사람 오른쪽 가슴(-x)에 매요
     // 깃: 목 뒤에서 가슴 겉면을 따라 내려와 V 로 만나요. 흰 동정은 목 쪽 윗부분에
     const gitM = topDark, gM = M("#c0392b", { roughness: 0.5 });
-    for (const sx of [1, -1]) {
-      const over = sx === 1 ? 0.004 : 0;                                          // 겉섶(+x)이 위로 덮어요
-      add(geo(`git${sx}`, () => tube([[0.05 * sx, 0.832, -0.02], [0.058 * sx, 0.825, 0.04], [0.045 * sx, 0.8, 0.088], [0.018 * sx, 0.752, 0.116], [0.0, 0.712, 0.121]], 0.0105, 40, 8)), gitM, body, 0, 0, over);
-      add(geo(`dong${sx}`, () => tube([[0.047 * sx, 0.842, -0.012], [0.055 * sx, 0.836, 0.04], [0.043 * sx, 0.812, 0.086], [0.03 * sx, 0.79, 0.104]], 0.0085, 24, 8)), white, body, 0, 0, over + 0.005);
+    for (const sx of [1, -1]) {   // 겉섶(+x)은 가슴을 건너 고름 매듭(-x)까지, 안섶(-x)은 그 아래로 들어가요. 동정은 깃의 목 쪽 가장자리를 끝까지 따라가요
+      const over = sx === 1 ? 0.0045 : 0;
+      add(geo(`git${sx}`, () => tube(sx > 0 ? [[0.05, 0.832, -0.02], [0.060, 0.824, 0.04], [0.049, 0.797, 0.088], [0.020, 0.752, 0.115], [-0.012, 0.715, 0.1205], [-0.040, 0.692, 0.1215]] : [[-0.05, 0.832, -0.02], [-0.060, 0.824, 0.04], [-0.049, 0.797, 0.088], [-0.022, 0.757, 0.1135], [0.0, 0.728, 0.117]], 0.0112, 48, 8)), gitM, body, 0, 0, over);
+      add(geo(`dong${sx}`, () => tube(sx > 0 ? [[0.045, 0.843, -0.012], [0.053, 0.836, 0.038], [0.042, 0.811, 0.086], [0.014, 0.765, 0.1145], [-0.004, 0.741, 0.120]] : [[-0.045, 0.843, -0.012], [-0.053, 0.836, 0.038], [-0.042, 0.811, 0.086], [-0.016, 0.768, 0.1135], [-0.004, 0.752, 0.1165]], 0.0066, 36, 8)), white, body, 0, 0, over + 0.0055);
     }
-    // 고름: 가운데 매듭, 양옆 고리 하나, 아래로 길고 짧은 두 가닥
-    add(G.goreumKnot(), gM, body, -0.045, 0.69, 0.13);
-    const lp = add(G.goreumLoop(), gM, body, -0.072, 0.696, 0.127); lp.rotation.set(0, -0.25, 0.5);
-    const g1 = add(G.goreum(), gM, body, -0.042, 0.6, 0.131); g1.rotation.set(-0.1, 0, -0.06);
-    const g2 = add(G.goreum(), gM, body, -0.06, 0.616, 0.129); g2.rotation.set(-0.1, 0, 0.18); g2.scale.y = 0.75;
+    // 고름: 매듭에서 고 하나는 입은 사람 왼쪽(+x)으로 눕고, 길고 짧은 두 가닥은 앞으로 휘어 늘어져요
+    add(G.goreumKnot(), gM, body, -0.040, 0.691, 0.133);
+    const lp = add(G.goreumLoop(), gM, body, -0.014, 0.695, 0.1335); lp.rotation.set(0, 0.08, 0.16);
+    add(geo("goreumA", () => ribbon([[-0.043, 0.692, 0.130], [-0.047, 0.655, 0.1375], [-0.046, 0.605, 0.1395], [-0.040, 0.55, 0.1375], [-0.037, 0.492, 0.139]], 0.015, 0.031)), gM, body);
+    add(geo("goreumB", () => ribbon([[-0.045, 0.690, 0.127], [-0.063, 0.655, 0.1325], [-0.077, 0.605, 0.1335], [-0.082, 0.553, 0.1315]], 0.014, 0.028)), gM, body);
   } else if (top === 5) {                                                       // 체육복: 지퍼, 선 목깃, 밑단
     add(G.zip(), white, body, 0, 0.635, 0.119).rotation.x = -0.03;
     add(G.zipPull(), M("#c9ccd2", { metalness: 0.5, roughness: 0.3 }), body, 0.006, 0.77, 0.123);
@@ -774,7 +782,7 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
     const sh = new THREE.Group(); sh.position.set(0.15 * sx, 0.762, 0); sh.rotation.z = spread * sx; body.add(sh);
     const el = new THREE.Group(); el.position.y = -0.135; el.rotation.x = -0.15; sh.add(el); elbows.push(el);
     const hanbok = top === 4, hood = top === 1;
-    if (top === 0) { add(G.sleeveShort(), topM, sh, 0, -0.008, 0); add(G.sleeveHem(), topDark, sh, 0, -0.066, 0); add(G.upperArm(), skin, sh); add(G.foreArm(), skin, el); }
+    if (top === 0) { add(G.sleeveShort(), topM, sh, 0, -0.008, 0); add(G.sleeveHem(), topDark, sh, 0, -0.066, 0); add(G.upperArm(), skin, sh); add(G.foreArmBare(), skin, el); }
     else if (hanbok) {
       add(G.hanSleeve(), topM, sh);
       add(G.hanSleeveLo(), topM, el);                                           // 소매는 팔꿈치에서 함께 굽고, 끝에 색동 끝동

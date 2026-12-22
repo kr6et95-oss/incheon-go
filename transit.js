@@ -499,7 +499,7 @@
   // ── 역 안 걷기(전철): 타기 전에는 출구 → 개찰구 → 승강장, 내린 뒤에는 승강장 → 개찰구 → 출구. 갈아타는 역에는 통로가 있어요 ──────────
   let xferWalk = false;   // '갈아타는 곳' 통로로 걸어온 다음 탈 때: 개찰구 없이 통로 끝에서 시작해요
   let handLook = null;   // 개찰구에서 카드를 대는 손: 내 아바타의 피부색과 윗옷 색
-  const loadLook = () => import("./avatar.js?v=20261222-w310").then((A) => { const c = A.decode(A.myAvatar().code) || A.DEFAULT; handLook = { skin: A.SKIN[c.skin], top: c.top === 2 ? "#f2f3f3" : A.PAL[c.topColor] }; }).catch(() => { /* 기본 색으로 */ });
+  const loadLook = () => import("./avatar.js?v=20261222-w312").then((A) => { const c = A.decode(A.myAvatar().code) || A.DEFAULT; handLook = { skin: A.SKIN[c.skin], top: c.top === 2 ? "#f2f3f3" : A.PAL[c.topColor] }; }).catch(() => { /* 기본 색으로 */ });
   const loadStation = () => import(`./transit-cabin.js?v=${VER}`).then(() => Promise.all([import(`./transit-station.js?v=${VER}`), loadLook()]));
   const styleOf = (l) => (l.id === "incheon1" ? "icn1" : l.id === "incheon2" ? "icn2" : "metro");
   // 내 교통카드: 잔액은 이 기기에 적어 둬요. 요금은 고른 학년에 맞춰(초등 = 어린이, 중·고 = 청소년) 빠져요.

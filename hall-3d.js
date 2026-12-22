@@ -11,7 +11,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { CSS3DRenderer, CSS3DObject } from "three/addons/renderers/CSS3DRenderer.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { buildAvatar, disposeAvatar, animateAvatar, decode as decodeAvatar, myAvatar, lanternCfg, buildNpc } from "./avatar.js?v=20261222-w310";
+import { buildAvatar, disposeAvatar, animateAvatar, decode as decodeAvatar, myAvatar, lanternCfg, buildNpc } from "./avatar.js?v=20261222-w312";
 
 const VER = new URL(import.meta.url).search || "";
 // 아트홀 모듈(hall-3d·hall-net)은 index.html 의 hall-3d.js 꼬리표(?v=)와 똑같은 주소로 불러와요.

@@ -21,7 +21,7 @@ function paint(names, pal, mtxs) {
       v.set(e.p[i * 3] * e.s[0] + e.lo[0], e.p[i * 3 + 1] * e.s[1] + e.lo[1], e.p[i * 3 + 2] * e.s[2] + e.lo[2]); if (M) v.applyMatrix4(M); const k = (o + i) * 3; P[k] = v.x; P[k + 1] = v.y; P[k + 2] = v.z;
       v.set(e.o[i * 3], e.o[i * 3 + 1], e.o[i * 3 + 2]); if (M) v.applyMatrix3(nm); v.normalize(); N[k] = v.x; N[k + 1] = v.y; N[k + 2] = v.z;
       const id = e.c[i], a = id === 9 ? 1.5 : 0.36 + 0.64 * (e.a[i] / 255); c.copy(col[id]); if (id === 0) c.lerp(BLUSH, (e.b[i] / 255) * 0.36);
-      C[k] = c.r * a; C[k + 1] = c.g * Math.pow(a, 1.12); C[k + 2] = c.b * Math.pow(a, 1.2); G[o + i] = id === 8 || id === 9 || id === 13 ? 0.7 : id === 1 ? 0.3 : id === 0 || id === 14 ? 0.12 : 0.04;
+      C[k] = c.r * a; C[k + 1] = c.g * Math.pow(a, 1.12); C[k + 2] = c.b * Math.pow(a, 1.2); G[o + i] = id === 8 || id === 9 || id === 13 ? 0.7 : id === 1 ? 0.13 : id === 0 || id === 14 ? 0.12 : 0.04;
     }
     for (let i = 0; i < e.t * 3; i++) I[q++] = e.i[i] + o; o += e.n;
   });
@@ -31,12 +31,12 @@ export const skinMat = new THREE.MeshLambertMaterial({ vertexColors: true }); sk
 
 // ── 차림새 ── [몸 모양, 어울리는 머리들]
 const SKIN = [0xf2c9aa, 0xecbd9b, 0xe5b08b, 0xf5d3b8, 0xdca27c], HAIR = [0x33251e, 0x2a201c, 0x46322a, 0x5a3f2e, 0x2e2624, 0x6b4a34], GREY = [0xb9b8b4, 0xa3a29e, 0xcfcdc8, 0x8c8a86];
-const COAT = [0x2b2e34, 0xb49672, 0x5b5148, 0x8a3b30, 0x3f4d63, 0xd8cbb4, 0x4d5a45, 0x7b7f86], JACK = [0x2f3e54, 0x55613f, 0x1f2226, 0x7a4a2e, 0x4a5a70, 0x8b2f2c, 0x345c55, 0x8f8a7e], PUFF = [0x1d1f23, 0x2c4f86, 0x8f2e2a, 0xe7e2d6, 0x3f5b45, 0x5a4a7a, 0xc98a2b, 0x34383f], HOOD = [0x9aa1a8, 0xd8b04c, 0x3d6fa8, 0xcf6a5a, 0xe9e5da, 0x4d7f62, 0x2b2f36, 0x9a83bd], KNIT = [0xe9e2d4, 0xd9a3a3, 0x8fae9b, 0xb7c6da, 0xa8574c, 0x6b6f86, 0xe0c27a], SHIRT = [0xeef1f4, 0xb9cde2, 0xd9dfe4, 0xe8dccb];
-const PANT = [0x28303c, 0x36445a, 0x1e2126, 0x5d5145, 0x46525f, 0x6f6a60, 0x2d3a52], SKIRT = [0x2a3448, 0x6d2a34, 0x3c3c40, 0x7c6a52, 0x4b5b4c], BAG = [0x2f5d9b, 0x23262b, 0x7b3a2c, 0x3c6a4a, 0xc9b48f, 0x8a2f38, 0xd9a43a], SNEAK = [0xe9e6df, 0x2a2c31, 0xbfc4c9, 0x7a6a58, 0x3c5a86], DRESS = [0x23201e, 0x3a2a20, 0x1c1c20];
+const COAT = [0x3d434d, 0xb49672, 0x5b5148, 0x74464c, 0x3f4d63, 0xd8cbb4, 0x4d5a45, 0x7b7f86], JACK = [0x3a4c68, 0x5f6c48, 0x3a3f48, 0x7a4a2e, 0x4a5a70, 0x2f6670, 0x345c55, 0x8f8a7e], PUFF = [0x3b4049, 0x2c4f86, 0x8f2e2a, 0xe7e2d6, 0x3f5b45, 0x5a4a7a, 0xc98a2b, 0x4a505a], HOOD = [0x9aa1a8, 0xd8b04c, 0x3d6fa8, 0xcf6a5a, 0xe9e5da, 0x4d7f62, 0x414853, 0x9a83bd], KNIT = [0xe9e2d4, 0xd9a3a3, 0x8fae9b, 0xb7c6da, 0xa8574c, 0x6b6f86, 0xe0c27a], SHIRT = [0xeef1f4, 0xb9cde2, 0xd9dfe4, 0xe8dccb];
+const PANT = [0x36404f, 0x3f506b, 0x373c44, 0x5d5145, 0x46525f, 0x6f6a60, 0x2d3a52], SKIRT = [0x2a3448, 0x6d2a34, 0x3c3c40, 0x7c6a52, 0x4b5b4c], BAG = [0x2f5d9b, 0x23262b, 0x7b3a2c, 0x3c6a4a, 0xc9b48f, 0x8a2f38, 0xd9a43a], SNEAK = [0xe9e6df, 0x2a2c31, 0xbfc4c9, 0x7a6a58, 0x3c5a86], DRESS = [0x23201e, 0x3a2a20, 0x1c1c20];
 const MH = ["m_short", "m_two", "m_glass", "m_cap", "m_short", "m_two"], FH = ["f_bob", "f_long", "f_pony", "f_beanie", "f_long"], KH = ["k_short", "k_long"];
 const BODY = {   // [몸, 옷 색, 머리 무리, 치마?, 구두?, 고개 숙임]
   st_man: [JACK, "m"], st_coat: [COAT, "f", 0, 1, 0.34], st_strap: [JACK, "m", 0, 0, 0.3], st_pack: [HOOD, "k"], st_phone2: [PUFF, "m", 0, 0, 0.42], st_skirt: [KNIT, "f", 1, 1], st_pole: [PUFF, "m"], st_old: [JACK, "o", 0, 1],
-  si_phone2: [PUFF, "m", 0, 0, 0.45], si_lap: [COAT, "f", 0, 1, 0.1], si_pack: [HOOD, "k", 0, 0, 0.12], si_knees: [JACK, "o", 0, 1, 0.05], si_arms: [JACK, "m", 0, 0, 0.42], si_skirt: [KNIT, "f", 1, 1, 0.4], si_shirt: [KNIT, "of", 0, 1, 0.05], drive: [SHIRT, "d", 0, 1, 0.06],
+  si_phone2: [PUFF, "m", 0, 0, 0.45], si_lap: [COAT, "f", 0, 1, 0.1], si_pack: [HOOD, "k", 0, 0, 0.12], si_knees: [JACK, "o", 0, 1, 0.05], si_arms: [JACK, "m", 0, 0, 0.42], si_skirt: [KNIT, "f", 1, 1, 0.4], si_shirt: [KNIT, "of", 0, 1, 0.05], drive: [SHIRT, "d", 0, 1, 0.06], pilot: [SHIRT, "d", 0, 1, 0.04],
   w_man: [JACK, "m"], w_coat: [COAT, "f", 0, 1], w_pack: [HOOD, "k"], w_puff: [PUFF, "m"],
 };
 export const POSE = { sit: ["si_phone2", "si_lap", "si_pack", "si_knees", "si_arms", "si_skirt", "si_shirt", "si_phone2"], stand: ["st_man", "st_coat", "st_phone2", "st_pack", "st_skirt", "st_old", "st_man", "st_phone2"], hold: ["st_strap", "st_pole", "st_strap"], walk: ["w_man", "w_coat", "w_pack", "w_puff"] };
@@ -47,13 +47,14 @@ function look(body, seed) {   // 씨앗마다 다른 차림: 색·머리·키
   return { head, pal, nod, k: kid ? 0.80 : fem ? 0.945 + r(9) * 0.04 : 0.975 + r(9) * 0.055, hs: kid ? 1.17 : 1.07, turn: (r(10) - 0.5) * 0.5, r };
 }
 const hm = (neck, nod, turn, s, lean = 0) => new THREE.Matrix4().makeTranslation(neck[0], neck[1] - 0.028, neck[2]).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(nod + lean * 0, turn, 0, "YXZ"))).multiply(new THREE.Matrix4().makeScale(s, s, s)).multiply(new THREE.Matrix4().makeTranslation(0, 0.15, 0.022));
-/** 서 있거나 앉은 사람. "sit": 원점 = 앉는 면 가운데, 그 밖: 원점 = 발밑. 앞은 +z. opts: { body: 몸 이름, low: 멀리 있는 사람(가벼운 모형), drive } */
+/** 서 있거나 앉은 사람. "sit": 원점 = 앉는 면 가운데, 그 밖: 원점 = 발밑. 앞은 +z. opts: { body: 몸 이름, low: 멀리 있는 사람(가벼운 모형), drive, grab } */
 /** 가까이 있는 사람끼리 얼굴·옷이 겹치지 않는 씨앗을 골라요. seen: 최근에 나온 사람들(이 함수가 채워요) */
 export function fresh(seed, pose, body, seen) { let best = seed, bs = -1; for (let k = 0; k < 9; k++) { const s = seed + k * 37, b = body || pick(POSE[pose] || POSE.stand, rnd(s)(0)), K = look(b, s); let d = 0; for (const [i, q] of seen.entries()) { const w = i < 2 ? 3 : 1; d += (q.head !== K.head ? 2 * w : 0) + (q.top !== K.pal[2] ? 2 * w : 0) + (q.b !== b ? w : 0); } if (d > bs) { bs = d; best = s; } if (k === 0 && !seen.length) break; } const b = body || pick(POSE[pose] || POSE.stand, rnd(best)(0)), K = look(b, best); seen.unshift({ head: K.head, top: K.pal[2], b }); seen.length = Math.min(seen.length, 7); return best; }
 export function human(parent, x, y, z, yaw, seed, pose = "sit", opts = {}) {
-  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = yaw; parent.add(g); if (!D.size) return g; const r = rnd(seed), body = opts.body || (opts.drive ? "drive" : pick(POSE[pose] || POSE.stand, r(0))), K = look(body, seed), lo = opts.low ? ".lo" : "", b = D.get("b:" + body + lo), sit = body.startsWith("si") || body === "drive";
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = yaw; parent.add(g); if (!D.size) return g; const r = rnd(seed), body = opts.body || (opts.drive ? "drive" : pick(POSE[pose] || POSE.stand, r(0))), K = look(body, seed), lo = opts.low ? ".lo" : "", b = D.get("b:" + body + lo), sit = body.startsWith("si") || body === "drive" || body === "pilot", G = opts.grab ? b?.m.g : null; if (!b) return g;   // grab: (x, z) 에 있는 손잡이·기둥을 손이 정확히 쥐도록 몸 자리를 거꾸로 셈해요
+  if (G) { const c = Math.cos(yaw), q = Math.sin(yaw); g.position.x = x - (G[0] * c + G[2] * q); g.position.z = z - (G[2] * c - G[0] * q); }
   const m = new THREE.Mesh(paint(["b:" + body + lo, "h:" + K.head + lo], K.pal, [null, hm(b.m.neck, K.nod, opts.drive ? 0 : K.nod > 0.2 ? 0 : K.turn, K.hs)]), skinMat); g.add(m);
-  if (sit && K.k < 0.9) { g.scale.setScalar(0.86); } else g.scale.setScalar(sit ? 1 : K.k); g.userData.people = true; return g;
+  if (sit && K.k < 0.9) { g.scale.setScalar(0.86); } else g.scale.setScalar(sit || G ? 1 : K.k); g.userData.people = true; return g;
 }
 // ── 걷는 사람: 뼈 11개 ──
 const PAR = [-1, 0, 1, 0, 3, 0, 5, 6, 0, 8, 9];

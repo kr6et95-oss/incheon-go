@@ -117,7 +117,9 @@ class Person:
     def extras(s,hi):
         o=s.o; O=s.O; F=s.F; sg=6 if hi else 4; ys=lambda a,b,m: np.linspace(a,b,m)
         if O.get('zip') and not o.get('nozip'): s.strap([(0,y,1) for y in ys(O['hem']+.012,.540,20 if hi else 7)],.0058,ACC,.55,.0022,sg)
-        if O.get('tie'):
+        if O.get('notie') or o.get('notie'):   # 넥타이 대신 단추
+            for y in ys(.46,.06,6 if hi else 0): q=s.front(s.topf,0,y); F.raw(*tube([q-V(0,0,.002),q+V(0,0,.0035)],.0065,8),ACC)
+        elif O.get('tie'):
             P=[s.front(s.topf,0,y) for y in ys(.50,.10,8)]; F.raw(*tube(np.array(P)+s.TR@V(0,0,.004),np.array([.012,.014,.017,.020,.023,.026,.028,.010]),6,.22,up=s.TR@V(0,0,1)),ACC)
         if O['col']=='hood' and hi:
             for sx in(-1,1): s.strap([(sx*.030,y,1) for y in ys(.49,.36,5)],.0032,WHITE,1,.003,5)
@@ -133,7 +135,7 @@ class Person:
             F.raw(*tube([s.L((-.04,.462,-.20)),s.L((-.03,.492,-.20)),s.L((.03,.492,-.20)),s.L((.04,.462,-.20))],.006,sg),DARK)
         if bag=='tote':
             sx=o.get('bagside',-1); c=s.T0+V(sx*.245,.0,.0); f=lambda p: box(p,c,(.050,.125,.150),.030); F.add(f,c-V(.08,.16,.18),c+V(.08,.16,.18),.010,BAG,160 if hi else 70); 
-            for dz in(-.07,.07): F.raw(*tube([c+V(0,.12,dz),s.S[sx]+V(sx*.045,-.16,dz*.8),s.S[sx]+V(sx*.015,.055,dz*.35),s.S[sx]+V(sx*.045,-.14,dz*.8)],.0075,sg,.5,up=(1,0,0)),BAG)
+            for dz in(-.07,.07): F.raw(*tube([c+V(0,.12,dz),s.S[sx]+V(sx*.092,-.17,dz*.8),s.S[sx]+V(sx*.070,-.02,dz*.6),s.S[sx]+V(sx*.004,.071,dz*.40),s.S[sx]+V(-sx*.030,.066,dz*.35)],.0075,sg,.5,up=(1,0,0)),BAG)
         if bag=='lap':
             c=V(0,.265,.200); R=rot('x',-12); f=lambda p: smin(box(p,c,(.150,.105,.060),.032,R),box(p,c+V(0,-.02,.062),(.115,.055,.016),.014,R),.008); F.add(f,c-.2,c+.2,.010,BAG,260 if hi else 90)
         if bag=='lappack':
