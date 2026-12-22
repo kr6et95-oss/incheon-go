@@ -1,12 +1,25 @@
 // 배경 도시의 벽: 상자 하나에 층·창·발코니·간판을 셈으로 그려요. 걸어 보기의 둘레 도시(walk-3d.js)와 열차 창밖(transit-scenery.js)이 함께 써요.
-// 상자마다 aSz = (가로, 높이, 세로, 종류 + 0~1 씨앗). 종류: 0 아파트 · 1 사무 빌딩 · 2 낮은 상가·빌라 · 3 옥상 구조물(민벽) · 4 벽돌 빌라(가게 없는 살림집)
+// 상자마다 aSz = (가로, 높이, 세로, 종류 + 0~1 씨앗). 종류: 0 아파트 · 1 사무 빌딩 · 2 낮은 상가·빌라 · 3 옥상 구조물(민벽) · 4 벽돌 빌라(가게 없는 살림집) · 5 공장·창고(골함석 벽, 셔터, 색 지붕) · 6 컨테이너 더미
 // 쓰는 쪽에 있어야 하는 것: wxHash(vec2) · wxNoise(vec2) 와 varying vP(상자 안 자리 m) · vN0(면 방향) · vS(aSz)
 export const FACADE_VARY = "varying vec3 vP, vN0; varying vec4 vS;";
 export const FACADE_VERT = "vP = position * aSz.xyz; vN0 = normal; vS = aSz;";
 export const FACADE_HEAD = "float cyGlass = 0.; vec3 cyLit = vec3(0.);";
 export const FACADE_COLOR = `{ float ty = floor(vS.w), sd = floor(fract(vS.w) * 97. + .5) / 97., px = max(length(dFdx(vP)), length(dFdy(vP))); bool sideX = abs(vN0.x) > .5; float u = sideX ? vP.z : vP.x, W = sideX ? vS.z : vS.x, y = vP.y; vec3 wall = diffuseColor.rgb, acc = .5 + .5 * cos(6.283 * (sd * 3. + vec3(0., .33, .62))); acc = mix(vec3(dot(acc, vec3(.33))), acc, .55) * .42;
   vec3 gl = mix(vec3(.05, .08, .11), vec3(.26, .36, .46), .25 + .5 * wxHash(vec2(floor(u / 3.), floor(y / 3.)) + sd * 40.)); float see = 1. - smoothstep(.35, 1.4, px), aa = clamp(px, .01, .5);
-  if (abs(vN0.y) > .5) { vec2 q = vec2(vS.x, vS.z) * .5 - abs(vP.xz); float ed = 1. - smoothstep(.35, .5 + px, min(q.x, q.y)); wall = (ty > 3.5 || (ty > 1.5 && ty < 2.5)) && sd < .7 ? vec3(.075, .20, .12) : wall * .62; wall *= .85 + .3 * wxNoise(vP.xz * .8); wall = mix(wall, vec3(.42, .41, .39), ed); }
+  if (ty > 4.5) {
+    if (ty > 5.5) {   // 컨테이너 더미: 칸마다 다른 색, 세로 골과 테두리
+      bool up = abs(vN0.y) > .5; vec3 o_ = vec3(vP.x + vS.x * .5, y, vP.z + vS.z * .5); vec2 c_ = up ? vec2(o_.x / 12.2, o_.z / 2.5) : (sideX ? vec2(o_.z / 2.5, y / 2.6) : vec2(o_.x / 12.2, y / 2.6)); vec2 f_ = fract(c_); float h_ = wxHash(floor(c_) + sd * 53. + (up ? 31. : 0.) + (sideX ? 17. : 0.) + vN0.z * 5. + vN0.x * 9.);
+      wall = h_ < .22 ? vec3(.30, .055, .035) : h_ < .42 ? vec3(.035, .105, .24) : h_ < .56 ? vec3(.05, .19, .11) : h_ < .70 ? vec3(.42, .19, .035) : h_ < .84 ? vec3(.36, .36, .35) : vec3(.12, .13, .14);
+      vec2 e_ = min(f_, 1. - f_) * (up ? vec2(12.2, 2.5) : sideX ? vec2(2.5, 2.6) : vec2(12.2, 2.6)); float r_ = sideX ? 0. : step(.5, fract(u / .28)) - .5; wall *= 1. + see * r_ * .22; wall *= mix(1., .45, see * (1. - smoothstep(.05, .12 + px, min(e_.x, e_.y)))); wall *= .85 + .25 * wxNoise(vec2(u * .4, y * .8));
+    } else if (abs(vN0.y) > .5) {   // 공장 지붕: 골함석 색 지붕과 채광 줄
+      bool lx = vS.x > vS.z; float a_ = lx ? vP.x : vP.z, b_ = lx ? vP.z : vP.x; wall = sd < .32 ? vec3(.055, .15, .30) : sd < .55 ? vec3(.075, .21, .13) : sd < .82 ? vec3(.27, .28, .29) : vec3(.30, .13, .08);
+      wall *= .82 + .32 * wxNoise(vP.xz * .12) + .10 * wxNoise(vP.xz * .9); wall *= 1. + (1. - smoothstep(.1, .5, px)) * (step(.5, fract(a_ / .9)) - .5) * .22; wall = mix(wall, vec3(.42, .46, .47), step(.86, fract(a_ / 13. + sd)) * step(abs(b_), (lx ? vS.z : vS.x) * .38) * .8); wall *= 1. - .35 * (1. - smoothstep(.0, .25 + px, abs(b_)));
+    } else {   // 공장 벽: 골함석, 높은 띠 창, 큰 셔터 문, 아래 시멘트 턱
+      float rib = step(.5, fract(u / .45)) - .5, hiw = step(vS.y - 2.5, y) * step(y, vS.y - 1.3) * step(abs(u), W * .5 - 1.2) * step(.10, fract(u / 1.5)), bay = fract(u / 11. + sd * 3.) * 11., big = step(3.4, bay) * step(bay, 7.8) * step(y, min(4.6, vS.y - 3.)) * step(abs(u), W * .5 - 3.), hs = wxHash(vec2(floor(u / 11. + sd * 3.), sd * 31.));
+      vec3 c = wall * (1. + rib * .16 * see) * (.80 + .30 * wxNoise(vec2(u * .5, y * .12))); c = mix(c, vec3(.30, .29, .27), step(y, .9)); c = mix(c, acc, step(vS.y - .9, y) * step(.5, fract(sd * 5.)) * .8); vec3 sh = (hs < .35 ? vec3(.10, .20, .33) : hs < .6 ? vec3(.32, .33, .34) : hs < .8 ? vec3(.09, .24, .16) : vec3(.045, .05, .055)) * (1. - .22 * see * step(.8, fract(y / .32)));
+      c = mix(c, sh, big); c = mix(c, vec3(.62, .45, .05), big * step(y, .5) * step(.5, fract((u + y) / .5)) * see); c = mix(c, gl, hiw); wall = mix(mix(wall * .92, sh, big * .7), c, see); cyGlass = hiw * see; cyLit = vec3(.95, .93, .80) * hiw * step(hs, .4);
+    }
+  } else if (abs(vN0.y) > .5) { vec2 q = vec2(vS.x, vS.z) * .5 - abs(vP.xz); float ed = 1. - smoothstep(.35, .5 + px, min(q.x, q.y)); wall = (ty > 3.5 || (ty > 1.5 && ty < 2.5)) && sd < .7 ? vec3(.075, .20, .12) : wall * .62; wall *= .85 + .3 * wxNoise(vP.xz * .8); wall = mix(wall, vec3(.42, .41, .39), ed); }
   else if (ty < .5) {   // 아파트: 넓은 쪽은 발코니 창, 옆은 색 띠를 두른 벽
     float fl = y / 2.85, fy = fract(fl), top = smoothstep(vS.y - 6.2, vS.y - 5.9, y); wall = mix(wall, mix(wall, acc, .55), top);
     if (W > 24.) { float n = floor(W / 8.4 + .5), a = (u + W * .5) / W * n, fu = fract(a), big = step(.07, fu) * step(fu, .63), sm = step(.72, fu) * step(fu, .90) * step(.34, fy) * step(fy, .74), win = big * step(.24, fy) * step(fy, .86), id = wxHash(vec2(floor(a) + step(.66, fu) * .5, floor(fl)) + sd * 31.);

@@ -21,6 +21,8 @@ import make_walk_seatrain as E
 sys.argv = _argv
 from glbkit import Mesh, hexcol, blob, tree as _tree
 from harbor_props import Local, car_carrier, tug
+from walkkit import Rand, crowd_person, bench, tuft, place, car as car_mesh, cloth_flag, shade, tint
+from figures import standing_person, SKIN, HAIR
 import harbor_props as HP
 from shapely.geometry import Polygon, Point, box as sbox
 from shapely.ops import unary_union
@@ -137,19 +139,48 @@ def octa_band(ss, cx, cz, r0, y0, r1, y1, col, n=8):
         ss.quad((cx + r0 * math.cos(a0), y0, cz + r0 * math.sin(a0)), (cx + r0 * math.cos(a1), y0, cz + r0 * math.sin(a1)),
                 (cx + r1 * math.cos(a1), y1, cz + r1 * math.sin(a1)), (cx + r1 * math.cos(a0), y1, cz + r1 * math.sin(a0)), col)
 TX, TV = 0.0, -5.75
-SW.box(TX, TOP, TV, 6.0, 22.0, 6.0, K["white"])                                                        # 기둥
-for k in range(6): S.box(TX + 3.02, TOP + 3 + k * 3.2, TV, 0.06, 1.6, 1.0, K["glass"])                # 계단 창
-S.box(TX - 3.02, TOP + 2, TV, 0.06, 2.4, 1.6, K["glass"])
-octa(S, TX, TV, 6.2, TOP + 22.0, TOP + 25.4, K["white"], top=K["con3"])                             # 아래 관제층
-octa_band(S, TX, TV, 6.24, TOP + 23.2, 6.24, TOP + 24.6, K["glass"])
-octa(S, TX, TV, 6.6, TOP + 25.4, TOP + 25.8, K["white"])
-octa_band(S, TX, TV, 6.3, TOP + 25.8, 7.1, TOP + 29.0, K["glass"])                                   # 비스듬한 유리 관제실
-for k in range(8):
-    a = 2 * math.pi * (k + 0.5) / 8; S.beam((TX + 6.3 * math.cos(a), TOP + 25.8, TV + 6.3 * math.sin(a)), (TX + 7.1 * math.cos(a), TOP + 29.0, TV + 7.1 * math.sin(a)), 0.18, 0.18, K["white"])
-octa(S, TX, TV, 7.7, TOP + 29.0, TOP + 29.9, K["white"], top=K["con3"])                             # 지붕
-octa(S, TX, TV, 3.0, TOP + 29.9, TOP + 32.0, K["white"])
-S.beam((TX, TOP + 32.0, TV), (TX, TOP + 38.0, TV), 0.22, 0.22, K["steel2"]); S.beam((TX - 1.5, TOP + 34.5, TV), (TX + 1.5, TOP + 34.5, TV), 0.1, 0.1, K["steel2"])
-S.box(TX + 1.6, TOP + 32.0, TV + 1.0, 1.2, 0.6, 1.2, K["red"])                                       # 경고등
+SIGNS = []
+def usign(u, v, y, w, h, t_, s_="", yaw=0.0, bg="#f4efe2", fg="#22303c", edge="#2f6fa8", off=0.05):
+    """갑문 좌표 (u, v)에 붙이는 글자판. yaw(도): 0 = +v(남쪽) 을 봄, 90 = +u(항구 쪽)."""
+    a = math.radians(yaw) - TH; x, z = L(u, v); SIGNS.append({"t": t_, "s": s_, "at": [round(x + math.sin(a) * off, 3), round(y, 3), round(z + math.cos(a) * off, 3)], "yaw": round(a, 4), "w": w, "h": h, "bg": bg, "fg": fg, "edge": edge})
+WT, WT2 = H("#eceee9"), H("#d5dad7")
+def frustum(ss, cx, cz, a0, y0, a1, y1, col, cut0=0.22, cut1=0.22):
+    """모서리를 깎은 네모가 위로 갈수록 넓어지는 몸통."""
+    def ring(a, cut): c = a * cut; return [(cx - a + c, cz - a), (cx + a - c, cz - a), (cx + a, cz - a + c), (cx + a, cz + a - c), (cx + a - c, cz + a), (cx - a + c, cz + a), (cx - a, cz + a - c), (cx - a, cz - a + c)]
+    r0, r1 = ring(a0, cut0), ring(a1, cut1)
+    for k in range(8): q = (k + 1) % 8; ss.quad((r0[k][0], y0, r0[k][1]), (r0[q][0], y0, r0[q][1]), (r1[q][0], y1, r1[q][1]), (r1[k][0], y1, r1[k][1]), col if k % 2 == 0 else shade(col, .06))
+    return r1
+SW.box(TX, TOP, TV, 6.6, 12.0, 6.6, WT)                                                                 # 기둥 아래
+S.box(TX, TOP, TV, 7.6, 1.0, 7.6, H("#8d8a82"))
+for sx, sz in ((1, 0), (-1, 0), (0, 1), (0, -1)):                                                        # 기둥 창과 문
+    for k in range(4): S.box(TX + sx * 3.32, TOP + 2.6 + k * 2.4, TV + sz * 3.32, .07 if sx else .9, 1.5, .9 if sx else .07, H("#2a4356"))
+S.box(TX + 3.34, TOP + 1.0, TV - 1.6, .08, 2.3, 1.3, H("#5b6d78"))
+frustum(S, TX, TV, 3.3, TOP + 12.0, 6.1, TOP + 21.5, WT); r_ = frustum(S, TX, TV, 6.1, TOP + 21.5, 6.3, TOP + 23.4, WT)
+for k, f in enumerate((.20, .42, .64, .86)):                                                             # 넓어지는 몸통의 작은 창 줄
+    a = 3.3 + 2.8 * f; y = TOP + 12.0 + 9.5 * f
+    for sx, sz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        for q in np.arange(-a * .55, a * .56, a * .55): S.box(TX + sx * (a + .04) + (0 if sx else q), y - .5, TV + sz * (a + .04) + (0 if sz else q), .10 if sx else .8, 1.0, .8 if sx else .10, H("#2a4356"))
+MUR = [H(c) for c in ("#e98aa0", "#f3c14b", "#6fb7d6", "#7fbf7a", "#b79ad6", "#f08a4b")]; mr = Rand(9)      # 벽에 그린 꽃·물결 그림(어림)
+for sx, sz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+    for k in range(26):
+        f = mr.u(.02, .96); a = 3.3 + 2.8 * f; q = mr.u(-a * .8, a * .8); y = TOP + 12.0 + 9.5 * f; r = mr.u(.18, .46); col = mr.pick(MUR)
+        if min(abs(f - g_) for g_ in (.20, .42, .64, .86)) < .07: continue
+        for j in range(6):
+            a0, a1 = 2 * math.pi * j / 6, 2 * math.pi * (j + 1) / 6; e = a + .05; pt = lambda an, rr: (TX + sx * (e + math.sin(an) * rr * .29) + (0 if sx else q + math.cos(an) * rr), y + math.sin(an) * rr, TV + sz * (e + math.sin(an) * rr * .29) + (0 if sz else q + math.cos(an) * rr))
+            S.tri(pt(0, 0), pt(a0, r), pt(a1, r), col)
+S.box(TX, TOP + 23.4, TV, 13.4, .35, 13.4, WT2)
+octa_band(S, TX, TV, 6.0, TOP + 23.75, 6.8, TOP + 26.6, H("#27414f"))                                     # 비스듬한 유리 관제실
+for k in range(24):
+    a = 2 * math.pi * k / 24; S.beam((TX + 6.0 * .97 * math.cos(a), TOP + 23.75, TV + 6.0 * .97 * math.sin(a)), (TX + 6.8 * .985 * math.cos(a), TOP + 26.6, TV + 6.8 * .985 * math.sin(a)), .14, .14, WT)
+S.box(TX, TOP + 26.6, TV, 14.0, 1.7, 14.0, H("#1f56a0"), top=WT2)                                       # 'PORT OF INCHEON' 파란 띠
+for yw, du, dv in ((0, 0, 7.0), (90, 7.0, 0), (180, 0, -7.0), (270, -7.0, 0)): usign(TX + du, TV + dv, TOP + 27.45, 12.6, 1.35, "PORT OF INCHEON", "", yw, "#1f56a0", "#ffffff", "#1f56a0")
+S.box(TX, TOP + 28.3, TV, 6.0, 1.6, 6.0, WT)
+for (a, b) in zip([(-6.6, -6.6), (6.6, -6.6), (6.6, 6.6), (-6.6, 6.6)], [(6.6, -6.6), (6.6, 6.6), (-6.6, 6.6), (-6.6, -6.6)]):
+    for y in (.55, 1.05): S.beam((TX + a[0], TOP + 28.3 + y, TV + a[1]), (TX + b[0], TOP + 28.3 + y, TV + b[1]), .06, .06, H("#9fb2be"))
+    for f in np.linspace(0, .9, 7): S.beam((TX + a[0] + (b[0] - a[0]) * f, TOP + 28.3, TV + a[1] + (b[1] - a[1]) * f), (TX + a[0] + (b[0] - a[0]) * f, TOP + 29.35, TV + a[1] + (b[1] - a[1]) * f), .06, .06, H("#9fb2be"))
+S.beam((TX, TOP + 29.9, TV), (TX, TOP + 38.0, TV), 0.2, 0.2, H("#8fa3b0"))
+for y, w_ in ((TOP + 32.5, 2.6), (TOP + 35.0, 1.6)): S.beam((TX - w_, y, TV), (TX + w_, y, TV), .1, .1, H("#8fa3b0")); S.beam((TX, y, TV - w_), (TX, y, TV + w_), .1, .1, H("#8fa3b0"))
+S.box(TX + 1.8, TOP + 29.9, TV + 1.4, 1.6, .5, .4, WT); S.box(TX + 1.6, TOP + 29.9, TV - 1.4, .5, 1.1, .5, K["red"])                                        # 레이더와 경고등
 SW.box(TX - 14.0, TOP, TV, 18.0, 7.0, 12.0, K["house"], top=K["con2"])                               # 사무동
 for f in range(2): S.box(TX - 14.0, TOP + 1.2 + f * 3.3, TV - 6.03, 16.0, 1.4, 0.06, K["glass"])
 for f in range(2):                                                                                    # 사무동: 나머지 세 면에도 창 (밋밋한 상자처럼 보이지 않게)
@@ -190,10 +221,118 @@ for u in np.arange(-160, 240, 21.0):
 for k in range(9):
     u, v = -60 + k * 6.5, -50.0
     S.box(u, TOP + 0.3, v, 4.3, 1.0, 1.8, H(["#e9e9e9", "#2b2f33", "#9aa3ab", "#7a1f1f", "#1f4f8f"][k % 5])); S.box(u - 0.3, TOP + 1.3, v, 2.4, 0.7, 1.6, H("#3d5566"))
-def worker(u, v, vest="#ff8a1f"):
-    x, z = L(u, v); V.cyl((x, z), 0.24, 0.2, TOP, TOP + 1.0, H(vest), seg=7); blob(V, x, TOP + 1.3, z, 0.22, H("#f1c9a5"), seg=6)
-    V.cyl((x, z), 0.25, 0.2, TOP + 1.45, TOP + 1.6, H("#ffffff"), seg=7)
+rk = Rand(23)
+def worker(u, v, vest="#ff7a1f"):
+    """안전모와 형광 조끼를 입은 갑문 직원."""
+    x, z = L(u, v); yw = rk.u(0, 6.28); standing_person(V, x, TOP, z, yw, H("#33475c"), H("#2b3542"), skin=SKIN[rk.i(3)], hair=HAIR[0], pose=rk.pick([0, 1, 2]), sleeve="long", apron=H(vest), cap=H("#f4c430"))
 for u, v in ((-100, -12), (-95, 47), (60, 1.5), (178, 47), (180, -14), (-60, -40), (20, -14), (120, -38)): worker(u, v)
+# ── 갑문 마당 꾸미기 (사진을 눈으로 보고 어림): 잔디 화단, 1974 기념 조형물, 닻·프로펠러 전시, 안내판, 전망 데크, 홍보관, 주차장, 구경 온 사람들 ──
+GR, GR2, CURB = H("#7fa050"), H("#6b9043"), H("#c9c5ba")
+def lawn(u0, v0, u1, v1, step=6.0):
+    n = max(1, int(round((u1 - u0) / step)))
+    for k in range(n): a, b = u0 + (u1 - u0) * k / n, u0 + (u1 - u0) * (k + 1) / n; S.quad((a, TOP + .05, v0), (a, TOP + .05, v1), (b, TOP + .05, v1), (b, TOP + .05, v0), GR if (k + int(v0)) % 2 else GR2)
+    for va in (v0, v1): S.box((u0 + u1) / 2, TOP, va, u1 - u0, .14, .16, CURB)
+    for ua in (u0, u1): S.box(ua, TOP, (v0 + v1) / 2, .16, .14, abs(v1 - v0), CURB)
+    for _ in range(int((u1 - u0) * abs(v1 - v0) / 9)): x, z = L(rk.u(u0 + .4, u1 - .4), rk.u(min(v0, v1) + .4, max(v0, v1) - .4)); tuft(V, x, TOP + .05, z, rk, rk.pick([H("#8fae58"), H("#7a9a46"), H("#a3b566")]), h=rk.u(.14, .26), n=4)
+for a, b in ((-168, -146), (-127, -101), (-98, -34), (26, 58), (62, 104), (108, 160), (178, 222)): lawn(a, -.9, b, 3.3)
+def pave_band(u0, u1, v, w, c1, c2, seg=3.0):
+    n = int((u1 - u0) / seg)
+    for k in range(n): a = u0 + (u1 - u0) * k / n; b = u0 + (u1 - u0) * (k + 1) / n; S.quad((a, TOP + .012, v - w / 2), (a, TOP + .012, v + w / 2), (b, TOP + .012, v + w / 2), (b, TOP + .012, v - w / 2), c1 if k % 2 else c2)
+pave_band(-180, 246, -8.6, 2.2, H("#b9674c"), H("#c4785c"))                                                 # 걷는 길: 붉은 띠
+pave_band(-180, 246, -14.4, .22, H("#e8c33a"), H("#e8c33a")); pave_band(-180, 246, 4.05, .22, H("#e8c33a"), H("#e8c33a"))
+for C_ in (BIG, SMALL):                                                                                      # 문이 지나는 자리: 노랑·검정 빗금
+    for a, b in C_["pit"]:
+        vv = C_["v0"] - 1.1 if C_["dirn"] > 0 else C_["v1"] + 1.1
+        for k in range(16): u = a - 2 + k * (b - a + 4) / 16; S.quad((u, TOP + .02, vv - .5), (u - .35, TOP + .02, vv + .5), (u + .15, TOP + .02, vv + .5), (u + .5, TOP + .02, vv - .5), K["line"] if k % 2 else H("#222426"))
+# 1974 기념 조형물: 흰 숫자와 돌판
+SEG = {"1": "bc", "9": "abcfgd", "7": "abc", "4": "fgbc"}
+def digit(u, v, y, ch, w=1.0, h=2.0, th=.26, d=.5, col=H("#f4f5f1")):
+    pos = {"a": (0, h - th, w, th), "g": (0, h / 2 - th / 2, w, th), "d": (0, 0, w, th), "f": (-w / 2 + th / 2, h / 2, th, h / 2), "b": (w / 2 - th / 2, h / 2, th, h / 2), "e": (-w / 2 + th / 2, 0, th, h / 2), "c": (w / 2 - th / 2, 0, th, h / 2)}
+    for s_ in SEG[ch]: du, dy, ww, hh = pos[s_]; S.box(u + du, y + dy, v, ww, hh, d, col)
+S.box(-32.0, TOP, -14.9, 9.0, .35, 2.2, H("#8d8a82")); S.box(-32.0, TOP + .35, -14.9, 8.4, .2, 1.8, H("#a9a59b"))
+for k, ch in enumerate("1974"): digit(-35.4 + k * 1.35, -14.9, TOP + .55, ch)
+S.box(-29.2, TOP + .55, -14.9, 2.4, 1.5, .5, H("#2b3a4a")); usign(-29.2, -14.65, TOP + 1.32, 2.2, 1.25, "인천항 갑문", "1974. 5. 10. 완공", 0, "#2b3a4a", "#f3f1ea", "#8fa3b0", .03)
+# 닻과 프로펠러
+def anchor(u, v, k=1.0):
+    c = H("#2f353b"); S.box(u, TOP, v, 3.4 * k, .4, 2.0 * k, H("#9a968c")); y = TOP + .4
+    S.beam((u, y + .3 * k, v), (u, y + 3.0 * k, v), .26 * k, .26 * k, c); S.beam((u - .9 * k, y + 2.6 * k, v), (u + .9 * k, y + 2.6 * k, v), .18 * k, .18 * k, c)
+    for s in (-1, 1): S.beam((u, y + .3 * k, v), (u + s * 1.0 * k, y + .75 * k, v), .26 * k, .24 * k, c); S.beam((u + s * 1.0 * k, y + .75 * k, v), (u + s * 1.25 * k, y + 1.45 * k, v), .22 * k, .4 * k, c)
+    for j in range(10): a0, a1 = 2 * math.pi * j / 10, 2 * math.pi * (j + 1) / 10; S.beam((u + .3 * k * math.cos(a0), y + 3.25 * k + .3 * k * math.sin(a0), v), (u + .3 * k * math.cos(a1), y + 3.25 * k + .3 * k * math.sin(a1), v), .1 * k, .1 * k, c)
+def propeller(u, v, r=1.7):
+    c, c2 = H("#b98a3e"), H("#9c7230"); S.box(u, TOP, v, 2.4, .5, 1.6, H("#9a968c")); y = TOP + .7 + r
+    S.box(u, TOP + .5, v, .4, r, .5, H("#5b6167")); S.box(u, y - .32, v, .64, .64, .9, c)
+    for j in range(4):
+        a = math.pi / 4 + j * math.pi / 2; q = lambda rr, w, dz: (u + rr * math.cos(a) - w * math.sin(a), y + rr * math.sin(a) + w * math.cos(a), v + dz)
+        for sg in (0, .07): S.quad(q(.25, -.18, -.12 + sg), q(.9 * r, -.52, -.28 + sg), q(r, .10, .02 + sg), q(.30, .2, .14 + sg), c if sg else c2); S.tri(q(.9 * r, -.52, -.28 + sg), q(r * .98, .10, .02 + sg), q(.62 * r, .52, .22 + sg), c if sg else c2); S.tri(q(.30, .2, .14 + sg), q(r * .98, .10, .02 + sg), q(.62 * r, .52, .22 + sg), c if sg else c2)
+anchor(16.0, -13.6, .95); propeller(24.0, -13.8)
+usign(16.0, -12.55, TOP + .22, 1.6, .34, "배를 붙드는 닻", "", 0, "#5b574f", "#f3f1ea", "#5b574f"); usign(24.0, -12.98, TOP + .27, 1.7, .36, "배를 미는 프로펠러", "", 0, "#5b574f", "#f3f1ea", "#5b574f")
+def info(u, v, yaw, t_, s_, w=2.3, h=1.2, bg="#eef4f7"):
+    a = math.radians(yaw); c, s = math.cos(a), math.sin(a)
+    for q in (-w / 2, w / 2): S.box(u + q * c, TOP, v - q * s, .12, 2.15, .12, H("#5b6d78"))
+    S.box(u, TOP + 2.15, v, (w + .6) if abs(c) > .5 else .5, .1, .5 if abs(c) > .5 else (w + .6), H("#33475c")); S.box(u, TOP + .82, v, (w + .1) if abs(c) > .5 else .08, h + .1, .08 if abs(c) > .5 else (w + .1), H("#33475c"))
+    usign(u, v, TOP + .87 + h / 2, w, h, t_, s_, yaw, bg)
+for q in ((44.0, -13.9, 0, "갑문은 물 엘리베이터", "문을 닫고 → 물 높이를 맞추고 → 문을 열어요"), (-56.0, -13.9, 0, "인천항 갑문 안내", "큰 갑거 5만 t급 · 작은 갑거 1만 t급"), (112.0, -13.9, 0, "인천항에 오는 배", "자동차 운반선 · 벌크선 · 컨테이너선 · 여객선"),
+          (-134.0, -13.9, 0, "왜 갑문이 필요할까?", "인천 바다는 밀물과 썰물 차이가 9 m를 넘기도 해요"), (190.0, -13.9, 0, "내항으로 가는 문", "문을 지나면 늘 물이 가득한 항구예요")): info(*q)
+# 유리 난간을 두른 나무 전망 데크: 큰 갑거 쪽으로 내다보는 자리
+for u0 in (34.0, 130.0):
+    for k in range(20): S.box(u0 + k * .5, TOP, 3.2, .46, .16, 3.4, tint(H("#9a6b45"), .05 * (k % 3)))
+    for k in range(6): S.box(u0 - .2 + k * 2.0, TOP + .16, 4.75, .07, 1.05, .07, H("#9fb2be"))
+    S.beam((u0 - .2, TOP + 1.2, 4.75), (u0 + 9.8, TOP + 1.2, 4.75), .08, .08, H("#d8e6ec"))
+    for q in (2.0, 7.4): S.box(u0 + q, TOP + .16, 4.2, .16, 1.0, .16, H("#33475c")); S.box(u0 + q, TOP + 1.16, 4.35, .30, .26, .62, H("#3f6fb5"))
+def ubench(u, v, yaw): x, z = L(u, v); bench(V, x, z, math.radians(yaw) - TH, TOP)
+for u in np.arange(-160, 236, 22.0):
+    if abs(u + 12) > 26: ubench(u + 5, -1.9, 180)
+def ring_buoy(u, v, sgn):                                                                                    # 난간에 건 구명 튜브
+    for j in range(12):
+        a0, a1 = 2 * math.pi * j / 12, 2 * math.pi * (j + 1) / 12; S.beam((u + .32 * math.cos(a0), TOP + .62 + .32 * math.sin(a0), v + sgn * .1), (u + .32 * math.cos(a1), TOP + .62 + .32 * math.sin(a1), v + sgn * .1), .12, .12, H("#e8452c") if j % 3 else H("#f6f6f2"))
+for u in np.arange(-170, 246, 37.0): ring_buoy(u, 5.5 - .7, -1); ring_buoy(u + 14, -17 + .7, 1)
+# 구경 온 사람들: 섬 마당 산책로와 전망 데크, 기념 조형물 앞
+def visitor(u, v, yw=None): x, z = L(u, v); crowd_person(V, x, z, rk.u(0, 6.28) if yw is None else math.radians(yw) - TH, rk, y=TOP)
+for _ in range(34):
+    u = rk.u(-172, 236)
+    if -26 < u < -2: continue
+    visitor(u, rk.u(-13.0, -3.0))
+for u, v in ((36.4, 3.0), (39.0, 3.3), (41.6, 2.8), (132.8, 3.2), (136.4, 3.0), (-33.0, -12.4), (-31.6, -12.2), (-28.6, -12.6), (17.0, -11.4), (45.0, -12.4), (43.2, -12.3), (-55.0, -12.2)): visitor(u, v)
+# 갑문 홍보관과 북쪽 마당: 이층 유리 건물, 깃대, 잔디, 나무, 주차장
+HX, HV = -84.0, -53.0
+SW.box(HX, TOP, HV, 30.0, 8.4, 11.0, H("#eef0ec"), top=H("#8fb0a0")); S.box(HX, TOP + 8.4, HV, 31.4, .5, 12.4, H("#cfd8da")); S.box(HX - 11, TOP + 8.9, HV, 6, 2.2, 7, H("#e3e7e6"))
+for f in range(2):
+    S.box(HX + 2.0, TOP + .9 + f * 3.9, HV + 5.55, 24.0, 2.6, .10, H("#2f5468"))
+    for k in range(13): S.box(HX - 10.0 + k * 2.0, TOP + .9 + f * 3.9, HV + 5.63, .12, 2.6, .10, H("#d8e6ec"))
+    for sx in (-1, 1): S.box(HX + sx * 15.05, TOP + 1.2 + f * 3.9, HV, .1, 2.0, 7.5, H("#2f5468"))
+S.box(HX - 11.5, TOP, HV + 6.6, 5.0, .3, 2.6, H("#b9b4a8")); S.box(HX - 11.5, TOP + 3.4, HV + 6.8, 6.4, .28, 3.2, H("#1f56a0")); S.box(HX - 11.5, TOP + .3, HV + 5.62, 2.6, 2.7, .14, H("#3f6f84"))
+usign(HX + 2.0, HV + 5.6, TOP + 4.15, 9.0, .95, "인천항 갑문 홍보관", "", 0, "#eef0ec", "#1f56a0", "#eef0ec", .12)
+for k in range(3): S.beam((HX + 20 + k * 2.2, TOP, HV + 7), (HX + 20 + k * 2.2, TOP + 9, HV + 7), .12, .12, H("#d8e6ec")); fg = Mesh(); cloth_flag(fg, 2.2, 1.4, [H("#f6f6f2")] if k == 1 else [H("#1f56a0"), H("#2f9e6f")]); x, z = L(HX + 20 + k * 2.2, HV + 7); place(V, fg, x, TOP + 8.9, z, yaw=-TH)
+CC_ = ["#e9e9e9", "#2b2f33", "#9aa3ab", "#7a1f1f", "#1f4f8f", "#c9ccd0"]
+def pcar(u, v, yaw=0): cm = Mesh(); car_mesh(cm, rk.pick(["sedan", "suv", "sedan"]), H(rk.pick(CC_))); x, z = L(u, v); place(V, cm, x, TOP, z, yaw=math.radians(yaw) - TH)
+for k in range(12):
+    if rk.chance(.8): pcar(-52 + k * 2.9, -54.5, 90)
+    S.box(-53.45 + k * 2.9, TOP + .006, -54.5, .1, .01, 5.0, H("#f0f0ea"))
+for a, b, c, d in ((-180, -58.5, -104, -44.5), (-12, -58.5, 40, -46), (46, -58.5, 132, -46)): lawn(a, b, c, d, 8.0)
+for u in np.arange(-172, 130, 11.0):
+    if -106 < u < -14: continue
+    x, z = L(u + rk.u(-2, 2), rk.u(-57, -51)); _tree(V, x, z, rng, kind=rng.choice(["round", "korpine", "cherry", "round"]), h=rk.u(6.5, 9.5), y0=TOP + .05)
+# 남쪽 마당: 정비동·창고(초록·붉은 지붕), 잔디와 나무, 줄지어 선 수출 자동차
+BLK, CARS2 = [], []
+DYAW = round(-math.degrees(TH), 1)
+def ublock(u, v, w, d, h, ty, sd, col): x, z = L(u, v); BLK.append([round(x, 1), round(z, 1), w, d, h, ty, sd, col, DYAW, round(TOP - .1, 2)]); SW.box(u, TOP, v, w - .3, min(h, 4.0) - .3, d - .3, H("#8f9a9e"))
+DP = prep(DECK.buffer(-2.0))
+def on_deck(u, v, w, d): return DP.contains(Lp(u - w / 2, v - d / 2, u + w / 2, v + d / 2))
+for q in ((-150, 86, 34, 16, 9.5, 5, 40, "e6e2d8"), (-96, 90, 26, 14, 7.5, 5, 90, "e9e4d8"), (-50, 88, 30, 15, 8.5, 5, 45, "dfe0da"), (-118, 112, 40, 14, 8.0, 5, 92, "e6ddcc"), (6, 92, 24, 13, 7.0, 2, 44, "e2d8c4")):
+    if on_deck(*q[:4]): ublock(*q)
+for v in np.arange(70, 146, 5.6):
+    for u0 in np.arange(34, 236, 46):
+        if on_deck(u0 + 19, v, 40, 5): x, z = L(u0, v); CARS2.append([round(x, 1), round(z, 1), DYAW, 15, rk.pick([0, 0, 0, 1, 1, 2, 3, 6, 5]), TOP]); SW.box(u0 + 17.8, TOP, v, 37.6, .22, 1.4, H("#3a3d40"))
+for u in np.arange(-180, 24, 10.5):
+    x, z = L(u + rk.u(-2, 2), rk.u(66, 74))
+    if on_deck(u, 70, 6, 10): _tree(V, x, z, rng, kind=rng.choice(["round", "korpine", "cherry"]), h=rk.u(6.5, 9.0), y0=TOP)
+if on_deck(-80, 69.5, 190, 9): lawn(-178, 64.5, 20, 75.5, 9.0)
+# 흰 등대(갑문 바다 쪽 끝)와 내항에 묶인 예인선
+def lighthouse(u, v, h=9.0):
+    x, z = L(u, v); V.cyl((x, z), 2.6, 2.4, TOP, TOP + .8, H("#a9a59b"), seg=16, top=H("#b9b4a8")); W.cyl((x, z), 1.35, .95, TOP + .8, TOP + h, H("#f4f5f1"), seg=16)
+    V.cyl((x, z), 1.55, 1.55, TOP + h, TOP + h + .25, H("#e3e7e6"), seg=16, top=H("#cfd3d2")); V.cyl((x, z), .75, .75, TOP + h + .25, TOP + h + 1.75, H("#35586a"), seg=12); V.cyl((x, z), .95, .15, TOP + h + 1.75, TOP + h + 2.5, H("#f4f5f1"), seg=14)
+    for k in range(14): a = 2 * math.pi * k / 14; V.beam((x + 1.45 * math.cos(a), TOP + h + .25, z + 1.45 * math.sin(a)), (x + 1.45 * math.cos(a), TOP + h + 1.05, z + 1.45 * math.sin(a)), .05, .05, H("#9fb2be"))
+lighthouse(-181.0, -56.0)
 E.tick("buildings")
 
 # ── 물: 내항(늘 높게)·썰물 갯벌 ────────────────────────────────────────────
@@ -286,7 +425,7 @@ SEATS = [{"id": "lockship", "label": "🚢 배 타고 갑문 지나기", "board"
           "done": "갑문을 다 지났어! 배는 바다로 나가고, 나는 벽 위로 폴짝!", "near": 18}]
 extras = E.base_extras(SPOTS, boardable=False)
 extras.update({"water": IN, "water2": OUT, "seats": SEATS})
-extras["sea"] = dict(extras["sea"], y=OUT)
+extras["sea"] = dict(extras["sea"], y=OUT); extras["signs"] = SIGNS; extras["blocks"] = extras["blocks"] + BLK; extras["cars"] = extras["cars"] + CARS2
 
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "lock.glb"

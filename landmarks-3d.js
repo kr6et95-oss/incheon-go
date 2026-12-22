@@ -636,7 +636,7 @@ function refreshGreen() {
   const m = landmarkLayer.map, zoom = m?.getZoom() ?? 0; if (!landmarkLayer.scene || green.busy) return; if (zoom < GREEN_ZOOM) { if (green.root) { landmarkLayer.scene.remove(green.root); disposeObject(green.root); green.root = null; green.at = null; } return; }
   const source = m.getLayer("restored-buildings-3d")?.source; if (!source) return; const at = m.getCenter().toArray(), R = Math.min(820, 430 * 2 ** (16.6 - Math.min(17.2, zoom))), done = entries.filter((e) => e.restored && e.root).length, sig = `${done}|${Math.round(zoom * 2)}`;
   if (green.at && green.sig === sig && distanceKm(green.at, at) * 1000 < R * .28 && green.full) return; green.busy = true;
-  Promise.all([import("./map-green.js?v=20261223-w314"), import("./walk-foliage.js?v=20261223-w314")]).then(([G, Leaf]) => {
+  Promise.all([import("./map-green.js?v=20261223-w314"), import("./walk-foliage.js?v=20261223-w315")]).then(([G, Leaf]) => {
     // 이미 터를 지어 놓은 랜드마크 둘레는 비워 둬요
     const kx = 111320 * Math.cos(at[1] * Math.PI / 180), boxes = []; for (const e of entries) { if (!e.restored || !e.root || distanceKm(at, e.def.center) > 2.2) continue; const x = (e.def.center[0] - at[0]) * kx, z = (at[1] - e.def.center[1]) * 111320; if (!e.box) { const b = new THREE.Box3(), q = new THREE.Box3(); e.root.updateMatrixWorld(true); e.root.traverse((o) => { if (o.isMesh && !o.userData.leaf && !o.userData.shadowCatcher && o.renderOrder >= 0) b.union(q.setFromObject(o)); }); e.box = b; }
       const b = e.box, w = b.max.x - b.min.x, d = b.max.z - b.min.z; if (Math.max(w, d) < 900 || e.def.id === "central-park") boxes.push([x + b.min.x + w * .04, z + b.min.z + d * .04, x + b.max.x - w * .04, z + b.max.z - d * .04]); const c = e.def.map?.clearing; if (c) boxes.push([(c[0] - at[0]) * kx, (at[1] - c[3]) * 111320, (c[2] - at[0]) * kx, (at[1] - c[1]) * 111320]); }
@@ -879,7 +879,7 @@ function loadModelRoot(def, lite, wanted = null) {
     if (/^glbkit/.test(gltf.asset?.generator || "")) gltf.scene.traverse((o) => { if (o.isMesh) o.userData.kitNormals = true; });
     return gltf;
   });
-  const leafKit = (...list) => (list.some((g) => g?.scene.userData.foliage) ? import("./walk-foliage.js?v=20261223-w314").catch((e) => { console.warn("나뭇잎", e); return null; }) : null);
+  const leafKit = (...list) => (list.some((g) => g?.scene.userData.foliage) ? import("./walk-foliage.js?v=20261223-w315").catch((e) => { console.warn("나뭇잎", e); return null; }) : null);
   if (lite) return load(def.model.map).then(async (gltf) => prepareModel(gltf, def, landmarkLayer.renderer, null, await leafKit(gltf)));
   // 받침(model.base)은 없어도 건물은 보여야 하므로, 받침을 못 받으면 건물만 세웁니다.
   const baseLoad = def.model.base

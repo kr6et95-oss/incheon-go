@@ -148,15 +148,18 @@ def fill(mm, geom, cell, yfun, colfun):
                         v = [np.array([x, yfun(x, z), z]) for x, z in q]
                         mm.p += v; mm.c += [colfun(x, z, vv[1]) for (x, z), vv in zip(q, v)]; n = len(mm.p); mm.i += [n - 3, n - 2, n - 1]
 
-LANDC = [H("#a9a59b"), H("#8f8f8b"), H("#bdb7aa"), H("#86a062")]               # 시멘트 마당, 아스팔트, 밝은 바닥, 풀밭
+LANDC = [H("#8b8a86"), H("#747675"), H("#93918b"), H("#7f9a58")]               # 시멘트 마당, 아스팔트, 밝은 바닥, 풀밭
 def land_col(x, z, y):
     k = noise(x, z, 1.7) * 0.5 + 0.5; c = mix(LANDC[0], LANDC[1], k)
     c = mix(c, LANDC[2], max(0.0, noise(z, x, 3.1)) * 0.7)
-    g = max(0.0, noise(x * 0.8 + 300, z * 0.8 - 200, 2.2) - 0.25) * 1.6                 # 군데군데 풀밭·화단
+    g = max(0.0, noise(x * 0.8 + 300, z * 0.8 - 200, 2.2) - 0.45) * 1.6                 # 군데군데 풀밭·화단
     d = PARK.distance(Point(x, z))                                                     # 월미산 둘레는 숲 가장자리처럼 푸르게
     g = max(g, 1.0 - d / 45.0)
     return mix(c, LANDC[3], min(1.0, g))
-fill(land, LAND, 50.0, lambda x, z: LY, land_col); tick("land fill")
+_c, _s = math.cos(math.radians(12.7)), math.sin(math.radians(12.7)); _o = W.P(126.602122, 37.465636)      # 갑문 관제타워 자리와 갑거 방향
+def lock_rect(u0, v0, u1, v1): return Polygon([(_o[0] + u * _c - v * _s, _o[1] + u * _s + v * _c) for u, v in ((u0, v0), (u1, v0), (u1, v1), (u0, v1))])
+LAND_FILL = LAND.difference(lock_rect(-256, -74, 296, 88))                             # 갑문 자리의 땅은 비워요: 갑문 모형(둘레 랜드마크)·갑문 장면이 그 자리에 앉아요
+fill(land, LAND_FILL, 50.0, lambda x, z: LY, land_col); tick("land fill")
 # 물가 축대: 땅 가장자리를 따라 물 아래로
 STONE, STONE2 = H("#8c8a83"), H("#77756f")
 for pg in (LAND.geoms if hasattr(LAND, "geoms") else [LAND]):
@@ -239,6 +242,8 @@ ROOFC = {"industrial": ["#868f92", "#8a8f86", "#7c8689"], "default": ["#8c8a84",
 GLASSW = H("#46667c")                                                               # 창: 살짝 반짝이는 유리
 track_buf = prep(TL.buffer(5.0)); landp = prep(LAND.buffer(3.0))
 nb = 0
+import wolmi_env as ENV
+BLOCKS, OSM_POLYS = [], []                                                       # 네모난 건물은 상자 자료로(창·셔터·간판·지붕은 엔진이 그려요)
 # (다듬기) 월미도 문화의거리(월미문화로) 가게 건물: 길 쪽 벽에 가게 유리·줄무늬 차양·테 두른 색 간판, 지붕 둘레 갓돌.
 # 새 장식은 따로 만든 난수(drng)만 써서 원래 rnd 뽑는 순서(건물 높이·색)는 그대로예요.
 drng = np.random.default_rng(1234)
@@ -280,7 +285,27 @@ def shop_front(xa, za, xb, zb, nrm, y_top, wall):
             ga = sx + g * gw + gw * 0.1; cw = gw * 0.8; yb_ = ym - hh / 2
             for (rx0, ry0, rx1, ry1) in GLYPH_BLOCKS[int(drng.integers(len(GLYPH_BLOCKS)))]:
                 sc.quad(Q(ga + rx0 * cw, 0.15, yb_ + ry0 * hh), Q(ga + rx1 * cw, 0.15, yb_ + ry0 * hh), Q(ga + rx1 * cw, 0.15, yb_ + ry1 * hh), Q(ga + rx0 * cw, 0.15, yb_ + ry1 * hh), tc)
+def maritime_museum(poly):
+    """국립인천해양박물관(2024년 12월 개관): 물결처럼 겹친 흰 띠 지붕과 통유리, 바다 쪽 계단 마당. 사진을 눈으로 보고 큰 짜임만 어림했어요."""
+    WH, WH2, GL, GL2, DK = H("#f3f4f1"), H("#dfe3e2"), H("#5b8296"), H("#48697c"), H("#c9c4b6")
+    def ring(pg, n=96):
+        r = pg.exterior; return [np.array(r.interpolate(k / n, normalized=True).coords[0]) for k in range(n)]
+    def band(pg0, y0, pg1, y1, col, alt=None):
+        a, b = ring(pg0), ring(pg1); s = min(range(len(b)), key=lambda q: np.hypot(*(b[q] - a[0]))); b = b[s:] + b[:s]
+        for k in range(len(a)):
+            j = (k + 1) % len(a); sc.quad(np.array([a[k][0], y0, a[k][1]]), np.array([a[j][0], y0, a[j][1]]), np.array([b[j][0], y1, b[j][1]]), np.array([b[k][0], y1, b[k][1]]), alt if alt and k % 3 == 0 else col)
+    def cap(pg, y, col):
+        for tr in shapely.constrained_delaunay_triangles(pg.simplify(0.4)).geoms: sc.tri(*[np.array([x, y, z]) for x, z in list(tr.exterior.coords)[:3]], col)
+    base = orient(Polygon(poly.buffer(6).simplify(.5).exterior), 1.0).buffer(3).buffer(-3); band(base, LY, base, LY + 1.4, DK); cap(base, LY + 1.4, H("#d8d2c4"))
+    body = orient(Polygon(poly.simplify(.5).exterior), 1.0).buffer(4).buffer(-4); y = LY + 1.4
+    for f, (out_, hgt) in enumerate(((0.0, 5.2), (2.4, 4.8), (4.2, 4.6), (1.0, 4.4))):
+        g_in = body.buffer(out_ - 2.2 - (4 if f == 3 else 0)); g_out = body.buffer(out_ - (4 if f == 3 else 0))
+        if g_in.geom_type != "Polygon" or g_out.geom_type != "Polygon": continue
+        band(g_in, y, g_in, y + hgt - 1.3, GL, GL2); band(g_in, y + hgt - 1.3, g_out, y + hgt - 1.1, WH2); band(g_out, y + hgt - 1.1, g_out.buffer(.3), y + hgt - .1, WH); cap(g_out.buffer(.3), y + hgt - .1, WH2 if f < 3 else WH); y += hgt
+    c = body.centroid
+    for k in range(-2, 3): sc.box((c.x + k * 9, y - .1, c.y), (6.5, .25, 12), H("#2c3f55"))                                  # 지붕 태양광 판
 for e in ld("wolmi-buildings-osm.json"):
+    if e.get("id") == 1185563286: _mm = Polygon(geo(e)).buffer(0); OSM_POLYS.append(_mm); maritime_museum(_mm); nb += 1; continue
     t = e.get("tags", {}); kind = t.get("building", "yes")
     if kind in ("train_station",) or len(e.get("geometry", [])) < 4: continue
     pts = geo(e)
@@ -302,6 +327,18 @@ for e in ld("wolmi-buildings-osm.json"):
         sc.cyl((cx, cz), r * 1.002, r * 1.002, LY + Hb * 0.35, LY + Hb * 0.38, H("#c9cfd0"), seg=16, cap=False); nb += 1; continue
     y0, y1 = LY, LY + Hb
     if kind == "roof": y0 = LY + Hb - 0.4
+    OSM_POLYS.append(poly); box_ = ENV.rect_of(poly) if kind not in ("roof", "school") else None
+    if box_:
+        ty = 5 if fam == "industrial" or kind == "warehouse" else 0 if kind == "apartments" else 1 if kind in ("office", "hotel") else 2 if Hb < 22 else 1
+        pal = ENV.SHED if ty == 5 else ENV.APT if ty == 0 else ENV.OFF if ty == 1 else ENV.LOW; k_ = int(abs(cx * 3.1 + cz * 5.7)); x_, z_, w_, d_, a_ = box_
+        BLOCKS.append([x_, z_, w_, d_, round(Hb, 1), ty, 1 + k_ % 97, pal[k_ % len(pal)], a_]); nb += 1
+        if fam != "industrial" and CULT.distance(poly) < 30.0:                                                # 문화의거리 가게: 길 쪽 벽에 차양·간판을 덧붙여요
+            rr = math.radians(a_); cc, ss_ = math.cos(rr), math.sin(rr); cn = [(x_ + u * cc + v * ss_, z_ - u * ss_ + v * cc) for u, v in ((-w_ / 2, -d_ / 2), (w_ / 2, -d_ / 2), (w_ / 2, d_ / 2), (-w_ / 2, d_ / 2))]
+            for (xa, za), (xb, zb) in zip(cn, cn[1:] + cn[:1]):
+                d = np.array([xb - xa, zb - za]); L = float(np.linalg.norm(d)); nrm = np.array([d[1], -d[0]]) / L
+                mid_ = Point((xa + xb) / 2 + nrm[0] * 0.5, (za + zb) / 2 + nrm[1] * 0.5); q_ = CULT.interpolate(CULT.project(mid_)); to = np.array([q_.x - mid_.x, q_.y - mid_.y]); dd = float(np.linalg.norm(to))
+                if L > 4.0 and dd < 30 and (dd < 1e-6 or float(nrm @ (to / dd)) > 0.55): shop_front(xa, za, xb, zb, nrm, Hb, wall); n_shop += 1
+        continue
     a = list(poly.exterior.coords)
     near_track = TL.distance(poly.centroid) < 160.0; is_shop = kind != "roof" and fam != "industrial" and CULT.distance(poly) < 30.0
     for k in range(len(a) - 1):
@@ -323,11 +360,13 @@ for e in ld("wolmi-buildings-osm.json"):
         if fam == "industrial":                                                            # 공장·창고: 높은 띠 창 한 줄과 셔터 색 띠
             sc.quad(np.array([xa + u[0] * 0.8 + o[0], y1 - 2.0, za + u[1] * 0.8 + o[1]]), np.array([xb - u[0] * 0.8 + o[0], y1 - 2.0, zb - u[1] * 0.8 + o[1]]),
                     np.array([xb - u[0] * 0.8 + o[0], y1 - 1.2, zb - u[1] * 0.8 + o[1]]), np.array([xa + u[0] * 0.8 + o[0], y1 - 1.2, za + u[1] * 0.8 + o[1]]), mix(wall, GLASSW, 0.55))
-        else:                                                                              # 층마다 창 띠
+        elif near_track or poly.area > 300:                                                # 층마다 창을 하나씩
+            nw = max(1, int(L / 3.1)); GW = [GLASSW, H("#5d7d90"), H("#39566a"), H("#7c97a4")]
             for f in range(int((Hb - 1.0) // 3.3)):
                 yb = LY + f * 3.3 + 1.1
-                sc.quad(np.array([xa + u[0] * 0.7 + o[0], yb, za + u[1] * 0.7 + o[1]]), np.array([xb - u[0] * 0.7 + o[0], yb, zb - u[1] * 0.7 + o[1]]),
-                        np.array([xb - u[0] * 0.7 + o[0], yb + 1.3, zb - u[1] * 0.7 + o[1]]), np.array([xa + u[0] * 0.7 + o[0], yb + 1.3, za + u[1] * 0.7 + o[1]]), GLASSW)
+                for w_i in range(nw):
+                    s0 = (w_i + .5) * L / nw - .95; A_, B_ = np.array([xa, za]) + u * s0 + o, np.array([xa, za]) + u * (s0 + 1.9) + o; g_ = GW[int(abs(cx * 3 + f * 7 + w_i * 5 + k * 11)) % 4]
+                    sc.quad(np.array([A_[0], yb, A_[1]]), np.array([B_[0], yb, B_[1]]), np.array([B_[0], yb + 1.45, B_[1]]), np.array([A_[0], yb + 1.45, A_[1]]), g_)
     simple = poly.simplify(0.3)
     try: tris = list(shapely.constrained_delaunay_triangles(simple).geoms)
     except Exception: tris = []
@@ -472,7 +511,7 @@ def rail_extras(boardable=True):
 def base_extras(spots, boardable=True):
     return {"water": -0.75, "cell": 0.5, "spots": spots, "ground": False,
             "sea": {"rect": [-7000.0, -7000.0, 7000.0, 7000.0], "y": -0.75, "color": "#5f8796"},
-            "backdrop": "hills", "backdropArc": [1.9, 4.6], "rail": rail_extras(boardable)}
+            "backdrop": "hills", "backdropArc": [1.9, 4.6], "rail": rail_extras(boardable), "blocks": BLOCKS, "cars": CARS, "groves": GROVES}
 
 # 칸마다 그늘 굽기: 넓은 장면이라 칸이 많아서, 멀리 보이기만 하는 땅·건물은 굽지 않고(빛 방향 음영만), 철길·산은 점 수를 줄여 구워요.
 ENV_BAKE = {"walk": ("1", "1200000"), "props": ("1", "600000"), "nowalk-rail": ("1", "350000"), "nowalk-stations": ("1", "350000"),
@@ -498,6 +537,11 @@ from harbor_props import harbor as _harbor
 LOCK_AT = (-352.2, 1184.7)
 harbor_m, BERTHS = _harbor(max(water.geoms, key=lambda g: g.area), LAND, np.random.default_rng(5), avoid=[LOCK_AT])
 tick("harbor")
+# 자료에 건물이 없는 넓은 땅과 부두 마당 채우기 (tools/wolmi_env.py)
+_inner = max(water.geoms, key=lambda g: g.area)
+_lock = lock_rect(-215, -92, 340, 160)                                              # 갑문 마당은 갑문 장면이 그려요
+_b, CARS, GROVES = ENV.fill_env(LAND, PARK, TL, _inner, OSM_POLYS, [_lock, Point(*TPARK0).buffer(95)] + [Point(x, z).buffer(26) for x, z, _y, _L in []])
+_lp = prep(_lock); BLOCKS[:] = [b for b in BLOCKS + _b if not _lp.contains(Point(b[0], b[1]))]; tick(f"env blocks {len(BLOCKS)} (+{len(_b)}) cars {len(CARS)} groves {len(GROVES)}")
 ENV_BAKE["nowalk-harbor"] = ("1", "250000")
 ENV_GROUPS = [(rl, "nowalk-rail", 300.0), (hill, "nowalk-hill", 400.0), (sc, "nowalk-city", 400.0), (land, "nowalk-land", 700.0), (harbor_m, "nowalk-harbor", 500.0)]
 ENV_VIEW_STATIONS = [(ws, "nowalk-stations", 300.0), (wp, "nowalk-props", 300.0)]

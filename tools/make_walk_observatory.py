@@ -16,6 +16,7 @@ import make_walk_seatrain as E                        # 월미도 섬(땅·산·
 import make_wolmi_observatory as OB                    # 전망대 모양 (지도 모형과 같음)
 sys.argv = _argv
 from glbkit import Mesh, hexcol, blob, tree as _tree
+from walkkit import Rand, tuft, crowd_person
 from figures import standing_person, SKIN, HAIR, HAIR_STYLES
 
 PX, PZ = (float(v) for v in E.PEAK)
@@ -26,7 +27,24 @@ def sp(x, y, z): return [round(float(x + PX), 2), round(float(y + BY), 2), round
 
 # ── 전망대 + 광장 ─────────────────────────────────────────────────────────
 W, V, G = Mesh(), Mesh(), Mesh()
+# 걸어 보기는 가까이서 보니까 쇠판·칠 색을 살짝 푸르게(돌담·보도블록 결이 그려지지 않게), 가운데 기둥은 사진처럼 밝은 금속 판으로
+OB.K.update({k: hexcol(v) for k, v in dict(white="#dcebf2", steel="#d8e6ec", steel2="#bccdd6", stair="#d2e0e7", tread="#8a9fac", core="#c3d0d6", core2="#26313b").items()})
 OB.tower(W, V, G); OB.plaza(W, V, r_out=17.0)
+def core_detail():
+    """가운데 기둥: 금속 판 이음매, 위아래로 이어진 검은 유리 띠(승강기), 문, 테 두른 안내판, 발치 화강석 단."""
+    R = OB.R_CORE; H_ = hexcol; P = OB.P
+    for i in range(12): a = 2 * math.pi * i / 12 + .1; V.beam(P(R + .012, a, 0.25), P(R + .012, a, OB.CB - .35), .03, .03, H_("#7d8f9c"))
+    for y in np.arange(1.35, OB.CB - .5, 1.25): OB.band(V, R + .012, y, R + .012, y + .035, 24, H_("#7d8f9c"))
+    OB.band(V, R + .16, 0.0, R + .16, .30, 24, H_("#8d8a82")); OB.annulus(V, R, R + .16, .30, 0, 2 * math.pi, 24, lambda i: H_("#a5a29a"))
+    for c_ in (2.2, 5.0):                                                                                     # 유리 띠 두 줄
+        OB.band(V, R + .03, 2.45, R + .03, OB.CB - .4, 6, H_("#1f3a4c"), c_ - .30, c_ + .30)
+        for a in (c_ - .31, c_, c_ + .31): V.beam(P(R + .05, a, 2.4), P(R + .05, a, OB.CB - .4), .06, .06, H_("#d5e5ee"))
+        for y in np.arange(2.4, OB.CB - .3, 1.05): OB.band(V, R + .05, y, R + .05, y + .06, 6, H_("#d5e5ee"), c_ - .31, c_ + .31)
+    c = 2.2; x, z = (R + .10) * math.cos(c), (R + .10) * math.sin(c); yaw = -c + math.pi / 2                   # 승강기 문: 은빛 두 짝과 표시등
+    V.box((x, .30, z), (1.5, 2.15, .10), H_("#26313b"), yaw=yaw)
+    for s in (-1, 1): V.box((x + s * .34 * math.cos(yaw) + .06 * math.cos(c), .30, z - s * .34 * math.sin(yaw) + .06 * math.sin(c)), (.64, 2.0, .06), H_("#c2d2dd"), yaw=yaw)
+    V.box((x + .06 * math.cos(c), 2.52, z + .06 * math.sin(c)), (.5, .2, .05), H_("#ff9a3a"), yaw=yaw)
+core_detail()
 rng = np.random.default_rng(7)
 H = hexcol
 # 광장: 둥근 화단(나무), 벤치, 가로등, 사람
@@ -88,6 +106,48 @@ PARTS.append(("obs-glass", "obs-glass", G, (PX, BY, PZ), 0.0, {"kind": "glass"})
 
 # ── 자리: 시작·기억 조각·망원경 ────────────────────────────────────────────
 def at(r, deg, y): a = math.radians(deg); return sp(r * math.cos(a), y, r * math.sin(a))
+rw = Rand(41)
+SIGNS = []
+def sign(r, deg, y, w, h, t, s, face=None, bg="#f4efe2", fg="#2b2a28", edge="#8a6a48", post=True):
+    a = math.radians(deg); x, z = r * math.cos(a), r * math.sin(a); yaw = (math.pi / 2 - a + math.pi) if face is None else math.radians(face)          # 앞면은 가운데(전망대)를 봐요
+    c, s_ = math.cos(yaw), math.sin(yaw)
+    if post:
+        for q in (-w / 2 - .06, w / 2 + .06): V.box((x + q * c, 0, z - q * s_), (.12, y + h / 2 + .18, .12), H("#74502f"), yaw=yaw)
+        V.box((x, y + h / 2 + .16, z), (w + .5, .08, .36), H("#5b3f27"), yaw=yaw)
+    V.box((x, y - h / 2, z), (w + .1, h + .06, .07), H("#8a6a48"), yaw=yaw)
+    SIGNS.append({"t": t, "s": s, "at": [round(float(PX + x + s_ * .045), 3), round(BY + y, 3), round(float(PZ + z + c * .045), 3)], "yaw": round(float(yaw), 3), "w": w, "h": h, "bg": bg, "fg": fg, "edge": edge})
+sign(11.6, 78, 1.35, 2.3, 1.15, "월미공원 안내", "전망대 · 전통 정원 · 둘레길")
+sign(12.4, 215, 1.35, 1.9, 1.0, "월미산 정상", "해발 108 m · 달의 꼬리 섬")
+sign(12.0, 318, 1.35, 2.1, 1.05, "저 배는 어디로 갈까?", "인천항에는 하루에도 여러 나라 배가 드나들어요")
+for a, t_, s_ in ((0.3, "월미전망대", "계단으로 꼭대기까지"), (3.6, "달빛 쉼터", "천천히 쉬어 가세요")):                              # 기둥 안내판 글씨
+    q = OB.P(OB.R_CORE + .11, a, 1.45); SIGNS.append({"t": t_, "s": s_, "at": [round(float(PX + q[0]), 3), round(BY + 1.45, 3), round(float(PZ + q[2]), 3)], "yaw": round(math.pi / 2 - a, 3), "w": .8, "h": 1.5, "bg": "#eaf3f8", "fg": "#1f3f58", "edge": "#2f7fbf"})
+# 마당 가장자리: 낮은 산울타리와 철쭉 꽃밭, 정상 표지석, 음료 자판기, 새 모이터 옆 비둘기 대신 화분
+HG, HG2 = H("#4f7a36"), H("#3f6a2c"); FL = [H(c) for c in ("#e85f93", "#f39ab8", "#f6f0f2", "#d8407a")]
+for deg0, deg1 in ((28, 70), (100, 138), (184, 232), (262, 300), (338, 364)):
+    for a in np.radians(np.arange(deg0, deg1, 2.6)):
+        x, z = 15.55 * math.cos(a), 15.55 * math.sin(a); yaw = -a + math.pi / 2
+        V.box((x, 0, z), (.78, rw.u(.52, .62), .52), rw.pick([HG, HG2]), yaw=yaw, top=H("#6c9a48"))
+        for _ in range(3): r_ = rw.u(14.72, 15.12); b = a + rw.u(-.02, .02); blob(V, r_ * math.cos(b), rw.u(.14, .24), r_ * math.sin(b), rw.u(.13, .20), rw.pick(FL), seg=6)
+def stone(r, deg):
+    a = math.radians(deg); x, z = r * math.cos(a), r * math.sin(a); yaw = math.pi / 2 - a + math.pi; c, s = math.cos(yaw), math.sin(yaw)
+    V.box((x, 0, z), (2.2, .28, 1.2), H("#8d8a82"), yaw=yaw); n = 9; pr = [(-.75, 0), (-.82, .7), (-.6, 1.45), (-.2, 1.95), (.25, 1.9), (.62, 1.5), (.8, .8), (.74, 0)]
+    f = [np.array([x + u * c + .26 * s, .28 + v, z - u * s + .26 * c]) for u, v in pr]; k = [np.array([x + u * c - .26 * s, .28 + v, z - u * s - .26 * c]) for u, v in pr]
+    for q, col in ((f, H("#9c958a")), (k[::-1], H("#857f75"))):
+        for j in range(1, len(q) - 1): V.tri(q[0], q[j], q[j + 1], col)
+    for j in range(len(pr) - 1): V.quad(f[j + 1], f[j], k[j], k[j + 1], H("#a9a297"))
+    SIGNS.append({"t": "월미산", "s": "月尾山", "at": [round(float(PX + x + .275 * s), 3), round(BY + 1.15, 3), round(float(PZ + z + .275 * c), 3)], "yaw": round(yaw, 3), "w": 1.05, "h": .8, "bg": "#8f897e", "fg": "#201c18", "edge": "#7b756b"})
+stone(12.6, 152)
+def vending(r, deg, col):
+    a = math.radians(deg); x, z = r * math.cos(a), r * math.sin(a); yaw = math.pi / 2 - a + math.pi; c, s = math.cos(yaw), math.sin(yaw)
+    V.box((x, 0, z), (1.0, 1.85, .75), H(col), yaw=yaw); V.box((x + .38 * s - .12 * c, .75, z + .38 * c + .12 * s), (.66, .95, .03), H("#dfeef6"), yaw=yaw)
+    for i in range(4):
+        for j in range(3): u = -.38 + i * .17; V.box((x + .40 * s + u * c, .82 + j * .30, z + .40 * c - u * s), (.10, .2, .03), rw.pick([H("#e2413b"), H("#2f7fe0"), H("#ffb02e"), H("#39a86b")]), yaw=yaw)
+vending(12.3, 246, "#c23b33"); vending(12.3, 251.5, "#2b63a8")
+for k in range(10):                                                                                                    # 산책 나온 사람들
+    a, r_ = rw.u(0, 6.28), rw.u(8.2, 13.2); crowd_person(V, r_ * math.cos(a), r_ * math.sin(a), rw.u(0, 6.28), rw, y=0.0)
+for k in range(260):                                                                                                   # 마당 밖 산꼭대기의 풀과 들꽃
+    a, r_ = rw.u(0, 6.28), rw.u(18.0, 24.0); tuft(V, r_ * math.cos(a), .02 - max(0, r_ - 19) * .5, r_ * math.sin(a), rw, rw.pick([H("#7f9a4a"), H("#8fa852"), H("#6d8a3e")]), h=rw.u(.2, .4), n=4)
+walk = moved(W, PX, BY, PZ); view = moved(V, PX, BY, PZ)
 SPOTS = {
     "start": at(13.0, 122, 0.0),
     "f-peak": at(8.6, 118, 0.0),
@@ -104,8 +164,8 @@ SEATS = [{"id": f"scope-{sid}", "label": lab, "board": f"scope-{sid}", "at": f"s
                                           "sea": "망원경으로 서해를 봐! 바다 건너 큰 섬이 영종도야."}[sid],
           "done": "망원경 시간이 다 됐어! 다른 쪽도 보러 가자."} for sid, lab, (dx, dz) in SCOPES]
 extras = E.base_extras(SPOTS, boardable=False)
-extras["seats"] = SEATS
-extras["viewFar"] = 1.5                             # 산꼭대기라 멀리까지 보여요 (망원경으로 확대하면 더 멀리)
+extras["seats"] = SEATS; extras["signs"] = SIGNS
+extras["viewFar"] = 2.0                             # 산꼭대기라 멀리까지 보여요 (망원경으로 확대하면 더 멀리)
 
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "observatory.glb"

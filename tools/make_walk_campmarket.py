@@ -540,6 +540,92 @@ sphere(m, -78.0, 0.13, 40.0, 0.13, C["white"], seg=10, rings=6)                 
 for (x, z, yaw) in ((-80.0, 37.5, 0.3), (-75.0, 42.0, 3.4)):
     crowd_person(m, x, z, yaw, rnd, y=0.02, scale=0.72, pose=2)
 
+# ── 공원 꾸미기 (2026-12-23, 어림): 정문 광장 화단과 둥근 바닥 무늬, 안내 쉼터, 먹거리 트럭과 파라솔, 잔디 위 돗자리, 놀이터, 그네 의자, 들꽃 길 ──
+r2 = Rand(1939); SIGNS = []
+def sign(x, z, y, yaw, w, h, t_, s_="", bg="#f4efe2", fg="#2b2a28", edge="#8a6a48", off=.05):
+    SIGNS.append({"t": t_, "s": s_, "at": [round(x + np.sin(yaw) * off, 3), round(y, 3), round(z + np.cos(yaw) * off, 3)], "yaw": round(float(yaw), 3), "w": w, "h": h, "bg": bg, "fg": fg, "edge": edge})
+FLW = [hexcol(c) for c in ("#e85f93", "#f39ab8", "#f6f0f2", "#ffcf4a", "#b98ad6", "#e8563a")]
+def flowers(x, z, y, r, n):
+    for _ in range(n):
+        a, q = r2.u(0, 6.28), r * r2.u(0, 1) ** .5; ellipsoid(m, (x + q * np.cos(a), y + r2.u(.04, .16), z + q * np.sin(a)), (.13, .11, .13), 0.0, r2.pick(FLW), n=6, k=4)
+def planter(x, z, r=1.9, tree_kind=None):
+    """둥근 화단: 화강석 턱에 걸터앉을 수 있고 가운데 나무, 둘레 꽃."""
+    m.cyl((x, z), r, r, .02, .46, hexcol("#b8b2a6"), seg=20, top=hexcol("#6f5a42")); m.cyl((x, z), r + .12, r + .12, .40, .50, hexcol("#cfc9bd"), seg=20, cap=False)
+    for k in range(20):
+        a0, a1 = 2 * np.pi * k / 20, 2 * np.pi * (k + 1) / 20; q = lambda a, rr: (x + rr * np.cos(a), .50, z + rr * np.sin(a)); m.quad(q(a0, r - .30), q(a0, r + .12), q(a1, r + .12), q(a1, r - .30), hexcol("#d8d3c8"))
+    flowers(x, z, .46, r - .4, 46)
+    if tree_kind: tree(m, x, z, r2, y=.46, scale=r2.u(.8, .95), leaves=GINKGO if tree_kind == "ginkgo" else ZELKOVA, puffs=7)
+for r0, r1, c in ((6.6, 7.0, "#a5553f"), (4.2, 4.5, "#a5553f"), (0.0, 1.5, "#a5553f")):                      # 정문 광장 바닥의 둥근 벽돌 무늬
+    for k in range(48): a0, a1 = 2 * np.pi * k / 48, 2 * np.pi * (k + 1) / 48; q = lambda a, rr: (rr * np.cos(a), .034, 69.5 + rr * np.sin(a)); m.quad(q(a0, r0), q(a0, r1), q(a1, r1), q(a1, r0), hexcol(c))
+for (x, z, k) in ((-10.6, 75.5, "ginkgo"), (10.6, 75.5, "ginkgo"), (10.6, 63.0, "zelkova")): planter(x, z, 1.9, k)
+def board(x, z, yaw, t_, s_, w=2.4, h=1.3):
+    c, s = np.cos(yaw), np.sin(yaw)
+    for q in (-w / 2 - .06, w / 2 + .06): m.box((x + q * c, .02, z - q * s), (.12, h + 1.15, .12), hexcol("#3b4148"), yaw=yaw)
+    m.box((x, .82, z), (w + .1, h + .06, .07), hexcol("#3b4148"), yaw=yaw); m.box((x, h + 1.12, z), (w + .5, .08, .4), hexcol("#1f6b46"), yaw=yaw)
+    sign(x, z, .85 + h / 2, yaw, w, h, t_, s_, "#f2f4ee", "#22332a", "#1f6b46")
+board(-8.4, 81.6, 0.0, "캠프마켓 안내", "가로수 길 · 잔디 운동장 · 옛 빵 공장 · 조병창 터"); board(-5.4, 60.4, np.pi / 2 * .9, "80년 만에 열린 땅", "2020년 10월, 시민에게 문을 열었어요", 2.2, 1.1)
+# 안내 쉼터: 나무 벽과 큰 유리, 넓은 처마
+def info_center(x, z):
+    m.box((x, .02, z), (9.6, .22, 6.6), hexcol("#a9a59b")); m.box((x, .24, z - .4), (8.0, 3.0, 4.6), hexcol("#8a5f3e")); m.box((x, 3.24, z), (10.4, .26, 7.4), hexcol("#3b4148"), top=hexcol("#565d63"))
+    for k in range(27): m.box((x - 3.9 + k * .3, .24, z + 1.92), (.05, 3.0, .04), hexcol("#74502f"))
+    m.box((x + .9, .24, z + 1.95), (5.0, 2.5, .08), hexcol("#35586a"))
+    for k in range(5): m.box((x - 1.6 + k * 1.25, .24, z + 2.0), (.08, 2.5, .08), hexcol("#e8ecee"))
+    for v in (-1, 1): m.box((x + v * 4.6, .24, z + 3.1), (.16, 3.0, .16), hexcol("#3b4148"))
+    for u in (-3.2, 3.4): bench(m, x + u, z + 2.75, 0.0, y=.24)
+    sign(x, z + 1.99, 3.0, 0.0, 3.6, .42, "캠프마켓 쉼터", "", "#1f6b46", "#ffffff", "#1f6b46", .06)
+info_center(-22.0, 64.0)
+ground_rect(m, -28.0, -14.0, 67.4, 71.5, .02, C["pave"], C["pave2"], step=2.0)
+# 먹거리 트럭과 파라솔 탁자
+def food_truck(x, z, yaw, col, t_):
+    c, s = np.cos(yaw), np.sin(yaw); P = lambda u, v: (x + u * c + v * s, z - u * s + v * c); B = lambda u, y, v, w, h, d, cc: m.box((P(u, v)[0], y, P(u, v)[1]), (w, h, d), cc, yaw=yaw)
+    co = hexcol(col); B(-.4, .55, 0, 3.8, 2.1, 1.9, co); B(2.0, .55, 0, 1.3, 1.45, 1.8, tint(co, .15)); B(2.62, 1.2, 0, .08, .7, 1.6, hexcol("#35586a")); B(-.4, 2.65, 0, 4.0, .12, 2.1, hexcol("#f4f4f0")); B(-.5, 1.25, .97, 2.6, 1.05, .06, hexcol("#3a2f28")); B(-.5, 1.18, 1.15, 2.8, .07, .4, hexcol("#c9a77c"))
+    for k in range(9): a, b = P(-1.9 + k * .31, .97), P(-1.9 + (k + 1) * .31, .97); a2, b2 = P(-1.9 + k * .31, 2.0), P(-1.9 + (k + 1) * .31, 2.0); m.quad((a[0], 2.55, a[1]), (b[0], 2.55, b[1]), (b2[0], 2.2, b2[1]), (a2[0], 2.2, a2[1]), co if k % 2 else hexcol("#ffffff"))
+    for u in (1.9, -1.5):
+        for v in (-.82, .82): q = P(u, v); w = np.array([s, 0, c]) * .11; q3 = np.array([q[0], .36, q[1]]); tube(m, [q3 - w, q3 + w], [.36, .36], hexcol("#1f2023"), n=14); tube(m, [q3 - w * 1.05, q3 + w * 1.05], [.18, .18], hexcol("#b8bcc2"), n=10)
+    q = P(-.5, .98); sign(q[0], q[1], .92, yaw, 2.4, .42, t_, "", "#fff7e6", "#5b2f1c", col, .03)
+    q = P(-.6, .15); crowd_person(m, q[0], q[1], yaw - np.pi / 2, r2, y=.62, pose=0)
+for (x, z, yaw, col, t_) in ((29.5, 41.0, np.pi / 2, "#e8563a", "빵 공장 토스트"), (29.5, 48.0, np.pi / 2, "#2f8f83", "은행잎 와플"), (29.5, 55.0, np.pi / 2, "#e0a21f", "떡볶이 · 어묵")): food_truck(x, z, yaw, col, t_)
+def parasol(x, z, col):
+    m.cyl((x, z), .035, .035, .02, 2.4, hexcol("#e8ecee"), seg=6); m.cyl((x, z), .55, .55, .70, .75, hexcol("#f4f4f0"), seg=14)
+    for k in range(10): a0, a1 = 2 * np.pi * k / 10, 2 * np.pi * (k + 1) / 10; m.tri((x + 1.45 * np.cos(a0), 2.12, z + 1.45 * np.sin(a0)), (x + 1.45 * np.cos(a1), 2.12, z + 1.45 * np.sin(a1)), (x, 2.62, z), hexcol(col) if k % 2 else hexcol("#f6f6f2"))
+    for k in range(3): a = 2 * np.pi * k / 3 + .4; m.cyl((x + 1.0 * np.cos(a), z + 1.0 * np.sin(a)), .2, .2, .02, .46, hexcol("#c9a77c"), seg=8)
+for k, (x, z) in enumerate(((35.0, 39.5), (38.6, 43.2), (35.0, 47.4), (38.8, 51.0), (35.4, 55.2))): parasol(x, z, ("#e8563a", "#2f8f83", "#e0a21f", "#3f78c8", "#d8447f")[k]); crowd_person(m, x + 1.6, z + .5, r2.u(0, 6.28), r2, y=.02)
+# 잔디 위 돗자리에서 쉬는 가족
+for (x, z) in ((-20.0, 12.0), (-26.5, 17.5), (16.5, 24.0), (20.0, 36.0), (-16.0, 30.0), (92.0, 50.0), (100.0, 42.0)):
+    yaw = r2.u(0, 3.1); ca, cb = [hexcol(c) for c in r2.pick([("#e2413b", "#f6f6f2"), ("#2f7fc4", "#f6f6f2"), ("#e0a21f", "#fff3d0"), ("#2f8f83", "#e9f4f0")])]; c, s = np.cos(yaw), np.sin(yaw)
+    for i in range(8):
+        for j in range(6): u, v = -1.2 + i * .3, -.9 + j * .3; Q = lambda a, b: (x + a * c + b * s, .045, z - a * s + b * c); m.quad(Q(u, v), Q(u, v + .3), Q(u + .3, v + .3), Q(u + .3, v), ca if (i + j) % 2 else cb)
+    m.box((x + .3 * c, .05, z - .3 * s), (.42, .28, .30), hexcol("#a9744a"), yaw=yaw); m.cyl((x - .4 * c, z + .4 * s), .05, .05, .05, .30, hexcol("#7ec8d8"), seg=8)
+    for a, b in ((-.75, -.4), (.8, .35)): seated_person(m, x + a * c + b * s, .06, z - a * s + b * c, r2.u(0, 6.28), hexcol(r2.pick(["#3f6fb5", "#e07a5f", "#81b29a", "#f2cc8f"])), hexcol("#4a5568"), skin=SKIN[r2.i(3)], hair=HAIR[r2.i(4)], style=r2.pick(HAIR_STYLES), sleeve="long", scale=r2.u(.8, .95))
+# 놀이터: 모랫바닥, 나무 오름대와 미끄럼틀, 그네
+def playground(x, z):
+    m.cyl((x, z), 8.4, 8.4, .0, .10, hexcol("#b08a5c"), seg=30, top=hexcol("#d9c08f"))
+    WD, RD, YL_ = hexcol("#9a6b45"), hexcol("#e2413b"), hexcol("#f2c230")
+    for a in (-1.3, 1.3):
+        for b in (-1.1, 1.1): m.box((x - 2 + a, .1, z + b), (.18, 3.0, .18), WD)
+    m.box((x - 2, 1.45, z), (2.8, .12, 2.4), tint(WD, .1)); m.tri((x - 3.6, 3.1, z - 1.4), (x - .4, 3.1, z - 1.4), (x - 2, 4.2, z), RD); m.tri((x - .4, 3.1, z + 1.4), (x - 3.6, 3.1, z + 1.4), (x - 2, 4.2, z), RD); m.tri((x - 3.6, 3.1, z + 1.4), (x - 3.6, 3.1, z - 1.4), (x - 2, 4.2, z), shade(RD, .1)); m.tri((x - .4, 3.1, z - 1.4), (x - .4, 3.1, z + 1.4), (x - 2, 4.2, z), shade(RD, .1))
+    for k in range(9):
+        f0, f1 = k / 9, (k + 1) / 9; y = lambda f: 1.55 * (1 - f) ** 1.25 + .22; xx = lambda f: x - .6 + f * 3.6; m.quad((xx(f0), y(f0), z - .36), (xx(f0), y(f0), z + .36), (xx(f1), y(f1), z + .36), (xx(f1), y(f1), z - .36), YL_)
+        for v in (-.4, .4): m.beam((xx(f0), y(f0) + .16, z + v), (xx(f1), y(f1) + .16, z + v), .08, .32, shade(YL_, .08))
+    for k in range(6): m.box((x - 3.5 - k * .28, .1, z), (.28, 1.35 - k * .22, 1.0), WD)
+    for a in (2.0, 6.0):
+        for s in (-1, 1): m.beam((x + a, .1, z + 4.4 + s * 1.1), (x + a, 2.7, z + 4.4), .12, .12, hexcol("#3f78c8"))
+    m.beam((x + 2.0, 2.7, z + 4.4), (x + 6.0, 2.7, z + 4.4), .12, .12, hexcol("#3f78c8"))
+    for a in (3.1, 4.9):
+        for d in (-.24, .24): m.beam((x + a + d, 2.68, z + 4.4), (x + a + d, .62, z + 4.7), .03, .03, hexcol("#8d9399"))
+        m.box((x + a, .58, z + 4.7), (.6, .06, .28), hexcol("#1f2023"))
+    for _ in range(7): a, r = r2.u(0, 6.28), r2.u(3.4, 7.4); crowd_person(m, x + r * np.cos(a), z + r * np.sin(a), r2.u(0, 6.28), r2, y=.10, scale=r2.pick([.68, .72, 1.0]))
+playground(104.0, 60.0 - 28.0)
+# 들꽃이 핀 띠: 가로수 길 양옆과 허문 담장 앞
+for _ in range(900):
+    side = r2.pick([-1, 1]); x = side * r2.u(8.4, 11.5); z = r2.u(-24, 55)
+    if r2.chance(.4): x, z = r2.u(20, 60), 74 + r2.u(-1.8, 1.8)
+    wildflower(m, x, 0.0, z, r2, r2.pick([hexcol("#f4f1e8"), hexcol("#f2c230"), hexcol("#c9a3e0"), hexcol("#f08fb0"), hexcol("#ff9a5a")]))
+# 구경 온 사람들: 정문 광장, 가로수 길, 가게 앞
+for _ in range(14): crowd_person(m, r2.u(-9, 9), r2.u(60, 82), r2.u(0, 6.28), r2, y=.02)
+for _ in range(16): crowd_person(m, r2.u(-2.4, 2.4), r2.u(-24, 56), r2.pick([np.pi / 2, -np.pi / 2]) + r2.u(-.3, .3), r2, y=.02, pose=2)
+for z in (39.6, 41.4, 46.8, 48.8, 53.9, 55.6): crowd_person(m, 31.6 + r2.u(0, .8), z, np.pi, r2, y=.02)
+
 out = sys.argv[1] if len(sys.argv) > 1 else "campmarket.glb"
 os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
 m.save(out, "campmarket-walk")
@@ -595,7 +681,7 @@ for k, (x, z, r, h) in enumerate([(-60, 20, 16, 9), (40, 10, 14, 11), (-10, -50,
 
 def sp(x, y, z): return [round(float(x), 2), round(float(y), 2), round(float(z), 2)]
 SPOTS = {
-    "start": sp(-16.0, 0.02, 92.0),
+    "start": sp(0.6, 0.02, 94.5),
     "gate": sp(4.0, 0.02, 80.5),
     "wall": sp(39.0, 0.02, 82.5),
     "field": sp(FCX, 0.02, FCZ),
@@ -606,7 +692,7 @@ SPOTS = {
     "ascom": sp(SX + 17.0, 0.02, SZ - 6.0),
     "area": sp(-14.0, 0.02, 20.0),
 }
-extras = {"water": -50.0, "minWalkY": -1.0, "spots": SPOTS, "backdrop": "towers",
+extras = {"water": -50.0, "minWalkY": -1.0, "spots": SPOTS, "signs": SIGNS, "backdrop": "towers",
           "ground": {"y": -0.02, "color": "#8fa66a", "hole": [[X0, Z0], [X1, Z0], [X1, Z1], [X0, Z1]]}}
 save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "campmarket-movers.glb"), "campmarket movers", extras)
 print("spots", SPOTS)

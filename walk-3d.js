@@ -8,10 +8,10 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { makeFoliage } from "./walk-foliage.js?v=20261223-w314";
+import { makeFoliage } from "./walk-foliage.js?v=20261223-w315";
 import { makeNightArt, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261217-w299";
-import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, skyMaterial, createWeather, makeUmbrella, litPanes, findLamps, makeLampGlow } from "./walk-weather.js?v=20261222-w313";
-import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261222-w314";
+import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, skyMaterial, createWeather, makeUmbrella, litPanes, findLamps, makeLampGlow } from "./walk-weather.js?v=20261223-w315";
+import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261223-w315";
 import { createNote } from "./walk-note.js?v=20261213-w192";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261222-w312";
 
@@ -1509,7 +1509,7 @@ async function buildWorld(def) {
     const { forest, bushes } = jayuWoodland(extras.woodland || []);
     root.add(forest);
     root.userData.woodlandTiles = forest.children;
-    foliage = makeFoliage({ trees: extras.foliage.trees, bushes: [...extras.foliage.bushes, ...bushes] }, { uniforms: waterUniforms, sight: walkSight("vWalkPos"), low: LOW_POWER });
+    foliage = makeFoliage({ trees: extras.foliage.trees, bushes: [...(extras.foliage.bushes || []), ...bushes] }, { uniforms: waterUniforms, sight: walkSight("vWalkPos"), low: LOW_POWER });
     root.add(foliage.group);
   }
   const pave = extras.paving?.length ? setPaving(extras.paving) : null;   // 길 자료는 장면마다 따로 두고 열 때 바꿔 끼워요
@@ -1558,6 +1558,8 @@ async function buildWorld(def) {
   try { crowd = makeCrowd(statics.scene, grid); if (crowd) root.add(crowd.group); } catch (err) { console.warn("배경 사람을 세우지 못했어요 (굽힌 모양 그대로)", err); crowd = null; }
   const data = { pave, plain: plain && !def.walk?.indoor, dim: movers?.dim || null, spirals: extras.spirals || null, clear: !!harbor, sail: harbor?.userData.sail || null, portLamps: harbor?.userData.lampMesh || null, crowd, root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, viewFar: +extras.viewFar || 1, camFar: +extras.camFar || 0, night: extras.night || null, wakes: ownWakes, camMax: +extras.camMax || 0, dusk: Math.min(1, Math.max(0, +extras.dusk || 0)) };
   if (extras.smoke?.length) data.smoke = makeSmoke(root, extras.smoke);
+  if (extras.blocks?.length) root.add(makeBlocks(extras.blocks, extras.groves));
+  if (extras.cars?.length) root.add(makeCars(extras.cars));
   if (extras.steam?.length) {
     data.steam = makeStreetSteam(root, extras.steam);
     // 홍등 고리 아래 몸통과 가게 차양 끝에 빛 번짐을 맞춘다.
@@ -2666,6 +2668,29 @@ function makeCity(box, extras = {}) {
     list.forEach(([x, z, w, d, h, t, c, , y0], i) => { M.compose(new THREE.Vector3(x, y0 - (y0 ? 0 : .4), z), q, new THREE.Vector3(w, h, d)); mesh.setMatrixAt(i, M); mesh.setColorAt(i, col.setHex(c)); S.set([w, h, d, t], i * 4); }); geo.setAttribute("aSz", new THREE.InstancedBufferAttribute(S, 4)); mesh.receiveShadow = false; group.add(mesh); }
   const G = groves.filter(([x, z, r]) => !wet(x, z, r)); if (G.length) { const g = new THREE.SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2), mesh = new THREE.InstancedMesh(g, hillMaterial(), G.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(); G.forEach(([x, z, w, h, d], i) => { M.compose(new THREE.Vector3(x, -.4, z), q, new THREE.Vector3(w, h, d)); mesh.setMatrixAt(i, M); mesh.setColorAt(i, col.setHSL(.27 + hash(x, z) * .04, .38, .34)); }); group.add(mesh); }
   return group;
+}
+// 장면 파일이 자리를 정해 준 둘레 건물(extras.blocks = [[x, z, 가로, 세로, 높이, 종류, 씨앗 0~99, 색, 방향(도), 바닥], …])과 숲(extras.groves = [[x, z, 가로, 높이, 세로], …]).
+// 벽과 지붕은 배경 도시와 같은 셈(city-facade.js)으로 그려서, 상자 하나하나에 창·셔터·간판이 있어요.
+function makeBlocks(list, groves) {
+  const group = new THREE.Group(), geo = new THREE.BoxGeometry(1, 1, 1); geo.translate(0, .5, 0); group.userData.layer = "city";
+  const S = new Float32Array(list.length * 4), M = new THREE.Matrix4(), q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), col = new THREE.Color(), mesh = new THREE.InstancedMesh(geo, cityMaterial(), list.length);
+  list.forEach(([x, z, w, d, h, ty, sd, c, yaw = 0, y0 = -.4], i) => { M.compose(new THREE.Vector3(x, y0, z), q.setFromAxisAngle(UP, yaw * Math.PI / 180), new THREE.Vector3(w, h, d)); mesh.setMatrixAt(i, M); mesh.setColorAt(i, col.set("#" + c)); S.set([w, h, d, ty + Math.min(.98, sd / 100)], i * 4); });
+  geo.setAttribute("aSz", new THREE.InstancedBufferAttribute(S, 4)); mesh.name = "nowalk-blocks"; mesh.computeBoundingSphere(); group.add(mesh);
+  if (groves?.length) { const g = new THREE.SphereGeometry(1, 18, 7, 0, Math.PI * 2, 0, Math.PI / 2), m = new THREE.InstancedMesh(g, hillMaterial(), groves.length); groves.forEach(([x, z, w, h, d], i) => { M.compose(new THREE.Vector3(x, -1, z), q.setFromAxisAngle(UP, i), new THREE.Vector3(w, h, d)); m.setMatrixAt(i, M); m.setColorAt(i, col.setHSL(.27 + (i % 5) * .009, .36, .32 + (i % 3) * .025)); }); m.computeBoundingSphere(); m.name = "nowalk-groves"; group.add(m); }
+  return group;
+}
+// 줄지어 선 자동차(extras.cars = [[첫 차 x, z, 줄 방향(도), 대수, 색 번호, 바닥], …], 2.55 m 간격, 열에 하나는 빈자리): 부두에 세워 둔 수출 자동차. 한 대 모양을 여러 번 그려요.
+function makeCars(list) {
+  const P = [], C = [], N = [], put = (g, c, x = 0, y = 0, z = 0) => { const h = g.index ? g.toNonIndexed() : g; h.translate(x, y, z); P.push(...h.attributes.position.array); N.push(...h.attributes.normal.array); for (let i = 0; i < h.attributes.position.count; i++) C.push(c, c, c); };
+  const side = (pts, w) => { const g = new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), { depth: w, bevelEnabled: false }); g.translate(0, 0, -w / 2); return g; };
+  put(side([[-2.2, .32], [2.2, .32], [2.24, .62], [2.05, .84], [1.05, .95], [-1.55, .98], [-2.18, .90], [-2.26, .60]], 1.8), 1); put(side([[-1.75, .96], [1.10, .94], [.35, 1.42], [-1.15, 1.44]], 1.56), .06); put(side([[-1.22, 1.42], [.42, 1.40], [.22, 1.48], [-1.02, 1.50]], 1.50), 1);
+  put(new THREE.BoxGeometry(3.6, .42, 1.62), .03, 0, .23, 0);   // 바퀴 그늘
+  const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); geo.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
+  const PAL = ["#e8e9e8", "#c3c7ca", "#8b9095", "#3b3f44", "#16181a", "#7a1c1c", "#1d3f74", "#6d7a86", "#cfc4ad"], at = [], M = new THREE.Matrix4(), q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), col = new THREE.Color();
+  const hash = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+  list.forEach(([x, z, yaw, n, c, y = 0]) => { const a = yaw * Math.PI / 180; for (let k = 0; k < n; k++) { const h = hash(x + k, z); if (h < .1) continue; at.push([x + k * 2.55 * Math.cos(a), y, z - k * 2.55 * Math.sin(a), a + Math.PI / 2 + (h > .55 ? Math.PI : 0), h > .88 ? Math.floor(hash(z, k) * 9) : c]); } });
+  const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .34, metalness: .25 }), at.length);
+  at.forEach(([x, y, z, a, c], i) => { M.compose(new THREE.Vector3(x, y, z), q.setFromAxisAngle(UP, a), one); mesh.setMatrixAt(i, M); mesh.setColorAt(i, col.set(PAL[c % PAL.length])); }); mesh.computeBoundingSphere(); mesh.name = "nowalk-cars"; mesh.userData.layer = "city"; return mesh;
 }
 function makeSkyline(box, extras = {}) {
   const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();

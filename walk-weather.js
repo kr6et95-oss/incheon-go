@@ -60,7 +60,8 @@ if (walkWater < .5 && pl_px < 1.6) {   // 한 화소가 1.6 m 를 넘는 먼 곳
       pl_c *= (.93 + .14 * pl_big) * (1. + k * (h - .5) * .16) * (1. - k * gap * .30) * (1. + PLSEE(.03) * (wxNoise(pl_p * 52.) - .5) * .22);
     } else if (pl_c.r > pl_c.g && pl_c.g > pl_c.b) {   // 흙길·모래: 자갈 + 발자국 얼룩
       pl_c *= .86 + .28 * pl_big + PLSEE(.04) * (wxNoise(pl_p * 34.) - .5) * .34 + PLSEE(.12) * (wxNoise(pl_p * 6.) - .5) * .22; float pb = step(.955, wxHash(floor(pl_p * 15.))) * (1. - smoothstep(.18, .30, length(fract(pl_p * 15.) - .5))); pl_c = mix(pl_c, pl_c * 1.5 + .03, pb * PLSEE(.05) * .7);
-    } else {   // 풀과 흙 사이: 듬성듬성한 풀, 드러난 흙
+    } else if (pl_c.b * 1.35 > max(pl_c.r, pl_c.g) || pl_c.r > pl_c.g * 1.35 || pl_mx > .62) pl_c *= .95 + .10 * pl_big;   // 칠한 바닥·철판: 거의 그대로
+    else {   // 풀과 흙 사이: 듬성듬성한 풀, 드러난 흙
       float tuft = wxNoise(pl_p * 8. + 3.), clump = wxNoise(pl_p * 1.7 + 5.), blade = wxNoise(mat2(.94, .34, -.34, .94) * pl_p * vec2(44., 9.)); pl_c *= .86 + .28 * clump + PLSEE(.09) * (blade - .6) * .5 + PLSEE(.2) * (tuft - .5) * .4 + PLSEE(.04) * (wxNoise(pl_p * 34.) - .5) * .24; pl_c = mix(pl_c, pl_c * vec3(.78, 1.02, .66), .6 * smoothstep(.5, .75, clump * .6 + tuft * .4));
     }
   } else if (abs(pl_n.y) < .5 && pl_pane < .5) {

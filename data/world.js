@@ -936,8 +936,8 @@ window.INCHEON_GO_WORLD = {
         ride: "망원경", rideIcon: "🔭",
         start: "start",
         ambience: "산꼭대기 바람 새소리 갈매기",
-        model: { url: "./assets/walk/observatory.glb?v=20261222f", parts: "./assets/walk/observatory-movers.glb?v=20261222f", brightness: 0.95 },
-        neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "incheon-lock", at: [-352.2, 1184.7] }],
+        model: { url: "./assets/walk/observatory.glb?v=20261223b", parts: "./assets/walk/observatory-movers.glb?v=20261223b", brightness: 0.95 },
+        neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 11.9 }],
         fragments: [
           { spot: "f-peak", title: "월미산 꼭대기", text: "월미산은 높이 약 108 m의 작은 산이에요. 꼭대기에 서면 사방이 탁 트여서 인천항과 인천 시내, 서해 바다와 섬들이 한 바퀴 빙 둘러 보여요.", michu: "바깥 계단으로 전망대 꼭대기까지 올라가 보자!" },
           { spot: "f-island", title: "월미도는 원래 섬이었어요", text: "월미도는 이름처럼 원래 바다 위 섬이었어요. 일제강점기에 육지와 잇는 둑길이 놓였고, 그 뒤 둘레 바다를 메워 땅을 넓히면서 지금은 육지와 붙어 있어요.", michu: "섬이었는데 걸어서 올 수 있게 됐대!" },
@@ -968,8 +968,8 @@ window.INCHEON_GO_WORLD = {
         ride: "바다열차",   // 카드 단추를 '미추와 바다열차 타 보기'로 보여요
         start: "start",
         ambience: "월미도 바닷가 갈매기 바람 파도",
-        model: { url: "./assets/walk/seatrain.glb?v=20261222f", parts: "./assets/walk/seatrain-movers.glb?v=20261222f", brightness: 0.95 },
-        neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "wolmi-observatory", at: [-69.7, 746.5], lift: 97.7 }, { id: "incheon-lock", at: [-352.2, 1184.7] }],
+        model: { url: "./assets/walk/seatrain.glb?v=20261223b", parts: "./assets/walk/seatrain-movers.glb?v=20261223b", brightness: 0.95 },
+        neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "wolmi-observatory", at: [-69.7, 746.5], lift: 97.7 }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 11.9 }],
         fragments: [
           { spot: "f-park", title: "하늘을 달리는 바다열차", text: "월미바다열차는 2019년 10월 8일 문을 열었어요. 땅에서 7~18 m 높이의 철길 위로 월미도를 한 바퀴 도는 6.1 km 길이에요. 두 칸짜리 작은 열차는 전깃줄 없이 배터리로 달려요.", michu: "승강장에서 '바다열차 타기'를 눌러 봐! 열차 지붕에 같이 타자." },
           { spot: "f-mountain", title: "50년 만에 열린 월미산", text: "월미산은 1950년 인천상륙작전 뒤 약 50년 동안 군부대가 있어서 시민이 들어갈 수 없었어요. 2001년에 문이 열려 누구나 오르는 월미공원이 되었고, 꼭대기에는 유리 전망대가 있어요.", michu: "창밖 초록 숲 보여? 저 산이 오랫동안 닫혀 있었대." },
@@ -1000,8 +1000,8 @@ window.INCHEON_GO_WORLD = {
         ride: "놀이기구", rideIcon: "🎡",
         start: "start",
         ambience: "월미도 바닷가 갈매기 바람 파도 놀이공원",
-        model: { url: "./assets/walk/themepark.glb?v=20261222f", parts: "./assets/walk/themepark-movers.glb?v=20261222f", brightness: 0.95 },
-        neighbors: [{ id: "wolmi-observatory", at: [-69.7, 746.5], lift: 97.7 }, { id: "incheon-lock", at: [-352.2, 1184.7] }],
+        model: { url: "./assets/walk/themepark.glb?v=20261223b", parts: "./assets/walk/themepark-movers.glb?v=20261223b", brightness: 0.95 },
+        neighbors: [{ id: "wolmi-observatory", at: [-69.7, 746.5], lift: 97.7 }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 11.9 }],
         fragments: [
           { spot: "f-myland", title: "바닷가 놀이공원의 시작", text: "월미테마파크는 1992년 '마이랜드'라는 이름으로 문을 열었고, 2009년에 지금 이름으로 새로 열었어요. 바다 바로 앞에 있는 놀이공원이라 놀이기구를 타면 인천 앞바다와 오가는 배들이 한눈에 보여요." },
           { spot: "f-wheel", title: "대관람차는 언제 처음 생겼을까?", text: "1893년 미국 시카고 박람회에서 기술자 조지 페리스가 처음 만들었어요. 그래서 영어로 '페리스 휠(Ferris wheel)'이라고 해요. 바퀴가 도는 동안에도 곤돌라는 늘 똑바로 매달려 있어서 안에 탄 사람이 기울지 않아요." },
@@ -1092,9 +1092,9 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start",
         fwLift: 35,   // 불꽃놀이: 가로수 위로 보이게 더 높이 쏘아요
-        startTurn: 0.9,   // 첫 화면: 은행나무에 가리지 않게 조금 돌려서 시작해요
+        startTurn: 0.25,   // 첫 화면: 정문 간판과 가로수 길이 곧장 보이게
         ambience: "열린 공원 잔디밭 사람들",
-        model: { url: "./assets/walk/campmarket.glb?v=20261222f", parts: "./assets/walk/campmarket-movers.glb?v=20261222f", brightness: 0.95 },
+        model: { url: "./assets/walk/campmarket.glb?v=20261223b", parts: "./assets/walk/campmarket-movers.glb?v=20261223b", brightness: 0.95 },
         fragments: [
           { spot: "gate", title: "옛 정문과 '정지' 표지판", text: "광복 뒤 이곳은 오랫동안 미군 기지였어요. 정문에는 한글과 영어로 '정지 STOP'이라고 쓴 표지판이 서 있었고, 허락받은 사람만 들어갈 수 있었어요.", michu: "옛날엔 여기서 꼭 멈춰야 했대. 이제는 우리도 들어갈 수 있어!" },
           { spot: "wall", title: "허문 담장과 옛 사진", text: "높은 담장과 철조망 때문에 사람들은 80년 넘게 안을 볼 수 없었어요. 2019년부터 땅을 돌려받기 시작했고, 2020년 10월 처음으로 시민에게 문을 열었어요. 담장을 허문 자리에 옛 사진들을 걸어 두었어요.", michu: "사진 속에 옛날 공장이랑 기지 모습이 보여!" },
@@ -1437,7 +1437,7 @@ window.INCHEON_GO_WORLD = {
         ride: "배", rideIcon: "🚢",
         start: "start",
         ambience: "항구 바다 갈매기 뱃고동 바람",
-        model: { url: "./assets/walk/lock.glb?v=20261222f", parts: "./assets/walk/lock-movers.glb?v=20261222f", brightness: 0.95 },
+        model: { url: "./assets/walk/lock.glb?v=20261223b", parts: "./assets/walk/lock-movers.glb?v=20261223b", brightness: 0.95 },
         neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "wolmi-observatory", at: [-69.7, 746.5], lift: 97.7 }],
         fragments: [
           { spot: "f-elevator", title: "배를 위한 물 엘리베이터", text: "갑문은 문이 두 개 달린 커다란 물 상자(갑거)예요. 배가 들어오면 뒤쪽 문을 닫고, 물을 채우거나 빼서 배를 바깥 물 높이에 맞춰 올리거나 내려요. 높이가 같아지면 앞쪽 문을 열고 배가 나가요.", michu: "물이 빠지는 동안 큰 배가 천천히 내려가는 걸 지켜봐!" },
