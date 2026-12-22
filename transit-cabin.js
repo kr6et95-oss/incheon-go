@@ -17,7 +17,7 @@ const LUX_BODY = `
     if (uKind < .5 && inside > .5) {
       vec3 r = reflect(-vw, nw); float e = 0., g = 0.; vec2 rn = r.xy / max(.001, length(r.xy));
       for (int i = 0; i < 2; i++) { vec2 d = vec2(uCab.x + (i == 0 ? -uTube : uTube) - vLux.x, uCab.w - .02 - vLux.y); float l = length(d); vec2 dn = d / max(.02, l); e += max(dot(nw.xy, dn), 0.) / (.42 + l); g += pow(max(dot(rn, dn), 0.), mix(12., 90., uGloss)) * length(r.xy); }
-      float h = (vLux.y - uCab.z) / (uCab.w - uCab.z), ao = mix(.46, 1., smoothstep(0., .38, h)) * mix(.80, 1., smoothstep(0., .34, uCab.y - abs(vLux.x - uCab.x))), f = pow(1. - max(dot(nw, vw), 0.), 4.);
+      float h = (vLux.y - uCab.z) / (uCab.w - uCab.z), ao = mix(.46, 1., smoothstep(0., .38, h)) * mix(.80, 1., smoothstep(0., .34, uCab.y - abs(vLux.x - uCab.x))), f = pow(clamp(1. - dot(nw, vw), 0., 1.), 4.);
       outgoingLight = outgoingLight * mix(.76, .50, uCave) * ao + diffuseColor.rgb * e * mix(.34, .50, uCave) * mix(1., ao, .5) + vec3(1., .985, .95) * g * uGloss * (.16 + f * .5);
       if (diffuseColor.a < .5) { float s = g * .22 + f * mix(.10, .20, uCave); outgoingLight += vec3(.9, .95, 1.) * s; diffuseColor.a = min(.85, diffuseColor.a + s * .8); }
     } else if (uKind > .5) {   // 터널: 10 m 마다 있는 벽등
