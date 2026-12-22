@@ -27,7 +27,7 @@
 """
 import os, sys, json, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from glbkit import Mesh, save_small, save_tile_groups, hexcol, mix, _soft, leaf_clump, shade_
+from glbkit import Mesh, save_small, save_tile_groups, hexcol, mix, _soft, leaf_clump, shade_, map_foliage, clump_mark
 from figures import standing_person, SKIN, HAIR
 
 H = hexcol
@@ -483,6 +483,7 @@ def pine(m, x, y0, z, g, h=8.0, lean=np.zeros(2)):
         cx, cz = x + lx * (fy / 0.78), z + lz * (fy / 0.78); cy = y0 + h * fy
         col = [C["pine1"], C["pine2"], C["pine3"]][(k + int(x)) % 3]
         rr = r * g.uniform(0.85, 1.25); ox, oz = g.uniform(-0.4, 0.4), g.uniform(-0.4, 0.4)
+        if map_foliage(): clump_mark(m, (cx + ox, cy + 0.3, cz + oz), (rr, 0.95, rr), 0.0, col); continue
         m.cyl((cx + ox, cz + oz), rr, rr * 0.5, cy, cy + 1.0, col, seg=6, top=mix(col, [1, 1, 1], 0.08))
         if k == 0: m.cyl((cx + ox, cz + oz), rr * 0.55, rr, cy - 0.45, cy, shade_(col, 0.3), seg=4, cap=False)
 

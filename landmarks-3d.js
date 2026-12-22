@@ -55,6 +55,7 @@ function distanceKm([lng1, lat1], [lng2, lat2]) {
 function disposeObject(root) {
   root.traverse((object) => {
     if (!object.isMesh) return;
+    if (object.userData.leaf) { object.dispose(); return; }   // 나뭇잎 모양과 재질은 모든 랜드마크가 나눠 써요
     object.geometry?.dispose();
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     materials.forEach((material) => {
@@ -406,9 +407,11 @@ function dilateMask(mask, S) {
 }
 
 // GLB 를 설정(def.model)에 따라 크기·방향·위치를 맞춰 Group 으로 돌려줍니다.
-function prepareModel(gltf, def, renderer, baseGltf = null) {
+function prepareModel(gltf, def, renderer, baseGltf = null, Leaf = null) {
   const options = def.model;
   const source = gltf.scene;
+  // 나무 자리(extras.foliage)에 잎이 달린 나무를 세워요. 모형과 함께 옮겨지게 장면 안에 넣어요
+  if (Leaf) for (const g of [gltf, baseGltf]) if (g?.scene.userData.foliage) g.scene.add(Leaf.makeMapFoliage(g.scene.userData.foliage, skyU, LOW_POWER));
   source.name = `${def.englishName || def.id} · source GLB`;
 
   (options.removeNodes || []).forEach((name) => {
@@ -425,7 +428,7 @@ function prepareModel(gltf, def, renderer, baseGltf = null) {
   const noNormals = [];          // 법선 없이 온 조각(코드로 만든 모델) — 다 놓은 뒤 면을 해 쪽으로 돌려요
   const kitNormals = [];         // 법선을 담아 온 코드 모형 조각 — 법선은 살리고 면만 해 쪽으로
   source.traverse((object) => {
-    if (!object.isMesh) return;
+    if (!object.isMesh || object.userData.leaf) return;
     // 해 그림자를 드리우고 받습니다. 법선이 없는(코드로 만든, 면마다 평평한) 모델은 그림자 계산용 법선만 만들어 둡니다.
     object.castShadow = options.castShadow !== false;
     object.receiveShadow = options.receiveShadow !== false;
@@ -434,7 +437,7 @@ function prepareModel(gltf, def, renderer, baseGltf = null) {
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     materials.forEach((material) => {
       if (!material) return;
-      litGlass(material);
+      litGlass(material, Boolean(object.userData.kitNormals));
       if (options.doubleSided !== false) material.side = THREE.DoubleSide;
       if (options.brightness && material.color && !brightened.has(material)) { brightened.add(material); material.color.multiplyScalar(options.brightness); }
       if (options.forceOpaque) {
@@ -485,7 +488,7 @@ function prepareModel(gltf, def, renderer, baseGltf = null) {
   // 지도용 가벼운 모형(tools/map_lod.py)은 원래 모형의 가장 낮은 높이를 적어 둬요: 두 모형이 바뀌어도 같은 높이에 서요.
   const lodMinY = source.userData?.lod?.minY;
   const minY = fit === "none" && typeof lodMinY === "number" ? lodMinY * source.scale.y : fitted.bounds.min.y;
-  source.position.y += -minY + (options.groundOffset || 0);
+  source.position.y += (options.keepY ? 0 : -minY) + (options.groundOffset || 0);   // keepY: 모형의 높이 0 = 지도 땅(물길·갯골처럼 땅보다 낮은 곳이 있는 터)
 
   const root = new THREE.Group();
   root.name = `${def.englishName || def.id} · fitted landmark`;
@@ -497,16 +500,16 @@ function prepareModel(gltf, def, renderer, baseGltf = null) {
     base.name = `${def.englishName || def.id} · base`;
     base.rotation.y = THREE.MathUtils.degToRad(options.headingDeg || 0);
     base.traverse((object) => {
-      if (!object.isMesh) return;
+      if (!object.isMesh || object.userData.leaf) return;
       object.castShadow = object.receiveShadow = true;
       if (!object.geometry.attributes.normal) { object.geometry.computeVertexNormals(); noNormals.push(object); }
       else if (object.userData.kitNormals) kitNormals.push(object);
       const materials = Array.isArray(object.material) ? object.material : [object.material];
-      materials.forEach((material) => { if (material) { material.side = THREE.DoubleSide; litGlass(material); } });
+      materials.forEach((material) => { if (material) { material.side = THREE.DoubleSide; litGlass(material, Boolean(object.userData.kitNormals)); } });
     });
     root.add(base);
   }
-  if (options.groundShadow !== false && !base) {
+  if (options.groundShadow !== false && !base && !kitNormals.length) {   // 코드 모형은 제 땅이 있어서 둘레 그늘을 깔지 않아요
     // 건물이 지도 위에 떠 보이지 않도록 바닥에 부드러운 그림자를 깝니다.
     const placed = measure(source);
     const shadow = new THREE.Mesh(
@@ -598,16 +601,49 @@ const entries = api.landmarks.map((def) => ({
 const entryById = new Map(entries.map((entry) => [entry.def.id, entry]));
 
 // 오늘의 하늘(sky.js): 밤이면 해를 끄고 창마다 불을 켜요. 흐린 날은 햇빛이 옅어져요
-const skyU = { uNight: { value: 0 }, uSnow: { value: 0 } };
-function litGlass(material) {   // 유리 재질의 창에 밤 불빛: 창 크기(약 3 m)마다 켜지고 꺼져요. 눈이 쌓인 날에는 지붕과 마당이 하얘져요
+const skyU = { uNight: { value: 0 }, uSnow: { value: 0 }, uSea: { value: new THREE.Vector4(0, 0, 0, 0) } };
+// 코드 모형(tools/glbkit.py)의 재질 결: 풀밭은 풀 얼룩과 풀잎, 흙·돌바닥은 알갱이, 벽은 옅은 때, 물은 잔물결. 무늬는 m 단위 자리로 셈해요
+const KIT_HEAD = `float kN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(ngH(vec3(i, 3.)), ngH(vec3(i + vec2(1., 0.), 3.)), f.x), mix(ngH(vec3(i + vec2(0., 1.), 3.)), ngH(vec3(i + 1., 3.)), f.x), f.y); } uniform vec4 uSea; float kitWater = 0.; vec2 kitWave = vec2(0.);`;
+const KIT_COLOR = `#include <color_fragment>
+{ vec3 g_ = normalize(cross(dFdx(vNightAt), dFdy(vNightAt))); float px_ = max(length(dFdx(vNightAt)), length(dFdy(vNightAt))), up_ = smoothstep(.75, .95, abs(g_.y)); vec3 c_ = diffuseColor.rgb; vec2 p_ = vNightAt.xz;
+#ifdef USE_COLOR_ALPHA
+  if (vColor.a < .992 && vColor.a > .86) { float keep = (vColor.a - .866) / .12; if (keep < .05 + .9 * (kN(p_ * .9) * .45 + kN(p_ * 3.7) * .35 + ngH(vec3(floor(p_ * 9.), 1.)) * .2)) discard; }   // 터 가장자리는 풀숲처럼 흩어져 지도에 스며들어요
+  diffuseColor.a = 1.;
+#endif
+  float s1 = 1. - smoothstep(.10, .55, px_), s2 = 1. - smoothstep(.03, .16, px_), green = smoothstep(1.10, 1.35, c_.g / max(c_.r, .004)) * smoothstep(1.2, 1.7, c_.g / max(c_.b, .004)), blue = smoothstep(1.25, 1.6, c_.b / max(c_.r, .004)) * step(c_.g * .92, c_.b);
+  float a_ = kN(p_ * .16 + 3.), b_ = kN(p_ * .9 + 7.), d_ = kN(p_ * 5.3), e_ = kN(p_ * 21.);
+  vec3 grass = mix(vec3(.150, .235, .055), vec3(.225, .290, .085), a_) * (.80 + .34 * b_) * (1. + s1 * (d_ - .5) * .42) * (1. + s2 * (e_ - .5) * .55); grass = mix(grass, vec3(.34, .29, .13) * (.8 + .4 * b_), clamp(uSea.y * .85 + uSea.x * .3 + .14 * smoothstep(.6, .8, a_), 0., 1.)); float lum_ = dot(c_, vec3(.3, .59, .11));
+  c_ = mix(c_, grass * clamp(lum_ / .24, .45, 1.10) * .80, green * up_);
+  c_ *= mix(1., .55, up_ * (1. - green) * smoothstep(.16, .5, lum_));   // 밝은 마당과 돌바닥이 하얗게 뜨지 않게
+  c_ *= 1. + (1. - green) * up_ * (s1 * (d_ - .5) * .16 + s2 * (e_ - .5) * .14 + (b_ - .5) * .12);
+  if (up_ < .5) { float v_ = kN(vec2(dot(vNightAt.xz, vec2(g_.z, -g_.x)) * 1.7, vNightAt.y * .35)); c_ *= 1. + (v_ - .5) * .13 + s1 * (kN(vec2(dot(vNightAt.xz, vec2(g_.z, -g_.x)), vNightAt.y) * 6.) - .5) * .08; }
+  kitWater = blue * up_ * KIT_SHINY; if (kitWater > .01) { vec2 q_ = p_ * vec2(.55, .8); float w0 = kN(q_ + b_), w1 = kN(q_ * 2.7 + 9.); kitWave = vec2(w0 - kN(q_ + b_ + vec2(.35, 0.)), w1 - kN(q_ * 2.7 + 9. + vec2(0., .4))) * (1. - smoothstep(.10, .55, px_)); vec3 sea = mix(vec3(.022, .085, .105), vec3(.045, .140, .165), a_ * .7 + b_ * .3); sea += vec3(.10, .13, .14) * smoothstep(.70, .95, w0 * .5 + w1 * .5) * (1. - smoothstep(.15, .6, px_)); c_ = mix(c_, sea * mix(1., .22, uNight), kitWater * .88); }
+  diffuseColor.rgb = c_; }`;
+function litGlass(material, kit = false) {   // 유리 재질의 창에 밤 불빛: 창 크기(약 3 m)마다 켜지고 꺼져요. 눈이 쌓인 날에는 지붕과 마당이 하얘져요
   if (!material?.isMeshStandardMaterial || material.userData.night) return; material.userData.night = true; const glass = !material.map && material.roughness <= .5;
   const old = material.onBeforeCompile, key = material.customProgramCacheKey?.() || "";
-  material.onBeforeCompile = (shader, r) => { old?.call(material, shader, r); shader.uniforms.uNight = skyU.uNight; shader.uniforms.uSnow = skyU.uSnow;
+  material.onBeforeCompile = (shader, r) => { old?.call(material, shader, r); shader.uniforms.uNight = skyU.uNight; shader.uniforms.uSnow = skyU.uSnow; if (kit) shader.uniforms.uSea = skyU.uSea;
     shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vNightAt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvNightAt = (modelMatrix * vec4(position, 1.)).xyz;");
-    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vNightAt; uniform float uNight, uSnow; float ngH(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }").replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vNightAt; uniform float uNight, uSnow; float ngH(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }" + (kit ? KIT_HEAD : "")).replace("#include <color_fragment>", kit ? KIT_COLOR.replace("KIT_SHINY", glass ? "1." : "0.") : "#include <color_fragment>").replace("#include <roughnessmap_fragment>", kit ? "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .24, kitWater);" : "#include <roughnessmap_fragment>").replace("#include <normal_fragment_maps>", kit ? "#include <normal_fragment_maps>\nif (kitWater > .01) normal = normalize(normal + vec3(kitWave.x, 0., kitWave.y) * .9 * kitWater);" : "#include <normal_fragment_maps>").replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
 if (uSnow > .01) { vec3 s_ = normalize(cross(dFdx(vNightAt), dFdy(vNightAt))); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.84, .88, .93), uSnow * .92 * smoothstep(.5, .82, abs(s_.y))); }
 ${glass ? `if (uNight > .01) { vec3 n_ = normalize(cross(dFdx(vNightAt), dFdy(vNightAt))); if (abs(n_.y) < .6 && diffuseColor.a > .2) { vec3 c_ = floor(vec3(dot(vNightAt.xz, vec2(abs(n_.z), abs(n_.x))) / 3.1, vNightAt.y / 3.3, dot(vNightAt.xz, n_.xz) / 9.)); float h_ = ngH(c_ + 7.), k_ = ngH(c_ + 31.); totalEmissiveRadiance += (k_ < .7 ? vec3(1., .74, .42) : vec3(.82, .92, 1.)) * step(h_, .52) * (.45 + .45 * k_) * uNight; diffuseColor.rgb *= 1. - .4 * uNight; } }` : ""}`); };
-  material.customProgramCacheKey = () => `${key}|sky${glass ? 1 : 0}`;
+  material.customProgramCacheKey = () => `${key}|sky${glass ? 1 : 0}${kit ? "k" : ""}`;
+}
+
+// ── 랜드마크 사이의 나무(map-green.js): 가까이 볼 때만, 지도 가운데 둘레의 숲·공원·가로수를 세워요 ──
+const GREEN_ZOOM = LOW_POWER ? 15.9 : 15.3, green = { root: null, matrix: null, at: null, zoom: 0, sig: "", busy: false };
+function refreshGreen() {
+  const m = landmarkLayer.map, zoom = m?.getZoom() ?? 0; if (!landmarkLayer.scene || green.busy) return; if (zoom < GREEN_ZOOM) { if (green.root) { landmarkLayer.scene.remove(green.root); disposeObject(green.root); green.root = null; green.at = null; } return; }
+  const source = m.getLayer("restored-buildings-3d")?.source; if (!source) return; const at = m.getCenter().toArray(), R = Math.min(820, 430 * 2 ** (16.6 - Math.min(17.2, zoom))), done = entries.filter((e) => e.restored && e.root).length, sig = `${done}|${Math.round(zoom * 2)}`;
+  if (green.at && green.sig === sig && distanceKm(green.at, at) * 1000 < R * .28 && green.full) return; green.busy = true;
+  Promise.all([import("./map-green.js?v=20261223-w314"), import("./walk-foliage.js?v=20261223-w314")]).then(([G, Leaf]) => {
+    // 이미 터를 지어 놓은 랜드마크 둘레는 비워 둬요
+    const kx = 111320 * Math.cos(at[1] * Math.PI / 180), boxes = []; for (const e of entries) { if (!e.restored || !e.root || distanceKm(at, e.def.center) > 2.2) continue; const x = (e.def.center[0] - at[0]) * kx, z = (at[1] - e.def.center[1]) * 111320; if (!e.box) { const b = new THREE.Box3(), q = new THREE.Box3(); e.root.updateMatrixWorld(true); e.root.traverse((o) => { if (o.isMesh && !o.userData.leaf && !o.userData.shadowCatcher && o.renderOrder >= 0) b.union(q.setFromObject(o)); }); e.box = b; }
+      const b = e.box, w = b.max.x - b.min.x, d = b.max.z - b.min.z; if (Math.max(w, d) < 900 || e.def.id === "central-park") boxes.push([x + b.min.x + w * .04, z + b.min.z + d * .04, x + b.max.x - w * .04, z + b.max.z - d * .04]); const c = e.def.map?.clearing; if (c) boxes.push([(c[0] - at[0]) * kx, (at[1] - c[3]) * 111320, (c[2] - at[0]) * kx, (at[1] - c[1]) * 111320]); }
+    const trees = G.collectTrees(m, source, at, R, { cap: LOW_POWER ? 900 : 1900, gap: zoom > 16.6 ? 8.5 : zoom > 16 ? 11 : 14, skip: (x, z) => boxes.some((b) => x > b[0] && x < b[2] && z > b[1] && z < b[3]) });
+    const old = green.root; green.root = trees.length ? Leaf.makeMapFoliage({ trees }, skyU, LOW_POWER || trees.length > 320) : null; if (old) { landmarkLayer.scene.remove(old); disposeObject(old); } if (green.root) { green.root.visible = false; landmarkLayer.scene.add(green.root); }
+    green.matrix = getLocalToMercatorMatrix(at); green.at = at; green.zoom = zoom; green.sig = sig; green.full = m.areTilesLoaded?.() ?? true; m.triggerRepaint();
+  }).catch((e) => console.warn("지도 나무", e)).finally(() => { green.busy = false; });
 }
 
 const landmarkLayer = {
@@ -634,7 +670,7 @@ const landmarkLayer = {
     fillLight.position.set(75, 45, -80);
     this.scene.add(fillLight);
     const DAY = new THREE.Color(0xfff5df), MOON = new THREE.Color(0x9fb6ff), GOLD = new THREE.Color(0xff9d55), HEMI = new THREE.Color(0xecf9ff);
-    const follow = (s) => { const n = s.night, o = s.over; skyU.uNight.value = n; skyU.uSnow.value = s.white > .35 ? Math.min(1, s.white * 1.2) : 0; keyLight.intensity = 3.8 * ((1 - n) * (1 - .78 * o) * (1 - .25 * s.gold) + n * .13); keyLight.color.copy(DAY).lerp(GOLD, s.gold * .8).lerp(MOON, n); amb.intensity = .55 * (1 - .72 * n); hemi.intensity = 1.15 * (1 - .74 * n) + o * .75 * (1 - n); hemi.color.copy(HEMI).lerp(MOON, n * .8); fillLight.intensity = 1.05 * (1 - .8 * n) * (1 - .5 * o); this.envK = .45 * (1 - .78 * n); if (this.scene.environment) this.scene.environmentIntensity = this.envK; layerMap.triggerRepaint(); };
+    const follow = (s) => { const n = s.night, o = s.over; skyU.uNight.value = n; const q = s.season; skyU.uSea.value.set(q?.autumn || 0, q?.winter || 0, q?.noBlossom ? 1 : 0, q?.noAzalea ? 1 : 0); skyU.uSnow.value = s.white > .35 ? Math.min(1, s.white * 1.2) : 0; keyLight.intensity = 3.8 * ((1 - n) * (1 - .78 * o) * (1 - .25 * s.gold) + n * .13); keyLight.color.copy(DAY).lerp(GOLD, s.gold * .8).lerp(MOON, n); amb.intensity = .55 * (1 - .72 * n); hemi.intensity = 1.15 * (1 - .74 * n) + o * .75 * (1 - n); hemi.color.copy(HEMI).lerp(MOON, n * .8); fillLight.intensity = 1.05 * (1 - .8 * n) * (1 - .5 * o); this.envK = .45 * (1 - .78 * n); if (this.scene.environment) this.scene.environmentIntensity = this.envK; layerMap.triggerRepaint(); };
     if (window.IncheonSky) { follow(window.IncheonSky.now()); window.IncheonSky.on(follow); }
 
     this.renderer = new THREE.WebGLRenderer({
@@ -669,7 +705,8 @@ const landmarkLayer = {
       if (entry.root) entry.root.visible = false;
       if (entry.detail?.root) entry.detail.root.visible = false;
     });
-    if (visible.length === 0) return;
+    const grove = green.root && this.map.getZoom() >= GREEN_ZOOM - .1 ? green : null;
+    if (visible.length === 0 && !grove) return;
 
     const mapMatrix = new THREE.Matrix4().fromArray(matrixArray);
     const now = performance.now();
@@ -690,6 +727,10 @@ const landmarkLayer = {
     // 그림자 그리기가 화면 크기를 바꿔 놓으므로, 지도가 쓰는 화면 크기를 알려 둡니다.
     const viewport = gl.getParameter(gl.VIEWPORT);
     this.renderer.setViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+    if (grove) {   // 랜드마크 사이의 나무: 지도 건물 뒤로 가려지도록 지도의 깊이값을 그대로 두고 먼저 그려요
+      grove.root.userData.leaf?.(zoom >= 17); grove.root.visible = true; this.keyLight.shadow.intensity = 0; this.renderer.shadowMap.needsUpdate = false; this.renderer.toneMappingExposure = 1.25;
+      this.camera.projectionMatrix.copy(mapMatrix).multiply(grove.matrix); this.renderer.render(this.scene, this.camera); grove.root.visible = false; if (visible.length === 0) return;
+    }
     // 랜드마크 자리에 남은 지도 깊이값을 지워 모델이 가려지지 않게 합니다.
     this.renderer.clearDepth();
     // 그림자 지도: 모델·햇빛·그림자 카메라가 모두 그 랜드마크 기준이라, 그림자 진 랜드마크가 하나뿐이고 자라나는 중이 아니면
@@ -741,6 +782,8 @@ const landmarkLayer = {
       }
 
       root.visible = true;
+      root.userData.leaves ??= (() => { const l = []; root.traverse((o) => { if (o.userData.leaf instanceof Function) l.push(o); }); return l; })();
+      for (const l of root.userData.leaves) if (l.userData.leaf(zoom >= 16.6)) entry.shadowDirty = true;
       const fit = root.userData.shadowFit;
       const shadowed = Boolean(fit) && zoom >= SHADOW_MIN_ZOOM && distanceKm(mapCenter, def.center) <= SHADOW_RANGE_KM;
       const key = this.keyLight;
@@ -836,7 +879,8 @@ function loadModelRoot(def, lite, wanted = null) {
     if (/^glbkit/.test(gltf.asset?.generator || "")) gltf.scene.traverse((o) => { if (o.isMesh) o.userData.kitNormals = true; });
     return gltf;
   });
-  if (lite) return load(def.model.map).then((gltf) => prepareModel(gltf, def, landmarkLayer.renderer, null));
+  const leafKit = (...list) => (list.some((g) => g?.scene.userData.foliage) ? import("./walk-foliage.js?v=20261223-w314").catch((e) => { console.warn("나뭇잎", e); return null; }) : null);
+  if (lite) return load(def.model.map).then(async (gltf) => prepareModel(gltf, def, landmarkLayer.renderer, null, await leafKit(gltf)));
   // 받침(model.base)은 없어도 건물은 보여야 하므로, 받침을 못 받으면 건물만 세웁니다.
   const baseLoad = def.model.base
     ? load(def.model.base).catch((error) => {
@@ -851,7 +895,8 @@ function loadModelRoot(def, lite, wanted = null) {
         return null;
       })
     : Promise.resolve(null);
-  return Promise.all([load(def.model.url), baseLoad, partsLoad]).then(([gltf, baseGltf, partsGltf]) => {
+  return Promise.all([load(def.model.url), baseLoad, partsLoad]).then(async ([gltf, baseGltf, partsGltf]) => {
+    const Leaf = await leafKit(gltf, baseGltf);
     if (partsGltf) gltf.scene.add(partsGltf.scene);
     if (wanted && !wanted()) {
       disposeObject(gltf.scene);
@@ -859,7 +904,7 @@ function loadModelRoot(def, lite, wanted = null) {
       return null;
     }
     try {
-      return prepareModel(gltf, def, landmarkLayer.renderer, baseGltf);
+      return prepareModel(gltf, def, landmarkLayer.renderer, baseGltf, Leaf);
     } catch (error) {
       console.error(`${def.name} 모델을 배치하지 못했습니다.`, error);
       throw error;
@@ -963,6 +1008,7 @@ function install() {
   // 도로·POI 글자가 건물 위에 그려지지 않도록 가장 위에 올립니다.
   map.addLayer(landmarkLayer);
   map.on("moveend", preloadNearbyModels);
+  map.on("idle", refreshGreen);
 }
 
 window.addEventListener("incheon-go:landmark-state", (event) => {
@@ -973,6 +1019,7 @@ window.incheonGo3D = {
   layerId: LAYER_ID,
   entries,
   getEntry: (id) => entryById.get(id),
+  green: () => green.root?.children[1]?.children.reduce((n, m) => n + m.count, 0) || 0,
 };
 
 if (map.loaded()) install();

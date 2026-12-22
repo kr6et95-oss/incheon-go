@@ -118,9 +118,14 @@ def bake(P, I, Ccols, name="model", N=None, tags_out=None):
     ext = float(np.ptp(T.reshape(-1, 3)[:, [0, 2]], axis=0).max())
     lmax = float(os.environ.get("GLB_BAKE_LMAX", 0)) or max(2.2, ext / 80)        # 칸 나눠 저장할 때(save_tiles)는 전체 크기 기준으로 정해 줘요
     grow, extra = (1.3, 300) if os.environ.get("GLB_BAKE_LMAX") else (1.8, 6000)
+    aside = None                                                         # 지도 모형(FOLIAGE=2)의 흩어지는 가장자리(번호 붙은 면)는 나누지 않고 그대로 둬요(나누면 색을 섞다가 번호가 사라져요)
+    if tags_out is not None and os.environ.get("FOLIAGE") == "2":
+        q = tags_out["tags"] != 255
+        if q.any(): NN = None if N is None else np.asarray(N, float); aside = (T[q], C[q], None if NN is None else NN[q], tags_out["tags"][q]); T, C = T[~q], C[~q]; N = None if NN is None else NN[~q]
     sd = subdivide(T, C, lmax=lmax, max_tris=int(n0 * grow) + extra, N=None if N is None else np.asarray(N, float))
     T, C = sd[:2]; N = sd[2] if N is not None else None
-    if tags_out is not None: tags_out["tags"] = tags_of(C).min(1)              # 잘게 나눈 뒤 다시 읽어요(한 면 안에서는 색이 같아 번호도 그대로)
+    if aside is not None: T, C = np.concatenate([T, aside[0]]), np.concatenate([C, aside[1]]); N = None if N is None else np.concatenate([N, aside[2]])
+    if tags_out is not None: tags_out["tags"] = np.concatenate([np.full(len(T) - len(aside[0]), 255, np.uint8), aside[3]]) if aside is not None else tags_of(C).min(1)              # 잘게 나눈 뒤 다시 읽어요(한 면 안에서는 색이 같아 번호도 그대로)
     ao, pix = occlusion(T)
     # 같은 자리·같은 색 꼭짓점은 그늘 값도 평균을 내서 맞춥니다(그래야 저장할 때 하나로 묶임).
     key = np.concatenate([np.round(T.reshape(-1, 3) / max(pix * 0.25, 1e-3)), np.round(C.reshape(-1, 3) * 255)], 1)

@@ -147,10 +147,31 @@
     }
     return ["step", ["zoom"], pick(14), ...WIN.slice(1).flatMap(([z]) => [z, pick(z)])];
   }
-  function roofs(m, want) {   // 창문 무늬가 지붕에도 깔리지 않게, 건물 맨 위에 얇은 덮개를 얹어요
+  // 낮의 건물: 낮은 집은 벽돌 빌라와 상가, 가운데는 상가 빌딩, 높은 건물은 아파트와 유리 건물 무늬. 지붕은 초록 방수 칠·기와·파란 지붕(어림으로 만든 모습이에요)
+  const FACE = [["villa", "#a9654f", "#8f5242", "#d8cdbb"], ["villa", "#d9ccb6", "#c3b49b", "#9a8c76"], ["shop", "#c9c3b8", "#b3aca0", "#8a857b"], ["shop", "#b98f76", "#a17a63", "#e4dccd"], ["block", "#d4d8d8", "#bfc5c6", "#8f999d"], ["apt", "#ebe6da", "#d9d2c3", "#b5895f"], ["apt", "#e3e6e6", "#cfd5d6", "#5d86a6"], ["glass", "#8fb0c4", "#7699b0", "#dbe6ec"]];
+  const Hx = ["coalesce", ["get", "render_height"], 5], mod = (n) => ["%", ["floor", ["*", ["to-number", Hx], 7]], n];
+  function walls(m) {
+    const id = (v, z) => `day-wall-${v}-${z}`, n = 8, pick = (z) => ["step", ["to-number", Hx], ["match", mod(4), 0, id(0, z), 1, id(1, z), 2, id(2, z), id(0, z)], 9.5, ["match", mod(5), 0, id(0, z), 1, id(3, z), 2, id(2, z), 3, id(1, z), id(4, z)], 21, ["match", mod(3), 0, id(4, z), 1, id(5, z), id(3, z)], 42, ["match", mod(4), 0, id(5, z), 1, id(6, z), 2, id(5, z), id(6, z)], 120, id(7, z)];
+    for (const [z, u] of WIN) FACE.forEach(([kind, wall, dark, trim], v) => {
+      if (m.hasImage(id(v, z))) return; const c = document.createElement("canvas"); c.width = c.height = n * u; const q = c.getContext("2d", { willReadFrequently: true }); let a = 20261223 + v * 911; const R = () => (a = (a * 16807) % 2147483647) / 2147483647, box = (x, y, w, h, s) => { q.fillStyle = s; q.fillRect(x, y, w, h); };
+      box(0, 0, n * u, n * u, wall); if (kind === "villa" && u > 14) { q.globalAlpha = .28; for (let y = 0; y < n * u; y += Math.max(2, u / 12)) box(0, y, n * u, .7, dark); q.globalAlpha = 1; }
+      for (let j = 0; j < n; j++) {
+        const y = j * u; if (kind !== "glass") { box(0, y + u * .93, n * u, Math.max(.6, u * .07), dark); }
+        for (let i = 0; i < n; i++) { const x = i * u, sky = R(), g = ["#5c7385", "#4d6375", "#6f8796", "#3f5464", "#8fa4ae"][Math.floor(sky * 5)];
+          if (kind === "apt") { if (i % 4 === 3) { box(x, y, u, u, wall); box(x + u * .3, y + u * .3, u * .4, u * .36, g); } else { box(x + u * .04, y + u * .16, u * .92, u * .56, g); box(x + u * .48, y + u * .16, Math.max(.6, u * .04), u * .56, "#eef0ee"); box(x + u * .04, y + u * .72, u * .92, u * .16, i % 4 === 1 && j % 2 ? trim : dark); q.globalAlpha = .35; box(x + u * .04, y + u * .16, u * .92, u * .1, "#1f2b35"); q.globalAlpha = 1; } }
+          else if (kind === "glass") { box(x + .5, y + .5, u - 1, u - 1, ["#9fc0d2", "#86aabf", "#b3cfdc", "#7299b0"][Math.floor(sky * 4)]); box(x, y + u * .78, u, u * .1, trim); }
+          else if (kind === "block") { box(x + u * .06, y + u * .22, u * .88, u * .5, g); box(x + u * .48, y + u * .22, Math.max(.6, u * .04), u * .5, wall); }
+          else { if (kind === "shop" && i % 3 === 2 && R() < .4) { box(x + u * .12, y + u * .2, u * .76, u * .6, ["#b8483a", "#2f6aa8", "#3f8a5a", "#e0b040"][Math.floor(R() * 4)]); continue; } if (kind === "villa" && i % 4 === 0) { box(x + u * .34, y + u * .3, u * .32, u * .34, g); continue; } box(x + u * .14, y + u * .2, u * .72, u * .54, trim); box(x + u * .18, y + u * .24, u * .64, u * .46, g); box(x + u * .485, y + u * .24, Math.max(.6, u * .03), u * .46, trim); if (R() < .16) box(x + u * .62, y + u * .7, u * .24, u * .2, "#dfe1de"); } }
+      }
+      m.addImage(id(v, z), q.getImageData(0, 0, n * u, n * u), { pixelRatio: 2 });
+    });
+    return ["step", ["zoom"], pick(14), ...WIN.slice(1).flatMap(([z]) => [z, pick(z)])];
+  }
+  const TOPS = { night: "#222c43", snow: "#f1f5f8", day: ["step", ["to-number", Hx], ["match", mod(7), 0, "#6fa58c", 1, "#5f957c", 2, "#b9b3a6", 3, "#6c8fb5", 4, "#a8674f", 5, "#7a7f82", "#7fae97"], 15, ["match", mod(4), 0, "#79a893", 1, "#bdbab1", 2, "#a9adab", "#6d9c86"], 40, "#cfcdc4"] };
+  function roofs(m, want) {   // 창문 무늬가 지붕에도 깔리지 않게, 건물 맨 위에 얇은 덮개를 얹어요. want: 덮개 색을 고를 옷 이름(night·day·snow) 또는 false
     for (const w of WALLS) { const id = `sky-roof-${w}`; if (!m.getLayer(w)) continue;
-      if (want && !m.getLayer(id)) { const spec = m.getStyle().layers.find((l) => l.id === w), H = ["coalesce", ["get", "render_height"], 10], all = m.getStyle().layers, next = all[all.findIndex((l) => l.id === w) + 1]?.id; m.addLayer({ id, type: "fill-extrusion", source: spec.source, ...(spec["source-layer"] ? { "source-layer": spec["source-layer"] } : {}), minzoom: 14, ...(spec.filter ? { filter: spec.filter } : {}), paint: { "fill-extrusion-color": "#222c43", "fill-extrusion-base": H, "fill-extrusion-height": ["+", H, .4], "fill-extrusion-opacity": 1 } }, next); }
-      if (m.getLayer(id)) { m.setLayoutProperty(id, "visibility", want ? "visible" : "none"); if (want) { const f = m.getFilter(w); if (JSON.stringify(f) !== JSON.stringify(m.getFilter(id))) m.setFilter(id, f); } } }
+      if (want && !m.getLayer(id)) { const spec = m.getStyle().layers.find((l) => l.id === w), H = ["coalesce", ["get", "render_height"], 10], all = m.getStyle().layers, next = all[all.findIndex((l) => l.id === w) + 1]?.id; m.addLayer({ id, type: "fill-extrusion", source: spec.source, ...(spec["source-layer"] ? { "source-layer": spec["source-layer"] } : {}), minzoom: 14, ...(spec.filter ? { filter: spec.filter } : {}), paint: { "fill-extrusion-color": TOPS[want], "fill-extrusion-base": H, "fill-extrusion-height": ["+", H, .5], "fill-extrusion-opacity": 1 } }, next); }
+      if (m.getLayer(id)) { m.setLayoutProperty(id, "visibility", want ? "visible" : "none"); if (want) { m.setPaintProperty(id, "fill-extrusion-color", TOPS[want]); const f = m.getFilter(w); if (JSON.stringify(f) !== JSON.stringify(m.getFilter(id))) m.setFilter(id, f); } } }
   }
   // 타 보기의 창밖 지도(기본 지도): 땅과 물만 갈아입혀요. 길과 건물 벽은 transit.js · transit-live.js 가 칠해요
   let rideM = null, rideOld = null, rideAs = "";
@@ -164,14 +185,14 @@
   function dress(s) {   // 돌려주는 값: 밤옷을 입고 있는지. 지도가 아직 준비되지 않았으면 다음에 다시 불러요
     const m = window.incheonGo?.colorMap; if (!m?.getStyle) return false;
     try {
-      const look = s.night > .5 ? "night" : s.white > .35 ? "snow" : "", C = look === "snow" ? SNOW : NIGHT;
+      const look = s.night > .5 ? "night" : s.white > .35 ? "snow" : "day", C = look === "snow" ? SNOW : NIGHT;
       if (worn && look !== wornAs) { for (const [id, k, v] of worn.reverse()) if (m.getLayer(id)) m.setPaintProperty(id, k, v); try { m.setLight({ anchor: "viewport", color: "#ffffff", intensity: .5 }); } catch { /* 그대로 */ } roofs(m, false); worn = null; wornAs = ""; }
       if (look && !worn) {
         if (!m.getLayer(WALLS[0])) return false; const put = [], set = (id, k, v) => { put.push([id, k, m.getPaintProperty(id, k)]); m.setPaintProperty(id, k, v); };
-        for (const l of m.getStyle().layers) { const r = roleOf(l, C); if (!r) continue; if (l.type === "fill" && m.getPaintProperty(l.id, "fill-pattern")) continue; set(l.id, r[0], r[1]); if (l.type === "symbol") set(l.id, "text-halo-color", C.halo); if (l.type === "fill" && m.getPaintProperty(l.id, "fill-outline-color")) set(l.id, "fill-outline-color", "rgba(0,0,0,0)"); }
+        if (look !== "day") for (const l of m.getStyle().layers) { const r = roleOf(l, C); if (!r) continue; if (l.type === "fill" && m.getPaintProperty(l.id, "fill-pattern")) continue; set(l.id, r[0], r[1]); if (l.type === "symbol") set(l.id, "text-halo-color", C.halo); if (l.type === "fill" && m.getPaintProperty(l.id, "fill-outline-color")) set(l.id, "fill-outline-color", "rgba(0,0,0,0)"); }
         if (look === "night") { const art = windows(m); for (const w of WALLS) if (m.getLayer(w)) { set(w, "fill-extrusion-color", C.bld[1]); set(w, "fill-extrusion-pattern", art); } try { m.setLight({ anchor: "viewport", color: "#dfe8fb", intensity: .28 }); } catch { /* 그대로 */ } }
-        else for (const w of WALLS) if (m.getLayer(w)) set(w, "fill-extrusion-color", ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 12], 0, C.bld[0], 30, C.bld[1], 80, C.bld[2], 170, C.bld[3]]);
-        worn = put; wornAs = look; if (look === "night") roofs(m, true);
+        else { const art = walls(m); for (const w of WALLS) if (m.getLayer(w)) { set(w, "fill-extrusion-color", "#e8e6e0"); set(w, "fill-extrusion-pattern", art); } try { m.setLight({ anchor: "map", position: [1.4, 215, 42], color: "#fff6e6", intensity: .42 }); } catch { /* 그대로 */ } }
+        worn = put; wornAs = look; roofs(m, look);
       }
     } catch (e) { console.warn("하늘 지도", e); }
     return wornAs === "night";
@@ -194,7 +215,7 @@
     if (!panel.hidden) { panel.hidden = true; return; } panel.hidden = false; fill(); const r = anchor?.getBoundingClientRect?.(), w = panel.offsetWidth; panel.style.top = `${Math.min((r?.bottom ?? 70) + 8, Math.max(8, innerHeight - panel.offsetHeight - 8))}px`; panel.style.left = `${clamp((r ? r.right - w : innerWidth - w - 12), 8, Math.max(8, innerWidth - w - 8))}px`;
   }
   window.IncheonSky = { now, refresh: () => paint(), rideDress(m) { rideDress(m); if (m) paint(); }, phase: () => { const s = now(); return s.night > .72 ? "night" : s.night > .3 ? "dusk" : "day"; }, on: (f) => { subs.add(f); return () => subs.delete(f); }, setMode, get mode() { return mode; }, openPanel, sunAt, sunTimes, PICK, clock, _set(w) { wx = w ? { ...blank, ...w } : null; at = Date.now(); tell(); }, _parse: parse };
-  window.addEventListener("incheon-go:landmark-state", () => { if (wornAs === "night") setTimeout(() => { try { if (wornAs === "night") roofs(window.incheonGo.colorMap, true); } catch { /* 다음에 */ } }, 600); });   // 랜드마크를 되찾으면 그 자리 건물의 지붕 덮개도 치워요
-  const start = () => { build(); compute(); paint(); document.getElementById("sky-button")?.addEventListener("click", (e) => { window.IncheonSound?.play?.("open"); openPanel(e.currentTarget); }); if (!wx || Date.now() - at > EVERY) load(); else timer = setTimeout(load, EVERY - (Date.now() - at)); setInterval(() => { if (!document.hidden) tell(); }, 30e3); window.incheonGo?.colorMap?.on?.("idle", () => { if ((S?.night > .5 || S?.white > .35) && !worn) paint();  }); };
+  window.addEventListener("incheon-go:landmark-state", () => { if (wornAs) setTimeout(() => { try { if (wornAs) roofs(window.incheonGo.colorMap, wornAs); } catch { /* 다음에 */ } }, 600); });   // 랜드마크를 되찾으면 그 자리 건물의 지붕 덮개도 치워요
+  const start = () => { build(); compute(); paint(); document.getElementById("sky-button")?.addEventListener("click", (e) => { window.IncheonSound?.play?.("open"); openPanel(e.currentTarget); }); if (!wx || Date.now() - at > EVERY) load(); else timer = setTimeout(load, EVERY - (Date.now() - at)); setInterval(() => { if (!document.hidden) tell(); }, 30e3); window.incheonGo?.colorMap?.on?.("idle", () => { if (!worn) paint(); }); };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();

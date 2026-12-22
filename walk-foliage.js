@@ -351,3 +351,70 @@ export function makeFoliage(data, { uniforms, sight, low }) {
   };
   return { group, update };
 }
+
+
+// ── 지도 위 랜드마크의 나무 (landmarks-3d.js 가 써요) ───────────────────────────────
+// 자리는 모형의 extras.foliage: trees·bushes 는 위와 같고, clumps 는 예전 모형의 둥근 잎 덩이 자리 [x, y, z, 옆 반지름, 위 반지름, 색] 예요.
+function clumpShape(kind, seed, detail) {                                          // 반지름 1 m 잎 뭉치: 속은 울퉁불퉁한 덩이, 겉은 잎 판
+  const rand = random(seed * 71 + 9), out = new Shape(), V = (x, y, z) => new THREE.Vector3(x, y, z), up = V(0, 1, 0), cell = CELL[kind], inner = kind === "blossom" ? CELL.blossom : CELL.hedge, code = kind === "blossom" ? 4 : 6;
+  const rows = detail ? 6 : 4, cols = detail ? 9 : 6, ball = (j, k) => { const b = -1.5708 + 3.1416 * j / rows, a = k / cols * 6.2832 + (j % 2) * .3, r = Math.cos(b) * (.80 + .08 * Math.sin(a * 3 + seed)); return [V(Math.cos(a) * r, Math.sin(b) * .80, Math.sin(a) * r), V(Math.cos(a) * Math.cos(b), Math.sin(b) + .15, Math.sin(a) * Math.cos(b)).normalize(), .46 + .22 * (1 + Math.sin(b))]; };
+  for (let j = 0; j < rows; j++) for (let k = 0; k < cols; k++) { const q = [[j, k, 0, 0], [j, k + 1, 1, 0], [j + 1, k, 0, 1], [j + 1, k + 1, 1, 1]].map(([r, c, u, v]) => { const [p, n, sh] = ball(r, c); return out.vertex(p, n, uvIn(inner, .2 + .6 * u, .2 + .6 * v), [code, sh, 0]); }); out.i.push(q[0], q[2], q[1], q[1], q[2], q[3]); }
+  while ((out.p.length / 3) % 4) out.vertex(V(0, 0, 0), up, [0, 0], [0, 0, 0]);
+  const count = detail ? 84 : 26;
+  for (let j = 0; j < count; j++) {
+    const y = 1 - 2 * (j + .5) / count, a = j * 2.39996 + rand() * .5, ring = Math.sqrt(Math.max(0, 1 - y * y)), d = V(Math.cos(a) * ring, y, Math.sin(a) * ring), n = d.clone().add(V((rand() - .5) * .9, .35, (rand() - .5) * .9)).normalize();
+    const r = new THREE.Vector3().crossVectors(n, Math.abs(n.y) > .95 ? V(1, 0, 0) : up).normalize(), t = new THREE.Vector3().crossVectors(r, n), s = (detail ? .27 : .44) * (.8 + rand() * .45);
+    out.card(d.clone().multiplyScalar(.80 + rand() * .16), r.multiplyScalar(s), t.multiplyScalar(s), cell, () => d.clone().add(V(0, .3, 0)).normalize(), [kind === "blossom" ? 2 : 1, .56 + .22 * (1 + y), 1]);
+  }
+  return out.geometry();
+}
+let mapLeaf = null;
+function mapLeafMaterial(U, low) {
+  if (mapLeaf) return mapLeaf; const material = mapLeaf = new THREE.MeshLambertMaterial({ map: drawAtlas(low ? 256 : 512), alphaTest: .4, side: THREE.DoubleSide }); material.userData.night = true;
+  material.onBeforeCompile = (s) => {
+    s.uniforms.uSea = U.uSea; s.uniforms.uSnow = U.uSnow; s.uniforms.uNight = U.uNight;
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 leafy; attribute vec3 barkTint; attribute float kindK; uniform vec4 uSea; varying float vKind; varying vec3 vLeafy, vBark, vAt;").replace("#include <begin_vertex>", `#include <begin_vertex>
+vLeafy = leafy; vBark = barkTint; vKind = kindK; vAt = (instanceMatrix * vec4(position, 1.)).xyz;
+if (uSea.y > .01 && kindK > .5 && kindK < 2.5 && leafy.x > .5 && fract(sin(floor(float(gl_VertexID) / 4.) * 12.9898 + instanceMatrix[3].x * .37 + instanceMatrix[3].z * .71) * 43758.5453) < uSea.y * .93) transformed = vec3(0.);`);
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec4 uSea; uniform float uSnow, uNight; varying float vKind; varying vec3 vLeafy, vBark, vAt;")
+      .replace("#include <map_fragment>", "#include <map_fragment>\n{ vec2 texel = vMapUv * vec2(textureSize(map, 0)); float lod = .5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))); diffuseColor.a *= 1. + .30 * max(0., lod); }")
+      .replace("#include <color_fragment>", `{ vec3 tex = diffuseColor.rgb; float vivid = max(tex.r, max(tex.g, tex.b)) - min(tex.r, min(tex.g, tex.b)); vec3 sc = vColor;
+  if (vKind > 1.5 && vKind < 2.5) sc = mix(sc, vec3(.22, .40, .09), uSea.z); else if (vKind > 2.5 && vKind < 3.5) sc = mix(sc, vec3(.20, .30, .10), uSea.w);
+  if (vKind > .5 && vKind < 2.5) { sc = mix(sc, vKind > 1.25 && vKind < 1.5 ? vec3(.80, .55, .06) : vKind > 1.05 ? vec3(.58, .13, .05) : mix(vec3(.55, .25, .05), vec3(.62, .40, .08), fract(vBark.r * 37. + floor(vAt.x / 9.) * .37)), uSea.x); sc = mix(sc, vec3(.24, .13, .055), uSea.y); }
+  else if (vKind > 4.5) sc = mix(sc, vec3(.25, .22, .10), uSea.y * .75 + uSea.x * .2); else if (vKind > 3.5) sc = mix(sc, vec3(.46, .36, .16), uSea.y * .9 + uSea.x * .45);
+  vec3 leaf = tex * sc;
+  if (vLeafy.x < .5) diffuseColor.rgb = tex * vBark * 2.2; else if (vLeafy.x < 1.5) diffuseColor.rgb = leaf * 1.5;
+  else if (vLeafy.x < 2.5 || (vLeafy.x > 3.5 && vLeafy.x < 4.5)) { diffuseColor.rgb = mix(leaf * 1.3, min(tex, vec3(.34, .46, .20)) * 1.5, smoothstep(.06, .20, vivid) * (1. - uSea.y)); if (vLeafy.x > 3.) diffuseColor.a = 1.; }
+  else if (vLeafy.x < 3.5) diffuseColor.rgb = tex * vec3(.30, .46, .16) * 1.1; else if (vLeafy.x < 5.5) diffuseColor.rgb = tex * vec3(.23, .40, .075) * 1.5; else { diffuseColor.rgb = leaf * 1.3; diffuseColor.a = 1.; if (uSea.y > .5 && vKind > .5 && vKind < 2.5) discard; }
+  if (vLeafy.x > .5) diffuseColor.rgb *= vKind > 1.5 && vKind < 3.5 ? .92 : vKind < .5 ? 1.25 : .72; diffuseColor.rgb *= vLeafy.y; if (uSnow > 0. && vLeafy.x > .5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.74, .79, .86) * (.6 + .5 * vLeafy.y), uSnow * smoothstep(.35, .8, vNormal.y * .7 + vLeafy.y * .35)); }`)
+      .replace("#include <emissivemap_fragment>", "if (vLeafy.x > .5) totalEmissiveRadiance += diffuseColor.rgb * .16 * (1. - uNight);")
+      .replace("#include <normal_fragment_begin>", "float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;");
+  };
+  material.customProgramCacheKey = () => "map-foliage"; return material;
+}
+const mapShapes = new Map();
+/** 한 랜드마크의 나무 전부. 돌려주는 묶음의 userData.leaf(자세히) 로 가까이서는 잎이 많은 나무, 멀리서는 가벼운 나무를 보여요 */
+export function makeMapFoliage(data, U, low) {
+  const group = new THREE.Group(), near = new THREE.Group(), far = new THREE.Group(), sets = new Map(), rand = random(2027), hsl = {}, C = new THREE.Color(), pose = new THREE.Object3D(); group.name = "잎"; group.add(near, far);
+  const put = (family, kind, o) => { const k = `${family}:${kind}`; if (!sets.has(k)) sets.set(k, []); sets.get(k).push(o); };
+  for (const [x, y, z, h, k] of data.trees || []) { const kind = TREES[k] || "zelkova", s = h / 10; put("tree", kind, { x, y, z, sx: s * (.92 + rand() * .2), sy: s, yaw: rand() * 6.283, tint: PALETTE[kind][Math.floor(rand() * PALETTE[kind].length)], light: .86 + rand() * .24, kk: KIND_K[kind] ?? 0 }); }
+  for (const [x, y, z, r, ratio, k, hue, yaw] of data.bushes || []) { const kind = BUSHES[k] || "shrub"; put("bush", kind, { x, y, z, sx: r, sy: r * ratio, yaw: yaw ?? rand() * 6.283, tint: hue || PALETTE[kind]?.[Math.floor(rand() * PALETTE[kind].length)] || ["#f0a3c0", "#e57fa8", "#f7dbe6"][Math.floor(rand() * 3)], light: .9 + rand() * .18, kk: KIND_K[kind] ?? 0, deep: kind === "hedge" ? ratio * .8 : 0 }); }
+  for (const [x, y, z, r, ry, hex] of data.clumps || []) {
+    C.set(hex).getHSL(hsl, THREE.SRGBColorSpace); if (hsl.h > .27 && hsl.h < .55) hsl.h = .27 + (hsl.h - .27) * .25; const pink = (hsl.h > .72 || hsl.h < .02) && (hsl.l > .55 || hsl.h > .72 && r > .6), gold = hsl.h > .08 && hsl.h < .165 && hsl.s > .4, red = hsl.h < .08 && !pink, flat = ry < r * .72 && !pink, kind = pink || (r < .6 && !(hsl.h > .16 && hsl.h < .45)) ? "blossom" : flat ? "needle" : r < 1.1 ? "fine" : "broad";
+    if (pink) hsl.l = Math.max(.86, hsl.l), hsl.s = Math.min(.75, hsl.s); else { hsl.l = Math.min(.54, hsl.l * 1.22 + .05); hsl.s = Math.min(.52, hsl.s * .94); } C.setHSL(hsl.h, hsl.s, hsl.l, THREE.SRGBColorSpace);
+    put("clump", kind, { x, y, z, sx: r * 1.06, sy: ry * 1.1, yaw: rand() * 6.283, tint: `#${C.getHexString()}`, light: .9 + rand() * .2, kk: r < .6 ? (pink ? 3 : 5) : pink ? 2 : flat ? 0 : gold || red ? 0 : 1 });
+  }
+  const material = mapLeafMaterial(U, low), tint = new THREE.Color();
+  for (const [name, items] of sets) {
+    const [family, kind] = name.split(":"), bark = new THREE.Color(BARK[kind] || "#6b5a4a"), parts = items.length > 5 ? 2 : 1;
+    for (let part = 0; part < parts; part++) { const mine = items.filter((_, i) => i % parts === part), seed = part + 1;
+      for (const [box, detail] of low ? [[far, 0]] : [[near, 1], [far, 0]]) {
+        const key = `${name}:${seed}:${detail}`; if (!mapShapes.has(key)) mapShapes.set(key, family === "tree" ? treeShape(kind, seed, detail) : family === "bush" ? bushShape(kind, seed, detail) : clumpShape(kind, seed, detail));
+        const base = mapShapes.get(key), geo = new THREE.BufferGeometry(); for (const a of Object.keys(base.attributes)) geo.setAttribute(a, base.attributes[a]); geo.setIndex(base.index);
+        const bt = new Float32Array(mine.length * 3), kk = new Float32Array(mine.length), mesh = new THREE.InstancedMesh(geo, material, mine.length);
+        mine.forEach((o, i) => { pose.position.set(o.x, o.y, o.z); pose.rotation.set(0, o.yaw, 0); pose.scale.set(o.sx, o.sy, o.deep ? o.sx * o.deep : o.sx); pose.updateMatrix(); mesh.setMatrixAt(i, pose.matrix); mesh.setColorAt(i, tint.set(o.tint).multiplyScalar(o.light)); bark.toArray(bt, i * 3); kk[i] = o.kk; });
+        geo.setAttribute("barkTint", new THREE.InstancedBufferAttribute(bt, 3)); geo.setAttribute("kindK", new THREE.InstancedBufferAttribute(kk, 1)); mesh.castShadow = kind !== "grass"; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.userData.leaf = true; box.add(mesh);
+      } }
+  }
+  near.visible = false; group.userData.leaf = (close) => { if (low) return false; const was = near.visible; near.visible = close; far.visible = !close; return was !== close; }; return group;
+}

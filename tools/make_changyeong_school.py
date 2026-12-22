@@ -21,7 +21,7 @@
 """
 import os, sys, math, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from glbkit import Mesh, save_small, hexcol, mix, _soft
+from glbkit import Mesh, save_small, hexcol, mix, _soft, map_foliage, clump_mark
 
 # ── 건물 좌표 (OSM way 1371019288 의 네 모서리로 잡음) ─────────────────────────────
 O = np.array([0.45, 0.375])                     # 네 모서리의 가운데 (지도 x, z)
@@ -878,6 +878,7 @@ def terrace(m, rng):
 # ── 나무·작은 것들 ───────────────────────────────────────────────────────────
 def pad(m, x, y, z, r, ry, col, rng, seg=6):
     """잎 방석: 아래는 납작하고 위는 둥근, 가장자리가 들쭉날쭉한 덩어리. 위쪽이 더 밝아요."""
+    if map_foliage() and r > 0.34: rng.uniform(0.82, 1.15, seg); rng.uniform(0, 1); clump_mark(m, (x, y + ry * 0.25, z), (r, ry * 0.8, r), 0.0, col); return
     ys = [-0.5, -0.2, 0.25, 0.7, 1.0]; rs = [0.0, 0.9, 1.0, 0.72, 0.0]
     jit = rng.uniform(0.82, 1.15, seg); rot = rng.uniform(0, 2 * math.pi)
     shades = [0.72, 0.85, 1.0, 1.08, 1.15]

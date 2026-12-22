@@ -138,6 +138,7 @@ def mix(a, b, t):
 def ground(m, rfun, col_in, col_out, rings=6, seg=48, y=0.0, hfun=None, colfun=None, drop=0.6):
     """가장자리가 들쭉날쭉한 둥근 땅. rfun(theta) = 가장자리 반지름. 가장자리는 drop 만큼 낮아지며 끝납니다.
     hfun(x, z) 로 높이를, colfun(x, z, t) 로 색을 바꿀 수 있습니다 (t = 가운데 0 → 가장자리 1)."""
+    if map_foliage(): return _map_ground(m, rfun, col_in, col_out, rings, seg, y, hfun, colfun)
     th = np.linspace(0, 2 * np.pi, seg + 1)
     rs = np.linspace(0, 1, rings + 1) ** 0.8
     def P(i, j):
@@ -151,6 +152,24 @@ def ground(m, rfun, col_in, col_out, rings=6, seg=48, y=0.0, hfun=None, colfun=N
             col = colfun(cx, cz, t) if colfun else mix(col_in, col_out, t ** 2)
             if i == 0: m.tri(a, c, d, col)
             else: m.quad(a, b, c, d, col)
+
+def fade_col(col, keep):
+    """지도 위 땅의 가장자리 색: keep 1 = 다 보임 → 0 = 다 흩어짐. landmarks-3d.js 가 재질 번호(221~251)를 읽어 풀숲처럼 흩어지게 해요."""
+    return tagged(col, int(round(221 + 30 * float(np.clip(keep, 0, 1))))) if keep < 0.995 else col
+
+
+def _map_ground(m, rfun, col_in, col_out, rings, seg, y, hfun, colfun, reach=0.24, skirt=5):
+    """지도용 땅(FOLIAGE=2): 색을 꼭짓점마다 부드럽게 섞고, 바깥으로 한 겹 더 뻗어 지도 높이까지 내려가며 흩어져요."""
+    n = max(rings * 2, 14); sg = seg * 2; th = np.linspace(0, 2 * np.pi, sg + 1); rs = list(np.linspace(0, 1, n + 1) ** 0.85) + [1 + reach * (k + 1) / skirt for k in range(skirt)]
+    def P(i, j):
+        t = rs[i]; R = rfun(th[j % sg]); x, z = R * t * np.cos(th[j % sg]), R * t * np.sin(th[j % sg]); k = min(1.0, max(0.0, (t - 1) / reach)); u = min(t, 1.0); hx, hz = R * u * np.cos(th[j % sg]), R * u * np.sin(th[j % sg])
+        h = (hfun(hx, hz) if hfun else 0) * (1 - k * k * (3 - 2 * k)); c = colfun(hx, hz, u * 0.8) if colfun else mix(col_in, col_out, u * u * 0.8); return np.array([x, y + h + 0.05 * k, z]), c
+    G = [[P(i, j) for j in range(sg + 1)] for i in range(len(rs))]
+    for i in range(len(rs) - 1):
+        keep = 1.0 if i < n else 1 - ((rs[i] + rs[i + 1]) / 2 - 1) / reach
+        for j in range(sg):
+            q = [G[i][j], G[i][j + 1], G[i + 1][j + 1], G[i + 1][j]]; b = len(m.p); m.p += [v[0] for v in q]; m.c += [fade_col(v[1], keep) for v in q]; m.i += [b, b + 2, b + 3] if i == 0 else [b, b + 1, b + 2, b, b + 2, b + 3]
+
 
 class _Ghost:
     """모양은 버리고 꼭대기 높이만 재는 가짜 모형(나무 난수를 똑같이 쓰려고)."""
@@ -212,6 +231,7 @@ def _trunk(m, a, b, r0, r1, col, n=9):
 def leaf_clump(m, c, rad, yaw, col, under=None, seed=0, n=14, k=8, lump=1.0, top=None):
     """나무 잎 덩이 (2026-12-12): 울퉁불퉁한 둥근 덩이. 위는 햇빛 받은 밝은 색 → 아래는 그늘색으로 점마다 부드럽게 바뀌어요.
     rad = (앞뒤, 위아래, 옆) 반지름. 같은 seed 면 같은 모양. 법선을 부드럽게 넣으면(glbkit CREASE) 매끈한 잎 뭉치가 돼요."""
+    if map_foliage() and lump > 0 and max(rad) > 0.34: clump_mark(m, c, rad, yaw, col); return
     g = np.random.default_rng(int(seed) & 0x7FFFFFFF)
     D = g.normal(size=(11, 3)); D /= np.linalg.norm(D, axis=1, keepdims=True); A = g.uniform(0.08, 0.2, 11) * lump   # 잎 뭉치가 여럿 모인 듯 울퉁불퉁
     ph0 = g.uniform(0, 2 * np.pi); f1, f2 = g.uniform(0, 2 * np.pi, 2)
@@ -252,8 +272,17 @@ def shade_(c, k): return mix(c, np.zeros(3), k)
 # 세모는 모형을 옮기거나 돌려도 따라다니고, 저장할 때 뽑아 장면 설명(extras.foliage)에 [x, y, z, 키, 종류] 로 적어요.
 FOL_KINDS = ["zelkova", "pine", "cherry", "blossom", "maple", "redmaple", "ginkgo", "plane", "bonsai", "ginkgot", "oldpine"]
 _FR, _FG = 0.98765432, 0.12345678
-FOLIAGE = {"trees": [], "bushes": []}
-def foliage_on(): return os.environ.get("FOLIAGE") == "1"
+FOLIAGE = {"trees": [], "bushes": [], "clumps": []}
+def clump_mark(m, c, rad, yaw, col):
+    """잎 덩이 자리 표시: 가운데·위 끝·옆 끝. 앞의 두 점은 표시 색, 셋째 점은 잎 색."""
+    x, y, z = (float(v) for v in c); k = len(m.p); w = (float(rad[0]) + float(rad[2])) / 2
+    m.p += [np.array([x, y, z]), np.array([x, y + float(rad[1]), z]), np.array([x + w * np.cos(yaw), y, z - w * np.sin(yaw)])]
+    m.c += [[_FR, _FG, 0.93], [_FR, _FG, 0.93], [float(v) for v in col[:3]]]; m.i += [k, k + 1, k + 2]
+
+
+# FOLIAGE=2 (지도에 세우는 랜드마크): 나무 자리에 더해, 잎 덩이(leaf_clump)도 자리·크기·색만 적어 두고 그리는 쪽(landmarks-3d.js)이 진짜 잎 뭉치를 세워요.
+def foliage_on(): return os.environ.get("FOLIAGE") in ("1", "2")
+def map_foliage(): return os.environ.get("FOLIAGE") == "2"
 
 
 def tree_mark(m, x, y, z, h, kind, post=True):
@@ -273,19 +302,25 @@ def take_foliage(mesh):
     C = np.asarray([c[:3] for c in mesh.c], float); hit = (np.abs(C[:, 0] - _FR) < 1e-7) & (np.abs(C[:, 1] - _FG) < 1e-7)
     if not hit.any(): return mesh
     I = np.asarray(mesh.i, np.int64).reshape(-1, 3); mine = hit[I].all(1); P = mesh.p
+    leaf = hit[I[:, 0]] & hit[I[:, 1]] & ~hit[I[:, 2]] & (np.abs(C[I[:, 0], 2] - 0.93) < 1e-6)
+    for a, b, c in I[leaf]:
+        p, q, r = (np.asarray(P[k], float) for k in (a, b, c))
+        FOLIAGE["clumps"].append([round(float(p[0]), 2), round(float(p[1]), 2), round(float(p[2]), 2), round(float(np.linalg.norm(r - p)), 2), round(float(np.linalg.norm(q - p)), 2), _hex(C[c])])
     for a, b, c in I[mine]:
         p, q, r = (np.asarray(P[k], float) for k in (a, b, c)); k = C[a, 2]; h = float(np.linalg.norm(q - p))
         if k < 0.6: FOLIAGE["trees"].append([round(float(p[0]), 2), round(float(p[1]), 2), round(float(p[2]), 2), round(h, 2), int(round((k - 0.25) * 100))])
         else:
             w = float(np.linalg.norm(r - p)); FOLIAGE["bushes"].append([round(float(p[0]), 2), round(float(p[1]), 2), round(float(p[2]), 2), round(w, 2), round(h / max(w, 1e-6), 2), int(round((k - 0.65) * 100))])
-    out = Mesh(); out.p, out.c = mesh.p, mesh.c; out.i = I[~mine].ravel().tolist()
+    out = Mesh(); out.p, out.c = mesh.p, mesh.c; out.i = I[~(mine | leaf)].ravel().tolist()
     if getattr(mesh, "people", None): out.people = mesh.people
     return out
 
 
 def _with_foliage(extras):
-    if not (FOLIAGE["trees"] or FOLIAGE["bushes"]): return extras
-    ex = dict(extras or {}); ex["foliage"] = {"trees": list(FOLIAGE["trees"]), "bushes": list(FOLIAGE["bushes"])}; print("foliage", len(FOLIAGE["trees"]), len(FOLIAGE["bushes"])); FOLIAGE["trees"].clear(); FOLIAGE["bushes"].clear(); return ex
+    if not any(FOLIAGE.values()): return extras
+    ex = dict(extras or {}); ex["foliage"] = {k: list(v) for k, v in FOLIAGE.items() if v}; print("foliage", {k: len(v) for k, v in FOLIAGE.items() if v})
+    for v in FOLIAGE.values(): v.clear()
+    return ex
 
 
 def tree(m, x, z, rng, kind="round", h=None, y0=0.0, trunk="#6b4f37"):
