@@ -287,8 +287,9 @@ function clearView(C, v, dt) {
   if (C.hand) { C.lift = 0; return; }
   C.lift = (C.lift || 0) + ((C.want || 0) - (C.lift || 0)) * (1 - Math.exp(-dt * 2.6));
 }
-function followStep(dt) {
-  const f = follow, v = f.v, want = Math.atan2(v.tx, -v.tz) * 57.29578, a = 1 - Math.exp(-dt * (rate > 5 ? 8 : 2.2)); f.brg += wrap(want - f.brg) * a; f.yaw += f.turn * dt; if (f.push) f.zoom = Math.min(19, f.zoom + f.push * dt); f.k = Math.min(1, f.k + dt / f.dur);
+function followStep(dt, real = dt) {
+  const f = follow, v = f.v, want = Math.atan2(v.tx, -v.tz) * 57.29578, a = 1 - Math.exp(-dt * (rate > 5 ? 8 : 2.2)); f.brg += wrap(want - f.brg) * a; f.yaw += f.turn * dt; if (f.push) f.zoom = Math.min(19, f.zoom + f.push * dt); f.k = Math.min(1, f.k + real / f.dur);   // 지도를 불러오느라 버벅여도 날아가는 시간은 늘어지지 않게
+ 
   clearView(f, v, dt);
   const e = f.k * f.k * (3 - 2 * f.k), pitch = Math.max(24, f.pitch - (f.lift || 0)), [lng, lat] = focus(v), F = f.from, b = f.brg + f.yaw;
   if (e >= 1) map.jumpTo({ center: [lng, lat], zoom: f.zoom, pitch, bearing: b }); else { const far = Math.hypot((lng - F.center[0]) * 88, (lat - F.center[1]) * 111), dip = Math.max(0, Math.min(4, Math.log2(far + 1) - 0.6)) * Math.sin(Math.PI * e) * (F.zoom > 13 ? 1 : 0.15); map.jumpTo({ center: [lerp(F.center[0], lng, e), lerp(F.center[1], lat, e)], zoom: lerp(F.zoom, f.zoom, e) - dip, pitch: lerp(F.pitch, pitch, e), bearing: F.bearing + wrap(b - F.bearing) * e }); }
@@ -358,13 +359,13 @@ const perf = { t: 0, n: 0, lv: 0, base: 0 };
 function tune(ms) { perf.t += ms; if (++perf.n < 80) return; const avg = perf.t / perf.n; perf.t = perf.n = 0; if (avg > (COARSE ? 46 : 34) && perf.lv < 2) { perf.base ||= map.getPixelRatio(); perf.lv++; map.setPixelRatio(perf.base * [1, 0.82, 0.68][perf.lv]); } }
 function untune() { if (perf.lv) map.setPixelRatio(perf.base); perf.lv = perf.t = perf.n = 0; perf.base = 0; }
 function tick(now) {
-  if (!on) return; requestAnimationFrame(tick); const dt = Math.min(0.1, (now - last) / 1000);
+  if (!on) return; requestAnimationFrame(tick); const real = Math.min(0.5, (now - last) / 1000), dt = Math.min(0.1, real);
   const slow = COARSE ? 30 : 15, gapMs = now - frameAt, busy = follow || tour || rate >= 10 || map.isMoving(); if (now - frameAt < (busy ? slow : 90)) return; frameAt = now; last = now; if (busy && gapMs < 250) tune(gapMs);
   if (document.hidden) return;
   T += dt * rate; if (T >= T1) { if (playing) dayDone(); else T -= DAY; }
   busTick++; const skip = COARSE && rate < 5 && busTick % 3; sim.update(T, fleet.showBus && busReady && !skip);
   const S = sunAt(day.yday, T % DAY); fleet.setSky(S); const p = S.alt > 4 ? "day" : S.alt > -7 ? (S.am ? "dawn" : "dusk") : "night"; if (p !== phase) { phase = p; dress(p); }
-  if (tour) tourStep(now); if (follow) followStep(dt); { const z = map.getZoom(); if (z < 12.5) thin(true); else if (z > 12.8) thin(false); }
+  if (tour) tourStep(now); if (follow) followStep(dt, real); { const z = map.getZoom(); if (z < 12.5) thin(true); else if (z > 12.8) thin(false); }
   if (sel && follow && fleet.mpp) { const L = sel.run.info ? level(sel.run.info, sel.p).y : 0, s = (focus(sel), fleet.screen(spot.x, L + 7, spot.z)); tag.hidden = !s || Boolean(tour); if (s) { tag.style.transform = `translate(${s[0].toFixed(1)}px, ${s[1].toFixed(1)}px)`; const t = `${sel.run.name} · ${sel.stop >= 0 ? `${sel.run.stops[sel.stop]} 도착` : sel.run.stops[sel.next] === sel.run.pass ? `${sel.run.pass}역 통과` : `다음 ${sel.run.stops[sel.next]}`}`; if (tag.textContent !== t) { tag.textContent = t; tag.style.setProperty("--c", sel.run.color); } } } else tag.hidden = true;
   if (now - uiAt > (rate > 30 ? 120 : 300)) { uiAt = now; hud(now); }
   map.triggerRepaint();
