@@ -3,6 +3,7 @@
 // 창문은 뚫려 있어서 그 너머로 지도(바깥 풍경)가 보여요. transit.js 가 타 보기를 시작할 때 불러와요.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+CanvasRenderingContext2D.prototype.roundRect ||= function (x, y, w, h) { this.rect(x, y, w, h); };   // 옛 아이폰·아이패드에는 둥근 네모 그리기가 없어요
 
 let renderer = null, scene = null, camera = null, cabin = null, canvas = null, swayT = 0;
 const eye = { x: 0, y: 0, z: 0 };
@@ -120,7 +121,10 @@ function human(parent, x, y, z, yaw, seed, pose = "sit", opts = {}) {
     else { E = [sx * 0.2, sh - 0.26, phone && sx > 0 ? 0.06 : 0]; H = phone && sx > 0 ? [0.12, sh - 0.18, 0.26] : [sx * 0.205, sh - 0.52, 0.03]; }
     limb(g, S, E, 0.046, top); limb(g, E, H, 0.04, r(10) < 0.35 ? skin : top); part(g, "ball", null, skin, H[0], H[1], H[2], 0.045, 0.045, 0.05);
   }
-  if (phone) part(g, "box", null, hmat(0x15171a), pose === "sit" ? 0 : 0.12, sh - (pose === "sit" ? 0.17 : 0.14), pose === "sit" ? 0.33 : 0.3, 0.075, 0.13, 0.012).rotation.x = -0.6;
+  if (phone) {   // 휴대폰: 켜진 화면은 얼굴 쪽을 봐요
+    const px = pose === "sit" ? 0 : 0.12, py = sh - (pose === "sit" ? 0.165 : 0.135), pz = pose === "sit" ? 0.33 : 0.3;
+    part(g, "box", null, hmat(0x15171a), px, py, pz, 0.062, 0.115, 0.012).rotation.x = -0.75; part(g, "box", null, hmat(0xbfe6ff), px, py + 0.0045, pz - 0.0045, 0.052, 0.098, 0.006).rotation.x = -0.75; part(g, "ball", null, skin, px, py - 0.052, pz + 0.018, 0.04, 0.032, 0.034);
+  }
   // 다리·신발
   g.userData.mats = { pants, shoe };
   if (!opts.noLegs) for (const sx of [-1, 1]) {
