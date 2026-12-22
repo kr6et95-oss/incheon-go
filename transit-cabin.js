@@ -12,15 +12,19 @@ const mat = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, side: THREE
 // 진짜 조명을 여러 개 두는 대신 재질마다 계산 몇 줄만 더해서 휴대폰에서도 가벼워요. 역에 들어서면 터널과 선로는 역이 있는 만큼 잘라 내요(uClip).
 const LUX = { uCab: { value: new THREE.Vector4(0, 1.45, -1.3, 0.94) }, uCabZ: { value: new THREE.Vector2(-2.6, 200) }, uTube: { value: new THREE.Vector2(0.665, 0.066) }, uCave: { value: 0 }, uRun: { value: 0 }, uSun: { value: new THREE.Vector4(0.5, 0.6, -0.4, 1) }, uWin: { value: new THREE.Vector4(-0.44, 0.36, 5, 0) }, uClip: { value: new THREE.Vector2(1e4, -1e4) } };
 const LUX_HEAD = `uniform vec4 uCab; uniform vec2 uCabZ; uniform vec2 uTube; uniform float uCave, uRun, uGloss, uKind; uniform vec4 uSun; uniform vec4 uWin; uniform vec2 uClip; varying vec3 vLux; varying float vGl;
-float tubeS(float x, float b) { float d = abs(abs(x) - uTube.x) - uTube.y; return 1. - smoothstep(-b, b, d); }
+${St.WX_GLSL}float tubeS(float x, float b) { float d = abs(abs(x) - uTube.x) - uTube.y; return 1. - smoothstep(-b, b, d); }
 float winZ(float z) { if (uWin.w > .5) { float q = abs(fract((z - uCabZ.x) / uWin.z) - .5) * 2.; return smoothstep(1., .88, q); } float q = mod(z - uCabZ.x, uWin.z) - uWin.z * .5; float a = abs(q); float d = smoothstep(.10, .16, a) * smoothstep(.56, .50, a); float w = smoothstep(1.26, 1.34, a) * smoothstep(2.44, 2.38, a); return max(d, w); }
 `;
 const LUX_BODY = `
-  { vec3 p = vLux, nw = inverseTransformDirection(normal, viewMatrix), vw = normalize(cameraPosition - p); float gl = max(uGloss, vGl);
+  { vec3 wk = vec3(.5);
+#if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
+    wk = vColor.rgb;
+#endif
+    vec3 p = vLux, nw = inverseTransformDirection(normal, viewMatrix), vw = normalize(cameraPosition - p); float gl = max(uGloss, vGl);
     if (uKind > .95 && p.z > uClip.x && p.z < uClip.y) discard;
     float inside = step(abs(p.x - uCab.x), uCab.y + .10) * step(uCab.z - .10, p.y) * step(p.y, uCab.w + .16) * step(uCabZ.x - .35, p.z) * step(p.z, uCabZ.y);
     if (uKind < .5 && inside > .5) {
-      vec3 r = reflect(-vw, nw); float H = uCab.w - uCab.z, h = clamp((p.y - uCab.z) / H, 0., 1.), x = p.x - uCab.x, up = max(nw.y, 0.), dn = max(-nw.y, 0.), wl = 1. - abs(nw.y), day = 1. - uCave;
+      vec3 r = reflect(-vw, nw); float H = uCab.w - uCab.z, h = clamp((p.y - uCab.z) / H, 0., 1.), x = p.x - uCab.x, up = max(nw.y, 0.), dn = max(-nw.y, 0.), wl = 1. - abs(nw.y), day = (1. - uCave) * uDay;
       float e = 0.; for (int i = 0; i < 2; i++) { vec2 d = vec2((i == 0 ? -uTube.x : uTube.x) - x, uCab.w - .02 - p.y); float l = length(d); e += max(dot(nw.xy, d / max(.02, l)), 0.) / (.62 + l * .85); }
       float d0 = max(abs(abs(x) - uTube.x) - uTube.y, 0.), side = smoothstep(0., .30, uCab.y - abs(x)), E = up * (.50 + .10 * side) + wl * mix(.40, .60, smoothstep(0., .8, h)) + dn * (.50 + .40 * exp(-d0 * 2.6)) + e * .27; E *= mix(.62, 1., smoothstep(-.02, .42, h + wl * .12));
       E = mix(E, E * .80 + day * (.24 * up + .20 * wl * smoothstep(0., .5, h) + .14 * dn), day);
@@ -29,19 +33,23 @@ const LUX_BODY = `
         float sx = uSun.x > 0. ? 1. : -1., t = (sx * (uCab.y - .02) - x) / uSun.x, wy = p.y + uSun.y * t, wz = p.z + uSun.z * t, m = step(.03, t) * smoothstep(uWin.x - .03, uWin.x + .03, wy) * (1. - smoothstep(uWin.y - .03, uWin.y + .03, wy)) * winZ(wz) * max(dot(nw, uSun.xyz), 0.); col += diffuseColor.rgb * vec3(1.35, 1.22, 1.0) * m * uSun.w * day; }
       float fr = pow(clamp(1. - dot(nw, vw), 0., 1.), 3.6), S = 0.; if (r.y > .02) { float t = (uCab.w - .02 - p.y) / r.y; S = tubeS(x + r.x * t, .012 + t * mix(.16, .016, gl)) * step(uCabZ.x, p.z + r.z * t) * smoothstep(.02, .20, r.y); }
       col += vec3(1., .985, .95) * S * gl * (.13 + .85 * fr) + vec3(.80, .88, .95) * gl * fr * mix(.10, .30, day) * (1. - step(.6, dn));
-      if (diffuseColor.a < .6) { float q = S * mix(.10, .42, uCave) + fr * mix(.12, .26, uCave); col = mix(outgoingLight * .5, vec3(.90, .95, 1.), clamp(q * 1.5, 0., 1.)); diffuseColor.a = min(.88, diffuseColor.a * mix(.5, 1., uCave) + q); }
+      if (diffuseColor.a < .6) { float q = S * mix(.10, .42, uCave) + fr * mix(.12, .26, uCave); col = mix(outgoingLight * .5, vec3(.90, .95, 1.), clamp(q * 1.5, 0., 1.)); diffuseColor.a = min(.88, diffuseColor.a * mix(.5, 1., uCave) + q);
+        if (uWx.w > .04 && wl > .6 && uCave < .5 && ((abs(nw.x) > .6 && abs(x) > uCab.y - .14) || (abs(nw.z) > .6 && p.z < uCabZ.x + .4))) {   // 창에 맺혀 흘러내리는 빗방울
+          vec2 u = (abs(nw.x) > .6 ? vec2(p.z, p.y) : p.xy) * vec2(34., 21.); float cn = floor(u.x), sp = wxH(vec2(cn, 3.)); u.y += uTm * (.12 + sp * sp * 2.4); vec2 c = floor(u), f = fract(u) - .5; float h2 = wxH(c + 5.); vec2 q2 = f - (vec2(wxH(c + 3.), wxH(c + 7.)) - .5) * .5; float dd = length(q2 * vec2(1., .75)), rr = .09 + .17 * wxH(c + 11.), m2 = step(h2, .12 + .34 * uWx.w) * smoothstep(rr, rr * .55, dd), hl = smoothstep(rr * .5, 0., length(q2 - vec2(-.04, .06)));
+          col = mix(col, uWxC * (.55 + .6 * step(q2.y, 0.)) + hl * .5, m2); diffuseColor.a = max(diffuseColor.a, m2 * .34); }
+      }
       outgoingLight = col + totalEmissiveRadiance;
     } else if (uKind > 1.5) {   // 터널: 10 m 마다 있는 벽등
       float dz = mod(p.z - uRun + 5., 10.) - 5., sd = p.x > -1.9 ? 1. : -1.; vec3 lp = vec3(-1.9 + sd * (uKind - .12), 1.02, p.z - dz), d = lp - p; float l2 = dot(d, d), nd = max(dot(nw, normalize(d)), 0.); vec3 r = reflect(-vw, nw), dl = normalize(d);
       outgoingLight = diffuseColor.rgb * vec3(1., .86, .64) * ((nd * 3.6 + .5) / (.40 + l2 * .40) * 1.25 + .055) + vec3(1., .85, .6) * pow(max(dot(r, dl), 0.), 24.) * gl * .5 / (.3 + l2 * .2) + diffuseColor.rgb * vec3(.9, .95, 1.) * smoothstep(-60., -4., p.z) * step(p.z, -2.) * .10;
-    } 
+    } else if (uKind > .8) outgoingLight = wxOut(outgoingLight, diffuseColor.rgb, p, nw, vw, 0., wk);
     outgoingLight = mix(vec3(dot(outgoingLight, vec3(.2126, .7152, .0722))), outgoingLight, .86); }
 `;
 const CL = [new Map(), new Map(), new Map(), new Map(), new Map()];   // 0 차 안 · 1 거리 · 2 터널 · 3 들어오는 차의 겉모습(잘라 내지 않아요) · 4 선로(서서히 사라져서 재질을 따로 둬요)
 function lit(m, kind = 0) {   // 재질의 복제본에 조명 계산을 얹어요(역 화면과 같은 재질을 나눠 쓰므로 원본은 건드리지 않아요). kind 0 차와 거리, 1 선로(역에서 잘라 냄), 2 터널
-  if (!m?.isMeshLambertMaterial || m.userData.lux || m.userData.stn) return m; let c = CL[kind].get(m); if (c) return c; c = m.clone(); c.userData = { ...m.userData, lux: true }; const own = { uGloss: { value: m.vertexColors ? 0 : m.userData.gloss ?? 0.12 }, uKind: { value: [0, 1, TW, 0.9, 1][kind] } }; c.addEventListener("dispose", () => { if (CL[kind].get(m) === c) CL[kind].delete(m); });
-  c.onBeforeCompile = (s) => { Object.assign(s.uniforms, LUX, own); s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float aGl; varying vec3 vLux; varying float vGl;").replace("#include <project_vertex>", "#include <project_vertex>\nvLux = (modelMatrix * vec4(transformed, 1.)).xyz; vGl = aGl;"); s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\n" + LUX_HEAD).replace("#include <opaque_fragment>", LUX_BODY + "#include <opaque_fragment>"); };
-  c.customProgramCacheKey = () => "lux4"; CL[kind].set(m, c); m.addEventListener("dispose", () => { CL[kind].delete(m); c.dispose(); }); return c;
+  if (!m?.isMeshLambertMaterial || m.userData.lux || m.userData.stn) return m; let c = CL[kind].get(m); if (c) return c; c = m.clone(); if (m.userData.leaf) c.color = m.color; c.userData = { ...m.userData, lux: true }; const own = { uGloss: { value: m.vertexColors ? 0 : m.userData.gloss ?? 0.12 }, uKind: { value: [0, 1, TW, 0.9, 1][kind] }, uPan: { value: m.userData.win || 0 }, uDry: { value: m.userData.people ? 1 : 0 } }; c.addEventListener("dispose", () => { if (CL[kind].get(m) === c) CL[kind].delete(m); });
+  c.onBeforeCompile = (s) => { Object.assign(s.uniforms, LUX, St.SKYU, own); s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float aGl; varying vec3 vLux; varying float vGl;").replace("#include <project_vertex>", "#include <project_vertex>\nvLux = (modelMatrix * vec4(transformed, 1.)).xyz; vGl = aGl;"); s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\n" + LUX_HEAD).replace("#include <opaque_fragment>", LUX_BODY + "#include <opaque_fragment>"); };
+  c.customProgramCacheKey = () => "lux5"; CL[kind].set(m, c); m.addEventListener("dispose", () => { CL[kind].delete(m); c.dispose(); }); return c;
 }
 const litAll = (root, kind) => { root.traverse((o) => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map((m) => lit(m, kind)) : lit(o.material, kind); }); return root; };
 function box(g, w, h, d, x, y, z, m) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b); return b; }
@@ -265,16 +273,19 @@ function watchQuality() {   // 1.5초쯤마다: 한 장 그리는 데 평균 34 
   const now = performance.now(), d = now - Q.last; Q.last = now; if (d > 200) { Q.t = Q.n = 0; return; }
   Q.t += d; Q.n++; if (Q.n >= 90) { if (Q.t / Q.n > 34 && Q.level > 0) { Q.level--; applyQuality(); } Q.t = Q.n = 0; }
 }
-let sunL = null;
+let sunL = null, hemiL = null, skyS = null, heading = 0;
+/** 오늘의 하늘(sky.js)을 창밖의 빛과 차 안에 드는 햇빛에 옮겨요 */
+function followSky(s = window.IncheonSky?.now()) { if (!sunL) return; skyS = s || null; St.applySky(s, { hemi: hemiL, sun: sunL, base: [1.7, 1.5], keepDir: true }); setSun(heading); }
+window.IncheonSky?.on((s) => { if (cabin) followSky(s); });
 function ensure(host) {
   if (renderer) return;
   canvas = document.createElement("canvas"); canvas.className = "ride-cabin"; host.prepend(canvas);
   renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true }); renderer.setClearColor(0x000000, 0); renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.98;
-  scene = new THREE.Scene(); scene.add(new THREE.HemisphereLight(0xffffff, 0x8c8479, 1.7)); sunL = new THREE.DirectionalLight(0xfff4de, 1.5); sunL.position.set(0.5, 0.75, -0.4); scene.add(sunL);
+  scene = new THREE.Scene(); scene.add(hemiL = new THREE.HemisphereLight(0xffffff, 0x8c8479, 1.7)); sunL = new THREE.DirectionalLight(0xfff4de, 1.5); sunL.position.set(0.5, 0.75, -0.4); scene.add(sunL);
   camera = new THREE.PerspectiveCamera(60, 1, 0.05, 340); camera.rotation.order = "YXZ";
 }
 function size() { const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1; if (canvas.width !== Math.round(w * renderer.getPixelRatio()) || canvas.height !== Math.round(h * renderer.getPixelRatio())) renderer.setSize(w, h, false); camera.aspect = w / h; }
-function setSun(deg) { if (!sunL) return; const a = ((208 - deg) * Math.PI) / 180, el = 0.72; const x = Math.sin(a) * Math.cos(el), z = -Math.cos(a) * Math.cos(el), y = Math.sin(el); LUX.uSun.value.set(x, y, z, 1); sunL.position.set(x, y, z); }   // 해는 남서쪽 하늘에 — 차가 돌면 햇빛도 따라 돌아요
+function setSun(deg) { if (!sunL) return; heading = deg; const s = skyS, a = (((s ? s.az : 208) - deg) * Math.PI) / 180, el = s ? (Math.max(9, Math.min(62, s.night > 0.6 ? 40 : s.alt)) * Math.PI) / 180 : 0.72; const x = Math.sin(a) * Math.cos(el), z = -Math.cos(a) * Math.cos(el), y = Math.sin(el); LUX.uSun.value.set(x, y, z, s ? s.sunK * (1 - s.night) : 1); sunL.position.set(x, y, z); }   // 해는 남서쪽 하늘에 — 차가 돌면 햇빛도 따라 돌아요
 
 // ── 차 안 차리기: 모형 + 손님 ──
 const FLOOR = -1.3, ZF = -2.6;   // 열차: 바닥 높이, 맨 앞
@@ -324,7 +335,7 @@ window.IncheonCabin = {
       const m = V.makeBus({ color, ref: o.ref || name, dest: o.dest || "", stops: o.stops, view: "in", lcd: lcdTex, led: ledTex }), g = m.group; g.position.set(-0.5, RY, -2.3); cabin.add(g); const seats = crowd(g, m, -0.5, RY, -2.3, { seed: hash(`${name}|${o.dest}|${o.now ?? ""}`) % 389, hi: COARSE ? 5 : 8, bus: true, stand: 2 }); { const d = new THREE.Group(); P.human(d, m.driver.x, m.driver.y, m.driver.z, m.driver.yaw, 7, "sit", { drive: true }); g.add(d); } ride = { kind: "bus", model: m, seats };
       LUX.uCab.value.set(-0.5, B.W - 0.055, RY + B.FL, RY + B.HC); LUX.uTube.value.set(0, 0.075); LUX.uCabZ.value.set(-2.3, -2.3 + B.L); LUX.uWin.value.set(RY + 1.12, RY + 2.36, 1.45, 1);
     }
-    litAll(cabin, 0); scene.add(cabin); startQuality(); setSun(0);
+    litAll(cabin, 0); scene.add(cabin); startQuality(); followSky();
     introLen = intro ? 3.2 : 0; introT = 0; introAt = performance.now(); canvas.hidden = false; env.snap = true; env.open = intro ? 0 : 1;   // 걸어서 탔으면 문은 아직 열려 있어요
    
     if (intro) { const m = isRail ? V.makeTrain({ id: o.id, color, cars: Math.min(cars, 4), view: "out", names: o.names, now: o.now, dest: o.dest || name, num: o.num, near: 0 }) : V.makeBus({ color, ref: o.ref || name, dest: o.dest || "", stops: o.stops, view: "out" }); outside = new THREE.Group(); outside.add(m.group); crowd(m.group, m, 0, 0, 0, { seed: 5, hi: isRail ? 0 : 6, bus: !isRail }); if (!isRail) P.human(m.group, m.driver.x, m.driver.y, m.driver.z, m.driver.yaw, 7, "sit", { drive: true }); outside.visible = false; litAll(outside, 3); scene.add(outside); }
@@ -386,7 +397,7 @@ window.IncheonCabin = {
       if (isRail) { outside.position.set(0.4, -2.0, -34 + e * 20); outside.rotation.y = Math.PI + 0.5 - e * 0.2; camera.position.set(0, 0, 0); camera.rotation.set(-0.06, 0, 0); } else { outside.position.set(-0.5, RY, -34 * (1 - e) - 7.5); outside.rotation.y = Math.PI; camera.position.set(EDGE + 1.0, 0.05, -1.0); camera.rotation.set(-0.05, 0.28 + 0.12 * e, 0); outside.position.x = -LANE - 0.5; } renderer.render(scene, camera); if (introT >= introLen) { outside.visible = false; cabin.visible = true; } return;
     }
     for (const n of ride.seats.near || []) n.o.visible = Math.hypot(n.x - eye.x, n.z - eye.z) > 0.42;
-    LUX.uCave.value = ua; LUX.uRun.value = env.run; if (ride.needle) { const a = Math.PI * (1.2 - 1.4 * Math.min(1, speed * 0.72)); ride.needle.rotation.z += (a - ride.needle.rotation.z) * Math.min(1, dt * 5); }
+    St.SKYU.uTm.value = (performance.now() / 1000) % 3600; LUX.uCave.value = ua; LUX.uRun.value = env.run; if (ride.needle) { const a = Math.PI * (1.2 - 1.4 * Math.min(1, speed * 0.72)); ride.needle.rotation.z += (a - ride.needle.rotation.z) * Math.min(1, dt * 5); }
     swayT += dt * (4 + speed * 9);
     camera.position.set(eye.x + Math.sin(swayT * 0.7) * 0.006 * speed, eye.y + Math.sin(swayT) * 0.012 * speed, eye.z);   // eye: 열차 안을 걸어 다닐 때 눈의 자리
     camera.rotation.set((-lookDown * Math.PI) / 180, (-lookYaw * Math.PI) / 180, Math.sin(swayT * 0.5) * 0.004 * speed); renderer.render(scene, camera);

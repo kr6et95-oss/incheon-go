@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 _argv = sys.argv; sys.argv = [sys.argv[0]]
 import make_wolmi_sea_train as W                     # 철길 선·높이·역·열차 모양 (불러오기만, 지도 모형은 저장하지 않아요)
 sys.argv = _argv
-from glbkit import Mesh, hexcol, mix, save_parts, save_tile_groups
+from glbkit import Mesh, hexcol, mix, save_parts, save_tile_groups, foliage_on, tree_mark, bush_mark
 from walkkit import Rand, crowd_person, bench, blob, gull_body, gull_wing, scaled
 import shapely
 from shapely.geometry import LineString, Polygon, Point, box as sbox
@@ -195,7 +195,9 @@ for e in ld("wolmi-coast-osm.json"):
         for dd in np.arange(7.0, ol.length, 14.0):
             q = ol.interpolate(dd); x, z = q.x, q.y
             if PARK.contains(q) or TL.distance(q) < 7 or not LAND.contains(q) or math.hypot(x - TPARK0[0], z - TPARK0[1]) < 90: continue
-            r = rnd.u(1.9, 2.6); sc.cyl((x, z), 0.16, 0.13, LY, LY + 1.6, H("#6b5040"), seg=5)
+            r = rnd.u(1.9, 2.6)
+            if foliage_on(): rnd.i(4); rnd.u(0, 0.3); tree_mark(sc, x, LY, z, 2.4 + r * 1.9, ("zelkova", "ginkgo", "plane")[int(abs(x + z)) % 3]); continue
+            sc.cyl((x, z), 0.16, 0.13, LY, LY + 1.6, H("#6b5040"), seg=5)
             blob(sc, x, LY + 1.6 + r * 0.8, z, r, mix(FOREST[rnd.i(4)], H("#7aa04f"), rnd.u(0, 0.3)), seg=5)
 # ── 월미산: 꼭대기(전망대)로 갈수록 높아지는 숲 덮인 산. 철길 둘레는 낮게 깎아 기둥이 묻히지 않게 ─────
 HM = 98.0
@@ -223,6 +225,8 @@ while n_tree < 950 and tries < 20000:
     tries += 1; x, z = rnd.u(x0, x1), rnd.u(z0, z1)
     if not tp.contains(Point(x, z)) or math.hypot(x - PEAK[0], z - PEAK[1]) < 24 or TL.distance(Point(x, z)) < 13: continue
     y = hill_h(x, z); r = rnd.u(3.2, 5.6)
+    if foliage_on():                                                                       # 월미산 숲: 갈잎나무와 소나무·벚나무가 섞여 자라요
+        rnd.i(3); rnd.u(0, 0.35); q = int(abs(x * 3 + z * 7)) % 10; tree_mark(hill, x, y - 0.3, z, 4.5 + r * 1.35, "zelkova" if q < 4 else "pine" if q < 7 else "cherry" if q < 8 else "maple" if q < 9 else "blossom", post=False); n_tree += 1; continue
     blob(hill, x, y + r * 0.55, z, r, mix(FOREST[rnd.i(3)], H("#2f5a2a"), rnd.u(0, 0.35)), seg=5); n_tree += 1
 tick("trees"); print("trees", n_tree)
 

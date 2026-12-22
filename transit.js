@@ -665,7 +665,7 @@
     const ui = rideUi(); ui.hidden = false; ui.classList.remove("outside"); $('[data-ride="view"]', ui).textContent = "🎥 밖에서 보기"; ui.style.setProperty("--c", color); $(".ride-done", ui).hidden = true; $(".ride-dash", ui).hidden = false; $(".ride-sign", ui).hidden = false;
     $(".ride-badge", ui).textContent = name; $('[data-ride="speed"]', ui).textContent = "⏩ 빠르게"; ui.dataset.kind = kind; ui.classList.toggle("need-tap", !opt.tapped);
     document.body.classList.add("transit-riding"); $('[data-ride="sit"]', ui).textContent = "💺 앉기";
-    { const mine = ride; loadLive().then((L) => { if (ride === mine && !mine.done && !mine.outside) L.cityWalls(true); }).catch(() => { /* 창밖 건물에 창문이 없어도 괜찮아요 */ }); }   // 창밖 도시의 건물에 창문을 입혀요
+    { const mine = ride; loadLive().then((L) => { if (ride === mine && !mine.done && !mine.outside) { const Y = window.IncheonSky, ph = () => Y?.phase() || "day"; let was = ph(); L.cityWalls(true, was); Y?.rideDress(map); mine.offSky = Y?.on(() => { const p = ph(); if (ride !== mine || mine.done || p === was) return; was = p; L.cityWalls(false); L.cityWalls(true, p); }); } }).catch(() => { /* 창밖 건물에 창문이 없어도 괜찮아요 */ }); }   // 창밖 도시의 건물에 창문을 입혀요
     rideSign(`${ride.stops[0].name}${kind === "bus" ? "" : "역"}에서 타요`, `목적지: ${ride.goalName} · ${opt.tapped ? "내릴 역에 서면 '내리기'를 눌러요" : "먼저 카드를 찍어요"}`); chime();
     if (opt.walked) { Object.assign(ride.eye, kind === "bus" ? { x: 0.28, z: -0.15 } : { x: 0.42, z: 4.9 }); ride.look = kind === "bus" ? -75 : -90; ride.fresh = kind === "rail"; ride.lookTo = 0; ride.dwell = kind === "bus" ? ride.dwell : 2.8; ui.classList.remove("ride-fadeout"); ui.classList.add("ride-fadein"); setTimeout(() => ui.classList.remove("ride-fadein"), 900); if (kind === "rail") setTimeout(() => { if (ride && !ride.done) say("출입문 닫습니다."); }, 700); }
     else ui.classList.remove("ride-fadeout", "ride-fadein");
@@ -872,7 +872,7 @@
     const R = ride; if (!R) return; setOutside(false); R.done = true; ride = null; rideEl.querySelectorAll(".manner").forEach((b) => b.remove());   // 풀다 만 예절 문제가 다음 타기에 남지 않게
     rideEl.hidden = true; rideEl.classList.remove("has-cabin", "ride-fadeout", "ride-fadein"); document.body.classList.remove("transit-riding"); window.IncheonCabin?.hide();
     try { map.setVerticalFieldOfView?.(R.fov0); } catch { /* 그대로 */ }
-    window.IncheonTransitLive?.cityWalls(false); mapLabels(true);
+    R.offSky?.(); try { window.IncheonSky?.rideDress(null); } catch { /* 하늘 없이도 괜찮아요 */ } window.IncheonTransitLive?.cityWalls(false); mapLabels(true); window.IncheonSky?.refresh();
     if (R.kind === "bus") showBus(null); else if (!R.wasOn) setOn(false, false);
     if (!keepView) map.flyTo({ ...R.back, duration: 1400, essential: true }); else map.jumpTo({ center: map.getCenter() });   // 타는 동안 쉬던 색 지도가 지금 자리로 따라오게
   }

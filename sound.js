@@ -1127,6 +1127,23 @@
         return [s, s2, lfo(0.7, 0.02, g1.gain)];
       },
     },
+    // 비: 고르게 내리는 빗소리 + 가까이 떨어지는 굵은 방울
+    rain: {
+      bed(g) {
+        const s = loopSource(noiseBuffer, 1), f = filtered(s, "bandpass", 5200, 0.4), g1 = gainNode(0.10, g); f.connect(g1);
+        const s2 = loopSource(noiseBuffer, 0.7), f2 = filtered(s2, "lowpass", 900, 0.5), g2 = gainNode(0.07, g); f2.connect(g2);
+        return [s, s2, lfo(0.09, 0.025, g1.gain), lfo(0.17, 0.02, g2.gain)];
+      },
+      every: [0.15, 0.6], first: 0.3,
+      event(t, g) { tone(rand(1500, 3200), t, { dur: 0.025, type: "sine", gain: 0.006, attack: 0.002, bus: g, pan: rand(-0.8, 0.8), glideTo: rand(900, 1500) }); },
+    },
+    // 센 바람: 낮게 웅웅 (늘 있는 잔잔한 바람 wind 와 따로예요)
+    gale: {
+      bed(g) {
+        const s = loopSource(brownBuffer, 0.8), f = filtered(s, "bandpass", 420, 0.7), g1 = gainNode(0.30, g); f.connect(g1);
+        return [s, lfo(0.11, 0.16, g1.gain), lfo(0.07, 160, f.frequency)];
+      },
+    },
     // 나뭇잎 바람: 사락사락 (숲·나무 많은 곳)
     leaves: {
       bed(g) {
@@ -1337,10 +1354,17 @@
   }
   function applyAmbience() {
     if (!ctx) return;
-    const want = new Set(settings.music && (musicTimer || overrideAmb) ? (overrideAmb ?? regionAmb) : []);
+    const want = new Set(settings.music && (musicTimer || overrideAmb) ? [...(overrideAmb ?? regionAmb), ...skyAmb] : []);
     for (const name of [...ambLayers.keys()]) if (!want.has(name)) stopLayer(name);
     for (const name of want) if (!ambLayers.has(name) && AMB[name]) startLayer(name);
     applyLevels();
+  }
+
+  // 오늘의 날씨(sky.js → walk-3d·transit): 비·바람 소리를 배경에 얹어요. null 이면 거둬요
+  let skyAmb = [];
+  function weather(w) {
+    const want = []; if (w?.rain > 0.05) { want.push("rain"); layerLevel.set("rain", Math.min(1.2, 0.35 + w.rain * 0.85)); } if (w?.wind > 7) { want.push("gale"); layerLevel.set("gale", Math.min(1, (w.wind - 5) / 9)); }
+    const same = want.join() === skyAmb.join(); skyAmb = want; if (!ctx) return; if (!same) applyAmbience(); const t = ctx.currentTime; for (const k of want) ambLayers.get(k)?.g.gain.setTargetAtTime(Math.max(0.0001, layerLevel.get(k)), t, 0.8);
   }
 
   // 장면 글(때·곳·설명)을 주면 그에 맞는 소리를, null 이면 지역 소리로 돌아갑니다.
@@ -1413,7 +1437,7 @@
   });
 
   window.IncheonSound = {
-    play, sting, setScene, ambience, walkMix, duck, hush, setMusic, setSfx, setVolume, soundscapeFor, renderMusic,
+    play, sting, setScene, ambience, walkMix, weather, duck, hush, setMusic, setSfx, setVolume, soundscapeFor, renderMusic,
     get outsideLevel() { return outsideLevel(); },
     get settings() { return { ...settings }; },
     get debug() { return { state: ctx?.state, scene, theme: cur?.name, layers: [...ambLayers.keys()], override: overrideAmb, errors: errors.slice() }; },

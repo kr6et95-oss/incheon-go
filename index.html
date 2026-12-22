@@ -22,7 +22,7 @@
       rel="stylesheet"
       href="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.css"
     />
-    <link rel="stylesheet" href="./styles.css?v=20261222-w305" />
+    <link rel="stylesheet" href="./styles.css?v=20261222-w313" />
     <script type="importmap">
       {
         "imports": {
@@ -72,6 +72,9 @@
         </button>
         <button id="transit-button" class="album-button transit-button" type="button" aria-label="인천 대중교통 노선도 열기" title="인천 대중교통 노선도">
           <span aria-hidden="true">🚇</span> <b>노선도</b>
+        </button>
+        <button id="sky-button" class="album-button sky-button" type="button" aria-label="오늘의 하늘" aria-haspopup="dialog" title="오늘의 인천 하늘">
+          <span aria-hidden="true">🌤️</span> <b></b>
         </button>
         <button id="sound-button" class="sound-button" type="button" aria-label="소리 설정 열기" aria-haspopup="dialog" aria-expanded="false" title="소리 설정">
           <span aria-hidden="true">🔊</span> <b>소리</b>
@@ -332,7 +335,7 @@
     </main>
 
     <script src="https://unpkg.com/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
-    <script src="./data/world.js?v=20261219f"></script>
+    <script src="./data/world.js?v=20261222-w313"></script>
     <script src="./data/card-art.js?v=20261213-w235"></script>
     <script src="./data/cards.js?v=20261213-w235"></script>
     <script src="./data/story.js?v=20261215-w280"></script>
@@ -341,24 +344,25 @@
     <script src="./data/save-ids.js?v=20261213-w230"></script>
     <script src="./data/sets.js?v=20261213-w230"></script>
     <script src="./data/glossary.js?v=20261213-w235"></script>
-    <script src="./sound.js?v=20261219-m2"></script>
+    <script src="./sound.js?v=20261222-w313"></script>
     <script src="./gallery-config.js?v=20261212-w182"></script>
     <script src="./app.js?v=20261222-w305"></script>
+    <script src="./sky.js?v=20261222-w313"></script>
     <script src="./data/transit.js?v=20261212-w182"></script>
-    <script src="./transit.js?v=20261222-w312"></script>
+    <script src="./transit.js?v=20261222-w313"></script>
     <script src="./vendor/qrcode.js"></script>
     <script src="./share.js?v=20261213-w235"></script>
     <script src="./data/field-quests.js?v=20261213-w235"></script>
     <script src="./field-notes.js?v=20261212-w182"></script>
     <script src="./voice.js?v=20261212-w182"></script>
     <script type="module" src="./gallery.js?v=20261215-w280"></script>
-    <script type="module" src="./landmarks-3d.js?v=20261213-w235"></script>
+    <script type="module" src="./landmarks-3d.js?v=20261222-w313"></script>
     <script type="module" src="./michu-3d.js?v=20261222-w305"></script>
     <script type="module" src="./restore-cinematic.js?v=20261215-w284"></script>
     <script type="module" src="./artifact-viewer.js?v=20261212-w182"></script>
     <script type="module" src="./fog-3d.js?v=20261222-w305"></script>
     <script type="module" src="./card-3d.js?v=20261213-w235"></script>
-    <script type="module" src="./walk-3d.js?v=20261222-w312"></script>
+    <script type="module" src="./walk-3d.js?v=20261222-w313"></script>
     <script type="module" src="./hall-3d.js?v=20261222-w312"></script>
   </body>
 </html>

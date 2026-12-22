@@ -152,6 +152,24 @@ def ground(m, rfun, col_in, col_out, rings=6, seg=48, y=0.0, hfun=None, colfun=N
             if i == 0: m.tri(a, c, d, col)
             else: m.quad(a, b, c, d, col)
 
+class _Ghost:
+    """모양은 버리고 꼭대기 높이만 재는 가짜 모형(나무 난수를 똑같이 쓰려고)."""
+    def __init__(self): self.p = _Top(self); self.c = []; self.i = []; self.top = -1e9; self.people = []
+    def see(self, *pts):
+        for q in pts: self.top = max(self.top, float(q[1]))
+    def tri(self, a, b, c, col): self.see(a, b, c)
+    def quad(self, a, b, c, d, col): self.see(a, b, c, d)
+    def cyl(self, center, r0, r1, y0, y1, col, **k): self.top = max(self.top, float(y1))
+    def beam(self, a, b, w, h, col): self.see(a, b)
+    def box(self, center, size, col, **k): self.top = max(self.top, float(center[1] + size[1] / 2))
+class _Top(list):
+    def __init__(self, g): super().__init__(); self.g = g
+    def append(self, q): super().append(q); self.g.top = max(self.g.top, float(q[1]))
+    def extend(self, qs):
+        for q in qs: self.append(q)
+    def __iadd__(self, qs): self.extend(qs); return self
+
+
 def _foliage(col):
     """잎 색인가: 풀빛(노랑연두~청록) 또는 연분홍 벚꽃. 살색·주황(감)·빨강(조각)·갈색(자루)은 아니에요."""
     import colorsys
@@ -229,8 +247,52 @@ def leaf_clump(m, c, rad, yaw, col, under=None, seed=0, n=14, k=8, lump=1.0, top
 def shade_(c, k): return mix(c, np.zeros(3), k)
 
 
+# ── 진짜 잎이 달린 나무(walk-foliage.js) 자리 표시 (2026-12-22) ──────────────────
+# 환경 변수 FOLIAGE=1 이면 나무 모양 대신 특별한 색의 작은 세모(발치·꼭대기)와 가는 줄기 기둥(걸을 때 부딪히는 곳)만 심어요.
+# 세모는 모형을 옮기거나 돌려도 따라다니고, 저장할 때 뽑아 장면 설명(extras.foliage)에 [x, y, z, 키, 종류] 로 적어요.
+FOL_KINDS = ["zelkova", "pine", "cherry", "blossom", "maple", "redmaple", "ginkgo", "plane", "bonsai", "ginkgot", "oldpine"]
+_FR, _FG = 0.98765432, 0.12345678
+FOLIAGE = {"trees": [], "bushes": []}
+def foliage_on(): return os.environ.get("FOLIAGE") == "1"
+
+
+def tree_mark(m, x, y, z, h, kind, post=True):
+    col = [_FR, _FG, 0.25 + FOL_KINDS.index(kind) / 100]
+    m.tri((x, y, z), (x, y + h, z), (x + 0.013, y, z), col)
+    if post: m.cyl((x, z), 0.11, 0.08, y - 0.2, y + 1.0, hexcol("#6b5a4a"), seg=5, cap=False)
+
+
+def bush_mark(m, x, y, z, r, kind="shrub", ratio=0.85):
+    col = [_FR, _FG, 0.65 + ["azalea", "shrub", "hedge", "grass", "bed", "planter"].index(kind) / 100]
+    m.tri((x, y, z), (x, y + r * ratio, z), (x + r, y, z), col)
+
+
+def take_foliage(mesh):
+    """나무·덤불 표시를 뽑아 FOLIAGE 에 모으고, 표시를 뺀 모형을 돌려줘요."""
+    if not len(mesh.i): return mesh
+    C = np.asarray([c[:3] for c in mesh.c], float); hit = (np.abs(C[:, 0] - _FR) < 1e-7) & (np.abs(C[:, 1] - _FG) < 1e-7)
+    if not hit.any(): return mesh
+    I = np.asarray(mesh.i, np.int64).reshape(-1, 3); mine = hit[I].all(1); P = mesh.p
+    for a, b, c in I[mine]:
+        p, q, r = (np.asarray(P[k], float) for k in (a, b, c)); k = C[a, 2]; h = float(np.linalg.norm(q - p))
+        if k < 0.6: FOLIAGE["trees"].append([round(float(p[0]), 2), round(float(p[1]), 2), round(float(p[2]), 2), round(h, 2), int(round((k - 0.25) * 100))])
+        else:
+            w = float(np.linalg.norm(r - p)); FOLIAGE["bushes"].append([round(float(p[0]), 2), round(float(p[1]), 2), round(float(p[2]), 2), round(w, 2), round(h / max(w, 1e-6), 2), int(round((k - 0.65) * 100))])
+    out = Mesh(); out.p, out.c = mesh.p, mesh.c; out.i = I[~mine].ravel().tolist()
+    if getattr(mesh, "people", None): out.people = mesh.people
+    return out
+
+
+def _with_foliage(extras):
+    if not (FOLIAGE["trees"] or FOLIAGE["bushes"]): return extras
+    ex = dict(extras or {}); ex["foliage"] = {"trees": list(FOLIAGE["trees"]), "bushes": list(FOLIAGE["bushes"])}; print("foliage", len(FOLIAGE["trees"]), len(FOLIAGE["bushes"])); FOLIAGE["trees"].clear(); FOLIAGE["bushes"].clear(); return ex
+
+
 def tree(m, x, z, rng, kind="round", h=None, y0=0.0, trunk="#6b4f37"):
     """둥근 나무(round/dark/cherry/autumn) 또는 소나무(pine)."""
+    if foliage_on() and m.__class__.__name__ != "_Ghost":
+        g = _Ghost(); tree(g, x, z, rng, kind, h, y0, trunk); hh = g.top - y0                        # 난수를 똑같이 써서 다른 물건 자리가 바뀌지 않게
+        tree_mark(m, x, y0, z, float(np.clip(hh * 1.08, 4.0, 13.0)), {"pine": "pine", "korpine": "oldpine", "cherry": "blossom", "autumn": "maple", "dark": "plane"}.get(kind, "zelkova")); return
     h = h or rng.uniform(5.5, 8)
     if kind == "pine":
         _trunk(m, (x, y0 - 0.1, z), (x, y0 + h * 0.45, z), 0.24, 0.14, hexcol("#7a5638"))
@@ -441,7 +503,7 @@ def save_small(mesh, path, name):
     """저장 전에 tools/bake.py 로 손질(큰 면 나누기·그늘 굽기·유리 나누기)한 뒤,
     같은 자리·같은 색 꼭짓점을 하나로 묶고(인덱스), 위치를 16비트 정수로 줄여(KHR_mesh_quantization) 저장하고, meshopt 방식으로 압축합니다.
     법선은 넣지 않아 뷰어가 면마다 평평하게 칠합니다. 재질은 두 가지: 0 = 보통(무광), 1 = 유리·물(반짝임)."""
-    mesh, pm, tk, marks = split_people(mesh)
+    mesh, pm, tk, marks = split_people(take_foliage(mesh))
     pk = _pack(mesh, name); Qu, Cu, groups, mats, c, step, size = pk[:7]
     print(name, "tris", sum(len(g) for g in groups), "verts", len(Qu), "size", size.round(1))
     packs, nodes = [pk], [{"name": name, "mesh": 0, "translation": c.tolist(), "scale": [step] * 3}]
@@ -449,7 +511,7 @@ def save_small(mesh, path, name):
         pp, pn = _people_packs([(pm, tk)], name)
         for q, nd in zip(pp, pn): packs.append(q); nd["mesh"] = len(packs) - 1; nodes.append(nd)
         print(name, "people", len(marks))
-    _write_packed(path, name, packs, nodes, list(range(len(nodes))), _with_people(None, marks))
+    _write_packed(path, name, packs, nodes, list(range(len(nodes))), _with_foliage(_with_people(None, marks)))
 
 
 def save_parts(parts, path, name, extras=None):
@@ -551,7 +613,7 @@ def save_tile_groups(groups, path, name, extras=None):
     packs, nodes, pieces, marks = [], [], [], []
     split = []
     for mesh, prefix, tile in groups:
-        mesh, pm, tk, mk = split_people(mesh)
+        mesh, pm, tk, mk = split_people(take_foliage(mesh))
         if mk: pieces.append((pm, tk)); seen = {x[0] for x in marks}; marks += [x for x in mk if x[0] not in seen]   # 같은 점 목록을 나눠 쓴 모형(공원 땅·소품)에서 두 번 세지 않게
         split.append((mesh, prefix, tile))
     groups = split
@@ -577,7 +639,7 @@ def save_tile_groups(groups, path, name, extras=None):
         pp, pn = _people_packs(pieces, name)
         for q, nd in zip(pp, pn): packs.append(q); nd["mesh"] = len(packs) - 1; nodes.append(nd)
         print(name, "people", len(marks))
-    _write_packed(path, name, packs, nodes, list(range(len(nodes))), _with_people(extras, marks))
+    _write_packed(path, name, packs, nodes, list(range(len(nodes))), _with_foliage(_with_people(extras, marks)))
 
 
 def save_tiles(mesh, path, name, tile=160.0, extras=None):
@@ -585,6 +647,7 @@ def save_tiles(mesh, path, name, tile=160.0, extras=None):
     - 위치를 16비트 정수로 줄일 때 칸이 작으면 눈금이 촘촘해져요(1.4 km 한 덩어리면 2 cm, 160 m 칸이면 2.5 mm).
     - 칸마다 따로 그려서, 화면 밖 칸은 뷰어가 건너뛰어요(frustum culling).
     삼각형은 무게중심이 든 칸으로 가요."""
+    mesh = take_foliage(mesh)
     P = np.asarray(mesh.p, float); I = np.asarray(mesh.i, np.int64).reshape(-1, 3); Cc = mesh.c
     cen = P[I].mean(1); CN = mesh_corner_normals(P, I, Cc) if CREASE_DEG > 0 else None
     ix = np.floor(cen[:, 0] / tile).astype(np.int64); iz = np.floor(cen[:, 2] / tile).astype(np.int64)
@@ -606,4 +669,4 @@ def save_tiles(mesh, path, name, tile=160.0, extras=None):
     if old is None: os.environ.pop("GLB_BAKE_LMAX", None)
     else: os.environ["GLB_BAKE_LMAX"] = old
     print(name, "tiles", len(packs), "tris", sum(sum(len(g) for g in pk[2]) for pk in packs))
-    _write_packed(path, name, packs, nodes, list(range(len(nodes))), extras)
+    _write_packed(path, name, packs, nodes, list(range(len(nodes))), _with_foliage(extras))

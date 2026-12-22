@@ -49,7 +49,7 @@ K = {k: H(v) for k, v in dict(con="#9e9c94", con2="#8f8d85", con3="#aeaca3", wet
 def cut(mesh, poly):
     pp = prep(poly); out = Mesh()
     for t in range(0, len(mesh.i), 3):
-        q = [mesh.p[mesh.i[t + j]] for j in range(3)]; c = (q[0] + q[1] + q[2]) / 3
+        q = [np.asarray(mesh.p[mesh.i[t + j]], float) for j in range(3)]; c = (q[0] + q[1] + q[2]) / 3
         if pp.contains(Point(float(c[0]), float(c[2]))): continue
         n = len(out.p); out.p += q; out.c += [mesh.c[mesh.i[t + j]] for j in range(3)]; out.i += [n, n + 1, n + 2]
     return out

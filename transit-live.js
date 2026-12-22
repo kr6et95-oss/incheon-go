@@ -99,10 +99,10 @@ function undress() {
 function glass(v) { if (Math.abs(v - glassy) < 0.02) return; glassy = v; for (const w of WALLS) { setP(w, "fill-extrusion-opacity", v); setP(`tl-roof-${w}`, "fill-extrusion-opacity", v); } }
 /** 타 보기에서 창밖 도시에도 창문을 입혀요(건물만) */
 let walled = null;
-function cityWalls(want) {
+function cityWalls(want, name = "day") {   // name: 오늘 하늘의 때(day·dusk·night)
   if (!want) { if (walled) { for (const [id, k, v] of walled) setP(id, k, v); for (const w of WALLS) setL(`tl-roof-${w}`, "visibility", "none"); walled = null; if (!saved.length) plainLight(); } return; }
-  if (walled || saved.length) return; walled = []; const C = LOOKS.day;
-  for (const w of WALLS) if (map.getLayer(w)) { for (const k of ["fill-extrusion-color", "fill-extrusion-pattern", "fill-extrusion-opacity"]) walled.push([w, k, map.getPaintProperty(w, k)]); setP(w, "fill-extrusion-opacity", 1); setP(w, "fill-extrusion-pattern", windowArt("day")); } roofs(C); try { map.setLight({ anchor: "map", color: "#fffdf8", intensity: 0.16, position: [1.4, 210, 40] }); } catch { /* 그대로 */ }
+  if (walled || saved.length) return; walled = []; const C = LOOKS[name] || LOOKS.day;
+  for (const w of WALLS) if (map.getLayer(w)) { for (const k of ["fill-extrusion-color", "fill-extrusion-pattern", "fill-extrusion-opacity"]) walled.push([w, k, map.getPaintProperty(w, k)]); setP(w, "fill-extrusion-opacity", 1); setP(w, "fill-extrusion-pattern", windowArt(name)); } roofs(C); try { map.setLight({ anchor: "map", color: C.light[0], intensity: name === "day" ? 0.16 : C.light[1], position: [1.4, 210, 40] }); } catch { /* 그대로 */ }
 }
 // 멀리서는 골목·길 테두리·땅 구분처럼 안 보이는 층을 쉬게 해서 부드럽게 움직여요
 let thinIds = null, thinOn = false;
@@ -420,7 +420,7 @@ const ridden = {
 frame(at, dist, speed, dt) {
     const S = solo; if (!S) return; const tr = S.run.track, [x, z] = toLocal(at[0], at[1]);
     S.p = S.run.kind === "bus" ? dist * S.ratio : tr.locate(x, z).s; tr.at(S.p, S); if (S.run.dir < 0) { S.tx = -S.tx; S.tz = -S.tz; } S.v = speed;
-    T += dt; if (++busTick % (COARSE ? 3 : 1) === 0) sim.update(T, busReady); fleet.setSky({ alt: 38, az: 200 });
+    T += dt; if (++busTick % (COARSE ? 3 : 1) === 0) sim.update(T, busReady); { const s = window.IncheonSky?.now(); fleet.setSky(s ? { alt: s.alt, az: s.az } : { alt: 38, az: 200 }); };
     const want = Math.atan2(S.tx, -S.tz) * 57.29578; S.brg = S.brg == null ? want : S.brg + wrap(want - S.brg) * (1 - Math.exp(-dt * 2.4)); const [lng, lat] = focus(S);
     clearView(S, S, dt); map.jumpTo({ center: [lng, lat], zoom: S.zoom, pitch: Math.max(24, S.pitch - (S.lift || 0)), bearing: S.brg + S.yaw });
   },

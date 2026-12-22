@@ -482,7 +482,7 @@ for k, (px, s) in enumerate(PONTOONS):
         for t in np.linspace(0, 1, 5): m.beam((a[0], a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t), (a[0], a[1] + (b[1] - a[1]) * t + 1.0, a[2] + (b[2] - a[2]) * t), 0.06, 0.06, C["rail"])
     # 부잔교 위 물건: 통발 더미, 부표, 그물
     for j in range(3): crab_trap(m, px - 5 + j * 0.7, PY, pz + s * 0.6, 0.0, hexcol("#3d8a4a") if j % 2 else hexcol("#e07a2a"))
-    net_pile(m, px + 4.5, PY, pz + s * 0.4, hexcol("#3d8a4a"), r=0.9)
+    net_pile(m, px + 4.5, PY, pz + s * 0.4, hexcol("#2f7f74"), r=0.9)
     for j in range(4): buoy(m, px + 6 + (j % 2) * 0.6, PY, pz - s * 0.3 + (j // 2) * 0.6 * s, hexcol("#f06a2a") if j % 2 else hexcol("#f2f2ee"))
     # 풍어기 깃대
     fx, fz = px - PL / 2 + 0.6, pz + s * (PD / 2 - 0.5)
@@ -954,7 +954,7 @@ for X in np.arange(-196, XE - 2, 9.0):                                          
     if r == 0:
         for j in range(3):
             for i in range(2 - j // 2): crab_trap(m, X + i * 0.75 + j * 0.2, LAND + (j // 2) * 0.5, z + (j % 2) * 0.62, 0.0, hexcol("#3d8a4a"))
-    elif r == 1: net_pile(m, X, LAND, z, hexcol(rnd.pick(["#3d8a4a", "#e07a2a", "#2f6db5"])), r=1.0)
+    elif r == 1: net_pile(m, X, LAND, z, hexcol(rnd.pick(["#2f7f74", "#c9682c", "#2f6db5"])), r=1.0)
     elif r == 2:
         for j in range(5): buoy(m, X + (j % 3) * 0.6, LAND, z + (j // 3) * 0.6, hexcol(rnd.pick(["#f06a2a", "#f2f2ee", "#f2c230"])))
     else: bench2(X, z, 0.0)

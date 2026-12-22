@@ -5,7 +5,7 @@
 """
 import math
 import numpy as np
-from glbkit import Mesh, hexcol, mix, leaf_clump
+from glbkit import Mesh, hexcol, mix, leaf_clump, foliage_on, tree_mark, bush_mark, _Ghost
 from figures import (sphere, lathe, loft, flat, tube, ellipsoid, superellipse, frame, standing_person, seated_person,
                      life_ring, SKIN, HAIR, HAIR_STYLES, EYE)
 
@@ -116,6 +116,11 @@ def _seed(x, z, j): return int(abs(np.sin(x * 12.9898 + z * 78.233 + j * 37.719)
 
 def tree(m, x, z, rnd, kind="round", y=0.0, scale=1.0, leaves=None, puffs=7):
     """나무: round(둥근 잎) · pine(소나무: 굽은 줄기와 층층 잎) · reed 는 따로."""
+    if foliage_on() and m.__class__.__name__ != "_Ghost":
+        g = _Ghost(); tree(g, x, z, rnd, kind, y, scale, leaves, puffs); col = np.mean(leaves, 0) if leaves is not None else None
+        sort = "oldpine" if kind == "pine" else "zelkova" if col is None else "blossom" if col[0] > 0.8 and col[2] > 0.6 else "ginkgo" if col[0] > 0.7 and col[1] > 0.5 and col[2] < 0.45 else "maple" if col[0] > col[1] * 1.15 else ("zelkova", "plane", "cherry")[int(abs(x * 7 + z * 3)) % 3]
+        if sort == "zelkova" and col is None: sort = ("zelkova", "plane", "cherry", "zelkova")[int(abs(x * 7 + z * 3)) % 4]
+        tree_mark(m, x, y, z, float(np.clip((g.top - y) * (1.0 if kind == "pine" else 1.1 if scale >= 0.9 else 0.8), 2.2, 15.0)), sort); return
     k = scale
     if kind == "pine":                                               # 강화 해안 소나무: 붉은 줄기가 비스듬히 굽고 위에 납작한 잎 덩이
         h = rnd.u(7, 10) * k; lean = rnd.u(-0.8, 0.8); lz = rnd.u(-0.8, 0.8)
@@ -225,11 +230,25 @@ def R3(R, u, v, y):
 
 
 def net_pile(m, x, y, z, col, r=0.8):
-    """그물 더미: 납작한 둥근 무더기 + 줄 몇 가닥."""
-    ellipsoid(m, (x, y + r * 0.25, z), (r, r * 0.35, r * 0.8), 0.3, col, n=10, k=5)
-    for k in range(3):
-        a = k * 2.1; m.beam((x + np.cos(a) * r * 0.5, y + r * 0.5, z + np.sin(a) * r * 0.4),
-                            (x + np.cos(a + 1) * r * 0.9, y + 0.05, z + np.sin(a + 1) * r * 0.7), 0.04, 0.04, hexcol("#f2c230"))
+    """그물 더미: 접어 쌓은 주름진 무더기 + 오렌지·흰 뜸(부이)이 달린 줄 + 똬리 튼 밧줄. (2026-12-22 다시 만듦)"""
+    s = x * 1.7 + z * 2.3; N, K = 26, 7; H0 = r * 0.62
+    def P(i, j):
+        t = j / K; a = 2 * np.pi * i / N; fold = 0.10 * np.sin(a * 7 + s + t * 5) + 0.06 * np.sin(a * 13 - s * 2 + t * 9) + 0.10 * np.sin(a * 2 + s)
+        rad = r * (1.12 - 0.98 * t ** 1.5) * (1 + fold * (1 - t * 0.5)); lift = H0 * (np.sin(t * np.pi / 2) ** 0.8) * (1 + 0.14 * np.sin(a * 5 + s * 3) * (1 - t))
+        return np.array([x + np.cos(a) * rad, y + lift - 0.02, z + np.sin(a) * rad * 0.86])
+    G = [[P(i % N, j) for i in range(N)] for j in range(K + 1)]
+    for j in range(K):
+        for i in range(N):
+            k = 0.5 + 0.5 * np.sin((2 * np.pi * i / N) * 7 + s + j / K * 5); c = mix(shade(col, 0.42), tint(col, 0.10), k * (0.55 + 0.45 * j / K))
+            m.quad(G[j][i], G[j + 1][i], G[j + 1][(i + 1) % N], G[j][(i + 1) % N], c)
+    pts = []
+    for q in range(30):                                                                       # 뜸줄: 더미를 한 바퀴 반 감아요
+        f = q / 29; a = s + f * 9.2; jj = 0.18 + 0.5 * f; i = (a / (2 * np.pi) * N) % N; i0 = int(i); w = i - i0; j = jj * K; j0 = min(K - 1, int(j)); v = j - j0
+        p = (G[j0][i0 % N] * (1 - w) + G[j0][(i0 + 1) % N] * w) * (1 - v) + (G[j0 + 1][i0 % N] * (1 - w) + G[j0 + 1][(i0 + 1) % N] * w) * v; pts.append(p + np.array([0, 0.045, 0]))
+    tube(m, pts, [0.016] * len(pts), hexcol("#e9e2cf"), n=5)
+    for q in range(1, 30, 2): sphere(m, pts[q][0], pts[q][1] + 0.02, pts[q][2], 0.062, hexcol(["#f08a24", "#f4f1e6", "#f08a24", "#f2c230"][(q // 2) % 4]), seg=7, rings=4)
+    cx, cz = x + np.cos(s) * r * 1.35, z + np.sin(s) * r * 1.2                                  # 똬리 튼 밧줄
+    for k in range(3): tube(m, [(cx + np.cos(a) * (0.26 - 0.045 * k), y + 0.03 + 0.045 * k, cz + np.sin(a) * (0.26 - 0.045 * k)) for a in np.linspace(0, 2 * np.pi, 13)], [0.026] * 13, hexcol(["#3f79b8", "#4a86c4", "#3a6ea8"][k]), n=5)
 
 
 # ── 고깃배 (소래포구 어선 사진 참고) ───────────────────────────────────

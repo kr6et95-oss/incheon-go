@@ -434,6 +434,7 @@ function prepareModel(gltf, def, renderer, baseGltf = null) {
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     materials.forEach((material) => {
       if (!material) return;
+      litGlass(material);
       if (options.doubleSided !== false) material.side = THREE.DoubleSide;
       if (options.brightness && material.color && !brightened.has(material)) { brightened.add(material); material.color.multiplyScalar(options.brightness); }
       if (options.forceOpaque) {
@@ -501,7 +502,7 @@ function prepareModel(gltf, def, renderer, baseGltf = null) {
       if (!object.geometry.attributes.normal) { object.geometry.computeVertexNormals(); noNormals.push(object); }
       else if (object.userData.kitNormals) kitNormals.push(object);
       const materials = Array.isArray(object.material) ? object.material : [object.material];
-      materials.forEach((material) => { if (material) material.side = THREE.DoubleSide; });
+      materials.forEach((material) => { if (material) { material.side = THREE.DoubleSide; litGlass(material); } });
     });
     root.add(base);
   }
@@ -596,6 +597,19 @@ const entries = api.landmarks.map((def) => ({
 }));
 const entryById = new Map(entries.map((entry) => [entry.def.id, entry]));
 
+// 오늘의 하늘(sky.js): 밤이면 해를 끄고 창마다 불을 켜요. 흐린 날은 햇빛이 옅어져요
+const skyU = { uNight: { value: 0 }, uSnow: { value: 0 } };
+function litGlass(material) {   // 유리 재질의 창에 밤 불빛: 창 크기(약 3 m)마다 켜지고 꺼져요. 눈이 쌓인 날에는 지붕과 마당이 하얘져요
+  if (!material?.isMeshStandardMaterial || material.userData.night) return; material.userData.night = true; const glass = !material.map && material.roughness <= .5;
+  const old = material.onBeforeCompile, key = material.customProgramCacheKey?.() || "";
+  material.onBeforeCompile = (shader, r) => { old?.call(material, shader, r); shader.uniforms.uNight = skyU.uNight; shader.uniforms.uSnow = skyU.uSnow;
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vNightAt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvNightAt = (modelMatrix * vec4(position, 1.)).xyz;");
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vNightAt; uniform float uNight, uSnow; float ngH(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }").replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+if (uSnow > .01) { vec3 s_ = normalize(cross(dFdx(vNightAt), dFdy(vNightAt))); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.84, .88, .93), uSnow * .92 * smoothstep(.5, .82, abs(s_.y))); }
+${glass ? `if (uNight > .01) { vec3 n_ = normalize(cross(dFdx(vNightAt), dFdy(vNightAt))); if (abs(n_.y) < .6 && diffuseColor.a > .2) { vec3 c_ = floor(vec3(dot(vNightAt.xz, vec2(abs(n_.z), abs(n_.x))) / 3.1, vNightAt.y / 3.3, dot(vNightAt.xz, n_.xz) / 9.)); float h_ = ngH(c_ + 7.), k_ = ngH(c_ + 31.); totalEmissiveRadiance += (k_ < .7 ? vec3(1., .74, .42) : vec3(.82, .92, 1.)) * step(h_, .52) * (.45 + .45 * k_) * uNight; diffuseColor.rgb *= 1. - .4 * uNight; } }` : ""}`); };
+  material.customProgramCacheKey = () => `${key}|sky${glass ? 1 : 0}`;
+}
+
 const landmarkLayer = {
   id: LAYER_ID,
   type: "custom",
@@ -605,8 +619,8 @@ const landmarkLayer = {
     this.camera = new THREE.Camera();
     this.scene = new THREE.Scene();
 
-    this.scene.add(new THREE.AmbientLight(0xe2ece8, 0.55));
-    this.scene.add(new THREE.HemisphereLight(0xecf9ff, 0x6b7268, 1.15));
+    const amb = new THREE.AmbientLight(0xe2ece8, 0.55), hemi = new THREE.HemisphereLight(0xecf9ff, 0x6b7268, 1.15);
+    this.scene.add(amb, hemi);
     const keyLight = new THREE.DirectionalLight(0xfff5df, 3.8);
     keyLight.position.copy(SUN_DIRECTION).multiplyScalar(160);
     keyLight.castShadow = true;
@@ -619,6 +633,9 @@ const landmarkLayer = {
     const fillLight = new THREE.DirectionalLight(0x9fd8ef, 1.05);
     fillLight.position.set(75, 45, -80);
     this.scene.add(fillLight);
+    const DAY = new THREE.Color(0xfff5df), MOON = new THREE.Color(0x9fb6ff), GOLD = new THREE.Color(0xff9d55), HEMI = new THREE.Color(0xecf9ff);
+    const follow = (s) => { const n = s.night, o = s.over; skyU.uNight.value = n; skyU.uSnow.value = s.white > .35 ? Math.min(1, s.white * 1.2) : 0; keyLight.intensity = 3.8 * ((1 - n) * (1 - .78 * o) * (1 - .25 * s.gold) + n * .13); keyLight.color.copy(DAY).lerp(GOLD, s.gold * .8).lerp(MOON, n); amb.intensity = .55 * (1 - .72 * n); hemi.intensity = 1.15 * (1 - .74 * n) + o * .75 * (1 - n); hemi.color.copy(HEMI).lerp(MOON, n * .8); fillLight.intensity = 1.05 * (1 - .8 * n) * (1 - .5 * o); this.envK = .45 * (1 - .78 * n); if (this.scene.environment) this.scene.environmentIntensity = this.envK; layerMap.triggerRepaint(); };
+    if (window.IncheonSky) { follow(window.IncheonSky.now()); window.IncheonSky.on(follow); }
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: layerMap.getCanvas(),
@@ -666,7 +683,7 @@ const landmarkLayer = {
       const sky = createSkyEnvironment();
       this.scene.environment = pmrem.fromScene(sky, 0.02).texture;
       sky.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); });
-      this.scene.environmentIntensity = 0.45;
+      this.scene.environmentIntensity = this.envK ?? 0.45;
       pmrem.dispose();
       this.renderer.resetState();
     }

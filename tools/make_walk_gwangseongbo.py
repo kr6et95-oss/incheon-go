@@ -11,7 +11,7 @@
 사용: python make_walk_gwangseongbo.py ../assets/walk/gwangseongbo.glb
 """
 import os, sys, numpy as np
-from glbkit import Mesh, hexcol, mix, save_parts, ribbon, smooth_path
+from glbkit import Mesh, hexcol, mix, save_parts, ribbon, smooth_path, foliage_on, bush_mark
 from figures import standing_person, sphere, lathe, ellipsoid, tube, flat, frame, SKIN, HAIR
 from walkkit import (Rand, shade, tint, soft_t, tree, reeds, crowd_person, fishing_boat, gull_body, gull_wing, place, scaled,
                      cloth_flag, hanok_roof, hangul_text, tuft, wildflower, pavilion, castle_piece, castle_wall, cannon_big, cannon_small, chain_fence,
@@ -283,6 +283,8 @@ for k in range(8):                                                              
 for _ in range(50):
     x, z = rnd.u(X0 + 2, X1 - 2), rnd.u(Z0 + 2, Z1 - 2)
     if blocked(x, z): continue
+    if foliage_on():
+        q = (rnd.u(0.6, 1.2), rnd.u(0.35, 0.6), rnd.u(0.6, 1.1), rnd.u(0, 3), rnd.pick(["a", "b", "c"])); bush_mark(m, x, H(x, z) - 0.08, z, q[0] * 0.95, "azalea" if q[4] == "a" else "shrub", 0.8); continue
     ellipsoid(m, (x, H(x, z), z), (rnd.u(0.6, 1.2), rnd.u(0.35, 0.6), rnd.u(0.6, 1.1)), rnd.u(0, 3), hexcol(rnd.pick(["#5e8a45", "#6e9a4e", "#557d3f"])), n=8, k=4)   # 덤불
 
 # 풀 포기 · 들꽃: 무리 지어 자라게(잡음 값이 높은 곳에 많이)

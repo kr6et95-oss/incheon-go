@@ -12,7 +12,7 @@
 사용: python make_walk_airport.py ../assets/walk/airport.glb
 """
 import os, sys, numpy as np
-from glbkit import Mesh, hexcol, mix, save_parts
+from glbkit import Mesh, hexcol, mix, save_parts, foliage_on, bush_mark
 from figures import standing_person, seated_person, sphere, lathe, ellipsoid, tube, loft, flat, frame, SKIN, HAIR, HAIR_STYLES
 from walkkit import (Rand, shade, tint, ground_rect, railing, tree, lamp, bench, crowd_person, place, scaled, cloth_flag,
                      car, add_walkers, walker_parts, mirror_z, hanok_roof, street_row, DAN_G, hangul_text, _GLYPHS)
@@ -125,7 +125,8 @@ for x in np.arange(HX0 + 8, HX1, 24.0):
 for x in np.arange(HX0 + 20, HX1, 24.0):
     bench(m, x, 41.5, np.pi, y=0.0); bench(m, x + 2.2, 41.5, np.pi, y=0.0)
     m.cyl((x - 4, 38.0), 0.7, 0.6, 0.0, 0.7, hexcol("#8f9499"), seg=12, top=hexcol("#5b4a3a"))
-    ellipsoid(m, (x - 4, 0.7, 38.0), (0.8, 0.9, 0.8), 0.0, C["plant"], n=8, k=5, under=shade(C["plant"], 0.3))
+    if foliage_on(): bush_mark(m, x - 4, 0.42, 38.0, 0.8, "shrub", 1.35)
+    else: ellipsoid(m, (x - 4, 0.7, 38.0), (0.8, 0.9, 0.8), 0.0, C["plant"], n=8, k=5, under=shade(C["plant"], 0.3))
 
 # ── 체크인 홀 지붕: 격자 철골 아치 + 유리 채광창 띠 ─────────────────────────────
 def roof_y(z):
