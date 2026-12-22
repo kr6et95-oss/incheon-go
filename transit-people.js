@@ -4,7 +4,7 @@
 import * as THREE from "three";
 const V = new URL(import.meta.url).search, D = new Map();
 try {
-  const buf = await (await fetch(new URL(`./data/people.bin${V}`, import.meta.url))).arrayBuffer(), n = new DataView(buf).getUint32(4, true), o = 8 + n;
+  const buf = await (await fetch(new URL(`./data/people.bin${V}`, import.meta.url), { signal: AbortSignal.timeout?.(20000) })).arrayBuffer(), n = new DataView(buf).getUint32(4, true), o = 8 + n;
   for (const e of JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n)))) { const u8 = (k, l) => new Uint8Array(buf, o + e[k], l); D.set(e.k, { ...e, p: new Uint16Array(buf, o + e.p, e.n * 3), o: new Int8Array(buf, o + e.o, e.n * 3), c: u8("c", e.n), a: u8("a", e.n), b: u8("b", e.n), i: new Uint16Array(buf, o + e.i, e.t * 3), w: e.w == null ? null : u8("w", e.n * 3) }); }
 } catch (e) { console.warn("사람 모형을 불러오지 못했어요:", e); }   // 못 불러와도 역과 차는 그대로 움직여요(사람만 없어요)
 export const ready = () => D.size > 0;

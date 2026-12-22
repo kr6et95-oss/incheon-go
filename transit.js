@@ -699,11 +699,11 @@
     if (!best) return rideSign("가까이에 빈자리가 없어요", "빈자리 옆으로 걸어가서 다시 눌러요");
     R.sit = true; R.eye.x = best.x; R.eye.z = best.z; R.eye.y = -0.12; R.look = R.kind === "bus" ? 0 : best.x > 0 ? -90 : 90; b.textContent = "🧍 일어서기";
   }
-  const doorsOpen = (R) => R.v < 0.05 && R.dwell > 0 && Boolean(R.quit || R.out || R.needOff || (R.i === 1 && R.needTap) || R.dwell > (R.kind === "bus" ? 1.05 : 1.35));   // 서면 열리고, 떠나기 조금 앞서 닫혀요(문이 다 닫힌 다음에 움직이게)
+  const doorsOpen = (R) => R.v < 0.05 && R.dwell > 0 && Boolean(R.quit || R.out || R.i >= R.stops.length || R.needOff || (R.i === 1 && R.needTap) || R.dwell > (R.kind === "bus" ? 1.05 : 1.35));   // 서면 열리고, 떠나기 조금 앞서 닫혀요(문이 다 닫힌 다음에 움직이게)
   const carLen = () => window.IncheonCabin?.carLen?.() || 20;
   function startOut(R) {   // 내릴 때: 가까운 문(전철)·뒷문(버스)으로 걸어 나가요
     setOutside(false); if (R.sit) { R.sit = false; R.eye.y = 0; }
-    let z = 3.35, sd = 1; if (R.kind === "rail") { const n = (CARS[R.src.id] || 6) * carLen() / 5; z = Math.max(0, Math.min(n - 1, Math.round((R.eye.z + 0.1) / 5))) * 5 - 0.1; sd = window.IncheonCabin?.side?.() || 1; }   // 문은 5 m 마다 하나
+    let z = 3.35, sd = 1; if (R.kind === "rail") { const n = Math.min((CARS[R.src.id] || 6) * carLen() / 5, window.IncheonCabin?.doorsN?.() || 11); z = Math.max(0, Math.min(n - 1, Math.round((R.eye.z + 0.1) / 5))) * 5 - 0.1; sd = window.IncheonCabin?.side?.() || 1; }   // 문은 5 m 마다 하나
     R.out = { t: 0, sd, x0: R.eye.x, z0: R.eye.z, x1: R.kind === "bus" ? 0.95 : 1.25 * sd, z1: z, look0: R.look }; R.lookTo = null; R.joy.x = R.joy.y = 0;
   }
   function getOff() {   // 전철: 역에 서서 문이 열려 있는 동안에만 내릴 수 있어요
@@ -715,6 +715,7 @@
     const dt = rideEl.querySelector(".manner") ? 0 : Math.min(0.05, (now - R.last) / 1000); R.last = now;   // 예절 문제를 푸는 동안은 차가 멈춰 기다려요(읽다가 내릴 곳을 놓치지 않게)
     // 목적지 전 역까지는 저절로 두 배로 달려요(한 구간이 6~7분씩 걸려 지루하지 않게). 목적지로 가는 마지막 구간은 보통 속도로 — 내릴 준비할 시간
     const cruise = !R.fast && R.goal != null && R.i < R.goal && !R.wrong && !R.wrongBus;
+    if (R.i === 1 && !R.outside && window.IncheonCabin?.introLeft?.() > 0) R.dwell = Math.max(R.dwell, 2.6);   // 들어오는 차를 다 볼 때까지 기다려요
     const next = R.stops[R.i], vmax = R.vmax * (R.fast ? 4 : cruise ? 2 : 1);
     if (R.dwell > 0) {
       if (R.needTap && R.dwell < 1.3) R.dwell = 1.3;   // 카드를 찍을 때까지 기다려요
@@ -803,7 +804,7 @@
     if (window.IncheonCabin?.setEye) {   // 열차 안 걷기: 조이스틱 위아래로 보는 쪽 앞뒤 걸음, 옆으로 밀면 돌기. 통로 폭 안에서만, 칸 사이 문은 가운데로.
       const jl = Math.hypot(R.joy.x, R.joy.y);
       if (jl > 0.08 && !R.out && Math.abs(R.joy.x) > 0.05) { R.lookTo = null; R.look = wrapDeg(R.look + Math.sign(R.joy.x) * Math.abs(R.joy.x) ** 1.4 * 120 * dt); }   // 조이스틱을 옆으로 밀면 그쪽으로 몸을 돌려요(앉아서도 둘러봐요)
-      if (jl > 0.08 && !R.sit && !R.out) { const a = R.look * 0.0174533, fx = Math.sin(a), fz = -Math.cos(a), bus2 = R.kind === "bus", sp = (bus2 ? 1.2 : 1.7) * dt, jy = R.joy.y < 0 ? R.joy.y * 0.6 : R.joy.y, E = R.eye, CL = carLen(), zmax = bus2 ? 6.2 : (CARS[R.src.id] || 6) * CL - 5.0, z0 = E.z; E.z = Math.max(bus2 ? -0.2 : -0.5, Math.min(zmax, E.z + fz * jy * sp)); const edge = (((E.z + 2.6) % CL) + CL) % CL, lim = edge < 1 || edge > CL - 1 ? 0.3 : 0.55, nx = E.x + fx * jy * sp;
+      if (jl > 0.08 && !R.sit && !R.out) { const a = R.look * 0.0174533, fx = Math.sin(a), fz = -Math.cos(a), bus2 = R.kind === "bus", sp = (bus2 ? 1.2 : 1.7) * dt, jy = R.joy.y < 0 ? R.joy.y * 0.6 : R.joy.y, E = R.eye, CL = carLen(), zmax = bus2 ? 6.2 : Math.min((CARS[R.src.id] || 6) * CL - 5.0, (window.IncheonCabin?.doorsN?.() || 11) * 5 - 2.5), z0 = E.z; E.z = Math.max(bus2 ? -0.2 : -0.5, Math.min(zmax, E.z + fz * jy * sp)); const edge = (((E.z + 2.6) % CL) + CL) % CL, lim = edge < 1 || edge > CL - 1 ? 0.3 : 0.55, nx = E.x + fx * jy * sp;
         if (bus2 && z0 < 0.5 && E.z >= 0.5 && nx > -0.15) E.z = 0.49;   // 앞문 앞 넓은 곳에서 뒤로 갈 때는 통로로 먼저 들어가야 해요(옆으로 확 밀리지 않게)
         E.x = bus2 ? (E.z < 0.5 ? Math.max(-0.75, Math.min(0.3, nx)) : Math.max(-0.85, Math.min(-0.15, nx))) : Math.max(-lim, Math.min(lim, nx)); }   // 버스 통로는 가운데가 x -0.5(실내를 왼쪽으로 옮겨 둬서) · 앞문 앞은 조금 넓어요
       window.IncheonCabin.setEye(R.eye.x, R.eye.y, R.eye.z);

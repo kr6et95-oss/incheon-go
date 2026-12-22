@@ -173,7 +173,7 @@ function build(K, cfg) {
       const lamp = (c, y) => { const m = new THREE.Mesh(new THREE.CircleGeometry(0.15, 16), new THREE.MeshBasicMaterial({ color: c })); m.position.set(13.56, y, s * 7.43 - s * 0.006); m.rotation.y = s > 0 ? Math.PI : 0; dyn.add(m); return m; };
       sig[s] = { r: lamp(0xff3b30, 2.74), g: lamp(0x34d158, 2.32) };
       zones.push({ id: "walk", s, x0: -32, x1: 32, z0: Math.min(s * 7.3, s * 12.6), z1: Math.max(s * 7.3, s * 12.6), y: 0 });
-      [[-20, 0, s * 11.2, 1.4], [4.2, 0, s * 10.8, s > 0 ? 3.0 : 0.1], [s * 2.4, 0, s * 9.3, s > 0 ? 3.14 : 0]].forEach(([x, y, z, yaw], k) => { try { K.human(st, x, y, z, yaw, 61 + k * 9 + (s > 0 ? 4 : 0), "stand"); blob(x, y, z, 0.95); cuts.push([x - 0.35, x + 0.35, z - 0.35, z + 0.35, y]); } catch { /* 괜찮아요 */ } });
+      [[-20, 0, s * 11.2, 1.4], [4.2, 0, s * 10.8, s > 0 ? 3.0 : 0.1], [s * 1.5, 0, s * 8.8, s > 0 ? 3.14 : 0]].forEach(([x, y, z, yaw], k) => { try { K.human(st, x, y, z, yaw, 61 + k * 9 + (s > 0 ? 4 : 0), "stand"); blob(x, y, z, 0.95); cuts.push([x - 0.35, x + 0.35, z - 0.35, z + 0.35, y]); } catch { /* 괜찮아요 */ } });
       walker(201 + (s > 0 ? 9 : 0), [[-30, 0, s * 11.6], [30, 0, s * 11.6]]);
       busOff[s] = [walker(243 + (s > 0 ? 3 : 0), [[s * -0.82, 0.36, s * 5.9], [s * -0.82, 0, s * 7.7], [s * -9, 0, s * 10.9], [s * -30, 0, s * 11.3]], true), walker(257 + (s > 0 ? 3 : 0), [[s * -0.82, 0.36, s * 5.9], [s * -1.0, 0, s * 8.0], [s * 8, 0, s * 11.9], [s * 30, 0, s * 12.1]], true)].filter(Boolean);
       busOn[s] = [walker(271 + (s > 0 ? 3 : 0), [[s * 4.9, 0, s * 8.0], [s * 3.9, 0, s * 7.35], [s * 3.9, 0.36, s * 5.85]], true), walker(283 + (s > 0 ? 3 : 0), [[s * 5.9, 0, s * 8.35], [s * 3.9, 0, s * 7.35], [s * 3.9, 0.36, s * 5.85]], true)].filter(Boolean); for (const w of busOn[s]) { w.face = s > 0 ? -Math.PI / 2 : Math.PI / 2; go(w, true); }
@@ -495,11 +495,11 @@ function moveHand(dt) {   // 개찰구 앞에 선 다음 팔을 뻗어 카드를
   const pad = S.padV ||= new THREE.Vector3(); S.camera.updateMatrixWorld(); S.camera.worldToLocal(L.pads[S.cfg.mode === "out" ? 0 : 1].getWorldPosition(pad)); const mx = Math.tan((S.camera.fov * Math.PI) / 360) * S.camera.aspect * 0.78 * Math.max(0.3, -pad.z), tilt = (S.camera.aspect < 1 ? 0.42 : 0.2) * up; S.yaw -= tilt - (S.tilt || 0); S.tilt = tilt;
   // 카드가 단말기 바로 위에 나란히 놓이는 자세 → 거기서부터 쉬는 자세(화면 오른쪽 아래)까지를 이어요
   const U = h.userData, M = S.handM ||= { q: new THREE.Quaternion(), qc: new THREE.Quaternion(), v: new THREE.Vector3(), r: new THREE.Quaternion(), e: new THREE.Euler(), n: new THREE.Vector3(), tip: new THREE.Vector3() };
-  if (!U.tip) return; const flat = Math.atan2(-U.fw.y, -U.fw.z);   // 카드가 손보다 숙여진 각도
+  if (U.tip) { const flat = Math.atan2(-U.fw.y, -U.fw.z);   // 카드가 손보다 숙여진 각도
   M.qc.copy(S.camera.quaternion).invert(); M.e.set(flat - 0.29 + 0.10 * (1 - dip), 0, 0);   // 카드 앞 모서리부터 닿게 살짝 세워요(엄지가 단말기에 파묻히지 않게)
    M.q.setFromEuler(M.e); { const yaw = S.camera.rotation.y; M.r.setFromAxisAngle(M.n.set(0, 1, 0), yaw + 0.42 + (S.camera.aspect < 1 ? 0.1 : 0)); } M.q.premultiply(M.r).premultiply(M.qc);   // 세상에서 수평인 카드 → 눈 기준
   M.tip.copy(U.tip).applyQuaternion(M.q); const px = Math.max(-mx, Math.min(mx, pad.x)), hov = 0.055 * (1 - dip) + 0.016; M.n.set(0, 1, 0).applyQuaternion(M.qc); const tx = px - M.tip.x + M.n.x * hov, ty = pad.y - M.tip.y + M.n.y * hov, tz = pad.z - M.tip.z + M.n.z * hov;
-  M.e.set(0.55, 0.35, -0.12); M.r.setFromEuler(M.e); h.quaternion.copy(M.r).slerp(M.q, Math.min(1, up * 1.15)); h.position.set(0.34 + (tx - 0.34) * up, -0.52 + (ty + 0.52) * up + 0.05 * Math.sin(up * Math.PI), -0.26 + (tz + 0.26) * up); h.visible = up > 0.001;
+  M.e.set(0.55, 0.35, -0.12); M.r.setFromEuler(M.e); h.quaternion.copy(M.r).slerp(M.q, Math.min(1, up * 1.15)); h.position.set(0.34 + (tx - 0.34) * up, -0.52 + (ty + 0.52) * up + 0.05 * Math.sin(up * Math.PI), -0.26 + (tz + 0.26) * up); h.visible = up > 0.001; }   // 손 모형을 못 불러왔어도 카드는 찍혀요
   if (t < 0.45 && S.tapFrom) { const k = Math.min(1, t / 0.45), e = k * k * (3 - 2 * k), f = S.tapFrom, x = f.x + (f.tx - f.x) * e, z = f.z + (L.z - f.z) * e, c = stand(x, z, S.p.y); if (c && !c.zone.gate) { S.p.x = x; S.p.z = z; S.zone = c.zone; } S.yaw = f.yaw + f.dyaw * e - tilt; S.pitch = f.pitch + (-0.26 - f.pitch) * e; }   // 고른 칸 앞으로 다가서요
   if (t > 0.79 && !S.tapped) { S.tapped = true; if (!S.paid) S.cfg.onTap?.(); S.paid = true; paintCard(); L.v = 0; }
   if (t > 1.06 && S.tapFrom) S.pitch += (-0.05 - S.pitch) * Math.min(1, dt * 5);

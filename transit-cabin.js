@@ -17,7 +17,7 @@ float winZ(float z) { if (uWin.w > .5) { float q = abs(fract((z - uCabZ.x) / uWi
 `;
 const LUX_BODY = `
   { vec3 p = vLux, nw = inverseTransformDirection(normal, viewMatrix), vw = normalize(cameraPosition - p); float gl = max(uGloss, vGl);
-    if (uKind > .5 && p.z > uClip.x && p.z < uClip.y) discard;
+    if (uKind > .95 && p.z > uClip.x && p.z < uClip.y) discard;
     float inside = step(abs(p.x - uCab.x), uCab.y + .10) * step(uCab.z - .10, p.y) * step(p.y, uCab.w + .16) * step(uCabZ.x - .35, p.z) * step(p.z, uCabZ.y);
     if (uKind < .5 && inside > .5) {
       vec3 r = reflect(-vw, nw); float H = uCab.w - uCab.z, h = clamp((p.y - uCab.z) / H, 0., 1.), x = p.x - uCab.x, up = max(nw.y, 0.), dn = max(-nw.y, 0.), wl = 1. - abs(nw.y), day = 1. - uCave;
@@ -37,9 +37,9 @@ const LUX_BODY = `
     } 
     outgoingLight = mix(vec3(dot(outgoingLight, vec3(.2126, .7152, .0722))), outgoingLight, .86); }
 `;
-const CL = [new Map(), new Map(), new Map()];
+const CL = [new Map(), new Map(), new Map(), new Map(), new Map()];   // 0 차 안 · 1 거리 · 2 터널 · 3 들어오는 차의 겉모습(잘라 내지 않아요) · 4 선로(서서히 사라져서 재질을 따로 둬요)
 function lit(m, kind = 0) {   // 재질의 복제본에 조명 계산을 얹어요(역 화면과 같은 재질을 나눠 쓰므로 원본은 건드리지 않아요). kind 0 차와 거리, 1 선로(역에서 잘라 냄), 2 터널
-  if (!m?.isMeshLambertMaterial || m.userData.lux || m.userData.stn) return m; let c = CL[kind].get(m); if (c) return c; c = m.clone(); c.userData = { ...m.userData, lux: true }; const own = { uGloss: { value: m.vertexColors ? 0 : m.userData.gloss ?? 0.12 }, uKind: { value: kind === 2 ? TW : kind } };
+  if (!m?.isMeshLambertMaterial || m.userData.lux || m.userData.stn) return m; let c = CL[kind].get(m); if (c) return c; c = m.clone(); c.userData = { ...m.userData, lux: true }; const own = { uGloss: { value: m.vertexColors ? 0 : m.userData.gloss ?? 0.12 }, uKind: { value: [0, 1, TW, 0.9, 1][kind] } }; c.addEventListener("dispose", () => { if (CL[kind].get(m) === c) CL[kind].delete(m); });
   c.onBeforeCompile = (s) => { Object.assign(s.uniforms, LUX, own); s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float aGl; varying vec3 vLux; varying float vGl;").replace("#include <project_vertex>", "#include <project_vertex>\nvLux = (modelMatrix * vec4(transformed, 1.)).xyz; vGl = aGl;"); s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\n" + LUX_HEAD).replace("#include <opaque_fragment>", LUX_BODY + "#include <opaque_fragment>"); };
   c.customProgramCacheKey = () => "lux4"; CL[kind].set(m, c); m.addEventListener("dispose", () => { CL[kind].delete(m); c.dispose(); }); return c;
 }
@@ -189,7 +189,7 @@ function buildBusStop(o) {   // 버스 오른쪽(문 쪽) 보도에 서는 쉘�
   g.userData.walkers = [mover(g, 44, [EDGE + 1.25, y0, -2.6], [EDGE - 0.35, y0 + 0.02, -1.42], "in"), mover(g, 74, [EDGE + 1.4, y0, -3.5], [EDGE - 0.35, y0 + 0.02, -1.42], "in"), mover(g, 71, [EDGE - 0.35, y0 + 0.02, 3.35], [EDGE + 2.2, y0, 8.8], "out"), mover(g, 93, [EDGE - 0.35, y0 + 0.02, 3.35], [EDGE + 1.1, y0, 10.5], "out")]; return g;
 }
 function fade(obj, a) { obj.visible = a > 0.01; obj.traverse((o) => { const m = o.material; if (!m) return; if (m.userData.o0 === undefined) { m.userData.o0 = m.opacity; m.userData.t0 = m.transparent; } m.opacity = m.userData.o0 * a; m.transparent = a < 0.999 || m.userData.t0; }); }
-function killGroup(g) { if (!g) return; scene.remove(g); g.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m && !m.userData.keep) { m.map?.dispose(); m.dispose(); } }); }
+function killGroup(g) { if (!g) return; scene.remove(g); g.traverse((o) => { o.geometry?.dispose(); o.skeleton?.dispose(); for (const m of [o.material].flat()) if (m && !m.userData.keep) { m.map?.dispose(); m.dispose(); } }); }
 const leafM = mat(0xffffff, { vertexColors: true, side: THREE.FrontSide });
 function leafy(r, seed = 1, base = 0x4f8a3a) {
   const g = new THREE.SphereGeometry(r, 16, 12), p = g.attributes.position, col = [], top = new THREE.Color(base).offsetHSL(0.01, 0.02, 0.08), low = new THREE.Color(base).offsetHSL(-0.01, 0, -0.12), c = new THREE.Color();
@@ -326,13 +326,14 @@ window.IncheonCabin = {
     litAll(cabin, 0); scene.add(cabin); startQuality(); setSun(0);
     introLen = intro ? 3.2 : 0; introT = 0; introAt = performance.now(); canvas.hidden = false; env.snap = true; env.open = intro ? 0 : 1;   // 걸어서 탔으면 문은 아직 열려 있어요
    
-    if (intro) { const m = isRail ? V.makeTrain({ id: o.id, color, cars: Math.min(cars, 4), view: "out", names: o.names, now: o.now, dest: o.dest || name, num: o.num, near: 0 }) : V.makeBus({ color, ref: o.ref || name, dest: o.dest || "", stops: o.stops, view: "out" }); outside = new THREE.Group(); outside.add(m.group); crowd(m.group, m, 0, 0, 0, { seed: 5, hi: isRail ? 0 : 6, bus: !isRail }); if (!isRail) P.human(m.group, m.driver.x, m.driver.y, m.driver.z, m.driver.yaw, 7, "sit", { drive: true }); outside.visible = false; litAll(outside, 1); scene.add(outside); }
+    if (intro) { const m = isRail ? V.makeTrain({ id: o.id, color, cars: Math.min(cars, 4), view: "out", names: o.names, now: o.now, dest: o.dest || name, num: o.num, near: 0 }) : V.makeBus({ color, ref: o.ref || name, dest: o.dest || "", stops: o.stops, view: "out" }); outside = new THREE.Group(); outside.add(m.group); crowd(m.group, m, 0, 0, 0, { seed: 5, hi: isRail ? 0 : 6, bus: !isRail }); if (!isRail) P.human(m.group, m.driver.x, m.driver.y, m.driver.z, m.driver.yaw, 7, "sit", { drive: true }); outside.visible = false; litAll(outside, 3); scene.add(outside); }
     killGroup(traffic); traffic = null; killGroup(road?.g); road = null; if (!isRail) { traffic = litAll(buildTraffic(), 1); scene.add(traffic); road = buildRoad(); litAll(road.g, 1); scene.add(road.g); }
   },
   hide() { killGroup(road?.g); road = null; killGroup(lightObj); lightObj = null; killGroup(traffic); traffic = null; killGroup(tunnel); dropPlatform(); dropPrep(); killGroup(track); tunnel = track = null; env = { under: 0, want: 0, dz: null, key: "", run: 0 }; if (renderer) renderer.setClearColor(0x000000, 0); if (canvas) canvas.hidden = true; killGroup(outside); outside = null; dispose(); },
   introLeft: () => Math.max(0, introLen - introT),
   covered: () => env.under > 0.995,   // 지도가 완전히 가려졌나요(지하) — 그동안은 지도를 덜 움직여도 돼요
   quality: () => Q.level, draws: () => renderer?.info.render.calls, tris: () => renderer?.info.render.triangles,
+  doorsN: () => (V.LINES[ride?.id]?.mini && ride.id !== "incheon2" ? 4 : ride?.id === "incheon2" ? 6 : 11),   // 열리는 문의 수(앞에서부터): 승강장 길이만큼
   carLen: () => ride?.CL || 20, side: () => (isRail ? platform?.userData.side ?? env.side ?? 1 : 1),   // 한 칸 길이 · 문이 열리는 쪽(+1 오른쪽, -1 왼쪽)
   setSun,
   setRoad(pts, s0, lanes, tunnels, bridges) { if (!cabin) return; roadPts = pts; updateRoad(pts, s0, lanes, tunnels, bridges); },
@@ -359,7 +360,7 @@ window.IncheonCabin = {
   /** 문 위 노선도에서 '지금 역'을 옮겨요 */
   setNow(i) { const o = ride?.o; if (!o?.names || i < 0 || o.now === i) return; o.now = i; const m0 = ride.model.maps?.sm, m = CL[0].get(m0) || m0; if (!m) return; const old = m.map; m.map = V.stripMap(ride.color, o.names, i, o.goal); old?.dispose(); },
   // lookYaw·lookDown: 고개를 돌린 각도(도). fov: 지도와 같은 세로 시야각(도). speed: 덜컹거림 세기(0~1)
-  frame(dt, lookYaw, lookDown, fov, speed) { if (!cabin) return;
+  frame(dt, lookYaw, lookDown, fov, speed) { if (!cabin || !ride) return;
     size(); if (introT >= introLen) watchQuality(); else Q.last = performance.now(); const intro = outside && introT < introLen;
     if (Math.abs(camera.fov - fov) > 0.01) camera.fov = fov; camera.updateProjectionMatrix();
     // 지하로 들어가고 나올 때: 바탕(지도 가림)과 터널이 천천히 나타나고 사라져요
@@ -369,11 +370,11 @@ window.IncheonCabin = {
     env.open = (env.open || 0) + ((env.openWant || 0) - (env.open || 0)) * Math.min(1, dt * 3.4); if (Math.abs((env.openWant || 0) - env.open) < 0.004) env.open = env.openWant || 0; warm();   // 문이 스르르 열리고 닫혀요
     const sd = isRail ? env.side || 1 : 1, od = isRail ? Math.max(0, env.open * 1.25 - 0.25) : env.open; for (const l of ride.model.leaves) { const k = l.side === sd ? od : 0; l.o.position.z = l.dir * (isRail ? 0.62 : 0.50) * k; if (!isRail) l.o.position.x = 0.07 * Math.min(1, k * 5); }
     if (tunnel) { fade(tunnel, ua); tunnel.children[0].position.z = env.run; }
-    if (isRail && ua < 0.99 && !track) { track = litAll(V.LINES[ride?.id]?.mini && ride.id !== "incheon2" ? buildGuide(ride.id) : buildTrack(), 1); scene.add(track); }   // 지상 구간: 선로와 전차선·울타리가 지나가요
+    if (isRail && ua < 0.99 && !track) { track = litAll(V.LINES[ride?.id]?.mini && ride.id !== "incheon2" ? buildGuide(ride.id) : buildTrack(), 4); scene.add(track); }   // 지상 구간: 선로와 전차선·울타리가 지나가요
     const showSt = platform && env.dz != null && Math.abs(env.dz) < 175 && (isRail ? ua > 0.5 || env.stOpen : true);
     if (track) { fade(track, 1 - ua); if (track.visible) { track.userData.rep.position.z = track.userData.deco.position.z = env.run; track.userData.town.position.z = track.userData.off = ((track.userData.off || 0) + (env.moved || 0)) % 160; track.userData.deco.visible = !(showSt && Math.abs(env.dz) < 150); } }
     if (platform) { platform.visible = Boolean(showSt); if (showSt) { platform.position.z = -env.dz; if (!isRail && roadPts) { platform.position.x = roadX(0, -env.dz); platform.rotation.y = roadYaw(-env.dz); } const c = platform.userData.clip; if (c) LUX.uClip.value.set(c[0] - env.dz, c[1] - env.dz); } if (!showSt || !platform.userData.clip) LUX.uClip.value.set(1e4, -1e4); } else LUX.uClip.value.set(1e4, -1e4);
-    if (showSt) { if (isRail) viewTick(dt, env.open); else moveWalkers(platform.userData.walkers, env.open, dt); }
+    if (showSt) { const op = intro ? 0 : env.open; if (isRail) viewTick(dt, op); else moveWalkers(platform.userData.walkers, op, dt); }   // 차가 들어와 선 다음에 문이 열려요
     if (road) road.g.visible = !intro || true; if (traffic) { moveTraffic(dt); traffic.visible = ua < 0.5 && !intro; }
     if (intro && isRail && platform?.userData.clip) {   // 역에서 탈 때: 승강장에 서서 스크린도어 너머로 들어오는 열차를 봐요
       introT = (performance.now() - introAt) / 1000; const u = Math.min(1, introT / introLen), e = 1 - (1 - u) * (1 - u); cabin.visible = false; outside.visible = true; platform.visible = true; platform.position.z = 0; LUX.uClip.value.set(...platform.userData.clip);
