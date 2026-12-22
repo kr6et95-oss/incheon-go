@@ -772,7 +772,7 @@ def park_bench(x, z, yaw, y=0.0):
     for (v0, v1) in ((-0.24, -0.1), (-0.06, 0.08), (0.12, 0.25)): obox(m, P, -0.92, 0.92, v0, v1, y + 0.4, y + 0.45, wood)
     for (y0, y1) in ((0.52, 0.64), (0.72, 0.84)): obox(m, P, -0.92, 0.92, -0.3 - (y0 - 0.5) * 0.15, -0.25 - (y0 - 0.5) * 0.15, y + y0, y + y1, wood)
 for x, z, yaw in ((12.8, -10.5, math.pi / 2), (-3.0, 12.0, 0.0), (-13.0, 23.0, math.pi / 2), (6.0, 26.0, 0.0)): park_bench(x, z, yaw, y=0.12)
-for x, z in ((-13.0, -18.0), (13.5, 28.5), (-2.0, 29.5), (13.8, -29.5)): tree(m, x, z, rnd, kind="round", y=0.12, scale=0.85)
+for x, z in ((-13.0, -18.0), (-9.5, 30.0), (-2.0, 29.5), (13.8, -29.5)): tree(m, x, z, rnd, kind="round", y=0.12, scale=0.85)
 # 사람들 (구경하는 사람·줄 선 사람)
 spots = [(WX + rnd.u(-6, 6), rnd.u(18, 23)) for _ in range(8)] + [(rnd.u(-4, 13), rnd.u(-30, 30)) for _ in range(22)] + [(rnd.u(-13, -3), rnd.u(-20, -10)) for _ in range(6)]
 for x, z in spots:

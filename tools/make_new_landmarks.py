@@ -441,6 +441,8 @@ MODELS = {"incheon-dohobu": incheon_dohobu, "incheon-hyanggyo": incheon_hyanggyo
           "yonggungsa": yonggungsa, "mulchido": mulchido, "yeonmudang": yeonmudang, "deokjinjin": deokjinjin,
           "yongheunggung": yongheunggung, "gulpocheon": gulpocheon, "bupyeong-hyanggyo": bupyeong_hyanggyo}
 
+for _k in ("incheon-dohobu", "incheon-hyanggyo", "woninjae", "yeongjongjin", "yonggungsa", "mulchido", "deokjinjin", "gulpocheon", "bupyeong-hyanggyo"): MODELS.pop(_k)   # 2026-12-23 에 make_sites*.py 로 새로 지었어요: 여기서 다시 돌려 옛 모형으로 덮어쓰지 않게 빼요
+
 if __name__ == "__main__":
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets")
     for k, (lid, fn) in enumerate(MODELS.items()):

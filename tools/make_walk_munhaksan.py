@@ -59,7 +59,7 @@ YA, STEPS = stair_plan(); LANDS = [(round(y, 3), round((a + b) / 2, 3)) for a, b
 SZ = np.array([(a + b) / 2 for a, b, _, _ in STEPS]); SY = np.array([s[2] for s in STEPS]); H0 = H
 def H(x, z):                                                                       # 계단 밑은 땅을 조금 깎아 발판이 묻히지 않게
     h = H0(x, z); d = abs(x - STAIR[0][0])
-    if d < 6 and STAIR[1][1] - 1 < z < STAIR[0][1] - 1: w = 1 - sstep(2.9, 6, d); h = h * (1 - w) + min(h, float(np.interp(-z, -SZ, SY)) - .42) * w
+    if d < 8 and STAIR[1][1] - 1 < z < STAIR[0][1] - 1: w = 1 - sstep(4.6, 8, d); h = h * (1 - w) + min(h, float(np.interp(-z, -SZ, SY)) - .62) * w
     return h
 
 X0, X1, Z0, Z1, STEP = -196.0, 196.0, -166.0, 146.0, 2.8
@@ -114,7 +114,7 @@ def wood_stair():
     x, yb = STAIR[0][0], TOP + .12; posts = [(YA, STEPS[0][0])]; y = YA
     for k, (a, z, yn, land) in enumerate(STEPS):
         if land: m.box((x, yn - .10, (a + z) / 2), (3.0, .10, a - z + .04), tint(WOOD, .03)); posts += [(yn, a - .05), (yn, z + .05)]; y = yn; continue
-        m.box((x, yn - .09, (a + z) / 2), (3.0, .09, a - z + .05), WOOD if k % 2 else tint(WOOD, .06)); m.box((x, y - .1, a), (3.0, yn - y + .05, .05), shade(WOOD2, .1)); y = yn
+        m.box((x, yn - .09, (a + z) / 2), (3.0, .09, a - z + .05), WOOD if k % 2 else tint(WOOD, .06)); m.box((x, y - .1, a - .06), (2.98, yn - y + .03, .05), shade(WOOD2, .1)); y = yn
         if k % 5 == 4 and abs(posts[-1][1] - z) > .9: posts.append((y, z + .1))
     z = STEPS[-1][1]
     posts.append((yb, z))
@@ -129,7 +129,17 @@ wood_stair()
 SC = [hx(c) for c in ("#a59c8a", "#b6ad9b", "#958c7b", "#c0b7a5", "#8a8273", "#aca28d")]
 WALL = []
 for a in np.linspace(np.radians(28), np.radians(146), 74): WALL.append((CX + 1.28 * 39.5 * np.cos(a), CZ + 39.5 * np.sin(a)))
+def wall_seg(k):
+    """성벽 한 칸: (가운데, 무너진 정도, 바닥 y, 돌 줄 수) — 계단이 지나는 칸은 None."""
+    a, b = np.array(WALL[k]), np.array(WALL[k + 1]); c = (a + b) / 2; n = c - np.array([CX, CZ]); n = n / np.linalg.norm(n)
+    if abs(c[0] - STAIR[0][0]) < 2.3: return None
+    f = k / (len(WALL) - 1); ruin = max(np.exp(-((f - .40) / .045) ** 2), np.exp(-((f - .80) / .06) ** 2)); hw = 4.4 * (1 - .82 * ruin) * (.82 + .18 * np.sin(f * 21)); y0 = H(*(c + n * .6)) - .7
+    return y0, ruin, max(1, int(hw / .26)) + 2
 def fort():
+    segs = [wall_seg(k) for k in range(len(WALL) - 1)]; tops = [None if q is None else q[0] + q[2] * .262 for q in segs]
+    P = [np.array(p) for p in WALL]; NN = [(p - np.array([CX, CZ])) / np.linalg.norm(p - np.array([CX, CZ])) for p in P]
+    YN = [max([t for t in (tops[k - 1] if k else None, tops[k] if k < len(tops) else None) if t is not None] or [0.0]) for k in range(len(P))]      # 옆 칸과 이어지는 윗면 높이
+    node = lambda k: (V(P[k][0] - NN[k][0] * .3, YN[k], P[k][1] - NN[k][1] * .3), V(P[k][0] - NN[k][0] * 5.2, max(YN[k] - .3, H(P[k][0] - NN[k][0] * 5.2, P[k][1] - NN[k][1] * 5.2) + .03), P[k][1] - NN[k][1] * 5.2))
     for k, (a, b) in enumerate(zip(WALL, WALL[1:])):
         a, b = np.array(a), np.array(b); c = (a + b) / 2; d = b - a; L = np.linalg.norm(d); u = d / L; yaw = -np.arctan2(u[1], u[0]); n = c - np.array([CX, CZ]); n = n / np.linalg.norm(n)
         if abs(c[0] - STAIR[0][0]) < 2.3: continue
@@ -140,8 +150,11 @@ def fort():
                 w = rnd.u(.42, .86); s0 = max(s, -L / 2); e = min(L / 2, s + w); s += w
                 if e - s0 < .06 or (ruin > .3 and r > rows - 4 and rnd.chance(.45)): continue
                 q = c + u * ((s0 + e) / 2) - n * (ba + rnd.u(-.03, .03)); m.box((q[0], y0 + r * .262, q[1]), (e - s0 - .02, .25, .62), shade(rnd.pick(SC), rnd.u(0, .12)), yaw=yaw)
-        yt = y0 + rows * .262; q0, q1 = a - n * .3, b - n * .3; i0, i1 = a - n * 5.2, b - n * 5.2                                   # 성벽 안쪽은 흙을 채운 비탈
-        m.quad(V(q0[0], yt, q0[1]), V(q1[0], yt, q1[1]), V(i1[0], max(yt - .3, H(*i1) + .03), i1[1]), V(i0[0], max(yt - .3, H(*i0) + .03), i0[1]), mix(hx("#7d8f4c"), hx("#8f8a55"), soft_t(c[0], c[1], .8)))
+        (q0, i0), (q1, i1) = node(k), node(k + 1)                                                               # 성벽 안쪽은 흙을 채운 비탈: 옆 칸과 틈 없이 이어요
+        for e, (q_, i_) in ((k - 1, (q0, i0)), (k + 1, (q1, i1))):
+            if 0 <= e < len(segs) and segs[e] is not None: continue
+            gq, gi = V(q_[0], min(q_[1], H(q_[0], q_[2])) - .3, q_[2]), V(i_[0], min(i_[1], H(i_[0], i_[2])) - .3, i_[2]); m.quad(q_, i_, gi, gq, SC[2]); m.quad(gq, gi, i_, q_, SC[2])                    # 계단이 지나는 자리의 옆면
+        m.quad(q0, q1, i1, i0, mix(hx("#7d8f4c"), hx("#8f8a55"), soft_t(c[0], c[1], .8)))
         if ruin > .35:
             for _ in range(5): w = c + n * rnd.u(.8, 3.6) + u * rnd.u(-1, 1); m.box((w[0], H(*w) - .08, w[1]), (rnd.u(.3, .8), rnd.u(.18, .34), rnd.u(.3, .6)), rnd.pick(SC), yaw=rnd.u(0, 3))
         for _ in range(2): w = c + n * rnd.u(.5, 2.0) + u * rnd.u(-1, 1); tuft(m, w[0], H(*w), w[1], rnd, hx("#7f9a4a"))
@@ -232,15 +245,13 @@ def loop_shelter(x, z, yaw):
 loop_shelter(24.6, -2.0, np.radians(78))
 # 문학산역사관: 붉은 벽돌 단층, 회색 처마 띠, 유리문
 def museum(x, z):
-    L, D, h = 19.0, 8.4, 3.5; BR, BR2, FA = hx("#8f4f3c"), hx("#7f4434"), hx("#8d9190"); y = Y
+    L, D, h = 19.0, 8.4, 3.5; BR, FA = hx("#8f4f46"), hx("#8d9190"); y = Y
     m.box((x, y - .2, z), (L + 1.6, .42, D + 1.6), hx("#b5b0a5")); m.box((x, y + .2, z), (L, h, D), BR)
-    for r in range(17):                                                                               # 벽돌 줄눈
-        for s in (-1, 1): m.box((x, y + .30 + r * .2, z + s * (D / 2 + .004)), (L, .018, .012), BR2); m.box((x + s * (L / 2 + .004), y + .30 + r * .2, z), (.012, .018, D), BR2)
     m.box((x, y + h + .1, z), (L + 1.3, .72, D + 1.5), FA, top=hx("#a3a7a5")); m.box((x, y + h + .82, z), (L + 1.5, .10, D + 1.7), hx("#6f7473")); zf = z + D / 2
     for q in (-7.4, -4.9, 4.9, 7.4): m.box((x + q, y + 1.15, zf + .03), (1.7, 1.55, .08), hx("#e6e2d8")); m.box((x + q, y + 1.22, zf + .06), (1.54, 1.41, .06), hx("#6f93a8")); m.box((x + q, y + 1.22, zf + .10), (.05, 1.41, .03), hx("#e6e2d8")); m.box((x + q, y + 1.06, zf + .1), (1.9, .08, .24), hx("#c9c4b8"))
     m.box((x, y + .2, zf + .02), (4.3, 2.85, .10), hx("#4a4f52")); [m.box((x + q, y + .28, zf + .07), (.94, 2.62, .05), hx("#7fa3b5")) for q in (-1.55, -.52, .52, 1.55)]; [m.box((x + q, y + 1.2, zf + .12), (.05, .5, .05), hx("#d9dcdd")) for q in (-.12, .12)]
-    m.box((x, y + 3.12, zf + 1.0), (5.6, .16, 2.2), hx("#6f7473")); [m.cyl((x + q, zf + 1.9), .07, .07, y + .2, y + 3.12, hx("#6f7473"), seg=8) for q in (-2.6, 2.6)]
-    for q in (-3.1, 3.1): m.box((x + q, y + .2, zf + .5), (.7, .5, .7), hx("#8a5f3e")); bush_mark(m, x + q, y + .62, zf + .5, .42, "shrub")
+    m.box((x, y + 3.12, zf + 1.0), (5.6, .16, 2.2), hx("#6f7473")); [m.cyl((x + q, zf + 1.9), .07, .07, y + .2, y + 3.12, hx("#6f7473"), seg=8) for q in (-2.35, 2.35)]
+    for q in (-4.0, 4.0): m.box((x + q, y + .2, zf + .5), (.7, .5, .7), hx("#8a5f3e")); bush_mark(m, x + q, y + .62, zf + .5, .42, "shrub")
     m.box((x - 6.2, y + .2, zf + 1.3), (.09, 2.2, .75), hx("#2f7a68")); m.box((x + 6.2, y + .2, zf + 1.3), (.09, 2.0, .75), hx("#c8553d")); m.box((x - 5.0, y + h + .9, z - 1.5), (1.6, 1.0, 1.2), hx("#c5c9c8")); m.box((x + 4.0, y + h + .9, z - 1), (3.0, .5, 2.0), hx("#33485c"))
     SIGNS.append({"t": "문학산역사관", "s": "", "at": [x, round(y + h + .46, 3), round(z + D / 2 + .765, 3)], "yaw": 0, "w": 6.4, "h": .62, "bg": "#8d9190", "fg": "#ffffff", "edge": "#8d9190"}); SIGNS[-1].pop("s")
     SIGNS.append({"t": "미추홀 이야기", "s": "비류 · 인천도호부 · 문학산성", "at": [x - 3.1, round(y + 1.95, 3), round(zf + .085, 3)], "yaw": 0, "w": 1.2, "h": 1.5, "bg": "#f2ead8", "fg": "#8a3f2c", "edge": "#8a3f2c"}); SIGNS.append({"t": "다시 열린 산", "s": "2015년 10월 15일", "at": [x + 3.1, round(y + 1.95, 3), round(zf + .085, 3)], "yaw": 0, "w": 1.2, "h": 1.5, "bg": "#dfeaf0", "fg": "#27506b", "edge": "#27506b"})
@@ -308,10 +319,11 @@ for _ in range(26000):
     x, z = rnd.u(X0 + 6, X1 - 6), rnd.u(Z0 + 6, Z1 - 6); d = dd(x, z); y = H(x, z)
     if y < 1.2 or d < 30.5 or clear(x, z, 1.6) or not free(x, z, 4.3 if d < 80 else 6.4): continue
     if 34 < d < 45 and z > 8: continue                                                                     # 성벽 앞뒤는 비워 잘 보이게
-    if np.hypot(x - STAIR[0][0], z - LANDS[1][1]) < 12 or (d < 70 and dR(x, z)[0] < 5.2): continue                        # 산성 쉼터·산길 가에서 시야가 막히지 않게
+    if np.hypot(x - STAIR[0][0], z - LANDS[1][1]) < 12 or (d < 90 and dR(x, z)[0] < 6.4): continue                        # 산성 쉼터·산길 가에서 시야가 막히지 않게
+    if z < -12 and -38 < x < 0 and d < 56 and rnd.chance(.6): continue                                           # 북쪽 시내 전망
     if z > 14 and abs(x) < 30 and d < 58 and rnd.chance(.55): continue                                         # 데크 앞 전망
     G.setdefault((int(x // 5), int(z // 5)), []).append((x, z)); h = rnd.u(7.0, 11.0); view = z > 8 and d < 96 and abs(x) < 78
-    if view: h = min(h, TOP - 1.2 - y)
+    if view or (z < -12 and -44 < x < 4 and d < 110): h = min(h, TOP - 1.4 - y)
     if h < 3.4: continue
     tree_mark(m, x, y - .15, z, h, rnd.pick(KIND) if h > 5 else rnd.pick(["cherry", "maple", "redmaple", "blossom"]), post=d < 78); count += 1
 print("trees", count)
@@ -319,15 +331,15 @@ for _ in range(260):
     x, z = rnd.u(-90, 90), rnd.u(-86, 86); d = dd(x, z); y = H(x, z)
     if d < 29 or clear(x, z, .7): continue
     if rnd.chance(.45): r = rnd.u(.4, 1.5); ellipsoid(m, (x, y + r * .15, z), (r, r * .62, r * rnd.u(.7, 1.0)), rnd.u(0, 3), hx("#9a9284"), n=8, k=5, under=hx("#7a7366"))
-    else: bush_mark(m, x, y - .05, z, rnd.u(.6, 1.2), rnd.pick(["shrub", "shrub", "azalea", "grass"]))
+    else: bush_mark(m, x, y - .05, z, rnd.u(.6, 1.2), rnd.pick(["shrub", "shrub", "grass"]))
 for _ in range(700):
     t = rnd.i(len(ROAD) - 1); a = np.array(ROAD[t]); x, z = a + np.array([rnd.u(-9, 9), rnd.u(-9, 9)])
     if dR(x, z)[0] > 2.7 and dd(x, z) > 27 and np.hypot(x - lx, z - lz) > 10.2: (wildflower if rnd.chance(.2) else tuft)(m, x, H(x, z), z, rnd, rnd.pick([hx("#f0d25a"), hx("#e9e4f0"), hx("#d98ab0")]) if False else rnd.pick([hx("#8aa552"), hx("#77953f"), hx("#a3a052")]))
 
 # ── 사람들 ──────────────────────────────────────────────────────────
 for x, z, a in ((-19.8, DZ1 - 2.2, -1.57), (-13.4, DZ1 - 2.0, -1.4), (-11.8, DZ1 - 2.3, -1.7), (15.8, DZ1 - 2.1, -1.57), (21.0, DZ1 - 2.4, -1.3), (-3.6, DZ1 - 1.0, -1.57)): crowd_person(m, x, z, a, rnd, y=DY)
-for x, z, a in ((-15.0, 2.0, -1.57), (-16.6, 2.3, -1.4), (0.4, 4.6, 1.57), (7.6, -18.9, 1.57), (12.4, -18.6, 1.4), (-20.0, -18.4, 1.57), (24.0, 2.6, 0.4), (-9.0, -23.6, 1.6)): crowd_person(m, x, z, a, rnd, y=Y + (.05 if z < -11.6 and z > -17 else 0))
-for x, z, a in ((lx + 3, lz - 3, .5), (lx - 4, lz + 3, 2.2), (lx - 1, lz - 6, 3.0)): crowd_person(m, x, z, a, rnd, y=YL + .07)
+for x, z, a in ((-12.4, 3.4, -1.57), (-18.6, 3.2, -1.4), (0.4, 4.6, 1.57), (7.6, -18.9, 1.57), (12.4, -18.6, 1.4), (-20.0, -18.4, 1.57), (24.0, 2.6, 0.4), (-9.0, -23.6, 1.6)): crowd_person(m, x, z, a, rnd, y=Y + (.05 if z < -11.6 and z > -17 else 0))
+for x, z, a in ((lx + 6.6, lz - .2, .5), (lx - 4, lz + 3, 2.2), (lx - 1, lz - 6, 3.0)): crowd_person(m, x, z, a, rnd, y=YL + .07)
 
 out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "walk", "munhaksan.glb")
 os.makedirs(os.path.dirname(out) or ".", exist_ok=True); m.save(out, "munhaksan-walk")
@@ -347,6 +359,11 @@ add_walkers(PARTS, [(-24, -14.0, 0.0, 40), (16, -13.2, np.pi, 34), (-18, 13.4, 0
 def sp(x, y, z): return [round(float(x), 2), round(float(y), 2), round(float(z), 2)]
 wa = np.array(WALL[18]); wn = (wa - np.array([CX, CZ])) / np.linalg.norm(wa - np.array([CX, CZ]))
 SPOTS = {"start": sp(lx + 1.5, YL + .1, lz + 4.0), "f-foot": sp(lx + 3.4, YL + .1, lz - 3.0), "f-gate": sp(-24.0, Y + .1, -11.0), "f-mark": sp(-15.5, Y + .05, 2.6), "f-beacon": sp(BX + .2, Y + .05, BZ + 6.6), "f-wall": sp(MX, Y + .3, MZ + 6.6), "f-deck": sp(-9.5, DY + .02, DZ1 - 2.2), "f-fort": sp(8.0, LANDS[1][0] + .02, LANDS[1][1]), "f-well": sp(WX, Y + .05, WZ + 3.0), "f-loop": sp(21.0, Y + .05, -4.0)}
-extras = {"spots": SPOTS, "backdrop": "towers", "ground": {"y": -.05, "color": "#7f9a5c"}, "signs": SIGNS, "smoke": [sp(BX, Y + 4.1, BZ - .7) + [1.0]], "minWalkY": 20.0,
-          "farView": {"from": [0, 0], "seaY": -1.0, "sea": [[-5200, 900], [-900, 980], [600, 1500], [2600, 2200], [2600, 5600], [-5200, 5600]], "islands": [{"x": -2600, "z": 2300, "rx": 620, "rz": 300, "h": 95, "yaw": .3}, {"x": -3600, "z": 1500, "rx": 900, "rz": 380, "h": 150, "yaw": -.2}, {"x": -1200, "z": 3300, "rx": 380, "rz": 220, "h": 60}, {"x": 900, "z": 3800, "rx": 700, "rz": 260, "h": 80, "yaw": .5}]}}
+extras = {"spots": SPOTS, "backdrop": "towers", "cityUnder": {"y": TOP, "far": 980}, "fogAt": [320, 2300], "ground": {"y": -.05, "color": "#7f9a5c"}, "signs": SIGNS, "smoke": [sp(BX, Y + 4.1, BZ - .7) + [1.0]], "minWalkY": 20.0,
+          "fences": [[*a_, *b_, 18.0, TOP + 3.0] for a_, b_ in (((-33, DZ1 + .5), (STAIR[0][0] - 1.9, DZ1 + .5)), ((STAIR[0][0] + 1.9, DZ1 + .5), (33, DZ1 + .5)), ((STAIR[0][0] - 1.9, DZ1 + .5), (STAIR[0][0] - 1.9, STAIR[0][1] - 1.5)), ((STAIR[0][0] + 1.9, DZ1 + .5), (STAIR[0][0] + 1.9, STAIR[0][1] - 1.5)))],   # 데크 밑·성벽 위 비탈로는 내려가지 않아요
+          # 남서쪽 먼 풍경(보이게 당겨 놓은 어림 배치): 송도의 높은 건물들, 인천대교, 서해의 섬들
+          "farView": {"from": [0, 0], "seaY": -1.0, "mist": .30, "sea": [[-5600, 900], [-900, 980], [600, 1500], [2600, 2200], [2600, 5600], [-5600, 5600]],
+                      "islands": [{"x": -4900, "z": 2300, "rx": 1250, "rz": 420, "h": 150, "yaw": .5}, {"x": -4600, "z": 3500, "rx": 700, "rz": 300, "h": 120, "yaw": .3}, {"x": -300, "z": 4600, "rx": 900, "rz": 300, "h": 110, "yaw": .1}],
+                      "towers": [[-1749, 2540, 28, 26, 104], [-2315, 2412, 33, 34, 125], [-2048, 2375, 32, 40, 87], [-1313, 2827, 31, 30, 97], [-1858, 2679, 37, 27, 142], [-1595, 2656, 33, 33, 72], [-1861, 2719, 35, 26, 150], [-1343, 2966, 42, 29, 73], [-2141, 2326, 35, 30, 110], [-1767, 2713, 34, 34, 84], [-2133, 2621, 32, 27, 85], [-1924, 2471, 37, 32, 101], [-1749, 2784, 29, 39, 69], [-1498, 2809, 33, 27, 99], [-1856, 2440, 28, 40, 106], [-1465, 2735, 36, 30, 87], [-1815, 2728, 28, 30, 105], [-2291, 2283, 31, 31, 54], [-2037, 2451, 37, 30, 81], [-2105, 2617, 29, 26, 79], [-1240, 3082, 27, 34, 108], [-1940, 2386, 42, 30, 93], [-1641, 2670, 33, 33, 65], [-1836, 2523, 39, 39, 95], [-1760, 2591, 42, 29, 108], [-1731, 2617, 36, 35, 65], [-1376, 2876, 27, 33, 114], [-1964, 2529, 31, 31, 109], [-1809, 2529, 39, 34, 120], [-1585, 2665, 38, 33, 137], [-910, 3135, 27, 32, 123], [-1555, 2783, 27, 39, 83], [-1509, 2861, 38, 29, 124], [-1724, 2724, 34, 27, 74], [-1690, 2560, 40, 40, 215]],
+                      "bridge": {"line": [[-2150, 2560], [-3050, 2080], [-3900, 1800], [-5200, 1480]], "y": 34, "pylons": [[-3400, 1960, 128, .33], [-3900, 1800, 128, .30]]}}}
 save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "munhaksan-movers.glb"), "munhaksan movers", extras); print("spots", SPOTS)

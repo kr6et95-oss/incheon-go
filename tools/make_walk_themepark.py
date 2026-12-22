@@ -21,7 +21,7 @@ from figures import flat
 
 OX, OZ = (float(v) for v in E.W.P(TP.LON0, TP.LAT0))   # 놀이공원 원점 (바다열차 장면 좌표)
 def moved(mesh, dx, dy, dz):
-    out = Mesh(); out.p = [np.asarray(p, float) + np.array([dx, dy, dz]) for p in mesh.p]; out.c = list(mesh.c); out.i = list(mesh.i); return out
+    out = Mesh(); out.p = [np.asarray(p, float) + np.array([dx, dy, dz]) for p in mesh.p]; out.c = list(mesh.c); out.i = list(mesh.i); out.people = mesh.people; return out
 def sp(x, y, z): return [round(float(x + OX), 2), round(float(y), 2), round(float(z + OZ), 2)]
 
 # ── 놀이공원 모형에서 움직이는 부분을 떼어 내요 ───────────────────────────────
@@ -29,10 +29,10 @@ M = TP.m
 cuts = [(TP.N_WHEEL0, TP.N_WHEEL1), (TP.GONDS[0][0], TP.GONDS[-1][1]), (TP.N_BOWL0, TP.N_BOWL1), (TP.N_SHIP0, TP.N_SHIP1), (TP.N_CARO0, TP.N_CARO1)]
 cuts += [(a, b) for (a, b, *_r) in TP.DROPS]
 cuts.sort()
-walk = Mesh(); k0 = 0
+walk = Mesh(); walk.p, walk.c, walk.people = M.p, M.c, M.people; k0 = 0                          # 점 번호를 그대로 두어 사람 기록(people)이 맞게: 사람은 사람으로 그려져요
 for a, b in cuts:
-    E.append(walk, E.sub(M, k0, a)); k0 = b
-E.append(walk, E.sub(M, k0, len(M.i)))
+    walk.i += M.i[k0:a]; k0 = b
+walk.i += M.i[k0:]
 walk = moved(walk, OX, 0.0, OZ)
 # 놀이공원 둘레의 바다열차 철길·기둥은 걷는 곳에 넣어 미추가 기둥을 뚫고 지나가지 않게 해요(멀리 있는 철길은 보기만)
 near, far = Mesh(), Mesh()

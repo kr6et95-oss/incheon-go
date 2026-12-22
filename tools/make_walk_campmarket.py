@@ -535,7 +535,7 @@ for k, x in enumerate(np.arange(-12.0, -6.0, 1.0)): bicycle(m, x, 64.0, np.pi / 
 for _ in range(10): crowd_person(m, rnd.u(-110, -46), rnd.u(18, 66), rnd.u(0, 6.28), rnd, y=0.02)      # 운동장
 for _ in range(8): crowd_person(m, rnd.u(28, 78), rnd.u(36, 54), rnd.u(0, 6.28), rnd, y=0.02)          # 광장
 for x in (26.0, 31.0, 47.0, 52.0): crowd_person(m, x, PF + rnd.pick([-1.2, 1.2]), -np.pi / 2 if rnd.chance(0.5) else np.pi / 2, rnd, y=0.0)   # 사진 담
-for x in (-3.0, 2.0, 9.0): crowd_person(m, x, DZ_FENCE + 2.2, np.pi / 2, rnd, y=0.02)                   # 굴뚝 구경
+for x in (-3.4, 3.2, 9.0): crowd_person(m, x, DZ_FENCE + 2.2, np.pi / 2, rnd, y=0.02)                   # 굴뚝 구경
 sphere(m, -78.0, 0.13, 40.0, 0.13, C["white"], seg=10, rings=6)                                          # 공
 for (x, z, yaw) in ((-80.0, 37.5, 0.3), (-75.0, 42.0, 3.4)):
     crowd_person(m, x, z, yaw, rnd, y=0.02, scale=0.72, pose=2)
@@ -563,7 +563,7 @@ def board(x, z, yaw, t_, s_, w=2.4, h=1.3):
     for q in (-w / 2 - .06, w / 2 + .06): m.box((x + q * c, .02, z - q * s), (.12, h + 1.15, .12), hexcol("#3b4148"), yaw=yaw)
     m.box((x, .82, z), (w + .1, h + .06, .07), hexcol("#3b4148"), yaw=yaw); m.box((x, h + 1.12, z), (w + .5, .08, .4), hexcol("#1f6b46"), yaw=yaw)
     sign(x, z, .85 + h / 2, yaw, w, h, t_, s_, "#f2f4ee", "#22332a", "#1f6b46")
-board(-8.4, 81.6, 0.0, "캠프마켓 안내", "가로수 길 · 잔디 운동장 · 옛 빵 공장 · 조병창 터"); board(-5.4, 60.4, np.pi / 2 * .9, "80년 만에 열린 땅", "2020년 10월, 시민에게 문을 열었어요", 2.2, 1.1)
+board(-8.4, 81.6, np.pi, "캠프마켓 안내", "가로수 길 · 잔디 운동장 · 옛 빵 공장 · 조병창 터"); board(-5.4, 60.4, np.pi / 2 * .9, "80년 만에 열린 땅", "2020년 10월, 시민에게 문을 열었어요", 2.2, 1.1)
 # 안내 쉼터: 나무 벽과 큰 유리, 넓은 처마
 def info_center(x, z):
     m.box((x, .02, z), (9.6, .22, 6.6), hexcol("#a9a59b")); m.box((x, .24, z - .4), (8.0, 3.0, 4.6), hexcol("#8a5f3e")); m.box((x, 3.24, z), (10.4, .26, 7.4), hexcol("#3b4148"), top=hexcol("#565d63"))
@@ -578,12 +578,12 @@ ground_rect(m, -28.0, -14.0, 67.4, 71.5, .02, C["pave"], C["pave2"], step=2.0)
 # 먹거리 트럭과 파라솔 탁자
 def food_truck(x, z, yaw, col, t_):
     c, s = np.cos(yaw), np.sin(yaw); P = lambda u, v: (x + u * c + v * s, z - u * s + v * c); B = lambda u, y, v, w, h, d, cc: m.box((P(u, v)[0], y, P(u, v)[1]), (w, h, d), cc, yaw=yaw)
-    co = hexcol(col); B(-.4, .55, 0, 3.8, 2.1, 1.9, co); B(2.0, .55, 0, 1.3, 1.45, 1.8, tint(co, .15)); B(2.62, 1.2, 0, .08, .7, 1.6, hexcol("#35586a")); B(-.4, 2.65, 0, 4.0, .12, 2.1, hexcol("#f4f4f0")); B(-.5, 1.25, .97, 2.6, 1.05, .06, hexcol("#3a2f28")); B(-.5, 1.18, 1.15, 2.8, .07, .4, hexcol("#c9a77c"))
+    co = hexcol(col); B(-.4, .55, 0, 3.8, 2.1, 1.9, co); B(2.0, .55, 0, 1.3, 1.45, 1.8, tint(co, .15)); B(2.62, 1.2, 0, .08, .7, 1.6, hexcol("#35586a")); B(-.4, 2.65, 0, 4.0, .12, 2.1, hexcol("#f4f4f0")); B(-.5, 1.25, .955, 2.6, 1.05, .03, hexcol("#8fa9b4")); B(-.5, 2.22, .985, 2.6, .10, .05, hexcol("#e8ecee")); B(-.5, 1.18, 1.15, 2.8, .07, .4, hexcol("#c9a77c"))
     for k in range(9): a, b = P(-1.9 + k * .31, .97), P(-1.9 + (k + 1) * .31, .97); a2, b2 = P(-1.9 + k * .31, 2.0), P(-1.9 + (k + 1) * .31, 2.0); m.quad((a[0], 2.55, a[1]), (b[0], 2.55, b[1]), (b2[0], 2.2, b2[1]), (a2[0], 2.2, a2[1]), co if k % 2 else hexcol("#ffffff"))
     for u in (1.9, -1.5):
         for v in (-.82, .82): q = P(u, v); w = np.array([s, 0, c]) * .11; q3 = np.array([q[0], .36, q[1]]); tube(m, [q3 - w, q3 + w], [.36, .36], hexcol("#1f2023"), n=14); tube(m, [q3 - w * 1.05, q3 + w * 1.05], [.18, .18], hexcol("#b8bcc2"), n=10)
-    q = P(-.5, .98); sign(q[0], q[1], .92, yaw, 2.4, .42, t_, "", "#fff7e6", "#5b2f1c", col, .03)
-    q = P(-.6, .15); crowd_person(m, q[0], q[1], yaw - np.pi / 2, r2, y=.62, pose=0)
+    q = P(-.5, .98); sign(q[0], q[1], .84, yaw, 2.4, .42, t_, "", "#fff7e6", "#5b2f1c", col, .03)
+    q = P(-.6, 1.55 - .4); w0 = P(-.95, .972); [m.box((P(u, .978)[0], y_, P(u, .978)[1]), (.34, .22, .02), hexcol(cc), yaw=yaw) for u, y_, cc in ((-1.45, 1.42, "#e9b45c"), (-1.0, 1.42, "#c9733a"), (.42, 1.42, "#f0d9a0"))]   # 창 안 진열대의 먹거리
 for (x, z, yaw, col, t_) in ((29.5, 41.0, np.pi / 2, "#e8563a", "빵 공장 토스트"), (29.5, 48.0, np.pi / 2, "#2f8f83", "은행잎 와플"), (29.5, 55.0, np.pi / 2, "#e0a21f", "떡볶이 · 어묵")): food_truck(x, z, yaw, col, t_)
 def parasol(x, z, col):
     m.cyl((x, z), .035, .035, .02, 2.4, hexcol("#e8ecee"), seg=6); m.cyl((x, z), .55, .55, .70, .75, hexcol("#f4f4f0"), seg=14)

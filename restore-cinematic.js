@@ -69,8 +69,9 @@ function addColorControl(root, uniforms = makeColorUniforms()) {
   root.traverse((object) => {
     if (!object.isMesh) return;
     const list = (Array.isArray(object.material) ? object.material : [object.material]).map((source) => {
-      const material = source.clone();
-      material.onBeforeCompile = (shader) => {
+      const material = source.clone(), prev = Object.hasOwn(source, "onBeforeCompile") ? source.onBeforeCompile : null, key = prev ? source.customProgramCacheKey() : "";
+      material.onBeforeCompile = (shader, renderer) => {
+        prev?.call(material, shader, renderer);   // 나뭇잎 재질처럼 제 셰이더가 있는 것은 그 위에 얹어요
         Object.assign(shader.uniforms, uniforms);
         shader.vertexShader = shader.vertexShader
           .replace("void main() {", "varying vec3 vRestoreWorld;\nvoid main() {")
@@ -83,13 +84,17 @@ function addColorControl(root, uniforms = makeColorUniforms()) {
         shader.fragmentShader = shader.fragmentShader
           .replace("void main() {", "uniform float uColor;\nuniform float uSweep;\nuniform vec3 uLampPos;\nuniform float uLampR;\nuniform float uRise;\nvarying vec3 vRestoreWorld;\nvoid main() {")
           .replace("#include <dithering_fragment>", `#include <dithering_fragment>
+  #ifdef USE_COLOR_ALPHA
+  if (vColor.a < .992 && vColor.a > .86) { vec3 rq = floor(vRestoreWorld * 260.); if ((vColor.a - .866) / .12 < .05 + .9 * fract(sin(dot(rq, vec3(12.9898, 78.233, 37.719))) * 43758.5453)) discard; }   // 터 가장자리는 흩어져요
+  gl_FragColor.a = opacity;
+  #endif
   float restoreAmt = min(uColor, smoothstep(uSweep - 4.0, uSweep + 4.0, vRestoreWorld.x));
   if (uLampR > 0.0) restoreAmt = max(restoreAmt, 1.0 - smoothstep(uLampR * 0.55, uLampR, distance(vRestoreWorld.xz, uLampPos.xz)));
   restoreAmt = max(restoreAmt, 1.0 - smoothstep(uRise - 0.12, uRise + 0.12, vRestoreWorld.y));
   float restoreGrey = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
   gl_FragColor.rgb = mix(vec3(restoreGrey) * vec3(0.8, 0.85, 0.83), gl_FragColor.rgb, restoreAmt);`);
       };
-      material.customProgramCacheKey = () => "incheon-restore-grey-v3";
+      material.customProgramCacheKey = () => `incheon-restore-grey-v5|${key}`;
       return material;
     });
     object.material = list.length === 1 ? list[0] : list;
@@ -97,18 +102,27 @@ function addColorControl(root, uniforms = makeColorUniforms()) {
   return uniforms.uColor;
 }
 
+// 나무 자리(extras.foliage)만 적힌 모형에는 지도와 같은 잎나무를 심어요
+const LEAF_LOW = matchMedia("(pointer: coarse)").matches, leafModule = () => withTimeout(import("./walk-foliage.js?v=20261223-w316").catch((e) => { console.warn("복원 장면 나무", e); return null; }), 6000);
+function plantLeaves(scene, Leaf) {
+  const f = scene.userData.foliage; if (!Leaf || !f) return;
+  const g = Leaf.makeMapFoliage(f, window.IncheonLeafU || { uNight: { value: 0 }, uSnow: { value: 0 }, uSea: { value: new THREE.Vector4(0, 0, 0, 0) } }, LEAF_LOW); g.userData.leaf?.((f.trees?.length || 0) < 160); scene.add(g);
+}
+
 // 모델을 바닥 가운데에 세우고, 높이 targetH(가로는 maxW 이하)에 맞춥니다.
-function fitModel(root, targetH, maxW) {
+// 터가 높이에 견주어 아주 넓은 모형(공원·포구·산성)은 가운데 core 만큼을 maxW 에 맞춰 크게 보여 주고, 가장자리는 화면 밖으로 흘려요(keep = 가운데로 삼을 최소 비율).
+function fitModel(root, targetH, maxW, keep = 1) {
   const box = new THREE.Box3().setFromObject(root);
   const size = box.getSize(new THREE.Vector3());
-  const center = box.getCenter(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3()), wide = Math.max(size.x, size.z), core = Math.min(wide, Math.max(size.y * 4.5, wide * keep));
+  if (core < wide * .98 && Math.abs(center.x) < size.x * .3 && Math.abs(center.z) < size.z * .3) center.x = center.z = 0;   // 넓은 터는 랜드마크 자리(원점)를 가운데로
   root.position.sub(center);
   root.position.y += size.y / 2;
   const holder = new THREE.Group();
   holder.add(root);
-  const scale = Math.min(targetH / Math.max(size.y, 1e-6), maxW / Math.max(size.x, size.z, 1e-6));
+  const scale = Math.min(targetH / Math.max(size.y, 1e-6), maxW / Math.max(core, 1e-6));
   holder.scale.setScalar(scale);
-  return { holder, height: size.y * scale };
+  return { holder, height: size.y * scale, core: (core * scale) / 2 };
 }
 
 function softDotTexture() {
@@ -436,6 +450,7 @@ async function play(chapterId, options = {}) {
   if (shell.finished) return shell.done;
   const loaded = defs.map((def, i) => ({ def, gltf: landmarkGltfs[i] })).filter((x) => x.gltf);
   if (loaded.length === 0) { shell.close(); return shell.done; }
+  const Leaf = loaded.some((x) => x.gltf.scene.userData.foliage) ? await leafModule() : null; if (shell.finished) return shell.done;
 
   scene.fog = new THREE.FogExp2(0x8d9894, 0.1);
   const hemi = new THREE.HemisphereLight(0xfff6e0, 0x3a4a44, 0.4);
@@ -454,8 +469,8 @@ async function play(chapterId, options = {}) {
   });
   const items = loaded.map(({ def, gltf }, i) => {
     (def.model.removeNodes || []).forEach((name) => gltf.scene.getObjectByName(name)?.removeFromParent());
-    const color = addColorControl(gltf.scene);
-    const { holder, height } = fitModel(gltf.scene, 1.55, portrait ? 1.3 : 1.7);
+    plantLeaves(gltf.scene, Leaf); const color = addColorControl(gltf.scene);
+    const { holder, height } = fitModel(gltf.scene, 1.55, portrait ? 1.3 : 1.7, .8);
     holder.position.copy(spots[i]);
     holder.rotation.y = portrait ? (i % 2 ? -0.5 : 0.5) : -spots[i].x * 0.18;
     scene.add(holder);
@@ -1667,6 +1682,7 @@ async function playLandmarkShowcase(landmarkId, options = {}) {
   shell.label.textContent = "";
   if (shell.finished) return shell.done;
   if (!gltf) { shell.close(); return shell.done; }
+  const Leaf = gltf.scene.userData.foliage ? await leafModule() : null; if (shell.finished) return shell.done;
   const { scene, title, sound } = shell;
   sound?.play("whoosh");
   // 쇼케이스는 빛 번짐 없이: 처음 받는 모델과 함께 켜면 첫 몇 초가 까맣게 비는 기기가 있어요. 후광·빛살로 충분히 빛나요.
@@ -1682,17 +1698,18 @@ async function playLandmarkShowcase(landmarkId, options = {}) {
   (def.model.removeNodes || []).forEach((name) => gltf.scene.getObjectByName(name)?.removeFromParent());
   const uniforms = makeColorUniforms(0);
   uniforms.uRise.value = -0.5;
-  addColorControl(gltf.scene, uniforms);
-  const { holder, height } = fitModel(gltf.scene, 2.2, 2.4);
+  plantLeaves(gltf.scene, Leaf); addColorControl(gltf.scene, uniforms);
+  const { holder, height, core } = fitModel(gltf.scene, 2.2, 2.4, .46);
   scene.add(holder);
   const box = new THREE.Box3().setFromObject(holder);
-  const radius = Math.max(0.5, Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2);
+  const wide = core * 2 < Math.max(box.max.x - box.min.x, box.max.z - box.min.z) * .98, far = Math.max(0.5, Math.hypot(Math.max(box.max.x, -box.min.x), Math.max(box.max.z, -box.min.z)));
+  const radius = wide ? Math.max(0.5, core * 1.05) : Math.max(0.5, Math.hypot(box.max.x - box.min.x, box.max.z - box.min.z) / 2);   // 넓은 터는 가운데(core)를 화면에 맞춰요
 
   // 받침대와 연두빛 테두리 (모델 크기에 맞춰서)
-  const pr = Math.max(0.9, radius + 0.3);
-  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(pr, pr * 1.12, 0.3, 48), new THREE.MeshStandardMaterial({ color: 0x2c3a35, roughness: 0.5, metalness: 0.3 }));
+  const pr = Math.max(0.9, radius + 0.3), base = wide ? far + 0.2 : pr;
+  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(base, base * 1.12, 0.3, 64), new THREE.MeshStandardMaterial({ color: 0x2c3a35, roughness: 0.5, metalness: 0.3 }));
   pedestal.position.y = -0.15;
-  const rimRing = new THREE.Mesh(new THREE.TorusGeometry(pr + 0.02, 0.022, 8, 96), new THREE.MeshBasicMaterial({ color: 0xc7ff58, transparent: true, opacity: 0.4, toneMapped: false }));
+  const rimRing = new THREE.Mesh(new THREE.TorusGeometry(base + 0.02, 0.022, 8, 96), new THREE.MeshBasicMaterial({ color: 0xc7ff58, transparent: true, opacity: 0.4, toneMapped: false }));
   rimRing.rotation.x = Math.PI / 2;
   scene.add(pedestal, rimRing);
   const halo = addHalo(shell, new THREE.Vector3(0, height * 0.55, -1.6), new THREE.Color(0xffd36b), Math.max(5, height * 2.6));

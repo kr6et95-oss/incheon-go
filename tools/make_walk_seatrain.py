@@ -508,10 +508,15 @@ def rail_extras(boardable=True):
     """게임이 열차를 움직이는 자료. boardable=False 면 승강장 없이 지나가기만 해요(다른 월미도 장면)."""
     stops = STOPS if boardable else [{k: v for k, v in st.items() if k in ("s", "name", "en", "end")} for st in STOPS]
     return {"pts": RAIL, "step": STEP, "len": round(float((len(ss) - 1) * STEP), 1), "stops": stops, "roof": 3.78, "seat": [round(OFF + 2.2, 2), round(0.16 + FLOOR, 2)]}
+# 바다 건너 풍경(보이게 당겨 놓은 어림 배치): 서쪽의 영종도(백운산 능선과 하늘도시 아파트), 북서쪽의 작은 섬 물치도, 남서쪽 멀리 인천대교
+FAR_VIEW = {"from": [0, 0], "seaY": -1.2, "mist": .32, "far": True,
+            "islands": [{"x": -5300, "z": -700, "rx": 1500, "rz": 620, "h": 215, "yaw": .2}, {"x": -4300, "z": -1300, "rx": 1500, "rz": 420, "h": 62, "yaw": .25}, {"x": -4900, "z": 900, "rx": 1500, "rz": 430, "h": 74, "yaw": -.25}, {"x": -1500, "z": -2900, "rx": 270, "rz": 190, "h": 58}],
+            "towers": [[-3827, -719, 28, 21, 93], [-3778, -1125, 40, 21, 73], [-4180, -1297, 38, 24, 79], [-4581, -1311, 36, 19, 79], [-3943, -1116, 32, 26, 74], [-4667, -1090, 27, 28, 64], [-3454, -971, 36, 27, 72], [-3861, -1113, 31, 29, 53], [-4428, -1146, 30, 27, 57], [-4272, -1282, 25, 25, 92], [-3674, -765, 42, 25, 94], [-4259, -1243, 41, 23, 75], [-3579, -933, 27, 26, 92], [-4071, -1003, 44, 25, 80], [-4152, -1253, 35, 26, 66], [-4077, -1154, 40, 29, 82], [-3904, -1025, 24, 22, 69], [-3934, -1106, 32, 24, 67], [-3599, -1459, 29, 28, 73], [-3379, -887, 24, 21, 58], [-3967, -1124, 36, 23, 58], [-4600, -1305, 28, 24, 84]],
+            "bridge": {"line": [[-5000, 2300], [-3600, 3350], [-2700, 3950], [-900, 4700]], "y": 38, "pylons": [[-3500, 3420, 150, -.62], [-2800, 3890, 150, -.60]]}}
 def base_extras(spots, boardable=True):
     return {"water": -0.75, "cell": 0.5, "spots": spots, "ground": False,
             "sea": {"rect": [-7000.0, -7000.0, 7000.0, 7000.0], "y": -0.75, "color": "#5f8796"},
-            "backdrop": "hills", "backdropArc": [1.9, 4.6], "rail": rail_extras(boardable), "blocks": BLOCKS, "cars": CARS, "groves": GROVES}
+            "backdrop": "hills", "backdropArc": [1.9, 4.6], "rail": rail_extras(boardable), "farView": FAR_VIEW, "blocks": BLOCKS, "cars": CARS, "groves": GROVES}
 
 # 칸마다 그늘 굽기: 넓은 장면이라 칸이 많아서, 멀리 보이기만 하는 땅·건물은 굽지 않고(빛 방향 음영만), 철길·산은 점 수를 줄여 구워요.
 ENV_BAKE = {"walk": ("1", "1200000"), "props": ("1", "600000"), "nowalk-rail": ("1", "350000"), "nowalk-stations": ("1", "350000"),
@@ -549,5 +554,5 @@ ENV_VIEW_STATIONS = [(ws, "nowalk-stations", 300.0), (wp, "nowalk-props", 300.0)
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "seatrain.glb"
     tick("parts"); print("tris: stations", len(ws.i) // 3, "props", len(wp.i) // 3, "rail", len(rl.i) // 3, "city", len(sc.i) // 3, "land", len(land.i) // 3, "hill", len(hill.i) // 3)
-    save_scene(out, "seatrain", [(ws, "walk", 200.0), (wp, "props", 120.0)] + ENV_GROUPS, PARTS, base_extras(SPOTS))
+    save_scene(out, "seatrain", [(ws, "walk", 200.0), (wp, "props", 120.0)] + ENV_GROUPS, PARTS, dict(base_extras(SPOTS), minWalkY=9.5))                     # minWalkY: 역 아래층은 걷는 층으로 적지 않아요(승강장만 걸어요)
     print("spots", SPOTS)

@@ -111,7 +111,12 @@ for C_, ue in ((BIG, 252.0), (SMALL, 252.0)):
     for v, sgn in ((C_["v0"], -1), (C_["v1"], 1)):
         on_pit = (C_["dirn"] > 0 and v == C_["v1"]) or (C_["dirn"] < 0 and v == C_["v0"])
         u_end = 140.0 if (C_ is SMALL and v == SMALL["v0"]) else ue
-        chamber_edge(v, sgn, -185.0, u_end, C_["pit"] if on_pit else [])
+        chamber_edge(v, -sgn, -185.0, u_end, C_["pit"] if on_pit else [])                                # sgn: 물 쪽(+v 또는 -v)
+# 갑문 바다 쪽 끝: 마당이 바다와 만나는 세 자리에도 난간
+for va, vb in ((-59.2, -35.0), (-16.0, 4.6), (42.4, 59.2)):
+    ps = [va + (vb - va) * k / round((vb - va) / 2.6) for k in range(round((vb - va) / 2.6) + 1)]
+    for v in ps: S.box(-184.2, TOP, v, .09, 1.05, .09, K["line"])
+    for y in (.55, 1.05): S.beam((-184.2, TOP + y, va), (-184.2, TOP + y, vb), .05, .05, K["line"])
 # 문집(구덩이) 둘레 난간
 for C_ in (BIG, SMALL):
     for a, b in C_["pit"]:
@@ -127,6 +132,8 @@ for C_ in (BIG, SMALL):
 # 물 높이 눈금판 (섬 벽, 큰 갑거 쪽): 1 m 마다 흰·검, 5 m 마다 빨강
 for k, y in enumerate(np.arange(FLOOR + 1, TOP, 1.0)):
     S.box(32.0, y, BIG["v0"] + 0.06, 1.2, 1.0, 0.1, K["red"] if k % 5 == 4 else (K["white"] if k % 2 else K["fender"]))
+for k, y in enumerate(np.arange(FLOOR + 1, TOP, 1.0)):                                                    # 같은 눈금을 건너편 벽에도 크게: 섬에서 마주 보고 세어 봐요
+    S.box(28.0, y, BIG["v1"] - 0.08, 3.0, 1.0, 0.12, K["red"] if k % 5 == 4 else (K["white"] if k % 2 else K["fender"]))
 E.tick("edges")
 
 # ── 관제타워(섬 가운데)·사무동·문 기계실 ───────────────────────────────────
@@ -225,7 +232,7 @@ rk = Rand(23)
 def worker(u, v, vest="#ff7a1f"):
     """안전모와 형광 조끼를 입은 갑문 직원."""
     x, z = L(u, v); yw = rk.u(0, 6.28); standing_person(V, x, TOP, z, yw, H("#33475c"), H("#2b3542"), skin=SKIN[rk.i(3)], hair=HAIR[0], pose=rk.pick([0, 1, 2]), sleeve="long", apron=H(vest), cap=H("#f4c430"))
-for u, v in ((-100, -12), (-95, 47), (60, 1.5), (178, 47), (180, -14), (-60, -40), (20, -14), (120, -38)): worker(u, v)
+for u, v in ((-100, -13.4), (-95, 47), (60.5, 1.5), (178, 47), (180, -14), (-60, -40), (20, -14), (120, -38)): worker(u, v)
 # ── 갑문 마당 꾸미기 (사진을 눈으로 보고 어림): 잔디 화단, 1974 기념 조형물, 닻·프로펠러 전시, 안내판, 전망 데크, 홍보관, 주차장, 구경 온 사람들 ──
 GR, GR2, CURB = H("#7fa050"), H("#6b9043"), H("#c9c5ba")
 def lawn(u0, v0, u1, v1, step=6.0):
@@ -291,7 +298,7 @@ def visitor(u, v, yw=None): x, z = L(u, v); crowd_person(V, x, z, rk.u(0, 6.28) 
 for _ in range(34):
     u = rk.u(-172, 236)
     if -26 < u < -2: continue
-    visitor(u, rk.u(-13.0, -3.0))
+    visitor(u, rk.u(-10.3, -3.0))
 for u, v in ((36.4, 3.0), (39.0, 3.3), (41.6, 2.8), (132.8, 3.2), (136.4, 3.0), (-33.0, -12.4), (-31.6, -12.2), (-28.6, -12.6), (17.0, -11.4), (45.0, -12.4), (43.2, -12.3), (-55.0, -12.2)): visitor(u, v)
 # 갑문 홍보관과 북쪽 마당: 이층 유리 건물, 깃대, 잔디, 나무, 주차장
 HX, HV = -84.0, -53.0
@@ -346,9 +353,16 @@ def flat_y(x, z):
     k = (round(x, 1), round(z, 1))
     if k not in _fc: _fc[k] = -2.2 - min(6.0, _lb.distance(Point(x, z)) / 85.0 * 6.0)
     return _fc[k]
+def gully(x, z):
+    """갯골: 구불구불한 물길 자리(0~1)."""
+    w = 7.5 * math.sin(x * .021 + 1.7 * math.sin(z * .017)) + 5.0 * math.sin(z * .043 + x * .013); a = abs(math.sin((x + w) * .046 + z * .019)); b = abs(math.sin((z + w) * .058 - x * .011 + 1.1))
+    return max(0.0, 1 - a / .11) + .7 * max(0.0, 1 - b / .08)
 def flat_col(x, z, y):
-    k = min(1.0, (-2.2 - y) / 4.3); return HP_mix(K["mud"], K["mud2"], k)
-MUD = Mesh(); E.fill(MUD, FLAT, 14.0, flat_y, flat_col)
+    k = min(1.0, (-2.2 - y) / 4.3); n = .5 + .5 * math.sin(x * .11 + 2 * math.sin(z * .07)) * math.sin(z * .13 + 1.4 * math.sin(x * .05)); c = HP_mix(HP_mix(K["mud"], K["mud2"], k), H("#857a62"), .42 * n)
+    return HP_mix(c, H("#4c5552"), min(1.0, gully(x, z)) * .85)
+_fy = flat_y
+def flat_y(x, z): return _fy(x, z) - .28 * min(1.0, gully(x, z))
+MUD = Mesh(); E.fill(MUD, FLAT, 7.0, flat_y, flat_col)
 E.tick("water · mudflat")
 
 # ── 움직이는 조각: 문 8개, 갑거 물 2개, 큰 배(자동차 운반선), 작은 배(예인선) ────────

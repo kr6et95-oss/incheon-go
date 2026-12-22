@@ -166,12 +166,21 @@ def dist_line(pts):
 def terrain(m, x0, z0, x1, z1, step, hfun, colfun, keep=None):
     """네모 칸으로 까는 땅. keep(x, z) 0~1 = 가장자리가 흩어지는 정도(1 = 다 보임)."""
     nx, nz = int(np.ceil((x1 - x0) / step)), int(np.ceil((z1 - z0) / step)); X = np.linspace(x0, x1, nx + 1); Z = np.linspace(z0, z1, nz + 1)
-    H_ = [[hfun(x, z) for z in Z] for x in X]; C_ = [[colfun(x, z) for z in Z] for x in X]
+    H_ = [[hfun(x, z) for z in Z] for x in X]; C_ = [[colfun(x, z) for z in Z] for x in X]; K_ = [[1.0 if keep is None else float(np.clip(keep(x, z), 0, 1)) for z in Z] for x in X]
     for i in range(nx):
         for j in range(nz):
-            k = 1.0 if keep is None else float(np.clip(keep((X[i] + X[i + 1]) / 2, (Z[j] + Z[j + 1]) / 2), 0, 1))
-            if k < 0.03: continue
-            q = [(i, j + 1), (i + 1, j + 1), (i + 1, j), (i, j)]; b = len(m.p); m.p += [V(X[a], H_[a][c], Z[c]) for a, c in q]; m.c += [fade_col(C_[a][c], k) for a, c in q]; m.i += [b, b + 1, b + 2, b, b + 2, b + 3]
+            q = [(i, j + 1), (i + 1, j + 1), (i + 1, j), (i, j)]; ks = [K_[a][c] for a, c in q]
+            if max(ks) < 0.03: continue
+            soft = min(ks) < 0.995; cs = np.array([np.asarray(C_[a][c], float)[:3] for a, c in q]); n = 5 if np.ptp(cs, axis=0).max() > .035 else 1      # 물가·길 가장자리가 지나는 칸은 잘게 나눠 톱니를 없애요
+            tag = lambda c, k: fade_col(c, min(k, .99)) if soft else c
+            if n == 1:
+                b = len(m.p); m.p += [V(X[a], H_[a][c], Z[c]) for a, c in q]; m.c += [tag(C_[a][c], K_[a][c]) for a, c in q]; m.i += [b, b + 1, b + 2, b, b + 2, b + 3]; continue
+            g = np.linspace(0, 1, n + 1); xs, zs = X[i] + (X[i + 1] - X[i]) * g, Z[j] + (Z[j + 1] - Z[j]) * g; bil = lambda A, u, v: (A[i][j] * (1 - u) + A[i + 1][j] * u) * (1 - v) + (A[i][j + 1] * (1 - u) + A[i + 1][j + 1] * u) * v
+            b = len(m.p)
+            for u, x in zip(g, xs):
+                for v, z in zip(g, zs): m.p.append(V(x, bil(H_, u, v), z)); m.c.append(tag(colfun(x, z), float(bil(K_, u, v))))
+            for a in range(n):
+                for c in range(n): o = b + a * (n + 1) + c; m.i += [o + 1, o + n + 2, o + n + 1, o + 1, o + n + 1, o]
 
 
 def oval(cx, cz, a, b, soft=0.16, n=4.0):

@@ -808,7 +808,7 @@ print("east spots", {k: [round(float(v[0]), 1), round(float(v[1]), 1)] for k, v 
 # ═══ 13) 둘레 도시 (걸어 보기 배경, 따로 저장: central-park-city.glb) ═══════════════════════
 # 지도 속 진짜 건물 자리·높이(height, building:levels)로 아파트·빌딩을 세우고, 큰길·인도·건널목을 깔아요.
 # 걷는 땅(공원 모형)에는 넣지 않아요 — 공원 밖은 보기만 해요. 창문 무늬는 걸어 보기 셰이더가 그려요.
-from glbkit import Mesh as _Mesh
+from glbkit import Mesh as _Mesh, tree_mark, foliage_on
 MC = _Mesh()
 CX0, CZ0, CX1, CZ1 = -560.0, -1200.0, 1890.0, 660.0
 CR = Raster(CX0, CZ0, CX1, CZ1, 1.0)
@@ -1060,7 +1060,9 @@ for pts, w, t in CROADS:
             if not (CX0 < p_[0] < CX1 and CZ0 < p_[1] < CZ1) or CR.sample(_dcov, [p_[0]], [p_[1]])[0] > 150: continue
             if CR.sample(CCL, [p_[0]], [p_[1]])[0] in (0, C_ROAD, C_WATER): continue
             if len(RB_C) and np.any(np.hypot(RB_C[:, 0] - p_[0], RB_C[:, 1] - p_[1]) < RB_R + 3.5): continue     # 다리 비탈 옆은 비워요
-            x, z = p_; MC.cyl((x, z), 0.2, 0.15, -0.05, 2.6, C["trunk"], seg=5)
+            x, z = p_
+            if foliage_on(): tree_mark(MC, x, -0.05, z, 6.2 + (abs(x * 3.7 + z * 1.9) % 2.4), ("zelkova", "ginkgo", "plane", "zelkova")[_ntree % 4], post=False); _ntree += 1; continue      # 걸어 보기: 잎이 달린 나무 자리만 적어요
+            MC.cyl((x, z), 0.2, 0.15, -0.05, 2.6, C["trunk"], seg=5)
             g = [hexcol("#4f8f45"), hexcol("#5e9c4c")]
             for k_ in range(2):
                 r_ = 1.6 - 0.3 * k_; yy = 3.4 + 1.1 * k_
@@ -1068,6 +1070,21 @@ for pts, w, t in CROADS:
                     pass
                 MC.cyl((x, z), r_ * 0.6, r_, yy - 1.0, yy, g[k_], seg=6); MC.cyl((x, z), r_, r_ * 0.4, yy, yy + 1.1, g[k_], seg=6)
             _ntree += 1
+if foliage_on():                                                                          # 걸어 보기: 아파트 단지·빈 터·잔디에도 나무를 심어요 (건물·길에서 떨어진 자리)
+    BLD_M = CR.blank()
+    for e in OSMD.E:
+        if "building" in e.get("tags", {}):
+            for r in (OSMD.rings(e, "outer") if e["type"] == "relation" else OSMD.rings(e)): CR.fill(BLD_M, r)
+    _dbl, _drd, _rg = dist_out(BLD_M, 1.0), dist_out(ROAD_M, 1.0), np.random.default_rng(404); _put = {}; _nb2 = 0
+    for _ in range(16000):
+        x, z = _rg.uniform(CX0 + 5, CX1 - 5), _rg.uniform(CZ0 + 5, CZ1 - 5); S1 = lambda M: CR.sample(M, [x], [z])[0]; k_, d_ = S1(CCL), S1(_dcov)
+        if k_ not in (C_SIDE, C_BLOCK, C_GRASS) or d_ > 260 or d_ < 3 or S1(_dbl) < 4.5 or S1(_drd) < 3.2: continue
+        if len(RB_C) and np.any(np.hypot(RB_C[:, 0] - x, RB_C[:, 1] - z) < RB_R + 3.5): continue
+        g_ = (int(x // 8), int(z // 8)); gap = 6.5 if k_ == C_GRASS else 9.5
+        if any((x - a) ** 2 + (z - b) ** 2 < gap * gap for i in range(-2, 3) for j in range(-2, 3) for a, b in _put.get((g_[0] + i, g_[1] + j), [])): continue
+        _put.setdefault(g_, []).append((x, z)); tree_mark(MC, x, -0.05, z, _rg.uniform(4.8, 8.6), ("zelkova", "pine", "cherry", "plane", "oldpine", "maple")[int(_rg.integers(0, 6))], post=False); _nb2 += 1
+        if _nb2 >= 900: break
+    print("city block trees", _nb2)
 print("city trees", _ntree)
 # ═══ 14) 움직이는 것들 (동쪽) ════════════════════════════════════════════════
 import heapq

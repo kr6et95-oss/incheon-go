@@ -2,7 +2,7 @@
 // 자리와 종류는 장면 모형의 extras.foliage 에 있어요: { trees: [[x, y, z, 키, 종류]], bushes: [[x, y, z, 반지름, 높이 비율, 종류, 색, 방향]] }
 import * as THREE from "three";
 import { nightUniforms, NIGHT_HEAD, nightLamp } from "./walk-night.js?v=20261217-w299";
-import { wxUniforms } from "./walk-weather.js?v=20261223-w315";
+import { wxUniforms } from "./walk-weather.js?v=20261223-w316";
 
 const CELL = { broad: 0, fine: 1, needle: 2, blossom: 3, azalea: 4, hedge: 5, bark: 6, grass: 7 };
 const TREES = ["zelkova", "pine", "cherry", "blossom", "maple", "redmaple", "ginkgo", "plane", "bonsai", "ginkgot", "oldpine"];   // bonsai: 다듬은 정원 소나무(납작한 잎 구름) · ginkgot: 가지치기한 길가 은행나무(달걀꼴) · oldpine: 층층이 구름처럼 퍼진 큰 소나무
@@ -244,7 +244,21 @@ const BARK = { zelkova: "#8a7a6a", plane: "#a39a84", cherry: "#6d564b", blossom:
 
 // 철에 따라 달라지는 정도: 0 늘푸름 · 1 갈잎나무(1.1 단풍 · 1.3 은행) · 2 벚꽃 · 3 철쭉 · 4 풀
 const KIND_K = { zelkova: 1, plane: 1, cherry: 1.1, maple: 1.1, redmaple: 1.1, ginkgo: 1.3, ginkgot: 1.3, blossom: 2, azalea: 3, bed: 3, planter: 3, grass: 4, shrub: 5 };
-let shared = null;
+let shared = null, sharedDepth = null;
+// ── 겨울 나무: 잎이 진 갈잎나무는 잎판 자리에 가는 잔가지를 그려요. 잎판 하나가 잔가지 한 줄기(가운데 줄기 + 어긋난 곁가지)가 돼요 ──
+const TWIG_VERT = `{ float th_ = fract(sin(floor(float(gl_VertexID) / 4.) * 12.9898 + instanceMatrix[3].x * .37 + instanceMatrix[3].z * .71) * 43758.5453); vTwig = 0.;
+  if (uSea.y > .01 && kindK > .5 && kindK < 2.5 && leafy.x > .5) { vTwig = th_ < uSea.y * 1.02 ? 1. + th_ : 0.; if (leafy.x > 2.5 && uSea.y > .5 || vTwig > 1.74) transformed = vec3(0.); } }`;
+const TWIG_FRAG = `if (vTwig > .5 && vLeafy.x > .5) {
+  vec2 q_ = (fract(vMapUv * vec2(4., 2.)) - .015) / .97; q_.y = 1. - q_.y; float h_ = fract(vTwig * 17.3), px_ = max(fwidth(q_.x), fwidth(q_.y)), c_ = .5 + .09 * sin(q_.y * 5. + h_ * 6.3), a_ = step(abs(q_.x - c_), max(.017 * (1.25 - q_.y), px_ * .37)) * step(q_.y, .97);
+  for (int k_ = 0; k_ < 6; k_++) { float y0_ = .05 + .15 * float(k_) + .05 * h_, s_ = (k_ & 1) == 0 ? 1. : -1., x_ = (q_.x - c_) * s_, l_ = .47 * (1.08 - y0_ * .7); if (x_ < 0. || x_ > l_) continue; float t_ = max(.011 * (1.4 - x_ / l_), px_ * .37);
+    a_ = max(a_, step(abs(q_.y - y0_ - x_ * (.95 + .5 * h_) - .03 * sin(x_ * 17. + h_ * 9.)) * .72, t_)); if (x_ > l_ * .32) a_ = max(a_, step(abs(q_.y - y0_ - l_ * .32 * (.95 + .5 * h_) - (x_ - l_ * .32) * 2.6) * .38, t_ * .8)); }
+  diffuseColor = vec4(vec3(.42), a_); }`;
+/** 그림자용 재질: 겨울에는 잎판을 접어 줄기와 가지 그림자만 남겨요 */
+function shadowMaterial(material, uSea) {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: material.map, alphaTest: .4, side: THREE.DoubleSide });
+  m.onBeforeCompile = (s) => { s.uniforms.uSea = uSea; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 leafy; attribute float kindK; uniform vec4 uSea;").replace("#include <begin_vertex>", "#include <begin_vertex>\nif (uSea.y > .5 && kindK > .5 && kindK < 2.5 && leafy.x > .5) transformed = vec3(0.);"); };
+  m.customProgramCacheKey = () => "leaf-shadow"; return m;
+}
 function leafMaterial(uniforms, sight, low) {
   const material = new THREE.MeshLambertMaterial({ map: drawAtlas(low ? 256 : 512), alphaTest: .42, side: THREE.DoubleSide });
   material.alphaToCoverage = !low;
@@ -254,18 +268,19 @@ function leafMaterial(uniforms, sight, low) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { uTime: uniforms.uTime, uNight: uniforms.uNight, uSee: uniforms.uSee, uBlock: uniforms.uBlock, uSeeTo: uniforms.uSeeTo, uSnowK: wxUniforms.uSnowK, uWet: wxUniforms.uWet, uSea: wxUniforms.uSea }, nightUniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec3 leafy; attribute vec3 barkTint; attribute float kindK; uniform vec4 uSea; varying float vKind; varying vec3 vLeafy; varying vec3 vBark; varying vec3 vWalkPos; uniform float uTime;")
+      .replace("#include <common>", "#include <common>\nattribute vec3 leafy; attribute vec3 barkTint; attribute float kindK; uniform vec4 uSea; varying float vKind, vTwig; varying vec3 vLeafy; varying vec3 vBark; varying vec3 vWalkPos; uniform float uTime;")
       .replace("#include <begin_vertex>", `#include <begin_vertex>
 vLeafy = leafy; vBark = barkTint; vKind = kindK;
-if (uSea.y > .01 && kindK > .5 && kindK < 2.5 && leafy.x > .5 && fract(sin(floor(float(gl_VertexID) / 4.) * 12.9898 + instanceMatrix[3].x * .37 + instanceMatrix[3].z * .71) * 43758.5453) < uSea.y * .95) transformed = vec3(0.);   // 겨울: 잎이 거의 떨어져 가지가 드러나요
+${TWIG_VERT}   // 겨울: 잎이 지고 잔가지가 드러나요
 { vec4 root = instanceMatrix * vec4(0., 0., 0., 1.); float ph = root.x * .31 + root.z * .23;
   vec3 sway = vec3(sin(uTime * 1.2 + ph + position.x * .5) + .5 * sin(uTime * 2.9 + ph * 2. + position.y), 0., cos(uTime * 1.05 + ph + position.z * .5)) * leafy.z * .045;
   transformed += sway / max(length(instanceMatrix[0].xyz), .001); }`)
       .replace("#include <project_vertex>", "#include <project_vertex>\nvWalkPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform vec4 uSea; varying float vKind; varying vec3 vLeafy; varying vec3 vBark; varying vec3 vWalkPos; uniform float uSee; uniform float uBlock; uniform float uNight; uniform float uSnowK; uniform float uWet; uniform vec3 uSeeTo; " + NIGHT_HEAD)
+      .replace("#include <common>", "#include <common>\nuniform vec4 uSea; varying float vKind, vTwig; varying vec3 vLeafy; varying vec3 vBark; varying vec3 vWalkPos; uniform float uSee; uniform float uBlock; uniform float uNight; uniform float uSnowK; uniform float uWet; uniform vec3 uSeeTo; " + NIGHT_HEAD)
       .replace("#include <map_fragment>", `#include <map_fragment>
 { vec2 texel = vMapUv * vec2(textureSize(map, 0)); float lod = .5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))); diffuseColor.a *= 1. + .22 * max(0., lod); }
+${TWIG_FRAG}
 if (vLeafy.x > .5 && vLeafy.x < 2.5) { vec3 eye_ = cameraPosition - vWalkPos; float away = length(eye_); if (away < 30.) { vec3 card_ = cross(dFdx(vWalkPos), dFdy(vWalkPos)); diffuseColor.a *= mix(smoothstep(.10, .30, abs(dot(card_, eye_)) / max(length(card_) * away, 1.e-9)), 1., smoothstep(18., 30., away)); } }`)      // 옆으로 누운 잎판은 가까이서 긴 줄무늬로 늘어져 보여, 사라지게 해요
       .replace("#include <color_fragment>", `
 { vec3 tex = diffuseColor.rgb; float colourful = max(tex.r, max(tex.g, tex.b)) - min(tex.r, min(tex.g, tex.b));
@@ -275,7 +290,7 @@ if (vLeafy.x > .5 && vLeafy.x < 2.5) { vec3 eye_ = cameraPosition - vWalkPos; fl
   else if (vKind > 4.5) sc = mix(sc, vec3(.25, .22, .10), uSea.y * .75 + uSea.x * .2);
   else if (vKind > 3.5) sc = mix(sc, vec3(.46, .36, .16), uSea.y * .9 + uSea.x * .45);
   vec3 leaf = tex * sc;
-  if (vLeafy.x < .5) diffuseColor.rgb = tex * vBark * 2.2;
+  if (vLeafy.x < .5 || vTwig > .5) diffuseColor.rgb = vTwig > .5 ? tex * mix(vBark, vec3(dot(vBark, vec3(.36))), .5) * 1.9 : tex * vBark * 2.2;
   else if (vLeafy.x < 1.5) diffuseColor.rgb = leaf * 1.5;
   else if (vLeafy.x < 2.5) diffuseColor.rgb = mix(leaf * 1.25, min(tex, vec3(.34, .46, .20)) * 1.5, smoothstep(.06, .20, colourful) * (1. - uSea.y));   // 흰 꽃잎과 초록 잎이 섞인 가장자리가 하얗게 뜨지 않게
   else if (vLeafy.x < 3.5) diffuseColor.rgb = tex * vec3(.30, .46, .16) * 1.1;
@@ -290,14 +305,14 @@ ${sight}`)
 if (uNight > 0.) {${nightLamp("4.", "12.5", "2.1")} diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.30, .59, .11))), uNight * (1. - uLeaf.x) * 1.1) * mix(vec3(1.), uLeaf, uNight); }`)   // 햇빛이 잎을 뚫고 비쳐요
       .replace("#include <normal_fragment_begin>", "float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;");
   };
-  material.customProgramCacheKey = () => "walk-foliage";
+  material.customProgramCacheKey = () => "walk-foliage2";
   return material;
 }
 
 /** 나무·꽃나무를 칸마다 묶어 세워요. 돌려주는 update(카메라) 가 가까운 칸만 잎이 많은 나무로 바꿔요. */
 export function makeFoliage(data, { uniforms, sight, low }) {
   const UP = new THREE.Vector3(0, 1, 0), slope = new THREE.Vector3(), tilt = new THREE.Quaternion(), group = new THREE.Group(), SIZE = 40, tiles = new Map(), colour = new THREE.Color(), pose = new THREE.Object3D(), rand = random(915);
-  const leafyMeshes = [], geometry = new Map(), material = (shared ||= leafMaterial(uniforms, sight, low));
+  const geometry = new Map(), material = (shared ||= leafMaterial(uniforms, sight, low)), depth = (sharedDepth ||= shadowMaterial(material, wxUniforms.uSea));
   const shape = (family, kind, seed, detail) => { const key = [family, kind, seed, detail].join(); if (!geometry.has(key)) geometry.set(key, (family === "tree" ? treeShape : bushShape)(kind, seed, detail)); return geometry.get(key); };
   const put = (family, kind, item) => {
     const u = Math.floor(item.x / SIZE), v = Math.floor(item.z / SIZE), key = `${u},${v}`;
@@ -327,7 +342,7 @@ export function makeFoliage(data, { uniforms, sight, low }) {
           for (const a of Object.keys(base.attributes)) geo.setAttribute(a, base.attributes[a]); geo.setIndex(base.index);
           geo.setAttribute("barkTint", new THREE.InstancedBufferAttribute(new Float32Array(mine.length * 3), 3));
           geo.setAttribute("kindK", new THREE.InstancedBufferAttribute(new Float32Array(mine.length).fill(KIND_K[kind] ?? 0), 1));
-          const mesh = new THREE.InstancedMesh(geo, material, mine.length); if ((KIND_K[kind] || 0) > .5 && KIND_K[kind] < 2.5) leafyMeshes.push(mesh);
+          const mesh = new THREE.InstancedMesh(geo, material, mine.length); mesh.customDepthMaterial = depth;
           mine.forEach((o, i) => {
             pose.position.set(o.x - tile.x, o.y, o.z - tile.z); pose.rotation.set(0, o.yaw, 0); if (o.lean) pose.quaternion.premultiply(tilt.setFromUnitVectors(UP, slope.set(-o.lean[0], 1, -o.lean[1]).normalize())); pose.scale.set(o.sx, o.sy, o.deep ? o.sx * o.deep : o.sx); pose.updateMatrix();
             mesh.setMatrixAt(i, pose.matrix); mesh.setColorAt(i, colour.set(o.tint).multiplyScalar(o.light)); bark.toArray(geo.attributes.barkTint.array, i * 3);
@@ -340,9 +355,8 @@ export function makeFoliage(data, { uniforms, sight, low }) {
     for (const g of [near, far]) { g.position.set(tile.x, 0, tile.z); group.add(g); }
     list.push({ x: tile.x, z: tile.z, near, far, small: low_ });
   }
-  const reach = low ? 30 : 62; let bare = false;
+  const reach = low ? 30 : 62;
   const update = (cam, farK = 1) => {
-    const w = wxUniforms.uSea.value.y > .5; if (w !== bare) { bare = w; for (const m of leafyMeshes) { m.userData.cast ??= m.castShadow; m.castShadow = w ? false : m.userData.cast; } }   // 잎이 진 나무는 풍성한 그림자를 드리우지 않아요
     for (const t of list) {
       const d = Math.max(Math.abs(cam.x - t.x), Math.abs(cam.z - t.z)) - SIZE / 2;
       const close = d < (t.near.visible ? reach + 4 : reach) * farK;                // 경계에서 깜빡이지 않게 조금 겹쳐요
@@ -368,33 +382,33 @@ function clumpShape(kind, seed, detail) {                                       
   }
   return out.geometry();
 }
-let mapLeaf = null;
+let mapLeaf = null, mapDepth = null;
 function mapLeafMaterial(U, low) {
   if (mapLeaf) return mapLeaf; const material = mapLeaf = new THREE.MeshLambertMaterial({ map: drawAtlas(low ? 256 : 512), alphaTest: .4, side: THREE.DoubleSide }); material.userData.night = true;
   material.onBeforeCompile = (s) => {
     s.uniforms.uSea = U.uSea; s.uniforms.uSnow = U.uSnow; s.uniforms.uNight = U.uNight;
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 leafy; attribute vec3 barkTint; attribute float kindK; uniform vec4 uSea; varying float vKind; varying vec3 vLeafy, vBark, vAt;").replace("#include <begin_vertex>", `#include <begin_vertex>
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 leafy; attribute vec3 barkTint; attribute float kindK; uniform vec4 uSea; varying float vKind, vTwig; varying vec3 vLeafy, vBark, vAt;").replace("#include <begin_vertex>", `#include <begin_vertex>
 vLeafy = leafy; vBark = barkTint; vKind = kindK; vAt = (instanceMatrix * vec4(position, 1.)).xyz;
-if (uSea.y > .01 && kindK > .5 && kindK < 2.5 && leafy.x > .5 && fract(sin(floor(float(gl_VertexID) / 4.) * 12.9898 + instanceMatrix[3].x * .37 + instanceMatrix[3].z * .71) * 43758.5453) < uSea.y * .93) transformed = vec3(0.);`);
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec4 uSea; uniform float uSnow, uNight; varying float vKind; varying vec3 vLeafy, vBark, vAt;")
-      .replace("#include <map_fragment>", "#include <map_fragment>\n{ vec2 texel = vMapUv * vec2(textureSize(map, 0)); float lod = .5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))); diffuseColor.a *= 1. + .30 * max(0., lod); }")
+${TWIG_VERT}`);
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec4 uSea; uniform float uSnow, uNight; varying float vKind, vTwig; varying vec3 vLeafy, vBark, vAt;")
+      .replace("#include <map_fragment>", "#include <map_fragment>\n{ vec2 texel = vMapUv * vec2(textureSize(map, 0)); float lod = .5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))); diffuseColor.a *= 1. + .30 * max(0., lod); }\n" + TWIG_FRAG)
       .replace("#include <color_fragment>", `{ vec3 tex = diffuseColor.rgb; float vivid = max(tex.r, max(tex.g, tex.b)) - min(tex.r, min(tex.g, tex.b)); vec3 sc = vColor;
   if (vKind > 1.5 && vKind < 2.5) sc = mix(sc, vec3(.22, .40, .09), uSea.z); else if (vKind > 2.5 && vKind < 3.5) sc = mix(sc, vec3(.20, .30, .10), uSea.w);
   if (vKind > .5 && vKind < 2.5) { sc = mix(sc, vKind > 1.25 && vKind < 1.5 ? vec3(.80, .55, .06) : vKind > 1.05 ? vec3(.58, .13, .05) : mix(vec3(.55, .25, .05), vec3(.62, .40, .08), fract(vBark.r * 37. + floor(vAt.x / 9.) * .37)), uSea.x); sc = mix(sc, vec3(.24, .13, .055), uSea.y); }
   else if (vKind > 4.5) sc = mix(sc, vec3(.25, .22, .10), uSea.y * .75 + uSea.x * .2); else if (vKind > 3.5) sc = mix(sc, vec3(.46, .36, .16), uSea.y * .9 + uSea.x * .45);
   vec3 leaf = tex * sc;
-  if (vLeafy.x < .5) diffuseColor.rgb = tex * vBark * 2.2; else if (vLeafy.x < 1.5) diffuseColor.rgb = leaf * 1.5;
+  if (vLeafy.x < .5 || vTwig > .5) diffuseColor.rgb = vTwig > .5 ? tex * mix(vBark, vec3(dot(vBark, vec3(.36))), .5) * 2. : tex * vBark * 2.2; else if (vLeafy.x < 1.5) diffuseColor.rgb = leaf * 1.5;
   else if (vLeafy.x < 2.5 || (vLeafy.x > 3.5 && vLeafy.x < 4.5)) { diffuseColor.rgb = mix(leaf * 1.3, min(tex, vec3(.34, .46, .20)) * 1.5, smoothstep(.06, .20, vivid) * (1. - uSea.y)); if (vLeafy.x > 3.) diffuseColor.a = 1.; }
   else if (vLeafy.x < 3.5) diffuseColor.rgb = tex * vec3(.30, .46, .16) * 1.1; else if (vLeafy.x < 5.5) diffuseColor.rgb = tex * vec3(.23, .40, .075) * 1.5; else { diffuseColor.rgb = leaf * 1.3; diffuseColor.a = 1.; if (uSea.y > .5 && vKind > .5 && vKind < 2.5) discard; }
   if (vLeafy.x > .5) diffuseColor.rgb *= vKind > 1.5 && vKind < 3.5 ? .92 : vKind < .5 ? 1.25 : .72; diffuseColor.rgb *= vLeafy.y; if (uSnow > 0. && vLeafy.x > .5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.74, .79, .86) * (.6 + .5 * vLeafy.y), uSnow * smoothstep(.35, .8, vNormal.y * .7 + vLeafy.y * .35)); }`)
       .replace("#include <emissivemap_fragment>", "if (vLeafy.x > .5) totalEmissiveRadiance += diffuseColor.rgb * .16 * (1. - uNight);")
       .replace("#include <normal_fragment_begin>", "float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;");
   };
-  material.customProgramCacheKey = () => "map-foliage"; return material;
+  material.customProgramCacheKey = () => "map-foliage2"; return material;
 }
 const mapShapes = new Map();
 /** 한 랜드마크의 나무 전부. 돌려주는 묶음의 userData.leaf(자세히) 로 가까이서는 잎이 많은 나무, 멀리서는 가벼운 나무를 보여요 */
-export function makeMapFoliage(data, U, low) {
+export function makeMapFoliage(data, U, low, coarse = low) {   // coarse: 가벼운 나무 모양만(잎 그림의 크기는 low 가 정해요)
   const group = new THREE.Group(), near = new THREE.Group(), far = new THREE.Group(), sets = new Map(), rand = random(2027), hsl = {}, C = new THREE.Color(), pose = new THREE.Object3D(); group.name = "잎"; group.add(near, far);
   const put = (family, kind, o) => { const k = `${family}:${kind}`; if (!sets.has(k)) sets.set(k, []); sets.get(k).push(o); };
   for (const [x, y, z, h, k] of data.trees || []) { const kind = TREES[k] || "zelkova", s = h / 10; put("tree", kind, { x, y, z, sx: s * (.92 + rand() * .2), sy: s, yaw: rand() * 6.283, tint: PALETTE[kind][Math.floor(rand() * PALETTE[kind].length)], light: .86 + rand() * .24, kk: KIND_K[kind] ?? 0 }); }
@@ -408,13 +422,13 @@ export function makeMapFoliage(data, U, low) {
   for (const [name, items] of sets) {
     const [family, kind] = name.split(":"), bark = new THREE.Color(BARK[kind] || "#6b5a4a"), parts = items.length > 5 ? 2 : 1;
     for (let part = 0; part < parts; part++) { const mine = items.filter((_, i) => i % parts === part), seed = part + 1;
-      for (const [box, detail] of low ? [[far, 0]] : [[near, 1], [far, 0]]) {
+      for (const [box, detail] of coarse ? [[far, 0]] : [[near, 1], [far, 0]]) {
         const key = `${name}:${seed}:${detail}`; if (!mapShapes.has(key)) mapShapes.set(key, family === "tree" ? treeShape(kind, seed, detail) : family === "bush" ? bushShape(kind, seed, detail) : clumpShape(kind, seed, detail));
         const base = mapShapes.get(key), geo = new THREE.BufferGeometry(); for (const a of Object.keys(base.attributes)) geo.setAttribute(a, base.attributes[a]); geo.setIndex(base.index);
-        const bt = new Float32Array(mine.length * 3), kk = new Float32Array(mine.length), mesh = new THREE.InstancedMesh(geo, material, mine.length);
+        const bt = new Float32Array(mine.length * 3), kk = new Float32Array(mine.length), mesh = new THREE.InstancedMesh(geo, material, mine.length); mesh.customDepthMaterial = (mapDepth ||= shadowMaterial(material, U.uSea));
         mine.forEach((o, i) => { pose.position.set(o.x, o.y, o.z); pose.rotation.set(0, o.yaw, 0); pose.scale.set(o.sx, o.sy, o.deep ? o.sx * o.deep : o.sx); pose.updateMatrix(); mesh.setMatrixAt(i, pose.matrix); mesh.setColorAt(i, tint.set(o.tint).multiplyScalar(o.light)); bark.toArray(bt, i * 3); kk[i] = o.kk; });
         geo.setAttribute("barkTint", new THREE.InstancedBufferAttribute(bt, 3)); geo.setAttribute("kindK", new THREE.InstancedBufferAttribute(kk, 1)); mesh.castShadow = kind !== "grass"; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.userData.leaf = true; box.add(mesh);
       } }
   }
-  near.visible = false; group.userData.leaf = (close) => { if (low) return false; const was = near.visible; near.visible = close; far.visible = !close; return was !== close; }; return group;
+  near.visible = false; group.userData.leaf = (close) => { if (coarse) return false; const was = near.visible; near.visible = close; far.visible = !close; return was !== close; }; return group;
 }

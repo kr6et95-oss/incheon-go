@@ -273,7 +273,7 @@ window.INCHEON_GO_WORLD = {
       height: 6,
       camera: { zoom: 17.2, pitch: 58, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_sites3.py). 갯고랑·아암도·칠면초·저어새 무리. 배치는 항공사진을 눈으로 보고 잰 어림값입니다.
-      model: { url: "./assets/songdo-tidalflat/songdo-tidalflat.glb?v=20261223a", fit: "none", recenter: false, keepY: true, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/songdo-tidalflat/songdo-tidalflat.glb?v=20261223d", fit: "none", recenter: false, keepY: true, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.639882, 37.411192, 126.641918, 37.412808] },
     },
     {
@@ -293,10 +293,10 @@ window.INCHEON_GO_WORLD = {
       // 걸어 보기: 코드로 만든 문학산 꼭대기 장면 (tools/make_walk_munhaksan.py, 사진을 눈으로 보고 맞춘 어림 모형)
       // 산허리 쉼터 → 콘크리트 산길(또는 나무 계단) → 문학산성 성벽 → 꼭대기 마당(표지석·봉수대·우물·역사관) → 남쪽 전망 데크
       walk: {
-        model: { url: "./assets/walk/munhaksan.glb?v=20261223b", parts: "./assets/walk/munhaksan-movers.glb?v=20261223b", brightness: 0.95 },
+        model: { url: "./assets/walk/munhaksan.glb?v=20261223d", parts: "./assets/walk/munhaksan-movers.glb?v=20261223d", brightness: 0.95 },
         start: "start",
         ambience: "산꼭대기 바람 새소리",
-        neighbors: [{ id: "munhak-stadium", at: [690, -330] }],   // 꼭대기에서 내려다보이는 문학경기장(실제로는 동쪽으로 약 1.2 km — 보이게 당겨 놓았어요)
+        neighbors: [{ id: "munhak-stadium", at: [560, -270] }],   // 꼭대기에서 내려다보이는 문학경기장(실제로는 동쪽으로 약 1.2 km — 보이게 당겨 놓았어요)
         fragments: [
           { spot: "f-foot", title: "문학산 아래 옛 고을", text: "문학산 아래는 옛 인천 고을의 중심이었어요. 인천은 1459년에 도호부로 올라갔고, 산 아래 관아에서 부사가 고을을 다스렸어요.", michu: "산길도 있고 나무 계단도 있어. 어느 쪽으로 올라갈까?" },
           { spot: "f-fort", title: "돌로 두른 문학산성", text: "문학산 꼭대기 둘레에는 돌로 쌓은 산성이 있어요. 납작하게 다듬은 돌을 촘촘히 쌓았고, 지금은 동쪽과 남동쪽에 성벽이 많이 남아 있어요. 1986년에 인천시 기념물이 되었어요.", michu: "돌을 하나하나 손으로 쌓았대. 무너진 데도 있네!" },
@@ -305,7 +305,7 @@ window.INCHEON_GO_WORLD = {
           { spot: "f-well", title: "성안의 우물 비류정", text: "조선 시대 역사책 《동사강목》에는 이 성안에 '비류정'이라는 우물이 있다고 적혀 있어요. 산성에서 오래 버티려면 마실 물이 꼭 필요했어요. 여기 우물은 이야기를 떠올리며 만든 어림 모습이에요.", michu: "산꼭대기에서도 물이 나왔다니!" },
           { spot: "f-beacon", title: "연기와 불로 전한 소식", text: "문학산 꼭대기에는 조선 시대 봉수대가 있었어요. 낮에는 연기, 밤에는 불을 피워 소식을 전했어요. 지금은 남아 있지 않아서 어림으로 되살려 보았어요.", michu: "저 연기 보여? 멀리서도 잘 보이겠지!" },
           { spot: "f-wall", title: "다시 열린 꼭대기", text: "문학산 꼭대기는 군부대가 있어서 약 50년 동안 오를 수 없었어요. 2015년 10월에 시민에게 다시 열렸고, 옛 군부대 건물을 고쳐 문학산역사관을 만들었어요.", michu: "드디어 우리도 꼭대기에 올라왔네!" },
-          { spot: "f-loop", title: "배꼽산이라는 별명", text: "꼭대기에 봉수대가 있던 모습이 배꼽 같다고 해서 '배꼽산'이라고도 불렀어요. 학이 날개를 펴고 앉은 모습 같아서 '문학산'이라는 이름이 붙었다고도 해요. 높이는 217m예요.", michu: "배꼽산! 이름이 너무 귀여워!" },
+          { spot: "f-loop", title: "배꼽산이라는 별명", text: "꼭대기에 봉수대가 있던 모습이 배꼽 같다고 해서 '배꼽산'이라고도 불렀어요. 학이 날개를 펴고 앉은 모습 같아서 '문학산'이라는 이름이 붙었다고도 해요. 높이는 200m가 조금 넘어요.", michu: "배꼽산! 이름이 너무 귀여워!" },
           { spot: "f-deck", title: "전망 데크에서", text: "남서쪽으로는 송도국제도시와 바다가, 북쪽으로는 인천 시내가 내려다보여요. 옛날에는 이 산 아래까지 바닷물이 가까이 들어왔어요.", michu: "옛날 사람들은 여기서 어디까지 보였을까?" },
         ],
       },
@@ -338,14 +338,14 @@ window.INCHEON_GO_WORLD = {
       camera: { center: [126.6362, 37.3936], zoom: 16, pitch: 55, bearing: -12 },
       // 코드로 직접 만든 모델 (tools/make_central_park.py). 위치는 수상택시를 타는 웨스트보트하우스 기준입니다.
       // parts: 배·분수 물줄기처럼 움직이는 조각. 지도에서는 제자리에 붙고, 걸어 보기에서 움직여요.
-      model: { url: "./assets/central-park/central-park.glb?v=20261212q3", parts: "./assets/central-park/central-park-movers.glb?v=20261212q3", city: "./assets/central-park/central-park-city.glb?v=20261212q3", detail: "./assets/central-park/central-park-detail.glb?v=20261212q3", map: "./assets/central-park/central-park-map.glb?v=20261212q3", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95, extentM: 1280 },
+      model: { url: "./assets/central-park/central-park.glb?v=20261212q3", parts: "./assets/central-park/central-park-movers.glb?v=20261212q3", city: "./assets/walk/centralpark-city.glb?v=20261223c", detail: "./assets/central-park/central-park-detail.glb?v=20261212q3", map: "./assets/central-park/central-park-map.glb?v=20261212q3", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95, extentM: 1280 },
       // map: 지도에서 멀리 볼 때 쓰는 가벼운 모형(원래 모형+움직이는 조각을 합쳐 줄인 것, tools/map_lod.py). 가까이(확대 17 이상) 가면 원래 모형을 그려요.
       // extentM: 공원이 기준점(서쪽 웨스트보트하우스)에서 동쪽으로 1.3 km 까지 이어져요. 확대해서 동쪽 호수만 볼 때도 공원이 사라지지 않게.
       // 걸어 보기(walk-3d.js): 복원한 뒤 랜드마크 카드에서 '걸어 보기'를 누르면 공원 안을 미추와 걸으며 기억 조각을 찾아요.
       // spot 은 tools/make_central_park.py 가 움직이는 조각 파일(extras.spots)에 적어 둔 자리 이름입니다.
       walk: {
         // 지도 모형과 같은 공원에서 나무만 잎이 달린 나무로 바꿔 심은 걷기 전용 모형 (FOLIAGE=1 make_central_park.py)
-        model: { url: "./assets/walk/centralpark.glb?v=20261222f", parts: "./assets/central-park/central-park-movers.glb?v=20261212q3", city: "./assets/central-park/central-park-city.glb?v=20261212q3", detail: "./assets/central-park/central-park-detail.glb?v=20261212q3", brightness: 0.95 },
+        model: { url: "./assets/walk/centralpark.glb?v=20261222f", parts: "./assets/central-park/central-park-movers.glb?v=20261212q3", city: "./assets/walk/centralpark-city.glb?v=20261223c", detail: "./assets/central-park/central-park-detail.glb?v=20261212q3", brightness: 0.95 },
         start: "start",
         startShift: [8, -2],   // 첫 화면: 바로 왼쪽 큰 나무가 화면을 덮지 않게 시작 자리를 물가 길 앞쪽으로 조금
         crowd: 2,   // 산책로 하나에 사람을 2명씩 더 세워 북적이게 (휴대폰은 1명) — walk-3d.js addCrowd
@@ -604,7 +604,7 @@ window.INCHEON_GO_WORLD = {
     },
     {
       id: "hwadojin",
-      facts: ["1879년 인천 앞바다를 지키려고 쌓은 진지예요", "1882년 조선과 미국이 조약을 맺은 곳으로 전해져요", "지금 건물들은 옛 그림을 바탕으로 1980년대에 복원했어요"],
+      facts: ["1879년 인천 앞바다를 지키려고 쌓은 진지예요", "1882년 조선과 미국이 조약을 맺은 곳으로 오래 알려졌지만, 요즘은 자유공원 아래쪽이 그 자리로 밝혀졌어요", "지금 건물들은 옛 그림을 바탕으로 1980년대에 복원했어요"],
       checkin: { radiusM: 200 },
       chapter: "port",
       name: "화도진",
@@ -936,15 +936,15 @@ window.INCHEON_GO_WORLD = {
         ride: "망원경", rideIcon: "🔭",
         start: "start",
         ambience: "산꼭대기 바람 새소리 갈매기",
-        model: { url: "./assets/walk/observatory.glb?v=20261223b", parts: "./assets/walk/observatory-movers.glb?v=20261223b", brightness: 0.95 },
-        neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 11.9 }],
+        model: { url: "./assets/walk/observatory.glb?v=20261223d", parts: "./assets/walk/observatory-movers.glb?v=20261223d", brightness: 0.95 },
+        neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 11.9, dry: true }],
         fragments: [
           { spot: "f-peak", title: "월미산 꼭대기", text: "월미산은 높이 약 108 m의 작은 산이에요. 꼭대기에 서면 사방이 탁 트여서 인천항과 인천 시내, 서해 바다와 섬들이 한 바퀴 빙 둘러 보여요.", michu: "바깥 계단으로 전망대 꼭대기까지 올라가 보자!" },
           { spot: "f-island", title: "월미도는 원래 섬이었어요", text: "월미도는 이름처럼 원래 바다 위 섬이었어요. 일제강점기에 육지와 잇는 둑길이 놓였고, 그 뒤 둘레 바다를 메워 땅을 넓히면서 지금은 육지와 붙어 있어요.", michu: "섬이었는데 걸어서 올 수 있게 됐대!" },
           { spot: "f-moon", title: "'월미'는 무슨 뜻일까?", text: "월미(月尾)는 '달의 꼬리'라는 뜻이에요. 섬의 생김새가 반달의 꼬리처럼 길게 휘어 있어서 이런 이름이 붙었다고 전해져요.", michu: "꼭대기에 달처럼 휜 고리도 있어. 찾아 봐!" },
-          { spot: "f-harbor", title: "배가 드나드는 인천항", text: "창밖 동쪽으로 보이는 곳이 인천항 내항이에요. 큰 배에서 짐을 내리고 싣는 크레인이 늘어서 있고, 곡식·자동차·철강 같은 많은 짐이 이 항구를 거쳐 가요.", michu: "옥상 망원경으로 보면 크레인이 더 크게 보여!" },
+          { spot: "f-harbor", title: "배가 드나드는 인천항", text: "동쪽에 있는 인천항 내항은 갑문이 물 높이를 지켜 주는 항구예요. 큰 배에서 짐을 내리고 싣는 크레인이 늘어서 있고, 곡식·자동차·철강 같은 많은 짐이 이 항구를 거쳐 가요.", michu: "줄지어 선 자동차들 보여? 배를 타고 다른 나라로 갈 차들이야. 크레인은 옥상 망원경으로 보면 잘 보여!" },
           { spot: "f-tide", title: "하루에 두 번 바뀌는 바다", text: "인천 바다는 하루에 두 번씩 밀물과 썰물이 바뀌어요. 물이 가장 높을 때와 가장 낮을 때의 차이가 9 m가 넘는 날도 있어서, 썰물 때는 넓은 갯벌이 드러나요. 그래서 배를 위한 갑문이 필요해요.", michu: "9 m면 3층 건물 높이야!" },
-          { spot: "f-horizon", title: "높이 올라가면 더 멀리 보여요", text: "땅이 둥글기 때문에 높이 올라갈수록 수평선이 멀어져요. 바다 위 높이가 h m일 때 수평선까지 약 3.57×√h km예요. 바다 위 약 120 m인 여기서는 약 39 km 떨어진 수평선까지 보여요.", michu: "√120 은 약 11이니까, 3.57 × 11 ≈ 39!" },
+          { spot: "f-horizon", title: "높이 올라가면 더 멀리 보여요", text: "땅이 둥글기 때문에 높이 올라갈수록 수평선이 멀어져요. 바닷가에 선 어린이에게는 약 4 km 앞이 수평선이지만, 바다 위 약 120 m인 여기서는 약 39 km 떨어진 수평선까지 보여요.", michu: "올라왔을 뿐인데 열 배 가까이 멀리 보인대!" },
         ],
       },
     },
@@ -968,10 +968,10 @@ window.INCHEON_GO_WORLD = {
         ride: "바다열차",   // 카드 단추를 '미추와 바다열차 타 보기'로 보여요
         start: "start",
         ambience: "월미도 바닷가 갈매기 바람 파도",
-        model: { url: "./assets/walk/seatrain.glb?v=20261223b", parts: "./assets/walk/seatrain-movers.glb?v=20261223b", brightness: 0.95 },
-        neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "wolmi-observatory", at: [-69.7, 746.5], lift: 97.7 }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 11.9 }],
+        model: { url: "./assets/walk/seatrain.glb?v=20261223d", parts: "./assets/walk/seatrain-movers.glb?v=20261223d", brightness: 0.95 },
+        neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "wolmi-observatory", at: [-69.7, 746.5], lift: 97.7 }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 11.9, dry: true }],
         fragments: [
-          { spot: "f-park", title: "하늘을 달리는 바다열차", text: "월미바다열차는 2019년 10월 8일 문을 열었어요. 땅에서 7~18 m 높이의 철길 위로 월미도를 한 바퀴 도는 6.1 km 길이에요. 두 칸짜리 작은 열차는 전깃줄 없이 배터리로 달려요.", michu: "승강장에서 '바다열차 타기'를 눌러 봐! 열차 지붕에 같이 타자." },
+          { spot: "f-park", title: "하늘을 달리는 바다열차", text: "월미바다열차는 2019년 10월 8일 문을 열었어요. 땅에서 7~18 m 높이의 철길 위로 월미도를 한 바퀴 도는 6.1 km 길이에요. 두 칸짜리 작은 열차는 전깃줄 없이 배터리로 달려요.", michu: "승강장에서 '바다열차 타기'를 눌러 봐! 맨 앞자리에 같이 타자." },
           { spot: "f-mountain", title: "50년 만에 열린 월미산", text: "월미산은 1950년 인천상륙작전 뒤 약 50년 동안 군부대가 있어서 시민이 들어갈 수 없었어요. 2001년에 문이 열려 누구나 오르는 월미공원이 되었고, 꼭대기에는 유리 전망대가 있어요.", michu: "창밖 초록 숲 보여? 저 산이 오랫동안 닫혀 있었대." },
           { spot: "f-culture", title: "노을이 예쁜 월미문화의거리", text: "월미문화의거리는 월미도 서쪽 바닷가를 따라 이어진 거리예요. 산책로와 놀이공원, 가게들이 바다를 마주 보고 있어서 해 질 녘이면 노을을 보러 많은 사람이 찾아와요.", michu: "남쪽에 보이는 커다란 바퀴가 월미테마파크 대관람차야!" },
           { spot: "f-landing", title: "인천상륙작전과 월미도", text: "1950년 9월 15일, 6·25 전쟁 중 국제연합(유엔)군이 인천상륙작전을 펼쳤어요. 이때 가장 먼저 상륙한 곳이 바로 월미도예요. 인천 바다는 밀물과 썰물 차이가 커서 물이 가장 높이 차오르는 때를 맞춰야 했어요.", michu: "지금은 조용한 이 바다에 그날 많은 배가 들어왔대." },
@@ -1000,8 +1000,8 @@ window.INCHEON_GO_WORLD = {
         ride: "놀이기구", rideIcon: "🎡",
         start: "start",
         ambience: "월미도 바닷가 갈매기 바람 파도 놀이공원",
-        model: { url: "./assets/walk/themepark.glb?v=20261223b", parts: "./assets/walk/themepark-movers.glb?v=20261223b", brightness: 0.95 },
-        neighbors: [{ id: "wolmi-observatory", at: [-69.7, 746.5], lift: 97.7 }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 11.9 }],
+        model: { url: "./assets/walk/themepark.glb?v=20261223d", parts: "./assets/walk/themepark-movers.glb?v=20261223d", brightness: 0.95 },
+        neighbors: [{ id: "wolmi-observatory", at: [-69.7, 746.5], lift: 97.7 }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 11.9, dry: true }],
         fragments: [
           { spot: "f-myland", title: "바닷가 놀이공원의 시작", text: "월미테마파크는 1992년 '마이랜드'라는 이름으로 문을 열었고, 2009년에 지금 이름으로 새로 열었어요. 바다 바로 앞에 있는 놀이공원이라 놀이기구를 타면 인천 앞바다와 오가는 배들이 한눈에 보여요." },
           { spot: "f-wheel", title: "대관람차는 언제 처음 생겼을까?", text: "1893년 미국 시카고 박람회에서 기술자 조지 페리스가 처음 만들었어요. 그래서 영어로 '페리스 휠(Ferris wheel)'이라고 해요. 바퀴가 도는 동안에도 곤돌라는 늘 똑바로 매달려 있어서 안에 탄 사람이 기울지 않아요." },
@@ -1026,7 +1026,7 @@ window.INCHEON_GO_WORLD = {
       camera: { zoom: 19.2, pitch: 60, bearing: 0 },
       // 코드로 만든 모델(tools/make_chamseongdan.py). 제단 크기는 알려진 수치, 바위 둔덕은 덧붙인 것입니다.
       // 코드로 직접 만든 모델 (tools/make_sites3.py). 바위 능선 위 둥근 아랫단과 네모 윗단, 소사나무. 배치는 항공사진을 눈으로 보고 잰 어림값입니다.
-      model: { url: "./assets/chamseongdan/chamseongdan.glb?v=20261223a", fit: "none", recenter: false, keepY: true, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/chamseongdan/chamseongdan.glb?v=20261223d", fit: "none", recenter: false, keepY: true, headingDeg: 0, brightness: 0.95 },
       // 지도에 그려지는 네모 상자(제단 자리)를 숨깁니다.
       map: { clearing: [126.429460, 37.615360, 126.430140, 37.615720], groupedFeatureIds: [4809932340] },
     },
@@ -1042,7 +1042,7 @@ window.INCHEON_GO_WORLD = {
       height: 12,
       camera: { zoom: 18.8, pitch: 62, bearing: 43 },
       // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/ganghwa-anglican/ATTRIBUTION.md 참고. 지도의 건물 윤곽(약 10×26m)에 맞췄습니다. 정면이 남서쪽을 본다고 보고 돌렸습니다(어림).
-      model: { url: "./assets/ganghwa-anglican/ganghwa-anglican.glb?v=20261208cl", base: "./assets/ganghwa-anglican/ganghwa-anglican-base.glb?v=20261223a", fit: "footprint", footprint: [10.5, 26], headingDeg: 43, brightness: 0.9 },
+      model: { url: "./assets/ganghwa-anglican/ganghwa-anglican.glb?v=20261208cl", base: "./assets/ganghwa-anglican/ganghwa-anglican-base.glb?v=20261223d", fit: "footprint", footprint: [10.5, 26], headingDeg: 43, brightness: 0.9 },
       map: { clearing: [126.48604, 37.748445, 126.48637, 37.748715], groupedFeatureIds: [4709090280] },
     },
     {
@@ -1094,12 +1094,12 @@ window.INCHEON_GO_WORLD = {
         fwLift: 35,   // 불꽃놀이: 가로수 위로 보이게 더 높이 쏘아요
         startTurn: 0.25,   // 첫 화면: 정문 간판과 가로수 길이 곧장 보이게
         ambience: "열린 공원 잔디밭 사람들",
-        model: { url: "./assets/walk/campmarket.glb?v=20261223b", parts: "./assets/walk/campmarket-movers.glb?v=20261223b", brightness: 0.95 },
+        model: { url: "./assets/walk/campmarket.glb?v=20261223d", parts: "./assets/walk/campmarket-movers.glb?v=20261223d", brightness: 0.95 },
         fragments: [
           { spot: "gate", title: "옛 정문과 '정지' 표지판", text: "광복 뒤 이곳은 오랫동안 미군 기지였어요. 정문에는 한글과 영어로 '정지 STOP'이라고 쓴 표지판이 서 있었고, 허락받은 사람만 들어갈 수 있었어요.", michu: "옛날엔 여기서 꼭 멈춰야 했대. 이제는 우리도 들어갈 수 있어!" },
           { spot: "wall", title: "허문 담장과 옛 사진", text: "높은 담장과 철조망 때문에 사람들은 80년 넘게 안을 볼 수 없었어요. 2019년부터 땅을 돌려받기 시작했고, 2020년 10월 처음으로 시민에게 문을 열었어요. 담장을 허문 자리에 옛 사진들을 걸어 두었어요.", michu: "사진 속에 옛날 공장이랑 기지 모습이 보여!" },
           { spot: "ascom", title: "애스컴시티와 음악 클럽", text: "광복 뒤 이곳에 미군 군수지원사령부(ASCOM)가 들어서자, 사람들은 부평 일대를 '애스컴시티'라고 불렀어요. 기지 옆 신촌에는 20곳이 넘는 음악 클럽이 있었고, 많은 가수와 연주자가 그 무대에 섰어요. 그래서 부평은 한국 대중음악이 자라난 곳으로 꼽혀요.", michu: "저 무대처럼 옛날 클럽에서도 밴드가 신나게 연주했대! 둠칫둠칫~" },
-          { spot: "field", title: "모두의 운동장", text: "오염된 흙을 깨끗하게 고친 뒤 2021년에 넓은 운동장이 시민에게 열렸어요. 앞으로 캠프마켓 전체를 시민공원으로 꾸밀 계획이에요.", michu: "공 차기 딱 좋은 잔디밭이야! 나도 한번 차 볼래." },
+          { spot: "field", title: "모두의 운동장", text: "2020년 10월 첫 문을 연 뒤, 2021년 5월에는 넓은 운동장도 시민에게 열렸어요. 아직 흙을 깨끗하게 고치는 곳이 남아 있고, 앞으로 캠프마켓 전체를 시민공원으로 꾸밀 계획이에요.", michu: "공 차기 딱 좋은 잔디밭이야! 나도 한번 차 볼래." },
           { spot: "area", title: "모두 돌아온 44만㎡", text: "캠프마켓 땅은 모두 약 44만㎡로, 축구장 60개가 넘는 넓이예요. 2019년 12월 A·B구역을 먼저 돌려받았고, 2023년 12월 20일 마지막 D구역까지 돌아왔어요. 인천시는 2030년 무렵 공원을 다 만드는 것을 목표로 하고 있어요.", michu: "은행나무 길이 저 끝 D구역 철망까지 쭉 이어져! 진짜 넓다~" },
           { spot: "bakery", title: "미군 빵 공장", text: "기지 안에는 주한미군에게 보낼 빵을 굽던 큰 빵 공장이 있었어요. 빵 공장은 2021년 무렵 평택에 새로 지은 곳으로 옮겨 갔어요.", michu: "갓 구운 빵 냄새가 날 것만 같아! 하루에 얼마나 많이 구웠을까?" },
           { spot: "foundry", title: "조병창 주물공장과 굴뚝", text: "1939년부터 일제는 이곳에 무기를 만드는 공장 '조병창'을 세웠어요. 많은 조선 사람들이 끌려와 힘들게 일했어요. 쇠를 녹이던 주물공장과 높은 굴뚝이 지금도 남아 있어요. 이 구역은 아직 흙을 고치는 중이라 철망 밖에서만 볼 수 있어요.", michu: "굴뚝이 정말 높다… 여기서 일한 사람들을 잊지 말자." },
@@ -1265,7 +1265,7 @@ window.INCHEON_GO_WORLD = {
       height: 14,
       camera: { zoom: 16.4, pitch: 55, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_sites3.py). 숲 섬과 모래톱·방파제·등대. 섬 윤곽은 어림값입니다.
-      model: { url: "./assets/mulchido/mulchido.glb?v=20261223a", fit: "none", recenter: false, keepY: true, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/mulchido/mulchido.glb?v=20261223d", fit: "none", recenter: false, keepY: true, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.586501, 37.496657, 126.591031, 37.498453] },
     },
     // ── 강화 ──
@@ -1298,7 +1298,7 @@ window.INCHEON_GO_WORLD = {
       height: 9,
       camera: { zoom: 18.4, pitch: 62, bearing: -90 },
       // 코드로 직접 만든 모델 (tools/make_sites3.py). 공조루·성벽·남장포대·바닷가 자리는 OpenStreetMap, 덕진돈대와 숲은 어림값입니다.
-      model: { url: "./assets/deokjinjin/deokjinjin.glb?v=20261223a", fit: "none", recenter: false, keepY: true, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/deokjinjin/deokjinjin.glb?v=20261223d", fit: "none", recenter: false, keepY: true, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.524212, 37.649173, 126.524576, 37.649461] },
     },
     {
@@ -1331,7 +1331,7 @@ window.INCHEON_GO_WORLD = {
       height: 4,
       camera: { zoom: 17.8, pitch: 58, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_sites3.py). 직선 물길과 돌 축대·다리·징검다리. 배치는 항공사진을 눈으로 보고 잰 어림값입니다.
-      model: { url: "./assets/gulpocheon/gulpocheon.glb?v=20261223a", fit: "none", recenter: false, keepY: true, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/gulpocheon/gulpocheon.glb?v=20261223d", fit: "none", recenter: false, keepY: true, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.720420, 37.499238, 126.720783, 37.500351] },
     },
     {
@@ -1347,7 +1347,7 @@ window.INCHEON_GO_WORLD = {
       height: 7,
       camera: { zoom: 18.6, pitch: 60, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_sites.py). 외삼문·명륜당·동재·서재·내삼문·대성전. 배치는 항공사진을 눈으로 보고 잰 어림값입니다.
-      model: { url: "./assets/bupyeong-hyanggyo/bupyeong-hyanggyo.glb?v=20261223a", fit: "none", recenter: false, keepY: true, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/bupyeong-hyanggyo/bupyeong-hyanggyo.glb?v=20261223d", fit: "none", recenter: false, keepY: true, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.720117, 37.539377, 126.720843, 37.539987] },
     },
     // ── 오늘의 인천 6곳 (2026-12-05) — 3D 모델은 tools/make_civic_landmarks.py 로 만든 단순한 모델이에요 ──
@@ -1381,7 +1381,7 @@ window.INCHEON_GO_WORLD = {
       height: 10,
       camera: { zoom: 17.0, pitch: 58, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_sites2.py). 물가 선과 두 철교·장도포대지 자리는 OpenStreetMap, 시장 지붕과 배는 어림으로 채웠습니다.
-      model: { url: "./assets/sorae-port/sorae-port.glb?v=20261223a", fit: "none", recenter: false, keepY: true, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/sorae-port/sorae-port.glb?v=20261223d", fit: "none", recenter: false, keepY: true, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.738048, 37.397191, 126.740253, 37.399095] },
       // 걸어 보기: 코드로 만든 소래포구 장면 (tools/make_walk_sorae.py, 사진을 보고 맞춘 어림 모형)
       walk: {
@@ -1426,25 +1426,35 @@ window.INCHEON_GO_WORLD = {
       // 걸어 보기: tools/make_walk_lock.py (바다열차 장면과 같은 월미도 섬·같은 좌표, 원점 월미공원역). 갑문 배치는 OSM 갑문 선분, 모양은 사진 참고.
       // 문·갑거 물·배는 150초 시간표로 움직이고(kind: keys), 큰 배에 타서 갑문을 같이 지나요(extras.seats 의 window·offAt).
       walk: {
-        plant: {   // 갑문 조경지구: 둑 위의 꽃길과 나무 (walk-3d.js plantMore)
+        plant: {   // 갑문 조경지구: 잔디 화단 앞줄의 꽃과 산책길 안쪽 산울타리 (갑거와 나란히, tools/make_walk_lock.py 의 잔디·안내판 자리를 비켜서)
+          top: 4,
           rows: [
-            { from: [-506, 1146], to: [-420, 1163.5], step: 13, tree: [6.4, 1], jitter: 2 }, { from: [-352, 1177], to: [-196, 1208], step: 15, tree: [6.8, 0], jitter: 2.4 },
-            { from: [-512, 1141], to: [-404, 1163], step: 1.5, bush: [0.85, 0.8, 0, "#d8447f", "#f4eef0", "#e2557a", "#b98ad6"], jitter: 0.7 },
-            { from: [-350, 1174.5], to: [-200, 1204.5], step: 1.6, bush: [0.85, 0.85, 0, "#8fa8e8", "#f1eef8", "#c79be0", "#f0b7cf"], jitter: 0.7 },
-            { from: [-500, 1159], to: [-404, 1178.5], step: 1.9, bush: [0.95, 0.75, 2] }, { from: [-350, 1189], to: [-210, 1217], step: 1.9, bush: [0.95, 0.75, 2] },
+            { from: [-515.0, 1147.6], to: [-495.5, 1152.0], step: 1.5, bush: [0.8, 0.8, 0, "#d8447f", "#f4eef0", "#e2557a", "#b98ad6"], jitter: 0.25 },
+            { from: [-475.0, 1156.7], to: [-451.6, 1161.9], step: 1.5, bush: [0.8, 0.8, 0, "#8fa8e8", "#f1eef8", "#c79be0", "#f0b7cf"], jitter: 0.25 },
+            { from: [-446.7, 1163.0], to: [-387.2, 1176.4], step: 1.5, bush: [0.8, 0.8, 0, "#d8447f", "#f4eef0", "#e2557a", "#b98ad6"], jitter: 0.25 },
+            { from: [-306.8, 1194.6], to: [-296.0, 1197.0], step: 1.5, bush: [0.8, 0.8, 0, "#8fa8e8", "#f1eef8", "#c79be0", "#f0b7cf"], jitter: 0.25 },
+            { from: [-290.7, 1198.2], to: [-251.6, 1207.0], step: 1.5, bush: [0.8, 0.8, 0, "#d8447f", "#f4eef0", "#e2557a", "#b98ad6"], jitter: 0.25 },
+            { from: [-245.8, 1208.3], to: [-227.3, 1212.5], step: 1.5, bush: [0.8, 0.8, 0, "#8fa8e8", "#f1eef8", "#c79be0", "#f0b7cf"], jitter: 0.25 },
+            { from: [-213.6, 1215.6], to: [-197.0, 1219.3], step: 1.5, bush: [0.8, 0.8, 0, "#d8447f", "#f4eef0", "#e2557a", "#b98ad6"], jitter: 0.25 },
+            { from: [-177.5, 1223.7], to: [-136.5, 1232.9], step: 1.5, bush: [0.8, 0.8, 0, "#8fa8e8", "#f1eef8", "#c79be0", "#f0b7cf"], jitter: 0.25 },
+            { from: [-520.3, 1134.8], to: [-488.2, 1142.1], step: 1.7, bush: [0.9, 0.72, 2], jitter: 0.1 },
+            { from: [-472.5, 1145.6], to: [-412.1, 1159.2], step: 1.7, bush: [0.9, 0.72, 2], jitter: 0.1 },
+            { from: [-298.9, 1184.7], to: [-248.2, 1196.2], step: 1.7, bush: [0.9, 0.72, 2], jitter: 0.1 },
+            { from: [-232.6, 1199.7], to: [-172.1, 1213.3], step: 1.7, bush: [0.9, 0.72, 2], jitter: 0.1 },
+            { from: [-156.5, 1216.8], to: [-119.4, 1225.2], step: 1.7, bush: [0.9, 0.72, 2], jitter: 0.1 },
           ],
         },
         ride: "배", rideIcon: "🚢",
         start: "start",
         ambience: "항구 바다 갈매기 뱃고동 바람",
-        model: { url: "./assets/walk/lock.glb?v=20261223b", parts: "./assets/walk/lock-movers.glb?v=20261223b", brightness: 0.95 },
+        model: { url: "./assets/walk/lock.glb?v=20261223d", parts: "./assets/walk/lock-movers.glb?v=20261223d", brightness: 0.95 },
         neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "wolmi-observatory", at: [-69.7, 746.5], lift: 97.7 }],
         fragments: [
           { spot: "f-elevator", title: "배를 위한 물 엘리베이터", text: "갑문은 문이 두 개 달린 커다란 물 상자(갑거)예요. 배가 들어오면 뒤쪽 문을 닫고, 물을 채우거나 빼서 배를 바깥 물 높이에 맞춰 올리거나 내려요. 높이가 같아지면 앞쪽 문을 열고 배가 나가요.", michu: "물이 빠지는 동안 큰 배가 천천히 내려가는 걸 지켜봐!" },
-          { spot: "f-tide", title: "물 높이 눈금판", text: "인천 바다는 밀물과 썰물의 높이 차이가 아주 커서, 큰 날에는 9 m가 넘어요. 갑문이 내항 물을 늘 높게 붙잡아 두기 때문에, 바깥 바다가 썰물이어도 내항의 배들은 언제나 짐을 싣고 내릴 수 있어요.", michu: "벽에 1 m마다 그은 눈금으로 물이 얼마나 오르내리는지 세어 봐!" },
-          { spot: "f-gate", at: [-451.6, 1.2, 1167.9], title: "옆으로 미끄러지는 문", text: "인천항 갑문의 문은 양쪽으로 여는 문이 아니라, 벽 속 문집으로 옆으로 미끄러져 들어가는 '롤링 게이트'예요. 갑거마다 바다 쪽과 항구 쪽에 문을 두 겹씩 달아, 한 문을 고칠 때도 갑문을 쓸 수 있게 했어요.", michu: "문이 열릴 때 이 구덩이 속으로 쏙 들어가!" },
+          { spot: "f-tide", title: "물 높이 눈금판", text: "인천 바다는 밀물과 썰물의 높이 차이가 아주 커서, 큰 날에는 9 m가 넘어요. 갑문이 내항 물을 늘 높게 붙잡아 두기 때문에, 바깥 바다가 썰물이어도 내항의 배들은 언제나 짐을 싣고 내릴 수 있어요.", michu: "물 건너편 벽에 1 m마다 그은 눈금이 보여? 물이 얼마나 오르내리는지 세어 봐!" },
+          { spot: "f-gate", at: [-449.9, 1.2, 1165.0], title: "옆으로 미끄러지는 문", text: "인천항 갑문의 문은 양쪽으로 여는 문이 아니라, 벽 속 문집으로 옆으로 미끄러져 들어가는 '롤링 게이트'예요. 갑거마다 바다 쪽과 항구 쪽에 문을 두 겹씩 달아, 한 문을 고칠 때도 갑문을 쓸 수 있게 했어요.", michu: "문이 열릴 때 물 건너편 벽 속으로 쏙 들어가!" },
           { spot: "f-1974", title: "1974년에 완공된 갑문", text: "지금의 인천항 갑문은 1974년 5월 10일 완공됐어요. 최대 5만 t급 배가 드나드는 큰 갑거와 1만 t급 배를 위한 작은 갑거가 있어요. 가운데 흰 관제탑에서 배가 드나드는 순서를 정하고 문과 물을 움직여요.", michu: "관제탑 꼭대기 유리방에서 갑문 전체가 다 보인대." },
-          { spot: "f-1918", at: [-509.1, 1.2, 1131.9], title: "100년 전의 첫 갑문", text: "인천항에는 일제강점기인 1918년에 처음 갑문식 선거(독)가 만들어졌어요. 그때 갑문으로는 4,500 t급 배가 드나들 수 있었어요. 배가 커지면서 1974년에 지금의 큰 갑문을 새로 지었어요.", michu: "그때보다 배가 열 배 넘게 커졌네!" },
+          { spot: "f-1918", at: [-509.8, 1.2, 1134.8], title: "100년 전의 첫 갑문", text: "인천항에는 일제강점기인 1918년에 처음 갑문식 선거(독)가 만들어졌어요. 그때 갑문으로는 4,500 t급 배가 드나들 수 있었어요. 배가 커지면서 1974년에 지금의 큰 갑문을 새로 지었어요.", michu: "그때보다 배가 열 배 넘게 커졌네!" },
           { spot: "f-mud", title: "썰물에 드러난 갯벌", text: "갑문 밖 바다는 지금 썰물이라 물이 많이 빠졌어요. 물이 빠지면 바닷가에 넓은 갯벌이 드러나요. 갯벌에는 게·조개·갯지렁이 같은 생물이 많이 살고, 바닷물을 깨끗하게 걸러 주는 일도 해요.", michu: "갑문 안쪽 물이 바깥보다 훨씬 높은 게 보여?" },
         ],
       },
@@ -1478,7 +1488,7 @@ window.INCHEON_GO_WORLD = {
       height: 15,
       camera: { zoom: 16.8, pitch: 58, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_sites2.py). 호수는 실제 윤곽(OpenStreetMap, 약 340 × 170 m) 그대로, 장미원·광장·숲길은 어림값입니다.
-      model: { url: "./assets/incheon-grand-park/incheon-grand-park.glb?v=20261223a", fit: "none", recenter: false, keepY: true, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/incheon-grand-park/incheon-grand-park.glb?v=20261223d", fit: "none", recenter: false, keepY: true, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.756481, 37.457475, 126.760272, 37.459559] },
     },
     {
@@ -1494,7 +1504,7 @@ window.INCHEON_GO_WORLD = {
       height: 78,
       camera: { zoom: 16.3, pitch: 58, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_sites2.py). 물가 선·여객터미널·아라타워 자리는 OpenStreetMap, 계단 광장·습지·풍력발전기는 어림값입니다.
-      model: { url: "./assets/ara-waterway/ara-waterway.glb?v=20261223a", fit: "none", recenter: false, keepY: true, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/ara-waterway/ara-waterway.glb?v=20261223d", fit: "none", recenter: false, keepY: true, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.605122, 37.557824, 126.607445, 37.558650] },
     },
     {

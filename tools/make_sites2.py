@@ -193,7 +193,7 @@ def sorae_port(M, rng):
     for s_ in (-1.5, 1.5): o = np.array([-du[1], du[0]]) * s_; q = (a + b2) / 2 + o; m.box((q[0], 2.3, q[1]), (L, 1.15, .3), RED, yaw=yb)
     for k in range(1, 9): q = a + du * L * k / 9; m.box((q[0], -3.2, q[1]), (2.2, 5.6, 4.2), hx("#a39d90"), yaw=yb); m.box((q[0], 1.9, q[1]), (2.8, .5, 4.8), hx("#bdb7a9"), yaw=yb)
     # 새 소래철교(수인선 복선 콘크리트 다리)와 땅 위 고가
-    P = [(-120, -14), (-51, 70), (50, 208), (124, 309)]
+    P = [(-62, 57), (-51, 70), (50, 208), (124, 309)]
     for p, q in zip(P, P[1:]):
         p, q = np.array(p, float), np.array(q, float); l = np.linalg.norm(q - p); e = (q - p) / l; ya = -np.arctan2(e[1], e[0]); deck(m, p, q, 10.4, 7.4, 1.9, hx("#8f8c84"), hx("#c5c3bb")); o = np.array([-e[1], e[0]])
         for s_ in (-5.1, 5.1): c = (p + q) / 2 + o * s_; m.box((c[0], 7.4, c[1]), (l, 1.2, .25), hx("#cfcdc5"), yaw=ya)
@@ -202,7 +202,7 @@ def sorae_port(M, rng):
     e = np.array([101.0, 138]) / np.linalg.norm([101, 138]); ya = -np.arctan2(e[1], e[0])
     for k in range(4): c = np.array([-20.0, 112]) + e * k * 20.2 + np.array([-e[1], e[0]]) * 1.95; m.box((c[0], 8.4, c[1]), (19.4, 2.9, 2.9), hx("#dfe3e4"), yaw=ya, top=hx("#b3b9bc")); m.box((c[0], 9.8, c[1]), (18.6, .9, 2.96), hx("#2f3f4c"), yaw=ya); m.box((c[0], 8.9, c[1]), (19.4, .4, 2.98), hx("#e0b23a"), yaw=ya)          # 지나가는 수인선 열차
     # 고속도로 다리 두 줄
-    for p, q in (((326, 4), (258, -188)), ((347, -4), (280, -192))): deck(m, p, q, 15, 8.0, 1.8, C["asphalt"], hx("#c5c3bb"), rail=hx("#d5d7d8")); [m.box((p[0] + (q[0] - p[0]) * t, -3, p[1] + (q[1] - p[1]) * t), (3, 9.4, 11), hx("#b9b7af"), yaw=1.2) for t in (.1, .32, .54, .76, .95)]
+    for p, q in (((318, -18), (264, -172)), ((336, -30), (286, -174))): deck(m, p, q, 15, 8.0, 1.8, C["asphalt"], hx("#c5c3bb"), rail=hx("#d5d7d8")); [m.box((p[0] + (q[0] - p[0]) * t, -3, p[1] + (q[1] - p[1]) * t), (3, 9.4, 11), hx("#b9b7af"), yaw=1.2) for t in (.1, .32, .54, .76, .95)]
     for _ in range(150):
         x, z = rng.uniform(130, 330), rng.uniform(-60, 310)
         if not ch(x, z) and x > 230 and dE(x, z) < 60 and oval(80, 70, 262, 252, .13)(x, z) > 1: reeds(m, x, z, rng, n=6, y0=hf(x, z), h=2.0)

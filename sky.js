@@ -12,6 +12,7 @@
   const AIR = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${LAT}&longitude=${LON}&current=pm10,pm2_5&timezone=Asia%2FSeoul`;
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), sm = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
   const params = new URLSearchParams(location.search);
+  const LOW = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 900;   // 휴대폰·작은 태블릿: 벽 무늬 그림을 작게
 
   // ── 해의 자리: 높이(도)와 방위(북쪽 0°, 시계 방향). 오차 0.3° 안쪽이면 넉넉해요 ──
   const RAD = Math.PI / 180;
@@ -152,7 +153,7 @@
   const Hx = ["coalesce", ["get", "render_height"], 5], mod = (n) => ["%", ["floor", ["*", ["to-number", Hx], 7]], n];
   function walls(m) {
     const id = (v, z) => `day-wall-${v}-${z}`, n = 8, pick = (z) => ["step", ["to-number", Hx], ["match", mod(4), 0, id(0, z), 1, id(1, z), 2, id(2, z), id(0, z)], 9.5, ["match", mod(5), 0, id(0, z), 1, id(3, z), 2, id(2, z), 3, id(1, z), id(4, z)], 21, ["match", mod(3), 0, id(4, z), 1, id(5, z), id(3, z)], 42, ["match", mod(4), 0, id(5, z), 1, id(6, z), 2, id(5, z), id(6, z)], 120, id(7, z)];
-    for (const [z, u] of WIN) FACE.forEach(([kind, wall, dark, trim], v) => {
+    for (const [z, u] of LOW ? WIN.map(([a, b]) => [a, Math.min(b, 30)]) : WIN) FACE.forEach(([kind, wall, dark, trim], v) => {
       if (m.hasImage(id(v, z))) return; const c = document.createElement("canvas"); c.width = c.height = n * u; const q = c.getContext("2d", { willReadFrequently: true }); let a = 20261223 + v * 911; const R = () => (a = (a * 16807) % 2147483647) / 2147483647, box = (x, y, w, h, s) => { q.fillStyle = s; q.fillRect(x, y, w, h); };
       box(0, 0, n * u, n * u, wall); if (kind === "villa" && u > 14) { q.globalAlpha = .28; for (let y = 0; y < n * u; y += Math.max(2, u / 12)) box(0, y, n * u, .7, dark); q.globalAlpha = 1; }
       for (let j = 0; j < n; j++) {

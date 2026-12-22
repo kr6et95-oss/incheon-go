@@ -59,7 +59,7 @@ def gulpocheon(m, rng):
     """굴포천: 덮개를 걷어 낸 도심 물길. 양쪽 돌 축대 아래로 산책길과 여울, 징검다리, 위로는 동네 길과 다리."""
     X0, X1 = -4.0, 20.0; c = lambda z: 8 + 3.4 * np.sin(z * .075) + 1.2 * np.sin(z * .19); D = 3.6
     def hf(x, z): return 0.0 if x < X0 or x > X1 else -D
-    land_ = oval(8, -30, 30, 66, .10, 8)
+    land_ = oval(8, -30, 33, 68, .24, 8)
     terrain(m, -24, -100, X0, 40, 5, lambda x, z: .05, lambda x, z: C["asphalt"] if x < X0 - 3.2 else C["pave"], land_); terrain(m, X1, -100, 40, 40, 5, lambda x, z: .05, lambda x, z: C["asphalt"] if x > X1 + 3.2 else C["pave"], land_)
     za, zb = -92, 30
     for z in np.arange(za, zb, 2.0):
@@ -212,7 +212,7 @@ def b_dolmen(m, rng):
 def b_ganghwa_anglican(m, rng):
     a = -np.radians(43)
     def g(t):                                                                                         # 안에서는 앞(정문 쪽)이 +z(실제 남서쪽), 배 모양으로 긴 터
-        rect(t, -14, -20, 14, 34, .05, C["yard"], C["yard2"]); cwall(t, [(-3.6, 34), (-13, 31), (-15, 8), (-13.5, -17), (0, -23), (13.5, -17), (15, 8), (13, 31), (3.6, 34)], h=1.7); rect(t, -1.6, 13.6, 1.6, 33, .08, C["pave"], C["pave2"], 1.4)
+        poly(t, [(-3.6, 34), (-13, 31), (-15, 8), (-13.5, -17), (0, -23), (13.5, -17), (15, 8), (13, 31), (3.6, 34)], .05, C["yard"]); cwall(t, [(-3.6, 34), (-13, 31), (-15, 8), (-13.5, -17), (0, -23), (13.5, -17), (15, 8), (13, 31), (3.6, 34)], h=1.7); rect(t, -1.6, 13.6, 1.6, 33, .08, C["pave"], C["pave2"], 1.4)
         place(t, lambda q: sammun(q, w=2.3, Hc=2.7), 0, 34); roofed(t, -4.0, 20, 4.0, 25, .1, "s", "matbae", doors="red", FY=.3); roofed(t, -13.6, 12, -8.0, 26, .1, "e", "matbae", dan=False); steps(t, 0, 36, 5, -.4, .3, 2.2, "s"); lantern(t, 3.4, 16.4); [t.box((s * 6.6, .05, z), (1.6, .3, 5), hx("#7fa054")) for s in (-1, 1) for z in (-8, 0, 8)]
         [bush_mark(t, s * 6.6, .3, z + q, .7, "azalea") for s in (-1, 1) for z in (-8, 0, 8) for q in (-1.6, 0, 1.6)]
     land(m, 30, 38, None, None, n=3, seed=3, reach=.18); place(m, g, 0, 0, a)

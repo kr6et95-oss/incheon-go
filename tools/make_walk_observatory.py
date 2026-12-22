@@ -22,7 +22,7 @@ from figures import standing_person, SKIN, HAIR, HAIR_STYLES
 PX, PZ = (float(v) for v in E.PEAK)
 BY = float(E.LY + E.HM + 0.15)                        # 전망대 광장 바닥 높이 (산꼭대기 마당보다 살짝 위)
 def moved(mesh, dx, dy, dz):
-    out = Mesh(); out.p = [np.asarray(p, float) + np.array([dx, dy, dz]) for p in mesh.p]; out.c = list(mesh.c); out.i = list(mesh.i); return out
+    out = Mesh(); out.p = [np.asarray(p, float) + np.array([dx, dy, dz]) for p in mesh.p]; out.c = list(mesh.c); out.i = list(mesh.i); out.people = mesh.people; return out   # 사람 기록은 점 번호가 그대로라 같이 옮겨요
 def sp(x, y, z): return [round(float(x + PX), 2), round(float(y + BY), 2), round(float(z + PZ), 2)]
 
 # ── 전망대 + 광장 ─────────────────────────────────────────────────────────
@@ -67,13 +67,12 @@ def person(mm, x, z, col, y=0.0):
                     skin=SKIN[k % 3], hair=HAIR[k % 4], scale=0.72 if k == 2 else 1.0, pose=1 if k == 5 else 0,
                     style=HAIR_STYLES[k % len(HAIR_STYLES)], sleeve="long" if k % 2 else "short", skirt=k in (3, 7))
 for k in range(9):
-    a = rng.uniform(0, 2 * math.pi); r = rng.uniform(9.0, 15.5); person(V, r * math.cos(a), r * math.sin(a), PCOL[k % 8])
+    a = rng.uniform(0, 2 * math.pi); r = rng.uniform(7.6, 10.6); person(V, r * math.cos(a), r * math.sin(a), PCOL[k % 8])
 for k, a in enumerate(np.radians([60, 140, 230, 300])):                                  # 옥상에서 바다를 보는 사람들
     person(V, 6.55 * math.cos(a), 6.55 * math.sin(a), PCOL[(k + 3) % 8], y=OB.Y2)
 for k, a in enumerate(np.radians([200, 310])):                                         # 가운데층 창가
     person(V, 5.4 * math.cos(a), 5.4 * math.sin(a), PCOL[(k + 5) % 8], y=OB.Y1)
 # 안내판 (광장 입구)
-V.beam((10.5, 0.0, -2.0), (10.5, 1.5, -2.0), 0.1, 0.1, H("#5a6066")); V.box((10.5, 1.2, -2.0), (0.06, 0.9, 1.4), H("#2f7fbf"), yaw=0.0)
 
 # ── 옥상 망원경 3대: 바라보는 쪽(땅 위 방향) ──
 def unit(dx, dz): l = math.hypot(dx, dz); return dx / l, dz / l
@@ -117,6 +116,7 @@ def sign(r, deg, y, w, h, t, s, face=None, bg="#f4efe2", fg="#2b2a28", edge="#8a
     V.box((x, y - h / 2, z), (w + .1, h + .06, .07), H("#8a6a48"), yaw=yaw)
     SIGNS.append({"t": t, "s": s, "at": [round(float(PX + x + s_ * .045), 3), round(BY + y, 3), round(float(PZ + z + c * .045), 3)], "yaw": round(float(yaw), 3), "w": w, "h": h, "bg": bg, "fg": fg, "edge": edge})
 sign(11.6, 78, 1.35, 2.3, 1.15, "월미공원 안내", "전망대 · 전통 정원 · 둘레길")
+sign(11.4, 349, 1.35, 1.9, 1.0, "월미전망대", "계단으로 옥상까지 · 망원경 세 대", bg="#eaf3f8", fg="#1f3f58", edge="#2f7fbf")
 sign(12.4, 215, 1.35, 1.9, 1.0, "월미산 정상", "해발 108 m · 달의 꼬리 섬")
 sign(12.0, 318, 1.35, 2.1, 1.05, "저 배는 어디로 갈까?", "인천항에는 하루에도 여러 나라 배가 드나들어요")
 for a, t_, s_ in ((0.3, "월미전망대", "계단으로 꼭대기까지"), (3.6, "달빛 쉼터", "천천히 쉬어 가세요")):                              # 기둥 안내판 글씨

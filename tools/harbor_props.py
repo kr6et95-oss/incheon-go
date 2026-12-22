@@ -93,10 +93,13 @@ def car_carrier(out, x, z, yaw, L=180.0, B=31.0, rng=None):
     """자동차 운반선: 상자처럼 높은 몸통, 선교가 앞쪽 꼭대기에 있어요 (인천 내항은 자동차를 많이 실어 날라요)."""
     S = Local(out, x, z, yaw); fb = 6.0; top = 31.0
     hull(S, L, B, fb, H("#21344d"), H("#21344d"))
+    S.prism(hull_ring(L * .97, B * .97), WL - 1.0, fb + .6, H("#1a2a40"))                                 # 속판: 이음매 틈으로 하늘이 비치지 않게
     ring = hull_ring(L * 0.985, B, bow=0.12)
     ring = [(min(px, L * 0.47), pz) for px, pz in ring]
     S.prism(ring, fb, top, H("#f1efe8"), top=H("#d9dcdf"))
-    S.prism([(px, pz * 1.006) for px, pz in ring], fb, fb + 6.0, H("#21344d"))
+    S.prism([(px * 1.004, pz * 1.008) for px, pz in ring], fb - .4, fb + 6.0, H("#21344d"))
+    S.prism([(px * 1.006, pz * 1.012) for px, pz in ring], fb + 5.7, fb + 6.1, H("#f1efe8"))                 # 남색과 흰색 사이 띠
+    for sz in (-1, 1): S.box(L * .445, fb + 2.6, sz * B * .30, 1.6, 1.9, .5, H("#11161c"))                 # 닻 구멍
     for y in np.arange(fb + 8, top - 6.0, 4.4):                                                     # 층 줄무늬(통풍구): 회사 띠 아래까지만
         for sz in (-1, 1): S.box(-10, y, sz * (B / 2 + 0.03), L * 0.7, 0.35, 0.06, H("#cfd3d2"))
     for sz in (-1, 1): S.box(-6, top - 4.5, sz * (B / 2 + 0.05), L * 0.78, 1.6, 0.08, H("#1f4f8f"))       # 회사 띠
