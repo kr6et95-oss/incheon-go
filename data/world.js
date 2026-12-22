@@ -343,6 +343,8 @@ window.INCHEON_GO_WORLD = {
       // 걸어 보기(walk-3d.js): 복원한 뒤 랜드마크 카드에서 '걸어 보기'를 누르면 공원 안을 미추와 걸으며 기억 조각을 찾아요.
       // spot 은 tools/make_central_park.py 가 움직이는 조각 파일(extras.spots)에 적어 둔 자리 이름입니다.
       walk: {
+        // 지도 모형과 같은 공원에서 나무만 잎이 달린 나무로 바꿔 심은 걷기 전용 모형 (FOLIAGE=1 make_central_park.py)
+        model: { url: "./assets/walk/centralpark.glb?v=20261222f", parts: "./assets/central-park/central-park-movers.glb?v=20261212q3", city: "./assets/central-park/central-park-city.glb?v=20261212q3", detail: "./assets/central-park/central-park-detail.glb?v=20261212q3", brightness: 0.95 },
         start: "start",
         startShift: [8, -2],   // 첫 화면: 바로 왼쪽 큰 나무가 화면을 덮지 않게 시작 자리를 물가 길 앞쪽으로 조금
         crowd: 2,   // 산책로 하나에 사람을 2명씩 더 세워 북적이게 (휴대폰은 1명) — walk-3d.js addCrowd
