@@ -7,7 +7,7 @@ import * as THREE from "three";
 // 지도가 화면 가득 다른 것에 가려져 있으면(걷기·아트홀·연출·카드 3D·도감) 지도를 일부러 다시 그리지 않아요 — 폰 배터리·발열
 const mapCovered = () => {
   const b = document.body.classList;
-  if (b.contains("walk-open") || b.contains("hall-open")) return true;
+  if (b.contains("walk-open") || b.contains("hall-open") || b.contains("transit-live") || b.contains("transit-riding")) return true;
   if (document.querySelector(".restore-cine, .card3d-overlay.show")) return true;
   const album = document.getElementById("album-modal");
   return Boolean(album && !album.hidden);

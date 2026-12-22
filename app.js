@@ -3464,6 +3464,7 @@ function resetGameProgress() {
 // ---------------------------------------------------------------------------
 function syncColorMap() {
   if (!mapReady || !colorMapReady) return;
+  if (document.body.classList.contains("transit-live") || document.body.classList.contains("transit-riding")) return; // 색 지도가 가려진 동안에는 따라 그리지 않아요(끝나면 돌아오는 카메라가 다시 맞춰요)
   colorMap.jumpTo({
     center: map.getCenter(),
     zoom: map.getZoom(),
@@ -4882,7 +4883,7 @@ function playBridges(onDone) {
 {
   // 안쪽(위에 겹친) 창부터: 걷기 카드 → 역 안내판 → 도착 화면 → 지도 고르기 → 각종 창 → 역·열차·걷기 장면
   const BACK_CLOSE = ["[data-av-x]", "[data-av-close]", "#share-close", "#gallery-close", "#album-close", "[data-w-ok]", '.station-panel [data-st="shut"]',
-    '.ride-done [data-ride="close"]', "[data-pick-cancel]", "#close-quiz", "#transit-close",
+    '.ride-done [data-ride="close"]', "[data-pick-cancel]", "#close-quiz", "#transit-close", '.tlive [data-tl="card-close"]', '.tlive [data-tl="close"]',
     '.station [data-st="quit"]', '[data-ride="stop"]', "[data-h-close]", "[data-w-close]"];
   // 대화·정답 뒤 연출·예절 문제처럼 '닫기'가 없는 장면에서는 뒤로를 그냥 삼켜요(게임을 떠나지 않게)
   const HOLD = () => !storyBox.hidden || sequenceBusy || !!document.querySelector(".manner");
