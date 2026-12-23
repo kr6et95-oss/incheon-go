@@ -12,7 +12,7 @@ import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261224-w336";
 import { makeNightArt, townLamps, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261224-w329";
 import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, skyMaterial, createWeather, makeUmbrella, litPanes, findLamps, makeLampGlow } from "./walk-weather.js?v=20261223-w316";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261223-w315";
-import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261224-w336";
+import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261224-w337";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261224-w329";
 import { createNote } from "./walk-note.js?v=20261213-w192";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261222-w312";
@@ -554,9 +554,15 @@ if (walkWater > 0.5) {
 ${port === "dapdong" ? TOWN_LIGHT : ""}
 if (uNight > 0.0) {   // 밤: 가로등 유리(연노랑)는 환하게, 한옥 창호지(밝은 미색)는 은은하게
   vec3 dc = diffuseColor.rgb; float mx = max(dc.r, 1e-3);
-  float lampC = step(${port ? "0.70" : "0.35"}, dc.r) * step(0.8, dc.g / mx) * step(dc.g / mx, 0.97) * step(0.25, dc.b / mx) * step(dc.b / mx, ${port ? "0.51" : "0.6"});   // 차이나타운의 베이지색 벽은 등불 유리가 아니에요
+  float lampC = ${"\n"}#ifdef NOLAMP
+ 0. *
+#endif
+ step(${port ? "0.70" : "0.74"}, dc.r) * step(0.8, dc.g / mx) * step(dc.g / mx, 0.97) * step(0.25, dc.b / mx) * step(dc.b / mx, ${port ? "0.51" : "0.6"});   // 차이나타운의 베이지색 벽은 등불 유리가 아니에요
   lampC *= 1.0 - step(0.8, (vec4(normal, 0.0) * viewMatrix).y);   // 하늘을 보는 면(모랫길·마당)은 등불 유리가 아니에요 — 길이 번쩍이지 않게
-  float paper = ${port ? "0." : "step(0.45, dc.r) * step(0.9, dc.g / mx) * step(0.78, dc.b / mx) * step(dc.b / mx, 0.93) * step(vWalkPos.y, 4.0) * step(0.3, vWalkPos.y)"};   // 차이나타운의 미색 벽은 창호지가 아니에요
+  float paper = ${port ? "0." : "step(0.45, dc.r) * step(0.9, dc.g / mx) * step(0.78, dc.b / mx) * step(dc.b / mx, 0.93) * step(vWalkPos.y, 4.0) * step(0.3, vWalkPos.y) * (1.0 - step(0.7, abs((vec4(normal, 0.0) * viewMatrix).y)))"}${"\n"}#ifdef NOPAPER
+ * 0.
+#endif
+;   // 차이나타운의 미색 벽은 창호지가 아니에요
   totalEmissiveRadiance += (vec3(1.0, 0.8, 0.45) * lampC * 3.5 * (1.0 - 0.75 * uGlare) + vec3(1.0, 0.78, 0.5) * paper * 0.35) * uNight;${port ? nightLamp("3.2", "8.5", "2.6") + nightProjector : ""}
 
 #ifdef PANE
@@ -1480,11 +1486,12 @@ async function buildWorld(def) {
   const root = new THREE.Group(), T = town?.scene.userData || null;
   const inTown = T?.hide ? (x, z, m = 0) => inPoly(x, z, T.drop || T.cut) && !(T.keep || []).some((k) => inPoly(x, z, k)) : null;
   if (inTown) { clearUnderTown(statics.scene, new RegExp(T.hide === "." ? "-nowalk" : T.hide), inTown, T.hide === "." ? null : T.cut); if (T.hide_city && city) { clearUnderTown(city.scene, /./, inTown); const f = city.scene.userData.foliage; if (f?.trees) f.trees = f.trees.filter((q) => !inTown(q[0], q[2])); } }   // 새 동네가 덮는 자리의 옛 어림 땅·건물은 걷어 내요
+  if (T?.nopaper) statics.scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) m.defines = { ...m.defines, NOPAPER: 1 }; });   // 한옥이 없는 장면: 미색 옷과 돌이 창호지처럼 빛나지 않게
   if (inTown && T.wipeBig) dropBigIn(statics.scene, new RegExp(T.wipeBig[0]), T.wipeBig[1], T.wipeBig[2], (x, z) => (T.keep || []).some((k) => inPoly(x, z, k)));   // 둘레가 잘려 외톨이로 떠 있는 옛 숲 지붕 조각
   if (T?.treeOff) { const ft = (statics.scene.userData.foliage || movers?.scene?.userData.foliage || movers?.userData?.foliage)?.trees || [], B = ft.filter((q) => T.treeOff.some((P) => inPoly(q[0], q[2], P))).map((q) => [q[0] - .17, q[2] - .17, q[0] + .17, q[2] + .17, q[1] - .4, q[1] + 1.25]); if (B.length) T.wipeBox = [...(T.wipeBox || []), ...B]; }   // 길에서 비킨 나무의 밑동 말뚝도 함께
   if (T?.wipeBox) wipeBoxes(statics.scene, T.wipeBox);   // 새 길이 난간·울타리를 지나는 자리: 그 토막만 비워요
   if (town) {   // 실제 지도의 길·건물로 이어 만든 둘레 동네(tools/make_town.py): 장면 모형에 합쳐서, 걸을 곳 지도·그림자·칸 거르기가 똑같이 되게 해요
-    town.scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) { m.userData.town = true; if (/facade/.test(m.name)) m.defines = { ...m.defines, TOWN: 1 }; } });
+    town.scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) { m.userData.town = true; m.defines = { ...m.defines, NOLAMP: 1, ...(/facade/.test(m.name) ? { TOWN: 1 } : {}) }; } });
     statics.scene.add(...[...town.scene.children]);
   }
   root.add(statics.scene);

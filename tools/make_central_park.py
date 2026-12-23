@@ -13,7 +13,7 @@ movers 파일의 extras 에는 수로 중심선(canal)과 걸어 보기 장소(s
 사용: python3 tools/make_central_park.py assets/central-park/central-park.glb
 """
 import os, sys, numpy as np
-from glbkit import Mesh, hexcol, mix, save_parts
+from glbkit import Mesh, hexcol, mix, save_parts, foliage_on, tree_mark
 from figures import (standing_person, seated_person, paddle_arms, kayak_hull, canoe_shell, canoe_trim, moon_boat,
                      water_taxi, water_taxi_glass, family_boat, fountain_jet, deer as deer_model, rabbit as rabbit_model, sphere, lathe, HAIR, SKIN, HAIR_STYLES)
 from walkkit import Rand, shade, soft_quad, soft_t, tree as wtree, reeds as wreeds, tuft, wildflower, add_walkers, bicycle, scaled
@@ -259,6 +259,7 @@ def tree(x, z, kind, simple=False):
         return
     if kind == "pine":
         h = rng.uniform(6, 8.5)
+        if foliage_on(): tree_mark(m, x, 0, z, h * 1.12, "pine"); return            # 걸어 보기: 잎이 달린 나무로
         m.cyl((x, z), 0.26, 0.18, 0, h * 0.35, C["trunk"], seg=14)                  # 14 조각: 40° 접힘 각도에서도 매끈하게
         for k in range(4):
             y0 = h * (0.2 + k * 0.17); rr = 2.4 * (1 - k * 0.21); col = C["pine"] if k % 2 else hexcol("#3a7a45")

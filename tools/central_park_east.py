@@ -641,21 +641,27 @@ taxi_sign(at(ib, HWs[ib] + 2.4) + tb * 9.5, yb)
 # ═══ 10) 나무 ═════════════════════════════════════════════════════════════
 # 실제 공원처럼: 산책정원(언덕 숲)은 소나무·참나무가 빽빽, 동북쪽 큰길 쪽은 메타세쿼이아 줄, 호수 둘레는 벚나무·버드나무,
 # 잔디밭은 드문드문 느티나무. 잔디광장은 비워 둬요. 길·물가·건물·가로등과는 떨어져요.
+from glbkit import tree_mark, foliage_on
 def _cheap_round(x, z, y0, s=1.0, cols=None):
     cols = cols or [hexcol("#4f8f45"), hexcol("#5e9c4c"), hexcol("#6aa955")]
     h = ER.uniform(4.5, 6.5) * s
+    if foliage_on():                                                                       # 걸어 보기: 잎이 달린 나무로(난수는 똑같이 써서 자리는 그대로)
+        for k in range(3): ER.uniform(0, 2 * np.pi); ER.uniform(1.4, 2.1); None if k == 0 else ER.uniform(0.7, 1.3)
+        tree_mark(m, x, y0, z, h * 1.32, ("zelkova", "plane", "zelkova", "maple")[int(abs(x * 3.1 + z * 1.7)) % 4]); return
     m.cyl((x, z), 0.22 * s, 0.16 * s, y0, y0 + h * 0.55, C["trunk"], seg=5)
     for k in range(3):
         a = ER.uniform(0, 2 * np.pi); r = ER.uniform(1.4, 2.1) * s; d = 0.0 if k == 0 else ER.uniform(0.7, 1.3) * s
         blob(x + np.cos(a) * d, y0 + h * (0.72 + 0.12 * (k == 0)), z + np.sin(a) * d, r, cols[k % len(cols)], seg=5)
 def _cheap_pine(x, z, y0, s=1.0):
     h = ER.uniform(6.5, 9.5) * s
+    if foliage_on(): tree_mark(m, x, y0, z, h, "pine" if int(abs(x * 2.3 + z)) % 5 else "oldpine"); return
     m.cyl((x, z), 0.2 * s, 0.14 * s, y0, y0 + h * 0.4, hexcol("#7a4f36"), seg=5)
     for k in range(3):
         yb = y0 + h * (0.3 + k * 0.2); rr = (2.0 - k * 0.5) * s
         m.cyl((x, z), rr, 0.05, yb, yb + h * 0.32, shade(C["pine"], 0.1 * k) if k % 2 else hexcol("#3a7a45"), seg=7)
 def _metaseq(x, z, y0):
     h = ER.uniform(12, 17)
+    if foliage_on(): tree_mark(m, x, y0, z, h * .86, "ginkgot"); return
     m.cyl((x, z), 0.28, 0.12, y0, y0 + h * 0.9, hexcol("#7b4a33"), seg=5)
     m.cyl((x, z), 2.0, 0.6, y0 + h * 0.18, y0 + h * 0.62, hexcol("#5f8f3e"), seg=8)
     m.cyl((x, z), 1.5, 0.05, y0 + h * 0.55, y0 + h * 1.02, hexcol("#6f9f48"), seg=8)
