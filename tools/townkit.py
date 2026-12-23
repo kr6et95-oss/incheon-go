@@ -12,7 +12,7 @@ import glbkit
 from glbkit import Mesh, hexcol as H, tagged, tags_of, mesh_corner_normals, tree_mark, bush_mark
 from dapdong_kit import M
 
-ST = dict(plain=0, home=1, villa=2, shopup=3, aptf=4, aptb=5, glass=6, school=7, ware=8, shop=9, shutter=10, door=11, old=12, church=13, gate=14, wide=15)
+ST = dict(plain=0, home=1, villa=2, shopup=3, aptf=4, aptb=5, glass=6, school=7, ware=8, shop=9, shutter=10, door=11, old=12, church=13, gate=14, wide=15, hanok=16)
 SASH = dict(white=0, brown=1, black=2, silver=3, wood=4, green=5)
 def V(x, y, z): return np.array([x, y, z], float)
 def shade(c, k): return _keep(c, [float(v) * (1 - k) for v in c[:3]])
@@ -328,6 +328,11 @@ class Town:
                 a, b = r[k], r[(k + 1) % n]; F.quad(a, b, ylo - .5, y0, shade(CONC, .1), 0, seed=seed); F.quad(a, b, y0, y0 + hf, wall, "wide" if fronts[k] else "shopup", cw=2.4 if fronts[k] else 3.4, ch=hf, seed=seed + k, sash="silver", opt=max(1, int(round(Ls[k] / 2.4))))
                 if floors > 1: F.quad(a, b, y0 + hf, H_, wall, "shopup", cw=3.4, ch=hf, v0=1, seed=seed + k * 3, sash="black")
             s.flat_roof(F, m, poly, H_, wall, det, seed); top = H_ + 1
+        elif kind == "hanok":                                                  # 한옥: 기단 · 나무 기둥 벽 · 기와지붕
+            c, t, L, W = obb(poly); fr = Fr(c, t); q = Polygon([fr.uv(-L / 2 + .9, -W / 2 + .9), fr.uv(L / 2 - .9, -W / 2 + .9), fr.uv(L / 2 - .9, W / 2 - .9), fr.uv(-L / 2 + .9, W / 2 - .9)]); b0 = y0 + .45; H_ = b0 + 2.75; bs = M("#a8a294", "ashlar")
+            fr.box(m, -L / 2 + .2, L / 2 - .2, ylo - .3, b0, -W / 2 + .2, W / 2 - .2, bs, top=M("#c6c0b2", "stone")); rr = ring_cw(q)
+            for k in range(4): F.quad(rr[k], rr[(k + 1) % 4], b0, H_, M("#3a2417", "hwood"), "hanok", cw=2.5, ch=2.75, seed=seed + k)
+            s.tile_roof(m, q, H_ + .05, M("#54585a", "tiles"), rise=(W - 1.8) * .34, over=1.15, hip=True); top = H_ + W * .34
         elif kind == "roof":                                                   # 기둥 위 지붕만(주유소·주차장)
             H_ = y0 + 4.6; cap(m, poly, H_ + .5, PL("#dfe2e0")); s._band(F, poly, H_, H_ + .5, PL(R.pick(("#2f6db0", "#c8453a", "#e3e4e0")))); cap(m, poly, H_, PL("#c9cbc8"))
             c, t, L, W = obb(poly); fr = Fr(c, t)

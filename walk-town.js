@@ -39,6 +39,7 @@ if (vFas.x > .5) {
   else if (st == 11) { float w = min(.95, cx - .1); r = vec4(cx - w, cx + w, .0, 2.55); tr = 2.12; dep = .30; sill = 0.; }
   else if (st == 12) { float w = cx - .30; r = vec4(cx - w, cx + w, .85, cs.y - .62); panes = max(2., floor(w * 2.2)); tr = r.w - .36; dep = .09; }
   else if (st == 13) { float w = min(.55, cx - .3); r = vec4(cx - w, cx + w, .9, cs.y - .8); dep = .22; panes = 2.; }
+  else if (st == 16) { r = vec4(.13, cs.x - .13, .32, cs.y - .38); panes = 1.; dep = .05; sill = 0.; }
   else if (st == 14) { r = vec4(cx - .48, cx + .48, .0, 2.08); panes = 1.; dep = .12; sill = 0.; }
   vec3 wallC = diffuseColor.rgb; float ys = um.y;
   diffuseColor.rgb *= 1. - .30 * exp(-max(ys, 0.) * 1.9);                                                                      // 벽 아래: 땅에서 튄 때
@@ -55,7 +56,12 @@ if (vFas.x > .5) {
     }
     if (ins > .002) {
       vec2 pg = f - off * dep; vec3 g_; float glassy = 0.;
-      if (st == 10) {                                                                                                           // 내린 셔터: 가로 골과 바랜 칠
+      if (st == 16) {                                                                                                           // 한옥 벽: 기둥 사이 띠살문(창호지)과 흰 회벽, 아래는 머름
+        float dz = step(.22, hc), wd_ = r.y - r.x, k4 = max(2., floor(wd_ / .62 + .5)), u_ = (f.x - r.x) / wd_ * k4, fu = abs(fract(u_) - .5), low = f.y - r.z; vec3 wood = vec3(.20, .105, .055) * (.8 + .4 * portNoise(vec2(f.x * 24., f.y * 1.5)));
+        if (dz > .5) { vec2 lt = vec2(fract(u_) * wd_ / k4, low); float bars = max(1. - smoothstep(.007, .007 + a_, abs(fract(lt.x / .085) - .5) * .085), (step(.62, low) * step(low, .80) + step(1.12, low) * step(low, 1.30)) * (1. - smoothstep(.007, .007 + a_, abs(fract(low / .06) - .5) * .06))); g_ = mix(vec3(.72, .67, .55), wood, max(bars * (1. - far_), smoothstep(.44, .45, fu))); if (low < .34) g_ = wood; townLit += vec3(1., .72, .40) * (1. - max(bars, step(.445, fu))) * step(.34, low) * uNight * .55 * step(.4, h2) * ins; }
+        else { g_ = vec3(.74, .71, .63) * (.93 + .1 * portNoise(um * 1.7)); if (abs(low - .95) < .05) g_ = wood; }
+        g_ *= 1. - .45 * smoothstep(r.w - .5, r.w, f.y);
+      } else if (st == 10) {                                                                                                           // 내린 셔터: 가로 골과 바랜 칠
         float rib = abs(fract(f.y / .085) - .5) * 2.; g_ = mix(vec3(.42, .44, .44), hc < .4 ? vec3(.16, .24, .33) : hc < .6 ? vec3(.23, .30, .22) : vec3(.40, .41, .40), .75);
         g_ *= 1. + (1. - far_) * .26 * (rib - .5); g_ *= .84 + .30 * portNoise(um * vec2(.9, .35) + sd); g_ *= .6 + .4 * smoothstep(0., .30, r.w - f.y); g_ *= 1. - .25 * smoothstep(.55, .8, portNoise(vec2(um.x * 3., um.y * .3)));
       } else {

@@ -7,7 +7,7 @@ import numpy as np
 import glbkit
 from glbkit import hexcol, tagged, tags_of
 
-MAT = dict(brick=101, rust=102, slate=103, ashlar=104, panel=105, terrazzo=106, tile=107, bpave=108, slab=109, wood=110, stucco=111, dome=112,
+MAT = dict(leafy=100, brick=101, rust=102, slate=103, ashlar=104, panel=105, terrazzo=106, tile=107, bpave=108, slab=109, wood=110, stucco=111, dome=112,
            step=113, rubble=114, tiles=115, plain=116, hwood=117, rstep=118, rib=119, far=120, stone=121, vpanel=122, turf=123, spanel=124, gtile=125, rtile=126, gabion=127)
 
 

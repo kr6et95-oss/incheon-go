@@ -12,7 +12,7 @@ import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261223-w316";
 import { makeNightArt, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261217-w299";
 import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, skyMaterial, createWeather, makeUmbrella, litPanes, findLamps, makeLampGlow } from "./walk-weather.js?v=20261223-w316";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261223-w315";
-import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261224-w327";
+import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261224-w328";
 import { createNote } from "./walk-note.js?v=20261213-w192";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261222-w312";
 
@@ -393,7 +393,7 @@ int mt = 0;
 #ifdef USE_COLOR_ALPHA
 mt = int(vColor.a * 255. + .5);
 #endif
-if (mt > 100 && mt < 128) {
+if (mt > 99 && mt < 128) {
   diffuseColor.a = opacity;
   vec3 n_ = sightNormal / max(length(sightNormal), 1.e-10), ink = diffuseColor.rgb, p3 = vWalkPos, c_ = ink;
   float an = atan(n_.z, n_.x), a8 = floor(an / .7853982 + .5) * .7853982, ar = floor((an - .3503) / 1.5707963 + .5) * 1.5707963 + .3503, dir = abs(an - a8) < abs(an - ar) ? a8 : ar;
@@ -401,7 +401,12 @@ if (mt > 100 && mt < 128) {
   vec2 w = vec2(dot(p3.xz, vec2(-sin(dir), cos(dir))), p3.y), q = up_ ? p3.xz : w;
   float px = max(max(fwidth(q.x), fwidth(q.y)), 1.e-4), big = portNoise(q * .37 + 3.) * .6 + portNoise(q * 1.3 + 11.) * .4;
   #define SEEN(size) (1. - smoothstep((size) * .34, (size) * 1.15, px))
-  if (mt == 101 || mt == 102) {                                         // 벽돌: 101 성당(붉고 고른 벽돌, 군데군데 그을린 벽돌) · 102 마당 담(밤색·주황·자줏빛이 섞인 거친 벽돌)
+  if (mt == 100) {                                                       // 멀리 보이는 숲 지붕: 둥근 나무 머리마다 밝기와 빛깔이 달라요
+    vec2 g = p3.xz / 5.6, b_ = floor(g), dv = vec2(0.); float best = 9., hid = 0., hh = 0.;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 e = vec2(float(i), float(j)), o = b_ + e, h = vec2(portHash(o), portHash(o + 37.)); vec2 d = g - (o + .5 + .62 * (h - .5)); float q = dot(d, d) * mix(.8, 1.3, h.x); if (q < best) { best = q; dv = d; hid = h.y; hh = h.x; } }
+    float dome = sqrt(max(1. - best * 1.9, 0.)), leaf = portNoise(p3.xz * 2.3 + p3.y * 1.1) * .6 + portNoise(p3.zx * 5.1 + p3.y * 2.) * .4, fine = SEEN(.35);
+    c_ *= .40 + .80 * smoothstep(.12, .95, dome); c_ *= 1. + .55 * dot(dv, vec2(-.69, .73)); c_ *= mix(.78, 1.24, hid); c_ *= 1. + (leaf - .5) * mix(.30, .85, fine); c_ = mix(c_, c_ * vec3(1.35, 1.12, .70), .75 * smoothstep(.62, .95, hh)); c_ = mix(c_, c_ * vec3(.72, .92, .86), .6 * smoothstep(.30, .05, hh));
+  } else if (mt == 101 || mt == 102) {                                         // 벽돌: 101 성당(붉고 고른 벽돌, 군데군데 그을린 벽돌) · 102 마당 담(밤색·주황·자줏빛이 섞인 거친 벽돌)
     bool rough_ = mt == 102; vec2 sz = rough_ ? vec2(.215, .068) : vec2(.225, .0745), g = w / sz; g.x += .5 * mod(floor(g.y), 2.);
     vec2 id = floor(g), f = fract(g), d = min(f, 1. - f) * sz; float h = portHash(id), h2 = portHash(id + 31.7), near_ = SEEN(.075), mid_ = SEEN(.26);
     c_ *= 1. + mid_ * (h - .5) * (rough_ ? .62 : .42);
@@ -580,7 +585,9 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     if (i >= 0 && j >= 0 && i < W && j < H && Math.hypot(x0 + (i + 0.5) * CELL - S.x, z0 + (j + 0.5) * CELL - S.z) < S.r) guard.add(j * W + i);
   }
   const downOf = (cell) => (guard.size && guard.has(cell) ? UPC : DOWNC);
+  const noStand = new Uint8Array(W * H);   // 숲길 옆 비탈처럼 땅은 있지만 들어가지 않는 칸(이름에 -bank): 카메라가 그 속으로 들어가지 않게 높이만 적어요
   const walled = (cell, y) => {
+    if (noStand[cell]) return true;
     if (wallLo[cell] < y + 120 && wallHi[cell] > y + 30) return true;
     const u = upper.size && upper.get(cell); if (u) for (let k = 0; k < u.length; k += 2) if (u[k] < y + 120 && u[k + 1] > y + 30) return true;
     return false;
@@ -622,7 +629,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     if (l < wallLo[cell]) wallLo[cell] = l; if (h > wallHi[cell]) wallHi[cell] = h; if (h > topY[cell]) topY[cell] = h;
   };
   const addMesh = (mesh, bury = false) => {
-    if (!mesh.isMesh) return;
+    if (!mesh.isMesh) return; const bank = /-bank/.test((mesh.name || "") + (mesh.parent?.name || ""));
     const pos = mesh.geometry.attributes.position, col = mesh.geometry.attributes.color, index = mesh.geometry.index;
     const count = index ? index.count : pos.count;
     for (let t = 0; t < count; t += 3) {
@@ -655,7 +662,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
               const o = (j * W + i) * LAYERS, yc = cmY(yy);
               for (let k = 0; k < LAYERS; k++) { const lv = layers[o + k]; if (lv !== NOV && lv < yc - 30 && yc - lv < 450) layers[o + k] = NOV; }
             }
-            addLayer(j * W + i, yy);
+            addLayer(j * W + i, yy); if (bank) noStand[j * W + i] = 1;
           }
         }
       } else if (ny < 0.35) {
@@ -920,7 +927,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     for (let k = 0; k < LAYERS; k++) {
       const v = layers[o + k]; if (v === NOV || v < minWalkC) continue;
       if (v <= yc) return null;                                                                   // 카메라 밑에 바닥이 있으면 땅속이 아니에요
-      if (v < (ref + (home && home[o + k] ? 9 : 3.2)) * 100 && v > best) best = v;
+      if (v < (ref + (home && home[o + k] || noStand[j * W + i] ? 11 : 3.2)) * 100 && v > best) best = v;
     }
     return best === NOV ? null : best / 100;
   };
@@ -1442,6 +1449,8 @@ async function buildWorld(def) {
     for (const v of texs) if (bySource.get(v.source) === 1) freeAfterUpload(v);
   }
   const root = new THREE.Group(), T = town?.scene.userData || null;
+  const inTown = T?.hide ? (x, z, m = 0) => inPoly(x, z, T.drop || T.cut) && !(T.keep || []).some((k) => inPoly(x, z, k)) : null;
+  if (inTown) clearUnderTown(statics.scene, new RegExp(T.hide), inTown);   // 새 동네가 덮는 자리의 옛 어림 땅·건물은 걷어 내요
   if (town) {   // 실제 지도의 길·건물로 이어 만든 둘레 동네(tools/make_town.py): 장면 모형에 합쳐서, 걸을 곳 지도·그림자·칸 거르기가 똑같이 되게 해요
     town.scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) { m.userData.town = true; if (/facade/.test(m.name)) m.defines = { ...m.defines, TOWN: 1 }; } });
     statics.scene.add(...[...town.scene.children]);
@@ -1487,6 +1496,8 @@ async function buildWorld(def) {
   // 걷기 전용 모형 없이 지도 모형으로 걷는 곳은 자리 이름·둘레 땅·배경을 data/world.js 의 walk.extras 에 적어요 (모형 속 설정이 있으면 그쪽이 먼저)
   const extras = { ...(def.walk?.extras || {}), ...(movers?.scene.userData || {}) };
   if (T) {
+    if (inTown) { for (const k of ["blocks", "cars", "groves"]) if (extras[k]) extras[k] = extras[k].filter((q) => !inTown(q[0], q[1])); }
+    if (T.cell) extras.cell = LOW_POWER ? T.cellPhone || T.cell : T.cell; if (T.camCollide !== false) extras.camCollide = true;
     const off = new Set((T.fencesOff || []).map((f) => f.join())); extras.fences = [...(extras.fences || []).filter((f) => !off.has(f.slice(0, 4).join())), ...(T.fences || [])];
     extras.signs = [...(extras.signs || []), ...(T.signs || [])]; extras.townFoliage = T.foliage; extras.spots = { ...(extras.spots || {}), ...(T.spots || {}) };
     const g = T.night?.glow || {}, n = (extras.night ||= {}); n.glow = { ...(n.glow || {}) }; for (const k of Object.keys(g)) n.glow[k] = [...(n.glow[k] || []), ...g[k]];
@@ -1536,7 +1547,7 @@ async function buildWorld(def) {
   let foliage = null;
   if (!extras.foliage && statics.scene.userData.foliage) extras.foliage = statics.scene.userData.foliage;   // 옛 장면: 나무 자리는 땅 모형 쪽에 적혀 있어요
   if (city?.scene.userData.foliage?.trees) { const f = extras.foliage || {}; extras.foliage = { trees: [...(f.trees || []), ...city.scene.userData.foliage.trees], bushes: f.bushes || [] }; }   // 둘레 도시 모형의 가로수도 잎이 달린 나무로
-  if (extras.townFoliage) { const f = extras.foliage || {}, t = extras.townFoliage; extras.foliage = { ...f, trees: [...(f.trees || []), ...(t.trees || [])], bushes: [...(f.bushes || []), ...(t.bushes || [])] }; }
+  if (extras.townFoliage) { const f = extras.foliage || {}, t = extras.townFoliage; extras.foliage = { ...f, trees: [...(inTown ? (f.trees || []).filter((q) => !inTown(q[0], q[2])) : f.trees || []), ...(t.trees || [])], bushes: [...(f.bushes || []), ...(t.bushes || [])] }; }
   if (def.walk?.plant) extras.foliage = plantMore(def.walk.plant, extras.foliage, grid);
   if (extras.foliage) {
     const { forest, bushes } = jayuWoodland(extras.woodland || []);
@@ -2407,6 +2418,16 @@ const FAR_CUT = `uniform vec2 uCut[16]; uniform int uCutN;
 bool farCutAt(vec2 p) { bool c = false; for (int i = 0; i < 16; i++) { if (i >= uCutN) break; vec2 a = uCut[i], b = uCut[i + 1 < uCutN ? i + 1 : 0];
   if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) c = !c; } return c; }`;
 const CUT_GROUND = "if (uCutN > 2 && farCutAt(vFar.xz)) discard;\n";
+// 옛 배경 조각(이름이 re 에 맞는 것)에서 세 점이 모두 새 동네 안에 든 삼각형을 빼요
+function clearUnderTown(root, re, inside) {
+  root.updateMatrixWorld(true); const v = new THREE.Vector3();
+  root.traverse((o) => {
+    if (!o.isMesh || !o.geometry?.index || !(re.test(o.name || "") || re.test(o.parent?.name || ""))) return;
+    const P = o.geometry.attributes.position, I = o.geometry.index.array, hit = new Uint8Array(P.count), keep = []; for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); if (inside(v.x, v.z)) hit[i] = 1; }
+    for (let t = 0; t < I.length; t += 3) if (!(hit[I[t]] && hit[I[t + 1]] && hit[I[t + 2]])) keep.push(I[t], I[t + 1], I[t + 2]);
+    if (keep.length === I.length) return; if (!keep.length) { o.visible = false; o.userData.gone = true; } o.geometry.setIndex(keep.length ? keep : [0, 0, 0]);
+  });
+}
 // 이 장면 자리에 한 점이라도 들어온 먼 건물·나무는 통째로 빼요 (반쯤 잘려 속이 보이지 않게). 땅·산은 셰이더로 잘라요.
 function dropFarBuildings(root, poly) {
   const v = new THREE.Vector3();
