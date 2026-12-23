@@ -118,6 +118,12 @@ UPN = ["피아노 학원", "태권도", "영어 학원", "수학 학원", "미�
 KD = {}
 for _k, _L in {0: "슈퍼 편의점 마트 쌀상회 완구 철물 전기 조명 페인트 화장품 그릇 악기 낚시 건어물 과일 채소 기념품 잡화 참기름 젓갈 한약재 와인 수예 생활용품", 1: "서점 문구 만화카페 도서관", 3: "옷가게 신발 가방 이불 한복 세탁소 수선 세탁 양품 모자 원단", 4: "분식 김밥 칼국수 만두 치킨 통닭 족발 국밥 해장국 순대국 중화요리 돈가스 호프 식당 횟집 고기집 죽집 조개구이 회센터 해물칼국수 꽃게탕 물회 파전 핫도그 닭꼬치 와플 파스타 스테이크 초밥 쌀국수 브런치 샐러드 맥주 국수 떡볶이 쫄면 순대 튀김 빈대떡", 5: "커피 찻집 카페 아이스크림 빙수 솜사탕", 6: "미용실 이발관 헤어 네일 요가 필라테스", 7: "약국 의원 치과 한의원 안과 부동산 여행사 휴대폰 은행 컴퓨터 사진관 인쇄 인테리어 학원 펜션 민박 호텔 모텔 오락실 사격장 노래연습장", 8: "정육점", 9: "빵집 떡집 꽈배기 반찬 베이커리 닭강정 공갈빵 찹쌀떡 어묵 한과 에그타르트 호떡", 10: "생선 수산", 11: "시계 금은방 안경", 12: "자전거 표구 가구 꽃집"}.items():
     for _n in _L.split(): KD[_n] = _k
+def kd_of(n):
+    """업종 표에 없는 가게는 이름에 든 말로 알아내요"""
+    if n in KD: return KD[n]
+    for k, ws in ((9, "김치 떡 빵 찐빵 방앗간 인삼"), (5, "카페 커피 다방 아이스크림 막걸리"), (4, "식당 국수 국밥 갈비 찌개 구이 횟집 튀김 찜 탕 중국집 한정식 포장마차 회"), (10, "새우젓 얼음"), (12, "철물 농기구 농약 수리 전파사"), (3, "의류 소창 화문석"), (1, "문구 인쇄"), (7, "학원 태권도 공방"), (0, "매점 음반 음악사 응원")):
+        if any(w in n for w in ws.split()): return k
+    return 0
 KD.update({"열쇠 도장": 12, "도배 장판": 0, "포토 스튜디오": 7, "바다 카페": 5, "바다뷰 식당": 4})
 MARKETN = ["닭강정"] * 5 + ["공갈빵"] * 2 + ["만두"] * 3 + ["쫄면", "찹쌀떡", "찹쌀떡", "어묵", "어묵", "꽈배기", "에그타르트", "호떡", "튀김", "순대", "빈대떡", "분식", "분식", "칼국수", "횟집", "생선", "생선", "건어물", "건어물", "반찬", "반찬", "채소", "채소", "과일", "과일", "정육점", "떡집", "한과", "젓갈", "참기름", "족발", "옷가게", "옷가게", "수선", "신발", "그릇", "이불", "한복", "잡화", "양품", "모자", "꽃집"]
 MENU = {4: ["백반 8,000", "김밥 3,000", "칼국수 7,000", "만두 5,000", "오늘의 메뉴", "제육 9,000"], 5: ["커피 2,500", "생과일 주스", "팥빙수", "디저트"], 9: ["갓 구웠어요", "오늘 만든 떡", "포장 됩니다"], 0: ["할인 판매", "새로 들어온 물건", "영업 중"], 3: ["세일", "여름옷 정리", "수선 됩니다"], 6: ["커트 · 파마", "예약 받아요"], 7: ["상담 환영", "영업 중"], 10: ["오늘 들어온 생선", "산지 직송"], 8: ["한우 국거리", "삼겹살"], 1: ["새 책", "문구 할인"], 11: ["시계 수리", "안경 맞춤"], 12: ["수리합니다", "영업 중"]}
@@ -133,7 +139,7 @@ class Town:
     # ── 작은 물건 ──
     def sign(s, fr, x, y, z, w, h, t, col, vertical=False, back=False, sub=None):
         if t in NCOL: col = NCOL[t][int(abs(x * 7 + y * 3)) % 2] if not sub else col
-        bg, fg = col; q = fr.p(x, y, z); asp = round(math.log(w / h) / .16); it = {"at": [round(float(q[0]), 2), round(float(q[1]), 2), round(float(q[2]), 2)], "yaw": round(fr.face() + (math.pi if back else 0), 3), "w": round(w, 2), "h": round(h, 2), "t": t, "bg": bg, "fg": fg, "atlas": 1, "edge": "rgba(0,0,0,.18)", "k": f"{t}|{bg}|{asp}|{1 if vertical else 0}"}
+        bg, fg = col; q = fr.p(x, y, z); asp = round(math.log(w / h) / .16); it = {"at": [round(float(q[0]), 2), round(float(q[1]), 2), round(float(q[2]), 2)], "yaw": round(fr.face() + (math.pi if back else 0), 3), "w": round(w, 2), "h": round(h, 2), "t": t, "bg": bg, "fg": fg, "atlas": 1, "edge": "rgba(0,0,0,.18)", "k": f"{t}|{bg}|{asp}|{1 if vertical else 0}" + (f"|{sub}" if sub else "")}
         if vertical: it["vertical"] = 1
         if sub: it["s"] = sub
         s.signs.append(it)
@@ -213,7 +219,7 @@ class Town:
             if hh > hg + .05: F.quad(pa, pb, yb + hg, yt, wall, 0, v0=1, ch=2.9, seed=seed)
             if kind == "e": F.quad(pa, pb, yb, yb + hg, wall, "door", cw=ww, ch=hg, seed=seed + 7, sash=R.pick(("silver", "black", "brown")))
             else:
-                shut = R.ch(.13 if not market else .06); nc = max(1, int(round((ww - 2 * g) / 1.45))); nm = R.pick(MARKETN) if market else R.pick(SHOPN); F.quad(pa, pb, yb, yb + hg, wall if not shut else M("#8c8f8f", "plain"), "shutter" if shut else "shop", n=nc if not shut else 1, ch=hg, seed=seed + len(units) * 13 + 3, sash=SASH[R.pick(("silver", "black", "silver", "white", "wood", "brown"))] + (0 if shut else 8 * (KD.get(nm, 0) + 1)), opt=nc)
+                shut = R.ch(.13 if not market else .06); nc = max(1, int(round((ww - 2 * g) / 1.45))); nm = R.pick(MARKETN) if market else R.pick(SHOPN); F.quad(pa, pb, yb, yb + hg, wall if not shut else M("#8c8f8f", "plain"), "shutter" if shut else "shop", n=nc if not shut else 1, ch=hg, seed=seed + len(units) * 13 + 3, sash=SASH[R.pick(("silver", "black", "silver", "white", "wood", "brown"))] + (0 if shut else 8 * (kd_of(nm) + 1)), opt=nc)
                 units.append((x + g, x + ww - g, shut, yb, hg, nm))
             x += ww
         if det >= 2: return
@@ -227,7 +233,7 @@ class Town:
             if det == 0:
                 yg = (lambda u, v: hf(*fr.uv(u, v)) + .02) if hf is not None else (lambda u, v: yb - lift + .02)
                 if not shut and R.ch(.38 if not market else .9): s.goods(fr, x0, x1, yg, t, market)
-                if not shut and R.ch(.2 if not market else .1): s.stand_sign(fr, x1 - .4, .62, yg(x1 - .4, .62), R.pick(MENU.get(KD.get(t, 0), MENU[0])))
+                if not shut and R.ch(.2 if not market else .1): s.stand_sign(fr, x1 - .4, .62, yg(x1 - .4, .62), R.pick(MENU.get(kd_of(t), MENU[0])))
     def stand_sign(s, fr, x, z, y, txt):
         """불 들어오는 세로 입간판: 받침·테두리·앞뒤 글씨"""
         R = s.R; m = s.D; c = R.pick(("#22262b", "#8d9296", "#5a3a26")); hh = R.u(1.05, 1.3); fr.box(m, x - .27, x + .27, y, y + .1, z - .2, z + .2, PL("#3a3d40")); fr.box(m, x - .24, x + .24, y + .1, y + hh, z - .09, z + .09, PL(c)); col = R.pick(SIGNC)
@@ -260,7 +266,7 @@ class Town:
                     a, b = x0 + .1 + (W_ - .2) * k / n, x0 + .1 + (W_ - .2) * (k + 1) / n - .06; fr.box(m, a, b, y0, y0 + .5, .2, .95, PL("#3f4a52")); fr.box(m, a, b, y0 + .5, y0 + 1.15, .2, .95, PL("#8fc3d2"), top=PL("#c9e4ea")); [fr.box(m, a - .01, b + .01, y0 + v, y0 + v + .04, .19, .97, PL("#c9cdcc")) for v in (.5, 1.13)]
                     for i in range(4): u = R.u(a + .2, b - .2); v = y0 + R.u(.62, 1.0); fr.quad(m, [(u - .13, v, .962), (u, v - .05, .962), (u + .13, v, .962), (u, v + .05, .962)], PL(R.pick(("#4b5a63", "#c46a4a", "#6d7f88"))))
                 dep = 1.0
-        elif KD.get(t, 0) == 9 or t in ("만두", "분식", "튀김", "순대", "치킨", "통닭", "족발", "빈대떡", "쫄면", "김밥", "핫도그", "떡볶이"):
+        elif kd_of(t) == 9 or t in ("만두", "분식", "튀김", "순대", "치킨", "통닭", "족발", "빈대떡", "쫄면", "김밥", "핫도그", "떡볶이"):
             table(x0 + .06, x1 - .06, .22, .98, .82, PL("#c9cdcd")); fr.box(m, x0 + .06, x1 - .06, y0 + .1, y0 + .74, .92, .96, PL(R.pick(("#c8332c", "#e8a33a", "#f1ede2", "#2e7d4f", "#d9742a"))), skip="b"); X = cut(.62)
             for k in range(len(X) - 1):
                 u = (X[k] + X[k + 1]) / 2; q = fr.uv(u, .58); r_ = R.i(3)
@@ -279,7 +285,7 @@ class Town:
                 for r_ in range(2):
                     q = fr.uv((X[k] + X[k + 1]) / 2, .5 + r_ * .55); hh = .5 - .14 * r_; cone_(m, q[0], q[1], y0 - .05, .25, .27, hh, PL(R.pick(("#d8cdb0", "#c9b88f", "#e6e0d0", "#8f6b45"))), n=8); G_ = [V(q[0] + .26 * math.cos(a), y0 - .05 + hh, q[1] + .26 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 9)[:-1]]; b_ = len(m.p); m.p += [V(q[0], y0 + .03 + hh, q[1])] + G_; m.c += [HP(R.pick(("#c9a06a", "#8a5a3a", "#e6dcc2", "#a8703a", "#5f4a3a", "#d8b878")))] * 9; [m.i.extend([b_, b_ + 1 + (i + 1) % 8, b_ + 1 + i]) for i in range(8)]
             dep = 1.35
-        elif KD.get(t, 0) == 3 and t not in ("신발", "가방", "세탁소", "세탁"):
+        elif kd_of(t) == 3 and t not in ("신발", "가방", "세탁소", "세탁"):
             for zz in (.55,) if not market else (.45, .95):                      # 옷걸이
                 a, b = x0 + .15, x1 - .15; fr.box(m, a, b, y0 + 1.5, y0 + 1.53, zz - .015, zz + .015, PL("#b9bdbf"), skip=""); [fr.box(m, u - .015, u + .015, y0, y0 + 1.5, zz - .015, zz + .015, PL("#b9bdbf")) for u in (a, b)]; [fr.box(m, u - .02, u + .02, y0, y0 + .04, zz - .25, zz + .25, PL("#8d9296")) for u in (a, b)]
                 u = a + .1
@@ -493,9 +499,9 @@ class Town:
         fr.box(D, -.2, .2, y + 1.5, y + 2.2, .14, .2, PL("#e3c23c")); fr.box(D, -.2, .2, y + 5.0, y + 5.35, .1, .32, PL("#6d7072"))
         if lamp: q = fr.p(0, y + 5.7, 1.1); fr.box(D, -.03, .03, y + 5.75, y + 5.82, .1, 1.1, PL("#8b8f90")); fr.box(D, -.13, .13, y + 5.66, y + 5.76, .85, 1.35, PL("#d9dcda")); s.lamps.append([round(float(v), 2) for v in q])
         s.fences.append([round(x, 2), round(z, 2), .2, round(y - 1, 2), round(y + 4, 2)])
-    def wire(s, a, b, sag=.5, w=.018, col="#1c1d1f", n=4):
-        a, b = np.asarray(a, float), np.asarray(b, float); c = PL(col); P = [a + (b - a) * k / n - V(0, 4 * sag * (k / n) * (1 - k / n), 0) for k in range(n + 1)]; h = np.array([b[2] - a[2], 0, a[0] - b[0]]); h = h / (np.linalg.norm(h) + 1e-9) * w * .75 + V(0, w * .75, 0)
-        for p, q in zip(P[:-1], P[1:]): s.D.quad(p - h, q - h, q + h, p + h, c)
+    def wire(s, a, b, sag=.5, w=.018, col="#1c1d1f", n=4, rope=False):
+        a, b = np.asarray(a, float), np.asarray(b, float); c = PL(col); P = [a + (b - a) * k / n - V(0, 4 * sag * (k / n) * (1 - k / n), 0) for k in range(n + 1)]; h = np.array([b[2] - a[2], 0, a[0] - b[0]]); h = h / (np.linalg.norm(h) + 1e-9) * w * .75; h2 = V(0, w, 0) - h * .3; h = h + V(0, w * .75, 0)
+        for p, q in zip(P[:-1], P[1:]): s.D.quad(p - h, q - h, q + h, p + h, c); rope and s.D.quad(p - h2, q - h2, q + h2, p + h2, c)
     def street_lamp(s, x, z, y, yaw, h=8.4, arm=1.9, col="#5d6467", low=None):
         fr = Fr((x, z), (math.cos(yaw), -math.sin(yaw))); m = s.G; c = PL(col); (low and cone_(m, x, z, y, .125, .115, 2.3, PL(low), n=7)); cone_(m, x, z, y, .11, .07, h, c, n=7); cone_(m, x, z, y, .2, .15, .5, c, n=7)
         fr.box(s.D, 0, arm, y + h - .06, y + h + .02, -.035, .035, c); fr.box(s.D, arm - .45, arm + .25, y + h - .1, y + h, -.13, .13, PL("#c9cdcc")); q = fr.p(arm - .1, y + h - .16, 0); s.lamps.append([round(float(v), 2) for v in q]); s.fences.append([round(x, 2), round(z, 2), .2, round(y - 1, 2), round(y + 4, 2)])

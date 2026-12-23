@@ -12,7 +12,7 @@ import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261224-w329";
 import { makeNightArt, townLamps, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261224-w329";
 import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, skyMaterial, createWeather, makeUmbrella, litPanes, findLamps, makeLampGlow } from "./walk-weather.js?v=20261223-w316";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261223-w315";
-import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261224-w334";
+import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261224-w335";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261224-w329";
 import { createNote } from "./walk-note.js?v=20261213-w192";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261222-w312";
@@ -946,6 +946,16 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     }
     return best === NOV ? null : best / 100;
   };
+  // 미추 발밑에서 카메라 쪽으로 땅을 따라가 본 높이. 비탈·계단처럼 이어진 땅만 따라가고, 축대·담처럼 뚝 끊기면 null
+  const slopeAt = (ax, az, h, bx, bz) => {
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / .5)); let g = h * 100;
+    for (let q = 1; q <= n; q++) {
+      const i = Math.floor((ax + (bx - ax) * q / n - x0) / CELL), j = Math.floor((az + (bz - az) * q / n - z0) / CELL); if (i < 0 || j < 0 || i >= W || j >= H) return null;
+      const o = (j * W + i) * LAYERS; let best = NOV; for (let k = 0; k < LAYERS; k++) { const v = layers[o + k]; if (v !== NOV && Math.abs(v - g) < 90 && (best === NOV || Math.abs(v - g) < Math.abs(best - g))) best = v; }
+      if (best === NOV) return null; g = best;
+    }
+    return g / 100;
+  };
   // 움직이는 사람의 발밑 높이: 벽(기둥·서 있는 사람)은 따지지 않고 h 에 가장 가까운 바닥 (없으면 null)
   const floorNear = (x, z, h) => {
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
@@ -995,7 +1005,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     for (let i = 0; i < w * h; i++) { px[i * 4] = A[i] >> 8; px[i * 4 + 1] = A[i] & 255; px[i * 4 + 3] = 255; }
     return { px, w, h, x0, z0, sx: w * k * CELL, sz: h * k * CELL };
   };
-  const api = { dump: () => ({ W, H, x0, z0, cell: CELL, layers, home, n: LAYERS }), topMap, findHome, pinched, surface, dropAt, nearest, findPath, pathStats, camBlocked, liftAt, floorNear, floorsAt, wallAt, addObject, ceilingAbove, cell: CELL, rev: 0 };
+  const api = { dump: () => ({ W, H, x0, z0, cell: CELL, layers, home, n: LAYERS }), topMap, findHome, pinched, surface, dropAt, nearest, findPath, pathStats, camBlocked, liftAt, slopeAt, floorNear, floorsAt, wallAt, addObject, ceilingAbove, cell: CELL, rev: 0 };
   return api;
 }
 
@@ -1470,6 +1480,9 @@ async function buildWorld(def) {
   const root = new THREE.Group(), T = town?.scene.userData || null;
   const inTown = T?.hide ? (x, z, m = 0) => inPoly(x, z, T.drop || T.cut) && !(T.keep || []).some((k) => inPoly(x, z, k)) : null;
   if (inTown) { clearUnderTown(statics.scene, new RegExp(T.hide === "." ? "-nowalk" : T.hide), inTown, T.hide === "." ? null : T.cut); if (T.hide_city && city) { clearUnderTown(city.scene, /./, inTown); const f = city.scene.userData.foliage; if (f?.trees) f.trees = f.trees.filter((q) => !inTown(q[0], q[2])); } }   // 새 동네가 덮는 자리의 옛 어림 땅·건물은 걷어 내요
+  if (inTown && T.wipeBig) dropBigIn(statics.scene, new RegExp(T.wipeBig[0]), T.wipeBig[1], T.wipeBig[2], (x, z) => (T.keep || []).some((k) => inPoly(x, z, k)));   // 둘레가 잘려 외톨이로 떠 있는 옛 숲 지붕 조각
+  if (T?.treeOff) { const ft = (statics.scene.userData.foliage || movers?.scene?.userData.foliage || movers?.userData?.foliage)?.trees || [], B = ft.filter((q) => T.treeOff.some((P) => inPoly(q[0], q[2], P))).map((q) => [q[0] - .17, q[2] - .17, q[0] + .17, q[2] + .17, q[1] - .4, q[1] + 1.25]); if (B.length) T.wipeBox = [...(T.wipeBox || []), ...B]; }   // 길에서 비킨 나무의 밑동 말뚝도 함께
+  if (T?.wipeBox) wipeBoxes(statics.scene, T.wipeBox);   // 새 길이 난간·울타리를 지나는 자리: 그 토막만 비워요
   if (town) {   // 실제 지도의 길·건물로 이어 만든 둘레 동네(tools/make_town.py): 장면 모형에 합쳐서, 걸을 곳 지도·그림자·칸 거르기가 똑같이 되게 해요
     town.scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) { m.userData.town = true; if (/facade/.test(m.name)) m.defines = { ...m.defines, TOWN: 1 }; } });
     statics.scene.add(...[...town.scene.children]);
@@ -1723,7 +1736,7 @@ function jayuWoodland(sites) {
   // 선린문 위 네 계단의 난간 밖. 중간 숲길과 만나는 부분은 좌우로 엇갈려 비운다.
   // make_walk_chinatown.py의 HILL_KNOTS에서 계단참을 제외한 구간이다.
   const beds=[];
-  const stairs=[[229.54,236.05,35.37,39.10],[237.95,244.74,39.10,43.05],
+  const stairs=!sites.length?[]:[[229.54,236.05,35.37,39.10],[237.95,244.74,39.10,43.05],   // 다른 장면 하늘에 꽃 덤불 줄이 뜨지 않게, 숲 자리가 있는 자유공원에서만
                 [248.74,257.05,43.05,47.55],[258.95,268.48,47.55,50.80]];
   for(const [a,b,low,high] of stairs) for(const side of [-1,1]){
     const slope=(high-low)/(b-a);
@@ -1931,7 +1944,7 @@ function addSignSheets(group, list, paint) {
   for (const it of list) {
     const key = it.k || JSON.stringify([it.t, it.s, it.bg, it.fg, it.edge, it.w, it.h, it.vertical, it.brush]);   // k: 둘레 동네 간판 — 글자·색·가로세로 비가 비슷하면 그림을 함께 써요
     if (!faces.has(key)) {
-      const k = Math.min(dense * (it.h < .5 ? 2.6 : it.h < .7 ? 1.5 : 1), (size - 8) / it.w, (size - 8) / it.h);
+      const k = Math.min(dense * (it.h < .5 ? 2.6 : it.h < .7 || it.s ? 1.6 : 1), (size - 8) / it.w, (size - 8) / it.h);
       faces.set(key, { it, W: Math.max(16, Math.round(it.w * k)), H: Math.max(16, Math.round(it.h * k)), users: [] });
     }
     faces.get(key).users.push(it);
@@ -1982,9 +1995,9 @@ function makeSigns(list) {
     } else {
       fit(String(it.t || ""), Math.round(pxH * (it.road ? 1 : it.s ? 0.46 : 0.6)), 800, pxW * 0.9);
       if (it.brush) x.font = x.font.replace(/"Pretendard".*$/, '"KaiTi", "STKaiti", "Gungsuh", "Batang", serif');   // 현판 붓글씨
-      x.fillText(String(it.t || ""), pxW / 2, pxH * (it.s ? 0.4 : 0.53));
+      x.fillText(String(it.t || ""), pxW / 2, pxH * (it.s ? 0.4 : 0.53), pxW * 0.94);
     }
-    if (it.s) { fit(String(it.s), Math.round(pxH * 0.22), 600, pxW * 0.9); x.fillText(String(it.s), pxW / 2, pxH * 0.79); }
+    if (it.s) { fit(String(it.s), Math.round(pxH * 0.22), 600, pxW * 0.9); x.fillText(String(it.s), pxW / 2, pxH * 0.79, pxW * 0.92); }   // 글이 길면 판 안에 들어가게 좁혀요
     return c;
   };
   // 같은 모양의 양면 간판과 가로 현판은 글씨를 한 번만 그리고 묶어서 렌더링해요.
@@ -2447,6 +2460,28 @@ function clearUnderTown(root, re, inside, edge = null) {
     for (let t = 0; t < I.length; t += 3) if (!(hit[I[t]] && hit[I[t + 1]] && hit[I[t + 2]])) keep.push(I[t], I[t + 1], I[t + 2]);
     if (keep.length === I.length && !edge) return;
     const cut = edge ? splitAtEdge(o, keep, inside, edge) : keep; if (!cut.length) { o.visible = false; o.userData.gone = true; } o.geometry.setIndex(cut.length ? cut : [0, 0, 0]);
+  });
+}
+// 상자 [x0, z0, x1, z1, y0, y1] 안에 가운데가 든 삼각형을 빼요
+function wipeBoxes(root, B) {
+  root.updateMatrixWorld(true); const v = new THREE.Vector3();
+  root.traverse((o) => {
+    if (!o.isMesh || !o.geometry?.index) return; o.geometry.computeBoundingBox(); const bb = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld), L = B.filter((b) => bb.max.x > b[0] && bb.min.x < b[2] && bb.max.z > b[1] && bb.min.z < b[3]); if (!L.length) return;
+    const P = o.geometry.attributes.position, I = o.geometry.index.array, keep = [], q = [0, 0, 0];
+    for (let t = 0; t < I.length; t += 3) { q[0] = q[1] = q[2] = 0; for (let k = 0; k < 3; k++) { v.fromBufferAttribute(P, I[t + k]).applyMatrix4(o.matrixWorld); q[0] += v.x / 3; q[1] += v.y / 3; q[2] += v.z / 3; } if (!L.some((b) => q[0] > b[0] && q[0] < b[2] && q[2] > b[1] && q[2] < b[3] && q[1] > b[4] && q[1] < b[5])) keep.push(I[t], I[t + 1], I[t + 2]); }
+    if (keep.length !== I.length) o.geometry.setIndex(keep.length ? keep : [0, 0, 0]);
+  });
+}
+// 이름이 re 에 맞는 조각에서, 세 변이 모두 min 보다 길고 땅(성긴 높이표 B)보다 2 m 넘게 떠 있는 삼각형(숲 지붕)을 inside 안에서만 빼요
+function dropBigIn(root, re, min, B, inside) {
+  const hb = (x, z) => { const u = Math.min(B.nx - 1.001, Math.max(0, (x - B.x0) / B.st)), w = Math.min(B.nz - 1.001, Math.max(0, (z - B.z0) / B.st)), i = u | 0, j = w | 0, a = u - i, b = w - j, H = (p, q) => B.h[q * B.nx + p] / 10; return (H(i, j) * (1 - a) + H(i + 1, j) * a) * (1 - b) + (H(i, j + 1) * (1 - a) + H(i + 1, j + 1) * a) * b; };
+  root.updateMatrixWorld(true); const v = new THREE.Vector3();
+  root.traverse((o) => {
+    if (!o.isMesh || !o.geometry?.index || !(re.test(o.name || "") || re.test(o.parent?.name || ""))) return;
+    const P = o.geometry.attributes.position, I = o.geometry.index.array, Q = []; for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); Q.push([v.x, v.z, v.y]); }
+    const keep = [], d = (a, b) => Math.hypot(Q[a][0] - Q[b][0], Q[a][1] - Q[b][1]);
+    for (let t = 0; t < I.length; t += 3) { const [a, b, c] = [I[t], I[t + 1], I[t + 2]]; if (d(a, b) > min && d(b, c) > min && d(c, a) > min) { const x = (Q[a][0] + Q[b][0] + Q[c][0]) / 3, z = (Q[a][1] + Q[b][1] + Q[c][1]) / 3; if (inside(x, z) && (Q[a][2] + Q[b][2] + Q[c][2]) / 3 > hb(x, z) + 2) continue; } keep.push(a, b, c); }
+    if (keep.length !== I.length) o.geometry.setIndex(keep.length ? keep : [0, 0, 0]);
   });
 }
 // 큰 삼각형(먼 산·들)이 새 동네 가장자리에 걸치면, 그 자리만 잘게 나눠 동네를 덮는 조각을 빼요. 통째로 남기면 동네 위에 산이 지붕처럼 얹혀요.
@@ -6152,7 +6187,7 @@ function frame(now) {
   }
   camera.position.set(view.target.x + dxCam * vd, view.target.y + sp * vd, view.target.z + dzCam * vd);
   {   // 축대 밑에서 뒤돌아보거나 비탈을 등질 때: 카메라가 땅속이면 그 땅 위로 부드럽게 올려요
-    const g = !fpOn && !fun.ride && world.camCollide ? world.grid.liftAt(camera.position.x, camera.position.z, camera.position.y - .5, groundY) : null, want = g === null ? 0 : Math.max(0, g + .75 - camera.position.y);
+    const g = !fpOn && !fun.ride && world.camCollide ? world.grid.liftAt(camera.position.x, camera.position.z, camera.position.y - .5, groundY) : null, sl = !fpOn && !fun.ride && world.camCollide ? world.grid.slopeAt(me.pos.x, me.pos.z, groundY, camera.position.x, camera.position.z) : null, want = Math.max(0, g === null ? 0 : g + .75 - camera.position.y, sl === null ? 0 : sl + .75 - camera.position.y);
     view.lift = (view.lift || 0) + (want - (view.lift || 0)) * Math.min(1, dt * (want > (view.lift || 0) ? 14 : 5)); if (want && view.lift < want - .5) view.lift = want - .5; camera.position.y += view.lift;
   }
   camera.position.y = Math.max(camera.position.y, groundY + 0.8);

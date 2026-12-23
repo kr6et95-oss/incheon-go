@@ -125,7 +125,7 @@ def cfg_songdo():
     for k, nm, h, lv, g in src["buildings"]:
         q = Polygon(g).buffer(0); c = q.centroid
         if nm in ("G타워", "트라이볼", "국립세계문자박물관", "인천도시역사관", "포스코타워-송도", "콘서트홀"): nb.append(q.buffer(3))
-    return dict(name="songdo", seed=2003, src=src, to_global=lambda u, v: (u, v), to_local=lambda x, z: (x, z), y0=0, base=lambda x, z: np.full(np.shape(x), -.02), keep_parts=keep, nobuild=unary_union(nb), infill=False, yard="campus", cell=.7, cell_phone=1.0,
+    return dict(name="songdo", seed=2003, src=src, to_global=lambda u, v: (u, v), to_local=lambda x, z: (x, z), y0=0, base=lambda x, z: np.full(np.shape(x), -.02), keep_parts=keep, nobuild=unary_union(nb), nopole=sbox(-9999, -9999, 9999, 9999), infill=False, yard="campus", cell=.7, cell_phone=1.0,
         out=[(-440, -120), (-250, -470), (60, -560), (420, -560), (700, -560), (1180, -330), (1580, 40), (1600, 330), (1330, 760), (860, 790), (430, 640), (-60, 420), (-420, 180)],
         walk=[(-222, -170), (-205, -330), (40, -385), (330, -470), (420, -470), (640, -430), (860, -262), (1090, -90), (1392, 160), (1408, 330), (1290, 470), (1080, 640), (830, 660), (600, 560), (440, 470), (90, 300), (30, 130), (-216, 100)],
         roadw={"tertiary": (13.5, 3.6, 4), "secondary": (25, 4.2, 6), "primary": (25, 4, 6), "residential": (8.0, 2.4, 2), "service": (5.0, 0, 1), "unclassified": (7.0, 1.6, 1), "living_street": (6, 0, 1)}, side_res=True, wide=[], hints=[], hide=".", hide_city=True, ncars=220, tri=(26, 34),
@@ -182,6 +182,9 @@ def cfg_ganghwa():
         roadw={"buk": (6.6, 1.6, 2), "bukn": (6.6, 0, 1), "tertiary": (7.0, 1.7, 2), "secondary": (14.4, 3.2, 4), "primary": (14.4, 3.2, 4), "residential": (4.8, 0, 1), "service": (4.0, 0, 1), "unclassified": (4.8, 0, 1), "living_street": (5, 0, 1), "pedestrian": (5, 0, 1), "footway": (2.4, 0, 1)}, side_res=True, wide=[], hints=[], ncars=170, tri=(20, 30),
         posts=[((-100, -309), "북문길", "강화산성 북문(진송루) 가는 길"), ((-180, -660), "강화산성 북문", "진송루 · 고려궁지 내려가는 길")],
         shopn=["강화 인삼", "순무김치", "화문석", "젓국갈비", "칼국수", "한정식", "약쑥 찐빵", "떡집", "방앗간", "철물점", "농약 종묘", "약국", "슈퍼", "다방", "카페", "미용실", "이발관", "정육점", "분식", "국밥", "치킨", "편의점", "꽃집", "사진관", "문구", "신발", "의류", "이불", "전파사", "자전거", "세탁소", "부동산", "소창 가게", "막걸리", "새우젓", "농기구"], upn=["한의원", "치과", "공부방", "피아노 학원", "당구장", "사무소", "다방", "노래방", "태권도", "측량 사무소", "법무사", "내과"])
+def hgrid(base, b, st=10.0):
+    """성긴 높이표(0.1 m 단위): 화면 쪽에서 땅 위에 떠 있는 것을 가려낼 때 써요"""
+    X, Z = np.arange(b[0] - st, b[2] + st * 2, st), np.arange(b[1] - st, b[3] + st * 2, st); A, B = np.meshgrid(X, Z); return dict(x0=round(float(X[0]), 2), z0=round(float(Z[0]), 2), st=st, nx=len(X), nz=len(Z), h=[int(round(float(v) * 10)) for v in base(A.ravel(), B.ravel())])
 def turned(src, o, th, at):
     """지도 좌표를 돌리고 옮겨 장면 좌표로: o(지도) → at(장면), 지도에서 방향 th(도, 동쪽 기준 북쪽으로 +)가 장면의 +x"""
     t = math.radians(th); ux, uz = math.cos(t), -math.sin(t); f = lambda p: ((p[0] - o[0]) * ux + (p[1] - o[1]) * uz + at[0], -(p[0] - o[0]) * uz + (p[1] - o[1]) * ux + at[1])
@@ -235,24 +238,47 @@ def cfg_jeondeung():
     """전등사 둘레: 삼랑성 성곽길 한 바퀴. 산등성이를 따라 성벽 안쪽으로 이어지는 숲길이고, 성벽은 원래 장면의 식으로 가까이서 볼 수 있게 다시 쌓아요."""
     from glbkit import Mesh as M_
     g = g2 = scene_code("make_walk_jeondeung.py", r"zone\(\"rim\""); keep = unary_union([q.buffer(20) for q in (g2["P_SP"], g2["P_EP"], g2["P_GP"], g2["P_WP"], g2["FLATS"])]).buffer(8).buffer(-8).intersection(sbox(-440, -262, 392, 312)).simplify(1.0); base = scene_base(g, 0, 0, 10, 10); W0 = g["W"]
-    g["W"] = M_(); g["fort_wall"](g["RB"], sbox(-900, -900, 900, 900)); g["fort_wall"](g["RA"], sbox(-900, -900, 900, 900)); wall = g["W"]; RB, RA = LineString(g["RB"]), LineString(g["RA"]); tr = []
+    g["W"] = M_(); RB, RA = LineString(g["RB"]), LineString(g["RA"]); tr = []; keepB = keep; dk = [(705.0, "서쪽 봉우리"), (330.0, "북쪽 산마루"), (1210.0, "남쪽 산마루")]; decks = []; VS = []
+    def wall_(L):
+        """삼랑성 성벽: 안쪽도 위 1.4 m 는 돌이 드러나고 그 아래를 흙으로 채운 비탈. 전망 자리에서는 돌계단으로 성벽 위에 올라요."""
+        N, Q, Em, R, mx, st, W_, cp = g["N"], g["Q"], g["E"], g["R"], g["mix"], g["soft_t"], g["W"], g["coping"]; Lm, u, prev = L.length, 0.0, None
+        while True:
+            q = np.array(L.interpolate(u).coords[0]); a, b = np.array(L.interpolate(max(0, u - 1.5)).coords[0]), np.array(L.interpolate(min(Lm, u + 1.5)).coords[0]); d = (b - a) / np.linalg.norm(b - a); n = np.array([-d[1], d[0]]); near = L is RB and any(abs(u - v) < 3.2 for v, _ in dk) if False else False
+            top = N(*q) + 3.3 + .35 * math.sin(u * .05) + .10 * math.sin(u * .9); dr = 1.4 * float(np.clip((keepB.distance(Point(q)) - 1) / 9.0, 0, 1)) if not keepB.contains(Point(q)) else 0.0
+            for (gx, gz, gy) in ((*g["NG"](g["NGO"], 0), g["Y_NT"]), (*g["NG"](g["NGI"], 0), g["Y_NT"]), (*g["EG"](-4.2, 0), g["Y_EG"] + 4.4), (*g["EG"](4.2, 0), g["Y_EG"] + 4.4)): w = 1 - float(sstep(1.0, 15.0, math.hypot(q[0] - gx, q[1] - gz))); top = top * (1 - w) + gy * w
+            o0, o1, i1, i2 = q + n * 1.55, q + n * 1.25, q - n * 1.1, q - n * 4.4; cur = (V(o0[0], N(*(q + n * 1.8)) - .7, o0[1]), V(o1[0], top, o1[1]), V(i1[0], top, i1[1]), V(i1[0] - n[0] * .06, top - dr, i1[1] - n[1] * .06), V(i2[0], N(*i2) - .05, i2[1]))
+            if prev is not None:
+                o = V(n[0], 0, n[1]); ft = Em["fort"] if int(u / 17) % 3 else Em["fort2"]; Q(W_, prev[0], cur[0], cur[1], prev[1], ft, o); Q(W_, prev[1], cur[1], cur[2], prev[2], mx(Em["dirt2"], Em["grass3"], st(*q, .6)), (0, 1, 0)); dr > .02 and Q(W_, prev[2], cur[2], cur[3], prev[3], ft, -o); Q(W_, prev[3], cur[3], cur[4], prev[4], mx(Em["grass"], Em["leaf"], st(*q, .5)), (0, 1, 0))
+                for c0, c1 in ((prev[1], cur[1]), (prev[2], cur[2])): cp(W_, [(c0[0], c0[2]), (c1[0], c1[2])], lambda x, z, c0=c0, c1=c1: float(c0[1] + (c1[1] - c0[1]) * np.clip(np.hypot(x - c0[0], z - c0[2]) / max(.01, np.hypot(c1[0] - c0[0], c1[2] - c0[2])), 0, 1)), None, .5, .26, (.5, 1.0), .08)
+                for f0, f1, m_ in ((prev[0], prev[1], 5), (prev[3], prev[2], 4 if dr > .6 else 0)):
+                    g0, g1 = (cur[0], cur[1]) if f0 is prev[0] else (cur[3], cur[2])
+                    for _ in range(m_): e, b_ = R.u(0, 1), R.u(.1, .86); p = (f0 * (1 - e) + g0 * e) * (1 - b_) + (f1 * (1 - e) + g1 * e) * b_; W_.box((p[0], p[1] - .15, p[2]), (R.u(.4, .85), R.u(.22, .42), .14), R.pick(g["STONES"]), yaw=-math.atan2(d[1], d[0]))
+            prev = cur
+            if u >= Lm: break
+            u = min(Lm, u + 2.6)
+    wall_(RB); wall_(RA); wall = g["W"]
+    for u, nm in dk:                                                         # 성벽 전망 자리: 안쪽 돌계단과 성벽 위 마루, 바깥 난간
+        q = np.array(RB.interpolate(u).coords[0]); a, b = np.array(RB.interpolate(u - 1.5).coords[0]), np.array(RB.interpolate(u + 1.5).coords[0]); d = (b - a) / np.linalg.norm(b - a); n = np.array([-d[1], d[0]]); decks.append((q, d, n, nm)); VS.append(Polygon([tuple(q + n * 1), tuple(q + n * 62 + d * 40), tuple(q + n * 62 - d * 40)]).union(Point(q).buffer(9)))
     def inner(L, u0, u1, d=6.6):
         P = []
         for u in np.arange(u0, u1, 6.0): p, q = np.array(L.interpolate(u).coords[0]), np.array(L.interpolate(min(L.length, u + 1.5)).coords[0]); t = (q - p) / (np.linalg.norm(q - p) + 1e-9); P.append(tuple(p - np.array([-t[1], t[0]]) * d))
         return list(LineString(P).simplify(.4).coords)
-    a = inner(RB, 16, RB.length - 34); tr.append(dict(line=[(196, -76)] + a + [(171, 55), (173.5, 45.5)], w=2.4, k="dirt")); tr.append(dict(line=[(186, 42), (190.5, 30), (196, 14), (203, -8), (205, -30), (203, -55), (198.5, -73)], w=2.4, k="dirt"))
-    near = lambda x, z: tuple(LineString(a).interpolate(LineString(a).project(Point(x, z))).coords[0]); tr.append(dict(line=[(-196, 207), near(-212, 214)], w=2.4, k="dirt")); tr.append(dict(line=[(-188, 24), (-205, 34), (-232, 60), near(-262, 100)], w=2.0, k="dirt")); tr.append(dict(line=[(-52, -24), (-62, -60), (-58, -110), (-66, -160), near(-80, -205)], w=2.0, k="dirt"))
-    TB = unary_union([LineString(t["line"]).buffer(2.3) for t in tr]); wl = unary_union([RB, RA]); pts = [[round(q.x, 2), round(q.y, 2), round(float(base(q.x, q.y)) - .12, 3)] for L in ([keep.exterior] if keep.geom_type == "Polygon" else [k.exterior for k in keep.geoms]) for q in [L.interpolate(u) for u in np.arange(0, L.length, 4.0)]]
+    a = inner(RB, 16, RB.length - 34); tr.append(dict(line=[(197.4, -78.6)] + a + [(171, 55), (173, 47.2)], w=2.4, k="dirt")); tr.append(dict(line=[(176.5, 42.6), (181, 32), (190, 17), (197.6, 1), (203, -16), (205.6, -40), (203.2, -62), (201.4, -75.6)], w=2.4, k="dirt"))
+    near = lambda x, z: tuple(LineString(a).interpolate(LineString(a).project(Point(x, z))).coords[0]); tr.append(dict(line=[tuple(map(float, g["SG"](-2.5, 20.2))), (-194, 27), (-206, 37), (-232, 60), near(-262, 100)], w=2.0, k="dirt")); tr.append(dict(line=[(-85, -1.4), (-82, -20), (-73, -44), (-63, -76), (-58, -110), (-66, -160), near(-80, -205)], w=2.0, k="dirt"))
+    TB = unary_union([LineString(t["line"]).buffer(2.3) for t in tr]); wl = unary_union([RB, RA]); pts = [[round(q.x, 2), round(q.y, 2), round(float(base(q.x, q.y)) - .06, 3)] for L in ([keep.exterior] if keep.geom_type == "Polygon" else [k.exterior for k in keep.geoms]) for q in [L.interpolate(u) for u in np.arange(0, L.length, 4.0)]]
     json.dump({"pts": pts, "keep": []}, open(os.path.join(HERE, "data", "town_edge_jeondeung.json"), "w"), separators=(",", ":"))
-    return dict(name="jeondeung", seed=381, src=dict(roads=[], buildings=[], areas=[]), to_global=lambda u, v: (u, v), to_local=lambda x, z: (x, z), y0=0, base=base, keep_parts=polys(keep), forest=sbox(-470, -290, 420, 340), trails=tr, addmesh=wall, notree=wl.buffer(4.6), cell=.5, cell_phone=.55, hide="jeondeung-", movers="jeondeung-movers.glb", foff=lambda x, z: False, foffseg=TB, treeoff=TB.intersection(keep.buffer(3)), trailin=True,
+    return dict(name="jeondeung", seed=381, src=dict(roads=[], buildings=[], areas=[]), to_global=lambda u, v: (u, v), to_local=lambda x, z: (x, z), y0=0, base=base, keep_parts=polys(keep), forest=sbox(-470, -290, 420, 340), trails=tr, addmesh=wall, notree=wl.buffer(4.6), cell=.5, cell_phone=.55, hide="jeondeung-", movers="jeondeung-movers.glb", foff=lambda x, z: False, foffseg=TB, treeoff=TB.intersection(keep.buffer(3)), trailin=True, decks=decks, vista=VS, wallline=[RB, RA], seamcol="#7a8a44", forestcol="#7d7c48", wipeBig=["jeondeung-nowalk-far", 4.0, hgrid(base, keep.bounds)], keepgrid=(-470.0, -290.0, 2.5),
         out=[(-455, -276), (405, -276), (405, 326), (-455, 326)], walk=[(-424, -240), (300, -240), (300, 288), (-424, 288)], roadw={}, wide=[], hints=[], ncars=0,
-        posts=[((-214, 200), "삼랑성 성곽길", "서쪽 봉우리 · 전등사"), ((-150, -190), "삼랑성 성곽길", "동문 · 정족산사고"), ((150, 215), "삼랑성 성곽길", "남문(종해루)으로")])
+        posts=[((-206, 186), "삼랑성 성곽길", "서쪽 봉우리 · 전등사"), ((-150, -190), "삼랑성 성곽길", "동문 · 정족산사고"), ((150, 215), "삼랑성 성곽길", "남문(종해루)으로")])
 def edge_write(n, keep, base, dy=-.06, step=4.0):
     """둘 자리(keep) 가장자리의 바닥 높이를 장면의 식에서 바로 뽑아 적어요"""
     L_ = [r for k in polys(keep) for r in [k.exterior] + list(k.interiors)]; P = [q for L in L_ for q in [L.interpolate(u) for u in np.arange(0, L.length, step)]]; h = base(np.array([q.x for q in P]), np.array([q.y for q in P])); json.dump({"pts": [[round(q.x, 2), round(q.y, 2), round(float(y) + dy, 3)] for q, y in zip(P, h)], "keep": []}, open(os.path.join(HERE, "data", f"town_edge_{n}.json"), "w"), separators=(",", ":"))
 def cfg_gwangseong():
     """광성보 둘레: 안해루 밖 주차장과 들머리 길·가게(지도를 안해루에 맞춰 옮김), 염하 물가를 따라 남북으로 이어지는 솔숲 산책로"""
-    g = scene_code("make_walk_gwangseongbo.py", r"# ── 땅 \(높낮이"); base = lambda x, z: np.asarray(g["H"](np.asarray(x, float), np.asarray(z, float)), float); xs_ = g["xs"]; raw = json_src("gwangseong"); mv = lambda P: [(x - 95, z) for x, z in P]; zz = np.arange(-460, 461, 8.0); land = Polygon([(-900, -460)] + [(float(xs_(z)) + 1.6, float(z)) for z in zz] + [(-900, 460)]); keep = sbox(-156, -112, 60, 112).union(sbox(20, 40, 110, 100)); roads = []; ar = []
+    g = scene_code("make_walk_gwangseongbo.py", r"# ── 땅 \(높낮이"); xs_ = g["xs"]; from shapely import points as _p, distance as _d
+    def base(x, z):                                                          # 둘레 숲은 나지막이 오르내리게
+        x, z = np.asarray(x, float), np.asarray(z, float); h = np.asarray(g["H"](x, z), float); d = _d(keep, _p(x, z)); w = sstep(6, 50, d) * sstep(12, 40, xs_(z) - x) * (1 - .85 * sstep(40, 8, _d(lz, _p(x, z)))); return h + w * (1.5 + 1.5 * np.sin(x / 19.0 + 1.1 * np.sin(z / 27.0)) + 1.1 * np.sin(z / 15.0 - x / 31.0) + 2.6 * sstep(-120, -330, x) * (.5 + .5 * np.sin(x / 60.0 + z / 44.0)))
+    raw = json_src("gwangseong"); mv = lambda P: [(x - 95, z) for x, z in P]; zz = np.arange(-460, 461, 8.0); land = Polygon([(-900, -460)] + [(float(xs_(z)) + 1.6, float(z)) for z in zz] + [(-900, 460)]); keep = sbox(-156, -112, 60, 112).union(sbox(20, 40, 110, 100)); roads = []; ar = []
     for k, r, t in raw["roads"]:
         r = mv(r); L = LineString(r)
         if max(p[0] for p in r) > -120 or min(p[0] for p in r) < -520 and k != "secondary" or k in ("footway", "steps"): continue
@@ -261,14 +287,14 @@ def cfg_gwangseong():
     for k, a in raw["areas"]:
         if k == "parking": ar.append((k, mv(a)))
     ar.append(("meadow", mv([(-896, -240), (-420, -90), (-372, 40), (-352, 90), (-420, 180), (-520, 414), (-896, 414)]))); hs = lambda x, z, w, d, a: [tuple(float(v) for v in (np.array([x, z]) + np.array([math.cos(a), math.sin(a)]) * u + np.array([-math.sin(a), math.cos(a)]) * v_)) for u, v_ in ((-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2))]
-    bl = [("commercial", "", "", "1", hs(-268, 84, 16, 9, -.42)), ("commercial", "", "", "2", hs(-292, 95, 14, 9, -.42)), ("commercial", "", "", "2", hs(-316, 106, 14, 10, -.42)), ("yes", "", "", "1", hs(-205, 62, 12, 7, -.42)), ("commercial", "", "", "1", hs(-340, 118, 15, 9, -.42)), ("yes", "", "", "1", hs(-198, 40, 9, 6, .1))]
-    lz = unary_union([LineString(mv([(-281, 132), (-178, 80), (-131, 62), (-76, 37)])).buffer(26), LineString(mv([(-196, -40), (-252, -20), (-268, 124)])).buffer(9)] + [Polygon(a).buffer(0).buffer(5) for k, a in ar if k == "parking"]).difference(keep)
-    roads.append(("track", [(-156.5, 0), (-164, 3), (-170, 14), (-171, 36)], {})); tr = [dict(line=[(17, -112), (15, -150), (17, -196), (12, -244), (6, -292), (12, -338), (2, -372), (-40, -366), (-74, -318), (-92, -258), (-112, -200), (-122, -150), (-118, -112)], w=2.6, k="dirt"),
-          dict(line=[(15, 112), (14, 150), (18, 196), (12, 244), (4, 292), (10, 340), (-4, 374), (-52, 366), (-96, 322), (-128, 262), (-142, 200), (-134, 150), (-122, 112)], w=2.6, k="dirt"), dict(line=[(12, 244), (-40, 232), (-90, 236), (-134, 240)], w=2.2, k="steps"), dict(line=[(12, -244), (-40, -238), (-92, -258)], w=2.2, k="steps"), dict(line=[(-142, 200), (-176, 176), (-204, 178)], w=2.6, k="dirt"), dict(line=[(-122, -150), (-176, -120), (-240, -96), (-300, -46), (-338, -28)], w=2.6, k="dirt")]
-    keep = keep.intersection(land.buffer(200)); edge_write("gwangseong", keep.intersection(land.buffer(-1)), base)
-    return dict(name="gwangseong", seed=1871, src=dict(roads=roads, buildings=bl, areas=ar), to_global=lambda u, v: (u, v), to_local=lambda x, z: (x, z), y0=0, base=base, land=land, keep_parts=polys(keep), forest=sbox(-700, -460, 100, 460).difference(lz).difference(Polygon(ar[-1][1]).buffer(3)), trails=tr, infill=False, walkkeep=True, plaza=[lz], shore=xs_, hanokshop=True, cell=.5, cell_phone=.5, hide="gwangseongbo-", minWalkY=.3, ncars=60, side_res=False,
+    bl = [("commercial", "", "", "1", hs(-268, 84, 16, 9, -.42)), ("commercial", "", "", "1", hs(-292, 95, 14, 9, -.42)), ("commercial", "", "", "2", hs(-316, 106, 14, 10, -.42)), ("yes", "", "", "1", hs(-205, 62, 12, 7, -.42)), ("commercial", "", "", "1", hs(-340, 118, 15, 9, -.42)), ("yes", "", "", "1", hs(-198, 40, 9, 6, .1))]
+    lz = unary_union([LineString(mv([(-281, 132), (-178, 80), (-131, 62), (-76, 37)])).buffer(17), LineString(mv([(-196, -40), (-252, -20), (-268, 124)])).buffer(9)] + [Polygon(a).buffer(0).buffer(5) for k, a in ar if k == "parking"]).difference(keep)
+    lz = lz.union(Polygon([(-155.6, -5), (-155.6, 5.5), (-161, 12), (-163, 24), (-162, 40), (-176, 40), (-177, 12), (-171, -5.5)])).buffer(2.5).buffer(-2.5).difference(keep); tr = [dict(line=[(12.4, -45), (11, -62), (10, -84), (11, -112), (13, -150), (17, -196), (12, -244), (6, -292), (12, -338), (2, -372), (-40, -366), (-74, -318), (-92, -258), (-112, -200), (-122, -150), (-116, -112), (-92, -102), (-61, -95.5)], w=2.6, k="dirt"),
+          dict(line=[(9, 51.5), (3, 68), (5, 90), (8.5, 103), (5, 116), (9, 146), (18, 196), (12, 244), (4, 292), (10, 340), (-4, 374), (-52, 366), (-96, 322), (-128, 262), (-142, 200), (-134, 150), (-120, 112), (-94, 102), (-63, 96.5)], w=2.6, k="dirt"), dict(line=[(10.5, 244), (-40, 232), (-90, 236), (-132.5, 240)], w=2.2, k="dirt"), dict(line=[(10.5, -244), (-40, -238), (-90.5, -257.5)], w=2.2, k="dirt"), dict(line=[(-142, 200), (-176, 176), (-209.4, 178)], w=2.6, k="dirt"), dict(line=[(-122, -150), (-176, -120), (-240, -96), (-300, -46), (-338, -28)], w=2.6, k="dirt")]
+    keep = keep.intersection(land.buffer(200)); edge_write("gwangseong", keep.intersection(land.buffer(-1)), base, dy=.0)
+    return dict(name="gwangseong", seed=1871, src=dict(roads=roads, buildings=bl, areas=ar), to_global=lambda u, v: (u, v), to_local=lambda x, z: (x, z), y0=0, base=base, land=land, keep_parts=polys(keep), forest=sbox(-700, -460, 100, 460).difference(lz).difference(Polygon(ar[-1][1]).buffer(3)), trails=tr, trailin=True, keepgrid=(float(g["X0"]), float(g["Z0"]), 2.0), treeoff=unary_union([LineString(t["line"]).buffer(2.4) for t in tr]).intersection(keep), trees=("pine", "pine", "zelkova", "pine", "pine", "oldpine", "pine", "zelkova", "pine", "cherry"), seamcol="#7b9d57", forestcol="#78804b", nopole=unary_union([lz.buffer(1), Point(-158, 2).buffer(46), Point(-211, 178).buffer(7)]), infill=False, walkkeep=True, plaza=[lz], shore=xs_, hanokshop=True, cell=.5, cell_phone=.5, hide="gwangseongbo-", minWalkY=.3, ncars=60, side_res=False,
         out=[(-500, -430), (60, -430), (60, 430), (-500, 430)], walk=[(-455, -392), (56, -392), (56, 392), (-455, 392)], roadw={"secondary": (9.5, 2.4, 2), "tertiary": (7.5, 1.6, 2), "residential": (6.4, 0, 1), "service": (4.6, 0, 1), "track": (3.2, 0, 1), "unclassified": (5, 0, 1)}, wide=[], hints=[], tri=(20, 30),
-        posts=[((14, -160), "염하 솔숲길", "북쪽 바닷가 산책로"), ((14, 160), "염하 솔숲길", "남쪽 바닷가 산책로"), ((-168, 8), "광성보 안해루", "광성돈대 · 손돌목돈대 · 용두돈대")], shopn=["강화 순무김치", "밴댕이 식당", "칼국수", "젓국갈비", "카페", "매점", "약쑥 아이스크림", "인삼 막걸리", "한식당"], upn=["민박", "식당 2층"])
+        posts=[((14, -160), "염하 솔숲길", "북쪽 바닷가 산책로"), ((14, 160), "염하 솔숲길", "남쪽 바닷가 산책로"), ((-161.5, -4.6), "광성보 안해루", "광성 · 손돌목 · 용두 돈대", math.pi / 2)], shopn=["강화 순무김치", "밴댕이 식당", "바지락 칼국수", "젓국갈비", "카페", "매점", "약쑥 아이스크림", "강화 인삼", "한식당", "손두부 식당", "편의점", "기념품", "횟집", "찐빵"], upn=["민박", "식당 2층"])
 def cfg_munhak():
     """문학산 둘레: 봉우리에서 동서로 이어지는 산줄기와 숲길 두 바퀴. 산줄기 모양과 길은 어림이에요."""
     g = scene_code("make_walk_munhaksan.py", r"X0, X1, Z0, Z1, STEP"); H_ = np.vectorize(g["H"], otypes=[float]); D_ = lambda x, z: np.hypot(x / 1.28, z + 10); PX = ([-600, -430, -335, -245, -160, 0, 160, 245, 340, 440, 600], [0, 24, 53, 40, 45, 62, 46, 38, 49, 24, 0])
@@ -279,12 +305,12 @@ def cfg_munhak():
         if np.any(m_): h = np.where(m_, 0, h); hh = H_(x[m_] if x.ndim else x, z[m_] if z.ndim else z); h = np.array(h, float); (h.__setitem__(m_, hh * (1 - k[m_]) + np.maximum(hh, far[m_]) * k[m_])) if x.ndim else None; h = h if x.ndim else float(hh * (1 - k) + max(hh, far) * k)
         return h
     keep = Polygon([(128 * math.cos(t), -10 + 100 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 73)[:-1]]); edge_write("munhak", keep, base)
-    tr = [dict(line=L, w=2.4, k=k) for L, k in (([(-60, 6), (-86, 0), (-112, -8), (-150, -24), (-196, -30), (-240, -30), (-290, -20), (-334, -8)], "dirt"), ([(-334, -8), (-352, 26), (-330, 62), (-284, 78), (-226, 74), (-168, 62), (-118, 62), (-72, 66), (-30, 70), (10, 66)], "dirt"), ([(33, 64), (74, 58), (112, 40), (146, 22), (190, 6), (240, 2), (292, -2), (340, 2)], "dirt"),
+    tr = [dict(line=L, w=2.4, k=k) for L, k in (([(-33.5, -16.5), (-42, -22), (-62, -27), (-90, -21), (-116, -14), (-150, -24), (-196, -30), (-240, -30), (-290, -20), (-334, -8)], "dirt"), ([(-334, -8), (-352, 26), (-330, 62), (-284, 78), (-226, 74), (-168, 62), (-118, 62), (-72, 66), (-30, 68), (-12, 65.5), (3, 64.6), (12.6, 62.8)], "dirt"), ([(31, 61.4), (40, 62), (74, 58), (112, 40), (146, 22), (190, 6), (240, 2), (292, -2), (340, 2)], "dirt"),
         ([(340, 2), (356, -34), (330, -68), (280, -84), (222, -84), (164, -82), (110, -92), (50, -102), (-10, -106), (-70, -98), (-124, -76), (-150, -24)], "dirt"), ([(-240, -30), (-236, 20), (-226, 74)], "steps"), ([(240, 2), (232, -40), (222, -84)], "steps"))]
     TB = unary_union([LineString(t["line"]).buffer(2.4) for t in tr])
-    return dict(name="munhak", seed=213, src=dict(roads=[], buildings=[], areas=[]), to_global=lambda u, v: (u, v), to_local=lambda x, z: (x, z), y0=0, base=base, keep_parts=[keep], forest=sbox(-700, -400, 700, 400), trails=tr, treeoff=TB.intersection(keep.buffer(3)), trailin=True, cell=.5, cell_phone=.65, hide="munhaksan-", minWalkY=2.0, ncars=0,
+    return dict(name="munhak", seed=213, src=dict(roads=[], buildings=[], areas=[]), to_global=lambda u, v: (u, v), to_local=lambda x, z: (x, z), y0=0, base=base, keep_parts=[keep], forest=sbox(-700, -400, 700, 400), trails=tr, treeoff=TB.intersection(keep.buffer(3)), trailin=True, cell=.5, cell_phone=.65, hide="munhaksan-", keepgrid=(-196.0, -166.0, 2.8), wipeBox=[[-39.2, -20.2, -33.0, -15.9, 61.8, 63.4]], seamcol="#6d8a45", forestcol="#74794a", minWalkY=2.0, ncars=0,
         out=[(-600, -350), (600, -350), (600, 350), (-600, 350)], walk=[(-420, -190), (420, -190), (420, 150), (-420, 150)], roadw={}, wide=[], hints=[], rest=[(-334, -8), (340, 2), (-168, 62), (222, -84)],
-        posts=[((-120, -10), "산줄기 숲길", "서쪽 봉우리 쉼터"), ((110, 41), "산줄기 숲길", "동쪽 봉우리 쉼터"), ((-330, -9), "서쪽 봉우리", "남쪽 숲길 · 문학산 꼭대기"), ((334, 2), "동쪽 봉우리", "북쪽 숲길 · 문학산 꼭대기")])
+        posts=[((-112, -15), "산줄기 숲길", "서쪽 봉우리 쉼터"), ((110, 41), "산줄기 숲길", "동쪽 봉우리 쉼터"), ((-330, -9), "서쪽 봉우리", "남쪽 숲길 · 문학산 꼭대기"), ((334, 2), "동쪽 봉우리", "북쪽 숲길 · 문학산 꼭대기")])
 def cfg_ara():
     """아라뱃길 정서진 동쪽·남쪽: 아라빛섬 산책길, 정서진로와 경인항 물류 창고, 바다 둑을 따라 이어지는 정서진남로와 자전거길(길은 지도, 창고는 원래 장면의 어림 자리)"""
     g = scene_code("make_walk_ara.py", r"for x0, z0 in \(\(900"); GYv = np.vectorize(g["GY"], otypes=[float]); base = lambda x, z: GYv(np.asarray(x, float), np.asarray(z, float)); raw = json_src("ara"); land = g["LAND"].buffer(0); keep = unary_union([g["CORE"], g["WATERS"].buffer(4)]).buffer(1.5).buffer(-1.5); keep = unary_union([Polygon(k.exterior) for k in polys(keep)]).intersection(land); KB_ = keep.buffer(3); roads, tr = [], []
@@ -340,10 +366,15 @@ if TRL:                                                                      # �
     for t in TRL:
         g = LineString(t["line"]); n = max(2, int(g.length)); q = np.array([g.interpolate(g.length * k / n).coords[0] for k in range(n + 1)]); h = gnd0(q[:, 0], q[:, 1]); e = np.minimum(1, np.minimum(np.arange(n + 1), n - np.arange(n + 1)) / 12.0); hs = gaussian_filter1d(h, 9, mode="nearest"); _tp.append(q); _th.append(hs * e + h * (1 - e)); _tw.append(np.full(n + 1, t["w"] / 2))
     _tp, _th, _tw = np.concatenate(_tp), np.concatenate(_th), np.concatenate(_tw); _tt = cKDTree(_tp)
+    from shapely import points as _sp, distance as _sd
+    _kd = _sd(KEEP, _sp(XX.ravel(), ZZ.ravel())).reshape(XX.shape); _kin = _sd(OUT.difference(KEEP), _sp(XX.ravel(), ZZ.ravel())).reshape(XX.shape); _kd = np.where(_kd > 0, _kd, -_kin)
+def _grid(A, x, z):
+    u = np.clip((x - GX[0]) / GS, 0, len(GX) - 1.001); v = np.clip((z - GZ[0]) / GS, 0, len(GZ) - 1.001); i, j = u.astype(int), v.astype(int); u, v = u - i, v - j
+    return A[j, i] * (1 - u) * (1 - v) + A[j, i + 1] * u * (1 - v) + A[j + 1, i] * (1 - u) * v + A[j + 1, i + 1] * u * v
 def HF(x, z):
     h = HF0(x, z)
     if not TRL: return h
-    x, z = np.asarray(x, float), np.asarray(z, float); d, i = _tt.query(np.stack([x, z], -1), k=6, distance_upper_bound=16); ok = np.isfinite(d); i = np.where(ok, i, 0); w = np.where(ok, 1 / np.maximum(d, .4) ** 2, 0); s_ = w.sum(-1); ht = np.where(s_ > 0, (w * _th[i]).sum(-1) / np.maximum(s_, 1e-9), h); dm = np.where(ok[..., 0], d[..., 0] - _tw[i[..., 0]], 99); k = sstep(.4, 5.5, dm); return ht * (1 - k) + h * k
+    x, z = np.asarray(x, float), np.asarray(z, float); d, i = _tt.query(np.stack([x, z], -1), k=6, distance_upper_bound=16); ok = np.isfinite(d); i = np.where(ok, i, 0); w = np.where(ok, 1 / np.maximum(d, .4) ** 2, 0); s_ = w.sum(-1); ht = np.where(s_ > 0, (w * _th[i]).sum(-1) / np.maximum(s_, 1e-9), h); dm = np.where(ok[..., 0], d[..., 0] - _tw[i[..., 0]], 99); k = 1 - (1 - sstep(.4, 5.5, dm)) * sstep(*S.get("seam", (.5, 9.0)), _grid(_kd, x, z)); return ht * (1 - k) + h * k   # 원래 장면과 맞닿는 곳에서는 깎지 않아 턱이 생기지 않게
 def HF0(x, z):
     x, z = np.asarray(x, float), np.asarray(z, float); u = np.clip((x - GX[0]) / GS, 0, len(GX) - 1.001); v = np.clip((z - GZ[0]) / GS, 0, len(GZ) - 1.001); i, j = u.astype(int), v.astype(int); u, v = u - i, v - j
     return BASE[j, i] * (1 - u) * (1 - v) + BASE[j, i + 1] * u * (1 - v) + BASE[j + 1, i] * (1 - u) * v + BASE[j + 1, i + 1] * u * v
@@ -750,27 +781,38 @@ NOT_ = prep(S["notree"]) if "notree" in S else None
 GUPB = prep(unary_union([LineString(S["gate_up"]).buffer(8.5), Point(S["gate_up"][-1]).buffer(27)] + [LineString(w).buffer(4) for w in S["wall"]])) if S.get("gate_up") else None
 def forest_():
     """숲길 옆과 산 가장자리에는 진짜 나무, 그 너머는 울퉁불퉁한 숲 지붕"""
-    F_ = unary_union([g for k, g in zones_a if k == "forest"]); edge = unary_union([TRZ, WAY, unary_union([g for k, g in zones_a if k != "forest"]), KEEP]); GZ_ = Point(S["gate_up"][-1]).buffer(48) if S.get("gate_up") else Polygon(); NEARF = unary_union([TRZ.buffer(19), F_.boundary.buffer(13), GZ_.buffer(4)]).intersection(F_); pn = prep(NEARF.difference(TRZ.buffer(1.5)).difference(S["track"].buffer(5) if "track" in S else Polygon()).buffer(-.4)); x0, z0, x1, z1 = F_.bounds; n = 0; KN = ("zelkova", "pine", "zelkova", "maple", "cherry", "pine", "blossom", "zelkova")
+    F_ = unary_union([g for k, g in zones_a if k == "forest"]); edge = unary_union([TRZ, WAY, unary_union([g for k, g in zones_a if k != "forest"]), KEEP]); GZ_ = Point(S["gate_up"][-1]).buffer(48) if S.get("gate_up") else Polygon(); NEARF = unary_union([TRZ.buffer(19), F_.boundary.buffer(13), GZ_.buffer(4)]).intersection(F_); pn = prep(NEARF.difference(TRZ.buffer(1.5)).difference(S["track"].buffer(5) if "track" in S else Polygon()).buffer(-.4)); x0, z0, x1, z1 = F_.bounds; n = 0; KN = S.get("trees", ("zelkova", "pine", "zelkova", "zelkova", "pine", "zelkova", "cherry", "zelkova", "pine", "zelkova")); VIS = unary_union(S["vista"]) if S.get("vista") else Polygon(); pv = prep(VIS)
     PLK = Point(S["keep_parts"][-2].centroid) if name == "wolmi" else None
     for x in np.arange(x0, x1, 6.4):
         for z in np.arange(z0, z1, 6.4):
             a, b = x + R_.u(-2.6, 2.6), z + R_.u(-2.6, 2.6); P = Point(a, b)
-            if not pn.contains(P) or PB.contains(P) or PLK is not None and PLK.distance(P) < 25 or GUPB is not None and GUPB.contains(P) or NOT_ is not None and NOT_.contains(P): continue
-            tree_mark(G, a, hf(a, b) - .15, b, R_.u(6.5, 11.5), R_.pick(KN)); n += 1
+            if not pn.contains(P) or PB.contains(P) or PLK is not None and PLK.distance(P) < 25 or GUPB is not None and GUPB.contains(P) or NOT_ is not None and NOT_.contains(P) or pv.contains(P): continue
+            tree_mark(G, a, hf(a, b) - .22, b, R_.u(6.5, 11.5), R_.pick(KN)); n += 1
             if R_.ch(.22) and TRZ.distance(P) < 8: a2, b2 = a + R_.u(-2, 2), b + R_.u(-2, 2); (not TRZ.buffer(.6).contains(Point(a2, b2))) and bush_mark(G, a2, hf(a2, b2), b2, R_.u(.5, 1.0), R_.pick(("shrub", "azalea", "shrub")), .8)
-    CAN = F_.difference(TRZ.buffer(16.5)).difference(F_.boundary.buffer(10)).difference(GZ_); cp = prep(CAN); CS = 6.4; cn = {}; CC = [M(c, "leafy") for c in ("#5a7d3e", "#668a45", "#6b8a45", "#46643a", "#728a48", "#3f5a36", "#7d8a48", "#5a7a40")]
+    CAN = F_.difference(TRZ.buffer(16.5)).difference(F_.boundary.buffer(10)).difference(GZ_).difference(VIS); cp = prep(CAN); CS = 6.4; cn = {}; CC = [M(c, "leafy") for c in ("#5a7d3e", "#668a45", "#6b8a45", "#46643a", "#728a48", "#3f5a36", "#7d8a48", "#5a7a40")]
     def cano(i, j):
         if (i, j) not in cn:
             r_ = np.random.default_rng((i * 73856093 ^ j * 19349663) & 0x7fffffff); x, z = i * CS + r_.uniform(-1.4, 1.4), j * CS + r_.uniform(-1.4, 1.4); q = Point(x, z)
             if not cp.contains(q): cn[(i, j)] = None
             else: e = float(sstep(-1, 5.5, CAN.boundary.distance(q))); top = (i + j) % 2 == 0; h = (r_.uniform(7.4, 11.0) if top else r_.uniform(4.4, 6.2)) * e - .5 * (1 - e); c = CC[int(r_.integers(0, 8))]; cn[(i, j)] = (V(x, hf(x, z) + h, z), c if top else shade(c, .22))
         return cn[(i, j)]
-    nc = 0
+    nc = 0; rim = {}
     for i in range(int(x0 / CS), int(x1 / CS)):
         for j in range(int(z0 / CS), int(z1 / CS)):
             q = [cano(i, j), cano(i, j + 1), cano(i + 1, j + 1), cano(i + 1, j)]
             if any(p is None for p in q): continue
+            nd_ = [(i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j)]; mid_ = (q[0][0] + q[2][0]) / 2
+            for a_, b_ in zip(nd_, nd_[1:] + nd_[:1]): kk_ = (min(a_, b_), max(a_, b_)); rim[kk_] = None if kk_ in rim else mid_
             k = len(GN.p); GN.p += [p[0] for p in q]; GN.c += [p[1] for p in q]; GN.i += ([k, k + 1, k + 2, k, k + 2, k + 3] if (i + j) % 2 == 0 else [k, k + 1, k + 3, k + 1, k + 2, k + 3]); nc += 1
+    nk_ = 0
+    for (a_, b_), mid_ in rim.items():                                       # 숲 지붕 가장자리는 땅까지 내려 닫아, 밑에서 올려다봐도 속이 비지 않게
+        if mid_ is None: continue
+        (p, c), (q, c2) = cano(*a_), cano(*b_); m_ = (p + q) / 2; o = V(m_[0] - mid_[0], 0, m_[2] - mid_[2]); o /= np.linalg.norm(o) + 1e-9; lo = [V(v[0] + o[0] * 1.6, hf(v[0] + o[0] * 1.6, v[2] + o[2] * 1.6) - .5, v[2] + o[2] * 1.6) for v in (p, q)]; mp = [v * .55 + w * .45 + o * .5 for v, w in ((p, lo[0]), (q, lo[1]))]; k = len(GN.p); GN.p += [p, q, mp[0], mp[1], lo[0], lo[1]]; GN.c += [shade(c, .08), shade(c2, .08), shade(c, .52), shade(c2, .52), shade(c, .82), shade(c2, .82)]; n_ = np.cross(q - p, mp[0] - p); fl = n_ @ o < 0
+        for t_ in ((0, 1, 2), (1, 3, 2), (2, 3, 4), (3, 5, 4)): GN.i += [k + v for v in (t_ if not fl else (t_[0], t_[2], t_[1]))]
+        nk_ += 1; P = Point(float(m_[0] + o[0] * 2.4), float(m_[2] + o[2] * 2.4))
+        if TRZ.distance(P) < 34 and R_.ch(.85) and F_.contains(P) and not PB.contains(P): bush_mark(G, P.x, hf(P.x, P.y) - .08, P.y, R_.u(1.1, 2.1), "shrub", .95)
+    log("canopy rim", nk_)
+    PO_ = [min((LineString(q["line"]) for q in TRL), key=lambda g_: g_.distance(Point(v[0]))) for v in S.get("posts", [])]; PO_ = [g_.interpolate(g_.project(Point(v[0]))) for g_, v in zip(PO_, S.get("posts", []))]; PO_ = unary_union([p.buffer(3.4) for p in PO_] + [Point(p).buffer(8.5) for p in S.get("rest", [])] + list(S.get("norope", []))) if PO_ or S.get("rest") else Polygon()
     for t in TRL if not F_.is_empty else []:                                  # 나무 계단·밧줄 난간·이정표
         g = LineString(t["line"])
         if t["k"] == "steps":
@@ -781,10 +823,20 @@ def forest_():
                 pr = None
                 for s_ in np.arange(1.0, g.length, 3.0):
                     p = np.array(g.interpolate(s_).coords[0]); q = np.array(g.interpolate(min(g.length, s_ + .4)).coords[0]); u = q - p; u /= np.linalg.norm(u) + 1e-9; a = p + np.array([-u[1], u[0]]) * sd * (t["w"] / 2 + .35); P = Point(a)
-                    if not F_.contains(P) or TRZ.contains(P) or (hash((int(s_ // 60), sd, t["w"])) % 3 == 0 and t["k"] != "steps"): pr = None; continue
+                    e_ = p + np.array([-u[1], u[0]]) * sd * (t["w"] / 2 + 5.0); low_ = hf(*p) - hf(*e_)                                   # 난간은 아래로 비탈진 쪽에만
+                    if not F_.contains(P) or TRZ.contains(P) or PO_.contains(P) or (low_ < (.9 if t["k"] != "steps" else .1) and not (pr is not None and low_ > .55)): pr = None; continue
                     y = hf(*a); K.cone_(DT, a[0], a[1], y - .2, .06, .055, 1.05, PL("#6e5540"), n=5); cur = V(a[0], y + .72, a[1])
-                    if pr is not None: W.wire(pr, cur, .07, .02, "#b8a27a", n=3); W.wire(pr - V(0, .34, 0), cur - V(0, .34, 0), .07, .02, "#b8a27a", n=3)
+                    if pr is not None: W.wire(pr, cur, .07, .026, "#b8a27a", n=3, rope=True); W.wire(pr - V(0, .34, 0), cur - V(0, .34, 0), .07, .026, "#b8a27a", n=3, rope=True)
                     pr = cur
+    if S.get("traillamp", True):
+        nl_ = 0; LP_ = []
+        for t in TRL:                                                          # 숲길 나무 등: 낮고 따뜻한 불빛
+            g = LineString(t["line"])
+            for i_, s_ in enumerate(np.arange(7.0, max(7.1, g.length - 3), 30.0)):
+                p = np.array(g.interpolate(s_).coords[0]); q = np.array(g.interpolate(min(g.length, s_ + .4)).coords[0]); u = q - p; u /= np.linalg.norm(u) + 1e-9; n_ = np.array([-u[1], u[0]]) * (1 if i_ % 2 else -1); a = p + n_ * (t["w"] / 2 + .55); P = Point(a)
+                if not F_.contains(P) or TRZ.buffer(.2).contains(P) or any(math.dist(a, v) < 16 for v in LP_): continue
+                LP_.append(tuple(a)); y = hf(*a); fr = Fr(a, -n_); fr.box(G, -.07, .07, y - .3, y + 2.35, -.07, .07, M("#6b4d34", "hwood")); fr.box(G, -.05, .05, y + 2.18, y + 2.28, .05, .5, M("#6b4d34", "hwood")); fr.box(G, -.13, .13, y + 2.28, y + 2.34, .3, .62, PL("#3c3f40")); fr.box(G, -.09, .09, y + 2.06, y + 2.28, .37, .55, PL("#efe6cf")); q = fr.p(0, y + 2.1, .46); W.lamps.append([round(float(v), 2) for v in q]); W.fences.append([round(float(a[0]), 2), round(float(a[1]), 2), .12, round(y - 1, 2), round(y + 3, 2)]); nl_ += 1
+        log("trail lamps", nl_)
     log("forest trees", n, "canopy", nc)
 if not FOR.is_empty: forest_()
 
@@ -952,7 +1004,7 @@ for o in alleys:
     side = R_.pick((-1, 1)); prev = None; n_ = max(1, int(round(o.ln.length / 30)))
     for i in range(n_ + 1):
         s_ = min(o.ln.length - 2.2, max(2.2, o.ln.length * i / n_)); p = np.array(o.ln.interpolate(s_).coords[0]); q0 = np.array(o.ln.interpolate(max(0, s_ - .5)).coords[0]); q1 = np.array(o.ln.interpolate(min(o.ln.length, s_ + .5)).coords[0]); t = q1 - q0; t /= np.linalg.norm(t) + 1e-9; n = np.array([-t[1], t[0]]) * side; q = p + n * (o.w / 2 - .28); P = Point(q)
-        if not OKW.contains(P) or PM.contains(P) or PS.contains(P) or not WALK.buffer(30).contains(P) or "track" in S and S["track"].distance(P) < 4 or name == "dohobu" and PLZ.distance(P) < 2.5: prev = None; continue
+        if not OKW.contains(P) or PM.contains(P) or PS.contains(P) or not WALK.buffer(30).contains(P) or "track" in S and S["track"].distance(P) < 4 or name == "dohobu" and PLZ.distance(P) < 2.5 or S.get("nopole") is not None and S["nopole"].contains(P): prev = None; continue
         if any(o2 is not o and pb_.contains(P) for o2, pb_ in ALB):                # 만나는 골목의 한복판이면 옆으로 비켜 세워요
             q = p - n * (o.w / 2 - .28); P = Point(q)
             if any(o2 is not o and pb_.contains(P) for o2, pb_ in ALB) or not OKW.contains(P): prev = None; continue
@@ -1221,27 +1273,58 @@ if S.get("shore") is not None:
     for z in np.arange(OUT.bounds[1] + 3, OUT.bounds[3] - 3, .9):
         x = float(S["shore"](z)) + R_.u(-8, 1.5); P = Point(x, z)
         if KEEP.buffer(1).contains(P) or not OUT.contains(P): continue
-        r = R_.u(.35, 1.5); EL_(G if r > .8 else DT, (x, hf(x, z) + r * .1, float(z)), (r, r * R_.u(.5, .8), r * R_.u(.7, 1.1)), R_.u(0, 3), R_.pick(RK), n=8, k=5); nr += 1
+        r = R_.u(.35, 1.5)
+        if TRL and TRZ.distance(P) < r + 1.3: continue
+        EL_(G if r > .8 else DT, (x, hf(x, z) + r * .1, float(z)), (r, r * R_.u(.5, .8), r * R_.u(.7, 1.1)), R_.u(0, 3), R_.pick(RK), n=8, k=5); nr += 1
     log("shore rocks", nr)
+AP = None; KB3_ = prep(KEEP.buffer(3.4))
 if S.get("trailin"):                                                         # 원래 장면 숲을 지나는 길 토막: 원래 땅 위에 흙길을 얹어요
     tc = M("#a48b66", "plain"); nq = 0
+    def TRIH(x, z):                                                          # 원래 장면의 땅은 네모 칸을 세모 둘로 나눈 판이라, 식보다 조금 솟는 곳이 있어요. 두 나눔 중 높은 쪽
+        b_ = S["base"]; g_ = S.get("keepgrid")
+        if not g_: return float(b_(x, z))
+        i, j = math.floor((x - g_[0]) / g_[2]), math.floor((z - g_[1]) / g_[2]); u, v = (x - g_[0]) / g_[2] - i, (z - g_[1]) / g_[2] - j; X = np.array([i, i + 1, i, i + 1]) * g_[2] + g_[0]; Z_ = np.array([j, j, j + 1, j + 1]) * g_[2] + g_[1]; a, b, c, d = b_(X, Z_)
+        return float(max(b_(x, z), a + (b - a) * u + (d - b) * v if u > v else a + (c - a) * v + (d - c) * u, a + (b - a) * u + (c - a) * v if u + v < 1 else d + (c - d) * (1 - u) + (b - d) * (1 - v)))
     for t in TRL:
         L = LineString(t["line"]); n_ = max(1, int(L.length / 1.2)); pr = None
         for k in range(n_ + 1):
             u = L.length * k / n_; p, q = np.array(L.interpolate(u).coords[0]), np.array(L.interpolate(min(L.length, u + .6)).coords[0]); r = np.array(L.interpolate(max(0, u - .6)).coords[0]); d = (q - r) / (np.linalg.norm(q - r) + 1e-9); m_ = np.array([-d[1], d[0]])
-            if not KEEP.buffer(1.2).contains(Point(p)): pr = None; continue
-            row = [p + m_ * t["w"] * e for e in (-.5, -.17, .17, .5)]; row = [V(a[0], float(max(S["base"](a[0], a[1]), S["base"](p[0], p[1]) - .12)) + .07, a[1]) for a in row]
+            if not KB3_.contains(Point(p)): pr = None; continue
+            row = [p + m_ * t["w"] * e for e in (-.5, -.17, .17, .5)]; up_ = lambda a: float(max(TRIH(a[0], a[1]), TRIH(p[0], p[1]) - .12)) + S.get("trailup", .08); kd_ = KEEP.distance(Point(p)); kw_ = float(np.clip((kd_ - 2.4) / 1.0, 0, 1)); row = [V(a[0], (up_(a) if kd_ == 0 else max(hf(*a), TRIH(*a)) + .07) * (1 - kw_) + (hf(*a) + .03) * kw_, a[1]) for a in row]
             if pr is not None: [G.quad(row[j], row[j + 1], pr[j + 1], pr[j], tc) for j in range(3)]; nq += 1
             pr = row
     log("trail in keep", nq)
+    AP = Mesh(); ac_ = M(S.get("seamcol", "#6f7044"), "turf")                 # 이음매 밑깔개: 옛 땅 조각이 빠진 틈으로 하늘이 비치지 않게, 경계 안쪽 땅 밑에 한 겹 더
+    for R__ in [r for k in polys(KEEP) for r in [k.exterior] + list(k.interiors)]:
+        n_ = max(4, int(R__.length / 2.2)); prv = None; ccw_ = Polygon(R__).exterior.is_ccw; sg_ = (1 if ccw_ else -1) * (1 if R__ in [k.exterior for k in polys(KEEP)] else -1)
+        for k in range(n_ + 1):
+            u = R__.length * k / n_; p, q = np.array(R__.interpolate(u % R__.length).coords[0]), np.array(R__.interpolate((u + .5) % R__.length).coords[0]); r = np.array(R__.interpolate((u - .5) % R__.length).coords[0]); d = (q - r) / (np.linalg.norm(q - r) + 1e-9); m_ = np.array([-d[1], d[0]]) * sg_
+            row = [(p - m_ * .25, -.01), (p + m_ * 2.2, None), (p + m_ * 6.5, None), (p + m_ * 14, None)]; row = [V(a[0], hf(*a) + o_ if o_ is not None else float(S["base"](a[0], a[1])) - (.16, .16, .3, .45)[j_], a[1]) for j_, (a, o_) in enumerate(row)]
+            if prv is not None and OUT.contains(Point(p)): [AP.quad(prv[j], row[j], row[j + 1], prv[j + 1], ac_) for j in range(3)]
+            prv = row
+    for t_ in range(0, len(AP.i), 3):
+        a, b, c = (AP.p[i] for i in AP.i[t_:t_ + 3])
+        if (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]) < 0: AP.i[t_ + 1], AP.i[t_ + 2] = AP.i[t_ + 2], AP.i[t_ + 1]
 if S.get("addmesh") is not None:                                             # 원래 장면의 식으로 만든 조각(성벽)을 새 동네 자리만 골라 더해요
     am = S["addmesh"]; pk_ = prep(KEEP.buffer(-.5)); inn_ = np.array([pk_.contains(Point(q[0], q[2])) for q in am.p]); b0 = len(G.p); G.p += [np.asarray(q, float) for q in am.p]; G.c += list(am.c); nt = 0
     for k in range(0, len(am.i), 3):
         t = am.i[k:k + 3]
         if not all(inn_[j] for j in t): G.i += [b0 + j for j in t]; nt += 1
     log("added mesh", nt)
+for L_ in S.get("wallline", []):                                               # 성벽 몸속으로 지나가지 못하게(성벽 위는 걸을 수 있어요)
+    for u in np.arange(0, L_.length, 4.0):
+        a, b = (np.array(L_.interpolate(v).coords[0]) for v in (u, min(L_.length, u + 4.0)))
+        if KEEP.buffer(-2).contains(Point(a)): continue
+        for e in (0.0, -1.4): d = (b - a) / (np.linalg.norm(b - a) + 1e-9); n = np.array([-d[1], d[0]]) * e; y = min(hf(*(a + n)), hf(*(b + n))); W.fences.append([round(float(v), 2) for v in (*(a + n), *(b + n))] + [round(y - 2, 2), round(y + (2.3 if e == 0 else .6), 2)])
+for q, d, n, nm in S.get("decks", []):
+    n_ = 15; y0 = hf(*(q - n * 5.0)); yt = max(hf(*q) + 3.3, y0 + 2.4) + .12; fr = Fr(q, d); st_ = [M(c, "stone") for c in ("#b8b1a0", "#aaa392", "#c3bcab")]
+    for k in range(n_): z0 = -5.15 + 4.05 * k / n_; yk = y0 + (yt - y0) * (k + 1) / n_; fr.box(G, -1.15, 1.15, y0 - .8, yk, z0, -1.05, st_[k % 3], skip="b")
+    [fr.box(G, e - .17, e + .17, y0 - .8, y0 + .9 + (yt - y0) * .5, -5.1, -3.2, st_[0]) for e in (-1.34, 1.34)]; [fr.box(G, e - .17, e + .17, y0 - .8, yt + .35, -3.2, -1.05, st_[0]) for e in (-1.34, 1.34)]
+    fr.box(G, -4.2, 4.2, yt - .9, yt, -1.15, 1.2, M("#b3a68c", "slab")); P_ = [fr.p(e, yt, 1.05) for e in (-4.1, -2.05, 0, 2.05, 4.1)]; [K.cone_(DT, p[0], p[2], p[1], .065, .06, 1.1, PL("#6e5540"), n=6) for p in P_]; [W.wire(a + V(0, h_, 0), b + V(0, h_, 0), .04, .026, "#b8a27a", n=3, rope=True) for a, b in zip(P_[:-1], P_[1:]) for h_ in (1.0, .62)]
+    a, b = fr.uv(-4.1, 1.05), fr.uv(4.1, 1.05); W.fences.append([round(float(v), 2) for v in (*a, *b)] + [round(float(yt) - 1, 2), round(float(yt) + 3, 2)]); o = q - n * 5.2 + d * 2.3; y = hf(*o); f2 = Fr(o, d); [f2.box(G, e - .05, e + .05, y - .2, y + 2.1, -.05, .05, PL("#5b4330")) for e in (-.75, .75)]; f2.box(G, -.9, .9, y + 1.25, y + 1.95, -.04, .04, PL("#6b4d34"), skip=""); [W.sign(f2, 0, y + 1.6, -.05 if bk else .05, 1.7, .64, "성벽 전망 자리", ("#5a3f2a", "#f7efdc"), sub=nm, back=bk) for bk in (False, True)]
 if S.get("gate_up"): bukmun_()
-for (x, z), t, sb in S.get("posts", []):                                       # 산책로 이정표
+for (x, z), t, sb, *yw_ in S.get("posts", []):                                 # 산책로 이정표(네 번째 값이 있으면 그 자리에 그 쪽을 보고 서요)
+    if yw_: d = np.array([math.cos(yw_[0]), math.sin(yw_[0])]); o = np.array([x, z], float); y = hf(*o); fr = Fr(o, d); [fr.box(G, e - .05, e + .05, y - .2, y + 2.1, -.05, .05, PL("#5b4330")) for e in (-.85, .85)]; fr.box(G, -1.0, 1.0, y + 1.2, y + 2.0, -.04, .04, PL("#6b4d34"), skip=""); [W.sign(fr, 0, y + 1.6, -.05 if bk else .05, 1.9, .72, t, ("#5a3f2a", "#f7efdc"), sub=sb, back=bk) for bk in (False, True)]; continue
     P = min(((LineString(q["line"]).distance(Point(x, z)), q) for q in TRL), key=lambda v: v[0])[1]; g = LineString(P["line"]); u = g.project(Point(x, z)); p, q = np.array(g.interpolate(u).coords[0]), np.array(g.interpolate(min(g.length, u + 1)).coords[0]) if u < g.length - 1 else np.array(g.interpolate(u - 1).coords[0]); d = q - p; d /= np.linalg.norm(d) + 1e-9; n = np.array([-d[1], d[0]]); o = p + n * (P["w"] / 2 + .8); y = hf(*o); fr = Fr(o, d); [fr.box(G, e - .05, e + .05, y - .2, y + 2.1, -.05, .05, PL("#5b4330")) for e in (-.85, .85)]; fr.box(G, -1.0, 1.0, y + 1.2, y + 2.0, -.04, .04, PL("#6b4d34"), skip="")
     for bk in (False, True): W.sign(fr, 0, y + 1.6, -.05 if bk else .05, 1.9, .72, t, ("#5a3f2a", "#f7efdc"), sub=sb, back=bk)
 
@@ -1284,12 +1367,16 @@ for o in alleys + globals().get("alleys_plus", []):
 # ── 땅판: 구역 경계를 지키며 삼각형으로 나누기 ──────────────────────────────────────────────
 Z = []                                                                       # (모양, 종류, 높이, 최대 넓이)
 FP = unary_union([Polygon(r).buffer(-.05) for r, _ in W.raster if Polygon(r).is_valid]); PFP = None
-def addz(g, kind, lift):
+ZT = {}                                                                      # 구역마다 따로 정한 삼각형 넓이
+def addz(g, kind, lift, tri=None):
     for p in polys(g):
-        if p.area > .6: Z.append((p, kind, lift))
+        if p.area > .6: Z.append((p, kind, lift)); tri and ZT.__setitem__(len(Z), tri)
 addz(MAINC, "road", 0); addz(ALC, "alley", 0); addz(SIDE, "side", .15); addz(ARCL, "arcade", .03)
 for t in TRL: addz(LineString(t["line"]).buffer(t["w"] / 2, resolution=3).intersection(TRZ).difference(unary_union([z[0] for z in Z if z[1].startswith("t_")] or [Polygon()])), "t_" + t["k"], .02)
-for kind, g in zones_a: addz(g, kind, 0 if kind == "forest" else .1 if kind in ("park", "relig", "wood", "grass", "plaza", "lawn") else .15 if kind == "pave" and S.get("side_res") else .03)
+TRN, TRM = (TRZ.buffer(26, resolution=3), WALK.buffer(25, resolution=2)) if TRL else (Polygon(), Polygon())
+for kind, g in zones_a:
+    if kind == "forest" and TRL: addz(g.intersection(TRN), kind, 0, 11); addz(g.difference(TRN).intersection(TRM), kind, 0, 36); addz(g.difference(TRN).difference(TRM), kind, 0, 140); continue
+    addz(g, kind, 0 if kind == "forest" else .1 if kind in ("park", "relig", "wood", "grass", "plaza", "lawn") else .15 if kind == "pave" and S.get("side_res") else .03)
 YD = {}
 for q, k in yards: YD.setdefault(k, []).append(q)
 rest = FREE
@@ -1311,7 +1398,7 @@ for ln in lines_of(segs):
             if i != j: sg.append((i, j))
 regs = []
 for i, (p, k, l) in enumerate(Z):
-    q = p.representative_point(); d = walkd(q); near = d < 25; regs.append([q.x, q.y, i + 1, S.get("tri", (9, 14))[0 if k in ("road", "alley", "side") else 1] if near else 60 if d < 80 else 160])
+    q = p.representative_point(); d = walkd(q); near = d < 25; regs.append([q.x, q.y, i + 1, ZT[i + 1] if i + 1 in ZT else S.get("tri", (9, 14))[0 if k in ("road", "alley", "side") else 1] if near else 60 if d < 80 else 160])
 log("pslg", len(pts), len(sg), "zones", len(Z)); T = TRI.triangulate(dict(vertices=np.array(pts), segments=np.array(sg), regions=np.array(regs)), "pAa"); log("tri", len(T["triangles"]))
 Vt, It, At = T["vertices"], T["triangles"], T["triangle_attributes"][:, 0].astype(int); cen = Vt[It].mean(1)
 # 영역 번호가 새는 곳(아주 가는 틈)은 가운데 점으로 다시 찾아요
@@ -1325,10 +1412,11 @@ far_ = np.array([walkd(FPS[b].centroid) >= 25 for b in range(len(FPS))]); ks = [
 for t, b in ks: inb[t] = all(FPS[b].contains(Point(*Vt[v])) for v in It[t])
 Yv = HF(Vt[:, 0], Vt[:, 1]); nz = K.Rnd(5)
 def nse(x, z, s_): return .5 + .5 * np.sin(x * s_ + 1.3 * np.sin(z * s_ * .7)) * np.sin(z * s_ * 1.1 + 2.0 * np.sin(x * s_ * .45 + 1))
-CZ = dict(reed=("#867e4c", "turf"), lawn=("#83a04b", "turf"), pave=("#c6c2b8", "slab"), dirt=("#b09a78", "plain"), forest=("#7a7547", "turf"), plaza=("#cbbfa9", "slab"), t_paved=("#a9836a", "bpave"), t_dirt=("#a48b66", "plain"), t_steps=("#93795a", "plain"), road=("#84817a", "asph"), alley=("#8b8880", "asph2"), arcade=("#c9c4b8", "slab"), side=("#c3beb3", "slab"), park=("#7f9a4a", "turf"), grass=("#86a04e", "turf"), wood=("#6b8440", "turf"), relig=("#7d984a", "turf"), parking=("#87847c", "asph2"), school=("#c2a880", "plain"), bank=("#84994c", "turf"), y_school=("#a8a59c", "stucco"), pitch=("#6f9a63", "turf"), play=("#b9785a", "stucco"),
+CZ = dict(reed=("#867e4c", "turf"), lawn=("#83a04b", "turf"), pave=("#c6c2b8", "slab"), dirt=("#b09a78", "plain"), forest=(S.get("forestcol", "#7a7547"), "turf"), plaza=("#cbbfa9", "slab"), t_paved=("#a9836a", "bpave"), t_dirt=("#a48b66", "plain"), t_steps=("#93795a", "plain"), road=("#84817a", "asph"), alley=("#8b8880", "asph2"), arcade=("#c9c4b8", "slab"), side=("#c3beb3", "slab"), park=("#7f9a4a", "turf"), grass=("#86a04e", "turf"), wood=("#6b8440", "turf"), relig=("#7d984a", "turf"), parking=("#87847c", "asph2"), school=("#c2a880", "plain"), bank=("#84994c", "turf"), y_school=("#a8a59c", "stucco"), pitch=("#6f9a63", "turf"), play=("#b9785a", "stucco"),
           y_conc=("#a8a59c", "stucco"), y_dirt=("#a08a6c", "plain"), y_green=("#84974f", "turf"), y_gap=("#9c9a92", "stucco"), y_lot=("#87847c", "asph2"))
 S2 = ["#b7a08f", "#c3beb3", "#b9b2a4"]
 Pa, Pn = prep(WALK), None; lift = np.array([0] + [l for _, _, l in Z])
+SEAM = S.get("seamcol"); _kv = _sd(KEEP, _sp(Vt)) if TRL and SEAM else None
 def ground(M_, sel, under=False):
     base = len(M_.p); key = {}; 
     for t in sel:
@@ -1338,6 +1426,8 @@ def ground(M_, sel, under=False):
         for v in It[t]:
             kk = (zi, v)
             if kk not in key:
+                if k == "forest" and SEAM is not None and _kv[v] < 26: w_ = float(sstep(26, 2, _kv[v])); hx = "#" + "".join(f"{int(round(int(CZ[k][0][q:q + 2], 16) * (1 - w_) + int(SEAM[q:q + 2], 16) * w_)):02x}" for q in (1, 3, 5))
+                elif k == "forest": hx = CZ[k][0]
                 x, z = Vt[v]; n1 = float(nse(x, z, .11)); n2 = float(nse(x + 40, z, .037)); c = H(hx); f = (.90 + .14 * n1) * (.95 + .1 * n2) if k not in ("side", "road", "alley", "parking", "y_lot") else .97 + .05 * n1; c = [min(1, q * f) for q in c]
                 key[kk] = len(M_.p); M_.p.append(V(x, Yv[v] + lift[zi], z)); M_.c.append(M(c, mt) if mt else c)
             ids.append(key[kk])
@@ -1348,17 +1438,17 @@ if TRL:                                                                      # �
     fz = np.array([z[1] == "forest" for z in Z] + [False])[At - 1]; near_t = prep(unary_union([TRZ.buffer(6), LAND.difference(FOR).buffer(4)])); inw &= ~(fz & ~np.array([near_t.contains(Point(*c)) if f else True for c, f in zip(cen, fz)]))
 bank = np.zeros(len(cen), bool)
 if TRL: far_t = prep(unary_union([TRZ.buffer(26), LAND.difference(FOR).buffer(12)])); bank = np.array([(not w) and f and Wb.contains(Point(*c)) and far_t.contains(Point(*c)) for c, w, f in zip(cen, inw, fz)])
-GF = Mesh(); ground(GF, np.nonzero(inw)[0]); GB = Mesh(); ground(GB, np.nonzero(bank)[0]); GO = Mesh(); ground(GO, np.nonzero(~inw & ~bank)[0]); ground(GO, np.nonzero(inb)[0], True)       # 건물 밑에도 (걷지 않는) 바닥을 깔아, 카메라가 벽을 뚫고 볼 때 바다가 비치지 않게
+GF = Mesh(); ground(GF, np.nonzero(inw)[0]); GB = Mesh(); ground(GB, np.nonzero(bank)[0]); GO = Mesh(); ground(GO, np.nonzero(~inw & ~bank)[0]); AP is not None and (b0 := len(GO.p), GO.p.extend(AP.p), GO.c.extend(AP.c), GO.i.extend(b0 + i for i in AP.i)); ground(GO, np.nonzero(inb)[0], True)       # 건물 밑에도 (걷지 않는) 바닥을 깔아, 카메라가 벽을 뚫고 볼 때 바다가 비치지 않게
 # 턱(경계석): 높이가 다른 두 구역이 맞닿은 변
 ed = {}
 for t in range(len(It)):
     if At[t] == 0: continue
     for a, b in ((0, 1), (1, 2), (2, 0)): u, v = It[t][a], It[t][b]; ed.setdefault((min(u, v), max(u, v)), []).append(t)
-CB = M("#c9c5ba", "stone"); CB2 = M("#a19e95", "stucco"); nk = 0
+CB3 = M(S.get("seamcol", "#6f7044"), "turf"); CB = M("#c9c5ba", "stone"); CB2 = M("#a19e95", "stucco"); nk = 0
 for (u, v), L in ed.items():
     if len(L) == 1:
         a = lift[At[L[0]]]; b = a - 2.5                                      # 바깥 가장자리: 아래로 내린 옷자락
-        P, Q = Vt[u], Vt[v]; (GF if inw[L[0]] else GO).quad(V(P[0], Yv[u] + a, P[1]), V(Q[0], Yv[v] + a, Q[1]), V(Q[0], Yv[v] + b, Q[1]), V(P[0], Yv[u] + b, P[1]), CB2); continue
+        P, Q = Vt[u], Vt[v]; (GF if inw[L[0]] else GO).quad(V(P[0], Yv[u] + a, P[1]), V(Q[0], Yv[v] + a, Q[1]), V(Q[0], Yv[v] + b, Q[1]), V(P[0], Yv[u] + b, P[1]), CB3 if Z[At[L[0]] - 1][1] in ("forest", "t_dirt", "t_steps", "meadow", "bank", "park", "grass", "lawn", "wood") else CB2); continue
     a, b = lift[At[L[0]]], lift[At[L[1]]]
     if abs(a - b) < .025 or (inb[L[0]] and inb[L[1]]): continue
     hi, lo = max(a, b), min(a, b); P, Q = Vt[u], Vt[v]; MM = GF if inw[L[0]] or inw[L[1]] else GO; side = "side" in (Z[At[L[0]] - 1][1], Z[At[L[1]] - 1][1]); MM.quad(V(P[0], Yv[u] + hi, P[1]), V(Q[0], Yv[v] + hi, Q[1]), V(Q[0], Yv[v] + lo - .02, Q[1]), V(P[0], Yv[u] + lo - .02, P[1]), CB if side else CB2); nk += 1
@@ -1394,6 +1484,6 @@ n1 = pack_mesh(GF, sky, tile, "town-land", packs, nodes); pack_mesh(GB, sky, til
 n6 = pack_facades(W.F, sky, tile, "town-wall", packs, nodes); n7 = pack_facades(W.FN, sky, 180, "town-nowalk-farwall", packs, nodes)
 fol = {k: list(v) for k, v in FOLIAGE.items() if v}; rnd2 = lambda L: [[round(float(q), 2) for q in p] for p in L]
 SP = {k: [round(q[0], 2), round(hf(*q) + .04, 2), round(q[1], 2)] for k, q in S.get("spots", {}).items()}
-extras = {"fencesOff": FOFF, "spots": SP, "foliage": fol, "signs": W.signs, "fences": [f for f in W.fences], "night": {"glow": {"lamp": W.lamps, "shop": W.shopglow, "ball": W.balls, "red": rnd2(getattr(W, "lamps_red", []))}}, "lines": W.lines, "drive": DRV, **{k: S[k] for k in ("hide", "cell", "hide_city", "minWalkY") if k in S}, **({"cellPhone": S["cell_phone"]} if "cell_phone" in S else {}), **({"keep": [[[round(a, 1), round(b, 1)] for a, b in list(p.simplify(1).exterior.coords)[:-1]] for p in polys(S.get("keepjs", KEEP))]} if "hide" in S else {}), **({"treeOff": [[[round(a, 1), round(b, 1)] for a, b in list(p.simplify(.4).exterior.coords)[:-1]] for p in polys(S["treeoff"])]} if "treeoff" in S else {}), "cut": [[round(a, 2), round(b, 2)] for a, b in list(OUT0.exterior.coords)[:-1]], "drop": [[round(a, 2), round(b, 2)] for a, b in list(OUT0.buffer(-1, join_style=2).exterior.coords)[:-1]]}
+extras = {"fencesOff": FOFF, "spots": SP, "foliage": fol, "signs": W.signs, "fences": [f for f in W.fences], "night": {"glow": {"lamp": W.lamps, "shop": W.shopglow, "ball": W.balls, "red": rnd2(getattr(W, "lamps_red", []))}}, "lines": W.lines, "drive": DRV, **{k: S[k] for k in ("hide", "cell", "hide_city", "minWalkY", "wipeBig", "wipeBox") if k in S}, **({"cellPhone": S["cell_phone"]} if "cell_phone" in S else {}), **({"keep": [[[round(a, 1), round(b, 1)] for a, b in list(p.simplify(1).exterior.coords)[:-1]] for p in polys(S.get("keepjs", KEEP))]} if "hide" in S else {}), **({"treeOff": [[[round(a, 1), round(b, 1)] for a, b in list(p.simplify(.4).exterior.coords)[:-1]] for p in polys(S["treeoff"])]} if "treeoff" in S else {}), "cut": [[round(a, 2), round(b, 2)] for a, b in list(OUT0.exterior.coords)[:-1]], "drop": [[round(a, 2), round(b, 2)] for a, b in list(OUT0.buffer(-1, join_style=2).exterior.coords)[:-1]]}
 _write_packed(OUTF, f"{name} town", packs, nodes, list(range(len(nodes))), extras)
 log("tris land", n1, n2, "solid", n3, "far", n4, "fine", n5, "walls", n6, n7, "signs", len(W.signs), "trees", len(fol.get("trees", [])), "size", os.path.getsize(OUTF) // 1024, "KB")

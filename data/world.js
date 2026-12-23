@@ -326,7 +326,7 @@ window.INCHEON_GO_WORLD = {
       // 걸어 보기: 코드로 만든 문학산 꼭대기 장면 (tools/make_walk_munhaksan.py, 사진을 눈으로 보고 맞춘 어림 모형)
       // 산허리 쉼터 → 콘크리트 산길(또는 나무 계단) → 문학산성 성벽 → 꼭대기 마당(표지석·봉수대·우물·역사관) → 남쪽 전망 데크
       walk: {
-        model: { url: "./assets/walk/munhaksan.glb?v=20261223d", parts: "./assets/walk/munhaksan-movers.glb?v=20261223d", town: "./assets/walk/munhak-town.glb?v=20261224a", brightness: 0.95 },
+        model: { url: "./assets/walk/munhaksan.glb?v=20261223d", parts: "./assets/walk/munhaksan-movers.glb?v=20261223d", town: "./assets/walk/munhak-town.glb?v=20261224b", brightness: 0.95 },
         start: "start",
         ambience: "산꼭대기 바람 새소리",
         neighbors: [{ id: "munhak-stadium", at: [560, -270] }],   // 꼭대기에서 내려다보이는 문학경기장(실제로는 동쪽으로 약 1.2 km — 보이게 당겨 놓았어요)
@@ -788,7 +788,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start",
         ambience: "해협 바다 바람 숲",
-        model: { url: "./assets/walk/gwangseongbo.glb?v=20261222f", parts: "./assets/walk/gwangseongbo-movers.glb?v=20261222f", town: "./assets/walk/gwangseong-town.glb?v=20261224b", brightness: 0.95 },
+        model: { url: "./assets/walk/gwangseongbo.glb?v=20261222f", parts: "./assets/walk/gwangseongbo-movers.glb?v=20261222f", town: "./assets/walk/gwangseong-town.glb?v=20261224c", brightness: 0.95 },
         fragments: [
           { spot: "stone", title: "강화도의 53돈대", text: "강화도 바닷가에는 돈대가 53곳이나 있었어요. 그중 대부분은 1679년(숙종 5년)에 1만 명이 넘는 군사와 스님들이 40일 만에 쌓았대요. 광성보도 이렇게 섬을 빙 둘러 지키던 요새 가운데 하나예요.", michu: "표지석에 '광성보'라고 쓰여 있지? 여기서부터 요새 탐험 시작이야!" },
           { spot: "gate", title: "광성보와 안해루", text: "광성보는 조선 효종 때(1658년) 강화도 바닷길을 지키려고 만든 요새예요. 성문 위 누각 '안해루'에는 바다를 다스려 지킨다는 뜻이 담겨 있어요.", michu: "성문 위 누각 좀 봐! 처마 끝이 버선코처럼 올라갔어." },
@@ -819,7 +819,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start", startLook: "gate", startPitch: .12, startDistance: 8,
         ambience: "산 새소리 바람 숲",
-        model: { url: "./assets/walk/jeondeung.glb?v=20261224a", parts: "./assets/walk/jeondeung-movers.glb?v=20261224a", town: "./assets/walk/jeondeung-town.glb?v=20261224a", port: "dapdong", brightness: 0.95 },
+        model: { url: "./assets/walk/jeondeung.glb?v=20261224a", parts: "./assets/walk/jeondeung-movers.glb?v=20261224a", town: "./assets/walk/jeondeung-town.glb?v=20261224b", port: "dapdong", brightness: 0.95 },
         fragments: [
           { spot: "f-wall", title: "세 아들이 쌓은 성, 삼랑성", text: "이 산성의 이름은 '삼랑성'이에요. '세 사내의 성'이라는 뜻이지요. 단군의 세 아들이 쌓았다는 이야기가 전해져요. 솥의 세 발처럼 봉우리가 셋이라 '정족산성'이라고도 불러요.", michu: "절에 가는데 성문부터 지나네! 절을 산성이 꼭 안고 있어." },
           { spot: "f-ginkgo", title: "열매를 맺지 않는 은행나무", text: "수백 년을 산 커다란 은행나무예요. 옛날에 나라에서 열매를 너무 많이 바치라고 했대요. 그러자 스님들이 차라리 열매가 열리지 않게 해 달라고 빌었지요. 그 뒤로 열매를 맺지 않는다는 이야기가 전해져요.", michu: "나무가 사람들 마음을 알아준 걸까? 가을에 잎이 노랗게 물들면 정말 멋져!" },
