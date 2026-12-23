@@ -1527,7 +1527,7 @@ async function buildWorld(def) {
     harbor.traverse((o) => { if (o.isMesh && (o.name || o.parent?.name || "").startsWith("harbor-lod")) { o.visible = true; if (harbor.userData.wall) o.material = harbor.userData.wall; } });
   }
   if (harbor) { root.add(harbor); extras.farView = null; extras.ground = false; extras.backdrop = []; }   // 실제 지도로 만든 먼 풍경이 있으면 어림 배경(둘레 땅·마을·섬) 대신 써요
-  if (movers && T?.drive) movers.scene.traverse((o) => { const q = o.userData?.kind === "drive" && T.drive[o.userData.lane]; if (q) o.userData.path = q; });   // 이어진 큰길 끝까지 달려요
+  if (movers && T?.drive) movers.scene.traverse((o) => { const q = o.userData?.kind === "drive" && T.drive[o.userData.lane]; if (q) { if (!o.userData.path) o.userData.stop = null; o.userData.path = q; } });   // 이어진 큰길 끝까지 달려요
   if (movers) {
     root.add(movers.scene);
     movers.scene.traverse((o) => {
@@ -1544,7 +1544,7 @@ async function buildWorld(def) {
   const ground = extras.ground || {};
   if (ground !== false && extras.ground !== false) {
     const field = new THREE.Mesh(makeFieldGeometry(ground.noCanal ? null : extras.canal, ground.hole, ground.holes), new THREE.MeshStandardMaterial({ color: new THREE.Color(ground.color || "#7fa35e"), roughness: 1 }));
-    field.position.y = typeof ground.y === "number" ? ground.y : -0.3; field.receiveShadow = true; field.userData.layer = "ground"; root.add(field);
+    field.position.y = (typeof ground.y === "number" ? ground.y : -0.3) - (T ? .35 : 0); field.receiveShadow = true; field.userData.layer = "ground"; root.add(field);
     if (ground.mottle) { field.material.map = mottleTexture(); field.material.needsUpdate = true; }   // 잔디처럼 얼룩진 들판(공원 잔디와 이어지게)
     if (ground.water || plain) addWaterShader(field.material, null, false, plain); if (plain && !extras.cityBox && [].concat(extras.backdrop || "towers").includes("towers")) cityGround(field.material, new THREE.Box3().setFromObject(statics.scene)); // 둘레가 바다면 바다도 일렁여요
   }

@@ -1230,7 +1230,7 @@ window.INCHEON_GO_WORLD = {
         fwLift: 35,   // 불꽃놀이: 가로수 위로 보이게 더 높이 쏘아요
         startTurn: 0.25,   // 첫 화면: 정문 간판과 가로수 길이 곧장 보이게
         ambience: "열린 공원 잔디밭 사람들",
-        model: { url: "./assets/walk/campmarket.glb?v=20261223d", parts: "./assets/walk/campmarket-movers.glb?v=20261223d", brightness: 0.95 },
+        model: { url: "./assets/walk/campmarket.glb?v=20261223d", parts: "./assets/walk/campmarket-movers.glb?v=20261223d", town: "./assets/walk/camp-town.glb?v=20261224a", brightness: 0.95 },
         fragments: [
           { spot: "gate", title: "옛 정문과 '정지' 표지판", text: "광복 뒤 이곳은 오랫동안 미군 기지였어요. 정문에는 한글과 영어로 '정지 STOP'이라고 쓴 표지판이 서 있었고, 허락받은 사람만 들어갈 수 있었어요.", michu: "옛날엔 여기서 꼭 멈춰야 했대. 이제는 우리도 들어갈 수 있어!" },
           { spot: "wall", title: "허문 담장과 옛 사진", text: "높은 담장과 철조망 때문에 사람들은 80년 넘게 안을 볼 수 없었어요. 2019년부터 땅을 돌려받기 시작했고, 2020년 10월 처음으로 시민에게 문을 열었어요. 담장을 허문 자리에 옛 사진들을 걸어 두었어요.", michu: "사진 속에 옛날 공장이랑 기지 모습이 보여!" },
@@ -1325,7 +1325,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start", startLook: "front", startPitch: .10, startDistance: 8,
         ambience: "한옥 산 새소리 바람",
-        model: { url: "./assets/walk/dohobu.glb?v=20261224a", parts: "./assets/walk/dohobu-movers.glb?v=20261224a", town: "./assets/walk/dohobu-town.glb?v=20261224a", port: "dapdong", brightness: 0.95 },
+        model: { url: "./assets/walk/dohobu.glb?v=20261224a", parts: "./assets/walk/dohobu-movers.glb?v=20261224a", town: "./assets/walk/dohobu-town.glb?v=20261224b", port: "dapdong", brightness: 0.95 },
         fragments: [
           { spot: "d-hwado", title: "옛 지도를 보고 다시 지은 관아", text: "관아는 옛날의 관청이에요. 지금 둘러보는 건물들은 2001년에 인천시가 새로 지은 거예요. 조선 시대에 그린 지도 '화도진도'를 보고 객사와 동헌 같은 건물 일곱 채를 되살렸어요. 옛 모습과 똑같지는 않지만, 관아가 어떤 곳이었는지 느껴 볼 수 있어요.", michu: "옛날 지도 한 장이 이렇게 큰 집들을 다시 불러냈구나!" },
           { spot: "d-amun", title: "도호부가 뭘까?", text: "조선 시대에는 나라를 여러 고을로 나누어 다스렸어요. '도호부'는 그 가운데 꽤 큰 고을이에요. 옛 아문을 본떠 지은 이 이층 문은 관아의 정문이에요. '아문'이라고 불러요.", michu: "사또 납시오! 이층 누각이라 멀리서도 잘 보이겠다." },
@@ -1561,7 +1561,7 @@ window.INCHEON_GO_WORLD = {
         },
         start: "start",
         ambience: "소래포구 어시장 사람들",
-        model: { url: "./assets/walk/sorae.glb?v=20261222f", parts: "./assets/walk/sorae-movers.glb?v=20261222f", brightness: 0.95 },
+        model: { url: "./assets/walk/sorae.glb?v=20261222f", parts: "./assets/walk/sorae-movers.glb?v=20261222f", town: "./assets/walk/sorae-town.glb?v=20261224a", brightness: 0.95 },
         fragments: [
           { spot: "train", title: "수인선 꼬마기차", text: "1937년부터 1995년까지 수원과 인천을 오가던 수인선 기차가 소래역에 섰어요. 철길 폭이 76.2cm로 좁아서 '꼬마기차'라고 불렀어요. 소금과 젓갈도 실어 날랐답니다.", michu: "칙칙폭폭! 이렇게 작은 기차에 사람도 짐도 가득 탔대!" },
           { spot: "museum", title: "소래역사관", text: "2012년 6월에 문을 연 남동구의 첫 공립박물관이에요. 소래갯벌, 소래포구, 소래염전, 수인선 협궤열차 네 가지 이야기로 사라져 가는 소래의 옛 모습을 모아 두었어요. 안에는 실제의 70% 크기로 다시 만든 협궤열차도 있어요.", michu: "붉은 벽돌 탑이 있는 건물이 역사관이야! 안에도 꼬마기차가 있대." },
