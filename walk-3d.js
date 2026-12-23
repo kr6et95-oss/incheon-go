@@ -2203,8 +2203,13 @@ function dropWater(o) {
   g.setIndex(keep);
 }
 function loadNeighbors(list, root, url, grid) {
-  for (const nb of list) {
-    loader.loadAsync(url(nb.def.model.url)).then((gltf) => {
+  // 그 건물로 바로 들어왔으면(트라이볼·G타워 등) 그 건물부터 세우고, 나머지는 그다음에 불러와요
+  const mine = list.filter((nb) => nb.def.id === wantedId), rest = list.filter((nb) => nb.def.id !== wantedId);
+  if (mine.length) Promise.race([Promise.all(mine.map((nb) => loadNeighbor(nb, root, url, grid))), new Promise((r) => setTimeout(r, 6000))]).then(() => rest.forEach((nb) => loadNeighbor(nb, root, url, grid)));
+  else rest.forEach((nb) => loadNeighbor(nb, root, url, grid));
+}
+function loadNeighbor(nb, root, url, grid) {
+    return loader.loadAsync(url(nb.def.model.url)).then((gltf) => {
       // 모형에 딸린 넓고 납작한 땅 사진판(위성 사진·자리 사진)은 걸어 보기 들판과 겹쳐 울퉁불퉁해 보여서 숨겨요
       gltf.scene.updateMatrixWorld(true);
       gltf.scene.traverse((o) => {
@@ -2234,7 +2239,6 @@ function loadNeighbors(list, root, url, grid) {
       g.userData.layer = `nb:${nb.def.id}`; root.add(g); fadeIn(fade);
       if (walkable && grid?.addObject) { root.updateMatrixWorld(true); grid.addObject(g, ["water"], ["ground"]); grid.findHomeAgain?.(); }   // 동산 위·계단을 걷고, 흰 벽은 막혀요
     }).catch(() => { /* 못 불러와도 걷기는 계속 */ });
-  }
 }
 
 // 사진·AI 질감 모형(트라이볼·G타워 등)을 공원의 낮은 다각형 그림체에 맞춰요:
@@ -3863,7 +3867,7 @@ async function open(id) {
   trimWalkCache();
   setupFun(data); note.setup(data, def);
   me.route = me.final = null; me.cardOpen = false;
-  const st = data.spots[def.walk.start] || [0, 0, 0];
+  const st = def.walk.startAt || data.spots[def.walk.start] || [0, 0, 0];   // startAt: 모형에 자리 이름이 없을 때 [x, 높이, z]
   me.pos.set(st[0], 0, st[2]); me.h = data.grid.dropAt(st[0], st[2], st[1]); me.goal = null; me.moving = false; me.trail = []; me.hops = null;
   // 시작 자리가 물·벽 속이면 가장 가까운 땅으로 옮겨요
   if (data.grid.surface(me.pos.x, me.pos.z, me.h) === null) { const n = data.grid.nearest(st[0], st[2], st[1]); if (n) { me.pos.set(n[0], 0, n[1]); me.h = n[2]; } }
@@ -3887,7 +3891,7 @@ async function open(id) {
   waterUniforms.uBlock.value = 0;
   view.target.set(me.pos.x, me.h + HOVER, me.pos.z);
   // 입구에서 대표 건물을 향해 서요. 조각을 이미 주웠어도 같은 풍경이 보이게 해요.
-  const focus = data.spots[entry.startLook];
+  const focus = Array.isArray(entry.startLook) ? entry.startLook : data.spots[entry.startLook];
   if (focus) {
     view.yaw = Math.atan2(me.pos.x - focus[0], me.pos.z - focus[2]);
     me.dir.set(-Math.sin(view.yaw), 0, -Math.cos(view.yaw));
@@ -4411,10 +4415,10 @@ function sendReact(i) {
   showEmoji(michu, i, 1.5); sound("pick");
   shareMore({ e: i, k: skyNow() });
 }
-function myMask() { let m = 0; world?.frags.forEach((f, k) => { if (f.taken && k < 30) m |= 1 << k; }); return m >>> 0; }
+function myMask(from = 0) { let m = 0; world?.frags.forEach((f, k) => { if (f.taken && k >= from && k < from + 30) m |= 1 << (k - from); }); return m >>> 0; }   // 숫자 하나에 서른 개씩: 0~29 는 f, 30~59 는 g
 function shareMore(extra = null) {
   const room = together.room; if (!room?.sendMore || !world) return;
-  social.mine = { ...social.mine, f: myMask(), ...(extra || {}) };
+  social.mine = { ...social.mine, f: myMask(), g: myMask(30), ...(extra || {}) };
   const key = JSON.stringify(social.mine); if (key === social.sentMore) return;
   social.sentMore = key; room.sendMore(social.mine);
 }
@@ -4606,10 +4610,11 @@ function advanceHillWalk() {
   const [x,z,y] = trail.to;
   walkTo(x,z,false,y);
 }
+// 지금 걷는 곳 이름: 가장 가까운 조각의 주인. 들어온 곳, 그다음 이름난 건물(바탕 장면이 아닌 곳)을 조금 더 쳐 줘서 이름이 자꾸 바뀌지 않게 해요
 function updateZone(t) {
   if (!world?.def?.members || t < zoneAt) return; zoneAt = t + 1;
   let best = null, bd = Infinity;
-  for (const f of world.frags) { if (!f.owner) continue; const dd = (f.pos.x - me.pos.x) ** 2 + (f.pos.z - me.pos.z) ** 2; if (dd < bd) { bd = dd; best = f; } }
+  for (const f of world.frags) { if (!f.owner) continue; const dd = ((f.pos.x - me.pos.x) ** 2 + (f.pos.z - me.pos.z) ** 2) * (f.owner === world.landId ? .16 : f.owner === world.id ? 1 : .36); if (dd < bd) { bd = dd; best = f; } }
   if (!best || best.owner === (world.zone || world.landId)) return;
   world.zone = best.owner; ui.name.textContent = best.ownerName || world.def.name; updateCount();
 }
@@ -4623,9 +4628,9 @@ function updateCount() {
   }
   // 함께 걷는 중이면 지금 같이 있는 친구들이 찾은 조각까지 모아 '우리 반'으로 세어요
   if (together.room && total) {
-    const n = Math.min(total, 30); let m = myMask(), cls = 0;
-    for (const v of social.more.values()) m |= (Number(v?.f) >>> 0);
-    for (let k = 0; k < n; k++) if (m & (1 << k)) cls++;
+    const n = Math.min(total, 60); let m = myMask(), m2 = myMask(30), cls = 0;
+    for (const v of social.more.values()) { m |= (Number(v?.f) >>> 0); m2 |= (Number(v?.g) >>> 0); }
+    for (let k = 0; k < n; k++) if ((k < 30 ? m : m2) & (1 << (k % 30))) cls++;
     txt += ` · 우리 반 ${cls}/${n}`;
     if (cls >= n && social.more.size && !social.cheered) { social.cheered = true; cheerClass(n); }
   }
@@ -4823,7 +4828,7 @@ function updateFunButtons(t) {
   const R = fun.ride, busy = !!(R || fun.plan), d = (q) => (q ? Math.hypot(q[0] - me.pos.x, q[1] - me.pos.z) : Infinity);
   if (fun.btn.hill) {
     const south = fun.btn.club && (nearClub() || (me.pos.x > 380 && me.pos.z > 0));
-    fun.btn.hill.hidden = !!fun.show || !!world.hillWalk?.club || (!world.hillWalk && !!south);
+    fun.btn.hill.hidden = !!fun.show || !!world.hillWalk?.club || (!world.hillWalk && (!!south || me.pos.z > 130));   // 개항장 거리·아트플랫폼에서는 길이 멀어 숨겨요
     if (fun.btn.club) {
       fun.btn.club.hidden = !!fun.show || (world.hillWalk ? !world.hillWalk.club : me.pos.x < 300);
       fun.btn.club.textContent = world.hillWalk?.club ? "■ 걷기 중지" :

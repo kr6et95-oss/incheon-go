@@ -181,6 +181,17 @@ window.INCHEON_GO_WORLD = {
           ],
         },
       },
+      // 걸어 보기: 송도 센트럴파크 장면을 함께 써요. 자리(at)는 장면 좌표 [동쪽, 높이, 남쪽] m 예요.
+      walk: {
+        scene: "central-park",
+        startAt: [402, 0, -168], startLook: [337, 0, -235], startPitch: -.05, startDistance: 12, startShift: [0, 0],
+        ambience: "수로 공원 새들",
+        fragments: [
+          { spot: "gt-name", at: [389.1, 0, -181.5], title: "G는 무슨 뜻일까", text: "G는 Green(초록)·Global(세계)·Growth(성장)를 뜻해요. 자연을 아끼며 세계와 함께 자라자는 마음을 담았어요.", michu: "Giant의 G인 줄 알았어. 진짜 크잖아!" },
+          { spot: "gt-high", at: [372, 0, -168], title: "33층, 약 146미터", text: "땅 위로 33층, 땅속으로 2층이에요. 높이는 약 146m로, 한 층이 평균 4.4m쯤 되는 셈이에요.", michu: "고개를 끝까지 젖혀도 꼭대기가 잘 안 보여!" },
+          { spot: "gt-gcf", at: [421, 0, -188], title: "지구를 지키는 기금", text: "이곳에는 개발도상국이 기후 위기에 대응하도록 돕는 국제기구, 녹색기후기금(GCF) 사무국이 있어요. 송도·영종·청라를 돌보는 인천경제자유구역청도 여기 있어요.", michu: "송도에서 온 세계 지구 걱정을 함께 하는구나." },
+        ],
+      },
     },
     {
       id: "tribowl",
@@ -206,6 +217,17 @@ window.INCHEON_GO_WORLD = {
       map: {
         clearing: [126.6344, 37.39379, 126.63533, 37.39472], site: [[[126.634807,37.394637],[126.634656,37.394604],[126.634491,37.39449],[126.634462,37.394354],[126.634522,37.394202],[126.634723,37.394125],[126.634671,37.393944],[126.634689,37.393892],[126.634735,37.393873],[126.634878,37.393917],[126.634934,37.394098],[126.635136,37.394184],[126.635186,37.394267],[126.635137,37.394345],[126.634985,37.394319],[126.634918,37.394348],[126.634901,37.394561],[126.634866,37.394615]]],
         hideFeatureIds: [3135555572],
+      },
+      // 걸어 보기: 송도 센트럴파크 장면을 함께 써요. 자리(at)는 장면 좌표 [동쪽, 높이, 남쪽] m 예요.
+      walk: {
+        scene: "central-park",
+        startAt: [428, 0, 4], startLook: [386, 0, -38], startPitch: .1, startDistance: 11, startShift: [0, 0],
+        ambience: "수로 공원 새들",
+        fragments: [
+          { spot: "tb-water", at: [406.6, 0, -18.6], title: "물 위에 뜬 그릇", text: "트라이볼은 네모난 연못 위에 떠 있는 것처럼 보여요. 건물 아래를 지나는 긴 다리로 들어가요.", michu: "물에 비친 그릇까지 세면 모두 여섯 개야!" },
+          { spot: "tb-shell", at: [402, 0, -64], title: "거꾸로 지은 건물", text: "보통 건물은 바닥이 평평하고 지붕이 둥글어요. 트라이볼은 반대로 지붕이 평평하고 바닥이 그릇처럼 둥근 '역쉘' 구조예요.", michu: "바닥이 둥글면 안에서 미끄럼을 타게 될까?" },
+          { spot: "tb-three", at: [362, 0, -27], title: "세 그릇의 뜻", text: "이름은 셋(Tri)과 그릇(Bowl)을 합친 말이에요. 세 그릇은 인천경제자유구역인 송도·영종·청라를 뜻해요. 안에서는 공연과 전시가 열려요.", michu: "송도, 영종, 청라! 손가락으로 하나씩 꼽아 봐." },
+        ],
       },
     },
 
@@ -240,6 +262,17 @@ window.INCHEON_GO_WORLD = {
       // keepFlat: 걸어 보기에서도 바닥판(잔디·분홍 길·마당)과 넓은 지붕을 숨기지 않아요
       model: { url: "./assets/writing-museum/writing-museum.glb?v=25", fit: "none", recenter: false, groundShadow: false, brightness: 0.9, keepFlat: true, walkable: true },
       map: { clearing: [126.6369, 37.3935, 126.6394, 37.3955], site: [[[126.637729,37.395211],[126.637344,37.394843],[126.637948,37.394429],[126.637945,37.394375],[126.63785,37.394316],[126.637779,37.394122],[126.638471,37.393671],[126.638656,37.394525],[126.638636,37.394638],[126.638666,37.394757],[126.638599,37.394805],[126.638471,37.394797],[126.638434,37.394834],[126.638461,37.394923],[126.638218,37.39509],[126.638113,37.395009],[126.638036,37.395004]]], groupedFeatureIds: [3128958850] },
+      // 걸어 보기: 송도 센트럴파크 장면을 함께 써요. 자리(at)는 장면 좌표 [동쪽, 높이, 남쪽] m 예요.
+      walk: {
+        scene: "central-park",
+        startAt: [652, 0, -30], startLook: [688, 0, -58], startPitch: .14, startDistance: 11, startShift: [0, 0],
+        ambience: "수로 공원 새들",
+        fragments: [
+          { spot: "wm-pages", at: [665, 0, -66], title: "흰 두루마리 건물", text: "'페이지스'라는 이름의 이 건물은 흰 두루마리를 펼친 모양이에요. 공원과 어우러지도록 낮게 지었어요.", michu: "벽이 종이처럼 돌돌 말려 있어!" },
+          { spot: "wm-third", at: [687, 0, -43], title: "세계에서 세 번째 문자 박물관", text: "2023년 6월에 문을 열었어요. 프랑스와 중국에 이어 세계에서 세 번째로 생긴 문자 전문 박물관이에요.", michu: "한글을 만든 나라니까 문자 박물관이 잘 어울려." },
+          { spot: "wm-treasure", at: [692, 0, -14], title: "점토판부터 인쇄된 책까지", text: "쐐기 문자를 새긴 '원형 배 점토판'과, 유럽에서 금속활자로 처음 인쇄한 책인 '구텐베르크 42행 성서'가 이곳에 있어요.", michu: "옛날 사람이 진흙에 꾹꾹 눌러 쓴 글씨라니, 만나 보고 싶다!" },
+        ],
+      },
     },
     {
       id: "art-center",
@@ -424,6 +457,17 @@ window.INCHEON_GO_WORLD = {
       // 지도 건물(OpenFreeMap): 역사관은 높이 5 m 건물 여러 채와 한 feature 로 묶여 있고, 윤곽도 실제보다 북서쪽으로 약 25 m 어긋나 있어요.
       // 그 feature 를 숨기고, 이 범위 밖의 다른 건물(관광안내소 등)은 다시 그립니다.
       map: { clearing: [126.63535, 37.392356, 126.636439, 37.39328], site: [[[126.636046,37.393168],[126.635413,37.392882],[126.635788,37.392356],[126.635933,37.39242],[126.636002,37.392417],[126.636439,37.392616]]], groupedFeatureIds: [3128958850] },
+      // 걸어 보기: 송도 센트럴파크 장면을 함께 써요. 자리(at)는 장면 좌표 [동쪽, 높이, 남쪽] m 예요.
+      walk: {
+        scene: "central-park",
+        startAt: [470, 0, 82], startLook: [485, 0, 122], startPitch: .12, startDistance: 11, startShift: [0, 0],
+        ambience: "수로 공원 새들",
+        fragments: [
+          { spot: "cm-2009", at: [496.9, 0, 80.6], title: "도시축전 때 지은 건물", text: "2009년 인천세계도시축전 때 지은 건물이에요. 지금은 인천이 작은 항구에서 큰 도시로 자라 온 이야기를 보여 줘요.", michu: "센트럴파크와 나이가 같은 건물이야!" },
+          { spot: "cm-floors", at: [512, 0, 100], title: "층마다 다른 인천", text: "1층에는 근대 도시 인천, 2층에는 인천 모형, 3층에는 송도·영종·청라 모형이 있어요.", michu: "하늘을 나는 새처럼 인천을 내려다볼 수 있겠다." },
+          { spot: "cm-songdo", at: [458, 0, 100], title: "송도라는 이름", text: "송도는 원래 옥련동 바닷가를 부르던 이름이에요. 1937년에 송도유원지가 생겼다가 2011년에 문을 닫았고, 바다를 메운 새 도시가 그 이름을 이어받았어요.", michu: "이름도 이사를 다니는구나!" },
+        ],
+      },
     },
 
     // ---- 아래 랜드마크는 3D 모델을 기다리는 자리입니다. -----------------------
@@ -462,6 +506,17 @@ window.INCHEON_GO_WORLD = {
       // 지도 모형은 걸어보기 장면에서 오려 온 것 (tools/make_map_from_walk.py). 자리는 OpenStreetMap 건물 윤곽 그대로예요.
       model: { url: "./assets/jajang-museum/jajang-museum-map.glb?v=20261223g", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.61797, 37.47468, 126.61846, 37.47508], site: [[[126.618209,37.475002],[126.618395,37.474907],[126.618241,37.474703],[126.618033,37.4748]]], groupedFeatureIds: [4689259600, 10683119630] },
+      // 걸어 보기: 차이나타운·개항장 장면을 함께 써요. 자리는 tools/chinatown_port.py 가 정해요.
+      walk: {
+        scene: "paeru",
+        startAt: [18.4, 8.90, 91.4], startLook: [12.0, 0, 82.4], startPitch: 0.12, startDistance: 7,
+        ambience: "차이나타운 골목 사람들",
+        fragments: [
+          { spot: "j-sign", title: "공화춘이라는 이름", text: "중국 산둥에서 온 우희광이 연 음식점이에요. 처음 이름은 '산동회관'이었는데, 1912년 무렵 중화민국이 세워지던 때 '공화춘'으로 바꾸었어요.", michu: "간판 글씨가 세 글자야. 共和春, 오른쪽부터 읽어 봐!" },
+          { spot: "j-door", title: "음식점에서 박물관으로", text: "공화춘은 1983년에 문을 닫았어요. 건물은 2006년에 국가등록문화유산이 되었고, 2012년 4월 짜장면박물관으로 다시 문을 열었어요.", michu: "문 닫은 가게가 박물관이 됐네. 짜장면 냄새가 나는 것 같아!" },
+          { spot: "j-side", title: "항구에서 먹던 국수", text: "짜장면은 인천항에서 일하던 중국 사람들이 먹던 산둥 지방 국수에서 시작됐어요. 한국 사람 입맛에 맞게 바뀌면서 지금의 까만 짜장면이 되었어요.", michu: "배에서 짐 나르다가 후루룩! 빨리 먹기 좋았겠다." },
+        ],
+      },
     },
     {
       id: "dapdong",
@@ -484,7 +539,7 @@ window.INCHEON_GO_WORLD = {
         start: "start", startLook: "towers", startPitch: .1, startDistance: 6,
         ambience: "성당 종소리 공원 새들 사람들",
         // 먼 풍경은 차이나타운 장면의 것을 이 장면 좌표로 옮겨 써요: harborAt = [x, z, 돌림, 높이]. harborCut 안의 먼 땅은 비우고, harborDrop 안에 걸친 먼 건물은 통째로 빼요.
-        model: { url: "./assets/walk/dapdong.glb?v=20261219k", parts: "./assets/walk/dapdong-movers.glb?v=20261219k", harbor: "./assets/walk/harbor.glb?v=20261219a", harborMap: "./assets/walk/harbor-map.webp?v=20261216b",
+        model: { url: "./assets/walk/dapdong.glb?v=20261219k", parts: "./assets/walk/dapdong-movers.glb?v=20261219k", harbor: "./assets/walk/harbor.glb?v=20261223p", harborMap: "./assets/walk/harbor-map.webp?v=20261223p",
           harborAt: [-1080.9217, -364.3913, 0.1158, -24.73], harborCut: [[-125.25, -82.0], [64.0, -82.0], [64.0, 62.0], [-88.0, 62.0], [-163.07, 21.5]], harborDrop: [[-124.2, -80.5], [-161.22, 20.8], [-87.62, 60.5], [62.5, 60.5], [62.5, -80.5]], port: "dapdong", brightness: 1 },
         fragments: [
           { spot: "stairs", title: "답동 언덕", text: "성당은 '답동'이라는 동네의 언덕 위에 있어요. 옛날 이 근처에 논이 많아 '논골'이라 불렀는데, 그 이름을 한자로 바꾼 것이 '답동'이라고 전해져요.", michu: "계단 끝까지 올라가 보자! 언덕 위라서 탑이 훨씬 높아 보여." },
@@ -507,14 +562,25 @@ window.INCHEON_GO_WORLD = {
       name: "인천개항박물관",
       englishName: "OPEN PORT MUSEUM",
       caption: "1899 · 옛 일본 제1은행",
-      // OpenFreeMap 건물 윤곽(약 16×12m)에 위치·방향·크기를 맞췄습니다. 정면은 신포로23번길(북동쪽)을 봅니다.
+      // OpenStreetMap 건물 윤곽(약 16×12m) 그대로예요. 정면은 신포로23번길(북동쪽)을 봅니다.
       center: [126.620603, 37.47327],
       height: 9,
-      camera: { zoom: 18.6, pitch: 62, bearing: -145 },
-      // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/open-port-museum/ATTRIBUTION.md 참고.
-      model: { url: "./assets/open-port-museum/open-port-museum.glb?v=20261208cl", shine: "glass", fit: "footprint", footprint: [16, 12], headingDeg: -145, brightness: 0.85 },
+      camera: { zoom: 19.1, pitch: 60, bearing: 214 },
+      // 코드로 만든 모델: 걸어보기 장면과 같은 코드(tools/make_port_map.py → chinatown_port.py). 사진은 모양 참고만 했어요.
+      model: { url: "./assets/open-port-museum/open-port-museum-map.glb?v=20261223p", fit: "none", recenter: false, headingDeg: 0, groundShadow: false, brightness: 0.92 },
       // 지도에 그려지는 회색 건물 상자를 숨깁니다. (여러 건물이 한 id 로 묶여 있어 범위로 지정)
-      map: { clearing: [126.620467, 37.473189, 126.620699, 37.47336], site: [[[126.620544,37.473339],[126.620528,37.473308],[126.62049,37.473281],[126.620639,37.473191],[126.620699,37.47324],[126.620629,37.473287],[126.620562,37.47331]]], groupedFeatureIds: [187729360] },
+      map: { clearing: [126.620422,37.473169,126.62076,37.473435], site: [[[126.620552,37.473435],[126.62076,37.473323],[126.62063,37.473169],[126.620422,37.473281]]], groupedFeatureIds: [187729360] },
+      // 걸어 보기: 차이나타운·개항장 장면을 함께 써요. 자리는 tools/chinatown_port.py 가 정해요.
+      walk: {
+        scene: "paeru",
+        startAt: [227.0, 7.60, 230.2], startLook: [230.7, 0, 241.6], startPitch: 0.12, startDistance: 7,
+        ambience: "차이나타운 골목 사람들",
+        fragments: [
+          { spot: "m-door", title: "돌로 지은 은행", text: "1899년에 지은 옛 일본 제1은행 인천지점이에요. 화강석을 쌓아 만든 두꺼운 벽과 무지개 모양 문을 보면 돈을 지키는 은행이었다는 걸 알 수 있어요.", michu: "주황색 나무 문이 활짝 열려 있어!" },
+          { spot: "m-dome", title: "지붕 위 둥근 돔", text: "지붕 한가운데에 둥근 돔이 올라앉아 있어요. 서양 건축을 흉내 낸 모습이라, 당시 사람들 눈에는 아주 낯설었을 거예요.", michu: "큰 돔 양옆에 작은 돔이 하나씩! 모두 몇 개일까?" },
+          { spot: "m-win", title: "은행에서 박물관으로", text: "개항 초기에는 항구의 관세를 다루는 일을 했어요. 여러 기관이 쓰다가 2010년에 인천개항박물관으로 문을 열어, 개항 뒤 들어온 새 문물을 보여 줘요.", michu: "창마다 쇠창살이 있어. 정말 은행 같지?" },
+        ],
+      },
     },
     {
       id: "hongyemun",
@@ -533,7 +599,7 @@ window.INCHEON_GO_WORLD = {
       map: { clearing: [126.625862, 37.47437, 126.62671, 37.4751], site: [[[126.625956,37.475075],[126.625896,37.474992],[126.625862,37.474814],[126.625896,37.474483],[126.625931,37.474416],[126.626018,37.474382],[126.626136,37.47437],[126.626216,37.474426],[126.626487,37.474429],[126.626601,37.474476],[126.626665,37.474555],[126.62671,37.474828],[126.626691,37.474893],[126.626617,37.474977],[126.626428,37.475082],[126.626216,37.475076],[126.62604,37.4751]]] },
       // 걸어 보기: 차이나타운·자유공원 장면을 같이 써요(자유공원 벚꽃길 동쪽 끝 → 송학로 → 홍예문 위 다리 · 양옆 돌계단 · 북쪽 절개지). tools/park_hongyemun.py
       // 조각 글의 사실 확인: 한국민족문화대백과 '홍예문', 디지털 문화유산 위키 '홍예문', 서울신문(2012-07-25). assets/walk/ATTRIBUTION.md
-      walk: { scene: "paeru", start: "hy-start", startLook: "hy-gate", startPitch: .12, startDistance: 6, ambience: "산 공원 새소리 바람", fragments: [
+      walk: { scene: "paeru", startAt: [734.9, 18.1, 47.5], startLook: [729.8, 0, 82], startPitch: .1, startDistance: 5, ambience: "산 공원 새소리 바람", fragments: [
         { spot: "hy-north", title: "무지개 모양 돌문, 홍예문", text: "'홍예'는 무지개라는 뜻이에요. 돌을 무지개처럼 둥글게 쌓은 문이라서 홍예문이라고 불러요. 1906년에 공사를 시작해 1908년에 완성했어요.", michu: "와, 정말 무지개처럼 둥글다!" },
         { spot: "hy-vault", title: "문 안의 붉은 벽돌", text: "문 안쪽 아래 벽은 다듬은 화강석으로 쌓고, 둥근 천장은 붉은 벽돌로 마무리했어요. 통로 폭이 4.5 m쯤이라 차가 한 대씩 지나가요.", michu: "천장을 올려다봐! 벽돌이 빼곡해." },
         { spot: "hy-cut", title: "언덕을 깎아 낸 길", text: "항구 쪽 일본인 거주지에서 만석동 쪽으로 가는 길을 내려고 언덕을 9 m쯤 깎고, 양쪽에 마름모꼴로 다듬은 돌을 쌓아 축대를 만들었어요. 공사 중에 큰 바위가 나와 일이 오래 걸렸대요.", michu: "이 돌벽을 다 하나하나 쌓았다니!" },
@@ -916,7 +982,7 @@ window.INCHEON_GO_WORLD = {
         start: "start", startLook: "gate", startPitch: .15,
         fwLift: 45,   // 불꽃놀이: 건물 위로 보이게 더 높이 쏘아요
         ambience: "차이나타운 골목 사람들",
-        model: { url: "./assets/walk/chinatown.glb?v=20261219c", parts: "./assets/walk/chinatown-movers.glb?v=20261219c", detail: "./assets/walk/chinatown-detail.glb?v=20261219c", harbor: "./assets/walk/harbor.glb?v=20261219a", harborMap: "./assets/walk/harbor-map.webp?v=20261216b", detailFar: 150, harborDrop: [[553.7,75.3],[687.9,115.5],[679.6,137.0],[694.4,155.0],[714.9,151.5],[731.2,131.5],[752.9,131.2],[774.1,120.4],[798.5,153.1],[808.7,160.3],[823.9,160.9],[834.2,149.9],[834.5,99.7],[827.5,64.0],[808.6,40.4],[793.5,33.0],[772.1,30.5],[782.0,14.4],[782.3,-1.2],[766.9,-15.2],[746.7,-11.2],[734.1,9.1],[701.1,32.5],[663.7,28.5],[604.2,34.1],[590.0,30.5],[556.2,33.2],[550.2,40.5],[550.0,68.5]], detailPhone: true, brightness: 0.95 },
+        model: { url: "./assets/walk/chinatown.glb?v=20261223p", parts: "./assets/walk/chinatown-movers.glb?v=20261223p", detail: "./assets/walk/chinatown-detail.glb?v=20261223p", harbor: "./assets/walk/harbor.glb?v=20261223p", harborMap: "./assets/walk/harbor-map.webp?v=20261223p", detailFar: 150, harborDrop: [[553.7,75.3],[687.9,115.5],[679.6,137.0],[694.4,155.0],[714.9,151.5],[731.2,131.5],[752.9,131.2],[774.1,120.4],[798.5,153.1],[808.7,160.3],[823.9,160.9],[834.2,149.9],[834.5,99.7],[827.5,64.0],[808.6,40.4],[793.5,33.0],[772.1,30.5],[782.0,14.4],[782.3,-1.2],[766.9,-15.2],[746.7,-11.2],[734.1,9.1],[701.1,32.5],[663.7,28.5],[604.2,34.1],[590.0,30.5],[556.2,33.2],[550.2,40.5],[550.0,68.5]], detailPhone: true, brightness: 0.95 },
         // 자유공원도 같은 장면이에요(아래 jayu-park 의 walk.scene). 맥아더 장군 동상은 지도 모형을 실제 자리·땅 높이에 세워요.
         neighbors: [{ id: "macarthur-statue", baseSpot: "mac-base", solid: true }],
         fragments: [
@@ -946,6 +1012,18 @@ window.INCHEON_GO_WORLD = {
       // 코드로 만든 모델(tools/make_incheon_station.py, AI 생성 아님): OSM 건물 윤곽 + 사진 참고. 실제 지도 방향·미터 단위라 돌리거나 크기를 바꾸지 않아요. 정면이 동쪽(광장·패루)을 봅니다. assets/incheon-station/ATTRIBUTION.md 참고.
       model: { url: "./assets/incheon-station/incheon-station.glb?v=20261223a", fit: "none", recenter: false, groundShadow: false, brightness: 0.92 },
       map: { clearing: [126.616641, 37.475514, 126.617249, 37.476226], site: [[[126.61673,37.476226],[126.616641,37.475632],[126.616841,37.475612],[126.616877,37.475588],[126.616896,37.475524],[126.616945,37.475514],[126.617074,37.47552],[126.617146,37.475545],[126.61721,37.475595],[126.617241,37.475648],[126.617249,37.476168],[126.617113,37.476173],[126.617096,37.476118],[126.617062,37.476098],[126.617023,37.476095],[126.616991,37.476105],[126.616963,37.476137],[126.616969,37.476203]]], groupedFeatureIds: [139913230] },
+      // 걸어 보기: 차이나타운·개항장 장면을 함께 써요. 자리는 tools/chinatown_port.py 가 정해요.
+      walk: {
+        scene: "paeru",
+        startAt: [-71.8, 0.10, -37.3], startLook: [-83.7, 0, -42.8], startPitch: 0.08, startDistance: 8,
+        ambience: "차이나타운 골목 사람들",
+        fragments: [
+          { spot: "s-loco", title: "한국철도 탄생역", text: "1899년 9월 18일, 이곳에서 우리나라 첫 철도인 경인선의 개통식이 열렸어요. 역 앞 돌 기관차는 그때 달리던 증기 기관차를 본떠 만든 조형물이에요.", michu: "칙칙폭폭! 우리나라 기차가 여기서 태어났대." },
+          { spot: "s-door", title: "걸어서 12시간, 기차로 1시간 40분", text: "기차가 없던 때에는 인천에서 서울까지 걸어서 12시간쯤 걸렸어요. 경인선이 생기자 인천에서 노량진까지 1시간 40분쯤으로 줄었어요.", michu: "하루 종일 걸을 길을 두 시간도 안 걸리다니, 다들 깜짝 놀랐겠다!" },
+          { spot: "s-name", title: "1960년에 다시 지은 역", text: "처음 지은 역 건물은 6·25 전쟁 때 사라졌어요. 지금 보이는 하얀 건물은 1960년에 다시 지은 거예요.", michu: "파란 글자 '인천역'이 멀리서도 잘 보여!" },
+          { spot: "s-stop", at: [-70.0, 0.09, -53.2], title: "지금도 1호선이 출발하는 곳", text: "지금은 수도권 전철 1호선이 이 역에서 출발해요. 길을 건너 패루를 지나면 바로 차이나타운이에요.", michu: "전철에서 내리자마자 중국식 대문이 보이는 역이라니!" },
+        ],
+      },
     },
     {
       id: "wolmi-observatory",
@@ -966,7 +1044,7 @@ window.INCHEON_GO_WORLD = {
         ride: "망원경", rideIcon: "🔭",
         start: "start",
         ambience: "산꼭대기 바람 새소리 갈매기",
-        model: { url: "./assets/walk/observatory.glb?v=20261223d", parts: "./assets/walk/observatory-movers.glb?v=20261223d", brightness: 0.95 },
+        model: { url: "./assets/walk/observatory.glb?v=20261223p", parts: "./assets/walk/observatory-movers.glb?v=20261223p", brightness: 0.95 },
         neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 1.35, dry: true }],
         fragments: [
           { spot: "f-peak", title: "월미산 꼭대기", text: "월미산은 높이 약 108 m의 작은 산이에요. 꼭대기에 서면 사방이 탁 트여서 인천항과 인천 시내, 서해 바다와 섬들이 한 바퀴 빙 둘러 보여요.", michu: "바깥 계단으로 전망대 꼭대기까지 올라가 보자!" },
@@ -1645,12 +1723,24 @@ window.INCHEON_GO_WORLD = {
       name: "대불호텔전시관",
       englishName: "DAEBUL HOTEL EXHIBITION HALL",
       caption: "1888 무렵 · 우리나라 첫 서양식 호텔",
-      center: [126.620574, 37.473273],
+      center: [126.619879, 37.473648],
       height: 15,
-      camera: { zoom: 19.3, pitch: 60, bearing: 214 },
-      // 코드로 직접 만든 모델(tools/make_daebul_hotel.py). 정면 5칸·3층은 사진대로, 옆면·옥상은 일부만 보여 어림했어요.
-      model: { url: "./assets/daebul-hotel/daebul-hotel.glb?v=20261223a", fit: "none", recenter: false, groundShadow: false, brightness: 0.92 },
-      map: { clearing: [126.620222, 37.473046, 126.620904, 37.473541], site: [[[126.620422,37.473541],[126.620222,37.473301],[126.620704,37.473046],[126.620904,37.473286]]] },
+      camera: { zoom: 19.1, pitch: 60, bearing: 214 },
+      // 코드로 만든 모델: 걸어보기 장면과 같은 코드(tools/make_port_map.py → chinatown_port.py). 자리는 구글 지도 표시(신포로23번길 101, 길 모퉁이)에 맞췄어요.
+      // 예전에는 옆 건물(신포로23번길 89, 개항박물관) 윤곽 위에 겹쳐 있었어요 (2026-12-23 고침).
+      model: { url: "./assets/daebul-hotel/daebul-hotel-map.glb?v=20261223p", fit: "none", recenter: false, headingDeg: 0, groundShadow: false, brightness: 0.92 },
+      map: { clearing: [126.619727,37.473446,126.620198,37.473809], site: [[[126.619898,37.473809],[126.620198,37.473648],[126.620028,37.473446],[126.619727,37.473607]]] },
+      // 걸어 보기: 차이나타운·개항장 장면을 함께 써요. 자리는 tools/chinatown_port.py 가 정해요.
+      walk: {
+        scene: "paeru",
+        startAt: [178.0, 8.00, 197.9], startLook: [169.5, 0, 199.2], startPitch: 0.12, startDistance: 7,
+        ambience: "차이나타운 골목 사람들",
+        fragments: [
+          { spot: "h-side", at: [169.5, 8.3, 192.1], title: "배에서 내려 하룻밤", text: "기차가 없던 1880년대 후반, 제물포에 내린 외국 손님들은 서울로 떠나기 전에 이 호텔에서 묵었어요. 우리나라 최초의 서양식 호텔로 알려져 있어요.", michu: "흰 발코니에 서면 배가 들어오는 게 보였겠다!" },
+          { spot: "h-board", title: "기차가 생기자 손님이 줄었어요", text: "1899년 경인선이 놓이자 손님들은 바로 서울로 가 버렸어요. 호텔은 중국 음식점 '중화루'가 되었다가 1978년에 헐렸어요. 2011년에 땅속에서 옛 호텔 흔적이 나왔고, 2018년에 옛 모습을 본떠 전시관을 지었어요.", michu: "사라졌던 호텔이 40년 만에 돌아왔네!" },
+          { spot: "h-life", title: "옆집은 생활사 전시관", text: "검은 쇠틀 건물은 생활사 전시관이에요. 1960~1970년대 인천 사람들이 살던 모습을 볼 수 있어요.", michu: "할머니, 할아버지가 어릴 때 쓰던 물건이 있을지도 몰라." },
+        ],
+      },
     },
     {
       id: "sinpo-market",
@@ -1681,6 +1771,19 @@ window.INCHEON_GO_WORLD = {
       // 코드로 직접 만든 모델(tools/make_art_platform.py). 건물 15동은 OSM 바닥 모양대로, 동 이름 짝과 신관 생김새는 공식 배치도·사진으로 어림했어요.
       model: { url: "./assets/art-platform/art-platform.glb?v=20261223a", fit: "none", recenter: false, groundShadow: false, brightness: 0.92 },
       map: { clearing: [126.61919, 37.472347, 126.620802, 37.473498], site: [[[126.619637,37.473498],[126.61919,37.472968],[126.620355,37.472347],[126.620802,37.472879]]] },
+      // 걸어 보기: 차이나타운·개항장 장면을 함께 써요. 자리는 tools/chinatown_port.py 가 정해요.
+      walk: {
+        scene: "paeru",
+        start: "a-start", startLook: "a-lawn", startPitch: .12, startDistance: 11,
+        ambience: "차이나타운 골목 사람들",
+        fragments: [
+          { spot: "a-dhouse", title: "가장 오래된 D동", text: "노르스름한 타일 벽에 붉은 기와를 얹은 이 건물은 1888년에 지은 외국 배 회사의 사무소였어요. 지금은 국가등록문화유산이고, 아트플랫폼을 돌보는 사무실로 써요.", michu: "삼각형 모자를 쓴 문 앞에 돌계단이 있어." },
+          { spot: "a-shed", title: "창고가 공연장이 됐어요", text: "노란 철문이 달린 커다란 C동은 1948년에 지은 대한통운 창고예요. 부수지 않고 고쳐서 지금은 공연장으로 써요.", michu: "짐을 쌓던 곳에서 노래가 울려 퍼지다니!" },
+          { spot: "a-lawn", title: "예술가들이 머무는 동네", text: "2009년에 문을 연 인천아트플랫폼에는 예술가들이 몇 달씩 머물며 작품을 만드는 '입주 작가' 프로그램이 있어요.", michu: "그늘막 아래 잔디밭이라니, 그림 그리기 딱 좋겠다." },
+          { spot: "a-bridge", title: "바다를 메운 땅 위의 창고", text: "이 동네는 1898년 무렵 바닷가를 메워 만든 땅이에요. 항구와 가까워서 짐을 쌓아 두는 창고가 줄지어 들어섰어요.", michu: "여기가 원래 바닷가였다니! 그래서 땅이 평평하구나." },
+          { spot: "a-house", title: "1902년 벽돌집 A동", text: "기와지붕을 얹은 2층 붉은 벽돌 건물이에요. 1902년에 지은 상점 건물로, 지금은 예술을 배우는 공간으로 써요.", michu: "건물마다 알파벳 이름표가 있어. A부터 찾아볼까?" },
+        ],
+      },
     },
     {
       id: "peace-observatory",

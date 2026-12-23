@@ -264,52 +264,8 @@ def reserve(G):
     F.row(2, 4.9, 7.0, "#dfe2de", u0=-w + 1.6, u1=-w + 5.0); F.slab(-w + 6.8, w - 1.6, 4.6, 8.0, 0, .12, "#a9a39b"); [F.quad(-w + 7.0 + a * .42, -w + 7.2 + a * .42, 4.8 + b * .42, 5.0 + b * .42, .13, "#6a6560") for a in range(int((2 * w - 9) / .42)) for b in range(7)]
     F.shop(-w + 6.9, w - 1.7, 3.2, "#3b4146"); F.window(-w + 1.6, -w + 4.9, .9, 2.9, "#3b4146"); F.board(-w + 3.3, 3.4, 3.2, .8, "화교역사관", "#b3262a", "#f4e3b0", "#d9a741"); F.done(); plain(F.side(3), 2, "#dfe2de"); plain(F.side(1), 2, "#dfe2de")
     hold([(87.5, 205), (99, 212), (96, 232), (84, 231)])
-    for b in G["D"]["buildings"]:
-        P = np.array(b["pts"], float)
-        if in_art(*P.mean(0)): warehouse(G, lots, P)
     hold([(88, 256), (99, 259), (97, 271), (86, 266)]); hold([(52, 236), (62, 236), (122, 245), (97, 280), (88, 272), (70, 260), (56, 252)])
     return lots.log
-
-
-def warehouse(G, lots, P):
-    """아트플랫폼 창고: 붉은 벽돌 벽, 화강석 띠와 창턱, 위가 둥근 높은 창, 밝은 함석 박공지붕."""
-    m, H1 = G["m"], G["H1"]; A = np.sum(P[:, 0] * np.roll(P[:, 1], -1) - np.roll(P[:, 0], -1) * P[:, 1]); P = P if A > 0 else P[::-1]; n = len(P); e = [np.hypot(*(P[(i + 1) % n] - P[i])) for i in range(n)]
-    if n == 4 and e[0] + e[2] < e[1] + e[3]: P = np.roll(P, -1, 0); e = e[1:] + e[:1]
-    P = P[::-1]; e = [np.hypot(*(P[(i + 1) % n] - P[i])) for i in range(n)]; y0 = max(H1(*p) for p in P); lo = min(H1(*p) for p in P) - 1.5; h = 6.4; brick, stone = hexcol("#a5553f"), hexcol("#c9c2b4"); lots.log.append(("창고", P)); G["mark_poly"](P); G["mark_poly"](P, G["BOCC"])
-    for i in range(n): a, b = P[i], P[(i + 1) % n]; m.quad((a[0], lo, a[1]), (b[0], lo, b[1]), (b[0], y0 + h, b[1]), (a[0], y0 + h, a[1]), brick)
-    c = P.mean(0); tin, tin2 = hexcol("#c3c6c2"), hexcol("#b3b7b4")
-    if n == 4:
-        k = 0 if e[0] >= e[1] else 1; Q = np.roll(P, -k, 0); rise = min(e[k + 1 & 3], 20) * .26; r0, r1 = (Q[3] + Q[0]) / 2, (Q[1] + Q[2]) / 2; u = (r1 - r0) / np.hypot(*(r1 - r0)); yr = y0 + h + rise
-        for a, b, s0, s1 in ((Q[0], Q[1], r0, r1), (Q[2], Q[3], r1, r0)):                             # 지붕 두 면 (세로 이음)
-            o = (a - s0) / np.hypot(*(a - s0)) * .6; dr = rise * .6 / np.hypot(*(a - s0)); uu = u if np.dot(b - a, u) > 0 else -u; a2, b2, s2, s3 = a + o - uu * .5, b + o + uu * .5, s0 - uu * .5, s1 + uu * .5; w = max(2, int(np.hypot(*(b2 - a2)) / 1.2))
-            for j in range(w): f, g = j / w, (j + 1) / w; a3, b3, t3, u3 = a2 + (b2 - a2) * f, a2 + (b2 - a2) * g, s2 + (s3 - s2) * f, s2 + (s3 - s2) * g; m.quad((a3[0], y0 + h - dr + .1, a3[1]), (b3[0], y0 + h - dr + .1, b3[1]), (u3[0], yr + .1, u3[1]), (t3[0], yr + .1, t3[1]), tin if j % 2 else tin2)
-        for a, b, r in ((Q[1], Q[2], r1), (Q[3], Q[0], r0)): m.tri((a[0], y0 + h, a[1]), (b[0], y0 + h, b[1]), (r[0], yr, r[1]), brick)
-    else:
-        for t in G["tri_poly"]([tuple(p) for p in P])[0]: m.tri(*[(P[j][0], y0 + h - .4, P[j][1]) for j in t], tin2)
-    for i in range(n):
-        a, b = P[i], P[(i + 1) % n]; F = Front(G, a, b, y0, h); F = F if np.dot(F.n, F.c - c) > 0 else Front(G, b, a, y0, h); w = F.w / 2
-        if F.w < 3: continue
-        F.slab(-w, w, 3.2, 3.36, 0, .09, stone); F.slab(-w - .05, w + .05, h - .35, h, 0, .22, "#8f4634"); [F.slab(-w + q * .5, -w + .24 + q * .5, h - .6, h - .35, 0, .16, "#8f4634") for q in range(int(2 * w / .5))]
-        nb = max(1, int(F.w / 3.6)); bw = F.w / nb; gy = lambda u: min(0.0, H1(*F.at(u, .4)) - y0); DOOR = ("#3f6f5c", "#8f2f28", "#2f5578", "#a0713a")
-        for q in range(nb): u0, u1 = -w + q * bw, -w + (q + 1) * bw; g0, g1 = gy(u0), gy(u1); F.M.quad((u0, g0 - .6, .08), (u1, g1 - .6, .08), (u1, g1 + .28, .08), (u0, g0 + .28, .08), stone); F.M.quad((u0, g0 + .28, 0), (u0, g0 + .28, .08), (u1, g1 + .28, .08), (u1, g1 + .28, 0), stone)   # 낮은 화강석 굽도리: 땅을 따라가요
-        for q in range(nb + 1): u = max(-w + .25, min(w - .25, -w + q * bw)); F.slab(u - .25, u + .25, gy(u) - .4, h - .35, 0, .16, "#9c4d39")
-        for q in range(nb):
-            u = -w + (q + .5) * bw; door = q == nb // 2 and F.w > 8; r = min(.75, bw * .27); y1 = 2.35 if door else 2.1
-            yd = gy(u)
-            if not door and (q * 7 + i * 3 + int(abs(F.c[0] + F.c[1]))) % 5 < 3:                         # 대부분은 빈 벽돌 벽, 가끔 둥근 환기창
-                if (q + i) % 3 == 0: F.disc(u, 4.5, .05, .42, "#c9705a", 18); F.disc(u, 4.5, .07, .3, "#2c3a40", 18); F.slab(u - .3, u + .3, 4.48, 4.52, .07, .1, "#c9c2b4"); F.slab(u - .02, u + .02, 4.2, 4.8, .07, .1, "#c9c2b4")
-                continue
-            if door:                                                                                   # 위가 둥근 색칠 나무문: 벽돌 테, 두 짝, 쇠띠
-                dc = hexcol(DOOR[int(abs(F.c[0] + F.c[1])) % 4]); hd = 2.15; R = r + .35; F.slab(u - R, u + R, yd, yd + hd, .02, .1, dc); F.slab(u - .02, u + .02, yd, yd + hd + R * .7, .1, .13, shade(dc, .3), sides=False)
-                for s in (-1, 1): F.slab(u + s * R - .09, u + s * R + .09, yd, yd + hd, 0, .15, "#c9705a"); F.slab(u + s * .16 - .03, u + s * .16 + .03, yd + .9, yd + 1.25, .1, .17, "#2a2522"); [F.slab(*sorted((u + s * .1, u + s * (R - .1))), yd + v, yd + v + .07, .1, .12, shade(dc, .3), sides=False) for v in (.35, 1.75)]
-                for j in range(9): t0, t1 = math.pi * j / 9, math.pi * (j + 1) / 9; g = [(u + k_ * math.cos(t) * R, yd + hd + k_ * math.sin(t) * R * .72) for k_, t in ((1, t0), (1, t1), (1.24, t0), (1.24, t1))]; F.M.tri((u, yd + hd, .1), (*g[0], .1), (*g[1], .1), dc); F.M.quad((*g[0], .14), (*g[2], .14), (*g[3], .14), (*g[1], .14), hexcol("#c9705a") if j % 2 else stone)
-                F.slab(u - R - .2, u + R + .2, yd - .4, yd + .06, 0, .5, stone)
-            else: F.window(u - r, u + r, .95, y1 + .25, "#e8e4da", mull=1, transom=1.8)
-            F.window(u - r, u + r, 3.85, 5.0, "#e8e4da", mull=1, sill=True)
-            for j in range(9):                                                                         # 둥근 아치 유리와 벽돌 테
-                t0, t1 = math.pi * j / 9, math.pi * (j + 1) / 9; g = [(u + R * math.cos(t) * r, 5.0 + R * math.sin(t) * r * .75) for R, t in ((1, t0), (1, t1), (1.3, t0), (1.3, t1))]; F.M.tri((u, 5.0, .035), (*g[0], .035), (*g[1], .035), GLASS2); F.M.quad((*g[0], .07), (*g[2], .07), (*g[3], .07), (*g[1], .07), hexcol("#c9705a") if j % 2 else stone)
-        if F.w > 14: u_ = -w + (nb // 2 + .5) * bw + (1.0 * bw if nb > 3 else 0); F.slab(u_ - 1.5, u_ + 1.5, 2.5, 2.98, .16, .22, "#2c2a28"); F.text(u_, 2.74, 2.9, .42, "인천아트플랫폼", .235, "#2c2a28", "#f1eee6")
-        F.done()
 
 
 def police(G, P, top):
@@ -486,17 +442,6 @@ def finish(G):
     for z in (0, math.pi): T = Mesh(); G["tile_eave"](T, -2.95, 2.95, 2.95, 2.65, 0, .55, TILE_Y, TILE_Y2, hexcol("#c9951f"), hexcol("#b3262a"), rib=.26, ends=False, curl=.7); place(b, T, 0, 0, 0, z)
     q = np.array([114.0, 248.6]); place(m, b, q[0], H1(*q) + .1, q[1], math.pi - .17 + math.pi)
     for x, z in ((66, 245), (70, 252.5), (101, 270), (108, 261)): plant("pine" if x < 80 else "zelkova", x, z, H1(x, z), 6.5); m.cyl((x, z), .9, .9, H1(x, z), H1(x, z) + .4, hexcol("#b9b2a3"), seg=16)
-    # 인천아트플랫폼 골목의 은행나무
-    for r in G["ROADS"]:
-        if r["name"] != "신포로15번길": continue
-        P = r["P"]; T, Nn = G["normals"](P)
-        bo = lambda q: bool(G["BOCC"][int(q[1] - G["OZ0"]), int(q[0] - G["OX0"])]); sgn = 1 if P[-1][0] > P[0][0] else -1
-        for i in range(2, len(P) - 1, 5):                                                             # 사진 014: 왼쪽 건물 앞에 한 줄, 가운데는 넓게 비어 있어요
-            o_ = next((o for o in np.arange(7.5, 3.2, -.4) if not any(bo(P[i] - Nn[i] * sgn * v) for v in np.arange(0, o + 2.3, .5))), None)
-            if o_ is None: continue
-            q = P[i] - Nn[i] * sgn * o_
-            if in_art(*q): plant("ginkgo", q[0], q[1], H1(*q), 5.4); m.box((q[0], H1(*q) - .1, q[1]), (1.5, .24, 1.5), hexcol("#8b857a"))
-
     # 황제의 계단 아래 광장의 용 모자이크
     c = np.array([149.2, -28.0]); e = 2.9; SIGNS.append(dict(art="big", uv=uv("big", "mosaic"), at=[149.2, H1(*c), -28.0], yaw=0, w=5.8, h=5.8, road=[[round(float(p[0]), 3), round(H1(*p) + G["LAYER"]["sett"] + .15, 3), round(float(p[1]), 3)] for p in (c + (-e, e), c + (e, e), c + (e, -e), c + (-e, -e))]))
     for a, b in (((-e, -e), (e, -e)), ((e, -e), (e, e)), ((e, e), (-e, e)), ((-e, e), (-e, -e))): a, b = c + a, c + b; m.beam((a[0], H1(*a) + .14, a[1]), (b[0], H1(*b) + .14, b[1]), .16, .24, hexcol("#33353a"))

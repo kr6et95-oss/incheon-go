@@ -67,7 +67,7 @@ def person(mm, x, z, col, y=0.0):
                     skin=SKIN[k % 3], hair=HAIR[k % 4], scale=0.72 if k == 2 else 1.0, pose=1 if k == 5 else 0,
                     style=HAIR_STYLES[k % len(HAIR_STYLES)], sleeve="long" if k % 2 else "short", skirt=k in (3, 7))
 for k in range(9):
-    a = rng.uniform(0, 2 * math.pi); r = rng.uniform(7.6, 10.6); person(V, r * math.cos(a), r * math.sin(a), PCOL[k % 8])
+    a = rng.uniform(0, 2 * math.pi); r = rng.uniform(9.0, 10.8); person(V, r * math.cos(a), r * math.sin(a), PCOL[k % 8])
 for k, a in enumerate(np.radians([60, 140, 230, 300])):                                  # 옥상에서 바다를 보는 사람들
     person(V, 6.55 * math.cos(a), 6.55 * math.sin(a), PCOL[(k + 3) % 8], y=OB.Y2)
 for k, a in enumerate(np.radians([200, 310])):                                         # 가운데층 창가
@@ -144,7 +144,7 @@ def vending(r, deg, col):
         for j in range(3): u = -.38 + i * .17; V.box((x + .40 * s + u * c, .82 + j * .30, z + .40 * c - u * s), (.10, .2, .03), rw.pick([H("#e2413b"), H("#2f7fe0"), H("#ffb02e"), H("#39a86b")]), yaw=yaw)
 vending(12.3, 246, "#c23b33"); vending(12.3, 251.5, "#2b63a8")
 for k in range(10):                                                                                                    # 산책 나온 사람들
-    a, r_ = rw.u(0, 6.28), rw.u(8.2, 13.2); crowd_person(V, r_ * math.cos(a), r_ * math.sin(a), rw.u(0, 6.28), rw, y=0.0)
+    a, r_ = rw.u(0, 6.28), rw.u(9.0, 13.2); crowd_person(V, r_ * math.cos(a), r_ * math.sin(a), rw.u(0, 6.28), rw, y=0.0)
 for k in range(260):                                                                                                   # 마당 밖 산꼭대기의 풀과 들꽃
     a, r_ = rw.u(0, 6.28), rw.u(18.0, 24.0); tuft(V, r_ * math.cos(a), .02 - max(0, r_ - 19) * .5, r_ * math.sin(a), rw, rw.pick([H("#7f9a4a"), H("#8fa852"), H("#6d8a3e")]), h=rw.u(.2, .4), n=4)
 walk = moved(W, PX, BY, PZ); view = moved(V, PX, BY, PZ)
@@ -165,6 +165,7 @@ SEATS = [{"id": f"scope-{sid}", "label": lab, "board": f"scope-{sid}", "at": f"s
           "done": "망원경 시간이 다 됐어! 다른 쪽도 보러 가자."} for sid, lab, (dx, dz) in SCOPES]
 extras = E.base_extras(SPOTS, boardable=False)
 extras["seats"] = SEATS; extras["signs"] = SIGNS
+extras["twoDeck"] = [[round(float(PX), 2), round(float(PZ), 2), 9.0]]   # 바깥 계단 받침(아래)과 옥상 사람·난간(위)이 한 벽으로 묶여 계단 중간이 막히지 않게
 extras["viewFar"] = 2.0                             # 산꼭대기라 멀리까지 보여요 (망원경으로 확대하면 더 멀리)
 
 if __name__ == "__main__":

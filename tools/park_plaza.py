@@ -424,7 +424,9 @@ def lettering(text, font, px=30):
     """글씨를 네모 조각 [가로0, 세로0, 가로1, 세로1] 들로 나눠요(글자 높이 = 1). 같은 폭으로 이어지는 줄은 한 조각으로 묶어요."""
     if (text, font) in _LETTERS: return _LETTERS[text, font]
     from PIL import Image, ImageDraw, ImageFont
-    f = ImageFont.truetype("C:/Windows/Fonts/" + font, int(px / .7)); x0, t0, x1, b1 = f.getbbox(text); im = Image.new("L", (x1 + 8, b1 + 8), 0); ImageDraw.Draw(im).text((4 - x0, 4), text, font=f, fill=255)
+    import os
+    path = next(q for q in ("C:/Windows/Fonts/" + font, "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf" if text.isascii() else "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc", "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc") if os.path.exists(q))   # 윈도 글꼴이 없으면 비슷한 굵은 글꼴로
+    f = ImageFont.truetype(path, int(px / .7), index=1 if path.endswith(".ttc") else 0); x0, t0, x1, b1 = f.getbbox(text); im = Image.new("L", (x1 + 8, b1 + 8), 0); ImageDraw.Draw(im).text((4 - x0, 4), text, font=f, fill=255)
     A = np.array(im) > 127; r = np.flatnonzero(A.any(1)); c = np.flatnonzero(A.any(0)); A = A[r[0]:r[-1] + 1, c[0]:c[-1] + 1]; H_ = A.shape[0]; out = []; live = {}
     for y in range(H_ + 1):
         row = A[y] if y < H_ else np.zeros(A.shape[1], bool); e = np.flatnonzero(np.diff(np.r_[0, row.astype(int), 0])); runs = {(int(a), int(b)) for a, b in zip(e[::2], e[1::2])}
