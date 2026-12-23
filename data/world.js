@@ -378,7 +378,7 @@ window.INCHEON_GO_WORLD = {
       // spot 은 tools/make_central_park.py 가 움직이는 조각 파일(extras.spots)에 적어 둔 자리 이름입니다.
       walk: {
         // 지도 모형과 같은 공원에서 나무만 잎이 달린 나무로 바꿔 심은 걷기 전용 모형 (FOLIAGE=1 make_central_park.py)
-        model: { url: "./assets/walk/centralpark.glb?v=20261222f", parts: "./assets/central-park/central-park-movers.glb?v=20261212q3", city: "./assets/walk/centralpark-city.glb?v=20261223c", detail: "./assets/central-park/central-park-detail.glb?v=20261212q3", brightness: 0.95 },
+        model: { url: "./assets/walk/centralpark.glb?v=20261222f", parts: "./assets/central-park/central-park-movers.glb?v=20261212q3", town: "./assets/walk/songdo-town.glb?v=20261224b", city: "./assets/walk/centralpark-city.glb?v=20261223c", detail: "./assets/central-park/central-park-detail.glb?v=20261212q3", brightness: 0.95 },
         start: "start",
         startShift: [8, -2],   // 첫 화면: 바로 왼쪽 큰 나무가 화면을 덮지 않게 시작 자리를 물가 길 앞쪽으로 조금
         crowd: 2,   // 산책로 하나에 사람을 2명씩 더 세워 북적이게 (휴대폰은 1명) — walk-3d.js addCrowd
@@ -539,7 +539,7 @@ window.INCHEON_GO_WORLD = {
         start: "start", startLook: "towers", startPitch: .1, startDistance: 6,
         ambience: "성당 종소리 공원 새들 사람들",
         // 먼 풍경은 차이나타운 장면의 것을 이 장면 좌표로 옮겨 써요: harborAt = [x, z, 돌림, 높이]. harborCut 안의 먼 땅은 비우고, harborDrop 안에 걸친 먼 건물은 통째로 빼요.
-        model: { url: "./assets/walk/dapdong.glb?v=20261224a", parts: "./assets/walk/dapdong-movers.glb?v=20261224a", town: "./assets/walk/dapdong-town.glb?v=20261224c", harbor: "./assets/walk/harbor.glb?v=20261224a", harborMap: "./assets/walk/harbor-map.webp?v=20261224a",
+        model: { url: "./assets/walk/dapdong.glb?v=20261224d", parts: "./assets/walk/dapdong-movers.glb?v=20261224d", town: "./assets/walk/dapdong-town.glb?v=20261224d", harbor: "./assets/walk/harbor.glb?v=20261224a", harborMap: "./assets/walk/harbor-map.webp?v=20261224a",
           harborAt: [-1080.9217, -364.3913, 0.1158, -24.73], harborCut: [[-125.25, -82.0], [64.0, -82.0], [64.0, 62.0], [-88.0, 62.0], [-163.07, 21.5]], harborDrop: [[-124.2, -80.5], [-161.22, 20.8], [-87.62, 60.5], [62.5, 60.5], [62.5, -80.5]], port: "dapdong", brightness: 1 },
         fragments: [
           { spot: "stairs", title: "답동 언덕", text: "성당은 '답동'이라는 동네의 언덕 위에 있어요. 옛날 이 근처에 논이 많아 '논골'이라 불렀는데, 그 이름을 한자로 바꾼 것이 '답동'이라고 전해져요.", michu: "계단 끝까지 올라가 보자! 언덕 위라서 탑이 훨씬 높아 보여." },
@@ -1062,7 +1062,7 @@ window.INCHEON_GO_WORLD = {
         ride: "망원경", rideIcon: "🔭",
         start: "start",
         ambience: "산꼭대기 바람 새소리 갈매기",
-        model: { url: "./assets/walk/observatory.glb?v=20261223p", parts: "./assets/walk/observatory-movers.glb?v=20261223p", town: "./assets/walk/wolmi-town.glb?v=20261224b", brightness: 0.95 },
+        model: { url: "./assets/walk/observatory.glb?v=20261223p", parts: "./assets/walk/observatory-movers.glb?v=20261223p", town: "./assets/walk/wolmi-town.glb?v=20261224c", brightness: 0.95 },
         neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 1.35, dry: true }],
         fragments: [
           { spot: "f-peak", title: "월미산 꼭대기", text: "월미산은 높이 약 108 m의 작은 산이에요. 꼭대기에 서면 사방이 탁 트여서 인천항과 인천 시내, 서해 바다와 섬들이 한 바퀴 빙 둘러 보여요.", michu: "바깥 계단으로 전망대 꼭대기까지 올라가 보자!" },
@@ -1094,7 +1094,7 @@ window.INCHEON_GO_WORLD = {
         ride: "바다열차",   // 카드 단추를 '미추와 바다열차 타 보기'로 보여요
         start: "start",
         ambience: "월미도 바닷가 갈매기 바람 파도",
-        model: { url: "./assets/walk/seatrain.glb?v=20261223d", parts: "./assets/walk/seatrain-movers.glb?v=20261223d", town: "./assets/walk/wolmi-town.glb?v=20261224b", brightness: 0.95 },
+        model: { url: "./assets/walk/seatrain.glb?v=20261223d", parts: "./assets/walk/seatrain-movers.glb?v=20261223d", town: "./assets/walk/wolmi-town.glb?v=20261224c", brightness: 0.95 },
         neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "wolmi-observatory", at: [-69.7, 746.5], lift: 97.7 }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 1.35, dry: true }],
         fragments: [
           { spot: "f-park", title: "하늘을 달리는 바다열차", text: "월미바다열차는 2019년 10월 8일 문을 열었어요. 땅에서 7~18 m 높이의 철길 위로 월미도를 한 바퀴 도는 6.1 km 길이에요. 두 칸짜리 작은 열차는 전깃줄 없이 배터리로 달려요.", michu: "승강장에서 '바다열차 타기'를 눌러 봐! 맨 앞자리에 같이 타자." },
@@ -1126,7 +1126,7 @@ window.INCHEON_GO_WORLD = {
         ride: "놀이기구", rideIcon: "🎡",
         start: "start",
         ambience: "월미도 바닷가 갈매기 바람 파도 놀이공원",
-        model: { url: "./assets/walk/themepark.glb?v=20261223d", parts: "./assets/walk/themepark-movers.glb?v=20261223d", town: "./assets/walk/wolmi-town.glb?v=20261224b", brightness: 0.95 },
+        model: { url: "./assets/walk/themepark.glb?v=20261223d", parts: "./assets/walk/themepark-movers.glb?v=20261223d", town: "./assets/walk/wolmi-town.glb?v=20261224c", brightness: 0.95 },
         neighbors: [{ id: "wolmi-observatory", at: [-69.7, 746.5], lift: 97.7 }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 1.35, dry: true }],
         fragments: [
           { spot: "f-myland", title: "바닷가 놀이공원의 시작", text: "월미테마파크는 1992년 '마이랜드'라는 이름으로 문을 열었고, 2009년에 지금 이름으로 새로 열었어요. 바다 바로 앞에 있는 놀이공원이라 놀이기구를 타면 인천 앞바다와 오가는 배들이 한눈에 보여요." },
@@ -1615,7 +1615,7 @@ window.INCHEON_GO_WORLD = {
         ride: "배", rideIcon: "🚢",
         start: "start",
         ambience: "항구 바다 갈매기 뱃고동 바람",
-        model: { url: "./assets/walk/lock.glb?v=20261223d", parts: "./assets/walk/lock-movers.glb?v=20261223d", town: "./assets/walk/wolmi-town.glb?v=20261224b", brightness: 0.95 },
+        model: { url: "./assets/walk/lock.glb?v=20261223d", parts: "./assets/walk/lock-movers.glb?v=20261223d", town: "./assets/walk/wolmi-town.glb?v=20261224c", brightness: 0.95 },
         neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "wolmi-observatory", at: [-69.7, 746.5], lift: 97.7 }],
         fragments: [
           { spot: "f-elevator", title: "배를 위한 물 엘리베이터", text: "갑문은 문이 두 개 달린 커다란 물 상자(갑거)예요. 배가 들어오면 뒤쪽 문을 닫고, 물을 채우거나 빼서 배를 바깥 물 높이에 맞춰 올리거나 내려요. 높이가 같아지면 앞쪽 문을 열고 배가 나가요.", michu: "물이 빠지는 동안 큰 배가 천천히 내려가는 걸 지켜봐!" },
@@ -1801,7 +1801,7 @@ window.INCHEON_GO_WORLD = {
       // 걸어 보기: 답동성당 장면의 둘레 동네(tools/make_town.py) 안에 아케이드 세 줄을 실제 자리대로 세웠어요. 우현로 쪽 정문에서 시작해요.
       walk: {
         scene: "dapdong",
-        startAt: [-136.2, -18.6, -2.3], startLook: [-170, 0, 1.6], startPitch: .02, startDistance: 7,
+        startAt: [-137.6, -18.9, -3.1], startLook: [-170, 0, 1.6], startPitch: 0, startDistance: 12.5,
         ambience: "시장 골목 사람들 과일 가게",
         fragments: [
           { spot: "mk-gate", title: "항구와 함께 태어난 시장", text: "1883년 인천항이 열리고 사람이 모여들자, 이 근처에 생선 가게와 채소 가게가 하나둘 생겼어요. 그렇게 모인 가게들이 신포시장의 시작이에요.", michu: "분홍 기둥이 끝없이 이어져! 천천히 구경하자." },

@@ -103,7 +103,7 @@ function addColorControl(root, uniforms = makeColorUniforms()) {
 }
 
 // 나무 자리(extras.foliage)만 적힌 모형에는 지도와 같은 잎나무를 심어요
-const LEAF_LOW = matchMedia("(pointer: coarse)").matches, leafModule = () => withTimeout(import("./walk-foliage.js?v=20261223-w316").catch((e) => { console.warn("복원 장면 나무", e); return null; }), 6000);
+const LEAF_LOW = matchMedia("(pointer: coarse)").matches, leafModule = () => withTimeout(import("./walk-foliage.js?v=20261224-w329").catch((e) => { console.warn("복원 장면 나무", e); return null; }), 6000);
 function plantLeaves(scene, Leaf) {
   const f = scene.userData.foliage; if (!Leaf || !f) return;
   const g = Leaf.makeMapFoliage(f, window.IncheonLeafU || { uNight: { value: 0 }, uSnow: { value: 0 }, uSea: { value: new THREE.Vector4(0, 0, 0, 0) } }, LEAF_LOW); g.userData.leaf?.((f.trees?.length || 0) < 160); scene.add(g);

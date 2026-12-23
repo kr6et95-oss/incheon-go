@@ -8,11 +8,11 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261223-w316";
-import { makeNightArt, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261217-w299";
+import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261224-w329";
+import { makeNightArt, townLamps, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261224-w329";
 import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, skyMaterial, createWeather, makeUmbrella, litPanes, findLamps, makeLampGlow } from "./walk-weather.js?v=20261223-w316";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261223-w315";
-import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261224-w328";
+import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261224-w329";
 import { createNote } from "./walk-note.js?v=20261213-w192";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261222-w312";
 
@@ -80,6 +80,7 @@ const QKEY = "incheon-go:walk-quality";
 const LIGHT_DAY = { amb: 0, hemi: 0.6, sun: 3.0, fill: 0.35, env: 0.3, sky: 0xd4ecff, ground: 0x9a8b74, sunC: 0xfff0d6 };
 // 붉은 상가와 숲 그늘에도 간접광을 채워 입면 장식이 읽히게 해요.
 const LIGHT_PORT = { ...LIGHT_DAY, hemi: 1.28, fill: .74, sun: 2.64, ground: 0xe4cbad };
+const LIGHT_TOWN = { ...LIGHT_PORT, sky: 0xe9ecee, env: .24 };   // 둘레 동네가 있는 장면: 그늘진 아스팔트가 남빛 물처럼 보이지 않게, 하늘빛의 푸른 기를 덜었어요
 const LIGHT_IN = { amb: 0, hemi: 1.0, sun: 1.2, fill: 0.3, env: 0.45, sky: 0xeef3f6, ground: 0xb8ab98, sunC: 0xfff0d6 };
 const LIGHT_NIGHT = { amb: 0.16, hemi: 0.28, sun: 0.35, fill: 0.15, env: 0.14 };
 let LT = LIGHT_DAY;
@@ -393,7 +394,7 @@ int mt = 0;
 #ifdef USE_COLOR_ALPHA
 mt = int(vColor.a * 255. + .5);
 #endif
-if (mt > 99 && mt < 128) {
+if (mt > 96 && mt < 128) {
   diffuseColor.a = opacity;
   vec3 n_ = sightNormal / max(length(sightNormal), 1.e-10), ink = diffuseColor.rgb, p3 = vWalkPos, c_ = ink;
   float an = atan(n_.z, n_.x), a8 = floor(an / .7853982 + .5) * .7853982, ar = floor((an - .3503) / 1.5707963 + .5) * 1.5707963 + .3503, dir = abs(an - a8) < abs(an - ar) ? a8 : ar;
@@ -401,7 +402,19 @@ if (mt > 99 && mt < 128) {
   vec2 w = vec2(dot(p3.xz, vec2(-sin(dir), cos(dir))), p3.y), q = up_ ? p3.xz : w;
   float px = max(max(fwidth(q.x), fwidth(q.y)), 1.e-4), big = portNoise(q * .37 + 3.) * .6 + portNoise(q * 1.3 + 11.) * .4;
   #define SEEN(size) (1. - smoothstep((size) * .34, (size) * 1.15, px))
-  if (mt == 100) {                                                       // 멀리 보이는 숲 지붕: 둥근 나무 머리마다 밝기와 빛깔이 달라요
+  if (mt == 97) {                                                        // 상자에 수북이 담긴 것(과일·튀김·생선 얼음…): 둥근 알마다 볼록한 그늘과 빛점
+    vec2 g = p3.xz / .125, b_ = floor(g), dv = vec2(0.); float best = 9., hid = 0.;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = b_ + vec2(float(i), float(j)), h = vec2(portHash(o), portHash(o + 37.)), d = g - (o + .5 + .42 * (h - .5)); float q_ = dot(d, d); if (q_ < best) { best = q_; dv = d; hid = h.y; } }
+    float near_ = SEEN(.10), dome = sqrt(max(1. - best * 2.6, 0.)); c_ *= mix(.86, .30 + .92 * dome + .28 * dot(dv, vec2(-.6, -.6)), near_) * (1. + near_ * (hid - .5) * .46); c_ = mix(c_, c_ * vec3(1.12, .92, .72), near_ * step(.7, fract(hid * 7.))); c_ += near_ * .10 * smoothstep(.20, .05, length(dv + vec2(.17, .17)));
+  } else if (mt == 98 || mt == 99) {                                            // 아스팔트: 98 큰길(고른 포장, 바퀴 자국) · 99 골목(네모나게 덧댄 자리·잔금·얼룩)
+    vec2 a = mat2(.809, .588, -.588, .809) * q, b = mat2(.43, -.903, .903, .43) * q; float fine = SEEN(.045), old_ = mt == 99 ? 1. : .45;
+    c_ *= .90 + .20 * big;
+    vec2 g = a / vec2(6.4, 4.6), id = floor(g), f = fract(g); float h = portHash(id), h2 = portHash(id + 19.3), h3 = portHash(id + 47.);          // 덧댄 자리: 칸마다 하나씩, 있거나 없거나
+    if (h < .34 * old_) { vec2 lo = vec2(.10 + .25 * h2, .12 + .3 * h3), hi = lo + vec2(.22 + .40 * h3, .16 + .36 * h2), e = min(f - lo, hi - f) * vec2(6.4, 4.6); float ed = min(e.x, e.y); if (ed > 0.) { c_ *= h2 < .55 ? .80 : 1.13; c_ *= 1. - .30 * SEEN(.12) * (1. - smoothstep(.02, .05 + px, ed)); } }
+    float cm = old_ * SEEN(.10) * smoothstep(.56, .74, portNoise(a * .19 + 5.)); if (cm > .02) { vec3 ce = stoneCells((b + .22 * vec2(portNoise(a * 3.1), portNoise(a * 3.1 + 9.))) / 1.35); c_ *= 1. - .42 * cm * (1. - smoothstep(.006 + px * .2, .018 + px * .6, ce.x)); }                 // 거북 등 같은 잔금
+    c_ *= 1. - .20 * old_ * smoothstep(.70, .86, portNoise(b * 1.1 + 40.));                                                                      // 기름 자국·땟자국
+    c_ *= 1. + fine * ((portNoise(a * 47.) - .5) * .22 + (portNoise(b * 83. + 3.) - .5) * .24 + step(.93, portHash(floor(b * 60.))) * .20);
+  } else if (mt == 100) {                                                       // 멀리 보이는 숲 지붕: 둥근 나무 머리마다 밝기와 빛깔이 달라요
     vec2 g = p3.xz / 5.6, b_ = floor(g), dv = vec2(0.); float best = 9., hid = 0., hh = 0.;
     for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 e = vec2(float(i), float(j)), o = b_ + e, h = vec2(portHash(o), portHash(o + 37.)); vec2 d = g - (o + .5 + .62 * (h - .5)); float q = dot(d, d) * mix(.8, 1.3, h.x); if (q < best) { best = q; dv = d; hid = h.y; hh = h.x; } }
     float dome = sqrt(max(1. - best * 1.9, 0.)), leaf = portNoise(p3.xz * 2.3 + p3.y * 1.1) * .6 + portNoise(p3.zx * 5.1 + p3.y * 2.) * .4, fine = SEEN(.35);
@@ -1450,7 +1463,7 @@ async function buildWorld(def) {
   }
   const root = new THREE.Group(), T = town?.scene.userData || null;
   const inTown = T?.hide ? (x, z, m = 0) => inPoly(x, z, T.drop || T.cut) && !(T.keep || []).some((k) => inPoly(x, z, k)) : null;
-  if (inTown) clearUnderTown(statics.scene, new RegExp(T.hide), inTown);   // 새 동네가 덮는 자리의 옛 어림 땅·건물은 걷어 내요
+  if (inTown) { clearUnderTown(statics.scene, new RegExp(T.hide === "." ? "-nowalk" : T.hide), inTown); if (T.hide_city && city) { clearUnderTown(city.scene, /./, inTown); const f = city.scene.userData.foliage; if (f?.trees) f.trees = f.trees.filter((q) => !inTown(q[0], q[2])); } }   // 새 동네가 덮는 자리의 옛 어림 땅·건물은 걷어 내요
   if (town) {   // 실제 지도의 길·건물로 이어 만든 둘레 동네(tools/make_town.py): 장면 모형에 합쳐서, 걸을 곳 지도·그림자·칸 거르기가 똑같이 되게 해요
     town.scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) { m.userData.town = true; if (/facade/.test(m.name)) m.defines = { ...m.defines, TOWN: 1 }; } });
     statics.scene.add(...[...town.scene.children]);
@@ -1601,7 +1614,7 @@ async function buildWorld(def) {
   }
   let crowd = null;
   try { crowd = makeCrowd(statics.scene, grid); if (crowd) root.add(crowd.group); } catch (err) { console.warn("배경 사람을 세우지 못했어요 (굽힌 모양 그대로)", err); crowd = null; }
-  const data = { pave, plain: plain && !def.walk?.indoor, dim: movers?.dim || null, spirals: extras.spirals || null, clear: !!harbor, sail: harbor?.userData.sail || null, portLamps: harbor?.userData.lampMesh || null, crowd, root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, viewFar: +extras.viewFar || 1, fogAt: extras.fogAt ? (LOW_POWER ? extras.fogAt.map((v) => v * .6) : extras.fogAt) : null, camFar: +extras.camFar || (extras.farView?.towers || extras.farView?.far ? 6400 : 0), night: extras.night || null, wakes: ownWakes, camMax: +extras.camMax || 0, camNear: extras.camNear || null, dusk: Math.min(1, Math.max(0, +extras.dusk || 0)) };
+  const data = { pave, plain: plain && !def.walk?.indoor, dim: movers?.dim || null, spirals: extras.spirals || null, clear: !!harbor, sail: harbor?.userData.sail || null, portLamps: harbor?.userData.lampMesh || null, crowd, root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, viewFar: +extras.viewFar || 1, fogAt: extras.fogAt ? (LOW_POWER ? extras.fogAt.map((v) => v * .6) : extras.fogAt) : null, camFar: +extras.camFar || (extras.farView?.towers || extras.farView?.far ? 6400 : 0), night: extras.night || null, town: !!T, wakes: ownWakes, camMax: +extras.camMax || 0, camNear: extras.camNear || null, dusk: Math.min(1, Math.max(0, +extras.dusk || 0)) };
   if (extras.smoke?.length) data.smoke = makeSmoke(root, extras.smoke);
   // 둘레 건물·자동차는 칸으로 나눠, 멀거나 화면 밖인 칸은 그리지 않아요
   const cells = (list, size) => { const m = new Map(); for (const q of list) { const k = `${Math.floor(q[0] / size)}|${Math.floor(q[1] / size)}`; if (!m.has(k)) m.set(k, []); m.get(k).push(q); } return [...m.values()]; };
@@ -4831,7 +4844,7 @@ function warmNight() {
   } catch { /* 준비 못 해도 그리면서 만들어요 */ } finally { for (const o of list) o.visible = false; }
 }
 function setupFun(data) {
-  LT = world.id === "paeru" || walkModel(world.def)?.port ? LIGHT_PORT : world.def.walk.indoor && !data.dusk ? LIGHT_IN : LIGHT_DAY;   // 실내(어스름 장면 빼고)는 실내 빛 세트
+  LT = data.town ? LIGHT_TOWN : world.id === "paeru" || walkModel(world.def)?.port ? LIGHT_PORT : world.def.walk.indoor && !data.dusk ? LIGHT_IN : LIGHT_DAY;   // 실내(어스름 장면 빼고)는 실내 빛 세트
   sky.t = 0; sky.seenF = 0; social.cheered = false;
   // 센트럴파크(extras.fun)가 아닌 바깥 장면도 밤·불꽃놀이는 할 수 있어요(lite). 실내(walk.indoor, 공항 터미널)는 빼요.
   fun.data = data.fun || (world?.def?.walk?.indoor ? null : { lite: true }); fun.btn = {}; fun.ride = null; fun.plan = null; fun.hop = null; fun.bursts.forEach((b) => b.obj.removeFromParent()); fun.bursts = []; fun.show = null; fun.cam = null; fun.watch = 0;
@@ -4840,6 +4853,7 @@ function setupFun(data) {
   ui.actions.hidden = !fun.data && !rail.data && !seatRide.list.length;
   if (fun.glow) { fun.glow.removeFromParent(); fun.glow = null; }
   if (fun.art) { fun.art.removeFromParent(); fun.art.userData.free(); fun.art = null; }
+  if (fun.townLamps) { fun.townLamps.free(); fun.townLamps = null; }
   if (fun.pools) { fun.pools.removeFromParent(); fun.pools.userData.free?.(); fun.pools = null; }
   if (weather && data.plain) try { data.lampAt ||= findLamps(data.statics); fun.pools = makeLampGlow(data.lampAt, data.grid, LOW_POWER ? 90 : 200); data.root.add(fun.pools); } catch (e) { console.warn(e); }
   fun.lit = data.movers?.nightlit || []; fun.dim = data.dim || []; fun.port = data.portLamps;
@@ -4848,6 +4862,7 @@ function setupFun(data) {
   if (!fun.data) { fun.nightOn = false; applyNight(data.dusk || 0); return; }   // 실내: 장면이 정한 어스름(extras.dusk)
   const mk = actButton;
   if (data.night?.art) { fun.art = makeNightArt(data.night, { low: LOW_POWER }); data.root.add(fun.art); }   // 자유공원 야간경관
+  if (!data.night?.art && data.night?.glow) try { fun.townLamps = lampPools(data); } catch (e) { console.warn(e); }   // 가로등·가게 불빛이 길을 비춰요
   if (fun.data.lite && data.night) { fun.glow = makeNightGlow(data.night, data.spots); data.root.add(fun.glow); }   // 밤 불빛(가로등·등롱·투광등)
   if (fun.data.lite) {
     fun.water = null; fun.stops = [];
@@ -5430,6 +5445,13 @@ function applyNight(k) {
     fun.glow.visible = k > 0.02;
     fun.glow.traverse((o) => { if (o.isPoints) o.material.opacity = k * (o.userData.op || 1); else if (o.isLight) o.intensity = k * o.userData.power; });
   }
+}
+/** 밤 불빛 자리마다 길 위의 빛 웅덩이 하나(바닥 높이는 걷는 땅에서 재요). 둘레 동네가 있는 장면에서만 써요. */
+function lampPools(data) {
+  const G = data.night.glow, g = data.grid, out = []; if (!data.town) return null;
+  const put = (L, r, c, lift) => { for (const [x, y, z] of L || []) { const f = g.floorNear?.(x, z, y - lift) ?? g.dropAt(x, z, y); if (f == null || !Number.isFinite(f) || y - f > 13 || y - f < .4) continue; out.push([x, z, r * Math.min(1.35, .75 + (y - f) * .07), c, f]); } };
+  put(G.lamp, 11, [1, .74, .4], 5); put(G.shop, 5.2, [.62, .42, .22], 2.6); put(G.ball, 6.5, [.72, .56, .34], 4.5);
+  return out.length ? townLamps(out, LOW_POWER) : null;
 }
 // 밤 불빛(extras.night): glow.lamp(흰 노랑 가로등 머리) · glow.red(붉은 등) · warm(처마 큰 불빛) — 빛 번짐 점,
 // spots — 기념탑 같은 큰 탑을 아래에서 비추는 투광등(진짜 빛, 두 개까지: 휴대폰 부담).

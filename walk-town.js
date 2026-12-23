@@ -1,6 +1,7 @@
 // 둘레 동네(tools/make_town.py 가 만든 *-town.glb)의 건물 벽: 창·유리문·가게 속을 무늬 그림 없이 셰이더로 그려요. (2026-12-24)
 //   꼭짓점 자료  _FAC = (u, v, 칸 너비, 칸 높이)  u·v 는 벽을 창 칸으로 센 값(200 = 한 칸), 칸 크기는 cm
 //                _FAS = (모양 번호, 씨앗, 창틀 색 번호, 가게 하나가 차지하는 칸 수)
+//                창틀 색 번호 = 색 + 8 × (가게 속 번호 + 1). 가게 속: 0~2 선반 · 3 옷걸이 · 4·5 식당·찻집 · 6 거울 · 7 접수대 · 8 정육 · 9 빵·떡·반찬 · 10 생선 · 11 금은·안경 · 12 연장
 //   모양: 1 살림집 창 · 2 빌라 앞면(큰 창과 난간) · 3 상가 위층 · 4 아파트 앞면(베란다 창) · 5 아파트 뒷면 · 6 유리 벽 · 7 학교 · 8 창고 높은 창
 //         9 가게 유리(속이 보여요) · 10 내린 셔터 · 11 건물 드나드는 문 · 12 오래된 2층 가게(나무 창) · 13 교회 아치 창 · 14 살림집 대문·현관 · 15 전시장처럼 넓은 유리
 // 유리는 벽보다 안쪽에 있는 것처럼 보는 방향에 따라 밀려 보이고(창틀·창턱 두께), 가게는 진열장과 벽이 있는 방이 보여요. 멀어지면 고른 색으로 섞여 반짝이지 않아요.
@@ -24,7 +25,7 @@ export const TOWN_COLOR = `
 if (vFas.x > .5) {
   int st = int(vFas.x + .5); vec2 cs = max(vFac.zw, vec2(.4)), um = vFac.xy * cs; float px = max(max(fwidth(um.x), fwidth(um.y)), .0005);
   vec2 id = floor(vFac.xy), f = (vFac.xy - id) * cs; float sd = floor(vFas.y + .5), shopN = max(1., floor(vFas.w + .5));
-  float hc = portHash(vec2(id.x * 1.31 + 3., sd * 2.17)), h1 = portHash(id * vec2(1.13, 1.71) + sd * 1.37), h2 = portHash(id * vec2(2.3, 1.1) + sd * .71 + 41.), sash = floor(vFas.z + .5);
+  float hc = portHash(vec2(id.x * 1.31 + 3., sd * 2.17)), h1 = portHash(id * vec2(1.13, 1.71) + sd * 1.37), h2 = portHash(id * vec2(2.3, 1.1) + sd * .71 + 41.), sash = mod(floor(vFas.z + .5), 8.), kz = floor((vFas.z + .5) / 8.);
   float cx = cs.x * .5, dep = .10, panes = 2., tr = -1., fw = .045, sill = 1., guard = 0.; vec4 r = vec4(0.); bool shop = false, open_ = true;
   if (st == 1) { if (hc < .20) open_ = false; else if (hc < .40) { r = vec4(cx - .34, cx + .34, 1.30, 1.95); panes = 1.; } else { float w = min(.82, cx - .25); r = vec4(cx - w, cx + w, .92, 2.12); } }
   else if (st == 2) { if (hc < .28) { r = vec4(cx - .45, cx + .45, 1.10, 2.0); } else { float w = min(1.18, cx - .2); r = vec4(cx - w, cx + w, .55, 2.18); panes = w > .9 ? 4. : 2.; guard = 1.; } }
@@ -41,6 +42,7 @@ if (vFas.x > .5) {
   else if (st == 13) { float w = min(.55, cx - .3); r = vec4(cx - w, cx + w, .9, cs.y - .8); dep = .22; panes = 2.; }
   else if (st == 16) { r = vec4(.13, cs.x - .13, .32, cs.y - .38); panes = 1.; dep = .05; sill = 0.; }
   else if (st == 14) { r = vec4(cx - .48, cx + .48, .0, 2.08); panes = 1.; dep = .12; sill = 0.; }
+  else if (st == 17 || st == 18) { r = vec4(.0, cs.x, .0, cs.y); panes = 1.; dep = .05; fw = .02; sill = 0.; shop = st == 18; }      // 이미 창틀이 있는 자리의 유리 한 장(17 살림집·사무실 · 18 가게)
   vec3 wallC = diffuseColor.rgb; float ys = um.y;
   diffuseColor.rgb *= 1. - .30 * exp(-max(ys, 0.) * 1.9);                                                                      // 벽 아래: 땅에서 튄 때
   if (open_) {
@@ -73,20 +75,24 @@ if (vFas.x > .5) {
         if (shop) {
           float gi = floor(vFac.x / shopN), hs = portHash(vec2(gi, sd) + 5.), X1 = shopN * cs.x, D = 3.4 + 1.6 * hs, H_ = cs.y - .12; vec3 q = vec3(um.x - gi * X1 - off.x * dep, pg.y, 0.), d_ = vec3(-off, 1.);
           float tx = d_.x > 0. ? (X1 - q.x) / d_.x : q.x / max(-d_.x, 1.e-4), ty = d_.y > 0. ? (H_ - q.y) / d_.y : q.y / max(-d_.y, 1.e-4), t_ = min(D, min(tx, ty)); vec3 h_ = q + d_ * t_;
-          vec3 base = hs < .3 ? vec3(.60, .56, .49) : hs < .6 ? vec3(.46, .34, .24) : hs < .8 ? vec3(.52, .56, .57) : vec3(.38, .43, .36);
+          float kd = kz > .5 ? kz - 1. : floor(hs * 6.99); if (kd > 5.5 && kd < 7.5 || kd == 11.) hs = .25 + hs * .3; vec3 base = hs < .3 ? vec3(.60, .56, .49) : hs < .6 ? vec3(.46, .34, .24) : hs < .8 ? vec3(.52, .56, .57) : vec3(.38, .43, .36);
           if (t_ == ty && d_.y > 0.) { room = base * .85; float s_ = abs(fract(h_.z / 1.5) - .5) * 1.5; lit += 1.6 * (1. - smoothstep(.05, .10, s_)) * step(.25, fract(h_.x / 1.8)); }
           else if (t_ == ty) { vec2 c_ = floor(h_.xz / .45); room = base * (.42 + .14 * mod(c_.x + c_.y, 2.)); }
           else {                                                                                                                 // 벽: 진열장 · 옷걸이 · 식당 차림판 · 미용실 거울 (가게마다 달라요)
-            float al = t_ == tx ? h_.z : h_.x, kd = floor(hs * 6.99); room = base * .62;
-            if (kd < 2.5) { vec2 c_ = vec2(al / .38, h_.y / .46), ci = floor(c_), cf = fract(c_); float hg = portHash(ci + gi * 7. + sd); if (h_.y < 2.0) { room = base * .30; if (cf.y > .10 && cf.y < .45 + .45 * hg && cf.x > .07 && cf.x < .93) room = tGoods(fract(hg * 5.7 + hs)) * (.55 + .45 * fract(hg * 13.)); if (cf.y < .09) room = vec3(.42, .37, .30); } }
+            float al = t_ == tx ? h_.z : h_.x; room = base * .62;
+            if (kd < 2.5) { vec2 c_ = kd == 1. ? vec2(al / .055, h_.y / .33) : vec2(al / .38, h_.y / .46), ci = floor(c_), cf = fract(c_); float hg = portHash(ci + gi * 7. + sd); if (h_.y < 2.0) { room = base * .30; if (cf.y > .10 && cf.y < .45 + .45 * hg && cf.x > .07 && cf.x < .93) room = tGoods(fract(hg * 5.7 + hs)) * (.55 + .45 * fract(hg * 13.)); if (cf.y < .09) room = vec3(.42, .37, .30); } }
             else if (kd < 3.5) { float cx_ = al / .085, hg = portHash(vec2(floor(cx_), gi)); room = vec3(.60, .57, .52); if (h_.y > .55 + .22 * hg && h_.y < 1.58) room = mix(tGoods(hg), vec3(.10, .10, .12), step(.62, fract(hg * 7.))) * (.6 + .5 * abs(fract(cx_) - .5)); if (abs(h_.y - 1.62) < .022) room = vec3(.08); if (h_.y > 1.9 && h_.y < 2.02) room = vec3(.34, .26, .18); }
             else if (kd < 5.5) { room = h_.y < 1.05 ? vec3(.30, .18, .10) * (.85 + .3 * step(.5, fract(al * 5.))) : vec3(.66, .58, .44); vec2 m_ = vec2(fract(al / 1.05), h_.y); if (m_.x > .12 && m_.x < .88 && m_.y > 1.62 && m_.y < 2.12) { room = mix(vec3(.75, .72, .62), vec3(.55, .12, .08), step(.72, portHash(vec2(floor(al / 1.05), gi)))); if (fract(m_.y * 9.) < .38 && m_.x > .2 && m_.x < .8) room *= .45; } }
-            else { room = vec3(.70, .72, .71); vec2 m_ = vec2(fract(al / 1.3), h_.y); if (m_.x > .2 && m_.x < .8 && m_.y > .95 && m_.y < 2.0) room = m_.x > .23 && m_.x < .77 && m_.y > .98 && m_.y < 1.97 ? vec3(.36, .45, .50) : vec3(.10); }
+            else if (kd < 6.5) { room = vec3(.70, .72, .71); vec2 m_ = abs(vec2(fract(al / 1.3) - .5, h_.y - 1.48)) - vec2(.29, .51); float e_m = max(m_.x * 1.3, m_.y), w_m = .012 + px * 1.5; room = mix(room, vec3(.10), 1. - smoothstep(0., w_m, e_m)); room = mix(room, vec3(.36, .45, .50) * (.85 + .3 * fract(al / 1.3)), 1. - smoothstep(-.035 - w_m, -.035, e_m)); if (h_.y < .82 && h_.y > .74) room = vec3(.30, .22, .16); }
+            else if (kd < 7.5) { room = vec3(.72, .74, .73); vec2 m_ = vec2(fract(al / 1.5), h_.y); float hg = portHash(vec2(floor(al / 1.5), gi + 3.)); if (m_.x > .25 && m_.x < .78 && m_.y > 1.15 && m_.y < 1.95) room = m_.x > .28 && m_.x < .75 && m_.y > 1.19 && m_.y < 1.91 ? mix(vec3(.80, .82, .80), tGoods(hg), step(m_.y, 1.42 + .2 * hg)) : vec3(.35); if (h_.y < .9) room *= .86; }
+            else if (kd < 11.5) { room = kd == 11. ? vec3(.66, .62, .54) : vec3(.70, .70, .66); vec2 m_ = vec2(fract(al / 1.2), h_.y); if (m_.x > .10 && m_.x < .90 && m_.y > 1.68 && m_.y < 2.2) { room = kd == 8. ? vec3(.48, .06, .05) : kd == 10. ? vec3(.06, .20, .36) : vec3(.40, .22, .10); if (fract(m_.y * 8.) < .4 && m_.x > .18 && m_.x < .82) room = vec3(.82, .80, .72); } else if (h_.y < 1.4 && abs(fract(h_.y / .2) - .5) > .46) room *= .7; }
+            else { room = vec3(.44, .38, .28); vec2 c_ = vec2(al / .26, h_.y / .30), cf = fract(c_); float hg = portHash(floor(c_) + gi * 3. + sd); if (h_.y > .85 && h_.y < 2.3 && hg > .25) { float w_ = hg > .6 ? .10 : .26; if (abs(cf.x - .5) < w_ && cf.y > .12 && cf.y < .88) room = hg > .8 ? vec3(.55, .12, .08) : hg > .5 ? vec3(.34, .36, .38) : vec3(.12, .13, .14); } if (h_.y < .82) room = vec3(.26, .18, .11) * (.8 + .3 * step(.5, fract(al * 1.6))); }
             if (kd > 2.5 && kd < 5.5 && abs(h_.x - X1 * .5) < X1 * .2 && h_.y > 2.22 && h_.y < 2.62 && t_ != tx) room = tGoods(hs) * 1.1;
           }
-          if (d_.y < 0.) { float tt_ = (q.y - .74) / -d_.y; vec3 c3 = q + d_ * tt_; float kd2 = floor(hs * 6.99);                         // 식탁(식당·찻집)과 계산대
+          if (d_.y < 0. || kd > 7.5) { float tt_ = d_.y < 0. ? (q.y - .74) / -d_.y : 99.; vec3 c3 = q + d_ * tt_; float kd2 = kd;                         // 식탁(식당·찻집)과 계산대
             if (q.y > .74 && tt_ < t_ && kd2 > 3.5 && kd2 < 5.5 && fract(c3.x / 1.45) > .22 && fract(c3.x / 1.45) < .78 && fract(c3.z / 1.5) > .30 && fract(c3.z / 1.5) < .80) { room = vec3(.50, .36, .22); t_ = tt_; }
-            else { float tc = 1.45; c3 = q + d_ * tc; if (tc < t_ && c3.y < .95 && kd2 != 3. && kd2 < 3.5 && fract(c3.x / X1 + hs) > .30) { room = mix(vec3(.36, .27, .19), vec3(.62, .60, .55), step(.5, fract(hs * 5.))) * (.55 + .45 * step(.88, c3.y)); t_ = tc; } } }
+            else if (kd2 > 7.5 && kd2 < 11.5) { float tc = .75; c3 = q + d_ * tc; if (tc < t_ && c3.y < 1.18 && c3.x > .12 && c3.x < X1 - .12) { t_ = tc; vec2 c_ = vec2(c3.x / .20, (c3.y - .42) / .25), ci = floor(c_), cf = fract(c_) - .5; float hg = portHash(ci + gi * 5. + sd); if (c3.y < .42) room = vec3(.55, .57, .58); else if (abs(c3.y - .44) < .02 || c3.y > 1.14 || abs(cf.y + .5) < .06) room = vec3(.60, .62, .62); else { vec3 g1 = kd2 == 8. ? mix(vec3(.50, .06, .05), vec3(.72, .30, .26), hg) : kd2 == 9. ? mix(vec3(.62, .38, .14), hg > .7 ? vec3(.75, .70, .58) : vec3(.46, .20, .08), fract(hg * 5.)) : kd2 == 10. ? mix(vec3(.42, .48, .52), vec3(.66, .70, .72), hg) : mix(vec3(.70, .50, .16), vec3(.72, .74, .76), step(.5, hg)); float d2 = length(cf * vec2(1., kd2 == 11. ? 1.6 : 1.15)); room = mix(vec3(.80, .80, .76), g1 * (1.25 - d2), 1. - smoothstep(kd2 == 11. ? .16 : .38, kd2 == 11. ? .20 : .44, d2)); lit += .9; } } }
+            else { float tc = 1.45; c3 = q + d_ * tc; if (tc < t_ && c3.y < .95 && kd2 != 3. && (kd2 < 3.5 || kd2 == 7. || kd2 > 11.5) && fract(c3.x / X1 + hs) > .30) { room = mix(vec3(.36, .27, .19), vec3(.62, .60, .55), step(.5, fract(hs * 5.))) * (.55 + .45 * step(.88, c3.y)); t_ = tc; } } }
           room *= exp(-t_ * .16); lit += .55; room *= .62;
           townLit += room * lit * mix(vec3(1.), tone, .5) * (.10 + 2.3 * uNight) * step(.12, hs) * ins; if (lit > 1.) room += vec3(.5);
         } else if (st == 13) { vec2 c_ = pg / vec2(.16, .22); c_.x += .5 * mod(floor(c_.y), 2.); room = tGoods(portHash(floor(c_) + sd)) * .55; townLit += room * 1.5 * uNight * ins; }

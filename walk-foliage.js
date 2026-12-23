@@ -1,7 +1,7 @@
 // 걷기 장면의 나무·꽃나무·생울타리. 잎 무늬(그림판으로 그려요)를 붙인 판 수백 장과 갈라진 가지로 진짜 나무처럼 보이게 해요.
 // 자리와 종류는 장면 모형의 extras.foliage 에 있어요: { trees: [[x, y, z, 키, 종류]], bushes: [[x, y, z, 반지름, 높이 비율, 종류, 색, 방향]] }
 import * as THREE from "three";
-import { nightUniforms, NIGHT_HEAD, nightLamp } from "./walk-night.js?v=20261217-w299";
+import { nightUniforms, NIGHT_HEAD, nightLamp } from "./walk-night.js?v=20261224-w329";
 import { wxUniforms } from "./walk-weather.js?v=20261223-w316";
 
 const CELL = { broad: 0, fine: 1, needle: 2, blossom: 3, azalea: 4, hedge: 5, bark: 6, grass: 7 };
@@ -259,6 +259,7 @@ function shadowMaterial(material, uSea) {
   m.onBeforeCompile = (s) => { s.uniforms.uSea = uSea; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 leafy; attribute float kindK; uniform vec4 uSea;").replace("#include <begin_vertex>", "#include <begin_vertex>\nif (uSea.y > .5 && kindK > .5 && kindK < 2.5 && leafy.x > .5) transformed = vec3(0.);"); };
   m.customProgramCacheKey = () => "leaf-shadow"; return m;
 }
+const inLeaf = { value: 0 };   // 카메라가 나무 갓 속에 있는 정도(0~1)
 function leafMaterial(uniforms, sight, low) {
   const material = new THREE.MeshLambertMaterial({ map: drawAtlas(low ? 256 : 512), alphaTest: .42, side: THREE.DoubleSide });
   material.alphaToCoverage = !low;
@@ -266,7 +267,7 @@ function leafMaterial(uniforms, sight, low) {
     material.blending = THREE.CustomBlending; material.blendSrc = THREE.OneFactor; material.blendDst = THREE.ZeroFactor; material.blendSrcAlpha = THREE.OneFactor; material.blendDstAlpha = THREE.OneFactor;
   }
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { uTime: uniforms.uTime, uNight: uniforms.uNight, uSee: uniforms.uSee, uBlock: uniforms.uBlock, uSeeTo: uniforms.uSeeTo, uSnowK: wxUniforms.uSnowK, uWet: wxUniforms.uWet, uSea: wxUniforms.uSea }, nightUniforms);
+    Object.assign(shader.uniforms, { uTime: uniforms.uTime, uNight: uniforms.uNight, uSee: uniforms.uSee, uInLeaf: inLeaf, uBlock: uniforms.uBlock, uSeeTo: uniforms.uSeeTo, uSnowK: wxUniforms.uSnowK, uWet: wxUniforms.uWet, uSea: wxUniforms.uSea }, nightUniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec3 leafy; attribute vec3 barkTint; attribute float kindK; uniform vec4 uSea; varying float vKind, vTwig; varying vec3 vLeafy; varying vec3 vBark; varying vec3 vWalkPos; uniform float uTime;")
       .replace("#include <begin_vertex>", `#include <begin_vertex>
@@ -277,7 +278,7 @@ ${TWIG_VERT}   // 겨울: 잎이 지고 잔가지가 드러나요
   transformed += sway / max(length(instanceMatrix[0].xyz), .001); }`)
       .replace("#include <project_vertex>", "#include <project_vertex>\nvWalkPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform vec4 uSea; varying float vKind, vTwig; varying vec3 vLeafy; varying vec3 vBark; varying vec3 vWalkPos; uniform float uSee; uniform float uBlock; uniform float uNight; uniform float uSnowK; uniform float uWet; uniform vec3 uSeeTo; " + NIGHT_HEAD)
+      .replace("#include <common>", "#include <common>\nuniform vec4 uSea; varying float vKind, vTwig; varying vec3 vLeafy; varying vec3 vBark; varying vec3 vWalkPos; uniform float uSee; uniform float uInLeaf; uniform float uBlock; uniform float uNight; uniform float uSnowK; uniform float uWet; uniform vec3 uSeeTo; " + NIGHT_HEAD)
       .replace("#include <map_fragment>", `#include <map_fragment>
 { vec2 texel = vMapUv * vec2(textureSize(map, 0)); float lod = .5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))); diffuseColor.a *= 1. + .22 * max(0., lod); }
 ${TWIG_FRAG}
@@ -300,6 +301,7 @@ if (vLeafy.x > .5 && vLeafy.x < 2.5) { vec3 eye_ = cameraPosition - vWalkPos; fl
   diffuseColor.rgb *= vLeafy.y;
   if (uWet > 0.) diffuseColor.rgb *= 1. - .22 * uWet;
   if (uSnowK > 0. && vLeafy.x > .5) { vec3 up_ = normalize((vec4(normalize(vNormal), 0.) * viewMatrix).xyz); float lay_ = fract(sin(dot(floor(vWalkPos * 5.), vec3(12.9, 78.2, 37.7))) * 43758.5); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .68, .78) * (.72 + .5 * vLeafy.y * max(tex.g, .45)), uSnowK * smoothstep(.30, .75, up_.y * .8 + vLeafy.y * .25 + (lay_ - .5) * .35)); } }   // 눈: 하늘을 보는 잎에 소복이
+if (vLeafy.x > .5) { float nc_ = distance(vWalkPos, cameraPosition); float nr_ = mix(3.6, 11., uInLeaf); if (nc_ < nr_ && smoothstep(nr_ * mix(.4, .62, uInLeaf), nr_, nc_) <= fract(52.982 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))))) discard; }   // 카메라 바로 앞의 잎은 옅게: 화면이 나뭇잎으로 가득 차지 않아요. 카메라가 나무 갓 속에 들어가면 더 멀리까지 걷어 내요
 ${sight}`)
       .replace("#include <emissivemap_fragment>", `if (vLeafy.x > .5) totalEmissiveRadiance += diffuseColor.rgb * .2 * (1. - uNight);
 if (uNight > 0.) {${nightLamp("4.", "12.5", "2.1")} diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.30, .59, .11))), uNight * (1. - uLeaf.x) * 1.1) * mix(vec3(1.), uLeaf, uNight); }`)   // 햇빛이 잎을 뚫고 비쳐요
@@ -329,6 +331,7 @@ export function makeFoliage(data, { uniforms, sight, low }) {
   }
   const list = [];
   for (const tile of tiles.values()) {
+    const crowns = []; for (const [name, items] of tile.sets) if (name.startsWith("tree")) for (const o of items) { const h = o.sy * 10; crowns.push(o.x, o.y + h * .28, o.z, h * .40, h * .78); }   // 갓: 밑동 위 높이·반지름·두께
     const near = new THREE.Group(), far = new THREE.Group(), low_ = new THREE.Group(); far.add(low_);   // low_: 멀리선 안 보이는 작은 풀꽃
     for (const [name, items] of tile.sets) {
       const [family, kind] = name.split(":"), bark = new THREE.Color(BARK[kind] || "#6b5a4a");
@@ -353,15 +356,18 @@ export function makeFoliage(data, { uniforms, sight, low }) {
       }
     }
     for (const g of [near, far]) { g.position.set(tile.x, 0, tile.z); group.add(g); }
-    list.push({ x: tile.x, z: tile.z, near, far, small: low_ });
+    list.push({ crowns, x: tile.x, z: tile.z, near, far, small: low_ });
   }
   const reach = low ? 30 : 62;
   const update = (cam, farK = 1) => {
+    let deep = 0;
     for (const t of list) {
       const d = Math.max(Math.abs(cam.x - t.x), Math.abs(cam.z - t.z)) - SIZE / 2;
       const close = d < (t.near.visible ? reach + 4 : reach) * farK;                // 경계에서 깜빡이지 않게 조금 겹쳐요
       t.near.visible = close; t.far.visible = !close && d < (low ? 330 : 900) * farK; t.small.visible = d < (low ? 95 : 240) * farK;
+      if (d < 6) for (let i = 0, C = t.crowns; i < C.length; i += 5) { const dy = cam.y - C[i + 1]; if (dy < -.6 || dy > C[i + 4]) continue; const r = Math.hypot(cam.x - C[i], cam.z - C[i + 2]) / C[i + 3]; if (r < 1.25) deep = Math.max(deep, Math.min(1, (1.25 - r) * 3)); }
     }
+    inLeaf.value += (deep - inLeaf.value) * .18;
   };
   return { group, update };
 }

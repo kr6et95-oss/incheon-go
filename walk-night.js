@@ -5,12 +5,12 @@ import * as THREE from "three";
 
 const DARK = (() => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); t.needsUpdate = true; return t; })();
 /** 걷기 재질(walk-3d.js)과 나무 재질(walk-foliage.js)이 함께 읽는 값. 자유공원이 아닌 장면에서는 까만 그림 한 점이에요. */
-export const nightUniforms = { uLamp: { value: DARK }, uLampBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uProjTex: { value: DARK }, uProj: { value: new THREE.Matrix4() }, uProjAt: { value: new THREE.Vector4(0, 0, 0, 0) }, uProjEnd: { value: 1e4 }, uLeaf: { value: new THREE.Vector3(1, 1, 1) }, uMe: { value: new THREE.Vector4(0, 0, 0, 0) } };
-export const NIGHT_HEAD = "uniform sampler2D uLamp; uniform vec4 uLampBox; uniform vec3 uLeaf; uniform vec4 uMe;";   // uLeaf: 불빛이 닿지 않는 나무를 밤하늘빛으로 가라앉히는 색 · uMe: 걷는 사람 둘레의 은은한 빛(어두운 숲길에서도 발밑이 보이게)
+export const nightUniforms = { uLamp: { value: DARK }, uLampBox: { value: new THREE.Vector4(0, 0, 1, 1) }, uLampY: { value: new THREE.Vector2(-4, 72) }, uProjTex: { value: DARK }, uProj: { value: new THREE.Matrix4() }, uProjAt: { value: new THREE.Vector4(0, 0, 0, 0) }, uProjEnd: { value: 1e4 }, uLeaf: { value: new THREE.Vector3(1, 1, 1) }, uMe: { value: new THREE.Vector4(0, 0, 0, 0) } };
+export const NIGHT_HEAD = "uniform sampler2D uLamp; uniform vec4 uLampBox; uniform vec2 uLampY; uniform vec3 uLeaf; uniform vec4 uMe;";   // uLeaf: 불빛이 닿지 않는 나무를 밤하늘빛으로 가라앉히는 색 · uMe: 걷는 사람 둘레의 은은한 빛(어두운 숲길에서도 발밑이 보이게)
 export const PROJ_HEAD = "uniform sampler2D uProjTex; uniform mat4 uProj; uniform vec4 uProjAt; uniform float uProjEnd;";
 // 빛 지도: rgb = 빛의 세기(제곱근으로 저장), a = 빛 웅덩이의 바닥 높이. 바닥에서 멀어지면 약해져 지붕까지 물들지 않아요.
 export const nightLamp = (low, high, gain) => `
-  { vec4 pool = texture2D(uLamp, (vWalkPos.xz - uLampBox.xy) * uLampBox.zw); float over = vWalkPos.y - (pool.a * 72. - 4.);
+  { vec4 pool = texture2D(uLamp, (vWalkPos.xz - uLampBox.xy) * uLampBox.zw); float over = vWalkPos.y - (pool.a * uLampY.y + uLampY.x);
     totalEmissiveRadiance += diffuseColor.rgb * pool.rgb * pool.rgb * ${gain} * uNight * (1. - smoothstep(${low}, ${high}, over)) * smoothstep(-5., -1.5, over);
     float own = max(0., 1. - distance(vWalkPos, uMe.xyz) / 7.5); totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .88, .70) * (own * own * uMe.w * uNight); }`;
 export const nightProjector = `
@@ -30,7 +30,7 @@ function canvasTexture(w, h, draw, repeat = false) {
 }
 
 // ── 빛 지도 ─────────────────────────────────────────────────────────────
-function lampMap(N, low) {
+function lampMap(N, low, y0 = -4, yr = 72, soft = false) {   // y0·yr: 빛 웅덩이 바닥 높이를 담는 범위(m)
   const [x0, z0, x1, z1] = N.art.box, W = low ? 768 : 1024, H = Math.round(W * (z1 - z0) / (x1 - x0)), sx = W / (x1 - x0), sz = H / (z1 - z0);
   const sum = new Float32Array(W * H * 5);   // r g b, 높이×세기, 세기
   const pool = (x, z, r, c, y) => {
@@ -47,13 +47,21 @@ function lampMap(N, low) {
   for (const [x, y, z] of G.red || []) pool(x, z, 4.5, [.34, .09, .035], y - 5.2);
   for (const [x, z, r, c, y] of N.art.pools || []) pool(x, z, r, c, y);
   const px = new Uint8Array(W * H * 4);
-  for (let k = 0; k < W * H; k++) { for (let c = 0; c < 3; c++) px[k * 4 + c] = Math.min(255, Math.sqrt(sum[k * 5 + c] / 2) * 255); px[k * 4 + 3] = sum[k * 5 + 4] ? Math.max(0, Math.min(255, (sum[k * 5 + 3] / sum[k * 5 + 4] + 4) / 72 * 255)) : 0; }
+  if (soft) for (let k = 0; k < sum.length; k += 5) { const v = Math.max(sum[k], sum[k + 1], sum[k + 2]); if (v > 0) { const q = .72 / (1 + v * .5); sum[k] *= q; sum[k + 1] *= q; sum[k + 2] *= q; } }   // 등이 겹친 자리가 하얗게 타지 않게
+  for (let k = 0; k < W * H; k++) { for (let c = 0; c < 3; c++) px[k * 4 + c] = Math.min(255, Math.sqrt(sum[k * 5 + c] / 2) * 255); px[k * 4 + 3] = sum[k * 5 + 4] ? Math.max(0, Math.min(255, (sum[k * 5 + 3] / sum[k * 5 + 4] - y0) / yr * 255)) : 0; }
   for (let pass = 0; pass < 3; pass++) for (let j = 1; j < H - 1; j++) for (let i = 1; i < W - 1; i++) {   // 빛이 없는 칸의 높이를 이웃에서 빌려요: 웅덩이 가장자리에서 높이가 0 으로 섞이지 않게
     const k = (j * W + i) * 4 + 3; if (!px[k]) px[k] = Math.max(px[k - 4], px[k + 4], px[k - W * 4], px[k + W * 4]);
   }
   const t = new THREE.DataTexture(px, W, H); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
-  nightUniforms.uLamp.value = t; nightUniforms.uLampBox.value.set(x0, z0, 1 / (x1 - x0), 1 / (z1 - z0));
+  nightUniforms.uLampY.value.set(y0, yr); nightUniforms.uLamp.value = t; nightUniforms.uLampBox.value.set(x0, z0, 1 / (x1 - x0), 1 / (z1 - z0));
   return t;
+}
+
+/** 둘레 동네(make_town.py)의 가로등·가게 불빛이 길을 비추게 해요. pools: [[x, z, 반지름, [r, g, b], 바닥 높이]]. 돌려주는 free() 로 치워요. */
+export function townLamps(pools, low) {
+  let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9; for (const [x, z, r, , y] of pools) { x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); z0 = Math.min(z0, z - r); z1 = Math.max(z1, z + r); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const t = lampMap({ art: { box: [x0 - 2, z0 - 2, x1 + 2, z1 + 2], pools } }, low, y0 - 3, Math.max(20, y1 - y0 + 6), true); nightUniforms.uLeaf.value.set(.62, .70, .90);
+  return { free() { nightUniforms.uLeaf.value.set(1, 1, 1); nightUniforms.uLamp.value = DARK; nightUniforms.uLampY.value.set(-4, 72); t.dispose(); } };
 }
 
 // ── 그림판으로 그린 무늬 ────────────────────────────────────────────────────

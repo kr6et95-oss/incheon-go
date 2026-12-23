@@ -76,7 +76,9 @@ CUT_P = Polygon(CUT_Q)
 DROP_Q = [tuple(round(c, 2) for c in q) for q in list(CUT_P.buffer(-1.5, join_style=2).exterior.coords)[:-1]]   # 먼 풍경 건물을 통째로 빼는 자리(가장자리에 살짝 걸친 건 남겨요)
 
 # 번호 없는 색(아스팔트·잔디·차선·유리)은 게임의 항구 재질이 색을 보고 무늬를 골라요. 나머지는 재질 번호를 붙여요.
-C = {k: H(v) for k, v in dict(asph="#7c8085", asph2="#868a8f", lane="#e9e8e2", ylane="#d9a93a", soil="#7f6d60", soil2="#615046", glass="#7fa6b8", glassd="#3f5664").items()}
+C = {k: H(v) for k, v in dict(lane="#e9e8e2", ylane="#d9a93a", soil="#7f6d60", soil2="#615046", glass="#7fa6b8", glassd="#3f5664").items()}
+C.update(asph=M("#84817a", "asph"), asph2=M("#8b8880", "asph2"))                  # 둘레 동네(make_town.py)와 같은 아스팔트
+PANES = []                                                                     # 창유리 자리: 둘레 동네의 벽(walk-town.js)이 방 안과 비친 하늘을 그려요 → tools/data/town_skin_dapdong.json
 C.update({k: M(v, mt) for k, (v, mt) in dict(
     curb=("#b9b5aa", "stone"), lawn=("#8fa64e", "turf"), lawn2=("#76913f", "turf"), walk=("#cdc9c1", "slab"), walk2=("#c1bdb5", "slab"), tact=("#c99a34", "plain"), blue=("#4aa3d6", "plain"),
     slab=("#d3d5d4", "slab"), slab2=("#c5c8c8", "slab"), slab3=("#b1b3b1", "slab"), dark=("#6d6b68", "slab"), bpave=("#a35a45", "bpave"), bpave2=("#8f4c3a", "bpave"), brown=("#7d5f4c", "bpave"),
@@ -109,6 +111,11 @@ class Fr:
     def box(self, m, x0, x1, y0, y1, z0, z1, col, top=None):
         x0, x1 = min(x0, x1), max(x0, x1); z0, z1 = min(z0, z1), max(z0, z1)
         if x1 - x0 < 1e-4 or z1 - z0 < 1e-4 or y1 - y0 < 1e-4: return
+        if col is C["glassd"] and z1 - z0 < .061 and y1 - y0 > .5 and m is not DT:
+            big = y1 - y0 > 1.75 and x1 - x0 > 1.0; n = max(1, int(round((x1 - x0) / 1.4))) if big else 1
+            for zz, sg in ((z1, 1), (z0, -1)):
+                a, b = self.uv(x0, zz), self.uv(x1, zz); t = np.array(b) - np.array(a); a, b = (a, b) if np.array([-t[1], t[0]]) @ self.b * sg > 0 else (b, a); PANES.append([round(a[0], 3), round(a[1], 3), round(b[0], 3), round(b[1], 3), round(float(y0), 3), round(float(y1), 3), 18 if big else 17, n])
+            return
         c = self.uv((x0 + x1) / 2, (z0 + z1) / 2); m.box((c[0], y0, c[1]), (x1 - x0, y1 - y0, z1 - z0), col, yaw=self.yaw(), top=top)
 
 
@@ -1465,7 +1472,7 @@ W.quad(F.p(.3, G + 2.95, .1), F.p(L - .3, G + 2.95, .1), F.p(L - .3, G + 2.5, 1.
 F = Fr(es2uv(-14.0, -41.2), -DS); G = yside(*es2uv(-13.8, -45)); L = 7.4
 for x in (.25, L - .25): F.box(W, x - .22, x + .22, G - .2, G + 7.6, -.5, -.06, M("#3c3936", "plain"))
 F.box(W, .0, L, G + 4.9, G + 7.5, -.55, .1, M("#2e2b29", "plain")); F.box(W, .2, L - .2, G + 7.5, G + 7.75, -.6, .16, M("#6b4a35", "plain")); letters("신포국제시장", F, .6, L - .6, G + 5.75, G + 6.95, .106, fg="#f4f1e8"); letters("SINPO MARKET", F, 1.7, L - 1.7, G + 5.15, G + 5.6, .106, fg="#d9b36a"); F.box(W, .4, L - .4, G + 4.2, G + 4.8, -.1, .06, M("#3f7fc6", "plain")); letters("어서 오세요", F, 2.2, L - 2.2, G + 4.28, G + 4.72, .066, fg="#f5f7fa")
-for s, e, c1, c2 in ((-43.0, -12.6, "#d8483a", "#f1ede2"), (-45.6, -13.4, "#2f8a5a", "#f1ede2"), (-48.4, -12.4, "#e0a62e", "#3f7cc0"), (-51.2, -12.9, "#e0702e", "#f1ede2")):
+for s, e, c1, c2 in ((-39.0, -12.7, "#d8483a", "#f1ede2"), (-50.7, -12.6, "#e0a62e", "#3f7cc0"), (-53.6, -12.9, "#2f8a5a", "#f1ede2")):
     u, v = es2uv(e, s); y_ = yside(u, v); W.cyl((u, v), .03, .03, y_, y_ + 2.45, C["steel2"], seg=6); W.box((u + .3, y_, v + .2), (1.5, .75, .9), M("#8d7a66", "plain"), yaw=yaw_f(*DS), top=M("#d9c7a0", "plain"))
     for k in range(12): a0, a1 = 2 * math.pi * k / 12, 2 * math.pi * (k + 1) / 12; W.tri(V3(u, y_ + 2.75, v), V3(u + 1.35 * math.cos(a1), y_ + 2.25, v + 1.35 * math.sin(a1)), V3(u + 1.35 * math.cos(a0), y_ + 2.25, v + 1.35 * math.sin(a0)), M(c1 if k % 2 else c2, "plain"))
     for k in range(9): DT.box((u + .3 + R.u(-.55, .55), y_ + .75, v + .2 + R.u(-.3, .3)), (.16, .12, .16), M(R.pick(["#c9432f", "#e0a13a", "#7fa648", "#d9d2bd"]), "plain"))
@@ -1846,7 +1853,8 @@ for tr in ((0, 1, 4), (1, 2, 4), (2, 3, 4)): P_ = [V3(_hb[i][0], Y(_ht[i]) - .02
 
 # ════════════════════════ 둘레 건물 ════════════════════════
 _SHOP_FC = [H(c) for c in ("#2f3b44", "#7a2f2a", "#2f5a46", "#c98a2b", "#2b4a7a")]; _DOOR_C, _MULL_C, _AWN_W = H("#26313a"), H("#3a3f44"), H("#f2efe8")
-def poly_building(m, poly, floors, wall, rnd, gh=3.8, fh=3.1, win=None, frame_c=None, roof=None, shop=False, y0=None, para=.7, band=None, pitched=None, yg=None, blank=None, bcol=None):
+WSKIN = []                                                                    # 둘레 동네(make_town.py)가 창을 입힐 벽: tools/data/town_skin_dapdong.json
+def poly_building(m, poly, floors, wall, rnd, gh=3.8, fh=3.1, win=None, frame_c=None, roof=None, shop=False, y0=None, para=.7, band=None, pitched=None, yg=None, blank=None, bcol=None, skin=None):
     """OSM 윤곽 그대로 올린 건물: 층마다 창 줄, 1층 가게 유리(shop), 옥상 난간 또는 낮은 지붕(pitched = 지붕 색)."""
     poly = poly.buffer(0); ext = list(poly.exterior.coords)[:-1]
     if y0 is None: y0 = min(base(*c) for c in ext) - .2
@@ -1854,6 +1862,14 @@ def poly_building(m, poly, floors, wall, rnd, gh=3.8, fh=3.1, win=None, frame_c=
     H = (yg - y0) + gh + (floors - 1) * fh; top = y0 + H
     win = win if win is not None else C["glassd"]; frame_c = frame_c if frame_c is not None else tint(wall, .25)
     pts = ext + [ext[0]]
+    if skin:                                                                 # 창은 새 동네의 벽(walk-town.js)으로 그려요: 바깥에서 볼 때 왼쪽 → 오른쪽 차례
+        rk = np.array(ext); rk = rk if np.sum(rk[:, 0] * np.roll(rk[:, 1], -1) - np.roll(rk[:, 0], -1) * rk[:, 1]) < 0 else rk[::-1]; wl = []
+        for a, b in zip(rk, np.roll(rk, -1, 0)):
+            L = float(np.linalg.norm(b - a))
+            if L < .3: continue
+            t = (b - a) / L; n = np.array([-t[1], t[0]]) * .045; wl.append([[round(float(v), 3) for v in a + n], [round(float(v), 3) for v in b + n]])
+        k = max(range(len(wl)), key=lambda k: math.dist(*wl[k])); q = (np.array(wl[k][0]) + np.array(wl[k][1])) / 2; t = (np.array(wl[k][1]) - np.array(wl[k][0])); t /= np.linalg.norm(t); q = q + np.array([-t[1], t[0]]) * 1.2
+        WSKIN.append(dict(walls=wl, yg=round(float(yg), 3), gh=gh, fh=fh, floors=floors, doors=[[k, round(float(h_ground(*q)), 3)]], **skin))
     for a, b in zip(pts[:-1], pts[1:]):
         a, b = np.array(a), np.array(b); d = b - a; L = np.linalg.norm(d)
         if L < .05: continue
@@ -1868,7 +1884,7 @@ def poly_building(m, poly, floors, wall, rnd, gh=3.8, fh=3.1, win=None, frame_c=
             m.quad(V3(ai[0], top, ai[1]), V3(bi[0], top, bi[1]), V3(bi[0], top + para, bi[1]), V3(ai[0], top + para, ai[1]), shade(cw, .1))
             m.quad(V3(a[0], top + para, a[1]), V3(b[0], top + para, b[1]), V3(bi[0], top + para, bi[1]), V3(ai[0], top + para, ai[1]), tint(cw, .15))
         if band is not None: m.quad(V3(a[0] + n[0] * .03, top - .45, a[1] + n[1] * .03), V3(b[0] + n[0] * .03, top - .45, b[1] + n[1] * .03), V3(b[0] + n[0] * .03, top - .05, b[1] + n[1] * .03), V3(a[0] + n[0] * .03, top - .05, a[1] + n[1] * .03), band)
-        if L < 2.2 or bl: continue
+        if L < 2.2 or bl or skin: continue
         nw = max(1, int((L - .8) / 2.6)); o = n * .035; t_ = d / L
         for f in range(floors):
             yb = yg + (gh + (f - 1) * fh + .9 if f > 0 else (.15 if shop else 1.0))
@@ -1925,11 +1941,11 @@ def h_ground(u, v):
 
 BW = {k: M(v, mt) for k, (v, mt) in dict(brick=("#8f4a36", "brick"), brick2=("#9c5a44", "brick"), cream=("#e6dcc6", "stucco"), beige=("#cdbfa6", "stucco"), white=("#ecebe6", "stucco"), grey=("#b8b6b0", "stucco"), tile=("#d8d0c0", "tile"),
       green=("#5f7f5a", "plain"), yel=("#e8c66a", "plain"), ribw=("#cfccc4", "rib"), slate=("#55585c", "tiles"), school=("#e3d9c4", "stucco"), blue=("#2f62a8", "plain")).items()}
-poly_building(W, BP["annex"], 2, BW["white"], R, yg=Y(14.6), roof=C["white"], para=.4)
+poly_building(W, BP["annex"], 2, BW["white"], R, yg=Y(14.6), roof=C["white"], para=.4, skin=dict(col="#ecebe6", mat="stucco", style="home", cw=3.0, sash="brown"))
 poly_building(W, BP["bath"], 3, BW["tile"], R, shop=True); bx, bz = BP["bath"].centroid.x + 4, BP["bath"].centroid.y; W.cyl((bx, bz), .7, .55, base(bx, bz) + 6, base(bx, bz) + 22, BW["brick2"], seg=10)
-poly_building(W, BP["kinder"], 2, BW["cream"], R, band=BW["yel"], pitched=(C["roofb"], 1.6))
-poly_building(W, BP["museum"], 2, BW["brick"], R, y0=min(base(*c) for c in BP["museum"].exterior.coords) - 2.2, gh=4.0, fh=3.6, band=C["gran"], pitched=(BW["slate"], 2.0))
-poly_building(W, BP["samok"], 5, BW["beige"], R, band=BW["white"])
+poly_building(W, BP["kinder"], 2, BW["cream"], R, band=BW["yel"], pitched=(C["roofb"], 1.6), skin=dict(col="#e6dcc6", mat="stucco", style="school", cw=3.4, sash="white"))
+poly_building(W, BP["museum"], 2, BW["brick"], R, y0=min(base(*c) for c in BP["museum"].exterior.coords) - 2.2, gh=4.0, fh=3.6, band=C["gran"], pitched=(BW["slate"], 2.0), skin=dict(col="#8f4a36", mat="brick", style="home", cw=3.2, sash="white"))
+poly_building(W, BP["samok"], 5, BW["beige"], R, band=BW["white"], skin=dict(col="#d3c8b2", mat="stucco", style="school", cw=3.6, sash="white"))
 def corner_shop():
     """남쪽 이웃 건물: 광장 쪽은 크림빛 잔 타일 민벽, 길 쪽은 은빛 쇠판 기둥 사이로 넓은 창, 1층은 파란 가게."""
     e0, e1, s0, s1, top = 14.9, 22.6, -4.02, 24.6, 12.0; F = Fr(es2uv(e0, 0.0), DS); al, blue, sky = M("#b4c6d6", "panel"), M("#1f52b0", "rib"), M("#5fb6e4", "plain"); gl, fr = C["glassd"], M("#5b666e", "plain"); side = M("#e6e0cf", "rtile")
@@ -1943,7 +1959,7 @@ def corner_shop():
         a = s0 + .9 + w * k; b = a + w; F.box(W, b - .55, b, Y(3.3), Y(top), .0, .10, al); [F.box(DT, b - .55, b, Y(h) - .009, Y(h) + .009, .0, .104, fr) for h in np.arange(3.9, top, 1.05)]
         for (h0, h1, c, nm) in ((3.42, 4.86, gl, 3), (5.98, 7.72, M("#86a5ac", "plain"), 3)):                      # 넓은 창 두 층
             F.box(W, a + .12, b - .67, Y(h0), Y(h1), .0, .035, fr); n_ = nm
-            for j in range(n_): x0, x1 = a + .17 + (w - .89) * j / n_, a + .17 + (w - .89) * (j + 1) / n_ - .05; F.box(W, x0, x1, Y(h0) + .06, Y(h1) - .06, .035, .045, jitc(c, .10))
+            for j in range(n_): x0, x1 = a + .17 + (w - .89) * j / n_, a + .17 + (w - .89) * (j + 1) / n_ - .05; F.box(W, x0, x1, Y(h0) + .06, Y(h1) - .06, .035, .045, c if c is gl else jitc(c, .10))
             if R.chance(.6): WARM.append(sp(*F.p((a + b) / 2, Y((h0 + h1) / 2), .4)))
         F.box(W, a + .35, a + 1.95, Y(9.28), Y(10.24), .0, .04, fr); F.box(W, a + .42, a + 1.12, Y(9.35), Y(10.17), .04, .05, gl); F.box(W, a + 1.18, a + 1.88, Y(9.35), Y(10.17), .04, .05, gl)
     def board(x0, x1, h0, h1, t, bg, fg, m=.5): F.box(W, x0, x1, Y(h0), Y(h1), .0, .30, M(bg, "plain")); letters(t, F, x0 + m, x1 - m, Y(h0) + .16, Y(h1) - .16, .312, fg=fg)
@@ -1994,8 +2010,8 @@ def hill_house():
 hill_house()
 _sB = BP["school"].intersection(Polygon([(-100, 58), (-62.5, 73.5), (-5, 100), (-5, 120), (-110, 110)]))
 for p_ in _pieces(_sB):
-    if p_.area > 60: poly_building(W, p_.simplify(.3), 2, M("#70463d", "brick"), R, yg=Y(15.6), roof=C["conc2"], band=C["wpaint"])
-if "south2" in BP: poly_building(W, BP["south2"], 5, BW["beige"], R, band=BW["white"], yg=Y(16.4))
+    if p_.area > 60: poly_building(W, p_.simplify(.3), 2, M("#70463d", "brick"), R, yg=Y(15.6), roof=C["conc2"], band=C["wpaint"], skin=dict(col="#7a5145", mat="brick", style="school", cw=3.8, sash="white"))
+if "south2" in BP: poly_building(W, BP["south2"], 5, BW["beige"], R, band=BW["white"], yg=Y(16.4), skin=dict(col="#d8cfbd", mat="stucco", style="school", cw=3.7, sash="white"))
 def arched_hall(poly, yg, wall, roof, h=7.0, rise=3.2):
     """남쪽 강당: 흰 벽, 높은 띠창, 갈색 둥근 지붕."""
     q = list(poly.minimum_rotated_rectangle.exterior.coords)[:4]; A = [np.array(p) for p in q]
@@ -2011,11 +2027,8 @@ def arched_hall(poly, yg, wall, roof, h=7.0, rise=3.2):
         W.quad(F.p(-.5, yt + ya, za), F.p(L_ + .5, yt + ya, za), F.p(L_ + .5, yt + yb, zb), F.p(-.5, yt + yb, zb), roof)
         for x in (-.02, L_ + .02): W.quad(F.p(x, yt - .1, za), F.p(x, yt - .1, zb), F.p(x, yt + yb, zb), F.p(x, yt + ya, za), wall)
 if "gym" in BP: arched_hall(BP["gym"], Y(13.6), BW["white"], C["roofn"])
-# 남동쪽 멀리 보이는 아파트(흰 벽에 짙은 세로 띠)
-for (u, v, w, d, n, yw) in ((170, 62, 34, 13, 20, .5), (205, 104, 30, 13, 24, .5), (150, 128, 36, 13, 18, .3), (236, 40, 30, 13, 22, .8), (118, 150, 30, 13, 21, .1)):
-    F = Fr((u, v), (math.cos(yw), math.sin(yw))); y0 = gnd(u, v) - 2; H_ = 2.9 * n; F.box(DT, 0, d, y0, y0 + H_, -w / 2, w / 2, M("#dcdcd8", "far"), top=C["conc2"])
-    for z in (-w / 2, -w / 6, w / 6, w / 2): F.box(DT, -.12, d + .12, y0, y0 + H_ + .9, z - .55, z + .55, M("#4a5058", "plain"))
-    F.box(DT, d * .25, d * .75, y0 + H_, y0 + H_ + 4.2, -w * .12, w * .12, C["panel2"])
+# (남동쪽 멀리 어림으로 세웠던 아파트 다섯 동은 둘레 동네의 새 길을 막아 뺐어요. 2026-12-24)
+import json as _js; _js.dump(dict(walls=WSKIN, panes=PANES), open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "town_skin_dapdong.json"), "w", encoding="utf-8"), ensure_ascii=False)
 # 우현로 서쪽 가게 줄, 50번길 북쪽 동쪽 가게 줄 (앞면 = 길 쪽)
 def shop_row(e_front, s0, s1, face, skip=()):
     s_ = s0
