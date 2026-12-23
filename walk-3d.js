@@ -909,6 +909,19 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     if (i < 0 || j < 0 || i >= W || j >= H) return false;
     return y * 100 < topY[j * W + i] + 30;   // 그 칸의 가장 높은 면(벽 꼭대기·지붕·처마·비탈)보다 낮으면 막힘
   };
+  // 카메라가 축대·비탈 속(바닥이 그 위에만 있는 칸)으로 들어갔을 때 올라가야 할 땅 높이. ref: 미추 발밑 높이.
+  // 지붕은 그 밑에 바닥이 또 있어서 걸리지 않아요. 걸어서 갈 수 있는 층(home)이면 더 높아도 땅으로 봐요.
+  const liftAt = (x, z, y, ref) => {
+    const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
+    if (i < 0 || j < 0 || i >= W || j >= H) return null;
+    const o = (j * W + i) * LAYERS, yc = y * 100; let best = NOV;
+    for (let k = 0; k < LAYERS; k++) {
+      const v = layers[o + k]; if (v === NOV || v < minWalkC) continue;
+      if (v <= yc) return null;                                                                   // 카메라 밑에 바닥이 있으면 땅속이 아니에요
+      if (v < (ref + (home && home[o + k] ? 9 : 3.2)) * 100 && v > best) best = v;
+    }
+    return best === NOV ? null : best / 100;
+  };
   // 움직이는 사람의 발밑 높이: 벽(기둥·서 있는 사람)은 따지지 않고 h 에 가장 가까운 바닥 (없으면 null)
   const floorNear = (x, z, h) => {
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
@@ -958,7 +971,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     for (let i = 0; i < w * h; i++) { px[i * 4] = A[i] >> 8; px[i * 4 + 1] = A[i] & 255; px[i * 4 + 3] = 255; }
     return { px, w, h, x0, z0, sx: w * k * CELL, sz: h * k * CELL };
   };
-  const api = { topMap, findHome, pinched, surface, dropAt, nearest, findPath, pathStats, camBlocked, floorNear, floorsAt, wallAt, addObject, ceilingAbove, cell: CELL, rev: 0 };
+  const api = { dump: () => ({ W, H, x0, z0, cell: CELL, layers, home, n: LAYERS }), topMap, findHome, pinched, surface, dropAt, nearest, findPath, pathStats, camBlocked, liftAt, floorNear, floorsAt, wallAt, addObject, ceilingAbove, cell: CELL, rev: 0 };
   return api;
 }
 
@@ -1563,7 +1576,7 @@ async function buildWorld(def) {
   }
   let crowd = null;
   try { crowd = makeCrowd(statics.scene, grid); if (crowd) root.add(crowd.group); } catch (err) { console.warn("배경 사람을 세우지 못했어요 (굽힌 모양 그대로)", err); crowd = null; }
-  const data = { pave, plain: plain && !def.walk?.indoor, dim: movers?.dim || null, spirals: extras.spirals || null, clear: !!harbor, sail: harbor?.userData.sail || null, portLamps: harbor?.userData.lampMesh || null, crowd, root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, viewFar: +extras.viewFar || 1, fogAt: extras.fogAt ? (LOW_POWER ? extras.fogAt.map((v) => v * .6) : extras.fogAt) : null, camFar: +extras.camFar || (extras.farView?.towers || extras.farView?.far ? 6400 : 0), night: extras.night || null, wakes: ownWakes, camMax: +extras.camMax || 0, dusk: Math.min(1, Math.max(0, +extras.dusk || 0)) };
+  const data = { pave, plain: plain && !def.walk?.indoor, dim: movers?.dim || null, spirals: extras.spirals || null, clear: !!harbor, sail: harbor?.userData.sail || null, portLamps: harbor?.userData.lampMesh || null, crowd, root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, viewFar: +extras.viewFar || 1, fogAt: extras.fogAt ? (LOW_POWER ? extras.fogAt.map((v) => v * .6) : extras.fogAt) : null, camFar: +extras.camFar || (extras.farView?.towers || extras.farView?.far ? 6400 : 0), night: extras.night || null, wakes: ownWakes, camMax: +extras.camMax || 0, camNear: extras.camNear || null, dusk: Math.min(1, Math.max(0, +extras.dusk || 0)) };
   if (extras.smoke?.length) data.smoke = makeSmoke(root, extras.smoke);
   // 둘레 건물·자동차는 칸으로 나눠, 멀거나 화면 밖인 칸은 그리지 않아요
   const cells = (list, size) => { const m = new Map(); for (const q of list) { const k = `${Math.floor(q[0] / size)}|${Math.floor(q[1] / size)}`; if (!m.has(k)) m.set(k, []); m.get(k).push(q); } return [...m.values()]; };
@@ -5997,9 +6010,16 @@ function frame(now) {
   }
   view.target.lerp(tmp.set(me.pos.x, groundY + HOVER, me.pos.z), Math.min(1, dt * 6));
   // 가림은 불투명도로 처리하고 사용자가 정한 거리는 유지해요.
-  view.cd = view.dist;
+  // 다만 문간·누각 밑처럼 좁은 곳(extras.camNear)에서는 정한 거리는 그대로 두고, 지나는 동안만 잠깐 가까이 붙어요
+  let vd = view.dist;
+  if (world.data.camNear && !fpOn && !fun.ride) for (const c of world.data.camNear) {
+    const px = me.pos.x - c.at[0], pz = me.pos.z - c.at[1], a = px * c.dir[0] + pz * c.dir[1], b = Math.abs(px * c.dir[1] - pz * c.dir[0]);
+    if (b < c.half && a > c.from && a < c.to) vd = Math.min(vd, c.dist + Math.max(0, (c.both ? Math.abs(a) : a) - c.hold) * c.grow);
+  }
+  view.near = view.near == null || view.nearOf !== world ? vd : view.near + (vd - view.near) * Math.min(1, Math.max(0, dt * 4.5)); view.nearOf = world; vd = Math.min(view.dist, view.near);
+  view.cd = vd;
   waterUniforms.uSeeTo.value.copy(view.target);
-  waterUniforms.uSee.value = fpOn ? 0 : (1 - rail.fp) * THREE.MathUtils.smoothstep(view.dist, 3.5, 4.5);
+  waterUniforms.uSee.value = fpOn ? 0 : (1 - rail.fp) * THREE.MathUtils.smoothstep(vd, 3.5, 4.5);
   const pp = world.id === "paeru" && !fpOn && !fun.ride ? hillPitch(dt) : view.pitch;
   const cp = Math.cos(pp), sp = Math.sin(pp);
   const dxCam = Math.sin(view.yaw) * cp, dzCam = Math.cos(view.yaw) * cp;
@@ -6009,9 +6029,9 @@ function frame(now) {
     tile.visible=x*x+z*z<112*112;
   }
   const cols = world.root.userData.cols;
-  let clearance = view.dist;
+  let clearance = vd;
   if (!fpOn && (world.camCollide || cols?.length)) {
-    for (let d = 1.8; d < view.dist; d += .25) {
+    for (let d = 1.8; d < vd; d += .25) {
       const x = view.target.x + dxCam*d, z = view.target.z + dzCam*d, y = view.target.y + sp*d;
       if ((world.camCollide && world.grid.camBlocked(x,z,y)) || (cols?.length && colBlocked(cols,x,z,y))) {
         clearance = d;
@@ -6021,7 +6041,7 @@ function frame(now) {
   }
   // 내리막에서 카메라 뒤쪽 비탈이 대원을 덮지 않도록 경사면의 가림도 검사해요.
   const block = waterUniforms.uBlock;
-  block.value += ((clearance < view.dist ? 1 : 0) - block.value) * (1 - Math.exp(-20 * dt));
+  block.value += ((clearance < vd ? 1 : 0) - block.value) * (1 - Math.exp(-20 * dt));
   const wantedOpacity = .35 + .65 * THREE.MathUtils.smoothstep(clearance, 2.5, 5);
   view.opacity += (wantedOpacity - view.opacity) * (1 - Math.exp(-12 * dt));
   const op = Math.abs(view.opacity - wantedOpacity) < .015 ? wantedOpacity : view.opacity;
@@ -6040,7 +6060,11 @@ function frame(now) {
       }
     }
   }
-  camera.position.set(view.target.x + dxCam * view.dist, view.target.y + sp * view.dist, view.target.z + dzCam * view.dist);
+  camera.position.set(view.target.x + dxCam * vd, view.target.y + sp * vd, view.target.z + dzCam * vd);
+  {   // 축대 밑에서 뒤돌아보거나 비탈을 등질 때: 카메라가 땅속이면 그 땅 위로 부드럽게 올려요
+    const g = !fpOn && !fun.ride && world.camCollide ? world.grid.liftAt(camera.position.x, camera.position.z, camera.position.y - .5, groundY) : null, want = g === null ? 0 : Math.max(0, g + .75 - camera.position.y);
+    view.lift = (view.lift || 0) + (want - (view.lift || 0)) * Math.min(1, dt * (want > (view.lift || 0) ? 14 : 5)); if (want && view.lift < want - .5) view.lift = want - .5; camera.position.y += view.lift;
+  }
   camera.position.y = Math.max(camera.position.y, groundY + 0.8);
   if (fun.watch > 0.001) {
     // 불꽃놀이 볼 때: 미추는 화면 아래에 두고 하늘 쪽(위로 15°)을 올려다봐요
@@ -6098,7 +6122,7 @@ function frame(now) {
   if (skyMesh) skyMesh.position.set(camera.position.x, 0, camera.position.z);
   if (clouds) { clouds.position.x = camera.position.x; clouds.position.z = camera.position.z; }
   // 카메라가 기억 조각을 통과할 때 잘린 구와 빛기둥이 화면을 덮지 않게 해요. 수집 판정은 그대로예요.
-  if (world.id === "paeru") for (const f of world.frags) {
+  for (const f of world.frags) {
     if (!f.group.visible) continue;
     const { orb, beam, glow, fly } = f.group.userData;
     if (fly !== undefined) continue;

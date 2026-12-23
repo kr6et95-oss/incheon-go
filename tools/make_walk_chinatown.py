@@ -2164,7 +2164,7 @@ def front_text(mid_, nn_, y, d, w, h, t, bg, fg): q_ = mid_ + nn_ * d; SIGNS.app
 front_text(mid, nn, b_front + 5.175, .215, 2.5, .36, "근대건축전시관", "#2a2a2a", "#e8e4d8")
 SPOT["bank18"] = tuple(map(float, (mid[0] + nn[0] * 4.0, b_front + 0.06, mid[1] + nn[1] * 4.0)))
 
-PORT_.museum(globals(), PORTMUS); PORT_.hotel(globals()); PORT_.art(globals())
+PORT_.museum(globals(), PORTMUS); PORT_.hotel(globals()); PORT_.bank_sides(globals(), BANK18, b_front); PORT_.back_lane(globals()); PORT_.art(globals())
 
 # 인력거 · 옛날식 가로등 (개항장 거리)
 def rickshaw(M, x, y, z, yaw):

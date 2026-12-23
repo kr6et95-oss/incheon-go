@@ -800,7 +800,7 @@ def plaza(m, rng):
     for a, b, c in earclip(loc): sub(loc[a], loc[b], loc[c])
     # 역 앞 밝은 화강석 띠 (출입구 앞)
     for u0, w0_, w1_ in ((EF, CN, CS), (NWE, NN + 0.2, CN), (SWE, CS, SS - 0.2)):
-        abox(m, u0, u0 + 2.2, 0.06, 0.068, w0_, w1_, C["strip"], skip=("bot",))
+        abox(m, u0, u0 + 2.2, 0.06, 0.088, w0_, w1_, C["strip"], skip=("bot",))
     # 바깥 가장자리 돌 경계석 (건물 쪽 변은 빼요)
     for k in range(4, len(PLAZA) - 1):                            # 4→5 … 15→16 (수인선 건물·역 건물에 닿는 변은 빼요)
         p, q = np.array(to_local(*PLAZA[k])), np.array(to_local(*PLAZA[k + 1]))
@@ -811,9 +811,9 @@ def plaza(m, rng):
         m.quad(np.array([p[0] + n[0], 0.14, p[1] + n[1]]), np.array([q[0] + n[0], 0.14, q[1] + n[1]]),
                np.array([q[0] - n[0], 0.14, q[1] - n[1]]), np.array([p[0] - n[0], 0.14, p[1] - n[1]]), tone(C["curb"], k, 0.06))
     # 정문 앞 회색으로 덧씌운 포장 자리 (사진 c10: 파란 선 오른쪽, 기관차 울타리 앞까지)
-    abox(m, EF + 2.2, EF + 4.7, 0.06, 0.066, -7.4, -3.75, C["patch"], skip=("bot",))
+    abox(m, EF + 2.2, EF + 4.7, 0.06, 0.084, -7.4, -3.75, C["patch"], skip=("bot",))
     # 정문으로 이어지는 파란 안내선
-    abox(m, EF + 1.35, 20.0, 0.06, 0.075, -3.45 - 0.25, -3.45 + 0.25, C["lineb"], skip=("bot",))
+    abox(m, EF + 1.35, 20.0, 0.06, 0.102, -3.45 - 0.25, -3.45 + 0.25, C["lineb"], skip=("bot",))
     # 북쪽 날개 앞 쇠난간 + 안내판
     ur = NWE + 1.25
     for w in np.arange(-19.6, NN + 0.1, -0.13):

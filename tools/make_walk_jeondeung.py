@@ -254,7 +254,7 @@ def chime(m, p):
     """풍경: 처마 끝에 달린 작은 종과 물고기."""
     x, y, z = p; m.beam(V(x, y, z), V(x, y - .16, z), .012, .012, C["iron"]); m.cyl((x, z), .075, .05, y - .32, y - .16, M("#6f7a5c", "plain"), seg=8); m.beam(V(x, y - .32, z), V(x, y - .44, z), .01, .01, C["iron"]); [Q(m, V(x - .08, y - .49, z), V(x + .08, y - .53, z), V(x + .08, y - .43, z), V(x - .08, y - .47, z), GOLD2, (0, 0, s)) for s in (-1, 1)]
 
-def dapo_hall(m, xs, zs, Hc, front, sides, back, nf, ns, nb, tiers, ex, rh, q, lift, r=.2, scale=1.0, E_=2.6, roof_step=.34, nab=False):
+def dapo_hall(m, xs, zs, Hc, front, sides, back, nf, ns, nb, tiers, ex, rh, q, lift, r=.2, scale=1.0, E_=2.6, roof_step=.34, nab=False, pyeong=True):
     """front: 앞 칸을 그리는 함수들, sides·back: 칸마다 벽 종류. nf·ns·nb: 칸마다 사이 공포 수. 돌려주는 값: (지붕, 기둥 위 높이, 공포 위 높이)."""
     L, D = xs[-1] - xs[0], zs[-1] - zs[0]; yt = Hc; rise = .235; pal = dict(frame=A_["door"], bar=A_["door2"], paper=A_["paper"], beam=A_["red"], wall=A_["wall"], panel=A_["panel"], panel2=A_["red2"], plank=A_["red2"], style="tti", leafmax=.62)
     for x in xs:
@@ -268,7 +268,7 @@ def dapo_hall(m, xs, zs, Hc, front, sides, back, nf, ns, nb, tiers, ex, rh, q, l
     yb = yt + .17; yk = yb + .15 + tiers * rise
     for (a, b, K_, n, cnt) in (((xs[0], zs[-1]), (xs[-1], zs[-1]), xs, (0, 1), nf), ((xs[0], zs[0]), (xs[-1], zs[0]), xs, (0, -1), nb), ((xs[0], zs[0]), (xs[0], zs[-1]), zs, (-1, 0), ns), ((xs[-1], zs[0]), (xs[-1], zs[-1]), zs, (1, 0), ns)):
         A, Bb = V(a[0], 0, a[1]), V(b[0], 0, b[1]); nn = V(n[0], 0, n[1]); d = (Bb - A) / np.linalg.norm(Bb - A); at = lambda u, y, o: (V(u, y, a[1]) if n[0] == 0 else V(a[0], y, u)) + nn * o
-        m.beam(A + V(0, yt - .27, 0) - d * .34, Bb + V(0, yt - .27, 0) + d * .34, .22, .32, A_["beam"]); m.beam(A + V(0, yt + .04, 0) - d * .42, Bb + V(0, yt + .04, 0) + d * .42, .40, .15, A_["beam2"])                       # 창방, 평방
+        m.beam(A + V(0, yt - .27, 0) - d * .34, Bb + V(0, yt - .27, 0) + d * .34, .22, .32, A_["beam"]); m.beam(A + V(0, yt + .04, 0) - d * (.42 if pyeong else .34), Bb + V(0, yt + .04, 0) + d * (.42 if pyeong else .34), .40 if pyeong else .20, .15, A_["beam2"] if pyeong else A_["beam"])                       # 창방, 평방
         for k0, k1 in zip(K_, K_[1:]):                                                                                                                         # 바랜 단청 무늬(머리초)
             w = k1 - k0
             for f0, f1, col in ((.09, .17, A_["orange"]), (.17, .20, A_["cream"]), (.20, .27, A_["blue"]), (.83, .91, A_["orange"]), (.80, .83, A_["cream"]), (.73, .80, A_["blue"]), (.36, .64, A_["green2"])): u0, u1 = k0 + w * f0, k0 + w * f1; Q(m, at(u0, yt - .40, .122), at(u1, yt - .40, .122), at(u1, yt - .14, .122), at(u0, yt - .14, .122), col, nn)
@@ -340,7 +340,7 @@ def nammun():
     for a, b in (((-4.35, 2.1), (4.35, 2.1)), ((-4.35, -2.1), (-4.35, 2.1)), ((4.35, 0), (4.35, 2.1)), ((-4.35, -2.1), (1.55, -2.1))):                  # 붉은 난간
         a, b = np.array(a), np.array(b); L = np.linalg.norm(b - a); n_ = int(L / .55); [p.beam(V(a[0], .3 + y, a[1]), V(b[0], .3 + y, b[1]), .07, t_, C["red"]) for y, t_ in ((.80, .09), (.42, .06), (.12, .09))]; [p.beam(V(*(lambda q: (q[0], .32, q[1]))(a + (b - a) * k / n_)), V(*(lambda q: (q[0], 1.08, q[1]))(a + (b - a) * k / n_)), .05, .05, C["red2"]) for k in range(1, n_)]
         for k in range(n_): c = a + (b - a) * (k + .5) / n_; p.box((c[0], .46, c[1]), (.30, .22, .035) if a[1] == b[1] else (.035, .22, .30), C["teal"])
-    put(B, p, NG.x, Y_NT, NG.z, NG.a); TWODECK.append([NG.x, NG.z, 12.5]); named("宗海樓", NG, 0, Y_NT + 3.42, 2.42, 1.75, .62, bg="#6d3327", fg="#f3efe4", edge="#4a241c")
+    put(B, p, NG.x, Y_NT, NG.z, NG.a); TWODECK.append([NG.x, NG.z, 12.5]); named("宗海樓", NG, 0, Y_NT + 3.10, 2.42, 1.75, .62, bg="#6d3327", fg="#f3efe4", edge="#4a241c")
 nammun()
 def dongmun():
     """동문: 문루 없이 막돌 성벽에 벽돌로 테를 두른 작은 무지개문."""
@@ -350,7 +350,8 @@ dongmun()
 
 def ring_path():
     """성벽이 지나는 줄: 남문 북쪽 → 동문 → 산등성이를 한 바퀴 → 남문 남쪽 (바깥쪽 = 진행 방향의 오른쪽)."""
-    a = smooth_path([NG(NGO - 1.2, 0), NG(NGO + 3, 0), (195, 22), (207, 2), (214, -32), EG(-7, 0), EG(-3.2, 0)], 50); b = smooth_path([EG(3.2, 0), EG(7, 0), *RING, (158, 68), (170, 61), NG(NGI - 3, 0), NG(NGI + 1.2, 0)], 420); return a, b
+    a = [tuple(q) for q in smooth_path([NG(NGO - 1.2, 0), NG(NGO + 3, 0), (195, 22), (207, 2), (214, -32), EG(-7, 0)], 50)] + [EG(-3.2, 0)]      # 문에 닿는 짧은 토막은 곧게 (곡선으로 이으면 선이 되돌아가 비탈이 통로를 막아요)
+    b = [EG(3.2, 0)] + [tuple(q) for q in smooth_path([EG(7, 0), *RING, (158, 68), (170, 61), NG(NGI - 3, 0), NG(NGI + 1.2, 0)], 420)]; return a, b
 def fort_wall(P, near_f):
     """막돌 성벽: 바깥은 곧은 돌담, 안쪽은 흙을 채운 비탈. near_f 안은 돌을 하나하나 얹어요."""
     L = LineString(P); s = 0.0; prev = None; Lm = L.length
@@ -397,7 +398,7 @@ P_SP, P_EP = road(SP, 5.0), road(EP, 4.0); P_GP, P_WP = road(GP, 2.6), road(WP, 
 P_X = unary_union([road([MN(0, 5.6), MN(-1.0, 11), (173, -68)], 2.6), road([(66, 31), (70, 22.5)], 2.6), road([(94, 34.5), (93, 41.5)], 2.6), road([SG(0, 11.4), SG(0, 20)], 5.0), SG.rect(-6, 6, vS - .1, 20.4), road([(TS(0, 6.8)), (55, 32)], 2.4), road([DJ(-50, -9.0), (-57, 4.0), (-62, 3.0)], 3.0), road([JM(0, 11.9), DJ(-55, 16), DJ(-52, 15)], 2.6), road([YO(0, 6.9), (52, -20), (60, -3)], 2.6), road([WC(0, 5.4), (131, -56), (130, -60)], 2.0), road([(-118, 9), CP(2, -7.9)], 2.2)])
 zone("plaza", unary_union([PLAZA, SW_.rect(-2.4, 2.4, -6, 0), Fr(YJ.x, YJ.z, YJ.deg).rect(-6, 6, -5, 6)]), NP, soft(E["slab"], E["slab2"], .7), None, 2.0); zone("paths", rnd_(unary_union([P_SP, P_EP, P_X])), NP, soft(E["path"], E["path2"], .7), None, 2.0); zone("gpath", unary_union([P_GP, P_WP]), NP, soft(mix(E["path"], E["leaf"], .35), E["path2"], .9), None, 1.6)
 zone("ngin", unary_union([rnd_(NG.rect(-4, 11.5, -13, 0), 2.0), NG.rect(-3, 3, -4, 4), NG.poly([(-7, 3), (9, 3), (10.5, 14), (9, 27), (3, 33), (-6, 32), (-9.5, 22), (-8.5, 10)]).buffer(1.5)]), NP, soft(E["path"], E["path2"], .7), None, 2.0)
-FLATS = unary_union([z_[1] for z_ in ZONES if z_[0] in ("yard", "yt", "ss", "sg", "cp", "mn", "dw", "ts", "yo", "wc", "jm", "bank", "djunder")])
+FLATS = unary_union([z_[1] for z_ in ZONES if z_[0] in ("yard", "yt", "ss", "sg", "cp", "mn", "dw", "ts", "yo", "wc", "jm", "bank", "djunder", "msrim")])
 zone("rim", FLATS.buffer(1.1, join_style=2).difference(FLATS), N, forest_c, E["fort2"], 1.6)
 LIM = sbox(-465, -285, 415, 335); CLOSE = unary_union([g_.buffer(58) for g_ in (P_SP, P_EP, P_GP, P_WP, FLATS)] + [LineString(RA).buffer(16), LineString(RB).buffer(16)]).simplify(1.5)
 zone("rest", LIM.intersection(CLOSE), N, forest_c, None, 5.0); zone("rest2", LIM, lambda x, z: N(x, z) - .05, forest_c, None, 15.0)                                 # 숲 지붕에 가려지는 먼 비탈은 성기게
@@ -467,7 +468,7 @@ def yaksajeon():
                 for t, s in ((a + .05, 1), (b - .05, -1)): p, q = F.p(t, 0, .06), F.p(t, 0, .80); leafx(m, Face((p[0], p[2]), (q[0], q[2]), (F.d[0] * s, F.d[1] * s)), 0, .74, .26, y1 - .14, GN, GN2, panel=GN)
             else: [leafx(m, F, a + (b - a) * k / 2 + .008, a + (b - a) * (k + 1) / 2 - .008, .26, y1 - .14, GN, GN2, panel=GN) for k in range(2)]
         return f
-    dapo_hall(u_, (-w, -w / 3, w / 3, w), (-2.05, 0, 2.05), 2.42, (two(False), two(True), two(False)), ("wall", "wall"), ("wall",) * 3, (1, 1, 1), (0, 0), (0, 0, 0), 2, 1.75, 2.45, 2.0, .80, r=.17, scale=.82, E_=1.72, roof_step=.30)
+    dapo_hall(u_, (-w, -w / 3, w / 3, w), (-2.05, 0, 2.05), 2.42, (two(False), two(True), two(False)), ("wall", "wall"), ("wall",) * 3, (1, 1, 1), (0, 0), (0, 0, 0), 2, 1.75, 2.45, 2.0, .80, r=.17, scale=.82, E_=1.72, roof_step=.30, pyeong=False)                  # 약사전은 평방 없이 창방만 있어요(한국민족문화대백과)
     for u in (-w, -w / 3, w / 3, w): verse_board(u_, u, 2.23, .62, 1.55, .21)
     bbox(u_, -2.7, 2.7, -.02, .12, -1.95, 1.95, M("#86603f", "hwood")); box(u_, -1.7, 1.7, .12, 1.0, -1.7, -.7, M("#7c3a30", "plain"), M("#5d7a62", "plain")); buddha(u_, 0, -1.25, 1.0, .86, M("#cfccc2", "stone"), M("#bdbab0", "stone"))
     n = len(g.p); g.p += [p + V(0, yb, 0) for p in u_.p]; g.c += u_.c; g.i += [n + k for k in u_.i]
@@ -499,7 +500,7 @@ def daejoru():
             else: g.cyl((u, v), .26, .23, lo - .05, lo + .22, C["stone2"], seg=10); g.cyl((u, v), .17, .17, lo + .2, -.30, C["red"], seg=10, cap=False)
     a, b, n_ = (-7.0, 2.98), (7.0, 2.98), 26                                                                          # 앞쪽 쪽난간
     [g.beam(V(a[0], y, a[1]), V(b[0], y, b[1]), .07, .08, C["red"]) for y in (.62, .10)]; [g.beam(V(a[0] + (b[0] - a[0]) * k / n_, .1, a[1]), V(a[0] + (b[0] - a[0]) * k / n_, .62, a[1]), .05, .05, C["red2"]) for k in range(n_ + 1)]
-    put(B, g, DR.x, y0, DR.z, DR.a); TWODECK.append([DR.x, DR.z, 9.5]); named("傳燈寺", DR, 0, y0 + 2.86, 3.06, 2.0, .68, bg="#20262a"); named("對潮樓", DR, 0, y0 + 2.86, -3.06, 1.9, .64, look=math.pi, bg="#20262a")
+    put(B, g, DR.x, y0, DR.z, DR.a); TWODECK.append([DR.x, DR.z, 9.5]); named("傳燈寺", DR, 0, y0 + 2.86, 3.06, 2.0, .68, bg="#20262a"); named("對潮樓", DR, 0, y0 + 2.48, -3.06, 1.9, .64, look=math.pi, bg="#20262a")
     q = Mesh()                                                                                                       # 마당 쪽 계단 구멍 둘레의 낮은 돌난간
     for s in (-1, 1): box(q, s * 1.98 - .13, s * 1.98 + .13, -.2, .72, -5.7, -2.95, C["stone2"], C["stone"])
     put(W, q, DR.x, Y_YD, DR.z, DR.a)
@@ -600,7 +601,7 @@ def yunjangdae():
     put(B, g, YJ.x, y, YJ.z, YJ.a); TWODECK.append([YJ.x, YJ.z, 3.4])
 yunjangdae()
 def big_ginkgo(x, z, h):
-    y = N(x, z); tree_mark(W, x, y - .15, z, h, "ginkgo"); bk = H_("#6a5b4c"); W.cyl((x, z), 1.0, .74, y - .5, y + .5, bk, seg=12, cap=False); W.cyl((x, z), .74, .60, y + .5, y + 1.7, bk, seg=12, cap=False); [W.beam(V(x + .55 * math.cos(a), y + .55, z + .55 * math.sin(a)), V(x + 1.45 * math.cos(a), y - .25, z + 1.45 * math.sin(a)), .32, .28, bk) for a in np.arange(6) * 1.05 + .3]
+    y = N(x, z); tree_mark(W, x, y - .15, z, h, "ginkgo"); bk = H_("#6a5b4c"); W.cyl((x, z), 1.0, .74, y - .5, y + .5, bk, seg=12, cap=False); W.cyl((x, z), .74, .60, y + .5, y + 1.7, bk, seg=12, cap=False); W.cyl((x, z), .60, .30, y + 1.7, y + 5.2, bk, seg=12, cap=False); [W.beam(V(x + .55 * math.cos(a), y + .55, z + .55 * math.sin(a)), V(x + 1.45 * math.cos(a), y - .25, z + 1.45 * math.sin(a)), .32, .28, bk) for a in np.arange(6) * 1.05 + .3]
     P = [(x + 3.3 * math.cos(a), z + 3.3 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 17)]
     for a, b in zip(P, P[1:]): ya, yb_ = N(*a), N(*b); W.cyl(a, .06, .055, ya - .3, ya + .78, E["log"], seg=7); [W.beam(V(a[0], ya + k, a[1]), V(b[0], yb_ + k, b[1]), .045, .045, M("#b9a982", "plain")) for k in (.70, .38)]
 for (x, z), h in zip(GKO, (20.0, 17.0)): big_ginkgo(x, z, h)
@@ -745,7 +746,7 @@ def eye_points():
                 for turn in (-.35, 0, .35):
                     d_ = np.array([t[0] * math.cos(turn) - t[1] * math.sin(turn), t[0] * math.sin(turn) + t[1] * math.cos(turn)])
                     for r_ in (4.5, 6.5, 8.5): q = P[k] - s_ * d_ * r_; out.append((q[0], y0 + r_ * .27, q[1]))
-    for F, us, vs, y in ((DJ, np.arange(-18, 15, 3), np.arange(9, 24, 3), Y_YD), (DR, np.arange(-14, 20, 3), np.arange(9, 21, 3), Y_PL), (YK, np.arange(-10, 8, 3), np.arange(5, 13, 3), Y_YT), (SG, np.arange(-5, 8, 3), np.arange(12, 24, 3), Y_SGF)): out += [(*(lambda q: (q[0], y + 3.4, q[1]))(F(u, v)),) for u in us for v in vs]
+    for F, us, vs, y in ((DJ, np.arange(-18, 15, 3), np.arange(9, 24, 3), Y_YD), (DR, np.arange(-14, 20, 3), np.arange(9, 21, 3), Y_PL), (YK, np.arange(-10, 8, 3), np.arange(5, 13, 3), Y_YT), (SG, np.arange(-5, 8, 3), np.arange(12, 24, 3), Y_SGF), (SS, np.arange(-4, 5, 2.5), np.arange(5, 15, 2.5), Y_SS), (MB, np.arange(-6, 7, 3), np.arange(5, 14, 3), Y_YT)): out += [(*(lambda q: (q[0], y + 3.4, q[1]))(F(u, v)),) for u in us for v in vs]
     return np.array(out)
 EYES = eye_points()
 def in_eyes(x, z, h):
@@ -760,8 +761,8 @@ for t in range(36000):
         if vc < 3.6: continue
         h = min(h, vc)
     if any(math.hypot(x - g_[0], z - g_[1]) < 13 for g_ in GKO): continue
-    if vc >= 99 and in_eyes(x, z, h):                                                            # 잎이 눈길을 가리면 키를 바꿔 보고, 그래도 가리면 비워요
-        h = 13.6 if not in_eyes(x, z, 13.6) else 0
+    if in_eyes(x, z, h):                                                            # 잎이 눈길을 가리면 키를 바꿔 보고, 그래도 가리면 비워요
+        h = 13.6 if vc >= 99 and not in_eyes(x, z, 13.6) else 0
         if not h: continue
     plant(x, z, h, R.pick(KN) if h > 5 else R.pick(["maple", "cherry", "redmaple"]), post=False); cnt += 1
 print("forest trees", cnt)
@@ -859,7 +860,7 @@ for _ in range(520):                                                            
 
 # ════════════ 사람 ════════════
 FOLK = []
-for F, u, v, y, a in ((NG, -2.6, 13.6, None, .3), (NG, -3.3, 13.2, None, 2.8), (NG, 3.4, 11.0, None, 3.0), (NG, -2.6, .4, Y_NT + .30, .1), (DR, -2.6, 13.4, None, 3.1), (DR, -3.5, 13.0, None, 2.7), (DJ, -3.4, 12.6, Y_YD, 3.1), (DJ, -4.2, 12.9, Y_YD, 2.9), (DJ, 6.2, 11.4, Y_YD, 2.8), (DJ, 7.0, 11.2, Y_YD, 3.4), (YK, 3.2, 7.4, Y_YT, 3.0), (YK, -2.8, 8.0, Y_YT, 2.8), (CJ, -1.6, 5.4, Y_YD, 3.0), (CJ, -.8, 5.8, Y_YD, 2.8),
+for F, u, v, y, a in ((NG, -5.6, 12.6, None, .3), (NG, -6.3, 12.2, None, 2.8), (NG, 3.4, 11.0, None, 3.0), (NG, -2.6, .4, Y_NT + .30, .1), (DR, -2.6, 13.4, None, 3.1), (DR, -3.5, 13.0, None, 2.7), (DJ, -7.6, 11.4, Y_YD, 2.9), (DJ, -8.3, 11.8, Y_YD, 2.7), (DJ, 6.2, 11.4, Y_YD, 2.8), (DJ, 7.0, 11.2, Y_YD, 3.4), (YK, 3.2, 7.4, Y_YT, 3.0), (YK, -2.8, 8.0, Y_YT, 2.8), (CJ, -1.6, 5.4, Y_YD, 3.0), (CJ, -.8, 5.8, Y_YD, 2.8),
                       (SG, -2.4, 13.8, None, 1.4), (SG, 7.0, 15.4, None, 1.6), (SG, 7.0, 4.2, Y_SG, 3.1), (MN, -2.4, 4.6, Y_MN, 2.9), (MN, 1.6, 4.4, Y_MN, 3.2), (YJ, 1.5, 3.4, None, 2.8), (DW, 1.6, 9.6, Y_DW, 2.4), (DW, -5.6, 9.6, Y_DW, .6), (Fr(*GKO[0], 180), -2.4, 4.3, None, 3.1), (Fr(*GKO[0], 180), -3.2, 4.5, None, 2.9)): x, z = F(u, v); FOLK.append((x, z)); person(F, u, v, GY(x, z) if y is None else y, a)
 def monk(m, x, z, y, yaw, broom=False):
     """회색 옷을 입은 스님."""
@@ -894,13 +895,17 @@ WALK = max(_pieces(WALK), key=lambda q: q.area).simplify(.2); print("walk area",
 for ring in [WALK.exterior] + [r for r in WALK.interiors if Polygon(r).area > 6]:
     c = [(round(a, 2), round(b, 2)) for a, b in ring.coords]; FENCES += [[*a, *b, -30.0, 90.0] for a, b in zip(c, c[1:])]
 def at(F, u, v, y=None): x, z = F(u, v); return sp(x, GY(x, z) if y is None else y, z)
-SPOTS.update({"start": at(NG, -3.6, 22.5), "gate": at(NG, -3.0, 0, Y_NG), "f-wall": at(NG, -1.4, 9.0), "f-ginkgo": at(Fr(*GKO[0], 180), 0, 5.4), "f-name": at(DR, 0, 11.4), "f-old": at(DJ, -8.4, 18.6, Y_YD), "f-hall": at(DJ, 0, 11.4, Y_YD), "f-nabu": at(DJ, 9.6, 8.0, Y_YD), "f-yaksa": at(YK, 0, 7.6, Y_YT), "f-bell": at(CJ, .6, 4.6, Y_YD), "f-sago": at(SG, 0, 3.6, Y_SG), "f-yang": at(MN, 0, 4.2, Y_MN)})
-NIGHT = {"glow": {k: v for k, v in GLOW.items() if v}, "warm": WARM, "spots": [{"at": sp(*(lambda p: (p[0], Y_NG + .2, p[1]))(NG(-3.5, 15))), "to": sp(NG.x, Y_NT + 2.5, NG.z), "color": "#ffdca8", "power": 1.0}, {"at": sp(*(lambda p: (p[0], Y_YD + .3, p[1]))(DJ(-5.5, 15.5))), "to": sp(0, Y_HP + 3.4, 0), "color": "#ffd9a0", "power": 1.0}, {"at": sp(*(lambda p: (p[0], Y_PL + .3, p[1]))(DR(5.0, 15.5))), "to": sp(DR.x, Y_YD + 2.6, DR.z), "color": "#ffdca8", "power": .9}]}
+SPOTS.update({"start": at(NG, -3.6, 22.5), "gate": at(NG, -3.0, 0, Y_NG), "f-wall": at(NG, -1.4, 9.0), "f-ginkgo": at(Fr(*GKO[0], 180), 0, 5.4), "f-name": at(DR, -4.6, 11.0), "f-old": at(DJ, -8.4, 18.6, Y_YD), "f-hall": at(DJ, -4.6, 10.6, Y_YD), "f-nabu": at(DJ, 11.6, 10.4, Y_YD), "f-yaksa": at(YK, -3.0, 7.0, Y_YT), "f-bell": at(CJ, .6, 4.6, Y_YD), "f-sago": at(SG, 0, 3.6, Y_SG), "f-yang": at(MN, 2.9, 4.6, Y_MN)})
+NIGHT = {"glow": {k: v for k, v in GLOW.items() if v}, "warm": WARM, "spots": [{"at": sp(*(lambda p: (p[0], Y_NG + .2, p[1]))(NG(-3.5, 15))), "to": sp(NG.x, Y_NT + 2.5, NG.z), "color": "#ffdca8", "power": 1.0}, {"at": sp(*(lambda p: (p[0], Y_YD + .3, p[1]))(DJ(-9.4, 11.6))), "to": sp(0, Y_HP + 3.4, 0), "color": "#ffd9a0", "power": 1.0}, {"at": sp(*(lambda p: (p[0], Y_PL + .3, p[1]))(DR(5.0, 15.5))), "to": sp(DR.x, Y_YD + 2.6, DR.z), "color": "#ffdca8", "power": .9}]}
 # 염하 건너 김포, 초지대교, 동검도, 멀리 영종도 — 방향은 실제와 같고, 잘 보이게 가까이 당긴 어림이에요
 FARV = {"from": [0, 0], "seaY": -59.0, "mist": .16, "sea": [[int(a), int(b)] for a, b in SEA], "seaColor": "#4f8199",
         "islands": [{"x": 4700, "z": -1700, "rx": 1550, "rz": 3000, "h": 74, "yaw": 0}, {"x": 4300, "z": 120, "rx": 1050, "rz": 760, "h": 96, "yaw": .3}, {"x": 4500, "z": -2600, "rx": 900, "rz": 900, "h": 210, "yaw": 0}, {"x": 1560, "z": 3150, "rx": 470, "rz": 320, "h": 150, "yaw": .3}, {"x": 250, "z": 5200, "rx": 1700, "rz": 460, "h": 210, "yaw": .1}, {"x": 3300, "z": 4700, "rx": 1500, "rz": 420, "h": 96, "yaw": -.3}],
         "bridge": {"line": [[2090, 250], [2700, 330], [3330, 420]], "y": 26, "pylons": []}}
-extras = {"spots": SPOTS, "water": -90.0, "minWalkY": -6.0, "cell": .5, "twoDeck": [[round(float(a), 2) for a in t] for t in TWODECK], "fences": FENCES, "ground": False, "backdrop": "none", "camCollide": True, "camMax": 16.0, "signs": SIGNS, "night": NIGHT, "blocks": BLK, "fogAt": [2200, 13000], "viewFar": 1.3, "camFar": 9000, "farView": FARV}
+def near_cam(F, half, a, b, dist, hold, grow=1.0, both=False):
+    """문간·누각을 지날 때 카메라를 잠깐 당겨요 (walk-3d.js camNear). a~b: 절 안쪽(-v)으로 잰 거리."""
+    o, q = np.array(F(0, 0)), np.array(F(0, -1)); d = q - o; return {"at": [round(float(v), 2) for v in o], "dir": [round(float(v), 4) for v in d], "half": half, "from": a, "to": b, "dist": dist, "hold": hold, "grow": grow, **({"both": 1} if both else {})}
+NEARC = [near_cam(NG, 3.6, -9.5, 9.5, 3.2, 3.2, both=True), near_cam(EG, 3.4, -9.5, 9.5, 3.2, 3.2, both=True), near_cam(DR, 7.0, 6.2, 13.5, 3.2, 6.4), near_cam(SG, 7.5, -5.4, 4.5, 2.6, -3.6)]
+extras = {"spots": SPOTS, "water": -90.0, "minWalkY": -6.0, "cell": .5, "twoDeck": [[round(float(a), 2) for a in t] for t in TWODECK], "fences": FENCES, "ground": False, "backdrop": "none", "camCollide": True, "camMax": 16.0, "signs": SIGNS, "camNear": NEARC, "night": NIGHT, "blocks": BLK, "fogAt": [2200, 13000], "viewFar": 1.3, "camFar": 9000, "farView": FARV}
 
 def check_people():
     """산책객이 사람·안내판·나무·건물에 부딪치지 않는지, 사람끼리 겹치지 않는지 0.5 m 마다 재요."""

@@ -141,7 +141,7 @@ def sign(t, F, u, y, v, w, h, look=0.0, s=None, **kw): x, z = F(u, v); d = {"t":
 def info_board(F, u, v, t, s, look=0.0, w=1.5, h=.95, y=None):
     """안내판: 두 다리에 나무 테."""
     x, z = F(u, v); g = GY(x, z) if y is None else y; G = Fr(x, z, math.degrees(F.a) - math.degrees(look)); q = Mesh()
-    for a in (-w * .38, w * .38): box(q, a - .05, a + .05, -.15, .95, -.05, .05, E["iron"])
+    for a in (-w * .38, w * .38): box(q, a - .05, a + .05, -.15, .78, -.06, .02, E["iron"])
     box(q, -w / 2 - .05, w / 2 + .05, .75, .82 + h, -.05, .03, M("#5b4636", "plain")); put(W, q, x, g, z, G.a); sign(t, G, 0, g + .79 + h / 2, .05, w - .04, h - .04, 0.0, s, bg="#f4efe2", fg="#4a3324", edge="#8a6a4a")
 def named(t, F, u, y, v, w, h, look=0.0, bg="#1e2226", fg="#f3efe4", edge="#c9a24a"): sign(t[::-1], F, u, y, v, w, h, look, None, bg=bg, fg=fg, edge=edge, brush=1)     # 현판: 오른쪽부터 읽어요
 def fence_line(a, b, y0, y1): FENCES.append([round(a[0], 2), round(a[1], 2), round(b[0], 2), round(b[1], 2), round(y0, 2), round(y1, 2)])
@@ -407,17 +407,17 @@ gyeja(g, -5.1, 5.1, -3.3, 3.3, HL_ + .32)
 t = Mesh(); hall(t, xs, zs, .02, 2.75, ("open",) * 3, ("open",) * 3, ("open",) * 2, ("open",) * 2, "palace", rh=3.1, E=1.75, base=.0, pr=.18, steps=(), lift=.72, ends="palace", step=.34, floor=False); put(g, t, 0, HL_ + .32, 0, 0)
 putF(B, g, AM, YA); TWODECK.append([AM.x, AM.z, 6.4])
 for s in (-1, 1):                                                               # 행랑: 문에 붙은 가로채와 끝의 세로채
-    g = Mesh(); hall(g, (-2.9, 0, 2.9), (-1.7, 1.7), .55, 2.5, ("wall", "win4"), ("win4", "wall"), ("wall",), ("wall",), "palace", roof="matbae", rh=1.9, E=1.0, S=.4, base=.4, pr=.14, baseout=.45, steps=(), lift=.22, ends=True, brackets=False, step=.42); [dado(g, Face((a, 1.7), (a + 2.9, 1.7), (0, 1)), .70, .55) for a in (-2.9, 0)]; put(B, g, AM.x + s * 7.6, YA, AM.z, 0)
-    g = Mesh(); F = Fr(AM.x + s * 12.6, AM.z - .4, WEST if s > 0 else EAST); hall(g, (-4.2, -1.4, 1.4, 4.2), (-1.7, 1.7), .55, 2.5, ("win4", "door4", "win4"), ("wall",) * 3, ("win2",), ("win2",), "palace", roof="matbae", rh=1.95, E=1.05, S=.65, base=.4, pr=.14, baseout=.5, steps=((0, 1.5),), lift=.26, ends=True, brackets=False, step=.42)
+    g = Mesh(); hall(g, (-2.9, 0, 2.9), (-1.7, 1.7), .55, 2.5, ("wall", "win4"), ("win4", "wall"), ("wall",), ("wall",), "palace", roof="matbae", rh=1.9, E=1.0, S=.4, base=.4, pr=.14, baseout=.45, steps=(), lift=.22, ends=True, brackets=False, step=.42); [dado(g, Face((a, 1.7), (a + 2.9, 1.7), (0, 1)), .70, .55) for a in (-2.9, 0)]; put(B, g, AM.x + s * 8.7, YA, AM.z, 0); box(B, *sorted((AM.x + s * 4.55, AM.x + s * 5.9)), YA + .3, YA + 2.75, AM.z - .12, AM.z + .12, C["wall"] if "wall" in C else M("#efe8d8", "plain"))
+    g = Mesh(); F = Fr(AM.x + s * 13.7, AM.z - .4, WEST if s > 0 else EAST); hall(g, (-4.2, -1.4, 1.4, 4.2), (-1.7, 1.7), .55, 2.5, ("win4", "door4", "win4"), ("wall",) * 3, ("win2",), ("win2",), "palace", roof="matbae", rh=1.95, E=1.05, S=.65, base=.4, pr=.14, baseout=.5, steps=((0, 1.5),), lift=.26, ends=True, brackets=False, step=.42)
     [dado(g, Face((a, 1.7), (a + 2.8, 1.7), (0, 1)), .70, .55) for a in (-4.2, 1.4)]; [dado(g, Face((a + 2.8, -1.7), (a, -1.7), (0, -1)), .95, .5) for a in (-4.2, -1.4, 1.4)]; putF(B, g, F, YA)
-halfwall([(28.8, 41.0), (25.9, 41.0), (25.9, 32.9)], Y1); halfwall([(57.0, 41.0), (64.2, 41.0), (64.2, 32.9)], Y1)
+halfwall([(27.7, 41.0), (25.9, 41.0), (25.9, 32.9)], Y1); halfwall([(58.1, 41.0), (64.2, 41.0), (64.2, 32.9)], Y1)
 info_board(Fr(42.9, 0), -6.4, 55.6, "아문", "관아의 정문 · 이층 누각", 0.0, 1.4, .9)
 def cheongsa(F, u, v, y):
     """청사초롱: 붉은 천과 푸른 천을 이어 만든 등(문 처마에 매달아요)."""
     x, z = F(u, v); B.beam(V(x, y + .30, z), V(x, y + .62, z), .015, .015, INK); B.cyl((x, z), .15, .15, y - .02, y + .30, M("#c23a30", "plain"), seg=10); B.cyl((x, z), .152, .152, y - .30, y - .02, M("#1f4f9a", "plain"), seg=10); B.cyl((x, z), .156, .156, y - .06, y + .03, H_("#fdf0c8"), seg=10); [B.cyl((x, z), .17, .17, y + a, y + a + .03, C["hwood_dk"], seg=10) for a in (-.32, .29)]; B.beam(V(x, y - .32, z), V(x, y - .52, z), .04, .04, SCAR); GLOW["ball"].append(sp(x, y, z))
 for F, us, v, y in ((AM, (-2.98, 2.98), 2.95, YA + 2.62), (SAM, (-1.95, 1.95), 2.35, Y1 + 2.45), (JM, (-2.05, 2.05), 2.45, Y1 + 2.50), (GKC, (-3.3, 3.3), 3.75, YW + 3.75), (DHN, (-2.5, 2.5), 3.65, YE + 2.95)): [cheongsa(F, u, v, y) for u in us]
 # ── 사주문(동쪽 옆문)과 담
-g = Mesh(); hall(g, (-1.35, 1.35), (-1.1, 1.1), .14, 2.6, ("open",), ("open",), ("open",), ("open",), "palace", roof="matbae", rh=1.35, E=.95, S=.6, base=.12, pr=.14, baseout=.35, steps=(), lift=.22, ends=True, step=.33, floor=False); [put(g, door_leaf(1.14, .14, 2.3, 0, s, C["red2"], C["red"], False, True), s * 1.2, 0, 0, 0) for s in (-1, 1)]; putF(B, g, SJ, Y1)
+g = Mesh(); hall(g, (-1.35, 1.35), (-1.1, 1.1), .14, 2.6, ("open",), ("open",), ("open",), ("open",), "palace", roof="matbae", rh=1.35, E=.95, S=.6, base=.12, pr=.14, baseout=.35, steps=(), lift=.22, ends=True, step=.33, floor=False); [put(g, door_leaf(1.20, .14, 2.3, 0, s, C["red2"], C["red"], False, True), s * 1.2, 0, 0, 0) for s in (-1, 1)]; putF(B, g, SJ, Y1)
 fence_line(SJ(-1.6, 0), SJ(1.6, 0), Y1 - .5, Y1 + 2.5)
 halfwall([(64.2, -7.4), (64.2, 11.4)], YE); halfwall([(64.2, 17.2), SJ(-1.55, -.8)], Y1); halfwall([SJ(1.55, -.8), (64.2, 32.9)], Y1); halfwall([(64.2, 11.4), (64.2, 17.2)], lambda x, z: YE + (Y1 - YE) * float(np.clip((z - 11.4) / 5.0, 0, 1)))
 halfwall([(-14.3, 32.2), (-14.3, 10.8)], lambda x, z: max(Y1, N(x, z) - .5)); halfwall([(-14.3, 10.8), (-14.3, 3.6)], lambda x, z: Y1 + (YW - Y1) * float(np.clip((10.8 - z) / 7, 0, 1))); halfwall([(-14.3, 3.6), (-14.3, -17.6), (25.9, -17.6), (25.9, -7.4)], YW + .2)
@@ -434,7 +434,7 @@ for s in (-1, 1):
 putF(B, g, MG, .16)
 soldier(IN, MG, -5.0, .35, .18, 0.0); soldier(IN, MG, 5.0, .35, .18, 0.0); whoF(IN, MG, 1.9, -2.6, .18, 0.0, RED_R, "jeonrip", 1.04, "down", M("#3a3d40", "plain"), vest=NAVY, beard=True); fence_ring(MG, 1.4, 2.4, -3.1, -2.1, 0, 2.2); fence_ring(MG, 4.5, 5.4, 0, .7, 0, 2.2); fence_ring(MG, -5.4, -4.5, 0, .7, 0, 2.2)
 q = Mesh(); ellipsoid(q, (0, .85, 0), (1.9, 1.15, .62), 0, M("#a39b8c", "stone"), n=20, k=10); box(q, -2.0, 2.0, -.3, .22, -.8, .8, C["stone2"]); put(W, q, 12.0, yf(12, 64), 64.6, 0); sign("인천도호부 관아", Fr(12.0, 64.6), 0, yf(12, 64) + .95, .66, 2.3, .62, bg="#a39b8c", fg="#2a2622", edge="#a39b8c", brush=1)
-info_board(Fr(4.6, 65.0), 0, 0, "관아 안내", "객사 · 동헌 · 아문 · 공수 · 전통 놀이", 0.0, 1.9, 1.15)
+info_board(Fr(3.4, 61.8), 0, 0, "관아 안내", "2001년에 옛 지도를 보고 새로 지었어요", 0.0, 1.9, 1.15)
 # 관리사무소, 화장실(기와집)
 OF = Fr(15.0, 45.4); g = Mesh(); hall(g, (-3.9, -1.3, 1.3, 3.9), (-3.0, 0, 3.0), .40, 2.6, ("win4", "door4", "win4"), ("win4", "wall", "win4"), ("wall", "win2"), ("win2", "wall"), "house", roof="paljak", rh=2.7, E=1.1, base=.3, pr=.14, round_=False, dan=False, baseout=.5, steps=((0, 1.8),), lift=.36, ends=True, step=.42); putF(B, g, OF, yf(15, 47)); sign("관리 사무소", OF, 0, yf(15, 47) + 2.86, 3.14, 1.7, .34, bg="#5a3c29", fg="#f7efe0", edge="#5a3c29")
 WC = Fr(-24.8, 52.4, EAST); g = Mesh(); hall(g, (-3.0, 0, 3.0), (-2.0, 2.0), .22, 2.5, ("door2", "door2"), ("win2", "win2"), ("wall",), ("wall",), "house", roof="matbae", rh=2.0, E=.95, S=.6, base=.15, pr=.13, round_=False, dan=False, baseout=.45, steps=(), lift=.24, ends=True, step=.42); putF(B, g, WC, .92); sign("화장실", WC, 0, .92 + 2.62, 2.14, 1.2, .34, bg="#5a3c29", fg="#f7efe0", edge="#5a3c29")
@@ -494,7 +494,7 @@ for F, east in ((DJ, True), (SJE, False)):
     [box(B, *sorted((F(u - .14, 1.0)[0], F(u - .14, 1.24)[0])), YM + .73, YM + .80, *sorted((F(u - .14, 1.0)[1], F(u + .14, 1.0)[1])), WHITE_) for u in (-3.3, -2.9)]                    # 댓돌 위 고무신 자리에 놓은 흰 책 보퉁이
 sign("동재", DJ, 0, YM + 3.0, 1.93, .95, .34, bg="#3a2b20", fg="#f3efe4", edge="#6b4f37", brush=1); sign("서재", SJE, 0, YM + 3.0, 1.93, .95, .34, bg="#3a2b20", fg="#f3efe4", edge="#6b4f37", brush=1)
 # ── 재실, 수복청(ㄱ자), 배우는 마당으로 드는 작은 문
-g = Mesh(); hall(g, (-3.75, -1.25, 1.25, 3.75), (-1.9, 0, 1.9), .62, 2.5, ("win4", "door4", "win4"), ("door4", "open", "win4"), ("wall", "wall"), ("wall", "wall"), "house", roof="matbae", rh=2.2, E=1.05, S=.65, base=.42, pr=.14, round_=False, dan=False, baseout=.6, steps=(), steps_back=((-2.5, 1.4),), lift=.28, ends=True, step=.42); putF(B, g, JS, YM)
+g = Mesh(); hall(g, (-3.75, -1.25, 1.25, 3.75), (-1.9, 0, 1.9), .62, 2.5, ("win4", "door4", "win4"), ("door4", "open", "win4"), ("wall", "wall"), ("wall", "wall"), "house", roof="matbae", rh=2.2, E=1.05, S=.65, base=.42, pr=.14, round_=False, dan=False, baseout=.6, steps=(), steps_back=(), lift=.28, ends=True, step=.42); putF(B, g, JS, YM)
 g = Mesh(); hall(g, (-6.3, -3.8, -1.3, 1.3, 3.8, 6.3), (-1.7, 1.7), .62, 2.5, ("door4", "win4", "open", "door4", "win4"), ("wall", "win2", "wall", "win2", "wall"), ("wall",), ("wall",), "house", roof="matbae", rh=1.95, E=1.0, S=.55, base=.42, pr=.14, round_=False, dan=False, baseout=.55, steps=((-5.05, 1.4), (2.55, 1.4)), lift=.26, ends=True, step=.42); putF(B, g, SBE, YM)
 g = Mesh(); hall(g, (-2.6, 0, 2.6), (-1.6, 1.6), .62, 2.5, ("door4", "win4"), ("wall", "win2"), ("wall",), ("wall",), "house", roof="matbae", rh=1.9, E=.95, S=.55, base=.42, pr=.14, round_=False, dan=False, baseout=.5, steps=((-1.3, 1.4),), lift=.26, ends=True, step=.42); putF(B, g, SBN, YM)
 for k, (u, v) in enumerate(((-31.9, -24.2), (-31.2, -24.1), (-31.7, -23.4))): onggi(W, u, v, YM, .30 - .03 * k, .7 - .08 * k)
@@ -660,10 +660,10 @@ SITE_D = unary_union([rect(-15.4, 65.4, -18.6, 34), rect(25, 65.4, 30, 54), FRON
 EDU = [(94.8, 16.1, 36.0, 17.0, 9.4), (92.8, 36.1, 22.0, 15.0, 6.6), (95.8, 61.0, 30.0, 13.0, 9.4)]
 KEEP = unary_union([SITE_D, SITE_H, road(LINK, 3.6), A_MAIN.buffer(SW + .6), A_SUB.buffer(1.4), rect(-39.4, -20.6, 56.8, 70.4)] + [rect(x - w / 2 - 2, x + w / 2 + 2, z - d / 2 - 2, z + d / 2 + 2) for x, z, w, d, h in EDU]); KP = prep(KEEP.buffer(.9))
 # 마당 안과 가까운 나무: 자리를 정해 심어요
-for x, z, h, k in ((-10.6, -14.6, 6.5, "oldpine"), (24.0, -15.0, 6.5, "oldpine"), (-11.6, 2.0, 5.0, "redmaple"), (23.6, 1.6, 5.2, "maple"), (29.0, -4.6, 5.0, "redmaple"), (61.2, -4.4, 5.6, "oldpine"), (61.6, 9.6, 4.6, "maple"), (-12.0, 30.2, 6.4, "zelkova"), (23.4, 30.0, 6.0, "zelkova"), (61.6, 29.8, 5.8, "maple"), (28.4, 30.4, 5.0, "oldpine"),
-                    (-17.8, 48.2, 7.0, "zelkova"), (23.0, 44.4, 5.6, "oldpine"), (62.4, 47.0, 6.6, "zelkova"), (74.0, 52.0, 7.2, "zelkova"), (74.2, 63.4, 7.4, "zelkova"), (22.0, 37.2, 5.2, "maple"),
-                    (-60.4, -8.4, 5.2, "maple"), (-62.4, -13.0, 4.6, "redmaple"), (-24.2, -8.0, 6.0, "zelkova"), (-23.6, -28.6, 5.2, "maple"), (-61.0, -36.8, 6.5, "oldpine"), (-37.0, -37.2, 6.2, "oldpine"), (-52.8, -2.8, 6.8, "zelkova"), (-61.0, -2.2, 8.4, "zelkova"), (-33.4, -3.0, 7.6, "zelkova"), (-37.0, 3.4, 8.6, "oldpine"), (-49.0, 3.8, 8.2, "oldpine")): plant(x, z, h, k)
-for x in list(np.arange(-14.0, -7.5, 3.6)) + [5.0] + list(np.arange(8.0, 75, 9.0)): plant(x, RZ(x) - RW / 2 - SW - 1.4, R.u(6.4, 7.6), "zelkova" if int(x) % 3 else "plane")           # 큰길가 가로수(앞마당 끝)
+for x, z, h, k in ((-10.6, -14.6, 6.5, "oldpine"), (24.0, -15.0, 6.5, "oldpine"), (-12.8, -10.6, 5.0, "redmaple"), (24.4, -9.6, 5.2, "maple"), (29.0, -4.6, 5.0, "redmaple"), (61.2, -4.4, 5.6, "oldpine"), (61.6, 9.6, 4.6, "maple"), (-12.0, 30.2, 6.4, "zelkova"), (23.4, 30.0, 6.0, "zelkova"), (61.6, 29.8, 5.8, "maple"), (28.4, 30.4, 5.0, "oldpine"),
+                    (-18.6, 60.0, 7.0, "zelkova"), (23.0, 44.4, 5.6, "oldpine"), (62.4, 47.0, 6.6, "zelkova"), (74.0, 52.0, 7.2, "zelkova"), (74.2, 63.4, 7.4, "zelkova"), (22.0, 37.2, 5.2, "maple"),
+                    (-60.4, -8.4, 5.2, "maple"), (-62.4, -13.0, 4.6, "redmaple"), (-24.2, -8.0, 6.0, "zelkova"), (-23.6, -28.6, 5.2, "maple"), (-61.0, -36.8, 6.5, "oldpine"), (-37.0, -37.2, 6.2, "oldpine"), (-63.2, -1.6, 7.0, "zelkova"), (-33.4, -3.0, 7.6, "zelkova"), (-37.0, 3.4, 8.6, "oldpine"), (-57.4, 5.4, 8.2, "oldpine")): plant(x, z, h, k)
+for x in list(np.arange(-14.0, -9.5, 3.6)) + [17.0, 26.0, 33.0, 53.0, 62.0, 71.0]: plant(x, RZ(x) - RW / 2 - SW - 1.4, R.u(6.4, 7.6), "zelkova" if int(x) % 3 else "plane")           # 큰길가 가로수(앞마당 끝)
 for x in np.arange(-116, 140, 12.5):
     if not A_SUB.buffer(4).contains(Point(x, RZ(x) + RW / 2 + 3.6)) and abs(x + 4) > 6: plant(x, RZ(x) + RW / 2 + 3.6, R.u(6, 7.4), "plane")
     if x < -50 or x > 80:
@@ -787,7 +787,7 @@ for x, z, y, a in ((-.6, 61.6, None, 3.1), (.6, 62.3, None, 2.8), (-5.6, 65.6, N
                    (36.4, 27.6, None, 3.2), (39.2, 26.6, None, 3.6), (50.4, 22.4, None, 2.2), (52.0, 23.2, None, 2.7), (46.8, 9.6, None, 3.0), (39.0, 9.8, None, 3.2), (52.0, 38.8, None, 1.9), (35.4, 38.6, None, .6),
                    (PX + 2.6, 55.8, None, 2.8), (PX + 3.5, 56.3, None, 3.3), (PX - 3.0, 50.6, None, 1.2), (-46.6, 1.4 + 3.0, None, 2.6), (-47.8, -17.0, None, .2), (-54.0, -17.4, None, .8), (-44.6, -19.4, None, .3), (-52.2, -25.0, None, 3.0), (-43.4, -24.6, None, 3.2), (-30.0, -16.0, None, 1.6)):
     person(O_, x, z, y, a)
-for x, z, a, k in ((-47.2, -24.6, math.pi, 1.0), (-44.0, -17.4, 1.2, .96)): scholar(IN, O_, x, z, None, a, "front", k)                                     # 마당을 거니는 유생
+for x, z, a, k in ((-52.8, -23.4, math.pi, 1.0), (-44.0, -17.4, 1.2, .96)): scholar(IN, O_, x, z, None, a, "front", k)                                     # 마당을 거니는 유생
 scholar(IN, O_, -56.6, -18.2, None, 1.4, "book", .95); scholar(IN, O_, -40.7, -18.6, None, -1.4, "book", .97, col=WHITE_)
 soldier(IN, O_, 38.2, 51.4, YA, 0.0); soldier(IN, O_, 47.6, 51.4, YA, 0.0); soldier(IN, O_, 40.2, 36.5, YA, 0.0); soldier(IN, O_, 47.4, 36.5, YA, 0.0); soldier(IN, O_, 3.0, 36.9, yf(3, 36.9), 0.0); soldier(IN, O_, 52.4, 18.6, Y1, .6, "down")
 walk = []
@@ -803,9 +803,9 @@ WALK = max(_pieces(WALK), key=lambda q: q.area).simplify(.2)
 for ring in [WALK.exterior] + [r for r in WALK.interiors if Polygon(r).area > 1]:
     c = [(round(a, 2), round(b, 2)) for a, b in ring.coords]; FENCES += [[*a, *b, -30.0, 70.0] for a, b in zip(c, c[1:])]
 def at(x, z, y=None): return sp(x, GY(x, z) if y is None else y, z)
-SPOTS.update({"start": at(-3.0, 72.6), "front": at(-2.0, 50.0), "gate": at(42.9, 45.4, YA + .3), "h-start": at(PX + .4, 64.4), "h-hong": at(PX, 53.0),
-              "d-amun": at(42.9, 56.6), "d-why": at(42.9, 38.2), "d-hwado": at(5.4, 60.6), "d-yuk": at(43.8, 27.4), "d-dong": at(43.8, 9.6), "d-gaek": at(8.8, 1.2), "d-real": at(-16.6, 47.0),
-              "h-hama": at(PX - 2.5, 56.0), "h-sal": at(PX + .6, 50.4), "h-gate": at(PX + .4, 5.6), "h-myeong": at(-50.9, -14.4), "h-jae": at(-58.0, -15.4), "h-dae": at(-48.2, -26.0)})
+SPOTS.update({"start": at(-3.0, 72.6), "front": at(5.0, 45.0), "gate": at(42.9, 45.4, YA + .3), "h-start": at(PX + .4, 64.4), "h-hong": at(PX, 53.0),
+              "d-amun": at(47.0, 56.0), "d-why": at(46.5, 39.0), "d-hwado": at(1.0, 58.5), "d-yuk": at(47.4, 27.0), "d-dong": at(49.0, 9.0), "d-gaek": at(13.5, 1.8), "d-real": at(-16.6, 47.0),
+              "h-hama": at(PX - 2.5, 56.0), "h-sal": at(PX + .6, 50.4), "h-gate": at(-40.2, 1.8), "h-myeong": at(-46.8, -14.4), "h-jae": at(-58.0, -15.4), "h-dae": at(-44.3, -25.8)})
 NIGHT = {"glow": {k: v for k, v in GLOW.items() if v}, "warm": WARM, "spots": [{"at": sp(42.9, .4, 58.5), "to": sp(42.9, YA + 5, 45), "color": "#ffdca8", "power": 1.0}, {"at": sp(8.8, Y1 + .3, 14), "to": sp(8.8, YW + 4, -5), "color": "#ffd9a0", "power": .9}, {"at": sp(43.8, YE + .2, 11), "to": sp(43.8, YE + 3.5, 3), "color": "#ffd9a0", "power": .8}, {"at": sp(-48.2, YD + .2, -22.4), "to": sp(-48.2, YD + 4, -31), "color": "#ffd9a0", "power": .8}]}
 for F, v, y, us in ((GKC, 2.6, YW + 3.9, (-3.3, 0, 3.3)), (DHN, 2.6, YE + 3.4, (-6.7, -1.35, 1.35, 6.7)), (MR, -1.7, YM + 3.2, (-4.8, 0, 4.8)), (DS, .2, YD + 3.3, (-3.2, 0, 3.2))): NIGHT["warm"] += [sp(*(lambda p: (p[0], y, p[1]))(F(u, v))) for u in us]
 extras = {"spots": SPOTS, "water": -60.0, "minWalkY": -3.0, "cell": .5, "twoDeck": [[round(float(a), 2) for a in t] for t in TWODECK], "fences": FENCES, "ground": False, "backdrop": "none", "camCollide": True, "camMax": 16.0, "signs": SIGNS, "night": NIGHT, "blocks": BLK, "fogAt": [420, 3800]}
