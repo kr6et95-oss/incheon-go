@@ -599,10 +599,11 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   }
   const downOf = (cell) => (guard.size && guard.has(cell) ? UPC : DOWNC);
   const noStand = new Uint8Array(W * H);   // 숲길 옆 비탈처럼 땅은 있지만 들어가지 않는 칸(이름에 -bank): 카메라가 그 속으로 들어가지 않게 높이만 적어요
+  const low = CELL > 0.52 ? 44 : 30;   // 칸이 크면 계단 두 단의 앞면이 한 칸에 들어와요: 오를 수 있는 높이까지는 벽으로 보지 않아요
   const walled = (cell, y) => {
     if (noStand[cell]) return true;
-    if (wallLo[cell] < y + 120 && wallHi[cell] > y + 30) return true;
-    const u = upper.size && upper.get(cell); if (u) for (let k = 0; k < u.length; k += 2) if (u[k] < y + 120 && u[k + 1] > y + 30) return true;
+    if (wallLo[cell] < y + 120 && wallHi[cell] > y + low) return true;
+    const u = upper.size && upper.get(cell); if (u) for (let k = 0; k < u.length; k += 2) if (u[k] < y + 120 && u[k + 1] > y + low) return true;
     return false;
   };   // 벽·나무줄기·울타리·사람 (y: cm)   // 칸마다 가장 높은 면(지붕·처마·나무 위). 카메라가 그 밑으로 들어가지 않게
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3();
@@ -1510,7 +1511,7 @@ async function buildWorld(def) {
   const extras = { ...(def.walk?.extras || {}), ...(movers?.scene.userData || {}) };
   if (T) {
     if (inTown) { for (const k of ["blocks", "cars", "groves"]) if (extras[k]) extras[k] = extras[k].filter((q) => !inTown(q[0], q[1])); }
-    if (T.cell) extras.cell = LOW_POWER ? T.cellPhone || T.cell : T.cell; if (T.camCollide !== false) extras.camCollide = true;
+    if (T.cell) extras.cell = Number(new URLSearchParams(location.search).get("cell")) || (LOW_POWER ? T.cellPhone || T.cell : T.cell); if (T.camCollide !== false) extras.camCollide = true;
     const off = new Set((T.fencesOff || []).map((f) => f.join())); extras.fences = [...(extras.fences || []).filter((f) => !off.has(f.slice(0, 4).join())), ...(T.fences || [])];
     extras.signs = [...(extras.signs || []), ...(T.signs || [])]; extras.townFoliage = T.foliage; extras.spots = { ...(extras.spots || {}), ...(T.spots || {}) };
     const g = T.night?.glow || {}, n = (extras.night ||= {}); n.glow = { ...(n.glow || {}) }; for (const k of Object.keys(g)) n.glow[k] = [...(n.glow[k] || []), ...g[k]];

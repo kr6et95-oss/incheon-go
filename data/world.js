@@ -869,7 +869,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start", startLook: "gate", startPitch: .12, startDistance: 8,
         ambience: "산 공원 새소리 바람",
-        model: { url: "./assets/walk/ganghwa.glb?v=20261223g", parts: "./assets/walk/ganghwa-movers.glb?v=20261223g", port: "dapdong", brightness: 0.95 },
+        model: { url: "./assets/walk/ganghwa.glb?v=20261223g", parts: "./assets/walk/ganghwa-movers.glb?v=20261223g", town: "./assets/walk/ganghwa-town.glb?v=20261224a", port: "dapdong", brightness: 0.95 },
         fragments: [
           { spot: "f-gate", title: "궁궐의 정문 이름, 승평문", text: "고려 궁궐의 정문 이름이 '승평문'이었어요. 지금 서 있는 문은 그 이름을 이어받아 새로 지은 문이에요. 뒤를 돌아보면 계단 아래로 강화읍이 내려다보여요.", michu: "현판은 오른쪽부터 읽어 봐. 승, 평, 문! 이 문을 지나면 진짜 궁궐터야." },
           { spot: "f-capital", title: "강화도가 나라의 서울이던 때", text: "1232년, 고려는 몽골의 침입에 맞서려고 수도를 개경(지금의 개성)에서 강화도로 옮겼어요. 1270년에 돌아갈 때까지 약 39년 동안 강화도가 나라의 서울이었어요. 그때의 궁궐은 남아 있지 않고, 이곳이 궁궐이 있던 자리로 짐작돼요.", michu: "이 넓은 풀밭에 궁궐이 있었다고? 눈을 감고 상상해 보자!" },
@@ -1325,7 +1325,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start", startLook: "front", startPitch: .10, startDistance: 8,
         ambience: "한옥 산 새소리 바람",
-        model: { url: "./assets/walk/dohobu.glb?v=20261224a", parts: "./assets/walk/dohobu-movers.glb?v=20261224a", port: "dapdong", brightness: 0.95 },
+        model: { url: "./assets/walk/dohobu.glb?v=20261224a", parts: "./assets/walk/dohobu-movers.glb?v=20261224a", town: "./assets/walk/dohobu-town.glb?v=20261224a", port: "dapdong", brightness: 0.95 },
         fragments: [
           { spot: "d-hwado", title: "옛 지도를 보고 다시 지은 관아", text: "관아는 옛날의 관청이에요. 지금 둘러보는 건물들은 2001년에 인천시가 새로 지은 거예요. 조선 시대에 그린 지도 '화도진도'를 보고 객사와 동헌 같은 건물 일곱 채를 되살렸어요. 옛 모습과 똑같지는 않지만, 관아가 어떤 곳이었는지 느껴 볼 수 있어요.", michu: "옛날 지도 한 장이 이렇게 큰 집들을 다시 불러냈구나!" },
           { spot: "d-amun", title: "도호부가 뭘까?", text: "조선 시대에는 나라를 여러 고을로 나누어 다스렸어요. '도호부'는 그 가운데 꽤 큰 고을이에요. 옛 아문을 본떠 지은 이 이층 문은 관아의 정문이에요. '아문'이라고 불러요.", michu: "사또 납시오! 이층 누각이라 멀리서도 잘 보이겠다." },
