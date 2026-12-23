@@ -16,3 +16,5 @@
 사진은 한 방향에서 찍은 한 장뿐이라 뒷면과 옆면은 AI가 추정한 모양입니다.
 
 - 2026-12-08 정리: 건물 둘레 바닥에 남아 검고 흰 얼룩으로 보이던 바닥 조각을 지웠어요. 건물 모양은 그대로예요(`tools/clean_tripo.py`).
+
+- `ganghwa-anglican-map.glb` (지금 지도에 쓰는 모형, 2026-12-23): 걸어보기 장면(`tools/make_walk_ganghwa.py`)에서 이 자리를 `tools/make_map_from_walk.py` 로 오려 온 것이에요. 자료와 어림한 부분은 `assets/walk/ATTRIBUTION.md` 의 강화 항목과 같아요.

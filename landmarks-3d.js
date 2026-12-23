@@ -45,6 +45,16 @@ function getLocalToMercatorMatrix([lng, lat], altitude = 0) {
     .multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
 }
 
+// 그리는 행렬(M: 모형 미터 → 화면)에서 눈 자리를 되찾아 카메라에 둬요. 눈이 모형 원점에 있는 셈으로 두면 잔디·유리의 반짝임이 엉뚱한 곳에서 빛나요.
+const eyeInverse = new THREE.Matrix4(), eyeAt = new THREE.Vector4(), eyeShift = new THREE.Matrix4();
+function aimCamera(camera, M) {
+  eyeAt.set(0, 0, 1, 0).applyMatrix4(eyeInverse.copy(M).invert());   // 눈은 화면 좌표에서 x = y = w = 0 인 점
+  const w = eyeAt.w, ok = Math.abs(w) > 1e-12 && Number.isFinite(eyeAt.x / w) && Number.isFinite(eyeAt.y / w) && Number.isFinite(eyeAt.z / w);
+  if (ok) camera.position.set(eyeAt.x / w, eyeAt.y / w, eyeAt.z / w); else camera.position.set(0, 0, 0);
+  camera.projectionMatrix.copy(M).multiply(eyeShift.makeTranslation(camera.position.x, camera.position.y, camera.position.z));
+  camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert(); camera.updateMatrixWorld();
+}
+
 function distanceKm([lng1, lat1], [lng2, lat2]) {
   const rad = Math.PI / 180;
   const x = (lng2 - lng1) * rad * Math.cos(((lat1 + lat2) / 2) * rad);
@@ -712,7 +722,7 @@ const landmarkLayer = {
     const grove = green.root && this.map.getZoom() >= GREEN_ZOOM - .1 ? green : null;
     if (visible.length === 0 && !grove) return;
 
-    const mapMatrix = new THREE.Matrix4().fromArray(matrixArray);
+    const mapMatrix = new THREE.Matrix4().fromArray(matrixArray), drawMatrix = new THREE.Matrix4();
     const now = performance.now();
     const zoom = this.map.getZoom();
     // 가까이 다가갔고 원래 모형이 준비됐으면 원래 모형, 아니면 가벼운 지도용 모형(또는 하나뿐인 모형)
@@ -733,10 +743,10 @@ const landmarkLayer = {
     this.renderer.setViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
     if (grove) {   // 랜드마크 사이의 나무: 지도 건물 뒤로 가려지도록 지도의 깊이값을 그대로 두고 먼저 그려요
       grove.root.userData.leaf?.(zoom >= 17); grove.root.visible = true; this.keyLight.shadow.intensity = 0; this.renderer.shadowMap.needsUpdate = false; this.renderer.toneMappingExposure = 1.25;
-      this.camera.projectionMatrix.copy(mapMatrix).multiply(grove.matrix); this.renderer.render(this.scene, this.camera); grove.root.visible = false; if (visible.length === 0) return;
+      aimCamera(this.camera, drawMatrix.multiplyMatrices(mapMatrix, grove.matrix)); this.renderer.render(this.scene, this.camera); grove.root.visible = false; if (visible.length === 0) return;
     }
-    // 랜드마크 자리에 남은 지도 깊이값을 지워 모델이 가려지지 않게 합니다.
-    this.renderer.clearDepth();
+    // 지도 건물의 깊이값을 그대로 둬요: 앞에 선 건물은 랜드마크를 가리고, 뒤의 건물은 랜드마크에 가려져 한 동네처럼 어울려요.
+    // (모형 자리 안의 지도 건물은 app.js 가 터 테두리(map.site)로 골라 미리 가려 두어 모형을 뚫고 나오지 않아요.)
     // 그림자 지도: 모델·햇빛·그림자 카메라가 모두 그 랜드마크 기준이라, 그림자 진 랜드마크가 하나뿐이고 자라나는 중이 아니면
     // 지난번 그림자를 그대로 써요(매 화면 2048² 그림자를 다시 그리지 않게). 둘 이상이면 서로 덮어쓰니 그때마다 새로 그려요.
     const shadowCount = visible.filter((e) => drawRoot(e).userData.shadowFit && zoom >= SHADOW_MIN_ZOOM && distanceKm(mapCenter, e.def.center) <= SHADOW_RANGE_KM).length;
@@ -811,7 +821,7 @@ const landmarkLayer = {
       const reuse = shadowed && shadowCount === 1 && this.lastShadow === root && entry.revealStartedAt === null && !entry.shadowDirty;
       this.renderer.shadowMap.needsUpdate = shadowed && !reuse;
       if (shadowed) { this.lastShadow = shadowCount === 1 ? root : null; entry.shadowDirty = false; }
-      this.camera.projectionMatrix.copy(mapMatrix).multiply(entry.matrix);
+      aimCamera(this.camera, drawMatrix.multiplyMatrices(mapMatrix, entry.matrix));
       this.renderer.toneMappingExposure = exposure;
       this.renderer.render(this.scene, this.camera);
       root.visible = false;

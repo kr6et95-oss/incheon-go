@@ -2110,7 +2110,13 @@ function addGroupedBuildingReplacements(targetMap, vectorSourceId, restoredPalet
     targetMap.getSource(sourceId)?.setData({ type: "FeatureCollection", features: replacements });
   };
 
+  // 지도가 멈췄을 때, 그리고 건물 타일이 새로 들어왔을 때(움직이는 모형 때문에 지도가 멈추지 않아도) 다시 골라요
+  let soon = 0;
   targetMap.on("idle", rebuild);
+  targetMap.on("sourcedata", (event) => {
+    if (event.sourceId !== vectorSourceId || !event.tile || soon) return;
+    soon = setTimeout(() => { soon = 0; rebuild(); }, 220);
+  });
   groupedReplacementRebuilders.push(rebuild);
   rebuild();
 }
