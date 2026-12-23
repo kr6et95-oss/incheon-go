@@ -303,6 +303,25 @@ class Town:
             s.flat_roof(F, m, poly, H_, wall, max(1, det), seed, par=1.2, clutter=False, green=False); fr = Fr(c, t); k_ = max(1, int(L / 22))
             for j in range(k_): xx = -L / 2 + L * (j + .5) / k_; s.stairhead(F, m, fr, xx, 0, H_, wall, seed, w=5.5, d=min(W - 1, 5), h=3.6)
             top = H_ + 4
+        elif kind in ("tower", "aptt"):                                        # 새 도시의 높은 건물: tower 유리 사무실 · aptt 고층 아파트
+            c, t, L, W = obb(poly); apt = kind == "aptt"; hf = 2.95 if apt else 3.85; pf = 0 if floors < 7 else (1 if apt else 2) + (1 if poly.area > 1200 else 0); h0 = 4.6; yp = y0 + (h0 + (pf - 1) * 4.2 if pf else 0); H_ = yp + max(1, floors - pf) * hf
+            wall = M(R.pick(("#e9e8e3", "#dfe0dc", "#e6e1d6", "#d6dadb", "#ece9e1")), "stucco") if apt else R.pick([M(c_, "panel") for c_ in ("#7d8f9b", "#5f7685", "#8b979b", "#6d7f78", "#4f606c", "#9aa4a6")]); acc = M(R.pick(("#7f8b93", "#a58a72", "#5d6f7c", "#8d7f72", "#6f8791")), "stucco"); pod = R.pick(PANEL[:5])
+            for k in range(n):
+                a, b = r[k], r[(k + 1) % n]; LL = Ls[k]; nn, tt = out_n(a, b); fr = Fr((a + b) / 2, tt, nn)
+                if ylo < y0 - .02: F.quad(a, b, ylo - .5, y0, shade(CONC, .1), 0, seed=seed)
+                if pf:
+                    if fronts[k] and LL > 5 and det < 3 and apt: s.shopfront(F, fr, LL, y0, h0, pod, seed + k * 31, max(det, 1), hf=None)
+                    else: F.quad(a, b, y0, y0 + h0, pod, "wide" if LL > 3 else 0, cw=2.6, ch=h0, seed=seed + k, sash="black", opt=max(1, int(round(LL / 2.6))))
+                    if pf > 1: F.quad(a, b, y0 + h0, yp, pod, "glass", cw=1.7, ch=4.2, v0=1, seed=seed + k, sash="silver")
+                if not apt: F.quad(a, b, yp, H_, wall, "glass", cw=R.pick((1.5, 1.7)), ch=hf, v0=1, seed=seed + k * 3, sash=R.pick(("silver", "black")))
+                elif LL > 13:                                                  # 가운데는 베란다 창, 양 끝은 짙은 띠와 작은 창
+                    e = min(3.4, LL * .16); p1, p2 = fr.uv(-LL / 2 + e, 0), fr.uv(LL / 2 - e, 0); F.quad(a, p1, yp, H_, acc, "home", cw=e, ch=hf, v0=1, seed=seed + k, sash="silver"); F.quad(p1, p2, yp, H_, wall, "aptf", cw=3.5, ch=hf, v0=1, seed=seed + k * 3, sash="silver"); F.quad(p2, b, yp, H_, acc, "home", cw=e, ch=hf, v0=1, seed=seed + k + 9, sash="silver")
+                else: F.quad(a, b, yp, H_, wall if LL > 5 else acc, "aptb" if LL > 5 else "home", cw=3.0, ch=hf, v0=1, seed=seed + k * 3, sash="silver")
+                if det < 3 and pf and LL > 8: fr.box(m, -LL / 2, LL / 2, yp - .35, yp + .1, .0, .7 if fronts[k] else .25, COPE, skip="b")
+            s.flat_roof(F, m, poly, H_, shade(wall, .06), max(1, det), seed, par=1.5, clutter=False, green=False); fr = Fr(c, t); q = poly.buffer(-min(4.0, W * .22), join_style=2)
+            if q.geom_type == "Polygon" and q.area > 30: rr = ring_cw(q); hh = 4.5 if floors < 30 else 8.5; [F.quad(rr[k], rr[(k + 1) % len(rr)], H_, H_ + hh, shade(wall, .1), 0, v0=2, seed=seed) for k in range(len(rr))]; cap(m, q, H_ + hh, R.pick(ROOFC)); top = H_ + hh
+            else: top = H_ + 1.5
+            if floors > 25: m.cyl((c[0], c[1]), .12, .08, top, top + 6, PL("#c9cdcc"), seg=6); s.lamps_red = getattr(s, "lamps_red", []) + [[c[0], top + 6, c[1]]]
         elif kind == "school":
             wall = R.pick((M("#e7dcc6", "stucco"), M("#d9c3a6", "stucco"), BRICK[3], M("#e9e6dc", "stucco"))); hf = 3.4; H_ = y0 + floors * hf
             for k in range(n):
@@ -388,7 +407,7 @@ class Town:
             fr.p; base = len(m.p); [m.p.append(fr.p(a, y + b, zz)) for a, b, zz in C_ + D_]; m.c += [col_] * (2 * n)
             for i in range(1, n - 1): m.i += [base, base + i, base + i + 1, base + n, base + n + i + 1, base + n + i]
             for i in range(n):
-                j = (i + 1) % n; fr.quad(m, [C_[i], D_[i], D_[j], C_[j]], col_)
+                j = (i + 1) % n; fr.quad(m, [(q[0], y + q[1], q[2]) for q in (C_[i], D_[i], D_[j], C_[j])], col_)
         ext(body[::-1], w, w, c)
         A = [(cab[0][0], cab[0][1], w - .02), (cab[1][0], cab[1][1], w - .20), (cab[2][0], cab[2][1], w - .20), (cab[3][0], cab[3][1], w - .02)]; B = [(a, b, -z_) for a, b, z_ in A]; Y_ = lambda q: (q[0], y + q[1], q[2])
         fr.quad(m, [Y_(A[1]), Y_(A[2]), Y_(B[2]), Y_(B[1])], c)
