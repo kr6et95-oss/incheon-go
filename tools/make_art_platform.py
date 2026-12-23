@@ -911,7 +911,7 @@ def ground(m):
             if j in (0, len(z_edges) - 2): base = C["paveline"]                                # 건물 앞 배수 줄
             Mesh.quad(m, V(xa, 0.06, za), V(xb, 0.06, za), V(xb, 0.06, zb), V(xa, 0.06, zb), tone(base, i * 7 + j, 0.015))
     # 노란 점자 안내 띠
-    m.quad(V(-62.0, 0.065, 5.0), V(62.0, 0.065, 5.0), V(62.0, 0.065, 5.3), V(-62.0, 0.065, 5.3), C["yline"])
+    m.quad(V(-62.0, 0.082, 5.0), V(62.0, 0.082, 5.0), V(62.0, 0.082, 5.3), V(-62.0, 0.082, 5.3), C["yline"])   # 판석과 겹쳐 깜빡이지 않게 2 cm 위
     # 목재 데크 (C동 안마당, 사진 3)
     for k, x in enumerate(np.arange(DECK[0], DECK[1] - 1e-6, 0.55)):
         xb = min(x + 0.55, DECK[1]); col = [C["deck"], C["deck2"], C["deck3"]][int(Hh(k, 3) * 3)]

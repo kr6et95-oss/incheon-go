@@ -2237,7 +2237,7 @@ function loadNeighbor(nb, root, url, grid) {
         const leaf = makeMapFoliage(gltf.scene.userData.foliage, window.IncheonLeafU || { uNight: waterUniforms.uNight, uSnow: wxUniforms.uSnowK, uSea: wxUniforms.uSea }, LOW_POWER); leaf.userData.leaf?.(!LOW_POWER && Math.hypot(nb.x, nb.z) < 260); gltf.scene.add(leaf);
       }
       g.userData.layer = `nb:${nb.def.id}`; root.add(g); fadeIn(fade);
-      if (walkable && grid?.addObject) { root.updateMatrixWorld(true); grid.addObject(g, ["water"], ["ground"]); grid.findHomeAgain?.(); }   // 동산 위·계단을 걷고, 흰 벽은 막혀요
+      if (walkable && grid?.addObject) { root.updateMatrixWorld(true); grid.addObject(g, ["water"], ["ground"]); grid.refitFrags?.(); grid.findHomeAgain?.(); }   // 동산 위·계단을 걷고, 흰 벽은 막혀요
     }).catch(() => { /* 못 불러와도 걷기는 계속 */ });
 }
 
@@ -3873,7 +3873,9 @@ async function open(id) {
   if (data.grid.surface(me.pos.x, me.pos.z, me.h) === null) { const n = data.grid.nearest(st[0], st[2], st[1]); if (n) { me.pos.set(n[0], 0, n[1]); me.h = n[2]; } }
   me.checkAt = 0;
   { const G = data.grid, at = [[me.pos.x, me.pos.z, me.h], ...Object.values(data.spots).filter((s) => Array.isArray(s) && s.length > 2).map((s) => [s[0], s[2], s[1]]), ...frags.map((f) => [f.pos.x, f.pos.z, f.pos.y])];
-    G.findHomeAgain = () => G.findHome(at, () => new Promise((r) => setTimeout(r, 0))); G.findHomeAgain(); }
+    G.findHomeAgain = () => G.findHome(at, () => new Promise((r) => setTimeout(r, 0))); G.findHomeAgain();
+    // 늦게 실려 오는 둘레 건물(잔디 동산 등)이 땅을 높이면, 그 자리의 조각도 새 땅 위로 올려요. 안 그러면 땅속에 묻혀 주울 수 없어요
+    G.refitFrags = () => frags.forEach((f) => { const s = f.at || data.spots[f.spot], y = G.dropAt(s[0], s[2], s[1]); if (Math.abs(y - f.pos.y) > 0.05) { f.pos.y = y; f.group.position.y = y; } }); }
   // 첫 화면: 가장 가까운 남은 조각 쪽을 바라보게
   const next = mineFirst(frags.filter((f) => !f.taken), id).sort((a, b) => a.pos.distanceTo(me.pos) - b.pos.distanceTo(me.pos))[0];
   if (next) view.yaw = Math.atan2(me.pos.x - next.pos.x, me.pos.z - next.pos.z);

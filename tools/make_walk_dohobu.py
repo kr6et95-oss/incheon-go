@@ -473,9 +473,15 @@ for F in (DMU, SMU):                                                            
     g = Mesh(); hall(g, (-2.85, -.95, .95, 2.85), (-1.2, 1.2), .62, 2.5, ("door2",) * 3, ("hwa",) * 3, ("hwa",), ("hwa",), "palace", roof="matbae", rh=1.75, E=.95, S=.6, base=.42, pr=.14, round_=False, baseout=.55, steps=((0, 1.5),), lift=.24, ends=True, brackets=False, step=.42, fly=False); putF(B, g, F, YD)
 # ── 명륜당: 5칸 × 2칸 팔작지붕. 뒤(북쪽)에서 드나들고, 가운데 세 칸은 대청마루
 g = Mesh(); xs = (-6.0, -3.6, -1.2, 1.2, 3.6, 6.0); zs = (-2.2, 0, 2.2)
-hall(g, xs, zs, .82, 3.0, ("win4", "plank", "plank", "plank", "win4"), ("door4", "open", "open", "open", "door4"), ("wall", "wall"), ("wall", "wall"), "palace", rh=2.75, E=1.25, base=.56, pr=.17, steps=(), steps_back=((0, 3.4),), lift=.52, ends=True, step=.34, baseout=.85)
+hall(g, xs, zs, .82, 3.0, ("wall", "plank", "plank", "plank", "wall"), ("door4", "open", "open", "open", "door4"), ("wall", "wall"), ("wall", "wall"), "palace", rh=2.75, E=1.25, base=.56, pr=.17, steps=(), steps_back=((0, 3.4),), lift=.52, ends=True, step=.34, baseout=.85)
 for s in (-1, 1): F = Face((s * 3.6, -2.1), (s * 3.6, 2.1), (-s, 0)); F.bar(g, 0, F.w, .82, 3.4, -.04, .04, C["white"], True); [leaf(g, F, a, a + .8, .86, 2.75, .06, C["teal"], C["paper"], C["green"], "tti", C["teal2"]) for a in (1.0, 1.84, 2.68)]
-putF(B, g, MR, YM); TWODECK.append([MR.x, MR.z, 7.5]); sign("明倫堂"[::-1], Fr(MR.x, MR.z, NORTH), 0, YM + .82 + 2.72, 2.44, 1.7, .60, bg="#1c1f22", fg="#f3efe4", edge="#c9a24a", brush=1)
+for k in (-1, 0, 1):                                                             # 남쪽(바깥) 얼굴: 가운데 세 칸은 태극을 그린 초록 널문, 양 끝 칸은 흰 벽에 작은 살창 (사진)
+    x0, x1 = k * 2.4 - .94, k * 2.4 + .94; box(g, x0, x1, .96, 3.02, 2.26, 2.30, C["wood_dk"] if "wood_dk" in C else SCAR)
+    for s in (-1, 1): box(g, *sorted((k * 2.4 + s * .03, k * 2.4 + s * .86)), 1.04, 2.94, 2.29, 2.335, M("#2f5a4c", "plain")); [box(g, *sorted((k * 2.4 + s * .03, k * 2.4 + s * .86)), y, y + .07, 2.33, 2.35, SCAR) for y in (1.04, 2.87)]
+    taegeuk(g, k * 2.4, 1.98, 2.352, .52, 1)
+for s in (-1, 1):
+    x = s * 4.8; box(g, x - .56, x + .56, 2.28, 3.04, 2.18, 2.29, SCAR); box(g, x - .48, x + .48, 2.36, 2.96, 2.28, 2.30, M("#d9d2bd", "plain")); [box(g, x - .48 + .137 * j - .018, x - .48 + .137 * j + .018, 2.36, 2.96, 2.295, 2.325, C["green"]) for j in range(8)]; [box(g, x - .48, x + .48, y - .016, y + .016, 2.295, 2.322, C["green"]) for y in (2.50, 2.66, 2.82)]
+putF(B, g, MR, YM); TWODECK.append([MR.x, MR.z, 7.5]); named("明倫堂", MR, 0, YM + .82 + 2.78, 2.72, 1.9, .66, bg="#232a27", fg="#f0ead8", edge="#3f9b8d")   # 현판도 남쪽 처마 밑
 Sx, Sz = MR(2.6, .1)                                                             # 가르치는 선생님(서쪽을 봄)과 책상 앞에 앉은 유생들
 who(IN, Sx + .25, YM + .83, Sz, math.pi, WHITE_, "gat", 1.03, "book", INK, kneel=True, beard=True, hair=M("#8f8c86", "plain")); table(IN, Fr(Sx - .55, Sz, WEST), 0, 0, YM + .83, .95, .42, .30)
 for u, v in ((-.6, -1.0), (-.6, .15), (-.6, 1.25), (-2.2, -.5), (-2.2, .75)): x, z = MR(u, v); who(IN, x, YM + .83, z, 0.0, R.pick([JADE, WHITE_, M("#c5cfc4", "plain")]), "yugeon", R.u(.92, 1.0), "lap" if v < 0 else "book", INK, kneel=True, skin=R.i(3)); table(IN, Fr(x + .62, z, EAST), 0, 0, YM + .83, .78, .36, .28); [IN.quad(V(x + .50, YM + 1.125, z + s * .02), V(x + .50, YM + 1.125, z + s * .22), V(x + .76, YM + 1.14, z + s * .22), V(x + .76, YM + 1.14, z + s * .02), WHITE_) if s > 0 else IN.quad(V(x + .50, YM + 1.125, z - .22), V(x + .50, YM + 1.125, z - .02), V(x + .76, YM + 1.14, z - .02), V(x + .76, YM + 1.14, z - .22), WHITE_) for s in (-1, 1)]
