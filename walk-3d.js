@@ -3574,6 +3574,11 @@ function animateMovers(movers, t, dt) {
       if (it.zone && it.stop != null && me.pos.x > it.zone[0] && me.pos.x < it.zone[2] && me.pos.z > it.zone[1] && me.pos.z < it.zone[3]) {
         const gap = it.stop - it.half - 0.6 - it.s; if (gap > -1.5 && gap < 40) room = Math.max(0, gap);
       }
+      // 건널목이 아니어도 미추가 바로 앞 찻길에 서 있으면 멈춰서 기다려요(탈것에 타고 있을 때는 빼고).
+      if (!it.air && it.speed > 2 && !fun.ride && Math.abs(obj.position.y - me.h) < 2.5) {
+        const dx = me.pos.x - obj.position.x, dz = me.pos.z - obj.position.z;
+        if (dx * dx + dz * dz < 400) { const c = Math.cos(obj.rotation.y), s = Math.sin(obj.rotation.y), ahead = dx * c - dz * s, side = Math.abs(dx * s + dz * c); if (ahead > 0 && ahead < 18 && side < (it.half > 2 ? 2.0 : 1.1) + ahead * .04) room = Math.min(room, Math.max(0, ahead - it.half - 1.5)); }
+      }
       if (it.lane != null) for (const o of movers) {
         if (o === it || o.kind !== "drive" || o.lane !== it.lane || o.s <= it.s) continue;
         room = Math.min(room, Math.max(0, o.s - o.half - it.s - it.half - 2.5));
@@ -5227,6 +5232,12 @@ function setupSeats(data) {
     const b = document.createElement("button"); b.type = "button"; b.className = "walk-act"; b.textContent = S.label; b.hidden = true;
     b.addEventListener("click", (e) => { e.stopPropagation(); boardSeat(item); }); ui.actions.appendChild(b); seatRide.btn[S.id] = b;
   }
+  // 전망대·망원경: 다 볼 때까지 기다리지 않고 언제든 그만 볼 수 있어요
+  seatRide.leave = null;
+  if (seatRide.list.some((S) => S.atP)) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "walk-act"; b.hidden = true;
+    b.addEventListener("click", (e) => { e.stopPropagation(); const R = fun.ride; if (R?.kind === "seat" && !R.obj && !fun.plan) { R.t0 = -1e9; b.hidden = true; } }); ui.actions.appendChild(b); seatRide.leave = b;
+  }
 }
 function seatWorld(S, obj) {
   obj.updateWorldMatrix(true, false); _sv.fromArray(S.local); obj.localToWorld(_sv);
@@ -5302,6 +5313,7 @@ function updateSeatButtons(t) {
   if (!rail.data) ui.actions.hidden = !ui.card.hidden;
   const busy = !!(fun.ride || fun.plan || fun.hop), S = busy ? null : nearSeat();
   for (const it of seatRide.list) seatRide.btn[it.id].hidden = it !== S;
+  if (seatRide.leave) { const R = fun.ride, on = R?.kind === "seat" && !R.obj && !fun.plan; if (on) seatRide.leave.textContent = R.S.leave || "↩ 그만 보기"; seatRide.leave.hidden = !on; }
 }
 // 지금 인천의 하늘(sky.js)을 장면에 옮겨요: 날씨가 바뀌거나 해가 지면 저절로 따라가요
 function syncSky(quiet) {

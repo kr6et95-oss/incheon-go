@@ -87,7 +87,7 @@ GRASS, GRASS2 = "#739a4a", "#5f8840"
 
 # ── 하늘 사진에서 옮긴 선 ─────────────────────────────────────────────────
 SEAWALL = [Pw(-215, 268), Pw(60, 540), Pw(300, 765), Pw(405, 868), Pw(560, 1010), Pw(640, 1085)]                                       # 서쪽 바다 둑 마루
-ROAD_S = smooth_path([Pw(-250, 146), Pw(-20, 350), Pw(90, 470), Pw(190, 580), Pw(350, 740), Pw(460, 840), Pw(555, 922), Pw(690, 1040)], 56)   # 정서진남로
+ROAD_S = smooth_path([Pw(-250, 146), Pw(-20, 350), Pw(86.8, 473), Pw(186.8, 583), Pw(350, 740), Pw(460, 840), Pw(555, 922), Pw(690, 1040)], 56)   # 정서진남로
 ROAD_N = smooth_path([(-297, 157), (-251, 116.5), (-220, 85), (-201, 73), (-181, 70.5), (-151, 79), (-131, 91), (-112, 90), (-71, 74), (-20, 55.5), (36, 36.5), (72, 24)], 60)
 ROAD_B = smooth_path([(-114, 91), (-96, 122), (-81, 139), (-62, 146), (-20, 136), (60, 111), (118, 92)], 40)
 QUAY = [(-303.5, 52), (-291, 49), (-158, 9), (51, -64)]                                                                                  # 부두 끝
@@ -96,7 +96,7 @@ BC, BR = np.array([-265.0, 172.0]), 23.0                                        
 BELL = (-259.5, 172.5)
 road_s, road_n, road_b = ribbon_poly(ROAD_S, 9.4), ribbon_poly(ROAD_N, 8.0), ribbon_poly(ROAD_B, 7.6)
 ROADS = unary_union([road_s, road_n, road_b, Point(-298, 158).buffer(9.0)])
-bell_disc = Point(*BC).buffer(BR, 48)
+bell_disc = Point(*BC).buffer(BR, 48).difference(road_s.buffer(.35))
 
 # ── 계단식 광장: 바깥 선(찻길 높이) → 안쪽 선(연못 데크) 사이를 층층이 ─────────────────────
 TO = [(-238.5, 197), (-241.6, 185), (-242.2, 172), (-241.2, 158), (-236, 145), (-224.5, 118), (-202.5, 93), (-186.5, 82.5), (-171, 83.5), (-151, 94), (-129, 112), (-113, 131), (-103, 150)]
@@ -151,7 +151,7 @@ def GRN(x, z):
     d = pond_d(x, z) if z > 90 and x > -250 else 99; c = GR(x, z); c = mix(c, hx("#98a05c"), float(np.clip(soft_t(x + 70, z - 30, .45) * 2.2 - .85, 0, .8))) if z > 160 and x > -235 else c; return mix(hx("#8a8a55"), c, float(np.clip(d / 9, 0, 1)))
 def split(poly, y, col, cell, far_cell=14.0):
     fill(W, poly.intersection(CORE), y, col, cell); fill(F, poly.difference(CORE), y, col, far_cell)
-split(ROADS, 0.0, ASPH, 6.0); split(g_pave, YP, PAVE, 5.0); split(prom, YP, WARM, 5.0); split(bike, YP, soft("#a8594b", "#99503f", .8), 5.0); split(lawns, YP + .04, GR, 5.0); split(PARK, .02, ASPH, 7.0); split(grn, GY, GRN, 6.0, 12.0)
+split(ROADS, 0.0, ASPH, 6.0); split(g_pave, YP, PAVE, 5.0); split(prom, YP, WARM, 5.0); split(bike, YP, soft("#a8594b", "#99503f", .8), 5.0); split(lawns, YP + .04, GR, 5.0); split(PARK, .02, ASPH, 7.0); split(grn, GY, GRN, 6.0, 12.0); fill(F, CORE.boundary.buffer(1.2).intersection(grn), lambda x, z: GY(x, z) - .10, GRN, 6.0)   # 촘촘한 풀밭과 성긴 풀밭이 만나는 금 아래를 받쳐요
 fill(W, bell_disc, YP + .30, soft("#c4c2be", "#aca9a4", .8), 4.0)
 print("ground", len(W.i) // 3, len(F.i) // 3)
 
@@ -520,7 +520,7 @@ def crosswalk(x, z, yaw, w, L=4.0):
     for u in np.arange(-w / 2 + .5, w / 2 - .2, .95):
         q = [(u - .24, -L / 2), (u + .24, -L / 2), (u + .24, L / 2), (u - .24, L / 2)]; W.quad(*[T3(x + a * c + b * s, .036, z - a * s + b * c) for a, b in q], LN)
 CROSS = []
-for P, x, w in ((ROAD_S, -309, 9.0), (ROAD_S, -272, 9.0), (ROAD_N, -243, 7.6), (ROAD_N, -196, 7.6), (ROAD_N, -140, 7.6), (ROAD_N, -50, 7.6)):
+for P, x, w in ((ROAD_S, -321, 9.0), (ROAD_S, -272, 9.0), (ROAD_N, -243, 7.6), (ROAD_N, -196, 7.6), (ROAD_N, -140, 7.6), (ROAD_N, -50, 7.6)):
     A = np.array(P); k = int(np.abs(A[:, 0] - x).argmin()); d = A[min(k + 1, len(A) - 1)] - A[max(k - 1, 0)]; d /= np.linalg.norm(d); crosswalk(A[k][0], A[k][1], yaw_of(-d[1], d[0]), w); CROSS.append(A[k])
 edge = ROADS.boundary
 for ln in (edge.geoms if edge.geom_type == "MultiLineString" else [edge]):
@@ -729,7 +729,7 @@ def tower(m, pane):
                     else: w.quad(T3(p[0], y0 + .05, p[1]), T3(q[0], y0 + .05, q[1]), T3(q[0], y1 - .5, q[1]), T3(p[0], y1 - .5, p[1]), [hx("#6aa5c6"), hx("#79b2cf"), hx("#5d99bc")][i % 3])
                     w.beam(T3(p[0], y0, p[1]), T3(p[0], y1 - .4, p[1]), .09, .12, hx("#dfe5e8")); w.beam(T3(p[0], y0 + 1.1, p[1]), T3(q[0], y0 + 1.1, q[1]), .05, .06, hx("#dfe5e8"))
                 else: [w.beam(T3(p[0], y0 + h, p[1]), T3(q[0], y0 + h, q[1]), .06, .06, WS) for h in (.55, 1.1)]; w.beam(T3(p[0], y0, p[1]), T3(p[0], y0 + 1.1, p[1]), .06, .06, WS)
-    level(63.6, 67.6, X0 + .8, X1 - .8, Z0 + .6, Z1 - .8, ("W", "S", "N")); level(67.9, 71.9, X0 - .4, X1 + 1.6, Z0 - .2, Z1 + .4, ("W",), ("S", "E"))
+    level(63.6, 67.6, X0 + .8, X1 - .8, Z0 + .6, Z1 - .8, ("W", "S", "N")); level(67.9, 71.9, X0 - .4, X1 + 1.6, Z0 - .2, Z1 + .4, ("W", "S", "N", "E"), ("S", "E"))
     w.box((-1.4, 71.6, .6), (33.6, .7, 20.0), hx("#eceeed"), top=hx("#b8a88c")); [w.beam(T3(a[0], 73.1, a[1]), T3(b[0], 73.1, b[1]), .3, 2.0, hx("#dfe2e2")) for a, b in (((-18, -9.2), (15.2, -9.2)), ((-18, 10.4), (15.2, 10.4)), ((-18, -9.2), (-18, 10.4)), ((15.2, -9.2), (15.2, 10.4)))]
     w.box((-1, 63.65, .2), (12.5, 8.0, 7.6), hx("#b98a4e"))                                                                                              # 가운데 나무벽 심지
     for u in (-15.2, -9.5, -4): w.beam(T3(u, 63.6, 8.2), T3(u + 2.6, 67.2, 7.6), .38, .38, WS); w.beam(T3(u, 63.6, -7.2), T3(u + 2.6, 67.2, -6.6), .38, .38, WS)
@@ -902,7 +902,7 @@ def plume(m, x, z, n, y, h, m_col):
         m.tri(T3(b[0] - q[0] * .022, y, b[1] - q[1] * .022), T3(b[0] + q[0] * .022, y, b[1] + q[1] * .022), T3(T[0], y + hh, T[1]), g); d = l / max(1e-6, np.linalg.norm(l)); E1_ = T + d * .13; E2_ = T + d * .30
         for w, c in ((q, m_col), (d * .4 + q * .3, tint(m_col, .15))): m.quad(T3(T[0], y + hh - .02, T[1]), T3(E1_[0] + w[0] * .05, y + hh + .20, E1_[1] + w[1] * .05), T3(E2_[0], y + hh + .36, E2_[1]), T3(E1_[0] - w[0] * .05, y + hh + .15, E1_[1] - w[1] * .05), c)
     for _ in range(3): a = rnd.u(0, 6.283); q = np.array([-math.sin(a), math.cos(a)]) * .03; e = np.array([x + math.cos(a) * .55, z + math.sin(a) * .55]); m.tri(T3(x - q[0], y, z - q[1]), T3(x + q[0], y, z + q[1]), T3(e[0], y + h * rnd.u(.45, .7), e[1]), hx("#7f9148"))
-RC2 = [hx("#f2e2b6"), hx("#e9d39a"), hx("#f7ecd0")]
+RC2 = [hx("#e6dcc6"), hx("#d8cbb3"), hx("#efe8d8")]                                                  # (등불 빛깔과 겹치지 않게: 밤에 이삭이 전등처럼 빛나지 않아요)
 scatter(RB1, 420, lambda x, z: plume(W, x, z, 7, Y1 - .1, 1.75, RC2[rnd.i(3)]), .75); scatter(BANK_R, 330, lambda x, z: plume(W, x, z, 6, GY(x, z) - .1, 1.45, RC2[rnd.i(3)]), .8); scatter(BANK_R, 90, lambda x, z: bush_mark(W, x, GY(x, z) - .1, z, rnd.u(.9, 1.5), "grass"), 1.5); scatter(RB1, 150, lambda x, z: bush_mark(W, x, Y1 - .15, z, rnd.u(.9, 1.6), "grass"), 1.5)
 scatter(POND2.difference(POND2.buffer(-9)), 420, lambda x, z: plume(F, x, z, 6, Y1 - .1, 1.9, RC2[rnd.i(3)]), 1.6); scatter(POND2.buffer(6).difference(POND2), 120, lambda x, z: bush_mark(F, x, GY(x, z) - .1, z, rnd.u(.9, 1.6), "grass"), 2.4)
 isl = Point(*MOUND).buffer(1); scatter(Polygon([(MOUND[0] + 40 * math.cos(a), MOUND[1] + 30 * math.sin(a)) for a in np.linspace(0, 6.28, 24)]), 16, lambda x, z: tree(x, z, rnd.u(4, 6), rnd.pick(["cherry", "zelkova", "maple"]), F), 7)
@@ -933,8 +933,11 @@ for x, z in ((-205, 62), (-176, 60), (-270, 74), (-78, 58), (-58, -4)): W.cyl((x
 p = BC + 21.0 * np.array([math.cos(math.radians(186)), math.sin(math.radians(186))])
 
 # ── 사람들 ────────────────────────────────────────────────────────────────
-def person(x, z, a, y, **k): crowd_person(W, x, z, a, rnd, y=y, **k)
-for x, z, a in ((BELL[0] + 7.5, BELL[1] + 1.2, np.pi), (BELL[0] + 9, BELL[1] - 1.4, np.pi), (BELL[0] - 1.5, BELL[1] + 2.6, np.pi - .3), (-276.8, 166.6, 2.2), (-275.2, 168.6, 2.6), (-246, 183.6, .2), (-247.8, 162.0, -.2), (-283, 188, -1.2), (-270, 191.6, -1.6)): person(x, z, a, YB)
+_RL = LineString([tuple(q) for q in ROAD_S])
+def person(x, z, a, y, **k):
+    if y == YP and _RL.distance(Point(x, z)) < 6.3: q_ = _RL.interpolate(_RL.project(Point(x, z))); v_ = np.array([x - q_.x, z - q_.y]); v_ /= max(1e-6, np.linalg.norm(v_)); print("moved off road", x, z); x, z = float(q_.x + v_[0] * 6.4), float(q_.y + v_[1] * 6.4)   # 찻길 위에는 서지 않아요
+    crowd_person(W, x, z, a, rnd, y=y, **k)
+for x, z, a in ((BELL[0] + 7.5, BELL[1] + 1.2, np.pi), (BELL[0] + 9, BELL[1] - 1.4, np.pi), (BELL[0] - 1.5, BELL[1] + 2.6, np.pi - .3), (-276.8, 166.6, 2.2), (-275.2, 168.6, 2.6), (-246, 183.6, .2), (-247.8, 162.0, -.2), (-277.6, 185.4, -1.2), (-270, 191.6, -1.6)): person(x, z, a, YB)
 for t in ((-322.0, 176.6, -2.6), (-315.0, 168.4, .4), (-300.6, 176.0, -.8), (-303.0, 186.0, -2.4), (-331.0, 163.0, 2.8)): person(*t, YP)
 for s, r, a in ((30, .52, -1.2), (32, .52, -1.0), (50, .7, -1.6), (69, .34, -1.7), (72, .34, -1.6), (78, .55, -1.9), (41, .06, -1.4), (62, .04, -1.6)): c = terr_pt(s, r); person(c[0], c[1], a, terr_y(r) if r > .05 else YD)
 for t_, o, a in ((20, 5.5, 1.3), (21.6, 5.9, 1.5), (26, 6.4, 1.9), (-6, 7, .4), (-84, 4, 1.2), (-128, 4.6, 1.9), (62, 6, 1.4), (100, 4.5, 1.0), (33, 8.6, 1.9), (35, 8.8, 1.7)): c = quay_pt(t_, o); person(c[0], c[1], QY + a, YP)
@@ -954,14 +957,14 @@ q, d, n = road_at(-265); c = q + n * 7.6 - d * 3.2; place(W, CYC[0], c[0], YP, c
 def lane(P, off, y, rev=False): P = along(off_line(P, off), 5.0); P = P[::-1] if rev else P; return [[round(float(a), 2), y, round(float(b), 2)] for a, b in P]
 RSX = cut(ROAD_S, -465, 30)
 for i, (kd, c, off, rev, sp, ph) in enumerate((("sedan", "#d9dcde", 2.2, False, 9, .1), ("suv", "#3d5a78", -2.2, True, 9.5, .55), ("sedan", "#b5342c", 2.2, False, 9, .6), ("suv", "#f0efe9", -2.2, True, 9.5, .05))): PARTS.append((f"car{i}", f"car{i}", build(car, kd, hx(c)), (-300, .02, 160), 0.0, {"kind": "drive", "path": lane(RSX, off, .02, rev), "speed": sp, "phase": ph, "lane": int(rev), "half": 2.4}))
-PARTS.append(("bus0", "bus0", build(car, "bus", hx("#3f8fc8")), (-150, .02, 80), 0.0, {"kind": "drive", "path": lane(ROAD_N[3:], 2.0, .02, False), "speed": 6.0, "phase": .3, "lane": 5, "half": 5.6}))
-for i, (off, rev, ph) in enumerate(((7.0, False, .15), (8.3, True, .55), (7.1, False, .7))): PARTS.append((f"cyc{i}", f"cyc{i}", CYC[i], (-260, YP, 210), 0.0, {"kind": "drive", "path": lane(cut(ROAD_S, -258, 10), off, YP + .02, rev), "speed": 4.6 + .4 * i, "phase": ph, "lane": 10 + i, "half": 1.0}))
+PARTS.append(("bus0", "bus0", build(car, "bus", hx("#3f8fc8")), (-150, .02, 80), 0.0, {"kind": "drive", "path": lane(cut(ROAD_S, -465, -309) + [tuple(q) for q in ROAD_N[2:]], 2.0, .02, False), "speed": 6.0, "phase": .3, "lane": 5, "half": 5.6}))
+for i, (off, rev, ph) in enumerate(((7.0, False, .15), (8.3, True, .55), (7.1, False, .7))): PARTS.append((f"cyc{i}", f"cyc{i}", CYC[i], (-260, YP, 210), 0.0, {"kind": "drive", "path": lane(cut(ROAD_S, -352, 30), off, YP + .02, rev), "speed": 4.6 + .4 * i, "phase": ph, "lane": 10 + i, "half": 1.0}))
 c = np.array([210.0, -238.0]); PARTS.append(("ferry-run", "ferry", FER, (c[0], Y1, c[1]), yaw_of(-.951, .309), {"kind": "cruise", "len": 430, "speed": 3.2, "phase": .35}))
 c = quay_pt(-60, -58); PARTS.append(("yacht-run", "yachtm", YM, (c[0], Y1, c[1]), QY, {"kind": "cruise", "len": 170, "speed": 1.8, "phase": 1.2}))
 GB = scaled(build(gull_body), 1.25); GW = {s: scaled(build(gull_wing, s), 1.25) for s in (-1, 1)}
 for k, (x, z, r, h) in enumerate([(-345, 215, 24, 13), (-300, 250, 34, 20), (-200, -10, 26, 15), (-90, -50, 30, 18), (-160, 190, 20, 11)]):
     PARTS.append((f"gull{k}", "gull", GB, (x, 0, z), 0.0, {"kind": "fly", "r": r, "h": h, "speed": .22 + .03 * k, "phase": k * .5})); [PARTS.append((f"gull{k}w{s}", f"wing{s}", GW[s], (x, 0, z), 0.0, {"kind": "flap", "boat": f"gull{k}", "pivot": [.03, .06, .1 * s], "phase": k + (np.pi if s < 0 else 0)})) for s in (-1, 1)]
-q, d, n = road_at(-333); w0 = q + n * 13.6; add_walkers(PARTS, [(w0[0], w0[1], yaw_of(*d), 46), (*quay_pt(-110, 7.5), QY, 60), (*quay_pt(40, 8), QY, 60), (-256, 154, yaw_of(.72, -.70), 34), (*quay_pt(-30, 13), QY, 40)], rnd, y=YP + .02); add_walkers(PARTS, [(-240, 170.5, np.pi, 3.0)], rnd, y=YB + .02, prefix="wb") if False else None
+q, d, n = road_at(-333); w0 = q + n * 13.6; add_walkers(PARTS, [(w0[0], w0[1], yaw_of(*d), 46), (*quay_pt(-110, 7.5), QY, 60), (*quay_pt(40, 10.6), QY, 60), (*quay_pt(-30, 13), QY, 40)], rnd, y=YP + .02); add_walkers(PARTS, [(-240, 170.5, np.pi, 3.0)], rnd, y=YB + .02, prefix="wb") if False else None
 # 밤 불빛: 아라타워 전망층과 푸른 모서리, 돛 지붕을 비추는 등, 갑문 통제소, 영종대교 주탑의 붉은 등
 def glow(c, k): return [v * k for v in hx(c)]
 def tower_glow(m):
@@ -988,7 +991,7 @@ SPOTS = {"start": sp(st[0], terr_y(.40) + .05, st[1]), "f-tower": sp(DO[0] + 1.5
          "tower-door": sp(DO[0] - 2.2, YP + .05, DO[1] + 6.4), "tower-deck": sp(dk[0], 67.95, dk[1]), "scope-lock": sp(*(lambda q: (q[0], YP + .05, q[1]))(LV + (LV - np.array([-412., -266.])) / np.linalg.norm(LV - np.array([-412., -266.])) * .9)), "scope-bridge": sp(*(lambda q: (q[0], .15, q[1]))(BV - lk * .9))}
 lkw = np.array([-412.0, -266.0]) - LV; lkw /= np.linalg.norm(lkw)
 SEATS = [{"id": "tower", "label": "🔭 아라타워 전망대 오르기", "board": "tower-door", "at": "tower-deck", "near": 11, "look": [-.835, 0.0, .55], "zoom": 1.0, "dur": 75, "tilt": -.13, "go": "아라타워 승강기를 타러 가자!",
-          "hint": "아라타워 전망대에 올라왔어! 노을종, 영종대교, 서해갑문이 보여. 화면을 끌면 둘러볼 수 있어.", "done": "전망대 구경 끝! 승강기를 타고 내려왔어."},
+          "hint": "아라타워 전망대에 올라왔어! 노을종, 영종대교, 서해갑문이 보여. 화면을 끌면 둘러볼 수 있어.", "leave": "🛗 승강기로 내려오기", "done": "전망대 구경 끝! 승강기를 타고 내려왔어."},
          {"id": "scope-lock", "label": "🔭 망원경으로 갑문 보기", "board": "scope-lock", "at": "scope-lock", "near": 2.8, "look": [round(float(lkw[0]), 3), 0.0, round(float(lkw[1]), 3)], "zoom": 3.0, "dur": 22, "tilt": -.02, "hint": "망원경으로 아라서해갑문을 봐! 돛처럼 생긴 건물이 갑문 통제소야.", "done": "망원경 시간이 다 됐어! 다른 곳도 보러 가자."},
          {"id": "scope-bridge", "label": "🔭 망원경으로 영종대교 보기", "board": "scope-bridge", "at": "scope-bridge", "near": 2.8, "look": [round(float(lk[0]), 3), 0.0, round(float(lk[1]), 3)], "zoom": 3.4, "dur": 22, "tilt": -.012, "hint": "망원경으로 영종대교를 봐! 주탑 두 개가 굵은 줄로 다리를 매달고 있어.", "done": "망원경 시간이 다 됐어! 다른 곳도 보러 가자."}]
 sw = [tuple(p) for p in SW]; f = lambda *P: [[round(float(a[0]), 1), round(float(a[1]), 1), round(float(b[0]), 1), round(float(b[1]), 1), -6.0, 9.0] for a, b in zip(P, P[1:])]

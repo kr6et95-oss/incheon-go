@@ -643,6 +643,17 @@ ${glass ? `if (uNight > .01) { vec3 n_ = normalize(cross(dFdx(vNightAt), dFdy(vN
   material.customProgramCacheKey = () => `${key}|sky${glass ? 1 : 0}${kit ? "k" : ""}`;
 }
 
+// 점이 테두리 안이거나 테두리에서 pad(m) 안쪽으로 가까운지
+function nearRing(x, z, P, pad) {
+  let inside = false;
+  for (let i = 0, j = P.length - 1; i < P.length; j = i++) {
+    const [ax, az] = P[j], [bx, bz] = P[i], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    if (Math.hypot(x - ax - dx * t, z - az - dz * t) < pad) return true;
+    if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) inside = !inside;
+  }
+  return inside;
+}
+
 // ── 랜드마크 사이의 나무(map-green.js): 가까이 볼 때만, 지도 가운데 둘레의 숲·공원·가로수를 세워요 ──
 const GREEN_ZOOM = LOW_POWER ? 15.9 : 15.3, green = { root: null, matrix: null, at: null, zoom: 0, sig: "", busy: false };
 function refreshGreen() {
@@ -652,9 +663,10 @@ function refreshGreen() {
   if (green.at && green.sig === sig && distanceKm(green.at, at) * 1000 < R * .28 && green.full) return; green.busy = true;
   Promise.all([import("./map-green.js?v=20261223-w316"), import("./walk-foliage.js?v=20261223-w316")]).then(async ([G, Leaf]) => {
     // 이미 터를 지어 놓은 랜드마크 둘레는 비워 둬요
-    const kx = 111320 * Math.cos(at[1] * Math.PI / 180), boxes = []; for (const e of entries) { if (!e.restored || !e.root || distanceKm(at, e.def.center) > 2.2) continue; const x = (e.def.center[0] - at[0]) * kx, z = (at[1] - e.def.center[1]) * 111320; if (!e.box) { const b = new THREE.Box3(), q = new THREE.Box3(); e.root.updateMatrixWorld(true); e.root.traverse((o) => { if (o.isMesh && !o.userData.leaf && !o.userData.shadowCatcher && o.renderOrder >= 0) b.union(q.setFromObject(o)); }); e.box = b; }
+    const kx = 111320 * Math.cos(at[1] * Math.PI / 180), boxes = [], rings = []; for (const e of entries) { if (!e.restored || !e.root || distanceKm(at, e.def.center) > 2.2) continue; const site = e.def.map?.site; if (site) { for (const r of site) { const P = r.map((p) => [(p[0] - at[0]) * kx, (at[1] - p[1]) * 111320]); rings.push([Math.min(...P.map((p) => p[0])) - 5, Math.min(...P.map((p) => p[1])) - 5, Math.max(...P.map((p) => p[0])) + 5, Math.max(...P.map((p) => p[1])) + 5, P]); } continue; }   // 모형이 덮는 터의 테두리를 아는 곳은 그 모양대로만 비워 숲이 바로 곁까지 이어지게 해요
+      const x = (e.def.center[0] - at[0]) * kx, z = (at[1] - e.def.center[1]) * 111320; if (!e.box) { const b = new THREE.Box3(), q = new THREE.Box3(); e.root.updateMatrixWorld(true); e.root.traverse((o) => { if (o.isMesh && !o.userData.leaf && !o.userData.shadowCatcher && o.renderOrder >= 0) b.union(q.setFromObject(o)); }); e.box = b; }
       const b = e.box, w = b.max.x - b.min.x, d = b.max.z - b.min.z; if (Math.max(w, d) < 900 || e.def.id === "central-park") boxes.push([x + b.min.x + w * .04, z + b.min.z + d * .04, x + b.max.x - w * .04, z + b.max.z - d * .04]); const c = e.def.map?.clearing; if (c) boxes.push([(c[0] - at[0]) * kx, (at[1] - c[3]) * 111320, (c[2] - at[0]) * kx, (at[1] - c[1]) * 111320]); }
-    const trees = await G.collectTrees(m, source, at, R, { cap: LOW_POWER ? 900 : 1900, gap: zoom > 16.6 ? 8.5 : zoom > 16 ? 11 : 14, skip: (x, z) => boxes.some((b) => x > b[0] && x < b[2] && z > b[1] && z < b[3]) });
+    const trees = await G.collectTrees(m, source, at, R, { cap: LOW_POWER ? 900 : 1900, gap: zoom > 16.6 ? 8.5 : zoom > 16 ? 11 : 14, skip: (x, z) => boxes.some((b) => x > b[0] && x < b[2] && z > b[1] && z < b[3]) || rings.some((b) => x > b[0] && x < b[2] && z > b[1] && z < b[3] && nearRing(x, z, b[4], 3.6)) });
     const old = green.root; green.root = trees.length ? Leaf.makeMapFoliage({ trees }, skyU, LOW_POWER, LOW_POWER || trees.length > 320) : null; if (old) { landmarkLayer.scene.remove(old); disposeObject(old); } if (green.root) { green.root.visible = false; landmarkLayer.scene.add(green.root); }
     green.matrix = getLocalToMercatorMatrix(at); green.at = at; green.zoom = zoom; green.sig = sig; green.full = m.areTilesLoaded?.() ?? true; m.triggerRepaint();
   }).catch((e) => console.warn("지도 나무", e)).finally(() => { green.busy = false; });

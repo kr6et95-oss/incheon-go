@@ -14,3 +14,5 @@
 - "Jayu Park 20230430 007.jpg" ~ "Jayu Park 20230430 016.jpg", Mobius6, Wikimedia Commons, CC BY-SA 4.0
 - "인천 자유공원 한미수교백주년기념탑.jpg", 잉여빵, Wikimedia Commons, CC BY-SA 3.0
 - 크기: 동서 약 30 m(항공사진 판단), 높이는 공식 수치가 없어 사진 속 둘레 나무와 견주어 약 21 m로 어림
+
+- `jayu-park-map.glb` (지금 지도에 쓰는 모형, 2026-12-23): 차이나타운·자유공원 걸어보기 장면(`tools/make_walk_chinatown.py`)에서 기념탑·둥근 광장·꽃밭 언저리를 `tools/make_map_from_walk.py` 로 오려 온 것이에요. 언덕 높이는 0.4 배로 낮췄어요.

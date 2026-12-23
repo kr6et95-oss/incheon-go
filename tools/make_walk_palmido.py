@@ -436,17 +436,18 @@ p = q0 + dv * 3.6; m.box((p[0], ye - .7, p[1]), (2.4, .68, 3.8), CON, yaw=yaw)
 
 # ── 숲 나무 데크길: 광장 → 바다 전망 자리 → 꼭대기 남쪽 ─────────────────────────────────────
 def board_trail(P, w=1.9):
+    s_ = np.r_[0, np.cumsum(np.hypot(*np.diff(P[:, :2], axis=0).T))]; u_ = np.linspace(0, s_[-1], int(s_[-1] / .19) + 1); P = np.c_[[np.interp(u_, s_, P[:, k_]) for k_ in range(3)]].T   # 가파른 곳도 한 단이 0.3 m 를 넘지 않게 잘게
     N = normals(P); y = P[0][2]; k = 0; last = None; n = len(P)
     ys = np.maximum.accumulate(P[:, 2]); i = 0; segs = []
     while i < n - 1:                                                                                  # 발판: 높이가 0.2 m 오를 때마다 한 칸
         j = i + 1
-        while j < n - 1 and ys[j] - ys[i] < .19 and j - i < 3: j += 1
+        while j < n - 1 and ys[min(j + 1, n - 1)] - ys[i] < .235 and j - i < 7: j += 1
         segs.append((i, j)); i = j
     for s, (i, j) in enumerate(segs):
         a, b = P[i], P[j]; yy = ys[j] + .0; na, nb = N[i], N[j]; q = [V(a[0] - na[0] * w / 2, yy, a[1] - na[1] * w / 2), V(b[0] - nb[0] * w / 2, yy, b[1] - nb[1] * w / 2), V(b[0] + nb[0] * w / 2, yy, b[1] + nb[1] * w / 2), V(a[0] + na[0] * w / 2, yy, a[1] + na[1] * w / 2)]; c = mix(WOOD, tint(WOOD, .16), (s * 3 % 5) / 4); lo = [v - V(0, .12, 0) for v in q]; L2 = np.hypot(b[0] - a[0], b[1] - a[1]); np_ = max(1, int(round(L2 / .34)))
         for e in range(np_): f0, f1 = e / np_, (e + 1) / np_ - .035 / max(L2, .1); m.quad(q[0] + (q[1] - q[0]) * f0, q[0] + (q[1] - q[0]) * f1, q[3] + (q[2] - q[3]) * f1, q[3] + (q[2] - q[3]) * f0, shade(c, .07 * (e % 2)))
         m.quad(lo[0], lo[1], lo[2], lo[3], shade(WOOD2, .3)); m.quad(q[0] - V(0, .30, 0), q[3] - V(0, .30, 0), q[3], q[0], shade(WOOD2, .1)); m.quad(lo[0], lo[1], q[1], q[0], WOOD2); m.quad(lo[3], lo[2], q[2], q[3], WOOD2)
-        if s % 4 == 0 or s == len(segs) - 1:
+        if s % 5 == 0 or s == len(segs) - 1:
             cur = []
             for e, sd in ((q[0], -1), (q[3], 1)):
                 g = H(e[0], e[2]); m.cyl((e[0], e[2]), .075, .07, min(g, yy) - .3, yy + 1.0, WOOD2, seg=7, top=tint(WOOD, .2)); cur.append(V(e[0], yy, e[2]))
@@ -820,7 +821,7 @@ class RR:                                                                       
     def integers(self, a, b): return a + rnd.i(b - a)
 import harbor_props as HP; HP.WL = 0.0
 CS = Mesh(); container_ship(CS, 0, 0, 0, L=150, B=24, rng=RR()); BC = Mesh(); bulk_carrier(BC, 0, 0, 0, L=140, B=24); TG = Mesh(); tug(TG, 0, 0, 0)
-PARTS += [("ship-container", "cship", CS, (330, WY, 420), float(np.radians(62)), {"kind": "cruise", "len": 1000, "speed": 4.2, "phase": .12}), ("ship-bulk", "bship", BC, (-520, WY, 560), float(np.radians(-150) + PI), {"kind": "cruise", "len": 760, "speed": 3.0, "phase": .5}), ("ship-tug", "tug", TG, (250, WY, 40), float(np.radians(100)), {"kind": "cruise", "len": 420, "speed": 3.4, "phase": .7})]
+PARTS += [("ship-container", "cship", CS, (330, WY, 420), float(np.radians(62)), {"kind": "cruise", "len": 1000, "speed": 4.2, "phase": .12}), ("ship-bulk", "bship", BC, (-520, WY, 560), float(np.radians(-150) + PI), {"kind": "cruise", "len": 760, "speed": 3.0, "phase": .5}), ("ship-tug", "tug", TG, (252, WY, 40), float(np.radians(74)), {"kind": "cruise", "len": 420, "speed": 3.4, "phase": .7})]
 FB = build(fishing_boat, 0.0, rnd=rnd); FB2 = build(fishing_boat, 0.0, hexcol("#eef2f4"), hexcol("#b8453a"), flags=False, rnd=rnd)
 PARTS += [("fisher0", "fisher", FB, (205, WY, 30), .6, {"kind": "drift", "phase": .4}), ("fisher1", "fisher2", FB2, (188, WY, -62), 2.2, {"kind": "drift", "phase": 2.1}), ("fisher2", "fisher2", FB2, (-60, WY, 150), .2, {"kind": "cruise", "len": 260, "speed": 2.2, "phase": .3}), ("ferry1", "ship2", SHIP2, (420, WY, -330), float(np.radians(200)), {"kind": "cruise", "len": 420, "speed": 5.0, "phase": .2})]
 for k, (dx, c) in enumerate(((-1.4, ["#f4f4f2", "#f4f4f2"]), (1.4, ["#2f6fb3", "#7fb6d8"]))):
@@ -831,7 +832,7 @@ a, b = side_A(9, .6), side_A(38, .6); W_.append((float(a[0]), float(a[1]), float
 add_walkers(PARTS, W_, rnd, y=QY)
 for n, (P, i, j, o) in enumerate(((ROAD, near_i(ROAD, 79, -38.5), near_i(ROAD, 70, -28.5), .7), (BR, near_i(BR, 102.8, -31), near_i(BR, 101, -15), -.6), (ROAD, near_i(ROAD, 61.6, -11), near_i(ROAD, 59.2, 0), -.7))):
     W_ = []; seg_walk(P, i, j, o); add_walkers(PARTS, W_, rnd, y=float(P[i][2]) + .06, prefix=f"hiker{n}x", ground=True)
-add_walkers(PARTS, [(PX - 6.0, PZ + 6.6, .12, 12.0)], rnd, y=PY + .02, prefix="plazaw")
+add_walkers(PARTS, [(PX - 6.4, PZ + 5.4, .06, 12.0)], rnd, y=PY + .02, prefix="plazaw")
 
 # ── 자리 이름과 장면 설명 ────────────────────────────────────────────────────
 def sp(x, y, z): return [round(float(x), 2), round(float(y), 2), round(float(z), 2)]
@@ -865,7 +866,7 @@ for e, s in ((-6.95, 13.3), (-6.6, 13.5), (-6.25, 13.6)): x, z, q = pull(e, s, 4
 x, z, q = pull(-6.6, 13.2, 5.4); TW.append([round(x), round(z), 170, 60, 34])
 KB = .44; br = lambda e, s: [round(e * 1000 * KB), round(s * 1000 * KB)]
 FAR = {"from": [0, 0], "seaY": WY, "mist": .10, "far": True, "islands": ISL, "towers": TW, "bridge": {"line": [br(-1.4, -8.75), br(1.6, -7.55), br(4.97, -6.15), br(7.4, -4.9), br(9.4, -3.3)], "y": round(80 * KB * 1.35), "pylons": [[*br(4.60, -6.30), round(238.5 * KB * ZOOM), -.39], [*br(5.34, -5.99), round(238.5 * KB * ZOOM), -.39]]}}
-NIGHT = {"glow": {"lamp": []}, "warm": [sp(tl[0], LY, tl[1]), sp(tl[0], LY, tl[1]), sp(o0[0], TY + 6.6, o0[1])], "spots": [{"at": lsp(7.0, 6.2, TY + .6), "to": lsp(0, 0, TY + 4.5), "color": "#ffe2b0", "power": .5}, {"at": lsp(-9.0, 11.0, TY + .8), "to": lsp(DU, DV - 2, TY + 11), "color": "#dfe9ff", "power": .5}]}
+NIGHT = {"glow": {"lamp": []}, "warm": [sp(tl[0], LY, tl[1]), sp(tl[0], LY, tl[1])], "spots": [{"at": lsp(7.0, 6.2, TY + .6), "to": lsp(0, 0, TY + 4.5), "color": "#ffe2b0", "power": .5}, {"at": lsp(-9.0, 11.0, TY + .8), "to": lsp(DU, DV - 2, TY + 11), "color": "#dfe9ff", "power": .5}]}
 extras = {"spots": SPOTS, "signs": SIGNS, "seats": SEATS, "water": WY, "minWalkY": .02, "cell": .5, "ground": False, "backdrop": "none", "sea": {"rect": [-7000.0, -7000.0, 7000.0, 7000.0], "y": WY, "color": "#4b8490"}, "camFar": 6600, "fogAt": [600, 4200], "viewFar": 1.0,
           "twoDeck": [[round(Ls((BU0 + BU1) / 2, VM)[0], 2), round(Ls((BU0 + BU1) / 2, VM)[1], 2), 8.6]], "fences": FENCES, "night": NIGHT, "farView": FAR}
 save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "palmido-movers.glb"), "palmido movers", extras); print("spots", SPOTS)
