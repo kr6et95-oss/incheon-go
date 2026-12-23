@@ -1000,7 +1000,7 @@ window.INCHEON_GO_WORLD = {
         start: "start", startLook: "gate", startPitch: .15,
         fwLift: 45,   // 불꽃놀이: 건물 위로 보이게 더 높이 쏘아요
         ambience: "차이나타운 골목 사람들",
-        model: { url: "./assets/walk/chinatown.glb?v=20261224a", parts: "./assets/walk/chinatown-movers.glb?v=20261224a", detail: "./assets/walk/chinatown-detail.glb?v=20261224a", harbor: "./assets/walk/harbor.glb?v=20261224a", harborMap: "./assets/walk/harbor-map.webp?v=20261224a", detailFar: 150, harborDrop: [[553.7,75.3],[687.9,115.5],[679.6,137.0],[694.4,155.0],[714.9,151.5],[731.2,131.5],[752.9,131.2],[774.1,120.4],[798.5,153.1],[808.7,160.3],[823.9,160.9],[834.2,149.9],[834.5,99.7],[827.5,64.0],[808.6,40.4],[793.5,33.0],[772.1,30.5],[782.0,14.4],[782.3,-1.2],[766.9,-15.2],[746.7,-11.2],[734.1,9.1],[701.1,32.5],[663.7,28.5],[604.2,34.1],[590.0,30.5],[556.2,33.2],[550.2,40.5],[550.0,68.5]], detailPhone: true, brightness: 0.95 },
+        model: { url: "./assets/walk/chinatown.glb?v=20261224a", parts: "./assets/walk/chinatown-movers.glb?v=20261224a", town: "./assets/walk/paeru-town.glb?v=20261224a", detail: "./assets/walk/chinatown-detail.glb?v=20261224a", harbor: "./assets/walk/harbor.glb?v=20261224a", harborMap: "./assets/walk/harbor-map.webp?v=20261224a", detailFar: 150, harborDrop: [[553.7,75.3],[687.9,115.5],[679.6,137.0],[694.4,155.0],[714.9,151.5],[731.2,131.5],[752.9,131.2],[774.1,120.4],[798.5,153.1],[808.7,160.3],[823.9,160.9],[834.2,149.9],[834.5,99.7],[827.5,64.0],[808.6,40.4],[793.5,33.0],[772.1,30.5],[782.0,14.4],[782.3,-1.2],[766.9,-15.2],[746.7,-11.2],[734.1,9.1],[701.1,32.5],[663.7,28.5],[604.2,34.1],[590.0,30.5],[556.2,33.2],[550.2,40.5],[550.0,68.5]], detailPhone: true, brightness: 0.95 },
         // 자유공원도 같은 장면이에요(아래 jayu-park 의 walk.scene). 맥아더 장군 동상은 지도 모형을 실제 자리·땅 높이에 세워요.
         neighbors: [{ id: "macarthur-statue", baseSpot: "mac-base", solid: true }],
         fragments: [
@@ -1093,6 +1093,12 @@ window.INCHEON_GO_WORLD = {
       walk: {
         ride: "바다열차",   // 카드 단추를 '미추와 바다열차 타 보기'로 보여요
         start: "start",
+        townMinY: -1,        // 승강장 아래 거리도 걸어요(둘레 동네)
+        doors: [
+          { a: [7.83, 13.25, -2.33], b: [-51.8, 0.1, 18.3], out: "🚪 월미공원역 밖으로 나가기", in: "🚪 월미공원역 승강장으로 올라가기", outDone: "월미공원역 앞이야! 월미산 숲길이나 바닷가 쪽으로 걸어가 보자.", inDone: "승강장으로 올라왔어. 바다열차를 불러 볼까?" },
+          { a: [-617.69, 11.75, -113.5], b: [-610.2, 0.1, -84.9], out: "🚪 월미문화의거리역 밖으로 나가기", in: "🚪 월미문화의거리역 승강장으로 올라가기", outDone: "문화의거리 쪽으로 나왔어! 바다 냄새가 나지?", inDone: "승강장으로 올라왔어. 열차를 불러 타고 가자!" },
+          { a: [-768.9, 11.25, 676.43], b: [-735, 0.1, 690], out: "🚪 박물관역 밖으로 나가기", in: "🚪 박물관역 승강장으로 올라가기", outDone: "박물관역 앞이야! 한국이민사박물관 쪽 길을 걸어 보자.", inDone: "승강장으로 올라왔어. 열차를 불러 타고 가자!" },
+        ],
         ambience: "월미도 바닷가 갈매기 바람 파도",
         model: { url: "./assets/walk/seatrain.glb?v=20261223d", parts: "./assets/walk/seatrain-movers.glb?v=20261223d", town: "./assets/walk/wolmi-town.glb?v=20261224c", brightness: 0.95 },
         neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "wolmi-observatory", at: [-69.7, 746.5], lift: 97.7 }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 1.35, dry: true }],
@@ -1681,7 +1687,7 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         startLook: "f-bell", startPitch: .1, startDistance: 7.5,
         ambience: "바다 바람 갈매기 물결 공원",
-        model: { url: "./assets/walk/ara.glb?v=20261223g", parts: "./assets/walk/ara-movers.glb?v=20261223g", brightness: 0.95 },
+        model: { url: "./assets/walk/ara.glb?v=20261223g", parts: "./assets/walk/ara-movers.glb?v=20261223g", town: "./assets/walk/ara-town.glb?v=20261224a", brightness: 0.95 },
         neighbors: [{ id: "yeongjong-bridge", at: [-2295, 1564.5], sink: 3.6, clear: true }],   // 영종대교 모형을 실제 방향·거리(약 2.8 km)에 세워요
         fragments: [
           { spot: "f-name", title: "정서진이라는 이름", text: "정서진(正西津)은 '정확히 서쪽에 있는 나루'라는 뜻이에요. 서울 광화문에서 서쪽으로 곧장 가면 닿는 바닷가라는 뜻으로, 2011년에 붙인 이름이에요. 동해 강릉의 정동진과 짝을 이뤄요.", michu: "해 뜨는 정동진, 해 지는 정서진! 돌 위의 은빛 공은 해를 나타낸대." },

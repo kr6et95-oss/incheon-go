@@ -1511,7 +1511,7 @@ async function buildWorld(def) {
   const extras = { ...(def.walk?.extras || {}), ...(movers?.scene.userData || {}) };
   if (T) {
     if (inTown) { for (const k of ["blocks", "cars", "groves"]) if (extras[k]) extras[k] = extras[k].filter((q) => !inTown(q[0], q[1])); }
-    if (T.cell) extras.cell = Number(new URLSearchParams(location.search).get("cell")) || (LOW_POWER ? T.cellPhone || T.cell : T.cell); if (T.camCollide !== false) extras.camCollide = true; if (typeof T.minWalkY === "number") extras.minWalkY = T.minWalkY;
+    if (T.cell) extras.cell = Number(new URLSearchParams(location.search).get("cell")) || (LOW_POWER ? T.cellPhone || T.cell : T.cell); if (T.camCollide !== false) extras.camCollide = true; if (typeof T.minWalkY === "number") extras.minWalkY = T.minWalkY; if (typeof def.walk?.townMinY === "number") extras.minWalkY = def.walk.townMinY;
     const off = new Set((T.fencesOff || []).map((f) => f.join())); extras.fences = [...(extras.fences || []).filter((f) => !off.has(f.slice(0, 4).join())), ...(T.fences || [])];
     extras.signs = [...(extras.signs || []), ...(T.signs || [])]; extras.townFoliage = T.foliage; extras.spots = { ...(extras.spots || {}), ...(T.spots || {}) };
     const g = T.night?.glow || {}, n = (extras.night ||= {}); n.glow = { ...(n.glow || {}) }; for (const k of Object.keys(g)) n.glow[k] = [...(n.glow[k] || []), ...g[k]];
@@ -1521,6 +1521,7 @@ async function buildWorld(def) {
     const cut = harbor.userData.cut;
     const hole = T?.cut || wm.harborCut; if (cut && hole?.length > 2) { hole.slice(0, 16).forEach(([x, z], i) => cut.uCut.value[i].set(x, z)); cut.uCutN.value = Math.min(16, hole.length); }
   }
+  else if (harbor && T?.cut?.length > 2 && harbor.userData.cut) { const cut = harbor.userData.cut; T.cut.slice(0, 16).forEach(([x, z], i) => cut.uCut.value[i].set(x, z)); cut.uCutN.value = Math.min(16, T.cut.length); }
   // 장면이 덮는 자리의 먼 건물은 통째로 빼요(다른 장면으로 옮긴 먼 풍경 · 장면 밖으로 이어 붙인 홍예문 길 둘레)
   if (harbor && (T?.drop || wm.harborDrop)?.length > 2) dropFarBuildings(harbor, T?.drop || wm.harborDrop);
   if (harbor && wm.harborAt) {   // 먼 풍경은 차이나타운 장면 자리를 비워 두고 만들었어요. 여기서는 그 자리가 멀리 보이니 낮은 품질 모형으로 늘 채워요.
@@ -1615,7 +1616,7 @@ async function buildWorld(def) {
   }
   let crowd = null;
   try { crowd = makeCrowd(statics.scene, grid); if (crowd) root.add(crowd.group); } catch (err) { console.warn("배경 사람을 세우지 못했어요 (굽힌 모양 그대로)", err); crowd = null; }
-  const data = { pave, plain: plain && !def.walk?.indoor, dim: movers?.dim || null, spirals: extras.spirals || null, clear: !!harbor, sail: harbor?.userData.sail || null, portLamps: harbor?.userData.lampMesh || null, crowd, root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, viewFar: +extras.viewFar || 1, fogAt: extras.fogAt ? (LOW_POWER ? extras.fogAt.map((v) => v * .6) : extras.fogAt) : null, camFar: +extras.camFar || (extras.farView?.towers || extras.farView?.far ? 6400 : 0), night: extras.night || null, town: !!T, wakes: ownWakes, camMax: +extras.camMax || 0, camNear: extras.camNear || null, dusk: Math.min(1, Math.max(0, +extras.dusk || 0)) };
+  const data = { pave, plain: plain && !def.walk?.indoor, dim: movers?.dim || null, spirals: extras.spirals || null, clear: !!harbor, sail: harbor?.userData.sail || null, portLamps: harbor?.userData.lampMesh || null, crowd, root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, doors: def.walk?.doors || null, viewFar: +extras.viewFar || 1, fogAt: extras.fogAt ? (LOW_POWER ? extras.fogAt.map((v) => v * .6) : extras.fogAt) : null, camFar: +extras.camFar || (extras.farView?.towers || extras.farView?.far ? 6400 : 0), night: extras.night || null, town: !!T, wakes: ownWakes, camMax: +extras.camMax || 0, camNear: extras.camNear || null, dusk: Math.min(1, Math.max(0, +extras.dusk || 0)) };
   if (extras.smoke?.length) data.smoke = makeSmoke(root, extras.smoke);
   // 둘레 건물·자동차는 칸으로 나눠, 멀거나 화면 밖인 칸은 그리지 않아요
   const cells = (list, size) => { const m = new Map(); for (const q of list) { const k = `${Math.floor(q[0] / size)}|${Math.floor(q[1] / size)}`; if (!m.has(k)) m.set(k, []); m.get(k).push(q); } return [...m.values()]; };
@@ -5295,6 +5296,11 @@ const DJ_LINES = ["DJ: 자~ 디스코팡팡 출발합니다! 손잡이 꽉 잡�
   "DJ: 이번엔 조금 세게 갑니다~ 팡! 팡! 팡!", "DJ: 마지막 한 번 더! 다 같이 소리 질러~!"];
 function setupSeats(data) {
   seatRide.list = []; seatRide.btn = {}; seatRide.checkAt = 0;
+  // 문(walk.doors = [{ a: 안쪽 자리, b: 바깥 자리, out·in: 단추 글, … }]): 높은 승강장과 거리처럼 계단으로 이어 두지 않은 두 자리를 오가요
+  (data.doors || []).forEach((D, i) => {
+    if (data.spots[`door${i}a`]) return; data.spots[`door${i}a`] = D.a; data.spots[`door${i}b`] = D.b;
+    data.seats = [...(data.seats || []), { id: `door${i}a`, label: D.out, board: `door${i}a`, at: `door${i}b`, near: D.near || 9, door: true, go: D.go || "나가는 문으로 가자!", done: D.outDone || "밖으로 나왔어!" }, { id: `door${i}b`, label: D.in, board: `door${i}b`, at: `door${i}a`, near: D.near || 9, door: true, go: D.go || "들어가는 문으로 가자!", done: D.inDone || "안으로 들어왔어!" }];
+  });
   for (const S of data.seats || []) {
     const objs = (S.parts || []).map((n) => data.movers.find((m) => m.obj.name === n)?.obj).filter(Boolean);
     const P = data.spots[S.board], at = S.at ? data.spots[S.at] : null; if ((!objs.length && !at) || !P) continue;
@@ -5305,7 +5311,7 @@ function setupSeats(data) {
   }
   // 전망대·망원경: 다 볼 때까지 기다리지 않고 언제든 그만 볼 수 있어요
   seatRide.leave = null;
-  if (seatRide.list.some((S) => S.atP)) {
+  if (seatRide.list.some((S) => S.atP && !S.door)) {
     const b = document.createElement("button"); b.type = "button"; b.className = "walk-act"; b.hidden = true;
     b.addEventListener("click", (e) => { e.stopPropagation(); const R = fun.ride; if (R?.kind === "seat" && !R.obj && !fun.plan) { R.t0 = -1e9; b.hidden = true; } }); ui.actions.appendChild(b); seatRide.leave = b;
   }
@@ -5341,6 +5347,7 @@ function updateSeatPlan(t) {
         return;
       }
     }
+    if (S.door) { me.goal = null; me.route = null; finishRide(S.atP); setHint(S.done, true); seatRide.checkAt = 0; sound("open"); return; }
     if (S.atP) {                                                             // 망원경처럼 제자리에서 보는 자리: 폴짝 없이 그 자리에 서요
       const A = S.atP, from = [me.pos.x, me.h, me.pos.z]; me.goal = null; me.route = null; me.pos.set(A[0], 0, A[2]); me.h = A[1];
       fun.ride = { kind: "seat", S, obj: null, y: A[1], t0: t, a0: 0, djAt: 1e9, dj: 0, from };   // from: 다 보고 나면 서 있던 자리로 돌아와요(가게 지붕 위에 내려서지 않게)
