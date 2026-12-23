@@ -12,6 +12,7 @@ import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261224-w329";
 import { makeNightArt, townLamps, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261224-w329";
 import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, skyMaterial, createWeather, makeUmbrella, litPanes, findLamps, makeLampGlow } from "./walk-weather.js?v=20261223-w316";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261223-w315";
+import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261224-w334";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261224-w329";
 import { createNote } from "./walk-note.js?v=20261213-w192";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261222-w312";
@@ -1021,6 +1022,7 @@ function build() {
     <button class="walk-together" type="button" data-w-together title="같은 학급 코드 친구들과 함께 걸어요">👥 함께 걷기</button>
     <button class="walk-me" type="button" data-w-me title="내 아바타 꾸미기" aria-label="내 아바타 꾸미기">🧑</button>
     <button class="walk-sky" type="button" data-sky-open title="오늘의 하늘(날씨·시간)" aria-label="오늘의 하늘 보기">🌤️</button>
+    <button class="walk-mapbtn" type="button" data-w-map title="길지도 보기 (M)" aria-label="길지도 보기" hidden>🗺️</button>
     <button class="walk-fp" type="button" data-w-fp title="1인칭으로 보기 (V)" aria-pressed="false">👀</button>
     <div class="walk-stick" data-w-stick aria-label="움직이기 막대: 끌어서 걸어요" role="application"><i></i></div>
     <p class="hall-toast walk-toast" data-w-toast hidden></p>
@@ -1056,6 +1058,8 @@ function build() {
   $("[data-w-mic]").addEventListener("click", (e) => { e.stopPropagation(); toggleMic(); });
   for (const ev of ["pointerdown", "wheel", "keydown"]) $("[data-w-social]").addEventListener(ev, (e) => e.stopPropagation());   // 브라우저가 자동 재생을 막았으면 화면을 누를 때 음악을 다시 틀어요
   ui.fp.addEventListener("click", () => setUserFp(!view.fpUser));
+  setupWalkMap(wrap, { sound, state: () => world && { name: world.def.name, me: [me.pos.x, me.pos.z], dir: [me.dir.x, me.dir.z], goal: me.final && (me.goal || me.route?.length) ? me.final : null, left: world.frags.filter((f) => !f.taken).length, frags: world.frags.map((f) => ({ x: f.pos.x, z: f.pos.z, taken: f.taken })), friends: null },
+    go: (x, z) => { if (!world || fun.ride || fun.plan || fun.hop) return null; const n = world.grid.nearest(x, z, me.h, 14); if (!n || !world.grid.findPath(me.pos.x, me.pos.z, me.h, n[0], n[1], n[2])) return null; walkTo(n[0], n[1], false, n[2]); setHint("길지도에서 고른 곳으로 걸어가는 중이야!", true); return n; } });
   bindStick(ui.stick);
   { const b = wrap.querySelector("[data-sky-open]"); b.hidden = !window.IncheonSky; b.addEventListener("click", (e) => { e.stopPropagation(); window.IncheonSky?.openPanel(b); }); }
   ui.me.addEventListener("click", () => {
@@ -1250,6 +1254,7 @@ function bindInput() {
   window.addEventListener("keydown", (e) => {
     if (!ui || ui.wrap.hidden || document.body.classList.contains("av-editing")) return;   // 아바타 꾸미기 창이 열려 있으면 그 창의 키예요
     if (e.key === "Escape") { if (!ui.card.hidden) ui.card.hidden = true; else close(); return; }
+    if (e.key.toLowerCase() === "m" && !e.repeat && !/input|textarea|select/i.test(e.target?.tagName || "") && !e.target?.isContentEditable) { ui.wrap.querySelector("[data-w-map]:not([hidden])")?.click(); return; }
     if (e.key.toLowerCase() === "v" && !e.repeat && !/input|textarea|select/i.test(e.target?.tagName || "") && !e.target?.isContentEditable) { setUserFp(!view.fpUser); return; }
     const k = { w: "f", arrowup: "f", s: "b", arrowdown: "b", a: "l", arrowleft: "l", d: "r", arrowright: "r", q: "tl", e: "tr" }[e.key.toLowerCase()];
     if (k) { keys.add(k); e.preventDefault(); }
@@ -1464,7 +1469,7 @@ async function buildWorld(def) {
   }
   const root = new THREE.Group(), T = town?.scene.userData || null;
   const inTown = T?.hide ? (x, z, m = 0) => inPoly(x, z, T.drop || T.cut) && !(T.keep || []).some((k) => inPoly(x, z, k)) : null;
-  if (inTown) { clearUnderTown(statics.scene, new RegExp(T.hide === "." ? "-nowalk" : T.hide), inTown); if (T.hide_city && city) { clearUnderTown(city.scene, /./, inTown); const f = city.scene.userData.foliage; if (f?.trees) f.trees = f.trees.filter((q) => !inTown(q[0], q[2])); } }   // 새 동네가 덮는 자리의 옛 어림 땅·건물은 걷어 내요
+  if (inTown) { clearUnderTown(statics.scene, new RegExp(T.hide === "." ? "-nowalk" : T.hide), inTown, T.hide === "." ? null : T.cut); if (T.hide_city && city) { clearUnderTown(city.scene, /./, inTown); const f = city.scene.userData.foliage; if (f?.trees) f.trees = f.trees.filter((q) => !inTown(q[0], q[2])); } }   // 새 동네가 덮는 자리의 옛 어림 땅·건물은 걷어 내요
   if (town) {   // 실제 지도의 길·건물로 이어 만든 둘레 동네(tools/make_town.py): 장면 모형에 합쳐서, 걸을 곳 지도·그림자·칸 거르기가 똑같이 되게 해요
     town.scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) { m.userData.town = true; if (/facade/.test(m.name)) m.defines = { ...m.defines, TOWN: 1 }; } });
     statics.scene.add(...[...town.scene.children]);
@@ -2434,14 +2439,34 @@ bool farCutAt(vec2 p) { bool c = false; for (int i = 0; i < 16; i++) { if (i >= 
   if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) c = !c; } return c; }`;
 const CUT_GROUND = "if (uCutN > 2 && farCutAt(vFar.xz)) discard;\n";
 // 옛 배경 조각(이름이 re 에 맞는 것)에서 세 점이 모두 새 동네 안에 든 삼각형을 빼요
-function clearUnderTown(root, re, inside) {
+function clearUnderTown(root, re, inside, edge = null) {
   root.updateMatrixWorld(true); const v = new THREE.Vector3();
   root.traverse((o) => {
     if (!o.isMesh || !o.geometry?.index || !(re.test(o.name || "") || re.test(o.parent?.name || ""))) return;
     const P = o.geometry.attributes.position, I = o.geometry.index.array, hit = new Uint8Array(P.count), keep = []; for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); if (inside(v.x, v.z)) hit[i] = 1; }
     for (let t = 0; t < I.length; t += 3) if (!(hit[I[t]] && hit[I[t + 1]] && hit[I[t + 2]])) keep.push(I[t], I[t + 1], I[t + 2]);
-    if (keep.length === I.length) return; if (!keep.length) { o.visible = false; o.userData.gone = true; } o.geometry.setIndex(keep.length ? keep : [0, 0, 0]);
+    if (keep.length === I.length && !edge) return;
+    const cut = edge ? splitAtEdge(o, keep, inside, edge) : keep; if (!cut.length) { o.visible = false; o.userData.gone = true; } o.geometry.setIndex(cut.length ? cut : [0, 0, 0]);
   });
+}
+// 큰 삼각형(먼 산·들)이 새 동네 가장자리에 걸치면, 그 자리만 잘게 나눠 동네를 덮는 조각을 빼요. 통째로 남기면 동네 위에 산이 지붕처럼 얹혀요.
+function splitAtEdge(o, idx, inside, edge, MIN = 11) {
+  const G = o.geometry, names = Object.keys(G.attributes), A = names.map((k) => G.attributes[k]), P = G.attributes.position, m = o.matrixWorld, v = new THREE.Vector3(), W = [], add = names.map(() => []); let n = P.count;
+  const at = (i) => W[i] || (v.fromBufferAttribute(P, i).applyMatrix4(m), W[i] = [v.x, v.z]);
+  const cross = (a, b) => { for (let i = 0, j = edge.length - 1; i < edge.length; j = i++) { const c = edge[j], d = edge[i], r = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0]); if (Math.abs(r) < 1e-9) continue; const t = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / r, u = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / r; if (t > 0 && t < 1 && u > 0 && u < 1) return true; } return false; };
+  const mids = new Map(), raw = (k, i, c) => (i < P.count ? A[k].array[i * (A[k].isInterleavedBufferAttribute ? A[k].data.stride : A[k].itemSize) + (A[k].isInterleavedBufferAttribute ? A[k].offset : 0) + c] : add[k][(i - P.count) * A[k].itemSize + c]);
+  const mid = (i, j) => { const key = i < j ? `${i},${j}` : `${j},${i}`; let q = mids.get(key); if (q !== undefined) return q; q = n++; mids.set(key, q); const a = at(i), b = at(j); W[q] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; names.forEach((_, k) => { const int = !(A[k].array instanceof Float32Array); for (let c = 0; c < A[k].itemSize; c++) { const x = (raw(k, i, c) + raw(k, j, c)) / 2; add[k].push(int ? Math.round(x) : x); } }); return q; };
+  const out = [], work = []; for (let t = 0; t < idx.length; t += 3) work.push([idx[t], idx[t + 1], idx[t + 2]]);
+  while (work.length) {
+    const [a, b, c] = work.pop(), p = at(a), q = at(b), r = at(c), big = Math.max(Math.hypot(p[0] - q[0], p[1] - q[1]), Math.hypot(q[0] - r[0], q[1] - r[1]), Math.hypot(r[0] - p[0], r[1] - p[1]));
+    if (big < MIN) { const x = (p[0] + q[0] + r[0]) / 3, z = (p[1] + q[1] + r[1]) / 3; if (big < 4 || !inside(x, z) || !(inside(p[0], p[1]) || inside(q[0], q[1]) || inside(r[0], r[1]))) out.push(a, b, c); continue; }
+    const k = +inside(p[0], p[1]) + +inside(q[0], q[1]) + +inside(r[0], r[1]); if (k === 3) { const e = [mid(a, b), mid(b, c), mid(c, a)]; if (e.every((i) => inside(W[i][0], W[i][1]))) continue; }
+    if (k === 0 && !cross(p, q) && !cross(q, r) && !cross(r, p)) { out.push(a, b, c); continue; }
+    const x = mid(a, b), y = mid(b, c), z = mid(c, a); work.push([a, x, z], [x, b, y], [z, y, c], [x, y, z]);
+  }
+  if (n === P.count) return out;
+  names.forEach((name, k) => { const B = A[k], T = B.array.constructor, S = B.itemSize, arr = new T(n * S); for (let i = 0; i < P.count; i++) for (let c = 0; c < S; c++) arr[i * S + c] = raw(k, i, c); arr.set(add[k], P.count * S); G.setAttribute(name, new THREE.BufferAttribute(arr, S, B.normalized)); });
+  return out;
 }
 // 이 장면 자리에 한 점이라도 들어온 먼 건물·나무는 통째로 빼요 (반쯤 잘려 속이 보이지 않게). 땅·산은 셰이더로 잘라요.
 function dropFarBuildings(root, poly) {
@@ -3978,7 +4003,7 @@ async function open(id) {
       if (ok) { view.yaw = y0 + ok[0]; view.dist = ok[1]; } else view.dist = d0;
     }
   } catch { /* 그대로 */ } finally { raycaster.far = Infinity; }
-  updateCount();
+  updateCount(); showWalkMap(world.id);
   if (world.movers && world.grid) layNearWalks(world.movers, world.grid);
   try { renderer.render(scene, camera); } catch { /* 첫 화면은 아래 그리기에서 다시 그려요 */ }   // 낮 셰이더를 먼저 엮고 나서 밤 것을 줄 세워요
   warmNight();
@@ -4000,7 +4025,7 @@ function close() {
   saveQuality();   // 이 기기에 맞춘 화질 단계를 다음에도 써요
   note.close(); cardOk = null;
   ui.wrap.hidden = true; document.body.classList.remove("walk-open");
-  cancelAnimationFrame(raf); raf = 0; keys.clear();
+  cancelAnimationFrame(raf); raf = 0; keys.clear(); closeWalkMap();
   if (fun.ride) { if (fun.ride.kind === "kayak") { fun.ride.obj.removeFromParent(); if (fun.ride.src) fun.ride.src.visible = true; } fun.ride = null; }
   if (fun.idle) { fun.idle.obj.removeFromParent(); fun.idle.src.visible = true; fun.idle = null; }
   if (fun.plan?.kind === "kayakBoard") { world?.root.getObjectByName("my-kayak")?.removeFromParent(); fun.plan.src.visible = true; }

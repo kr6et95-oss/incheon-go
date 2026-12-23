@@ -869,7 +869,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start", startLook: "gate", startPitch: .12, startDistance: 8,
         ambience: "산 공원 새소리 바람",
-        model: { url: "./assets/walk/ganghwa.glb?v=20261223g", parts: "./assets/walk/ganghwa-movers.glb?v=20261223g", town: "./assets/walk/ganghwa-town.glb?v=20261224a", port: "dapdong", brightness: 0.95 },
+        model: { url: "./assets/walk/ganghwa.glb?v=20261223g", parts: "./assets/walk/ganghwa-movers.glb?v=20261223g", town: "./assets/walk/ganghwa-town.glb?v=20261224b", port: "dapdong", brightness: 0.95 },
         fragments: [
           { spot: "f-gate", title: "궁궐의 정문 이름, 승평문", text: "고려 궁궐의 정문 이름이 '승평문'이었어요. 지금 서 있는 문은 그 이름을 이어받아 새로 지은 문이에요. 뒤를 돌아보면 계단 아래로 강화읍이 내려다보여요.", michu: "현판은 오른쪽부터 읽어 봐. 승, 평, 문! 이 문을 지나면 진짜 궁궐터야." },
           { spot: "f-capital", title: "강화도가 나라의 서울이던 때", text: "1232년, 고려는 몽골의 침입에 맞서려고 수도를 개경(지금의 개성)에서 강화도로 옮겼어요. 1270년에 돌아갈 때까지 약 39년 동안 강화도가 나라의 서울이었어요. 그때의 궁궐은 남아 있지 않고, 이곳이 궁궐이 있던 자리로 짐작돼요.", michu: "이 넓은 풀밭에 궁궐이 있었다고? 눈을 감고 상상해 보자!" },
