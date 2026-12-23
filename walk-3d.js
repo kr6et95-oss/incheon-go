@@ -8,11 +8,11 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261224-w336";
+import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261224-w339";
 import { makeNightArt, townLamps, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261224-w329";
 import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, skyMaterial, createWeather, makeUmbrella, litPanes, findLamps, makeLampGlow } from "./walk-weather.js?v=20261223-w316";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261223-w315";
-import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261224-w337";
+import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261224-w339";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261224-w329";
 import { createNote } from "./walk-note.js?v=20261213-w192";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261222-w312";
@@ -690,9 +690,16 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
         // 세로 벽: 바닥에서 본 자리는 선이라, 세 변을 따라 점을 찍어 칸에 높이 범위를 적습니다.
         const lo = Math.min(a.y, b.y, c.y), hi = Math.max(a.y, b.y, c.y);
         if (hi - lo < 0.05) continue;
+        // 비탈을 따라 길게 누운 낮은 턱(보도블록 옆면)은 양 끝 높이를 합치면 높은 벽처럼 읽혀요: 길고 비스듬한 면은 점마다 그 자리의 높이만 적어요
+        const dl = Math.hypot(b.x - a.x, b.z - a.z), dm = Math.hypot(c.x - b.x, c.z - b.z), dn = Math.hypot(a.x - c.x, a.z - c.z), lg = Math.max(dl, dm, dn);
+        let at = null;
+        if (lg > 1.2 && hi - lo < 3) {
+          const [o, w] = lg === dl ? [a, b] : lg === dm ? [b, c] : [c, a], ux = (w.x - o.x) / lg, uz = (w.z - o.z) / lg, S = [a, b, c].map((v) => [(v.x - o.x) * ux + (v.z - o.z) * uz, v.y]);
+          at = (x, z) => { const t = (x - o.x) * ux + (z - o.z) * uz; let l = Infinity, h = -Infinity; for (let k = 0; k < 3; k++) { const [s0, y0] = S[k], [s1, y1] = S[(k + 1) % 3]; if (Math.abs(s1 - s0) < 1e-4) { if (Math.abs(t - s0) < 0.02) { l = Math.min(l, y0, y1); h = Math.max(h, y0, y1); } continue; } const f = (t - s0) / (s1 - s0); if (f < -0.001 || f > 1.001) continue; const y = y0 + (y1 - y0) * f; l = Math.min(l, y); h = Math.max(h, y); } return h >= l ? [l, h] : [lo, hi]; };
+        }
         for (const [p, q] of [[a, b], [b, c], [c, a]]) {
           const steps = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / (CELL * 0.5)));
-          for (let s = 0; s <= steps; s++) addWall(p.x + ((q.x - p.x) * s) / steps, p.z + ((q.z - p.z) * s) / steps, lo, hi);
+          for (let s = 0; s <= steps; s++) { const x = p.x + ((q.x - p.x) * s) / steps, z = p.z + ((q.z - p.z) * s) / steps, r = at ? at(x, z) : null; addWall(x, z, r ? r[0] : lo, r ? r[1] : hi); }
         }
       }
     }
@@ -1485,13 +1492,13 @@ async function buildWorld(def) {
   }
   const root = new THREE.Group(), T = town?.scene.userData || null;
   const inTown = T?.hide ? (x, z, m = 0) => inPoly(x, z, T.drop || T.cut) && !(T.keep || []).some((k) => inPoly(x, z, k)) : null;
-  if (inTown) { clearUnderTown(statics.scene, new RegExp(T.hide === "." ? "-nowalk" : T.hide), inTown, T.hide === "." ? null : T.cut); if (T.hide_city && city) { clearUnderTown(city.scene, /./, inTown); const f = city.scene.userData.foliage; if (f?.trees) f.trees = f.trees.filter((q) => !inTown(q[0], q[2])); } }   // 새 동네가 덮는 자리의 옛 어림 땅·건물은 걷어 내요
+  if (inTown) { clearUnderTown(statics.scene, new RegExp(T.hide === "." ? "-nowalk" : T.hide), inTown, T.hide === "." ? null : T.cut, T.splitMin || 11); if (T.hide_city && city) { dropHalfBlocks(city.scene, inTown, T.cut); clearUnderTown(city.scene, /./, inTown); const f = city.scene.userData.foliage; if (f?.trees) f.trees = f.trees.filter((q) => !inTown(q[0], q[2])); } }   // 새 동네가 덮는 자리의 옛 어림 땅·건물은 걷어 내요
   if (T?.nopaper) statics.scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) m.defines = { ...m.defines, NOPAPER: 1 }; });   // 한옥이 없는 장면: 미색 옷과 돌이 창호지처럼 빛나지 않게
   if (inTown && T.wipeBig) dropBigIn(statics.scene, new RegExp(T.wipeBig[0]), T.wipeBig[1], T.wipeBig[2], (x, z) => (T.keep || []).some((k) => inPoly(x, z, k)));   // 둘레가 잘려 외톨이로 떠 있는 옛 숲 지붕 조각
   if (T?.treeOff) { const ft = (statics.scene.userData.foliage || movers?.scene?.userData.foliage || movers?.userData?.foliage)?.trees || [], B = ft.filter((q) => T.treeOff.some((P) => inPoly(q[0], q[2], P))).map((q) => [q[0] - .17, q[2] - .17, q[0] + .17, q[2] + .17, q[1] - .4, q[1] + 1.25]); if (B.length) T.wipeBox = [...(T.wipeBox || []), ...B]; }   // 길에서 비킨 나무의 밑동 말뚝도 함께
   if (T?.wipeBox) wipeBoxes(statics.scene, T.wipeBox);   // 새 길이 난간·울타리를 지나는 자리: 그 토막만 비워요
   if (town) {   // 실제 지도의 길·건물로 이어 만든 둘레 동네(tools/make_town.py): 장면 모형에 합쳐서, 걸을 곳 지도·그림자·칸 거르기가 똑같이 되게 해요
-    town.scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) { m.userData.town = true; m.defines = { ...m.defines, NOLAMP: 1, ...(/facade/.test(m.name) ? { TOWN: 1 } : {}) }; } });
+    town.scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) { m.userData.town = true; m.defines = { ...m.defines, NOLAMP: 1, ...(/facade/.test(m.name) ? { TOWN: 1 } : { NOPAPER: 1 }) }; } });   // 벽이 아닌 것(차·의자·돌)은 미색이어도 창호지처럼 빛나지 않아요
     statics.scene.add(...[...town.scene.children]);
   }
   root.add(statics.scene);
@@ -1544,9 +1551,9 @@ async function buildWorld(def) {
   if (harbor && wm.harborAt) {   // 다른 장면(차이나타운 좌표)으로 만든 먼 풍경을 이 장면 좌표로 옮기고, 이 장면 자리의 땅은 비우고 겹친 건물은 통째로 빼요
     const [hx, hz, hr, hy = 0] = wm.harborAt; harbor.rotation.y = hr; harbor.position.set(hx, hy, hz); harbor.updateMatrixWorld(true);
     const cut = harbor.userData.cut;
-    const hole = T?.cut || wm.harborCut; if (cut && hole?.length > 2) { hole.slice(0, 16).forEach(([x, z], i) => cut.uCut.value[i].set(x, z)); cut.uCutN.value = Math.min(16, hole.length); }
+    const hole = T?.cut || wm.harborCut; if (cut && hole?.length > 2) { setCut(cut, hole); setCut(harbor.userData.seaCut, T?.seaCut || hole); }
   }
-  else if (harbor && T?.cut?.length > 2 && harbor.userData.cut) { const cut = harbor.userData.cut; T.cut.slice(0, 16).forEach(([x, z], i) => cut.uCut.value[i].set(x, z)); cut.uCutN.value = Math.min(16, T.cut.length); }
+  else if (harbor && T?.cut?.length > 2 && harbor.userData.cut) { setCut(harbor.userData.cut, T.cut); setCut(harbor.userData.seaCut, T.seaCut || T.cut); }
   // 장면이 덮는 자리의 먼 건물은 통째로 빼요(다른 장면으로 옮긴 먼 풍경 · 장면 밖으로 이어 붙인 홍예문 길 둘레)
   if (harbor && (T?.drop || wm.harborDrop)?.length > 2) dropFarBuildings(harbor, T?.drop || wm.harborDrop);
   if (harbor && wm.harborAt) {   // 먼 풍경은 차이나타운 장면 자리를 비워 두고 만들었어요. 여기서는 그 자리가 멀리 보이니 낮은 품질 모형으로 늘 채워요.
@@ -2454,20 +2461,34 @@ function farMaterial(opt, color, light = "", cut = NO_CUT) {
 }
 const lodNear = { value: 440 };
 // 먼 풍경 속 '이 장면 자리'(장면 좌표 다각형, 16점까지): 그 안의 먼 땅·바다는 그리지 않아요(걷는 장면의 땅이 대신 있어요)
-const mkCut = () => ({ uCut: { value: Array.from({ length: 16 }, () => new THREE.Vector2()) }, uCutN: { value: 0 } }), NO_CUT = mkCut();   // 먼 풍경(장면)마다 따로 가져요
+const mkCut = () => ({ uCut: { value: Array.from({ length: 16 }, () => new THREE.Vector2()) }, uCutN: { value: 0 } }), NO_CUT = mkCut(), setCut = (c, P) => { P.slice(0, 16).forEach(([x, z], i) => c.uCut.value[i].set(x, z)); c.uCutN.value = Math.min(16, P.length); };   // 먼 풍경(장면)마다 따로 가져요
 const FAR_CUT = `uniform vec2 uCut[16]; uniform int uCutN;
 bool farCutAt(vec2 p) { bool c = false; for (int i = 0; i < 16; i++) { if (i >= uCutN) break; vec2 a = uCut[i], b = uCut[i + 1 < uCutN ? i + 1 : 0];
   if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) c = !c; } return c; }`;
 const CUT_GROUND = "if (uCutN > 2 && farCutAt(vFar.xz)) discard;\n";
 // 옛 배경 조각(이름이 re 에 맞는 것)에서 세 점이 모두 새 동네 안에 든 삼각형을 빼요
-function clearUnderTown(root, re, inside, edge = null) {
+function clearUnderTown(root, re, inside, edge = null, fine = 11) {
   root.updateMatrixWorld(true); const v = new THREE.Vector3();
   root.traverse((o) => {
     if (!o.isMesh || !o.geometry?.index || !(re.test(o.name || "") || re.test(o.parent?.name || ""))) return;
     const P = o.geometry.attributes.position, I = o.geometry.index.array, hit = new Uint8Array(P.count), keep = []; for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); if (inside(v.x, v.z)) hit[i] = 1; }
     for (let t = 0; t < I.length; t += 3) if (!(hit[I[t]] && hit[I[t + 1]] && hit[I[t + 2]])) keep.push(I[t], I[t + 1], I[t + 2]);
     if (keep.length === I.length && !edge) return;
-    const cut = edge ? splitAtEdge(o, keep, inside, edge) : keep; if (!cut.length) { o.visible = false; o.userData.gone = true; } o.geometry.setIndex(cut.length ? cut : [0, 0, 0]);
+    const cut = edge ? splitAtEdge(o, keep, inside, edge, fine) : keep; if (!cut.length) { o.visible = false; o.userData.gone = true; } o.geometry.setIndex(cut.length ? cut : [0, 0, 0]);
+  });
+}
+// 새 동네 경계에 걸친 먼 건물은 통째로 빼요: 벽만 지워지고 지붕 판이 허공에 떠 있지 않게
+function dropHalfBlocks(root, inside, poly) {
+  root.updateMatrixWorld(true); const v = new THREE.Vector3(), bx = [Infinity, Infinity, -Infinity, -Infinity]; for (const [x, z] of poly) { bx[0] = Math.min(bx[0], x); bx[1] = Math.min(bx[1], z); bx[2] = Math.max(bx[2], x); bx[3] = Math.max(bx[3], z); }
+  root.traverse((o) => {
+    if (!o.isMesh || !o.geometry?.index) return; o.geometry.computeBoundingBox(); const bb = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld); if (bb.max.x < bx[0] || bb.min.x > bx[2] || bb.max.z < bx[1] || bb.min.z > bx[3]) return;
+    const P = o.geometry.attributes.position, I = o.geometry.index.array, n = P.count, par = new Int32Array(n), find = (a) => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; }, same = new Map(), st = new Uint8Array(n), lo = new Float32Array(n).fill(1e9), hi = new Float32Array(n).fill(-1e9);
+    for (let i = 0; i < n; i++) par[i] = i;
+    for (let i = 0; i < n; i++) { const k = `${P.getX(i)},${P.getY(i)},${P.getZ(i)}`, j = same.get(k); if (j === undefined) same.set(k, i); else { const a = find(i), b = find(j); if (a !== b) par[a] = b; } }
+    for (let t = 0; t < I.length; t += 3) { const a = find(I[t]), b = find(I[t + 1]); if (b !== a) par[b] = a; const c = find(I[t + 2]), d = find(a); if (c !== d) par[c] = d; }
+    for (let i = 0; i < n; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); const r = find(i); st[r] |= inside(v.x, v.z) ? 1 : 2; if (v.y < lo[r]) lo[r] = v.y; if (v.y > hi[r]) hi[r] = v.y; }
+    const keep = []; for (let t = 0; t < I.length; t += 3) { const r = find(I[t]); if (st[r] === 3 && hi[r] - lo[r] > 2.5) continue; keep.push(I[t], I[t + 1], I[t + 2]); }
+    if (keep.length !== I.length) o.geometry.setIndex(keep.length ? keep : [0, 0, 0]);
   });
 }
 // 상자 [x0, z0, x1, z1, y0, y1] 안에 가운데가 든 삼각형을 빼요
@@ -2509,7 +2530,7 @@ function splitAtEdge(o, idx, inside, edge, MIN = 11) {
   const out = [], work = []; for (let t = 0; t < idx.length; t += 3) work.push([idx[t], idx[t + 1], idx[t + 2]]);
   while (work.length) {
     const [a, b, c] = work.pop(), p = at(a), q = at(b), r = at(c), big = Math.max(Math.hypot(p[0] - q[0], p[1] - q[1]), Math.hypot(q[0] - r[0], q[1] - r[1]), Math.hypot(r[0] - p[0], r[1] - p[1]));
-    if (big < MIN) { const x = (p[0] + q[0] + r[0]) / 3, z = (p[1] + q[1] + r[1]) / 3; if (big < 4 || !inside(x, z) || !(inside(p[0], p[1]) || inside(q[0], q[1]) || inside(r[0], r[1]))) out.push(a, b, c); continue; }
+    if (big < MIN) { const x = (p[0] + q[0] + r[0]) / 3, z = (p[1] + q[1] + r[1]) / 3; if (big < Math.min(4, MIN) || !inside(x, z) || !(inside(p[0], p[1]) || inside(q[0], q[1]) || inside(r[0], r[1]))) out.push(a, b, c); continue; }
     const k = +inside(p[0], p[1]) + +inside(q[0], q[1]) + +inside(r[0], r[1]); if (k === 3) { const e = [mid(a, b), mid(b, c), mid(c, a)]; if (e.every((i) => inside(W[i][0], W[i][1]))) continue; }
     if (k === 0 && !cross(p, q) && !cross(q, r) && !cross(r, p)) { out.push(a, b, c); continue; }
     const x = mid(a, b), y = mid(b, c), z = mid(c, a); work.push([a, x, z], [x, b, y], [z, y, c], [x, y, z]);
@@ -2542,7 +2563,7 @@ const SAIL = [[-2350, 0, 620, 130, 1.9, 7], [-2150, 900, 420, 160, 0.9, 6], [-33
 async function loadHarbor(src, mapSrc) {
   try {
     const [gltf, map] = await Promise.all([loader.loadAsync(src), new THREE.TextureLoader().loadAsync(mapSrc)]);
-    const g = gltf.scene, [x0, z0, x1, z1] = g.userData.map, cut = mkCut(); g.userData.cut = cut; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; map.flipY = false;
+    const g = gltf.scene, [x0, z0, x1, z1] = g.userData.map, cut = mkCut(), seaCut = mkCut(); g.userData.cut = cut; g.userData.seaCut = seaCut; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; map.flipY = false;
     if (LOW_POWER && Math.max(map.image?.width || 0, map.image?.height || 0) > 1024) {   // 휴대폰: 먼 바다·항구 바닥 그림은 1024 로 줄여요 (그래픽 메모리 약 16 MB 덜 써요)
       const im = map.image, k = 1024 / Math.max(im.width, im.height), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
       c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); map.image = c;
@@ -2603,7 +2624,7 @@ if (vColor.a < 0.5 && abs(vFarN.y) < 0.4) {
   float band = 0.5 + 0.5 * sin(dot(p, vec2(0.0031, 0.0052)) + 1.7 * sin(p.x * 0.0017)); diffuseColor.rgb *= 0.9 + 0.14 * band;
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.68, 0.80), fr * 0.62);
   float s = pow(max(0.0, dot(reflect(-V, N), normalize(vec3(${SUN.x.toFixed(3)}, ${SUN.y.toFixed(3)}, ${SUN.z.toFixed(3)})))), 60.0); diffuseColor.rgb += s * 0.5 * (1.0 - uNight);
-}`, "", cut));
+}`, "", seaCut));
     sea.name = "harbor-sea"; sea.position.set(330, g.userData.sea, 0); g.add(sea);
     if (g.userData.lamps?.length) {   // 밤 항구: 부두 조명탑과 크레인의 주황 불빛이 바다 건너까지 줄지어 보여요
       const lamps = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(g.userData.lamps.flat(), 3)),

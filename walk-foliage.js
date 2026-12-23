@@ -255,7 +255,7 @@ const PALETTE = {
 const BARK = { zelkova: "#8a7a6a", plane: "#a39a84", cherry: "#6d564b", blossom: "#6a5248", maple: "#8b7d6d", redmaple: "#77695e", ginkgo: "#85776a", pine: "#a4694a", bonsai: "#7d6250", oldpine: "#8d6049", ginkgot: "#6f665c", shrub: "#6b5a4a" };
 
 // 철에 따라 달라지는 정도: 0 늘푸름 · 1 갈잎나무(1.1 단풍 · 1.3 은행) · 2 벚꽃 · 3 철쭉 · 4 풀
-const KIND_K = { zelkova: 1, plane: 1, cherry: 1.1, maple: 1.1, redmaple: 1.1, ginkgo: 1.3, ginkgot: 1.3, blossom: 2, azalea: 3, bed: 3, planter: 3, grass: 4, reed: 4, shrub: 5 };
+const KIND_K = { zelkova: 1, plane: 1, cherry: 1.1, maple: 1.1, redmaple: 1.1, ginkgo: 1.3, ginkgot: 1.3, blossom: 2, azalea: 3, bed: 3, planter: 3, grass: 4, reed: 4.3, shrub: 5 };
 let shared = null, sharedDepth = null;
 // ── 겨울 나무: 잎이 진 갈잎나무는 잎판 자리에 가는 잔가지를 그려요. 잎판 하나가 잔가지 한 줄기(가운데 줄기 + 어긋난 곁가지)가 돼요 ──
 const TWIG_VERT = `{ float th_ = fract(sin(floor(float(gl_VertexID) / 4.) * 12.9898 + instanceMatrix[3].x * .37 + instanceMatrix[3].z * .71) * 43758.5453); vTwig = 0.;
@@ -313,11 +313,11 @@ if (vLeafy.x > .5 && vLeafy.x < 2.5) { vec3 eye_ = cameraPosition - vWalkPos; fl
   diffuseColor.rgb *= vLeafy.y;
   if (uWet > 0.) diffuseColor.rgb *= 1. - .22 * uWet;
   if (uSnowK > 0. && vLeafy.x > .5) { vec3 up_ = normalize((vec4(normalize(vNormal), 0.) * viewMatrix).xyz); float lay_ = fract(sin(dot(floor(vWalkPos * 5.), vec3(12.9, 78.2, 37.7))) * 43758.5); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .68, .78) * (.72 + .5 * vLeafy.y * max(tex.g, .45)), uSnowK * smoothstep(.30, .75, up_.y * .8 + vLeafy.y * .25 + (lay_ - .5) * .35)); } }   // 눈: 하늘을 보는 잎에 소복이
-if (vLeafy.x < .5) { float nc_ = distance(vWalkPos, cameraPosition); if (nc_ < 4.2 && smoothstep(1.8, 4.2, nc_) <= fract(52.982 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))))) discard; }   // 카메라 코앞의 줄기도 옅게: 잘린 통나무처럼 화면을 막지 않아요
+if (vLeafy.x < .5) { float nc_ = max(distance(vWalkPos.xz, cameraPosition.xz), distance(vWalkPos, cameraPosition) * .42); if (nc_ < 4.2 && smoothstep(1.8, 4.2, nc_) <= fract(52.982 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))))) discard; }   // 카메라 코앞의 줄기도 옅게: 잘린 통나무처럼 화면을 막지 않아요
 if (vLeafy.x > .5) { float nc_ = distance(vWalkPos, cameraPosition); float nr_ = mix(3.6, 11., uInLeaf); if (nc_ < nr_ && smoothstep(nr_ * mix(.4, .62, uInLeaf), nr_, nc_) <= fract(52.982 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))))) discard; }   // 카메라 바로 앞의 잎은 옅게: 화면이 나뭇잎으로 가득 차지 않아요. 카메라가 나무 갓 속에 들어가면 더 멀리까지 걷어 내요
 ${sight}`)
       .replace("#include <emissivemap_fragment>", `if (vLeafy.x > .5) totalEmissiveRadiance += diffuseColor.rgb * .2 * (1. - uNight);
-if (uNight > 0.) {${nightLamp("4.", "12.5", "2.1")} diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.30, .59, .11))), uNight * (1. - uLeaf.x) * 1.1) * mix(vec3(1.), uLeaf, uNight); }`)   // 햇빛이 잎을 뚫고 비쳐요
+if (uNight > 0.) {${nightLamp("4.", "12.5", "2.1")} diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.30, .59, .11))), uNight * (1. - uLeaf.x) * 1.1) * mix(vec3(1.), uLeaf, uNight); if (vKind > 4.2 && vKind < 4.4) diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(2.3, 2.1, 1.9) + vec3(.012, .012, .014), uNight); }`)   // 햇빛이 잎을 뚫고 비쳐요
       .replace("#include <normal_fragment_begin>", "float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;");
   };
   material.customProgramCacheKey = () => "walk-foliage2";

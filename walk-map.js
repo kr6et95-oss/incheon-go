@@ -1,7 +1,7 @@
 // 🗺 길지도: 걸어 보기 장면을 위에서 내려다본 그림(assets/walk/maps/<장면>.webp) 위에 미추 자리·남은 기억 조각·이름난 곳을 보여 줘요.
 // 지도를 톡 누르면 그 자리까지 걸어가요. 그림은 tools 가 아니라 게임 화면을 위에서 찍어 만들었고, 자리는 data/walk-maps.json 에 있어요.
 let maps = null, st = null;
-const load = () => (maps ||= fetch("./data/walk-maps.json?v=20261224-w337").then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
+const load = () => (maps ||= fetch("./data/walk-maps.json?v=20261224-w339").then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
 export function setupWalkMap(wrap, hooks) {
   const btn = wrap.querySelector("[data-w-map]"); if (!btn) return;
   const box = document.createElement("section"); box.className = "walk-map glass"; box.hidden = true; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "길지도");
@@ -24,10 +24,13 @@ export function closeWalkMap() { if (st) closeMap(); }
 function closeMap() { st.box.hidden = true; st.btn.classList.remove("on"); clearInterval(st.timer); }
 function openMap() {
   const M = st.cur; if (!M) return; if (!st.img.getAttribute("src")) st.img.src = M.img; const s = st.hooks.state(); if (!s) return;
-  st.box.hidden = false; st.btn.classList.add("on"); st.title.textContent = `${s.name} 길지도`; st.sub.textContent = s.left ? `남은 조각 ${s.left}개` : "조각을 모두 찾았어요"; st.tip.textContent = "가고 싶은 곳을 톡 눌러요. 미추가 걸어가요!"; fit(); draw(); clearInterval(st.timer); st.timer = setInterval(draw, 200); st.hooks.sound?.("open");
+  st.box.hidden = false; st.btn.classList.add("on"); st.title.textContent = `${s.name} 길지도`; st.sub.textContent = s.left ? `남은 조각 ${s.left}개` : "조각을 모두 찾았어요"; fit(true); st.tip.textContent = st.box.classList.contains("pans") ? "손가락으로 밀어서 보고, 가고 싶은 곳을 톡 눌러요!" : "가고 싶은 곳을 톡 눌러요. 미추가 걸어가요!"; draw(); clearInterval(st.timer); st.timer = setInterval(draw, 200); st.hooks.sound?.("open");
 }
-function fit() {   // 지도 전체가 화면에 들어오게
-  const M = st.cur, r = st.pan.getBoundingClientRect(), k = Math.min(r.width / M.w, r.height / M.h); st.inn.style.width = `${Math.floor(M.w * k)}px`; st.inn.style.height = `${Math.floor(M.h * k)}px`;
+function fit(center) {   // 넓은 화면은 지도 전체가 들어오게, 세로로 긴 화면(휴대폰)은 글씨와 골목이 보이게 키우고 손가락으로 밀어서 봐요
+  const M = st.cur, r = st.pan.getBoundingClientRect(), k0 = Math.min(r.width / M.w, r.height / M.h), tall = r.height > r.width * 1.1, k = tall ? Math.max(k0, Math.min(r.height / M.h, k0 * 3.6, 1.5)) : k0;
+  st.inn.style.width = `${Math.floor(M.w * k)}px`; st.inn.style.height = `${Math.floor(M.h * k)}px`; st.box.classList.toggle("pans", k > k0 * 1.02);
+  const s = st.hooks.state(); if (!center || !s) return; const [x0, z0, x1, z1] = M.box, w = M.w * k, h = M.h * k;
+  st.pan.scrollLeft = (s.me[0] - x0) / (x1 - x0) * w - r.width / 2; st.pan.scrollTop = (s.me[1] - z0) / (z1 - z0) * h - r.height / 2;
 }
 addEventListener("resize", () => { if (st && !st.box.hidden) fit(); });
 function pick(x, z) {
@@ -37,11 +40,16 @@ function pick(x, z) {
 function draw() {
   const M = st.cur, s = st.hooks.state(); if (!M || !s) return; const w = st.inn.clientWidth, h = st.inn.clientHeight, d = Math.min(2, devicePixelRatio || 1); if (st.cv.width !== Math.round(w * d) || st.cv.height !== Math.round(h * d)) { st.cv.width = Math.round(w * d); st.cv.height = Math.round(h * d); }
   const c = st.cv.getContext("2d"), [x0, z0, x1, z1] = M.box, X = (x) => ((x - x0) / (x1 - x0)) * w, Y = (z) => ((z - z0) / (z1 - z0)) * h, t = performance.now() / 1000; c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h);
-  const fs = Math.max(11, Math.min(15, w / 34)); c.textAlign = "center"; c.textBaseline = "middle"; c.lineJoin = "round";
+  const fs = Math.max(11.5, Math.min(15, w / 34)); c.textAlign = "center"; c.textBaseline = "middle"; c.lineJoin = "round";
   for (const f of s.frags) { const x = X(f.x), y = Y(f.z); c.beginPath(); c.arc(x, y, f.taken ? 3.2 : 5 + Math.sin(t * 4) * .8, 0, 7); c.fillStyle = f.taken ? "rgba(214,255,120,.85)" : "#ffd84a"; c.fill(); c.lineWidth = 1.6; c.strokeStyle = "#20301f"; c.stroke(); }
-  c.font = `700 ${fs}px "Pretendard","Noto Sans KR",sans-serif`; const used = [];
+  // 이름표: 제자리(위)부터 아래·오른쪽·왼쪽·조금 더 먼 자리를 차례로 보고, 다른 이름표·조각 점·미추 화살표와 겹치지 않는 곳에 놓아요. 멀어지면 가는 줄로 이어요.
+  c.font = `700 ${fs}px "Pretendard","Noto Sans KR",sans-serif`; const used = [], dots = [...s.frags.map((f) => [X(f.x), Y(f.z), 6]), [X(s.me[0]), Y(s.me[1]), 13]];
+  const free = (px, py, tw) => !used.some((q) => Math.abs(q[0] - px) < (q[2] + tw) / 2 + 4 && Math.abs(q[1] - py) < fs * 1.25) && !dots.some((q) => Math.abs(q[0] - px) < tw / 2 + q[2] && Math.abs(q[1] - py) < fs * .6 + q[2]);
   for (const [x, z, name] of M.labels || []) {
-    const tw = c.measureText(name).width; let px = Math.min(w - tw / 2 - 4, Math.max(tw / 2 + 4, X(x))), py = Math.min(h - fs, Math.max(fs, Y(z) - fs)); for (let k = 0; k < 6 && used.some((q) => Math.abs(q[0] - px) < (q[2] + tw) / 2 + 4 && Math.abs(q[1] - py) < fs * 1.3); k++) py += fs * 1.35; used.push([px, py, tw]);
+    const tw = c.measureText(name).width, ax = X(x), ay = Y(z), cx = (v) => Math.min(w - tw / 2 - 4, Math.max(tw / 2 + 4, v)), cy = (v) => Math.min(h - fs * .7, Math.max(fs * .7, v)); let at = null;
+    for (const [dx, dy] of [[0, -1.2], [0, 1.2], [1, 0], [-1, 0], [.7, -1.4], [-.7, -1.4], [.7, 1.4], [-.7, 1.4], [0, -2.6], [0, 2.6], [1, -2.4], [-1, -2.4], [1, 2.4], [-1, 2.4], [0, -4], [0, 4], [1.2, -3.8], [-1.2, -3.8], [1.2, 3.8], [-1.2, 3.8]]) { const px = cx(ax + dx * (tw / 2 + 9)), py = cy(ay + dy * fs); if (free(px, py, tw)) { at = [px, py]; break; } }
+    if (!at) at = [cx(ax), cy(ay - fs * 1.2)]; const [px, py] = at; used.push([px, py, tw]);
+    if (Math.abs(py - ay) > fs * 1.9 || Math.abs(px - ax) > tw / 2 + 12) { c.beginPath(); c.moveTo(ax, ay); c.lineTo(px, py + (py < ay ? fs * .6 : -fs * .6)); c.lineWidth = 3; c.strokeStyle = "rgba(12,24,20,.7)"; c.stroke(); c.lineWidth = 1.2; c.strokeStyle = "#fffdf0"; c.stroke(); }
     c.lineWidth = 4; c.strokeStyle = "rgba(12,24,20,.86)"; c.strokeText(name, px, py); c.fillStyle = "#fffdf0"; c.fillText(name, px, py);
   }
   if (s.goal) { const x = X(s.goal[0]), y = Y(s.goal[1]); c.beginPath(); c.arc(x, y, 9, 0, 7); c.lineWidth = 3; c.strokeStyle = "#ff6a4d"; c.stroke(); }

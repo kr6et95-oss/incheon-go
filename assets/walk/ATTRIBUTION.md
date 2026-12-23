@@ -207,7 +207,7 @@
 - 전등사 둘레(jeondeung-town.glb, w332): 삼랑성 성곽길 한 바퀴. 성벽 자리와 산 높이는 원래 장면(`make_walk_jeondeung.py`)의 식을 그대로 쓰고, 성벽을 따라 도는 길이 있다는 점은 OpenStreetMap(`tools/data/jeondeung_osm.json`, ODbL)의 산길을 보고 확인했어요. 길의 정확한 자리는 어림이에요.
 - 광성보 둘레(gwangseong-town.glb, w332): 안해루 밖 주차장·들머리 길·해안동로는 OpenStreetMap(`tools/data/gwangseong_osm.json`, ODbL)을 장면의 안해루에 맞춰 옮겼어요. 물가 솔숲 산책로와 가게는 어림이에요.
 - 문학산 둘레(munhak-town.glb, w332): 동서로 이어지는 산줄기와 숲길 두 바퀴, 쉼터 정자. 산 모양과 길, 쉼터는 모두 어림이에요.
-- 아라뱃길 둘레(ara-town.glb, w333): 아라빛섬 산책길, 정서진로·정서진남로와 자전거길. 길 자리는 OpenStreetMap(`tools/data/ara_osm.json`, ODbL), 물류 창고는 원래 장면의 어림 자리예요.
-- 차이나타운·자유공원·홍예문 둘레(paeru-town.glb, w333): 답동 둘레와 같은 원도심 지도 자료(`tools/data/harbor_osm.json`, `harbor_dsm.npz`)로 북쪽·동쪽·남쪽 블록을 이었어요. 지도에 윤곽이 없는 집·가게와 가게 이름은 지어낸 것이에요.
+- 아라뱃길 둘레(ara-town.glb, w333): 아라빛섬 산책길, 정서진로·정서진남로와 자전거길. 길 자리는 OpenStreetMap(`tools/data/ara_osm.json`, ODbL), 물류 창고는 원래 장면의 어림 자리예요. w339부터 동쪽은 물류 창고 마당(`tools/ara_port.py`)으로 새로 지었어요. 창고 크기·자리는 어림이고 상표는 없어요.
+- 차이나타운·자유공원·홍예문 둘레(paeru-town.glb, w333): 답동 둘레와 같은 원도심 지도 자료(`tools/data/harbor_osm.json`, `harbor_dsm.npz`)로 북쪽·동쪽·남쪽 블록을 이었어요. 지도에 윤곽이 없는 집·가게와 가게 이름은 지어낸 것이에요. w339부터 원래 장면의 빈 땅과 어림 집을 걷어 내고(`tools/chinatown_cut.py`) 같은 지도 자료로 채웠으며, 서쪽으로 인천역 철길 마당·내항 1·8부두·상상플랫폼(`tools/paeru_port.py`)까지 이었어요. 상상플랫폼은 지도 윤곽과 신문 기사(1978년, 270 × 45 m)를 보고 겉모습을 어림한 것이에요.
 - 신포국제시장의 등대 쉼터(빨간 등대·긴 의자)와 채소전 사람들 모형은 시장 안내와 신문 기사 설명을 읽고 새로 꾸민 우리 모양이에요(실제 조형물을 베낀 것이 아니에요).
 - 월미빛등대(2026년 5월 새로 세운 돛단배 모양 등대)는 경기일보 2026-04-27, 2026-07-02 기사 설명을 읽고 어림한 모양이에요.

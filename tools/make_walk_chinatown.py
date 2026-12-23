@@ -3933,6 +3933,28 @@ def compact(M):
 import gc
 for _M in (m, MD): compact(_M)
 gc.collect()
+if os.environ.get("CT_FULL") != "1":                                                                 # 자세히 지은 자리만 남기고, 나머지는 실제 지도로 짓는 동네(make_town.py paeru)에 넘겨요
+    import chinatown_cut as CUT_
+    _lod = json.load(open(os.path.join(HERE, "data", "chinatown_lod.json"))); _rk = CUT_.box(563., -500., 3000., 900.); _full = lambda s_: s_ if isinstance(s_, (list, tuple)) else s_["at"]
+    CUT_RING = (14.4, 232., 29.); KEEP_ = CUT_.keep(D, shapely.Polygon(PARK_POLY).buffer(0), SPOTS, [(s_["at"][0], s_["at"][2]) for s_ in SIGNS if s_["at"][0] < 556], _lod, [tuple(q_) for q_ in CH if q_[1] > -170], CUT_RING, shapely.Polygon(HONGYE_INFO["drop"]).buffer(3.) if HONGYE_INFO else shapely.Polygon())
+    _rr = lambda L_: [[round(float(a_), 2), round(float(b_), 2)] for a_, b_ in L_.coords[:-1]]; json.dump({"out": _rr(KEEP_.exterior), "in": [_rr(i_) for i_ in KEEP_.interiors]}, open(os.path.join(HERE, "data", "chinatown_keep.json"), "w"), separators=(",", ":"))
+    _K = shapely.union_all([KEEP_, _rk]); shapely.prepare(_K); _in = lambda x_, z_, r_=0.: bool(_K.contains(shapely.Point(x_, z_))) and (r_ <= 0 or _K.boundary.distance(shapely.Point(x_, z_)) > r_)
+    if os.environ.get("CT_CUTDUMP"): np.savez(os.environ["CT_CUTDUMP"], p=m.p, c=m.c, i=m.i, dp=MD.p, dc=MD.c, di=MD.i)
+    CUT_.cut(m, _K, "walk"); CUT_.cut(MD, _K, "detail"); gc.collect()
+    n_ = [len(FOLIAGE["trees"]), len(FOLIAGE["bushes"]), len(SIGNS), len(PARTS)]
+    FOLIAGE["trees"][:] = [t for t in FOLIAGE["trees"] if _in(t[0], t[2])]; FOLIAGE["bushes"][:] = [b for b in FOLIAGE["bushes"] if _in(b[0], b[2])]; SIGNS[:] = [s_ for s_ in SIGNS if _in(s_["at"][0], s_["at"][2])]
+    for k_ in GLOW: GLOW[k_][:] = [g_ for g_ in GLOW[k_] if _in(*((g_["at"][0], g_["at"][2]) if isinstance(g_, dict) else (g_[0], g_[2])))]
+    STEAM[:] = [g_ for g_ in STEAM if _in(g_[0], g_[2])]; _bad = set()
+    for P_ in PARTS:
+        e_ = P_[5] if len(P_) > 5 and isinstance(P_[5], dict) else {}
+        if e_.get("kind") == "cruise":
+            a_, l_ = np.array([P_[3][0], P_[3][2]]), e_["len"]; dirs = [np.array([math.sin(P_[4]), math.cos(P_[4])]), np.array([math.cos(P_[4]), -math.sin(P_[4])])]
+            if not any(all(_in(*(a_ + d_ * l_ * f_ * s_)) for f_ in (0, .5, 1)) for d_ in dirs for s_ in (1, -1)): _bad.add(P_[0])
+        elif e_.get("kind") in ("sway", "drive"):
+            q_ = e_.get("path") or [P_[3]]
+            if not all(_in(t_[0], t_[2]) for t_ in q_ if -136 < t_[2]): _bad.add(P_[0])
+    PARTS[:] = [P_ for P_ in PARTS if P_[0] not in _bad and not (len(P_) > 5 and isinstance(P_[5], dict) and P_[5].get("boat") in _bad)]
+    print("cut foliage/signs/parts", n_, "->", [len(FOLIAGE["trees"]), len(FOLIAGE["bushes"]), len(SIGNS), len(PARTS)], sorted(_bad)[:20])
 m.save(out, "chinatown-walk")
 _dout = os.path.join(os.path.dirname(out) or ".", "chinatown-detail.glb"); print("detail tris", len(MD.i) // 3)
 MD.save(_dout, "chinatown-detail")

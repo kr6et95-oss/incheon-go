@@ -65,7 +65,7 @@ def occlusion(T, ndirs=120, max_points=2_600_000, res_max=1600, seed=7):
     S = np.concatenate([S, T.reshape(-1, 3)])                       # 꼭짓점 자체도 찍어 둡니다
     Q = T.reshape(-1, 3); NQ = np.repeat(N, 3, axis=0)
     dirs = _fib_dirs(ndirs)
-    vis = np.zeros((len(Q), ndirs), np.bool_)                       # 참/거짓만 담아 메모리를 아껴요(큰 장면)
+    ap, an, wpS, wnS = (np.zeros(len(Q), np.float32) for _ in range(4))   # 방향마다 바로 더해 두어 메모리를 아껴요(큰 장면은 방향 표만 1 GB 가 넘었어요)
     bias = 2.2 * pix
     for k, d in enumerate(dirs):
         a = np.cross(d, [0.0, 1.0, 0.0] if abs(d[1]) < 0.9 else [1.0, 0.0, 0.0]); a /= np.linalg.norm(a); b = np.cross(d, a)
@@ -82,15 +82,11 @@ def occlusion(T, ndirs=120, max_points=2_600_000, res_max=1600, seed=7):
         qu, qv, qd = Q @ a, Q @ b, Q @ d
         ju = np.clip(((qu - u0) / pix).astype(np.int64), 0, W - 1); jv = np.clip(((qv - v0) / pix).astype(np.int64), 0, H - 1)
         # 표면이 빛과 비스듬할수록 이웃 점의 깊이 차이가 커지므로 기울기만큼 여유를 더 줍니다.
-        cosn = np.abs(NQ @ d); slope = np.sqrt(np.maximum(1 - cosn * cosn, 0)) / np.maximum(cosn, 0.15)
-        vis[:, k] = d2[jv, ju] <= qd + bias * (1 + 1.5 * slope)
+        dot = NQ @ d; cosn = np.abs(dot); slope = np.sqrt(np.maximum(1 - cosn * cosn, 0)) / np.maximum(cosn, 0.15)
+        see = (d2[jv, ju] <= qd + bias * (1 + 1.5 * slope)).astype(np.float32); dot = dot.astype(np.float32); wp, wn = np.maximum(dot, 0), np.maximum(-dot, 0)
+        wpS += wp; wnS += wn; wp *= see; wn *= see; ap += wp; an += wn
     # 앞·뒤 두 면 중 더 트인 쪽을 보이는 면으로 봅니다(양면 재질이라 감은 방향을 믿을 수 없음).
-    ao_pos = np.empty(len(Q)); ao_neg = np.empty(len(Q)); D32 = dirs.T.astype(np.float32)
-    for c0 in range(0, len(Q), 200_000):                              # 큰 장면도 메모리가 넘치지 않게 나눠 셉니다(결과는 같아요)
-        c1 = c0 + 200_000; dot = NQ[c0:c1].astype(np.float32) @ D32; vv = vis[c0:c1]
-        wp = np.maximum(dot, 0); wn = np.maximum(-dot, 0)
-        ao_pos[c0:c1] = (wp * vv).sum(1) / np.maximum(wp.sum(1), 1e-6)
-        ao_neg[c0:c1] = (wn * vv).sum(1) / np.maximum(wn.sum(1), 1e-6)
+    ao_pos, ao_neg = (ap / np.maximum(wpS, 1e-6)).astype(float), (an / np.maximum(wnS, 1e-6)).astype(float)
     # 아래를 보는 면(처마 밑 등)은 땅 쪽이 늘 가려져 있으니 반만 셉니다.
     down = (NQ[:, 1] < -0.3)
     ao = np.maximum(ao_pos, ao_neg)
