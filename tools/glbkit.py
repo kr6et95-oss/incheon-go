@@ -508,6 +508,8 @@ def _write_packed(path, name, packs, nodes, scene_nodes, extras=None):
         if Nu is not None:                                                          # 법선: 1바이트씩 (KHR_mesh_quantization), 4바이트 맞춤
             accessors.append({"bufferView": add_view(np.ascontiguousarray(Nu, np.int8).tobytes(), 4), "componentType": 5120, "normalized": True, "count": nv, "type": "VEC3"})
             attrs["NORMAL"] = len(accessors) - 1
+        for an, arr in (pk[8].items() if len(pk) > 8 else ()):                       # 둘레 동네(townkit)의 벽 칸 자료: _FAC int16 넷, _FAS uint8 넷
+            arr = np.ascontiguousarray(arr); accessors.append({"bufferView": add_view(arr.tobytes(), arr.shape[1] * arr.itemsize), "componentType": 5122 if arr.dtype == np.int16 else 5121, "count": nv, "type": "VEC4"}); attrs[an] = len(accessors) - 1
         for k, g in enumerate(groups):
             # 인덱스 길이를 실제 바이트로 적어야 해서 채우기 전 길이를 따로 둡니다.
             b = g.astype(itype).tobytes(); vi = add_view(b, None, 34963); views[vi]["byteLength"] = len(b)
@@ -520,7 +522,7 @@ def _write_packed(path, name, packs, nodes, scene_nodes, extras=None):
         "extensionsUsed": ["KHR_mesh_quantization"], "extensionsRequired": ["KHR_mesh_quantization"],
         "nodes": nodes, "meshes": meshes,
         "materials": [{"name": name, "doubleSided": True, "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0.0, "roughnessFactor": 0.85}},
-                      {"name": name + " glass", "doubleSided": True, "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0.15, "roughnessFactor": 0.18}}],
+                      {"name": name + " glass", "doubleSided": True, "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0.15, "roughnessFactor": 0.18}}] + ([{"name": name + " facade", "doubleSided": True, "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0.0, "roughnessFactor": 0.85}}] if any(len(pk) > 8 for pk in packs) else []),
         "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(bb)}],
     }
     if extras: js["scenes"][0]["extras"] = extras

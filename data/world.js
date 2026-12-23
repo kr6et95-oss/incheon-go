@@ -539,7 +539,7 @@ window.INCHEON_GO_WORLD = {
         start: "start", startLook: "towers", startPitch: .1, startDistance: 6,
         ambience: "성당 종소리 공원 새들 사람들",
         // 먼 풍경은 차이나타운 장면의 것을 이 장면 좌표로 옮겨 써요: harborAt = [x, z, 돌림, 높이]. harborCut 안의 먼 땅은 비우고, harborDrop 안에 걸친 먼 건물은 통째로 빼요.
-        model: { url: "./assets/walk/dapdong.glb?v=20261219k", parts: "./assets/walk/dapdong-movers.glb?v=20261219k", harbor: "./assets/walk/harbor.glb?v=20261224a", harborMap: "./assets/walk/harbor-map.webp?v=20261224a",
+        model: { url: "./assets/walk/dapdong.glb?v=20261224a", parts: "./assets/walk/dapdong-movers.glb?v=20261224a", town: "./assets/walk/dapdong-town.glb?v=20261224a", harbor: "./assets/walk/harbor.glb?v=20261224a", harborMap: "./assets/walk/harbor-map.webp?v=20261224a",
           harborAt: [-1080.9217, -364.3913, 0.1158, -24.73], harborCut: [[-125.25, -82.0], [64.0, -82.0], [64.0, 62.0], [-88.0, 62.0], [-163.07, 21.5]], harborDrop: [[-124.2, -80.5], [-161.22, 20.8], [-87.62, 60.5], [62.5, 60.5], [62.5, -80.5]], port: "dapdong", brightness: 1 },
         fragments: [
           { spot: "stairs", title: "답동 언덕", text: "성당은 '답동'이라는 동네의 언덕 위에 있어요. 옛날 이 근처에 논이 많아 '논골'이라 불렀는데, 그 이름을 한자로 바꾼 것이 '답동'이라고 전해져요.", michu: "계단 끝까지 올라가 보자! 언덕 위라서 탑이 훨씬 높아 보여." },
@@ -1798,6 +1798,17 @@ window.INCHEON_GO_WORLD = {
       // 코드로 직접 만든 모델(tools/make_sinpo_market.py). 아케이드 세 줄은 OSM 위치 그대로이고 지도에서 보이게 지붕을 조금 높였어요. 둘레 가게 건물은 위성 사진 무늬를 보고 만든 것이라 실제와 하나하나 같지 않아요.
       model: { url: "./assets/sinpo-market/sinpo-market.glb?v=20261223a", fit: "none", recenter: false, groundShadow: false, brightness: 0.92 },
       map: { clearing: [126.626107, 37.470835, 126.628571, 37.471972], site: [[[126.626132,37.471659],[126.626107,37.471276],[126.626145,37.471124],[126.626327,37.47095],[126.626546,37.470879],[126.627049,37.470835],[126.62803,37.470862],[126.628355,37.470953],[126.628495,37.471061],[126.628545,37.471148],[126.628571,37.471518],[126.628541,37.471666],[126.62844,37.471801],[126.628152,37.471922],[126.627468,37.471972],[126.626635,37.471942],[126.626314,37.471848]]] },
+      // 걸어 보기: 답동성당 장면의 둘레 동네(tools/make_town.py) 안에 아케이드 세 줄을 실제 자리대로 세웠어요. 우현로 쪽 정문에서 시작해요.
+      walk: {
+        scene: "dapdong",
+        startAt: [-136.2, -18.6, -2.3], startLook: [-170, 0, 1.6], startPitch: .02, startDistance: 7,
+        ambience: "시장 골목 사람들 과일 가게",
+        fragments: [
+          { spot: "mk-gate", title: "항구와 함께 태어난 시장", text: "1883년 인천항이 열리고 사람이 모여들자, 이 근처에 생선 가게와 채소 가게가 하나둘 생겼어요. 그렇게 모인 가게들이 신포시장의 시작이에요.", michu: "분홍 기둥이 끝없이 이어져! 천천히 구경하자." },
+          { spot: "mk-green", title: "푸성귀전", text: "중국 산둥에서 온 농부들은 양파·당근·토마토처럼 그때 사람들에게 낯선 채소를 길러 팔았어요. 이 채소 가게들을 '푸성귀전'이라고 불렀어요.", michu: "지금은 흔한 양파가 그때는 신기한 채소였대!" },
+          { spot: "mk-name", title: "새 이름, 신포국제시장", text: "여러 나라 사람이 함께 만든 시장이라는 뜻을 담아 2010년에 '신포국제시장'으로 이름을 바꿨어요. 2025년에는 인천지역유산이 되었어요.", michu: "두 아케이드를 잇는 샛길이야. 양쪽을 다 둘러봐!" },
+        ],
+      },
     },
     {
       id: "art-platform",

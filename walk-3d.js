@@ -12,6 +12,7 @@ import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261223-w316";
 import { makeNightArt, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261217-w299";
 import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, skyMaterial, createWeather, makeUmbrella, litPanes, findLamps, makeLampGlow } from "./walk-weather.js?v=20261223-w316";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261223-w315";
+import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261224-w327";
 import { createNote } from "./walk-note.js?v=20261213-w192";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261222-w312";
 
@@ -502,9 +503,9 @@ function addWaterShader(material, fixedY = null, port = false, plain = false) { 
     shader.uniforms.uNight = waterUniforms.uNight; shader.uniforms.uGlare = waterUniforms.uGlare; shader.uniforms.uSee = waterUniforms.uSee; shader.uniforms.uSeeTo = waterUniforms.uSeeTo; shader.uniforms.uBlock = waterUniforms.uBlock;
     if (port) Object.assign(shader.uniforms, nightUniforms, paveUniforms); Object.assign(shader.uniforms, wxUniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vWalkPos; uniform float uTime; uniform float uSway;\n#ifdef PANE\nattribute float pane; varying float vPane;\n#endif")
+      .replace("#include <common>", "#include <common>\nvarying vec3 vWalkPos; uniform float uTime; uniform float uSway;\n#ifdef PANE\nattribute float pane; varying float vPane;\n#endif" + (port === "dapdong" ? TOWN_VERT_HEAD : ""))
       .replace("#include <begin_vertex>", SWAY_VERTEX)
-      .replace("#include <project_vertex>", "#include <project_vertex>\nvWalkPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#ifdef PANE\nvPane = pane;\n#endif");
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvWalkPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#ifdef PANE\nvPane = pane;\n#endif" + (port === "dapdong" ? TOWN_VERT : ""));
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
 #ifdef PANE
@@ -514,10 +515,10 @@ varying vec3 vWalkPos; uniform float uTime; uniform float uWaterY; uniform float
 ${WX_HEAD}
 vec2 walkWave(vec2 p, vec2 d, float k, float s, float a) { return a * k * d * cos(dot(p, d) * k + uTime * s); }${port ? `${portNoise}
 ${PAVE_HEAD}
-${NIGHT_HEAD} ${PROJ_HEAD}` : ""}`)
+${NIGHT_HEAD} ${PROJ_HEAD}` : ""}${port === "dapdong" ? TOWN_HEAD : ""}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
 ${walkSight('vWalkPos')}
-${port === "dapdong" ? churchSurface : port ? portSurface : ""}
+${port === "dapdong" ? churchSurface + TOWN_COLOR : port ? portSurface : ""}
 walkWater = max(step(abs(vWalkPos.y - uWaterY), 0.07), step(abs(vWalkPos.y - uWaterY2), 0.03)) * step(diffuseColor.r + 0.08, diffuseColor.b);
 if (walkWater > 0.5) {
   vec2 p = vWalkPos.xz;
@@ -531,6 +532,7 @@ if (walkWater > 0.5) {
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nif (walkWater > 0.5) roughnessFactor = 0.1; roughnessFactor = mix(roughnessFactor, .20, plGloss);")
       .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nif (walkWater > 0.5) metalnessFactor = 0.0;")
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+${port === "dapdong" ? TOWN_LIGHT : ""}
 if (uNight > 0.0) {   // 밤: 가로등 유리(연노랑)는 환하게, 한옥 창호지(밝은 미색)는 은은하게
   vec3 dc = diffuseColor.rgb; float mx = max(dc.r, 1e-3);
   float lampC = step(${port ? "0.70" : "0.35"}, dc.r) * step(0.8, dc.g / mx) * step(dc.g / mx, 0.97) * step(0.25, dc.b / mx) * step(dc.b / mx, ${port ? "0.51" : "0.6"});   // 차이나타운의 베이지색 벽은 등불 유리가 아니에요
@@ -1430,16 +1432,20 @@ async function buildWorld(def) {
       return loader.loadAsync(src).catch(() => null);
     }
   }
-  const [statics, movers, city, detail, harbor] = await Promise.all([loader.loadAsync(url(wm.url)), wm.parts ? loader.loadAsync(url(wm.parts)) : null,
+  const [statics, movers, city, detail, harbor, town] = await Promise.all([loader.loadAsync(url(wm.url)), wm.parts ? loader.loadAsync(url(wm.parts)) : null,
     wm.city ? loader.loadAsync(url(wm.city)).catch(() => null) : null,
-    loadDetail(), wm.harbor ? loadHarbor(url(wm.harbor), url(wm.harborMap)) : null]);
+    loadDetail(), wm.harbor ? loadHarbor(url(wm.harbor), url(wm.harborMap)) : null, wm.town && !/[?&]notown/.test(location.search) ? loader.loadAsync(url(wm.town)).catch((e) => { console.warn("둘레 동네를 불러오지 못했어요", e); return null; }) : null]);
   if (LOW_POWER) {
     const texs = new Set(), bySource = new Map();
     for (const sc of [statics?.scene, movers?.scene, city?.scene, detail?.scene]) sc?.traverse((o) => { for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v?.isTexture) texs.add(v); });
     for (const v of texs) bySource.set(v.source, (bySource.get(v.source) || 0) + 1);
     for (const v of texs) if (bySource.get(v.source) === 1) freeAfterUpload(v);
   }
-  const root = new THREE.Group();
+  const root = new THREE.Group(), T = town?.scene.userData || null;
+  if (town) {   // 실제 지도의 길·건물로 이어 만든 둘레 동네(tools/make_town.py): 장면 모형에 합쳐서, 걸을 곳 지도·그림자·칸 거르기가 똑같이 되게 해요
+    town.scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) { m.userData.town = true; if (/facade/.test(m.name)) m.defines = { ...m.defines, TOWN: 1 }; } });
+    statics.scene.add(...[...town.scene.children]);
+  }
   root.add(statics.scene);
   // 둘레 도시(진짜 건물 자리·높이로 만든 아파트·빌딩·길): 보기만 하는 배경이라 걸을 곳 지도에는 넣지 않아요. 벽에는 창문 무늬.
   if (city) {
@@ -1457,8 +1463,8 @@ async function buildWorld(def) {
   const tuned = new Set();
   const plain = !wm.port && def.id !== "paeru", peopleMats = new Map();   // 옛 바깥 장면: 풀·돌·벽돌 결을 그려요. 사람 칸은 옷에 벽돌 무늬가 생기지 않게 따로
   const tune = (m, water, flat = false) => {
-    if (tuned.has(m)) return; tuned.add(m); if (water && m.roughness < .5 && !def.walk?.indoor) m.defines = { ...m.defines, PANE: 1 }; if (def.walk?.indoor && def.id === "icn-terminal") m.defines = { ...m.defines, HALL: 1 };   // 창유리: 밤에 하나하나 켜지고 꺼져요
-    m.side = THREE.DoubleSide; m.userData.raw = m.color.clone(); if (wm.brightness) m.color.multiplyScalar(wm.brightness); if (water) addWaterShader(m, null, wm.port || def.id === "paeru", plain && !flat);
+    if (tuned.has(m)) return; tuned.add(m); const tw = !!m.userData.town; if (water && m.roughness < .5 && !def.walk?.indoor && !tw) m.defines = { ...m.defines, PANE: 1 }; if (def.walk?.indoor && def.id === "icn-terminal") m.defines = { ...m.defines, HALL: 1 };   // 창유리: 밤에 하나하나 켜지고 꺼져요
+    m.side = THREE.DoubleSide; m.userData.raw = m.color.clone(); if (wm.brightness) m.color.multiplyScalar(wm.brightness); if (water) addWaterShader(m, null, tw ? "dapdong" : wm.port || def.id === "paeru", plain && !flat && !tw);
   };
   statics.scene.updateMatrixWorld(true);
   const bigBox = new THREE.Box3(), bigSize = new THREE.Vector3();
@@ -1472,7 +1478,7 @@ async function buildWorld(def) {
     if (LOW_POWER && bigBox.setFromObject(o).getSize(bigSize) && Math.max(bigSize.x, bigSize.z) > 70 && bigSize.y < 3) { o.receiveShadow = true; o.castShadow = false; [].concat(o.material).forEach((m) => tune(m, true)); return; }
     o.receiveShadow = true; o.castShadow = !/-(ceil|mural|hall)/.test(o.name || "") && !/-(ceil|mural|hall)/.test(o.parent?.name || "");   // 실내 장면의 천장·벽 그림·전시실 벽은 그림자를 드리우지 않아요
     if (plain && !Array.isArray(o.material) && /-people-/.test((o.name || "") + (o.parent?.name || ""))) { const m0 = o.material; if (!peopleMats.has(m0)) { const c = m0.clone(); if (m0.userData.raw) c.color.copy(m0.userData.raw); peopleMats.set(m0, c); tune(c, true, true); } o.material = peopleMats.get(m0); return; }
-    [].concat(o.material).forEach((m) => tune(m, true)); if (!def.walk?.indoor && o.material.roughness < .5) try { litPanes(o); } catch (e) { console.warn(e); }
+    [].concat(o.material).forEach((m) => tune(m, true)); if (!def.walk?.indoor && o.material.roughness < .5 && !o.material.userData.town) try { litPanes(o); } catch (e) { console.warn(e); }
   });
   if (detail) {
     detail.scene.traverse((o) => { if (o.isMesh) { o.receiveShadow = true; o.castShadow = false; [].concat(o.material).forEach((m) => tune(m, true)); } });
@@ -1480,17 +1486,23 @@ async function buildWorld(def) {
   }
   // 걷기 전용 모형 없이 지도 모형으로 걷는 곳은 자리 이름·둘레 땅·배경을 data/world.js 의 walk.extras 에 적어요 (모형 속 설정이 있으면 그쪽이 먼저)
   const extras = { ...(def.walk?.extras || {}), ...(movers?.scene.userData || {}) };
+  if (T) {
+    const off = new Set((T.fencesOff || []).map((f) => f.join())); extras.fences = [...(extras.fences || []).filter((f) => !off.has(f.slice(0, 4).join())), ...(T.fences || [])];
+    extras.signs = [...(extras.signs || []), ...(T.signs || [])]; extras.townFoliage = T.foliage; extras.spots = { ...(extras.spots || {}), ...(T.spots || {}) };
+    const g = T.night?.glow || {}, n = (extras.night ||= {}); n.glow = { ...(n.glow || {}) }; for (const k of Object.keys(g)) n.glow[k] = [...(n.glow[k] || []), ...g[k]];
+  }
   if (harbor && wm.harborAt) {   // 다른 장면(차이나타운 좌표)으로 만든 먼 풍경을 이 장면 좌표로 옮기고, 이 장면 자리의 땅은 비우고 겹친 건물은 통째로 빼요
     const [hx, hz, hr, hy = 0] = wm.harborAt; harbor.rotation.y = hr; harbor.position.set(hx, hy, hz); harbor.updateMatrixWorld(true);
     const cut = harbor.userData.cut;
-    if (cut && wm.harborCut?.length > 2) { wm.harborCut.slice(0, 16).forEach(([x, z], i) => cut.uCut.value[i].set(x, z)); cut.uCutN.value = Math.min(16, wm.harborCut.length); }
+    const hole = T?.cut || wm.harborCut; if (cut && hole?.length > 2) { hole.slice(0, 16).forEach(([x, z], i) => cut.uCut.value[i].set(x, z)); cut.uCutN.value = Math.min(16, hole.length); }
   }
   // 장면이 덮는 자리의 먼 건물은 통째로 빼요(다른 장면으로 옮긴 먼 풍경 · 장면 밖으로 이어 붙인 홍예문 길 둘레)
-  if (harbor && wm.harborDrop?.length > 2) dropFarBuildings(harbor, wm.harborDrop);
+  if (harbor && (T?.drop || wm.harborDrop)?.length > 2) dropFarBuildings(harbor, T?.drop || wm.harborDrop);
   if (harbor && wm.harborAt) {   // 먼 풍경은 차이나타운 장면 자리를 비워 두고 만들었어요. 여기서는 그 자리가 멀리 보이니 낮은 품질 모형으로 늘 채워요.
     harbor.traverse((o) => { if (o.isMesh && (o.name || o.parent?.name || "").startsWith("harbor-lod")) { o.visible = true; if (harbor.userData.wall) o.material = harbor.userData.wall; } });
   }
   if (harbor) { root.add(harbor); extras.farView = null; extras.ground = false; extras.backdrop = []; }   // 실제 지도로 만든 먼 풍경이 있으면 어림 배경(둘레 땅·마을·섬) 대신 써요
+  if (movers && T?.drive) movers.scene.traverse((o) => { const q = o.userData?.kind === "drive" && T.drive[o.userData.lane]; if (q) o.userData.path = q; });   // 이어진 큰길 끝까지 달려요
   if (movers) {
     root.add(movers.scene);
     movers.scene.traverse((o) => {
@@ -1524,6 +1536,7 @@ async function buildWorld(def) {
   let foliage = null;
   if (!extras.foliage && statics.scene.userData.foliage) extras.foliage = statics.scene.userData.foliage;   // 옛 장면: 나무 자리는 땅 모형 쪽에 적혀 있어요
   if (city?.scene.userData.foliage?.trees) { const f = extras.foliage || {}; extras.foliage = { trees: [...(f.trees || []), ...city.scene.userData.foliage.trees], bushes: f.bushes || [] }; }   // 둘레 도시 모형의 가로수도 잎이 달린 나무로
+  if (extras.townFoliage) { const f = extras.foliage || {}, t = extras.townFoliage; extras.foliage = { ...f, trees: [...(f.trees || []), ...(t.trees || [])], bushes: [...(f.bushes || []), ...(t.bushes || [])] }; }
   if (def.walk?.plant) extras.foliage = plantMore(def.walk.plant, extras.foliage, grid);
   if (extras.foliage) {
     const { forest, bushes } = jayuWoodland(extras.woodland || []);
@@ -1543,6 +1556,7 @@ async function buildWorld(def) {
   // 더 세울 산책객 줄 (공원 산책로 지도에서 뽑은 곧은 토막) — 없으면 모형 속 산책객 길만 써요
   let crowdLines = null;
   if (def.walk?.crowdLines) { try { crowdLines = (await (await fetch(url(def.walk.crowdLines))).json()).lines; } catch { /* 없어도 계속 */ } }
+  if (T?.lines?.length) crowdLines = [...(crowdLines || []), ...T.lines];
   // 배 뒤 물결 자국은 장면마다 따로 둬요: 새 장면을 불러오는 동안 지금 장면의 자국은 그대로, 다시 열 때 그 장면 것으로 바꿔 끼워요(open).
   const keepWakes = wakes.splice(0);
   let movers3d, ownWakes;
@@ -1557,7 +1571,7 @@ async function buildWorld(def) {
     sc.traverse((o) => {
       if (!o.isMesh) return;
       o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld);
-      const f = /-(props|people)-/.test(o.name || o.parent?.name || "") ? (LOW_POWER ? Math.min(240, +extras.peopleFar || 240) * 0.75 : (+extras.peopleFar || 420)) : far;   // 나무·가로등·사람 칸은 가까이서만 그려요 (멀리는 안개 속)
+      const nm = o.name || o.parent?.name || "", f = /^town-nowalk-fine/.test(nm) ? (LOW_POWER ? 60 : 150) : /-(props|people)-/.test(nm) ? (LOW_POWER ? Math.min(240, +extras.peopleFar || 240) * 0.75 : (+extras.peopleFar || 420)) : far;   // 나무·가로등·사람 칸은 가까이서만 그려요 (멀리는 안개 속)
       tiles.push({ o, c: bs.center, r: bs.radius, far: f });
     });
   }
@@ -1884,7 +1898,7 @@ function addArt(group, list) {
 function addSignSheets(group, list, paint) {
   const size = LOW_POWER ? 1024 : 2048, dense = LOW_POWER ? 64 : 112, faces = new Map(), pages = [];
   for (const it of list) {
-    const key = JSON.stringify([it.t, it.s, it.bg, it.fg, it.edge, it.w, it.h, it.vertical, it.brush]);
+    const key = it.k || JSON.stringify([it.t, it.s, it.bg, it.fg, it.edge, it.w, it.h, it.vertical, it.brush]);   // k: 둘레 동네 간판 — 글자·색·가로세로 비가 비슷하면 그림을 함께 써요
     if (!faces.has(key)) {
       const k = Math.min(dense * (it.h < .5 ? 2.6 : it.h < .7 ? 1.5 : 1), (size - 8) / it.w, (size - 8) / it.h);
       faces.set(key, { it, W: Math.max(16, Math.round(it.w * k)), H: Math.max(16, Math.round(it.h * k)), users: [] });
@@ -2956,7 +2970,7 @@ function setupMovers(scene, canal, taxiPath, water = -0.75, opt = {}) {
     list.push(item);
   });
   list.loop = loop;
-  if (opt.crowd > 0) addCrowd(scene, list, opt.grid, LOW_POWER ? Math.min(1, opt.crowd) : opt.crowd, opt.lines);
+  if (opt.crowd > 0 || opt.lines?.length) addCrowd(scene, list, opt.grid, LOW_POWER ? Math.min(1, opt.crowd || 0) : opt.crowd || 0, opt.lines);
   npcify(list);
   // 새 무리: 한 마리가 놀라면 같은 무리가 함께 날아올라요. 날개는 몸이 나는 동안만 보여요.
   const byName = new Map(list.map((it) => [it.obj.name, it]));
@@ -2974,7 +2988,7 @@ function setupMovers(scene, canal, taxiPath, water = -0.75, opt = {}) {
 function addCrowd(scene, list, grid, crowd, lines = null) {
   let seed = 20261207; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   const byName = new Map(list.map((it) => [it.obj.name, it]));
-  const walkers = list.filter((it) => it.kind === "cruise" && /^walker\d+$/.test(it.obj.name));
+  const walkers = list.filter((it) => it.kind === "cruise" && (/^walker\d+$/.test(it.obj.name) || lines && it.obj.children.some((c) => byName.get(c.name)?.kind === "stride")));
   if (!walkers.length) return;
   const okLine = (it, off) => {
     if (!grid) return off === 0;

@@ -1469,7 +1469,7 @@ for s, e, c1, c2 in ((-43.0, -12.6, "#d8483a", "#f1ede2"), (-45.6, -13.4, "#2f8a
     u, v = es2uv(e, s); y_ = yside(u, v); W.cyl((u, v), .03, .03, y_, y_ + 2.45, C["steel2"], seg=6); W.box((u + .3, y_, v + .2), (1.5, .75, .9), M("#8d7a66", "plain"), yaw=yaw_f(*DS), top=M("#d9c7a0", "plain"))
     for k in range(12): a0, a1 = 2 * math.pi * k / 12, 2 * math.pi * (k + 1) / 12; W.tri(V3(u, y_ + 2.75, v), V3(u + 1.35 * math.cos(a1), y_ + 2.25, v + 1.35 * math.sin(a1)), V3(u + 1.35 * math.cos(a0), y_ + 2.25, v + 1.35 * math.sin(a0)), M(c1 if k % 2 else c2, "plain"))
     for k in range(9): DT.box((u + .3 + R.u(-.55, .55), y_ + .75, v + .2 + R.u(-.3, .3)), (.16, .12, .16), M(R.pick(["#c9432f", "#e0a13a", "#7fa648", "#d9d2bd"]), "plain"))
-F = Fr(es2uv(-24.0, -41.2), -DS); F.box(W, 0, L, G - 2, G + 6.5, -6.0, 0, M("#c9c4ba", "stucco"), top=C["conc2"]); [win(F, x, x + 1.4, G + 3.6, G + 4.9, "#8d9294", 1) for x in (.8, 3.0, 5.2)]                                        # 골목 안쪽 끝
+# (시장 골목 안쪽은 make_town.py 의 신포국제시장 아케이드로 이어져요)
 # 세로 나무살 사층
 F, L, G = west_front(-58.0, -48.7, 13.4, 11.0, M("#5c5450", "rib")); F.box(W, -.06, L + .06, G + 13.4, G + 13.7, -11.0, .08, M("#2e2a28", "plain"))
 for h0 in (5.2, 7.7, 10.6):
@@ -2028,7 +2028,7 @@ def shop_row(e_front, s0, s1, face, skip=()):
             u, v = es2uv(e_front, sc); y = yside(u, v) - .02; yw = math.atan2(face * NE[0], face * NE[1])                       # 로컬 +z(앞) 가 길 쪽
             place(W, b, u, y, v, yw); b2 = Mesh(); b2.box((0, -3.0, -dpt / 2), (w, 3.0, dpt), shade(H("#9a948a"), .1)); place(W, b2, u, y, v, yw)
         s_ += w + R.u(0.0, 1.0)
-shop_row(-14.0, S_N + 2, -68.6, +1); shop_row(-14.0, -67.0, -58.1, +1); shop_row(-14.0, -1.7, S_S - 1, +1); shop_row(14.0, S_N + 2, -79.6, -1)
+shop_row(14.0, S_N + 2, -79.6, -1)                       # 길 서쪽의 다른 가게 줄은 둘레 동네(make_town.py)가 세워요 (2026-12-24: 시장 골목 두 줄이 우현로로 열려요)
 
 
 # ════════════════════════ 성당 본체 (tools/dapdong_cathedral.py, 같은 좌표) ════════════════════════
