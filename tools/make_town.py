@@ -266,7 +266,7 @@ def cfg_gwangseong():
     roads.append(("track", [(-156.5, 0), (-164, 3), (-170, 14), (-171, 36)], {})); tr = [dict(line=[(17, -112), (15, -150), (17, -196), (12, -244), (6, -292), (12, -338), (2, -372), (-40, -366), (-74, -318), (-92, -258), (-112, -200), (-122, -150), (-118, -112)], w=2.6, k="dirt"),
           dict(line=[(15, 112), (14, 150), (18, 196), (12, 244), (4, 292), (10, 340), (-4, 374), (-52, 366), (-96, 322), (-128, 262), (-142, 200), (-134, 150), (-122, 112)], w=2.6, k="dirt"), dict(line=[(12, 244), (-40, 232), (-90, 236), (-134, 240)], w=2.2, k="steps"), dict(line=[(12, -244), (-40, -238), (-92, -258)], w=2.2, k="steps"), dict(line=[(-142, 200), (-176, 176), (-204, 178)], w=2.6, k="dirt"), dict(line=[(-122, -150), (-176, -120), (-240, -96), (-300, -46), (-338, -28)], w=2.6, k="dirt")]
     keep = keep.intersection(land.buffer(200)); edge_write("gwangseong", keep.intersection(land.buffer(-1)), base)
-    return dict(name="gwangseong", seed=1871, src=dict(roads=roads, buildings=bl, areas=ar), to_global=lambda u, v: (u, v), to_local=lambda x, z: (x, z), y0=0, base=base, land=land, keep_parts=polys(keep), forest=sbox(-700, -460, 100, 460).difference(lz).difference(Polygon(ar[-1][1]).buffer(3)), trails=tr, infill=False, plaza=[lz], shore=xs_, hanokshop=True, cell=.5, cell_phone=.5, hide="gwangseongbo-", minWalkY=.3, ncars=60, side_res=False,
+    return dict(name="gwangseong", seed=1871, src=dict(roads=roads, buildings=bl, areas=ar), to_global=lambda u, v: (u, v), to_local=lambda x, z: (x, z), y0=0, base=base, land=land, keep_parts=polys(keep), forest=sbox(-700, -460, 100, 460).difference(lz).difference(Polygon(ar[-1][1]).buffer(3)), trails=tr, infill=False, walkkeep=True, plaza=[lz], shore=xs_, hanokshop=True, cell=.5, cell_phone=.5, hide="gwangseongbo-", minWalkY=.3, ncars=60, side_res=False,
         out=[(-500, -430), (60, -430), (60, 430), (-500, 430)], walk=[(-455, -392), (56, -392), (56, 392), (-455, 392)], roadw={"secondary": (9.5, 2.4, 2), "tertiary": (7.5, 1.6, 2), "residential": (6.4, 0, 1), "service": (4.6, 0, 1), "track": (3.2, 0, 1), "unclassified": (5, 0, 1)}, wide=[], hints=[], tri=(20, 30),
         posts=[((14, -160), "염하 솔숲길", "북쪽 바닷가 산책로"), ((14, 160), "염하 솔숲길", "남쪽 바닷가 산책로"), ((-168, 8), "광성보 안해루", "광성돈대 · 손돌목돈대 · 용두돈대")], shopn=["강화 순무김치", "밴댕이 식당", "칼국수", "젓국갈비", "카페", "매점", "약쑥 아이스크림", "인삼 막걸리", "한식당"], upn=["민박", "식당 2층"])
 def cfg_munhak():
@@ -296,7 +296,7 @@ def OBS(x, z):
     X, Z = S["to_global"](x, z); return float(HB.val(HB.dsm, X, Z) - HB.val(HB.gnd, X, Z))
 KEEP, OUT, WALK = unary_union(S["keep_parts"]) if "keep_parts" in S else Polygon(S["keep"]), Polygon(S["out"]), Polygon(S["walk"]); OUT0 = OUT; K.SHOPN[:] = S.get("shopn", K.SHOPN); K.UPN[:] = S.get("upn", K.UPN)
 if "shopn" in S: K.NCOL.update({n: (K.SIGNC[(i * 7) % len(K.SIGNC)], K.SIGNC[(i * 7 + 4) % len(K.SIGNC)]) for i, n in enumerate(K.SHOPN + K.UPN)})
-if "land" in S: OUT = OUT.intersection(S["land"].buffer(.01)); OUT = unary_union([p for p in polys(OUT) if p.area > 400]); WALK = WALK.intersection(OUT.buffer(-.9)); WALK = max(polys(WALK), key=lambda p: p.area)
+if "land" in S: OUT = OUT.intersection(S["land"].buffer(.01)); OUT = unary_union([p for p in polys(OUT) if p.area > 400]); WALK = WALK.intersection(OUT.buffer(-.9)); WALK = max(polys(WALK.union(KEEP.buffer(-.05)) if S.get("walkkeep") else WALK), key=lambda p: p.area)
 TRL = S.get("trails", []); FOR = S.get("forest", Polygon()); R_ = K.Rnd(S["seed"])
 
 # ── 땅 높이: 위성 높이 + 장면 가장자리 높이에 맞춘 고침 ───────────────────────────────────
