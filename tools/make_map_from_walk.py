@@ -286,13 +286,13 @@ def sorae(M, rng):
     S2.SORAE_HOOK = hook; S2.sorae_port(M, rng)
 
 
-def ganghwa_site(M, poly, at, base, k, rects, edge=9.0, fade=3.5):
+def ganghwa_site(M, poly, at, base, k, rects, edge=9.0, fade=3.5, scene="ganghwa", thin=1.0):
     """강화 원도심 장면(make_walk_ganghwa.py)에서 한 곳을 오려요. rects = 집 자리(찌그러지지 않게 통째로 옮겨 앉혀요): [(다각형, 바닥 높이)…]"""
     from shapely import contains_xy
     ew = edge_warp(poly, edge); w = vec(lambda x, z, y: ew(x, z, y * k)); hs = [dict(poly=q, low=low, c=(q.centroid.x, q.centroid.y), keep=True) for q, low in rects]
     asph = np.array([G("#7c8085"), G("#868a8f"), G("#c9c4ba"), G("#b9b5aa")])[:, :3]                                                   # 찻길은 지도가 그려요
     road = lambda c, P, C, I: ~((np.abs(C[I].mean(1)[:, None, :3] - asph[None]).max(2).min(1) < .035) & (np.ptp(C[I].mean(1)[:, :3], axis=1) < .05) & (np.ptp(P[I][:, :, 1], axis=1) < .8))
-    crop(M, "ganghwa", poly, at, base, skip=("walkin", "nowalk"), warp=w, fade=fade, fade_y=1.2, small=.05, houses=hs, rigid=5.0, clean=road)
+    crop(M, scene, poly, at, base, skip=("walkin", "nowalk"), warp=w, fade=fade, fade_y=1.2, small=.05, houses=hs, rigid=5.0, clean=road, thin=thin)
 
 def _fr(x, z, deg):
     a = math.radians(deg); c, s = math.cos(a), math.sin(a)
@@ -319,6 +319,21 @@ def yongheung(M, rng):
     """용흥궁: 행랑채·솟을대문, 안채, 사랑채, 비각과 담."""
     F = _fr(80.0, 167.0, 14); po = F(-15.2, 21.0, -27.0, 15.5)
     ganghwa_site(M, po, (85.0, 163.0), 2.9, 1.0, [(F(-14.2, 20.2, -26, 11.3), 3.2)], edge=4.0, fade=2.5)
+
+
+def dohobu(M, rng):
+    """인천도호부 관아: 정문·아문·중문과 동헌·삼문과 객사. 비탈은 0.6 배로 낮추고 가장자리는 길 높이로 내려앉혀요."""
+    from shapely.geometry import Polygon, box
+    po = Polygon([(-19.4, 68), (-19.4, 46), (-25, 38), (-23.5, 8), (-22, -14), (-12, -21.5), (20, -24), (48, -20), (70, -13), (76, 10), (77, 40), (76.5, 68), (7, 68), (6, 73.6), (-12, 73.6), (-13, 68)]).buffer(-2).buffer(2)
+    q = [(box(27.5, 40.2, 58.3, 51.0), 1.75), (box(-8.6, -13.6, 26.4, -2.8), 5.15), (box(31.6, -2.6, 56.0, 9.8), 4.0), (box(3.2, 28.6, 14.4, 35.6), 1.75), (box(38.2, 29.4, 49.4, 36.4), 1.75), (box(59.0, 19.0, 67.6, 33.8), 1.75), (box(-15.6, 10.2, 1.6, 25.6), 1.75), (box(-7.6, 67.4, 1.8, 73), .2)]
+    ganghwa_site(M, po, (26.8, 20.1), .1, .6, q, edge=9.0, scene="dohobu", thin=.8)
+
+def hyanggyo(M, rng):
+    """인천향교: 홍살문에서 솔숲 길과 외삼문, 층층 축대를 올라 명륜당과 대성전까지. 비탈은 절반으로 낮춰요."""
+    from shapely.geometry import Polygon, box
+    po = Polygon([(-52, 59), (-33.5, 59), (-31, 40), (-29, 14), (-20.5, 2), (-19.5, -36), (-28, -47), (-50, -50), (-68, -45), (-73, -20), (-68, 6), (-57, 18), (-54, 40)]).buffer(-3).buffer(3)
+    q = [(box(-47.6, -1.9, -37.6, 3.9), 4.3), (box(-58.6, -14.0, -43.2, -5.2), 9.1), (box(-40.6, -23.0, -33.2, -10.4), 9.1), (box(-64.6, -23.0, -57.4, -10.4), 9.1), (box(-41.0, -10.8, -29.8, -5.2), 9.1), (box(-29.6, -23.0, -22.8, -14.2), 9.1), (box(-34.0, -30.4, -25.2, -23.6), 10.0), (box(-55.0, -38.6, -41.4, -26.0), 10.85), (box(-40.6, -30.8, -34.2, -22.0), 10.85), (box(-62.2, -30.8, -55.8, -22.0), 10.85)]
+    ganghwa_site(M, po, (-48.3, -31.5), .3, .55, q, edge=9.0, scene="dohobu", thin=.75)
 
 
 def palmido(M, rng):
@@ -380,9 +395,9 @@ def jayu(M, rng):
     crop(M, "chinatown", po, (325.0, -58.0), base, warp=w, fade=4.5, fade_y=1.6, small=(1.45, .4), houses=hs, rigid=6.0); crop_foliage(M, "chinatown", po, (325.0, -58.0), base, warp=w, thin=.6, margin=4.0, keep=tree_ok)
 
 
-SITES = {"jayu-park": (jayu, "jayu-park/jayu-park-map"), "jajang-museum": (jajang, "jajang-museum/jajang-museum-map"), "ara-waterway": (ara, "ara-waterway/ara-waterway-map"), "palmido-lighthouse": (palmido, "palmido-lighthouse/palmido-lighthouse-map"), "goryeogung": (goryeogung, "goryeogung/goryeogung-map"), "ganghwa-anglican": (anglican, "ganghwa-anglican/ganghwa-anglican-map"), "yongheunggung": (yongheung, "yongheunggung/yongheunggung-map"), "sorae-port": (sorae, "sorae-port/sorae-port-map"), "paeru": (paeru, "paeru/paeru-map"), "hongyemun": (hongyemun, "hongyemun/hongyemun-map"), "jemulpo-club": (jemulpo, "jemulpo-club/jemulpo-club-map"), "dapdong": (dapdong, "dapdong/dapdong-map"), "munhaksan": (munhaksan, "munhaksan/munhaksan-map"), "camp-market": (campmarket, "camp-market/camp-market-map"), "incheon-lock": (lock, "incheon-lock/incheon-lock-map"), "gwangseongbo": (gwangseongbo, "gwangseongbo/gwangseongbo-map")}
-LMAX = {"jayu-park": 9, "jajang-museum": 2.2, "ara-waterway": 10, "palmido-lighthouse": 5, "goryeogung": 7, "ganghwa-anglican": 5, "yongheunggung": 4, "dapdong": 8, "sorae-port": 16, "hongyemun": 7, "camp-market": 9, "incheon-lock": 12, "munhaksan": 7}                                                                  # 그늘을 굽기 전에 나누는 면의 가장 큰 크기(m): 넓은 터는 성기게
-GROUNDED = {"jayu-park", "ganghwa-anglican", "goryeogung", "yongheunggung", "gwangseongbo", "camp-market", "palmido-lighthouse", "incheon-lock"}   # 지도 땅 아래로 내려간 조각이 있으면 모형 전체가 그만큼 떠올라서, 땅 높이에서 잘라요
+SITES = {"incheon-dohobu": (dohobu, "incheon-dohobu/incheon-dohobu-map"), "incheon-hyanggyo": (hyanggyo, "incheon-hyanggyo/incheon-hyanggyo-map"), "jayu-park": (jayu, "jayu-park/jayu-park-map"), "jajang-museum": (jajang, "jajang-museum/jajang-museum-map"), "ara-waterway": (ara, "ara-waterway/ara-waterway-map"), "palmido-lighthouse": (palmido, "palmido-lighthouse/palmido-lighthouse-map"), "goryeogung": (goryeogung, "goryeogung/goryeogung-map"), "ganghwa-anglican": (anglican, "ganghwa-anglican/ganghwa-anglican-map"), "yongheunggung": (yongheung, "yongheunggung/yongheunggung-map"), "sorae-port": (sorae, "sorae-port/sorae-port-map"), "paeru": (paeru, "paeru/paeru-map"), "hongyemun": (hongyemun, "hongyemun/hongyemun-map"), "jemulpo-club": (jemulpo, "jemulpo-club/jemulpo-club-map"), "dapdong": (dapdong, "dapdong/dapdong-map"), "munhaksan": (munhaksan, "munhaksan/munhaksan-map"), "camp-market": (campmarket, "camp-market/camp-market-map"), "incheon-lock": (lock, "incheon-lock/incheon-lock-map"), "gwangseongbo": (gwangseongbo, "gwangseongbo/gwangseongbo-map")}
+LMAX = {"incheon-dohobu": 6, "incheon-hyanggyo": 6, "jayu-park": 9, "jajang-museum": 2.2, "ara-waterway": 10, "palmido-lighthouse": 5, "goryeogung": 7, "ganghwa-anglican": 5, "yongheunggung": 4, "dapdong": 8, "sorae-port": 16, "hongyemun": 7, "camp-market": 9, "incheon-lock": 12, "munhaksan": 7}                                                                  # 그늘을 굽기 전에 나누는 면의 가장 큰 크기(m): 넓은 터는 성기게
+GROUNDED = {"incheon-dohobu", "incheon-hyanggyo", "jayu-park", "ganghwa-anglican", "goryeogung", "yongheunggung", "gwangseongbo", "camp-market", "palmido-lighthouse", "incheon-lock"}   # 지도 땅 아래로 내려간 조각이 있으면 모형 전체가 그만큼 떠올라서, 땅 높이에서 잘라요
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--harvest"]: harvest(sys.argv[2]); sys.exit()
     os.environ["FOLIAGE"] = "2"; root = os.path.join(HERE, "..", "assets")
