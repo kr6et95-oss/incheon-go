@@ -716,7 +716,7 @@ window.INCHEON_GO_WORLD = {
       center: [126.52994, 37.66479],
       height: 11,
       camera: { zoom: 18.4, pitch: 62, bearing: 90 },
-      model: { url: "./assets/gwangseongbo/gwangseongbo-map.glb?v=20261223e", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/gwangseongbo/gwangseongbo-map.glb?v=20261223h", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.529429, 37.664383, 126.530348, 37.665178], site: [[[126.529493,37.665125],[126.529441,37.665084],[126.529429,37.665006],[126.529439,37.664706],[126.529505,37.664577],[126.529509,37.664531],[126.529576,37.664426],[126.529678,37.664385],[126.530072,37.664383],[126.530135,37.664402],[126.530233,37.664498],[126.530323,37.664658],[126.530325,37.664897],[126.530348,37.665001],[126.530302,37.665086],[126.530165,37.665141],[126.529929,37.665178],[126.529655,37.665159]]] },
       // 걸어 보기: 코드로 만든 광성보 장면 (tools/make_walk_gwangseongbo.py, 사진을 보고 맞춘 어림 모형)
       walk: {
@@ -780,7 +780,7 @@ window.INCHEON_GO_WORLD = {
       height: 10,
       camera: { zoom: 18.6, pitch: 62, bearing: 0 },
       // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/goryeogung/ATTRIBUTION.md 참고. 방향(headingDeg)은 어림값입니다.
-      model: { url: "./assets/goryeogung/goryeogung-map.glb?v=20261223g", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/goryeogung/goryeogung-map.glb?v=20261223h", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       // 걸어 보기: 코드로 만든 강화 원도심 장면 (tools/make_walk_ganghwa.py). 강화성당·용흥궁과 한 장면을 같이 써요.
       walk: {
         start: "start", startLook: "gate", startPitch: .12, startDistance: 8,
@@ -1072,7 +1072,7 @@ window.INCHEON_GO_WORLD = {
       height: 12,
       camera: { zoom: 18.8, pitch: 62, bearing: 43 },
       // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/ganghwa-anglican/ATTRIBUTION.md 참고. 지도의 건물 윤곽(약 10×26m)에 맞췄습니다. 정면이 남서쪽을 본다고 보고 돌렸습니다(어림).
-      model: { url: "./assets/ganghwa-anglican/ganghwa-anglican-map.glb?v=20261223g", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/ganghwa-anglican/ganghwa-anglican-map.glb?v=20261223h", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.485781, 37.748269, 126.486477, 37.748985], site: [[[126.485864,37.748985],[126.485781,37.748603],[126.485904,37.748568],[126.48595,37.748498],[126.485933,37.748433],[126.48586,37.748335],[126.486029,37.748269],[126.486126,37.748341],[126.48613,37.748421],[126.486242,37.748475],[126.486398,37.748612],[126.486477,37.748717],[126.486328,37.748843],[126.486248,37.748793],[126.486136,37.7488],[126.486057,37.748868],[126.486053,37.748955]]], groupedFeatureIds: [4709090280] },
       walk: { scene: "goryeogung", start: "c-start", startLook: "c-gate", startPitch: .10, ambience: "성당 종소리 새소리", fragments: [
           { spot: "c-ship", title: "배를 닮은 언덕", text: "성당이 선 언덕 터는 배 모양을 본떴어요. 사람들을 구하는 배, '방주'라는 뜻을 담았대요. 뱃머리에 해당하는 서쪽에 대문을 세웠어요.", michu: "그럼 우리는 지금 배에 올라타는 거네? 출발!" },
@@ -1126,7 +1126,7 @@ window.INCHEON_GO_WORLD = {
       height: 32,
       camera: { zoom: 17.4, pitch: 58, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_map_from_walk.py). 걸어보기 장면의 정문 광장·잔디·주물공장을 오려 왔어요.
-      model: { url: "./assets/camp-market/camp-market-map.glb?v=20261223e", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/camp-market/camp-market-map.glb?v=20261223h", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.712906, 37.492383, 126.715209, 37.494291], site: [[[126.713125,37.494184],[126.712951,37.4938],[126.713001,37.493177],[126.712906,37.492772],[126.712996,37.492479],[126.713305,37.492391],[126.713868,37.492383],[126.71496,37.492494],[126.715059,37.493157],[126.715209,37.493228],[126.715209,37.49345],[126.715014,37.493597],[126.714965,37.494045],[126.715044,37.494093],[126.71472,37.494216],[126.713644,37.494291]]] },
       // 걸어 보기: 코드로 만든 캠프마켓 장면 (tools/make_walk_campmarket.py, 보도 사진을 보고 맞춘 어림 모형)
       walk: {
@@ -1355,7 +1355,7 @@ window.INCHEON_GO_WORLD = {
       height: 7,
       camera: { zoom: 18.8, pitch: 60, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 단청 없는 안채·행랑채·비각과 돌담을 단순하게 나타냈고, 배치는 어림값입니다.
-      model: { url: "./assets/yongheunggung/yongheunggung-map.glb?v=20261223g", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/yongheunggung/yongheunggung-map.glb?v=20261223h", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.485401, 37.747626, 126.486201, 37.748249], site: [[[126.485629,37.748148],[126.485577,37.747991],[126.4856,37.747951],[126.485569,37.747851],[126.485504,37.747797],[126.485826,37.747724],[126.485827,37.747775],[126.485865,37.747895],[126.485892,37.747917],[126.485946,37.747918],[126.485994,37.748076]]] },
       walk: { scene: "goryeogung", start: "y-start", startLook: "y-gate", startPitch: .12, ambience: "한옥 골목 새소리", fragments: [
           { spot: "y-gate", title: "하루아침에 임금이 된 청년", text: "'용흥궁'은 '용이 일어난 집'이라는 뜻이에요. 이 자리에 살던 열아홉 살 이원범이 1849년에 조선의 25대 임금 철종이 되었어요.", michu: "어제는 밭 매던 청년, 오늘은 임금님? 얼마나 놀랐을까!" },
@@ -1469,7 +1469,7 @@ window.INCHEON_GO_WORLD = {
       height: 30,
       camera: { zoom: 16.2, pitch: 56, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_map_from_walk.py). 걸어보기 장면의 관제탑·갑거·문·배를 오려 왔어요.
-      model: { url: "./assets/incheon-lock/incheon-lock-map.glb?v=20261223e", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/incheon-lock/incheon-lock-map.glb?v=20261223h", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.599828, 37.464259, 126.605339, 37.466684], site: [[[126.600259,37.466684],[126.600146,37.466125],[126.599884,37.465177],[126.599828,37.465117],[126.604599,37.464259],[126.604786,37.464774],[126.604927,37.464796],[126.605292,37.464752],[126.605339,37.464946],[126.604983,37.465035],[126.60487,37.465102],[126.604889,37.465237],[126.605002,37.465304],[126.605039,37.465423],[126.603802,37.465647],[126.603755,37.465759],[126.60383,37.46605]]] },
       // 걸어 보기: tools/make_walk_lock.py (바다열차 장면과 같은 월미도 섬·같은 좌표, 원점 월미공원역). 갑문 배치는 OSM 갑문 선분, 모양은 사진 참고.
       // 문·갑거 물·배는 150초 시간표로 움직이고(kind: keys), 큰 배에 타서 갑문을 같이 지나요(extras.seats 의 window·offAt).
@@ -1618,8 +1618,8 @@ window.INCHEON_GO_WORLD = {
       height: 21,
       camera: { zoom: 17.5, pitch: 56, bearing: 318 },
       // 지도 모형은 걸어보기 장면에서 기념탑·둥근 광장·꽃밭을 오려 온 것 (tools/make_map_from_walk.py, 언덕은 낮췄어요). 탑 높이(약 21 m)와 날 너비는 공식 수치가 없어 사진으로 어림했어요.
-      model: { url: "./assets/jayu-park/jayu-park-map.glb?v=20261223g", fit: "none", recenter: false, groundShadow: false, headingDeg: 0, brightness: 0.95 },
-      map: { clearing: [126.620869, 37.474605, 126.62371, 37.476477], site: [[[126.620869,37.47586],[126.620869,37.475452],[126.620968,37.47539],[126.621278,37.475522],[126.621606,37.475521],[126.621927,37.475384],[126.622155,37.475113],[126.622399,37.47499],[126.622576,37.474955],[126.622771,37.474945],[126.622858,37.474807],[126.6231,37.474693],[126.623559,37.474605],[126.623644,37.474766],[126.62371,37.47496],[126.623689,37.475122],[126.623312,37.47529],[126.622858,37.475462],[126.622382,37.475723],[126.622197,37.475961],[126.621972,37.476194],[126.621726,37.476372],[126.621438,37.476477],[126.621131,37.476442],[126.620914,37.476322]]] },
+      model: { url: "./assets/jayu-park/jayu-park-map.glb?v=20261223i", fit: "none", recenter: false, groundShadow: false, headingDeg: 0, brightness: 0.95 },
+      map: { clearing: [126.620869, 37.474605, 126.62371, 37.476477], site: [[[126.620914,37.476322],[126.620869,37.47586],[126.620869,37.475452],[126.620968,37.47539],[126.621278,37.475522],[126.621606,37.475521],[126.621927,37.475384],[126.622155,37.475113],[126.622399,37.47499],[126.622576,37.474955],[126.622771,37.474945],[126.622858,37.474807],[126.6231,37.474693],[126.623559,37.474605],[126.623644,37.474766],[126.62371,37.47496],[126.623689,37.475122],[126.623312,37.47529],[126.622858,37.475462],[126.622382,37.475723],[126.622197,37.475961],[126.621972,37.476194],[126.621726,37.476372],[126.621438,37.476477],[126.621131,37.476442]]] },
       // 걸어 보기: 차이나타운(패루) 장면을 같이 써요. 차이나타운으로 들어와도, 자유공원으로 들어와도 두 곳을 이어서 걸어요.
       // 조각 글의 사실 확인: 인천광역시 지명유래·굿모닝인천, 경기일보(2003), 인천 중구 문화관광(제물포구락부), 인천시 영문 관광 안내. assets/walk/ATTRIBUTION.md
       walk: {

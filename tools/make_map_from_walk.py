@@ -370,17 +370,21 @@ def jajang(M, rng):
 
 JAYU = [(256, -92), (276, -106), (304, -110), (330, -98), (352, -78), (372, -52), (388, -26), (404, -14), (430, 3), (470, 22), (504, 41), (506, 60), (500, 82), (492, 101), (472, 97), (450, 91), (428, 78), (421, 63), (404, 62), (388, 58), (366, 44), (346, 14), (318, -1), (290, -1), (262, 14), (252, 6), (252, -40)]
 def jayu(M, rng):
-    """자유공원: 한미수교 100주년 기념탑에서 둥근 광장·꽃밭까지. 언덕은 0.4 배로 낮추고, 맥아더 동상 자리는 따로 있는 모형을 위해 비워 둬요."""
-    from shapely.geometry import Polygon, Point, box as B_
-    po = Polygon(JAYU).buffer(3).buffer(-3).difference(Point(482, 80).buffer(12.5)); base, k = 45.5, .40; ew = edge_warp(po, 10.0); w = vec(lambda x, z, y: ew(x, z, y * k)); hs = []
+    """자유공원: 한미수교 100주년 기념탑에서 둥근 광장·꽃밭까지. 언덕은 0.4 배로 낮추고, 맥아더 동상(따로 있는 모형)이 설 자리는 지도 땅 높이로 평평하게 해요."""
+    from shapely.geometry import Polygon, box as B_
+    po = Polygon(JAYU).buffer(3).buffer(-3); base, k = 45.5, .40; ew = edge_warp(po, 10.0); hs = []
+    def flat(x, z): t_ = np.clip((np.hypot(x - 482, z - 80) - 9.5) / 15, 0, 1); return t_ * t_ * (3 - 2 * t_)
+    w = vec(lambda x, z, y: np.maximum(.03, ew(x, z, y * k) * flat(x, z)))
+    def tree_ok(x, z, key): dx, dz = x - 482, z - 80; d = math.hypot(dx, dz); return key != "trees" or not (d < 11 or (d < 40 and (-.94 * dx + .34 * dz) / max(d, .1) > .55))      # 동상 앞을 가리는 나무는 빼요
     for q, low in ((B_(300, -80, 350, -38), 57.3), (B_(260.5, -21, 275, -3), 54.6), (Polygon([(371, 1), (386, 6), (378, 32), (361, 26)]), 46.6)): hs.append(dict(poly=q, low=low, c=(q.centroid.x, q.centroid.y), keep=True))
-    crop(M, "chinatown", po, (325.0, -58.0), base, warp=w, fade=4.5, fade_y=1.6, small=(.5, .4), houses=hs, rigid=6.0); crop_foliage(M, "chinatown", po, (325.0, -58.0), base, warp=w, thin=.6, margin=4.0)
+    crop(M, "chinatown", po, (325.0, -58.0), base, warp=w, fade=4.5, fade_y=1.6, small=(1.45, .4), houses=hs, rigid=6.0); crop_foliage(M, "chinatown", po, (325.0, -58.0), base, warp=w, thin=.6, margin=4.0, keep=tree_ok)
 
 
 SITES = {"jayu-park": (jayu, "jayu-park/jayu-park-map"), "jajang-museum": (jajang, "jajang-museum/jajang-museum-map"), "ara-waterway": (ara, "ara-waterway/ara-waterway-map"), "palmido-lighthouse": (palmido, "palmido-lighthouse/palmido-lighthouse-map"), "goryeogung": (goryeogung, "goryeogung/goryeogung-map"), "ganghwa-anglican": (anglican, "ganghwa-anglican/ganghwa-anglican-map"), "yongheunggung": (yongheung, "yongheunggung/yongheunggung-map"), "sorae-port": (sorae, "sorae-port/sorae-port-map"), "paeru": (paeru, "paeru/paeru-map"), "hongyemun": (hongyemun, "hongyemun/hongyemun-map"), "jemulpo-club": (jemulpo, "jemulpo-club/jemulpo-club-map"), "dapdong": (dapdong, "dapdong/dapdong-map"), "munhaksan": (munhaksan, "munhaksan/munhaksan-map"), "camp-market": (campmarket, "camp-market/camp-market-map"), "incheon-lock": (lock, "incheon-lock/incheon-lock-map"), "gwangseongbo": (gwangseongbo, "gwangseongbo/gwangseongbo-map")}
 LMAX = {"jayu-park": 9, "jajang-museum": 2.2, "ara-waterway": 10, "palmido-lighthouse": 5, "goryeogung": 7, "ganghwa-anglican": 5, "yongheunggung": 4, "dapdong": 8, "sorae-port": 16, "hongyemun": 7, "camp-market": 9, "incheon-lock": 12, "munhaksan": 7}                                                                  # 그늘을 굽기 전에 나누는 면의 가장 큰 크기(m): 넓은 터는 성기게
+GROUNDED = {"jayu-park", "ganghwa-anglican", "goryeogung", "yongheunggung", "gwangseongbo", "camp-market", "palmido-lighthouse", "incheon-lock"}   # 지도 땅 아래로 내려간 조각이 있으면 모형 전체가 그만큼 떠올라서, 땅 높이에서 잘라요
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--harvest"]: harvest(sys.argv[2]); sys.exit()
     os.environ["FOLIAGE"] = "2"; root = os.path.join(HERE, "..", "assets")
     for k in sys.argv[1:] or SITES:
-        f, out = SITES[k]; m = Mesh(); f(m, np.random.default_rng(20261223)); os.environ.pop("GLB_BAKE_LMAX", None); LMAX.get(k) and os.environ.__setitem__("GLB_BAKE_LMAX", str(LMAX[k])); save_small(m, f"{root}/{out}.glb", k)
+        f, out = SITES[k]; m = Mesh(); f(m, np.random.default_rng(20261223)); m.p = [np.array([q[0], max(float(q[1]), 0.0), q[2]]) for q in m.p] if k in GROUNDED else m.p; os.environ.pop("GLB_BAKE_LMAX", None); LMAX.get(k) and os.environ.__setitem__("GLB_BAKE_LMAX", str(LMAX[k])); save_small(m, f"{root}/{out}.glb", k)
