@@ -8,11 +8,11 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261224-w329";
+import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261224-w336";
 import { makeNightArt, townLamps, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261224-w329";
 import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, skyMaterial, createWeather, makeUmbrella, litPanes, findLamps, makeLampGlow } from "./walk-weather.js?v=20261223-w316";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261223-w315";
-import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261224-w335";
+import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261224-w336";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261224-w329";
 import { createNote } from "./walk-note.js?v=20261213-w192";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261222-w312";
@@ -1529,7 +1529,7 @@ async function buildWorld(def) {
   const extras = { ...(def.walk?.extras || {}), ...(movers?.scene.userData || {}) };
   if (T) {
     if (inTown) { for (const k of ["blocks", "cars", "groves"]) if (extras[k]) extras[k] = extras[k].filter((q) => !inTown(q[0], q[1])); }
-    if (T.cell) extras.cell = Number(new URLSearchParams(location.search).get("cell")) || (LOW_POWER ? T.cellPhone || T.cell : T.cell); if (T.camCollide !== false) extras.camCollide = true; if (typeof T.minWalkY === "number") extras.minWalkY = T.minWalkY; if (typeof def.walk?.townMinY === "number") extras.minWalkY = def.walk.townMinY;
+    if (T.cell) extras.cell = Number(new URLSearchParams(location.search).get("cell")) || (LOW_POWER ? T.cellPhone || T.cell : T.cell); if (T.camCollide !== false) extras.camCollide = true; if (typeof T.minWalkY === "number") extras.minWalkY = T.minWalkY; if (T.ground) extras.ground = T.ground; if (typeof def.walk?.townMinY === "number") extras.minWalkY = def.walk.townMinY;
     const off = new Set((T.fencesOff || []).map((f) => f.join())); extras.fences = [...(extras.fences || []).filter((f) => !off.has(f.slice(0, 4).join())), ...(T.fences || [])];
     extras.signs = [...(extras.signs || []), ...(T.signs || [])]; extras.townFoliage = T.foliage; extras.spots = { ...(extras.spots || {}), ...(T.spots || {}) };
     const g = T.night?.glow || {}, n = (extras.night ||= {}); n.glow = { ...(n.glow || {}) }; for (const k of Object.keys(g)) n.glow[k] = [...(n.glow[k] || []), ...g[k]];
@@ -1581,6 +1581,7 @@ async function buildWorld(def) {
   if (!extras.foliage && statics.scene.userData.foliage) extras.foliage = statics.scene.userData.foliage;   // 옛 장면: 나무 자리는 땅 모형 쪽에 적혀 있어요
   if (city?.scene.userData.foliage?.trees) { const f = extras.foliage || {}; extras.foliage = { trees: [...(f.trees || []), ...city.scene.userData.foliage.trees], bushes: f.bushes || [] }; }   // 둘레 도시 모형의 가로수도 잎이 달린 나무로
   if (extras.townFoliage) { const f = extras.foliage || {}, t = extras.townFoliage; extras.foliage = { ...f, trees: [...(inTown ? (f.trees || []).filter((q) => !inTown(q[0], q[2]) && !(T.treeOff || []).some((P) => inPoly(q[0], q[2], P))) : f.trees || []), ...(t.trees || [])], bushes: [...(f.bushes || []), ...(t.bushes || [])] }; }
+  if (T?.reeds) extras.foliage.bushes.push(...reedBushes(T.reeds));
   if (def.walk?.plant) extras.foliage = plantMore(def.walk.plant, extras.foliage, grid);
   if (extras.foliage) {
     const { forest, bushes } = jayuWoodland(extras.woodland || []);
@@ -1615,7 +1616,7 @@ async function buildWorld(def) {
     sc.traverse((o) => {
       if (!o.isMesh) return;
       o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld);
-      const nm = o.name || o.parent?.name || "", f = /^town-nowalk-fine/.test(nm) ? (LOW_POWER ? 60 : 150) : /-(props|people)-/.test(nm) ? (LOW_POWER ? Math.min(240, +extras.peopleFar || 240) * 0.75 : (+extras.peopleFar || 420)) : far;   // 나무·가로등·사람 칸은 가까이서만 그려요 (멀리는 안개 속)
+      const nm = o.name || o.parent?.name || "", f = /^town-nowalk-(far|land)/.test(nm) ? (LOW_POWER ? 1500 : 5000) : /^town-nowalk-fine/.test(nm) ? (LOW_POWER ? 60 : 150) : /-(props|people)-/.test(nm) ? (LOW_POWER ? Math.min(240, +extras.peopleFar || 240) * 0.75 : (+extras.peopleFar || 420)) : far;   // 나무·가로등·사람 칸은 가까이서만 그려요 (멀리는 안개 속)
       tiles.push({ o, c: bs.center, r: bs.radius, far: f });
     });
   }
@@ -2471,6 +2472,13 @@ function wipeBoxes(root, B) {
     for (let t = 0; t < I.length; t += 3) { q[0] = q[1] = q[2] = 0; for (let k = 0; k < 3; k++) { v.fromBufferAttribute(P, I[t + k]).applyMatrix4(o.matrixWorld); q[0] += v.x / 3; q[1] += v.y / 3; q[2] += v.z / 3; } if (!L.some((b) => q[0] > b[0] && q[0] < b[2] && q[2] > b[1] && q[2] < b[3] && q[1] > b[4] && q[1] < b[5])) keep.push(I[t], I[t + 1], I[t + 2]); }
     if (keep.length !== I.length) o.geometry.setIndex(keep.length ? keep : [0, 0, 0]);
   });
+}
+// 갈대밭: 칸 지도(0 빈칸 · 1~9 키)를 갈대 포기 자리로 풀어요. 휴대폰은 한 칸 걸러 조금 크게
+function reedBushes(R) {
+  const out = [], B = R.y, hb = (x, z) => { const u = Math.min(B.nx - 1.001, Math.max(0, (x - B.x0) / B.st)), w = Math.min(B.nz - 1.001, Math.max(0, (z - B.z0) / B.st)), i = u | 0, j = w | 0, a = u - i, b = w - j, H = (p, q) => B.h[q * B.nx + p] / 10; return (H(i, j) * (1 - a) + H(i + 1, j) * a) * (1 - b) + (H(i, j + 1) * (1 - a) + H(i + 1, j + 1) * a) * b; };
+  let s = 4711; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  R.rows.forEach((row, j) => { for (let i = 0; i < row.length; i++) { const k = row.charCodeAt(i) - 48; if (!k || LOW_POWER && (i + j) % 2) continue; const x = R.x0 + (i + .5 + (r() - .5) * .7) * R.st, z = R.z0 + (j + .5 + (r() - .5) * .7) * R.st, q = (LOW_POWER ? 1.35 : 1.08) * (.85 + r() * .3), h = .95 + k * .2 + r() * .3; out.push([x, hb(x, z) - .06, z, q, h / q, 6]); } });
+  return out;
 }
 // 이름이 re 에 맞는 조각에서, 세 변이 모두 min 보다 길고 땅(성긴 높이표 B)보다 2 m 넘게 떠 있는 삼각형(숲 지붕)을 inside 안에서만 빼요
 function dropBigIn(root, re, min, B, inside) {

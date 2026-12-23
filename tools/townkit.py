@@ -126,6 +126,7 @@ def kd_of(n):
     return 0
 KD.update({"열쇠 도장": 12, "도배 장판": 0, "포토 스튜디오": 7, "바다 카페": 5, "바다뷰 식당": 4})
 MARKETN = ["닭강정"] * 5 + ["공갈빵"] * 2 + ["만두"] * 3 + ["쫄면", "찹쌀떡", "찹쌀떡", "어묵", "어묵", "꽈배기", "에그타르트", "호떡", "튀김", "순대", "빈대떡", "분식", "분식", "칼국수", "횟집", "생선", "생선", "건어물", "건어물", "반찬", "반찬", "채소", "채소", "과일", "과일", "정육점", "떡집", "한과", "젓갈", "참기름", "족발", "옷가게", "옷가게", "수선", "신발", "그릇", "이불", "한복", "잡화", "양품", "모자", "꽃집"]
+TOWERN = ["한빛빌딩", "누리타워", "가온빌딩", "미래타워", "다온빌딩", "해오름타워", "새길빌딩", "이룸센터"]; PUBN = ["복지회관", "문화의집", "보건지소", "작은 도서관", "평생학습관", "주민센터", "생활문화센터", "청소년 문화의집"]
 MENU = {4: ["백반 8,000", "김밥 3,000", "칼국수 7,000", "만두 5,000", "오늘의 메뉴", "제육 9,000"], 5: ["커피 2,500", "생과일 주스", "팥빙수", "디저트"], 9: ["갓 구웠어요", "오늘 만든 떡", "포장 됩니다"], 0: ["할인 판매", "새로 들어온 물건", "영업 중"], 3: ["세일", "여름옷 정리", "수선 됩니다"], 6: ["커트 · 파마", "예약 받아요"], 7: ["상담 환영", "영업 중"], 10: ["오늘 들어온 생선", "산지 직송"], 8: ["한우 국거리", "삼겹살"], 1: ["새 책", "문구 할인"], 11: ["시계 수리", "안경 맞춤"], 12: ["수리합니다", "영업 중"]}
 NCOL = {n: (SIGNC[(i * 7) % len(SIGNC)], SIGNC[(i * 7 + 4) % len(SIGNC)]) for i, n in enumerate(SHOPN + UPN + sorted(set(MARKETN) - set(SHOPN)))}
 
@@ -407,8 +408,8 @@ class Town:
                 if pf:
                     if fronts[k] and LL > 5 and det < 3 and apt: s.shopfront(F, fr, LL, y0, h0, pod, seed + k * 31, max(det, 1), hf=None)
                     else:
-                        F.quad(a, b, y0, y0 + h0, pod, "wide" if LL > 3 else 0, cw=2.6, ch=h0, seed=seed + k, sash="black", opt=max(1, int(round(LL / 2.6))))
-                        if LL > 9 and det < 2: s.entrance(F, a, b, y0, h0, pod, seed)
+                        F.quad(a, b, y0, y0 + h0, pod, "wide" if LL > 3 else 0, cw=2.6, ch=h0, seed=seed + k, sash=SASH["black"] + 64, opt=max(1, int(round(LL / 2.6))))
+                        if LL > 9 and det < 2: s.entrance(F, a, b, y0, h0, pod, seed, name=TOWERN[seed % len(TOWERN)] if fronts[k] and not apt else None)
                     if pf > 1: F.quad(a, b, y0 + h0, yp, pod, "glass", cw=1.7, ch=4.2, v0=1, seed=seed + k, sash="silver")
                 if not apt: F.quad(a, b, yp, H_, wall, "glass", cw=R.pick((1.5, 1.7)), ch=hf, v0=1, seed=seed + k * 3, sash=R.pick(("silver", "black")))
                 elif LL > 13:                                                  # 가운데는 베란다 창, 양 끝은 짙은 띠와 작은 창
@@ -441,8 +442,8 @@ class Town:
         elif kind == "public":                                                 # 관공서·큰 병원·공연장
             wall = R.pick(PANEL[:5] + [STUC[2]]); hf = 3.7; H_ = y0 + floors * hf
             for k in range(n):
-                a, b = r[k], r[(k + 1) % n]; F.quad(a, b, ylo - .5, y0, shade(CONC, .1), 0, seed=seed); F.quad(a, b, y0, y0 + hf, wall, "wide" if fronts[k] else "shopup", cw=2.4 if fronts[k] else 3.4, ch=hf, seed=seed + k, sash="silver", opt=max(1, int(round(Ls[k] / 2.4))))
-                if fronts[k] and Ls[k] > 5 and det < 2: s.entrance(F, r[k], r[(k + 1) % n], y0, hf, wall, seed)
+                a, b = r[k], r[(k + 1) % n]; F.quad(a, b, ylo - .5, y0, shade(CONC, .1), 0, seed=seed); F.quad(a, b, y0, y0 + hf, wall, "wide" if fronts[k] else "shopup", cw=2.4 if fronts[k] else 3.4, ch=hf, seed=seed + k, sash=SASH["silver"] + 64, opt=max(1, int(round(Ls[k] / 2.4))))
+                if det < 2 and Ls[k] > 5 and (fronts[k] or k == main and not max(fronts)): s.entrance(F, r[k], r[(k + 1) % n], y0, hf, wall, seed, name=(PUBN[seed % len(PUBN)] if getattr(s, "pubname", None) is None else s.pubname or None) if k == main or getattr(s, "pubname", None) else None)
                 if floors > 1: F.quad(a, b, y0 + hf, H_, wall, "shopup", cw=3.4, ch=hf, v0=1, seed=seed + k * 3, sash="black")
             s.flat_roof(F, m, poly, H_, wall, det, seed); top = H_ + 1
         elif kind == "hanok":                                                  # 한옥: 기단 · 나무 기둥 벽 · 기와지붕
@@ -455,12 +456,19 @@ class Town:
             c, t, L, W = obb(poly); fr = Fr(c, t)
             for sx in (-1, 1):
                 for sz in (-1, 1): q = fr.uv(sx * L * .36, sz * W * .32); m.cyl(q, .18, .18, y0 - .3, H_, PL("#d3d5d2"), seg=8)
+            if L > 9 and W > 6 and poly.area > 80:                              # 주유소: 섬 위 주유기와 가격판
+                for sx in (-1, 1) if L > 14 else (0,):
+                    fr.box(m, sx * L * .2 - 2.6, sx * L * .2 + 2.6, y0 - .2, y0 + .17, -.55, .55, PL("#c9c7be"))
+                    for u in (-1.2, 1.2): fr.box(m, sx * L * .2 + u - .42, sx * L * .2 + u + .42, y0 + .17, y0 + 1.75, -.24, .24, PL("#e9ebea"), top=PL("#2f6db0")); [fr.box(s.D, sx * L * .2 + u - .3, sx * L * .2 + u + .3, y0 + 1.12, y0 + 1.5, z_ - .01, z_ + .01, PL("#1f2a33"), skip="") for z_ in (-.25, .25)]; [fr.box(s.D, sx * L * .2 + u + e - .05, sx * L * .2 + u + e + .05, y0 + .6, y0 + 1.05, .25, .33, PL(c_)) for e, c_ in ((-.2, "#c8332c"), (.2, "#2e7d4f"))]
+                    q = fr.uv(sx * L * .2, 0); s.fences.append([round(float(q[0]), 2), round(float(q[1]), 2), 1.5, round(y0 - 1, 2), round(y0 + 3, 2)])
+                f2 = Fr(fr.uv(L / 2 + .8, W / 2 + .4), fr.t); f2.box(m, -.12, .12, y0 - .2, y0 + 4.4, -.12, .12, PL("#d3d5d2")); f2.box(m, -.75, .75, y0 + 2.5, y0 + 4.4, -.1, .1, PL("#f4f4f0"), skip=""); [s.sign(f2, 0, y0 + 3.45, .11 if not bk else -.11, 1.4, 1.7, "주유소", ("#f7f7f3", "#1f5fa8"), sub="휘발유 · 경유 · 세차", back=bk) for bk in (False, True)]
             top = H_ + .5
         s.raster.append((np.array(poly.exterior.coords), top)); return top
-    def entrance(s, F, a, b, y0, h, wall, seed, yb=None):
+    def entrance(s, F, a, b, y0, h, wall, seed, yb=None, name=None):
         """큰 건물의 드나드는 곳: 유리문 두 짝·차양·계단"""
         nn, t = out_n(a, b); fr = Fr((np.array(a) + np.array(b)) / 2, t, nn); L = math.dist(a, b); xx, yb = s.door_at(fr, L, y0, 3.4) if yb is None else (0.0, yb); m = s.G
         F.quad(fr.uv(xx - 1.8, .05), fr.uv(xx + 1.8, .05), y0, y0 + 2.9, shade(wall, .1), "door", n=2, ch=2.9, seed=seed + 9, sash="black"); fr.box(m, xx - 2.4, xx + 2.4, y0 + 2.95, y0 + 3.2, .0, 1.7, PL("#8b9196")); [fr.box(m, xx + e - .07, xx + e + .07, yb - .2, y0 + 2.95, 1.45, 1.59, PL("#a9aeb0")) for e in (-2.2, 2.2)]; (y0 - yb > .1 and s.steps(fr, xx, 4.2, y0, yb))
+        if name: s.sign(fr, xx, y0 + 3.52, 1.72, min(4.4, .62 * len(name) + .5), .56, name, ("#f4f2ea", "#2f3f4c"))
     def pots(s, fr, x0, x1):
         """집 앞에 줄지어 놓은 화분과 고무 대야"""
         R = s.R; x = x0 + .15; m = s.D

@@ -4,18 +4,18 @@ import * as THREE from "three";
 import { nightUniforms, NIGHT_HEAD, nightLamp } from "./walk-night.js?v=20261224-w329";
 import { wxUniforms } from "./walk-weather.js?v=20261223-w316";
 
-const CELL = { broad: 0, fine: 1, needle: 2, blossom: 3, azalea: 4, hedge: 5, bark: 6, grass: 7 };
+const CELL = { broad: 0, fine: 1, needle: 2, blossom: 3, azalea: 4, hedge: 5, bark: 6, grass: 7, reed: 8 };
 const TREES = ["zelkova", "pine", "cherry", "blossom", "maple", "redmaple", "ginkgo", "plane", "bonsai", "ginkgot", "oldpine"];   // bonsai: 다듬은 정원 소나무(납작한 잎 구름) · ginkgot: 가지치기한 길가 은행나무(달걀꼴) · oldpine: 층층이 구름처럼 퍼진 큰 소나무
-const BUSHES = ["azalea", "shrub", "hedge", "grass", "bed", "planter"];
+const BUSHES = ["azalea", "shrub", "hedge", "grass", "bed", "planter", "reed"];
 
 function random(seed) {
   let s = (seed * 2654435761) >>> 0 || 1;
   return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
 }
 
-// ── 잎 무늬 한 장(가로 4칸 × 세로 2칸) ──────────────────────────────────────────
+// ── 잎 무늬 한 장(가로 4칸 × 세로 3칸) ──────────────────────────────────────────
 function drawAtlas(size) {
-  const canvas = document.createElement("canvas"); canvas.width = size * 4; canvas.height = size * 2;
+  const canvas = document.createElement("canvas"); canvas.width = size * 4; canvas.height = size * 3;
   const g = canvas.getContext("2d", { willReadFrequently: true }), rand = random(1888);
   const cell = (k, draw) => {
     g.save(); g.beginPath(); g.rect((k % 4) * size, Math.floor(k / 4) * size, size, size); g.clip();
@@ -80,9 +80,17 @@ function drawAtlas(size) {
       g.beginPath(); g.moveTo(x - 4, 127); g.quadraticCurveTo(x, 127 - l * .6, x + bend, 127 - l); g.quadraticCurveTo(x + 5, 127 - l * .5, x + 4, 127); g.fill();
     }
   });
+  cell(CELL.reed, () => {                                                           // 갈대: 곧은 대, 어긋나게 휜 긴 잎, 끝에 보송한 이삭
+    for (let i = 0; i < 26; i++) {
+      const x = -104 + 208 * ((i * .618) % 1) + (rand() - .5) * 10, h = 168 + rand() * 74, bend = (rand() - .5) * 46, v = 112 + rand() * 70, at = (t) => [x + bend * t * t, 127 - h * t];
+      g.strokeStyle = grey(v * .82, 6); g.lineWidth = 2.6; g.beginPath(); g.moveTo(x, 128); for (let t = .1; t <= 1; t += .1) g.lineTo(...at(t)); g.stroke();
+      for (let k = 0; k < 7; k++) { const t = .10 + .1 * k + rand() * .06, [a, b] = at(t), s = (k + i) % 2 ? 1 : -1, l = 40 + rand() * 42, up = 20 + rand() * 40; g.fillStyle = grey(v + rand() * 40 - 8, 2); g.beginPath(); g.moveTo(a, b + 3); g.quadraticCurveTo(a + s * l * .45, b - up, a + s * l, b - up * .35 + 6 + rand() * 14); g.quadraticCurveTo(a + s * l * .42, b - up * .72, a, b - 3); g.fill(); }
+      if (i % 4) { const [a, b] = at(1), lean = (bend > 0 ? 1 : -1) * (10 + rand() * 12); for (let k = 0; k < 34; k++) { const t = rand(), w = 11 * Math.sin(Math.PI * Math.min(1, t * .9 + .12)); g.strokeStyle = grey(176 + rand() * 66, 14); g.lineWidth = 1.5; g.beginPath(); const px_ = a + lean * t, py_ = b + 14 - 46 * t; g.moveTo(px_, py_); g.lineTo(px_ + (rand() - .5) * w * 2, py_ + 4 + rand() * 9); g.stroke(); } }
+    }
+  });
   // 빈 자리의 색을 둘레 잎 색으로 채워요: 멀리서 작은 그림을 쓸 때 잎 가장자리가 검게 번지지 않아요.
   const image = g.getImageData(0, 0, canvas.width, canvas.height), px = image.data, W = canvas.width;
-  for (let k = 0; k < 8; k++) {
+  for (let k = 0; k < 9; k++) {
     const ox = (k % 4) * size, oy = Math.floor(k / 4) * size, sum = [0, 0, 0]; let n = 0;
     for (let y = 0; y < size; y += 2) for (let x = 0; x < size; x += 2) { const i = ((oy + y) * W + ox + x) * 4; if (px[i + 3] > 200) { n++; for (let c = 0; c < 3; c++) sum[c] += px[i + c]; } }
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
@@ -96,7 +104,7 @@ function drawAtlas(size) {
   return texture;
 }
 // 무늬 칸의 (u, v) — DataTexture 는 뒤집지 않으니 v 0 이 그림 위쪽이에요.
-const uvIn = (k, u, v) => [((k % 4) + .015 + u * .97) / 4, (Math.floor(k / 4) + .015 + v * .97) / 2];
+const uvIn = (k, u, v) => [((k % 4) + .015 + u * .97) / 4, (Math.floor(k / 4) + .015 + v * .97) / 3];
 
 class Shape {
   constructor() { this.p = []; this.n = []; this.t = []; this.k = []; this.i = []; }
@@ -192,6 +200,10 @@ function bushShape(kind, seed, detail) {
     for (let k = 0; k < (detail ? 6 : 3); k++) { const a = k * 1.05 + rand() * .5, r = .42 + rand() * .2; out.card(V((rand() - .5) * .9, .44, (rand() - .5) * .9), V(Math.cos(a) * r, 0, Math.sin(a) * r), V((rand() - .5) * .2, .48, (rand() - .5) * .2), CELL.grass, () => up, [1, .95, .5]); }
     return out.geometry();
   }
+  if (kind === "reed") {                                                           // 갈대 포기: 반지름 1 · 높이 1, 엇갈린 판
+    const n = detail ? 4 : 2; for (let k = 0; k < n; k++) { const a = k * Math.PI / n + rand() * .4, o = detail ? .34 : .12, c = V((rand() - .5) * 2 * o, .5, (rand() - .5) * 2 * o), nn = V(Math.cos(a) * .3, 1, Math.sin(a) * .3).normalize(); out.card(c, V(Math.cos(a), 0, Math.sin(a)), V((rand() - .5) * .12, .5, (rand() - .5) * .12), CELL.reed, () => nn, [1, .92, 1.3]); }
+    return out.geometry();
+  }
   if (kind === "hedge") {                                                          // 깎은 생울타리: 길이 2 × 높이 1 × 두께 1, 윗모서리는 둥글게
     const ring = [[-.5, -.3], [-.52, .74], [-.36, .97], [0, 1.02], [.36, .97], [.52, .74], [.5, -.3]], steps = detail ? 4 : 2, lap = [1, 0, .28, .64, .28, 0, 1];            // 잎 무늬는 둘레와 길이를 따라 같은 크기로, 마디에서 접어 이어요
     const row = (x, e) => ring.map(([z, y], j) => out.vertex(V(x, y + (detail && e === 0 ? Math.sin(x * 9 + j * 2) * .025 : 0), z), V(0, y > .9 ? 1 : .35, z * 2).normalize(), uvIn(CELL.hedge, .02 + .96 * Math.abs(x), .02 + .96 * lap[j]), [1, .5 + .5 * y, .1]));
@@ -238,18 +250,18 @@ const PALETTE = {
   zelkova: ["#86b84f", "#74a848", "#95c05c", "#679a45", "#7dae4e"], plane: ["#8bb85a", "#9cc468", "#7cac50"], cherry: ["#7dae4e", "#8ab85a", "#71a24a", "#9ab95e"],
   blossom: ["#fbe9ee", "#f8dfe7", "#f4d3de", "#fdf3f4"], maple: ["#93c452", "#a0cc5c", "#86b84a"], redmaple: ["#7a4a3e", "#6a3f38", "#86513f"],
   ginkgo: ["#93c25a", "#86b652"], pine: ["#58813f", "#64894a", "#4e7740", "#6d9150"], bonsai: ["#4d7a38", "#57843f"], oldpine: ["#4f7c3d", "#5a8746", "#47733a"], ginkgot: ["#4f8a3c", "#478038", "#599344"],
-  shrub: ["#77a048", "#87ac4f", "#688f42", "#95b558"], hedge: ["#84a94b", "#79a046", "#8fb052"], grass: ["#93b257", "#84a54d", "#a6bd63"],
+  shrub: ["#77a048", "#87ac4f", "#688f42", "#95b558"], hedge: ["#84a94b", "#79a046", "#8fb052"], grass: ["#93b257", "#84a54d", "#a6bd63"], reed: ["#a19c6c", "#ada177", "#949762", "#b8ab84", "#a3986c"],
 };
 const BARK = { zelkova: "#8a7a6a", plane: "#a39a84", cherry: "#6d564b", blossom: "#6a5248", maple: "#8b7d6d", redmaple: "#77695e", ginkgo: "#85776a", pine: "#a4694a", bonsai: "#7d6250", oldpine: "#8d6049", ginkgot: "#6f665c", shrub: "#6b5a4a" };
 
 // 철에 따라 달라지는 정도: 0 늘푸름 · 1 갈잎나무(1.1 단풍 · 1.3 은행) · 2 벚꽃 · 3 철쭉 · 4 풀
-const KIND_K = { zelkova: 1, plane: 1, cherry: 1.1, maple: 1.1, redmaple: 1.1, ginkgo: 1.3, ginkgot: 1.3, blossom: 2, azalea: 3, bed: 3, planter: 3, grass: 4, shrub: 5 };
+const KIND_K = { zelkova: 1, plane: 1, cherry: 1.1, maple: 1.1, redmaple: 1.1, ginkgo: 1.3, ginkgot: 1.3, blossom: 2, azalea: 3, bed: 3, planter: 3, grass: 4, reed: 4, shrub: 5 };
 let shared = null, sharedDepth = null;
 // ── 겨울 나무: 잎이 진 갈잎나무는 잎판 자리에 가는 잔가지를 그려요. 잎판 하나가 잔가지 한 줄기(가운데 줄기 + 어긋난 곁가지)가 돼요 ──
 const TWIG_VERT = `{ float th_ = fract(sin(floor(float(gl_VertexID) / 4.) * 12.9898 + instanceMatrix[3].x * .37 + instanceMatrix[3].z * .71) * 43758.5453); vTwig = 0.;
   if (uSea.y > .01 && kindK > .5 && kindK < 2.5 && leafy.x > .5) { vTwig = th_ < uSea.y * 1.02 ? 1. + th_ : 0.; if (leafy.x > 2.5 && uSea.y > .5 || vTwig > 1.74) transformed = vec3(0.); } }`;
 const TWIG_FRAG = `if (vTwig > .5 && vLeafy.x > .5) {
-  vec2 q_ = (fract(vMapUv * vec2(4., 2.)) - .015) / .97; q_.y = 1. - q_.y; float h_ = fract(vTwig * 17.3), px_ = max(fwidth(q_.x), fwidth(q_.y)), c_ = .5 + .09 * sin(q_.y * 5. + h_ * 6.3), a_ = step(abs(q_.x - c_), max(.017 * (1.25 - q_.y), px_ * .37)) * step(q_.y, .97);
+  vec2 q_ = (fract(vMapUv * vec2(4., 3.)) - .015) / .97; q_.y = 1. - q_.y; float h_ = fract(vTwig * 17.3), px_ = max(fwidth(q_.x), fwidth(q_.y)), c_ = .5 + .09 * sin(q_.y * 5. + h_ * 6.3), a_ = step(abs(q_.x - c_), max(.017 * (1.25 - q_.y), px_ * .37)) * step(q_.y, .97);
   for (int k_ = 0; k_ < 6; k_++) { float y0_ = .05 + .15 * float(k_) + .05 * h_, s_ = (k_ & 1) == 0 ? 1. : -1., x_ = (q_.x - c_) * s_, l_ = .47 * (1.08 - y0_ * .7); if (x_ < 0. || x_ > l_) continue; float t_ = max(.011 * (1.4 - x_ / l_), px_ * .37);
     a_ = max(a_, step(abs(q_.y - y0_ - x_ * (.95 + .5 * h_) - .03 * sin(x_ * 17. + h_ * 9.)) * .72, t_)); if (x_ > l_ * .32) a_ = max(a_, step(abs(q_.y - y0_ - l_ * .32 * (.95 + .5 * h_) - (x_ - l_ * .32) * 2.6) * .38, t_ * .8)); }
   diffuseColor = vec4(vec3(.42), a_); }`;
@@ -301,6 +313,7 @@ if (vLeafy.x > .5 && vLeafy.x < 2.5) { vec3 eye_ = cameraPosition - vWalkPos; fl
   diffuseColor.rgb *= vLeafy.y;
   if (uWet > 0.) diffuseColor.rgb *= 1. - .22 * uWet;
   if (uSnowK > 0. && vLeafy.x > .5) { vec3 up_ = normalize((vec4(normalize(vNormal), 0.) * viewMatrix).xyz); float lay_ = fract(sin(dot(floor(vWalkPos * 5.), vec3(12.9, 78.2, 37.7))) * 43758.5); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .68, .78) * (.72 + .5 * vLeafy.y * max(tex.g, .45)), uSnowK * smoothstep(.30, .75, up_.y * .8 + vLeafy.y * .25 + (lay_ - .5) * .35)); } }   // 눈: 하늘을 보는 잎에 소복이
+if (vLeafy.x < .5) { float nc_ = distance(vWalkPos, cameraPosition); if (nc_ < 4.2 && smoothstep(1.8, 4.2, nc_) <= fract(52.982 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))))) discard; }   // 카메라 코앞의 줄기도 옅게: 잘린 통나무처럼 화면을 막지 않아요
 if (vLeafy.x > .5) { float nc_ = distance(vWalkPos, cameraPosition); float nr_ = mix(3.6, 11., uInLeaf); if (nc_ < nr_ && smoothstep(nr_ * mix(.4, .62, uInLeaf), nr_, nc_) <= fract(52.982 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))))) discard; }   // 카메라 바로 앞의 잎은 옅게: 화면이 나뭇잎으로 가득 차지 않아요. 카메라가 나무 갓 속에 들어가면 더 멀리까지 걷어 내요
 ${sight}`)
       .replace("#include <emissivemap_fragment>", `if (vLeafy.x > .5) totalEmissiveRadiance += diffuseColor.rgb * .2 * (1. - uNight);
@@ -350,8 +363,8 @@ export function makeFoliage(data, { uniforms, sight, low }) {
             pose.position.set(o.x - tile.x, o.y, o.z - tile.z); pose.rotation.set(0, o.yaw, 0); if (o.lean) pose.quaternion.premultiply(tilt.setFromUnitVectors(UP, slope.set(-o.lean[0], 1, -o.lean[1]).normalize())); pose.scale.set(o.sx, o.sy, o.deep ? o.sx * o.deep : o.sx); pose.updateMatrix();
             mesh.setMatrixAt(i, pose.matrix); mesh.setColorAt(i, colour.set(o.tint).multiplyScalar(o.light)); bark.toArray(geo.attributes.barkTint.array, i * 3);
           });
-          mesh.receiveShadow = !!detail; mesh.castShadow = family === "tree" ? !!detail || !low : !!detail && !low && kind !== "grass"; mesh.computeBoundingSphere();
-          mesh.userData.camSkip = true; (detail || family === "tree" ? box : low_).add(mesh);
+          mesh.receiveShadow = !!detail; mesh.castShadow = family === "tree" ? !!detail || !low : !!detail && !low && kind !== "grass" && kind !== "reed"; mesh.computeBoundingSphere();
+          mesh.userData.camSkip = true; (detail || family === "tree" || kind === "reed" ? box : low_).add(mesh);
         }
       }
     }
