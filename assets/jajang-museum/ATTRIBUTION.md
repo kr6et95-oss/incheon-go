@@ -14,3 +14,5 @@
 사진은 정면 한 장뿐이라 뒷면과 옆면은 AI가 추정한 모양입니다. 사진 속 출입문에 서 있던 사람이 아주 작게 모델에 남아 있습니다.
 
 - 2026-12-08 정리: 건물 둘레 바닥에 남아 검고 흰 얼룩으로 보이던 바닥 조각을 지웠어요. 건물 모양은 그대로예요(`tools/clean_tripo.py`).
+
+- `jajang-museum-map.glb` (지금 지도에 쓰는 모형, 2026-12-23): 차이나타운 걸어보기 장면(`tools/make_walk_chinatown.py`)의 건물을 `tools/make_map_from_walk.py` 로 오려 온 것이에요(AI 모형 아님). 자리는 OpenStreetMap 건물 윤곽을 따랐어요.

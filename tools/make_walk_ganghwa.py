@@ -114,7 +114,7 @@ def stairs(m, F, u0, u1, v_top, y_top, y_bot, run, col=None, rail=None, cheeks=T
     n = max(2, int(math.ceil((y_top - y_bot) / .172))); r = (y_top - y_bot) / n; t = Mesh(); v = v_top; tops = [(v_top, y_top)]
     for k in range(n):                                                          # k 번째 디딤판(위에서부터 한 칸씩 낮아짐)
         y = y_top - r * (k + 1); d = run + (1.5 if k in land else 0)
-        if k < n - 1: box(t, u0, u1, y - .9, y, v, v + d, col or (E["step"] if k % 2 else E["step2"]))
+        if k < n - 1: lo_ = min(y - .9, *(N(*F(u_, v_)) - .35 for u_ in (u0, u1) for v_ in (v, v + d))); box(t, u0 - (.31 if cheeks else 0), u1 + (.31 if cheeks else 0), lo_, y - .14, v, v + d, C["stone2"]); box(t, u0, u1, y - .16, y, v, v + d, col or (E["step"] if k % 2 else E["step2"]))
         v += d if k < n - 1 else 0; tops.append((v, y))
     if cheeks:
         for u in (u0 - .17, u1 + .17):
@@ -137,7 +137,7 @@ def info_board(F, u, v, t, s, look=0.0, w=1.5, h=.95, y=None):
     x, z = F(u, v); g = GY(x, z) if y is None else y; G = Fr(x, z, math.degrees(F.a) - math.degrees(look)); q = Mesh()
     for a in (-w * .38, w * .38): box(q, a - .05, a + .05, -.1, .95, -.05, .05, E["iron"])
     box(q, -w / 2 - .05, w / 2 + .05, .75, .82 + h, -.05, .03, M("#5b4636", "plain")); put(W, q, x, g, z, G.a); sign(t, G, 0, g + .79 + h / 2, .05, w - .04, h - .04, 0.0, s, bg="#f4efe2", fg="#4a3324", edge="#8a6a4a")
-def named(t, F, u, y, v, w, h, look=0.0, bg="#1e2226", fg="#f3efe4", edge="#c9a24a", tilt=0): sign(t, F, u, y, v, w, h, look, None, bg=bg, fg=fg, edge=edge, brush=1)
+def named(t, F, u, y, v, w, h, look=0.0, bg="#1e2226", fg="#f3efe4", edge="#c9a24a", tilt=0): sign(t[::-1], F, u, y, v, w, h, look, None, bg=bg, fg=fg, edge=edge, brush=1)
 
 # ════════════ 1. 고려궁지 ════════════
 # 승평문: 3칸 × 2칸 팔작지붕, 붉은 널문
@@ -177,7 +177,7 @@ wg = Mesh(); zk = tuple(-8.4 + 2.4 * i for i in range(8)); hall(wg, zk, (-2.6, 0
 RW = Fr(*IBC(10.6, 10.6), 21 + 90); put(B, wg, RW.x, Y_IB - .05, RW.z, RW.a)                                          # 오른쪽 날개: 앞(+v)이 마당(서쪽)
 lw = Mesh(); zk = tuple(-6.6 + 2.2 * i for i in range(7)); hall(lw, zk, (-2.4, 0, 2.4), 1.25, 2.6, ("win4", "door4", "wall", "door4", "win4", "wall"), ("wall", "win4", "wall") * 2, ("wall", "wall"), ("wall", "wall"), "palace", rh=2.4, E=1.2, base=.65, pr=.15, steps=((-2.2, 1.6),), lift=.46, brackets=False, fly=False)
 LW = Fr(*IBC(-11.0, 10.0), 21 - 90); put(B, lw, LW.x, Y_IB - .05, LW.z, LW.a)
-RWO = Fr(*RW(0, 0), 21 + 270); stairs(W, RWO, -1.6, 1.6, 5.2, Y_IB, N(*RWO(0, 7.4)) + .03, .34, name="ibstair"); zone("ibporch", RWO.rect(-2.2, 2.2, 3.0, 5.2), Y_IB, E["slab"], C["ashlar"]); TWODECK += [[*RW(0, 0), 6.0]]; named("以芳廳", RW, 0, Y_IB + 3.58, -3.06, 1.7, .6, math.pi)
+RWO = Fr(*RW(0, 0), 21 + 270); stairs(W, RWO, -1.6, 1.6, 5.2, Y_IB, N(*RWO(0, 7.4)) + .03, .34, name="ibstair"); zone("ibporch", RWO.rect(-2.2, 2.2, 3.0, 5.2), Y_IB, E["slab"], C["ashlar"]); TWODECK += [[*RW(0, 0), 6.0]]
 zone("ibcourt", IBC.rect(-14.8, 14.9, -4.6, 21.5), Y_IB, soft(E["dirt"], E["dirt2"], .7), C["ashlar"], 2.4)
 tile_wall(W, [IBC(-13.6, 20.6), IBC(7.6, 20.6)], lambda x, z: Y_IB, 1.5, body=C["rubble"], upper=C["white"])
 # 이방청 마당: 큰 느티나무, 널돌 길
@@ -186,7 +186,7 @@ zone_ibpath = IBC.rect(-1.0, 1.0, 3.9, 20); ZONES.insert(len(ZONES) - 1, ["ibpat
 zone("dhT", DHN.rect(-12.4, 12.4, -6.4, 7.6), Y_DH, soft(E["dirt"], E["dirt2"], .7), C["ashlar"], 2.4)
 vD = stairs(W, DHN, -1.5, 1.5, 7.6, Y_DH, N(*DHN(0, 10.6)) + .02, .34, name="dstair")
 g = Mesh(); xs = tuple(-9.6 + 2.4 * i for i in range(9)); hall(g, xs, (-3.9, -1.3, 1.3, 3.9), .95, 3.0, ("win4", "door4", "door4", "door4", "door4", "door4", "door4", "win4"), ("wallY", "wallY", "win4", "wallY", "wallY", "win4", "wallY", "wallY"), ("wallY",) * 3, ("wallY",) * 3, "palace", rh=3.5, E=1.45, base=.55, pr=.18, round_=False, steps=((-2.4, 1.9), (2.4, 1.9)), lift=.6)
-put(B, g, DHN.x, Y_DH, DHN.z, DHN.a); named("明威軒", DHN, 0, Y_DH + 3.78, 4.40, 2.0, .74); info_board(DHN, 7.6, 6.4, "강화유수부 동헌", "고을 일을 보던 관청 · 명위헌", 0.0, 1.5, .95, y=Y_DH)
+put(B, g, DHN.x, Y_DH, DHN.z, DHN.a); named("明威軒", DHN, 0, Y_DH + 3.78, 4.40, 2.0, .74, bg="#efe6cf", fg="#1e1a16"); info_board(DHN, 7.6, 6.4, "강화유수부 동헌", "고을 일을 보던 관청 · 명위헌", 0.0, 1.5, .95, y=Y_DH)
 # 외규장각: 5칸(앞에 툇칸) × 3칸, 넓은 돌계단
 zone("ogT", OGJ.rect(-9.4, 9.4, -6.4, 7.4), Y_OG, E["slab"], C["ashlar"], 2.0)
 vO = stairs(W, OGJ, -2.6, 2.6, 7.4, Y_OG, N(*OGJ(0, 14.5)) + .04, .36, name="ostair")
@@ -221,6 +221,9 @@ def rail_fence(P, h=1.05, step=2.2):
         for p in q3: W.beam(p - V(0, .2, 0), p + V(0, h, 0), .11, .11, E["rail2"])
         for s, t in zip(q3, q3[1:]): [W.beam(s + V(0, y, 0), t + V(0, y, 0), .05, .10, E["rail"]) for y in (.38, .72, h - .06)]
 rail_fence([(-24, -236), (-14, -252), (8, -262), (30, -268), OGJ(-10.6, 8.6)]); rail_fence([OGJ(10.6, 8.6), (75, -262), (95, -252), (101, -236)]); rail_fence([(-10, -206), (-20, -226), (-26, -240)]); rail_fence([(66, -199), (84, -205), (100, -212)]); rail_fence([(66, -216), (66.5, -203)])
+wy_ = lambda x, z: N(x, z)
+tile_wall(W, [GATE(-6.6, -.6), GATE(-11.5, -1.2), (35.2, -180.0)], wy_, 1.35, body=C["rubble"], upper=C["white"], step=2.0); tile_wall(W, [GATE(6.6, -.6), GATE(12, -1.0), (78.5, -166.5), (90.6, -172.0), (101.6, -196.6), (108.8, -229.6), (101.6, -260.0), (90, -276)], wy_, 1.35, body=C["rubble"], upper=C["white"], step=2.0)
+tile_wall(W, [(2.6, -193.0), (-5.6, -200.4), (-17.4, -223.0), (-32.0, -252.0), (-19.0, -272.6)], wy_, 1.35, body=C["rubble"], upper=C["white"], step=2.0)
 FLAGC = [("#3f6fb5", "#f0e6c8"), ("#b8433a", "#f0e6c8"), ("#e0b23a", "#7a2c22"), ("#3f8f6a", "#f0e6c8")]; fl = {}
 for k in range(5):                                                               # 계단 양쪽의 깃발
     for s in (-1, 1):
@@ -238,7 +241,7 @@ LANE = [(71, 121), (65, 134), (62.5, 146), (61, 160), (59.4, 172), (58, 183)]
 A_MAIN = unary_union([road(BUK, 6.6), road(GCH, 7.0)]); A_SUB = unary_union([road(G27, 5.0), road([(4, 100), (50, 115)], 4.6), road(B42, 5.0), road(D21, 4.4), road([(43, -36), (-35, -54), (-85, -68), (-160, -86)], 4.2), road([(0, 113), (-44, 110), (-79, 109), (-132, 102), (-160, 98)], 4.6), road([(-12, -192), (-28, -205), (-60, -197), (-106, -187), (-160, -205)], 4.2), road([(40, 26), (30, 66), (21, 106), (22, 120)], 4.4)])
 ASPH = unary_union([A_MAIN, A_SUB]); SIDE = unary_union([road(BUK, 9.8), road(GCH, 10.4)]).difference(ASPH)
 SIDE = SIDE.difference(road(BUK[8:], 40)).difference(GUNG.buffer(1))                                          # 고려궁지 뒤쪽 산길에는 인도가 없어요
-zone("lane", unary_union([road(LANE, 3.4), road([(58, 181.6), (70, 184.8), (96, 191)], 3.0), YH.poly([(-13, 11.4), (13.6, 11.4), (15.5, 20.0), (-18, 17.5)]).difference(ASPH.buffer(.02))]), lambda x, z: N(x, z) + .025, soft(E["bpave"], E["bpave2"], 1.0), None, 2.0)
+zone("lane", unary_union([road(LANE, 3.4), road([(58, 181.6), (70, 184.8), (96, 191)], 3.0), YH.poly([(-13, 11.4), (13.6, 11.4), (15.5, 20.0), (-18, 17.5)])]).buffer(.6).buffer(-.6).difference(A_MAIN), lambda x, z: N(x, z) + .025, soft(E["bpave"], E["bpave2"], 1.0), None, 2.0)
 
 # ════════════ 3. 성공회 강화성당 ════════════
 CHY = CH.poly([(-16.6, -9.6), (-14, -11.6), (12, -12.4), (29, -10.5), (31, 0), (29.5, 10.5), (14, 13.2), (-9, 13.0), (-16.6, 9.2)])
@@ -250,17 +253,25 @@ vS = stairs(W, OUTG, -1.75, 1.75, 2.5, Y_OUT, N(*OUTG(0, 13.0)) + .03, .315, rai
 def ch_c(x, z): u, v = CH.inv(x, z); return mix(E["dirt"], E["dirt2"], soft_t(x, z, .8)) if abs(v) < 10 else mix(E["lawn"], E["dirt2"], .35 + .4 * soft_t(x, z, .6))
 zone("chY", CHY, Y_CH, ch_c, C["rubble"], 2.0)
 # 외삼문: 가운데가 솟은 3칸
+def taegeuk(q, x, nx, y0, z0, r, col):
+    """문 두 짝에 반쪽씩 그린 둥근 무늬: 태극의 두 빛깔과 검은 십자를 합친 성공회 성당의 표시. (x = 문 앞면, z0 = 두 짝이 만나는 모서리)"""
+    def fan(cy, cz, rr, a0, a1, c, o, n=18):
+        A = np.linspace(a0, a1, n + 1)
+        for a, b in zip(A, A[1:]):
+            P = [V(x + nx * o, cy, cz), V(x + nx * o, cy + rr * math.sin(a), cz + rr * math.cos(a)), V(x + nx * o, cy + rr * math.sin(b), cz + rr * math.cos(b))]; n_ = np.cross(P[1] - P[0], P[2] - P[0]); q.tri(*(P if n_[0] * nx > 0 else P[::-1]), c)
+    fan(y0, z0, r, -np.pi / 2, np.pi / 2, col, .004); fan(y0, z0, r * .80, -np.pi / 2, np.pi / 2, C["black"], .008)
+    for s_ in (-1, 1): fan(y0 + s_ * r * .52, z0 + r * .52, r * .30, 0, 2 * np.pi, col, .012); q.tri(*[V(x + nx * .010, y0 + s_ * r * a, z0 + r * b) for a, b in ((.56, .84), (.84, .56), (.50, .50))][::(-1 if s_ * nx > 0 else 1)], col)
 g = Mesh(); pg = dict(PAL["palace"]); pg["plank"] = C["red2"]
 for s in (-1, 1): t = Mesh(); hall(t, (-1.05, 1.05), (-1.35, 1.35), .30, 2.35, ("plank",), ("open",), ("hwa",), ("hwa",), pg, roof="matbae", rh=1.35, E=.95, S=.55, base=.28, pr=.13, baseout=.55, steps=(), lift=.22, ends=True, step=.33); put(g, t, s * 2.25, 0, 0, 0)
 t = Mesh(); hall(t, (-1.2, 1.2), (-1.5, 1.5), .16, 3.35, ("open",), ("open",), ("open",), ("open",), pg, roof="paljak", rh=2.0, E=1.15, base=.14, pr=.16, baseout=.5, steps=(), lift=.42, ends=True, step=.33, q=1.5); put(g, t, 0, 0, 0, 0)
 for s in (-1, 1):                                                               # 활짝 연 널문(태극 무늬 자리에는 십자 문고리)
-    q = Mesh(); box(q, -.04, .04, .18, 2.7, 0, 1.12, C["red2"]); [box(q, -.07, .07, y, y + .09, .02, 1.10, C["red"]) for y in (.5, 1.4, 2.3)]; put(g, q, s * 1.06, 0, -1.2, 0)
-put(B, g, OUTG.x, Y_OUT, OUTG.z, OUTG.a); TWODECK.append([OUTG.x, OUTG.z, 4.5]); named("聖公會江華聖堂", OUTG, 0, Y_OUT + 3.34, 1.80, 1.9, .5, bg="#f2ead6", fg="#1e2226")
-# 내삼문: 3칸, 오른쪽 칸에 종
+    q = Mesh(); box(q, -.04, .04, .18, 2.7, 0, 1.12, C["red2"]); [box(q, *sorted((s * .04, s * .07)), y, y + .09, .02, 1.10, C["red"]) for y in (.5, 1.4, 2.3)]; taegeuk(q, -s * .046, -s, 1.46, 0.0, .92, M("#e08a62" if s < 0 else "#3f6fc4", "plain")); th_ = math.radians(16); q.p = [V(p_[0] * math.cos(th_) + s * (p_[2] - 1.12) * math.sin(th_), p_[1], (p_[2] - 1.12) * math.cos(th_) - s * p_[0] * math.sin(th_)) for p_ in q.p]; put(g, q, s * 1.06, 0, -.10, 0)
+put(B, g, OUTG.x, Y_OUT, OUTG.z, OUTG.a); TWODECK.append([OUTG.x, OUTG.z, 4.5]); named("聖公會江華聖堂", OUTG, 0, Y_OUT + 3.34, 1.80, 1.46, .36)
+# 내삼문: 3칸, 들어갈 때 왼쪽(서쪽) 칸에 종
 g = Mesh(); hall(g, (-3.7, -1.35, 1.35, 3.7), (-1.6, 1.6), .20, 2.9, ("sal", "open", "sal"), ("sal", "open", "sal"), ("hwa",), ("hwa",), "palace", rh=2.2, E=1.15, base=.18, pr=.16, baseout=.5, steps=(), lift=.42, step=.34)
 for (r0, y0), (r1, y1) in zip(prof, prof[1:]):
-    for k in range(18): a, b = 2 * np.pi * k / 18, 2 * np.pi * (k + 1) / 18; g.quad(*[V(2.5 + r * .62 * np.cos(q), .55 + y * .72, r * .62 * np.sin(q)) for r, y, q in ((r0, y0, a), (r0, y0, b), (r1, y1, b), (r1, y1, a))], M("#5b5546", "dome"))
-g.beam(V(1.5, 2.62, 0), V(3.6, 2.62, 0), .16, .18, C["red2"])
+    for k in range(18): a, b = 2 * np.pi * k / 18, 2 * np.pi * (k + 1) / 18; g.quad(*[V(-2.5 + r * .62 * np.cos(q), .55 + y * .72, r * .62 * np.sin(q)) for r, y, q in ((r0, y0, a), (r0, y0, b), (r1, y1, b), (r1, y1, a))], M("#5b5546", "dome"))
+g.beam(V(-3.6, 2.62, 0), V(-1.5, 2.62, 0), .16, .18, C["red2"])
 put(B, g, ING.x, Y_IN, ING.z, ING.a); TWODECK.append([ING.x, ING.z, 4.8])
 
 def church():
@@ -282,7 +293,7 @@ def church():
     for a, b, kd in zip(VV, VV[1:], ("glass4", "door4o", "door4o", "glass4")): bay(o, Face((U[0], a), (U[0], b), (-1, 0)), fy, wy, kd, pc)
     for a, b in zip(VV, VV[1:]): bay(o, Face((U[-1], b), (U[-1], a), (1, 0)), fy, wy, "wall" if abs(a + b) < 3 else "win2", ps)
     for z in VV:                                                                 # 주련: 앞 기둥 다섯에 세로 글판
-        x = U[0] - .19; o.quad(V(x, 1.0, z - .15), V(x, 1.0, z + .15), V(x, 3.0, z + .15), V(x, 3.0, z - .15), C["cream"]); [o.quad(V(x - .005, 1.1 + j * .235, z - .07), V(x - .005, 1.1 + j * .235, z + .07), V(x - .005, 1.26 + j * .235, z + .07), V(x - .005, 1.26 + j * .235, z - .07), C["black"]) for j in range(8)]
+        x = U[0] - .19; box(o, x - .012, x + .02, .96, 3.08, z - .165, z + .165, C["green"]); [o.beam(V(x - .02, 3.17 + dy, z + dz), V(x - .02, 3.17 - dy, z - dz), .03, .05, C["cream"]) for dy, dz in ((.09, 0), (0, .09))]
     ro = Mesh()
     def rim(m, u0, u1, v0, v1, y, us, vs):
         """창방·도리·익공을 두른 띠."""
@@ -345,7 +356,8 @@ o_, ro_, i_, ce_ = church(); T_ = None
 for dst, src in ((B, o_), (B, ro_), (IN, i_), (CEIL, ce_)): T_ = put(dst, src, CH.x, Y_CH, CH.z, CH.a)
 GLOW["ball"] = [sp(*T_(*g_)) for g_ in GLOW["ball"]]; TWODECK.append([CH.x, CH.z, 15.5])
 def ch_sign(t, u, y, v, w, h, n, **kw): x, z = CH(u, v); d = np.array(CH(u + n[0], v + n[1])) - np.array((x, z)); SIGNS.append({"t": t, "at": sp(x, y, z), "yaw": round(math.atan2(d[0], d[1]), 4), "w": w, "h": h, "bg": "#1e2226", "fg": "#f3efe4", "edge": "#3f9b8d", "brush": 1, **kw})
-ch_sign("天主聖殿", -9.62, Y_CH + 6.98, 0, 1.9, .62, (-1, 0), bg="#f2ead6", fg="#1e2226")
+ch_sign("天主聖殿"[::-1], -9.62, Y_CH + 6.98, 0, 1.9, .62, (-1, 0), bg="#26334a")
+for t_, z_ in zip(("無始無終先作形聲眞主宰", "宣仁宣義聿照拯濟大權衡", "三位一體天主萬有之眞原", "神化周流囿庶物同胞之樂", "福音宣播啓衆民永生之方"), (4.3, 2.2, 0, -2.2, -4.3)): ch_sign(t_, -11.72, Y_CH + 2.02, z_, .30, 2.05, (-1, 0), bg="#f4efdf", fg="#20201e", edge="#f4efdf", vertical=1)   # 앞 기둥 다섯의 주련(오른쪽부터)
 # 사제관(뒤쪽 작은 한옥)과 마당의 것들
 g = Mesh(); hall(g, (-4.8, -2.4, 0, 2.4, 4.8), (-2.2, 0, 2.2), .55, 2.4, ("win4", "door4", "door4", "win2"), ("wall", "win2", "win2", "wall"), ("wall", "win2"), ("win2", "wall"), "house", rh=2.0, E=1.05, base=.35, pr=.13, round_=False, dan=False, steps=((0, 1.4),), ends=True, lift=.35); PR = Fr(*CH(22.6, 0.4), -48.2 - 90); put(B, g, PR.x, Y_CH, PR.z, PR.a)
 x, z = CH(-8.0, -9.2); tree_mark(W, x, Y_CH - .1, z, 11.5, "zelkova"); BODHI = (x, z); x, z = CH(-13.6, 9.0); tree_mark(W, x, Y_CH - .1, z, 9.5, "zelkova"); x, z = CH(16.5, -9.6); tree_mark(W, x, Y_CH - .1, z, 9.0, "oldpine")
@@ -355,7 +367,7 @@ def stele(F, u, v, y, h=1.7, w=.62, d=.26, cap=True, col=None):
     x, z = F(u, v); put(W, q, x, y, z, F.a)
 for k, (u, v) in enumerate(((-13.6, -6.6), (-13.8, -8.2), (-5.0, 9.8))): stele(Fr(*CH(u, v), -48.2 - 90 + 180 * (k == 2)), 0, 0, Y_CH, 1.5 + .15 * k, .55)
 info_board(Fr(*CH(-13.2, 5.6), -48.2 + 90), 0, 0, "성공회 강화성당", "1900년에 지은 한옥 성당 · 국가 사적", 0.0, 1.6, 1.0, y=Y_CH)
-for u in np.arange(-7, 27, 1.7): shrubs(CH, [u + R.u(-.3, .3)], 12.0, Y_CH - .05, .5, R.pick(["shrub", "shrub", "azalea"])); shrubs(CH, [u], -11.2, Y_CH - .05, .5, R.pick(["shrub", "azalea"]))
+for u in np.arange(-7, 27, 1.7): [shrubs(CH, [u_], v_, Y_CH - .05, .5, k_) for u_, v_, k_ in ((u + R.u(-.3, .3), 12.0, R.pick(["shrub", "shrub", "azalea"])), (u, -11.2, R.pick(["shrub", "azalea"]))) if CHY.buffer(-.75).contains(Point(*CH(u_, v_)))]
 tile_wall(W, [CH(-16.2, -9.4), CH(-14.2, -11.2), CH(12, -12.0), CH(28.4, -10.2), CH(30.4, 0), CH(29, 10.0), CH(14, 12.7), CH(-9, 12.5), CH(-16.0, 9.0)], lambda x, z: Y_CH, .75, .40, body=C["rubble"], step=2.0, capw=.32)
 tile_wall(W, [ING(-6.0, -1.0), ING(-3.9, 0)], lambda x, z: Y_IN, 1.7, body=C["rubble"], upper=C["white"]); tile_wall(W, [ING(3.9, 0), ING(6.0, -1.0)], lambda x, z: Y_IN, 1.7, body=C["rubble"], upper=C["white"])
 tile_wall(W, [OUTG(3.5, 0), OUTG(6.4, .2)], lambda x, z: Y_OUT, 1.6, body=C["rubble"]); tile_wall(W, [OUTG(-6.2, .2), OUTG(-3.5, 0)], lambda x, z: Y_OUT, 1.6, body=C["rubble"])
@@ -363,12 +375,12 @@ tile_wall(W, [OUTG(3.5, 0), OUTG(6.4, .2)], lambda x, z: Y_OUT, 1.6, body=C["rub
 for s in (-1, 1):
     for k in range(34):
         u, v = s * R.u(2.6, 9.5), R.u(2.8, 11.5); x, z = OUTG(u, v)
-        if ASPH.buffer(.8).contains(Point(x, z)): continue
+        if ASPH.buffer(1.7).contains(Point(x, z)) or not -10 < u < 9: continue
         q = (v - 2.5) / 10; y = max(N(x, z), Y_OUT - .5 - q * (Y_OUT - N(*OUTG(0, 13.0))))
         if R.chance(.62): r = R.u(.5, 1.0); ellipsoid(W, (x, y - .1, z), (r, r * .7, r * R.u(.7, 1.0)), R.u(0, 3), M(R.pick(["#a59d8c", "#b3aa98", "#958d7d"]), "stone"), n=8, k=5)
         else: bush_mark(W, x, y + .1, z, R.u(.55, .95), R.pick(["shrub", "azalea", "shrub"]))
 def slope_out(x, z): u, v = OUTG.inv(x, z); q = np.clip((v - 2.5) / 9.6, 0, 1); return max(N(x, z), float((Y_OUT - .45) * (1 - q) + N(x, z) * q))
-zone("outslope", OUTG.poly([(-11.5, -2), (-10.5, 9), (-2.0, 12.4), (2.0, 12.4), (10.5, 9.5), (12, -2)]), slope_out, soft(E["lawn2"], E["soil2"], .9), C["rubble"], 1.6)
+zone("outslope", OUTG.poly([(-11.5, -2), (-10.5, 9), (-2.0, 12.4), (2.0, 12.4), (8.4, 9.0), (10.4, -2)]).difference(ASPH.buffer(1.1)), slope_out, soft(E["lawn2"], E["soil2"], .9), C["rubble"], 1.6)
 
 # ════════════ 4. 용흥궁공원 ════════════
 PARK = Polygon([(38, 31.5), (100, 36), (126, 38.5), (137, 47), (141, 56), (150, 62), (152, 70), (118, 112), (112, 120.5), (98, 123.4), (76, 119), (52, 111.5), (24, 105)])
@@ -385,6 +397,7 @@ for s, (u0, u1) in enumerate(((-27.0, -1.95), (1.95, 25.0))):
 for s in (-1, 1): q = Mesh(); box(q, -.45, .45, -.4, 2.0, -.45, .45, C["brick"]); box(q, -.55, .55, 2.0, 2.16, -.55, .55, C["stone"]); x, z = TER(s * 2.3, vT + .3); put(W, q, x, N(x, z), z, TER.a); GLOW["lamp"].append(sp(x, N(x, z) + 2.35, z)); W.cyl((x, z), .16, .16, N(x, z) + 2.16, N(x, z) + 2.5, H_("#ffe9b0"), seg=10)
 PLZ = Polygon([(66, 52), (86, 50), (88, 76), (92, 104), (74, 112), (60, 106), (58, 80)])
 zone("pplaza", PLZ, lambda x, z: N(x, z) + .03, soft(E["walk"], shade(E["walk"], .08), 1.0), E["curb"], 2.2)
+zone("mnpad", Fr(83.6, 41.6, 14).rect(-6.4, 6.4, -2.2, 5.0), lambda x, z: N(x, z) + .05, soft(E["bpave"], E["bpave2"], 1.0), E["curb"], 2.0)
 zone("pwalk", unary_union([road([(72, 110), (71, 121)], 3.2), road([(76, 54), (86, 40), (92, 33)], 2.8), road([(60, 92), (42, 96), (26, 104.5)], 2.6), road([(87, 70), TER(0, vT + .5)], 3.6), road([(86, 98), (96, 112), (100, 122)], 2.4)]), lambda x, z: N(x, z) + .03, soft(E["walk"], shade(E["walk"], .08), 1.0), E["curb"], 2.2)
 zone("parking", Polygon([(42, 40), (60, 42), (55, 78), (35, 74)]), lambda x, z: N(x, z) + .02, E["asph2"], E["curb"], 2.4)
 def flat_quad(m, P, c, up=.02): p = [V(x, N(x, z) + up, z) for x, z in P]; m.quad(p[0], p[1], p[2], p[3], c)
@@ -392,7 +405,9 @@ PK = Fr(48.5, 59.0, 14 - 90)
 for k in range(12): a = PK(-16 + k * 2.7, 2.6), PK(-15.9 + k * 2.7, 2.6), PK(-15.9 + k * 2.7, 7.6), PK(-16 + k * 2.7, 7.6); flat_quad(DT, a, E["lane"], .045)
 CARM = {}
 for nm, kd, c in (("w", "sedan", "#eef0f0"), ("k", "sedan", "#2c2f33"), ("s", "suv", "#8f979c"), ("b", "suv", "#3f5a7a"), ("r", "sedan", "#9a3a34")): CARM[nm] = Mesh(); car(CARM[nm], kd, H_(c))
-def park_car(nm, x, z, deg): put(W, CARM[nm], x, N(x, z) + .02, z, math.radians(deg))
+def park_car(nm, x, z, deg):
+    a_ = math.radians(deg); c_, s_ = math.cos(a_), math.sin(a_); K_ = [(x + u * c_ - v * s_, z + u * s_ + v * c_) for u, v in ((-2.2, -.9), (2.2, -.9), (2.2, .9), (-2.2, .9))]; FENCES.extend([[round(p[0], 2), round(p[1], 2), round(q[0], 2), round(q[1], 2), round(N(x, z) - .4, 2), round(N(x, z) + 1.5, 2)] for p, q in zip(K_, K_[1:] + K_[:1])])
+    put(W, CARM[nm], x, N(x, z) + .02, z, math.radians(deg))
 for k in (0, 1, 3, 4, 5, 7, 8, 10): x, z = PK(-14.6 + k * 2.7, 5.1); park_car("wksbr"[k % 5], x, z, 14)
 # 심도직물 굴뚝: 붉은 벽돌 굴뚝의 아랫부분
 CHM = (16.6, 103.6); y = N(*CHM) + .1; W.cyl(CHM, 1.9, 1.9, y - .5, y + .12, C["slab"], seg=16); W.cyl(CHM, .92, .78, y + .1, y + 4.4, M("#a3624c", "brick"), seg=22); W.cyl(CHM, .92, .96, y + 4.4, y + 4.75, M("#8f5541", "brick"), seg=22, top=M("#5b4a42", "plain")); W.box((CHM[0] - .2, y + 2.1, CHM[1] + .82), (.34, .42, .1), M("#2b2320", "plain"))
@@ -410,16 +425,23 @@ SB = Fr(9.6, 107.0, 14); g = Mesh(); hall(g, (-2.6, 0, 2.6), (-1.7, 1.7), .42, 2
 for u in (-1.1, 1.1): box(g, u - .36, u + .36, .42, 2.35, -.13, .13, C["stone"]); box(g, u - .5, u + .5, .42, .66, -.32, .32, C["stone2"])
 put(B, g, SB.x, N(9.6, 107) + .05, SB.z, SB.a); named("殉節碑閣", SB, 0, N(9.6, 107) + 2.98, 2.14, 1.4, .44); info_board(SB, 4.2, 2.6, "김상용 선생 순절비각", "병자호란 때 강화성을 지킨 이야기", 0.0, 1.3, .9)
 # 3·1운동 기념비
-MN = Fr(99, 42.5, 10); y = N(99, 42.5); q = Mesh(); box(q, -3.4, 3.4, -.5, .25, -2.4, 2.4, C["slab"]); box(q, -2.4, 2.4, .25, .55, -1.5, 1.5, C["stone"]); box(q, -.75, .75, .55, 4.9, -.45, .45, C["stone"]); q.quad(V(-.75, 4.9, .45), V(.75, 4.9, .45), V(0, 5.8, 0), V(0, 5.8, 0), C["stone2"]); q.quad(V(-.75, 4.9, -.45), V(.75, 4.9, -.45), V(0, 5.8, 0), V(0, 5.8, 0), C["stone2"]); [q.tri(V(s * .75, 4.9, .45), V(s * .75, 4.9, -.45), V(0, 5.8, 0), C["stone2"]) for s in (-1, 1)]; box(q, -2.0, -1.0, .55, 1.7, -.3, .3, C["stone2"]); box(q, 1.0, 2.0, .55, 1.7, -.3, .3, C["stone2"])
-put(W, q, MN.x, y + .1, MN.z, MN.a); SIGNS.append({"t": "만세기념비", "at": sp(*(lambda p: (p[0], y + 3.4, p[1]))(MN(0, .47))), "yaw": round(MN.yaw(), 4), "w": .8, "h": 2.6, "bg": "#c9c2b2", "fg": "#3a3530", "edge": "#c9c2b2", "vertical": 1, "brush": 1})
+MN = Fr(83.6, 41.6, 14); y = N(MN.x, MN.z) + .06; q = Mesh()                                          # 붉은 벽돌 마당에 넓은 돌비, 뒤로 돋을새김 판을 끼운 벽돌 무늬 담 두 폭
+box(q, -2.3, 2.3, -.5, .34, -1.5, 1.6, C["slab"]); box(q, -1.7, 1.7, .34, .96, -.85, .75, C["stone"]); box(q, -1.0, 1.0, .94, 2.62, -.28, .28, C["stone"]); [q.tri(*[V(s * u_, y_, w_) for u_, y_ in ((1.0, .96), (1.62, .96), (1.0, 2.2))][::(1 if s * (1 if w_ > 0 else -1) > 0 else -1)], C["stone2"]) for s in (-1, 1) for w_ in (-.2, .2)]; [q.quad(V(s * 1.62, .96, -.2), V(s * 1.62, .96, .2), V(s * 1.0, 2.2, .2), V(s * 1.0, 2.2, -.2), C["stone2"]) if s < 0 else q.quad(V(s * 1.62, .96, .2), V(s * 1.62, .96, -.2), V(s * 1.0, 2.2, -.2), V(s * 1.0, 2.2, .2), C["stone2"]) for s in (-1, 1)]
+box(q, -.72, .72, .34, .62, .95, 1.45, C["stone2"]); [box(q, s * 2.75 - .2, s * 2.75 + .2, -.3, .8, 1.1, 1.5, C["stone2"]) for s in (-1, 1)]
+BRZ = M("#7d5a3a", "plain"); BRZ2 = M("#94704a", "plain")
+for s in (-1, 1):
+    a_, b_ = sorted((s * 2.05, s * 5.9)); box(q, a_, b_, -.4, 2.05, -1.95, -1.6, M("#a9604a", "brick")); [box(q, u_ - .09, u_ + .09, .30, 1.85, -1.61, -1.57, C["cream"]) for u_ in (a_ + .32, b_ - .32)]; box(q, a_ + .62, b_ - .62, .40, 1.78, -1.62, -1.54, BRZ)
+    for k in range(9): u_ = a_ + .85 + k * (b_ - a_ - 1.7) / 8; h_ = .62 + .16 * math.sin(k * 2.1 + s); q.beam(V(u_, .50, -1.52), V(u_ + .05, .50 + h_, -1.52), .17, .06, BRZ2); q.box((u_ + .06, .52 + h_, -1.52), (.15, .17, .06), BRZ2); q.beam(V(u_ + .04, .42 + h_, -1.51), V(u_ + .22, .74 + h_, -1.51), .06, .05, BRZ2)   # 만세를 부르는 사람들
+put(W, q, MN.x, y, MN.z, MN.a)
+for s in (-1, 1): tile_wall(W, [MN(*sorted((s * 1.95, s * 6.0))[:1], -1.775), MN(sorted((s * 1.95, s * 6.0))[1], -1.775)], lambda x, z, y=y: y + 1.8, .28, .34, body=M("#a9604a", "brick"), step=2.0, capw=.34)
+info_board(MN, 3.9, 2.4, "강화 3·1 독립만세 기념비", "1919년 강화 장날의 만세를 기억해요", 0.0, 1.7, .95)
 # 공원 안내소(기와지붕), 정자, 의자, 가로등, 나무
 RS = Fr(84.0, 101.5, 14 - 90); g = Mesh(); hall(g, (-5, -2.5, 0, 2.5, 5), (-2.0, 2.0), .3, 2.6, ("win4", "door4", "door4", "win4"), ("wall",) * 4, ("wall",), ("wall",), "house", rh=2.0, E=1.0, base=.22, pr=.13, round_=False, dan=False, baseout=.6, steps=(), ends=True, lift=.32); put(B, g, RS.x, N(84, 101.5) + .05, RS.z, RS.a); sign("관광 안내소", RS, 0, N(84, 101.5) + 2.95, 2.16, 1.9, .36, bg="#5a3c29", fg="#f7efe0", edge="#5a3c29")
 PV = Fr(70, 82, 14); y = N(70, 82); g = Mesh(); hall(g, (-2.4, 0, 2.4), (-2.0, 2.0), .55, 2.6, ("open",) * 2, ("open",) * 2, ("open",), ("open",), "house", rh=2.3, E=1.15, base=.18, pr=.14, dan=False, baseout=.6, steps=(), ends=True, lift=.42); [g.beam(V(a, .98, b), V(c, .98, d), .08, .08, C["wood"]) for a, b, c, d in ((-2.4, -2, 2.4, -2), (-2.4, -2, -2.4, 2), (2.4, -2, 2.4, 2))]; put(B, g, PV.x, y + .05, PV.z, PV.a); TWODECK.append([70, 82, 4.0])
 for x, z, a in ((64, 66, 14), (80, 60, 100), (64, 98, 190), (78, 108, 190), (81, 80, 104)): bench(W, x, z, -math.radians(a), N(x, z) + .03)
-LAMPS = [(62, 72), (84, 56), (90, 90), (66, 108), (46, 95), (96, 116), (33, 60), (55, 38), (90, 38), (120, 43), (12, 92), (17, 60), (30, 2), (48, -20), (48, -60), (45, -90), (42, -120), (30, 14), (105, 129), (128, 121), (150, 96), (66, 138), (63, 156), (54, 178), (88, 194), (46, 119), (73, -152), (30, -160)]
-for x, z in LAMPS: y = N(x, z); lamp(W, x, z, y); GLOW["lamp"].append(sp(x, y + 3.3, z))
+LAMPS = [(62, 72), (84, 56), (90, 90), (66, 108), (46, 95), (93.5, 121), (33, 60), (55, 38), (90, 38), (120, 43), (12, 92), (17, 60), (30, 2), (48, -20), (48, -60), (45, -90), (42, -120), (30, 14), (105, 129), (128, 121), (150, 96), (66, 138), (63, 156), (54, 178), (88, 194), (46, 119), (73, -152), (30, -160)]
 KINDS = ["zelkova", "cherry", "zelkova", "maple", "plane", "pine"]
-for x, z, h, k in ((60, 50, 8, "zelkova"), (92, 48, 7, "cherry"), (30, 80, 8, "zelkova"), (28, 94, 7.5, "maple"), (50, 100, 7, "cherry"), (56, 104, 6.5, "blossom"), (46, 86, 7.5, "zelkova"), (72, 45, 7, "maple"), (108, 41, 7.5, "oldpine"), (118, 45, 8, "oldpine"), (128, 50, 7, "cherry"), (20, 98, 6.5, "zelkova"), (64, 88, 6.0, "maple"), (78, 92, 6.5, "cherry"), (90, 112, 6.5, "zelkova"), (80, 114, 6, "maple"), (138, 60, 8, "oldpine"), (145, 68, 7.5, "pine"), (134, 82, 0, ""), (62, 58, 6.5, "blossom")):
+for x, z, h, k in ((60, 50, 8, "zelkova"), (92, 48, 7, "cherry"), (30, 80, 8, "zelkova"), (28, 94, 7.5, "maple"), (50, 100, 7, "cherry"), (56, 104, 6.5, "blossom"), (46, 86, 7.5, "zelkova"), (70, 46, 7, "maple"), (108, 41, 7.5, "oldpine"), (118, 45, 8, "oldpine"), (128, 50, 7, "cherry"), (20, 98, 6.5, "zelkova"), (64, 88, 6.0, "maple"), (78, 92, 6.5, "cherry"), (90, 112, 6.5, "zelkova"), (80, 114, 6, "maple"), (138, 60, 8, "oldpine"), (145, 68, 7.5, "pine"), (134, 82, 0, ""), (62, 58, 6.5, "blossom")):
     if h: tree_mark(W, x, N(x, z) - .1, z, h, k)
 for _ in range(60):
     x, z = R.u(26, 150), R.u(34, 120)
@@ -439,7 +461,7 @@ g = Mesh(); hall(g, (-6.9, -4.2), (7.2, 9.9), .10, 3.05, ("open",), ("open",), (
 for s in (-1, 1): q = Mesh(); box(q, -.045, .045, .14, 2.55, 0, 1.12, C["old"]); [box(q, -.08, .08, y, y + .10, .03, 1.09, C["wood_dk"]) for y in (.5, 1.3, 2.1)]; put(g, q, -5.55 + s * 1.12, 0, 7.4, 0)
 put(B, g, YH.x, Y_YL, YH.z, YH.a); TWODECK.append([*YH(-5.55, 8.5), 2.6]); named("龍興宮", YH, -5.55, Y_YL + 2.78, 10.02, 1.25, .46, bg="#f2ead6", fg="#1e2226", edge="#7a5a3e")
 # 안채(내전): ㄱ자
-g = Mesh(); hall(g, tuple(-6.4 + 2.3 * i for i in range(7)), (-5.4, -3.0, -.9), .72, 2.35, ("win2", "door4", "door4", "open", "door4", "door2"), ("wall", "win2", "wall", "win2", "wall", "wall"), ("wall", "wall"), ("wall", "wall"), ph, rh=2.3, E=1.1, base=.36, pr=.13, round_=False, dan=False, baseout=.8, steps=((.5, 1.6), (4.0, 1.2)), toe=1.05, ends=True, lift=.38); put(B, g, YH.x, Y_YL, YH.z, YH.a)
+g = Mesh(); hall(g, tuple(-6.4 + 13.8 / 7 * i for i in range(8)), (-5.4, -3.0, -.9), .72, 2.35, ("win2", "door4", "door4", "open", "open", "door4", "door2"), ("wall", "win2", "wall", "win2", "win2", "wall", "wall"), ("wall", "wall"), ("wall", "wall"), ph, rh=2.3, E=1.1, base=.36, pr=.13, round_=False, dan=False, baseout=.8, steps=((.5, 1.6), (4.0, 1.2)), toe=1.05, ends=True, lift=.38); put(B, g, YH.x, Y_YL, YH.z, YH.a)
 g = Mesh(); hall(g, tuple(-2.4 + 2.3 * i for i in range(3)), (-1.9, 1.9), .72, 2.35, ("win2", "door4"), ("wall", "win2"), ("wall",), ("win2",), ph, rh=2.0, E=1.05, base=.36, pr=.13, round_=False, dan=False, baseout=.6, steps=(), ends=True, lift=.34); WN = Fr(*YH(-4.6, 1.6), 14 - 90); put(B, g, WN.x, Y_YL, WN.z, WN.a)
 # 사랑채(별전): ㄱ자, 누마루
 g = Mesh(); hall(g, tuple(-2.0 + 2.3 * i for i in range(7)), (-19.6, -17.4, -15.2), .82, 2.4, ("door4", "door4", "open", "door4", "door4", "win2"), ("wall", "win2", "wall", "win2", "wall", "wall"), ("wall", "wall"), ("wall", "wall"), ph, rh=2.4, E=1.1, base=.42, pr=.13, round_=False, dan=False, baseout=.8, steps=((3.8, 1.6), (8.6, 1.2)), toe=1.05, ends=True, lift=.38); put(B, g, YH.x, Y_YU, YH.z, YH.a)
@@ -467,6 +489,10 @@ zone("sideW", SIDE, lambda x, z: N(x, z) + .12, soft(E["walk"], shade(E["walk"],
 zone("asph", ASPH, N, soft(E["asph"], E["asph2"], .8), None, 3.0)
 YARD = Polygon([(48, -140), (68, -139), (164, -104), (170, -40), (150, -22), (66, -42), (52, -60)])
 zone("school", YARD, N, soft(H_("#b59c78"), H_("#a98f6b"), .6), None, 5.0)
+for x, z in LAMPS:
+    q_ = Point(x, z); AB_ = ASPH.buffer(.75)
+    if AB_.contains(q_): e_ = AB_.boundary.interpolate(AB_.boundary.project(q_)); x, z = float(e_.x), float(e_.y)
+    y = GY(x, z); lamp(W, x, z, y); GLOW["lamp"].append(sp(x, y + 3.3, z)); assert not ASPH.contains(Point(x, z)), ("lamp", x, z)
 LIM = sbox(-150, -396, 246, 256)
 zone("shoulder", ASPH.buffer(3.0).union(SIDE.buffer(1.6)).intersection(sbox(-150, -172, 246, 256)), lambda x, z: N(x, z) + .012, soft(shade(E["walk"], .10), shade(E["walk"], .2), 1.0), None, 3.0)      # 길 가 포장
 def yard_c(x, z):
@@ -624,8 +650,8 @@ for ring in [WALK.exterior] + [r for r in WALK.interiors if Polygon(r).area > 30
 def at(F, u, v, y=None): x, z = F(u, v); return sp(x, GY(x, z) if y is None else y, z)
 SPOTS.update({"start": at(GATE, 1.0, vG + 7.6), "gate": at(GATE, 0, 0, Y_GATE + .3), "c-start": at(OUTG, .6, 14.6), "c-gate": at(OUTG, 0, 0, Y_OUT + .2), "y-start": at(YH, -6.6, 14.0), "y-gate": at(YH, -5.5, 8.5, Y_YL + .1),
               "f-gate": at(GATE, 0, -3.6, Y_GATE), "f-ibang": at(IBC, 1.0, 10.8, Y_IB + .03), "f-donghun": at(DHN, 0, 6.6, Y_DH), "f-bell": at(BELL, 0, 4.4, Y_BELL), "f-og": at(OGJ, 0, 5.8, Y_OG), "f-uigwe": at(OGJ, -6.6, 6.0, Y_OG), "f-capital": at(Fr(60.6, -214, 22), 0, 0),
-              "c-out": at(ING, 0, 4.4), "c-bell": at(CH, -15.4, .6, Y_CH), "c-front": at(CH, -13.3, 0.0, Y_CH), "c-nave": at(CH, -6.3, 0.0, Y_CH + .72), "c-altar": at(CH, 4.9, 0.0, Y_CH + .72), "c-bodhi": at(CH, -6.4, -7.0, Y_CH), "c-ship": at(TER, 0, vT + 2.4),
-              "y-an": at(YH, .6, 2.6, Y_YL), "y-sarang": at(YH, 4.0, -11.4, Y_YU), "y-bi": at(BG, 0, 3.4, Y_YU), "y-well": at(Fr(*WELL, 0), 1.7, .4, Y_YU), "p-chim": at(CF, .2, 3.4), "p-sil": at(PV, -4.0, 2.4), "p-samil": at(MN, 0, 4.2)})
+              "c-out": at(ING, 0, 4.4), "c-bell": at(CH, -15.4, .6, Y_CH), "c-front": at(CH, -13.3, 0.0, Y_CH), "c-nave": at(CH, -6.3, 0.0, Y_CH + .72), "c-altar": at(CH, 4.9, 0.0, Y_CH + .72), "c-bodhi": at(CH, -6.4, -7.0, Y_CH), "c-ship": at(OUTG, -3.4, 14.4),
+              "y-an": at(YH, .6, 2.6, Y_YL), "y-sarang": at(YH, 4.0, -11.4, Y_YU), "y-bi": at(BG, 0, 3.4, Y_YU), "y-well": at(Fr(*WELL, 0), 1.7, .4, Y_YU), "p-chim": at(CF, .2, 3.4), "p-sil": at(PV, -4.0, 2.4), "p-samil": at(MN, 0, 3.2)})
 NIGHT = {"glow": {k: v for k, v in GLOW.items() if v}, "warm": WARM, "spots": [{"at": sp(*(lambda p: (p[0], 15.2, p[1]))(GATE(0, vG + 5))), "to": sp(GATE.x, Y_GATE + 4, GATE.z), "color": "#ffdca8", "power": 1.0}, {"at": sp(*(lambda p: (p[0], Y_CH + .3, p[1]))(CH(-18.5, 5))), "to": sp(*T_(-9, 5, 0)), "color": "#ffd9a0", "power": 1.0}, {"at": sp(*(lambda p: (p[0], Y_CH + .3, p[1]))(CH(-2, 11.6))), "to": sp(*T_(0, 5, 0)), "color": "#ffd9a0", "power": .8}]}
 extras = {"spots": SPOTS, "water": -60.0, "minWalkY": -3.0, "cell": .5, "twoDeck": [[round(float(a), 2) for a in t] for t in TWODECK], "fences": FENCES, "ground": False, "backdrop": "none", "camCollide": True, "camMax": 16.0, "signs": SIGNS, "night": NIGHT, "blocks": BLK, "fogAt": [420, 3600]}
 

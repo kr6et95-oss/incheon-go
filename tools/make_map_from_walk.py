@@ -290,7 +290,9 @@ def ganghwa_site(M, poly, at, base, k, rects, edge=9.0, fade=3.5):
     """강화 원도심 장면(make_walk_ganghwa.py)에서 한 곳을 오려요. rects = 집 자리(찌그러지지 않게 통째로 옮겨 앉혀요): [(다각형, 바닥 높이)…]"""
     from shapely import contains_xy
     ew = edge_warp(poly, edge); w = vec(lambda x, z, y: ew(x, z, y * k)); hs = [dict(poly=q, low=low, c=(q.centroid.x, q.centroid.y), keep=True) for q, low in rects]
-    crop(M, "ganghwa", poly, at, base, skip=("walkin", "nowalk"), warp=w, fade=fade, fade_y=1.2, small=.05, houses=hs, rigid=5.0)
+    asph = np.array([G("#7c8085"), G("#868a8f"), G("#c9c4ba"), G("#b9b5aa")])[:, :3]                                                   # 찻길은 지도가 그려요
+    road = lambda c, P, C, I: ~((np.abs(C[I].mean(1)[:, None, :3] - asph[None]).max(2).min(1) < .035) & (np.ptp(C[I].mean(1)[:, :3], axis=1) < .05) & (np.ptp(P[I][:, :, 1], axis=1) < .8))
+    crop(M, "ganghwa", poly, at, base, skip=("walkin", "nowalk"), warp=w, fade=fade, fade_y=1.2, small=.05, houses=hs, rigid=5.0, clean=road)
 
 def _fr(x, z, deg):
     a = math.radians(deg); c, s = math.cos(a), math.sin(a)
@@ -299,17 +301,17 @@ def _fr(x, z, deg):
 
 def goryeogung(M, rng):
     """고려궁지: 승평문 계단부터 외규장각까지. 비탈(약 17 m)은 0.45 배로 낮추고 가장자리는 길 높이로 내려앉혀요."""
-    from shapely.geometry import Polygon
-    po = Polygon([(35, -156), (28, -168), (14, -177), (0, -190), (-8, -199), (-20, -222), (-34, -252), (-20, -274), (10, -290), (45, -297), (84, -287), (102, -262), (110, -230), (102, -197), (90, -171), (76, -153), (56, -149.5)])
+    from shapely.geometry import Polygon, LineString
+    po = Polygon([(35, -156), (28, -168), (14, -177), (0, -190), (-8, -199), (-20, -222), (-34, -252), (-20, -274), (10, -290), (45, -297), (84, -287), (102, -262), (110, -230), (102, -197), (90, -171), (76, -153), (56, -149.5)]).union(Polygon([(76, -153), (96, -165), (107, -194), (115, -230), (107, -264), (92, -282), (80, -270), (80, -180)])).difference(LineString([(43, -120), (36.5, -148), (33, -161), (20, -168.5), (4, -174), (-7, -181), (-12, -192), (-32, -245), (-38, -257), (-52, -273)]).buffer(4.4)).buffer(-.5).buffer(.5)
     q = [(_fr(54.5, -181.5, 22)(-6.6, 6.6, -4.2, 3.6), 20.6), (_fr(80.5, -239.7, 25)(-11.6, 11.6, -6, 6.6), 27.0), (_fr(53.2, -274.5, 27)(-8.2, 8.2, -6, 6.2), 30.6), (_fr(-6.5, -243.0, 22)(-4.8, 4.8, -3.8, 4.4), 26.6), (_fr(19.9, -207.2, 21)(-15.5, 16.5, -5.5, 21.6), 22.6), (_fr(66.5, -160.5, 10)(-3.2, 3.2, -2.6, 2.9), 15.7)]
     ganghwa_site(M, po, (29.0, -222.0), 14.5, .45, q, edge=12.0)
 
 def anglican(M, rng):
     """성공회 강화성당: 돌계단·외삼문·내삼문·성당·사제관과 층층 화단이 있는 언덕."""
-    from shapely.geometry import Polygon
+    from shapely.geometry import Polygon, LineString
     from shapely.ops import unary_union
     F, O, T = _fr(123.5, 91.0, -48.2), _fr(107.5, 113.0, 31), _fr(100.0, 70.0, 100)
-    po = unary_union([F(-16.6, 30.5, -13.4, 14.2), O(-11.5, 12, -10, 13.6), T(-24.0, 22.0, -9, 12.6)]).buffer(11).buffer(-10.4)
+    po = unary_union([F(-16.6, 30.5, -13.4, 14.2), O(-11.5, 12, -10, 13.6), T(-24.0, 22.0, -9, 12.6)]).buffer(11).buffer(-10.4).difference(LineString([(192, 48), (165, 73), (123, 117.5), (109, 125.6), (98, 127), (72, 121.6), (50, 115)]).buffer(3.1)); po = max(getattr(po, "geoms", [po]), key=lambda q: q.area)
     q = [(F(-13.6, 13.2, -6.2, 6.2), 12.0), (_fr(110.2, 105.9, 41.8)(-4.6, 4.6, -2.3, 2.3), 11.6), (O(-3.9, 3.9, -2.4, 2.4), 11.0), (F(18.6, 26.0, -6.6, 7.2), 12.0)]
     ganghwa_site(M, po, (124.1, 91.0), 5.0, .55, q, edge=6.0)
 
@@ -355,8 +357,19 @@ def _ara_ponds():
     ns.update(np=np, math=math, Point=Point, Polygon=Polygon, unary_union=unary_union); a = s.index("TO = ["); b = s.index("WATERS = "); exec(s[a:b], ns); return [list(ns[k].exterior.coords) for k in ("POND", "POND2")]
 
 
-SITES = {"ara-waterway": (ara, "ara-waterway/ara-waterway-map"), "palmido-lighthouse": (palmido, "palmido-lighthouse/palmido-lighthouse-map"), "goryeogung": (goryeogung, "goryeogung/goryeogung-map"), "ganghwa-anglican": (anglican, "ganghwa-anglican/ganghwa-anglican-map"), "yongheunggung": (yongheung, "yongheunggung/yongheunggung-map"), "sorae-port": (sorae, "sorae-port/sorae-port-map"), "paeru": (paeru, "paeru/paeru-map"), "hongyemun": (hongyemun, "hongyemun/hongyemun-map"), "jemulpo-club": (jemulpo, "jemulpo-club/jemulpo-club-map"), "dapdong": (dapdong, "dapdong/dapdong-map"), "munhaksan": (munhaksan, "munhaksan/munhaksan-map"), "camp-market": (campmarket, "camp-market/camp-market-map"), "incheon-lock": (lock, "incheon-lock/incheon-lock-map"), "gwangseongbo": (gwangseongbo, "gwangseongbo/gwangseongbo-map")}
-LMAX = {"ara-waterway": 10, "palmido-lighthouse": 5, "goryeogung": 7, "ganghwa-anglican": 5, "yongheunggung": 4, "dapdong": 8, "sorae-port": 16, "hongyemun": 7, "camp-market": 9, "incheon-lock": 12, "munhaksan": 7}                                                                  # 그늘을 굽기 전에 나누는 면의 가장 큰 크기(m): 넓은 터는 성기게
+def jajang(M, rng):
+    """짜장면박물관(옛 공화춘): 회색 벽돌 2층 건물. 비탈길에 선 건물이라 앞문 높이를 지도 땅에 맞추고 그 아래는 잘라요."""
+    from shapely.geometry import Polygon
+    from shapely import contains_xy
+    b = Polygon([(17.81, 55.8), (33.92, 65.85), (20.54, 86.98), (4.44, 76.95)]); sg = next(s for s in scene_of("chinatown")[1]["extras"]["signs"] if s.get("t") == "짜장면박물관"); base = sg["at"][1] - 3.85
+    def keep(c, P, C, I):
+        n = np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]); up = np.abs(n[:, 1]) > .6 * (np.linalg.norm(n, axis=1) + 1e-9); inb = contains_xy(b.buffer(.35), c[:, 0], c[:, 2])
+        return (P[I][:, :, 1].max(1) > base + .02) & ~(up & ~inb & (c[:, 1] < base + 3.0)) & (inb | (c[:, 1] > base + .4))
+    crop(M, "chinatown", b.buffer(1.05, join_style="mitre"), (19.2, 71.4), base, warp=vec(lambda x, z, y: np.maximum(.0, y)), fade=0, small=.06, clean=keep)
+
+
+SITES = {"jajang-museum": (jajang, "jajang-museum/jajang-museum-map"), "ara-waterway": (ara, "ara-waterway/ara-waterway-map"), "palmido-lighthouse": (palmido, "palmido-lighthouse/palmido-lighthouse-map"), "goryeogung": (goryeogung, "goryeogung/goryeogung-map"), "ganghwa-anglican": (anglican, "ganghwa-anglican/ganghwa-anglican-map"), "yongheunggung": (yongheung, "yongheunggung/yongheunggung-map"), "sorae-port": (sorae, "sorae-port/sorae-port-map"), "paeru": (paeru, "paeru/paeru-map"), "hongyemun": (hongyemun, "hongyemun/hongyemun-map"), "jemulpo-club": (jemulpo, "jemulpo-club/jemulpo-club-map"), "dapdong": (dapdong, "dapdong/dapdong-map"), "munhaksan": (munhaksan, "munhaksan/munhaksan-map"), "camp-market": (campmarket, "camp-market/camp-market-map"), "incheon-lock": (lock, "incheon-lock/incheon-lock-map"), "gwangseongbo": (gwangseongbo, "gwangseongbo/gwangseongbo-map")}
+LMAX = {"jajang-museum": 2.2, "ara-waterway": 10, "palmido-lighthouse": 5, "goryeogung": 7, "ganghwa-anglican": 5, "yongheunggung": 4, "dapdong": 8, "sorae-port": 16, "hongyemun": 7, "camp-market": 9, "incheon-lock": 12, "munhaksan": 7}                                                                  # 그늘을 굽기 전에 나누는 면의 가장 큰 크기(m): 넓은 터는 성기게
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--harvest"]: harvest(sys.argv[2]); sys.exit()
     os.environ["FOLIAGE"] = "2"; root = os.path.join(HERE, "..", "assets")

@@ -456,18 +456,12 @@ window.INCHEON_GO_WORLD = {
       name: "짜장면박물관",
       englishName: "GONGHWACHUN",
       caption: "옛 공화춘 · 차이나타운",
-      center: [126.61818, 37.47484],
+      center: [126.618217, 37.474857],
       height: 11,
-      camera: { zoom: 18.4, pitch: 62, bearing: -71 },
-      model: {
-        url: "./assets/jajang-museum/jajang-museum.glb?v=20261208cl", shine: "glass",
-        fit: "footprint",
-        footprint: [29, 17],
-        headingDeg: -71,
-        offsetMeters: [3, 5],
-        brightness: 0.85,
-      },
-      map: { clearing: [126.61797, 37.47468, 126.61846, 37.47508], site: [[[126.618195,37.475028],[126.618075,37.474787],[126.618159,37.474761],[126.618264,37.474954],[126.61831,37.474975],[126.618272,37.475005]]], groupedFeatureIds: [4689259600, 10683119630] },
+      camera: { zoom: 18.7, pitch: 58, bearing: 28 },
+      // 지도 모형은 걸어보기 장면에서 오려 온 것 (tools/make_map_from_walk.py). 자리는 OpenStreetMap 건물 윤곽 그대로예요.
+      model: { url: "./assets/jajang-museum/jajang-museum-map.glb?v=20261223g", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      map: { clearing: [126.61797, 37.47468, 126.61846, 37.47508], site: [[[126.618209,37.475002],[126.618395,37.474907],[126.618241,37.474703],[126.618033,37.4748]]], groupedFeatureIds: [4689259600, 10683119630] },
     },
     {
       id: "dapdong",
@@ -786,17 +780,17 @@ window.INCHEON_GO_WORLD = {
       height: 10,
       camera: { zoom: 18.6, pitch: 62, bearing: 0 },
       // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/goryeogung/ATTRIBUTION.md 참고. 방향(headingDeg)은 어림값입니다.
-      model: { url: "./assets/goryeogung/goryeogung-map.glb?v=20261223a", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/goryeogung/goryeogung-map.glb?v=20261223g", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       // 걸어 보기: 코드로 만든 강화 원도심 장면 (tools/make_walk_ganghwa.py). 강화성당·용흥궁과 한 장면을 같이 써요.
       walk: {
         start: "start", startLook: "gate", startPitch: .12, startDistance: 8,
         ambience: "산 공원 새소리 바람",
-        model: { url: "./assets/walk/ganghwa.glb?v=20261223a", parts: "./assets/walk/ganghwa-movers.glb?v=20261223a", port: "dapdong", brightness: 0.95 },
+        model: { url: "./assets/walk/ganghwa.glb?v=20261223g", parts: "./assets/walk/ganghwa-movers.glb?v=20261223g", port: "dapdong", brightness: 0.95 },
         fragments: [
-          { spot: "f-gate", title: "궁궐의 정문 이름, 승평문", text: "고려 궁궐의 정문 이름이 '승평문'이었어요. 지금 서 있는 문은 그 이름을 이어받아 새로 지은 문이에요. 뒤를 돌아보면 계단 아래로 강화읍이 내려다보여요.", michu: "이 문을 지나면 진짜 궁궐터야. 어깨를 쫙 펴고 걸어 볼까?" },
+          { spot: "f-gate", title: "궁궐의 정문 이름, 승평문", text: "고려 궁궐의 정문 이름이 '승평문'이었어요. 지금 서 있는 문은 그 이름을 이어받아 새로 지은 문이에요. 뒤를 돌아보면 계단 아래로 강화읍이 내려다보여요.", michu: "현판은 오른쪽부터 읽어 봐. 승, 평, 문! 이 문을 지나면 진짜 궁궐터야." },
           { spot: "f-capital", title: "강화도가 나라의 서울이던 때", text: "1232년, 고려는 몽골의 침입에 맞서려고 수도를 개경(지금의 개성)에서 강화도로 옮겼어요. 1270년에 돌아갈 때까지 약 39년 동안 강화도가 나라의 서울이었어요. 그때의 궁궐은 남아 있지 않고, 이곳이 궁궐이 있던 자리로 짐작돼요.", michu: "이 넓은 풀밭에 궁궐이 있었다고? 눈을 감고 상상해 보자!" },
           { spot: "f-ibang", title: "ㄷ자 모양 이방청", text: "조선 시대에 강화 고을의 여러 가지 일을 맡아보던 '이방청'이에요. 1654년에 강화유수 정세규가 지었어요. 건물이 'ㄷ' 자 모양이라 마당을 포근하게 감싸 주어요.", michu: "방이 줄줄이 이어져 있네. 문살 무늬도 살펴봐!" },
-          { spot: "f-donghun", title: "고을을 다스리던 동헌", text: "강화를 다스리던 '유수'가 일하던 건물이에요. 오늘날의 군청과 같은 곳이지요. 앞에 걸린 '명위헌' 글씨는 이름난 명필 윤순이 썼어요.", michu: "앞에서 보면 칸이 모두 몇 개일까? 하나, 둘, 셋…" },
+          { spot: "f-donghun", title: "고을을 다스리던 동헌", text: "강화를 다스리던 '유수'가 일하던 건물이에요. 오늘날의 군청과 같은 곳이지요. 앞에 걸린 '명위헌' 글씨는 글씨로 이름난 윤순이 썼어요.", michu: "앞에서 보면 칸이 모두 몇 개일까? 하나, 둘, 셋…" },
           { spot: "f-bell", title: "성문 시간을 알리던 종", text: "강화의 성문을 열고 닫는 시각을 알리던 종의 이야기가 담긴 종각이에요. 종은 1688년에 처음 만들었고, 깨진 뒤 1711년에 다시 만들었어요. 진짜 종은 보물로 지정되어 지금은 강화역사박물관에 있어요.", michu: "데엥~ 종이 울리면 성문을 닫습니다! 서둘러요!" },
           { spot: "f-og", title: "바다 건너 왕실 도서관", text: "외규장각은 1782년에 정조 임금이 왕실의 책과 귀한 물건을 안전하게 보관하려고 강화도에 세운 도서관이에요. 1866년 병인양요 때 불타 없어졌고, 지금 건물은 2003년에 다시 지은 거예요.", michu: "왜 하필 강화도였을까? 섬이라서 더 안전하다고 생각했대." },
           { spot: "f-uigwe", title: "145년 만에 돌아온 의궤", text: "의궤는 왕실의 큰 행사를 글과 그림으로 꼼꼼히 적은 책이에요. 1866년에 프랑스군이 빼앗아 간 의궤를 박병선 박사가 프랑스의 도서관에서 찾아냈어요. 그리고 2011년, 297권이 145년 만에 돌아왔어요.", michu: "한 사람의 끈질긴 노력이 역사를 바꿨구나!" },
@@ -1078,7 +1072,7 @@ window.INCHEON_GO_WORLD = {
       height: 12,
       camera: { zoom: 18.8, pitch: 62, bearing: 43 },
       // 위키미디어 공용 사진으로 Tripo 에서 만든 모델. assets/ganghwa-anglican/ATTRIBUTION.md 참고. 지도의 건물 윤곽(약 10×26m)에 맞췄습니다. 정면이 남서쪽을 본다고 보고 돌렸습니다(어림).
-      model: { url: "./assets/ganghwa-anglican/ganghwa-anglican-map.glb?v=20261223a", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/ganghwa-anglican/ganghwa-anglican-map.glb?v=20261223g", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.485781, 37.748269, 126.486477, 37.748985], site: [[[126.485864,37.748985],[126.485781,37.748603],[126.485904,37.748568],[126.48595,37.748498],[126.485933,37.748433],[126.48586,37.748335],[126.486029,37.748269],[126.486126,37.748341],[126.48613,37.748421],[126.486242,37.748475],[126.486398,37.748612],[126.486477,37.748717],[126.486328,37.748843],[126.486248,37.748793],[126.486136,37.7488],[126.486057,37.748868],[126.486053,37.748955]]], groupedFeatureIds: [4709090280] },
       walk: { scene: "goryeogung", start: "c-start", startLook: "c-gate", startPitch: .10, ambience: "성당 종소리 새소리", fragments: [
           { spot: "c-ship", title: "배를 닮은 언덕", text: "성당이 선 언덕 터는 배 모양을 본떴어요. 사람들을 구하는 배, '방주'라는 뜻을 담았대요. 뱃머리에 해당하는 서쪽에 대문을 세웠어요.", michu: "그럼 우리는 지금 배에 올라타는 거네? 출발!" },
@@ -1086,7 +1080,7 @@ window.INCHEON_GO_WORLD = {
           { spot: "c-bell", title: "종각이 된 내삼문", text: "두 번째 문인 내삼문은 종을 매다는 종각이기도 해요. 영국에서 들여온 첫 종은 1945년에 일제에 빼앗겼고, 지금 종은 1989년에 새로 만든 거예요.", michu: "종 하나에도 이런 사연이 있었구나." },
           { spot: "c-front", title: "2층처럼 보이는 1층", text: "지붕 아래 '천주성전'이라는 글씨가 보이나요? 지붕이 두 겹이라 2층 같지만, 안으로 들어가면 천장이 높은 1층이에요. 궁궐을 짓던 도편수가 공사를 이끌었다고 전해져요.", michu: "지붕 꼭대기에 십자가가 있어. 찾았어?" },
           { spot: "c-nave", title: "겉은 한옥, 안은 바실리카", text: "안은 서양의 옛 교회 방식인 '바실리카'로 꾸몄어요. 나무 기둥 두 줄이 높은 가운데 자리와 양옆 복도를 나누고, 위쪽의 작은 창으로 햇빛이 들어와요.", michu: "고개를 들어 봐! 나무 서까래랑 등이 정말 예쁘다." },
-          { spot: "c-altar", title: "뗏목 타고 온 기둥", text: "성당 기둥으로 쓴 나무는 백두산의 소나무예요. 신의주에서 뗏목에 실어 강화도까지 가져왔다고 전해져요.", michu: "백 살이 넘은 기둥들이야. 살살 걸어 가자." },
+          { spot: "c-altar", title: "뗏목 타고 온 기둥", text: "성당 기둥으로 쓴 나무는 백두산의 소나무예요. 신의주에서 뗏목에 실어 강화도까지 가져왔다고 전해져요.", michu: "백 살이 넘은 기둥들이야. 살살 걸어가자." },
           { spot: "c-bodhi", title: "성당 마당의 보리수", text: "절에 많이 심는 보리수가 성당 마당에 서 있어요. 한옥과 서양 교회, 그리고 우리 옛 믿음의 모습이 한자리에서 사이좋게 어울려요.", michu: "그늘이 시원하다. 잠깐 쉬었다 갈까?" },
       ] },
     },
@@ -1361,14 +1355,14 @@ window.INCHEON_GO_WORLD = {
       height: 7,
       camera: { zoom: 18.8, pitch: 60, bearing: 0 },
       // 코드로 직접 만든 모델 (tools/make_new_landmarks.py). 단청 없는 안채·행랑채·비각과 돌담을 단순하게 나타냈고, 배치는 어림값입니다.
-      model: { url: "./assets/yongheunggung/yongheunggung-map.glb?v=20261223a", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/yongheunggung/yongheunggung-map.glb?v=20261223g", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.485401, 37.747626, 126.486201, 37.748249], site: [[[126.485629,37.748148],[126.485577,37.747991],[126.4856,37.747951],[126.485569,37.747851],[126.485504,37.747797],[126.485826,37.747724],[126.485827,37.747775],[126.485865,37.747895],[126.485892,37.747917],[126.485946,37.747918],[126.485994,37.748076]]] },
       walk: { scene: "goryeogung", start: "y-start", startLook: "y-gate", startPitch: .12, ambience: "한옥 골목 새소리", fragments: [
-          { spot: "y-gate", title: "하루아침에 임금이 된 청년", text: "'용흥궁'은 '용이 일어난 집'이라는 뜻이에요. 이 자리에 살던 열아홉 살 이원범이 1849년에 조선의 25대 임금 철종이 되었어요.", michu: "어제는 나무꾼, 오늘은 임금님? 얼마나 놀랐을까!" },
+          { spot: "y-gate", title: "하루아침에 임금이 된 청년", text: "'용흥궁'은 '용이 일어난 집'이라는 뜻이에요. 이 자리에 살던 열아홉 살 이원범이 1849년에 조선의 25대 임금 철종이 되었어요.", michu: "어제는 밭 매던 청년, 오늘은 임금님? 얼마나 놀랐을까!" },
           { spot: "y-an", title: "초가집이 기와집으로", text: "원래는 작은 초가집이었어요. 철종이 임금이 된 뒤인 1853년에 강화유수 정기세가 지금의 기와집으로 새로 짓고 '용흥궁'이라고 불렀어요.", michu: "마당이랑 장독대가 있는 진짜 집 같아." },
           { spot: "y-sarang", title: "단청이 없는 궁", text: "궁이라고 부르지만 알록달록한 단청이 없어요. 창덕궁의 낙선재나 연경당처럼 살림집 모양으로 소박하게 지었기 때문이에요.", michu: "나무 색 그대로라 더 편안해 보여." },
           { spot: "y-bi", title: "옛집을 알려 주는 비각", text: "이 작은 집은 비석을 지키는 '비각'이에요. 비석에는 여기가 철종이 임금이 되기 전에 살던 집이라는 내용이 새겨져 있어요.", michu: "여기만 알록달록해! 궁 안에서 딱 한 곳이야." },
-          { spot: "y-well", title: "강화도령 이야기", text: "철종의 가족은 1844년에 강화도로 귀양을 왔어요. 그래서 사람들은 철종을 '강화도령'이라고도 불러요.", michu: "이 우물물을 떠서 마셨을지도 몰라." },
+          { spot: "y-well", title: "강화도령 이야기", text: "철종의 가족은 1844년에 벌을 받아 멀리 강화도로 보내졌어요. 그래서 사람들은 철종을 '강화도령'이라고도 불러요.", michu: "이 우물물을 떠서 마셨을지도 몰라." },
       ] },
     },
     // ── 부평 ──

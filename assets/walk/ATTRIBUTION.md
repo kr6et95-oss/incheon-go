@@ -144,6 +144,7 @@
 - 길과 둘레 건물 자리: OpenStreetMap (© OpenStreetMap contributors, ODbL) — `tools/data/ganghwa_osm.json`. 자료에 집이 없는 자리는 어림으로 채운 집이에요.
 - 건물의 칸 수·지붕 모양·색과 배치는 사진과 안내도를 눈으로만 보고 맞췄어요(사진은 넣지 않았어요): 승평문 3칸 × 2칸, 동헌 8칸 × 3칸, ㄷ자 이방청, 성당 10칸 × 4칸, 용흥궁의 행랑채·안채·사랑채·비각.
 - 어림한 것: 땅 높이, 기둥 사이 길이, 문·창의 자리, 나무와 화단, 외규장각 안의 책장, 성당 안의 의자 수와 등, 용흥궁의 담과 장독대, 공원에서 성당 옆으로 오르는 층계. 종각의 종과 내삼문의 종은 크기만 맞춘 모양이에요.
+- 현판과 주련의 한자는 옛 방식대로 오른쪽부터 읽게 두었어요. 주련 다섯 글귀는 답사기·신문 여러 곳에 실린 글을 견주어 옮겼어요. 외삼문의 둥근 무늬(태극과 십자)는 사진을 보고 단순하게 다시 그렸어요. 고려궁지 담의 자리·높이와 공원의 3·1 만세 기념비 자리·돋을새김은 어림이에요.
 - 지도 모형 `assets/goryeogung/goryeogung-map.glb`·`assets/ganghwa-anglican/ganghwa-anglican-map.glb`·`assets/yongheunggung/yongheunggung-map.glb` 은 이 장면에서 그 자리만 오려 만들어요(`tools/make_map_from_walk.py`, 언덕은 낮췄어요). 전에 쓰던 모형 파일은 저장소에 남아 있지만 지도에서는 쓰지 않아요.
 
 ## 팔미도 등대 걸어 보기 (palmido.glb, palmido-movers.glb, 2026-12-23)
