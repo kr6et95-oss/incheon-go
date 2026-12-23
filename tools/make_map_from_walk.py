@@ -25,38 +25,6 @@ def put(M, m, dx, dy, dz):
     b = len(M.p); M.p.extend(np.asarray(p, float) + np.array([dx, dy, dz]) for p in m.p); M.c.extend(m.c); M.i.extend(i + b for i in m.i)
 
 
-def dapdong(M, rng):
-    """답동성당: 본체는 걸어보기와 같은 코드. x = 정면(서)→제단(동) − 23.8, z = 남. 위 광장(잔디밭·붉은 벽돌 띠·십자가의 길)과 성당 앞 큰 계단."""
-    import dapdong_cathedral as DC
-    U0, H1 = 23.8, 2.0; X = lambda u: u - U0
-    o, mi, ART, L = Mesh(), Mesh(), [], defaultdict(list); DC.build_exterior(o, mi, ART, L); plain(o)
-    for a in ART:                                                                                         # 창: 짙은 유리판
-        (x, y, z), w, h, t = a["at"], a["w"] / 2, a["h"] / 2, a["yaw"]; d = np.array([math.cos(t), 0, -math.sin(t)]) * w; p = np.array([x, y, z]); q = np.array([0, h, 0]); c = G("#33475c")
-        o.quad(p - d - q, p + d - q, p + d + q, p - d + q, c); o.quad(p + d - q, p - d - q, p - d + q, p + d + q, c)
-    put(M, o, -U0, H1, 0)
-    lawn, lawn2, slab, slab2, brick, wall = G("#8fa64e"), G("#76913f"), G("#c9c7c2"), G("#bab8b2"), G("#9a5a48"), G("#b7b2a7")
-    land(M, 63, 37, None, lambda x, z: mix(C["grass"], C["grass2"], .35), cx=X(-3), cz=-2, n=4, wob=1.4, seed=5, reach=.16)
-    # 위 광장
-    rect(M, X(-58), -31, X(-9), 14, .05, slab, slab2); rect(M, X(-16), -31, X(-5), -17.6, .052, slab, slab2)
-    rect(M, X(-53.5), -6.0, X(-16), 5.4, .10, lawn, lawn2); rect(M, X(-54), -8.6, X(-7.6), -6.5, .08, brick, mix(brick, slab, .25)); rect(M, X(-56), -21, X(-54.6), 5, .10, lawn2, C["soil"])
-    for k in range(7):                                                                                    # 십자가의 길: 벽돌 기둥 열넷(잔디 남쪽 두 줄)
-        for v in (7.4, 12.6): M.box((X(-51 + k * 5.6), .05, v), (.95, 2.1, .7), brick); M.box((X(-51 + k * 5.6), 2.15, v), (1.15, .16, .9), G("#cfc6b4"))
-    for u in (-50, -38, -26, -14):
-        for v in (-9.6, 10.0): M.beam((X(u), .05, v), (X(u), 4.6, v), .10, .10, G("#34383c")); M.box((X(u), 4.5, v), (.42, .22, .42), G("#e9e4d2"))
-    # 성당이 선 단: 막돌 축대, 앞의 화강석 계단 열세 단과 꽃밭
-    M.box((X(24.5), -.1, 1.8), (54.0, H1 + .1, 25.6 + 2.8), wall, top=slab); rect(M, X(-2.4), -12.3, X(51.4), 15.9, H1 + .012, slab, slab2); rect(M, X(1.5), 11.6, X(50.5), 15.6, H1 + .04, lawn, lawn2); rect(M, X(1), -11.8, X(51), -8.7, H1 + .03, brick, mix(brick, slab, .3))
-    for k in range(13): M.box((X(-7.55 + k * .385 + (5.1 - k * .385) / 2), .04, 0), (5.1 - k * .385, .154 * (k + 1), 15.2), G("#cfccc4") if k % 2 else G("#c3c0b8"))
-    for s in (-1, 1):
-        M.box((X(-5.0), .0, s * 7.9), (5.6, 1.25, .55), G("#d9d5cb")); M.box((X(-5.2), 0, s * 12.6), (5.6, .9, 8.6), wall, top=C["soil"])
-        for a in range(3):
-            for b_ in range(3): bush_mark(M, X(-7 + a * 1.8), .9, s * (9.4 + b_ * 3.0), .95, ("azalea", "shrub", "azalea")[(a + b_) % 3])
-    # 나무: 남쪽 비탈 숲, 광장 북쪽 가로수, 성당 뒤
-    T = lambda u, v, h, k, y=0: tree_mark(M, X(u), y, v, h, k)
-    for u, v, h, k in ((-45, 18.5, 8.6, "zelkova"), (-37, 21, 9.4, "plane"), (-29, 18.4, 8.2, "zelkova"), (-21, 20.6, 9.8, "plane"), (-12, 19.4, 8.8, "zelkova"), (-2, 21.4, 9.6, "plane"), (7, 20.0, 8.4, "zelkova"), (16, 22.6, 9.2, "plane"), (26, 20.4, 8.4, "zelkova"), (35, 23.0, 9.0, "plane"),
-                       (-31, 27, 8.8, "zelkova"), (-14, 27.6, 8.6, "plane"), (4, 28.6, 9.0, "zelkova"), (22, 29.0, 8.4, "pine"), (-35, -26.5, 7.6, "zelkova"), (-27, -27.6, 7.8, "zelkova"), (-19, -26.6, 7.4, "zelkova"), (-50, -27.0, 6.0, "redmaple"), (-46, -23.4, 5.2, "oldpine"), (53.6, -9.0, 7.2, "zelkova"), (54.2, 9.0, 7.6, "plane")): T(u, v, h, k)
-
-
-
 # ── 걸어보기 장면에서 오려 오기 ─────────────────────────────────────────
 HERE = os.path.dirname(os.path.abspath(__file__)); HDIR = os.environ.get("HARVEST", "/tmp/harvest")
 
@@ -88,9 +56,9 @@ def scene_of(s):
     return _SC[s]
 
 
-def crop(M, s, poly, at, base, only=None, skip=None, warp=None, fade=7.0, small=.16, ymin=None, clean=None, thin=1.0, drop=(), fade_y=1.8, houses=()):
+def crop(M, s, poly, at, base, only=None, skip=None, warp=None, fade=7.0, small=.16, ymin=None, clean=None, thin=1.0, drop=(), fade_y=1.8, houses=(), rigid=0.0):
     """장면 s 에서 다각형 poly(장면 좌표) 안만 오려, 장면의 (at x, at z, 높이 base) 가 모형의 (0, 0, 0) 이 되게 옮겨 M 에 담아요.
-    warp(x, z, y) → 새 높이(base 를 뺀 뒤). fade: 가장자리에서 흩어지는 폭(m). small: 이보다 작은 낱개 조각은 버려요. clean(c, P, I): 남길 삼각형."""
+    warp(x, z, y) → 새 높이(base 를 뺀 뒤). rigid: 이보다 작은 낱개(가로등·의자·돌기둥·계단 한 칸)는 찌그러뜨리지 않고 발치만 옮겨요. fade: 가장자리에서 흩어지는 폭(m). small: 이보다 작은 낱개 조각은 버려요. clean(c, P, I): 남길 삼각형."""
     from shapely import contains_xy, points, distance
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
@@ -107,25 +75,30 @@ def crop(M, s, poly, at, base, only=None, skip=None, warp=None, fade=7.0, small=
             for x0, z0, x1, z1, y0 in drop: keep &= ~((c[:, 0] > x0) & (c[:, 0] < x1) & (c[:, 2] > z0) & (c[:, 2] < z1) & (P[I][:, :, 1].max(1) > y0))
             mark = (np.abs(C[:, 0] - glbkit._FR) < 1e-7) & (np.abs(C[:, 1] - glbkit._FG) < 1e-7); tm = mark[I[:, 0]] & mark[I[:, 1]]
             I_ = I[keep & ~tm]
+            LB = None
             if small and len(I_):
                 key = np.round(P / .002).astype(np.int64); _, v = np.unique(key, axis=0, return_inverse=True); v = v.ravel(); T = v[I_]; n = v.max() + 1
                 lab = connected_components(coo_matrix((np.ones(len(T) * 2), (np.r_[T[:, 0], T[:, 1]], np.r_[T[:, 1], T[:, 2]])), shape=(n, n)), directed=False)[1][T[:, 0]]
-                lo, hi = np.full((lab.max() + 1, 3), 1e9), np.full((lab.max() + 1, 3), -1e9); Q = P[I_]; np.minimum.at(lo, lab, Q.min(1)); np.maximum.at(hi, lab, Q.max(1)); s_ = small if isinstance(small, tuple) else (small, small); I_ = I_[np.linalg.norm(hi - lo, axis=1)[lab] >= np.where(hi[lab][:, 1] - base < 2.2, s_[0], s_[1])]
+                lo, hi = np.full((lab.max() + 1, 3), 1e9), np.full((lab.max() + 1, 3), -1e9); Q = P[I_]; np.minimum.at(lo, lab, Q.min(1)); np.maximum.at(hi, lab, Q.max(1)); s_ = small if isinstance(small, tuple) else (small, small); ok_ = np.linalg.norm(hi - lo, axis=1)[lab] >= np.where(hi[lab][:, 1] - lo[lab][:, 1] < 2.2, s_[0], s_[1]) if rigid else np.linalg.norm(hi - lo, axis=1)[lab] >= np.where(hi[lab][:, 1] - base < 2.2, s_[0], s_[1]); I_ = I_[ok_]; LB = lab[ok_]
             if (keep & tm).any():                                                                          # 나무·덤불 표시: 가장자리 바로 옆은 빼고, thin 만큼 솎아요
-                J = I[keep & tm]; q = P[J[:, 0]]; J = J[(distance(points(q[:, 0], q[:, 2]), poly.exterior) > max(3.0, fade * .6)) & (np.abs(np.sin(q[:, 0] * 12.9 + q[:, 2] * 78.2) * 43758.5) % 1 < thin)]; I_ = np.concatenate([I_, J])
+                J = I[keep & tm]; q = P[J[:, 0]]; J = J[(distance(points(q[:, 0], q[:, 2]), poly.exterior) > max(3.0, fade * .6)) & (np.abs(np.sin(q[:, 0] * 12.9 + q[:, 2] * 78.2) * 43758.5) % 1 < thin)]; I_ = np.concatenate([I_, J]); LB = None if LB is None else np.r_[LB, np.full(len(J), -1)]
             if not len(I_): continue
             # 가장자리 띠의 큰 면을 잘게 나눠 곱게 흩어지게
             T, K = P[I_], C[I_]; isM = mark[I_].all(1) | (mark[I_[:, 0]] & mark[I_[:, 1]])
-            edge = poly.exterior
+            edge = poly.exterior; LB = np.full(len(T), -1) if LB is None else LB
             for _ in range(5):
                 L = np.linalg.norm(T - np.roll(T, -1, 1), axis=2).max(1); d = distance(points(T[:, :, 0].mean(1), T[:, :, 2].mean(1)), edge); big = (L > 2.2) & (d < max(fade, .5) + L) & ~isM
                 if not big.any(): break
                 a, b_ = T[big], K[big]; ab, bc, ca = [(a[:, q] + a[:, (q + 1) % 3]) / 2 for q in range(3)]
                 T = np.concatenate([T[~big], np.stack([a[:, 0], ab, ca], 1), np.stack([ab, a[:, 1], bc], 1), np.stack([ca, bc, a[:, 2]], 1), np.stack([ab, bc, ca], 1)])
-                K = np.concatenate([K[~big], np.stack([b_[:, 0]] * 3, 1), np.stack([b_[:, 1]] * 3, 1), np.stack([b_[:, 2]] * 3, 1), np.stack([b_[:, 0], b_[:, 1], b_[:, 2]], 1)]); isM = np.concatenate([isM[~big], np.zeros(big.sum() * 4, bool)])
-            k_in = contains_xy(poly, T[:, :, 0].mean(1), T[:, :, 2].mean(1)) | isM; T, K, isM = T[k_in], K[k_in], isM[k_in]
+                K = np.concatenate([K[~big], np.stack([b_[:, 0]] * 3, 1), np.stack([b_[:, 1]] * 3, 1), np.stack([b_[:, 2]] * 3, 1), np.stack([b_[:, 0], b_[:, 1], b_[:, 2]], 1)]); isM = np.concatenate([isM[~big], np.zeros(big.sum() * 4, bool)]); LB = np.r_[LB[~big], np.tile(LB[big], 4)]
+            k_in = contains_xy(poly, T[:, :, 0].mean(1), T[:, :, 2].mean(1)) | isM; T, K, isM, LB = T[k_in], K[k_in], isM[k_in], LB[k_in]
             X = T.reshape(-1, 3); Kf = K.reshape(-1, 3); mk = np.repeat(isM, 3); dv = distance(points(X[:, 0], X[:, 2]), edge) * np.where(contains_xy(poly, X[:, 0], X[:, 2]), 1, -1)
             y = X[:, 1] - base; y = np.array([warp(a, b_, q) for a, b_, q in zip(X[:, 0], X[:, 2], y)]) if warp and len(y) and not getattr(warp, "vec", False) else (warp(X[:, 0], X[:, 2], y) if warp else y)
+            if rigid and warp and len(LB) and (LB >= 0).any():
+                a_ = LB >= 0; L_ = LB[a_]; Q = T[a_]; n = L_.max() + 1; lo, hi = np.full((n, 3), 1e9), np.full((n, 3), -1e9); np.minimum.at(lo, L_, Q.min(1)); np.maximum.at(hi, L_, Q.max(1)); mid = (lo + hi) / 2
+                ok_ = (hi[:, 0] - lo[:, 0] < rigid) & (hi[:, 2] - lo[:, 2] < rigid) & (hi[:, 1] - lo[:, 1] > .12) & (hi[:, 1] > -1e8); dy = np.zeros(n); dy[ok_] = warp(mid[ok_, 0], mid[ok_, 2], lo[ok_, 1] - base) - (lo[ok_, 1] - base)
+                Y = y.reshape(-1, 3); w_ = np.nonzero(a_)[0][ok_[L_]]; Y[w_] = T[w_][:, :, 1] - base + dy[LB[w_]][:, None]; y = Y.ravel()
             for h in houses:                                                                              # 집은 기울지 않게 통째로 옮겨 앉혀요
                 if not h["keep"]: continue
                 g = h["low"] + .8 - base; dy = float(warp(np.array([h["c"][0]]), np.array([h["c"][1]]), np.array([g]))[0]) - g; Y = y.reshape(-1, 3); m_ = contains_xy(h["poly"], T[:, :, 0].mean(1), T[:, :, 2].mean(1)); Y[m_] = T[m_][:, :, 1] - base + dy; y = Y.ravel()
@@ -255,6 +228,25 @@ def lock(M, rng):
     add_part(M, "lock", "lk-ship", O, -up, pos=(L(212, 23.5)[0], -.4, L(212, 23.5)[1])); add_part(M, "lock", "lk-boat", O, -up, pos=(L(-80, -26.5)[0], -.6, L(-80, -26.5)[1]))
 
 
+DAPDONG_SITE = [(-90, -47), (-82, -46), (-66, -52), (-47, -58), (-44.5, -65), (-8, -65), (-6.5, -60), (16, -58.5), (29, -51), (42, -43), (37.5, -27), (56, -16.5), (63, -10), (64, 22), (36, 31.5), (8, 30.5), (-14, 29.5), (-38, 30), (-47, 28), (-64, 27.5), (-70, 40), (-86, 46), (-101, 38), (-110, 12), (-106, -14)]
+def dapdong(M, rng):
+    """답동성당: 우현로에서 계단식 광장을 올라 언덕 위 성당까지. 본체는 tools/dapdong_cathedral.py 바깥 모습, 터는 걸어보기 장면 그대로.
+    지도는 평평해서 언덕(실제 약 18 m)을 0.42 배로 낮추고, 가장자리는 길 높이로 내려앉혀 둘레 건물·길과 이어지게 해요. x = u − 23.8, z = v."""
+    import dapdong_cathedral as DC
+    from shapely import contains_xy
+    from shapely.geometry import Polygon, box as B_
+    at, base, k = (23.8, 0.0), -18.4, .42; po = Polygon(DAPDONG_SITE); ew = edge_warp(po, 9.0); w = vec(lambda x, z, y: ew(x, z, y * k)); church = B_(-3.2, -11.2, 48.6, 11.4)
+    hs = []
+    for q in ([(0.6, -55.7), (22.8, -52.9), (27.6, -50.4), (26.3, -39.4), (-1.1, -42.8)], [(-57.6, -51.5), (-46, -52.8), (-43.9, -35.6), (-55.6, -34.3)], [(-41.2, -47.4), (-11.2, -47.6), (-11.2, -60.9), (-41.2, -60.7)], [(-28, -46.5), (-18, -46.5), (-18, -35), (-28, -35)], [(34, 20), (52, 7), (62, 7), (62.5, 21), (35, 30)], [(5.5, -20.2), (20.5, -20.2), (20.5, -15.4), (5.5, -15.4)]):
+        q = Polygon(q).buffer(1.2); ys = [P[I][:, :, 1][contains_xy(q, P[I].mean(1)[:, 0], P[I].mean(1)[:, 2])].min(1) for n, l in scene_of("dapdong")[0].items() if n == "dapdong-walk" for P, C, I in l]; low = float(np.percentile(np.concatenate(ys), 3)); hs.append(dict(poly=q, c=(q.centroid.x, q.centroid.y), low=low, keep=True)); print("house", round(q.centroid.x), round(low, 1))
+    crop(M, "dapdong", po, at, base, skip=("dapdong-church", "walkin", "nowalk-ceil", "nowalk-pane"), fade=3.0, fade_y=1.2, small=(1.3, .7), warp=w, houses=hs, rigid=9.0, clean=lambda c, P, C, I: ~contains_xy(church, c[:, 0], c[:, 2]) | (P[I][:, :, 1].max(1) < .06))
+    crop_foliage(M, "dapdong", po, at, base, warp=w, margin=2.0, keep=lambda x, z, k: k == "trees" or abs(x + z * 3.7) % 2 < 1.1)
+    Y = float(w(np.array([20.0]), np.array([0.0]), np.array([-base]))[0]); o, mi, ART, L = Mesh(), Mesh(), [], defaultdict(list); DC.build_exterior(o, mi, ART, L); plain(o)
+    for a in ART:                                                                                         # 창: 짙은 유리판
+        p, q = np.array(a["at"], float), np.array([0, a["h"] / 2, 0]); d = np.array([math.cos(a["yaw"]), 0, -math.sin(a["yaw"])]) * a["w"] / 2; c = G("#33475c"); o.quad(p - d - q, p + d - q, p + d + q, p - d + q, c); o.quad(p + d - q, p - d - q, p - d + q, p + d + q, c)
+    put(M, o, -at[0], Y, 0)
+
+
 def paeru(M, rng):
     """중화가(패루): 문과 그 아래 길, 앞 큰길의 건널목. 양옆 건물은 지도 건물이 대신해요."""
     at = (-42.0, -11.7); po = blobby(at[0] + 1, at[1], 19, 14.5, seed=1, n=4, wob=.02)
@@ -295,7 +287,7 @@ def sorae(M, rng):
 
 
 SITES = {"sorae-port": (sorae, "sorae-port/sorae-port-map"), "paeru": (paeru, "paeru/paeru-map"), "hongyemun": (hongyemun, "hongyemun/hongyemun-map"), "jemulpo-club": (jemulpo, "jemulpo-club/jemulpo-club-map"), "dapdong": (dapdong, "dapdong/dapdong-map"), "munhaksan": (munhaksan, "munhaksan/munhaksan-map"), "camp-market": (campmarket, "camp-market/camp-market-map"), "incheon-lock": (lock, "incheon-lock/incheon-lock-map"), "gwangseongbo": (gwangseongbo, "gwangseongbo/gwangseongbo-map")}
-LMAX = {"sorae-port": 16, "hongyemun": 7, "camp-market": 9, "incheon-lock": 12, "munhaksan": 7}                                                                  # 그늘을 굽기 전에 나누는 면의 가장 큰 크기(m): 넓은 터는 성기게
+LMAX = {"dapdong": 8, "sorae-port": 16, "hongyemun": 7, "camp-market": 9, "incheon-lock": 12, "munhaksan": 7}                                                                  # 그늘을 굽기 전에 나누는 면의 가장 큰 크기(m): 넓은 터는 성기게
 if __name__ == "__main__":
     if sys.argv[1:2] == ["--harvest"]: harvest(sys.argv[2]); sys.exit()
     os.environ["FOLIAGE"] = "2"; root = os.path.join(HERE, "..", "assets")

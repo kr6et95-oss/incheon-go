@@ -1908,7 +1908,7 @@ map.on("load", async () => {
   hideMapClutter(map);
   addBuildingLayer(map, "incheon-buildings-3d", "openfreemap-3d", false);
   addHighlightLayer(map, "openfreemap-3d");
-  addGroupedBuildingReplacements(map, "openfreemap-3d", false);
+  addGroupedBuildingReplacements(map, "openfreemap-3d", false, "incheon-buildings-3d");
   await addIncheonFocus();
   addFootprintMask(map);
   mapReady = true;
@@ -1925,7 +1925,7 @@ colorMap.on("load", () => {
   hideMapClutter(colorMap);
   addBuildingLayer(colorMap, "restored-buildings-3d", "color-buildings-source", true);
   addHighlightLayer(colorMap, "color-buildings-source");
-  addGroupedBuildingReplacements(colorMap, "color-buildings-source", true);
+  addGroupedBuildingReplacements(colorMap, "color-buildings-source", true, "restored-buildings-3d");
   addFootprintMask(colorMap);
   colorMapReady = true;
   syncLandmarkStates();
@@ -1981,16 +1981,9 @@ function addBuildingLayer(targetMap, layerId, sourceId, restoredPalette) {
     source: sourceId,
     "source-layer": "building",
     minzoom: 12.7,
-    filter: getLandmarkBuildingFilter(),
+    filter: getLandmarkBuildingFilter(targetMap),
     paint: getExtrusionPaint(restoredPalette),
   }, getFirstLabelLayerId(targetMap));
-}
-
-function bboxToPolygon([west, south, east, north]) {
-  return {
-    type: "Polygon",
-    coordinates: [[[west, south], [east, south], [east, north], [west, north], [west, south]]],
-  };
 }
 
 function getRestoredLandmarksWithMap() {
@@ -1998,13 +1991,13 @@ function getRestoredLandmarksWithMap() {
 }
 
 // 해방된 랜드마크 자리의 단순한 지도 건물을 숨겨 3D 모델과 겹치지 않게 합니다.
-function getLandmarkBuildingFilter() {
+// MapLibre 의 within 은 건물 같은 면에는 쓸 수 없어서, 랜드마크 터(clearing·site) 안에 드는 건물의 id 를
+// 지도 타일에서 직접 찾아 모아 둡니다(addGroupedBuildingReplacements 의 rebuild).
+const siteBuildingIds = new WeakMap(); // 지도 → Set(건물 id)
+function getLandmarkBuildingFilter(targetMap) {
   const filters = ["all", STANDARD_BUILDING_FILTER];
-  const hiddenIds = [];
+  const hiddenIds = [...(siteBuildingIds.get(targetMap) || [])];
   getRestoredLandmarksWithMap().forEach(({ map: mapOptionsForLandmark }) => {
-    if (mapOptionsForLandmark.clearing) {
-      filters.push(["!", ["within", bboxToPolygon(mapOptionsForLandmark.clearing)]]);
-    }
     hiddenIds.push(
       ...(mapOptionsForLandmark.hideFeatureIds || []),
       ...(mapOptionsForLandmark.groupedFeatureIds || [])
@@ -2014,7 +2007,7 @@ function getLandmarkBuildingFilter() {
   return filters;
 }
 
-function isPolygonInsideClearing(polygonCoordinates, [west, south, east, north]) {
+function isPolygonInsideClearing(polygonCoordinates, [west, south, east, north], site = null) {
   const ring = polygonCoordinates?.[0] || [];
   if (ring.length === 0) return false;
   // 꼭짓점 전부가 아니라 중심점으로 판단합니다. 범위를 살짝 벗어난 날개 건물도
@@ -2026,12 +2019,22 @@ function isPolygonInsideClearing(polygonCoordinates, [west, south, east, north])
   );
   const lng = lngTotal / pointCount;
   const lat = latTotal / pointCount;
-  return lng >= west && lng <= east && lat >= south && lat <= north;
+  if (lng < west || lng > east || lat < south || lat > north) return false;
+  if (!site) return true;
+  // site: 모형이 실제로 덮는 터의 테두리들 [[[경도, 위도], …], …]. 네모(clearing) 안이라도 터 밖의 옆 건물은 남겨요.
+  return site.some((ring) => {
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [xi, yi] = ring[i], [xj, yj] = ring[j];
+      if (yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  });
 }
 
 // OpenFreeMap 은 높이가 같은 건물을 하나의 MultiPolygon 으로 묶습니다. 랜드마크와
 // 묶인 feature 를 통째로 숨긴 뒤, 랜드마크가 아닌 건물만 따로 다시 그립니다.
-function addGroupedBuildingReplacements(targetMap, vectorSourceId, restoredPalette) {
+function addGroupedBuildingReplacements(targetMap, vectorSourceId, restoredPalette, buildingLayerId) {
   const sourceId = "landmark-grouped-building-replacements";
   const firstLabel = getFirstLabelLayerId(targetMap);
 
@@ -2057,28 +2060,37 @@ function addGroupedBuildingReplacements(targetMap, vectorSourceId, restoredPalet
 
   let lastSignature = "";
   const rebuild = () => {
-    const active = getRestoredLandmarksWithMap().filter(
-      (landmark) => landmark.map.groupedFeatureIds?.length && landmark.map.clearing
-    );
+    // 화면 가까이에 있는 터만 살펴요
+    const bounds = targetMap.getBounds();
+    const active = getRestoredLandmarksWithMap().filter(({ map: options }) => options.clearing
+      && options.clearing[0] < bounds.getEast() + 0.004 && options.clearing[2] > bounds.getWest() - 0.004
+      && options.clearing[1] < bounds.getNorth() + 0.004 && options.clearing[3] > bounds.getSouth() - 0.004);
+    const known = new Set(getRestoredLandmarksWithMap().flatMap(({ map: options }) => [...(options.groupedFeatureIds || []), ...(options.hideFeatureIds || [])]));
+    const found = siteBuildingIds.get(targetMap) || new Set();
+    const foundBefore = found.size;
     const replacements = [];
     const seen = new Set();
 
-    if (active.length > 0) {
+    if (active.length > 0 && targetMap.getZoom() > 12.5) {
       let sourceFeatures;
       try {
         sourceFeatures = targetMap.querySourceFeatures(vectorSourceId, { sourceLayer: "building" });
       } catch {
         return;
       }
-      sourceFeatures.forEach((feature) => {
-        const owners = active.filter((landmark) => landmark.map.groupedFeatureIds.includes(Number(feature.id)));
-        if (owners.length === 0) return;
-        const polygons = feature.geometry.type === "MultiPolygon"
-          ? feature.geometry.coordinates
-          : [feature.geometry.coordinates];
+      const inSite = (polygonCoordinates) => active.some(({ map: options }) => isPolygonInsideClearing(polygonCoordinates, options.clearing, options.site));
+      const parts = sourceFeatures.filter((feature) => feature.id != null && !(feature.properties?.hide_3d)).map((feature) => ({
+        feature, id: Number(feature.id),
+        polygons: feature.geometry.type === "MultiPolygon" ? feature.geometry.coordinates : [feature.geometry.coordinates],
+      }));
+      parts.forEach((part) => {
+        if (!known.has(part.id) && !found.has(part.id) && part.polygons.some(inSite)) found.add(part.id);
+      });
+      parts.forEach(({ feature, id, polygons }) => {
+        if (!found.has(id) && !(known.has(id) && active.some(({ map: options }) => options.groupedFeatureIds?.includes(id)))) return;
         polygons.forEach((polygonCoordinates) => {
-          if (owners.some((landmark) => isPolygonInsideClearing(polygonCoordinates, landmark.map.clearing))) return;
-          const key = `${feature.id}:${JSON.stringify(polygonCoordinates)}`;
+          if (inSite(polygonCoordinates)) return;
+          const key = `${id}:${JSON.stringify(polygonCoordinates)}`;
           if (seen.has(key)) return;
           seen.add(key);
           replacements.push({
@@ -2089,6 +2101,8 @@ function addGroupedBuildingReplacements(targetMap, vectorSourceId, restoredPalet
         });
       });
     }
+    siteBuildingIds.set(targetMap, found);
+    if (found.size !== foundBefore) applyLandmarkMapState(targetMap, buildingLayerId);
 
     const signature = [...seen].sort().join("|");
     if (signature === lastSignature) return;
@@ -2194,9 +2208,13 @@ function addFootprintMask(targetMap) {
 }
 
 function applyLandmarkMapState(targetMap, buildingLayerId) {
-  const landmarkFilter = getLandmarkBuildingFilter();
+  const landmarkFilter = getLandmarkBuildingFilter(targetMap);
   const anyDetailedLandmark = getRestoredLandmarksWithMap().length > 0;
   if (targetMap.getLayer(buildingLayerId)) targetMap.setFilter(buildingLayerId, landmarkFilter);
+  // 하늘(sky.js)·교통(transit-live.js)이 얹은 지붕 덮개도 같이 가려요. 안 그러면 숨긴 건물의 지붕만 공중에 떠요.
+  ["sky-roof-", "tl-roof-"].forEach((prefix) => {
+    if (targetMap.getLayer(prefix + buildingLayerId)) targetMap.setFilter(prefix + buildingLayerId, landmarkFilter);
+  });
 
   // 기본 지도 스타일의 2D 건물 면도 랜드마크가 해방된 뒤에만 가립니다.
   ["building", "building-top"].forEach((layerId) => {
@@ -2208,6 +2226,7 @@ function applyLandmarkMapState(targetMap, buildingLayerId) {
 
 // 미션 진행 상황을 지도와 3D 레이어에 반영합니다. reveal 에 랜드마크 id 를 주면 등장 연출을 합니다.
 function syncLandmarkStates({ reveal = null } = {}) {
+  [map, colorMap].forEach((target) => siteBuildingIds.get(target)?.clear()); // 되찾은 곳이 바뀌었으니 터 안의 건물을 다시 찾아요
   if (mapReady) applyLandmarkMapState(map, "incheon-buildings-3d");
   if (colorMapReady) applyLandmarkMapState(colorMap, "restored-buildings-3d");
   groupedReplacementRebuilders.forEach((rebuild) => rebuild());
