@@ -144,6 +144,7 @@ def yeongjongjin(M, rng):
     M.p, M.c, M.i = m.p, m.c, m.i
 
 
+SORAE_HOOK = None                                                                                      # make_map_from_walk.py 가 걸어보기의 어시장·역사관·꼬마기차를 넣어요
 def sorae_port(M, rng):
     """소래포구: 넓은 갯골과 갯벌, 파란 지붕이 빽빽한 재래어시장, 장도포대지 언덕, 나란한 두 철교(콘크리트 수인선 · 붉은 옛 협궤 철교)."""
     m = Mesh(); R = Rand(7)
@@ -166,7 +167,7 @@ def sorae_port(M, rng):
         return mix(hx("#a9a59b"), hx("#b9b4a8"), _soft(x, z, 8))
     terrain(m, -190, -190, 350, 330, 4.5, hf, cf, lambda x, z: min(oval(80, 70, 262, 252, .13)(x, z), (z - (-0.80 * x + 22)) / 14 if x < 190 else 9))
     # 시장: 길(남서-북동)에 나란한 좁은 지붕들
-    yaw = np.arctan2(119, 150); u = np.array([np.cos(yaw), -np.sin(yaw)]); v = np.array([np.sin(yaw), np.cos(yaw)]); RO = [hx(c) for c in ("#3f74ad", "#4b86bd", "#5a93c4", "#a9b0b2", "#8f979a", "#5f9a86", "#c9ccca", "#3a6aa0", "#b4553f", "#7d8488")]
+    yaw = np.arctan2(119, 150); u = np.array([np.cos(yaw), -np.sin(yaw)]); v = np.array([np.sin(yaw), np.cos(yaw)]); RO = [hx(c) for c in ("#3d6fae", "#4b86bd", "#3d6fae", "#a9b0b2", "#8f979a", "#5b8ccb", "#c9ccca", "#3a6aa0", "#b4553f", "#3f74ad")]
     b = np.array([36.0, 6.0]); 
     for i in range(22):
         j = 0.0
@@ -177,8 +178,8 @@ def sorae_port(M, rng):
             y = 1.0 + h; rr = R.u(.7, 1.5); P = lambda p, q, k: V(*(lambda s_: (s_[0], y + k, s_[1]))(c + u * p + v * q)); m.quad(P(-w / 2 - .4, d / 2 + .4, 0), P(w / 2 + .4, d / 2 + .4, 0), P(w / 2 + .4, 0, rr), P(-w / 2 - .4, 0, rr), col); m.quad(P(w / 2 + .4, -d / 2 - .4, 0), P(-w / 2 - .4, -d / 2 - .4, 0), P(-w / 2 - .4, 0, rr), P(w / 2 + .4, 0, rr), mix(col, [0, 0, 0], .1))
             if R.chance(.5): q = c + v * (d / 2 + .9); m.box((q[0], 3.0, q[1]), (w * .9, .14, 1.9), hx(("#d8503f", "#f0b13c", "#3f8f6a", "#e9e6de", "#2f6fb3")[R.i(5)]), yaw=yaw)
     # 물가: 새 어시장 건물, 계단식 쉼터, 붉은 천막 줄, 잔교와 바지선
-    qa, qb = np.array([112, 78.0]), np.array([180, -10.0]); d = (qb - qa) / np.linalg.norm(qb - qa); n = np.array([d[1], -d[0]]); n = n if n[0] < 0 else -n; yq = -np.arctan2(d[1], d[0]); c = (qa + qb) / 2 + n * 11; m.box((c[0], 1, c[1]), (96, 7.6, 15), hx("#d9d6cd"), yaw=yq, top=hx("#a7adad"))
-    for f in (0, 1): q = c - n * 7.6; m.box((q[0], 1.8 + f * 3.7, q[1]), (92, 2.4, .2), hx("#6f94a8"), yaw=yq)
+    qa, qb = np.array([112, 78.0]), np.array([180, -10.0]); d = (qb - qa) / np.linalg.norm(qb - qa); n = np.array([d[1], -d[0]]); n = n if n[0] < 0 else -n; yq = -np.arctan2(d[1], d[0]); c = (qa + qb) / 2 + n * 11; SORAE_HOOK and SORAE_HOOK(m, c, n, yq); SORAE_HOOK or m.box((c[0], 1, c[1]), (96, 7.6, 15), hx("#d9d6cd"), yaw=yq, top=hx("#a7adad"))
+    for f in (() if SORAE_HOOK else (0, 1)): q = c - n * 7.6; m.box((q[0], 1.8 + f * 3.7, q[1]), (92, 2.4, .2), hx("#6f94a8"), yaw=yq)
     for k in range(5): q = c - n * (8.4 + k * 1.3); m.box((q[0], -1.6, q[1]), (98, 2.7 - k * .42 + .9, 1.4), C["concrete"] if k % 2 else hx("#b7b6b0"), yaw=yq)
     for k in range(24): t = k / 23; x, z = 186 + 44 * t, -30 - 34 * t; m.box((x, 1.0, z), (2.4, 2.5, 2.6), hx("#d2463a") if k % 3 else hx("#eeeae0"), yaw=-.65)
     deck(m, (163, 40), (196, 60), 2.4, .4, .3, hx("#8f8d86"), rail=hx("#c9cdd0"), ya=1.0); [m.box((x, -1.5, z), (13, 1.1, 8), hx("#3f7fb8"), yaw=.4, top=hx("#6f9fc4")) for x, z in ((202, 64), (222, 20), (228, 8))]; deck(m, (212, -16), (222, 14), 2.0, .2, .3, hx("#8f8d86"), rail=hx("#c9cdd0"), ya=1.0)
