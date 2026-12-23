@@ -539,7 +539,7 @@ window.INCHEON_GO_WORLD = {
         start: "start", startLook: "towers", startPitch: .1, startDistance: 6,
         ambience: "성당 종소리 공원 새들 사람들",
         // 먼 풍경은 차이나타운 장면의 것을 이 장면 좌표로 옮겨 써요: harborAt = [x, z, 돌림, 높이]. harborCut 안의 먼 땅은 비우고, harborDrop 안에 걸친 먼 건물은 통째로 빼요.
-        model: { url: "./assets/walk/dapdong.glb?v=20261224d", parts: "./assets/walk/dapdong-movers.glb?v=20261224d", town: "./assets/walk/dapdong-town.glb?v=20261224d", harbor: "./assets/walk/harbor.glb?v=20261224a", harborMap: "./assets/walk/harbor-map.webp?v=20261224a",
+        model: { url: "./assets/walk/dapdong.glb?v=20261224d", parts: "./assets/walk/dapdong-movers.glb?v=20261224d", town: "./assets/walk/dapdong-town.glb?v=20261224e", harbor: "./assets/walk/harbor.glb?v=20261224a", harborMap: "./assets/walk/harbor-map.webp?v=20261224a",
           harborAt: [-1080.9217, -364.3913, 0.1158, -24.73], harborCut: [[-125.25, -82.0], [64.0, -82.0], [64.0, 62.0], [-88.0, 62.0], [-163.07, 21.5]], harborDrop: [[-124.2, -80.5], [-161.22, 20.8], [-87.62, 60.5], [62.5, 60.5], [62.5, -80.5]], port: "dapdong", brightness: 1 },
         fragments: [
           { spot: "stairs", title: "답동 언덕", text: "성당은 '답동'이라는 동네의 언덕 위에 있어요. 옛날 이 근처에 논이 많아 '논골'이라 불렀는데, 그 이름을 한자로 바꾼 것이 '답동'이라고 전해져요.", michu: "계단 끝까지 올라가 보자! 언덕 위라서 탑이 훨씬 높아 보여." },
@@ -1000,7 +1000,7 @@ window.INCHEON_GO_WORLD = {
         start: "start", startLook: "gate", startPitch: .15,
         fwLift: 45,   // 불꽃놀이: 건물 위로 보이게 더 높이 쏘아요
         ambience: "차이나타운 골목 사람들",
-        model: { url: "./assets/walk/chinatown.glb?v=20261224a", parts: "./assets/walk/chinatown-movers.glb?v=20261224a", town: "./assets/walk/paeru-town.glb?v=20261224a", detail: "./assets/walk/chinatown-detail.glb?v=20261224a", harbor: "./assets/walk/harbor.glb?v=20261224a", harborMap: "./assets/walk/harbor-map.webp?v=20261224a", detailFar: 150, harborDrop: [[553.7,75.3],[687.9,115.5],[679.6,137.0],[694.4,155.0],[714.9,151.5],[731.2,131.5],[752.9,131.2],[774.1,120.4],[798.5,153.1],[808.7,160.3],[823.9,160.9],[834.2,149.9],[834.5,99.7],[827.5,64.0],[808.6,40.4],[793.5,33.0],[772.1,30.5],[782.0,14.4],[782.3,-1.2],[766.9,-15.2],[746.7,-11.2],[734.1,9.1],[701.1,32.5],[663.7,28.5],[604.2,34.1],[590.0,30.5],[556.2,33.2],[550.2,40.5],[550.0,68.5]], detailPhone: true, brightness: 0.95 },
+        model: { url: "./assets/walk/chinatown.glb?v=20261224a", parts: "./assets/walk/chinatown-movers.glb?v=20261224a", town: "./assets/walk/paeru-town.glb?v=20261224b", detail: "./assets/walk/chinatown-detail.glb?v=20261224a", harbor: "./assets/walk/harbor.glb?v=20261224a", harborMap: "./assets/walk/harbor-map.webp?v=20261224a", detailFar: 150, harborDrop: [[553.7,75.3],[687.9,115.5],[679.6,137.0],[694.4,155.0],[714.9,151.5],[731.2,131.5],[752.9,131.2],[774.1,120.4],[798.5,153.1],[808.7,160.3],[823.9,160.9],[834.2,149.9],[834.5,99.7],[827.5,64.0],[808.6,40.4],[793.5,33.0],[772.1,30.5],[782.0,14.4],[782.3,-1.2],[766.9,-15.2],[746.7,-11.2],[734.1,9.1],[701.1,32.5],[663.7,28.5],[604.2,34.1],[590.0,30.5],[556.2,33.2],[550.2,40.5],[550.0,68.5]], detailPhone: true, brightness: 0.95 },
         // 자유공원도 같은 장면이에요(아래 jayu-park 의 walk.scene). 맥아더 장군 동상은 지도 모형을 실제 자리·땅 높이에 세워요.
         neighbors: [{ id: "macarthur-statue", baseSpot: "mac-base", solid: true }],
         fragments: [
@@ -1687,7 +1687,7 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         startLook: "f-bell", startPitch: .1, startDistance: 7.5,
         ambience: "바다 바람 갈매기 물결 공원",
-        model: { url: "./assets/walk/ara.glb?v=20261223g", parts: "./assets/walk/ara-movers.glb?v=20261223g", town: "./assets/walk/ara-town.glb?v=20261224a", brightness: 0.95 },
+        model: { url: "./assets/walk/ara.glb?v=20261223g", parts: "./assets/walk/ara-movers.glb?v=20261223g", town: "./assets/walk/ara-town.glb?v=20261224b", brightness: 0.95 },
         neighbors: [{ id: "yeongjong-bridge", at: [-2295, 1564.5], sink: 3.6, clear: true }],   // 영종대교 모형을 실제 방향·거리(약 2.8 km)에 세워요
         fragments: [
           { spot: "f-name", title: "정서진이라는 이름", text: "정서진(正西津)은 '정확히 서쪽에 있는 나루'라는 뜻이에요. 서울 광화문에서 서쪽으로 곧장 가면 닿는 바닷가라는 뜻으로, 2011년에 붙인 이름이에요. 동해 강릉의 정동진과 짝을 이뤄요.", michu: "해 뜨는 정동진, 해 지는 정서진! 돌 위의 은빛 공은 해를 나타낸대." },
