@@ -325,6 +325,11 @@ if (uNight > 0.) {${nightLamp("4.", "12.5", "2.1")} diffuseColor.rgb = mix(diffu
   return material;
 }
 
+const _ball = new THREE.Sphere(), _mat = new THREE.Matrix4();
+function around(geo, R, from, count) {                                             // 이 묶음을 모두 감싸는 공(화면 밖이면 그리지 않게)
+  if (!geo.boundingSphere) geo.computeBoundingSphere(); const out = new THREE.Sphere().makeEmpty();
+  for (let i = 0; i < count; i++) out.union(_ball.copy(geo.boundingSphere).applyMatrix4(_mat.fromArray(R, from + i * 23))); return out;
+}
 /** 나무·꽃나무를 칸마다 묶어 세워요. 돌려주는 update(카메라) 가 가까운 칸만 잎이 많은 나무로 바꿔요. */
 export function makeFoliage(data, { uniforms, sight, low }) {
   const UP = new THREE.Vector3(0, 1, 0), slope = new THREE.Vector3(), tilt = new THREE.Quaternion(), group = new THREE.Group(), SIZE = 40, tiles = new Map(), colour = new THREE.Color(), pose = new THREE.Object3D(), rand = random(915);
@@ -343,6 +348,8 @@ export function makeFoliage(data, { uniforms, sight, low }) {
     const kind = BUSHES[k] || "shrub", tint = hue || PALETTE[kind]?.[Math.floor(rand() * PALETTE[kind].length)] || "#ffffff";
     put("bush", kind, { x, y, z, sx: r, sy: r * ratio, yaw: yaw ?? rand() * 6.283, tint, light: .9 + rand() * .18, deep: kind === "hedge" ? ratio * .8 : 0, lean: gx || gz ? [gx, gz] : null });      // lean: 비탈에 선 덤불은 땅 기울기만큼 기울어요
   }
+  // 나무 자리·빛깔·껍질 색·종류를 장면 전체에서 한 묶음에 담아 나눠 써요: 칸마다 작은 자료를 네 개씩(수천 개) 만들지 않아요
+  const ROW = 23, total = [...tiles.values()].reduce((n, t) => { for (const v of t.sets.values()) n += v.length; return n; }, 0), rows = new THREE.InstancedInterleavedBuffer(new Float32Array(Math.max(1, total) * ROW), ROW, 1); let at = 0;
   const list = [];
   for (const tile of tiles.values()) {
     const crowns = []; for (const [name, items] of tile.sets) if (name.startsWith("tree")) for (const o of items) { const h = o.sy * 10; crowns.push(o.x, o.y + h * .28, o.z, h * .40, h * .78); }   // 갓: 밑동 위 높이·반지름·두께
@@ -352,19 +359,19 @@ export function makeFoliage(data, { uniforms, sight, low }) {
       // 같은 칸에서도 나무 모양이 되풀이되지 않게 두 모양을 번갈아 써요(휴대폰은 하나).
       const variants = family === "tree" && !low && items.length > 3 ? 2 : 1;
       for (let part = 0; part < variants; part++) {
-        const mine = items.filter((_, i) => i % variants === part), seed = (tile.hash + part) % 3 + 1;
+        const mine = items.filter((_, i) => i % variants === part), seed = (tile.hash + part) % 3 + 1, from = at * ROW, R = rows.array; at += mine.length;
+        mine.forEach((o, i) => {
+          pose.position.set(o.x - tile.x, o.y, o.z - tile.z); pose.rotation.set(0, o.yaw, 0); if (o.lean) pose.quaternion.premultiply(tilt.setFromUnitVectors(UP, slope.set(-o.lean[0], 1, -o.lean[1]).normalize())); pose.scale.set(o.sx, o.sy, o.deep ? o.sx * o.deep : o.sx); pose.updateMatrix();
+          const q = from + i * ROW; pose.matrix.toArray(R, q); colour.set(o.tint).multiplyScalar(o.light).toArray(R, q + 16); bark.toArray(R, q + 19); R[q + 22] = KIND_K[kind] ?? 0;
+        });
         for (const [box, detail] of [[near, 1], [far, 0]]) {
           if (!detail && kind === "grass") continue;
           const base = shape(family, kind, seed, detail), geo = new THREE.BufferGeometry();
           for (const a of Object.keys(base.attributes)) geo.setAttribute(a, base.attributes[a]); geo.setIndex(base.index);
-          geo.setAttribute("barkTint", new THREE.InstancedBufferAttribute(new Float32Array(mine.length * 3), 3));
-          geo.setAttribute("kindK", new THREE.InstancedBufferAttribute(new Float32Array(mine.length).fill(KIND_K[kind] ?? 0), 1));
-          const mesh = new THREE.InstancedMesh(geo, material, mine.length); mesh.customDepthMaterial = depth;
-          mine.forEach((o, i) => {
-            pose.position.set(o.x - tile.x, o.y, o.z - tile.z); pose.rotation.set(0, o.yaw, 0); if (o.lean) pose.quaternion.premultiply(tilt.setFromUnitVectors(UP, slope.set(-o.lean[0], 1, -o.lean[1]).normalize())); pose.scale.set(o.sx, o.sy, o.deep ? o.sx * o.deep : o.sx); pose.updateMatrix();
-            mesh.setMatrixAt(i, pose.matrix); mesh.setColorAt(i, colour.set(o.tint).multiplyScalar(o.light)); bark.toArray(geo.attributes.barkTint.array, i * 3);
-          });
-          mesh.receiveShadow = !!detail; mesh.castShadow = family === "tree" ? !!detail || !low : !!detail && !low && kind !== "grass" && kind !== "reed"; mesh.computeBoundingSphere();
+          geo.setAttribute("barkTint", new THREE.InterleavedBufferAttribute(rows, 3, from + 19)); geo.setAttribute("kindK", new THREE.InterleavedBufferAttribute(rows, 1, from + 22));
+          const mesh = new THREE.InstancedMesh(geo, material, 0); mesh.customDepthMaterial = depth; mesh.count = mine.length;
+          mesh.boundingSphere = around(base, R, from, mine.length); mesh.instanceMatrix = new THREE.InterleavedBufferAttribute(rows, 16, from); mesh.instanceColor = new THREE.InterleavedBufferAttribute(rows, 3, from + 16);
+          mesh.receiveShadow = !!detail; mesh.castShadow = family === "tree" ? !!detail || !low : !!detail && !low && kind !== "grass" && kind !== "reed";
           mesh.userData.camSkip = true; (detail || family === "tree" || kind === "reed" ? box : low_).add(mesh);
         }
       }

@@ -8,7 +8,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261224-w340";
+import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261224-w343";
 import { makeNightArt, townLamps, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261224-w329";
 import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, skyMaterial, createWeather, makeUmbrella, findLamps, makeLampGlow } from "./walk-weather.js?v=20261224-w340";
 import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
@@ -603,7 +603,15 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   // 칸 금은 장면마다 정해 둔 자리(phase)에 맞춰요: 장면 끝이 몇 cm 달라져도 나선 계단·난간의 칸 나눔이 그대로예요
   const snap = (v, p) => (phase ? Math.floor((v - p) / CELL) * CELL + p : v), x0 = snap(box.min.x - 1, phase?.[0]), z0 = snap(box.min.z - 1, phase?.[1]);
   const W = Math.ceil((box.max.x + 1 - x0) / CELL), H = Math.ceil((box.max.z + 1 - z0) / CELL);
-  const layers = new Int16Array(W * H * LAYERS).fill(NOV);
+  // 칸마다 높이를 여섯 층까지 적지만, 거의 모든 칸은 한두 층뿐이에요: 두 층은 바로 두고, 셋째 층부터는 그런 칸이 있는 자리(64칸 묶음)에만 자리를 만들어요
+  const lay2 = new Int16Array(W * H * 2).fill(NOV), pageOf = new Int32Array(((W * H) >> 6) + 1), MORE = LAYERS - 2, PAGE = 64 * MORE; let more = new Int16Array(PAGE * 256).fill(NOV), pages = 1;   // pageOf 0 = 아직 없음
+  const lay = (cell, k) => { if (k < 2) return lay2[cell * 2 + k]; const p = pageOf[cell >> 6]; return p ? more[p * PAGE + (cell & 63) * MORE + k - 2] : NOV; };
+  const setLay = (cell, k, y) => {
+    if (k < 2) { lay2[cell * 2 + k] = y; return; }
+    let p = pageOf[cell >> 6]; if (!p) { if (y === NOV) return; if ((pages + 1) * PAGE > more.length) { const m = new Int16Array(more.length + Math.max(PAGE * 256, more.length >> 1)).fill(NOV); m.set(more); more = m; } p = pageOf[cell >> 6] = pages++; }
+    more[p * PAGE + (cell & 63) * MORE + k - 2] = y;
+  };
+  const layS = (q) => { const cell = (q / LAYERS) | 0; return lay(cell, q - cell * LAYERS); };
   const wallLo = new Int16Array(W * H).fill(32767), wallHi = new Int16Array(W * H).fill(NOV);
   const topY = new Int16Array(W * H).fill(NOV);
   const minWalkC = cmY(minWalkY), UPC = Math.round(STEP_UP * 100), DOWNC = Math.round(STEP_DOWN * 100);
@@ -627,20 +635,20 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   const addLayer = (cell, ym) => {
     const y = cmY(ym);
     if (y > topY[cell]) topY[cell] = y;
-    const o = cell * LAYERS; let free = -1;
+    let free = -1;
     for (let k = 0; k < LAYERS; k++) {
-      const v = layers[o + k];
+      const v = lay(cell, k);
       if (v === NOV) { if (free < 0) free = k; continue; }
-      if (Math.abs(v - y) < 25) { if (y > v) layers[o + k] = y; return; }
+      if (Math.abs(v - y) < 25) { if (y > v) setLay(cell, k, y); return; }
     }
-    if (free >= 0) { layers[o + free] = y; return; }
+    if (free >= 0) { setLay(cell, free, y); return; }
     // 칸이 꽉 찼고 걸을 수 없을 만큼 낮은 층(minWalkY 아래)이 섞여 있으면 그 층부터 비워요: 높은 역 승강장이 아래층 바닥에 밀려나지 않게
-    let loK = -1; for (let k = 0; k < LAYERS; k++) if (layers[o + k] < minWalkC && (loK < 0 || layers[o + k] < layers[o + loK])) loK = k;
-    if (loK >= 0) { if (y > layers[o + loK]) layers[o + loK] = y; return; }
+    let loK = -1; for (let k = 0; k < LAYERS; k++) if (lay(cell, k) < minWalkC && (loK < 0 || lay(cell, k) < lay(cell, loK))) loK = k;
+    if (loK >= 0) { if (y > lay(cell, loK)) setLay(cell, loK, y); return; }
     // 칸이 꽉 찼으면(패루 지붕·들보처럼 머리 위 면이 여럿) 가장 높은 층을 이 낮은 면으로 바꿔요:
     // 삼각형 순서(압축으로 섞여요)에 따라 발밑 계단이 빠져 길이 막히던 문제(2026-12-14)
-    let hiK = 0; for (let k = 1; k < LAYERS; k++) if (layers[o + k] > layers[o + hiK]) hiK = k;
-    if (y < layers[o + hiK]) layers[o + hiK] = y;
+    let hiK = 0; for (let k = 1; k < LAYERS; k++) if (lay(cell, k) > lay(cell, hiK)) hiK = k;
+    if (y < lay(cell, hiK)) setLay(cell, hiK, y);
   };
   const addWall = (x, z, lo, hi) => {
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
@@ -695,8 +703,8 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
             if (u < -0.02 || v < -0.02 || u + v > 1.02) continue;
             const yy = a.y + u * (b.y - a.y) + v * (c.y - a.y);
             if (bury) {   // 동산 바닥이 덮은 칸: 그 밑(묻힌 원래 땅)은 걷지 않아요 — 미추가 흙 속으로 걸어 들어가지 않게
-              const o = (j * W + i) * LAYERS, yc = cmY(yy);
-              for (let k = 0; k < LAYERS; k++) { const lv = layers[o + k]; if (lv !== NOV && lv < yc - 30 && yc - lv < 450) layers[o + k] = NOV; }
+              const o = j * W + i, yc = cmY(yy);
+              for (let k = 0; k < LAYERS; k++) { const lv = lay(o, k); if (lv !== NOV && lv < yc - 30 && yc - lv < 450) setLay(o, k, NOV); }
             }
             addLayer(j * W + i, yy); if (bank) noStand[j * W + i] = 1;
           }
@@ -742,21 +750,22 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   const strict = !!fences?.length;
   const sinks = (cell, hc, y) => {
     if (!strict || y >= hc - 30) return false;
-    for (let k = 0; k < LAYERS; k++) { const v = layers[cell * LAYERS + k]; if (v !== NOV && v >= hc - 30 && v <= hc + UPC && v - y < 150 && walled(cell, v)) return true; }
+    for (let k = 0; k < LAYERS; k++) { const v = lay(cell, k); if (v !== NOV && v >= hc - 30 && v <= hc + UPC && v - y < 150 && walled(cell, v)) return true; }
     return false;
   };
   // 높이 h 에서 (x, z) 로 갈 때 디딜 높이. 오를 수 있는 가장 높은 층을 고릅니다(그래야 다리 끝에서 다리 위로 올라가요). 못 가면 null.
+  const has = (bits, q) => (bits[q >> 5] >>> (q & 31)) & 1;   // 칸 × 층마다 예·아니요 하나: 한 비트씩만 써요
   let home = null;   // 돌아 나올 수 있는 자리(칸 × 층). 건물 속처럼 들어가면 못 나오는 자리는 벽으로 봐요 (findHome)
   const surface = (x, z, h) => {
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
     if (i < 0 || j < 0 || i >= W || j >= H) return null;
     const cell = j * W + i, hc = cmY(h), dn = downOf(cell); let best = NOV, bk = 0;
     for (let k = 0; k < LAYERS; k++) {
-      const y = layers[cell * LAYERS + k];
+      const y = lay(cell, k);
       if (y === NOV || y > hc + UPC || y < hc - dn || y < minWalkC || walled(cell, y)) continue;
       if (y > best) { best = y; bk = k; }
     }
-    return best === NOV || sinks(cell, hc, best) || (home && !home[cell * LAYERS + bk]) ? null : best / 100;
+    return best === NOV || sinks(cell, hc, best) || (home && !has(home, cell * LAYERS + bk)) ? null : best / 100;
   };
   // 대각선으로 놓인 벽은 칸이 모서리만 맞닿아요. 그 모서리 사이로 건물 속에 새어 들지 않게 막아요(2026-12-17)
   const pinched = (ax, az, bx, bz, h) => Math.floor((ax - x0) / CELL) !== Math.floor((bx - x0) / CELL) && Math.floor((az - z0) / CELL) !== Math.floor((bz - z0) / CELL) && surface(bx, az, h) === null && surface(ax, bz, h) === null;
@@ -766,7 +775,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     if (i < 0 || j < 0 || i >= W || j >= H) return hint;
     const cell = j * W + i; let best = null, shut = null;
     for (let k = 0; k < LAYERS; k++) {
-      const yc = layers[cell * LAYERS + k];
+      const yc = lay(cell, k);
       if (yc === NOV) continue;
       const y = yc / 100;
       if (walled(cell, yc)) { if (Math.abs(y - hint) < .8) shut = y; continue; }
@@ -784,8 +793,8 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
         if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r || i < 0 || j < 0 || i >= W || j >= H) continue;
         const cell = j * W + i;
         for (let k = 0; k < LAYERS; k++) {
-          const yc = layers[cell * LAYERS + k];
-          if (yc === NOV || yc < minWalkC || walled(cell, yc) || (home && !home[cell * LAYERS + k])) continue;
+          const yc = lay(cell, k);
+          if (yc === NOV || yc < minWalkC || walled(cell, yc) || (home && !has(home, cell * LAYERS + k))) continue;
           const y = yc / 100, d = (i - ci) ** 2 + (j - cj) ** 2 + Math.abs(y - hint);
           if (d < bestD) { bestD = d; best = [x0 + (i + 0.5) * CELL, z0 + (j + 0.5) * CELL, y]; }
         }
@@ -828,37 +837,37 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   const layerFor = (cell, hc) => {     // hc: cm
     let best = -1, by = NOV; const dn = downOf(cell);
     for (let k = 0; k < LAYERS; k++) {
-      const y = layers[cell * LAYERS + k];
+      const y = lay(cell, k);
       if (y === NOV || y > hc + UPC || y < hc - dn || y < minWalkC || walled(cell, y)) continue;
       if (y > by) { by = y; best = k; }
     }
-    return best >= 0 && (sinks(cell, hc, by) || (home && !home[cell * LAYERS + best])) ? -1 : best;
+    return best >= 0 && (sinks(cell, hc, by) || (home && !has(home, cell * LAYERS + best))) ? -1 : best;
   };
   // 갇히는 자리 없애기: 들를 곳(출발점·조각·타는 곳)에서 거꾸로 거슬러, 그곳들로 걸어 돌아올 수 있는 칸만 남겨요.
   // 건물 속·담 사이처럼 한번 들어가면 못 나오는 칸은 벽과 같아져요. 화면이 멈칫하지 않게 조금씩 나눠 셈해요(2026-12-17).
   let homeRun = 0;
   const findHome = async (seeds, rest = null) => {
     home = null; const run = ++homeRun;
-    const mark = new Uint8Array(W * H * LAYERS); let queue = new Int32Array(1 << 16), head = 0, tail = 0, t0 = performance.now();
-    const put = (s) => { if (mark[s]) return; mark[s] = 1; if (tail === queue.length) { const q = new Int32Array(queue.length * 2); q.set(queue); queue = q; } queue[tail++] = s; };
+    const mark = new Uint32Array(((W * H * LAYERS) >> 5) + 1); let queue = new Int32Array(1 << 16), head = 0, tail = 0, seen = 0, t0 = performance.now();
+    const put = (s) => { if (has(mark, s)) return; mark[s >> 5] |= 1 << (s & 31); if (tail === queue.length && head > queue.length >> 1) { queue.copyWithin(0, head, tail); seen += head; tail -= head; head = 0; } if (tail === queue.length) { const q = new Int32Array(queue.length * 2); q.set(queue); queue = q; } queue[tail++] = s; };
     const stands = (cell, y) => y !== NOV && y >= minWalkC && !walled(cell, y);
     for (const [x, z, y] of seeds) {
       const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL); if (i < 0 || j < 0 || i >= W || j >= H) continue;
       const cell = j * W + i; let b = -1, bd = 250;
-      for (let k = 0; k < LAYERS; k++) { const v = layers[cell * LAYERS + k]; if (stands(cell, v) && Math.abs(v - cmY(y)) < bd) { bd = Math.abs(v - cmY(y)); b = k; } }
+      for (let k = 0; k < LAYERS; k++) { const v = lay(cell, k); if (stands(cell, v) && Math.abs(v - cmY(y)) < bd) { bd = Math.abs(v - cmY(y)); b = k; } }
       if (b >= 0) put(cell * LAYERS + b);
     }
     if (!tail) return null;
     while (head < tail) {
       if (rest && (head & 1023) === 0 && performance.now() - t0 > 5) { await rest(); if (run !== homeRun) return null; t0 = performance.now(); }
-      const s = queue[head++], cell = (s / LAYERS) | 0, i = cell % W, j = (cell / W) | 0, k = s % LAYERS, y = layers[s];
+      const s = queue[head++], cell = (s / LAYERS) | 0, i = cell % W, j = (cell / W) | 0, k = s % LAYERS, y = lay(cell, k);
       for (let q = 0; q < 4; q++) {
         const ni = i + NB[q][0], nj = j + NB[q][1]; if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
-        const o = (nj * W + ni) * LAYERS;
-        for (let m = 0; m < LAYERS; m++) { const v = layers[o + m]; if (mark[o + m] || v === NOV || y > v + UPC || y < v - DOWNC || !stands(nj * W + ni, v)) continue; if (layerFor(cell, v) === k) put(o + m); }
+        const nc = nj * W + ni, o = nc * LAYERS;
+        for (let m = 0; m < LAYERS; m++) { const v = lay(nc, m); if (v === NOV || has(mark, o + m) || y > v + UPC || y < v - DOWNC || !stands(nj * W + ni, v)) continue; if (layerFor(cell, v) === k) put(o + m); }
       }
     }
-    home = mark; return tail;
+    home = mark; return seen + tail;
   };
   const NB = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
   const center = (cell) => [x0 + ((cell % W) + 0.5) * CELL, z0 + (Math.floor(cell / W) + 0.5) * CELL];
@@ -890,7 +899,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
       const hc = cmY(th ?? sh), okAt = (i, j) => {
         if (i < 0 || j < 0 || i >= W || j >= H) return false;
         const cell = j * W + i;
-        for (let k = 0; k < LAYERS; k++) { const y = layers[cell * LAYERS + k]; if (y !== NOV && y >= minWalkC && Math.abs(y - hc) < 450 && !walled(cell, y)) return true; }
+        for (let k = 0; k < LAYERS; k++) { const y = lay(cell, k); if (y !== NOV && y >= minWalkC && Math.abs(y - hc) < 450 && !walled(cell, y)) return true; }
         return false;
       };
       if (!okAt(ti, tj)) {
@@ -921,7 +930,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
       const s = pop(), ss = slotOf(s, false);
       if (ss < 0 || hClosed[ss]) continue; // 더 짧은 길로 이미 다녀간 자리
       hClosed[ss] = 1; expanded++;
-      const cell = (s / LAYERS) | 0, i = cell % W, j = (cell / W) | 0, y = layers[s];
+      const cell = (s / LAYERS) | 0, i = cell % W, j = (cell / W) | 0, y = layS(s);
       const hh = hfun(i, j);
       if (hh < bestH) { bestH = hh; bestS = s; }
       if (i === ti && j === tj && (thc === null || Math.abs(y - thc) < 150)) { bestS = s; break; }
@@ -934,7 +943,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
         if (di && dj && (layerFor(j * W + ni, y) < 0 || layerFor(nj * W + i, y) < 0)) continue; // 모서리 가로지르기 금지
         const ns = ncell * LAYERS + nk, sl = slotOf(ns, true);
         if (sl < 0 || hClosed[sl]) continue;
-        const ng = g0 + cost + Math.abs(layers[ns] - y) * 0.02;
+        const ng = g0 + cost + Math.abs(lay(ncell, nk) - y) * 0.02;
         if (hG[sl] <= ng) continue;
         hG[sl] = ng; hPar[sl] = s; push(ns, ng + hfun(ni, nj) * HWT);
       }
@@ -943,7 +952,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     // 거꾸로 따라가 칸 가운데 점들을 모으고, 곧장 갈 수 있는 곳은 건너뛰어 길을 곧게 폅니다.
     const raw = [];
     for (let s = bestS, n = 0; s >= 0 && n < 100000; n++) {
-      const c = center((s / LAYERS) | 0); raw.push([c[0], c[1], layers[s] / 100]); if (s === start) break;
+      const c = center((s / LAYERS) | 0); raw.push([c[0], c[1], layS(s) / 100]); if (s === start) break;
       const sl = slotOf(s, false); s = sl < 0 ? -1 : hPar[sl];
     }
     raw.reverse();
@@ -968,11 +977,11 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   const liftAt = (x, z, y, ref) => {
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
     if (i < 0 || j < 0 || i >= W || j >= H) return null;
-    const o = (j * W + i) * LAYERS, yc = y * 100; let best = NOV;
+    const o = j * W + i, yc = y * 100; let best = NOV;
     for (let k = 0; k < LAYERS; k++) {
-      const v = layers[o + k]; if (v === NOV || v < minWalkC) continue;
+      const v = lay(o, k); if (v === NOV || v < minWalkC) continue;
       if (v <= yc) return null;                                                                   // 카메라 밑에 바닥이 있으면 땅속이 아니에요
-      if (v < (ref + (home && home[o + k] || noStand[j * W + i] ? 11 : 3.2)) * 100 && v > best) best = v;
+      if (v < (ref + (home && has(home, o * LAYERS + k) || noStand[o] ? 11 : 3.2)) * 100 && v > best) best = v;
     }
     return best === NOV ? null : best / 100;
   };
@@ -981,7 +990,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / .5)); let g = h * 100;
     for (let q = 1; q <= n; q++) {
       const i = Math.floor((ax + (bx - ax) * q / n - x0) / CELL), j = Math.floor((az + (bz - az) * q / n - z0) / CELL); if (i < 0 || j < 0 || i >= W || j >= H) return null;
-      const o = (j * W + i) * LAYERS; let best = NOV; for (let k = 0; k < LAYERS; k++) { const v = layers[o + k]; if (v !== NOV && Math.abs(v - g) < 90 && (best === NOV || Math.abs(v - g) < Math.abs(best - g))) best = v; }
+      const o = j * W + i; let best = NOV; for (let k = 0; k < LAYERS; k++) { const v = lay(o, k); if (v !== NOV && Math.abs(v - g) < 90 && (best === NOV || Math.abs(v - g) < Math.abs(best - g))) best = v; }
       if (best === NOV) return null; g = best;
     }
     return g / 100;
@@ -991,13 +1000,13 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
     if (i < 0 || j < 0 || i >= W || j >= H) return null;
     let best = null;
-    for (let k = 0; k < LAYERS; k++) { const yc = layers[(j * W + i) * LAYERS + k]; if (yc === NOV) continue; const y = yc / 100; if (Math.abs(y - h) < 1.5 && (best === null || Math.abs(y - h) < Math.abs(best - h))) best = y; }
+    for (let k = 0; k < LAYERS; k++) { const yc = lay(j * W + i, k); if (yc === NOV) continue; const y = yc / 100; if (Math.abs(y - h) < 1.5 && (best === null || Math.abs(y - h) < Math.abs(best - h))) best = y; }
     return best;
   };
   // 걷는 사람의 길 짜기(planWalk): (x, z) 의 모든 바닥 높이와, 높이 y 에 선 몸이 벽·나무줄기·서 있는 사람에 걸리는지
   const floorsAt = (x, z) => {
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL), L = [];
-    if (i >= 0 && j >= 0 && i < W && j < H) for (let k = 0; k < LAYERS; k++) { const y = layers[(j * W + i) * LAYERS + k]; if (y !== NOV && y >= minWalkC) L.push(y / 100); }
+    if (i >= 0 && j >= 0 && i < W && j < H) for (let k = 0; k < LAYERS; k++) { const y = lay(j * W + i, k); if (y !== NOV && y >= minWalkC) L.push(y / 100); }
     return L;
   };
   const wallAt = (x, z, y) => {
@@ -1015,7 +1024,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
     if (i < 0 || j < 0 || i >= W || j >= H) return null;
     const cell = j * W + i, hc = cmY(h) + 130; let best = null;
-    for (let k = 0; k < LAYERS; k++) { const y = layers[cell * LAYERS + k]; if (y !== NOV && y > hc && (best === null || y < best)) best = y; }
+    for (let k = 0; k < LAYERS; k++) { const y = lay(cell, k); if (y !== NOV && y > hc && (best === null || y < best)) best = y; }
     return best;
   };
   const ceilingAbove = (x, z, h) => {
@@ -1035,7 +1044,8 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     for (let i = 0; i < w * h; i++) { px[i * 4] = A[i] >> 8; px[i * 4 + 1] = A[i] & 255; px[i * 4 + 3] = 255; }
     return { px, w, h, x0, z0, sx: w * k * CELL, sz: h * k * CELL };
   };
-  const api = { dump: () => ({ W, H, x0, z0, cell: CELL, layers, home, n: LAYERS }), topMap, findHome, pinched, surface, dropAt, nearest, findPath, pathStats, camBlocked, liftAt, slopeAt, floorNear, floorsAt, wallAt, addObject, ceilingAbove, cell: CELL, rev: 0 };
+  const api = { dump: () => {   // 시험 도구용: 다 펼친 꼴
+    const layers = new Int16Array(W * H * LAYERS), h = home && new Uint8Array(W * H * LAYERS); for (let q = 0; q < layers.length; q++) { layers[q] = layS(q); if (h) h[q] = has(home, q); } return { W, H, x0, z0, cell: CELL, layers, home: h, n: LAYERS }; }, topMap, findHome, pinched, surface, dropAt, nearest, findPath, pathStats, camBlocked, liftAt, slopeAt, floorNear, floorsAt, wallAt, addObject, ceilingAbove, cell: CELL, rev: 0 };
   return api;
 }
 
@@ -1461,16 +1471,17 @@ const beamTexture = () => {
   const g = ctx.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, "rgba(255,220,120,0)"); g.addColorStop(0.45, "rgba(255,214,100,.1)"); g.addColorStop(0.88, "rgba(255,206,90,.3)"); g.addColorStop(1, "rgba(255,206,90,.12)");   // 위는 사라지고 땅에 닿는 곳도 살짝 흐리게
   ctx.fillStyle = g; ctx.fillRect(0, 0, 4, 128); return new THREE.CanvasTexture(c);
 };
+const FRAG = { orb: new THREE.IcosahedronGeometry(0.42, 2), beam: new THREE.CylinderGeometry(0.35, 0.9, 40, 16, 1, true), ring: new THREE.RingGeometry(1.2, 1.5, 48) };   // 조각 수십 개가 한 모양을 나눠 써요
 function makeFragment(spotPos) {
   const g = new THREE.Group(); g.position.copy(spotPos);
-  const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 2), new THREE.MeshStandardMaterial({ color: 0xffe08a, emissive: 0xffb830, emissiveIntensity: 2.2, roughness: 0.3 }));
+  const orb = new THREE.Mesh(FRAG.orb, new THREE.MeshStandardMaterial({ color: 0xffe08a, emissive: 0xffb830, emissiveIntensity: 2.2, roughness: 0.3 }));
   orb.position.y = 1.6; g.add(orb);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: orbTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
   glow.scale.setScalar(2.2); glow.material.opacity = 0.75; orb.add(glow);   // 밝은 바닥에서 화면을 하얗게 태우지 않게
-  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.9, 40, 16, 1, true), new THREE.MeshBasicMaterial({
+  const beam = new THREE.Mesh(FRAG.beam, new THREE.MeshBasicMaterial({
     map: beamTexture(), color: 0xffd76a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide, fog: false }));   // 앞면만: 두 번 더해져 하얗게 뜨지 않게, 금빛으로
   beam.position.y = 20; g.add(beam);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.5, 48), new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
+  const ring = new THREE.Mesh(FRAG.ring, new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08; g.add(ring);
   g.userData = { orb, glow, beam, ring, phase: Math.random() * 6 };
   return g;
@@ -1478,7 +1489,7 @@ function makeFragment(spotPos) {
 
 // ── 열기 · 닫기 ────────────────────────────────────────────────────────────
 const pendingWorlds = new Map();   // 불러오는 중인 장면: 같은 곳을 두 번 열어도 한 번만 받아 만들어요(두 벌이 메모리에 남지 않게)
-// 열다가 기기 메모리가 모자라 화면이 통째로 꺼졌으면(표시가 남아 있어요) 다음에는 그 장면을 가볍게 열어요: 잔손질 층과 간판 그림을 줄여요. 새 버전이 나오면 다시 온전하게 열어 봐요.
+// 열거나 걷다가 기기 메모리가 모자라 화면이 통째로 꺼졌으면(표시가 남아 있어요) 다음에는 그 장면을 가볍게 열어요: 잔손질 층과 간판 그림을 줄여요. 새 버전이 나오면 다시 온전하게 열어 봐요.
 const guard = {
   key: "incheongo.walk.guard", ver: new URL(import.meta.url).search, timer: 0,
   read() { try { const o = JSON.parse(localStorage.getItem(this.key) || "{}"); return o.ver === this.ver ? o : { ver: this.ver, light: [] }; } catch { return { ver: this.ver, light: [] }; } },
@@ -1487,7 +1498,7 @@ const guard = {
   ok(wait = 0) { clearTimeout(this.timer); this.timer = setTimeout(() => { const o = this.read(); if (o.try) { delete o.try; this.write(o); } }, wait); },
 };
 addEventListener("pagehide", () => { const o = guard.read(); if (o.try) { delete o.try; guard.write(o); } });
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { const o = guard.read(); if (o.try) { delete o.try; guard.write(o); } } });
+document.addEventListener("visibilitychange", () => { const o = guard.read(); if (document.visibilityState === "hidden") { if (o.try) { delete o.try; guard.write(o); } } else if (ui && !ui.wrap.hidden && wantedScene && !o.try) { o.try = wantedScene; guard.write(o); } });
 let lightWalk = false;
 function loadWorld(def) {
   if (cache.has(def.id)) { const hit = cache.get(def.id); cache.delete(def.id); cache.set(def.id, hit); return Promise.resolve(hit); }   // 방금 쓴 장면을 맨 뒤로
@@ -1636,7 +1647,7 @@ async function buildWorld(def) {
   if (extras.stairArt?.length) {
     root.add(stairMurals(extras.stairArt));
   }
-  if (Array.isArray(extras.signs) && extras.signs.length) root.add(makeSigns(extras.signs));   // 가게 간판·표어·안내판 글씨
+  if (Array.isArray(extras.signs) && extras.signs.length) { const sg = makeSigns(extras.signs, !def.walk?.indoor && extras.signs.length > 60); root.add(sg); root.userData.signTick = sg.userData.near || null; }   // 가게 간판·표어·안내판 글씨
   const box = new THREE.Box3().setFromObject(statics.scene);
   const near = neighborSpots(def, extras.spots);
   for (const kind of [].concat(extras.backdrop || "towers")) { const bd = makeBackdrop(kind, box, { ...extras, avoid: near }); bd.userData.layer = "city"; root.add(bd); }
@@ -1982,11 +1993,47 @@ function addArt(group, list) {
 }
 
 // 실제 가게 간판 수십 개를 큰 그림 몇 장에 모아 그려요 → 간판이 많아도 그리기 횟수는 그림 장수만큼만 늘어요.
-const SIGN_PAGES = LOW_POWER ? 10 : 8;
-function addSignSheets(group, list, paint) {
+const SIGN_PAGES = LOW_POWER ? 6 : 5, SIGN_NEAR = LOW_POWER ? 40 : 70;
+function signPixels(it) {   // 이 간판을 또렷하게 그릴 크기(점). 멀리 보이는 큰 그림도 이 크기로 그린 뒤 줄여 담아서, 다가갈 때 글자 모양이 바뀌지 않아요
+  const H = it.atlas ? THREE.MathUtils.clamp(it.h * (LOW_POWER ? 200 : 300), 96, 512) : it.vertical ? 512 : it.market ? 144 : it.h >= .9 ? 320 : it.h >= .4 ? 192 : 128, W = H * it.w / it.h, k = Math.min(1, (LOW_POWER ? 1280 : 2048) / W, 1024 / H);
+  return [Math.max(32, Math.round(W * k)), Math.max(24, Math.round(H * k))];
+}
+// 가까운 간판만 한 판씩 선명하게 그려 겹쳐 놓고, 멀어지면 그 판을 다른 간판에 물려줘요. 천 장을 다 선명하게 들고 있지 않아도 다가간 글씨는 또렷해요.
+function nearSigns(group, list, paint, density) {
+  const slots = [], scratch = document.createElement("canvas"), small = document.createElement("canvas"), dir = new THREE.Vector3(); let last = 0, want = [];
+  const items = list.filter((it) => !it.road && Array.isArray(it.at)).map((it) => ({ it, x: it.at[0], y: it.at[1], z: it.at[2], nx: Math.sin(it.yaw), nz: Math.cos(it.yaw), slot: null, da: density.get(it) || 60, d: 0, lv: 0 }));
+  const make = () => {
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(12), 3)); geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2)); geo.setIndex([0, 1, 2, 0, 2, 3]);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 })); mesh.frustumCulled = false; mesh.visible = false; mesh.name = "sign-near"; group.add(mesh); const s = { mesh, own: null }; slots.push(s); return s;
+  };
+  const drop = (o) => { const s = o.slot; if (!s) return; o.slot = null; s.own = null; s.mesh.visible = false; const t = s.mesh.material.map; if (t) { t.dispose(); s.mesh.material.map = null; } };
+  const show = (o, s) => {
+    const { it } = o; o.lv = o.d < 13 ? 2 : 1; s.mesh.material.map?.dispose(); let [w, h] = signPixels(it), c = paint(it, w, h, scratch); if (o.lv < 2) { small.width = w = Math.ceil(w / 2); small.height = h = Math.ceil(h / 2); const g = small.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(c, 0, 0, w, h); c = small; }   // 아직 조금 먼 간판은 절반 크기로
+    const fresh = !s.mesh.material.map && !s.used, tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+    renderer.initTexture(tx); tx.image = { width: w, height: h }; if (fresh) s.mesh.material.needsUpdate = true; s.used = true; s.mesh.material.map = tx; s.mesh.material.color.setScalar(it.atlas ? .86 : it.dim ?? .9);
+    const P = s.mesh.geometry.attributes.position, C = Math.cos(it.yaw) * it.w / 2, S = Math.sin(it.yaw) * it.w / 2; P.setXYZ(0, o.x - C, o.y - it.h / 2, o.z + S); P.setXYZ(1, o.x + C, o.y - it.h / 2, o.z - S); P.setXYZ(2, o.x + C, o.y + it.h / 2, o.z - S); P.setXYZ(3, o.x - C, o.y + it.h / 2, o.z + S); P.needsUpdate = true;
+    s.own = o; o.slot = s; s.mesh.visible = true;
+  };
+  return (cam, now) => {
+    if (now - last > 260) {
+      last = now; cam.getWorldDirection(dir); const S = renderer.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360)), cx = cam.position.x, cy = cam.position.y, cz = cam.position.z; want = [];
+      for (const o of items) {
+        const dx = cx - o.x, dz = cz - o.z; if (dx > 60 || dx < -60 || dz > 60 || dz < -60 || dx * o.nx + dz * o.nz <= .05) { if (o.slot) drop(o); continue; }
+        const d = Math.max(.5, Math.hypot(dx, dz, cy - o.y) - o.it.w * .4), reach = Math.min(60, S / (1.15 * o.da)) * (o.slot ? 1.15 : 1);   // 먼 그림의 촘촘함으로 모자란 거리까지만
+        if (d > reach) { if (o.slot) drop(o); continue; }
+        o.d = d + (-(dx * dir.x + dz * dir.z) < -2 ? 14 : 0); want.push(o);   // 등 뒤 간판은 나중에
+      }
+      want.sort((a, b) => a.d - b.d); for (const o of want.splice(SIGN_NEAR)) drop(o);
+    }
+    for (let n = LOW_POWER ? 1 : 3; n > 0; n--) {   // 한 화면에 한두 장씩만 그려서 멈칫하지 않아요
+      const o = want.find((q) => !q.slot || q.lv < 2 && q.d < 13); if (!o) break; show(o, o.slot || slots.find((q) => !q.own) || make());
+    }
+  };
+}
+function addSignSheets(group, list, paint, density = null) {
   const size = LOW_POWER ? 1024 : 2048, dense = LOW_POWER ? 64 : 112, faces = new Map();
   for (const it of list) {
-    const key = it.k || JSON.stringify([it.t, it.s, it.bg, it.fg, it.edge, it.w, it.h, it.vertical, it.brush]);   // k: 둘레 동네 간판 — 글자·색·가로세로 비가 비슷하면 그림을 함께 써요
+    const key = it.k || JSON.stringify([it.t, it.s, it.bg, it.fg, it.edge, it.w, it.h, it.vertical, it.brush, it.market]);   // k: 둘레 동네 간판 — 글자·색·가로세로 비가 비슷하면 그림을 함께 써요
     if (!faces.has(key)) {
       const k = Math.min(dense * (it.h < .5 ? 2.6 : it.h < .7 || it.s ? 1.6 : 1), (size - 8) / it.w, (size - 8) / it.h);
       faces.set(key, { it, W: Math.max(16, Math.round(it.w * k)), H: Math.max(16, Math.round(it.h * k)), users: [] });
@@ -1996,26 +2043,26 @@ function addSignSheets(group, list, paint) {
   // 간판이 천 가지가 넘는 동네는 그림 장수가 끝없이 늘어 메모리가 모자라 튕겼어요(2026-12-24): 장수를 정해 두고, 넘치면 둘레 동네 간판부터 촘촘함을 낮춰요
   const cap = (lightWalk ? 4 : SIGN_PAGES) * size * size * .8, sum = (own) => [...faces.values()].reduce((n, f) => n + (!f.it.k === own ? (f.W + 6) * (f.H + 6) : 0), 0), mine = sum(true), rest = sum(false);
   if (mine + rest > cap) {
-    const lo = lightWalk ? .28 : LOW_POWER ? .42 : .5, q = Math.max(lo, Math.sqrt(Math.max(0, cap - mine) / Math.max(1, rest))), o = Math.min(1, Math.max(lo, Math.sqrt(Math.max(0, cap - rest * q * q) / Math.max(1, mine))));
+    const lo = lightWalk ? .26 : .34, q = Math.max(lo, Math.sqrt(Math.max(0, cap - mine) / Math.max(1, rest))), o = Math.min(1, Math.max(lo, Math.sqrt(Math.max(0, cap - rest * q * q) / Math.max(1, mine))));
     for (const f of faces.values()) { const v = f.it.k ? q : o; f.pw = f.W; f.ph = f.H; f.W = Math.max(16, Math.round(f.W * v)); f.H = Math.max(16, Math.round(f.H * v)); }
   }
   let page = null, x = 0, y = 0, row = 0; const scratch = document.createElement("canvas");   // 간판 하나를 그리는 판은 하나를 돌려 써요(아이폰은 그림판 메모리가 넉넉하지 않아요)
   const done = (p) => {   // 한 장이 차면 바로 그래픽 메모리로 올리고 그림판은 비워요
     const tx = freeAfterUpload(new THREE.CanvasTexture(p.c), true); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
-    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(p.pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(p.uv, 2)); geo.setIndex(p.idx);
-    group.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tx, alphaTest: .5, color: new THREE.Color().setScalar(.86) })));
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(p.pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(p.uv, 2)); geo.setAttribute("color", new THREE.Float32BufferAttribute(p.col, 3)); geo.setIndex(p.idx);
+    group.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tx, alphaTest: .5, vertexColors: true })));
     try { renderer?.initTexture(tx); } catch (e) { console.warn("간판 그림을 미리 올리지 못했어요", e); }
     p.c = p.x = null;
   };
-  const open = () => { if (page) done(page); const c = document.createElement("canvas"); c.width = c.height = size; page = { c, x: c.getContext("2d"), pos: [], uv: [], idx: [] }; x = y = row = 0; };
+  const open = () => { if (page) done(page); const c = document.createElement("canvas"); c.width = c.height = size; page = { c, x: c.getContext("2d"), pos: [], uv: [], idx: [], col: [] }; x = y = row = 0; };
   open();
   for (const f of [...faces.values()].sort((a, b) => b.H - a.H)) {
     if (x + f.W + 6 > size) { x = 0; y += row + 6; row = 0; }
     if (y + f.H + 6 > size) open();
-    const art = paint(f.it, f.pw || f.W, f.ph || f.H, scratch); page.x.imageSmoothingQuality = "high"; if (!f.it.road) page.x.drawImage(art, x, y, f.W + 4, f.H + 4); page.x.drawImage(art, x + 2, y + 2, f.W, f.H);   // 둘레를 번지게 깔아 멀리서도 옆 간판 색이 섞이지 않아요
+    const [pw, ph] = density && !f.it.road ? signPixels(f.it) : [f.pw || f.W, f.ph || f.H], art = paint(f.it, pw, ph, scratch); page.x.imageSmoothingQuality = "high"; if (!f.it.road) page.x.drawImage(art, x, y, f.W + 4, f.H + 4); page.x.drawImage(art, x + 2, y + 2, f.W, f.H);   // 둘레를 번지게 깔아 멀리서도 옆 간판 색이 섞이지 않아요
     const u0 = (x + 2) / size, u1 = (x + 2 + f.W) / size, v1 = 1 - (y + 2) / size, v0 = 1 - (y + 2 + f.H) / size;
     for (const it of f.users) {
-      const n = page.pos.length / 3; page.uv.push(u0, v0, u1, v0, u1, v1, u0, v1); page.idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
+      density?.set(it, Math.min(f.W / it.w, f.H / it.h)); const n = page.pos.length / 3, dm = it.atlas ? .86 : it.dim ?? .9; for (let q = 0; q < 12; q++) page.col.push(dm); page.uv.push(u0, v0, u1, v0, u1, v1, u0, v1); page.idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
       if (it.road) { page.pos.push(...it.road.flat()); continue; }   // 길바닥 글씨: 네 모서리가 길 높이를 따라가요
       const c = Math.cos(it.yaw) * it.w / 2, s = Math.sin(it.yaw) * it.w / 2, [X, Y, Z] = it.at;
       page.pos.push(X - c, Y - it.h / 2, Z + s, X + c, Y - it.h / 2, Z - s, X + c, Y + it.h / 2, Z - s, X - c, Y + it.h / 2, Z + s);
@@ -2026,7 +2073,7 @@ function addSignSheets(group, list, paint) {
 }
 
 // 모형(꼭짓점 색)으로는 한글을 쓰기 어려워, 그림판에 써서 판(앞면만)으로 세워요. 빛을 받지 않는 재질이라 어두운 실내에서도 읽혀요.
-function makeSigns(list) {
+function makeSigns(list, lod = false) {
   const g = new THREE.Group(); g.name = "walk-signs"; const fam = '"Pretendard", "Noto Sans KR", sans-serif';
   const paint = (it, pxW, pxH, reuse) => {
     const c = reuse || document.createElement("canvas"); c.width = pxW; c.height = pxH; const x = c.getContext("2d");
@@ -2058,7 +2105,7 @@ function makeSigns(list) {
   for (const it of list) {
     if (!Array.isArray(it.at) || !(it.w > 0) || !(it.h > 0)) continue;
     if (it.art) { art.push(it); continue; }
-    if (it.atlas) { sheet.push(it); continue; }
+    if (it.atlas || lod && !it.story && !it.img && !it.road) { sheet.push(it); continue; }
     if (it.story) {
       const key = it.story + it.panel;
       if (!shops.has(key)) {
@@ -2078,7 +2125,7 @@ function makeSigns(list) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(it.w, it.h), new THREE.MeshBasicMaterial({ map: tx, fog: true, color: new THREE.Color().setScalar(it.dim ?? 0.9) }));
     m.position.set(it.at[0], it.at[1], it.at[2]); m.rotation.y = +it.yaw || 0; g.add(m);
   }
-  if (sheet.length) addSignSheets(g, sheet, paint);
+  if (sheet.length) { const density = lod ? new Map() : null; addSignSheets(g, sheet, paint, density); if (lod) g.userData.near = nearSigns(g, sheet, paint, density); }
   addArt(g, art);
   const pose = new THREE.Object3D();
   for (const {tx,items} of shops.values()) {
@@ -4118,7 +4165,7 @@ async function open(id) {
   if (world.movers && world.grid) layNearWalks(world.movers, world.grid);
   try { renderer.render(scene, camera); } catch { /* 첫 화면은 아래 그리기에서 다시 그려요 */ }   // 낮 셰이더를 먼저 엮고 나서 밤 것을 줄 세워요
   warmNight();
-  ui.loading.hidden = true; guard.ok(15000);
+  ui.loading.hidden = true;
   if (renderer.getContext().isContextLost?.()) { ui.loading.hidden = false; ui.loading.textContent = "화면을 다시 준비하고 있어요…"; }
   // 처음 걸어 보는 대원이면 미추가 차근차근 알려 줘요. 아니면 짧은 도움말만.
   if (coachSeen() || !next) { coach = null; if (tapMark) tapMark.visible = false; setHint(HINT); }
@@ -6295,15 +6342,16 @@ function frame(now) {
   sunLight.position.copy(view.target).addScaledVector(_sunNow, 200); sunLight.target.position.copy(view.target);
   // 폰: 그림자 지도는 두 장면에 한 번만 다시 그려요(그림자 켠 비용을 반으로)
   if (LOW_POWER && renderer.shadowMap.enabled) { renderer.shadowMap.autoUpdate = false; if ((qual.shN = (qual.shN || 0) + 1) % 2 === 0) renderer.shadowMap.needsUpdate = true; }
+  world.root.userData.signTick?.(camera, performance.now());   // 가까운 간판을 또렷하게
   // 입장 첫 프레임부터 새 카메라 위치로 근처 건물의 세부 장식을 표시해요.
   if (world.tiles?.length) {
     // viewFar: 산꼭대기처럼 높은 곳 장면은 멀리까지 그려요. 망원경으로 확대하면(fov 가 좁아지면) 그만큼 더 멀리
     const boost = (world.viewFar || 1) * (50 / camera.fov), far = (LOW_POWER ? 460 : 1100) * boost, fq = QUALITY[qual.level].far; lodNear.value = far * fq - 4;
     for (const tl of world.tiles) tl.o.visible = Math.hypot(tl.c.x - camera.position.x, tl.c.z - camera.position.z) - tl.r < (tl.far ? tl.far * Math.min(boost, 2) : far) * fq;
-    if (LOW_POWER) {   // 휴대폰: 30초 넘게 멀리 있던 칸의 모형은 그래픽 메모리에서 내려요 (4초마다 살펴요)
+    if (LOW_POWER) {   // 휴대폰: 15초 넘게 멀리 있던 칸의 모형은 그래픽 메모리에서 내려요 (4초마다 살펴요)
       const now = performance.now();
       for (const tl of world.tiles) if (tl.o.visible || tl.seen === undefined) tl.seen = now;   // 처음부터 안 보이던 칸도 지금부터 셉니다
-      const stale = (u) => !u.o.visible && (u.seen === 0 || now - u.seen > 30000);   // seen 0 = 이미 내려놓은 칸
+      const stale = (u) => !u.o.visible && (u.seen === 0 || now - u.seen > 15000);   // seen 0 = 이미 내려놓은 칸
       if (now - (world.gpuSweep || 0) > 4000) { world.gpuSweep = now; for (const tl of world.tiles) if (tl.solo && tl.seen && stale(tl) && tl.mates.every(stale)) for (const u of tl.mates) { if (u.seen) u.o.geometry.dispose(); u.seen = 0; } }
     }
     // 화질을 낮춰 먼 칸을 더 가까이서 숨길 때(fq < 1)는 안개도 같이 당겨요: 칸이 맑은 하늘에서 '툭' 사라지지 않게

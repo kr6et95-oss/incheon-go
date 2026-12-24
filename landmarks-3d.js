@@ -657,11 +657,11 @@ function nearRing(x, z, P, pad) {
 // ── 랜드마크 사이의 나무(map-green.js): 가까이 볼 때만, 지도 가운데 둘레의 숲·공원·가로수를 세워요 ──
 const GREEN_ZOOM = LOW_POWER ? 15.9 : 15.3, green = { root: null, matrix: null, at: null, zoom: 0, sig: "", busy: false };
 function refreshGreen() {
-  const m = landmarkLayer.map, zoom = m?.getZoom() ?? 0; if (!landmarkLayer.scene || green.busy) return; if (zoom < GREEN_ZOOM) { if (green.root) { landmarkLayer.scene.remove(green.root); disposeObject(green.root); green.root = null; green.at = null; } return; }
+  const m = landmarkLayer.map, zoom = m?.getZoom() ?? 0; if (!landmarkLayer.scene || green.busy || resting) return; if (zoom < GREEN_ZOOM) { if (green.root) { landmarkLayer.scene.remove(green.root); disposeObject(green.root); green.root = null; green.at = null; } return; }
   const source = m.getLayer("restored-buildings-3d")?.source; if (!source) return; const at = m.getCenter().toArray(), R = Math.min(820, 430 * 2 ** (16.6 - Math.min(17.2, zoom))), done = entries.filter((e) => e.restored && e.root).length, sig = `${done}|${Math.round(zoom * 2)}`;
   if (!entries.some((e) => e.restored && distanceKm(e.def.center, at) * 1000 < R + 1500)) { if (green.root) { landmarkLayer.scene.remove(green.root); disposeObject(green.root); green.root = null; } green.at = null; return; }   // 되찾은 곳이 가까이 없으면 색 지도가 보이지 않으니 셈하지 않아요
   if (green.at && green.sig === sig && distanceKm(green.at, at) * 1000 < R * .28 && green.full) return; green.busy = true;
-  Promise.all([import("./map-green.js?v=20261223-w316"), import("./walk-foliage.js?v=20261224-w340")]).then(async ([G, Leaf]) => {
+  Promise.all([import("./map-green.js?v=20261223-w316"), import("./walk-foliage.js?v=20261224-w343")]).then(async ([G, Leaf]) => {
     // 이미 터를 지어 놓은 랜드마크 둘레는 비워 둬요
     const kx = 111320 * Math.cos(at[1] * Math.PI / 180), boxes = [], rings = []; for (const e of entries) { if (!e.restored || !e.root || distanceKm(at, e.def.center) > 2.2) continue; const site = e.def.map?.site; if (site) { for (const r of site) { const P = r.map((p) => [(p[0] - at[0]) * kx, (at[1] - p[1]) * 111320]); rings.push([Math.min(...P.map((p) => p[0])) - 5, Math.min(...P.map((p) => p[1])) - 5, Math.max(...P.map((p) => p[0])) + 5, Math.max(...P.map((p) => p[1])) + 5, P]); } continue; }   // 모형이 덮는 터의 테두리를 아는 곳은 그 모양대로만 비워 숲이 바로 곁까지 이어지게 해요
       const x = (e.def.center[0] - at[0]) * kx, z = (at[1] - e.def.center[1]) * 111320; if (!e.box) { const b = new THREE.Box3(), q = new THREE.Box3(); e.root.updateMatrixWorld(true); e.root.traverse((o) => { if (o.isMesh && !o.userData.leaf && !o.userData.shadowCatcher && o.renderOrder >= 0) b.union(q.setFromObject(o)); }); e.box = b; }
@@ -671,6 +671,24 @@ function refreshGreen() {
     green.matrix = getLocalToMercatorMatrix(at); green.at = at; green.zoom = zoom; green.sig = sig; green.full = m.areTilesLoaded?.() ?? true; m.triggerRepaint();
   }).catch((e) => console.warn("지도 나무", e)).finally(() => { green.busy = false; });
 }
+
+// 걸어보기가 지도를 덮는 동안에는 지도 모형이 쥔 그래픽 메모리를 내려놓아요. 돌아오면 그릴 때 저절로 다시 올라가요(모양은 그대로).
+// 휴대폰은 모형 자료와 지도 나무까지 모두 내려놓고, 돌아오면 다시 세워요(이미 받아 둔 파일이라 금방이에요).
+let resting = false;
+function restMap() {
+  if (resting || !document.body.classList.contains("walk-open")) return; resting = true;
+  const free = (root) => root?.traverse((o) => { if (!o.isMesh || o.userData.leaf) return; o.geometry?.dispose(); for (const m of [].concat(o.material || [])) for (const v of Object.values(m || {})) if (v?.isTexture && v !== shadowTexture) v.dispose(); });
+  for (const entry of entries) {
+    if (LOW_POWER && entry.detail?.root) { const { root } = entry.detail; entry.detail = null; root.removeFromParent(); disposeObject(root); if (landmarkLayer.lastShadow === root) landmarkLayer.lastShadow = null; }
+    else free(entry.detail?.root);
+    if (LOW_POWER && entry.status === "ready" && entry.root) { const { root } = entry; entry.root = null; entry.status = "idle"; root.removeFromParent(); disposeObject(root); if (landmarkLayer.lastShadow === root) landmarkLayer.lastShadow = null; }
+    else free(entry.root);
+    entry.shadowDirty = true;
+  }
+  if (LOW_POWER && green.root) { landmarkLayer.scene?.remove(green.root); disposeObject(green.root); green.root = null; green.at = null; }
+}
+window.addEventListener("incheon-go:walk", () => setTimeout(restMap, 700));
+window.addEventListener("incheon-go:walk-closed", () => { if (!resting) return; resting = false; landmarkLayer.map?.triggerRepaint(); landmarkLayer.map?.fire?.("moveend"); });
 
 const landmarkLayer = {
   id: LAYER_ID,
@@ -718,6 +736,7 @@ const landmarkLayer = {
     preloadNearbyModels();
   },
   render(gl, args) {
+    if (resting) return;
     const matrixArray = args.defaultProjectionData?.mainMatrix || args.projectionMatrix;
     if (!matrixArray) return;
     const mapCenter = this.map.getCenter().toArray();
@@ -905,7 +924,7 @@ function loadModelRoot(def, lite, wanted = null) {
     if (/^glbkit/.test(gltf.asset?.generator || "")) gltf.scene.traverse((o) => { if (o.isMesh) o.userData.kitNormals = true; });
     return gltf;
   });
-  const leafKit = (...list) => (list.some((g) => g?.scene.userData.foliage) ? import("./walk-foliage.js?v=20261224-w340").catch((e) => { console.warn("나뭇잎", e); return null; }) : null);
+  const leafKit = (...list) => (list.some((g) => g?.scene.userData.foliage) ? import("./walk-foliage.js?v=20261224-w343").catch((e) => { console.warn("나뭇잎", e); return null; }) : null);
   if (lite) return load(def.model.map).then(async (gltf) => prepareModel(gltf, def, landmarkLayer.renderer, null, await leafKit(gltf)));
   // 받침(model.base)은 없어도 건물은 보여야 하므로, 받침을 못 받으면 건물만 세웁니다.
   const baseLoad = def.model.base
@@ -940,6 +959,7 @@ function loadModelRoot(def, lite, wanted = null) {
 
 // 가벼운 모형을 쓰는 랜드마크: 가까이(DETAIL_ZOOM 이상) 화면에 들어오면 원래 모형을 받고, 멀어지면 내려놓아요.
 function updateDetail(entry, mapCenter, zoom, view) {
+  if (resting) return;
   if (!entry.def.model?.map || entry.status !== "ready") return;
   // 받다가 실패했으면 30초 뒤 다시 해 봐요(학교 와이파이가 잠깐 끊겼을 수 있어요). retryAt 이 없는 실패는 가벼운 모형부터 못 받은 경우라 원래 모형이 이미 서 있어요.
   if (entry.detail?.status === "failed") {
