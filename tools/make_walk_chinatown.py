@@ -15,7 +15,7 @@ import os, sys, json, math
 os.environ.setdefault("GLB_AO_POINTS", "6000000")                                    # 넓은 언덕 장면이라 그늘 굽기 점을 넉넉히
 import numpy as np
 import shapely
-from glbkit import Mesh, hexcol, mix, save_parts
+from glbkit import Mesh, hexcol, mix, save_parts, foliage_on
 import chinatown_port as PORT_, chinatown_gates as GATE, chinatown_street as STREET, chinatown_sights as SIGHTS, park_sights as PARKS_, park_plaza as PLAZA_, park_ground as GROUND_, park_layout as LAYOUT_, park_corner as CORNER_
 import park_hongyemun as HONGYE_                                                                  # 벚꽃길 동쪽 끝에서 송학로를 따라 홍예문까지 (2026-12-19)
 HONGYE = True
@@ -1528,7 +1528,6 @@ def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind
                 u = (q + 0.5) * wd; p = a + t_ * u + nn * 0.04; hw_ = min(0.62, wd * 0.3)
                 if _part is not None and (_occ(p + nn * .9) or _occ(p + nn * 1.9) or _occ(p + t_ * hw_ + nn * .9) or _occ(p - t_ * hw_ + nn * .9)): continue
                 col = C["lit"] if rnd.chance(0.06) else (C["glass"] if rnd.chance(0.7) else C["glass2"])
-                if style == "jp" and (wall[0] + wall[1] < 1.0): col = hexcol("#cdbf9e")
                 p0, p1 = p - t_ * hw_, p + t_ * hw_
                 if y < H1(*(p + nn * .5)) + .62: continue
                 m.quad((p0[0], y, p0[1]), (p1[0], y, p1[1]), (p1[0], y + 1.4, p1[1]), (p0[0], y + 1.4, p0[1]), col)
@@ -1662,7 +1661,8 @@ for b in D["buildings"]:
     mark_poly(P)
 def harbor_hotel():
     """하버파크호텔: 공원에서 항구를 볼 때 가장 눈에 띄는 건물. 밤에는 푸른 LED 줄과 객실 불빛이 켜져요 (park_plaza.hotel)."""
-    day, night = PLAZA_.hotel(); q, ya = (143.0, 361.0), math.atan2(.566, -.824); y = H1(*q)
+    day, night = PLAZA_.hotel(); q, ya = (143.0, 361.0), math.atan2(.566, -.824); y = -.10                                            # 둘레 동네의 땅 높이(-0.1 ~ -0.4)에 맞춰요: 옛 땅 높이를 쓰면 2 m 떠 있어요
+    day.box((.5, -1.2, -1.75), (49., 1.21, 31.4), hexcol("#6d6f73"))
     PARTS.append(("hotel-clear", "hotel", day, (q[0], y, q[1]), ya, {})); PARTS.append(("hotel-clear-nightlit", "hotelNight", night, (q[0], y, q[1]), ya, {}))   # 안개에 묻히지 않는 먼 건물
     mark_poly(HOTEL_LOT(-47, 12, 31, 27))                                                              # 앞마당: 지도의 빈 길가를 채우는 집이 현관을 가리지 않게
 def HOTEL_LOT(x0, z0, x1, z1): return np.array([(143.0 - .824 * x + .566 * z, 361.0 - .566 * x - .824 * z) for x, z in ((x0, z0), (x1, z0), (x1, z1), (x0, z1))])      # 호텔에서 본 (가로, 앞쪽) 네모 → 땅 좌표
@@ -3928,6 +3928,7 @@ def clear_paved():
     sl_ = lambda x, z: math.hypot(H1(x + .5, z) - H1(x - .5, z), H1(x, z + .5) - H1(x, z - .5))
     for b in FOLIAGE["bushes"]:                                                                       # 가파른 비탈에 걸터앉은 덤불은 아래쪽이 뜨지 않게 흙 속으로 더 앉혀요
         if b[0] > 226 and FOL_BUSH[b[5]] not in ("hedge", "bed", "planter") and (g_ := sl_(b[0], b[2])) > .35: b[1] = round(b[1] - min(.75, g_ * b[3] * .5), 2)
+        elif FOL_BUSH[b[5]] in ("hedge", "bed") and (g_ := sl_(b[0], b[2])) > .10: b[1] = round(b[1] - min(.34, g_ * b[3] * .85), 2)      # 비탈의 생울타리: 아래쪽 밑면이 뜨지 않게
     for t in FOLIAGE["trees"]:
         if t[0] > 226 and (g_ := sl_(t[0], t[2])) > .4: t[1] = round(t[1] - min(.6, (g_ - .2) * .38), 2)
     FOLIAGE["bushes"][:] = [b for b in FOLIAGE["bushes"] if not any(abs(b[0] - x) < .55 and abs(b[2] - z) < .55 for x, z in CORNER_.BOULDERS)]
@@ -3958,6 +3959,10 @@ if os.environ.get("WALK_DUMP"): np.savez(os.environ["WALK_DUMP"], p=np.asarray(m
 if os.environ.get("WALK_DUMP"):
     import pickle; pickle.dump(dict(soil=[(ground_start, ground_end), tuple(MON_EDGE), tuple(SOIL_V)], S=SHEET.S, feet=SHEET.feet, near=SHEET.nearU, own=SHEET.own, thin=[t["Q"] for t in SHEET.thin], stairs=[(s_["name"], s_["P"], s_["hw"]) for s_ in SHEET.stairs], off=SHEET.off, zone=SHEET.zone_, g0=(SHEET.gx0, SHEET.gz0), gh=ground_heights, cell=GROUND_CELL, x0=IX0, z0=GROUND_Z0, corr=[c_[0] for c_ in CORR], road=LAYOUT_.ROAD), open(os.environ["WALK_DUMP"].replace(".npz", ".pkl"), "wb"))
 print("verts added after main build", len(m.p) - SAVED_AT[0], len(MD.p) - SAVED_AT[1])
+if foliage_on():                                                                                      # 나무 자리의 가는 심: 이제 잎나무 모형이 줄기까지 그려요. 카메라 앞의 나무가 옅어질 때 심만 검은 말뚝처럼 남던 것
+    for _M in (m, MD):
+        _r = [(a_, b_) for M_, a_, b_ in POSTS if M_ is _M]
+        if _r: _o = np.zeros(len(_M.p), bool); [_o.__setitem__(slice(a_, b_), True) for a_, b_ in _r]; _t = np.asarray(_M.i, np.int64).reshape(-1, 3); _t = _t[~_o[_t].any(1)]; print("tree cores removed", len(_M.i) // 3 - len(_t)); _M.i = _t.ravel().tolist()
 def compact(M):
     """점마다 따로 있던 작은 배열을 한 판으로 모아요 (그늘을 구울 때 메모리를 1 GB 넘게 아껴요)."""
     M.p = np.asarray(M.p, float); M.c = np.asarray([v[:3] for v in M.c], float); M.i = np.asarray(M.i, np.int64)
@@ -3966,13 +3971,13 @@ for _M in (m, MD): compact(_M)
 gc.collect()
 if os.environ.get("CT_FULL") != "1":                                                                 # 자세히 지은 자리만 남기고, 나머지는 실제 지도로 짓는 동네(make_town.py paeru)에 넘겨요
     import chinatown_cut as CUT_
-    _lod = json.load(open(os.path.join(HERE, "data", "chinatown_lod.json"))); _rk = CUT_.box(563., -500., 3000., 900.); _full = lambda s_: s_ if isinstance(s_, (list, tuple)) else s_["at"]
-    OWN_ = [[(47, 198.5), (88.5, 203), (99, 208.5), (108, 207.8), (127, 217.5), (115.5, 238.5), (121, 247), (98, 279), (86, 270), (70.5, 260), (58.5, 252), (53, 242), (47, 229)]]       # 한중문화관·화교역사관과 그 앞 광장(전광판·仁華門·정자)
-    CUT_RING = (14.4, 232., 29.); KEEP_ = CUT_.keep(D, shapely.Polygon(PARK_POLY).buffer(0), SPOTS, [(s_["at"][0], s_["at"][2]) for s_ in SIGNS if s_["at"][0] < 556], _lod, [tuple(q_) for q_ in CH if q_[1] > -170], CUT_RING, shapely.Polygon(HONGYE_INFO["drop"]).buffer(3.) if HONGYE_INFO else shapely.Polygon(), PORT_.station_lot(), [(LAYOUT_.ROAD, 7.2)] + [(r_["P"], r_["hw"] + 1.2) for r_ in ROADS if len(r_["P"]) > 3 and r_["kind"] != "steps"], OWN_)
-    KEEP_ = max(CUT_.polys(KEEP_.difference(CUT_.box(560.4, 8., 586., 36.6))), key=lambda g_: g_.area)      # 자유공원로가 동네 길로 이어지는 자리: 옛 장면 끝 흙이 길 위로 나오지 않게
-    _rr = lambda L_: [[round(float(a_), 2), round(float(b_), 2)] for a_, b_ in L_.coords[:-1]]; json.dump({"out": _rr(KEEP_.exterior), "in": [_rr(i_) for i_ in KEEP_.interiors]}, open(os.path.join(HERE, "data", "chinatown_keep.json"), "w"), separators=(",", ":"))
-    _rk = _rk.difference(CUT_.box(560.4, 8., 586., 36.6))                                             # 자유공원로가 동네 길로 이어지는 자리: 옛 장면 끝 흙이 길 위로 나오지 않게
-    _K = shapely.union_all([KEEP_, _rk]); shapely.prepare(_K); _in = lambda x_, z_, r_=0.: bool(_K.contains(shapely.Point(x_, z_))) and (r_ <= 0 or _K.boundary.distance(shapely.Point(x_, z_)) > r_)
+    _lod = json.load(open(os.path.join(HERE, "data", "chinatown_lod.json"))); _full = lambda s_: s_ if isinstance(s_, (list, tuple)) else s_["at"]
+    OWN_ = [[(47, 198.5), (88.5, 203), (99, 208.5), (108, 207.8), (127, 217.5), (115.5, 238.5), (121, 247), (98, 279), (86, 270), (70.5, 260), (58.5, 252), (53, 242), (47, 229)], [(150, 308), (172, 288), (192, 302), (176, 330)]]       # 한중문화관·화교역사관과 그 앞 광장(전광판·仁華門·정자)
+    CUT_RING = (14.4, 232., 29.); _ka = dict(D=D, park=shapely.Polygon(PARK_POLY).buffer(0), spots=SPOTS, signs=[(s_["at"][0], s_["at"][2]) for s_ in SIGNS if s_["at"][0] < 556], lod=_lod, main=[tuple(q_) for q_ in CH if q_[1] > -170], ring=CUT_RING, east=shapely.Polygon(), sta=PORT_.station_lot(), ways=[(LAYOUT_.ROAD, 7.2)] + [(r_["P"], r_["hw"] + 1.2) for r_ in ROADS if len(r_["P"]) > 3 and r_["kind"] != "steps"], own=OWN_)
+    if os.environ.get("CT_CUTDUMP"): import pickle; pickle.dump((_ka, HONGYE_INFO["keep"] if HONGYE_INFO else []), open(os.environ["CT_CUTDUMP"] + ".keep.pkl", "wb"))
+    KEEP_ = CUT_.whole(CUT_.keep(**_ka), HONGYE_INFO["keep"] if HONGYE_INFO else [])                  # 남길 자리(다각형 여럿): 둘레 동네(make_town.py paeru)도 이 선을 그대로 써요. 두 울타리가 다르면 땅과 집이 두 벌로 겹쳐요
+    CUT_.write(KEEP_, os.path.join(HERE, "data", "chinatown_keep.json"))
+    _K = KEEP_; shapely.prepare(_K); _in = lambda x_, z_, r_=0.: bool(_K.contains(shapely.Point(x_, z_))) and (r_ <= 0 or _K.boundary.distance(shapely.Point(x_, z_)) > r_)
     if os.environ.get("CT_CUTDUMP"): np.savez(os.environ["CT_CUTDUMP"], p=m.p, c=m.c, i=m.i, dp=MD.p, dc=MD.c, di=MD.i)
     CUT_.cut(m, _K, "walk"); CUT_.cut(MD, _K, "detail"); gc.collect()
     n_ = [len(FOLIAGE["trees"]), len(FOLIAGE["bushes"]), len(SIGNS), len(PARTS)]

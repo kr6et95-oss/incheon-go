@@ -225,7 +225,8 @@ def crab_trap(m, x, y, z, yaw, col):
     """통발: 둥근 그물 통 (초록·주황)."""
     R = frame(x, z, yaw)
     for u in (-0.3, 0.3):
-        cx, cz = R(u, 0); m.cyl((cx, cz), 0.28, 0.28, y, y + 0.5, col, seg=8, cap=True, top=shade(col, 0.25))
+        cx, cz = R(u, 0); m.cyl((cx, cz), 0.28, 0.28, y, y + 0.5, tagged(col, 116), seg=10, cap=True, top=tagged(shade(col, 0.45), 116))
+        for h_ in (.02, .24, .46): m.cyl((cx, cz), 0.292, 0.292, y + h_, y + h_ + .025, tagged(shade(col, 0.5), 116), seg=10, cap=False)      # 그물 테
     m.beam(R3(R, -0.3, 0, y + 0.25), R3(R, 0.3, 0, y + 0.25), 0.4, 0.4, shade(col, 0.1))
 
 
@@ -482,18 +483,10 @@ def market_stall(m, x, z, yaw, rnd, y=0.0, w=3.2, d=1.6):
 
 
 def truck(m, x, z, yaw, col=None, y=0.0):
-    """작은 1톤 화물차 (파란 앞칸 + 짐칸)."""
-    col = col if col is not None else hexcol("#2f6db5"); R = frame(x, z, yaw)
-    cx, cz = R(1.3, 0); m.box((cx, y + 0.45, cz), (1.4, 1.35, 1.7), col, yaw=yaw, top=tint(col, 0.1))
-    wx, wz = R(1.98, 0); m.box((wx, y + 1.1, wz), (0.06, 0.55, 1.5), hexcol("#4f7d96"), yaw=yaw)
-    bx, bz = R(-0.9, 0); m.box((bx, y + 0.6, bz), (2.9, 0.12, 1.75), hexcol("#c9c2b4"), yaw=yaw)
-    for v in (-1, 1):
-        sx, sz = R(-0.9, v * 0.86); m.box((sx, y + 0.72, sz), (2.9, 0.35, 0.05), hexcol("#c9c2b4"), yaw=yaw)
-    tx, tz = R(-2.32, 0); m.box((tx, y + 0.72, tz), (0.05, 0.35, 1.75), hexcol("#c9c2b4"), yaw=yaw)
-    for u in (1.3, -1.5):
-        for v in (-1, 1):
-            c = R3(R, u, v * 0.82, y + 0.32); w = np.array([np.sin(yaw), 0, np.cos(yaw)]) * v
-            tube(m, [c - w * 0.1, c + w * 0.1], [0.32, 0.32], hexcol("#1f2023"), n=10)
+    """1톤 화물차: 세워 둔 차 본보기(make_parked.truck)와 같은 모형을 그 자리에 놓아요."""
+    from make_parked import truck as body
+    from glbkit import Mesh
+    q = Mesh(); body(q, col if col is not None else hexcol("#2f6db5")); place(m, q, x, y, z, yaw)
 
 
 # ── 옮겨 붙이기 · 깃발 ───────────────────────────────────────────────

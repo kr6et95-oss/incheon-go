@@ -208,7 +208,7 @@ def chilmyeoncho(mm, x, y, z, r):
     """칠면초 무더기: 한 뼘 남짓한 붉은 줄기가 빽빽이 서요(갯벌 위쪽과 습지에서 자라는 소금기 식물)."""
     for _ in range(int(26 * r)):
         a, d = _cr.uniform(0, 6.283), r * np.sqrt(_cr.uniform(0, 1)); bx, bz = x + np.cos(a) * d, z + np.sin(a) * d * .7; h = _cr.uniform(.12, .27) * (1.15 - .4 * d / r); w = h * .30; c = CHILC[_cr.integers(0, 5)]; q = _cr.uniform(0, 3.14); ux, uz = np.cos(q) * w, np.sin(q) * w; lx, lz = _cr.uniform(-.04, .04), _cr.uniform(-.04, .04)
-        for sx, sz in ((ux, uz), (-uz, ux)): mm.quad((bx - sx * .25, y, bz - sz * .25), (bx + sx * .25, y, bz + sz * .25), (bx + sx + lx, y + h, bz + sz + lz), (bx - sx + lx, y + h * .92, bz - sz + lz), c); mm.quad((bx + sx * .25, y, bz + sz * .25), (bx - sx * .25, y, bz - sz * .25), (bx - sx + lx, y + h * .92, bz - sz + lz), (bx + sx + lx, y + h, bz + sz + lz), c)
+        for sx, sz in ((ux, uz), (-uz, ux)): mm.quad((bx - sx * .8, y, bz - sz * .8), (bx + sx * .8, y, bz + sz * .8), (bx + sx + lx, y + h, bz + sz + lz), (bx - sx + lx, y + h * .92, bz - sz + lz), c); mm.quad((bx + sx * .8, y, bz + sz * .8), (bx - sx * .8, y, bz - sz * .8), (bx - sx + lx, y + h * .92, bz - sz + lz), (bx + sx + lx, y + h, bz + sz + lz), c)
 # 갯벌 위 칠면초(붉은 풀) 무더기
 for _ in range(70):
     x = rnd.u(X0 + 5, X1 - 5); s = rnd.pick([-1, 1]); off = rnd.u(HW + 0.6, MUD - 0.8)
@@ -306,11 +306,11 @@ strip(K(-55.0 + DZ), K(-58.0 + DZ), LAND + 0.01, C["earth"], xa=XE, xb=X1)  # �
 
 def salt_shed(x, z, L=18.0, D=8.0):
     """소금창고: 비바람에 바랜 검은 나무 판자벽, 낮고 긴 박공지붕, 작은 문."""
-    wood, wood2, roof = hexcol("#5a4a3d"), hexcol("#6a584a"), hexcol("#4b4f55")
+    wood, wood2, roof = tagged(hexcol("#5a4a3d"), 116), tagged(hexcol("#6a584a"), 116), tagged(hexcol("#4b4f55"), 116)      # 세로 판자는 모형으로 있으니 무늬는 그리지 않아요(벽돌 줄눈이 조각조각 나오던 것)
     m.box((x, LAND, z), (L, 3.0, D), wood)
     for k in range(int(L / 0.45)):                                           # 세로 판자 줄
         u = -L / 2 + 0.2 + k * 0.45
-        for v in (-1, 1): m.box((x + u, LAND, z + v * (D / 2 + 0.02)), (0.2, 3.0, 0.04), wood2 if k % 2 else shade(wood, 0.1))
+        for v in (-1, 1): m.box((x + u, LAND, z + v * (D / 2 + 0.02)), (0.2, 3.0, 0.04), wood2 if k % 2 else tagged(shade(wood, 0.1), 116))
     for v in (-1, 1):
         m.quad((x - L / 2 - 0.4, LAND + 3.0, z + v * (D / 2 + 0.6)), (x + L / 2 + 0.4, LAND + 3.0, z + v * (D / 2 + 0.6)),
                (x + L / 2 + 0.4, LAND + 5.0, z), (x - L / 2 - 0.4, LAND + 5.0, z), roof)
@@ -393,12 +393,13 @@ for _ in range(70):
     x = rnd.u(XE + 2, X1 - 2); z = rnd.u(zc(x) + 31, ZS - 2)
     if not on_boards(x, z, 2.3): chilmyeoncho(m, x, LAND - .02, z, rnd.u(.8, 1.8))
 # 갈대밭 나무 데크길 (남쪽)
-DW = 2.2; dz0 = zc(140) + 31
+DW = 2.2; dz0 = zc(140) + 31; PLK_ = [tagged(C["plank2"], 110), tagged(C["plank"], 110)]
+m.cyl((160, 44), DW * .72, DW * .72, LAND, LAND + .302, PLK_[0], seg=18, cap=True, top=PLK_[1])                   # 꺾이는 곳: 둥근 이음 판(두 토막 사이로 세모 틈이 벌어지던 것)
 for (xa, za), (xb, zb) in (((XE + 6, zc(XE + 6) + 33), (160, 44)), ((160, 44), (225, 40))):
     d = np.array([xb - xa, zb - za]); L = np.hypot(*d); u = d / L; yaw = -np.arctan2(u[1], u[0])
     for k in range(int(L / 0.5)):
         c = np.array([xa, za]) + u * (k + 0.5) * 0.5
-        m.box((c[0], LAND, c[1]), (0.46, 0.3, DW), C["plank"] if k % 2 else C["plank2"], yaw=yaw)
+        m.box((c[0], LAND, c[1]), (0.46, 0.3, DW), PLK_[k % 2], yaw=yaw)
     nrm = np.array([-u[1], u[0]])
     for s in (-1, 1):
         a = np.array([xa, za]) + nrm * s * DW / 2; b = np.array([xb, zb]) + nrm * s * DW / 2
@@ -470,7 +471,7 @@ quay_rail(1, XA + 1, XB - 1, [p for p, s in PONTOONS if s == 1] + [BX - 1.5, BX,
 
 # ── 부잔교(물 위에 뜬 다리)와 건널다리 ──────────────────────────────────
 PY = -0.45; POFF = 13.0; PL, PD = 16.0, 3.6
-FLAG = build(cloth_flag, 2.4, 1.5, [hexcol(c) for c in ("#f4f4f0", "#c8312f", "#f4f4f0")])
+FLAG = build(cloth_flag, 2.4, 1.5, [hexcol(c) for c in ("#f0b93a", "#2f6db0", "#f0b93a")])
 for k, (px, s) in enumerate(PONTOONS):
     pz = zc(px) + s * POFF
     m.box((px, PY - 0.35, pz), (PL, 0.35, PD), hexcol("#c9c6be"), top=hexcol("#d6d2c8"))

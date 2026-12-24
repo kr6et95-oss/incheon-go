@@ -6,10 +6,10 @@ make_central_park.py 가 씁니다. 좌표는 미터, x = 동쪽, y = 위, z = �
 """
 import math
 import numpy as np
-from glbkit import hexcol, mix
+from glbkit import hexcol, mix, tagged
 
-SKIN = [hexcol(c) for c in ("#f1c9a5", "#e8b88f", "#d9a27a")]
-HAIR = [hexcol(c) for c in ("#2a221d", "#3d2b20", "#55382a", "#1c1c22")]
+SKIN = [tagged(hexcol(c), 116) for c in ("#f1c9a5", "#e8b88f", "#d9a27a")]
+HAIR = [tagged(hexcol(c), 116) for c in ("#2a221d", "#3d2b20", "#55382a", "#1c1c22")]
 EYE = hexcol("#2a2a30")
 LIP = hexcol("#c9786a")
 SHOE = hexcol("#3a3a40")

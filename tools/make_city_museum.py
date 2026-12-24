@@ -14,7 +14,7 @@
 사용: python tools/make_city_museum.py assets/city-museum/city-museum.glb
 """
 import sys, numpy as np
-from glbkit import Mesh, hexcol, mix, blob, tree
+from glbkit import Mesh, hexcol, mix, blob, tree, bush_mark
 
 m = Mesh(); rng = np.random.default_rng(11)
 H = hexcol
@@ -392,13 +392,13 @@ def planter(u, v, lu=3.4, lv=1.3):
     for dx in (-lu / 4, lu / 4):
         c = P(u + dx, 0, v)
         m.cyl((c[0], c[2]), 0.48, 0.5, 0.8, 1.6, HEDGE, seg=8, cap=False)
-        blob(m, c[0], 1.6, c[2], 0.5, H("#4b8c43"), seg=7)
+        bush_mark(m, c[0], 1.15, c[2], .6, "hedge", 1.3)
 for k in range(3):
     planter(U_GLASS - 2.0 + k * 4.0, VW - CD - 2.2)
 for (u0, u1) in ((-36.0, -8.0), (-4.0, U_GLASS - 3.0)):              # 낮은 생울타리
-    box(u0, u1, -27.2, -25.9, 0.06, 0.9, HEDGE, top=H("#4f9147"))
-    for k in range(int((u1 - u0) / 3)):
-        c = P(u0 + 1.5 + k * 3, 0, -26.55); blob(m, c[0], 1.0, c[2], 0.75, H("#57964a"), seg=6)
+    box(u0 + .2, u1 - .2, -26.95, -26.15, 0.06, 0.72, H("#33472a"), top=H("#3b5230"))                    # 속은 짙게, 겉은 늘푸른 회양목 잎(지도·걸어 보기의 잎 모형)
+    for k in range(int((u1 - u0) / .85)):
+        c = P(u0 + .45 + k * .85, 0, -26.55); bush_mark(m, c[0], .12, c[2], .66, "hedge", 1.25)
 # 가로수 (보도 v≈-40)
 for k in range(7):
     c = P(GU0 + 5 + k * 10.5, 0, -40.0)

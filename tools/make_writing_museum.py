@@ -494,7 +494,7 @@ def path_i(pts, width_px, color):
     w = width_px * px_scale(*pts[len(pts) // 2]) * PPM
     for x, y in (T(p) for p in c): d.ellipse([x - w / 2, y - w / 2, x + w / 2, y + w / 2], fill=color)
 def blob_i(c, r, color, n=40): poly_w(spline(Wimg(ellipse_img(c, r, n)), closed=True, step=0.4), color)
-PINK, PAVE, GRAVEL, LAWN2, DARKG = (206, 140, 118), (176, 176, 170), (176, 162, 140), (96, 122, 52), (82, 82, 86)
+PINK, PAVE, GRAVEL, LAWN2, DARKG = (206, 140, 118), (176, 176, 170), (176, 162, 140), (96, 122, 52), (112, 101, 86)
 
 # 북서쪽 가라앉은 포장 마당(낮은 담 너머)
 _nw = [img2w(-60, 12), img2w(270, 12), img2w(270, -200), img2w(-60, -200)]

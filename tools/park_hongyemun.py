@@ -718,6 +718,25 @@ def place_houses(M, MD, glow):
         placed.append(poly); house(M, MD, (x, z), yaw, w, d, 2 if rng.random() < .6 else 3, int(rng.integers(1e6)), float(np.percentile(gy, 65)) + .12, float(gy.min()), glow, yard=1.4); n += 1
     print("언덕 집", n); return placed
 
+S_KW, S_KG0, S_KG1, V_K0, V_K1 = 30.0, 157.0, 217.0, -40.0, 66.5
+def keep_zone():
+    """둘레 동네와 만나는 울타리: 벚꽃길 끝(붉은 길)과, 문·다리·절개지·돌계단만 남겨요. 그 사이의 송학로와 언덕 집은 동네가 맡아요. 돌려주는 값: [다각형 …]"""
+    w = band(SH, 0, S_KW, lambda s: np.full_like(s, -9.0), lambda s: np.full_like(s, 6.3)).intersection(sbox(556, 30, 600, 90))
+    g = unary_union([Z_GATE, Z_CUTN, Z_CUTS, band(SH, S_KG0, S_KG1, lambda s: -(sh_hw(s) + SH_G), lambda s: sh_hw(s) + SH_G), band(HY, S_G + 63.0, S_G + V_K1, lambda s: -(hw_road(s - S_G) + .8), lambda s: hw_road(s - S_G) + .8),
+                     band(HY, S_G + V_K0, S_G - 34.0, lambda s: -lead_w(s - S_G), lambda s: lead_w(s - S_G)), Point(*GP(-14.2, 7.6)).buffer(2.2), Point(*GP(-15.5, 10.5)).buffer(2.0)]).buffer(3.6).buffer(-1.9).intersection(REG.buffer(-.3).union(EXCL)).buffer(-.8).buffer(.8)
+    # 길이 울타리를 지나는 끝은 길과 직각으로 잘라요
+    for ln, s, d in ((SH, S_KG0, -1), (SH, S_KG1, 1), (HY, S_G + V_K0, -1), (HY, S_G + V_K1, 1)):
+        p, (t, n) = ln.at(s), ln.tn(s); g = g.difference(Polygon([p + n * 9, p - n * 9, p - n * 9 + t * d * 9, p + n * 9 + t * d * 9]))
+    g = max(getattr(g, "geoms", [g]), key=lambda q: q.area); g = Polygon(g.exterior).simplify(.12); w = max(getattr(w, "geoms", [w]), key=lambda q: q.area)
+    return [[[round(float(a), 3), round(float(b), 3)] for a, b in q.exterior.coords[:-1]] for q in (w, g)]
+def road_profile():
+    """울타리 밖에서 동네가 이어 그리는 송학로의 가운데 높이 [x, z, y]: 언덕 등성이 길이 문 위 다리까지 완만하게 이어지게 (make_town.py paeru 의 edge_more)"""
+    out = []
+    for a, b in ((S_KW + 2, S_KG0 - 2), (S_KG1 + 2, SH.L)):
+        for s in np.arange(a, b, 3.0):
+            p, (t, n) = SH.at(s), SH.tn(s)
+            for d in (-5.5, 0., 5.5): q = p + n * d; out.append([round(float(q[0]), 2), round(float(q[1]), 2), round(float(shY(s)) - .06, 3)])
+    return out
 # ── 길가 살림: 전봇대와 전선 · 가로등 · 볼록 거울 · 흰 조형물 · 안내판 · 쉼 의자 ─────────────────────
 def pole(M, MD, x, z, y, toward, lamp, glow):
     CON, DK = H_("#a6a49e"), H_("#3a3d40")
@@ -849,7 +868,7 @@ def make(m, MD, G=None):
     lamps = []
     for side in (-1, 1): steps_on_rim(m, MD, side, ST_TR, ST_LINE, 1.8, lamps=lamps, lamp_at=(-28., -17., -9.))
     steps_on_rim(m, MD, 1, NP_TR, NP_LINE, 2.1, lamps=lamps, lamp_at=(12., 28., 44., 60.))
-    glow_win = []; houses = place_houses(m, MD, glow_win)
+    glow_win = []; houses = place_houses(m, MD, glow_win) if G is None else []        # 언덕 집은 둘레 동네(make_town.py paeru)가 실제 길을 따라 지어요: 여기서 또 지으면 두 벌로 겹쳐요
     poles_along(m, MD, SH, 14, SB0 - 6, 1, lambda s: float(sh_hw(s)) + SH_G + .45, lamps, step=29.)
     poles_along(m, MD, SH, SB1 + 7, SH.L - 2, -1, lambda s: float(sh_hw(s)) + SH_G + .45, lamps, step=26.)
     poles_along(m, MD, HY, 3, S_G - 37, 1, lambda s: float(hw_road(s - S_G)) + 1.05, lamps, step=24.)
@@ -866,6 +885,7 @@ def make(m, MD, G=None):
              "hy-sign": V(GP(-14.2, 5.5), float(HE(*GP(-14.2, 5.5))) + .02), "hy-cut": W3(-4.2, 24, ry(24) + .14)}
     info = {"lamps": lamps + plamps, "windows": glow_win, "spots": spots, "gate": {"at": [float(G0[0]), float(G0[1])], "spots": gate_spots}, "houses": houses}
     info["drop"] = [[round(float(x), 1), round(float(z), 1)] for x, z in REG.buffer(10).simplify(3).exterior.coords[:-1]]
+    info["keep"] = keep_zone()
     if G is not None:
         foliage(m, G["FOLIAGE"], G["FOL_TREE"], G["FOL_BUSH"], G["POSTS"], houses)
         from walkkit import Rand

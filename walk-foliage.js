@@ -82,9 +82,9 @@ function drawAtlas(size) {
   });
   cell(CELL.reed, () => {                                                           // 갈대: 곧은 대, 어긋나게 휜 긴 잎, 끝에 보송한 이삭
     for (let i = 0; i < 26; i++) {
-      const x = -104 + 208 * ((i * .618) % 1) + (rand() - .5) * 10, h = 168 + rand() * 74, bend = (rand() - .5) * 46, v = 112 + rand() * 70, at = (t) => [x + bend * t * t, 127 - h * t];
+      const q = -1 + 2 * ((i * .618) % 1), x = q * 50 + (rand() - .5) * 14, bend = q * 50 + (rand() - .5) * 34, h = (1 - .42 * q * q) * (196 + rand() * 44) - rand() * 30, v = 112 + rand() * 70, at = (t) => [x + bend * t * t, 127 - h * t];
       g.strokeStyle = grey(v * .82, 6); g.lineWidth = 2.6; g.beginPath(); g.moveTo(x, 128); for (let t = .1; t <= 1; t += .1) g.lineTo(...at(t)); g.stroke();
-      for (let k = 0; k < 7; k++) { const t = .10 + .1 * k + rand() * .06, [a, b] = at(t), s = (k + i) % 2 ? 1 : -1, l = 40 + rand() * 42, up = 20 + rand() * 40; g.fillStyle = grey(v + rand() * 40 - 8, 2); g.beginPath(); g.moveTo(a, b + 3); g.quadraticCurveTo(a + s * l * .45, b - up, a + s * l, b - up * .35 + 6 + rand() * 14); g.quadraticCurveTo(a + s * l * .42, b - up * .72, a, b - 3); g.fill(); }
+      for (let k = 0; k < 7; k++) { const t = .10 + .1 * k + rand() * .06, [a, b] = at(t), s = (k + i) % 2 ? 1 : -1, l = Math.min(40 + rand() * 42, 122 - s * a), up = 20 + rand() * 40; g.fillStyle = grey(v + rand() * 40 - 8, 2); g.beginPath(); g.moveTo(a, b + 3); g.quadraticCurveTo(a + s * l * .45, b - up, a + s * l, b - up * .35 + 6 + rand() * 14); g.quadraticCurveTo(a + s * l * .42, b - up * .72, a, b - 3); g.fill(); }
       if (i % 4) { const [a, b] = at(1), lean = (bend > 0 ? 1 : -1) * (10 + rand() * 12); for (let k = 0; k < 34; k++) { const t = rand(), w = 11 * Math.sin(Math.PI * Math.min(1, t * .9 + .12)); g.strokeStyle = grey(176 + rand() * 66, 14); g.lineWidth = 1.5; g.beginPath(); const px_ = a + lean * t, py_ = b + 14 - 46 * t; g.moveTo(px_, py_); g.lineTo(px_ + (rand() - .5) * w * 2, py_ + 4 + rand() * 9); g.stroke(); } }
     }
   });
@@ -208,7 +208,7 @@ function bushShape(kind, seed, detail) {
     return out.geometry();
   }
   if (kind === "reed") {                                                           // 갈대 포기: 반지름 1 · 높이 1, 엇갈린 판
-    const n = detail ? 4 : 2; for (let k = 0; k < n; k++) { const a = k * Math.PI / n + rand() * .4, o = detail ? .34 : .12, c = V((rand() - .5) * 2 * o, .5, (rand() - .5) * 2 * o), nn = V(Math.cos(a) * .3, 1, Math.sin(a) * .3).normalize(); out.card(c, V(Math.cos(a), 0, Math.sin(a)), V((rand() - .5) * .12, .5, (rand() - .5) * .12), CELL.reed, () => nn, [1, .92, 1.3]); }
+    const n = detail ? 5 : 2; for (let k = 0; k < n; k++) { const a = k * Math.PI / n + rand() * .5, o = detail ? .5 : .12, w = detail ? .78 + rand() * .34 : 1.08, h = detail ? .41 + rand() * .15 : .5, c = V((rand() - .5) * 2 * o, h, (rand() - .5) * 2 * o), nn = V(Math.cos(a) * .3, 1, Math.sin(a) * .3).normalize(); out.card(c, V(Math.cos(a) * w, 0, Math.sin(a) * w), V((rand() - .5) * .16, h, (rand() - .5) * .16), CELL.reed, () => nn, [1, .92, 1.3]); }   // 키와 너비가 저마다 달라, 상자처럼 안 보여요
     return out.geometry();
   }
   if (kind === "hedge") {                                                          // 깎은 생울타리: 길이 2 × 높이 1 × 두께 1, 윗모서리는 둥글게

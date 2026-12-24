@@ -244,7 +244,7 @@ window.INCHEON_GO_WORLD = {
       camera: { zoom: 15.9, pitch: 62, bearing: -40 },
       lockedCamera: { zoom: 15.6, pitch: 64, bearing: 20 },
       // AI 생성이 아니라 tools/make_posco_tower.py 로 만든 모델입니다. 실제 미터 좌표라 크기·방향을 건드리지 않습니다.
-      model: { url: "./assets/posco-tower/posco-tower.glb?v=20261223a", fit: "none", recenter: false },
+      model: { url: "./assets/posco-tower/posco-tower.glb?v=20261225a", fit: "none", recenter: false },
       map: { clearing: [126.643647, 37.388764, 126.644778, 37.38971], site: [[[126.64398,37.38971],[126.643647,37.389385],[126.643742,37.389282],[126.643814,37.38904],[126.643785,37.388935],[126.644209,37.388764],[126.644279,37.388833],[126.644415,37.388877],[126.644481,37.388872],[126.644557,37.388818],[126.644615,37.388825],[126.644761,37.388955],[126.644778,37.389004],[126.644676,37.389097],[126.644719,37.389261],[126.644509,37.389578],[126.644171,37.389671],[126.644095,37.389661]]], hideFeatureIds: [3128950522] },
     },
     {
@@ -260,7 +260,7 @@ window.INCHEON_GO_WORLD = {
       camera: { zoom: 17.2, pitch: 58, bearing: 220 },
       // AI 생성이 아니라 tools/make_writing_museum.py 로 만든 모델입니다. 실제 미터 좌표라 크기·방향을 건드리지 않습니다.
       // keepFlat: 걸어 보기에서도 바닥판(잔디·분홍 길·마당)과 넓은 지붕을 숨기지 않아요
-      model: { url: "./assets/writing-museum/writing-museum.glb?v=25", fit: "none", recenter: false, groundShadow: false, brightness: 0.9, keepFlat: true, walkable: true },
+      model: { url: "./assets/writing-museum/writing-museum.glb?v=20261225a", fit: "none", recenter: false, groundShadow: false, brightness: 0.9, keepFlat: true, walkable: true },
       map: { clearing: [126.6369, 37.3935, 126.6394, 37.3955], site: [[[126.637729,37.395211],[126.637344,37.394843],[126.637948,37.394429],[126.637945,37.394375],[126.63785,37.394316],[126.637779,37.394122],[126.638471,37.393671],[126.638656,37.394525],[126.638636,37.394638],[126.638666,37.394757],[126.638599,37.394805],[126.638471,37.394797],[126.638434,37.394834],[126.638461,37.394923],[126.638218,37.39509],[126.638113,37.395009],[126.638036,37.395004]]], groupedFeatureIds: [3128958850] },
       // 걸어 보기: 송도 센트럴파크 장면을 함께 써요. 자리(at)는 장면 좌표 [동쪽, 높이, 남쪽] m 예요.
       walk: {
@@ -287,7 +287,7 @@ window.INCHEON_GO_WORLD = {
       camera: { zoom: 17.5, pitch: 64, bearing: 235 },
       // AI 생성이 아니라 tools/make_art_center.py 로 만든 모델입니다(사진·OSM 바닥 모양 참고). 실제 미터 좌표라 크기·방향을 건드리지 않습니다.
       // 유리 로비와 손바닥처럼 튀어나온 꼭대기는 북동쪽 광장을 향해요. 카메라는 그쪽(북동)에서 바다 쪽을 봐요.
-      model: { url: "./assets/art-center/art-center.glb?v=20261223a", fit: "none", recenter: false, groundShadow: false, brightness: 0.92 },
+      model: { url: "./assets/art-center/art-center.glb?v=20261225a", fit: "none", recenter: false, groundShadow: false, brightness: 0.92 },
       map: {
         clearing: [126.6255, 37.392633, 126.6268, 37.393806], site: [[[126.625606,37.393806],[126.625517,37.392633],[126.6268,37.392712],[126.626772,37.392866],[126.626449,37.392896],[126.62658,37.393173],[126.626714,37.393179],[126.626693,37.393357],[126.626567,37.393374],[126.626517,37.393593],[126.626297,37.39363],[126.626258,37.393699],[126.625742,37.393718]]],
         // 지도에서는 1 km 북쪽의 다른 건물과 한 덩어리로 묶여 있습니다.
@@ -326,7 +326,7 @@ window.INCHEON_GO_WORLD = {
       // 걸어 보기: 코드로 만든 문학산 꼭대기 장면 (tools/make_walk_munhaksan.py, 사진을 눈으로 보고 맞춘 어림 모형)
       // 산허리 쉼터 → 콘크리트 산길(또는 나무 계단) → 문학산성 성벽 → 꼭대기 마당(표지석·봉수대·우물·역사관) → 남쪽 전망 데크
       walk: {
-        model: { url: "./assets/walk/munhaksan.glb?v=20261224r", parts: "./assets/walk/munhaksan-movers.glb?v=20261224r", town: "./assets/walk/munhak-town.glb?v=20261224r", brightness: 0.95 },
+        model: { url: "./assets/walk/munhaksan.glb?v=20261224r", parts: "./assets/walk/munhaksan-movers.glb?v=20261224r", town: "./assets/walk/munhak-town.glb?v=20261225a", brightness: 0.95 },
         start: "start",
         ambience: "산꼭대기 바람 새소리",
         neighbors: [{ id: "munhak-stadium", at: [560, -270] }],   // 꼭대기에서 내려다보이는 문학경기장(실제로는 동쪽으로 약 1.2 km — 보이게 당겨 놓았어요)
@@ -453,7 +453,7 @@ window.INCHEON_GO_WORLD = {
       camera: { zoom: 18.0, pitch: 58, bearing: -20 },
       // 코드로 직접 만든 모델 (tools/make_city_museum.py). 사진·항공사진을 보고 만들었어요: 얕게 접힌 큰 판 지붕, 얼룩말 무늬 차양벽, 남쪽 유리 상자, 정문 캐노피.
       // 위치는 항공사진의 지붕에 맞췄습니다(치수는 사진으로 잰 어림값).
-      model: { url: "./assets/city-museum/city-museum.glb?v=20261223a", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/city-museum/city-museum.glb?v=20261225a", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       // 지도 건물(OpenFreeMap): 역사관은 높이 5 m 건물 여러 채와 한 feature 로 묶여 있고, 윤곽도 실제보다 북서쪽으로 약 25 m 어긋나 있어요.
       // 그 feature 를 숨기고, 이 범위 밖의 다른 건물(관광안내소 등)은 다시 그립니다.
       map: { clearing: [126.63535, 37.392356, 126.636439, 37.39328], site: [[[126.636046,37.393168],[126.635413,37.392882],[126.635788,37.392356],[126.635933,37.39242],[126.636002,37.392417],[126.636439,37.392616]]], groupedFeatureIds: [3128958850] },
@@ -820,7 +820,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start", startLook: "gate", startPitch: .12, startDistance: 8,
         ambience: "산 새소리 바람 숲",
-        model: { url: "./assets/walk/jeondeung.glb?v=20261224r", parts: "./assets/walk/jeondeung-movers.glb?v=20261224r", town: "./assets/walk/jeondeung-town.glb?v=20261224r", port: "dapdong", brightness: 0.95 },
+        model: { url: "./assets/walk/jeondeung.glb?v=20261224r", parts: "./assets/walk/jeondeung-movers.glb?v=20261224r", town: "./assets/walk/jeondeung-town.glb?v=20261225a", port: "dapdong", brightness: 0.95 },
         fragments: [
           { spot: "f-wall", title: "세 아들이 쌓은 성, 삼랑성", text: "이 산성의 이름은 '삼랑성'이에요. '세 사내의 성'이라는 뜻이지요. 단군의 세 아들이 쌓았다는 이야기가 전해져요. 솥의 세 발처럼 봉우리가 셋이라 '정족산성'이라고도 불러요.", michu: "절에 가는데 성문부터 지나네! 절을 산성이 꼭 안고 있어." },
           { spot: "f-ginkgo", title: "열매를 맺지 않는 은행나무", text: "수백 년을 산 커다란 은행나무예요. 옛날에 나라에서 열매를 너무 많이 바치라고 했대요. 그러자 스님들이 차라리 열매가 열리지 않게 해 달라고 빌었지요. 그 뒤로 열매를 맺지 않는다는 이야기가 전해져요.", michu: "나무가 사람들 마음을 알아준 걸까? 가을에 잎이 노랗게 물들면 정말 멋져!" },
@@ -1001,7 +1001,7 @@ window.INCHEON_GO_WORLD = {
         start: "start", startLook: "gate", startPitch: .15,
         fwLift: 45,   // 불꽃놀이: 건물 위로 보이게 더 높이 쏘아요
         ambience: "차이나타운 골목 사람들",
-        model: { url: "./assets/walk/chinatown.glb?v=20261224p", parts: "./assets/walk/chinatown-movers.glb?v=20261225a", town: "./assets/walk/paeru-town.glb?v=20261225a", detail: "./assets/walk/chinatown-detail.glb?v=20261224p", harbor: "./assets/walk/harbor.glb?v=20261224a", harborMap: "./assets/walk/harbor-map.webp?v=20261224a", detailFar: 150, harborDrop: [[553.7,75.3],[687.9,115.5],[679.6,137.0],[694.4,155.0],[714.9,151.5],[731.2,131.5],[752.9,131.2],[774.1,120.4],[798.5,153.1],[808.7,160.3],[823.9,160.9],[834.2,149.9],[834.5,99.7],[827.5,64.0],[808.6,40.4],[793.5,33.0],[772.1,30.5],[782.0,14.4],[782.3,-1.2],[766.9,-15.2],[746.7,-11.2],[734.1,9.1],[701.1,32.5],[663.7,28.5],[604.2,34.1],[590.0,30.5],[556.2,33.2],[550.2,40.5],[550.0,68.5]], detailPhone: true, brightness: 0.95 },
+        model: { url: "./assets/walk/chinatown.glb?v=20261225a", parts: "./assets/walk/chinatown-movers.glb?v=20261225a", town: "./assets/walk/paeru-town.glb?v=20261225a", detail: "./assets/walk/chinatown-detail.glb?v=20261225a", harbor: "./assets/walk/harbor.glb?v=20261224a", harborMap: "./assets/walk/harbor-map.webp?v=20261224a", detailFar: 150, harborDrop: [[553.7,75.3],[687.9,115.5],[679.6,137.0],[694.4,155.0],[714.9,151.5],[731.2,131.5],[752.9,131.2],[774.1,120.4],[798.5,153.1],[808.7,160.3],[823.9,160.9],[834.2,149.9],[834.5,99.7],[827.5,64.0],[808.6,40.4],[793.5,33.0],[772.1,30.5],[782.0,14.4],[782.3,-1.2],[766.9,-15.2],[746.7,-11.2],[734.1,9.1],[701.1,32.5],[663.7,28.5],[604.2,34.1],[590.0,30.5],[556.2,33.2],[550.2,40.5],[550.0,68.5]], detailPhone: true, brightness: 0.95 },
         // 자유공원도 같은 장면이에요(아래 jayu-park 의 walk.scene). 맥아더 장군 동상은 지도 모형을 실제 자리·땅 높이에 세워요.
         neighbors: [{ id: "macarthur-statue", baseSpot: "mac-base", solid: true }],
         fragments: [
@@ -1058,7 +1058,7 @@ window.INCHEON_GO_WORLD = {
       height: 26,
       camera: { zoom: 18.2, pitch: 64, bearing: 30 },
       // 코드로 만든 모델(tools/make_wolmi_observatory.py, AI 생성 아님): 사진 보고 어림한 치수 — 거꾸로 선 원뿔 유리 몸통, 감아 오르는 바깥 계단, 옥상 카페와 비스듬한 달 고리.
-      model: { url: "./assets/wolmi-observatory/wolmi-observatory.glb?v=20261223a", fit: "none", recenter: false, brightness: 0.9 },
+      model: { url: "./assets/wolmi-observatory/wolmi-observatory.glb?v=20261225a", fit: "none", recenter: false, brightness: 0.9 },
       map: { clearing: [126.604876, 37.469242, 126.605819, 37.469994], site: [[[126.605316,37.469994],[126.605246,37.469989],[126.60502,37.469886],[126.604953,37.469823],[126.604956,37.469665],[126.604883,37.46955],[126.604876,37.469494],[126.605025,37.469291],[126.6051,37.469242],[126.605331,37.469291],[126.605524,37.469297],[126.60578,37.469462],[126.605819,37.469511],[126.605812,37.469569],[126.605675,37.469804],[126.605485,37.469877]]], groupedFeatureIds: [211879260] },
       // 걸어 보기: tools/make_walk_observatory.py (바다열차 장면과 같은 월미도 섬·같은 좌표, 원점 월미공원역). 옥상 망원경으로 확대해서 봐요(extras.seats 의 at·zoom).
       walk: {
@@ -1138,7 +1138,7 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         ambience: "월미도 바닷가 갈매기 바람 파도 놀이공원",
         solid: "nowalk-(stations|rail|props|city)",   // 풍경 조각이지만 역·기둥·집은 지나갈 수 없어요
-        model: { url: "./assets/walk/themepark.glb?v=20261224r", parts: "./assets/walk/themepark-movers.glb?v=20261223d", town: "./assets/walk/wolmi-town.glb?v=20261225a", brightness: 0.95 },
+        model: { url: "./assets/walk/themepark.glb?v=20261225a", parts: "./assets/walk/themepark-movers.glb?v=20261225a", town: "./assets/walk/wolmi-town.glb?v=20261225a", brightness: 0.95 },
         neighbors: [{ id: "wolmi-observatory", at: [-69.7, 746.5], lift: 93.65, clipR: 18 }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 1.35, dry: true }],
         fragments: [
           { spot: "f-myland", title: "바닷가 놀이공원의 시작", text: "월미테마파크는 1992년 '마이랜드'라는 이름으로 문을 열었고, 2009년에 지금 이름으로 새로 열었어요. 바다 바로 앞에 있는 놀이공원이라 놀이기구를 타면 인천 앞바다와 오가는 배들이 한눈에 보여요." },
@@ -1242,7 +1242,7 @@ window.INCHEON_GO_WORLD = {
         fwLift: 35,   // 불꽃놀이: 가로수 위로 보이게 더 높이 쏘아요
         startTurn: 0.25,   // 첫 화면: 정문 간판과 가로수 길이 곧장 보이게
         ambience: "열린 공원 잔디밭 사람들",
-        model: { url: "./assets/walk/campmarket.glb?v=20261224r", parts: "./assets/walk/campmarket-movers.glb?v=20261224r", town: "./assets/walk/camp-town.glb?v=20261225a", brightness: 0.95 },
+        model: { url: "./assets/walk/campmarket.glb?v=20261225a", parts: "./assets/walk/campmarket-movers.glb?v=20261225a", town: "./assets/walk/camp-town.glb?v=20261225a", brightness: 0.95 },
         fragments: [
           { spot: "gate", title: "옛 정문과 '정지' 표지판", text: "광복 뒤 이곳은 오랫동안 미군 기지였어요. 정문에는 한글과 영어로 '정지 STOP'이라고 쓴 표지판이 서 있었고, 허락받은 사람만 들어갈 수 있었어요.", michu: "옛날엔 여기서 꼭 멈춰야 했대. 이제는 우리도 들어갈 수 있어!" },
           { spot: "wall", title: "허문 담장과 옛 사진", text: "높은 담장과 철조망 때문에 사람들은 80년 넘게 안을 볼 수 없었어요. 2019년부터 땅을 돌려받기 시작했고, 2020년 10월 처음으로 시민에게 문을 열었어요. 담장을 허문 자리에 옛 사진들을 걸어 두었어요.", michu: "사진 속에 옛날 공장이랑 기지 모습이 보여!" },
@@ -1573,7 +1573,7 @@ window.INCHEON_GO_WORLD = {
         },
         start: "start",
         ambience: "소래포구 어시장 사람들",
-        model: { url: "./assets/walk/sorae.glb?v=20261224r", parts: "./assets/walk/sorae-movers.glb?v=20261224r", town: "./assets/walk/sorae-town.glb?v=20261225a", brightness: 0.95 },
+        model: { url: "./assets/walk/sorae.glb?v=20261225a", parts: "./assets/walk/sorae-movers.glb?v=20261225a", town: "./assets/walk/sorae-town.glb?v=20261225a", brightness: 0.95 },
         fragments: [
           { spot: "train", title: "수인선 꼬마기차", text: "1937년부터 1995년까지 수원과 인천을 오가던 수인선 기차가 소래역에 섰어요. 철길 폭이 76.2cm로 좁아서 '꼬마기차'라고 불렀어요. 소금과 젓갈도 실어 날랐답니다.", michu: "칙칙폭폭! 이렇게 작은 기차에 사람도 짐도 가득 탔대!" },
           { spot: "museum", title: "소래역사관", text: "2012년 6월에 문을 연 남동구의 첫 공립박물관이에요. 소래갯벌, 소래포구, 소래염전, 수인선 협궤열차 네 가지 이야기로 사라져 가는 소래의 옛 모습을 모아 두었어요. 안에는 실제의 70% 크기로 다시 만든 협궤열차도 있어요.", michu: "붉은 벽돌 탑이 있는 건물이 역사관이야! 안에도 꼬마기차가 있대." },
@@ -1694,7 +1694,7 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         startLook: "f-bell", startPitch: .1, startDistance: 7.5,
         ambience: "바다 바람 갈매기 물결 공원",
-        model: { url: "./assets/walk/ara.glb?v=20261224r", parts: "./assets/walk/ara-movers.glb?v=20261224r", town: "./assets/walk/ara-town.glb?v=20261224r", brightness: 0.95 },
+        model: { url: "./assets/walk/ara.glb?v=20261224r", parts: "./assets/walk/ara-movers.glb?v=20261224r", town: "./assets/walk/ara-town.glb?v=20261225a", brightness: 0.95 },
         neighbors: [{ id: "yeongjong-bridge", at: [-2295, 1564.5], sink: 3.6, clear: true }],   // 영종대교 모형을 실제 방향·거리(약 2.8 km)에 세워요
         fragments: [
           { spot: "f-name", title: "정서진이라는 이름", text: "정서진(正西津)은 '정확히 서쪽에 있는 나루'라는 뜻이에요. 서울 광화문에서 서쪽으로 곧장 가면 닿는 바닷가라는 뜻으로, 2011년에 붙인 이름이에요. 동해 강릉의 정동진과 짝을 이뤄요.", michu: "해 뜨는 정동진, 해 지는 정서진! 돌 위의 은빛 공은 해를 나타낸대." },

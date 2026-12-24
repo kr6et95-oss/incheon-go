@@ -553,7 +553,7 @@ LETTERS = {"S": [".####", "#....", "#....", ".###.", "....#", "....#", "####."],
            "D": ["####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."]}
 def art_sign(x, z, y, yaw):                                                 # 'SONGDO' 큰 글자 조형물 (사진 명소)
     cs, word = 0.3, "SONGDO"; W_ = len(word) * 6 * cs; t_ = np.array([np.cos(yaw), -np.sin(yaw)])
-    cols = [hexcol(c) for c in ("#e2574c", "#f3a03c", "#f3c64b", "#5aa95a", "#3f8fd2", "#8a63c9")]
+    cols = [_tagged(hexcol(c), 116) for c in ("#e2574c", "#f3a03c", "#f3c64b", "#5aa95a", "#3f8fd2", "#8a63c9")]                       # 색칠한 판이라고 적어 둬요(파랑·보라 글자를 유리창으로 잘못 알아보던 것)
     m.box((x, y, z), (W_ + 0.8, 0.25, 1.4), GRANITE, yaw=yaw)
     for li, ch in enumerate(word):
         for r_, row in enumerate(LETTERS[ch]):

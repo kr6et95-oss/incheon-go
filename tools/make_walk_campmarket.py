@@ -14,7 +14,7 @@
 사용: python make_walk_campmarket.py ../assets/walk/campmarket.glb
 """
 import os, sys, numpy as np
-from glbkit import Mesh, hexcol, mix, save_parts
+from glbkit import Mesh, hexcol, mix, save_parts, tagged
 from figures import standing_person, seated_person, sphere, lathe, ellipsoid, tube, flat, frame, SKIN, HAIR, HAIR_STYLES
 from walkkit import (Rand, shade, tint, ground_rect, railing, tree, reeds, lamp, bench, crowd_person, place, scaled, cloth_flag,
                      tuft, wildflower, car, add_walkers, bicycle, truck, hangul_text, _GLYPHS, gull_wing, street_row)
@@ -43,6 +43,8 @@ GREEN = [hexcol(c) for c in ("#4f8a3a", "#5d9a44", "#47803a")]
 
 def rot(x, z, yaw):
     c, s = np.cos(yaw), np.sin(yaw); return np.array([x * c + z * s, -x * s + z * c])
+
+for _k in ("tarp", "tarp2", "blue", "blue2"): C[_k] = tagged(C[_k], 116)                          # 덮개 천이라고 적어 둬요(돌판 줄눈이 그려지던 것)
 
 # ── 땅 ─────────────────────────────────────────────────────────────
 ground_rect(m, X0, X1, -28.0, WZ, 0.0, C["grass"], C["grass2"], step=4.0)          # 열린 구역(A·B): 풀밭
@@ -322,9 +324,13 @@ def gabled_hall(mm, L, D, H, rise, wall, wall2, rows=((1.2, 1.4, 2.4),), bay=4.0
 def tarp_wrap(mm, x0, x1, D, H, col=None):
     """하얀 천으로 감싼 부분 (x0~x1, 높이 H): 주름 줄이 보여요."""
     col = C["tarp"] if col is None else col
-    mm.box(((x0 + x1) / 2, 0, 0), (x1 - x0, H, D + 0.62), col, top=C["tarp2"])
-    for x in np.arange(x0 + 0.4, x1, 0.9):
-        for s in (-1, 1): mm.box((x + rnd.u(-0.2, 0.2), 0, s * (D / 2 + 0.33)), (0.12, H * rnd.u(0.7, 1.0), 0.05), C["tarp2"])
+    mm.box(((x0 + x1) / 2, 0, 0), (x1 - x0, H, D + 0.5), tagged(shade(col, .16), 116), top=C["tarp2"])
+    for s in (-1, 1):                                                          # 물결치는 천: 0.35 m 마다 볼록·오목, 아래로 갈수록 부풀고 끝단은 들쭉날쭉
+        xs = np.arange(x0, x1 + .01, .35); f_ = lambda k, h_: s * (D / 2 + .30 + (.10 + .07 * (1 - h_)) * (k % 2) + .05 * np.sin(k * 1.7 + h_ * 4)); lo = [.05 + .16 * abs(np.sin(k * 2.3)) for k in range(len(xs))]; L4 = (0., .33, .66, 1.)
+        for k in range(len(xs) - 1):
+            for a_, b_ in zip(L4[:-1], L4[1:]):
+                P_ = [np.array((xs[j], lo[j] * (1 - h_) + H * h_, f_(j, h_))) for j, h_ in ((k, a_), (k + 1, a_), (k + 1, b_), (k, b_))]; c_ = tagged(shade(col, .02 + .13 * (k % 2) + .05 * (1 - b_)), 116); mm.quad(*(P_ if s > 0 else P_[::-1]), c_)
+        for h_ in (.28, .62, .93): mm.box(((x0 + x1) / 2, H * h_, s * (D / 2 + .46)), (x1 - x0, .045, .03), tagged(hexcol("#6f7a80"), 116))      # 천을 동여맨 밧줄
 
 # ── 조병창 주물공장과 굴뚝 두 개 (D구역, 철망 담 너머) ───────────────────────
 FOX, FOZ = 0.0, -62.0

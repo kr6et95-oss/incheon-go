@@ -8,7 +8,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261225-w351";
+import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261225-w352";
 import { makeNightArt, townLamps, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261224-w329";
 import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, GROUND_TONES, skyMaterial, createWeather, makeUmbrella, findLamps, makeLampGlow } from "./walk-weather.js?v=20261224-w350";
 import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
@@ -314,12 +314,12 @@ diffuseColor.a = opacity;
   vec3 ink = diffuseColor.rgb;
   float cool = ink.b / max(ink.r, .001), green = ink.g / max(ink.r, .001);
   bool flat_ = face.y > .88, floor_ = flat_ && ink.r > .012;
-  bool grass = face.y > .25 && ink.r > .012 && green > .8 && cool < .48;                            // 비탈의 풀에도 같은 결
+  bool grass = face.y > .25 && ink.r > .012 && green > .8 && cool < mix(.48, .69, smoothstep(.88, .95, green));                            // 비탈의 풀에도 같은 결
   bool brick = !flat_ && face.y < .08 && ink.r > .13 && ink.r > 2.6*ink.g && ink.r < 8.*ink.g;
   bool paver = face.y > .86 && ink.r > .03 && green < .62 && green > .2 && cool > .16 && cool < .62 && !(ink.r < .3 && green > .47 && cool > .36) && !(ink.r < .1 && green > .4);   // 마지막 조건: 나무 갑판에는 벽돌 줄눈을 그리지 않아요
   bool asphalt = floor_ && !grass && green > .93 && cool > 1.075 && cool < 1.5 && ink.r < .3;
   bool sett = floor_ && green > .93 && green < 1.06 && cool > .955 && cool <= 1.075 && ink.r < .6;
-  bool stone = floor_ && ink.r > .06 && ink.r < .72 && cool <= .955 && (green > .8 && green < 1.04 && cool > .57 || green > .68 && green <= .8 && cool > .6);   // 뒤쪽은 석정루 오르막의 분홍 돌판
+  bool stone = floor_ && ink.r > .06 && ink.r < .72 && cool <= .955 && (green > .8 && green < 1.04 && cool > mix(.57, .69, smoothstep(.88, .95, green)) || green > .68 && green <= .8 && cool > .6);   // 뒤쪽은 석정루 오르막의 분홍 돌판
 #ifdef USE_COLOR_ALPHA
   stone = stone || floor_ && vColor.a < .998 && green > 1.2 && cool > .7 && ink.r > .07;               // 자유공원 색칠한 산책로: 칠 아래로 둘레와 똑같은 돌판 줄눈이 이어져 비쳐요
 #endif
@@ -2489,8 +2489,8 @@ function clearNearLeaf(group) {
       sh.vertexShader = sh.vertexShader.replace("void main() {", "varying vec3 vNbLeaf;\nvoid main() {").replace("#include <project_vertex>", "#include <project_vertex>\nvNbLeaf = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;");
       sh.fragmentShader = sh.fragmentShader.replace("void main() {", `varying vec3 vNbLeaf; ${/uniform float uSee;/.test(sh.fragmentShader) ? "" : "uniform float uSee; uniform vec3 uSeeTo;"}
 void main() {
-if (uSee > .01) { vec3 nr_ = uSeeTo - cameraPosition, np_ = vNbLeaf - cameraPosition; float nl_ = length(np_), nd_ = dot(np_, nr_) / max(dot(nr_, nr_), 1.), nk_ = smoothstep(3.2, 7.5, nl_);
-  if (nd_ > 0. && nd_ < .95) nk_ = min(nk_, smoothstep(.55, 1., length(np_ - nr_ * nd_) / (1.1 + 2.4 * (1. - nd_))));
+if (uSee > .01) { vec3 nr_ = uSeeTo - cameraPosition, np_ = vNbLeaf - cameraPosition; float nl_ = length(np_), nd_ = dot(np_, nr_) / max(dot(nr_, nr_), 1.), nk_ = smoothstep(1.6, 4.4, nl_);
+  if (nd_ > 0. && nd_ < .95) nk_ = min(nk_, smoothstep(.55, 1., length(np_ - nr_ * nd_) / (.7 + 1.5 * (1. - nd_))));
   if (nk_ < .999 && nk_ <= fract(52.982 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))))) discard; }`);
     };
     mt.customProgramCacheKey = () => `${key ? key() : ""}|nb-leaf`; mt.needsUpdate = true;
@@ -2571,15 +2571,18 @@ function softenNeighbor(g, def = {}, baseY = 0) {
     totalEmissiveRadiance += vec3(1.0, 0.82, 0.55) * uNight * 0.9;                     // 밤: 유리 건물 안 불빛` : ""}`;
       mat.onBeforeCompile = (sh) => {
         sh.uniforms.uSee = waterUniforms.uSee; sh.uniforms.uSeeTo = waterUniforms.uSeeTo; sh.uniforms.uBlock = waterUniforms.uBlock; sh.uniforms.uRoof = waterUniforms.uRoof; sh.uniforms.uGnd = waterUniforms.uGnd;
-        sh.uniforms.uSea = wxUniforms.uSea; sh.uniforms.uHaze = { value: HORIZON }; sh.uniforms.uNight = waterUniforms.uNight; sh.uniforms.uShow = waterUniforms.uShow;
+        Object.assign(sh.uniforms, wxUniforms); sh.uniforms.uHaze = { value: HORIZON }; sh.uniforms.uNight = waterUniforms.uNight; sh.uniforms.uShow = waterUniforms.uShow;
         sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vNbPos;")
           .replace("#include <project_vertex>", "#include <project_vertex>\nvNbPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
         sh.fragmentShader = sh.fragmentShader
-          .replace("#include <common>", "#include <common>\nuniform vec4 uSea; uniform vec3 uHaze; uniform float uNight; uniform float uShow; uniform float uSee; uniform float uBlock; uniform float uRoof; uniform float uGnd[8]; uniform vec3 uSeeTo; varying vec3 vNbPos;")
+          .replace("#include <common>", `#include <common>\n${WX_HEAD}\n${GROUND_TONES}\nuniform vec3 uHaze; uniform float uNight; uniform float uShow; uniform float uSee; uniform float uBlock; uniform float uRoof; uniform float uGnd[8]; uniform vec3 uSeeTo; varying vec3 vNbPos;`)
           .replace("#include <color_fragment>", `#include <color_fragment>
-{ vec3 sn_ = normalize(cross(dFdx(vNbPos), dFdy(vNbPos))); float gr_ = diffuseColor.g / max(diffuseColor.r, .004), gb_ = diffuseColor.g / max(diffuseColor.b, .004);   // 앞마당 잔디도 공원 잔디와 함께 철을 타요
-  float k_ = smoothstep(.98, 1.10, gr_) * (1. - smoothstep(2.6, 3.4, gr_)) * smoothstep(1.22, 1.5, gb_) * smoothstep(.6, .8, abs(sn_.y)) * (1. - smoothstep(9., 12., vNbPos.y - (${baseY.toFixed(2)}))) * min(1., uSea.y * .88 + uSea.x * .35);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.27, 1.04, .62) * dot(diffuseColor.rgb, vec3(.33, .55, .12)) * .92, k_); }\n${walkSight("vNbPos")}`)
+{ vec3 sn_ = normalize(cross(dFdx(vNbPos), dFdy(vNbPos))); float gr_ = diffuseColor.g / max(diffuseColor.r, .004), gb_ = diffuseColor.g / max(diffuseColor.b, .004), up_ = smoothstep(.6, .8, abs(sn_.y)), px_ = max(length(dFdx(vNbPos)), length(dFdy(vNbPos))), hy_ = vNbPos.y - (${baseY.toFixed(2)});   // 앞마당도 공원과 같은 결과 철: 잔디는 풀잎과 누런 겨울빛, 돌·벽돌 바닥은 줄눈
+  float k_ = smoothstep(.98, 1.10, gr_) * (1. - smoothstep(2.6, 3.4, gr_)) * smoothstep(1.22, 1.5, gb_) * up_ * (1. - smoothstep(9., 12., hy_));
+  if (k_ > .01) { vec3 t_ = turfTone(diffuseColor.rgb, vNbPos, vec3(0., 1., 0.), px_); wxTurf = 0.; diffuseColor.rgb = mix(diffuseColor.rgb, mix(t_, vec3(1.27, 1.04, .62) * dot(t_, vec3(.33, .55, .12)) * .92, min(1., uSea.y * .88 + uSea.x * .35)), k_); }
+  else if (abs(sn_.y) > .96 && hy_ < 2.6 && diffuseColor.r > .03 && gb_ < 1.9) { bool red_ = gr_ < .62; vec2 c_ = vNbPos.xz / (red_ ? vec2(.42, .21) : vec2(.60, .60)); c_.x += .5 * mod(floor(c_.y), 2.); vec2 b_ = .5 - abs(fract(c_) - .5), f_ = max(fwidth(c_), vec2(1e-4)), w_ = red_ ? vec2(.02, .04) : vec2(.012); float see_ = 1. - smoothstep(.12, .5, max(f_.x, f_.y)); vec2 j_ = 1. - smoothstep(w_ - .5 * f_, w_ + .5 * f_, b_);
+    diffuseColor.rgb *= (1. + see_ * (wxHash(floor(c_)) - .5) * .22) * (.93 + .14 * wxNoise(vNbPos.xz * .7)) * (1. - .34 * see_ * max(j_.x, j_.y)); }
+}\n${walkSight("vNbPos")}`)
           .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
 {
   vec3 nN = normalize(cross(dFdx(vNbPos), dFdy(vNbPos)));
@@ -2587,7 +2590,7 @@ function softenNeighbor(g, def = {}, baseY = 0) {
   if (abs(nN.y) < 0.5) {${night}
   }
 }`)
-          .replace("#include <dithering_fragment>", haze ? "#include <dithering_fragment>\ngl_FragColor.rgb = mix(gl_FragColor.rgb * (1.0 + 0.15 * (1.0 - uNight)) + 0.04 * (1.0 - uNight), uHaze, 0.28 * (1.0 - uNight));" : "#include <dithering_fragment>");
+          .replace("#include <dithering_fragment>", haze ? "#include <dithering_fragment>\nfloat hz_ = (1.0 - uNight) * smoothstep(40.0, 320.0, distance(vNbPos, cameraPosition)); gl_FragColor.rgb = mix(gl_FragColor.rgb * (1.0 + 0.15 * hz_) + 0.04 * hz_, uHaze, 0.28 * hz_);" : "#include <dithering_fragment>");
       };
       mat.customProgramCacheKey = () => `walk-nb-${haze ? 1 : 0}-${tall ? 1 : 0}-${Math.round(H)}-${Math.round(baseY * 100)}-${def.id}-${mat.name === "glass" ? 1 : 0}`; mat.needsUpdate = true;
     });

@@ -206,9 +206,11 @@ if __name__ == "__main__":
     for mm in (V, G): n = len(m.p); m.p += mm.p; m.c += mm.c; m.i += [i + n for i in mm.i]
     m.p = [np.asarray(p, float) + np.array([0, 0.5, 0]) for p in m.p]
     m.cyl((0, 0), 11.5, 11.0, -1.0, 0.5, K["plaza3"], seg=40, top=None, cap=False)
+    import figures as FG
     _rng2 = np.random.default_rng(99)
     def person(x, z, col, y=0.0):
-        m.cyl((x, z), 0.3, 0.26, y, y + 1.15, hexcol(col), seg=6); blob(m, x, y + 1.5, z, 0.28, hexcol("#f1c9a5"), seg=5)
+        k = int(abs(x * 7.3 + z * 3.1)) % 9                                      # 걸어 보기의 이웃 장소에서 가까이 보여서, 걸어 보기 사람과 같은 모양으로
+        FG.standing_person(m, x, y, z, np.arctan2(-z, x) + (k - 4) * .12, hexcol(col), hexcol(["#2f3b4c", "#4a5568", "#6b4f3a", "#2b4a6b", "#c9b79c"][k % 5]), skin=FG.SKIN[k % 3], hair=FG.HAIR[k % 4], scale=.72 if k == 2 else 1.0, pose=1 if k == 5 else 0, style=FG.HAIR_STYLES[k % len(FG.HAIR_STYLES)], sleeve="long", skirt=k in (3, 7))
     def bench(x, z, yaw=0.0):
         m.box((x, 0.9, z), (1.8, 0.08, 0.5), hexcol("#a07a55"), yaw=yaw); m.box((x, 0.5, z), (1.6, 0.4, 0.35), hexcol("#3b4148"), yaw=yaw)
     PCOL = ["#3f6fb5", "#e07a5f", "#81b29a", "#f2cc8f", "#6d597a", "#e63946", "#2a9d8f", "#ffb703"]
