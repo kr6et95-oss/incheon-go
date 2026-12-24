@@ -16,7 +16,7 @@ import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-faca
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261224-w340";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261224-w329";
 import { createNote } from "./walk-note.js?v=20261213-w192";
-import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261222-w312";
+import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261224-w345";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // 해 그림자는 미추 둘레 네모 칸(약 90 m)에만 져요. 칸 끝에서 그림자가 칼로 자른 듯 끊기지 않게 가장자리 20 % 에서 서서히 옅어지게 해요.
@@ -1073,6 +1073,7 @@ function build() {
     <button class="walk-me" type="button" data-w-me title="내 아바타 꾸미기" aria-label="내 아바타 꾸미기">🧑</button>
     <button class="walk-sky" type="button" data-sky-open title="오늘의 하늘(날씨·시간)" aria-label="오늘의 하늘 보기">🌤️</button>
     <button class="walk-mapbtn" type="button" data-w-map title="길지도 보기 (M)" aria-label="길지도 보기" hidden>🗺️</button>
+    <button class="walk-bus" type="button" data-w-bus title="가까운 역·정류장에서 대중교통 타기" aria-label="가까운 역·정류장에서 대중교통 타기">🚌</button>
     <button class="walk-fp" type="button" data-w-fp title="1인칭으로 보기 (V)" aria-pressed="false">👀</button>
     <div class="walk-stick" data-w-stick aria-label="움직이기 막대: 끌어서 걸어요" role="application"><i></i></div>
     <p class="hall-toast walk-toast" data-w-toast hidden></p>
@@ -1108,6 +1109,7 @@ function build() {
   $("[data-w-mic]").addEventListener("click", (e) => { e.stopPropagation(); toggleMic(); });
   for (const ev of ["pointerdown", "wheel", "keydown"]) $("[data-w-social]").addEventListener(ev, (e) => e.stopPropagation());   // 브라우저가 자동 재생을 막았으면 화면을 누를 때 음악을 다시 틀어요
   ui.fp.addEventListener("click", () => setUserFp(!view.fpUser));
+  { const b = $("[data-w-bus]"); b.hidden = !window.IncheonTransit?.fromPlace; b.addEventListener("click", (e) => { e.stopPropagation(); const lid = world?.landId || world?.id; close(); window.IncheonTransit?.fromPlace?.(lid); }); }   // 걷다가 가까운 역·정류장에서 다시 타요
   setupWalkMap(wrap, { sound, state: () => world && { name: world.def.name, me: [me.pos.x, me.pos.z], dir: [me.dir.x, me.dir.z], goal: me.final && (me.goal || me.route?.length) ? me.final : null, left: world.frags.filter((f) => !f.taken).length, frags: world.frags.map((f) => ({ x: f.pos.x, z: f.pos.z, taken: f.taken })), friends: null },
     go: (x, z) => { if (!world || fun.ride || fun.plan || fun.hop) return null; const n = world.grid.nearest(x, z, me.h, 14); if (!n || !world.grid.findPath(me.pos.x, me.pos.z, me.h, n[0], n[1], n[2])) return null; walkTo(n[0], n[1], false, n[2]); setHint("길지도에서 고른 곳으로 걸어가는 중이야!", true); return n; } });
   bindStick(ui.stick);
@@ -3790,10 +3792,13 @@ function animateMovers(movers, t, dt) {
         obj.visible = true;
       }
       if (onFoot && it.plan.none) { obj.visible = false; continue; }
-      const u = ((t * it.speed) / it.len + phase) % 2, fwd = u < 1;
-      const s = it.len * (fwd ? u : 2 - u); let want = it.yaw + (fwd ? 0 : Math.PI), off = 0;
+      // 걷는 사람은 끝에 다다르면 천천히 멈춰서 그 자리에서 돌아선 다음 다시 걸어요(뒷걸음질로 미끄러지지 않게)
+      const man = it.steady && it.npc, T = it.len / it.speed, W = man ? 1.5 : 0, u = (t / (T + W) + phase) % 2, fwd = u < 1; let s, going = it.speed, turning = false;
+      if (man) { const f = (u % 1) * (T + W), r = Math.min(0.7, T / 3), vm = it.len / (T - r); let q; if (f < r) { q = (vm * f * f) / (2 * r); going = (vm * f) / r; } else if (f < T - r) { q = vm * (f - r / 2); going = vm; } else if (f < T) { q = it.len - (vm * (T - f) ** 2) / (2 * r); going = (vm * (T - f)) / r; } else { q = it.len; going = 0; turning = true; } s = fwd ? q : it.len - q; }
+      else s = it.len * (fwd ? u : 2 - u);
+      let want = it.yaw + (fwd !== turning ? 0 : Math.PI), off = 0;
       if (onFoot) {                                                         // 짜 둔 길의 높이를 따라가고, 나무·기둥은 옆으로 비켜요
-        const P = it.plan, f = Math.min(P.n - 1.001, (s / it.len) * (P.n - 1)), i = Math.floor(f), m = P.os[i + 1] - P.os[i];
+        const P = it.plan, f = Math.min(P.n - 1.001, Math.max(0, (s / it.len) * (P.n - 1))), i = Math.floor(f), m = P.os[i + 1] - P.os[i];
         it.gy = P.ys[i] + (P.ys[i + 1] - P.ys[i]) * (f - i); off = P.os[i] + m * (f - i);
         want -= Math.atan((m * (P.n - 1)) / it.len);
       }
@@ -3804,7 +3809,7 @@ function animateMovers(movers, t, dt) {
         obj.rotation.set(0, it.yawNow, 0, "YXZ");
         if (it.npc) {                                                      // 가까운 사람만 팔다리를 움직여요 (멀면 그대로 두어 부담 줄이기)
           const cx = x - camera.position.x, cz = z - camera.position.z;
-          if (cx * cx + cz * cz < 70 * 70) animateAvatar(it.npc, t, dt, true, false, it.speed / it.npcK);
+          if (cx * cx + cz * cz < 70 * 70) { if (Math.abs(diff) > 0.35) going = Math.max(going, 0.45); animateAvatar(it.npc, t, dt, going > 0.06, false, going / it.npcK); }
         }
       } else {
         obj.position.set(it.base.x + Math.cos(it.yaw) * s, it.base.y + Math.sin(t * 1.2 + phase) * 0.05, it.base.z - Math.sin(it.yaw) * s);
@@ -3970,6 +3975,7 @@ function animateMovers(movers, t, dt) {
 // ── 장면 비우기: geometry·재질·그림(텍스처)을 GPU 에서 내려요. keep 에 든 것(다른 장면·지금 화면이 같이 쓰는 것)은 남겨요.
 function collectResources(root, set = new Set()) {
   root?.traverse((o) => {
+    if (o.isSkinnedMesh) set.add(o.skeleton);
     if (o.userData.npcShared) return;                     // 산책객(NPC) 본은 모든 장면이 같이 써요 (avatar.js 가 들고 있어요)
     if (o.geometry && !o.isSprite) set.add(o.geometry);   // 스프라이트 판은 three.js 가 모두 같이 써요
     for (const m of [].concat(o.material || [])) {
@@ -4057,7 +4063,19 @@ function walkDef(raw) {
   return { ...raw, sceneId: base.id, members, walk: { ...base.walk, ...raw.walk, model: base.walk.model, neighbors: base.walk.neighbors, fragments } };
 }
 let wantedScene = null;   // 함께 쓰는 장면이면 바탕 랜드마크 id (캐시 열쇠)
-async function open(id) {
+// 역이나 정류장에서 걸어 들어올 때: 처음 자리에서 걸어서 닿는 땅 가운데, 그 역이 있는 쪽 가장자리를 골라요(160 m 안). 없으면 null
+function arriveAt(grid, st, dir) {
+  const Q = [st], S = 2.5, seen = new Set(["0,0"]), key = (x, z) => `${Math.round((x - st[0]) / S)},${Math.round((z - st[1]) / S)}`, out = [];
+  for (let i = 0; i < Q.length && Q.length < 9000; i++) { const [x, z, h] = Q[i]; for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4, nx = x + Math.round(Math.cos(a)) * S, nz = z + Math.round(Math.sin(a)) * S, q = key(nx, nz); if (seen.has(q) || Math.hypot(nx - st[0], nz - st[1]) > 165) continue; const nh = grid.surface(nx, nz, h); if (nh === null || Math.abs(nh - h) > 1.1) continue; seen.add(q); Q.push([nx, nz, nh]); } }
+  for (const [x, z, h] of Q) { const dx = x - st[0], dz = z - st[1], f = dx * dir[0] + dz * dir[1], s = Math.abs(dx * dir[1] - dz * dir[0]); if (f < 22) continue; let room = 0; for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; if (seen.has(key(x + Math.cos(a) * S * 1.4, z + Math.sin(a) * S * 1.4))) room++; } if (room > 5) out.push([f - s * 0.7 + room, x, z, h]); }
+  // 길을 따라 앞뒤가 트인 자리를 골라요: 눈앞에 나무나 벽이 막아서지 않게. 바라보는 쪽은 가는 길의 첫 18 m
+  const clear = (x, z, h, ux, uz, n) => { let k = 0; for (; k < n; k++) { const a = grid.surface(x + ux * (k + 1), z + uz * (k + 1), h); if (a === null || Math.abs(a - h) > 1.4) break; h = a; } return k; };
+  out.sort((a, b) => b[0] - a[0]); let best = null; const step = Math.max(1, Math.floor(Math.min(out.length, 160) / 14));
+  for (let i = 0; i < Math.min(out.length, 160); i += step) { const [q, x, z, h] = out[i], R = grid.findPath(x, z, h, st[0], st[1], st[2]); if (!R?.length) continue; let left = 18, a = [x, z], to = R[R.length - 1]; for (const p of R) { const d = Math.hypot(p[0] - a[0], p[1] - a[1]); if (d >= left) { to = [a[0] + ((p[0] - a[0]) * left) / d, a[1] + ((p[1] - a[1]) * left) / d]; break; } left -= d; a = p; }
+    const l = Math.hypot(to[0] - x, to[1] - z) || 1, ux = (to[0] - x) / l, uz = (to[1] - z) / l; let v = q; for (const w of [0, 0.35, -0.35]) { const c = Math.cos(w), t = Math.sin(w), fx = ux * c - uz * t, fz = ux * t + uz * c; v += clear(x, z, h, fx, fz, 18) * 0.9 + clear(x, z, h, -fx, -fz, 6) * 1.6; } for (let k = -6; k <= 9; k += 1.5) for (const o of [-1.5, 1.5]) { const a = grid.surface(x + ux * k - uz * o, z + uz * k + ux * o, h + (k > 4 ? 0.4 : 0)); if (a === null || Math.abs(a - h) > 1.8) v -= k < 0 ? 5 : 2; } if (!best || v > best[0]) best = [v, x, z, h, to]; }
+  return best && best.slice(1);
+}
+async function open(id, from = null) {   // from: { at: [경도, 위도], label } 역·정류장에서 걸어왔을 때
   const def = walkDef(byId(id));
   if (!def?.walk || !walkModel(def)?.url) return;
   const seq = ++openSeq;
@@ -4117,6 +4135,8 @@ async function open(id) {
   me.pos.set(st[0], 0, st[2]); me.h = data.grid.dropAt(st[0], st[2], st[1]); me.goal = null; me.moving = false; me.trail = []; me.hops = null;
   // 시작 자리가 물·벽 속이면 가장 가까운 땅으로 옮겨요
   if (data.grid.surface(me.pos.x, me.pos.z, me.h) === null) { const n = data.grid.nearest(st[0], st[2], st[1]); if (n) { me.pos.set(n[0], 0, n[1]); me.h = n[2]; } }
+  let arrived = null; if (from?.at) { try { const c = byId(def.sceneId || id)?.center, own = byId(id)?.center, kx = 111320 * Math.cos(c[1] * Math.PI / 180), dx = (from.at[0] - own[0]) * kx, dz = -(from.at[1] - own[1]) * 111320, l = Math.hypot(dx, dz) || 1; arrived = arriveAt(data.grid, [me.pos.x, me.pos.z, me.h], [dx / l, dz / l]); } catch (e) { console.warn("도착 자리", e); } }
+  const homeAt = arrived && [arrived[3][0], me.h, arrived[3][1]]; if (arrived) { me.pos.set(arrived[0], 0, arrived[1]); me.h = arrived[2]; }
   me.checkAt = 0;
   { const G = data.grid, at = [[me.pos.x, me.pos.z, me.h], ...Object.values(data.spots).filter((s) => Array.isArray(s) && s.length > 2).map((s) => [s[0], s[2], s[1]]), ...frags.map((f) => [f.pos.x, f.pos.z, f.pos.y])];
     G.findHomeAgain = () => G.findHome(at, () => new Promise((r) => setTimeout(r, 0))); G.findHomeAgain();
@@ -4127,7 +4147,7 @@ async function open(id) {
   if (next) view.yaw = Math.atan2(me.pos.x - next.pos.x, me.pos.z - next.pos.z);
   // walk.startShift: [앞(+)·뒤(-), 오른쪽(+)·왼쪽(-)] m — 시작 자리를 첫 조각 쪽 기준으로 조금 옮겨요(바로 옆 큰 나무가 첫 화면을 덮는 장면용). 옮긴 곳이 땅일 때만
   const [ahead = 0, side = 0] = def.walk?.startShift || [];
-  if ((ahead || side) && next) {
+  if ((ahead || side) && next && !arrived) {
     const nx = me.pos.x - Math.sin(view.yaw) * ahead + Math.cos(view.yaw) * side, nz = me.pos.z - Math.cos(view.yaw) * ahead - Math.sin(view.yaw) * side, nh = data.grid.dropAt(nx, nz, me.h);
     if (data.grid.surface(nx, nz, nh) !== null && Math.abs(nh - me.h) < 1.5) { me.pos.set(nx, 0, nz); me.h = nh; view.yaw = Math.atan2(me.pos.x - next.pos.x, me.pos.z - next.pos.z); }
   }
@@ -4139,7 +4159,7 @@ async function open(id) {
   waterUniforms.uBlock.value = 0;
   view.target.set(me.pos.x, me.h + HOVER, me.pos.z);
   // 입구에서 대표 건물을 향해 서요. 조각을 이미 주웠어도 같은 풍경이 보이게 해요.
-  const focus = Array.isArray(entry.startLook) ? entry.startLook : data.spots[entry.startLook];
+  const focus = arrived ? homeAt : Array.isArray(entry.startLook) ? entry.startLook : data.spots[entry.startLook];
   if (focus) {
     view.yaw = Math.atan2(me.pos.x - focus[0], me.pos.z - focus[2]);
     me.dir.set(-Math.sin(view.yaw), 0, -Math.cos(view.yaw));
@@ -4165,7 +4185,7 @@ async function open(id) {
   if (world.movers && world.grid) layNearWalks(world.movers, world.grid);
   try { renderer.render(scene, camera); } catch { /* 첫 화면은 아래 그리기에서 다시 그려요 */ }   // 낮 셰이더를 먼저 엮고 나서 밤 것을 줄 세워요
   warmNight();
-  ui.loading.hidden = true;
+  ui.loading.hidden = true; if (from?.label) setTimeout(() => toast(`🚉 ${from.label}에서 걸어왔어요. 앞으로 쭉 가면 ${def.name}!`), 600);
   if (renderer.getContext().isContextLost?.()) { ui.loading.hidden = false; ui.loading.textContent = "화면을 다시 준비하고 있어요…"; }
   // 처음 걸어 보는 대원이면 미추가 차근차근 알려 줘요. 아니면 짧은 도움말만.
   if (coachSeen() || !next) { coach = null; if (tapMark) tapMark.visible = false; setHint(HINT); }
@@ -4301,7 +4321,9 @@ function updateMyAv(t, dt, groundY, riding, bob, calm) {
   const yaw = meAv.yaw;
   av.position.set(me.pos.x, groundY, me.pos.z); av.rotation.y = yaw;
   const sitting = !!fun.ride && fun.ride.kind !== "train";
-  animateAvatar(av, t, dt, moving && !sitting, sitting, moving && !sitting ? Math.min(3.2, walkSpeed() / PLAYER_SCALE) : 0);   // 발이 조금 미끄러져도 다리를 너무 빨리 젓지 않게
+  // 발은 진짜로 나아간 만큼만 굴러요: 벽에 막히면 제자리에서 뛰지 않고 멈춰 서요
+  { const gone = Math.hypot(me.pos.x - (meAv.px ?? me.pos.x), me.pos.z - (meAv.pz ?? me.pos.z)) / Math.max(0.004, dt); meAv.px = me.pos.x; meAv.pz = me.pos.z; meAv.v = (meAv.v || 0) + (Math.min(walkSpeed() * 1.15, gone) - (meAv.v || 0)) * Math.min(1, dt * 12); }
+  const going = moving && !sitting && meAv.v > 0.25; animateAvatar(av, t, dt, going, sitting, going ? Math.min(3.6, meAv.v / PLAYER_SCALE) : 0);
 
   // 미추 짝꿍: 아이 둘레를 도는 각도·거리·높이로 움직여요 (곧게 가로지르지 않으니 아이 몸을 지나가지 않아요)
   const onRide = !!(fun.ride || fun.hop);
@@ -6390,4 +6412,4 @@ function frame(now) {
   stats.frameMs = stats.frameMs * 0.95 + (performance.now() - t0) * 0.05;
 }
 
-window.addEventListener("incheon-go:walk", (event) => { open(event.detail?.id); });
+window.addEventListener("incheon-go:walk", (event) => { open(event.detail?.id, event.detail?.from || null); });

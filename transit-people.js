@@ -2,7 +2,7 @@
 //   사람은 tools/people/*.py 가 미리 빚어 둔 모형(people.bin)이에요: 손가락 마디까지 이어진 몸, 옷 주름, 구석의 그늘(꼭짓점마다)이 들어 있어요.
 //   여기서는 피부·머리·옷 색을 입히고, 얼굴과 몸을 짝지어 세워요. 걷는 사람은 뼈대(어깨·팔꿈치·엉덩이·무릎·발목)를 움직여요.
 import * as THREE from "three";
-const V = new URL(import.meta.url).search, D = new Map();
+const V = new URL(import.meta.url).search, D = new Map(), { makeGait } = await import(`./gait.js${V}`);
 try {
   const buf = await (await fetch(new URL(`./data/people.bin${V}`, import.meta.url), { signal: AbortSignal.timeout?.(20000) })).arrayBuffer(), n = new DataView(buf).getUint32(4, true), o = 8 + n;
   for (const e of JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n)))) { const u8 = (k, l) => new Uint8Array(buf, o + e[k], l); D.set(e.k, { ...e, p: new Uint16Array(buf, o + e.p, e.n * 3), o: new Int8Array(buf, o + e.o, e.n * 3), c: u8("c", e.n), a: u8("a", e.n), b: u8("b", e.n), i: new Uint16Array(buf, o + e.i, e.t * 3), w: e.w == null ? null : u8("w", e.n * 3) }); }
@@ -56,22 +56,25 @@ export function human(parent, x, y, z, yaw, seed, pose = "sit", opts = {}) {
   const m = new THREE.Mesh(paint(["b:" + body + lo, "h:" + K.head + lo], K.pal, [null, hm(b.m.neck, K.nod, opts.drive ? 0 : K.nod > 0.2 ? 0 : K.turn, K.hs)]), skinMat); g.add(m);
   if (sit && K.k < 0.9) { g.scale.setScalar(0.86); } else g.scale.setScalar(sit || G ? 1 : K.k); g.userData.people = true; return g;
 }
-// ── 걷는 사람: 뼈 11개 ──
-const PAR = [-1, 0, 1, 0, 3, 0, 5, 6, 0, 8, 9];
+// ── 걷는 사람: 뼈 13개(다리·팔 11 + 가슴·머리). 걸음은 gait.js 가 셈해요 ──
+const PAR = [-1, 11, 1, 11, 3, 0, 5, 6, 0, 8, 9, 0, 11], CHEST = [0, 1.02, 0], GAITS = new Map();
 export function walker(parent, seed) {
-  const o = new THREE.Group(); parent.add(o); if (!D.size) return { o, step() {}, rest() {} }; const r = rnd(seed), body = pick(POSE.walk, r(0)), K = look(body, seed), e = D.get("w:" + body), g = paint(["w:" + body, "h:" + K.head], K.pal, [null, hm(e.m.neck, 0.03, 0, K.hs)]), n = g.attributes.position.count, si = new Uint8Array(n * 4), sw = new Float32Array(n * 4);
-  for (let i = 0; i < n; i++) { const w = i < e.n ? e.w[i * 3 + 2] / 255 : 0; si[i * 4] = i < e.n ? e.w[i * 3] : 0; si[i * 4 + 1] = i < e.n ? e.w[i * 3 + 1] : 0; sw[i * 4] = 1 - w; sw[i * 4 + 1] = w; }
+  const o = new THREE.Group(); parent.add(o); if (!D.size) return { o, step() {}, rest() {} }; const r = rnd(seed), body = pick(POSE.walk, r(0)), K = look(body, seed), e = D.get("w:" + body), g = paint(["w:" + body, "h:" + K.head], K.pal, [null, hm(e.m.neck, 0.03, 0, K.hs)]), n = g.attributes.position.count, si = new Uint8Array(n * 4), sw = new Float32Array(n * 4), ss = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let i = 0; i < n; i++) {   // 골반에 붙어 있던 윗몸은 허리에서 가슴 뼈로 부드럽게 넘겨요(골반과 어깨가 엇갈려 돌게)
+    if (i >= e.n) { si[i * 4] = 12; sw[i * 4] = 1; continue; } const w = e.w[i * 3 + 2] / 255, y = e.p[i * 3 + 1] * e.s[1] + e.lo[1], up = ss(0.93, 1.13, y); let c = 0; for (const [b, v] of [[e.w[i * 3], 1 - w], [e.w[i * 3 + 1], w]]) { if (v < 0.004) continue; if (b) { si[i * 4 + c] = b; sw[i * 4 + c++] = v; } else { if (up < 1) { si[i * 4 + c] = 0; sw[i * 4 + c++] = v * (1 - up); } if (up > 0) { si[i * 4 + c] = 11; sw[i * 4 + c++] = v * up; } } }
+  }
   g.setAttribute("skinIndex", new THREE.BufferAttribute(si, 4)); g.setAttribute("skinWeight", new THREE.BufferAttribute(sw, 4));
-  const J = e.m.J, B = J.map(() => new THREE.Bone()); J.forEach((q, k) => { const p = PAR[k]; if (p < 0) B[k].position.set(...q); else { B[k].position.set(q[0] - J[p][0], q[1] - J[p][1], q[2] - J[p][2]); B[p].add(B[k]); } });
-  const m = new THREE.SkinnedMesh(g, skinMat); m.add(B[0]); m.updateMatrixWorld(true); m.bind(new THREE.Skeleton(B)); m.frustumCulled = false; o.add(m); o.scale.setScalar(K.k); const y0 = J[0][1], amp = 0.9 + r(12) * 0.2;
-  const W = { o, mesh: m, bones: B, stride: 1.36 * K.k,   // 한 바퀴(두 걸음) 길이(m)
+  const J = [...e.m.J, CHEST, [0, e.m.neck[1] + 0.02, e.m.neck[2]]], B = J.map(() => new THREE.Bone()); J.forEach((q, k) => { const p = PAR[k]; if (p < 0) B[k].position.set(...q); else B[k].position.set(q[0] - J[p][0], q[1] - J[p][1], q[2] - J[p][2]); }); J.forEach((q, k) => { if (PAR[k] >= 0) B[PAR[k]].add(B[k]); });
+  const m = new THREE.SkinnedMesh(g, skinMat); m.add(B[0]); m.updateMatrixWorld(true); m.bind(new THREE.Skeleton(B)); m.frustumCulled = false; o.add(m); o.scale.setScalar(K.k);
+  const style = Math.floor(r(12) * 3), key = `${body}|${style}`; if (!GAITS.has(key)) GAITS.set(key, makeGait({ thigh: J[5][1] - J[6][1], shank: J[6][1] - J[7][1], ankle: J[7][1], stand: J[5][1], stride: [1.16, 1.22, 1.28][style] })); const G = GAITS.get(key), y0 = J[0][1] - J[5][1], arm = 0.72 + r(13) * 0.5, hx = J[8][0], r1 = Math.atan2(J[6][2] - J[5][2], J[5][1] - J[6][1]), r2 = Math.atan2(J[7][2] - J[6][2], J[6][1] - J[7][1]), LEN = J[5][1] - J[7][1];
+  const W = { o, mesh: m, bones: B, stride: G.stride * K.k,   // 한 바퀴(두 걸음) 길이(m): 이만큼 나아갈 때 a 가 2π 만큼 커지면 발이 미끄러지지 않아요
     /** a: 걸음 자리(라디안), k: 걷는 정도 0~1 */
     step(a, k = 1) {
-      const leg = (b, q) => { const th = (0.36 * Math.sin(q) + 0.07) * amp * k, kn = (0.09 + 0.86 * Math.max(0, Math.sin(q + 1.75)) ** 1.6) * k; B[b].rotation.x = -th; B[b + 1].rotation.x = kn; B[b + 2].rotation.x = (-kn + th) * 0.55 + (0.38 * Math.max(0, Math.sin(q - 2.6)) - 0.16 * Math.max(0, Math.sin(q + 0.6))) * k; };
-      leg(5, a); leg(8, a + Math.PI); const s = Math.sin(a), arm = (b, q, sx) => { B[b].rotation.x = -(0.34 * q - 0.02) * k * amp; B[b].rotation.z = sx * -0.035 * k; B[b + 1].rotation.x = -(0.24 + 0.20 * Math.max(0, q)) * k; }; arm(1, -s, -1); arm(3, s, 1);
-      B[0].position.y = y0 - (0.012 + 0.018 * Math.cos(2 * a)) * k; B[0].rotation.y = -0.07 * s * k; B[0].rotation.x = 0.035 * k; B[0].rotation.z = 0.018 * Math.cos(a) * k;
+      const p = a / 6.283185307, hy = G.height(p, k), M = G.body(p, k, { arm }); B[0].position.set(M.sway, y0 + hy, 0); B[0].rotation.set(0, M.yaw, M.list); B[11].rotation.set(M.lean, M.twist, -M.list * 1.15); B[12].rotation.set(-M.lean * 0.8, -(M.yaw + M.twist) * 0.9, M.list * 0.15);
+      for (const [b, q, s] of [[5, p, -1], [8, p + 0.5, 1]]) { const l = G.leg(q, k, hy), th = -(l.hip - r1), kn = -(l.hip - l.knee - r2) - th; B[b].rotation.set(th, -M.yaw * 0.8, (s * 0.052 - s * hx - M.sway) / LEN * k - M.list); B[b + 1].rotation.x = kn; B[b + 2].rotation.x = -l.foot - th - kn; }
+      const A = (b, v, s) => { B[b].rotation.set(-v - 0.20, 0, s * (0.02 + 0.02 * k)); B[b + 1].rotation.x = 0.13 - (0.06 + 0.42 * Math.max(0, v + 0.05)) * k; }; A(1, M.armL, -1); A(3, M.armR, 1);
     }, rest() { W.step(0, 0); } };
-  W.step(0, 0.0); return W;
+  W.step(0, 0); return W;
 }
 /** 카드를 쥔 내 오른팔. 원점은 손목, 손가락은 -z. userData.card 에 카드 그림판을 붙여요 */
 export function myArm({ skin = 0xefc3a2, top = 0x3b6fb0, cardMap = null, cardColor = 0x1b3f86 } = {}) {

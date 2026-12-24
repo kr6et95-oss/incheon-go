@@ -1,0 +1,25 @@
+// INCHEON GO! — 걸음: 발이 땅에 붙어 미끄러지지 않는 걷기. 역·정류장·거리의 사람(transit-people.js)과 걸어보기의 사람·내 아바타가 함께 써요.
+//   한 걸음 주기(0~1)는 뒤꿈치가 닿는 때부터예요. 뒤꿈치 닿기 → 발바닥 전체 → 뒤꿈치 들기 → 발끝 떼기(0.62) → 다리 앞으로. 디딘 발은 몸이 나아간 만큼 정확히 뒤로 가고,
+//   엉덩이 높이는 두 다리가 닿을 수 있는 만큼으로, 무릎과 발목은 거기에 맞춰 셈해요(사람 걸음을 잰 자료의 각도와 비슷하게).
+const TAU = Math.PI * 2, mod1 = (v) => ((v % 1) + 1) % 1;
+/** o: 다리 치수(m). thigh 넓적다리, shank 정강이, ankle 발목 높이, stand 선 자세의 엉덩관절 높이, heel·ball 발목에서 뒤꿈치·앞꿈치까지, stride 두 걸음 길이, run 달리기(두 발이 다 뜨는 때가 있고 뒤꿈치를 차올려요) */
+export function makeGait({ thigh = 0.4, shank = 0.4, ankle = 0.085, stand = 0.885, heel = -0.074, ball = 0.1, stride = 1.22, lift = 1, run = false } = {}) {
+  const N = 128, S = run ? 0.30 : 0.62, X = new Float32Array(N + 1), Y = new Float32Array(N + 1), P = new Float32Array(N + 1), H = new Float32Array(N + 1), L = (thigh + shank) * 0.9955, q = ankle / 0.085, g = (thigh + shank) / 0.8;
+  const keys = (K, u) => { let i = 0; while (i < K.length - 2 && u > K[i + 1][0]) i++; const a = K[i], b = K[i + 1], h = b[0] - a[0], t = Math.max(0, Math.min(1, (u - a[0]) / h)), m = (j) => { const p = K[Math.max(0, j - 1)], n = K[Math.min(K.length - 1, j + 1)]; return (n[1] - p[1]) / (n[0] - p[0] || 1); }, m0 = m(i) * h, m1 = m(i + 1) * h, t2 = t * t, t3 = t2 * t; return a[1] * (2 * t3 - 3 * t2 + 1) + m0 * (t3 - 2 * t2 + t) + b[1] * (3 * t2 - 2 * t3) + m1 * (t3 - t2); };
+  const pitchSt = run ? [[0, 0.10], [0.03, 0], [0.15, 0], [0.21, -0.22], [0.26, -0.48], [S, -0.78]] : [[0, 0.30], [0.05, 0.13], [0.1, 0], [0.24, 0], [0.38, -0.05], [0.5, -0.36], [0.58, -0.74], [S, -0.98]];   // 발 기울기(발끝이 위로 +)
+  const stance = (p) => { const a = keys(pitchSt, p), c = Math.cos(a), s = Math.sin(a), piv = a >= 0 ? heel : ball, dx = -piv, dy = ankle; return [piv + dx * c - dy * s, dx * s + dy * c, a]; };   // 땅에 붙은 발에서 본 발목 자리: 뒤꿈치나 앞꿈치를 축으로 굴러요
+  const x0 = (run ? 0.085 : 0.285) * stride, at = (p) => { const [x, y, a] = stance(p); return [x0 - stride * p + x, y, a]; }, e = 1e-3, T0 = at(S), T1 = at(S - e), G0 = at(0), D = 1 - S, vx0 = ((T0[0] - T1[0]) / e) * D, vx1 = -stride * D * 0.8;
+  const G1 = G0[1], up = (v) => ankle + v * g * lift, swY = run ? [[0, T0[1]], [0.2, up(0.17)], [0.45, up(0.22)], [0.75, up(0.10)], [1, G1]] : [[0, T0[1]], [0.24, T0[1] + 0.062 * lift * g], [0.5, up(0.073)], [0.78, up(0.027)], [1, G1]], swP = run ? [[0, -0.78], [0.2, -1.2], [0.45, -0.85], [0.75, -0.1], [1, 0.10]] : [[0, -0.98], [0.2, -0.82], [0.45, -0.28], [0.72, 0.12], [1, 0.30]];
+  for (let i = 0; i <= N; i++) { const p = i / N; let v; if (p <= S) v = at(p); else { const u = (p - S) / D, u2 = u * u, u3 = u2 * u; v = [T0[0] * (2 * u3 - 3 * u2 + 1) + vx0 * (u3 - 2 * u2 + u) + G0[0] * (3 * u2 - 2 * u3) + vx1 * (u3 - u2), keys(swY, u), keys(swP, u)]; } X[i] = v[0]; Y[i] = v[1]; P[i] = v[2]; }
+  { const M = new Float32Array(N), h = N / 2; for (let i = 0; i < N; i++) { const f = (j) => Y[j] + Math.sqrt(Math.max(0.01, L * L - X[j] * X[j])); M[i] = run ? Math.min(stand, i <= S * N ? f(i) : 9, (i + h) % N <= S * N ? f((i + h) % N) : 9) : Math.min(stand, f(i), f((i + h) % N)); } let A = run ? Float32Array.from(M, (_, i) => -0.022 * g * Math.cos(2 * TAU * (i / N - S / 2))) : Float32Array.from(M); for (let r = run ? 26 : 12; r < 26; r++) { const B = new Float32Array(N); for (let i = 0; i < N; i++) B[i] = (A[(i + N - 2) % N] + A[(i + N - 1) % N] * 2 + A[i] * 2 + A[(i + 1) % N] * 2 + A[(i + 2) % N]) / 8; A = B; } let over = -9; for (let i = 0; i < N; i++) over = Math.max(over, A[i] - M[i]); for (let i = 0; i <= N; i++) H[i] = A[i % N] - over; }
+  const look = (T, p) => { const f = mod1(p) * N, i = Math.floor(f), u = f - i; return T[i] + (T[i + 1 > N ? N : i + 1] - T[i]) * u; }, leg = { hip: 0, knee: 0, foot: 0 };
+  return {
+    stride, stand,
+    /** 엉덩관절 높이. k: 걷는 정도 0~1 */
+    height: (p, k = 1) => stand + (look(H, p) - stand) * k,
+    /** 다리 각도(라디안): hip 넓적다리가 앞으로 +, knee 굽힘 +, foot 발끝이 위로 +(땅 기준). p: 이 다리의 주기, hy: 지금 엉덩관절 높이 */
+    leg(p, k, hy) { const x = look(X, p) * k, y = ankle + (look(Y, p) - ankle) * k, a = look(P, p) * k, dy = hy - y, d = Math.min(Math.hypot(x, dy), (thigh + shank) * 0.9995), c = (v) => Math.acos(Math.max(-1, Math.min(1, v))); leg.knee = Math.PI - c((thigh * thigh + shank * shank - d * d) / (2 * thigh * shank)); leg.hip = Math.atan2(x, dy) + c((thigh * thigh + d * d - shank * shank) / (2 * thigh * d)); leg.foot = a; return leg; },
+    /** 몸통과 팔: 골반 좌우 옮김·기울기·돌림, 어깨 돌림, 팔 앞뒤. p 는 왼다리의 주기 */
+    body(p, k, o = {}) { const c = Math.cos(p * TAU), s = Math.sin((p - 0.06) * TAU), o2 = o.arm ?? 1; if (run) { const a = Math.cos((p - 0.02) * TAU); return { sway: -0.008 * s * k, list: -0.03 * s * k, yaw: 0.10 * c * k, twist: -0.24 * c * k, lean: 0.13 * k, armL: (-0.13 - 0.60 * o2 * a) * k, armR: (-0.13 + 0.60 * o2 * a) * k }; } return { sway: -0.017 * s * k, list: -0.035 * s * k, yaw: 0.075 * c * k, twist: -(0.075 + 0.055) * c * k, lean: 0.035 * k, armL: (-0.05 - 0.36 * o2 * Math.cos((p - 0.03) * TAU)) * k, armR: (-0.05 + 0.36 * o2 * Math.cos((p - 0.03) * TAU)) * k }; },
+  };
+}

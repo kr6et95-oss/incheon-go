@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+import { makeGait } from "./gait.js?v=20261224-w345";
 import { handData } from "./avatar-hands.js?v=20261222-w310";
 
 export const AV_VER = "1";
@@ -104,8 +105,8 @@ function rimify(m) {
 }
 let npcMat = null, npcMat2 = null, npcShadow = null;
 const NPC_ENV = new WeakMap();   // 빛 지도(env)마다 NPC 재질 한 벌 (아트홀 친구가 내 캐릭터와 같은 밝기로 보이게)
-// 합치는 마디: 몸, 머리(두리번거려요), 두 다리(허벅지·정강이), 두 팔(팔꿈치·손에 든 것 포함) → 한 사람에 8 번 그리기
-const NPC_PARTS = ["body", "head", "hip0", "hip1", "knee0", "knee1", "sh0", "sh1"];
+// 합치는 마디: 몸, 머리(두리번거려요), 두 다리(허벅지·정강이·발), 두 팔(위팔·손에 든 것까지의 아래팔). 움직이는 사람은 buildNpc 가 이 마디를 뼈로 삼아 한두 번에 그려요
+const NPC_PARTS = ["body", "head", "hip0", "hip1", "knee0", "knee1", "ft0", "ft1", "sh0", "sh1", "el0", "el1"];
 // 어른 NPC: 다리를 1.2 배 길게(신발은 그대로), 몸을 그만큼 올리고, 머리는 조금 작게 → 아이를 그냥 키운 모습이 아니게
 const ADULT_LEG = 1.3, ADULT_HEAD = 0.82, SHIN_END = -0.17;
 function npcTemplate(cfg, adult) {
@@ -170,6 +171,7 @@ function npcMake(cfg, adult, detail = "npc", extra = null) {
   av.traverse((o) => { if (o.isMesh) o.userData.npcShared = true; });  // 본은 계속 다시 쓰니 장면을 비울 때 지우지 않아요
   if (adult) {
     u.knees.forEach((k) => { k.position.y *= ADULT_LEG; });
+    u.feet.forEach((k) => { k.position.y += SHIN_END * (ADULT_LEG - 1); });
     lift = -u.knees[0].position.y / ADULT_LEG * (ADULT_LEG - 1) - SHIN_END * (ADULT_LEG - 1);   // 다리가 길어진 만큼
     u.head.scale.setScalar(ADULT_HEAD); u.head.position.y -= 0.01;
   }
@@ -184,7 +186,7 @@ export function buildNpcStatic(cfg, adult, poses = ["stand"], extra = null) {
   const t = npcMake(cfg, adult, "crowd", extra), out = {}, seed = (encode(cfg).split("").reduce((a, ch) => (Math.imul(a, 31) + ch.charCodeAt(0)) | 0, 7) >>> 0) % 1000;
   for (const pose of [].concat(poses)) {
     const av = t.av.clone(true), get = (n) => av.getObjectByName(n);
-    const u = { hipY: HIP, sitDrop: 0.14, legs: [get("hip0"), get("hip1")], knees: [get("knee0"), get("knee1")], spread: t.spread, arms: [get("sh0"), get("sh1")],
+    const u = { hipY: HIP, sitDrop: 0.14, legs: [get("hip0"), get("hip1")], knees: [get("knee0"), get("knee1")], feet: [get("ft0"), get("ft1")], spread: t.spread, arms: [get("sh0"), get("sh1")],
       body: get("body"), head: get("head"), lantern: new THREE.Object3D(), phase: 0, walk: 0, sit: pose === "sit" || pose === "ground" ? 1 : 0, hop: -9, seed, cfg: t.cfg, bodyY: t.lift };
     av.userData = u; u.legs.forEach((h) => { h.position.y = HIP + t.lift; });
     animateAvatar(av, 0, 0, false, u.sit > 0);
@@ -209,21 +211,32 @@ export function buildNpcStatic(cfg, adult, poses = ["stand"], extra = null) {
   t.av.traverse((o) => { if (o.name === "npcPart") o.geometry.dispose(); });   // 합친 본 조각은 더 안 써요
   return out;
 }
+// 마디마다 나뉜 조각에 뼈 번호를 붙여 재질마다 한 덩어리로 이어요. 한 사람을 여덟 번 넘게 나눠 그리던 것이 한두 번이 되고, 발목과 팔꿈치도 따로 굽어요
+const NO_MOVE = new THREE.Matrix4();
+function npcSkin(t) {
+  if (t.skin) return t.skin; const L = [[], []];
+  t.av.traverse((o) => { if (o.name !== "npcPart") return; const g = o.geometry, n = g.attributes.position.count, id = new Uint8Array(n * 4), w = new Uint8Array(n * 4), b = NPC_PARTS.indexOf(o.parent.name) + 1; for (let i = 0; i < n; i++) { id[i * 4] = b; w[i * 4] = 255; } g.setAttribute("skinIndex", new THREE.BufferAttribute(id, 4)); g.setAttribute("skinWeight", new THREE.BufferAttribute(w, 4, true)); L[o.material === npcMat ? 0 : 1].push(o); });
+  const geos = L.map((l) => { if (!l.length) return null; const g = mergeGeometries(l.map((o) => o.geometry)); l.forEach((o) => { o.geometry.dispose(); o.removeFromParent(); }); return g; });
+  t.skin = { rig: t.av, geos, inv: Array.from({ length: NPC_PARTS.length + 1 }, () => NO_MOVE), ball: new THREE.Sphere(new THREE.Vector3(0, 0.75, 0), 1.15) }; return t.skin;
+}
 // adult: 어른 몸 비율 (다리 길게·머리 작게). 아이는 false
 // env: { map, intensity } — 빛 지도를 쓰는 화면(아트홀)에서만. 같은 지도면 재질을 같이 써요
 export function buildNpc(cfg, adult = false, { env = null } = {}) {
   const t = npcTemplate(cfg, adult);
   if (!t) throw new Error("NPC 본을 만들 수 없어요");
-  const av = t.av.clone(true);
+  const K = npcSkin(t), av = K.rig.clone(true);
+  let mats = [npcMat, npcMat2];
   if (env?.map) {
     let em = NPC_ENV.get(env.map);
-    if (!em) { em = [npcMat, npcMat2].map((m) => { const c = rimify(m.clone()); c.envMap = env.map; c.envMapIntensity = env.intensity ?? 1; return c; }); NPC_ENV.set(env.map, em); }
-    av.traverse((o) => { if (o.name === "npcPart") o.material = o.material === npcMat ? em[0] : em[1]; });
+    if (!em) { em = mats.map((m) => { const c = rimify(m.clone()); c.envMap = env.map; c.envMapIntensity = env.intensity ?? 1; return c; }); NPC_ENV.set(env.map, em); }
+    mats = em;
   }
-  const get = (n) => av.getObjectByName(n), dummy = () => new THREE.Object3D();   // 팔꿈치·손에 든 것은 팔에 합쳐져 빈 자리표만
-  av.userData = { hipY: HIP, sitDrop: 0.14, legs: [get("hip0"), get("hip1")], knees: [get("knee0"), get("knee1")], elbows: [dummy(), dummy()], spread: t.spread,
+  const get = (n) => av.getObjectByName(n), dummy = () => new THREE.Object3D();
+  const sk = new THREE.Skeleton([av, ...NPC_PARTS.map(get)], K.inv);
+  K.geos.forEach((g, i) => { if (!g) return; const m = new THREE.SkinnedMesh(g, mats[i]); m.bind(sk, NO_MOVE); m.name = "npcPart"; m.castShadow = true; m.matrixAutoUpdate = false; m.boundingSphere = K.ball; m.userData.npcShared = true; av.add(m); });
+  av.userData = { hipY: HIP, sitDrop: 0.14, legs: [get("hip0"), get("hip1")], knees: [get("knee0"), get("knee1")], feet: [get("ft0"), get("ft1")], elbows: [get("el0"), get("el1")], spread: t.spread,
     arms: [get("sh0"), get("sh1")], body: get("body"), head: get("head"), lantern: dummy(), phase: Math.random() * 6, walk: 0, sit: 0, hop: -9, seed: Math.random() * 10,
-    glassMat: t.glassMat, mats: [], cfg: t.cfg, avatar: true, npc: true, bodyY: t.lift };
+    glassMat: t.glassMat, mats: [], cfg: t.cfg, avatar: true, npc: true, bodyY: t.lift, skeleton: sk };
   av.userData.legs.forEach((h) => { h.position.y = HIP + t.lift; });
   return av;
 }
@@ -675,7 +688,7 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
   const legs = [-1, 1].map((sx) => {
     const hip = new THREE.Group(); hip.position.set(0.07 * sx, HIP, 0); root.add(hip);
     add(pants ? G.thighW() : G.thigh(), pants ? botM : skin, hip);
-    if (shorts) add(G.shortsLeg(), botM, hip, 0, 0.012, 0);
+    if (shorts || c.bottom === 2) add(G.shortsLeg(), botM, hip, 0, 0.012, 0);   // 치마 속에는 같은 색 속바지
     const knee = new THREE.Group(); knee.position.y = -0.18; hip.add(knee); knees.push(knee);
     add(pants ? G.shinW() : G.shin(), pants ? botM : skin, knee);
     if (pants && !bootM) add(G.cuff(), botDark, knee, 0, -0.165, 0);            // 장화를 신으면 바짓단은 장화 속
@@ -1009,7 +1022,7 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
   // 발밑 그림자
   if (shadow) { const s = new THREE.Mesh(G.shadow(), new THREE.MeshBasicMaterial({ map: radialTex(), transparent: true, depthWrite: false })); mats.push(s.material); s.position.y = 0.015; s.name = "avatar-shadow"; root.add(s); }
   body.name = "body"; head.name = "head"; lantern.name = "lantern";
-  legs.forEach((g, i) => { g.name = "hip" + i; }); knees.forEach((g, i) => { g.name = "knee" + i; }); arms.forEach((g, i) => { g.name = "sh" + i; }); elbows.forEach((g, i) => { g.name = "el" + i; });
+  legs.forEach((g, i) => { g.name = "hip" + i; }); feet.forEach((g, i) => { g.name = "ft" + i; }); knees.forEach((g, i) => { g.name = "knee" + i; }); arms.forEach((g, i) => { g.name = "sh" + i; }); elbows.forEach((g, i) => { g.name = "el" + i; });
   root.userData = { hipY: HIP, sitDrop: 0.14, legs, knees, elbows, spread, arms, body, head, lantern, skirt, phase: Math.random() * 6, walk: 0, sit: 0, hop: -9, seed: Math.random() * 10, glassMat, mats, cfg: c, avatar: true, eyesOpen, eyesShut, feet };
   return root;
 }
@@ -1018,42 +1031,38 @@ export function disposeAvatar(av) {
   if (!av) return;
   av.removeFromParent();
   for (const m of av.userData?.mats || []) m.dispose();
+  av.userData?.skeleton?.dispose();
   const lab = av.userData?.label; if (lab?.isSprite) { lab.material.map?.dispose(); lab.material.dispose(); }   // 이름표
 }
 
 // ── 걷기·앉기 움직임 (아트홀·함께 걷기·내 아바타가 같이 써요) ─────────────────────────
 const RM_Q = window.matchMedia?.("(prefers-reduced-motion: reduce)");      // 한 번만 만들어 두고 매번 읽기만 (NPC 수백 명이 매 장면 불러요)
 const reducedMotion = () => !!RM_Q?.matches;
-export const WALK_SPEED = 2.9, STRIDE = 0.95;   // 아트홀 걷는 빠르기(m/s), 한 걸음 주기(왼발+오른발)에 나아가는 거리(m)
+export const WALK_SPEED = 2.9;   // 아트홀 걷는 빠르기(m/s)
+const GAITS = new Map();   // 다리 길이가 같은 몸은 걸음표를 같이 써요 (걷기·뛰기 한 벌씩)
+function gaitFor(u) {
+  const thigh = -u.knees[0].position.y, shank = -u.feet[0].position.y, stand = thigh + shank + 0.08, key = thigh.toFixed(3) + "|" + shank.toFixed(3), o = { thigh, shank, ankle: 0.08, stand, heel: -0.078, ball: 0.086 };
+  u.hipSpan = Math.sqrt(stand / 0.46); u.run = u.run || 0; u.kw = u.kw || 0.8; u.kr = u.kr || 0.8;   // 다리가 길면 같은 박자에 더 빨리 가요
+  if (!GAITS.has(key)) GAITS.set(key, { walk: makeGait({ ...o, stride: stand * 1.44, lift: 1.45 }), run: makeGait({ ...o, stride: stand * 2.95, run: true }) }); return GAITS.get(key);
+}
 export function animateAvatar(av, t, dt, walking, sitting, speed = walking ? WALK_SPEED : 0) {
   // 걷는 팔다리는 '동작 줄이기' 설정이어도 움직여요 — 멈추면 발이 붙은 채 미끄러져 더 어색해요(꾸밈 흔들림만 줄여요).
-  const u = av.userData, calm = reducedMotion();
-  const k = Math.min(1, speed / WALK_SPEED);                  // 0(멈춤)~1(제일 빠름)
-  u.walk += ((walking ? 0.55 + 0.45 * k : 0) - u.walk) * Math.min(1, dt * (walking ? 9 : 6));
+  const u = av.userData, calm = reducedMotion(), G = u.gait || (u.gait = gaitFor(u)), q = u.hipSpan, mix = (a, b, f) => a + (b - a) * f;
+  u.walk += ((walking ? 1 : 0) - u.walk) * Math.min(1, dt * (walking ? 8 : 6));
   u.sit += ((sitting ? 1 : 0) - u.sit) * Math.min(1, dt * 7);
-  if (walking) u.phase += (speed * dt * Math.PI * 2) / STRIDE;
-  else { const near = Math.round(u.phase / Math.PI) * Math.PI; u.phase += (near - u.phase) * Math.min(1, dt * 6); }   // 멈추면 두 발을 모아요
-  const w = u.walk * (1 - u.sit), s1 = Math.sin(u.phase), c1 = Math.cos(u.phase);
-  const av2 = !!u.knees, long = av2 && u.cfg?.bottom === 3;   // 꾸민 아바타: 걸음을 작게(달리기처럼 안 보이게), 긴 한복 치마면 더 작게
-  const sw = s1 * (av2 ? (long ? 0.22 : 0.4) : 0.58) * w;
-  const sitLeg = -1.42 * u.sit;
-  // 다리: 앞으로 나가는 다리는 조금 더 들어 올려요(발끝이 바닥을 긁지 않게)
-  const lift = (x) => (x > 0 ? x * 1.12 : x * 0.9);
-  u.legs[0].rotation.x = lift(sw) + sitLeg; u.legs[1].rotation.x = lift(-sw) + sitLeg;
-  if (u.knees) {   // 무릎: 발을 앞으로 옮기는 동안(다리가 몸 밑을 지날 때) 가장 굽어요. 앉으면 정강이를 아래로
-    const kb = (long ? 0.25 : 0.6) * w;
-    u.knees[0].rotation.x = Math.max(0, -c1) * kb + 0.04 * w + 1.35 * u.sit;
-    u.knees[1].rotation.x = Math.max(0, c1) * kb + 0.04 * w + 1.35 * u.sit;
+  // 빠르기에 맞는 걸음: 느리면 보폭이 짧고, 빨라지면 걷기에서 뛰기로 넘어가요. 나아간 거리만큼만 박자가 흘러 발이 미끄러지지 않아요
+  const v = speed / q, long = u.cfg?.bottom === 3, sk = long ? 0.6 : 1, rk = long ? 0.6 : u.cfg?.bottom === 2 ? 0.66 : 1;   // 긴 한복 치마는 종종걸음, 짧은 치마는 보폭을 줄여 뛰어요
+  if (walking) { const f = Math.max(0, Math.min(1, (v - 1.35) / 0.55)); u.run += (f * f * (3 - 2 * f) - u.run) * Math.min(1, dt * 5); u.kw = Math.max(0.6, Math.min(1.06, Math.sqrt(v / 1.05))) * sk; u.kr = Math.max(0.62, Math.min(1.05, Math.pow(v / 3.2, 0.6))) * rk; u.phase += (speed * dt * Math.PI * 2) / mix(G.walk.stride * u.kw, G.run.stride * u.kr, u.run); }
+  const R = u.run, w = u.walk * (1 - u.sit), p = u.phase / (Math.PI * 2), kw = u.kw * w, kr = u.kr * w, k = R, s1 = Math.cos(u.phase) * w;   // s1: 오른다리(0번)가 앞이면 +
+  const dh = mix(G.walk.height(p, kw), G.run.height(p, kr), R) - G.walk.stand;                  // 디딘 다리가 펴진 만큼만 엉덩이가 오르내려요
+  for (let i = 0; i < 2; i++) {
+    const pi = p + i * 0.5, a = G.walk.leg(pi, kw, G.walk.stand + dh), hip = a.hip, knee = a.knee, foot = a.foot, b = R > 0.004 ? G.run.leg(pi, kr, G.walk.stand + dh) : a, H = mix(hip, b.hip, R), N = mix(knee, b.knee, R), F = mix(foot, b.foot, R), on = 1 - u.sit;
+    u.legs[i].rotation.x = -H * on - 1.42 * u.sit; u.knees[i].rotation.x = N * on + 1.35 * u.sit; if (u.feet?.[i]) u.feet[i].rotation.x = (H - N - F) * on;
   }
-  // 팔: 다리와 반대로, 살짝 늦게 흔들어요. 손에 든 팔은 덜 흔들어요.
-  const sa = Math.sin(u.phase - 0.35) * w;
-  u.arms[0].rotation.x = -sa * 0.75 - 0.45 * u.sit; u.arms[1].rotation.x = sa * 0.38 - 0.35 * u.sit;
+  // 팔: 같은 쪽 다리와 반대로 흔들어요. 손에 든 팔은 덜 흔들어요. 뛸 때는 팔꿈치를 굽혀요
+  const B = G.walk.body(p, 1), Br = G.run.body(p, 1), A = [mix(B.armL, Br.armL, R) * w, mix(B.armR, Br.armR, R) * w], heldArm = u.cfg?.hand ? 0.45 : 1; A[1] *= heldArm;
   const spr = u.spread ?? 0.28;
-  u.arms[0].rotation.z = -spr - 0.06 * w; u.arms[1].rotation.z = spr + 0.06 * w;
-  if (u.elbows) {   // 팔꿈치: 늘 살짝 굽고, 팔이 앞으로 갈 때 더 굽어요
-    u.elbows[0].rotation.x = -0.15 - Math.max(0, sa) * 0.45 - 0.2 * u.sit;
-    u.elbows[1].rotation.x = -0.15 - Math.max(0, -sa) * 0.25 - 0.2 * u.sit;
-  }
+  for (let i = 0; i < 2; i++) { u.arms[i].rotation.x = -A[i] * 1.15 - (i ? 0.35 : 0.45) * u.sit; u.arms[i].rotation.z = (i ? 1 : -1) * (spr + 0.05 * w); if (u.elbows) u.elbows[i].rotation.x = -0.16 - (0.12 + Math.max(0, A[i]) * 0.55) * w - R * w * (i && heldArm < 1 ? 0.35 : 1.3) - 0.2 * u.sit; }
   // 등불은 손에서 대롱대롱: 팔이 흔들리는 반대로 조금 늦게 따라와요
   const armX = u.arms[1].rotation.x + (u.elbows ? u.elbows[1].rotation.x : 0);
   u.lanternSwing = (u.lanternSwing || 0) + ((-armX * 0.9) - (u.lanternSwing || 0)) * Math.min(1, dt * 6);
@@ -1061,17 +1070,18 @@ export function animateAvatar(av, t, dt, walking, sitting, speed = walking ? WAL
   const held = u.cfg?.hand;
   u.lantern.rotation.x = held === 2 ? -armX * 0.85 : held === 3 || held === 4 ? 0 : u.lanternSwing + (calm ? 0 : Math.sin(t * 2.3 + u.seed) * 0.08 * (1 - w));
   const breathe = calm ? 0 : Math.sin(t * 2.1 + u.seed) * 0.012 * (1 - w);
-  const hop = t - u.hop < 0.45 ? Math.sin(((t - u.hop) / 0.45) * Math.PI) * 0.16 : 0;
-  // 몸: 발이 땅을 디딜 때 낮고, 다리가 모일 때 높아요(한 주기에 두 번)
-  u.body.position.y = (u.bodyY || 0) + (Math.abs(c1) * 0.045 - 0.012) * w + hop - (u.sitDrop || 0) * u.sit;   // 아바타는 다리가 길어 앉을 때 엉덩이를 내려요
-  if (u.sitDrop) { u.legs[0].position.y = u.legs[1].position.y = u.hipY + (u.bodyY || 0) - u.sitDrop * u.sit; }
-  u.body.rotation.x = 0.09 * w * (0.6 + 0.4 * k);           // 앞으로 살짝 기울기
-  u.body.rotation.y = s1 * 0.12 * w;                         // 어깨 비틀기
-  u.body.rotation.z = s1 * 0.035 * w;                        // 좌우로 살짝 흔들기
+  const hop = t - u.hop < 0.45 ? Math.sin(((t - u.hop) / 0.45) * Math.PI) * 0.16 : 0, drop = (u.sitDrop || 0) * u.sit;
+  // 몸: 두 발이 벌어질 때 낮고 한 발로 설 때 높아요. 디딘 다리 쪽으로 무게를 옮기고, 어깨는 앞으로 나간 다리와 반대로 돌아가요
+  const side = Math.sin(u.phase - 0.38) * w;
+  u.body.position.y = (u.bodyY || 0) + dh * (1 - u.sit) + hop - drop; u.legs[0].position.y = u.legs[1].position.y = u.hipY + (u.bodyY || 0) + dh * (1 - u.sit) + hop - drop;
+  u.body.position.x = -0.010 * side * q;
+  u.body.rotation.x = mix(0.045, 0.15, R) * w;               // 앞으로 살짝 기울기
+  u.body.rotation.y = -mix(0.10, 0.17, R) * s1;              // 어깨 비틀기
+  u.body.rotation.z = 0.032 * side;                          // 좌우로 살짝 흔들기
   u.body.scale.y = 1 + breathe;
   if (u.skirt) {   // 긴 치마: 걸음마다 내딛는 쪽으로 살짝 흔들리고 앞으로 부풀어요
-    u.skirt.rotation.z = s1 * 0.07 * w; u.skirt.rotation.x = -Math.abs(s1) * 0.06 * w;
-    const fl = 1 + Math.abs(s1) * 0.05 * w; u.skirt.scale.set(fl, 1, fl);
+    u.skirt.rotation.z = -side * 0.05; u.skirt.rotation.x = -Math.abs(s1) * 0.06;
+    const fl = 1 + Math.abs(s1) * 0.05; u.skirt.scale.set(fl, 1, fl);
   }
   // 가만히 있을 때: 가끔 고개를 돌려 둘레를 둘러봐요(몇 초마다). 사진을 찍을 때(u.pose)는 앞을 봐요
   if (u.lookAt === undefined) { u.lookAt = t + 1.5 + Math.random() * 3; u.look = 0; u.lookTo = 0; }
@@ -1079,9 +1089,6 @@ export function animateAvatar(av, t, dt, walking, sitting, speed = walking ? WAL
   u.look += ((calm || u.pose ? 0 : u.lookTo) - u.look) * Math.min(1, dt * 2.6); if (u.pose) u.look = 0;
   const idle = (1 - u.walk);
   u.head.rotation.y = -u.body.rotation.y * 0.8 + u.look * idle;   // 머리는 앞을 봐요 (멈추면 둘러보기)
-  if (u.feet?.length && u.knees) {   // 발목: 걸을 때 발바닥이 땅과 나란하게 조금 되돌려요(발끝이 땅을 파고들거나 들리지 않게)
-    for (let i = 0; i < 2; i++) u.feet[i].rotation.x = -(u.legs[i].rotation.x + u.knees[i].rotation.x) * 0.5 * w;
-  }
   if (u.eyesShut?.length) {          // 눈 깜빡임: 2~6 초마다 0.12 초 (가끔 두 번 연달아)
     if (u.blinkAt === undefined) u.blinkAt = t + 0.8 + Math.random() * 3;
     if (t > u.blinkAt + 0.12) u.blinkAt = t + (Math.random() < 0.18 ? 0.22 : 2 + Math.random() * 4);
@@ -1089,6 +1096,6 @@ export function animateAvatar(av, t, dt, walking, sitting, speed = walking ? WAL
     if (shut !== !!u.blinkShut) { u.blinkShut = shut; u.eyesOpen.forEach((o) => { o.visible = !shut; }); u.eyesShut.forEach((o) => { o.visible = shut; }); }
   }
   u.head.rotation.z = calm ? 0 : Math.sin(t * 0.7 + u.seed) * 0.05 * (1 - w) - u.body.rotation.z * 0.6;
-  u.head.rotation.x = -u.body.rotation.x * 0.7 + Math.abs(s1) * 0.03 * w - 0.04 * u.sit;
+  u.head.rotation.x = -u.body.rotation.x * 0.7 + Math.abs(s1) * 0.02 - 0.04 * u.sit;
   if (u.glassMat) u.glassMat.emissiveIntensity = 1.3 + (calm ? 0 : Math.sin(t * 3 + u.seed) * 0.25);
 }

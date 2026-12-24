@@ -108,13 +108,16 @@ function build(K, cfg) {
   const flat = (m, x, y, z, w, d, rz = 0) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m); o.rotation.x = -Math.PI / 2; o.rotation.z = rz; o.position.set(x, y, z); marks.add(o); return o; };
   const blob = (x, y, z, w, d = w) => flat(blobMat, x, y + 0.022, z, w, d);   // 발밑 그림자
   let salt = 0; for (const c of `${cfg.lineId || ""}|${cfg.name}|${cfg.lineName || ""}`) salt = (salt * 31 + c.charCodeAt(0)) % 9973;   // 역마다 다른 사람들
-  const walkers = [], walker = (seed, pts, once) => { try { const m = K.mover(dyn, seed + salt, pts[0]); const sh = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), blobMat); sh.rotation.x = -Math.PI / 2; dyn.add(sh); const w = { m, sh, pts, i: 0, u: 0, dir: 1, sp: 1.12 + (seed % 5) * 0.08, once, on: !once, ph: seed }; m.o.visible = sh.visible = w.on; walkers.push(w); return w; } catch { return null; } };
+  const walkers = [], walker = (seed, pts, once) => { try { const m = K.mover(dyn, seed + salt, pts[0]); const sh = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), blobMat); sh.rotation.x = -Math.PI / 2; dyn.add(sh); const w = { m, sh, pts, i: 0, u: 0, dir: 1, sp: 1.12 + (seed % 5) * 0.08, once, on: !once, ph: seed, k: once ? 0.6 : 1 }; m.o.visible = sh.visible = w.on; walkers.push(w); return w; } catch { return null; } };
   const guide = new THREE.Group(), gm = new THREE.MeshBasicMaterial({ color: 0xffc81e }), cone = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.6, 14), gm); cone.rotation.x = Math.PI; cone.position.y = 0.3; const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.42, 10), gm); stem.position.y = 0.78; const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.56, 24), new THREE.MeshBasicMaterial({ color: 0xffc81e, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2; guide.add(cone, stem, ring); guide.visible = false; dyn.add(guide);
   const cuts = [];   // 소품이 차지한 자리(걸어서 통과하지 못하게): [x0, x1, z0, z1, y]
   const POSTERS = [["인천 GO! 탐험대", "시간 여행 탐험, 지금 출발!", "#0f4c81", "#ffd23f"], ["내리는 사람 먼저", "문 양옆에서 기다려요", "#2f7d4f", "#ffffff"], ["미추와 함께", "도시의 색을 되찾아라", "#7a3fa0", "#ffe27a"], ["계단에서는 천천히", "뛰지 않고 한 칸씩", "#c2512b", "#ffffff"], ["자리를 양보해요", "함께 타는 지하철", "#d6457a", "#ffffff"], ["노란 선 뒤에서", "안전하게 기다려요", "#22303c", "#f5c518"]];
-  const poster = (k, x, y, z, ry, w = 1.5, h = 2.0) => {   // 벽 광고판(불이 들어온 틀 + 그림)
-    const [a, b2, bg, fg] = POSTERS[k % POSTERS.length], t = K.canvasTex(256, Math.round((256 * h) / w), (c, W, H) => { const g = c.createLinearGradient(0, 0, W, H); g.addColorStop(0, bg); g.addColorStop(1, "#101820"); c.fillStyle = g; c.fillRect(0, 0, W, H); c.fillStyle = fg; c.globalAlpha = 0.16; c.beginPath(); c.arc(W * 0.75, H * 0.3, W * 0.5, 0, 7); c.fill(); c.globalAlpha = 1; c.textAlign = "center"; let px = 34; c.font = `800 ${px}px sans-serif`; while (c.measureText(a).width > W * 0.88 && px > 12) { px -= 2; c.font = `800 ${px}px sans-serif`; } c.fillText(a, W / 2, H * 0.62); c.fillStyle = "#ffffff"; c.font = "700 16px sans-serif"; c.fillText(b2, W / 2, H * 0.74); c.fillStyle = fg; c.fillRect(W * 0.3, H * 0.8, W * 0.4, 4); });
-    const fr = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.14, h + 0.14), M.lamp), p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t })), n = [Math.sin(ry), Math.cos(ry)];
+  // 벽 광고판(불이 들어온 틀 + 그림). 가까운 탐험 장소가 있으면 두 장에 한 장은 그곳 포스터예요: 그림·이름·나가는 곳·걸어서 몇 분
+  const markMap = (q, W, H) => { const key = `${q.id}|${q.exit}|${W}x${H}`; if (!POST.has(key)) { const t = K.canvasTex(W, H, (c) => drawMark(c, W, H, q, null)); t.anisotropy = 4; POST.set(key, t); const im = new Image(); im.decoding = "async"; im.onload = () => { drawMark(t.image.getContext("2d"), W, H, q, im); t.needsUpdate = true; }; im.src = new URL(`./assets/cards/${q.id}.jpg`, import.meta.url).href; } return POST.get(key); };
+  const poster = (k, x, y, z, ry, w = 1.5, h = 2.0, only = false) => {
+    const ms = cfg.marks || [], pw = 320, ph = Math.round((320 * h) / w); let t; if (ms.length && (only || k % 2 === 0)) t = markMap(ms[Math.floor(k / (only ? 1 : 2)) % ms.length], pw, ph); else { const [a, b2, bg, fg] = POSTERS[k % POSTERS.length];
+      t = K.canvasTex(pw, ph, (c, W, H) => { const g = c.createLinearGradient(0, 0, W * 0.6, H); g.addColorStop(0, bg); g.addColorStop(1, "#101820"); c.fillStyle = g; c.fillRect(0, 0, W, H); c.fillStyle = fg; for (const [cx, cy, r, al] of [[0.78, 0.24, 0.52, 0.16], [0.18, 0.44, 0.26, 0.12], [0.62, 0.40, 0.12, 0.22]]) { c.globalAlpha = al; c.beginPath(); c.arc(W * cx, H * cy, W * r, 0, 7); c.fill(); } c.globalAlpha = 1; c.textAlign = "left"; c.textBaseline = "alphabetic"; let px = 46; const F2 = (q, wt) => { c.font = `${wt} ${q}px "Pretendard Variable", Pretendard, "Noto Sans KR", sans-serif`; }; F2(px, 900); while (c.measureText(a).width > W * 0.84 && px > 14) F2((px -= 2), 900); c.fillStyle = fg; c.fillText(a, W * 0.08, H * 0.66); c.fillStyle = "#ffffff"; px = 25; F2(px, 700); while (c.measureText(b2).width > W * 0.84 && px > 12) F2((px -= 1), 700); c.fillText(b2, W * 0.08, H * 0.75); c.fillStyle = fg; c.fillRect(W * 0.08, H * 0.80, W * 0.22, 6); c.globalAlpha = 0.75; c.fillStyle = "#ffffff"; F2(16, 700); c.fillText(`${cfg.name}역`, W * 0.08, H * 0.92); c.globalAlpha = 1; }); }
+    const fr = new THREE.Mesh(new THREE.PlaneGeometry(w + 0.14, h + 0.14), M.lamp), pm = new THREE.MeshBasicMaterial({ map: t }), p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), pm), n = [Math.sin(ry), Math.cos(ry)]; pm.color.setScalar(0.94);
     put(st, fr, x, y, z, ry); put(st, p, x + n[0] * 0.012, y, z + n[1] * 0.012, ry);
   };
   const front = (x, y, z, ry, w, h, draw) => put(st, new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: K.canvasTex(256, Math.round((256 * h) / w), draw) })), x, y, z, ry);
@@ -235,6 +238,16 @@ function build(K, cfg) {
   return { ...B2, sky, lamps, shadeMat, root, dyn, traffic, xw, cuts, walkers, guide, ring, cone, stem, busOff: { "-1": [], 1: [] }, busOn: { "-1": [], 1: [] } };
 }
 
+// 랜드마크 포스터 그림: 위는 카드 그림, 아래는 이름과 나가는 곳
+const POST = new Map();
+function drawMark(c, W, H, q, im) {
+  const F = (px, wt) => { c.font = `${wt} ${px}px "Pretendard Variable", Pretendard, "Noto Sans KR", sans-serif`; }, fitF = (s, w, px, wt) => { do { F(px, wt); px -= 1; } while (c.measureText(s).width > w && px > 11); }, ih = Math.round(H * 0.60); c.fillStyle = "#10202b"; c.fillRect(0, 0, W, H);
+  if (im) { const k = Math.max(W / im.width, ih / im.height), w = im.width * k, h = im.height * k; c.save(); c.beginPath(); c.rect(0, 0, W, ih); c.clip(); c.drawImage(im, (W - w) / 2, (ih - h) / 2, w, h); c.restore(); } else { const g = c.createLinearGradient(0, 0, 0, ih); g.addColorStop(0, "#7fc4e8"); g.addColorStop(1, "#d9f1f5"); c.fillStyle = g; c.fillRect(0, 0, W, ih); }
+  const g = c.createLinearGradient(0, ih - H * 0.12, 0, ih); g.addColorStop(0, "rgba(16,32,43,0)"); g.addColorStop(1, "#10202b"); c.fillStyle = g; c.fillRect(0, ih - H * 0.12, W, H * 0.12 + 1);
+  c.textBaseline = "middle"; c.textAlign = "left"; c.fillStyle = "#c7ff58"; F(Math.round(H * 0.036), 800); c.fillText(q.walk ? "걸어 볼 수 있는 곳" : "가까운 탐험 장소", W * 0.08, H * 0.635); c.fillStyle = "#ffffff"; fitF(q.name, W * 0.84, Math.round(H * 0.082), 900); c.fillText(q.name, W * 0.08, H * 0.71);
+  c.fillStyle = "#f6c81c"; c.beginPath(); c.roundRect(W * 0.08, H * 0.785, W * 0.84, H * 0.135, 12); c.fill(); c.fillStyle = "#17140a"; c.textAlign = "center"; const s = `${q.exit}번 출구 · 걸어서 ${q.min}분`; fitF(s, W * 0.76, Math.round(H * 0.058), 900); c.fillText(s, W / 2, H * 0.855);
+}
+
 function stand(x, z, y) {   // 그 자리에 설 수 있으면 { zone, y }
   let best = null;
   for (const q of S.zones) {
@@ -255,8 +268,8 @@ function walkTick(built, P, dt, nav, far = 46) {
     const wy = a[1] + (b[1] - a[1]) * w.u; if (w.lane != null && nav) { const wx = a[0] + (b[0] - a[0]) * w.u; if (Math.abs(wx - nav.GX) < 1.9) { const g = nav.gates[w.lane]; if (g) g.npc = 0.35; } }
     const len = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, cx = a[0] + (b[0] - a[0]) * w.u - P.x, cz = a[2] + (b[2] - a[2]) * w.u - P.z, dd = Math.hypot(cx, cz);
     const yield_ = dd < 1.3 && Math.abs(wy - P.y) < 1.5 && cx * (b[0] - a[0]) + cz * (b[2] - a[2]) < 0;   // 내 쪽으로 걸어오다 부딪힐 것 같으면 멈춰서 비켜 주길 기다려요
-    if (!yield_) w.u += (w.sp * dt) / len; if (w.u >= 1) { w.u = 0; w.i += w.dir; continue; }
-    const x = a[0] + (b[0] - a[0]) * w.u, z = a[2] + (b[2] - a[2]) * w.u; if (!yield_) w.ph += (dt * w.sp * 6.2832) / w.m.stride; w.k = (w.k || 0) + ((yield_ ? 0 : 1) - (w.k || 0)) * Math.min(1, dt * 7);
+    w.k = (w.k || 0) + ((yield_ ? 0 : 1) - (w.k || 0)) * Math.min(1, dt * 4.5); if (w.k < 0.02) w.k = 0; w.u += (w.sp * w.k * dt) / len; if (w.u >= 1) { w.u = 0; w.i += w.dir; continue; }
+    const x = a[0] + (b[0] - a[0]) * w.u, z = a[2] + (b[2] - a[2]) * w.u; if (w.k > 0) w.ph += (dt * w.sp * 6.2832) / w.m.stride;   // 발이 미끄러지지 않게: 나아간 만큼만 걸음을 옮겨요
     const dP = Math.hypot(x - P.x, z - P.z); o.visible = Math.abs(wy - P.y) < 6 && dP < far && dP > 0.45; w.sh.visible = o.visible && Math.abs(b[1] - a[1]) < 0.4; if (!o.visible) continue;   // 같은 층, 가까운 사람만 그려요(내 몸과 겹치면 숨겨요)
     w.m.step(w.ph, w.k); o.position.set(x, wy, z); const ry = Math.atan2(b[0] - a[0], b[2] - a[2]); let d = ry - (w.ry ?? ry); d = Math.atan2(Math.sin(d), Math.cos(d)); w.ry = (w.ry ?? ry) + d * Math.min(1, dt * 6); o.rotation.y = w.ry; w.sh.position.set(x, a[1] + 0.024, z);
   }
@@ -608,9 +621,11 @@ function enterIn(K, THREE, el, canvas, cfg) {
 function view(cfg) {
   const K = window.IncheonCabin?.kit; if (!K) return null; cfg = { ...cfg, mode: "in", view: true, noMirror: true }; cfg.xfer ||= []; cfg.dirs ||= {}; cfg.plan ||= planOf(cfg.lineId, cfg.name); cfg.free = cfg.plan.free; cfg.surface = cfg.plan.surface;
   const B = build(K, cfg), nav = B.nav, keep = S; B.guide.visible = false; for (const c of B.traffic) c.g.removeFromParent(); let open0 = 0;
+  const myDoor = (s) => nav.XT + nav.edge[s].dir * nav.offs.at(-1);   // 내가 서 있는 맨 앞문. 이 문으로는 아무도 드나들지 않아요(내 몸을 뚫고 지나가지 않게)
+  for (const s of [-1, 1]) for (const [L, end] of [[B.alight, 0], [B.boarders, -1]]) L[s] = (L[s] || []).filter((w) => { const ok = Math.abs(w.pts.at(end)[0] - myDoor(s)) > 1.6; if (!ok) { w.once = true; w.on = false; } return ok; });
   const ledFor = (s) => { const d = cfg.dirs[s]; if (!d) return; S = { built: B }; led(s, d.toward || `${d.label}행`, "열차가 서 있어요 · 조심해서 타고 내려요", false); S = keep; };
   return { root: B.root, nav, uS: B.U.uS.value, start: (s) => { for (const w of B.walkers) if (w.once) w.on = false; for (const w of B.boarders[s] || []) go(w, true); ledFor(s); },
     door(s, far, open) { const L = B.okLamps[`${s}${far ? "x" : ""}`]; for (const p of (far ? B.psdX : B.psd)[s] || []) p.position.x = p.userData.k * 0.68 * open; if (L) L.color.setHex(open > 0.25 ? 0x3cf08f : 0x2a3a33); if (open > 0.5 && open0 <= 0.5) { B.alight[s].forEach((w, j) => setTimeout(() => go(w), j * 650)); for (const [j, w] of (B.boarders[s] || []).entries()) setTimeout(() => { w.hold = false; }, 1500 + j * 300); } open0 = open; },
-    tick(dt, s) { const E = nav.edge[s]; walkTick(B, { x: nav.XT, y: nav.Yp, z: E.tz }, dt, null, 60); rollEsc(B.escs, dt, 1); }, free() { B.blank?.dispose(); B.root.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m && !m.userData.keep) { m.map?.dispose(); m.dispose(); } }); } };
+    tick(dt, s) { const E = nav.edge[s]; walkTick(B, { x: myDoor(s), y: nav.Yp, z: E.tz }, dt, null, 60); rollEsc(B.escs, dt, 1); }, free() { B.blank?.dispose(); B.root.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m && !m.userData.keep) { m.map?.dispose(); m.dispose(); } }); } };
 }
 window.IncheonStation = { planOf, view, enter, leave, active: () => Boolean(S), state: () => S, host: () => S?.el };
