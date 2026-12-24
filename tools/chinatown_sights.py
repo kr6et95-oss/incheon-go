@@ -436,12 +436,12 @@ def finish(G):
     for s in (-1, 1): L.box((s * 4.3, -.4, 0), (.75, 11.4, .75), blue); L.box((s * 4.3, 11.0, 0), (1.0, .35, 1.0), hexcol("#8f2a24")); sphere(L, s * 4.3, 11.55, 0, .35, hexcol("#d8ac2c"), seg=10, rings=7)
     L.box((0, 4.6, 0), (7.9, 5.3, .7), hexcol("#15181c")); L.box((0, 9.9, 0), (8.6, .55, .85), hexcol("#3f7d63")); L.box((0, 3.9, 0), (8.6, .7, .85), blue)
     for k in range(9): [L.box((-3.6 + k * .9, 4.05, z * .44), (.55, .4, .04), hexcol(("#f2c230", "#c22a25", "#3f9a6b")[k % 3])) for z in (-1, 1)]
-    q = np.array([58.5, 244.5]); y = H1(*q); place(m, L, q[0], y, q[1], -a + math.pi / 2 + .35)
+    q = np.array([62.6, 243.2]); y = H1(*q); place(m, L, q[0], y, q[1], -a + math.pi / 2 + .35)
     b = Mesh(); b.box((0, -.4, 0), (5.6, 2.9, .35), hexcol("#f1eee6")); b.box((0, .35, .19), (4.9, 1.95, .04), hexcol("#a51f3a")); b.box((-.5, .5, .22), (3.6, 1.35, .03), hexcol("#e9e3d0"))               # 노란 기와를 인 안내판 담
     for k in range(40): b.box((float(rr.uniform(-2.2, 1.2)), float(rr.uniform(.55, 1.7)), .24), (float(rr.uniform(.08, .3)), float(rr.uniform(.05, .16)), .02), hexcol(("#c9705c", "#8fb0c6", "#d9b36a", "#a8bb8c")[k % 4]))
     for z in (0, math.pi): T = Mesh(); G["tile_eave"](T, -2.95, 2.95, 2.95, 2.65, 0, .55, TILE_Y, TILE_Y2, hexcol("#c9951f"), hexcol("#b3262a"), rib=.26, ends=False, curl=.7); place(b, T, 0, 0, 0, z)
     q = np.array([114.0, 248.6]); place(m, b, q[0], H1(*q) + .1, q[1], math.pi - .17 + math.pi)
-    for x, z in ((66, 245), (70, 252.5), (101, 270), (108, 261)): plant("pine" if x < 80 else "zelkova", x, z, H1(x, z), 6.5); m.cyl((x, z), .9, .9, H1(x, z), H1(x, z) + .4, hexcol("#b9b2a3"), seg=16)
+    for x, z in ((69.5, 247), (70, 254.5), (101, 270), (108, 261)): plant("pine" if x < 80 else "zelkova", x, z, H1(x, z), 6.5); m.cyl((x, z), .9, .9, H1(x, z), H1(x, z) + .4, hexcol("#b9b2a3"), seg=16)
     # 황제의 계단 아래 광장의 용 모자이크
     c = np.array([149.2, -28.0]); e = 2.9; SIGNS.append(dict(art="big", uv=uv("big", "mosaic"), at=[149.2, H1(*c), -28.0], yaw=0, w=5.8, h=5.8, road=[[round(float(p[0]), 3), round(H1(*p) + G["LAYER"]["sett"] + .15, 3), round(float(p[1]), 3)] for p in (c + (-e, e), c + (e, e), c + (e, -e), c + (-e, -e))]))
     for a, b in (((-e, -e), (e, -e)), ((e, -e), (e, e)), ((e, e), (-e, e)), ((-e, e), (-e, -e))): a, b = c + a, c + b; m.beam((a[0], H1(*a) + .14, a[1]), (b[0], H1(*b) + .14, b[1]), .16, .24, hexcol("#33353a"))

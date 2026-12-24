@@ -186,7 +186,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, uCloud + uDusk * exp(-max(0., vSkyAt.y 
 }
 
 // ── 물결 셰이더: 물 높이 근처의 파란 면만 골라, 시간에 따라 일렁이는 법선과 매끈한 반사를 줍니다 ──────
-const waterUniforms = { uTime: { value: 0 }, uWaterY: { value: -0.75 }, uWaterY2: { value: -999 }, uSway: { value: 0 }, uNight: { value: 0 }, uShow: { value: 0 }, uGlare: { value: 0 }, uSee: { value: 0 }, uBlock: { value: 0 }, uSeeTo: { value: new THREE.Vector3() } };   // uSee·uSeeTo: 카메라와 미추 사이를 가리는 나뭇잎·처마를 비쳐 보이게(미추 자리)   // uGlare: 작은 장면의 불꽃놀이 동안(0~1) 가까운 가로등·창 불빛을 줄여요   // uShow: 불꽃놀이 블룸이 켜진 만큼(0~1) 도시 창문 불빛을 줄여요   // uSway: 잎·풀 살랑임 세기(장면 extras.sway)   // uWaterY2: 둘째 물 높이(트라이볼 물마당 등)
+const waterUniforms = { uTime: { value: 0 }, uWaterY: { value: -0.75 }, uWaterY2: { value: -999 }, uSway: { value: 0 }, uNight: { value: 0 }, uShow: { value: 0 }, uGlare: { value: 0 }, uSee: { value: 0 }, uBlock: { value: 0 }, uRoof: { value: 0 }, uGnd: { value: new Float32Array(8) }, uSeeTo: { value: new THREE.Vector3() } };   // uSee·uSeeTo: 카메라와 미추 사이를 가리는 나뭇잎·처마를 비쳐 보이게(미추 자리)   // uGlare: 작은 장면의 불꽃놀이 동안(0~1) 가까운 가로등·창 불빛을 줄여요   // uShow: 불꽃놀이 블룸이 켜진 만큼(0~1) 도시 창문 불빛을 줄여요   // uSway: 잎·풀 살랑임 세기(장면 extras.sway)   // uWaterY2: 둘째 물 높이(트라이볼 물마당 등)
 // 바람: 초록 잎(과 분홍 벚꽃)·풀 포기의 꼭짓점을 높이에 따라 조금씩 흔들어요. 자리마다 박자가 달라 숲이 물결치듯 살랑여요.
 // 꼭짓점 색으로 고르니 땅(낮은 곳)·건물은 그대로예요. 같은 자리 꼭짓점은 같이 움직여 틈이 벌어지지 않아요.
 const SWAY_VERTEX = `#include <begin_vertex>
@@ -203,15 +203,17 @@ if (uSway > 0.0) {
 }
 #endif`;
 // 카메라와 대원 사이의 벽·나뭇잎만 걷어 내요. 깊이를 쓰는 재질이라 반투명 면의 정렬 문제를 피합니다.
-const walkSight = pos => `
+// 누운 면은 '위에 지붕이 있는 곳'에서 그 자리 땅보다 1.6 m 넘게 높은 것(지붕·처마·2층 바닥)만 걷어 내요: 땅을 지우면 속이 빈 허공이 보여요
+const walkSight = (pos, leaf = false) => `
 vec3 sightNormal = cross(dFdx(${pos}), dFdy(${pos}));
-bool sightFloor = abs(sightNormal.y) > .64 * length(sightNormal);
-if (uSee > 0.0 && ${pos}.y > uSeeTo.y + (sightFloor ? .65 - 1.42*uBlock : mix(.65, -1.18, uBlock))) {
+bool sightFloor = ${leaf ? "false" : `abs(sightNormal.y) > .64 * length(sightNormal)`};
+if (uSee > 0.0 && ${pos}.y > uSeeTo.y + (sightFloor ? .65 : mix(.65, -1.18, uBlock))${leaf ? "" : " && (!sightFloor || uRoof > .5)"}) {
   vec3 ray = uSeeTo - cameraPosition, point = ${pos} - cameraPosition;
   float depth = dot(point, ray) / max(dot(ray, ray), 1.0);
   if (depth > 0.0 && depth < 0.97 && point.y > ray.y * depth - .85) {
     float radius = mix(.35 + 2.4 * (1. - depth), 1.75 + 3.1 * (1. - depth), uBlock) * uSee;
-    vec3 diff = point - ray * depth;
+    vec3 diff = point - ray * depth;${leaf ? "" : `
+    if (sightFloor) { float gq = clamp((1. - depth) * 7., 0., 6.99); int gi = int(gq); if (${pos}.y < max(uGnd[gi], uGnd[gi + 1]) + 1.6) radius = 0.; }`}
     float offset = length(diff * vec3(1.-.31*uBlock,1.,1.-.31*uBlock));
     if (offset < radius) {
       float cover = smoothstep(0.60 * radius, radius, offset);
@@ -529,7 +531,7 @@ function addWaterShader(material, fixedY = null, port = false, plain = false) { 
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = waterUniforms.uTime; shader.uniforms.uWaterY = waterY; shader.uniforms.uWaterY2 = waterY2;
     shader.uniforms.uSway = fixedY == null ? waterUniforms.uSway : { value: 0 };
-    shader.uniforms.uNight = waterUniforms.uNight; shader.uniforms.uGlare = waterUniforms.uGlare; shader.uniforms.uSee = waterUniforms.uSee; shader.uniforms.uSeeTo = waterUniforms.uSeeTo; shader.uniforms.uBlock = waterUniforms.uBlock;
+    shader.uniforms.uNight = waterUniforms.uNight; shader.uniforms.uGlare = waterUniforms.uGlare; shader.uniforms.uSee = waterUniforms.uSee; shader.uniforms.uSeeTo = waterUniforms.uSeeTo; shader.uniforms.uBlock = waterUniforms.uBlock; shader.uniforms.uRoof = waterUniforms.uRoof; shader.uniforms.uGnd = waterUniforms.uGnd;
     if (port) Object.assign(shader.uniforms, nightUniforms, paveUniforms); Object.assign(shader.uniforms, wxUniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWalkPos; uniform float uTime; uniform float uSway;\n#ifdef PANE\nattribute vec4 pane; varying vec4 vPane;\n#endif" + (port === "dapdong" ? TOWN_VERT_HEAD : ""))
@@ -540,7 +542,7 @@ function addWaterShader(material, fixedY = null, port = false, plain = false) { 
 #ifdef PANE
 varying vec4 vPane;
 #endif
-varying vec3 vWalkPos; uniform float uTime; uniform float uWaterY; uniform float uWaterY2; uniform float uNight; uniform float uGlare; uniform float uSee; uniform float uBlock; uniform vec3 uSeeTo; float walkWater = 0.0, plGloss = 0.0; vec2 walkG = vec2(0.0);
+varying vec3 vWalkPos; uniform float uTime; uniform float uWaterY; uniform float uWaterY2; uniform float uNight; uniform float uGlare; uniform float uSee; uniform float uBlock; uniform float uRoof; uniform float uGnd[8]; uniform vec3 uSeeTo; float walkWater = 0.0, plGloss = 0.0; vec2 walkG = vec2(0.0);
 ${WX_HEAD}
 vec2 walkWave(vec2 p, vec2 d, float k, float s, float a) { return a * k * d * cos(dot(p, d) * k + uTime * s); }${port ? `${portNoise}
 ${PAVE_HEAD}
@@ -631,6 +633,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   const low = CELL > 0.52 ? 44 : 30;   // 칸이 크면 계단 두 단의 앞면이 한 칸에 들어와요: 오를 수 있는 높이까지는 벽으로 보지 않아요
   const walled = (cell, y) => {
     if (noStand.get(cell, 0)) return true;
+    for (let k = 0; k < LAYERS; k++) { const v = lay(cell, k); if (v > y + 55 && v < y + 175) return true; }   // 머리가 닿는 낮은 판(데크·계단·탁자) 밑으로는 들어가지 않아요: 몸이 판을 뚫고 보이던 문제(2026-12-24)
     if (anyUnder) { const b = under.get(cell, 0); if (b !== NOV && (y > b + 180 || shut.get(cell, 0))) return true; }
     if (wallLo.get(cell, 0) < y + 120 && wallHi.get(cell, 0) > y + low) return true;
     const u = upper.size && upper.get(cell); if (u) for (let k = 0; k < u.length; k += 2) if (u[k] < y + 120 && u[k + 1] > y + low) return true;
@@ -670,9 +673,9 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
         return;
       }
     }
-    if (wallHi.get(cell, 0) !== NOV && (l > wallHi.get(cell, 0) + 200 || h < wallLo.get(cell, 0) - 200)) {   // 길턱 옆면과 머리 위 간판·들보처럼 2 m 넘게 떨어진 벽은 한 덩어리로 묶지 않아요(묶으면 그 사이로 지나갈 수 없어요)
+    if (wallHi.get(cell, 0) !== NOV && (l > wallHi.get(cell, 0) + 160 || h < wallLo.get(cell, 0) - 160)) {   // 길턱 옆면과 머리 위 간판·들보처럼 1.6 m 넘게 떨어진 벽은 한 덩어리로 묶지 않아요(묶으면 그 사이로 지나갈 수 없어요)
       let u = upper.get(cell); if (!u) upper.set(cell, u = [32767, NOV]); if (h > topY.get(cell, 0)) topY.set(cell, 0, h);
-      for (let k = 2; k < u.length; k += 2) if (l < u[k + 1] + 200 && h > u[k] - 200) { if (l < u[k]) u[k] = l; if (h > u[k + 1]) u[k + 1] = h; return; }
+      for (let k = 2; k < u.length; k += 2) if (l < u[k + 1] + 160 && h > u[k] - 160) { if (l < u[k]) u[k] = l; if (h > u[k + 1]) u[k + 1] = h; return; }
       u.push(l, h); return;
     }
     if (l < wallLo.get(cell, 0)) wallLo.set(cell, 0, l); if (h > wallHi.get(cell, 0)) wallHi.set(cell, 0, h); if (h > topY.get(cell, 0)) topY.set(cell, 0, h);
@@ -768,7 +771,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     }
   }
   // 발밑 높이의 층이 벽에 막힌 칸에서 그 아래 숨은 바닥(갑판 속·계단 밑)으로 꺼지지 않게 해요
-  const strict = !!fences?.length;
+  const strict = fences?.strict ?? !!fences?.length;   // 나무줄기만 막는 장면(strict=false)은 예전처럼 셈해요
   const sinks = (cell, hc, y) => {
     if (!strict || y >= hc - 30) return false;
     for (let k = 0; k < LAYERS; k++) { const v = lay(cell, k); if (v !== NOV && v >= hc - 30 && v <= hc + UPC && v - y < 150 && walled(cell, v)) return true; }
@@ -878,18 +881,20 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
       const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL); if (i < 0 || j < 0 || i >= W || j >= H) continue;
       const cell = j * W + i; let b = -1, bd = 250;
       for (let k = 0; k < LAYERS; k++) { const v = lay(cell, k); if (stands(cell, v) && Math.abs(v - cmY(y)) < bd) { bd = Math.abs(v - cmY(y)); b = k; } }
-      if (b >= 0) put(cell * LAYERS + b);
+      if (b < 0 || has(mark, cell * LAYERS + b)) continue; const from = seen + tail; put(cell * LAYERS + b);
+      while (head < tail) {
+        if (rest && (head & 1023) === 0 && performance.now() - t0 > 5) { await rest(); if (run !== homeRun) return null; t0 = performance.now(); }
+        const s = queue[head++], cell = (s / LAYERS) | 0, i = cell % W, j = (cell / W) | 0, k = s % LAYERS, y = lay(cell, k);
+        for (let q = 0; q < 4; q++) {
+          const ni = i + NB[q][0], nj = j + NB[q][1]; if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
+          const nc = nj * W + ni, o = nc * LAYERS;
+          for (let m = 0; m < LAYERS; m++) { const v = lay(nc, m); if (v === NOV || has(mark, o + m) || y > v + UPC || y < v - DOWNC || !stands(nj * W + ni, v)) continue; if (layerFor(cell, v) === k) put(o + m); }
+        }
+      }
+      // 어디와도 이어지지 않는 손바닥만 한 자리(홍예문 아치 등 위·간판 위에 얹힌 자리 이름)는 갈 수 있는 곳이 아니에요
+      if (from && seen + tail - from < 40) { for (let q = from - seen; q < tail; q++) mark[queue[q] >> 5] &= ~(1 << (queue[q] & 31)); tail = head = from - seen; }
     }
     if (!tail) return null;
-    while (head < tail) {
-      if (rest && (head & 1023) === 0 && performance.now() - t0 > 5) { await rest(); if (run !== homeRun) return null; t0 = performance.now(); }
-      const s = queue[head++], cell = (s / LAYERS) | 0, i = cell % W, j = (cell / W) | 0, k = s % LAYERS, y = lay(cell, k);
-      for (let q = 0; q < 4; q++) {
-        const ni = i + NB[q][0], nj = j + NB[q][1]; if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
-        const nc = nj * W + ni, o = nc * LAYERS;
-        for (let m = 0; m < LAYERS; m++) { const v = lay(nc, m); if (v === NOV || has(mark, o + m) || y > v + UPC || y < v - DOWNC || !stands(nj * W + ni, v)) continue; if (layerFor(cell, v) === k) put(o + m); }
-      }
-    }
     home = mark; return seen + tail;
   };
   const NB = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
@@ -995,6 +1000,24 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     if (i < 0 || j < 0 || i >= W || j >= H) return false;
     return y * 100 < topY.get(j * W + i, 0) + 30;   // 그 칸의 가장 높은 면(벽 꼭대기·지붕·처마·비탈)보다 낮으면 막힘
   };
+  // 카메라 자리가 건물 속인지: 걸어서 갈 수 없는 칸이고, 그 높이에서 여덟 방향 가운데 여섯 넘게 벽에 막혀 있으면 속이에요(길·마당·처마 밑은 걸어서 갈 수 있거나 트여 있어서 걸리지 않아요)
+  const inside = (x, y, z) => {
+    const ci = Math.floor((x - x0) / CELL), cj = Math.floor((z - z0) / CELL), yc = y * 100; if (ci < 0 || cj < 0 || ci >= W || cj >= H) return false;
+    const c0 = cj * W + ci; if (anyUnder && shut.get(c0, 0) && yc < topY.get(c0, 0) + 30) return true;
+    if (home) for (let k = 0; k < LAYERS; k++) if (has(home, c0 * LAYERS + k)) return false;
+    let hit = 0; for (let a = 0; a < 8; a++) { const ux = Math.cos(a * .7854 + .2) * CELL, uz = Math.sin(a * .7854 + .2) * CELL; for (let q = 0, n = 26 / CELL; q < n; q++) { const i = Math.floor((x + ux * q - x0) / CELL), j = Math.floor((z + uz * q - z0) / CELL); if (i < 0 || j < 0 || i >= W || j >= H) break; const c = j * W + i; if (faceAt(c, yc)) { hit++; break; } } if (hit + 7 - a < 6) return false; }
+    return hit >= 6;
+  };
+  const faceAt = (c, yc) => { if (wallLo.get(c, 0) < yc && wallHi.get(c, 0) > yc) return true; const u = upper.get(c); return !!u && u[0] < yc && u[1] > yc; };
+  // 미추에서 카메라로 가는 시선이 건물 속으로 들어가면 그 벽 바로 앞까지의 거리, 아니면 null. 담·간판·기둥처럼 얇은 것은 그대로 두고(비쳐 보이게 해요) 건물만 봐요
+  const boxed = (x, y, z, dx, dy, dz, len) => {
+    let w = -1, last = false; for (let d = .6; ; d += CELL * .5) {
+      if (d > len) d = len; const px = x + dx * d, py = y + dy * d, pz = z + dz * d, i = Math.floor((px - x0) / CELL), j = Math.floor((pz - z0) / CELL); if (i < 0 || j < 0 || i >= W || j >= H) return null; const c = j * W + i; last = faceAt(c, py * 100);
+      if (last) { if (w < 0) w = d; } else if (w >= 0) { if (inside(px, py, pz)) return Math.max(.6, w - .4); let h = !home; for (let k = 0; k < LAYERS && !h; k++) h = has(home, c * LAYERS + k); if (h) w = -1; }
+      if (d < len) continue; if (last) return Math.max(.6, w - .4); if (!inside(px, py, pz)) return null;
+      for (d -= .5; d > .6 && inside(x + dx * d, y + dy * d, z + dz * d); d -= .5); return Math.max(.6, d - .4);   // 벽을 스치듯 지나 들어간 자리: 밖이 나올 때까지 물러나요
+    }
+  };
   // 카메라가 축대·비탈 속(바닥이 그 위에만 있는 칸)으로 들어갔을 때 올라가야 할 땅 높이. ref: 미추 발밑 높이.
   // 지붕은 그 밑에 바닥이 또 있어서 걸리지 않아요. 걸어서 갈 수 있는 층(home)이면 더 높아도 땅으로 봐요.
   const liftAt = (x, z, y, ref) => {
@@ -1017,6 +1040,19 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
       if (best === NOV) return null; g = best;
     }
     return g / 100;
+  };
+  // 미추에서 카메라 쪽으로 가며 만나는 땅의 능선: 시선이 땅을 넘으려면 필요한 기울기(높이 ÷ 수평 거리)와, 너무 가팔라 넘을 수 없는 축대까지의 거리.
+  // 땅만 봐요: 이어진 비탈, 그리고 밑에 아무 바닥도 없는 축대 위 땅(걸을 수 있는 곳이면 11 m, 아니면 3.2 m 까지). 지붕·처마 밑에는 바닥이 또 있어서 땅으로 보지 않아요
+  const ridge = (ax, az, h, bx, bz, ty, cap, gnd) => {   // gnd: 가는 길을 일곱 토막으로 나눈 땅 높이 여덟 개 · 돌려주는 셋째 값: 길 위에 지붕이 있는지
+    const D = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(D / .4)); let g = h * 100, slope = -Infinity, roof = false; gnd?.fill(h);
+    for (let q = 0; q <= n; q++) {
+      const d = (D * q) / n, i = Math.floor((ax + ((bx - ax) * q) / n - x0) / CELL), j = Math.floor((az + ((bz - az) * q) / n - z0) / CELL); if (i < 0 || j < 0 || i >= W || j >= H) break;
+      const o = j * W + i; let near = NOV, lo = 32767, lk = 0; for (let k = 0; k < LAYERS; k++) { const v = lay(o, k); if (v === NOV || v < minWalkC) continue; if (Math.abs(v - g) < 90 && (near === NOV || Math.abs(v - g) < Math.abs(near - g))) near = v; if (v < lo) { lo = v; lk = k; } if (v > g + 190) roof = true; }
+      if (near !== NOV) g = near; else if (lo === 32767) continue; else if (lo < g) g = lo; else if (!(anyUnder && under.get(o, 0) !== NOV) && lo < (h + (home && has(home, o * LAYERS + lk) || noStand.get(o, 0) ? 11 : 3.2)) * 100) g = lo; else continue;
+      if (gnd) for (let e = Math.round((q / n) * 7); e < 8; e++) gnd[e] = g / 100;
+      if (d < .7) continue; const s = (g / 100 + .4 - ty) / d; if (s > cap) return [slope, Math.max(0, d - .5), roof]; if (s > slope) slope = s;
+    }
+    return [slope, D, roof];
   };
   // 움직이는 사람의 발밑 높이: 벽(기둥·서 있는 사람)은 따지지 않고 h 에 가장 가까운 바닥 (없으면 null)
   const floorNear = (x, z, h) => {
@@ -1069,7 +1105,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   };
   const free = () => { homeRun++; home = null; for (const q of [L2, L3, wallLo, wallHi, topY, noStand, under, shut]) q.free(); upper.clear(); guard.clear(); hKey = hG = hPar = hStamp = hClosed = heapS = heapF = null; };   // 장면을 내려놓을 때: 큰 표를 모두 비워요
   const api = { free, dump: () => {   // 시험 도구용: 다 펼친 꼴
-    const layers = new Int16Array(W * H * LAYERS), h = home && new Uint8Array(W * H * LAYERS); for (let q = 0; q < layers.length; q++) { layers[q] = layS(q); if (h) h[q] = has(home, q); } return { W, H, x0, z0, cell: CELL, layers, home: h, n: LAYERS }; }, topMap, findHome, pinched, surface, dropAt, nearest, findPath, pathStats, camBlocked, liftAt, slopeAt, floorNear, floorsAt, wallAt, addObject, ceilingAbove, cell: CELL, rev: 0 };
+    const layers = new Int16Array(W * H * LAYERS), h = home && new Uint8Array(W * H * LAYERS); for (let q = 0; q < layers.length; q++) { layers[q] = layS(q); if (h) h[q] = has(home, q); } return { W, H, x0, z0, cell: CELL, layers, home: h, n: LAYERS, wall: (q) => [wallLo.get(q, 0), wallHi.get(q, 0), upper.get(q) || null, noStand.get(q, 0), under.get(q, 0)] }; }, topMap, findHome, pinched, surface, dropAt, nearest, findPath, pathStats, camBlocked, boxed, liftAt, slopeAt, ridge, floorNear, floorsAt, wallAt, addObject, ceilingAbove, cell: CELL, rev: 0 };
   return api;
 }
 
@@ -1637,7 +1673,12 @@ async function buildWorld(def) {
     });
   }
   const water = typeof extras.water === "number" ? extras.water : -0.75;
-  const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL, extras.twoDeck, extras.spirals, extras.fences, extras.phase, def.walk?.solid ? new RegExp(def.walk.solid) : null);
+  if (!extras.foliage && statics.scene.userData.foliage) extras.foliage = statics.scene.userData.foliage;   // 옛 장면: 나무 자리는 땅 모형 쪽에 적혀 있어요
+  if (city?.scene.userData.foliage?.trees) { const f = extras.foliage || {}; extras.foliage = { trees: [...(f.trees || []), ...city.scene.userData.foliage.trees], bushes: f.bushes || [] }; }   // 둘레 도시 모형의 가로수도 잎이 달린 나무로
+  if (extras.townFoliage) { const f = extras.foliage || {}, t = extras.townFoliage; extras.foliage = { ...f, trees: [...(inTown ? (f.trees || []).filter((q) => !inTown(q[0], q[2]) && !(T.treeOff || []).some((P) => inPoly(q[0], q[2], P))) : f.trees || []), ...(t.trees || [])], bushes: [...(f.bushes || []), ...(t.bushes || [])] }; }
+  const trunks = (extras.foliage?.trees || []).map((q) => [q[0], q[2], .1, q[1] - .6, q[1] + 1.8]);   // 나무줄기는 따로 세운 기둥 없이도 지나갈 수 없어요
+  const fenceList = (extras.fences || []).concat(trunks); fenceList.strict = !!extras.fences?.length;
+  const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL, extras.twoDeck, extras.spirals, fenceList, extras.phase, def.walk?.solid ? new RegExp(def.walk.solid) : null);
   // 모형 밖: 둘레 땅(들판·갯벌·바다)과 멀리 보이는 배경(빌딩 숲·마을·산). 모형 자리는 비워 둬야 땅보다 낮은 물이 가려지지 않아요.
   const ground = extras.ground || {};
   if (ground !== false && extras.ground !== false) {
@@ -1657,16 +1698,13 @@ async function buildWorld(def) {
   if (extras.farView) root.add(makeFarView(extras.farView));   // 멀리 보이는 바다·섬·항구 크레인 (자유공원에서 내려다보는 인천항·월미도·영종도)
   if (extras.spots?.["club-turn"]) root.add(clubDirections(extras.spots,extras.clubEdges));
   let foliage = null;
-  if (!extras.foliage && statics.scene.userData.foliage) extras.foliage = statics.scene.userData.foliage;   // 옛 장면: 나무 자리는 땅 모형 쪽에 적혀 있어요
-  if (city?.scene.userData.foliage?.trees) { const f = extras.foliage || {}; extras.foliage = { trees: [...(f.trees || []), ...city.scene.userData.foliage.trees], bushes: f.bushes || [] }; }   // 둘레 도시 모형의 가로수도 잎이 달린 나무로
-  if (extras.townFoliage) { const f = extras.foliage || {}, t = extras.townFoliage; extras.foliage = { ...f, trees: [...(inTown ? (f.trees || []).filter((q) => !inTown(q[0], q[2]) && !(T.treeOff || []).some((P) => inPoly(q[0], q[2], P))) : f.trees || []), ...(t.trees || [])], bushes: [...(f.bushes || []), ...(t.bushes || [])] }; }
   if (T?.reeds) extras.foliage.bushes.push(...reedBushes(T.reeds));
   if (def.walk?.plant) extras.foliage = plantMore(def.walk.plant, extras.foliage, grid);
   if (extras.foliage) {
     const { forest, bushes } = jayuWoodland(extras.woodland || []);
     root.add(forest);
     root.userData.woodlandTiles = forest.children;
-    foliage = makeFoliage({ trees: extras.foliage.trees, bushes: [...(extras.foliage.bushes || []), ...bushes] }, { uniforms: waterUniforms, sight: walkSight("vWalkPos"), low: LOW_POWER });
+    foliage = makeFoliage({ trees: extras.foliage.trees, bushes: [...(extras.foliage.bushes || []), ...bushes] }, { uniforms: waterUniforms, sight: walkSight("vWalkPos", true), low: LOW_POWER });
     root.add(foliage.group);
   }
   const pave = extras.paving?.length ? setPaving(extras.paving) : null;   // 길 자료는 장면마다 따로 두고 열 때 바꿔 끼워요
@@ -2467,12 +2505,12 @@ function softenNeighbor(g, def = {}, baseY = 0) {
     diffuseColor.rgb *= 1.0 - 0.06 * step(0.93, fract(hy / 1.15));                    // 흰 판 이음줄: 종이를 겹쳐 쌓은 듯한 가는 가로줄` : ""}${mat.name === "glass" ? `
     totalEmissiveRadiance += vec3(1.0, 0.82, 0.55) * uNight * 0.9;                     // 밤: 유리 건물 안 불빛` : ""}`;
       mat.onBeforeCompile = (sh) => {
-        sh.uniforms.uSee = waterUniforms.uSee; sh.uniforms.uSeeTo = waterUniforms.uSeeTo; sh.uniforms.uBlock = waterUniforms.uBlock;
+        sh.uniforms.uSee = waterUniforms.uSee; sh.uniforms.uSeeTo = waterUniforms.uSeeTo; sh.uniforms.uBlock = waterUniforms.uBlock; sh.uniforms.uRoof = waterUniforms.uRoof; sh.uniforms.uGnd = waterUniforms.uGnd;
         sh.uniforms.uHaze = { value: HORIZON }; sh.uniforms.uNight = waterUniforms.uNight; sh.uniforms.uShow = waterUniforms.uShow;
         sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vNbPos;")
           .replace("#include <project_vertex>", "#include <project_vertex>\nvNbPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
         sh.fragmentShader = sh.fragmentShader
-          .replace("#include <common>", "#include <common>\nuniform vec3 uHaze; uniform float uNight; uniform float uShow; uniform float uSee; uniform float uBlock; uniform vec3 uSeeTo; varying vec3 vNbPos;")
+          .replace("#include <common>", "#include <common>\nuniform vec3 uHaze; uniform float uNight; uniform float uShow; uniform float uSee; uniform float uBlock; uniform float uRoof; uniform float uGnd[8]; uniform vec3 uSeeTo; varying vec3 vNbPos;")
           .replace("#include <color_fragment>", `#include <color_fragment>\n${walkSight("vNbPos")}`)
           .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
 {
@@ -6348,7 +6386,18 @@ function frame(now) {
   waterUniforms.uSeeTo.value.copy(view.target);
   waterUniforms.uSee.value = fpOn ? 0 : (1 - rail.fp) * THREE.MathUtils.smoothstep(vd, 3.5, 4.5);
   const pp = world.id === "paeru" && !fpOn && !fun.ride ? hillPitch(dt) : view.pitch;
-  const cp = Math.cos(pp), sp = Math.sin(pp);
+  let cp = Math.cos(pp), sp = Math.sin(pp);
+  waterUniforms.uRoof.value = 1;   // 지붕을 걷어도 되는지 (아래에서 다시 재요)
+  if (!fpOn && !fun.ride && !world.def.walk?.indoor && world.grid.ridge && vd > 1) {   // 카메라와 미추 사이에 비탈이나 축대가 솟아 있으면: 땅을 지워 비쳐 보이게 하지 않고, 시선이 땅을 넘도록 카메라를 올려요. 넘을 수 없이 높은 축대면 그 앞까지 다가가요
+    const Dh = cp * vd, sy = Math.sin(view.yaw), cy = Math.cos(view.yaw), [sl, far, roof] = world.grid.ridge(me.pos.x, me.pos.z, groundY, me.pos.x + sy * Dh, me.pos.z + cy * Dh, view.target.y, 2.1, waterUniforms.uGnd.value); waterUniforms.uRoof.value = roof ? 1 : 0;   // 실내 장면은 천장과 층이 겹쳐 있어 그대로 둬요
+    const wantD = Math.min(Dh, Math.max(2, far)), wantS = Math.max(sp / cp, sl, far < Dh - .3 ? .75 : -9), f = (r) => 1 - Math.exp(-r * dt), fresh = view.ridgeOf !== world; view.ridgeOf = world;
+    view.rk = fresh ? wantD / Dh : (view.rk ?? 1) + (wantD / Dh - (view.rk ?? 1)) * f(wantD / Dh < (view.rk ?? 1) ? 14 : 3.5); view.rs = fresh ? wantS : Math.max(sp / cp, (view.rs ?? wantS) + (wantS - (view.rs ?? wantS)) * f(wantS > (view.rs ?? wantS) ? 12 : 3.5));
+    const d = Dh * view.rk, h = d * view.rs; vd = Math.hypot(d, h); cp = d / vd; sp = h / vd;
+    // 시선이 건물 속으로 들어가면(벽 뒤 빈 껍데기 안이 보여요) 벽 앞까지 다가가고, 벽을 등지고 바짝 섰으면 4.2 m 위로 올라가 내려다봐요
+    const bx = world.grid.boxed(view.target.x, view.target.y, view.target.z, sy * cp, sp, cy * cp, vd), wantB = bx == null ? 1 : Math.max(Math.min(4.2, vd), bx) / vd, wantA = bx == null || bx >= 4.2 ? 0 : Math.max(0, Math.min(1.45, Math.acos(Math.min(1, Math.max(.3, bx * cp) / 4.2))) - Math.atan2(sp, cp)), sm = (v, w, up) => (fresh || v == null ? w : v + (w - v) * f(up ? 16 : 3.5));
+    view.bk = sm(view.bk, wantB, wantB < (view.bk ?? 1)); view.ba = sm(view.ba, wantA, wantA > (view.ba ?? 0)); if (view.bk < .995) vd *= view.bk; if (view.ba > .004) { const a = Math.atan2(sp, cp) + view.ba; cp = Math.cos(a); sp = Math.sin(a); }
+    view.cd = vd; waterUniforms.uSee.value = (1 - rail.fp) * THREE.MathUtils.smoothstep(vd, 3.5, 4.5);
+  }
   const dxCam = Math.sin(view.yaw) * cp, dzCam = Math.cos(view.yaw) * cp;
   const tiles=world.root.userData.woodlandTiles;
   if (tiles) for(const tile of tiles) {

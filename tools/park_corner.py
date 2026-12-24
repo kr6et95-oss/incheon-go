@@ -267,14 +267,6 @@ def dead_end(G, A):
     Q, B, N, Yw = low_wall(m, MD, [(306.2, -159.15), (310.5, -158.45), (314.6, -158.05), (318, -158.1), (321.9, -158.35)], foot)
     for a_, b_ in zip(np.linspace(0, len(Q) - 1, 22), range(22)): i = min(int(a_), len(Q) - 2); f = a_ - i; q = (B[i] + (B[i + 1] - B[i]) * f) + N[i] * .42; G["bush"]("hedge", q[0], q[1], float(np.interp(a_, range(len(Yw)), Yw)) - .12, .78, 1.5, yaw=-math.atan2(Q[i + 1][1] - Q[i][1], Q[i + 1][0] - Q[i][0]))
     for k, a_ in enumerate(np.linspace(.04, .98, 6)): i = int(a_ * (len(Q) - 1)); q = B[i] + N[i] * (1.5 + (k % 2) * .3); G["plant"](("zelkova", "pine", "maple")[k % 3], q[0], q[1], float(H1(*q)) - .1, 7.6 + 1.6 * rq.random())
-    for e, d, hw in (((225.4, -154.9), (-.1, -1.), 3.0), ((236.4, -155.4), (0., -1.), 2.0), ((554.6, 83.1), (1., .0), 3.0)):      # 장면 끝에서 끊기는 마을 길: 차 막이 말뚝, 낮은 담, 산울타리로 맺어요
-        r = min((r_ for r_ in G["ROADS"]), key=lambda r_: min(np.hypot(*(r_["P"][0] - e)), np.hypot(*(r_["P"][-1] - e)))); P = r["P"] if np.hypot(*(r["P"][-1] - e)) < np.hypot(*(r["P"][0] - e)) else r["P"][::-1]
-        e = P[-1]; d = (P[-1] - P[-2]) / np.hypot(*(P[-1] - P[-2])); T_ = np.array([-d[1], d[0]]); e = e - d * .5; fy = lambda x, z: float(H1(x, z)) + .1
-        q_, b_, n_, y_ = low_wall(m, MD, [e - T_ * (hw + .75), e, e + T_ * (hw + .75)], fy)
-        for u in np.arange(-hw - .3, hw + .31, .78): c = e + d * .98 + T_ * u; G["bush"]("hedge", c[0], c[1], float(np.interp(u, np.linspace(-hw - .75, hw + .75, len(y_)), y_)) - .12, .78, 1.5, yaw=-math.atan2(T_[1], T_[0]))
-        for u in np.linspace(-hw + .6, hw - .6, 4 if hw > 2.5 else 3): c = e - d * 1.1 + T_ * u; y = fy(*c); lathe(m, c[0], c[1], [(.13, y - .3), (.13, y + .68), (.16, y + .74), (.05, y + .87)], GRAN, seg=10)
-        for u in (-hw * .62, hw * .62): c = e + d * 2.3 + T_ * u; G["plant"]("zelkova", c[0], c[1], float(H1(*c)) - .1, 7.4 + rq.random())
-        PLAZA_.FENCES.append([float(q_[0][0]), float(q_[0][1]), float(q_[-1][0]), float(q_[-1][1]), float(y_.min()) - .5, float(y_.max()) + 1.7])
     PLAZA_.FENCES += [[float(p_[0]), float(p_[1]), float(q_[0]), float(q_[1]), float(min(y0, y1)) - .5, float(max(y0, y1)) + 1.7] for p_, q_, y0, y1 in zip(Q[::2], Q[2::2], Yw[::2], Yw[2::2])]
 
 
@@ -282,7 +274,7 @@ def dead_end(G, A):
 def roadside(G, A):
     garden_wall(G, A); red_roofs(G, A); dead_end(G, A); m, MD, H1, bush = G["m"], G["MD"], G["H1"], G["bush"]; T = np.gradient(ROAD, axis=0); T /= np.hypot(*T.T)[:, None]; N = np.c_[T[:, 1], -T[:, 0]]                              # N: 진행 방향의 오른쪽(동쪽) … side > 0
     sgn = np.sign(T[:, 0] * N[:, 1] - T[:, 1] * N[:, 0]); N = N * sgn[:, None]; S_ = np.r_[0, np.cumsum(np.hypot(*np.diff(ROAD, axis=0).T))]; at = lambda s, d: np.array([np.interp(s, S_, ROAD[:, 0] + N[:, 0] * d), np.interp(s, S_, ROAD[:, 1] + N[:, 1] * d)])
-    zs = lambda z: float(S_[np.argmin(np.abs(ROAD[:, 1] - z) + 1e3 * (ROAD[:, 0] > 415))]); end = float(S_[-1]); rq = np.random.default_rng(88); wall, cap = cut_stone(.665), cut_stone(.77)
+    zs = lambda z: float(S_[np.argmin(np.abs(ROAD[:, 1] - z) + 1e3 * (ROAD[:, 0] > 415))]); end = zs(-156.5); rq = np.random.default_rng(88); wall, cap = cut_stone(.665), cut_stone(.77)
     free = lambda q, r=.3: float(A.feet.distance(Point(q))) > r + .1 and float(shapely.distance(Point(q), A.S)) > r
     yE = lambda s, d: float(A.Y(*at(s, d))[0]); st_ = ROCKS; rows = []
     # 서쪽: 네모돌 축대(60 cm) + 갓돌, 그 위로 바위와 관목, 나무 비탈 (거리뷰 2025-07)
@@ -341,15 +333,7 @@ def roadside(G, A):
     # 일방통행 표지, 갈색 길 안내판
     sign = lambda q, o, y, w, h, t, bg, fg, **k: G["SIGNS"].append(dict(dict(at=[float(q[0]), float(y), float(q[1])], yaw=f_yaw(o), w=w, h=h, t=t, bg=bg, fg=fg, edge=bg, atlas=True), **k)); grey = hexcol("#b4b9bb")
     q = np.array([404.75, -8.6]); y = float(A.Y(*q)[0]); o = np.array([.25, .97]); m.cyl((q[0], q[1]), .035, .035, y - .1, y + 2.95, grey, seg=8); b = q + o * .05; MD.box((b[0], y + 2.02, b[1]), (.64, .88, .03), hexcol("#1f5fae"), yaw=f_yaw(o)); t = np.array([o[1], -o[0]]); wh = hexcol("#f6f6f2"); P = lambda u, v: V(b + o * .02 + t * u, y + 2.58 + v); MD.quad(P(-.22, -.05), P(.06, -.05), P(.06, .05), P(-.22, .05), wh); MD.tri(P(.05, -.14), P(.24, 0), P(.05, .14), wh); sign(b + o * .022, o, y + 2.17, .58, .2, "일방통행", "#f6f6f2", "#1d2b4a")
-    # 북쪽 끝(장면 끝): 차단 말뚝과 산울타리, 그 너머 나무
-    e = at(end, 0); t = T[-1]
-    for d in np.linspace(-2.4, 2.4, 4): q = e - t * .9 + N[-1] * d; lathe(m, q[0], q[1], [(.13, yE(end - .9, d) - .2), (.13, yE(end - .9, d) + .7), (.16, yE(end - .9, d) + .76), (.05, yE(end - .9, d) + .9)], GRAN, seg=10)
-    for d in np.arange(-6.2, 6.3, .72): q = e + t * .75 + N[-1] * d; bush("hedge", q[0], q[1], float(H1(*q)), .75, 1.5, yaw=-math.atan2(N[-1][1], N[-1][0]))
-    PLAZA_.FENCES.append([*map(float, e + t * .3 - N[-1] * 6), *map(float, e + t * .3 + N[-1] * 6), yE(end, 0) - .5, yE(end, 0) + 1.6])
-    for d in (-5.2, -1.8, 1.8, 5.2): q = e + t * 2.7 + N[-1] * d; G["plant"]("zelkova", q[0], q[1], float(H1(*q)) - .1, 8.5)
-    e = ROAD[int(np.argmin(np.abs(ROAD[:, 0] - 553.4) + 1e3 * (ROAD[:, 1] > 60)))]                       # 동쪽 끝
-    for d in np.arange(-6.0, 6.1, .72): q = e + np.array([.9, .12]) + np.array([-.14, .99]) * d; bush("hedge", q[0], q[1], float(H1(*q)), .75, 1.5, yaw=math.pi / 2)
-    for d in np.linspace(-2.4, 2.4, 4): q = e + np.array([-.7, 0.]) + np.array([-.14, .99]) * d; y = float(A.Y(*q)[0]); lathe(m, q[0], q[1], [(.13, y - .2), (.13, y + .7), (.16, y + .76), (.05, y + .9)], GRAN, seg=10)
+    # 길의 두 끝은 둘레 동네 길로 이어져요(예전에는 장면 끝이라 말뚝과 산울타리로 막았어요)
 
 
 def red_roofs(G, A):

@@ -1873,7 +1873,7 @@ WSKIN = []                                                                    # 
 def poly_building(m, poly, floors, wall, rnd, gh=3.8, fh=3.1, win=None, frame_c=None, roof=None, shop=False, y0=None, para=.7, band=None, pitched=None, yg=None, blank=None, bcol=None, skin=None):
     """OSM 윤곽 그대로 올린 건물: 층마다 창 줄, 1층 가게 유리(shop), 옥상 난간 또는 낮은 지붕(pitched = 지붕 색)."""
     poly = poly.buffer(0); ext = list(poly.exterior.coords)[:-1]
-    if y0 is None: y0 = min(base(*c) for c in ext) - .2
+    if y0 is None: y0 = min(min(base(*c), h_ground(*c)) for c in ext) - 2.6                                              # 비탈 아래쪽 모서리에서 벽 밑이 뜨지 않게 넉넉히 묻어요
     yg = max(h_ground(*c) for c in ext) if yg is None else yg; y0 = min(y0, yg - .3)
     H = (yg - y0) + gh + (floors - 1) * fh; top = y0 + H
     win = win if win is not None else C["glassd"]; frame_c = frame_c if frame_c is not None else tint(wall, .25)
@@ -2007,7 +2007,7 @@ def hill_house():
     z = lambda d: sg * d                                                       # d = 집 안쪽으로 들어간 거리(앞면 0)
     bx = lambda m, x0, x1, h0, h1, d0, d1, c, top=None: F.box(m, x0, x1, Y(h0), Y(h1), min(z(d0), z(d1)), max(z(d0), z(d1)), c, **({"top": top} if top is not None else {}))
     hE0, hE1, hR = 22.95, 23.85, 24.85
-    bx(W, 0, Lx, 12.5, hE0, 0, Lz, br); bx(W, -.60, Lx + .60, hE0, hE1, -.60, Lz + .60, wh)
+    bx(W, 0, Lx, 4.0, hE0, 0, Lz, br); bx(W, -.60, Lx + .60, hE0, hE1, -.60, Lz + .60, wh)
     o, i_ = [(-.66, -.66), (Lx + .66, -.66), (Lx + .66, Lz + .66), (-.66, Lz + .66)], [(1.5, 1.2), (Lx - 1.5, 1.2), (Lx - 1.5, Lz - 1.5), (1.5, Lz - 1.5)]
     for k in range(4): a, b, c, d = o[k], o[(k + 1) % 4], i_[(k + 1) % 4], i_[k]; W.quad(F.p(a[0], Y(hE1), z(a[1])), F.p(b[0], Y(hE1), z(b[1])), F.p(c[0], Y(hR), z(c[1])), F.p(d[0], Y(hR), z(d[1])), rf)
     W.quad(*[F.p(p[0], Y(hR), z(p[1])) for p in i_], C["conc2"])
@@ -2021,9 +2021,22 @@ def hill_house():
     bx(W, 6.2, 8.0, hR, hR + 1.35, 5.0, 6.8, C["steel2"]); q = F.p(8.6, 0, z(6.0)); W.cyl((q[0], q[2]), .04, .03, Y(hR), Y(hR) + 2.3, C["iron2"], seg=6)                                 # 물통과 안테나
     a, b, c, d = (-59.2, 46.5), (-65.9, 62.6), (-52.6, 68.2), (-46.2, 52.2); H_ = Fr(a, np.array(b) - np.array(a)); Lw = math.dist(a, b); Dw = math.dist(a, d); hs = 1.0 if (np.array(d) - np.array(a)) @ H_.b > 0 else -1.0      # 남쪽으로 이어진 낮은 채
     hb = lambda x0, x1, h0, h1, d0, d1, col: H_.box(W, x0, x1, Y(h0), Y(h1), min(hs * d0, hs * d1), max(hs * d0, hs * d1), col)
-    hb(0, Lw, 12.5, 22.55, 0, Dw, br); hb(-.5, Lw + .5, 22.55, 23.45, -.7, Dw + .5, wh); hb(-.3, Lw + .3, 23.45, 23.75, -.5, Dw + .3, rf)
+    hb(0, Lw, 4.0, 22.55, 0, Dw, br); hb(-.5, Lw + .5, 22.55, 23.45, -.7, Dw + .5, wh); hb(-.3, Lw + .3, 23.45, 23.75, -.5, Dw + .3, rf)
     for x in np.arange(.8, Lw - 2.4, 3.2): hb(x, x + 2.3, 20.3, 22.1, -.06, 0, wh); [hb(x + .08 + .74 * j, x + .74 * (j + 1), 20.38, 22.02, -.075, -.06, M("#5f7f90", "plain")) for j in range(3)]
+_hw = Polygon([(-59.2, 46.5), (-65.9, 62.6), (-52.6, 68.2), (-46.2, 52.2)]); _hm = Polygon([(-63.3, 29.2), (-67.6, 39.5), (-51.8, 45.9), (-47.5, 35.6)])
+def back_windows(p, q, own, other):
+    """언덕 위 벽돌집의 뒤쪽·남쪽 벽: 사진에 없던 면이라 앞면과 같은 흰 창틀 창을 두 줄로 달아요(땅에 묻히는 자리와 옆 채에 가린 자리는 빼요)."""
+    p, q = np.array(p), np.array(q); L = float(np.linalg.norm(q - p)); f = Fr(p, q - p); o = -1.0 if own.contains(Point(*f.uv(L / 2, .4))) else 1.0; n = max(1, int((L - 1.0) / 3.3)); wh, gl = M("#e9ebeb", "plain"), M("#5f7f90", "plain")
+    for k in range(n):
+        u = L * (k + .5) / n; c = np.array(f.uv(u, o * .9))
+        if other.distance(Point(*c)) < .7: continue
+        for h0 in (20.3, 16.4, 12.6):
+            if Y(h0) < h_ground(*c) + .75: continue
+            bw = lambda u0, u1, a, b, d0, d1, col: f.box(W, u0, u1, a, b, min(o * d0, o * d1), max(o * d0, o * d1), col)
+            bw(u - 1.13, u + 1.13, Y(h0), Y(h0 + 1.75), 0, .06, wh); bw(u - 1.22, u + 1.22, Y(h0) - .1, Y(h0), 0, .13, wh); [bw(u - 1.05 + .71 * j, u - 1.05 + .71 * j + .68, Y(h0) + .08, Y(h0 + 1.67), .06, .075, gl) for j in range(3)]
 hill_house()
+for _p, _q in (((-65.9, 62.6), (-52.6, 68.2)), ((-52.6, 68.2), (-46.2, 52.2)), ((-46.2, 52.2), (-59.2, 46.5))): back_windows(_p, _q, _hw, _hm)
+for _p, _q in (((-47.5, 35.6), (-51.8, 45.9)), ((-67.6, 39.5), (-51.8, 45.9))): back_windows(_p, _q, _hm, _hw)
 _sB = BP["school"].intersection(Polygon([(-100, 58), (-62.5, 73.5), (-5, 100), (-5, 120), (-110, 110)]))
 for p_ in _pieces(_sB):
     if p_.area > 60: poly_building(W, p_.simplify(.3), 2, M("#70463d", "brick"), R, yg=Y(15.6), roof=C["conc2"], band=C["wpaint"], skin=dict(col="#7a5145", mat="brick", style="school", cw=3.8, sash="white"))

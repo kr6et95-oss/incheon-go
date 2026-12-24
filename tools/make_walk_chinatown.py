@@ -282,6 +282,13 @@ for r in D["roads"]:
     for a0, a1 in zip(cut[::2], cut[1::2]):
         if a1 - a0 < 2: continue
         Q = P[a0:a1]; ROADS.append({"name": r["name"], "kind": r["kind"], "P": Q, "h": smooth(G0(Q[:, 0], Q[:, 1])), "hw": hw, "park": parkway})
+for _r in ROADS:                                                                                  # 예전 장면 끝에서 끊기던 마을 길 셋: 둘레 동네의 같은 길에 닿게 끝까지 늘여요
+    if _r["kind"] in ("steps", "stairs"): continue
+    for _e in ((225.4, -154.9), (236.4, -155.4), (554.6, 83.1)):
+        for _s in (0, -1):
+            if np.hypot(*(_r["P"][_s] - _e)) > 1.2: continue
+            _p, _q = _r["P"][_s], _r["P"][1 if _s == 0 else -2]; _d = (_p - _q) / np.hypot(*(_p - _q)); _x = _p + _d * np.arange(1.6, 7.0, 1.6)[:, None]; _hx = np.full(len(_x), _r["h"][_s])
+            _hx = np.asarray(G0(_x[:, 0], _x[:, 1]), float) + (_r["h"][_s] - float(G0(np.array([_p[0]]), np.array([_p[1]]))[0])); _r["P"], _r["h"] = (np.r_[_x[::-1], _r["P"]], np.r_[_hx[::-1], _r["h"]]) if _s == 0 else (np.r_[_r["P"], _x], np.r_[_r["h"], _hx]); print("road end carried on", _r["name"], _p.round(1).tolist())
 for _r in ROADS:                                                                                  # 자유공원로: 광장 앞을 지나 북쪽으로 굽어 내려가는 실제 차로 줄
     if _r["name"] == "자유공원로" and _r["P"][:, 0].max() > 400:
         _q = GROUND_.ROAD[(GROUND_.ROAD[:, 0] < 553.2) & (GROUND_.ROAD[:, 1] > OZ0 + 4.5)][::3]; _r["P"], _r["h"], _r["hw"] = _q, smooth(G0(_q[:, 0], _q[:, 1])), GROUND_.LANE
@@ -1431,6 +1438,13 @@ BUILT = []; LOD = {'near': True}; LOD_LIST = []
 BOCC = np.zeros_like(OCC)                                                                            # 건물이 선 칸 (옆집과 붙은 벽엔 창을 안 그려요)
 ALL_PTS = np.concatenate([r["P"] for r in ROADS] + PPATHS)
 def near_any(p, r): return bool((((ALL_PTS - p) ** 2).sum(1)).min() < r * r)
+def _occ(q): return bool(BOCC[int(np.clip(q[1] - OZ0, 0, len(GZ) - 1)), int(np.clip(q[0] - OX0, 0, len(GX) - 1))])
+def _slope_base(a, t_, nn, L, col):
+    """벽 밑 굽도리: 두 걸음마다 땅 높이를 읽어 비탈을 따라 35 cm 높이로 두른 띠."""
+    n_ = max(1, int(L / 1.6)); P = [a + t_ * (L * k / n_) for k in range(n_ + 1)]; Y = [float(H1(*(p + nn * .3))) for p in P]
+    for p, q, y0, y1 in zip(P, P[1:], Y, Y[1:]):
+        o, r = p + nn * .07, q + nn * .07; f_ = [(o[0], y0 - .5, o[1]), (r[0], y1 - .5, r[1]), (r[0], y1 + .35, r[1]), (o[0], y0 + .35, o[1])]; c_ = np.cross(np.subtract(f_[1], f_[0]), np.subtract(f_[2], f_[0])); MD.quad(*(f_ if c_[0] * nn[0] + c_[2] * nn[1] > 0 else f_[::-1]), col)
+        g_ = [(o[0], y0 + .35, o[1]), (r[0], y1 + .35, r[1]), (q[0], y1 + .35, q[1]), (p[0], y0 + .35, p[1])]; c_ = np.cross(np.subtract(g_[1], g_[0]), np.subtract(g_[2], g_[0])); MD.quad(*(g_ if c_[1] > 0 else g_[::-1]), tint(col, .15))
 def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind=None, bare=(), plain=False):
     """poly = [(x, z)], fronts = {변 번호: 길 높이}. 비탈에선 낮은 쪽 벽이 땅 아래까지 내려가요."""
     poly = [tuple(map(float, p)) for p in poly]; n = len(poly)
@@ -1500,15 +1514,19 @@ def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind
             ymin = max(H1(*(a + nn * 1.5)), H1(*(b + nn * 1.5))) + 4.4
         else:
             q = (a + b) / 2 + nn * 1.2
-            if i in bare and not (near_walk(*((a + b) / 2 + nn * 1.0), r=60.0) or detail and not BOCC[tuple(np.clip((((a + b) / 2 + nn * 3.0)[::-1] - (OZ0, OX0)).astype(int), 0, np.array(BOCC.shape) - 1))]) or BOCC[int(np.clip(q[1] - OZ0, 0, len(GZ) - 1)), int(np.clip(q[0] - OX0, 0, len(GX) - 1))]: continue
+            if i in bare and not (near_walk(*((a + b) / 2 + nn * 1.0), r=60.0) or detail and not BOCC[tuple(np.clip((((a + b) / 2 + nn * 3.0)[::-1] - (OZ0, OX0)).astype(int), 0, np.array(BOCC.shape) - 1))]): continue
+            if _occ(q): _part = rnd.r.bit_generator.state                                               # 옆집이 벽 가운데에 붙은 집: 가려지지 않은 칸에만 창을 달아요(벽 전체를 비워 두지 않게)
+            else: _part = None
             ymin = float(H1(*((a + b) / 2 + nn * 1.5))) + 0.9
+        if i in fronts: _part = None
         e0 = ymin; nw = max(1, int(L / 2.7)); wd = L / nw; near2 = not enear and near_any((a + b) / 2 + nn, 24.0)
-        if near2 and i not in fronts: g0_, g1_ = H1(*(a + nn * .3)), H1(*(b + nn * .3)); wbox(MD, a, t_, nn, 0, L, min(g0_, g1_) - .5, max(g0_, g1_) + .35, 0, .07, shade(wall, .3), bottom=False)   # 굽도리
-        f = 0
+        if near2 and i not in fronts: g0_, g1_ = H1(*(a + nn * .3)), H1(*(b + nn * .3)); _slope_base(a, t_, nn, L, shade(wall, .3))   # 굽도리: 땅을 따라 비스듬히(높은 쪽에 맞춘 네모 띠가 낮은 쪽 창을 덮던 것)
+        f = 0 if i in fronts else -int(max(0., ymin - .28 - min(H1(*(a + nn * .5)), H1(*(b + nn * .5)))) // fh)          # 비탈 아래쪽은 드러난 만큼 창 줄을 더 내려요
         while e0 + f * fh + 1.6 < top - 0.3:                                                             # 창 줄
-            y = e0 + f * fh
+            y = e0 + f * fh; _keep = rnd.r.bit_generator.state if f < 0 else None
             for q in range(nw):
                 u = (q + 0.5) * wd; p = a + t_ * u + nn * 0.04; hw_ = min(0.62, wd * 0.3)
+                if _part is not None and (_occ(p + nn * .9) or _occ(p + nn * 1.9) or _occ(p + t_ * hw_ + nn * .9) or _occ(p - t_ * hw_ + nn * .9)): continue
                 col = C["lit"] if rnd.chance(0.06) else (C["glass"] if rnd.chance(0.7) else C["glass2"])
                 if style == "jp" and (wall[0] + wall[1] < 1.0): col = hexcol("#cdbf9e")
                 p0, p1 = p - t_ * hw_, p + t_ * hw_
@@ -1530,9 +1548,11 @@ def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind
                         for u0, u1, v0, v1 in ((-hw_ - .09, -hw_, -.06, 1.46), (hw_, hw_ + .09, -.06, 1.46), (-hw_, hw_, 1.36, 1.46), (-hw_, hw_, -.06, .03), (-.03, .03, .03, 1.36)): MD.quad(w0(u0, v0), w0(u1, v0), w0(u1, v1), w0(u0, v1), fr_)
                         wbox(MD, p, t_, nn, -hw_ - .14, hw_ + .14, y - .16, y - .06, 0, .15, tint(wall, .4), sides=False)
                     if enear: m.quad((s0[0], y + 1.4, s0[1]), (s1[0], y + 1.4, s1[1]), (s1[0], y + 1.52, s1[1]), (s0[0], y + 1.52, s0[1]), fcol if style != "cn" else trim)
+            if _keep is not None: rnd.r.bit_generator.state = _keep
             if enear and style in ("cn", "kr") and f > 0:                                                 # 층마다 가로 띠
                 wbox(MD, a, t_, nn, 0.0, L, y - 0.95, y - 0.8, -0.02, 0.07, tint(trim, 0.15) if style == "kr" else trim, top=tint(trim, 0.3), sides=False, bottom=False)
             f += 1
+        if _part is not None: rnd.r.bit_generator.state = _part; continue
         if near:                                                                                          # 꼭대기 처마돌 (cn 은 초록·금 띠 위에)
             wbox(MD, a, t_, nn, -0.24, L + 0.24, top - 0.24, top, -0.02, 0.24, tint(trim, 0.4), top=tint(trim, 0.5))
             if style == "cn":
@@ -3947,8 +3967,11 @@ gc.collect()
 if os.environ.get("CT_FULL") != "1":                                                                 # 자세히 지은 자리만 남기고, 나머지는 실제 지도로 짓는 동네(make_town.py paeru)에 넘겨요
     import chinatown_cut as CUT_
     _lod = json.load(open(os.path.join(HERE, "data", "chinatown_lod.json"))); _rk = CUT_.box(563., -500., 3000., 900.); _full = lambda s_: s_ if isinstance(s_, (list, tuple)) else s_["at"]
-    CUT_RING = (14.4, 232., 29.); KEEP_ = CUT_.keep(D, shapely.Polygon(PARK_POLY).buffer(0), SPOTS, [(s_["at"][0], s_["at"][2]) for s_ in SIGNS if s_["at"][0] < 556], _lod, [tuple(q_) for q_ in CH if q_[1] > -170], CUT_RING, shapely.Polygon(HONGYE_INFO["drop"]).buffer(3.) if HONGYE_INFO else shapely.Polygon(), PORT_.station_lot(), [(LAYOUT_.ROAD, 7.2)] + [(r_["P"], r_["hw"] + 1.2) for r_ in ROADS if len(r_["P"]) > 3 and r_["kind"] != "steps"])
+    OWN_ = [[(47, 198.5), (88.5, 203), (99, 208.5), (108, 207.8), (127, 217.5), (115.5, 238.5), (121, 247), (98, 279), (86, 270), (70.5, 260), (58.5, 252), (53, 242), (47, 229)]]       # 한중문화관·화교역사관과 그 앞 광장(전광판·仁華門·정자)
+    CUT_RING = (14.4, 232., 29.); KEEP_ = CUT_.keep(D, shapely.Polygon(PARK_POLY).buffer(0), SPOTS, [(s_["at"][0], s_["at"][2]) for s_ in SIGNS if s_["at"][0] < 556], _lod, [tuple(q_) for q_ in CH if q_[1] > -170], CUT_RING, shapely.Polygon(HONGYE_INFO["drop"]).buffer(3.) if HONGYE_INFO else shapely.Polygon(), PORT_.station_lot(), [(LAYOUT_.ROAD, 7.2)] + [(r_["P"], r_["hw"] + 1.2) for r_ in ROADS if len(r_["P"]) > 3 and r_["kind"] != "steps"], OWN_)
+    KEEP_ = max(CUT_.polys(KEEP_.difference(CUT_.box(560.4, 8., 586., 36.6))), key=lambda g_: g_.area)      # 자유공원로가 동네 길로 이어지는 자리: 옛 장면 끝 흙이 길 위로 나오지 않게
     _rr = lambda L_: [[round(float(a_), 2), round(float(b_), 2)] for a_, b_ in L_.coords[:-1]]; json.dump({"out": _rr(KEEP_.exterior), "in": [_rr(i_) for i_ in KEEP_.interiors]}, open(os.path.join(HERE, "data", "chinatown_keep.json"), "w"), separators=(",", ":"))
+    _rk = _rk.difference(CUT_.box(560.4, 8., 586., 36.6))                                             # 자유공원로가 동네 길로 이어지는 자리: 옛 장면 끝 흙이 길 위로 나오지 않게
     _K = shapely.union_all([KEEP_, _rk]); shapely.prepare(_K); _in = lambda x_, z_, r_=0.: bool(_K.contains(shapely.Point(x_, z_))) and (r_ <= 0 or _K.boundary.distance(shapely.Point(x_, z_)) > r_)
     if os.environ.get("CT_CUTDUMP"): np.savez(os.environ["CT_CUTDUMP"], p=m.p, c=m.c, i=m.i, dp=MD.p, dc=MD.c, di=MD.i)
     CUT_.cut(m, _K, "walk"); CUT_.cut(MD, _K, "detail"); gc.collect()

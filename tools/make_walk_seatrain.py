@@ -209,8 +209,8 @@ def hill_h(x, z):
     pt = Point(x, z); dE = PB.distance(pt) if PARK.contains(pt) else 0.0
     dP = math.hypot(x - PEAK[0], z - PEAK[1])
     if dP < 20: return LY + HM
-    f = dE / (dE + dP - 20 + 1e-6)
-    h = HM * (f ** 0.85) * (1 + 0.07 * noise(x, z, 1.3))
+    dq = dP - 20; f = dE / (dE + dq * dq / (dq + 30) + 1e-6)                                     # 꼭대기 마당 가장자리는 둥글게(바로 벼랑이 되지 않게) 이어져요
+    nw = min(1.0, (dP - 20) / 60.0); h = HM * (f ** 0.85) * (1 + 0.07 * noise(x, z, 1.3) * nw * nw * (3 - 2 * nw))      # 꼭대기 마당 둘레는 울퉁불퉁함을 줄여 길이 매끈하게 이어져요
     h = min(h, max(0.0, (TL.distance(pt) - 9.0) * 0.75))
     return LY + max(0.0, min(HM, h))
 def hill_col(x, z, y):

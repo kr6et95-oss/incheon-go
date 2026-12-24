@@ -509,7 +509,7 @@ def steps_on_rim(M, MD, side, TR, LINE, width, cheek=.28, gap=.22, lamps=None, l
 
 # ── 송학로: 벚꽃길 끝 붉은 길 → 좁은 아스팔트 찻길 → 다리 → 동쪽 내리막 ─────────────────────
 def songhak(M, MD):
-    RED, KERB, ASP, GUT, WL, GRS = H_("#7d311f"), H_("#bdb7aa"), H_("#565a61"), H_("#a7a49c"), H_("#e9e7e0"), H_("#6f8a3e")
+    RED, KERB, ASP, GUT, WL, GRS = H_("#ba7a63"), H_("#bdb7aa"), H_("#565a61"), H_("#a7a49c"), H_("#e9e7e0"), H_("#6f8a3e")
     ss = np.r_[np.arange(0, SH.L, .5), SH.L]; y = shY(ss); hw = sh_hw(ss); N_ = SH.tn(ss)[1]; A_ = SH.at(ss)
     Pd = lambda d: A_ + N_ * np.expand_dims(np.broadcast_to(np.asarray(d, float), ss.shape), -1)
     C = Pd(0.)

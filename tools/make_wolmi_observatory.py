@@ -177,13 +177,16 @@ def tower(W, V, G):
     for p0, p1 in zip(hp[:-1], hp[1:]): V.beam(p0, p1, 0.32, 0.3, K["cream"])
     V.beam(P(4.7, math.atan2(1.6, 5.25), Y3 + 0.2), hp[0], 0.2, 0.2, K["cream2"])
 
-def plaza(W, V, rnd=None, r_out=17.0):
+def plaza(W, V, rnd=None, r_out=17.0, gap=None):
     """꼭대기 광장: 둥근 돌 바닥(가운데 기둥 자리 빼고), 가장자리 낮은 담과 난간."""
     for j, (r0, r1) in enumerate(zip(np.linspace(R_CORE, r_out, 9)[:-1], np.linspace(R_CORE, r_out, 9)[1:])):
         annulus(W if r0 > 2.9 else V, r0, r1, 0.0, 0, 2 * math.pi, 48, lambda i, j=j: [K["plaza"], K["plaza2"]][(i + j) % 2] if j % 3 else K["plaza3"])
-    band(V, r_out, -1.2, r_out, 0.45, 64, K["plaza3"]); annulus(V, r_out, r_out + 0.35, 0.45, 0, 2 * math.pi, 64, lambda i: K["plaza2"])
+    if gap is None: band(V, r_out, -1.2, r_out, 0.45, 64, K["plaza3"]); annulus(V, r_out, r_out + 0.35, 0.45, 0, 2 * math.pi, 64, lambda i: K["plaza2"])
     for i in range(64):
         t0, t1 = 2 * math.pi * i / 64, 2 * math.pi * (i + 1) / 64
+        if gap is not None:                                                    # 산책로로 나가는 어귀는 담과 난간을 틔워요
+            if gap[0] < (t0 + t1) / 2 < gap[1]: band(V, r_out, -1.2, r_out, -0.02, 1, K["plaza3"], t0, t1); continue
+            band(V, r_out, -1.2, r_out, 0.45, 1, K["plaza3"], t0, t1); band(V, r_out + 0.35, -1.2, r_out + 0.35, 0.45, 1, K["plaza3"], t0, t1); annulus(V, r_out, r_out + 0.35, 0.45, t0, t1, 1, lambda i: K["plaza2"])
         V.beam(P(r_out + 0.18, t0, 1.25), P(r_out + 0.18, t1, 1.25), 0.07, 0.07, K["pole"])
         if i % 2 == 0: V.beam(P(r_out + 0.18, t0, 0.45), P(r_out + 0.18, t0, 1.25), 0.06, 0.06, K["pole"])
 

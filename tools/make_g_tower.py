@@ -472,5 +472,5 @@ for k in range(6):
     p = CEN - NO * (S / 2 + 8) + T * (-10 + k * 8)
     tree(m, p[0], -p[1], rng, kind="round", h=rng.uniform(6, 7.5))
 
-for p in m.p: p[1] = max(p[1], 0.0)                                       # 비스듬한 기둥 끝이 땅 밑으로 내려가지 않게
+m.p = [np.array([p[0], max(p[1], 0.0), p[2]], float) for p in m.p]                                       # 비스듬한 기둥 끝이 땅 밑으로 내려가지 않게
 m.save(sys.argv[1] if len(sys.argv) > 1 else "g-tower.glb", "g-tower")

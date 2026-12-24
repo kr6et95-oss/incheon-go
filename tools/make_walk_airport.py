@@ -203,6 +203,20 @@ for sgn in (-1, 1):
     m.box(((xa_ + xb_) / 2, AY, AZ + 1.0), (xb_ - xa_, 20.0 - AY, 1.0), hexcol("#7fa7bd"))
     for x in np.arange(xa_ + 1.5, xb_, 3.0): m.box((x, AY, AZ + 0.45), (0.18, 20.0 - AY, 0.15), C["mull"])   # 공항 쪽 유리벽 멀리온
     for y in (0.0, 4.5, 9.0, 14.0): m.box(((xa_ + xb_) / 2, y, AZ + 0.43), (xb_ - xa_, 0.25, 0.15), C["mull"])
+    xe_ = xb_ if sgn > 0 else xa_; prof = [(FZ - 0.4, 14.7), (FZ - 40.0, 26.0), (AZ + 0.6, 20.1)]                                                   # 끝 벽: 지붕 밑이 뚫려 보이지 않게 막아요
+    for (z0, y0), (z1, y1) in zip(prof[:-1], prof[1:]):
+        m.quad((xe_, AY, z0), (xe_, AY, z1), (xe_, y1, z1), (xe_, y0, z0), hexcol("#7fa7bd")); m.beam((xe_ + sgn * 0.1, y0 + 0.2, z0), (xe_ + sgn * 0.1, y1 + 0.2, z1), 0.9, 0.7, C["white"])
+    yr_ = lambda z: 14.7 + (26.0 - 14.7) * (FZ - 0.4 - z) / 39.6 if z > FZ - 40.0 else 26.0 - 5.9 * (FZ - 40.0 - z) / (FZ - 40.6 - AZ)
+    for z in np.arange(AZ + 2.0, FZ - 1.0, 3.0): m.box((xe_ + sgn * 0.1, AY, z), (0.2, yr_(z) - AY - 0.2, 0.18), C["mull"])
+    for y in (0.0, 4.0, 8.0, 12.0): m.box((xe_ + sgn * 0.1, y, (AZ + FZ) / 2), (0.2, 0.18 if y else 0.6, FZ - AZ - 1.0), C["mull"])
+    ground_rect(m, *sorted((xe_, sgn * 700.0)), AZ - 1.0, 64.0, AY, C["grass"], hexcol("#86a062"), step=12.0)                                        # 터미널 끝 너머 풀밭
+    m.box(((xe_ + sgn * 640.0) / 2, 0.0, FZ + 0.15), (abs(sgn * 640.0 - xe_), 1.05, 0.16), hexcol("#aeb7bd"), top=C["steel2"])                        # 높은 보도 가장자리 난간
+    m.box((sgn * 639.6, 0.0, (FZ + 46.0) / 2), (0.16, 1.05, 16.0), hexcol("#aeb7bd"), top=C["steel2"])
+    for x0 in range(640, 700, 10):                                                                                                                 # 찻길은 끝에서 땅으로 천천히 내려가요
+        h0, h1 = (AY * (x0 - 640) / 60 - (0.0 if x0 > 640 else 0.0)), AY * (x0 - 630) / 60 + (0.03 if x0 == 690 else 0.0)
+        for za_, zb_, c_ in ((FZ, 46.0, C["walk"]), (46.0, 61.0, C["asphalt"]), (61.0, 63.4, C["walk"])):
+            q_ = [(sgn * x0, h0, za_), (sgn * (x0 + 10), h1, za_), (sgn * (x0 + 10), h1, zb_), (sgn * x0, h0, zb_)]; m.quad(*(q_[::-1] if sgn > 0 else q_), c_)
+        for z in (FZ, 63.4): m.quad((sgn * x0, AY, z), (sgn * (x0 + 10), AY, z), (sgn * (x0 + 10), h1, z), (sgn * x0, h0, z), C["curb"]); m.beam((sgn * x0, h0 + 0.55, z), (sgn * (x0 + 10), h1 + 0.55, z), 0.3, 1.0, C["curb"])
     for x in np.arange(xa_ + 20, xb_ - 20, 60.0):                                           # 캐노피 기둥(멀리)
         m.cyl((x, 44.0), 0.55, 0.45, 0.0, CY, C["white"], seg=10)
     m.box(((xa_ + xb_) / 2, CY, 44.0), (xb_ - xa_, 0.4, 28.0), hexcol("#dfe8ec"))

@@ -29,7 +29,11 @@ def sp(x, y, z): return [round(float(x + PX), 2), round(float(y + BY), 2), round
 W, V, G = Mesh(), Mesh(), Mesh()
 # 걸어 보기는 가까이서 보니까 쇠판·칠 색을 살짝 푸르게(돌담·보도블록 결이 그려지지 않게), 가운데 기둥은 사진처럼 밝은 금속 판으로
 OB.K.update({k: hexcol(v) for k, v in dict(white="#dcebf2", steel="#d8e6ec", steel2="#bccdd6", stair="#d2e0e7", tread="#8a9fac", core="#c3d0d6", core2="#26313b").items()})
-OB.tower(W, V, G); OB.plaza(W, V, r_out=17.0)
+GAP = (math.radians(341.5), math.radians(354.5))                                                               # 전망대길(동쪽 산책로)로 나가는 어귀
+OB.tower(W, V, G); OB.plaza(W, V, r_out=17.0, gap=GAP)
+OB.annulus(W, 17.0, 19.2, -.03, 0, 2 * math.pi, 64, lambda i: hexcol("#c9c1ad")); OB.annulus(W, 19.2, 21.6, -.06, 0, 2 * math.pi, 64, lambda i: hexcol("#b9ae95")); OB.band(W, 21.6, -4.5, 21.6, -.06, 64, hexcol("#8f8570"))      # 담 밖 둥근 흙길: 걸을 수 있고, 옆면은 비탈 속까지 내려요
+for t_ in GAP:                                                                                                    # 어귀 양쪽 돌기둥
+    q_ = OB.P(17.18, t_, 0); V.box((q_[0], -.3, q_[2]), (.62, 1.75, .62), hexcol("#9c958a"), yaw=-t_, top=hexcol("#b5aea2")); V.box((q_[0], 1.45, q_[2]), (.78, .14, .78), hexcol("#8d867a"), yaw=-t_)
 def core_detail():
     """가운데 기둥: 금속 판 이음매, 위아래로 이어진 검은 유리 띠(승강기), 문, 테 두른 안내판, 발치 화강석 단."""
     R = OB.R_CORE; H_ = hexcol; P = OB.P
@@ -116,14 +120,15 @@ def sign(r, deg, y, w, h, t, s, face=None, bg="#f4efe2", fg="#2b2a28", edge="#8a
     V.box((x, y - h / 2, z), (w + .1, h + .06, .07), H("#8a6a48"), yaw=yaw)
     SIGNS.append({"t": t, "s": s, "at": [round(float(PX + x + s_ * .045), 3), round(BY + y, 3), round(float(PZ + z + c * .045), 3)], "yaw": round(float(yaw), 3), "w": w, "h": h, "bg": bg, "fg": fg, "edge": edge})
 sign(11.6, 78, 1.35, 2.3, 1.15, "월미공원 안내", "전망대 · 전통 정원 · 둘레길")
-sign(11.4, 349, 1.35, 1.9, 1.0, "월미전망대", "계단으로 옥상까지 · 망원경 세 대", bg="#eaf3f8", fg="#1f3f58", edge="#2f7fbf")
+sign(12.4, 333, 1.35, 1.9, 1.0, "월미전망대", "계단으로 옥상까지 · 망원경 세 대", bg="#eaf3f8", fg="#1f3f58", edge="#2f7fbf")
+sign(14.6, 339, 1.35, 1.5, .8, "전망대길", "월미공원 산책로로 이어져요", bg="#f4efe2")
 sign(12.4, 215, 1.35, 1.9, 1.0, "월미산 정상", "해발 108 m · 달의 꼬리 섬")
 sign(12.0, 318, 1.35, 2.1, 1.05, "저 배는 어디로 갈까?", "인천항에는 하루에도 여러 나라 배가 드나들어요")
 for a, t_, s_ in ((0.3, "월미전망대", "계단으로 꼭대기까지"), (3.6, "달빛 쉼터", "천천히 쉬어 가세요")):                              # 기둥 안내판 글씨
     q = OB.P(OB.R_CORE + .11, a, 1.45); SIGNS.append({"t": t_, "s": s_, "at": [round(float(PX + q[0]), 3), round(BY + 1.45, 3), round(float(PZ + q[2]), 3)], "yaw": round(math.pi / 2 - a, 3), "w": .8, "h": 1.5, "bg": "#eaf3f8", "fg": "#1f3f58", "edge": "#2f7fbf"})
 # 마당 가장자리: 낮은 산울타리와 철쭉 꽃밭, 정상 표지석, 음료 자판기, 새 모이터 옆 비둘기 대신 화분
 HG, HG2 = H("#4f7a36"), H("#3f6a2c"); FL = [H(c) for c in ("#e85f93", "#f39ab8", "#f6f0f2", "#d8407a")]
-for deg0, deg1 in ((28, 70), (100, 138), (184, 232), (262, 300), (338, 364)):
+for deg0, deg1 in ((28, 70), (100, 138), (184, 232), (262, 300), (356, 364)):
     for a in np.radians(np.arange(deg0, deg1, 2.6)):
         x, z = 15.55 * math.cos(a), 15.55 * math.sin(a); yaw = -a + math.pi / 2
         V.box((x, 0, z), (.78, rw.u(.52, .62), .52), rw.pick([HG, HG2]), yaw=yaw, top=H("#6c9a48"))

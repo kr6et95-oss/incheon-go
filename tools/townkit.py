@@ -559,7 +559,7 @@ class Town:
         for i, q in enumerate(("#ff4a3a", "#7a5a1c", "#1f5a3a")): s.disc(s.D, f, (-.42 + .42 * i) , y + 5.96, .285, .155, PL(q)); f.box(s.D, -.42 + .42 * i - .17, -.42 + .42 * i + .17, y + 6.12, y + 6.15, .27, .47, dk, skip="")
         if name: f2 = Fr(np.array([x, z]) + arm * min(2.3, L * .42), t, face); f2.box(s.D, -.95, .95, y + 5.5, y + 5.95, .07, .11, PL("#1d4fa0"), skip=""); s.sign(f2, 0, y + 5.725, .118, 1.84, .4, name, ("#1d4fa0", "#ffffff"))
         if walk is not None:
-            w = np.asarray(walk, float); f3 = Fr((x, z), np.array([w[1], -w[0]]), w); f3.box(m, -.19, .19, y + 2.35, y + 3.1, .12, .32, dk, skip=""); s.disc(s.D, f3, 0, y + 2.92, .33, .12, PL("#b83a30")); s.disc(s.D, f3, 0, y + 2.55, .33, .12, PL("#2fae6e"))
+            w = np.asarray(walk, float); f3 = Fr((x, z), np.array([w[1], -w[0]]), w); f3.box(m, -.19, .19, y + 2.35, y + 3.1, .12, .32, dk, skip=""); s.disc(s.D, f3, 0, y + 2.92, .33, .12, PL("#431b18")); s.disc(s.D, f3, 0, y + 2.55, .33, .12, PL("#35d084"))      # 차 신호가 빨강이라 보행 신호는 초록만 켜 둬요
         s.fences.append([round(x, 2), round(z, 2), .25, round(y - 1, 2), round(y + 4, 2)])
     def bus_stop(s, x, z, y, t, n, name="버스 정류소"):
         """버스 정류소: 유리 벽 지붕 쉼터와 둥근 표지. n = 찻길 쪽, y = 바닥"""

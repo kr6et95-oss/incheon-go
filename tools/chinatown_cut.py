@@ -15,8 +15,8 @@ LIM = (-162., -162., 561., 382.)                       # 처음 장면의 네모
 polys = lambda g: [g] if g.geom_type == "Polygon" else [p for p in getattr(g, "geoms", []) if p.geom_type == "Polygon"]
 
 
-def keep(D, park, spots, signs, lod, main, ring, east, sta=None, ways=()):
-    """D 길 자료 · park 공원 · spots {이름: (x, y, z)} · signs [(x, z)] · lod [[바닥 네모, …]] · main 역 앞 큰길 선 · ring (x, z, r) 로터리 · east 홍예문 쪽 이음 · sta 인천역 승강장(둘째 선로와 서쪽 승강장까지 통째로) · ways [(길 가운데 선, 반너비)] 자른 선이 길을 세로로 가르지 않게"""
+def keep(D, park, spots, signs, lod, main, ring, east, sta=None, ways=(), own=()):
+    """D 길 자료 · park 공원 · spots {이름: (x, y, z)} · signs [(x, z)] · lod [[바닥 네모, …]] · main 역 앞 큰길 선 · ring (x, z, r) 로터리 · east 홍예문 쪽 이음 · sta 인천역 승강장(둘째 선로와 서쪽 승강장까지 통째로) · ways [(길 가운데 선, 반너비)] 자른 선이 길을 세로로 가르지 않게 · own [다각형] 본떠 지은 이름난 건물과 마당은 통째로"""
     st = unary_union([LineString(r["pts"]).buffer(27) for r in D["roads"] if r["name"] in STREETS])
     sp = unary_union([Point(v[0], v[2]).buffer(24) for v in spots.values() if v[0] < 556])
     sn = unary_union([Point(p).buffer(17) for p in signs]).buffer(9).buffer(-9)
@@ -24,6 +24,7 @@ def keep(D, park, spots, signs, lod, main, ring, east, sta=None, ways=()):
     k = unary_union([st, sp, sn, big, park.buffer(7), box(-104, -78, -30, 14)]).intersection(box(*LIM)).buffer(10).buffer(-16).buffer(6)
     solid = lambda g: Polygon(g.exterior, [i for i in g.interiors if Polygon(i).buffer(-9).area > 500])      # 안쪽의 넓은 빈터도 새 동네가 채워요
     k = solid(max(polys(k), key=lambda g: g.area))
+    k = unary_union([k] + [Polygon(o).buffer(0) for o in own])
     # 로터리에서 남동쪽으로 가는 큰길은 새 동네가 통째로 그려요
     rd = [LineString(r["pts"]) for r in D["roads"] if r["name"] == "제물량로"]
     rd = unary_union([g.difference(Point(*ring[:2]).buffer(ring[2] + 3)).intersection(box(20, 236, 700, 700)) for g in rd]).buffer(9.5, cap_style=2)
@@ -91,6 +92,8 @@ def cut(M, K, name=""):
             v = cin[t].mean() > .5; cin[t] = v; keep_[t] = v; other[t] = False; nb += 1
         print("cut", name, "small things kept whole", nb)
     keep_ |= other & cin; keep_ &= ~(other & ~cin)
+    if name == "walk":                                                       # 옛 장면 네모 끝에서 땅속으로 내린 옷자락: 이제 둘레 동네가 있어서 길을 막는 턱처럼 솟아 보여요
+        for ax, v in ((0, 560.), (0, -160.), (2, -160.), (2, 380.)): e_ = np.abs(np.stack([A[:, ax], B[:, ax], D[:, ax]], 1) - v).max(1) < .03; keep_ &= ~e_; ground &= ~e_
     np_, nc_, ni_ = _clip(P, C, I[ground], K); T = I[keep_]; use = np.zeros(len(P), bool); use[T.ravel()] = True; re = np.cumsum(use) - 1
     M.p = np.concatenate([P[use], np_]); M.c = np.concatenate([C[use], nc_]); M.i = np.concatenate([re[T], ni_ + use.sum()]).astype(np.int64)
     print("cut", name, len(I), "->", len(M.i), "tris, clipped", int(ground.sum()))

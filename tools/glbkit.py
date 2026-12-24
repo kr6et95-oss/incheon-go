@@ -285,7 +285,7 @@ def foliage_on(): return os.environ.get("FOLIAGE") in ("1", "2")
 def map_foliage(): return os.environ.get("FOLIAGE") == "2"
 
 
-def tree_mark(m, x, y, z, h, kind, post=True):
+def tree_mark(m, x, y, z, h, kind, post=False):                       # 줄기 기둥은 세우지 않아요(먼 나무가 사라지면 기둥만 남아요): 부딪히는 자리는 walk-3d.js 가 나무 목록으로 막아요
     col = [_FR, _FG, 0.25 + FOL_KINDS.index(kind) / 100]
     m.tri((x, y, z), (x, y + h, z), (x + 0.013, y, z), col)
     if post: m.cyl((x, z), 0.11, 0.08, y - 0.2, y + 1.0, hexcol("#6b5a4a"), seg=5, cap=False)

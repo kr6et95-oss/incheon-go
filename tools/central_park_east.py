@@ -483,6 +483,7 @@ def art_faces(x, z, y):                                                     # �
     yy = _plinth(x, z, y, 3.2, 0.3)
     for k in range(5):
         a = k / 5 * 2 * np.pi; q = (x + np.cos(a) * 1.0, z + np.sin(a) * 1.0)
+        m.cyl(q, 0.09, 0.09, yy, yy + 0.5, STEEL, seg=8); m.cyl(q, 0.2, 0.2, yy, yy + 0.05, STEEL, seg=10)      # 받침에 꽂은 짧은 쇠기둥
         ellipsoid(m, (q[0], yy + 1.3, q[1]), (0.18, 1.0, 0.55), -a + np.pi / 2, [BRONZE, hexcol("#c9a46a"), hexcol("#6f8f9a"), hexcol("#b5654a"), hexcol("#d9cfa8")][k])
 def art_grove(x, z, y):                                                     # 소리 숲: 키가 다른 가는 쇠기둥과 작은 원판
     for k in range(11):

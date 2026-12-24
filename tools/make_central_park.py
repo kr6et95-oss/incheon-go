@@ -13,7 +13,7 @@ movers 파일의 extras 에는 수로 중심선(canal)과 걸어 보기 장소(s
 사용: python3 tools/make_central_park.py assets/central-park/central-park.glb
 """
 import os, sys, numpy as np
-from glbkit import Mesh, hexcol, mix, save_parts, foliage_on, tree_mark
+from glbkit import Mesh, hexcol, mix, save_parts, foliage_on, tree_mark, bush_mark
 from figures import (standing_person, seated_person, paddle_arms, kayak_hull, canoe_shell, canoe_trim, moon_boat,
                      water_taxi, water_taxi_glass, family_boat, fountain_jet, deer as deer_model, rabbit as rabbit_model, sphere, lathe, HAIR, SKIN, HAIR_STYLES)
 from walkkit import Rand, shade, soft_quad, soft_t, tree as wtree, reeds as wreeds, tuft, wildflower, add_walkers, bicycle, scaled
@@ -229,7 +229,7 @@ for s in (-1, 1):
     lawn(H(2.0, s), H(2.6, s), 0.02, 0.02)
     band(H(2.6, s), H(6.0, s), 0.04, 0.04, C["path"], C["path2"])
     for k in range(5): lawn(H(6.0 + 4 * k, s), H(10.0 + 4 * k, s), 0.0, 0.0)
-    lawn(H(26, s), H(29, s), 0.0, -0.3)
+    lawn(H(26, s), H(29, s), 0.0, -0.01)                                 # 둘레 동네 잔디와 같은 높이로 이어져요(예전에는 들판 밑으로 30 cm 내려 숨겼어요)
 # 서쪽 끝(수로가 시작되는 곳) 돌 벽과 넓은 계단 광장
 for k in range(-12, 13):
     q = at(0, k * (HWs[0] + 2) / 12) - np.array([TX[0], TZ[0]]) * 0.5
@@ -366,10 +366,13 @@ def flower_bed(q, col):
     lathe(m, x, z, [(2.39, 0.2), (2.39, 0.23), (2.1, 0.3), (1.5, 0.36), (0.7, 0.4), (0.02, 0.41)], hexcol("#4f8a3e"), seg=24,
           cols=[hexcol("#6b5340"), hexcol("#4a8239"), hexcol("#4f8a3e"), hexcol("#569443"), hexcol("#5a9a46")])    # 흙 가장자리 + 낮은 잎 둔덕
     def mound(r): return float(np.interp(r, [0, 0.7, 1.5, 2.1, 2.39], [0.41, 0.4, 0.36, 0.3, 0.23]))
+    if foliage_on():                                                          # 걸어 보기: 네모난 덩어리 대신 잎과 꽃이 달린 꽃 덤불
+        for r_, n_ in ((0.0, 1), (0.85, 6), (1.65, 11)):
+            for k in range(n_): a = k * 2 * np.pi / n_ + r_; bush_mark(m, x + np.cos(a) * r_, mound(r_) - 0.04, z + np.sin(a) * r_, 0.47, "bed", 0.9)
     for k in range(46):                                                       # 꽃송이 (둔덕 위에 촘촘히)
         a, r = DR.uniform(0, 2 * np.pi), 2.1 * np.sqrt(DR.uniform(0.0, 1.0)); px, pz = x + np.cos(a) * r, z + np.sin(a) * r
         rr = DR.uniform(0.13, 0.2)
-        blob(px, mound(r) + rr * 0.35, pz, rr, mix(col, hexcol("#ffffff"), DR.uniform(0, 0.3)) if k % 5 else mix(C["leaf"], C["leaf2"], 0.5), seg=6)
+        foliage_on() or blob(px, mound(r) + rr * 0.35, pz, rr, mix(col, hexcol("#ffffff"), DR.uniform(0, 0.3)) if k % 5 else mix(C["leaf"], C["leaf2"], 0.5), seg=6)
 def bench(x, z, yaw):
     """물가 산책로 벤치: 수로 쪽을 바라봐요."""
     if on_road((x, z), 1.0): return

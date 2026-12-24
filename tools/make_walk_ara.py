@@ -153,6 +153,17 @@ def split(poly, y, col, cell, far_cell=14.0):
     fill(W, poly.intersection(CORE), y, col, cell); fill(F, poly.difference(CORE), y, col, far_cell)
 split(ROADS, 0.0, ASPH, 6.0); split(g_pave, YP, PAVE, 5.0); split(prom, YP, WARM, 5.0); split(bike, YP, soft("#a8594b", "#99503f", .8), 5.0); split(lawns, YP + .04, GR, 5.0); split(PARK, .02, ASPH, 7.0); split(grn, GY, GRN, 6.0, 12.0); fill(F, CORE.boundary.buffer(1.2).intersection(grn), lambda x, z: GY(x, z) - .10, GRN, 6.0)   # 촘촘한 풀밭과 성긴 풀밭이 만나는 금 아래를 받쳐요
 fill(W, bell_disc, YP + .30, soft("#c4c2be", "#aca9a4", .8), 4.0)
+def edge(g, y, col, dn=.55):
+    """땅 조각의 옆면: 높이가 다른 조각이 만나는 자리(보도와 찻길, 잔디와 찻길) 사이로 밑의 물이 비치지 않게 아래로 내린 턱"""
+    yf = y if callable(y) else (lambda x, z: y); core = CORE.buffer(.01); shapely.prepare(core)
+    for p in ([g] if g.geom_type == "Polygon" else [q for q in getattr(g, "geoms", []) if q.geom_type == "Polygon"]):
+        if p.area < .02: continue
+        for r in [p.exterior] + list(p.interiors):
+            c = np.array(r.segmentize(6.0).coords)
+            for a, b in zip(c[:-1], c[1:]):
+                if np.hypot(*(b - a)) < .02: continue
+                ya, yb = yf(*a), yf(*b); m = W if core.contains(Point(*((a + b) / 2))) else F; m.quad(T3(a[0], ya - dn, a[1]), T3(b[0], yb - dn, b[1]), T3(b[0], yb, b[1]), T3(a[0], ya, a[1]), col)
+KERB_ = hx("#a39e93"); edge(g_pave, YP, KERB_); edge(prom, YP, KERB_); edge(bike, YP, KERB_); edge(lawns, YP + .04, KERB_); edge(PARK, .02, hx("#5a5c60")); edge(ROADS, 0.0, hx("#5a5c60")); edge(grn, GY, hx("#6f7345"), .7)
 print("ground", len(W.i) // 3, len(F.i) // 3)
 
 # 계단식 광장
