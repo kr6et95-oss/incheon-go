@@ -325,7 +325,7 @@ if (vLeafy.x > .5 && vLeafy.x < 2.5) { vec3 eye_ = cameraPosition - vWalkPos; fl
   diffuseColor.rgb *= vLeafy.y;
   if (uWet > 0.) diffuseColor.rgb *= 1. - .22 * uWet;
   if (uSnowK > 0. && vLeafy.x > .5) { vec3 up_ = normalize((vec4(normalize(vNormal), 0.) * viewMatrix).xyz); float lay_ = fract(sin(dot(floor(vWalkPos * 5.), vec3(12.9, 78.2, 37.7))) * 43758.5); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .68, .78) * (.72 + .5 * vLeafy.y * max(tex.g, .45)), uSnowK * smoothstep(.30, .75, up_.y * .8 + vLeafy.y * .25 + (lay_ - .5) * .35)); } }   // 눈: 하늘을 보는 잎에 소복이
-if (vGone > .02 && 1. - 1.16 * vGone <= fract(52.982 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))))) discard;
+if (vGone > .02 && 1. - 1.6 * vGone <= fract(52.982 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))))) discard;
 if (vGone < .5) {
 if (vLeafy.x < .5 && uSee > 0.) { vec2 r2_ = uSeeTo.xz - cameraPosition.xz, p2_ = vWalkPos.xz - cameraPosition.xz; float d2_ = dot(p2_, r2_) / max(dot(r2_, r2_), 1.); if (d2_ > 0. && d2_ < .93) { float of_ = length(p2_ - r2_ * d2_), ra_ = (.55 + 1.5 * (1. - d2_)) * uSee; if (of_ < ra_ && smoothstep(.55 * ra_, ra_, of_) <= fract(52.982 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))))) discard; } }   // 카메라와 미추 사이의 줄기는 밑동까지 통째로 옅게: 위만 지워져 통나무처럼 남지 않아요
 if (vLeafy.x < .5) { float nc_ = max(distance(vWalkPos.xz, cameraPosition.xz), distance(vWalkPos, cameraPosition) * .42); float nq_ = 4.2; if (nc_ < nq_ && smoothstep(nq_ * .43, nq_, nc_) <= fract(52.982 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))))) discard; }   // 카메라 코앞의 줄기도 옅게: 잘린 통나무처럼 화면을 막지 않아요

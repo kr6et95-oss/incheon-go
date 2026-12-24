@@ -116,7 +116,10 @@ for e in OSMD.E:
     c = _cen(e)
     if not (RX0 < c[0] < RX1 and RZ0 < c[1] < RZ1) or not GR.sample(PARK_M, [c[0]], [c[1]])[0]: continue
     if t.get("name") in NEIGHBOR_NAMES: continue
-    r = OSMD.rings(e)[0]; GR.fill(BLD_M, r); EBLD.append((np.array(r), t, t.get("name", ""))); EBLD_IDS.add(e["id"])
+    r = OSMD.rings(e)[0]; _mr = cv2.minAreaRect(np.asarray(r, np.float32))
+    if _mr[1][0] * _mr[1][1] < 700: GR.fill(BLD_M, cv2.boxPoints((_mr[0], (_mr[1][0] + 2.0, _mr[1][1] + 2.0), _mr[2])))        # 작은 건물은 네모로 서니 둘레 포장도 네모로(지도 윤곽 그대로 깔면 찢어진 종이처럼 삐져나와요)
+    else: GR.fill(BLD_M, r)
+    EBLD.append((np.array(r), t, t.get("name", ""))); EBLD_IDS.add(e["id"])
 NEIGH_M = GR.blank()                                                         # 둘레 랜드마크(따로 세우는 모형) 자리: 나무·길을 비워요
 for nm in NEIGHBOR_NAMES:
     for e in _named(nm):

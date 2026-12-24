@@ -348,8 +348,8 @@ class Town:
                 if ylo < y0 - .02 and not (sf and det < 2): F.quad(a, b, ylo - .4, y0, shade(CONC, .1), 0, seed=seed)
                 nn, t = out_n(a, b); fr = Fr((a + b) / 2, t, nn)
                 if sf: s.shopfront(F, fr, L, y0, h0, c, seed + k * 31, det, market=f == 3, hf=s.hf if det < 2 else None, lift=.17 if f == 2 else .06)
-                else: F.quad(a, b, y0, y0 + h0, c, "home" if L > 3 and R.ch(.5) and det < 3 else "plain", cw=3.1, ch=h0, seed=seed + k, sash=sash)
-                if floors > 1: F.quad(a, b, y0 + h0, H_, c, up if f else ("home" if R.ch(.8) else "plain"), cw=R.u(2.5, 3.3) if f and up != "glass" else 1.6 if f else 3.2, ch=hf, v0=1, seed=seed + k * 7, sash=sash)
+                else: F.quad(a, b, y0, y0 + h0, c, "home" if (L > 3 and R.ch(.5) or L > 7) and det < 3 else "plain", cw=3.1, ch=h0, seed=seed + k, sash=sash)
+                if floors > 1: F.quad(a, b, y0 + h0, H_, c, up if f else ("home" if R.ch(.8) or L > 6.5 else "plain"), cw=R.u(2.5, 3.3) if f and up != "glass" else 1.6 if f else 3.2, ch=hf, v0=1, seed=seed + k * 7, sash=sash)
                 if det == 0 and f and floors > 1:
                     for fl in range(1, floors):
                         if R.ch(.40) and L > 4.5: w = min(L - .8, R.u(2.4, 4.2)); col = R.pick(SIGNC); xx = R.u(-L / 2 + w / 2 + .3, L / 2 - w / 2 - .3); yy = y0 + h0 + (fl - 1) * hf + .36; fr.box(s.D, xx - w / 2, xx + w / 2, yy - .3, yy + .3, .02, .12, shade(PL(col[0]), .1), skip="b"); s.sign(fr, xx, yy, .13, w * .97, .56, R.pick(UPN), col)
@@ -438,7 +438,7 @@ class Town:
         elif kind == "school":
             wall = R.pick((M("#e7dcc6", "stucco"), M("#d9c3a6", "stucco"), BRICK[3], M("#e9e6dc", "stucco"))); hf = 3.4; H_ = y0 + floors * hf
             for k in range(n):
-                a, b = r[k], r[(k + 1) % n]; F.quad(a, b, ylo - .6, y0, CONC, 0, seed=seed); F.quad(a, b, y0, H_, wall, "school" if Ls[k] > 9 else "plain", cw=3.9, ch=hf, seed=seed + k, sash="white")
+                a, b = r[k], r[(k + 1) % n]; F.quad(a, b, ylo - .6, y0, CONC, 0, seed=seed); F.quad(a, b, y0, H_, wall, "school" if Ls[k] > 9 else "home" if Ls[k] > 4 else "plain", cw=3.9, ch=hf, seed=seed + k, sash="white")
             if det < 3:                                                        # 현관: 긴 벽마다 유리문과 차양(문 없는 상자가 되지 않게)
                 ds_ = s.door_sides(r, Ls, [Ls[q] > 16 for q in range(n)], y0)
                 for k in ds_:
@@ -481,7 +481,7 @@ class Town:
                 f2 = Fr(fr.uv(L / 2 + .8, W / 2 + .4), fr.t); f2.box(m, -.12, .12, y0 - .2, y0 + 4.4, -.12, .12, PL("#d3d5d2")); f2.box(m, -.75, .75, y0 + 2.5, y0 + 4.4, -.1, .1, PL("#f4f4f0"), skip=""); [s.sign(f2, 0, y0 + 3.45, .11 if not bk else -.11, 1.4, 1.7, "주유소", ("#f7f7f3", "#1f5fa8"), sub="휘발유 · 경유 · 세차", back=bk) for bk in (False, True)]
             top = H_ + .5
         if kind != "roof" and not locals().get("pil"): s.inside[len(s.raster)] = y0            # 벽으로 닫힌 건물: 안쪽 바닥은 들어갈 수 없는 자리
-        if locals().get("pil"): s.pilfloor[len(s.raster)] = y0                  # 1층이 트인 주차장: 그 밑의 땅이 바닥 위로 솟지 않게(make_town.py ground)
+        if locals().get("pil"): s.pilfloor[len(s.raster)] = min(y0, locals().get("yl", y0), locals().get("yr", y0))                  # 1층이 트인 주차장: 그 밑의 땅이 바닥 위로 솟지 않게(make_town.py ground)
         s.raster.append((np.array(poly.exterior.coords), top)); return top
     def hanok(s, F, m, poly, y0, ylo, r, fronts, seed):
         """한옥 한 채: 다듬은 돌 기단, 나무 기둥 사이 흰 회벽과 인방, 앞은 세살문과 툇마루, 뒤·옆은 띠살창, 처마 끝이 들린 팔작 기와지붕"""

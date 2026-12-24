@@ -1294,14 +1294,16 @@ def off(ln, d):
     try: g = ln.parallel_offset(abs(d), "left" if d > 0 else "right", join_style=1) if abs(d) > .01 else ln
     except Exception: return []
     return lines_of(g)
-def draw(ln, d, w, col, dash=None):
+def draw(ln, d, w, col, dash=None, cut=None):
     for g in off(ln, d):
-        for h in lines_of(g.intersection(LAND).difference(JB)):
+        g = g.intersection(LAND).difference(JB); g = g if cut is None or cut.is_empty else g.difference(cut)
+        for h in lines_of(g):
             c = list(h.coords)
             for a, b in zip(c[:-1], c[1:]): strip(a, b, w, col, dash=dash)
 if not FAST:
     for ln, o in ML:
-        hw = o.w / 2
+        hw = o.w / 2; near_ = [(l_, q_) for l_, q_ in ML if l_ is not ln and l_.distance(ln) < hw + q_.w / 2 - .8]      # 비스듬히 합쳐지는 길: 남의 찻길 속으로 들어간 줄은 지워요(노란 줄이 길 한복판에서 X 자로 엇갈리던 것)
+        CE_ = unary_union([l_.buffer(q_.w / 2 - .75, cap_style=2) for l_, q_ in near_]) if near_ else Polygon(); CM_ = unary_union([l_.buffer(q_.w / 2 - .75, cap_style=2) for l_, q_ in near_ if q_.w > o.w + .5]) if near_ else Polygon()
         if o.spec and "marks" in o.spec:                                      # 원래 장면 길과 점선 박자까지 맞춰 이어 그려요
             sp = o.spec; u0 = ln.project(Point(sp["zero"])); at = lambda u: (np.array(ln.interpolate(u).coords[0]), (lambda v: v / np.linalg.norm(v))(np.array(ln.interpolate(min(ln.length, u + .4)).coords[0]) - np.array(ln.interpolate(max(0, u - .4)).coords[0]))); q_, t_ = at(u0); sn = 1 if np.array([-t_[1], t_[0]]) @ sp["side"] > 0 else -1; dr = 1 if t_ @ DSV(sp) > 0 else -1; LB = prep(LAND.difference(JB))
             for d, w, c_, ds in sp["marks"]:
@@ -1323,13 +1325,13 @@ if not FAST:
                     pr = (p, tp, y)
             continue
         if o.one:
-            lw = (hw * 2 - 1.1) / max(1, o.lanes); [draw(ln, -hw + .55 + lw * k, .12, WHITE_, (3, 5)) for k in range(1, o.lanes)]
+            lw = (hw * 2 - 1.1) / max(1, o.lanes); [draw(ln, -hw + .55 + lw * k, .12, WHITE_, (3, 5), cut=CM_) for k in range(1, o.lanes)]
         elif o.lanes >= 4:
-            for d in (-.2, .2): draw(ln, d, .13, YEL)
+            for d in (-.2, .2): draw(ln, d, .13, YEL, cut=CM_)
             n = o.lanes // 2; lw = (hw - .7) / n
-            for k in range(1, n): [draw(ln, s_ * lw * k, .12, WHITE_, (3, 5)) for s_ in (-1, 1)]
-        else: draw(ln, 0, .13, YEL)
-        for s_ in (-1, 1): draw(ln, s_ * (hw - .35), .11, YEL); draw(ln, s_ * (hw - .58), .11, YEL)
+            for k in range(1, n): [draw(ln, s_ * lw * k, .12, WHITE_, (3, 5), cut=CM_) for s_ in (-1, 1)]
+        else: draw(ln, 0, .13, YEL, cut=CM_)
+        for s_ in (-1, 1): draw(ln, s_ * (hw - .35), .11, YEL, cut=CE_); draw(ln, s_ * (hw - .58), .11, YEL, cut=CE_)
     zdone = []; SDK = unary_union([SIDE, PLZ, KEEP]) if not PLZ.is_empty else SIDE.union(KEEP)
     for A, B, t, n, L, _ in sorted(arms, key=lambda q: q[4]):                    # 횡단보도와 정지선: 겹치는 것은 하나만, 두 끝에 보도가 있는 것만
         c0 = (A + B) / 2 + n * .4; k = int((L - .8) // 1.0); zr = Polygon([tuple(c0 + t * u + n * v) for u, v in ((-L / 2, 0), (L / 2, 0), (L / 2, 4.4), (-L / 2, 4.4))])
@@ -1391,6 +1393,21 @@ for ln, o in ML:
             if i % 5 not in (0, 3) and not (i % 5 == 4 and walkd(P) > 2): continue
             if o.sw >= 2.4 and R_.ch(.86): strip(q - t * .6, q + t * .6, 1.2, PL("#3f3f3d"), lift=.165); [strip(q + n * e - t * .56, q + n * e + t * .56, .05, PL("#6f6f6a"), lift=.175) for e in (-.45, -.3, -.15, .15, .3, .45)]; TREEP.append((q[0], y, q[1])); tree_mark_(G, q[0], y, q[1], R_.u(8.6, 10.8) if kind != "ginkgot" else R_.u(9.6, 12.0), kind)
 from shapely.strtree import STRtree as _ST
+def roof_guard():
+    """비탈에 기댄 집: 뒤쪽 땅에서 지붕으로 바로 걸어 올라설 수 있는 변(땅과 지붕의 차이 2 m 아래)은 막아요"""
+    n_ = 0; WN_ = prep(WALK.buffer(3))
+    for r_, top_ in W.raster:
+        if len(r_) < 4: continue
+        q_ = Polygon(r_); sg_ = 1 if q_.exterior.is_ccw else -1; c_ = [np.array(v, float) for v in q_.exterior.coords]
+        for a_, e_ in zip(c_[:-1], c_[1:]):
+            L_ = float(np.linalg.norm(e_ - a_)); k_ = max(1, int(L_ / 1.5)); d_ = (e_ - a_) / (L_ + 1e-9); o_ = np.array([d_[1], -d_[0]]) * sg_ * .5
+            for j_ in range(k_):
+                p_, w_ = a_ + d_ * L_ * j_ / k_, a_ + d_ * L_ * (j_ + 1) / k_; m_ = (p_ + w_) / 2 + o_
+                if not WN_.contains(Point(m_)): continue
+                g_ = hf(*m_)
+                if -1.0 < top_ - g_ < 2.4: W.fences.append([round(float(v), 2) for v in (*p_, *w_)] + [round(min(g_, top_) - 1.5, 2), round(max(g_, top_) + 2.5, 2)]); n_ += 1
+    log("roof guards", n_)
+roof_guard()
 RI_ = [i for i, (r, _) in enumerate(W.raster) if len(r) > 3]; RP_ = [Polygon(W.raster[i][0]) for i in RI_]; RT_ = _ST(RP_)
 poles = 0; PPOS = []; ALB = [(o, prep(o.ln.buffer(o.w / 2 + .35))) for o in alleys]; NPL = prep(unary_union([MAINC.buffer(.3), TRZ.buffer(1.3), PLZ.buffer(-.2)]))
 for o in alleys:
@@ -1972,10 +1989,14 @@ def ground(M_, sel, under=False):
     for t in sel:
         zi = At[t]
         if zi == 0 or inb[t] and not under: continue
-        k = Z[zi - 1][1]; hx, mt = CZ[k]; ids = []
+        k = Z[zi - 1][1]; hx, mt = CZ[k]; ids = []; sl_ = False
+        if k in ("y_conc", "y_gap", "y_dirt"):                                # 가파른 자투리땅: 접힌 콘크리트 판이 아니라 풀 덮인 비탈로
+            (x0_, z0_), (x1_, z1_), (x2_, z2_) = Vt[It[t]]; h0_, h1_, h2_ = Yv[It[t]]; dt_ = (x1_ - x0_) * (z2_ - z0_) - (x2_ - x0_) * (z1_ - z0_)
+            if abs(dt_) > 1e-6: gx_ = ((h1_ - h0_) * (z2_ - z0_) - (h2_ - h0_) * (z1_ - z0_)) / dt_; gz_ = ((x1_ - x0_) * (h2_ - h0_) - (x2_ - x0_) * (h1_ - h0_)) / dt_; sl_ = math.hypot(gx_, gz_) > .27
+            if sl_: hx, mt = CZ["y_green"]
         yp_ = W.pilfloor.get(FPI[TB[t]]) if t in TB else None                # 필로티 주차장 밑의 땅은 주차장 바닥보다 낮게
         for v in It[t]:
-            kk = (zi, v, yp_)
+            kk = (zi, v, yp_, sl_)
             if kk not in key:
                 if k == "forest" and SEAM is not None and _kv[v] < 26: w_ = float(sstep(26, 2, _kv[v])); hx = "#" + "".join(f"{int(round(int(CZ[k][0][q:q + 2], 16) * (1 - w_) + int(SEAM[q:q + 2], 16) * w_)):02x}" for q in (1, 3, 5))
                 elif k == "forest": hx = CZ[k][0]
