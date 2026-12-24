@@ -32,6 +32,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SIGNS = []
 GLOW = {"lamp": [], "red": []}                                                                    # 밤 불빛 자리: 가로등 머리(흰 노랑) · 붉은 등(주황)
 D = json.load(open(os.path.join(HERE, "data", "chinatown_osm.json"), encoding="utf-8"))
+import realnames as REALN_
+REAL = REALN_.merge_osm(D); RNAMES = REALN_.RealNames("harbor"); CUR_AT = [None]                                 # 실제 건물 모양·층수(국토교통부)와 실제 가게 이름(상가정보). CUR_AT: 지금 짓는 건물의 자리
 def build(fn, *a, **kw):
     out = Mesh(); fn(out, *a, **kw); return out
 
@@ -1343,7 +1345,9 @@ def facade(mm, w, style, k, floors_h, top_h, rname=""):
         if near: bordered_sign(mm, 0, 3.02, w - 0.3, 0.83, 0.13, sign, GOLD if k % 5 != 1 else hexcol("#e9e1cc"), depth=0.14, bw=0.07)   # 가로 간판 (금테)
         else: mm.box((0, 3.02, 0.2), (w - 0.3, 0.83, 0.14), sign)
         name = ("화덕만두","공갈빵","월병","탕후루","자장면","만두")[k % 6]
-        size = min(.49,(w-.72)/(1.22*len(name)))
+        if RNAMES.ok: _hit = RNAMES.near(*CUR_AT[0], 14.0) if CUR_AT[0] is not None else None; name = _hit[0].split()[0][:8] if _hit else ""                 # 실제 가게 이름만(없으면 이름 없는 간판판)
+        if not name: rname = rname or "-"
+        size = min(.49,(w-.72)/(1.22*max(1,len(name))))
         gc = hexcol("#fff2bc") if k % 5 != 3 else hexcol("#fffbea")
         if not rname: cn_label(mm, name, 3.44, size, size*1.22, .305, gc, weight=1.21)
         if near:
@@ -1446,6 +1450,7 @@ def _slope_base(a, t_, nn, L, col):
         o, r = p + nn * .07, q + nn * .07; f_ = [(o[0], y0 - .5, o[1]), (r[0], y1 - .5, r[1]), (r[0], y1 + .35, r[1]), (o[0], y0 + .35, o[1])]; c_ = np.cross(np.subtract(f_[1], f_[0]), np.subtract(f_[2], f_[0])); MD.quad(*(f_ if c_[0] * nn[0] + c_[2] * nn[1] > 0 else f_[::-1]), col)
         g_ = [(o[0], y0 + .35, o[1]), (r[0], y1 + .35, r[1]), (q[0], y1 + .35, q[1]), (p[0], y0 + .35, p[1])]; c_ = np.cross(np.subtract(g_[1], g_[0]), np.subtract(g_[2], g_[0])); MD.quad(*(g_ if c_[1] > 0 else g_[::-1]), tint(col, .15))
 def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind=None, bare=(), plain=False):
+    CUR_AT[0] = tuple(np.mean(np.asarray(poly, float), 0))
     """poly = [(x, z)], fronts = {변 번호: 길 높이}. 비탈에선 낮은 쪽 벽이 땅 아래까지 내려가요."""
     poly = [tuple(map(float, p)) for p in poly]; n = len(poly)
     g = H(np.array([p[0] for p in poly]), np.array([p[1] for p in poly])); yb = float(g.min()) - 0.8; gt = float(g.max())
@@ -3075,6 +3080,7 @@ def south_garden():
 south_garden()
 
 def neighbourhood():
+    if REAL: print("infill 0 (실제 건물 자료를 써요)"); return
     # 지도에서 빠진 안쪽 필지에만 소규모 건물을 추정 배치한다. 길과 기존 건물은 그대로 둔다.
     rng = np.random.default_rng(1884)
     blocked = OCC | PARKOCC

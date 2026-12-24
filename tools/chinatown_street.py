@@ -5,6 +5,8 @@ import numpy as np
 from walkkit import red_lantern, stone_lion
 from figures import sphere
 from street_front import hexcol, Front, Lots, GLASS, GLASS2, GOLDC, DARK
+from realnames import RealNames
+RNAMES = RealNames("harbor")                                                                       # 실제 가게 이름(상가정보). 자료가 있으면 지어낸 이름은 쓰지 않아요
 
 TILE_K, TILE_K2 = hexcol("#3a3d42"), hexcol("#4a4e54")
 TILE_O, TILE_O2 = hexcol("#c07a35"), hexcol("#a96627")
@@ -342,14 +344,14 @@ def generic(F, style, mat, wall, floors, fh=3.2):
         if style == "cn" and f == 1 and r.random() < .45: F.G["lattice_rail"](F.M, -w + .4, w - .4, f * fh + .3, .6, .42, hexcol("#a32a22"), step=.9); F.slab(-w + .4, w - .4, f * fh + .18, f * fh + .3, 0, .5, "#4a3a30")
     bays = 1 if F.w < 7 or r.random() < .3 else 2; cut = [-w + .25, w - .25] if bays == 1 else [-w + .25, (r.random() - .5) * w * .5, w - .25]
     for k in range(bays):
-        a, b = cut[k] + .12, cut[k + 1] - .12; c = (a + b) / 2; W_ = b - a; ac = pick(ACCENT[style]); name = pick(NAMES[style]); light = r.random() < .45; bg, fg = (("#f2eee2", ac) if light else (ac, "#f6efdc"))
+        a, b = cut[k] + .12, cut[k + 1] - .12; c = (a + b) / 2; W_ = b - a; ac = pick(ACCENT[style]); name = pick(NAMES[style]); _hit = RNAMES.near(*(F.c + F.t * c)[:2], 13.0) if RNAMES.ok else None; name = _hit[0] if _hit else "" if RNAMES.ok else name; light = r.random() < .45; bg, fg = (("#f2eee2", ac) if light else (ac, "#f6efdc"))
         if style == "jp":
-            F.shop(a + .15, b - .15, 2.35, "#4a3626"); F.eave(a - .1, b + .1, 3.25, 1.0, TILE_K, TILE_K2, drop=.42); F.board(c, 3.3, min(W_ - .4, .55 * len(name) + .9), .62, name, "#e9dfc8" if light else "#33271f", "#33271f" if light else "#ecdcb4", d=.1)
+            F.shop(a + .15, b - .15, 2.35, "#4a3626"); F.eave(a - .1, b + .1, 3.25, 1.0, TILE_K, TILE_K2, drop=.42); name and F.board(c, 3.3, min(W_ - .4, .55 * len(name) + .9), .62, name, "#e9dfc8" if light else "#33271f", "#33271f" if light else "#ecdcb4", d=.1)
         else:
-            F.shop(a + .15, b - .15, 2.45, pick(("#3b4146", "#6b3d2a", "#8a9196", ac))); F.board(c, 2.72, W_ - .1, .82, name, bg, fg, ac if light else None, d=.14, depth=.16)
+            F.shop(a + .15, b - .15, 2.45, pick(("#3b4146", "#6b3d2a", "#8a9196", ac))); (F.board if name else lambda *a_, **k_: F.slab(a, b, 2.72, 2.9, 0, .12, ac))(c, 2.72, W_ - .1, .82, name, bg, fg, ac if light else None, d=.14, depth=.16)
             if r.random() < .7: F.awning(a, b, 2.72, .9 + r.random() * .5, pick(ACCENT[style]), drop=.36, stripe=pick((None, "#efe9dc")))
             elif style == "cn": F.eave(a - .1, b + .1, 4.1, .8, TILE_K, TILE_K2, drop=.4)
-        if style != "jp" and r.random() < .4 and F.h > 6.2: F.blade(b - .25, 3.8, .75, min(2.4, .6 * len(name) + .5), name.replace(" ", ""), bg, fg, ac)
+        if style != "jp" and r.random() < .4 and F.h > 6.2 and name and len(name) < 9: F.blade(b - .25, 3.8, .75, min(2.4, .6 * len(name) + .5), name.replace(" ", ""), bg, fg, ac)
         if r.random() < .5: F.posters(a + .2, a + 1.0, .35, 1.75, (pick(("#b01f2a", "#f0c23a", "#f4efe2", "#2c2a28")),), d=.18)
         if r.random() < .35: F.M.cyl((b - .55, .55), .2, .27, -.05, .42, hexcol("#8a5440"), seg=10); sphere(F.M, b - .55, .72, .55, .34, hexcol("#4f7a45"), seg=9, rings=6)
     if r.random() < .4 and floors > 1: F.ac(w - .9, fh + .25)
