@@ -596,6 +596,15 @@ const NOV = -32768;
 const cmY = (y) => Math.max(-32767, Math.min(32767, Math.round(y * 100)));
 // 이름에 '-nowalk' 가 든 조각(멀리 보이기만 하는 땅·철길·산)은 걸을 곳 지도에 넣지 않아요. 지도 크기도 걷는 곳만큼만.
 const noWalk = (o) => /-nowalk/.test(o.name || "") || /-nowalk/.test(o.parent?.name || "");   // 재질이 둘인 조각은 이름이 부모(묶음)에 있어요
+// 칸마다 적는 큰 표: 64칸 묶음으로 나눠, 적을 것이 있는 묶음에만 자리를 만들어요(지붕 위·바다·빈 산자락에는 거의 안 써요). def: 안 적은 칸의 값
+function paged(n, stride, def, T = Int16Array) {
+  let at = new Int32Array((n >> 6) + 1), B = [], used = 1;
+  return {
+    get(c, k) { const p = at[c >> 6]; return p ? B[p >> 8][((p & 255) * 64 + (c & 63)) * stride + k] : def; },
+    set(c, k, v) { let p = at[c >> 6]; if (!p) { if (v === def) return; p = at[c >> 6] = used++; if (!B[p >> 8]) B[p >> 8] = new T(256 * 64 * stride).fill(def); } B[p >> 8][((p & 255) * 64 + (c & 63)) * stride + k] = v; },
+    free() { at = new Int32Array(1); B = []; used = 1; }, pages: () => used,
+  };
+}
 function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck = [], spirals = [], fences = [], phase = null) {
   root.updateMatrixWorld(true);
   const box = new THREE.Box3();
@@ -604,16 +613,10 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   const snap = (v, p) => (phase ? Math.floor((v - p) / CELL) * CELL + p : v), x0 = snap(box.min.x - 1, phase?.[0]), z0 = snap(box.min.z - 1, phase?.[1]);
   const W = Math.ceil((box.max.x + 1 - x0) / CELL), H = Math.ceil((box.max.z + 1 - z0) / CELL);
   // 칸마다 높이를 여섯 층까지 적지만, 거의 모든 칸은 한두 층뿐이에요: 두 층은 바로 두고, 셋째 층부터는 그런 칸이 있는 자리(64칸 묶음)에만 자리를 만들어요
-  const lay2 = new Int16Array(W * H * 2).fill(NOV), pageOf = new Int32Array(((W * H) >> 6) + 1), MORE = LAYERS - 2, PAGE = 64 * MORE; let more = new Int16Array(PAGE * 256).fill(NOV), pages = 1;   // pageOf 0 = 아직 없음
-  const lay = (cell, k) => { if (k < 2) return lay2[cell * 2 + k]; const p = pageOf[cell >> 6]; return p ? more[p * PAGE + (cell & 63) * MORE + k - 2] : NOV; };
-  const setLay = (cell, k, y) => {
-    if (k < 2) { lay2[cell * 2 + k] = y; return; }
-    let p = pageOf[cell >> 6]; if (!p) { if (y === NOV) return; if ((pages + 1) * PAGE > more.length) { const m = new Int16Array(more.length + Math.max(PAGE * 256, more.length >> 1)).fill(NOV); m.set(more); more = m; } p = pageOf[cell >> 6] = pages++; }
-    more[p * PAGE + (cell & 63) * MORE + k - 2] = y;
-  };
+  const L2 = paged(W * H, 2, NOV), L3 = paged(W * H, LAYERS - 2, NOV);
+  const lay = (cell, k) => (k < 2 ? L2.get(cell, k) : L3.get(cell, k - 2)), setLay = (cell, k, y) => { if (k < 2) L2.set(cell, k, y); else L3.set(cell, k - 2, y); };
   const layS = (q) => { const cell = (q / LAYERS) | 0; return lay(cell, q - cell * LAYERS); };
-  const wallLo = new Int16Array(W * H).fill(32767), wallHi = new Int16Array(W * H).fill(NOV);
-  const topY = new Int16Array(W * H).fill(NOV);
+  const wallLo = paged(W * H, 1, 32767), wallHi = paged(W * H, 1, NOV), topY = paged(W * H, 1, NOV);
   const minWalkC = cmY(minWalkY), UPC = Math.round(STEP_UP * 100), DOWNC = Math.round(STEP_DOWN * 100);
   // 누각처럼 다리와 지붕 사이에 마루가 있는 자리(twoDeck: [x, z, 반지름])는 위아래 벽을 따로 기억해요. 한 덩어리로 묶으면 그 사이 마루까지 막혀요.
   const upper = new Map();
@@ -623,18 +626,18 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     if (i >= 0 && j >= 0 && i < W && j < H && Math.hypot(x0 + (i + 0.5) * CELL - S.x, z0 + (j + 0.5) * CELL - S.z) < S.r) guard.add(j * W + i);
   }
   const downOf = (cell) => (guard.size && guard.has(cell) ? UPC : DOWNC);
-  const noStand = new Uint8Array(W * H);   // 숲길 옆 비탈처럼 땅은 있지만 들어가지 않는 칸(이름에 -bank): 카메라가 그 속으로 들어가지 않게 높이만 적어요
+  const noStand = paged(W * H, 1, 0, Uint8Array);   // 숲길 옆 비탈처럼 땅은 있지만 들어가지 않는 칸(이름에 -bank): 카메라가 그 속으로 들어가지 않게 높이만 적어요
   const low = CELL > 0.52 ? 44 : 30;   // 칸이 크면 계단 두 단의 앞면이 한 칸에 들어와요: 오를 수 있는 높이까지는 벽으로 보지 않아요
   const walled = (cell, y) => {
-    if (noStand[cell]) return true;
-    if (wallLo[cell] < y + 120 && wallHi[cell] > y + low) return true;
+    if (noStand.get(cell, 0)) return true;
+    if (wallLo.get(cell, 0) < y + 120 && wallHi.get(cell, 0) > y + low) return true;
     const u = upper.size && upper.get(cell); if (u) for (let k = 0; k < u.length; k += 2) if (u[k] < y + 120 && u[k + 1] > y + low) return true;
     return false;
   };   // 벽·나무줄기·울타리·사람 (y: cm)   // 칸마다 가장 높은 면(지붕·처마·나무 위). 카메라가 그 밑으로 들어가지 않게
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3();
   const addLayer = (cell, ym) => {
     const y = cmY(ym);
-    if (y > topY[cell]) topY[cell] = y;
+    if (y > topY.get(cell, 0)) topY.set(cell, 0, y);
     let free = -1;
     for (let k = 0; k < LAYERS; k++) {
       const v = lay(cell, k);
@@ -654,23 +657,23 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
     if (i < 0 || j < 0 || i >= W || j >= H) return;
     const cell = j * W + i, l = cmY(lo), h = cmY(hi);
-    if (twoDeck.length && wallHi[cell] !== NOV && twoDeck.some((d) => Math.hypot(x - d[0], z - d[1]) < d[2])) {
+    if (twoDeck.length && wallHi.get(cell, 0) !== NOV && twoDeck.some((d) => Math.hypot(x - d[0], z - d[1]) < d[2])) {
       const u = upper.get(cell), near = (a, b) => l < b + 100 && h > a - 100;
-      if (!near(wallLo[cell], wallHi[cell])) {
-        if (h > topY[cell]) topY[cell] = h;
-        if (u && h < wallLo[cell]) { u[0] = Math.min(u[0], wallLo[cell]); u[1] = Math.max(u[1], wallHi[cell]); wallLo[cell] = l; wallHi[cell] = h; }   // 벽이 세 겹이면 맨 아래 것만 따로, 위 둘은 한 묶음
+      if (!near(wallLo.get(cell, 0), wallHi.get(cell, 0))) {
+        if (h > topY.get(cell, 0)) topY.set(cell, 0, h);
+        if (u && h < wallLo.get(cell, 0)) { u[0] = Math.min(u[0], wallLo.get(cell, 0)); u[1] = Math.max(u[1], wallHi.get(cell, 0)); wallLo.set(cell, 0, l); wallHi.set(cell, 0, h); }   // 벽이 세 겹이면 맨 아래 것만 따로, 위 둘은 한 묶음
         else if (u) { u[0] = Math.min(u[0], l); u[1] = Math.max(u[1], h); }
-        else if (l > wallHi[cell]) upper.set(cell, [l, h]);
-        else { upper.set(cell, [wallLo[cell], wallHi[cell]]); wallLo[cell] = l; wallHi[cell] = h; }
+        else if (l > wallHi.get(cell, 0)) upper.set(cell, [l, h]);
+        else { upper.set(cell, [wallLo.get(cell, 0), wallHi.get(cell, 0)]); wallLo.set(cell, 0, l); wallHi.set(cell, 0, h); }
         return;
       }
     }
-    if (wallHi[cell] !== NOV && (l > wallHi[cell] + 200 || h < wallLo[cell] - 200)) {   // 길턱 옆면과 머리 위 간판·들보처럼 2 m 넘게 떨어진 벽은 한 덩어리로 묶지 않아요(묶으면 그 사이로 지나갈 수 없어요)
-      let u = upper.get(cell); if (!u) upper.set(cell, u = [32767, NOV]); if (h > topY[cell]) topY[cell] = h;
+    if (wallHi.get(cell, 0) !== NOV && (l > wallHi.get(cell, 0) + 200 || h < wallLo.get(cell, 0) - 200)) {   // 길턱 옆면과 머리 위 간판·들보처럼 2 m 넘게 떨어진 벽은 한 덩어리로 묶지 않아요(묶으면 그 사이로 지나갈 수 없어요)
+      let u = upper.get(cell); if (!u) upper.set(cell, u = [32767, NOV]); if (h > topY.get(cell, 0)) topY.set(cell, 0, h);
       for (let k = 2; k < u.length; k += 2) if (l < u[k + 1] + 200 && h > u[k] - 200) { if (l < u[k]) u[k] = l; if (h > u[k + 1]) u[k + 1] = h; return; }
       u.push(l, h); return;
     }
-    if (l < wallLo[cell]) wallLo[cell] = l; if (h > wallHi[cell]) wallHi[cell] = h; if (h > topY[cell]) topY[cell] = h;
+    if (l < wallLo.get(cell, 0)) wallLo.set(cell, 0, l); if (h > wallHi.get(cell, 0)) wallHi.set(cell, 0, h); if (h > topY.get(cell, 0)) topY.set(cell, 0, h);
   };
   const addMesh = (mesh, bury = false) => {
     if (!mesh.isMesh) return; const bank = /-bank/.test((mesh.name || "") + (mesh.parent?.name || ""));
@@ -706,7 +709,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
               const o = j * W + i, yc = cmY(yy);
               for (let k = 0; k < LAYERS; k++) { const lv = lay(o, k); if (lv !== NOV && lv < yc - 30 && yc - lv < 450) setLay(o, k, NOV); }
             }
-            addLayer(j * W + i, yy); if (bank) noStand[j * W + i] = 1;
+            addLayer(j * W + i, yy); if (bank) noStand.set(j * W + i, 0, 1);
           }
         }
       } else if (ny < 0.35) {
@@ -807,8 +810,8 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   // ── 길 찾기(A*): 칸 + 층을 한 자리로 보고, 이웃 칸으로 오를 수 있는 높이면 이어요. 다리처럼 돌아가는 길도 찾아요.
   // 목표가 물 위처럼 갈 수 없는 곳이면, 목표에 가장 가까이 갈 수 있는 곳까지 가요.
   // 칸+층 번호(s) → 해시 표 자리. 한 번 찾을 때마다 표식(curStamp)을 바꿔 지우지 않고 다시 써요.
-  const HB = 20, HS = 1 << HB, HM = HS - 1;
-  const hKey = new Int32Array(HS), hG = new Float32Array(HS), hPar = new Int32Array(HS), hStamp = new Uint16Array(HS), hClosed = new Uint8Array(HS);
+  const HB = LOW_POWER ? 19 : 20, HS = 1 << HB, HM = HS - 1;
+  let hKey = null, hG, hPar, hStamp, hClosed, heapS, heapF;   // 처음 길을 찾을 때 만들어요
   let curStamp = 0, hUsed = 0;
   const slotOf = (s, make) => {
     let h = Math.imul(s, 0x9e3779b1) >>> (32 - HB);
@@ -816,7 +819,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     if (!make || hUsed > HS * 0.7) return -1;
     hStamp[h] = curStamp; hKey[h] = s; hClosed[h] = 0; hG[h] = Infinity; hUsed++; return h;
   };
-  const heapS = new Int32Array(1 << 20), heapF = new Float32Array(1 << 20); let heapN = 0;
+  let heapN = 0; const tables = () => { if (hKey) return; hKey = new Int32Array(HS); hG = new Float32Array(HS); hPar = new Int32Array(HS); hStamp = new Uint16Array(HS); hClosed = new Uint8Array(HS); heapS = new Int32Array(HS); heapF = new Float32Array(HS); };
   const push = (s, f) => {
     if (heapN >= heapS.length) return;
     let i = heapN++;
@@ -887,7 +890,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   };
   const pathStats = {};
   const findPath = (sx, sz, sh, tx, tz, th = null) => {   // th: 누른 곳 높이(전망대 위층처럼 같은 자리에 층이 여럿일 때 그 층까지 찾아가요)
-    pathStats.t0 = performance.now();
+    pathStats.t0 = performance.now(); tables();
     const si = Math.floor((sx - x0) / CELL), sj = Math.floor((sz - z0) / CELL);
     if (si < 0 || sj < 0 || si >= W || sj >= H) return null;
     let sk = layerFor(sj * W + si, cmY(sh));
@@ -970,7 +973,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   const camBlocked = (x, z, y) => {
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
     if (i < 0 || j < 0 || i >= W || j >= H) return false;
-    return y * 100 < topY[j * W + i] + 30;   // 그 칸의 가장 높은 면(벽 꼭대기·지붕·처마·비탈)보다 낮으면 막힘
+    return y * 100 < topY.get(j * W + i, 0) + 30;   // 그 칸의 가장 높은 면(벽 꼭대기·지붕·처마·비탈)보다 낮으면 막힘
   };
   // 카메라가 축대·비탈 속(바닥이 그 위에만 있는 칸)으로 들어갔을 때 올라가야 할 땅 높이. ref: 미추 발밑 높이.
   // 지붕은 그 밑에 바닥이 또 있어서 걸리지 않아요. 걸어서 갈 수 있는 층(home)이면 더 높아도 땅으로 봐요.
@@ -981,7 +984,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     for (let k = 0; k < LAYERS; k++) {
       const v = lay(o, k); if (v === NOV || v < minWalkC) continue;
       if (v <= yc) return null;                                                                   // 카메라 밑에 바닥이 있으면 땅속이 아니에요
-      if (v < (ref + (home && has(home, o * LAYERS + k) || noStand[o] ? 11 : 3.2)) * 100 && v > best) best = v;
+      if (v < (ref + (home && has(home, o * LAYERS + k) || noStand.get(o, 0) ? 11 : 3.2)) * 100 && v > best) best = v;
     }
     return best === NOV ? null : best / 100;
   };
@@ -1036,7 +1039,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   // 날씨(walk-weather.js): 위에서 본 가장 높은 면을 그림 한 장으로. 지붕·나무 밑에는 비와 눈이 닿지 않게
   const topMap = (max) => {
     const k = Math.max(1, Math.ceil(Math.max(W, H) / max)), w = Math.ceil(W / k), h = Math.ceil(H / k), px = new Uint8Array(w * h * 4); let A = new Uint16Array(w * h), B = new Uint16Array(w * h);
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { let y = NOV; for (let b = 0; b < k; b++) for (let a = 0; a < k; a++) { const u = i * k + a, v = j * k + b; if (u < W && v < H) y = Math.max(y, topY[v * W + u]); } A[j * w + i] = y === NOV ? 0 : Math.max(0, Math.min(65535, y + 6000)); }
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { let y = NOV; for (let b = 0; b < k; b++) for (let a = 0; a < k; a++) { const u = i * k + a, v = j * k + b; if (u < W && v < H) y = Math.max(y, topY.get(v * W + u, 0)); } A[j * w + i] = y === NOV ? 0 : Math.max(0, Math.min(65535, y + 6000)); }
     // 사람·가로등·울타리처럼 폭이 2 m 가 안 되는 것은 지워요(깎았다가 되살리기): 그 둘레만 네모나게 마르지 않게
     const r = Math.max(1, Math.round(1.05 / (k * CELL)));
     const pass = (low, across) => { const n = across ? w : h, m = across ? h : w, s = across ? 1 : w, q = across ? w : 1; for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { let v = low ? 65535 : 0; for (let e = Math.max(0, i - r), z = Math.min(n - 1, i + r); e <= z; e++) { const c = A[j * q + e * s]; v = low ? (c < v ? c : v) : (c > v ? c : v); } B[j * q + i * s] = v; } [A, B] = [B, A]; };
@@ -1044,7 +1047,8 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     for (let i = 0; i < w * h; i++) { px[i * 4] = A[i] >> 8; px[i * 4 + 1] = A[i] & 255; px[i * 4 + 3] = 255; }
     return { px, w, h, x0, z0, sx: w * k * CELL, sz: h * k * CELL };
   };
-  const api = { dump: () => {   // 시험 도구용: 다 펼친 꼴
+  const free = () => { homeRun++; home = null; for (const q of [L2, L3, wallLo, wallHi, topY, noStand]) q.free(); upper.clear(); guard.clear(); hKey = hG = hPar = hStamp = hClosed = heapS = heapF = null; };   // 장면을 내려놓을 때: 큰 표를 모두 비워요
+  const api = { free, dump: () => {   // 시험 도구용: 다 펼친 꼴
     const layers = new Int16Array(W * H * LAYERS), h = home && new Uint8Array(W * H * LAYERS); for (let q = 0; q < layers.length; q++) { layers[q] = layS(q); if (h) h[q] = has(home, q); } return { W, H, x0, z0, cell: CELL, layers, home: h, n: LAYERS }; }, topMap, findHome, pinched, surface, dropAt, nearest, findPath, pathStats, camBlocked, liftAt, slopeAt, floorNear, floorsAt, wallAt, addObject, ceilingAbove, cell: CELL, rev: 0 };
   return api;
 }
@@ -4017,20 +4021,7 @@ function trimWalkCache() {
   }
 }
 
-// 휴대폰: 무거운 장면(차이나타운·자유공원처럼 모형·그림이 큰 곳)은 걸어 보기를 닫으면 메모리에서 내려놓아요.
-// 지도로 돌아가 다른 곳을 열 때 두 장면이 한꺼번에 메모리에 있지 않게 해서 튕김을 줄여요. 가벼운 장면은 다시 열 때 빠르게 그대로 둬요.
-const HEAVY_MB = 150;
 let releaseTimer = 0;
-function worldMB(data) {
-  if (data.mb != null) return data.mb;
-  const seen = new Set(), ims = new Set(); let b = 0;
-  data.root.traverse((o) => {
-    const g = o.geometry;
-    if (g && !seen.has(g)) { seen.add(g); for (const a of Object.values(g.attributes)) { const x = a.isInterleavedBufferAttribute ? a.data.array : a.array; if (x && !seen.has(x)) { seen.add(x); b += x.byteLength * 2; } } if (g.index?.array) b += g.index.array.byteLength * 2; }
-    for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v?.isTexture && !ims.has(v)) { ims.add(v); const im = v.image; if (im?.width) b += im.width * im.height * 5.3; }
-  });
-  return (data.mb = b / 1048576);
-}
 // keepId 장면만 남기고 나머지 장면을 내려놓아요 (keepId 가 없으면 전부). 화면에 있던 장면이면 먼저 화면에서 떼요.
 function dropWorlds(keepId) {
   if (world && world.id !== keepId) {
@@ -4038,13 +4029,19 @@ function dropWorlds(keepId) {
     scene.remove(world.root, ...world.frags.map((f) => f.group)); world.frags.forEach((f) => disposeTree(f.group)); world.frags = [];
     if (world.data) { world.data.wakes = wakes.splice(0); world.data.wakes.forEach((w) => w.mesh.removeFromParent()); }
   }
-  for (const [id, data] of [...cache]) { if (id === keepId) continue; cache.delete(id); try { disposeWorldData(data); } catch (error) { console.warn("장면을 내려놓지 못했어요", error); } }
+  if (world && world.id !== keepId) { clearFun(); world.grid?.free?.(); world = null; view.nearOf = null; }   // 닫은 장면을 붙잡고 있으면 자료 수백 MB 가 그대로 남아, 몇 군데만 들어가도 휴대폰이 튕겨요
+  for (const [id, data] of [...cache]) { if (id === keepId) continue; cache.delete(id); try { data.grid?.free?.(); disposeWorldData(data); } catch (error) { console.warn("장면을 내려놓지 못했어요", error); } }
   renderer?.renderLists.dispose();
 }
-function releaseWalkMemory(force = false) {
+// 장면에 달아 둔 불빛·탈것·날씨가 옛 장면을 붙잡지 않게 모두 떼요
+function clearFun() {
+  try { note.setup(null, {}); } catch { /* 수첩 표시 없음 */ }
+  if (fun.glow) { fun.glow.removeFromParent(); fun.glow = null; } if (fun.art) { fun.art.removeFromParent(); fun.art.userData.free(); fun.art = null; } if (fun.townLamps) { fun.townLamps.free(); fun.townLamps = null; } if (fun.pools) { fun.pools.removeFromParent(); fun.pools.userData.free?.(); fun.pools = null; }
+  weather?.cover?.(null); fun.data = null; fun.lit = []; fun.dim = []; fun.port = null; fun.stops = []; fun.water = null; fun.ride = fun.plan = fun.hop = null; fun.btn = {}; if (ui) ui.actions.innerHTML = ""; rail.data = null; rail.btn = {}; rail.trains = []; rail.pts = null; seatRide.list = []; seatRide.btn = {}; seatRide.leave = null;
+}
+function releaseWalkMemory() {   // 휴대폰: 걸어보기를 닫으면 장면을 통째로 내려놓아요. 지도와 다음 장면이 쓸 자리를 비워요
   if (!ui || !ui.wrap.hidden || pendingWorlds.size) return;
-  const heavy = [...cache.values()].some((d) => worldMB(d) > HEAVY_MB);
-  if (force || heavy) dropWorlds(null);
+  dropWorlds(null);
 }
 
 let openSeq = 0;   // 열 때마다 하나씩 늘어요: 느리게 불러온 예전 장소가 나중 장소를 덮지 않게
