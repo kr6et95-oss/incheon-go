@@ -759,6 +759,10 @@ print("tower", len(W.i) // 3, len(V.i) // 3)
 
 # ── 태양광 지붕 주차장, 정류장, 관리동, 배 빌리는 곳 ───────────────────────────────────
 CARS = []; RB_ = [hx(c) for c in ("#e2473a", "#f08a3a", "#f3cf3a", "#5ab35a", "#3f9fd0", "#5a62b8", "#a05ab8")]
+def stall_(p, d, n, k):
+    """차 한 대씩 서는 흰 주차선(2.55 m 간격)"""
+    c = hx("#e4e3dc"); q = lambda s, t: T3((p + d * s + n * t)[0], .052, (p + d * s + n * t)[1])
+    for i in range(k + 1): s_ = (i - .5) * 2.55; v = [q(s_ - .055, -2.45), q(s_ + .055, -2.45), q(s_ + .055, 2.45), q(s_ - .055, 2.45)]; W.quad(*(v if np.cross(v[1] - v[0], v[3] - v[0])[1] > 0 else v[::-1]), c)
 def solar(a, b, w=11.0, m=F):
     a, b = np.array(a, float), np.array(b, float); d = (b - a) / np.linalg.norm(b - a); n = np.array([-d[1], d[0]]); L = np.linalg.norm(b - a); k = int(L / 2.6); yw = yaw_of(*d); H = lambda i: 3.7 + .32 * math.sin(i * .9)
     for i in range(k):
@@ -767,7 +771,7 @@ def solar(a, b, w=11.0, m=F):
         for t in (.14, .38, .62, .86): m.beam(e[0] + (e[3] - e[0]) * t - T3(0, .17, 0), e[1] + (e[2] - e[1]) * t - T3(0, .17, 0), .08, .14, STEEL)
         m.beam(e[0] - T3(0, .26, 0), e[3] - T3(0, .26, 0), .10, .16, STEEL); [m.beam(e[0] + (e[3] - e[0]) * t + T3(0, .03, 0), e[1] + (e[2] - e[1]) * t + T3(0, .03, 0), .07, .04, hx("#8fa3b2")) for t in (.02, .25, .5, .75, .98)]; m.beam(e[3] - T3(0, .12, 0), e[2] - T3(0, .12, 0), .12, .30, RB_[i % 7])
         if i % 3 == 0: c = p; m.box((c[0], 0, c[1]), (.28, h0 + .3, .28), STEEL, yaw=yw)
-    for s in (-1, 1): p = a + d * 2.0 + n * s * 2.75; CARS.append([round(p[0], 1), round(p[1], 1), round(math.degrees(yw), 1), int(L / 2.55) - 2, int(rnd.i(7)), .02])
+    for s in (-1, 1): p = a + d * 2.0 + n * s * 2.75; CARS.append([round(p[0], 1), round(p[1], 1), round(math.degrees(yw), 1), int(L / 2.55) - 2, int(rnd.i(7)), .02]); stall_(p, d, n * s, int(L / 2.55) - 2)
 for a, b in (((-76, 97), (14, 67)), ((-61, 110), (21, 82)), ((-44.5, 123.5), (26, 98)), ((40, 57), (82, 43)), ((45, 73), (90, 58)), ((50, 88.5), (96, 73))): solar(a, b)
 def shelter(x, z, yaw):
     t = Mesh(); t.box((0, 2.5, 0), (9.0, .12, 2.2), hx("#5fa8c8") if False else hx("#e6eaea")); [t.box((u, 0, -.8), (.10, 2.5, .10), DARK) for u in (-4.2, -1.4, 1.4, 4.2)]; t.box((0, .9, -.85), (8.6, 1.3, .05), hx("#8fb8c8")); t.box((0, .42, -.4), (5.6, .07, .42), WOOD3); [t.box((u, 0, -.4), (.08, .42, .36), DARK) for u in (-2.4, 0, 2.4)]; place(W, t, x, YP, z, yaw=yaw); s, c = math.sin(yaw), math.cos(yaw); sign("아라인천여객터미널 정류장", x + s * 1.1, YP + 2.56, z + c * 1.1, yaw, 4.2, .26, bg="#2f6fb0", edge="#2f6fb0", off=.03)

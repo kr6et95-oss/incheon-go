@@ -20,10 +20,10 @@ def asphalt(KP, files, mark=4, step=1.5):
     """울타리 가장자리에서 원래 장면의 새까만 새 아스팔트(표 mark)가 끊기는 자리 [[x, z]…]: 동네 찻길이 그 빛깔에서 시작해 서서히 제 빛깔이 되게 해요"""
     from glbread import read_triangles
     from shapely import STRtree, polygons, points
-    TT = []
+    TT, AA = [], []
     for g in files:
-        R = read_triangles(os.path.join(HERE, "..", "assets", "walk", g)); C = np.asarray(R[1])[:, 0]; n = np.cross(R[0][:, 1] - R[0][:, 0], R[0][:, 2] - R[0][:, 0]); TT.append(R[0][(C[:, 3] == mark) & (C[:, :3].max(1) < 40) & (np.abs(n[:, 1]) > .8 * np.linalg.norm(n, axis=1))])
-    T = np.concatenate(TT); tr = STRtree(polygons(T[:, :, [0, 2]])); P = np.array([k.boundary.interpolate(s).coords[0] for k in KP for s in np.arange(0, k.boundary.length, step)]); hit = np.unique(tr.query(points(P), predicate="dwithin", distance=2.2)[0]); return P[hit]
+        R = read_triangles(os.path.join(HERE, "..", "assets", "walk", g)); C = np.asarray(R[1])[:, 0]; n = np.cross(R[0][:, 1] - R[0][:, 0], R[0][:, 2] - R[0][:, 0]); m_ = (((C[:, 3] == mark) & (C[:, :3].max(1) < 40) | (C[:, 3] == 255) & (C[:, :3].max(1) < 31) & (C[:, :3].min(1) > 11) & (np.ptp(C[:, :3].astype(int), axis=1) < 9)) & (np.abs(n[:, 1]) > .8 * np.linalg.norm(n, axis=1))); TT.append(R[0][m_]); AA.append(C[m_, 3] == mark)
+    T = np.concatenate(TT); A4 = np.concatenate(AA); tr = STRtree(polygons(T[:, :, [0, 2]])); P = np.array([k.boundary.interpolate(s).coords[0] for k in KP for s in np.arange(0, k.boundary.length, step)]); qi, ti = tr.query(points(P), predicate="dwithin", distance=2.2); K_ = np.zeros(len(P)); np.maximum.at(K_, qi, 1.0 * (A4[ti])); hit = np.unique(qi); return np.c_[P[hit], K_[hit]]      # 셋째 값: 1 = 공원 새 아스팔트(새까만 것), 0 = 옛 장면 큰길
 
 
 def measure(KP, files, old, smooth=True):

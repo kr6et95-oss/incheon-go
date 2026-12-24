@@ -372,6 +372,9 @@ def fort_wall(P, near_f):
                 c0, c1 = prev[1], cur[1]; coping(W, [(c0[0], c0[2]), (c1[0], c1[2])], lambda x, z, c0=c0, c1=c1: float(c0[1] + (c1[1] - c0[1]) * np.clip(np.hypot(x - c0[0], z - c0[2]) / max(.01, np.hypot(c1[0] - c0[0], c1[2] - c0[2])), 0, 1)), None, .48, .22, (.4, .85), .06)
                 for _ in range(0):
                     a, b_ = R.u(0, 1), R.u(.08, .92); p = (prev[0] * (1 - a) + cur[0] * a) * (1 - b_) + (prev[1] * (1 - a) + cur[1] * a) * b_; W.box((p[0], p[1] - .15, p[2]), (R.u(.4, .85), R.u(.22, .42), .16), R.pick(STONES), yaw=-math.atan2(d[1], d[0]))
+        if prev is None or s >= Lm:                                                 # 성문 옆 끝: 흙 비탈의 속이 비어 보이지 않게 세모꼴 돌 마구리로 막아요
+            a_, b_ = cur[2], cur[3]; f_ = V(a_[0], N(a_[0], a_[2]) - .6, a_[2]); f2_ = V(b_[0], b_[1] - .5, b_[2])
+            for T_ in ((a_, b_, f_), (b_, f2_, f_)): W.tri(*T_, E["fort"]); W.tri(T_[0], T_[2], T_[1], E["fort"])
         prev = cur
         if s >= Lm: break
         s = min(Lm, s + step)
@@ -784,7 +787,8 @@ for t in range(36000):
     plant(x, z, h, R.pick(KN) if h > 5 else R.pick(["maple", "cherry", "redmaple"]), post=False); cnt += 1
 print("forest trees", cnt)
 KEEPQ = unary_union([q_.buffer(20) for q_ in (P_SP, P_EP, P_GP, P_WP, FLATS)]).buffer(8).buffer(-8); KEEPP = prep(KEEPQ.buffer(6))                 # 새 숲(jeondeung-town)이 덮지 않고 이 장면이 남는 자리: 숲 지붕과 덩이 나무 대신 진짜 나무만
-CANO = LIM.difference(unary_union([NEARG.buffer(24), WALLS.buffer(2.5), KEEPQ.buffer(9)])); CP_ = prep(CANO); CS = 6.2; cn = {}; CC = [M(c, "turf") for c in ("#4f6f38", "#5d7f3f", "#6b8a45", "#46643a", "#7a8f4a", "#3f5a36", "#86904a", "#8a6a40")]
+TOWNBOX = sbox(-455, -276, 405, 326); CANO = LIM.difference(unary_union([NEARG.buffer(24), WALLS.buffer(2.5), KEEPQ.buffer(9), TOWNBOX]))      # 새 숲 자리에는 숲 지붕을 만들지 않아요(잘리고 남은 조각이 공중에 떠서 세모 그림자를 드리우던 것)
+CP_ = prep(CANO); CS = 6.2; cn = {}; CC = [M(c, "turf") for c in ("#4f6f38", "#5d7f3f", "#6b8a45", "#46643a", "#7a8f4a", "#3f5a36", "#86904a", "#8a6a40")]
 def cano(i, j):
     """숲 지붕의 한 점: 나무 꼭대기와 그 사이 골이 번갈아 나와요."""
     if (i, j) not in cn:
@@ -820,6 +824,7 @@ for i in range(int(x0 / CR), int(x1 / CR) + 1):
         if vc < 2.6: continue
         h = min(h, max(2.4, vc))
         if KEEPP.contains(Point(x, z)): plant(x, z, h, R.pick(KN) if h > 5 else R.pick(["maple", "cherry", "redmaple"]), post=False); nk_ += 1; continue
+        if TOWNBOX.contains(Point(x, z)): continue
         lo = min(N(x + a, z + b) for a, b in ((r_, 0), (-r_, 0), (0, r_), (0, -r_))) - N(x, z); crown(FAR, x, N(x, z) + max(-1.2, lo * .5) + min(1.0, h * .1), z, r_ * min(1, h / 6), h, CC[R.i(7 if R.chance(.93) else 8)]); nb_ += 1
 print("crowns", nb_, "trees instead", nk_)
 RB6 = ROADS.buffer(7.5)
@@ -881,7 +886,7 @@ for _ in range(520):                                                            
 # ════════════ 사람 ════════════
 FOLK = []
 for F, u, v, y, a in ((NG, -5.6, 12.6, None, .3), (NG, -6.3, 12.2, None, 2.8), (NG, 3.4, 11.0, None, 3.0), (NG, -2.6, .4, Y_NT + .30, .1), (DR, -2.6, 13.4, None, 3.1), (DR, -3.5, 13.0, None, 2.7), (DJ, -7.6, 11.4, Y_YD, 2.9), (DJ, -8.3, 11.8, Y_YD, 2.7), (DJ, 6.2, 11.4, Y_YD, 2.8), (DJ, 7.0, 11.2, Y_YD, 3.4), (YK, 3.2, 7.4, Y_YT, 3.0), (YK, -2.8, 8.0, Y_YT, 2.8), (CJ, -1.6, 5.4, Y_YD, 3.0), (CJ, -.8, 5.8, Y_YD, 2.8),
-                      (SG, -2.4, 13.8, None, 1.4), (SG, 7.0, 15.4, None, 1.6), (SG, 7.0, 4.2, Y_SG, 3.1), (MN, -2.4, 4.6, Y_MN, 2.9), (MN, 1.6, 4.4, Y_MN, 3.2), (YJ, 1.5, 3.4, None, 2.8), (DW, 1.6, 9.6, Y_DW, 2.4), (DW, -5.6, 9.6, Y_DW, .6), (Fr(*GKO[0], 180), -2.4, 4.3, None, 3.1), (Fr(*GKO[0], 180), -3.2, 4.5, None, 2.9)): x, z = F(u, v); FOLK.append((x, z)); person(F, u, v, GY(x, z) if y is None else y, a)
+                      (SG, -2.4, 13.8, None, 1.4), (SG, 9.4, 12.6, None, 1.6), (SG, 7.0, 4.2, Y_SG, 3.1), (MN, -2.4, 4.6, Y_MN, 2.9), (MN, 1.6, 4.4, Y_MN, 3.2), (YJ, 1.5, 3.4, None, 2.8), (DW, 1.6, 9.6, Y_DW, 2.4), (DW, -5.6, 9.6, Y_DW, .6), (Fr(*GKO[0], 180), -2.4, 4.3, None, 3.1), (Fr(*GKO[0], 180), -3.2, 4.5, None, 2.9)): x, z = F(u, v); FOLK.append((x, z)); person(F, u, v, GY(x, z) if y is None else y, a)
 def monk(m, x, z, y, yaw, broom=False):
     """회색 옷을 입은 스님."""
     sk = H_("#e0b48c"); gr = H_("#8f9196"); standing_person(m, x, y, z, yaw, gr, H_("#7d7f85"), skin=sk, hair=mix(sk, H_("#8a7a6c"), .35), pose=0, style="short", sleeve="long", boots=H_("#6f7075")); f = np.array([math.cos(yaw), -math.sin(yaw)]); s = np.array([-f[1], f[0]])

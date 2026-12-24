@@ -451,7 +451,7 @@ if (mt > 95 && mt < 128) {
       vec3 sh_ = mix(vec3(.052, .058, .034), vec3(.074, .062, .050), uSea.y) * (.70 + .60 * portNoise(w * vec2(.55, .30) + 3.)) * (1. + .5 * (t2 - .5) * near_);
       for (int k = 0; k < 3; k++) { float fk = float(k), sp_ = 2.1 - .62 * fk, x_ = w.x / sp_ + fk * 7.31 + .10 * sin(p3.y * .42 + fk * 2.) + .05 * sin(p3.y * 1.3 + fk); float id_ = floor(x_), h1_ = portHash(vec2(id_, fk + 3.)), h2_ = portHash(vec2(id_, fk + 71.)), wd_ = mix(.045, .15, h2_) * (1.1 - .22 * fk), f_ = abs(fract(x_) - .25 - .5 * h1_) * sp_; vec3 bk_ = mix(vec3(.150, .118, .092), vec3(.170, .092, .056), step(.62, fract(h1_ * 9.7))) * (.42 + .26 * fk) * (.86 + .28 * portNoise(vec2(w.x * 9., p3.y * 1.6))); sh_ = mix(sh_, bk_, step(.18, h2_) * (1. - smoothstep(wd_ - px * .5, wd_ + px, f_))); }
       sh_ = mix(sh_, c_, .55 * smoothstep(.50, .78, portNoise(w * vec2(.38, .62) + 17.)));                                                    // 군데군데 낮은 가지와 떨기나무
-      c_ = mix(c_, sh_, side_ * .92);
+      c_ = mix(c_, sh_, side_ * .82);
     }
   } else if (mt == 101 || mt == 102) {                                         // 벽돌: 101 성당(붉고 고른 벽돌, 군데군데 그을린 벽돌) · 102 마당 담(밤색·주황·자줏빛이 섞인 거친 벽돌)
     bool rough_ = mt == 102; vec2 sz = rough_ ? vec2(.215, .068) : vec2(.225, .0745), g = w / sz; g.x += .5 * mod(floor(g.y), 2.);
@@ -1652,7 +1652,7 @@ async function buildWorld(def) {
   }
   const root = new THREE.Group(), T = town?.scene.userData || null;
   const inTown = T?.hide ? (x, z, m = 0) => inPoly(x, z, T.drop || T.cut) && !(T.keep || []).some((k) => inPoly(x, z, k)) : null;
-  if (inTown) { clearUnderTown(statics.scene, new RegExp(T.hide === "." ? "-nowalk" : T.hide), inTown, T.hide === "." ? null : T.cut, T.splitMin || 11, !!T.landUnder); if (T.hide_city && city) { dropHalfBlocks(city.scene, inTown, T.cut); clearUnderTown(city.scene, /./, inTown); const f = city.scene.userData.foliage; if (f?.trees) f.trees = f.trees.filter((q) => !inTown(q[0], q[2])); } }   // 새 동네가 덮는 자리의 옛 어림 땅·건물은 걷어 내요
+  if (inTown) { clearUnderTown(statics.scene, new RegExp(T.hide === "." ? "-nowalk" : T.hide), inTown, T.hide === "." ? null : T.cut, T.splitMin || 11, !!T.landUnder, T.keepTris ? (x, z) => (T.keep || []).some((k) => inPoly(x, z, k)) : null); if (T.hide_city && city) { dropHalfBlocks(city.scene, inTown, T.cut); clearUnderTown(city.scene, /./, inTown); const f = city.scene.userData.foliage; if (f?.trees) f.trees = f.trees.filter((q) => !inTown(q[0], q[2])); } }   // 새 동네가 덮는 자리의 옛 어림 땅·건물은 걷어 내요
   if (T?.nopaper) statics.scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) m.defines = { ...m.defines, NOPAPER: 1 }; });   // 한옥이 없는 장면: 미색 옷과 돌이 창호지처럼 빛나지 않게
   if (inTown && T.wipeBig) dropBigIn(statics.scene, new RegExp(T.wipeBig[0]), T.wipeBig[1], T.wipeBig[2], (x, z) => (T.keep || []).some((k) => inPoly(x, z, k)));   // 둘레가 잘려 외톨이로 떠 있는 옛 숲 지붕 조각
   if (T?.treeOff) { const ft = (statics.scene.userData.foliage || movers?.scene?.userData.foliage || movers?.userData?.foliage)?.trees || [], B = ft.filter((q) => T.treeOff.some((P) => inPoly(q[0], q[2], P))).map((q) => [q[0] - .17, q[2] - .17, q[0] + .17, q[2] + .17, q[1] - .4, q[1] + 1.25]); if (B.length) T.wipeBox = [...(T.wipeBox || []), ...B]; }   // 길에서 비킨 나무의 밑동 말뚝도 함께
@@ -2709,7 +2709,7 @@ bool farCutAt(vec2 p) { bool c = false; for (int i = 0; i < 16; i++) { if (i >= 
   if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) c = !c; } return c; }`;
 const CUT_GROUND = "if (uCutN > 2 && farCutAt(vFar.xz)) discard;\n";
 // 옛 배경 조각(이름이 re 에 맞는 것)에서 세 점이 모두 새 동네 안에 든 삼각형을 빼요
-function clearUnderTown(root, re, inside, edge = null, fine = 11, under = false) {
+function clearUnderTown(root, re, inside, edge = null, fine = 11, under = false, touch = null) {
   root.updateMatrixWorld(true); const v = new THREE.Vector3();
   // under: 옛 평지(-nowalk-land)가 새 동네 땅보다 낮은 장면(월미도): 통째로 동네 안에 든 삼각형만 빼고, 가장자리나 남기는 자리(keep)에 걸친 큰 삼각형은 그대로 밑에 깔아 둬요. 잘라 내면 이음매에 바다가 비치는 세모 구멍이 나요
   const wholly = (P, a, b, c, m) => { const q = [a, b, c].map((i) => v.fromBufferAttribute(P, i).applyMatrix4(m).toArray()), n = Math.max(2, Math.min(24, Math.ceil(Math.max(Math.hypot(q[0][0] - q[1][0], q[0][2] - q[1][2]), Math.hypot(q[1][0] - q[2][0], q[1][2] - q[2][2])) / 3.5))); for (let i = 0; i <= n; i++) for (let j = 0; j <= n - i; j++) { const u = i / n, w = j / n, t = 1 - u - w; if (!inside(q[0][0] * t + q[1][0] * u + q[2][0] * w, q[0][2] * t + q[1][2] * u + q[2][2] * w)) return false; } return true; };
@@ -2717,9 +2717,11 @@ function clearUnderTown(root, re, inside, edge = null, fine = 11, under = false)
     if (!o.isMesh || !o.geometry?.index || !(re.test(o.name || "") || re.test(o.parent?.name || ""))) return;
     const P = o.geometry.attributes.position, I = o.geometry.index.array, hit = new Uint8Array(P.count), keep = []; for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); if (inside(v.x, v.z)) hit[i] = 1; }
     const flat = under && /-nowalk-land/.test((o.name || "") + (o.parent?.name || ""));
-    for (let t = 0; t < I.length; t += 3) if (!(hit[I[t]] && hit[I[t + 1]] && hit[I[t + 2]]) || flat && !wholly(P, I[t], I[t + 1], I[t + 2], o.matrixWorld)) keep.push(I[t], I[t + 1], I[t + 2]);
+    // touch: 세 꼭짓점은 다 새 동네 안이어도 몸통이 남기는 자리(keep)에 걸친 땅 세모는 남겨요. 빼면 이음매에 한 뼘 꺼진 세모 구멍이 그늘져 보여요
+    const Q = (i) => v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld).toArray(), onKeep = touch && ((i, j, k) => touchesKeep(Q(i), Q(j), Q(k), touch));
+    for (let t = 0; t < I.length; t += 3) if (!(hit[I[t]] && hit[I[t + 1]] && hit[I[t + 2]]) || flat && !wholly(P, I[t], I[t + 1], I[t + 2], o.matrixWorld) || onKeep && onKeep(I[t], I[t + 1], I[t + 2])) keep.push(I[t], I[t + 1], I[t + 2]);
     if (keep.length === I.length && !edge) return; if (flat) { o.geometry.setIndex(keep.length ? keep : [0, 0, 0]); return; }
-    const cut = edge ? splitAtEdge(o, keep, inside, edge, fine) : keep; if (!cut.length) { o.visible = false; o.userData.gone = true; } o.geometry.setIndex(cut.length ? cut : [0, 0, 0]);
+    const cut = edge ? splitAtEdge(o, keep, inside, edge, fine, touch) : keep; if (!cut.length) { o.visible = false; o.userData.gone = true; } o.geometry.setIndex(cut.length ? cut : [0, 0, 0]);
   });
 }
 // 새 동네 경계에 걸친 먼 건물은 통째로 빼요: 벽만 지워지고 지붕 판이 허공에 떠 있지 않게
@@ -2766,16 +2768,23 @@ function dropBigIn(root, re, min, B, inside) {
   });
 }
 // 큰 삼각형(먼 산·들)이 새 동네 가장자리에 걸치면, 그 자리만 잘게 나눠 동네를 덮는 조각을 빼요. 통째로 남기면 동네 위에 산이 지붕처럼 얹혀요.
-function splitAtEdge(o, idx, inside, edge, MIN = 11) {
+// 땅처럼 누운 세모(길이 2 m 넘음)의 몸통이 keep 자리에 조금이라도 걸치는지
+function touchesKeep(a, b, c, on) {
+  const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
+  if (Math.max(Math.hypot(...e), Math.hypot(...f), Math.hypot(e[0] - f[0], e[2] - f[2])) < 2 || Math.abs(n[1]) < .6 * Math.hypot(...n)) return false;
+  for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4 - i; j++) { const u = i / 4, w = j / 4, k = 1 - u - w; if (on(a[0] * u + b[0] * w + c[0] * k, a[2] * u + b[2] * w + c[2] * k)) return true; }
+  return false;
+}
+function splitAtEdge(o, idx, inside, edge, MIN = 11, touch = null) {
   const G = o.geometry, names = Object.keys(G.attributes), A = names.map((k) => G.attributes[k]), P = G.attributes.position, m = o.matrixWorld, v = new THREE.Vector3(), W = [], add = names.map(() => []); let n = P.count;
-  const at = (i) => W[i] || (v.fromBufferAttribute(P, i).applyMatrix4(m), W[i] = [v.x, v.z]);
+  const at = (i) => W[i] || (v.fromBufferAttribute(P, i).applyMatrix4(m), W[i] = [v.x, v.z, v.y]);
   const cross = (a, b) => { for (let i = 0, j = edge.length - 1; i < edge.length; j = i++) { const c = edge[j], d = edge[i], r = (b[0] - a[0]) * (d[1] - c[1]) - (b[1] - a[1]) * (d[0] - c[0]); if (Math.abs(r) < 1e-9) continue; const t = ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0])) / r, u = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / r; if (t > 0 && t < 1 && u > 0 && u < 1) return true; } return false; };
   const mids = new Map(), raw = (k, i, c) => (i < P.count ? A[k].array[i * (A[k].isInterleavedBufferAttribute ? A[k].data.stride : A[k].itemSize) + (A[k].isInterleavedBufferAttribute ? A[k].offset : 0) + c] : add[k][(i - P.count) * A[k].itemSize + c]);
-  const mid = (i, j) => { const key = i < j ? `${i},${j}` : `${j},${i}`; let q = mids.get(key); if (q !== undefined) return q; q = n++; mids.set(key, q); const a = at(i), b = at(j); W[q] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; names.forEach((_, k) => { const int = !(A[k].array instanceof Float32Array); for (let c = 0; c < A[k].itemSize; c++) { const x = (raw(k, i, c) + raw(k, j, c)) / 2; add[k].push(int ? Math.round(x) : x); } }); return q; };
+  const mid = (i, j) => { const key = i < j ? `${i},${j}` : `${j},${i}`; let q = mids.get(key); if (q !== undefined) return q; q = n++; mids.set(key, q); const a = at(i), b = at(j); W[q] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]; names.forEach((_, k) => { const int = !(A[k].array instanceof Float32Array); for (let c = 0; c < A[k].itemSize; c++) { const x = (raw(k, i, c) + raw(k, j, c)) / 2; add[k].push(int ? Math.round(x) : x); } }); return q; };
   const out = [], work = []; for (let t = 0; t < idx.length; t += 3) work.push([idx[t], idx[t + 1], idx[t + 2]]);
   while (work.length) {
     const [a, b, c] = work.pop(), p = at(a), q = at(b), r = at(c), big = Math.max(Math.hypot(p[0] - q[0], p[1] - q[1]), Math.hypot(q[0] - r[0], q[1] - r[1]), Math.hypot(r[0] - p[0], r[1] - p[1]));
-    if (big < MIN) { const x = (p[0] + q[0] + r[0]) / 3, z = (p[1] + q[1] + r[1]) / 3; if (big < Math.min(4, MIN) || !inside(x, z) || !(inside(p[0], p[1]) || inside(q[0], q[1]) || inside(r[0], r[1]))) out.push(a, b, c); continue; }
+    if (big < MIN) { const x = (p[0] + q[0] + r[0]) / 3, z = (p[1] + q[1] + r[1]) / 3; if (big < Math.min(4, MIN) || !inside(x, z) || !(inside(p[0], p[1]) || inside(q[0], q[1]) || inside(r[0], r[1])) || touch && touchesKeep([p[0], p[2], p[1]], [q[0], q[2], q[1]], [r[0], r[2], r[1]], touch)) out.push(a, b, c); continue; }
     const k = +inside(p[0], p[1]) + +inside(q[0], q[1]) + +inside(r[0], r[1]); if (k === 3) { const e = [mid(a, b), mid(b, c), mid(c, a)]; if (e.every((i) => inside(W[i][0], W[i][1]))) continue; }
     if (k === 0 && !cross(p, q) && !cross(q, r) && !cross(r, p)) { out.push(a, b, c); continue; }
     const x = mid(a, b), y = mid(b, c), z = mid(c, a); work.push([a, x, z], [x, b, y], [z, y, c], [x, y, z]);

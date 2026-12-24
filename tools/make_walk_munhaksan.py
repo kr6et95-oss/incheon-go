@@ -117,7 +117,7 @@ def wood_stair():
         m.box((x, yn - .09, (a + z) / 2), (3.0, .09, a - z + .05), WOOD if k % 2 else tint(WOOD, .06)); m.box((x, y - .1, a - .06), (2.98, yn - y + .03, .05), shade(WOOD2, .1)); y = yn
         if k % 5 == 4 and abs(posts[-1][1] - z) > .9: posts.append((y, z + .1))
     z = STEPS[-1][1]
-    posts.append((yb, z))
+    posts = [q for q in posts if q[1] > 17.9] + [(float(np.interp(-17.35, -SZ, SY)) + .02, 17.35)]          # 난간은 전망 데크 끝에서 멈춰요: 마루판을 뚫고 내려가던 것
     for s in (-1, 1):
         for a, b in zip(posts, posts[1:]):
             for h in (1.0, .55): m.beam(V(x + s * 1.46, a[0] + h, a[1]), V(x + s * 1.46, b[0] + h, b[1]), .07, .09 if h > .8 else .05, WOOD2)
@@ -160,6 +160,7 @@ def fort():
                     if yb_ + .25 < ytop + .05: m.box((p_[0], yb_, p_[2]), (e_ - s0_ - .02, .25, .30), shade(rnd.pick(SC), rnd.u(0, .12)), yaw=-np.arctan2(D_[2], D_[0]))
             gq, gi = V(q_[0], min(q_[1], H(q_[0], q_[2])) - .3, q_[2]), V(i_[0], min(i_[1], H(i_[0], i_[2])) - .3, i_[2]); m.quad(q_, i_, gi, gq, SC[2]); m.quad(gq, gi, i_, q_, SC[2])                    # 계단이 지나는 자리의 옆면
         m.quad(q0, q1, i1, i0, tagged(mix(hx("#7d8f4c"), hx("#8f8a55"), soft_t(c[0], c[1], .8)), 123))
+        lo_ = lambda q: V(q[0], min(q[1], H(q[0], q[2])) - .5, q[2]); m.quad(q0, q1, lo_(q1), lo_(q0), shade(SC[4], .10)); m.quad(lo_(q0), lo_(q1), q1, q0, shade(SC[4], .10))      # 돌이 빠진 자리 뒤의 속채움(풀밭 밑이 텅 비어 보이지 않게)
         if ruin > .35:
             for _ in range(5): w = c + n * rnd.u(.8, 3.6) + u * rnd.u(-1, 1); m.box((w[0], H(*w) - .08, w[1]), (rnd.u(.3, .8), rnd.u(.18, .34), rnd.u(.3, .6)), rnd.pick(SC), yaw=rnd.u(0, 3))
         for _ in range(2): w = c + n * rnd.u(.5, 2.0) + u * rnd.u(-1, 1); tuft(m, w[0], H(*w), w[1], rnd, hx("#7f9a4a"))
@@ -254,14 +255,17 @@ def museum(x, z):
     m.box((x, y - .2, z), (L + 1.6, .42, D + 1.6), hx("#b5b0a5")); m.box((x, y + .2, z), (L, h, D), BR)
     m.box((x, y + h + .1, z), (L + 1.3, .72, D + 1.5), FA, top=hx("#a3a7a5")); m.box((x, y + h + .82, z), (L + 1.5, .10, D + 1.7), hx("#6f7473")); zf = z + D / 2
     for q in (-7.4, -4.9, 4.9, 7.4): m.box((x + q, y + 1.15, zf + .03), (1.7, 1.55, .08), hx("#e6e2d8")); m.box((x + q, y + 1.22, zf + .06), (1.54, 1.41, .06), hx("#6f93a8")); m.box((x + q, y + 1.22, zf + .10), (.05, 1.41, .03), hx("#e6e2d8")); m.box((x + q, y + 1.06, zf + .1), (1.9, .08, .24), hx("#c9c4b8"))
+    for sx in (-1, 1):                                                          # 옆벽과 뒷벽에도 창
+        for q in (-2.1, 1.7): xf = x + sx * L / 2; m.box((xf + sx * .03, y + 1.15, z + q), (.08, 1.45, 1.6), hx("#e6e2d8")); m.box((xf + sx * .06, y + 1.22, z + q), (.06, 1.31, 1.46), hx("#6f93a8")); m.box((xf + sx * .10, y + 1.22, z + q), (.03, 1.31, .05), hx("#e6e2d8")); m.box((xf + sx * .1, y + 1.06, z + q), (.24, .08, 1.8), hx("#c9c4b8"))
+    for q in (-7.4, -4.4, -1.4, 1.6, 4.6, 7.4): zb = z - D / 2; m.box((x + q, y + 1.35, zb - .03), (1.5, 1.2, .08), hx("#e6e2d8")); m.box((x + q, y + 1.41, zb - .06), (1.36, 1.08, .06), hx("#6f93a8")); m.box((x + q, y + 1.41, zb - .10), (.05, 1.08, .03), hx("#e6e2d8"))
     m.box((x, y + .2, zf + .02), (4.3, 2.85, .10), hx("#4a4f52")); [m.box((x + q, y + .28, zf + .07), (.94, 2.62, .05), hx("#7fa3b5")) for q in (-1.55, -.52, .52, 1.55)]; [m.box((x + q, y + 1.2, zf + .12), (.05, .5, .05), hx("#d9dcdd")) for q in (-.12, .12)]
     m.box((x, y + 3.12, zf + 1.0), (5.6, .16, 2.2), hx("#6f7473")); [m.cyl((x + q, zf + 1.9), .07, .07, y + .2, y + 3.12, hx("#6f7473"), seg=8) for q in (-2.35, 2.35)]
     for q in (-4.0, 4.0): m.box((x + q, y + .2, zf + .5), (.7, .5, .7), hx("#8a5f3e")); bush_mark(m, x + q, y + .62, zf + .5, .42, "shrub")
-    m.box((x - 6.2, y + .2, zf + 1.3), (.09, 2.2, .75), hx("#2f7a68")); m.box((x + 6.2, y + .2, zf + 1.3), (.09, 2.0, .75), hx("#c8553d")); m.box((x - 5.0, y + h + .9, z - 1.5), (1.6, 1.0, 1.2), hx("#c5c9c8")); m.box((x + 4.0, y + h + .9, z - 1), (3.0, .5, 2.0), hx("#33485c"))
+    [(m.box((x + q, y - .02, zf + 1.5), (.9, .10, .42), hx("#6f7473")), m.box((x + q, y + .06, zf + 1.5), (.82, 1.95, .07), hx(c_)), SIGNS.append({"t": t_, "s": s_, "at": [x + q, round(y + 1.15, 3), round(zf + 1.541, 3)], "yaw": 0, "w": .72, "h": 1.5, "bg": c_, "fg": "#ffffff", "edge": c_})) for q, c_, t_, s_ in ((-6.2, "#2f7a68", "문학산", "역사관"), (6.2, "#8f4f46", "문학산", "역사관"))]; m.box((x - 5.0, y + h + .9, z - 1.5), (1.6, 1.0, 1.2), hx("#c5c9c8")); m.box((x + 4.0, y + h + .9, z - 1), (3.0, .5, 2.0), hx("#33485c"))
     SIGNS.append({"t": "문학산역사관", "s": "", "at": [x, round(y + h + .46, 3), round(z + D / 2 + .765, 3)], "yaw": 0, "w": 6.4, "h": .62, "bg": "#8d9190", "fg": "#ffffff", "edge": "#8d9190"}); SIGNS[-1].pop("s")
     SIGNS.append({"t": "미추홀 이야기", "s": "비류 · 인천도호부 · 문학산성", "at": [x - 3.1, round(y + 1.95, 3), round(zf + .085, 3)], "yaw": 0, "w": 1.2, "h": 1.5, "bg": "#f2ead8", "fg": "#8a3f2c", "edge": "#8a3f2c"}); SIGNS.append({"t": "다시 열린 산", "s": "2015년 10월 15일", "at": [x + 3.1, round(y + 1.95, 3), round(zf + .085, 3)], "yaw": 0, "w": 1.2, "h": 1.5, "bg": "#dfeaf0", "fg": "#27506b", "edge": "#27506b"})
 MX, MZ = 10.0, -25.5; museum(MX, MZ)
-for k, (x, z, r) in enumerate(((23.0, -23.0, 0), (24.4, -23.4, .3), (23.6, -21.6, .8), (23.5, -22.8, .2), (25.2, -21.9, 1.1))): m.box((x, Y + (.62 if k == 3 else 0), z), (1.3, .62, .9), hx("#b5623f"), yaw=r)          # 벽돌 더미 의자
+for k, (x, z, r) in enumerate(((23.0, -23.0, 0), (24.4, -23.4, .3), (23.6, -21.6, .8), (23.5, -22.8, .2), (25.2, -21.9, 1.1))): m.box((x, Y - .05 + (.52 if k == 3 else 0), z), (1.3, .5, .9), hx("#8f4f46"), yaw=r); m.box((x, Y + .45 + (.52 if k == 3 else 0), z), (1.36, .07, .96), hx("#b9b4a8"), yaw=r)          # 벽돌 더미 의자
 def mast(x, z, h, c1="#d8dbdc", c2="#c8412f"):
     for i in range(int(h / 2)):
         w0, w1 = .8 * (1 - i * 2 / h * .75), .8 * (1 - (i + 1) * 2 / h * .75); c = hx(c1 if i % 2 else c2); y0, y1 = Y + i * 2, Y + (i + 1) * 2; q0 = [V(x + a * w0, y0, z + b * w0) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]; q1 = [V(x + a * w1, y1, z + b * w1) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
@@ -270,8 +274,16 @@ def mast(x, z, h, c1="#d8dbdc", c2="#c8412f"):
     m.cyl((x, z), .04, .02, Y + h, Y + h + 2.6, hx("#c8412f"), seg=6)
 def pad_(x, z, w, d):
     """철탑 터: 산마루가 비탈로 꺾이는 자리라, 콘크리트 받침을 땅속까지 내려 다리와 철망이 허공에 뜨지 않게"""
-    lo = min(H(x + a * w / 2, z + b * d / 2) for a in (-1, 0, 1) for b in (-1, 0, 1)) - .5; n_ = max(1, int((Y - lo) / 1.2 + .5))
-    for i in range(n_): y0 = lo + (Y - lo) * i / n_; m.box((x, y0, z), (w + .06 * (n_ - i), (Y - lo) / n_ - .03, d + .06 * (n_ - i)), shade(hx("#a7a49a"), .05 * (i % 2)))
+    lo = min(H(x + a * w / 2, z + b * d / 2) for a in (-1, 0, 1) for b in (-1, 0, 1)) - .5
+    m.box((x, lo, z), (w - .3, Y - lo - .02, d - .3), hx("#8f887a"))          # 속은 채우고, 둘레는 성벽처럼 막돌을 켜켜이
+    for r in range(int((Y - lo) / .27) + 1):
+        yb = Y - .29 - r * .27; ex = r * .02
+        if yb < lo - .1: break
+        for (cx, cz, L, ux, uz) in ((x, z - d / 2 - ex, w, 1, 0), (x, z + d / 2 + ex, w, 1, 0), (x - w / 2 - ex, z, d, 0, 1), (x + w / 2 + ex, z, d, 0, 1)):
+            s_ = -L / 2 - (.22 if r % 2 else 0)
+            while s_ < L / 2 - .05:
+                w_ = rnd.u(.45, .85); s0 = max(s_, -L / 2); e_ = min(L / 2, s_ + w_); s_ += w_
+                if e_ - s0 > .08 and yb + .27 > H(cx + ux * (s0 + e_) / 2, cz + uz * (s0 + e_) / 2) - .1: m.box((cx + ux * (s0 + e_) / 2, yb, cz + uz * (s0 + e_) / 2), (e_ - s0 - .02, .255, .34) if ux else (.34, .255, e_ - s0 - .02), shade(rnd.pick(SC), rnd.u(0, .14)))
     m.box((x, Y - .03, z), (w + .3, .12, d + .3), hx("#bab6aa"))
 pad_(26.7, -30.0, 7.2, 6.6); pad_(-6.5, -34.0, 2.6, 2.6)
 mast(26.8, -30.0, 24); mast(-6.5, -34.0, 15, "#dfe2e2", "#dfe2e2")
