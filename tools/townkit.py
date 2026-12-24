@@ -73,10 +73,10 @@ def obb(poly):
 
 
 def cone_(m, x, z, y, r0, r1, h, col, n=8):
-    """옆면만 있는 원통·원뿔 (r1 이 작으면 뾰족하게 닫혀요)"""
+    """원통·원뿔: 옆면과 윗면(가는 기둥은 윗면을 빼요)"""
     a = np.linspace(0, 2 * math.pi, n + 1)[:-1]; b = len(m.p); m.p += [V(x + r0 * math.cos(t), y, z + r0 * math.sin(t)) for t in a] + [V(x + r1 * math.cos(t), y + h, z + r1 * math.sin(t)) for t in a]; m.c += [col] * (2 * n)
     for i in range(n): j = (i + 1) % n; m.i += [b + i, b + n + i, b + n + j, b + i, b + n + j, b + j]
-    if r1 > .05 and r1 < r0 * .5: m.p.append(V(x, y + h, z)); m.c.append(col); [m.i.extend([b + n + i, b + 2 * n, b + n + (i + 1) % n]) for i in range(n)]
+    if r1 >= .1 or r1 > .05 and r1 < r0 * .5: m.p.append(V(x, y + h, z)); m.c.append(col); [m.i.extend([b + n + i, b + 2 * n, b + n + (i + 1) % n]) for i in range(n)]
 
 
 class Fr:
@@ -392,7 +392,7 @@ class Town:
         elif kind == "apt":
             wall = M(R.pick(("#e6e1d5", "#ece8de", "#dcd9d0", "#e3ded6")), "stucco"); acc = M(R.pick(("#b98a6a", "#8fa4ad", "#9fae95", "#c2a27c")), "stucco"); hf = 2.8; H_ = y0 + floors * hf + .4; c, t, L, W = obb(poly); lng = []
             for k in range(n):
-                a, b = r[k], r[(k + 1) % n]; nn, tt = out_n(a, b); LL = Ls[k]; longs = LL > W * 1.15; front = longs and (nn[1] > .05 or (abs(nn[1]) <= .05 and nn[0] < 0))
+                a, b = r[k], r[(k + 1) % n]; nn, tt = out_n(a, b); LL = Ls[k]; longs = LL > W * 1.15 or (LL > 8 and max(Ls) <= W * 1.15); front = longs and (nn[1] > .05 or (abs(nn[1]) <= .05 and nn[0] < 0))
                 F.quad(a, b, ylo - .6, y0 + .4, CONC, 0, seed=seed); F.quad(a, b, y0 + .4, H_, wall, "aptf" if front else "aptb" if longs else "plain", cw=3.6 if front else 3.0, ch=hf, seed=seed + k, sash="white" if front else "silver")
                 if not longs and LL > 6 and det < 3: fr = Fr((a + b) / 2, tt, nn); F.quad(fr.uv(-LL / 2, .02), fr.uv(-LL / 2 + 1.4, .02), y0 + .4, H_, acc, 0, v0=1, seed=seed); lng.append((fr, LL))
             for fr, LL in lng[:2]: s.sign(fr, .5, H_ - 4.2, .06, min(5.5, LL * .5), 3.4, str(100 + seed % 9 + 1), ("#e6e1d5", "#3f4a55"))

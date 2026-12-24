@@ -434,6 +434,8 @@ def H(x, z):
     ridge = (1-sstep(7,18,np.abs(z+29))) * sstep(267,272,x) * (1-sstep(294,300,x))
     trail = np.interp(x, [270,273,285.3,294], [hill_y(270),51.5,Y_FORK,Y_MON])
     h += ridge * (trail-h)
+    _n = sstep(46., 72., -z)                                                                          # 인천역 북쪽 큰길(북성동): 비탈이 찻길을 가로질러 기울지 않게 길은 옆으로 평평하게, 오르막은 길 동쪽 집터에서 시작해요
+    if np.any(_n > 0): h = h + _n * (1 - sstep(10.5, 31., np.abs(x + 44.9))) * (np.interp(-z, [60, 75, 90, 100, 110, 120, 130, 140, 165], [.10, .32, .56, .76, .94, 1.12, 1.28, 1.44, 1.7]) - h)
     h = GROUND_.road_pull(h, x, z)                                                                    # 자유공원로: 광장에서 북쪽으로 완만하게 내려가는 길
     h = corridor_pull(h, x, z)
     _k = np.flatnonzero((x > 388) & (x < 440) & (z > -16) & (z < 36))

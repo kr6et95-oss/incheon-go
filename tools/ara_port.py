@@ -19,6 +19,9 @@ def rect(c, t, L, W): t = np.asarray(t, float); n = np.array([-t[1], t[0]]); c =
 def solids(): return unary_union([rect(P(a, d), WT, L, W) for a, d, L, W, *_ in HOUSES] + [rect(c, WT, L, W) for c, L, W, *_ in EXTRA])
 
 
+def polys_(g): return [g] if g.geom_type == 'Polygon' else [p for p in getattr(g, 'geoms', []) if p.geom_type == 'Polygon']
+
+
 def make(g):
     W, G, DT, K, S = (g[k] for k in ("W", "G", "DT", "K", "S")); hf, Fr, M, PL, V, strip = (g[k] for k in ("hf", "Fr", "M", "PL", "V", "strip")); walkd, OUT, KEEP, log, R_, bench, tree_mark, bush_mark = (g[k] for k in ("walkd", "OUT", "KEEP", "log", "R_", "bench", "tree_mark", "bush_mark"))
     F1 = lambda p, q, lo=-40, hi=60: W.fences.append([round(float(v), 2) for v in (*p, *q)] + [lo, hi]); BK, YL, WHT = PL("#2b2e30"), PL("#e0b030"), PL("#e6e5de"); post = lambda x, z, r, y: W.fences.append([round(float(x), 2), round(float(z), 2), r, round(y - 1, 2), round(y + 3, 2)])
@@ -72,7 +75,37 @@ def make(g):
             Pq = lambda x, u: fr.p(x, y + H + .3 + Wd * .07 * (1 - abs(u)), u * (hw + .4)); m = max(2, int(L // 11))
             for k in range(m): x0, x1 = -hl - .3 + k * (L + .6) / m, -hl - .3 + (k + 1) * (L + .6) / m; q = [Pq(x0, sg), Pq(x1, sg), Pq(x1, 0), Pq(x0, 0)]; G.quad(*(q if sg > 0 else q[::-1]), M("#b9c1c3" if k % 2 else "#a9b3b6", "rib"))
         for x in np.arange(-hl + 9, hl - 6, 13.0): q = fr.uv(x, 0); K.cone_(G, q[0], q[1], y + H + Wd * .07, .55, .5, .9, PL("#c9cfd0"), n=9); K.cone_(G, q[0], q[1], y + H + Wd * .07 + .9, .75, .1, .35, PL("#b7bdbe"), n=9)
+    # ── 남쪽 연못 물가: 각진 물 모서리를 둥글게 덮고, 옛 물가와 새 풀밭 사이 틈을 풀 둔덕으로 이어요 ──────────────
+    if "pond2" in S:
+        import shapely
+        from shapely.ops import triangulate
+        PD, YW, gy = S["pond2"], S["pondy"], S["base"]; inn = PD.buffer(-9.5, resolution=8).buffer(7.2, resolution=12); inn = max(polys_(inn), key=lambda q: q.area); trz_ = g["TRZ"].buffer(.25); band = PD.buffer(5.6, resolution=6).difference(inn).difference(trz_); PE = PD.exterior; IE = inn.exterior; ins = prep(PD); vk = {}; C1, C2, C3 = "#8f9150", "#86984c", "#9a8b58"; nq = 0
+        def vy(x, z):
+            k = (round(x, 3), round(z, 3))
+            if k not in vk:
+                q = Point(x, z); gz = max(float(gy(x, z)), YW + .12) + .075; inside = ins.contains(q)
+                if inside: di = IE.distance(q); do = PE.distance(q); u = di / (di + do + 1e-6); yv = YW - .12 + (.34 if u > .55 else .34 * u / .55); yv = max(yv, 0 * yv - 99)
+                else: yv = gz if PE.distance(q) > 2.2 else (YW + .22) + (gz - YW - .22) * PE.distance(q) / 2.2
+                n = math.sin(x * .9) * math.cos(z * .7) + .5 * math.sin(x * .31 + z * .43); w = max(0, 1 - IE.distance(q) / 1.1) if inside else 0; h = lambda c: [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]; c0, c1, c2_ = h(C1), h(C2), h(C3); m_ = min(1, max(0, .5 + .4 * n)); c_ = [(a_ * (1 - m_) + b_ * m_) * (1 - w) + d_ * .72 * w for a_, b_, d_ in zip(c0, c1, c2_)]
+                vk[k] = (V(x, yv, z), M("#" + "".join(f"{int(max(0, min(1, v)) * 255):02x}" for v in c_), "turf"))
+            return vk[k]
+        x0, z0, x1, z1 = band.bounds; bp = prep(band); cs = 1.5
+        for xi in np.arange(x0, x1, cs):
+            for zi in np.arange(z0, z1, cs):
+                cell = shapely.box(xi, zi, xi + cs, zi + cs)
+                if not bp.intersects(cell): continue
+                for q in polys_(band.intersection(cell)):
+                    for t_ in triangulate(q):
+                        if t_.area < 1e-3 or not q.buffer(1e-6).contains(t_.representative_point()): continue
+                        c = list(t_.exterior.coords)[:3]; A_, B_, C_ = (vy(*p_) for p_ in c); up = (B_[0][2] - A_[0][2]) * (C_[0][0] - A_[0][0]) - (B_[0][0] - A_[0][0]) * (C_[0][2] - A_[0][2]) > 0; q3 = (A_, B_, C_) if up else (A_, C_, B_); b_ = len(G.p); G.p += [v[0] for v in q3]; G.c += [v[1] for v in q3]; G.i += [b_, b_ + 1, b_ + 2]; nq += 1
+        for u in np.arange(0, IE.length, 2.3):                               # 물가 풀과 부들
+            q = IE.interpolate(u); bush_mark(G, q.x + R_.u(-.5, .5), YW - .1, q.y + R_.u(-.5, .5), R_.u(.5, .95), "grass", .9) if R_.ch(.72) else None
+        log("pond shore", nq)
     for a, d, L, Wd, side, no, col in HOUSES: house(P(a, d), L, Wd, side, no, col)
+    for a, d, L, Wd, side, no, col in HOUSES:                                  # 창고 뒷벽(산책로 쪽): 큰 동 번호와 색 띠
+        f0 = Fr(P(a, d), WT); nn = f0.n * -side; o = f0.uv(0, -side * Wd / 2); f = Fr(o, np.array([nn[1], -nn[0]]), nn); y = hf(*f.uv(0, 1)); c1, c2 = (("#2f6db0", "#e2b04a"), ("#c8553f", "#f1efe6"), ("#3f8f6a", "#e2b04a"), ("#2f6db0", "#7fb0c9"))[no % 4]
+        for i, (u, w_) in enumerate(((-20, 9), (-10.4, 5), (-4.8, 2.6))): f.quad(G, [(u - w_ / 2 - 1.6, y + 1.7, .1), (u + w_ / 2 - 1.6, y + 1.7, .1), (u + w_ / 2 + 1.6, y + 5.6, .1), (u - w_ / 2 + 1.6, y + 5.6, .1)], PL(c1 if i % 2 == 0 else c2))
+        W.sign(f, 9, y + 3.7, .1, 17, 3.0, f"{no}동 경인항 물류", (c1, "#ffffff"))
     for c, L, Wd, side, no, col in EXTRA: house(c, L, Wd, side, no, col)
     # 부두 쪽 짐 상자 줄과 크레인
     n_ = 0

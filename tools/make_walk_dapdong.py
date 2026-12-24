@@ -706,7 +706,7 @@ for z_ in ZN:
         surface(W, rest, h2w(z_["h"]), BASE.get(z_["n"], z_["c"]), step=z_["step"] * (1.4 if z_["n"] in SPLIT else 1.0))
     wc = C[z_["wall"]]; runs = []
     for pts in ring_pts(z_["p"], 1.2):
-        run = []; pts = pts + [pts[0]]
+        run = []; segs_ = []; pts = pts + [pts[0]]
         for a, b in zip(pts[:-1], pts[1:]):
             if math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-3: continue
             ho, n, mid, isb = around(z_, a, b); hm = z_["h"](*mid); ok = False
@@ -728,7 +728,23 @@ for z_ in ZN:
                     ya, yb = Y(z_["h"](*a1)), Y(z_["h"](*b1)); d_ = (b1 - a1) / np.linalg.norm(b1 - a1) * .012; o0, o1 = n * -.02, n * .12; a_, b_ = a1 - d_, b1 + d_
                     Q_ = [(a_ + o0, ya), (b_ + o0, yb), (b_ + o1, yb), (a_ + o1, ya)]; W.quad(*[V3(p[0], y + .05, p[1]) for p, y in Q_], C["cope"])
                     for i_, j_ in ((2, 3), (0, 1)): (p0, y0), (p1, y1) = Q_[i_], Q_[j_]; W.quad(V3(p0[0], y0 - (.6 if i_ == 2 else .02), p0[1]), V3(p1[0], y1 - (.6 if i_ == 2 else .02), p1[1]), V3(p1[0], y1 + .05, p1[1]), V3(p0[0], y0 + .05, p0[1]), C["cope"])
-            if ok and z_["rail"] and not (z_["n"] == "plat" and S_(*mid) < -20.6):
+            segs_.append([tuple(a), tuple(b), bool(ok and z_["rail"] and not (z_["n"] == "plat" and S_(*mid) < -20.6)), bool(z_["rail"] == "iron" and not isb and hm - ho > .3 and not _OPN.contains(Point(*mid)))])
+        if z_["rail"] == "iron" and segs_:                                     # 쇠 울타리가 한 칸씩 끊겨 문짝처럼 서지 않게: 짧은 빈틈은 잇고, 홀로 남은 토막은 빼요
+            ln_ = [math.dist(q[0], q[1]) for q in segs_]; m_ = len(segs_)
+            def spans_(v):
+                o_, i_ = [], 0
+                while i_ < m_:
+                    if segs_[i_][2] == v: j_ = i_; o_.append((i_, (j_ := next((k for k in range(i_, m_) if segs_[k][2] != v), m_)))); i_ = j_
+                    else: i_ += 1
+                return o_
+            for i_, j_ in spans_(False):
+                if 0 < i_ and j_ < m_ and sum(ln_[i_:j_]) < 9 and all(q[3] for q in segs_[i_:j_]):
+                    for q in segs_[i_:j_]: q[2] = True
+            for i_, j_ in spans_(True):
+                if sum(ln_[i_:j_]) < 3.2:
+                    for q in segs_[i_:j_]: q[2] = False
+        for a, b, ok_, _ in segs_:
+            if ok_:
                 if not run: run.append(tuple(a))
                 run.append(tuple(b))
             else:

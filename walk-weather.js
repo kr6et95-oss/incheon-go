@@ -35,7 +35,7 @@ if (uWet + uSnowK > .001 && ${water} < .5) {
 export const PLAIN_SURFACE = `
 float pl_pane = 0.;
 #ifdef PANE
-pl_pane = step(.02, vPane);
+pl_pane = step(.02, vPane.x);
 #endif
 float pl_px = max(length(dFdx(vWalkPos)), length(dFdy(vWalkPos))); vec3 pl_n = normalize(cross(dFdx(vWalkPos), dFdy(vWalkPos)));
 if (walkWater < .5 && pl_px < 1.6) {   // 한 화소가 1.6 m 를 넘는 먼 곳은 건너뛰어요(가볍게)

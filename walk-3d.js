@@ -8,11 +8,12 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261224-w339";
+import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261224-w340";
 import { makeNightArt, townLamps, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261224-w329";
-import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, skyMaterial, createWeather, makeUmbrella, litPanes, findLamps, makeLampGlow } from "./walk-weather.js?v=20261223-w316";
+import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, skyMaterial, createWeather, makeUmbrella, findLamps, makeLampGlow } from "./walk-weather.js?v=20261224-w340";
+import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261223-w315";
-import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261224-w339";
+import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261224-w340";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261224-w329";
 import { createNote } from "./walk-note.js?v=20261213-w192";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261222-w312";
@@ -320,7 +321,16 @@ diffuseColor.a = opacity;
   bool cut = green > 1.032 && green < 1.12 && cool > .78 && cool < 1.02 && ink.r > .012;               // 다듬은 화강석(경계석·갓돌·디딤돌·축대)은 아주 옅은 풀빛을 섞어 두었어요
   bool tactile = floor_ && green > .62 && green < .78 && cool > .12 && cool < .31 && ink.r > .06;      // 노란 유도 블록
   bool soil = floor_ && !tactile && green > .62 && green < .8 && cool > .31 && cool < .58;             // 흙 마당
-  if (ink.r > .04 && green > .80 && green < .93 && cool > .47 && cool <= .57 && !(floor_ && cool < .48)) {   // 자연석: 얼룩과 잔금, 윗면에는 이끼 기운
+  bool brown = !flat_ && !brick && face.y < .012 && ink.r > .035 && ink.r > 1.42*ink.g && ink.r <= 2.6*ink.g && cool > .235;      // 갈색·붉은갈색 벽: 벽돌
+  bool plaster = !flat_ && !brown && !brick && !cut && face.y < .012 && ink.r > .10 && green > .70 && green < 1.12 && cool > .42 && cool < 1.35;      // 미색·잿빛 벽: 미장한 벽
+  if (brown || plaster) {
+    vec2 w = vec2(face.x > face.z ? vWalkPos.z : vWalkPos.x, vWalkPos.y); float px = max(fwidth(w.x), fwidth(w.y)), fine = 1. - smoothstep(.2, .9, px * 30.), mid_ = 1. - smoothstep(.03, .16, px);
+    float drip = portNoise(vec2(w.x * 2.3, w.y * .16)) * .6 + portNoise(vec2(w.x * 6.1, w.y * .33 + 7.)) * .4, blot = portNoise(w * .42) * .6 + portNoise(w * 1.5 + 5.) * .4;
+    if (brown) {
+      vec2 c = w / vec2(.24, .08); c.x += .5 * mod(floor(c.y), 2.); vec2 fp = max(fwidth(c), vec2(.0001)), b = .5 - abs(fract(c) - .5), wd = vec2(.022, .07); float seen = 1. - smoothstep(.16, .62, max(fp.x, fp.y)); vec2 j_ = 1. - smoothstep(wd - .48 * fp, wd + .48 * fp, b);
+      diffuseColor.rgb *= (.90 + .20 * blot) * (1. + (1. - smoothstep(.5, 2.2, max(fp.x, fp.y))) * (portHash(floor(c)) - .5) * .30); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.30, .28, .25) * (.5 + ink.r), seen * max(j_.x, j_.y) * .62);
+    } else diffuseColor.rgb *= (.90 + .18 * blot) * mix(1., .80 + .26 * drip, .65) * (1. + fine * ((portNoise(w * 31.) - .5) * .16 + (portNoise(w.yx * 57. + 3.) - .5) * .10)) * (1. - mid_ * .10 * (1. - smoothstep(.010, .022 + px, abs(fract(w.y / 3.05 + .13) - .5) * 3.05)));      // 빗물 자국, 거친 모래알, 층마다 옅은 줄눈
+  } else if (ink.r > .04 && green > .80 && green < .93 && cool > .47 && cool <= .57 && !(floor_ && cool < .48)) {   // 자연석: 얼룩과 잔금, 윗면에는 이끼 기운
     vec2 q = vWalkPos.xz + vWalkPos.y * vec2(.71, .53), r = vec2(vWalkPos.y * 1.3 + vWalkPos.x * .6, vWalkPos.z - vWalkPos.x * .5); float fine = 1. - smoothstep(.2, .9, max(fwidth(q.x), fwidth(q.y)) * 26.);
     float big = portNoise(q * 2.1) * .6 + portNoise(r * 3.7 + 4.) * .4; diffuseColor.rgb *= .78 + .42 * big + fine * ((portNoise(q * 23.) - .5) * .26 + (portNoise(r * 41.) - .5) * .16);
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.80, 1.02, .78), smoothstep(.35, .8, face.y) * smoothstep(.42, .72, portNoise(q * 1.3 + 8.)) * .8);
@@ -522,13 +532,13 @@ function addWaterShader(material, fixedY = null, port = false, plain = false) { 
     shader.uniforms.uNight = waterUniforms.uNight; shader.uniforms.uGlare = waterUniforms.uGlare; shader.uniforms.uSee = waterUniforms.uSee; shader.uniforms.uSeeTo = waterUniforms.uSeeTo; shader.uniforms.uBlock = waterUniforms.uBlock;
     if (port) Object.assign(shader.uniforms, nightUniforms, paveUniforms); Object.assign(shader.uniforms, wxUniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vWalkPos; uniform float uTime; uniform float uSway;\n#ifdef PANE\nattribute float pane; varying float vPane;\n#endif" + (port === "dapdong" ? TOWN_VERT_HEAD : ""))
+      .replace("#include <common>", "#include <common>\nvarying vec3 vWalkPos; uniform float uTime; uniform float uSway;\n#ifdef PANE\nattribute vec4 pane; varying vec4 vPane;\n#endif" + (port === "dapdong" ? TOWN_VERT_HEAD : ""))
       .replace("#include <begin_vertex>", SWAY_VERTEX)
       .replace("#include <project_vertex>", "#include <project_vertex>\nvWalkPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\n#ifdef PANE\nvPane = pane;\n#endif" + (port === "dapdong" ? TOWN_VERT : ""));
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
 #ifdef PANE
-varying float vPane;
+varying vec4 vPane;
 #endif
 varying vec3 vWalkPos; uniform float uTime; uniform float uWaterY; uniform float uWaterY2; uniform float uNight; uniform float uGlare; uniform float uSee; uniform float uBlock; uniform vec3 uSeeTo; float walkWater = 0.0, plGloss = 0.0; vec2 walkG = vec2(0.0);
 ${WX_HEAD}
@@ -547,7 +557,7 @@ if (walkWater > 0.5) {
   walkG = wp * (walkWave(p, vec2(0.8, 0.6), 0.9, 1.5, 0.11) * exp(-wf * wf * .8) + walkWave(p, vec2(-0.5, 0.866), 1.7, 2.0, 0.06) * exp(-wf * wf * 2.9)
         + walkWave(p, vec2(0.95, -0.31), 3.1, 2.8, 0.03) * exp(-wf * wf * 9.6) + walkWave(p, vec2(-0.2, -0.98), 5.3, 3.6, 0.016) * exp(-wf * wf * 28.));
   diffuseColor.rgb *= 1.0 + 0.35 * (walkG.x + walkG.y);
-}${plain ? PLAIN_SURFACE : ""}`)
+}${plain ? PLAIN_SURFACE : ""}${PANE_DAY}`)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nif (walkWater > 0.5) roughnessFactor = 0.1; roughnessFactor = mix(roughnessFactor, .20, plGloss);")
       .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nif (walkWater > 0.5) metalnessFactor = 0.0;")
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
@@ -566,7 +576,7 @@ if (uNight > 0.0) {   // 밤: 가로등 유리(연노랑)는 환하게, 한옥 �
   totalEmissiveRadiance += (vec3(1.0, 0.8, 0.45) * lampC * 3.5 * (1.0 - 0.75 * uGlare) + vec3(1.0, 0.78, 0.5) * paper * 0.35) * uNight;${port ? nightLamp("3.2", "8.5", "2.6") + nightProjector : ""}
 
 #ifdef PANE
-if (vPane > .02 && uNight > .01 && walkWater < .5) { float id_ = fract(vPane * 7.31), lit_ = step(vPane, .47); vec3 tone_ = id_ < .6 ? vec3(1., .70, .36) : id_ < .85 ? vec3(1., .86, .62) : vec3(.72, .86, 1.); vec2 pw_ = vec2(vWalkPos.x + vWalkPos.z, vWalkPos.y); totalEmissiveRadiance += tone_ * lit_ * (.55 + .5 * id_) * (.72 + .4 * wxNoise(pw_ * 1.3)) * uNight; diffuseColor.rgb *= 1. - .5 * uNight; }   // 밤: 창마다 따로 켜지고 꺼져요
+if (vPane.x > .02 && uNight > .01 && walkWater < .5) { float id_ = fract(vPane.x * 7.31), lit_ = step(vPane.x, .47); vec3 tone_ = id_ < .6 ? vec3(1., .70, .36) : id_ < .85 ? vec3(1., .86, .62) : vec3(.72, .86, 1.); vec2 pw_ = vec2(vWalkPos.x + vWalkPos.z, vWalkPos.y); totalEmissiveRadiance += tone_ * lit_ * (.55 + .5 * id_) * (.72 + .4 * wxNoise(pw_ * 1.3)) * uNight; diffuseColor.rgb *= 1. - .5 * uNight; }   // 밤: 창마다 따로 켜지고 꺼져요
 #endif
 
 }`)
@@ -646,6 +656,11 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
         else { upper.set(cell, [wallLo[cell], wallHi[cell]]); wallLo[cell] = l; wallHi[cell] = h; }
         return;
       }
+    }
+    if (wallHi[cell] !== NOV && (l > wallHi[cell] + 200 || h < wallLo[cell] - 200)) {   // 길턱 옆면과 머리 위 간판·들보처럼 2 m 넘게 떨어진 벽은 한 덩어리로 묶지 않아요(묶으면 그 사이로 지나갈 수 없어요)
+      let u = upper.get(cell); if (!u) upper.set(cell, u = [32767, NOV]); if (h > topY[cell]) topY[cell] = h;
+      for (let k = 2; k < u.length; k += 2) if (l < u[k + 1] + 200 && h > u[k] - 200) { if (l < u[k]) u[k] = l; if (h > u[k + 1]) u[k + 1] = h; return; }
+      u.push(l, h); return;
     }
     if (l < wallLo[cell]) wallLo[cell] = l; if (h > wallHi[cell]) wallHi[cell] = h; if (h > topY[cell]) topY[cell] = h;
   };
@@ -749,13 +764,15 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   const dropAt = (x, z, hint = 0) => {
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
     if (i < 0 || j < 0 || i >= W || j >= H) return hint;
-    const cell = j * W + i; let best = null;
+    const cell = j * W + i; let best = null, shut = null;
     for (let k = 0; k < LAYERS; k++) {
       const yc = layers[cell * LAYERS + k];
-      if (yc === NOV || walled(cell, yc)) continue;
+      if (yc === NOV) continue;
       const y = yc / 100;
+      if (walled(cell, yc)) { if (Math.abs(y - hint) < .8) shut = y; continue; }
       if (best === null || Math.abs(y - hint) < Math.abs(best - hint)) best = y;
     }
+    if (shut !== null && (best === null || Math.abs(best - hint) > 2)) return shut;   // 바로 그 높이의 바닥이 간판 기둥 따위로 막힌 칸이면, 머리 위 지붕으로 올려 보내지 않아요
     return best ?? hint;
   };
   // 갇혔을 때 꺼내 줄 곳: (x, z) 둘레를 점점 넓게 살펴 디딜 수 있는 가장 가까운 칸 [x, z, 높이] (없으면 null)

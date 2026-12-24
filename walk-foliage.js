@@ -2,7 +2,7 @@
 // 자리와 종류는 장면 모형의 extras.foliage 에 있어요: { trees: [[x, y, z, 키, 종류]], bushes: [[x, y, z, 반지름, 높이 비율, 종류, 색, 방향]] }
 import * as THREE from "three";
 import { nightUniforms, NIGHT_HEAD, nightLamp } from "./walk-night.js?v=20261224-w329";
-import { wxUniforms } from "./walk-weather.js?v=20261223-w316";
+import { wxUniforms } from "./walk-weather.js?v=20261224-w340";
 
 const CELL = { broad: 0, fine: 1, needle: 2, blossom: 3, azalea: 4, hedge: 5, bark: 6, grass: 7, reed: 8 };
 const TREES = ["zelkova", "pine", "cherry", "blossom", "maple", "redmaple", "ginkgo", "plane", "bonsai", "ginkgot", "oldpine"];   // bonsai: 다듬은 정원 소나무(납작한 잎 구름) · ginkgot: 가지치기한 길가 은행나무(달걀꼴) · oldpine: 층층이 구름처럼 퍼진 큰 소나무
@@ -313,6 +313,7 @@ if (vLeafy.x > .5 && vLeafy.x < 2.5) { vec3 eye_ = cameraPosition - vWalkPos; fl
   diffuseColor.rgb *= vLeafy.y;
   if (uWet > 0.) diffuseColor.rgb *= 1. - .22 * uWet;
   if (uSnowK > 0. && vLeafy.x > .5) { vec3 up_ = normalize((vec4(normalize(vNormal), 0.) * viewMatrix).xyz); float lay_ = fract(sin(dot(floor(vWalkPos * 5.), vec3(12.9, 78.2, 37.7))) * 43758.5); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .68, .78) * (.72 + .5 * vLeafy.y * max(tex.g, .45)), uSnowK * smoothstep(.30, .75, up_.y * .8 + vLeafy.y * .25 + (lay_ - .5) * .35)); } }   // 눈: 하늘을 보는 잎에 소복이
+if (vLeafy.x < .5 && uSee > 0.) { vec2 r2_ = uSeeTo.xz - cameraPosition.xz, p2_ = vWalkPos.xz - cameraPosition.xz; float d2_ = dot(p2_, r2_) / max(dot(r2_, r2_), 1.); if (d2_ > 0. && d2_ < .93) { float of_ = length(p2_ - r2_ * d2_), ra_ = (.55 + 1.5 * (1. - d2_)) * uSee; if (of_ < ra_ && smoothstep(.55 * ra_, ra_, of_) <= fract(52.982 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))))) discard; } }   // 카메라와 미추 사이의 줄기는 밑동까지 통째로 옅게: 위만 지워져 통나무처럼 남지 않아요
 if (vLeafy.x < .5) { float nc_ = max(distance(vWalkPos.xz, cameraPosition.xz), distance(vWalkPos, cameraPosition) * .42); if (nc_ < 4.2 && smoothstep(1.8, 4.2, nc_) <= fract(52.982 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))))) discard; }   // 카메라 코앞의 줄기도 옅게: 잘린 통나무처럼 화면을 막지 않아요
 if (vLeafy.x > .5) { float nc_ = distance(vWalkPos, cameraPosition); float nr_ = mix(3.6, 11., uInLeaf); if (nc_ < nr_ && smoothstep(nr_ * mix(.4, .62, uInLeaf), nr_, nc_) <= fract(52.982 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715))))) discard; }   // 카메라 바로 앞의 잎은 옅게: 화면이 나뭇잎으로 가득 차지 않아요. 카메라가 나무 갓 속에 들어가면 더 멀리까지 걷어 내요
 ${sight}`)
