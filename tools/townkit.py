@@ -139,7 +139,7 @@ class Town:
         s.G, s.GN, s.D = Mesh(), Mesh(), Mesh()                                # 땅·지붕·큰 물건 / 먼 배경 / 가까이서만 그리는 잔손질
         s.R = Rnd(seed); s.signs, s.lamps, s.shopglow, s.fences, s.cars, s.lines = [], [], [], [], [], []; s.nb = 0; s.walls = []; s.solid = []; s.raster = []
         s.pilfloor = {}; s.inside = {}
-        s.parked = []; s.road = None; s.hf = None; s.near = near                                                          # near(x, z) → 0 자세히 · 1 조금 · 2 먼 곳
+        s.parked = []; s.road = None; s.walkway = None; s.hf = None; s.near = near                                                          # near(x, z) → 0 자세히 · 1 조금 · 2 먼 곳
     # ── 작은 물건 ──
     def sign(s, fr, x, y, z, w, h, t, col, vertical=False, back=False, sub=None):
         if t in NCOL: col = NCOL[t][int(abs(x * 7 + y * 3)) % 2] if not sub else col
@@ -226,11 +226,13 @@ class Town:
     def shopfront(s, F, fr, L, y0, h0, wall, seed, det, market=False, entr=True, hf=None, lift=.05):
         """1층 가게 줄: 유리 가게·셔터·드나드는 문 + 간판 + 차양. fr: 벽 가운데(바깥을 보는 틀), L: 벽 길이"""
         R = s.R; x = -L / 2; units = []; ew = 1.5 if entr and L > 7.5 else 0; ex = R.pick((0, 1))
-        rest = L - ew; n = max(1, int(round(rest / R.u(3.6, 5.4)))); w = rest / n; order = [("e", ew)] if ew and ex == 0 else []
+        sl_ = 0.0 if hf is None else abs(hf(*fr.uv(-L / 2 + .3, .4)) - hf(*fr.uv(L / 2 - .3, .4))) / max(L, 1.0)     # 앞길의 기울기
+        rest = L - ew; n = max(1, int(round(rest / (R.u(3.6, 5.4) if sl_ < .07 else R.u(2.7, 3.4))))); w = rest / n; order = [("e", ew)] if ew and ex == 0 else []
         order += [("s", w)] * n; order += [("e", ew)] if ew and ex == 1 else []
         for kind, ww in order:
             a, b = fr.uv(x, 0), fr.uv(x + ww, 0); g = .16 if ww > 2 else .05; pa, pb = fr.uv(x + g, 0), fr.uv(x + ww - g, 0); yt = y0 + h0
-            yb = y0 if hf is None else min(y0, max(hf(*fr.uv(x + g, .3)), hf(*fr.uv(x + ww - g, .3))) + lift)           # 비탈길: 가게마다 바닥을 길 높이에 맞춰요
+            if hf is not None: e0_, em_, e1_ = (hf(*fr.uv(x + v_, .3)) for v_ in (g, ww / 2, ww - g)); gf_ = max(em_, max(e0_, e1_) - .38) + lift
+            yb = y0 if hf is None else min(gf_, yt - 2.35) if gf_ > y0 else gf_           # 비탈길: 가게마다 문 앞 길 높이에 바닥을 맞춰요(높은 쪽은 조금 묻히고 낮은 쪽은 받침이 보여요). 길이 건물 바닥보다 높으면 문턱도 올려요
             ys_ = yb - .6 if hf is None else min([yb] + [hf(*fr.uv(x + ww * k_ / 2, e_)) for k_ in range(3) for e_ in (.0, .3)]) - .45      # 받침은 가장 낮은 땅 밑까지: 가파른 길가 가게의 낮은 쪽이 떠 보이지 않게
             F.quad(a, pa, ys_, yt, wall, 0, ch=2.9, seed=seed); F.quad(pb, b, ys_, yt, wall, 0, ch=2.9, seed=seed); F.quad(pa, pb, ys_, yb, shade(CONC, .1), 0, seed=seed); hh = yt - yb; hg = min(hh, 3.7)
             if hh > hg + .05: F.quad(pa, pb, yb + hg, yt, wall, 0, v0=1, ch=2.9, seed=seed)
@@ -333,6 +335,20 @@ class Town:
         """문 앞 디딤돌 계단: 문턱(ytop)에서 길(ybot)까지"""
         col = col or COPE; g_ = lambda z: min(s.hf(*fr.uv(x + e, z)) for e in (-w / 2, 0, w / 2)) if s.hf is not None else ybot
         d = ytop - min(ybot, g_(z0 + .9) if s.hf is not None else ybot); n = max(1, int(math.ceil(d / .19))); r_ = d / n
+        if s.hf is not None and s.walkway is not None and n * .27 > 1.1:        # 문턱이 높은데 바로 앞이 보도·골목이면: 길을 막고 내려오는 대신 벽을 따라 옆으로 내려오는 계단
+            q_ = [k_ for k_ in np.arange(.5, n * .27 + .3, .25) if s.walkway.contains(_Pt(*fr.uv(x, z0 + k_)))]
+            if q_:
+                dp = max(.85, min(1.25, q_[0] + .55)); hg = lambda u: max(s.hf(*fr.uv(u, z0 + .2)), s.hf(*fr.uv(u, z0 + dp))); lg = lambda u: min(s.hf(*fr.uv(u, z0 + .05)), s.hf(*fr.uv(u, z0 + dp)))
+                sg = max((1, -1), key=lambda q: hg(x + q * (w / 2 + 1.6))); fr.box(s.G, x - w / 2 - .1, x + w / 2 + .1, lg(x) - .5, ytop, z0, z0 + dp, col); u = x + sg * (w / 2 + .1); y = ytop
+                for i in range(30):
+                    y -= .185; c0, c1 = sorted((u, u + sg * .28))
+                    if y - lg((c0 + c1) / 2) < .05: break
+                    fr.box(s.G, c0, c1, lg((c0 + c1) / 2) - .5, y, z0, z0 + dp, col); u += sg * .28
+                zr = z0 + dp - .06; c = PL("#8f979c"); P_ = [(x - sg * (w / 2), ytop), (x + sg * (w / 2 + .1), ytop), (u, y + .185)]                       # 바깥쪽 난간
+                for (u0, v0_), (u1, v1_) in zip(P_[:-1], P_[1:]):
+                    for h_ in (.9, .5): s.G.beam(fr.p(u0, v0_ + h_, zr), fr.p(u1, v1_ + h_, zr), .045, .045, c)
+                for u0, v0_ in P_: s.G.beam(fr.p(u0, v0_ - .05, zr), fr.p(u0, v0_ + .9, zr), .05, .05, c)
+                e0, e1 = fr.uv(P_[0][0], zr), fr.uv(P_[1][0], zr); s.fences.append([round(float(v), 2) for v in (*e0, *e1)] + [round(ytop - 1, 2), round(ytop + 1.4, 2)]); return
         for i in range(26):                                                     # 땅이 앞으로 더 내려가면 단을 더 놓고, 밑면은 늘 땅속까지: 비탈에서 계단이 공중에 뜨지 않아요
             y = ytop - i * r_; z = z0 + i * .27; gy = min(g_(z), g_(z + .5))
             if i and y - gy < .06 or i and s.road is not None and s.road.contains(_Pt(*fr.uv(x, z + .2))): break
@@ -460,7 +476,7 @@ class Town:
                 ds_ = s.door_sides(r, Ls, [Ls[q] > 16 for q in range(n)], y0)
                 for k in ds_:
                     if Ls[k] < 9: continue
-                    nn, tt = out_n(r[k], r[(k + 1) % n]); fr = Fr((np.array(r[k]) + np.array(r[(k + 1) % n])) / 2, tt, nn); fr.box(m, -3.0, 3.0, y0, y0 + 3.35, .0, .10, shade(wall, .16), skip="bd"); s.entrance(F, np.array(fr.uv(-Ls[k] / 2, .10)), np.array(fr.uv(Ls[k] / 2, .10)), y0, hf, wall, seed + k)
+                    nn, tt = out_n(r[k], r[(k + 1) % n]); fr = Fr((np.array(r[k]) + np.array(r[(k + 1) % n])) / 2, tt, nn); xe_ = s.door_at(fr, Ls[k], y0, 3.4)[0]; fr.box(m, xe_ - 3.0, xe_ + 3.0, y0, y0 + 3.35, .0, .10, shade(wall, .16), skip="bd"); s.entrance(F, np.array(fr.uv(-Ls[k] / 2, .10)), np.array(fr.uv(Ls[k] / 2, .10)), y0, hf, wall, seed + k)
             s.flat_roof(F, m, poly, H_, wall, max(1, det), seed, clutter=False); top = H_ + .8
         elif kind == "church":
             wall = R.pick((BRICK[0], BRICK[3], STUC[2])); H_ = y0 + max(2, floors) * 3.2; c, t, L, W = obb(poly)

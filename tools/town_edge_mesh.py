@@ -31,7 +31,8 @@ def H(x, z):
     for k in tr.query(Point(x, z), predicate="intersects"):
         a, b, c = T[k]; d = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]); u = ((x - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (z - a[2])) / d; v = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / d; r.append(a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1]))
     return r
-for L in RINGS:
+RID = []                                                                     # 점마다 어느 고리인지
+for iL_, L in enumerate(RINGS):
     m = int(L.length / 2)
     for a in range(m):
         q, q2 = L.interpolate(L.length * a / m), L.interpolate(min(L.length, L.length * a / m + .3)); d = np.array([q2.x - q.x, q2.y - q.y]); d /= np.linalg.norm(d) + 1e-9; best = None
@@ -44,9 +45,26 @@ for L in RINGS:
             if best is not None: break
         if best is None: miss += 1; continue
         out.append([round(q.x, 2), round(q.y, 2), round(float(best), 3)])
+        RID.append((iL_, L.length * a / m))
 # 튀는 값(담·계단 위)은 이웃 가운데 값으로
 A = np.array(out); h = A[:, 2].copy()
 for i in range(len(A)): w = [j for j in range(i - 3, i + 4) if 0 <= j < len(A) and np.hypot(*(A[j, :2] - A[i, :2])) < 12]; md = np.median(A[w, 2]); h[i] = md if abs(A[i, 2] - md) > 1.4 else A[i, 2]
+# 바닥 없이 지붕만 잡힌 자리(울타리에 걸친 건물 밑): 양옆보다 2 m 넘게 솟으면 양옆 땅을 곧게 이어요
+from scipy.spatial import cKDTree
+RID = np.array(RID); nsp = 0
+for g_ in range(len(RINGS)):
+    ix = np.flatnonzero(RID[:, 0] == g_)
+    if len(ix) < 30 or Polygon(RINGS[g_]).area < 20000: continue
+    u_, y_, L_ = RID[ix, 1], h[ix].copy(), RINGS[g_].length; ok = np.ones(len(ix), bool)
+    cy_ = T.mean(1); low_ = cKDTree(cy_[:, [0, 2]])                          # 둘레 16 m 안의 낮은 땅보다 5 m 넘게 솟은 자리도 지붕이에요(긴 건물)
+    for i, q_ in enumerate(low_.query_ball_point(A[ix, :2], 16.0)):
+        if len(q_) > 8 and y_[i] > np.percentile(cy_[q_, 1], 4) + 5.0: ok[i] = False
+    for _ in range(3):
+        for i in range(len(ix)):
+            d_ = (u_ - u_[i] + L_ / 2) % L_ - L_ / 2; a_, b_ = y_[ok & (d_ < -2) & (d_ > -26)], y_[ok & (d_ > 2) & (d_ < 26)]
+            if ok[i] and len(a_) and len(b_) and y_[i] > max(np.percentile(a_, 20), np.percentile(b_, 20)) + 2.0 + .06 * 26: ok[i] = False
+    if (~ok).any(): nsp += int((~ok).sum()); uu = np.r_[u_[ok] - L_, u_[ok], u_[ok] + L_]; yy = np.tile(y_[ok], 3); h[ix[~ok]] = np.interp(u_[~ok], uu, yy)
+print("roof spikes on the edge", nsp)
 out = [[p[0], p[1], round(float(v), 3)] for p, v in zip(out, h)]; rd = lambda L: [[round(a, 2), round(b, 2)] for a, b in list(L.coords)[:-1]]
 # 테두리(rim): 1 m 마다 가장자리 바닥의 진짜 높이. make_town 이 두 땅 사이에 남는 턱을 이 선을 따라 옹벽 띠로 막아요
 rim = []; OA = np.array(out)
@@ -61,6 +79,7 @@ for L in RINGS:
                     r = H(x, z)
                     if r: rf = OA[int(np.hypot(OA[:, 0] - q.x, OA[:, 1] - q.y).argmin()), 2]; lo = min(r, key=lambda v: abs(v - rf)); y = round(float(max(v for v in r if abs(v - lo) < .6)), 3)      # 겹친 바닥 가운데 이음 높이에 가까운 것
             if y is not None: break
+        if y is not None and y > OA[int(np.hypot(OA[:, 0] - q.x, OA[:, 1] - q.y).argmin()), 2] + 1.8: y = None
         row.append([round(q.x, 2), round(q.y, 2), y])
     rim.append(row)
 # 울타리 안인데 바닥이 하나도 없는 자리(gaps): 0.5 m 칸마다 [x, z, 둘레 바닥 높이]. make_town 이 풀밭으로 메워요
@@ -78,3 +97,9 @@ if len(c5):
     near = vt[(np.abs(vt[:, 0:1] - ((c5[None, :, 1] + .5) * .5 + bx)).min(1) < 6)] if len(c5) < 400 else vt; tk = cKDTree(near[:, [0, 2]])
     for j, i in c5: x, z = (i + .5) * .5 + bx, (j + .5) * .5 + bz; d, k = tk.query((x, z), k=12); y = near[k, 1]; gp.append([round(x, 2), round(z, 2), round(float(np.min(y[y < y.min() + .8].mean())), 2)])
 json.dump({"gaps": gp, "rim": rim, "pts": out, "keep": [[rd(u.exterior)] + [rd(i) for i in u.interiors] for u in UP]}, open(os.path.join(HERE, "data", f"town_edge_{name}.json"), "w"), separators=(",", ":")); print(name, "area", round(U.area), "pieces", [round(u.area) for u in UP], "holes", [round(Polygon(i).area) for u in UP for i in u.interiors], "pts", len(out), "missed", miss, np.round(np.percentile(h, [0, 5, 50, 95, 100]), 2))
+# 울타리 안쪽 16 m 띠의 낮은 바닥 높이(1 m 칸): 둘레 동네가 이음매 밑에 까는 판이 옛 바닥을 뚫고 나오지 않게 make_town 이 읽어요
+import shapely
+x0, z0, x1, z1 = (int(v) for v in U.bounds); gx, gz = np.arange(x0 - 1, x1 + 2), np.arange(z0 - 1, z1 + 2); XX, ZZ = np.meshgrid(gx, gz); in_ = shapely.contains_xy(U, XX, ZZ) & (shapely.distance(U.boundary, shapely.points(XX, ZZ)) < 16); LOW = np.full(XX.shape, np.nan, np.float32); jj, ii = np.nonzero(in_); qi, ti = tr.query(shapely.points(XX[jj, ii].astype(float), ZZ[jj, ii].astype(float)), predicate="intersects")
+a, b, c = T[ti, 0], T[ti, 1], T[ti, 2]; x, z = XX[jj, ii][qi], ZZ[jj, ii][qi]; d = (b[:, 0] - a[:, 0]) * (c[:, 2] - a[:, 2]) - (c[:, 0] - a[:, 0]) * (b[:, 2] - a[:, 2]); u = ((x - a[:, 0]) * (c[:, 2] - a[:, 2]) - (c[:, 0] - a[:, 0]) * (z - a[:, 2])) / d; v = ((b[:, 0] - a[:, 0]) * (z - a[:, 2]) - (x - a[:, 0]) * (b[:, 2] - a[:, 2])) / d
+y = a[:, 1] + u * (b[:, 1] - a[:, 1]) + v * (c[:, 1] - a[:, 1]); lo = np.full(len(jj), np.inf); np.minimum.at(lo, qi, y); lo[~np.isfinite(lo)] = np.nan; LOW[jj, ii] = lo
+np.savez_compressed(os.path.join(HERE, "data", f"town_low_{name}.npz"), x0=gx[0], z0=gz[0], h=np.round(LOW, 2).astype(np.float16)); print("low band", int(np.isfinite(LOW).sum()), "of", int(in_.sum()))

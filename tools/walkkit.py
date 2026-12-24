@@ -88,8 +88,12 @@ def stone_wall(m, a, b, y0, h, col, col2, block=1.2, thick=0.8, cap=None, rnd=No
         c = (a + b) / 2; m.box((c[0], y0 + h, c[1]), (L + 0.1, 0.18, thick + 0.12), cap, yaw=yaw)
 
 
+RAILS = []                                                                    # 세운 난간의 자리(걸을 곳 지도에서 막을 줄): [x0, z0, x1, z1, 아래, 위]
+
+
 def railing(m, pts, y, h, col, post=1.5, w=0.05, bars=2):
     """난간: 기둥 + 가로대. pts = [(x, z), ...]"""
+    RAILS.extend([round(float(v), 2) for v in (*p, *q, y - .3, y + h + .2)] for p, q in zip(pts[:-1], pts[1:]))
     for a, b in zip(pts[:-1], pts[1:]):
         a, b = np.asarray(a, float), np.asarray(b, float); L = np.hypot(*(b - a)); n = max(1, int(np.ceil(L / post)))
         for k in range(n + 1):

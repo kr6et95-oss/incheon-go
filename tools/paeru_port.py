@@ -12,6 +12,7 @@ from shapely.prepared import prep
 HALL = [(-363.4, -185.9), (-319.2, -202.2), (-225.0, 51.8), (-269.0, 68.1)]            # 상상플랫폼 바닥 네 귀퉁이
 
 
+def H3(h): return [int(h[k:k + 2], 16) / 255 for k in (1, 3, 5)]
 def tracks(rail, out, main):
     """바깥으로 드러난 철길만: 큰길 밑으로 지나는 지하철 선은 빼요"""
     L = []; mz = main.buffer(9)
@@ -78,6 +79,7 @@ def make(g):
 
     hq = list(S["hotel"].simplify(.3).exterior.coords)[:-1]; W.raster.append((hq, hf(*hq[0]) + 40)); [F1(hq[i], hq[(i + 1) % len(hq)]) for i in range(len(hq))]      # 호텔 자리: 벽만 막아요(겉모습은 따로)
     hp = lambda x, z: (143.0 - .824 * x + .566 * z, 361.0 - .566 * x - .824 * z); f = Fr(hp(0, -19.1), (.824, .566)); yy = hf(*hp(0, 0)) - .1; prof = [(-25.2, 6.5), (-22, 7.5), (-4, 10.3), (15, 11.5), (20.5, 10.5), (24.2, 9.1)]; GP = M("#8b8d91", "panel")   # 호텔 낮은 층의 뒷벽(원래 모형은 공원 쪽만 있어 뒤가 뚫려 있었어요)
+    for in_ in (0, .5, 1.0): c_ = [hp(*q_) for q_ in ((-24.2 + in_, 13.8 - in_), (25.2 - in_, 13.8 - in_), (25.2 - in_, -19.0 + in_), (-24.2 + in_, -19.0 + in_))]; [F1(a_, b_) for a_, b_ in zip(c_, c_[1:] + c_[:1])]      # 호텔 속(빈 껍데기)으로 들어가지 못하게
     for (u0, h0), (u1, h1) in zip(prof[:-1], prof[1:]): f.quad(G, [(u0, yy - .4, 0), (u1, yy - .4, 0), (u1, yy + h1, 0), (u0, yy + h0, 0)], GP)
     f.box(G, -25.2, 24.2, yy - .4, yy + .5, -.05, .12, CO, skip="b"); W.F.quad(f.uv(-22, .05), f.uv(20, .05), yy + 4.4, yy + 6.2, GP, "glass", cw=2.8, ch=1.8, seed=12, sash="black")
     for u in (-16, -9, 6, 13): f.box(DT, u - 1.6, u + 1.6, yy, yy + 3.1, .02, .1, PL("#5a6266"), skip="b"); [f.box(DT, u - 1.6, u + 1.6, yy + v, yy + v + .05, .1, .13, PL("#3f4649")) for v in np.arange(.3, 3.0, .38)]
@@ -106,16 +108,18 @@ def make(g):
         [bench(*f.uv(a, .0), f.yaw()) for a in (-1.3, 1.3)]
     def truck(x, z, d, col, name):
         """먹거리 수레차(이름 없는 가게)"""
-        f = Fr((x, z), d); yy = hf(x, z) + .1; c, wt = PL(col), PL("#f1efe8"); f.box(G, -2.2, 1.5, yy + .45, yy + 2.6, -.95, .95, c, top=wt); f.box(G, 1.5, 2.7, yy + .45, yy + 1.35, -.9, .9, c); f.box(G, 1.5, 2.35, yy + 1.35, yy + 2.05, -.85, .85, PL("#2c3a44"), top=c)
-        for a in (-1.4, 1.9):
-            for b in (-.82, .82): W.wheel(G, Fr(f.uv(a, b), f.t), *f.uv(0, 0), .0, .33) if False else f.box(G, a - .33, a + .33, yy, yy + .62, b - .12, b + .12, BK)
+        f = Fr((x, z), d); yy = hf(x, z) + .1; c, wt = PL(col), PL("#f1efe8"); f.box(G, -2.45, .82, yy + .74, yy + 2.62, -.93, .93, c, top=wt); [f.box(G, -2.5, .86, yy + v, yy + v + .06, -.96, .96, wt) for v in (.74, 2.56)]      # 1톤 화물차 짐칸을 가게로 꾸민 수레차
+        from make_parked import truck as body_; from glbkit import Mesh as M3_; import walkkit as WK_; q_ = M3_(); body_(q_, [float(v) for v in H3(col)]); q_.c = [M([float(v) for v in c_[:3]], "plain") for c_ in q_.c]; WK_.place(G, q_, x, yy, z, f.yaw())
         f.box(G, -1.8, 1.1, yy + 1.25, yy + 2.15, .96, .99, PL("#4b3a2c"), skip="b"); f.box(G, -1.9, 1.2, yy + 1.12, yy + 1.2, .95, 1.4, wt, skip=""); q = [f.p(-1.95, yy + 2.2, .97), f.p(1.25, yy + 2.2, .97), f.p(1.25, yy + 2.55, 2.1), f.p(-1.95, yy + 2.55, 2.1)]
         G.quad(*q, c); G.quad(*q[::-1], wt); W.sign(f, -.35, yy + 2.86, .9, 2.9, .5, name, (col, "#ffffff")); f.box(G, -1.85, 1.15, yy + 2.6, yy + 3.1, .8, .88, c, skip=""); a, b = f.uv(-2.2, 0), f.uv(2.7, 0); F1(a, b)
         for i in range(2):
             u = -1.5 + i * 2.2; o = f.uv(u, 3.6); K.cone_(G, *o, yy, .05, .05, 2.35, PL("#d6d9d8"), n=6); K.cone_(G, *o, yy + 2.0, 1.5, .06, .5, PL(("#e8e2d2", col)[i % 2]), n=10); K.cone_(G, *o, yy + .7, .5, .5, .05, wt, n=12); post(*o, .55, yy)
             for v in (0, 2.1, 4.2): W.tank and K.cone_(DT, o[0] + .85 * math.cos(v), o[1] + .85 * math.sin(v), yy, .17, .2, .45, PL("#7a5a3c"), n=8)
     qd = lambda u, off: (lambda p, d: (p + (np.array([-d[1], d[0]]) if OUT.contains(Point(p + np.array([-d[1], d[0]]) * 3)) else np.array([d[1], -d[0]])) * off, d))(np.array(Q.interpolate(u).coords[0]), (lambda a, b: (b - a) / np.linalg.norm(b - a))(np.array(Q.interpolate(u).coords[0]), np.array(Q.interpolate(u + 1).coords[0])))
-    for i, u in enumerate(S["quay_rest"]): p, d = qd(u, 9.0); rest(*p, d, i)
+    LANE = unary_union([g["ALC"], g["MAINC"]]); clear_lane = lambda u, offs, r: next((o for o in offs if LANE.distance(Point(qd(u, o)[0])) > r), None)      # 찻길 위에 서지 않게 비켜 놓을 자리
+    for i, u in enumerate(S["quay_rest"]):
+        o = clear_lane(u, (9.0, 7.0, 5.4, 12.0, 14.5, 17.0), 2.4)
+        if o is not None: p, d = qd(u, o); rest(*p, d, i)
     for (u, off, col, nm) in S["trucks"]: p, d = qd(u, off); truck(*p, -d if (np.array([-d[1], d[0]]) @ (np.array(Q.interpolate(u).coords[0]) - p)) < 0 else d, col, nm)
     for (x, z), yaw, w_, tx, sb in S["boards"]:                              # 안내판
         f = Fr((x, z), (math.cos(yaw), math.sin(yaw))); yy = hf(x, z) + .1; [f.box(G, a - .06, a + .06, yy - .2, yy + 2.2, -.06, .06, PL("#4b5459")) for a in (-w_ / 2, w_ / 2)]; f.box(G, -w_ / 2 - .1, w_ / 2 + .1, yy + .95, yy + 2.25, -.05, .05, PL("#e9ece8"), skip="")
@@ -253,6 +257,41 @@ def make(g):
     for i in range(4):                                                        # 채소 심은 나무 상자
         q = np.array([101.2, 96.8]) + nc * (i * 1.9); f = Fr(q, nc); y = yc(*q); f.box(G, -.8, .8, y - .3, y + .42, -.45, .45, M("#a98458", "wood"), top=PL("#5c4a36")); [bush_mark(G, *(lambda o: (o[0], y + .4, o[1]))(f.uv(e, 0)), .3, "shrub" if i % 2 else "grass", .8) for e in (-.5, 0, .5)]; post(*q, .7, y)
     for u in (0, 1, 2): q = np.array([121.0, 84.6]) + np.array([.97, .26]) * u * 4.2; f = Fr(q, np.array([.97, .26])); y = yc(*q); f.box(G, -1.1, 1.1, y - .4, y + .5, -.45, .45, M("#c6c1b5", "stone"), top=PL("#6a5540")); [bush_mark(G, *(lambda o: (o[0], y + .48, o[1]))(f.uv(e, 0)), .42, "azalea" if u % 2 == 0 else "shrub", .85) for e in (-.7, 0, .7)]; F1(f.uv(-1.1, 0), f.uv(1.1, 0))
+    # ── 남은 빈 마당: 컨테이너 줄, 노란 칸 그림, 화분 쉼터, 짐받이 더미, 높은 조명탑 ─────────────────────────────
+    CT = ("#8f4a3a", "#3f6f86", "#c7a24a", "#5f7a5c", "#9aa3a6", "#a8643f"); nd = 0; rs = K.Rnd(77)
+    def container(x, z, d, yy, col, L_=12.2):
+        f = Fr((x, z), d); f.box(G, -L_ / 2, L_ / 2, yy, yy + 2.6, -1.22, 1.22, M(col, "rib"), top=M(col, "rib"), skip=""); DK_ = PL("#3a3d40")
+        for e in (-L_ / 2, L_ / 2): [f.box(DT, e - .09, e + .09, yy, yy + 2.62, b - .09, b + .09, DK_) for b in (-1.2, 1.2)]
+        sg = 1; [f.box(DT, L_ / 2 + .01, L_ / 2 + .05, yy + .1, yy + 2.5, b - .03, b + .03, PL("#d3d6d5"), skip="") for b in (-.75, -.25, .25, .75)]
+    def slots(x, z, d, n):
+        """바닥에 그린 컨테이너 자리: 노란 네모 칸과 번호 자리"""
+        f = Fr((x, z), d)
+        for k in range(n + 1): v = (k - n / 2) * 3.0; strip(f.uv(-6.4, v), f.uv(6.4, v), .12, YL, lift=.05)
+        for u in (-6.4, 6.4): strip(f.uv(u, -n * 1.5), f.uv(u, n * 1.5), .12, YL, lift=.05)
+        for k in range(n): v = (k - n / 2 + .5) * 3.0; strip(f.uv(4.9, v), f.uv(5.9, v), 1.0, YL, lift=.05)
+    def pallets(x, z, d):
+        f = Fr((x, z), d); yy = hf(x, z) + .03
+        for a, b, n_, tp in ((-1.6, -.7, 5, 0), (0, -.7, 3, 1), (1.6, -.7, 4, 0), (-.8, .9, 2, 1), (.9, .9, 6, 0)):
+            for k in range(n_ if not tp else 1): f.box(G, a - .6, a + .6, yy + k * .145, yy + k * .145 + .12, b - .5, b + .5, M(("#a98458", "#b8925f", "#9a7a50")[k % 3], "wood"), skip="")
+            if tp: f.box(G, a - .55, a + .55, yy + .13, yy + .2 + .32 * n_, b - .45, b + .45, PL(("#3f6f9a", "#d8d3c4")[n_ % 2]), skip="")
+        post(x, z, 2.1, yy); [K.cone_(DT, *f.uv(u, 1.9), yy, .19, .04, .70, PL("#e0562b"), n=8) for u in (-2.2, -.8, .8, 2.2)]
+    def mast(x, z):
+        yy = hf(x, z); K.cone_(G, x, z, yy, .75, .75, .6, M("#b9b5aa", "stone"), n=14); K.cone_(G, x, z, yy + .6, .26, .13, 17.5, PL("#a8aeb0"), n=10); post(x, z, .8, yy); K.cone_(G, x, z, yy + 17.6, 1.1, 1.1, .16, PL("#6d7478"), n=14)
+        for v in np.arange(0, 6.2, 1.05): f = Fr((x + 1.25 * math.cos(v), z + 1.25 * math.sin(v)), (-math.sin(v), math.cos(v))); f.box(G, -.24, .24, yy + 17.3, yy + 17.72, -.12, .12, PL("#eef0ea"), skip="")
+        W.lamps.append([round(float(x), 2), round(float(yy + 17.2), 2), round(float(z), 2)])
+    b_ = AP.bounds; C0 = np.array([(b_[0] + b_[2]) / 2, (b_[1] + b_[3]) / 2]); hall_ = Polygon(HALL)
+    for i in range(-30, 31):
+        for j in range(-20, 21):
+            q = C0 + ta * (i * 21 + (j % 2) * 10.5) + na * j * 19
+            if LANE.distance(Point(q)) < 4 or walkd(Point(q)) > 24 or g["WALK"].exterior.distance(Point(q)) < 8.5: continue
+            h = (i * 7 + j * 13) % 10; near_hall = hall_.distance(Point(q)) < 26
+            if h < 3 and free(*q, 8.2): slots(*q, ta, 3); taken.append((*q, 9)); [container(*(q + na * (k - 1) * 3.0), ta, hf(*q) + .03, CT[(i + k + j) % 6]) for k in range(3) if (i + j + k) % 3 == 0 or h == 1 and k == 1]; yy = hf(*q); [F1(tuple(q + na * (k - 1) * 3.0 + ta * -6.1 + na * w_), tuple(q + na * (k - 1) * 3.0 + ta * 6.1 + na * w_)) for k in range(3) if (i + j + k) % 3 == 0 or h == 1 and k == 1 for w_ in (-1.2, 0, 1.2)]; nd += 1
+            elif h < 5 and free(*q, 4.6): planter(*q, ta); [(bench(*(q + na * sg * 3.1), math.atan2(-na[1] * sg, na[0] * sg) + math.pi / 2)) for sg in (-1, 1)]; taken.append((*q, 5.0)); nd += 1
+            elif h < 7 and free(*q, 3.4): pallets(*q, ta if h == 5 else na); taken.append((*q, 5.0)); nd += 1
+            elif h == 7 and free(*q, 2.0): mast(*q); taken.append((*q, 4.0)); nd += 1
+            elif free(*q, 7.0):                                              # 바닥 놀이: 색동 둥근 무늬
+                ring_(q, 5.6, .3, (BL_, RD_, GN_)[(i + j) % 3]); ring_(q, 4.2, .2, WH_, n=32, gap=True); ring_(q, 2.4, .5, (RD_, GN_, BL_)[(i + j) % 3], n=30); planter(*q, ta, tree=False); taken.append((*q, 6.0)); nd += 1
+    log("pier dressed", nd)
     # ── 철길: 자갈 위 침목과 두 줄 쇠, 끝막이 ─────────────────────────────────────────────
     SL, RL, RT = PL("#6d6257"), PL("#8a7c70"), PL("#c0c4c4"); ns = 0; TR = S["rails"]
     for ln in TR:

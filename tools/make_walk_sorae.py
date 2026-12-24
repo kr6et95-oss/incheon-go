@@ -13,6 +13,7 @@
 import os, sys, numpy as np
 from glbkit import Mesh, hexcol, mix, save_parts, tagged
 from figures import standing_person, seated_person, sphere, lathe, ellipsoid, tube, flat, frame, SKIN, HAIR, HAIR_STYLES
+import walkkit as WK
 from walkkit import (add_walkers, car, Rand, shade, tint, ground_rect, skirt, railing, tree, reeds, lamp, bench, crowd_person, buoy, tire,
                      crab_trap, net_pile, water_wheel, water_wheel_frame, salt_cart, fishing_boat, gull_body, gull_wing, windmill_tower, windmill_sails, track,
                      steam_loco, passenger_car, market_stall, fish, crab, basin, truck, place, scaled, cloth_flag, blob, street_row, soft_quad)
@@ -174,7 +175,7 @@ C = {k: hexcol(v) for k, v in dict(
     concrete="#b8b5ad", concrete2="#a8a59d", plank="#8a6a4c", plank2="#7a5c40", float="#2b4f7a", reed="#c9b46a",
     chil="#b23a3a", chil2="#8f2f3a").items()}
 
-def strip(fa, fb, y, col, col2=None, xa=X0, xb=X1, nz=1, ya=None, yb=None):
+def strip(fa, fb, y, col, col2=None, xa=X0, xb=X1, nz=1, ya=None, yb=None, into=None):
     """x 를 따라 z = fa(x) ~ fb(x) 사이 띠. nz 칸으로 나눠요 (col2 가 있으면 부드럽게 섞음). ya/yb 로 양쪽 높이를 따로 줄 수 있어요."""
     xs = XS[(XS >= xa - 1e-6) & (XS <= xb + 1e-6)]
     if xs[0] > xa + 1e-6: xs = np.insert(xs, 0, xa)
@@ -188,18 +189,20 @@ def strip(fa, fb, y, col, col2=None, xa=X0, xb=X1, nz=1, ya=None, yb=None):
             zB0, zB1 = fa(xB) + (fb(xB) - fa(xB)) * t0, fa(xB) + (fb(xB) - fa(xB)) * t1
             yy0, yy1 = y0 + (y1 - y0) * t0, y0 + (y1 - y0) * t1
             Q = ((xA, yy0, zA0), (xB, yy0, zB0), (xB, yy1, zB1), (xA, yy1, zA1))
-            if col2 is None: m.quad(*Q, col)
-            else: soft_quad(m, *Q, col, col2, 2.0)                 # 바둑판 대신 부드러운 얼룩
+            o = m if into is None else into
+            if col2 is None: o.quad(*Q, col)
+            else: soft_quad(o, *Q, col, col2, 2.0)                 # 바둑판 대신 부드러운 얼룩
 N = lambda off: (lambda x: zc(x) - off)            # 북쪽 (가운데에서 off)
 S = lambda off: (lambda x: zc(x) + off)            # 남쪽
 K = lambda z: (lambda x: z)                        # 고정 z
 
 # ── 갯골: 물 · 갯벌 · 돌 호안 ─────────────────────────────────────────
+BANK = Mesh(); PARTS.append(("bank", "bank", BANK, (0, 0, 0), 0.0, None))         # 난간 밖 돌 비탈·갯벌: 보이기만 하고 걷지는 못해요(움직이는 것들 파일에 담겨 걸을 곳 지도에서 빠져요)
 strip(N(8), S(8), WY, C["deep"], xa=XA, xb=XB)
 for s, F in ((-1, N), (1, S)):
     strip(F(8), F(HW + 1), WY, C["water"], xa=XA, xb=XB)
-    strip(F(HW), F(MUD), None, C["mud"], C["mud2"], ya=WY - 0.05, yb=-0.62, nz=2, xa=XA, xb=XB)
-    strip(F(MUD), F(QUAY), None, C["stone"], C["stone2"], ya=-0.62, yb=LAND, nz=3, xa=XA, xb=XB)
+    strip(F(HW), F(MUD), None, C["mud"], C["mud2"], ya=WY - 0.05, yb=-0.62, nz=2, xa=XA, xb=XB, into=BANK)
+    strip(F(MUD), F(QUAY), None, C["stone"], C["stone2"], ya=-0.62, yb=LAND, nz=3, xa=XA, xb=XB, into=BANK)
     strip(F(QUAY), F(QUAY + 0.5), LAND + 0.18, C["coping"], xa=XA, xb=XB)    # 갓돌
     strip(F(QUAY), F(QUAY), None, C["coping"], ya=LAND, yb=LAND + 0.18, xa=XA, xb=XB)  # 갓돌 옆면
 CHILC = [hexcol(c) for c in ("#8f2f45", "#a63c4a", "#7a2a3e", "#b5524f", "#93485a")]
@@ -1136,5 +1139,6 @@ xw = np.arange(XA, X0 + 0.01, 20.0); xe = np.arange(X1, XB + 0.01, 20.0)
 hole = ([[float(x), round(float(zc(x) - Q), 2)] for x in xw] + [[X0, ZN], [XE, ZN], [XE, ZNE], [X1, ZNE]] + [[float(x), round(float(zc(x) - Q), 2)] for x in xe]
         + [[float(x), round(float(zc(x) + Q), 2)] for x in xe[::-1]] + [[X1, ZS], [X0, ZS]] + [[float(x), round(float(zc(x) + Q), 2)] for x in xw[::-1]])
 extras = {"water": WY, "minWalkY": -0.55, "spots": SPOTS, "backdrop": "towers",
+          "fences": WK.RAILS,                                                    # 난간을 뚫고 물가로 나가지 않게
           "ground": {"y": LAND - 0.02, "color": "#93a873", "hole": hole}}
 save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "sorae-movers.glb"), "sorae movers", extras)

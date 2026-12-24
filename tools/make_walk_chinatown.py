@@ -818,10 +818,10 @@ def sett_street(P, T, N, hw, lift, main):
         for i in range(1, len(P) - 1) if not red else ():                                            # 베이지색 긴 돌판
             for j in range(n * 2):
                 h_ = math.sin(i * 12.9898 + j * 78.233 + s) * 43758.5453; h_ -= math.floor(h_)
-                if h_ > .36: continue
+                if h_ > .22: continue
                 o = s * (lane + .72 + (hw - lane - .9) * (j + .5) / (n * 2)); q = P[i] + N[i] * o + T[i] * (h_ - .18) * 2; e0, e1 = T[i] * .14, N[i] * .46
                 if not off_fork(q, -.5)[0] or others and not open_(np.array([q, q]), np.array([q, q]), .5, True)[0]: continue
-                c_ = [q - e0 - e1, q + e0 - e1, q + e0 + e1, q - e0 + e1]; MD.quad(*[(v[0], H1(*v) + lift + .108, v[1]) for v in c_], hexcol(("#dccaa8", "#cdbfa6", "#a39f97")[int(h_ * 100) % 3]))
+                c_ = [q - e0 - e1, q + e0 - e1, q + e0 + e1, q - e0 + e1]; MD.quad(*[(v[0], H1(*v) + lift + .108, v[1]) for v in c_], hexcol(("#c3b89f", "#b9b09e", "#a39f97")[int(h_ * 100) % 3]))
 
 def berm(pa, pb, ua, ub, ya, yb):
     """길·계단이 비탈 위로 뜬 쪽: 맨 벽 대신 흙을 북돋워 비스듬히 땅에 묻어요. pa, pb = 가장자리, ua, ub = 바깥 방향."""
@@ -3976,6 +3976,7 @@ if os.environ.get("CT_FULL") != "1":                                            
     CUT_RING = (14.4, 232., 29.); _ka = dict(D=D, park=shapely.Polygon(PARK_POLY).buffer(0), spots=SPOTS, signs=[(s_["at"][0], s_["at"][2]) for s_ in SIGNS if s_["at"][0] < 556], lod=_lod, main=[tuple(q_) for q_ in CH if q_[1] > -170], ring=CUT_RING, east=shapely.Polygon(), sta=PORT_.station_lot(), ways=[(LAYOUT_.ROAD, 7.2)] + [(r_["P"], r_["hw"] + 1.2) for r_ in ROADS if len(r_["P"]) > 3 and r_["kind"] != "steps"], own=OWN_)
     if os.environ.get("CT_CUTDUMP"): import pickle; pickle.dump((_ka, HONGYE_INFO["keep"] if HONGYE_INFO else []), open(os.environ["CT_CUTDUMP"] + ".keep.pkl", "wb"))
     KEEP_ = CUT_.whole(CUT_.keep(**_ka), HONGYE_INFO["keep"] if HONGYE_INFO else [])                  # 남길 자리(다각형 여럿): 둘레 동네(make_town.py paeru)도 이 선을 그대로 써요. 두 울타리가 다르면 땅과 집이 두 벌로 겹쳐요
+    KEEP_ = CUT_.seal(m, KEEP_)                                                                       # 울타리에 걸친 건물·담은 통째로 품거나 통째로 내줘요(벽에 세모 구멍이 나지 않게)
     CUT_.write(KEEP_, os.path.join(HERE, "data", "chinatown_keep.json"))
     _K = KEEP_; shapely.prepare(_K); _in = lambda x_, z_, r_=0.: bool(_K.contains(shapely.Point(x_, z_))) and (r_ <= 0 or _K.boundary.distance(shapely.Point(x_, z_)) > r_)
     if os.environ.get("CT_CUTDUMP"): np.savez(os.environ["CT_CUTDUMP"], p=m.p, c=m.c, i=m.i, dp=MD.p, dc=MD.c, di=MD.i)

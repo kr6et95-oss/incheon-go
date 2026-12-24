@@ -93,6 +93,50 @@ def _clip(P, C, T, K):
     return (np.concatenate(np_), np.concatenate(nc_), np.array(ni_)) if np_ else (np.zeros((0, 3)), np.zeros((0, C.shape[1])), np.zeros((0, 3), int))
 
 
+def _walls(P, I):
+    """서 있는 삼각형들을 맞닿은 것끼리 묶어요: (삼각형 번호, 덩어리 번호, 덩어리 수, 넓이)"""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    A, B, D = P[I[:, 0]], P[I[:, 1]], P[I[:, 2]]; n = np.cross(B - A, D - A); ln = np.linalg.norm(n, axis=1) + 1e-12; T = np.flatnonzero((np.abs(n[:, 1]) / ln < .5) & (ln > .05))
+    q = np.round(P[I[T]].reshape(-1, 3) / .03).astype(np.int64); _, vid = np.unique(q, axis=0, return_inverse=True); vid = vid.reshape(-1, 3); N = vid.max() + 1
+    g = coo_matrix((np.ones(len(T) * 2, np.int8), (np.r_[vid[:, 0], vid[:, 1]], np.r_[vid[:, 1], vid[:, 2]])), shape=(N, N)); nl, lab = connected_components(g, directed=False)
+    return T, lab[vid[:, 0]], nl, ln[T] / 2
+
+
+def seal(M, K, longest=130.):
+    """울타리에 걸친 건물·담을 찾아, 많이 들어온 것은 울타리를 넓혀 통째로 품고 조금 걸친 것은 통째로 내줘요. (벽의 세모 하나만 빠져 구멍이 나지 않게)"""
+    P, I = np.asarray(M.p, float), np.asarray(M.i, np.int64).reshape(-1, 3); T, lab, nl, ar = _walls(P, I); shapely.prepare(K)
+    X = P[I[T]][:, :, [0, 2]]; inn = shapely.contains_xy(K, X[:, :, 0].ravel(), X[:, :, 1].ravel()).reshape(-1, 3).mean(1); lo = np.full((nl, 2), 1e9); hi = np.full((nl, 2), -1e9)
+    for k in range(3): np.minimum.at(lo, lab, X[:, k]); np.maximum.at(hi, lab, X[:, k])
+    w = np.bincount(lab, ar, nl); wi = np.bincount(lab, ar * inn, nl); f = wi / np.maximum(w, 1e-9); od = np.argsort(lab, kind="stable"); st = np.searchsorted(lab[od], np.arange(nl + 1)); add, sub, log = [], [], []
+    for c in np.flatnonzero((f > .003) & (f < .997) & (w > 3) & ((hi - lo).max(1) < longest)):
+        t = od[st[c]:st[c + 1]]; S = shapely.linestrings(np.round(X[t][:, [0, 1, 2, 0]], 2)); g = shapely.union_all(shapely.buffer(S, .3, cap_style="square", quad_segs=1)); g = unary_union([Polygon(p.exterior, [i for i in p.interiors if Polygon(i).area > 1500]) for p in polys(g)])
+        (add if f[c] >= .5 else sub).append(g); log.append((round(float(f[c]), 2), round(g.area), tuple(round(v) for v in g.centroid.coords[0])))
+    if sub: K = K.difference(unary_union(sub))
+    if add: K = unary_union([K] + add)
+    K = unary_union([Polygon(p.exterior, [i for i in p.interiors if Polygon(i).area > 6]) for p in polys(K.buffer(.35, join_style=2).buffer(-.35, join_style=2)) if p.area > 100]); print("walls crossing the fence: kept", len(add), "given away", len(sub), sorted(log, key=lambda v: -v[1])[:60])
+    return shapely.set_precision(K, .01)
+
+
+def _clipv(P, C, T, K):
+    """울타리 선에 걸친 큰 벽 세모를 벽면 위에서 잘라, 안쪽 조각만 남겨요"""
+    np_, nc_, ni_ = [], [], []; n0 = 0
+    for t in T:
+        V, c = P[t], C[t]; e = V[[1, 2, 0]] - V; h = np.hypot(e[:, 0], e[:, 2]); k = int(h.argmax())
+        if h[k] < 1e-4: continue
+        d = np.array([e[k, 0], e[k, 2]]) / h[k]; o = V[k, [0, 2]]; u = (V[:, [0, 2]] - o) @ d; a, b = o + d * u.min(), o + d * u.max(); L = LineString([a, b]).intersection(K); g0 = Polygon(np.c_[u, V[:, 1]])
+        if g0.area < 1e-6: continue
+        M2 = np.linalg.inv(np.c_[np.c_[u, V[:, 1]], np.ones(3)].T)
+        for s in ([L] if L.geom_type == "LineString" else list(getattr(L, "geoms", []))):
+            if s.geom_type != "LineString" or s.length < .02: continue
+            x = sorted((np.array(s.coords)[[0, -1]] - o) @ d)
+            for q in polys(g0.intersection(box(x[0], V[:, 1].min() - 1, x[1], V[:, 1].max() + 1))):
+                for r in _tri(q).geoms:
+                    v = np.array(r.exterior.coords[:3]); W = (M2 @ np.c_[v, np.ones(3)].T).T; pp, cc = W @ V, W @ c
+                    if np.cross(pp[1] - pp[0], pp[2] - pp[0]) @ np.cross(V[1] - V[0], V[2] - V[0]) < 0: pp, cc = pp[::-1], cc[::-1]
+                    np_.append(pp); nc_.append(cc); ni_.append([n0, n0 + 1, n0 + 2]); n0 += 3
+    return (np.concatenate(np_), np.concatenate(nc_), np.array(ni_)) if np_ else (np.zeros((0, 3)), np.zeros((0, C.shape[1])), np.zeros((0, 3), int))
+
 def cut(M, K, name=""):
     P, C, I = np.asarray(M.p, float), np.asarray([v[:3] for v in M.c] if not isinstance(M.c, np.ndarray) else M.c, float), np.asarray(M.i, np.int64).reshape(-1, 3)
     shapely.prepare(K); inv = shapely.contains_xy(K, P[:, 0], P[:, 2]); it = inv[I]; al = it.all(1); an = it.any(1)
@@ -113,9 +157,10 @@ def cut(M, K, name=""):
             if (mx - mn).max() > 9 or cin[t].all() or not cin[t].any(): continue
             v = cin[t].mean() > .5; cin[t] = v; keep_[t] = v; other[t] = False; nb += 1
         print("cut", name, "small things kept whole", nb)
+    big = other & (size > .9) & (np.abs(n[:, 1]) / ln < .5); other &= ~big                 # 걸친 큰 벽 세모는 선에서 잘라요
     keep_ |= other & cin; keep_ &= ~(other & ~cin)
     if name == "walk":                                                       # 옛 장면 네모 끝에서 땅속으로 내린 옷자락: 이제 둘레 동네가 있어서 길을 막는 턱처럼 솟아 보여요
         for ax, v in ((0, 560.), (0, -160.), (2, -160.), (2, 380.)): e_ = np.abs(np.stack([A[:, ax], B[:, ax], D[:, ax]], 1) - v).max(1) < .03; keep_ &= ~e_; ground &= ~e_
-    np_, nc_, ni_ = _clip(P, C, I[ground], K); T = I[keep_]; use = np.zeros(len(P), bool); use[T.ravel()] = True; re = np.cumsum(use) - 1
+    keep_ &= ~big; np_, nc_, ni_ = _clip(P, C, I[ground], K); nq_, nd_, nj_ = _clipv(P, C, I[big], K); ni_ = np.concatenate([ni_, nj_ + len(np_)]); np_ = np.concatenate([np_, nq_]); nc_ = np.concatenate([nc_, nd_]); T = I[keep_]; use = np.zeros(len(P), bool); use[T.ravel()] = True; re = np.cumsum(use) - 1
     M.p = np.concatenate([P[use], np_]); M.c = np.concatenate([C[use], nc_]); M.i = np.concatenate([re[T], ni_ + use.sum()]).astype(np.int64)
-    print("cut", name, len(I), "->", len(M.i), "tris, clipped", int(ground.sum()))
+    print("cut", name, len(I), "->", len(M.i), "tris, clipped", int(ground.sum()), "walls", int(big.sum()))

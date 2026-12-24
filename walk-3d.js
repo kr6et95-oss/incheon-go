@@ -108,7 +108,7 @@ const note = createNote({
   addButton: actButton,
 });
 let lastHint = null;   // 조각이 하나만 남았을 때 미추가 그쪽을 알려 주는 중: { at, look, f }
-window.IncheonWalk = { found: (id) => foundSet(id).size, foundTotal: () => Object.entries(loadSave()).reduce((n, [k, v]) => n + (!k.includes("#") && Array.isArray(v) ? v.length : 0), 0), stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv) => applyQuality(lv), debug: () => ({ keys, me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together, social, onAir, rail, boardTrain, leaveRide, seatRide, boardSeat }) };
+window.IncheonWalk = { found: (id) => foundSet(id).size, foundTotal: () => Object.entries(loadSave()).reduce((n, [k, v]) => n + (!k.includes("#") && Array.isArray(v) ? v.length : 0), 0), stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv) => applyQuality(lv), debug: () => ({ see: waterUniforms.uSee, keys, me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together, social, onAir, rail, boardTrain, leaveRide, seatRide, boardSeat }) };
 
 // 휴대폰: 그림을 그래픽 메모리에 올린 뒤에는 원본(그림판·사진)을 놓아 줘요. 같은 그림을 두 벌 들고 있지 않게 해서 튕김을 줄여요.
 // 다시 올릴 일이 없는 고정된 그림에만 써요. 그래픽이 끊겼다 돌아오면 장면을 새로 불러요(webglcontextrestored).
@@ -361,6 +361,7 @@ diffuseColor.a = opacity;
     vec2 q = vWalkPos.xz; float fine = 1. - smoothstep(.2, .9, max(fwidth(q.x), fwidth(q.y)) * 34.);
     diffuseColor.rgb *= .86 + .28 * (portNoise(q * .6) * .6 + portNoise(q * 2.3 + 9.) * .4) + fine * ((portNoise(q * 33.) - .5) * .22 + (portNoise(q.yx * 13. + 2.) - .5) * .14);
   } else if (grass) {                                                           // 풀밭: 얼룩 + 잔풀 결
+    wxTurf = 1.;                                                               // 누런 흙빛 풀밭도 철을 따라요: 둘레 동네 풀밭과 빛깔이 이어져요
     vec2 q = vWalkPos.xz, q_ = q - vec2(.6, .8) * vWalkPos.y; q += vec2(.6, .8) * vWalkPos.y;   // 가파른 비탈에서는 높이도 섞어, 결이 길게 늘어지지 않게 해요
     float big = portNoise(q * .55) * .6 + portNoise(q_ * 1.9) * .4;
     vec2 p = vWalkPos.xz, e = vec2(face.x > face.z ? vWalkPos.z : vWalkPos.x, vWalkPos.y); float top = smoothstep(.62, .86, face.y), blade = 0.;
@@ -2670,10 +2671,10 @@ const HAZE = `{ float hz = 0.74 * (1.0 - exp(-max(0.0, distance(vFar, cameraPosi
 function farMaterial(opt, color, light = "", cut = NO_CUT) {
   const mat = new THREE.MeshLambertMaterial(opt);
   mat.onBeforeCompile = (sh) => {
-    sh.uniforms.uNight = waterUniforms.uNight; sh.uniforms.uTime = waterUniforms.uTime; sh.uniforms.uLodNear = lodNear; sh.uniforms.uCut = cut.uCut; sh.uniforms.uCutN = cut.uCutN;
+    sh.uniforms.uNight = waterUniforms.uNight; sh.uniforms.uTime = waterUniforms.uTime; sh.uniforms.uSea = wxUniforms.uSea; sh.uniforms.uLodNear = lodNear; sh.uniforms.uCut = cut.uCut; sh.uniforms.uCutN = cut.uCutN;
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vFar; varying vec3 vFarN;")
       .replace("#include <project_vertex>", "#include <project_vertex>\nvFar = (modelMatrix * vec4(transformed, 1.0)).xyz; vFarN = normalize(mat3(modelMatrix) * normal);");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vFar; varying vec3 vFarN; uniform float uNight; uniform float uTime; uniform float uLodNear;\n" + FAR_CUT + "\nfloat fh(vec2 p) { vec3 a = fract(vec3(p.xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }\nfloat fn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(fh(i), fh(i + vec2(1.0, 0.0)), f.x), mix(fh(i + vec2(0.0, 1.0)), fh(i + 1.0), f.x), f.y); }")
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vFar; varying vec3 vFarN; uniform float uNight; uniform float uTime; uniform float uLodNear; uniform vec4 uSea;\n" + FAR_CUT + "\nfloat fh(vec2 p) { vec3 a = fract(vec3(p.xyx) * 0.1031); a += dot(a, a.yzx + 33.33); return fract((a.x + a.y) * a.z); }\nfloat fn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(fh(i), fh(i + vec2(1.0, 0.0)), f.x), mix(fh(i + vec2(0.0, 1.0)), fh(i + 1.0), f.x), f.y); }")
       .replace("#include <color_fragment>", `#include <color_fragment>\n${color}`).replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n${light}`).replace("#include <fog_fragment>", HAZE);
   };
   mat.customProgramCacheKey = () => `far-${color.length}-${light.length}`;
@@ -2821,6 +2822,11 @@ if (vColor.a < 0.5 && abs(vFarN.y) < 0.4) {
     vec2 s = abs(fract(q / 5.5 + fn(floor(q / 22.0)) * 0.3) - 0.5); float joint = smoothstep(0.492 - px * 0.2, 0.499, max(s.x, s.y)) * (1.0 - smoothstep(0.05, 0.2, px));
     lot *= 1.0 - 0.25 * joint; lot = mix(lot, vec3(0.1, 0.16, 0.045) * (0.6 + 0.8 * mid), smoothstep(0.6, 0.72, big * 0.65 + mid * 0.35) * 0.85);
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(lot, lawn, green), k);
+  }
+  if (uSea.x + uSea.y > .01) {   // 먼 산과 들도 철을 따라요: 겨울엔 잿빛 밤색 숲에 소나무만 짙푸르게
+    vec3 c = diffuseColor.rgb; float gk = smoothstep(1.02, 1.25, c.g / max(c.r, .004)) * smoothstep(1.1, 1.4, c.g / max(c.b, .004)), pine = smoothstep(.56, .70, fn(vFar.xz * .043) * .6 + fn(vFar.xz * .13 + 9.) * .4), l = dot(c, vec3(.3, .55, .15));
+    vec3 wi = mix(vec3(1.10, .93, .74) * l * .92, vec3(.42, .80, .40) * l * .8, pine), au = mix(vec3(1.62, .92, .34), vec3(1.5, 1.12, .40), fn(vFar.xz * .09 + 4.)) * l;
+    diffuseColor.rgb = mix(c, mix(c, wi, min(1., uSea.y) * .9), gk); diffuseColor.rgb = mix(diffuseColor.rgb, au, uSea.x * .8 * gk * (1. - pine * .7));
   }
 }`;
     const plain = farMaterial({ vertexColors: true, side: THREE.DoubleSide }, near(true), "", cut);
