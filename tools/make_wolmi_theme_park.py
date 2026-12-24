@@ -926,9 +926,21 @@ for i in range(len(CO) - 1):                                                    
     m.quad(np.array([a[0], DY, a[1]]), np.array([b[0], DY, b[1]]), np.array([b[0], 0.0, b[1]]), np.array([a[0], 0.0, a[1]]), PV["edge"])
 for i in (0, len(CO) - 1):                                                          # 두 끝 마구리
     a, b = CO[i], IN2[i]; m.quad(np.array([a[0], DY, a[1]]), np.array([b[0], DY, b[1]]), np.array([b[0], 0.0, b[1]]), np.array([a[0], -1.4, a[1]]), PV["edge"])
+def _under():                                                                       # 바닥 조각 이음새(2 mm)로 하늘빛이 점선처럼 새지 않게, 바로 밑에 한 장을 더 깔아요
+    from shapely.ops import unary_union
+    import shapely
+    U = unary_union(list({id(u): u for L in _FL.values() for u in L}.values())).buffer(.01).buffer(-.05).simplify(.02)
+    for g in ([U] if U.geom_type == "Polygon" else U.geoms):
+        for t in shapely.constrained_delaunay_triangles(g).geoms:
+            q = list(t.exterior.coords)[:3]; up = (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]) - (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) > 0; q = q if up else [q[0], q[2], q[1]]; m.tri(*[np.array([e[0], DY - .05, e[1]]) for e in q], PV["street2"])
+_under()
 
 def free(p, r=3.2):                                                                 # 바다열차 기둥 자리 피하기
     return seg_dist(np.asarray(p, float), TRACK) > r
+OCC = []                                                                            # 이미 놓은 것(등·그늘막·파라솔·수레·화분·사람)의 자리와 반지름: 탁자 한가운데로 등이 솟지 않게
+def spot(p, r):
+    if any(math.hypot(p[0] - a, p[1] - b) < r + c for a, b, c in OCC): return False
+    OCC.append((float(p[0]), float(p[1]), r)); return True
 # 테트라포드 (네 갈래 콘크리트 블록) — 축대 앞 물가에 한두 줄
 TDIR = np.array([[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]], float) / math.sqrt(3)
 def tetrapod(c, R_, col):
@@ -1011,13 +1023,13 @@ def yaw_walk(i, sg): t = TG[i] * sg; return -math.atan2(t[1], t[0])             
 n_lamp = 0
 for s0 in np.arange(6.0, S[-1] - 3, 15.0):
     i = int(np.searchsorted(S, s0)); p = ptin(i, 0.0) + NR[i] * 1.45
-    if not free(p): continue
+    if not free(p) or not spot(p, .35): continue
     yaw_t = -math.atan2(TG[i][1], TG[i][0])                                         # 두 팔이 길을 따라 벌어지게
     place(m, LMP, p[0], DY, p[1], yaw=yaw_t); n_lamp += 1
     if n_lamp % 2 == 0: place(m, BAN[(n_lamp // 2) % 2], p[0], DY, p[1], yaw=yaw_t + math.pi / 2)
     for k, ds in enumerate((-4.2, 4.2)):                                             # 등 사이 벤치 (바다를 봄)
         j = int(np.searchsorted(S, s0 + 7.5 + ds * 0.45)); j = min(j, len(CO) - 1); q = ptin(j, 0.0) + NR[j] * 2.6
-        if free(q) and rnd.chance(0.8):
+        if free(q) and rnd.chance(0.8) and spot(q, .8):
             park_bench(q[0], q[1], yaw_to_sea(j), y=DY)
             if rnd.chance(0.45):
                 R_ = frame(q[0], q[1], yaw_to_sea(j)); sx_, sz_ = R_(rnd.u(-0.5, 0.5), 0.05)
@@ -1027,7 +1039,7 @@ for s0 in np.arange(18.0, S[-1] - 6, 26.0):                                     
     if WD[i] < 10.5: continue
     for f_off in ((6.5,) if WD[i] < 16 else (6.5, 11.5)):
         p = ptin(i, 0.0) + NR[i] * f_off
-        if not free(p, 4.2): continue
+        if not free(p, 4.2) or not spot(p, 2.4): continue
         yw = yaw_to_sea(i); place(m, TENT, p[0], DY, p[1], yaw=yw)
         for k in range(4):
             if not rnd.chance(0.5): continue
@@ -1035,7 +1047,7 @@ for s0 in np.arange(18.0, S[-1] - 6, 26.0):                                     
             mini_person(cx_, cz_, -math.atan2(p[1] - cz_, p[0] - cx_), y=DY + 0.44, sit=True)
 for s0 in np.arange(12.0, S[-1] - 4, 21.0):                                         # 화분 나무 (안쪽 가장자리)
     i = int(np.searchsorted(S, s0)); p = ptin(i, 1.0) - NR[i] * 1.8
-    if WD[i] < 8 or not free(p): continue
+    if WD[i] < 8 or not free(p) or not spot(p, 1.2): continue
     m.box((p[0], DY, p[1]), (1.9, 0.55, 1.9), PV["planter"], yaw=yaw_to_sea(i)); m.box((p[0], DY + 0.55, p[1]), (1.6, 0.04, 1.6), hexcol("#5b4a3a"), yaw=yaw_to_sea(i))
     Pp_ = F3(p[0], p[1], yaw_to_sea(i))                                                # (다듬기) 화분 갓돌 테 + 굽도리
     for (u0, u1, v0, v1) in ((-1.0, 1.0, -1.0, -0.8), (-1.0, 1.0, 0.8, 1.0), (-1.0, -0.8, -0.8, 0.8), (0.8, 1.0, -0.8, 0.8)): obox(m, Pp_, u0, u1, v0, v1, DY + 0.5, DY + 0.62, hexcol("#c9c2b6"))
@@ -1045,16 +1057,16 @@ for s0 in np.arange(3.0, S[-1] - 2, 2.4):                                       
     if not rnd.chance(0.85): continue
     i = int(np.searchsorted(S, s0 + rnd.u(-1, 1))); i = min(max(i, 0), len(CO) - 1)
     f = rnd.u(0.18, 0.92); p = ptin(i, f) + TG[i] * rnd.u(-1, 1)
-    if not free(p, 2.4): continue
+    if not free(p, 2.4) or not spot(p, .35): continue
     mini_person(p[0], p[1], yaw_walk(i, rnd.pick([1, -1])) + rnd.u(-0.25, 0.25), y=DY)
 for s0 in np.arange(5.0, S[-1] - 2, 9.0):                                           # 난간에서 바다 구경
     if not rnd.chance(0.6): continue
     i = int(np.searchsorted(S, s0)); p = ptin(i, 0.0) + NR[i] * 0.95
-    if not free(p, 2.4): continue
+    if not free(p, 2.4) or not spot(p, .35): continue
     mini_person(p[0], p[1], -math.atan2(-NR[i][1], -NR[i][0]) + rnd.u(-0.3, 0.3), y=DY)
 for s0 in np.arange(20.0, S[-1] - 4, 34.0):                                        # 바다 보는 동전 망원경
     i = int(np.searchsorted(S, s0)); p = ptin(i, 0.0) + NR[i] * 1.0
-    if not free(p): continue
+    if not free(p) or not spot(p, .4): continue
     m.cyl((p[0], p[1]), 0.1, 0.08, DY, DY + 1.05, PV["rail"], seg=8)
     yw = yaw_to_sea(i); R_ = frame(p[0], p[1], yw); f0, f1 = R_(0, -0.18), R_(0, 0.32)
     m.beam((f0[0], DY + 1.25, f0[1]), (f1[0], DY + 1.32, f1[1]), 0.34, 0.3, PV["banner"])
@@ -1097,21 +1109,21 @@ for s0 in np.arange(4.0, S[-1] - 3, 2.0):
     yw = yaw_to_sea(i)
     if int(s0) % 22 == 4:                                                           # 가로등 (상가 쪽)
         p = stp(i, 1.0) - NR[i] * 1.6
-        if free(p): place(m, LMP, p[0], DY, p[1], yaw=-math.atan2(TG[i][1], TG[i][0]))
+        if free(p) and spot(p, .35): place(m, LMP, p[0], DY, p[1], yaw=-math.atan2(TG[i][1], TG[i][0]))
     if int(s0) % 10 == 8 and np.isfinite(TB[i]) and SW_[i] > 7 and rnd.chance(0.7):  # 가게 앞 파라솔 자리
         p = stp(i, 1.0) - NR[i] * 2.6
-        if free(p, 3.0):
+        if free(p, 3.0) and spot(p, 1.3):
             c1, c2 = rnd.pick(PCOL); parasol(p[0], p[1], yw, c1, c2)
             for sx in (-0.75, 0.75):
                 if rnd.chance(0.55):
                     q = frame(p[0], p[1], yw)(sx, 0.0); mini_person(q[0], q[1], yw if sx < 0 else yw + math.pi, y=DY + 0.44, sit=True)
     if int(s0) % 46 == 20 and SW_[i] > 8:                                           # 간식 수레
         p = stp(i, 0.55)
-        if free(p, 3.6): place(m, CART[n_st % 3], p[0], DY, p[1], yaw=-math.atan2(TG[i][1], TG[i][0])); n_st += 1; mini_person(*(p + NR[i] * 1.3), -math.atan2(-NR[i][1], -NR[i][0]), y=DY)
+        if free(p, 3.6) and spot(p, 1.5): place(m, CART[n_st % 3], p[0], DY, p[1], yaw=-math.atan2(TG[i][1], TG[i][0])); n_st += 1; mini_person(*(p + NR[i] * 1.3), -math.atan2(-NR[i][1], -NR[i][0]), y=DY)
     for _ in range(1 if SW_[i] < 9 else 2):                                          # 걷는 사람들 (거리는 더 북적여요)
         if not rnd.chance(0.55): continue
         p = stp(i, rnd.u(0.1, 0.8)) + TG[i] * rnd.u(-1, 1)
-        if free(p, 2.2): mini_person(p[0], p[1], yaw_walk(i, rnd.pick([1, -1])) + rnd.u(-0.3, 0.3), y=DY)
+        if free(p, 2.2) and spot(p, .35): mini_person(p[0], p[1], yaw_walk(i, rnd.pick([1, -1])) + rnd.u(-0.3, 0.3), y=DY)
 print("street carts", n_st)
 print("promenade length", round(float(S[-1])), "m, lamps", n_lamp)
 

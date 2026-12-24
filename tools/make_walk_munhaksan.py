@@ -138,7 +138,7 @@ def wall_seg(k):
 def fort():
     segs = [wall_seg(k) for k in range(len(WALL) - 1)]; tops = [None if q is None else q[0] + q[2] * .262 for q in segs]
     P = [np.array(p) for p in WALL]; NN = [(p - np.array([CX, CZ])) / np.linalg.norm(p - np.array([CX, CZ])) for p in P]
-    YN = [max([t for t in (tops[k - 1] if k else None, tops[k] if k < len(tops) else None) if t is not None] or [0.0]) for k in range(len(P))]      # 옆 칸과 이어지는 윗면 높이
+    YN = [min([t for t in (tops[k - 1] if k else None, tops[k] if k < len(tops) else None) if t is not None] or [.12]) - .12 for k in range(len(P))]      # 옆 칸과 이어지는 윗면 높이
     node = lambda k: (V(P[k][0] - NN[k][0] * .3, YN[k], P[k][1] - NN[k][1] * .3), V(P[k][0] - NN[k][0] * 5.2, H(P[k][0] - NN[k][0] * 5.2, P[k][1] - NN[k][1] * 5.2) - .04, P[k][1] - NN[k][1] * 5.2))
     for k, (a, b) in enumerate(zip(WALL, WALL[1:])):
         a, b = np.array(a), np.array(b); c = (a + b) / 2; d = b - a; L = np.linalg.norm(d); u = d / L; yaw = -np.arctan2(u[1], u[0]); n = c - np.array([CX, CZ]); n = n / np.linalg.norm(n)
@@ -268,6 +268,12 @@ def mast(x, z, h, c1="#d8dbdc", c2="#c8412f"):
         for k in range(4): m.beam(q0[k], q1[k], .09, .09, c); m.beam(q0[k], q1[(k + 1) % 4], .05, .05, c); m.beam(q1[k], q1[(k + 1) % 4], .05, .05, c)
     for k in range(5): a = k * 1.3; m.box((x + .7 * np.cos(a), Y + h - 2.4 - k * .9, z + .7 * np.sin(a)), (.28, 1.3, .18), hx("#eef0f0"), yaw=-a)
     m.cyl((x, z), .04, .02, Y + h, Y + h + 2.6, hx("#c8412f"), seg=6)
+def pad_(x, z, w, d):
+    """철탑 터: 산마루가 비탈로 꺾이는 자리라, 콘크리트 받침을 땅속까지 내려 다리와 철망이 허공에 뜨지 않게"""
+    lo = min(H(x + a * w / 2, z + b * d / 2) for a in (-1, 0, 1) for b in (-1, 0, 1)) - .5; n_ = max(1, int((Y - lo) / 1.2 + .5))
+    for i in range(n_): y0 = lo + (Y - lo) * i / n_; m.box((x, y0, z), (w + .06 * (n_ - i), (Y - lo) / n_ - .03, d + .06 * (n_ - i)), shade(hx("#a7a49a"), .05 * (i % 2)))
+    m.box((x, Y - .03, z), (w + .3, .12, d + .3), hx("#bab6aa"))
+pad_(26.7, -30.0, 7.2, 6.6); pad_(-6.5, -34.0, 2.6, 2.6)
 mast(26.8, -30.0, 24); mast(-6.5, -34.0, 15, "#dfe2e2", "#dfe2e2")
 for a, b in (((23.4, -33.0), (30.0, -33.0)), ((30.0, -33.0), (30.0, -27.0)), ((30.0, -27.0), (23.4, -27.0)), ((23.4, -27.0), (23.4, -33.0))):
     a, b = np.array(a), np.array(b); [m.cyl(tuple(a + (b - a) * t), .04, .04, Y, Y + 1.9, hx("#5f8f6a"), seg=6) for t in (0, .33, .67)]; [m.beam(V(a[0], Y + h, a[1]), V(b[0], Y + h, b[1]), .03, .03, hx("#5f8f6a")) for h in (.2, .6, 1.0, 1.4, 1.85)]

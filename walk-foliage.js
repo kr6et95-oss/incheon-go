@@ -256,10 +256,10 @@ function bushShape(kind, seed, detail) {
 const PALETTE = {
   zelkova: ["#86b84f", "#74a848", "#95c05c", "#679a45", "#7dae4e"], plane: ["#8bb85a", "#9cc468", "#7cac50"], cherry: ["#7dae4e", "#8ab85a", "#71a24a", "#9ab95e"],
   blossom: ["#fbe9ee", "#f8dfe7", "#f4d3de", "#fdf3f4"], maple: ["#93c452", "#a0cc5c", "#86b84a"], redmaple: ["#7a4a3e", "#6a3f38", "#86513f"],
-  ginkgo: ["#93c25a", "#86b652"], pine: ["#58813f", "#64894a", "#4e7740", "#6d9150"], bonsai: ["#4d7a38", "#57843f"], oldpine: ["#4f7c3d", "#5a8746", "#47733a"], ginkgot: ["#4f8a3c", "#478038", "#599344"], willow: ["#a3c266", "#97b85a", "#aecb74"],
+  ginkgo: ["#93c25a", "#86b652"], pine: ["#6d7b58", "#78865f", "#616f50", "#818d68"], bonsai: ["#62734c", "#6c7d55"], oldpine: ["#667552", "#717f5b", "#5b694a"], ginkgot: ["#4f8a3c", "#478038", "#599344"], willow: ["#a3c266", "#97b85a", "#aecb74"],
   shrub: ["#77a048", "#87ac4f", "#688f42", "#95b558"], hedge: ["#84a94b", "#79a046", "#8fb052"], grass: ["#93b257", "#84a54d", "#a6bd63"], reed: ["#a19c6c", "#ada177", "#949762", "#b8ab84", "#a3986c"],
 };
-const BARK = { zelkova: "#8a7a6a", plane: "#a39a84", cherry: "#6d564b", blossom: "#6a5248", maple: "#8b7d6d", redmaple: "#77695e", ginkgo: "#85776a", pine: "#a4694a", bonsai: "#7d6250", oldpine: "#8d6049", ginkgot: "#6f665c", willow: "#8b7a56", shrub: "#6b5a4a" };
+const BARK = { zelkova: "#8a7a6a", plane: "#a39a84", cherry: "#6d564b", blossom: "#6a5248", maple: "#8b7d6d", redmaple: "#77695e", ginkgo: "#85776a", pine: "#8f6a52", bonsai: "#7d6250", oldpine: "#80604e", ginkgot: "#6f665c", willow: "#8b7a56", shrub: "#6b5a4a" };
 
 // 철에 따라 달라지는 정도: 0 늘푸름 · 1 갈잎나무(1.1 단풍 · 1.3 은행) · 2 벚꽃 · 3 철쭉 · 4 풀
 const CROWN_R = { zelkova: 5, plane: 4.5, cherry: 5.4, blossom: 5.2, maple: 5.1, redmaple: 4.9, ginkgo: 3.2, pine: 3.8, bonsai: 5.4, ginkgot: 1.8, willow: 4.4, oldpine: 4.4 };   // 갓 반지름(키 10 m 나무 기준, m)
@@ -276,8 +276,8 @@ const TWIG_FRAG = `if (vTwig > .5 && vLeafy.x > .5) {
 /** 그림자용 재질: 겨울에는 잎판을 접어 줄기와 가지 그림자만 남겨요 */
 function shadowMaterial(material, uSea) {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: material.map, alphaTest: .4, side: THREE.DoubleSide });
-  m.onBeforeCompile = (s) => { s.uniforms.uSea = uSea; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 leafy; attribute float kindK; uniform vec4 uSea;").replace("#include <begin_vertex>", "#include <begin_vertex>\nif (uSea.y > .5 && kindK > .5 && kindK < 2.5 && leafy.x > .5) transformed = vec3(0.);"); };
-  m.customProgramCacheKey = () => "leaf-shadow"; return m;
+  m.onBeforeCompile = (s) => { s.uniforms.uSea = uSea; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 leafy; attribute float kindK; uniform vec4 uSea; varying float vBarkS;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvBarkS = leafy.x;\nif (uSea.y > .5 && kindK > .5 && kindK < 2.5 && leafy.x > .5) transformed = vec3(0.);"); s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vBarkS;").replace("#include <map_fragment>", "#include <map_fragment>\nif (vBarkS < .5) diffuseColor.a = 1.;"); };
+  m.customProgramCacheKey = () => "leaf-shadow2"; return m;
 }
 const inLeaf = { value: 0 };   // 카메라가 나무 갓 속에 있는 정도(0~1)
 function leafMaterial(uniforms, sight, low) {
@@ -433,7 +433,7 @@ function mapLeafMaterial(U, low) {
 vLeafy = leafy; vBark = barkTint; vKind = kindK; vAt = (instanceMatrix * vec4(position, 1.)).xyz;
 ${TWIG_VERT}`);
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec4 uSea; uniform float uSnow, uNight; varying float vKind, vTwig; varying vec3 vLeafy, vBark, vAt;")
-      .replace("#include <map_fragment>", "#include <map_fragment>\n{ vec2 texel = vMapUv * vec2(textureSize(map, 0)); float lod = .5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))); diffuseColor.a *= 1. + .30 * max(0., lod); }\n" + TWIG_FRAG)
+      .replace("#include <map_fragment>", "#include <map_fragment>\n{ vec2 texel = vMapUv * vec2(textureSize(map, 0)); float lod = .5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))); diffuseColor.a *= 1. + .30 * max(0., lod); if (vLeafy.x < .5) diffuseColor.a = 1.; }\n" + TWIG_FRAG)      // 줄기는 언제나 꽉 찬 면: 그림칸 가장자리의 빈틈 때문에 줄기 허리가 사라지고 갓만 떠 보이던 것
       .replace("#include <color_fragment>", `{ vec3 tex = diffuseColor.rgb; float vivid = max(tex.r, max(tex.g, tex.b)) - min(tex.r, min(tex.g, tex.b)); vec3 sc = vColor;
   if (vKind > 1.5 && vKind < 2.5) sc = mix(sc, vec3(.22, .40, .09), uSea.z); else if (vKind > 2.5 && vKind < 3.5) sc = mix(sc, vec3(.20, .30, .10), uSea.w);
   if (vKind > .5 && vKind < 2.5) { sc = mix(sc, vKind > 1.25 && vKind < 1.5 ? vec3(.80, .55, .06) : vKind > 1.05 ? vec3(.58, .13, .05) : mix(vec3(.55, .25, .05), vec3(.62, .40, .08), fract(vBark.r * 37. + floor(vAt.x / 9.) * .37)), uSea.x); sc = mix(sc, vec3(.24, .13, .055), uSea.y); }

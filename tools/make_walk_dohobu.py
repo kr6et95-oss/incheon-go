@@ -157,7 +157,8 @@ def tile_wall(m, P, yf, h=1.7, t=.42, body=None, step=1.6, capw=.36):
     for a, b in zip(P, P[1:]):
         a, b = np.array(a, float), np.array(b, float); L = float(np.linalg.norm(b - a)); n = max(1, int(round(L / step))); d = (b - a) / L; nr = np.array([-d[1], d[0]]); N3, D3 = V(nr[0], 0, nr[1]), V(d[0], 0, d[1]); up = lambda y: V(0, y, 0)
         for k in range(n):
-            p, q = a + d * L * k / n, a + d * L * (k + 1) / n; g = [yf(*p), yf(*q)]; y1 = max(g) + h; lo = min(g) - .25; w = L / n; A, B_ = V(p[0], y1, p[1]), V(q[0], y1, q[1])
+            p, q = a + d * L * k / n, a + d * L * (k + 1) / n; g = [yf(*p), yf(*q)]; y1 = max(g) + h; lo = min(g) - .25; y1 = max(y1, min(max(g) + 5.0, max(N(*(r_ + nr * e_)) for r_ in (p, q) for e_ in (-1.3, 1.3)) + 1.2)) if h >= 1.4 else y1      # 뒷산 쪽 땅이 높으면 담도 높여요(기와만 풀밭에 얹힌 듯 보이던 것)
+            w = L / n; A, B_ = V(p[0], y1, p[1]), V(q[0], y1, q[1])
             Q = [A - N3 * t / 2, B_ - N3 * t / 2, B_ + N3 * t / 2, A + N3 * t / 2]; G0 = [V(r[0], lo, r[2]) for r in Q]
             for i in range(4): j = (i + 1) % 4; m.quad(G0[i], Q[i], Q[j], G0[j], body)
             for s in (1, -1):

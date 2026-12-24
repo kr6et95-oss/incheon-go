@@ -8,13 +8,13 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261225-w352";
+import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261225-w355";
 import { makeNightArt, townLamps, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261224-w329";
 import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, GROUND_TONES, skyMaterial, createWeather, makeUmbrella, findLamps, makeLampGlow } from "./walk-weather.js?v=20261224-w350";
 import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261224-w340";
-import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261224-w329";
+import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261225-w355";
 import { createNote } from "./walk-note.js?v=20261224-w350";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261224-w348";
 
@@ -302,6 +302,11 @@ bool paveOn(vec2 p, int id, out vec4 su) {                                      
     if (b > 0 && int(texelFetch(uPavePts, ivec2(b - 1, 1), 0).z + .5) == id) { paveSeg(b - 1, p, su); return true; } }
   return false;
 }
+float turfTuft(vec2 p, float c, float s) {                                          // 풀 한 포기: 손바닥만 한 칸마다 다른 쪽으로 누운 짧은 풀잎(고른 빗금이 엇갈려 멍석처럼 보이지 않게)
+  vec2 q = p / c + .9 * (vec2(portNoise(p * 9. + s), portNoise(p.yx * 9. + s + 5.)) - .5), i = floor(q); float a = portHash(i + s) * 3.1416, b = portHash(i + s + 7.); vec2 d = vec2(cos(a), sin(a));
+  return portNoise(vec2(dot(p, d) * 13. + b * 9., dot(p, vec2(-d.y, d.x)) * 61. + b * 31.)) * (.82 + .30 * b);
+}
+float turfBlade(vec2 p) { return max(turfTuft(p, .13, 1.), max(turfTuft(p + .31, .19, 17.), turfTuft(p.yx + .77, .10, 41.) * .96)); }
 vec3 stoneCells(vec2 p) {                                                           // 막돌: (이웃 돌까지 거리, 돌마다 다른 수, 안쪽 깊이)
   vec2 c = floor(p), f = p - c; float a = 9., b = 9., id = 0.;
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 g = vec2(float(i), float(j)), h = g + .5 + .78 * (vec2(portHash(c + g), portHash(c + g + 37.)) - .5) - f; float d = dot(h, h); if (d < a) { b = a; a = d; id = portHash(c + g + 11.); } else if (d < b) b = d; }
@@ -367,7 +372,7 @@ diffuseColor.a = opacity;
     vec2 p = vWalkPos.xz, e = vec2(face.x > face.z ? vWalkPos.z : vWalkPos.x, vWalkPos.y); float top = smoothstep(.62, .86, face.y), blade = 0.;
     float fine = 1. - smoothstep(.16, .62, max(max(fwidth(p.x), fwidth(p.y)), fwidth(e.y)) * 17.);
     if (fine > .01) {                                                            // 풀잎: 세 방향으로 흩어진 짧고 가는 획. 비탈에서는 아래로 늘어져요
-      if (top > 0.) blade += top * max(max(portNoise(mat2(.94, .34, -.34, .94) * p * vec2(43., 8.)), portNoise(mat2(.26, .97, -.97, .26) * p * vec2(37., 7.) + 9.)), portNoise(mat2(-.64, .77, -.77, -.64) * p * vec2(41., 9.) + 23.));
+      if (top > 0.) blade += top * turfBlade(p);
       if (top < 1.) blade += (1. - top) * max(max(portNoise(mat2(.97, .24, -.24, .97) * e * vec2(43., 7.)), portNoise(mat2(.95, -.31, .31, .95) * e * vec2(39., 8.) + 9.)), portNoise(e * vec2(31., 5.) + 23.));
     }
     diffuseColor.rgb *= .80 + .40 * big + fine * (blade - .70) * .95;
@@ -439,8 +444,15 @@ if (mt > 95 && mt < 128) {
     float dome = sqrt(max(1. - best * 1.7, 0.)), near_ = SEEN(.30), mid_ = SEEN(1.3); vec2 tw = abs(n_.y) > .38 ? p3.xz : w;
     float t1 = 1. - abs(2. * portNoise(tw * 1.9 + wq * 3.) - 1.), t2 = 1. - abs(2. * portNoise(tw.yx * 4.3 + wq2 * 2. + 13.) - 1.), t3 = 1. - abs(2. * portNoise(tw * 9.1 + 5.) - 1.);      // 잔가지·잎 뭉치의 가는 결
     float leaf = 1. + mid_ * (t1 - .52) * .62 + mid_ * (t2 - .52) * .46 + near_ * (t3 - .52) * .50;
-    if (uSea.y > .01) { bool pine = hh > .66; vec3 bare = mix(vec3(.118, .090, .072), vec3(.084, .070, .062), hid) * (.86 + .28 * portNoise(p3.xz * .06)), ever = mix(vec3(.030, .066, .022), vec3(.048, .090, .030), hid); wxTurf = -1.; c_ = mix(c_, (pine ? ever : bare) * 1.25, uSea.y * .94); }   // 겨울: 잎 진 숲은 잿빛 밤색, 소나무 머리만 짙푸르게
+    if (uSea.y > .01) { bool pine = hh > .66; vec3 bare = mix(vec3(.118, .090, .072), vec3(.084, .070, .062), hid) * (.86 + .28 * portNoise(p3.xz * .06)), ever = mix(vec3(.046, .054, .026), vec3(.064, .072, .034), hid); wxTurf = -1.; c_ = mix(c_, (pine ? ever : bare) * 1.25, uSea.y * .94); }   // 겨울: 잎 진 숲은 잿빛 밤색, 소나무 머리만 짙푸르게
     c_ *= .58 + .58 * smoothstep(.05, .95, dome); c_ *= 1. + .42 * dot(dv, vec2(-.69, .73)); c_ *= mix(.86, 1.16, hid) * leaf; if (uSea.y < .5) { c_ = mix(c_, c_ * vec3(1.35, 1.12, .70), .75 * smoothstep(.62, .95, hh)); c_ = mix(c_, c_ * vec3(.72, .92, .86), .6 * smoothstep(.30, .05, hh)); }
+    float side_ = smoothstep(.86, .66, abs(n_.y)) * smoothstep(8., 2.5, cameraPosition.y - p3.y) * SEEN(1.1);      // 숲속에서 옆으로 볼 때: 바위벽처럼 보이지 않게, 겹겹이 선 줄기와 그 사이 어둑한 숲 그늘로
+    if (side_ > .01) {
+      vec3 sh_ = mix(vec3(.052, .058, .034), vec3(.074, .062, .050), uSea.y) * (.70 + .60 * portNoise(w * vec2(.55, .30) + 3.)) * (1. + .5 * (t2 - .5) * near_);
+      for (int k = 0; k < 3; k++) { float fk = float(k), sp_ = 2.1 - .62 * fk, x_ = w.x / sp_ + fk * 7.31 + .10 * sin(p3.y * .42 + fk * 2.) + .05 * sin(p3.y * 1.3 + fk); float id_ = floor(x_), h1_ = portHash(vec2(id_, fk + 3.)), h2_ = portHash(vec2(id_, fk + 71.)), wd_ = mix(.045, .15, h2_) * (1.1 - .22 * fk), f_ = abs(fract(x_) - .25 - .5 * h1_) * sp_; vec3 bk_ = mix(vec3(.150, .118, .092), vec3(.170, .092, .056), step(.62, fract(h1_ * 9.7))) * (.42 + .26 * fk) * (.86 + .28 * portNoise(vec2(w.x * 9., p3.y * 1.6))); sh_ = mix(sh_, bk_, step(.18, h2_) * (1. - smoothstep(wd_ - px * .5, wd_ + px, f_))); }
+      sh_ = mix(sh_, c_, .55 * smoothstep(.50, .78, portNoise(w * vec2(.38, .62) + 17.)));                                                    // 군데군데 낮은 가지와 떨기나무
+      c_ = mix(c_, sh_, side_ * .92);
+    }
   } else if (mt == 101 || mt == 102) {                                         // 벽돌: 101 성당(붉고 고른 벽돌, 군데군데 그을린 벽돌) · 102 마당 담(밤색·주황·자줏빛이 섞인 거친 벽돌)
     bool rough_ = mt == 102; vec2 sz = rough_ ? vec2(.215, .068) : vec2(.225, .0745), g = w / sz; g.x += .5 * mod(floor(g.y), 2.);
     vec2 id = floor(g), f = fract(g), d = min(f, 1. - f) * sz; float h = portHash(id), h2 = portHash(id + 31.7), near_ = SEEN(.075), mid_ = SEEN(.26);
@@ -506,13 +518,13 @@ if (mt > 95 && mt < 128) {
     if (!up_) c_ *= mix(vec3(1.), vec3(.66, .62, .56), .55 * smoothstep(.50, .82, portNoise(vec2(w.x * 3.7, w.y * .42) + 12.)));
 ${LOW_POWER ? `  } else if (mt == 123) {                                               // 마당 잔디(폰): 무늬 계산을 줄인 가벼운 꼴
     wxTurf = 1.;
-    vec2 g = p3.xz; float fine = (1. - smoothstep(.16, .62, px * 17.)) * smoothstep(.62, .86, n_.y), blade = fine > .01 ? max(portNoise(mat2(.94, .34, -.34, .94) * g * vec2(47., 9.)), portNoise(mat2(.26, .97, -.97, .26) * g * vec2(41., 8.) + 9.)) : .7;
+    vec2 g = p3.xz; float fine = (1. - smoothstep(.16, .62, px * 17.)) * smoothstep(.62, .86, n_.y), blade = fine > .01 ? max(turfTuft(g, .13, 1.), turfTuft(g + .31, .19, 17.)) : .7;
     float tuft = portNoise(g * 8. + 3.), clump = portNoise(g * 1.6 + 5.), dry = portNoise(g * .62 + 61.); c_ *= .90 + .20 * clump + fine * (blade - .66) * .85 + SEEN(.16) * (tuft - .5) * .50;
     c_ = mix(c_, c_ * vec3(1.42, 1.06, .80), .62 * smoothstep(.56, .78, dry)); c_ = mix(c_, c_ * vec3(.70, .84, .66), .42 * smoothstep(.58, .80, clump * .7 + tuft * .3));
 ` : `  } else if (mt == 123) {                                               // 마당 잔디: 가까이는 풀잎 획, 멀리서도 남는 풀 포기 얼룩, 누렇게 마른 자리와 짙은 자리
     wxTurf = 1.;
     vec2 g = p3.xz, e = vec2(abs(n_.x) > abs(n_.z) ? p3.z : p3.x, p3.y); float top = smoothstep(.62, .86, n_.y), fine = 1. - smoothstep(.16, .62, px * 17.), blade = 0.;
-    if (fine > .01) { if (top > 0.) blade += top * max(max(portNoise(mat2(.94, .34, -.34, .94) * g * vec2(47., 9.)), portNoise(mat2(.26, .97, -.97, .26) * g * vec2(41., 8.) + 9.)), portNoise(mat2(-.64, .77, -.77, -.64) * g * vec2(45., 10.) + 23.)); if (top < 1.) blade += (1. - top) * max(portNoise(e * vec2(43., 7.)), portNoise(e * vec2(31., 5.) + 23.)); }
+    if (fine > .01) { if (top > 0.) blade += top * turfBlade(g); if (top < 1.) blade += (1. - top) * max(portNoise(e * vec2(43., 7.)), portNoise(e * vec2(31., 5.) + 23.)); }
     float tuft = portNoise(g * 11. + 3.) * .55 + portNoise(g.yx * 5.3 + 17.) * .45, clump = portNoise(g * 2.1 + 5.) * .6 + portNoise(g.yx * .83 + 29.) * .4, dry = portNoise(g * .47 + 61.) * .6 + portNoise(g * 1.9 + 7.) * .4;
     c_ *= .90 + .20 * clump + fine * (blade - .70) * .85 + SEEN(.16) * (tuft - .5) * .60 + SEEN(.45) * (portNoise(g * 3.7 + 41.) - .5) * .26;
     c_ = mix(c_, c_ * vec3(1.42, 1.06, .80), .62 * smoothstep(.54, .74, dry)); c_ = mix(c_, c_ * vec3(.70, .84, .66), .50 * smoothstep(.56, .76, portNoise(g * .9 + 83.) * .7 + tuft * .3));
@@ -578,6 +590,7 @@ if (walkWater > 0.5) {
   diffuseColor.rgb *= 1.0 + 0.35 * (walkG.x + walkG.y);
 }${plain ? PLAIN_SURFACE : ""}${PANE_DAY}`)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nif (walkWater > 0.5) roughnessFactor = 0.1; roughnessFactor = mix(roughnessFactor, .20, plGloss);")
+      .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\nif (wxTurf != 0. && uWet < .01) { material.specularF90 = .06; material.specularColor *= .3; }")   // 풀밭: 해를 마주 볼 때 비스듬한 비탈이 물이 고인 듯 희푸르게 번들거리지 않게
       .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nif (walkWater > 0.5) metalnessFactor = 0.0;")
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
 ${port === "dapdong" ? TOWN_LIGHT : ""}
@@ -1602,12 +1615,12 @@ const guard = {
   key: "incheongo.walk.guard", ver: new URL(import.meta.url).search, timer: 0,
   read() { try { const o = JSON.parse(localStorage.getItem(this.key) || "{}"); return o.ver === this.ver ? o : { ver: this.ver, light: [] }; } catch { return { ver: this.ver, light: [] }; } },
   write(o) { try { localStorage.setItem(this.key, JSON.stringify(o)); } catch { /* 저장을 못 해도 그대로 */ } },
-  start(id) { const o = this.read(); if (o.try && !o.light.includes(o.try)) o.light.push(o.try); o.try = id; this.write(o); clearTimeout(this.timer); return o.light.includes(id); },
+  start(id) { const o = this.read(); const n = (k) => o.light.filter((v) => v === k).length; if (o.try && n(o.try) < 2) o.light.push(o.try); o.try = id; this.write(o); clearTimeout(this.timer); return n(id); },
   ok(wait = 0) { clearTimeout(this.timer); this.timer = setTimeout(() => { const o = this.read(); if (o.try) { delete o.try; this.write(o); } }, wait); },
 };
 addEventListener("pagehide", () => { const o = guard.read(); if (o.try) { delete o.try; guard.write(o); } });
 document.addEventListener("visibilitychange", () => { const o = guard.read(); if (document.visibilityState === "hidden") { if (o.try) { delete o.try; guard.write(o); } } else if (ui && !ui.wrap.hidden && wantedScene && !o.try) { o.try = wantedScene; guard.write(o); } });
-let lightWalk = false;
+let lightWalk = 0;   // 0 온전하게 · 1 한 번 끊긴 곳(잔손질 층을 가벼운 판으로, 간판 그림 작게) · 2 두 번 끊긴 곳(동네 잔손질도 빼기)
 function loadWorld(def) {
   if (cache.has(def.id)) { const hit = cache.get(def.id); cache.delete(def.id); cache.set(def.id, hit); return Promise.resolve(hit); }   // 방금 쓴 장면을 맨 뒤로
   if (!pendingWorlds.has(def.id)) pendingWorlds.set(def.id, buildWorld(def).finally(() => pendingWorlds.delete(def.id)));
@@ -1618,8 +1631,8 @@ async function buildWorld(def) {
   const wm = walkModel(def);
   // 일시적인 전송 오류로 꽃과 난간이 빠진 채 장면이 캐시되지 않게 한 번 재시도해요.
   async function loadDetail() {
-    if (!wm.detail || lightWalk || (LOW_POWER && !wm.detailPhone)) return null;
-    const src = url(wm.detail);
+    if (!wm.detail || (lightWalk && !wm.detailLite) || (LOW_POWER && !wm.detailPhone)) return null;
+    const src = url(lightWalk ? wm.detailLite : wm.detail);
     try { return await loader.loadAsync(src); }
     catch (error) {
       const status = error.response?.status;
@@ -1646,7 +1659,7 @@ async function buildWorld(def) {
   if (T?.wipeBox) wipeBoxes(statics.scene, T.wipeBox);   // 새 길이 난간·울타리를 지나는 자리: 그 토막만 비워요
   if (town) {   // 실제 지도의 길·건물로 이어 만든 둘레 동네(tools/make_town.py): 장면 모형에 합쳐서, 걸을 곳 지도·그림자·칸 거르기가 똑같이 되게 해요
     town.scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) { m.userData.town = true; m.defines = { ...m.defines, NOLAMP: 1, ...(/facade/.test(m.name) ? { TOWN: 1 } : { NOPAPER: 1 }) }; } });   // 벽이 아닌 것(차·의자·돌)은 미색이어도 창호지처럼 빛나지 않아요
-    statics.scene.add(...[...town.scene.children].filter((o) => !lightWalk || !/^town-nowalk-fine/.test(o.name || "")));
+    statics.scene.add(...[...town.scene.children].filter((o) => lightWalk < 2 || !/^town-nowalk-fine/.test(o.name || "")));
   }
   root.add(statics.scene);
   // 둘레 도시(진짜 건물 자리·높이로 만든 아파트·빌딩·길): 보기만 하는 배경이라 걸을 곳 지도에는 넣지 않아요. 벽에는 창문 무늬.

@@ -41,7 +41,7 @@ class Fr:
 
 # ════════════ 자리 (배치도·지도에서 읽은 값) ════════════
 DJ = Fr(0, 0, -15)                                             # 대웅전: 남남동을 보고 있어요
-DR = DJ.sub(0, 26); JR = DJ.sub(-13.6, 22.6); HR = DJ.sub(-15.6, -2.6); YK = DJ.sub(-31, -19, 6); MB = DJ.sub(-46.5, -20.5, -72); SS = DJ.sub(-20.5, -43); CJ = DJ.sub(-44.5, 8.5, -8)
+DR = DJ.sub(0, 26); JR = DJ.sub(-13.6, 20.6, 180); HR = DJ.sub(-15.6, -2.6); YK = DJ.sub(-31, -19, 6); MB = DJ.sub(-46.5, -20.5, -72); SS = DJ.sub(-20.5, -43); CJ = DJ.sub(-44.5, 8.5, -8)
 GS = DJ.sub(22.6, 8.5, 90); JM = DJ.sub(-68, 20, -72)          # 강설당(마당 동쪽) · 적묵당(서쪽)
 SG = Fr(-188, -3, -4); NG = Fr(184, 47, -75.5); EG = Fr(209, -81, -113.6); MN = Fr(177, -87.5, 14)
 YJ = Fr(-9.5, 43.5, -15); DW = Fr(27, 62, 172); TS = Fr(52, 47, 200); MS = Fr(-42, 72, -15); YO = Fr(52, -34, 48); WC = Fr(134, -41.5, 20)
@@ -369,8 +369,8 @@ def fort_wall(P, near_f):
             m = W if near and prev[4] else FAR; o = V(n[0], 0, n[1])
             Q(m, prev[0], cur[0], cur[1], prev[1], E["fort"] if int(s / 17) % 3 else E["fort2"], o); Qc(m, prev[1], cur[1], cur[2], prev[2], prev[6], cur[6], cur[6], prev[6], (0, 1, 0)); Qc(m, prev[2], cur[2], cur[3], prev[3], prev[7], cur[7], cur[8], prev[8], (0, 1, 0))
             if m is W:                                                               # 가까운 곳: 갓돌과 튀어나온 큰 돌
-                c0, c1 = prev[1], cur[1]; coping(W, [(c0[0], c0[2]), (c1[0], c1[2])], lambda x, z, c0=c0, c1=c1: float(c0[1] + (c1[1] - c0[1]) * np.clip(np.hypot(x - c0[0], z - c0[2]) / max(.01, np.hypot(c1[0] - c0[0], c1[2] - c0[2])), 0, 1)), None, .55, .30, (.5, 1.0), .10)
-                for _ in range(7):
+                c0, c1 = prev[1], cur[1]; coping(W, [(c0[0], c0[2]), (c1[0], c1[2])], lambda x, z, c0=c0, c1=c1: float(c0[1] + (c1[1] - c0[1]) * np.clip(np.hypot(x - c0[0], z - c0[2]) / max(.01, np.hypot(c1[0] - c0[0], c1[2] - c0[2])), 0, 1)), None, .48, .22, (.4, .85), .06)
+                for _ in range(0):
                     a, b_ = R.u(0, 1), R.u(.08, .92); p = (prev[0] * (1 - a) + cur[0] * a) * (1 - b_) + (prev[1] * (1 - a) + cur[1] * a) * b_; W.box((p[0], p[1] - .15, p[2]), (R.u(.4, .85), R.u(.22, .42), .16), R.pick(STONES), yaw=-math.atan2(d[1], d[0]))
         prev = cur
         if s >= Lm: break
@@ -401,6 +401,7 @@ rnd_ = lambda g, r=1.4: g.buffer(-.6).buffer(.6 + r).buffer(-r)
 PLAZA = DR.poly([(-17, 7.0), (-9, 5.6), (9, 5.6), (21, 8), (27, 13), (22, 19.5), (4, 20.5), (-14, 22), (-26, 18)]); GKO = [(92.5, 45.5), (71, 18.6)]
 P_SP, P_EP = road(SP, 5.0), road(EP, 4.0); P_GP, P_WP = road(GP, 2.6), road(WP, 2.4)
 P_X = unary_union([road([MN(0, 5.6), MN(-1.0, 11), (173, -68)], 2.6), road([(66, 31), (70, 22.5)], 2.6), road([(94, 34.5), (93, 41.5)], 2.6), road([SG(0, 11.4), SG(0, 20)], 5.0), SG.rect(-6, 6, vS - .1, 20.4), road([(TS(0, 6.8)), (55, 32)], 2.4), road([DJ(-50, -9.0), (-57, 4.0), (-62, 3.0)], 3.0), road([JM(0, 11.9), DJ(-55, 16), DJ(-52, 15)], 2.6), road([YO(0, 6.9), (52, -20), (60, -3)], 2.6), road([WC(0, 5.4), (131, -56), (130, -60)], 2.0), road([(-118, 9), CP(2, -7.9)], 2.2)])
+Y_YJ = max(float(NP(*YJ(u, v))) for u in (-2.7, 0, 2.7) for v in (-2.7, 0, 2.7)) + .02; zone("yj", YJ.rect(-2.75, 2.75, -2.75, 2.75), Y_YJ, soft(E["slab"], E["slab2"], .7), E["fort"], 2.0, cap=True)      # 윤장대 자리: 비탈진 박석에 기단이 비스듬히 묻히지 않게 평평한 단
 zone("plaza", unary_union([PLAZA, SW_.rect(-2.4, 2.4, -6, 0), Fr(YJ.x, YJ.z, YJ.deg).rect(-6, 6, -5, 6)]), NP, soft(E["slab"], E["slab2"], .7), None, 2.0); zone("paths", rnd_(unary_union([P_SP, P_EP, P_X])), NP, soft(E["path"], E["path2"], .7), None, 2.0); zone("gpath", unary_union([P_GP, P_WP]), NP, soft(mix(E["path"], E["leaf"], .35), E["path2"], .9), None, 1.6)
 zone("ngin", unary_union([rnd_(NG.rect(-4, 11.5, -13, 0), 2.0), NG.rect(-3, 3, -4, 4), NG.poly([(-7, 3), (9, 3), (10.5, 14), (9, 27), (3, 33), (-6, 32), (-9.5, 22), (-8.5, 10)]).buffer(1.5)]), NP, soft(E["path"], E["path2"], .7), None, 2.0)
 FLATS = unary_union([z_[1] for z_ in ZONES if z_[0] in ("yard", "yt", "ss", "sg", "cp", "mn", "dw", "ts", "yo", "wc", "jm", "bank", "djunder", "msrim")])
@@ -596,7 +597,7 @@ for P in ([(-4.9, 5.4), (-4.9, -4.0), (4.9, -4.0), (4.9, 5.4)], [(-4.9, 5.4), (-
 # ════════════ 윤장대 · 은행나무 · 연등 · 마당 소품 ════════════
 def yunjangdae():
     """윤장대: 불경을 넣어 두고 손잡이를 잡아 돌리는 팔각 책장."""
-    y = N(YJ.x, YJ.z) + .04; g = Mesh(); hall(g, (-1.9, 1.9), (-1.9, 1.9), .30, 2.75, ("open",), ("open",), ("open",), ("open",), "palace", roof="samo", rh=2.0, E=1.2, base=.24, bcol=E["fort"], pr=.15, steps=(), lift=.55, step=.32, baseout=.55); finial(g, 5.4, .20)
+    y = Y_YJ; g = Mesh(); hall(g, (-1.9, 1.9), (-1.9, 1.9), .30, 2.75, ("open",), ("open",), ("open",), ("open",), "palace", roof="samo", rh=2.0, E=1.2, base=.24, bcol=E["fort"], pr=.15, steps=(), lift=.55, step=.32, baseout=.55); finial(g, 5.4, .20)
     O = lambda r_, y_: [V(r_ * math.cos(math.pi / 8 + k * math.pi / 4), y_, r_ * math.sin(math.pi / 8 + k * math.pi / 4)) for k in range(8)]
     for (r0, a), (r1, b), c in (((.45, .32), (.62, .52), C["red2"]), ((.86, .52), (.86, .66), C["red"]), ((.78, .66), (.78, 1.95), C["wood"]), ((.92, 1.95), (.92, 2.10), C["red"]), ((1.02, 2.10), (.30, 2.55), C["tile"])):
         p, q = O(r0, a), O(r1, b); mid = V(0, b, 0)
@@ -706,7 +707,7 @@ for name, poly, hf, cf, wall, step, draw, cap, p in ZONES:
                 STQ = Point(*((a + b) / 2 + nr * .2)); in_st = any(z_[1].contains(STQ) for z_ in STZ)
                 if in_st: hi = [h_ - .19 for h_ in hi]                                          # 계단 맨 윗단에 벽이 솟아 발이 걸리지 않게
                 Q(W, V(a[0], min(lo[0], hi[0]) - .3, a[1]), V(b[0], min(lo[1], hi[1]) - .3, b[1]), V(b[0], hi[1], b[1]), V(a[0], hi[0], a[1]), wall, V(nr[0], 0, nr[1]))
-                if cap and not in_st and max(hi[0] - lo[0], hi[1] - lo[1]) > .45 and l > .25: coping(W, [a - nr * .16, b - nr * .16], lambda x, z, h=hi[0]: h, None, .46, .2, (.4, .8), .07)
+                if cap and not in_st and max(hi[0] - lo[0], hi[1] - lo[1]) > .18 and l > .25: coping(W, [a - nr * .16, b - nr * .16], lambda x, z, h=hi[0]: h, None, .46, .2, (.4, .8), .07)
 
 # 칸 이음새 받침: 모형을 나누는 줄(110 m 마다) 밑에 같은 색 띠를 깔아 점선 같은 틈이 보이지 않게
 SEAM = prep(unary_union([z_[1] for z_ in ZONES if z_[0] in ("yard", "yt", "plaza", "paths", "gpath", "ngin", "dw", "mn", "sg", "cp", "ts", "yo", "wc", "jm")])); SK = [z_ for z_ in ZONES if "stair" in z_[0] or z_[0] in ("hallP", "djunder", "pond", "msf", "bank")]
@@ -726,7 +727,8 @@ def free(x, z, r): i, j = int(x // 5), int(z // 5); return all((x - p) ** 2 + (z
 def plant(x, z, h, k, post=True): G.setdefault((int(x // 5), int(z // 5)), []).append((x, z)); tree_mark(W if post else FAR, x, GY(x, z) - .15, z, h, k, post=post)
 for x, z in GKO: G.setdefault((int(x // 5), int(z // 5)), []).append((x, z))
 BUILT = unary_union([z_[1] for z_ in ZONES if z_[0] in ("hallP", "djunder", "ss", "sg", "mn", "dw", "ts", "yo", "wc", "jm", "msrim", "pond", "yard", "yt", "plaza", "cp", "stair", "park", "ngin")] + [z_[1] for z_ in ZONES if "stair" in z_[0]]); WALLS = unary_union([LineString(RA).buffer(5.6), LineString(RB).buffer(5.6), NG.rect(-9, 13, -13, 16), EG.rect(-7, 7, -8, 9)])
-ROADS = unary_union([P_SP, P_EP, P_X, P_GP, P_WP]); NOGO = prep(unary_union([BUILT.buffer(2.2), WALLS, ROADS.buffer(1.7)]))
+TRX_ = unary_union([LineString(l).buffer(1.15) for l in ([(-85, -1.4), (-82, -20), (-73, -44), (-63, -76), (-58, -110), (-66, -160)], [(171, 55), (173, 47.2)], [(176.5, 42.6), (181, 32), (190, 17), (197.6, 1), (203, -16), (205.6, -40), (203.2, -62), (201.4, -75.6)], [tuple(map(float, SG(-2.5, 20.2))), (-194, 27), (-206, 37), (-232, 60)])])      # 동네(make_town cfg_jeondeung)가 덧붙이는 산길: 그 위에 풀·꽃·돌이 돋지 않게
+ROADS = unary_union([P_SP, P_EP, P_X, P_GP, P_WP, TRX_]); NOGO = prep(unary_union([BUILT.buffer(2.2), WALLS, ROADS.buffer(1.7)]))
 def gnarl(m, x, y, z, r, h):
     """늙은 느티나무 밑동: 뿌리가 갈래지어 땅으로 벋고, 위로 갈수록 줄기 굵기로 모여요(골이 팬 둥치)."""
     n = 22; a0 = R.u(0, 6.28); lob = 5 + R.i(3); bk = M("#75655a", "plain"); bk2 = M("#4f443c", "plain"); rings = []
@@ -832,7 +834,7 @@ for P, d_, st in ((SP, 2.62, 1.15), (SP, -2.62, 1.15), (EP, 2.12, 1.7), (EP, -2.
     L = LineString(off(P, d_)); s = R.u(0, 1)
     while s < L.length:
         x, z = L.interpolate(s).coords[0]; x1, z1 = L.interpolate(min(L.length, s + .4)).coords[0]; q = Point(x, z)
-        if not (PLAZA.buffer(.6).contains(q) or P_X.buffer(.3).contains(q) or WALLS.contains(q) or BUILT.buffer(.4).contains(q)) and R.chance(.86): W.box((x, N(x, z) - .10, z), (R.u(.35, .8), R.u(.17, .25), R.u(.2, .32)), R.pick(STONES), yaw=-math.atan2(z1 - z, x1 - x) + R.u(-.12, .12))
+        if not (PLAZA.buffer(.6).contains(q) or TRX_.contains(q) or P_X.buffer(.3).contains(q) or WALLS.contains(q) or BUILT.buffer(.4).contains(q)) and R.chance(.86): W.box((x, N(x, z) - .10, z), (R.u(.35, .8), R.u(.17, .25), R.u(.2, .32)), R.pick(STONES), yaw=-math.atan2(z1 - z, x1 - x) + R.u(-.12, .12))
         s += st * R.u(.8, 1.25)
 for F, u0, u1, v0, v1, n_ in ((DJ, -56, -23, -4.6, .1, 46),):
     for _ in range(n_): x, z = F(R.u(u0, u1), R.u(v0, v1)); (bush_mark(W, x, GY(x, z) - .05, z, R.u(.45, .75), R.pick(["azalea", "shrub", "shrub", "grass"])) if not any(z_[1].buffer(.8).contains(Point(x, z)) for z_ in ZONES if "stair" in z_[0]) else None)

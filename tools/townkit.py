@@ -223,6 +223,10 @@ class Town:
             elif kd == "solid": F.quad(p, q, y0, y0 + h, shade(wall, .07), "home", cw=4.2, ch=h, seed=seed + j, sash=sash)
             else: F.quad(p, q, y0, y0 + h, wall, kd, cw=1.7 if kd == "glass" else 3.0, ch=h, seed=seed + j * 5, sash=sash)
             if j: x = L * j / n - L / 2; fr.box(m, x - .26, x + .26, y0 - .1, y0 + h - .12, .0, .16, shade(wall, .12), skip="bd")
+    def doorat(s, p):
+        """드나드는 문 자리: 그 앞에는 의자·항아리·오토바이를 놓지 않아요"""
+        if not hasattr(s, "doors"): s.doors = []
+        s.doors.append((float(p[0]), float(p[1])))
     def fresh(s, names):
         """바로 앞에 쓴 이름을 피해 골라요(같은 간판이 나란히 붙지 않게)"""
         q = getattr(s, "used_", []); n = s.R.pick(names)
@@ -242,9 +246,11 @@ class Town:
             if hf is not None: e0_, em_, e1_ = (hf(*fr.uv(x + v_, .3)) for v_ in (g, ww / 2, ww - g)); gf_ = max(em_, max(e0_, e1_) - .38) + lift
             yb = y0 if hf is None else min(gf_, yt - 2.35) if gf_ > y0 else gf_           # 비탈길: 가게마다 문 앞 길 높이에 바닥을 맞춰요(높은 쪽은 조금 묻히고 낮은 쪽은 받침이 보여요). 길이 건물 바닥보다 높으면 문턱도 올려요
             ys_ = yb - .6 if hf is None else min([yb] + [hf(*fr.uv(x + ww * k_ / 2, e_)) for k_ in range(3) for e_ in (.0, .3)]) - .45      # 받침은 가장 낮은 땅 밑까지: 가파른 길가 가게의 낮은 쪽이 떠 보이지 않게
+            if hf is not None and gf_ > yt - 2.55:                             # 비탈 위쪽이라 가게가 땅에 묻히는 칸: 가게 대신 벽으로 막아요
+                F.quad(a, b, ys_, yt, wall, 0, ch=2.9, seed=seed); x += ww; continue
             F.quad(a, pa, ys_, yt, wall, 0, ch=2.9, seed=seed); F.quad(pb, b, ys_, yt, wall, 0, ch=2.9, seed=seed); F.quad(pa, pb, ys_, yb, shade(CONC, .1), 0, seed=seed); hh = yt - yb; hg = min(hh, 3.7)
             if hh > hg + .05: F.quad(pa, pb, yb + hg, yt, wall, 0, v0=1, ch=2.9, seed=seed)
-            if kind == "e": F.quad(pa, pb, yb, yb + hg, wall, "door", cw=ww, ch=hg, seed=seed + 7, sash=R.pick(("silver", "black", "brown")))
+            if kind == "e": s.doorat(fr.uv(x + ww / 2, 0)); F.quad(pa, pb, yb, yb + hg, wall, "door", cw=ww, ch=hg, seed=seed + 7, sash=R.pick(("silver", "black", "brown")))
             else:
                 shut = R.ch(.13 if not market else .06); nc = max(1, int(round((ww - 2 * g) / 1.45))); nm = s.fresh(MARKETN if market else SHOPN); F.quad(pa, pb, yb, yb + hg, wall if not shut else M("#8c8f8f", "plain"), "shutter" if shut else "shop", n=nc if not shut else 1, ch=hg, seed=seed + len(units) * 13 + 3, sash=SASH[R.pick(("silver", "black", "silver", "white", "wood", "brown"))] + (0 if shut else 8 * (kd_of(nm) + 1)), opt=nc)
                 units.append((x + g, x + ww - g, shut, yb, hg, nm))
@@ -367,6 +373,7 @@ class Town:
         X = np.linspace(-L / 2 + w / 2 + .7, L / 2 - w / 2 - .7, 5); best = min(X, key=lambda x: (abs(max(0, ytop - s.hf(*fr.uv(x, .6)))) // .12, abs(x))); return float(best), float(s.hf(*fr.uv(best, .6)))
     def wall_door(s, F, fr, L, y0, y1, xd, wd, wall, st, cw, ch, seed, sash, door, hd=2.3, v0=0, dsash="brown", doff=.03, dy=0.0):
         """창이 있는 벽에 문 하나: 문이 놓이는 칸은 창 없이 비워요"""
+        s.doorat(fr.uv(xd, 0))
         g = wd / 2 + .3; xs = [(-L / 2, xd - g, st), (xd - g, xd + g, 0), (xd + g, L / 2, st)]
         for i, (a, b, k) in enumerate(xs):
             if b - a > .05: F.quad(fr.uv(a, 0), fr.uv(b, 0), y0, y1, wall, k if b - a > 1.7 else 0, cw=cw, ch=ch, seed=seed + i, sash=sash, v0=v0)
@@ -510,7 +517,23 @@ class Town:
             s.flat_roof(F, m, poly, H_, wall, det, seed); top = H_ + 1
         elif kind == "hanok":                                                  # 한옥: 기단 · 나무 기둥 벽 · 기와지붕
             top = s.hanok(F, m, poly, y0, ylo, r, fronts, seed)
+        elif kind == "tank":                                                   # 저장 탱크: 둥근 강판 몸통, 이음 띠, 낮은 원뿔 지붕, 사다리와 난간
+            c = np.array(poly.centroid.coords[0]); r_ = math.sqrt(poly.area / math.pi); H_ = y0 + min(max(6.5, floors * 3.1), 15.0); col = R.pick(("#dfe2df", "#d5dad8", "#e6e2d6", "#c9d2d3")); n_ = 40 if det < 2 else 18; top = H_ + r_ * .16
+            ring_ = [c + r_ * np.array([math.cos(2 * math.pi * k / n_), math.sin(2 * math.pi * k / n_)]) for k in range(n_)]; T_ = M(col, "stucco")
+            for k in range(n_):
+                a, b = ring_[k], ring_[(k + 1) % n_]; q_ = [V(b[0], ylo - .4, b[1]), V(a[0], ylo - .4, a[1]), V(a[0], H_, a[1]), V(b[0], H_, b[1])]; m.quad(*q_, T_); m.tri(V(a[0], H_, a[1]), V(c[0], top, c[1]), V(b[0], H_, b[1]), M(shade(PL(col), .12), "plain"))
+            cone_(m, c[0], c[1], ylo - .3, r_ + .35, r_ + .35, y0 - ylo + .55, M("#b4b0a6", "stone"), n=n_)
+            if det < 3:
+                for y_ in np.arange(y0 + 2.2, H_ - .4, 2.2): cone_(m, c[0], c[1], y_, r_ + .035, r_ + .035, .07, shade(PL(col), .16), n=n_)
+                cone_(m, c[0], c[1], H_ - .12, r_ + .09, r_ + .09, .18, shade(PL(col), .22), n=n_)
+            if det < 2:
+                an = R.u(0, 6.28); st_ = PL("#8b9196")
+                for k in range(int((H_ - y0) / .34)): p_ = [c + (r_ + .22) * np.array([math.cos(an + e_ / r_), math.sin(an + e_ / r_)]) for e_ in (-.24, .24)]; m.beam(tuple(V(p_[0][0], y0 + .3 + k * .34, p_[0][1])), tuple(V(p_[1][0], y0 + .3 + k * .34, p_[1][1])), .03, .03, st_)
+                for e_ in (-.24, .24): p_ = c + (r_ + .22) * np.array([math.cos(an + e_ / r_), math.sin(an + e_ / r_)]); m.beam(tuple(V(p_[0], y0, p_[1])), tuple(V(p_[0], H_ + .9, p_[1])), .05, .05, st_)
+                for k in range(0, n_, 2):
+                    a, b = c + (ring_[k] - c) * .97, c + (ring_[(k + 2) % n_] - c) * .97; m.beam(tuple(V(a[0], H_, a[1])), tuple(V(a[0], H_ + .95, a[1])), .04, .04, st_); m.beam(tuple(V(a[0], H_ + .93, a[1])), tuple(V(b[0], H_ + .93, b[1])), .04, .04, st_)
         elif kind == "roof":                                                   # 기둥 위 지붕만(주유소·주차장)
+            s.aprons = getattr(s, "aprons", []) + [[tuple(q) for q in list(poly.buffer(3.4, join_style=2).exterior.coords)[:-1]]]      # 지붕 밑과 둘레는 포장한 바닥(주유소가 잔디밭에 선 듯 보이지 않게)
             H_ = y0 + 4.6; cap(m, poly, H_ + .5, PL("#dfe2e0")); s._band(F, poly, H_, H_ + .5, PL(R.pick(("#2f6db0", "#c8453a", "#e3e4e0")))); cap(m, poly, H_, PL("#c9cbc8"))
             c, t, L, W = obb(poly); fr = Fr(c, t)
             for sx in (-1, 1):
@@ -583,6 +606,7 @@ class Town:
         """큰 건물의 드나드는 곳: 유리문 두 짝·차양·계단"""
         nn, t = out_n(a, b); fr = Fr((np.array(a) + np.array(b)) / 2, t, nn); L = math.dist(a, b); xx, yb = s.door_at(fr, L, y0, 3.4) if yb is None else (0.0, yb if s.hf is None else min(yb, s.hf(*fr.uv(0, .8)))); m = s.G
         s.doorx = getattr(s, "doorx", []) + [tuple(fr.uv(xx, 0))]
+        s.doorat(fr.uv(xx, 0))
         if s.hf is not None and y0 - yb > 1.7: y0 = yb + .15                    # 문턱이 한 길 넘게 높으면 계단을 쌓지 않고 땅 높이 층에 문을 내요
         F.quad(fr.uv(xx - 1.8, .05), fr.uv(xx + 1.8, .05), y0, y0 + 2.9, shade(wall, .1), "door", n=2, ch=2.9, seed=seed + 9, sash="black"); dp = next((q for q in (1.7, 1.35, 1.0) if s.road is None or not any(s.road.contains(_Pt(*fr.uv(xx + e, q + .15))) for e in (-2.2, 0, 2.2))), .75)                     # 차양과 기둥이 찻길 위로 나가지 않게
         fr.box(m, xx - 2.4, xx + 2.4, y0 + 2.95, y0 + 3.2, .0, dp, PL("#8b9196")); [fr.box(m, xx + e - .07, xx + e + .07, min(yb, s.hf(*fr.uv(xx + e, dp - .18)) if s.hf is not None else yb) - .2, y0 + 2.95, dp - .25, dp - .11, PL("#a9aeb0")) for e in (-2.2, 2.2) if dp > .8]; (y0 - yb > .1 and s.steps(fr, xx, 4.2, y0, yb))
@@ -605,7 +629,7 @@ class Town:
             if L < .5: continue
             s.walls.append((tuple(a), tuple(b))); t = (b - a) / L; nn = np.array([-t[1], t[0]]); segs = [(0, L)]
             if gate and gate[0] == k and L > gate[2] + .8:
-                g0 = np.clip(gate[1] * L, .3, L - gate[2] - .3); segs = [(0, g0), (g0 + gate[2], L)]; fr = Fr(a + t * (g0 + gate[2] / 2), t, nn); w = gate[2]; yy = hf(*fr.uv(0, 0))
+                g0 = np.clip(gate[1] * L, .3, L - gate[2] - .3); segs = [(0, g0), (g0 + gate[2], L)]; fr = Fr(a + t * (g0 + gate[2] / 2), t, nn); w = gate[2]; yy = hf(*fr.uv(0, 0)); s.doorat(fr.uv(0, 0))
                 gc = PL(s.R.pick(("#2f5f49", "#6b4630", "#3a4a5c", "#8a3b30", "#4b4f52", "#b0a58c")))
                 for x in (-w / 2, w / 2): fr.box(s.G, x - .16, x + .16, yy - .3, yy + 2.25, -.16, .16, col)
                 for x0, x1 in ((-w / 2 + .16, -.01), (.01, w / 2 - .16)): fr.box(s.G, x0, x1, yy + .05, yy + 1.9, -.04, .04, gc); fr.box(s.D, x0 + .1, x1 - .1, yy + .3, yy + .9, .04, .055, tint(gc, .12)); fr.box(s.D, x0 + .1, x1 - .1, yy + 1.05, yy + 1.7, .04, .055, tint(gc, .12))

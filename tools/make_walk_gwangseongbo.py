@@ -26,6 +26,7 @@ def build(fn, *a, **kw):
 WY = 0.0
 X0, X1, Z0, Z1 = -220.0, 46.0, -112.0, 112.0
 def xs(z): return 30.0 + 5.0 * np.sin(z / 23.0) + 3.0 * np.cos(z / 41.0)        # 바닷가 선
+V = lambda x, y, z: np.array([x, y, z], float)
 def sstep(a, b, t):
     t = np.clip((t - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 
@@ -105,6 +106,7 @@ road([(5, 43.0), (5, 51), (9, 56.5), (16, 58.6), (22, 58.5)])                   
 road([(-70, 0), (-76, -16), (-73, -38), (-59, -58), (-38, -74), (-16, -85), (4, -86), (14, -70), (17, -52), (17, -36), (19, -14), (21.5, 2), (21.5, 16), (23.5, 32), (20, 48), (16, 58.6)], w=2.2)      # 성벽 안쪽을 돌아 바닷가로 이어지는 산책길
 road([(-70, 0), (-76, 16), (-73, 38), (-60, 57), (-40, 72), (-18, 83), (2, 88), (14, 78), (16, 58.6)], w=2.2)
 
+for l_ in ([(-116, -112), (-117, -80), (-121, -42), (-122, -14), (-120.4, .6)], [(-120, 112), (-119, 80), (-122, 42), (-122, 14), (-120.4, 1.2)], [(9.4, -78.4), (10.6, -98), (11, -112)], [(8.2, 83.4), (7.6, 92), (8.5, 112)]): RP.append(np.array(smooth_path(l_, n=60)))      # 둘레 동네(make_town)가 덧붙이는 흙길: 나무·떨기가 길 위에 돋지 않게 비워요
 # ── 안해루 (성문 + 누각) ─────────────────────────────────────────────────
 GX, GZ = -95.0, 0.0; GY = H(GX, GZ)
 GW, GD, GH = 16.0, 8.0, 6.4                     # 폭(z), 깊이(x), 높이
@@ -162,7 +164,12 @@ m.box((GX - 2.56, GY + GH + 3.3, GZ), (0.04, 0.7, 2.3), hexcol("#f2efe6"))
 top = lambda x, z: H(x, z) + 3.6
 for s in (-1, 1):
     pts = [(GX - 0.5, GZ + s * GW / 2), (-93, s * 22), (-86, s * 44), (-70, s * 66), (-48, s * 84), (-22, s * 98), (4, s * 106)]
+    e_ = np.array(pts[-1], float); u_ = e_ - np.array(pts[-2]); u_ /= np.linalg.norm(u_); pts[-1] = tuple(e_ - u_ * 5.4)
     castle_wall(m, pts, H, top, thick=1.8, para=1.4, pthick=0.8, rnd=rnd, para_side=-0.45 * s * 0 + 0.0)
+    for j_, h_ in enumerate((3.5, 2.5, 1.7, .8)):                              # 바닷가 쪽 끝: 칼로 자른 듯 끝나지 않고, 허물어진 성벽처럼 층층이 낮아져요
+        a_, b_ = e_ - u_ * (5.4 - 1.35 * j_), e_ - u_ * (5.4 - 1.35 * (j_ + 1)); castle_piece(m, a_, b_, min(H(*a_), H(*b_)) - .6, H(*a_) + h_, thick=1.8, para=0, rnd=rnd, holes=False)
+    for _ in range(9):
+        q_ = e_ + u_ * rnd.u(-3.5, .9) + np.array([-u_[1], u_[0]]) * rnd.pick((-1, 1)) * rnd.u(1.2, 2.3); m.box((q_[0], H(*q_) - .1, q_[1]), (rnd.u(.4, .8), rnd.u(.22, .42), rnd.u(.35, .6)), GRANITE[rnd.i(4)], yaw=rnd.u(0, 3))
 
 # ── 광성돈대 ──────────────────────────────────────────────────────────
 def fort_ring(c, R, gates, hc, para=1.5):
@@ -174,6 +181,10 @@ def fort_ring(c, R, gates, hc, para=1.5):
         p = (c[0] + R * np.cos(a0), c[1] + R * np.sin(a0)); q = (c[0] + R * np.cos(a1), c[1] + R * np.sin(a1))
         y0 = min(H(c[0] + (R + 1.5) * np.cos(am), c[1] + (R + 1.5) * np.sin(am)), hc) - 0.8
         castle_piece(m, p, q, y0, hc, thick=1.8, para=para, pthick=0.85, rnd=rnd)
+        if any(abs(np.angle(np.exp(1j * (am + 2 * np.pi / n - g)))) < 1.6 / R for g in gates): continue
+        da = np.pi / n; o_ = lambda a, w, y: V(q[0] + np.cos(a) * w, y, q[1] + np.sin(a) * w)      # 곧은 토막 사이 바깥쪽으로 벌어지는 쐐기 틈을 돌로 메워요
+        for w, ya, yb, g_ in ((.9, y0, hc, 0), (.9, y0 + .7, y0 + 1.4, 1), (.425, hc - .05, hc + para, 2), (.505, hc + para, hc + para + .16, 3)):
+            e_ = .012 if g_ == 1 else 0.; A, B = o_(a1 - da, w + e_, ya), o_(a1 + da, w + e_, ya); A2, B2 = o_(a1 - da, w + e_, yb), o_(a1 + da, w + e_, yb); C_ = hexcol("#8f8a7f") if g_ == 3 else GRANITE[(k + g_) % 4]; m.quad(B, A, A2, B2, C_); m.tri(V(q[0], yb, q[1]), B2, A2, C_)
     for g in gates:                                                                      # 문 옆 돌기둥
         for s in (-1, 1):
             a = g + s * 1.7 / R; px, pz = c[0] + R * np.cos(a), c[1] + R * np.sin(a)
@@ -182,12 +193,15 @@ def fort_ring(c, R, gates, hc, para=1.5):
 fort_ring(c1, R1, [np.pi], HC1)
 for (a, b) in (((c1[0] - R1 + 0.9, c1[1]), (c1[0] + R1 - 1.5, c1[1])), ((c1[0], c1[1] - R1 + 1.5), (c1[0], c1[1] + R1 - 1.5))):
     ribbon(m, [a, b], 2.0, HC1 + 0.06, FLAG_STONE, hexcol("#b3ada2"))                 # 십자 돌길
-for k in range(14):                                                                     # 담 안쪽 흙 비탈
-    a0, a1 = 2 * np.pi * k / 14, 2 * np.pi * (k + 1) / 14
-    if abs(np.angle(np.exp(1j * ((a0 + a1) / 2 - np.pi)))) < 0.35: continue
-    for rr, dr in ((R1 - 0.9, -1.6),):
-        P = lambda a, r_, y: (c1[0] + r_ * np.cos(a), y, c1[1] + r_ * np.sin(a))
-        m.quad(P(a0, rr, HC1 + 0.9), P(a1, rr, HC1 + 0.9), P(a1, rr + dr, HC1 + 0.02), P(a0, rr + dr, HC1 + 0.02), hexcol("#8aa865"))
+def inner_bank(c, R, hc, gates, n=56, h=.66, w=1.75):
+    """담 안쪽 흙 비탈: 총구멍 아래까지만 쌓고, 문 옆에서는 칼로 자른 듯 끊기지 않게 서서히 낮아져요"""
+    P = lambda a, r_, y: V(c[0] + r_ * np.cos(a), y, c[1] + r_ * np.sin(a)); f = lambda a: float(sstep(.16, .52, min(abs(np.angle(np.exp(1j * (a - g)))) for g in gates))); g_ = hexcol("#8aa865")
+    for k in range(n):
+        a0, a1 = 2 * np.pi * k / n, 2 * np.pi * (k + 1) / n; f0, f1 = f(a0), f(a1)
+        if max(f0, f1) < .02: continue
+        rr = R - .9; A = [P(a, r_, hc + .02 + h * v * e) for a, e in ((a0, f0), (a1, f1)) for r_, v in ((rr, 1.0), (rr - w * .4, .72), (rr - w * (.25 + .75 * e), 0.0))]
+        for q in ((0, 3, 4, 1), (1, 4, 5, 2)): m.quad(*[A[v] for v in q], g_)
+inner_bank(c1, R1, HC1, [np.pi])
 cannon_big(m, c1[0] - 3.5, HC1, c1[1] - 3.5, 0.6)
 cannon_big(m, c1[0] + 3.5, HC1, c1[1] + 3.0, -0.3, scale=0.9)
 cannon_small(m, c1[0] + 4.0, HC1, c1[1] - 4.0, 0.2); cannon_small(m, c1[0] - 4.0, HC1, c1[1] + 4.0, -0.5)
@@ -220,11 +234,7 @@ for s in (-1, 1): m.box((SX + s * 2.2, SY + 0.05, SZ - 1.4), (0.35, 1.3, 0.35), 
 # ── 손돌목돈대 · 수자기 ──────────────────────────────────────────────────
 (c2, R2) = FORTS["sondolmok"]; HC2 = H(*c2)
 fort_ring(c2, R2, [np.pi, np.pi / 2], HC2)
-for k in range(16):
-    a0, a1 = 2 * np.pi * k / 16, 2 * np.pi * (k + 1) / 16
-    P = lambda a, r_, y: (c2[0] + r_ * np.cos(a), y, c2[1] + r_ * np.sin(a))
-    if any(abs(np.angle(np.exp(1j * ((a0 + a1) / 2 - g)))) < 0.3 for g in (np.pi, np.pi / 2)): continue
-    m.quad(P(a0, R2 - 0.9, HC2 + 0.9), P(a1, R2 - 0.9, HC2 + 0.9), P(a1, R2 - 2.6, HC2 + 0.02), P(a0, R2 - 2.6, HC2 + 0.02), hexcol("#8aa865"))
+inner_bank(c2, R2, HC2, [np.pi, np.pi / 2])
 ribbon(m, [(c2[0] - R2 + 0.9, c2[1]), (c2[0], c2[1])], 2.0, HC2 + 0.06, FLAG_STONE, hexcol("#b3ada2"))
 ribbon(m, [(c2[0], c2[1]), (c2[0], c2[1] + R2 - 0.9)], 2.0, HC2 + 0.06, FLAG_STONE, hexcol("#b3ada2"))
 FPX, FPZ = c2[0] + 1.5, c2[1] - 1.5
@@ -355,7 +365,7 @@ for pts in ROADS:
         i = rnd.i(len(pts) - 1); t = rnd.u(0.1, 0.9); a, b = np.array(pts[i], float), np.array(pts[i + 1], float); p = a + (b - a) * t
         d = b - a; yaw = -np.arctan2(d[1], d[0]) + (np.pi if rnd.chance(0.5) else 0); nrm = np.array([-d[1], d[0]]) / np.linalg.norm(d)
         p = p + nrm * rnd.u(-0.8, 0.8)
-        if abs(p[0] - GX) < 6: continue
+        if abs(p[0] - GX) < 6 or p[0] < -154.5: continue                          # -156 밖은 새로 만든 동네 바닥(높이가 달라요): 허리까지 묻히지 않게
         crowd_person(m, p[0], p[1], yaw, rnd, y=GM(*p) + 0.08)
 for k in range(4): crowd_person(m, c1[0] + rnd.u(-6, 6), c1[1] + rnd.u(-6, 6) * 0 + rnd.pick([-6.5, 6.5]), rnd.u(0, 6), rnd, y=HC1)
 for k in range(3): crowd_person(m, c2[0] - rnd.u(3, 7), c2[1] + rnd.u(-5, 5), rnd.u(0, 6), rnd, y=HC2)

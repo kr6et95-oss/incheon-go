@@ -27,12 +27,19 @@ def make(g):
     F1 = lambda p, q, lo=-40, hi=60: W.fences.append([round(float(v), 2) for v in (*p, *q)] + [lo, hi]); BK, YL, WHT = PL("#2b2e30"), PL("#e0b030"), PL("#e6e5de"); post = lambda x, z, r, y: W.fences.append([round(float(x), 2), round(float(z), 2), r, round(y - 1, 2), round(y + 3, 2)])
     CC = ("#b8452f", "#2f6d8f", "#d79a34", "#4f7f5a", "#8a8f92", "#5a4a7a", "#e4e6e4")
 
+    def tyre(f, u, y, r, s, n=14):
+        """둥근 바퀴: 고무 테와 은빛 휠(네모 상자로 보이던 것)"""
+        ring = lambda q, v: [f.p(u + q * math.cos(2 * math.pi * k / n), y + r + q * math.sin(2 * math.pi * k / n), s * v) for k in range(n)]; A, B, C_, D_ = ring(r, .82), ring(r, 1.18), ring(r * .58, 1.18), ring(r * .5, 1.12); ctr = f.p(u, y + r, s * 1.12); HB = PL("#b9bdbe"); t2 = lambda a, b, c, col: (G.tri(a, b, c, col), G.tri(a, c, b, col))
+        for k in range(n):
+            j = (k + 1) % n
+            for p, q, c in ((A, B, BK), (B, C_, BK), (C_, D_, PL("#83898b"))): t2(p[k], p[j], q[j], c); t2(p[k], q[j], q[k], c)
+            t2(D_[k], D_[j], ctr, HB if k % 2 else PL("#9aa0a2"))
     def lorry(x, z, d, col, L=8.6, head=True, box_=None):
         """화물차: 앞머리(d 쪽)와 짐 상자"""
         f = Fr((x, z), np.asarray(d, float)); y = hf(x, z) + .03; c = PL(col); b = M(box_ or "#eceeec", "rib"); h = L / 2
         f.box(G, -h, h - 2.3, y + 1.05, y + 3.55, -1.24, 1.24, b, top=PL("#dfe2e0"), skip=""); f.box(G, -h, h - 2.2, y + .7, y + 1.05, -1.1, 1.1, PL("#3a3d40"), skip=""); f.box(DT, -h - .02, -h, y + 1.1, y + 3.5, -1.15, 1.15, PL("#c9cdcc"), skip=""); f.box(DT, -h - .03, -h, y + 1.1, y + 3.5, -.03, .03, BK, skip="")
         if head: f.box(G, h - 2.15, h, y + .65, y + 1.75, -1.15, 1.15, c); f.box(G, h - 2.15, h - .3, y + 1.75, y + 2.75, -1.1, 1.1, PL("#27323a"), top=c); f.box(G, h - 2.15, h - .25, y + 2.75, y + 2.9, -1.12, 1.12, c); [f.box(DT, h - .02, h + .03, y + .95, y + 1.2, s - .2, s + .2, PL("#fff4d2"), skip="") for s in (-.8, .8)]; f.box(DT, h, h + .02, y + 1.3, y + 1.6, -.7, .7, BK, skip="")
-        for u in [-h + 1.2, -h + 2.3] + ([h - 1.3] if head else []): [f.box(G, u - .46, u + .46, y, y + .92, *sorted((s * .82, s * 1.18)), BK, skip="") for s in (-1, 1)]
+        for u in [-h + 1.2, -h + 2.3] + ([h - 1.3] if head else []): [tyre(f, u, y, .47, s) for s in (-1, 1)]
         a, b_ = f.uv(-h, 0), f.uv(h, 0); [F1(f.uv(-h, s * .8), f.uv(h, s * .8)) for s in (-1, 1)]
     def stack(x, z, d, nx, nh, ny=1, seed=0):
         """짐 상자 더미(길이 6 m 또는 12 m)"""
