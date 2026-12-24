@@ -1478,6 +1478,17 @@ function makeFragment(spotPos) {
 
 // ── 열기 · 닫기 ────────────────────────────────────────────────────────────
 const pendingWorlds = new Map();   // 불러오는 중인 장면: 같은 곳을 두 번 열어도 한 번만 받아 만들어요(두 벌이 메모리에 남지 않게)
+// 열다가 기기 메모리가 모자라 화면이 통째로 꺼졌으면(표시가 남아 있어요) 다음에는 그 장면을 가볍게 열어요: 잔손질 층과 간판 그림을 줄여요. 새 버전이 나오면 다시 온전하게 열어 봐요.
+const guard = {
+  key: "incheongo.walk.guard", ver: new URL(import.meta.url).search, timer: 0,
+  read() { try { const o = JSON.parse(localStorage.getItem(this.key) || "{}"); return o.ver === this.ver ? o : { ver: this.ver, light: [] }; } catch { return { ver: this.ver, light: [] }; } },
+  write(o) { try { localStorage.setItem(this.key, JSON.stringify(o)); } catch { /* 저장을 못 해도 그대로 */ } },
+  start(id) { const o = this.read(); if (o.try && !o.light.includes(o.try)) o.light.push(o.try); o.try = id; this.write(o); clearTimeout(this.timer); return o.light.includes(id); },
+  ok(wait = 0) { clearTimeout(this.timer); this.timer = setTimeout(() => { const o = this.read(); if (o.try) { delete o.try; this.write(o); } }, wait); },
+};
+addEventListener("pagehide", () => { const o = guard.read(); if (o.try) { delete o.try; guard.write(o); } });
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { const o = guard.read(); if (o.try) { delete o.try; guard.write(o); } } });
+let lightWalk = false;
 function loadWorld(def) {
   if (cache.has(def.id)) { const hit = cache.get(def.id); cache.delete(def.id); cache.set(def.id, hit); return Promise.resolve(hit); }   // 방금 쓴 장면을 맨 뒤로
   if (!pendingWorlds.has(def.id)) pendingWorlds.set(def.id, buildWorld(def).finally(() => pendingWorlds.delete(def.id)));
@@ -1488,7 +1499,7 @@ async function buildWorld(def) {
   const wm = walkModel(def);
   // 일시적인 전송 오류로 꽃과 난간이 빠진 채 장면이 캐시되지 않게 한 번 재시도해요.
   async function loadDetail() {
-    if (!wm.detail || (LOW_POWER && !wm.detailPhone)) return null;
+    if (!wm.detail || lightWalk || (LOW_POWER && !wm.detailPhone)) return null;
     const src = url(wm.detail);
     try { return await loader.loadAsync(src); }
     catch (error) {
@@ -1516,7 +1527,7 @@ async function buildWorld(def) {
   if (T?.wipeBox) wipeBoxes(statics.scene, T.wipeBox);   // 새 길이 난간·울타리를 지나는 자리: 그 토막만 비워요
   if (town) {   // 실제 지도의 길·건물로 이어 만든 둘레 동네(tools/make_town.py): 장면 모형에 합쳐서, 걸을 곳 지도·그림자·칸 거르기가 똑같이 되게 해요
     town.scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) { m.userData.town = true; m.defines = { ...m.defines, NOLAMP: 1, ...(/facade/.test(m.name) ? { TOWN: 1 } : { NOPAPER: 1 }) }; } });   // 벽이 아닌 것(차·의자·돌)은 미색이어도 창호지처럼 빛나지 않아요
-    statics.scene.add(...[...town.scene.children]);
+    statics.scene.add(...[...town.scene.children].filter((o) => !lightWalk || !/^town-nowalk-fine/.test(o.name || "")));
   }
   root.add(statics.scene);
   // 둘레 도시(진짜 건물 자리·높이로 만든 아파트·빌딩·길): 보기만 하는 배경이라 걸을 곳 지도에는 넣지 않아요. 벽에는 창문 무늬.
@@ -1983,10 +1994,10 @@ function addSignSheets(group, list, paint) {
     faces.get(key).users.push(it);
   }
   // 간판이 천 가지가 넘는 동네는 그림 장수가 끝없이 늘어 메모리가 모자라 튕겼어요(2026-12-24): 장수를 정해 두고, 넘치면 둘레 동네 간판부터 촘촘함을 낮춰요
-  const cap = SIGN_PAGES * size * size * .8, sum = (own) => [...faces.values()].reduce((n, f) => n + (!f.it.k === own ? (f.W + 6) * (f.H + 6) : 0), 0), mine = sum(true), rest = sum(false);
+  const cap = (lightWalk ? 4 : SIGN_PAGES) * size * size * .8, sum = (own) => [...faces.values()].reduce((n, f) => n + (!f.it.k === own ? (f.W + 6) * (f.H + 6) : 0), 0), mine = sum(true), rest = sum(false);
   if (mine + rest > cap) {
-    const lo = LOW_POWER ? .42 : .5, q = Math.max(lo, Math.sqrt(Math.max(0, cap - mine) / Math.max(1, rest))), o = Math.min(1, Math.max(lo, Math.sqrt(Math.max(0, cap - rest * q * q) / Math.max(1, mine))));
-    for (const f of faces.values()) { const v = f.it.k ? q : o; f.W = Math.max(16, Math.round(f.W * v)); f.H = Math.max(16, Math.round(f.H * v)); }
+    const lo = lightWalk ? .28 : LOW_POWER ? .42 : .5, q = Math.max(lo, Math.sqrt(Math.max(0, cap - mine) / Math.max(1, rest))), o = Math.min(1, Math.max(lo, Math.sqrt(Math.max(0, cap - rest * q * q) / Math.max(1, mine))));
+    for (const f of faces.values()) { const v = f.it.k ? q : o; f.pw = f.W; f.ph = f.H; f.W = Math.max(16, Math.round(f.W * v)); f.H = Math.max(16, Math.round(f.H * v)); }
   }
   let page = null, x = 0, y = 0, row = 0; const scratch = document.createElement("canvas");   // 간판 하나를 그리는 판은 하나를 돌려 써요(아이폰은 그림판 메모리가 넉넉하지 않아요)
   const done = (p) => {   // 한 장이 차면 바로 그래픽 메모리로 올리고 그림판은 비워요
@@ -2001,7 +2012,7 @@ function addSignSheets(group, list, paint) {
   for (const f of [...faces.values()].sort((a, b) => b.H - a.H)) {
     if (x + f.W + 6 > size) { x = 0; y += row + 6; row = 0; }
     if (y + f.H + 6 > size) open();
-    const art = paint(f.it, f.W, f.H, scratch); if (!f.it.road) page.x.drawImage(art, x, y, f.W + 4, f.H + 4); page.x.drawImage(art, x + 2, y + 2);   // 둘레를 번지게 깔아 멀리서도 옆 간판 색이 섞이지 않아요
+    const art = paint(f.it, f.pw || f.W, f.ph || f.H, scratch); page.x.imageSmoothingQuality = "high"; if (!f.it.road) page.x.drawImage(art, x, y, f.W + 4, f.H + 4); page.x.drawImage(art, x + 2, y + 2, f.W, f.H);   // 둘레를 번지게 깔아 멀리서도 옆 간판 색이 섞이지 않아요
     const u0 = (x + 2) / size, u1 = (x + 2 + f.W) / size, v1 = 1 - (y + 2) / size, v0 = 1 - (y + 2 + f.H) / size;
     for (const it of f.users) {
       const n = page.pos.length / 3; page.uv.push(u0, v0, u1, v0, u1, v1, u0, v1); page.idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
@@ -4016,7 +4027,9 @@ async function open(id) {
   let data;
   // 휴대폰: 새 장면을 받기 전에 다른 장면을 먼저 내려놓아요 (두 장면이 한꺼번에 메모리에 있지 않게)
   if (LOW_POWER && !cache.has(wantedScene) && !pendingWorlds.has(wantedScene)) dropWorlds(wantedScene);
+  if (!cache.has(wantedScene)) { lightWalk = guard.start(wantedScene); if (lightWalk) ui.loading.textContent = "가볍게 여는 중…"; }
   try { data = await loadWorld(def.sceneId ? byId(def.sceneId) : def); } catch (error) {
+    guard.ok();
     console.error("걸어 보기 모형을 불러오지 못했습니다.", error);
     if (seq !== openSeq) return;
     ui.loading.textContent = "모형을 불러오지 못했어요. 잠시 뒤 다시 해 보세요."; return;
@@ -4105,7 +4118,7 @@ async function open(id) {
   if (world.movers && world.grid) layNearWalks(world.movers, world.grid);
   try { renderer.render(scene, camera); } catch { /* 첫 화면은 아래 그리기에서 다시 그려요 */ }   // 낮 셰이더를 먼저 엮고 나서 밤 것을 줄 세워요
   warmNight();
-  ui.loading.hidden = true;
+  ui.loading.hidden = true; guard.ok(15000);
   if (renderer.getContext().isContextLost?.()) { ui.loading.hidden = false; ui.loading.textContent = "화면을 다시 준비하고 있어요…"; }
   // 처음 걸어 보는 대원이면 미추가 차근차근 알려 줘요. 아니면 짧은 도움말만.
   if (coachSeen() || !next) { coach = null; if (tapMark) tapMark.visible = false; setHint(HINT); }
@@ -4119,7 +4132,7 @@ async function open(id) {
 
 function close() {
   if (!ui || ui.wrap.hidden) return;
-  leaveTogether(); ui.join.hidden = true;
+  guard.ok(1500); leaveTogether(); ui.join.hidden = true;
   saveQuality();   // 이 기기에 맞춘 화질 단계를 다음에도 써요
   note.close(); cardOk = null;
   ui.wrap.hidden = true; document.body.classList.remove("walk-open");
