@@ -112,8 +112,8 @@ window.IncheonWalk = { found: (id) => foundSet(id).size, foundTotal: () => Objec
 
 // 휴대폰: 그림을 그래픽 메모리에 올린 뒤에는 원본(그림판·사진)을 놓아 줘요. 같은 그림을 두 벌 들고 있지 않게 해서 튕김을 줄여요.
 // 다시 올릴 일이 없는 고정된 그림에만 써요. 그래픽이 끊겼다 돌아오면 장면을 새로 불러요(webglcontextrestored).
-function freeAfterUpload(tx) {
-  if (!LOW_POWER || !tx?.isTexture || tx.userData.freeHook) return tx;
+function freeAfterUpload(tx, all = false) {
+  if ((!LOW_POWER && !all) || !tx?.isTexture || tx.userData.freeHook) return tx;
   tx.userData.freeHook = true;
   const prev = tx.onUpdate;
   tx.onUpdate = (t) => {
@@ -1971,8 +1971,9 @@ function addArt(group, list) {
 }
 
 // 실제 가게 간판 수십 개를 큰 그림 몇 장에 모아 그려요 → 간판이 많아도 그리기 횟수는 그림 장수만큼만 늘어요.
+const SIGN_PAGES = LOW_POWER ? 10 : 8;
 function addSignSheets(group, list, paint) {
-  const size = LOW_POWER ? 1024 : 2048, dense = LOW_POWER ? 64 : 112, faces = new Map(), pages = [];
+  const size = LOW_POWER ? 1024 : 2048, dense = LOW_POWER ? 64 : 112, faces = new Map();
   for (const it of list) {
     const key = it.k || JSON.stringify([it.t, it.s, it.bg, it.fg, it.edge, it.w, it.h, it.vertical, it.brush]);   // k: 둘레 동네 간판 — 글자·색·가로세로 비가 비슷하면 그림을 함께 써요
     if (!faces.has(key)) {
@@ -1981,13 +1982,26 @@ function addSignSheets(group, list, paint) {
     }
     faces.get(key).users.push(it);
   }
-  let page = null, x = 0, y = 0, row = 0;
-  const open = () => { const c = document.createElement("canvas"); c.width = c.height = size; page = { c, x: c.getContext("2d"), pos: [], uv: [], idx: [] }; pages.push(page); x = y = row = 0; };
+  // 간판이 천 가지가 넘는 동네는 그림 장수가 끝없이 늘어 메모리가 모자라 튕겼어요(2026-12-24): 장수를 정해 두고, 넘치면 둘레 동네 간판부터 촘촘함을 낮춰요
+  const cap = SIGN_PAGES * size * size * .8, sum = (own) => [...faces.values()].reduce((n, f) => n + (!f.it.k === own ? (f.W + 6) * (f.H + 6) : 0), 0), mine = sum(true), rest = sum(false);
+  if (mine + rest > cap) {
+    const lo = LOW_POWER ? .42 : .5, q = Math.max(lo, Math.sqrt(Math.max(0, cap - mine) / Math.max(1, rest))), o = Math.min(1, Math.max(lo, Math.sqrt(Math.max(0, cap - rest * q * q) / Math.max(1, mine))));
+    for (const f of faces.values()) { const v = f.it.k ? q : o; f.W = Math.max(16, Math.round(f.W * v)); f.H = Math.max(16, Math.round(f.H * v)); }
+  }
+  let page = null, x = 0, y = 0, row = 0; const scratch = document.createElement("canvas");   // 간판 하나를 그리는 판은 하나를 돌려 써요(아이폰은 그림판 메모리가 넉넉하지 않아요)
+  const done = (p) => {   // 한 장이 차면 바로 그래픽 메모리로 올리고 그림판은 비워요
+    const tx = freeAfterUpload(new THREE.CanvasTexture(p.c), true); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(p.pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(p.uv, 2)); geo.setIndex(p.idx);
+    group.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tx, alphaTest: .5, color: new THREE.Color().setScalar(.86) })));
+    try { renderer?.initTexture(tx); } catch (e) { console.warn("간판 그림을 미리 올리지 못했어요", e); }
+    p.c = p.x = null;
+  };
+  const open = () => { if (page) done(page); const c = document.createElement("canvas"); c.width = c.height = size; page = { c, x: c.getContext("2d"), pos: [], uv: [], idx: [] }; x = y = row = 0; };
   open();
   for (const f of [...faces.values()].sort((a, b) => b.H - a.H)) {
     if (x + f.W + 6 > size) { x = 0; y += row + 6; row = 0; }
     if (y + f.H + 6 > size) open();
-    const art = paint(f.it, f.W, f.H); if (!f.it.road) page.x.drawImage(art, x, y, f.W + 4, f.H + 4); page.x.drawImage(art, x + 2, y + 2);   // 둘레를 번지게 깔아 멀리서도 옆 간판 색이 섞이지 않아요
+    const art = paint(f.it, f.W, f.H, scratch); if (!f.it.road) page.x.drawImage(art, x, y, f.W + 4, f.H + 4); page.x.drawImage(art, x + 2, y + 2);   // 둘레를 번지게 깔아 멀리서도 옆 간판 색이 섞이지 않아요
     const u0 = (x + 2) / size, u1 = (x + 2 + f.W) / size, v1 = 1 - (y + 2) / size, v0 = 1 - (y + 2 + f.H) / size;
     for (const it of f.users) {
       const n = page.pos.length / 3; page.uv.push(u0, v0, u1, v0, u1, v1, u0, v1); page.idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
@@ -1997,18 +2011,14 @@ function addSignSheets(group, list, paint) {
     }
     x += f.W + 6; row = Math.max(row, f.H);
   }
-  for (const p of pages) {
-    const tx = freeAfterUpload(new THREE.CanvasTexture(p.c)); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
-    const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(p.pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(p.uv, 2)); geo.setIndex(p.idx);
-    group.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tx, alphaTest: .5, color: new THREE.Color().setScalar(.86) })));
-  }
+  done(page); scratch.width = scratch.height = 1;
 }
 
 // 모형(꼭짓점 색)으로는 한글을 쓰기 어려워, 그림판에 써서 판(앞면만)으로 세워요. 빛을 받지 않는 재질이라 어두운 실내에서도 읽혀요.
 function makeSigns(list) {
   const g = new THREE.Group(); g.name = "walk-signs"; const fam = '"Pretendard", "Noto Sans KR", sans-serif';
-  const paint = (it, pxW, pxH) => {
-    const c = document.createElement("canvas"); c.width = pxW; c.height = pxH; const x = c.getContext("2d");
+  const paint = (it, pxW, pxH, reuse) => {
+    const c = reuse || document.createElement("canvas"); c.width = pxW; c.height = pxH; const x = c.getContext("2d");
     x.fillStyle = it.bg || "#f1ead6"; if (!it.road) x.fillRect(0, 0, pxW, pxH);
     const ew = Math.max(3, Math.round(Math.min(pxW,pxH) * 0.035)); x.strokeStyle = it.edge || "rgba(0,0,0,.28)"; x.lineWidth = ew; if (!it.road) x.strokeRect(ew / 2, ew / 2, pxW - ew, pxH - ew);
     x.fillStyle = it.fg || "#222"; x.textAlign = "center"; x.textBaseline = "middle";
