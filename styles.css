@@ -2492,6 +2492,7 @@ body.transit-riding #app > :not(#map):not(#color-map):not(#site-markers):not(.tr
 .ride.has-cabin .ride-btns button { height: 36px; padding: 0 12px; font-size: 13px; }
 body.transit-riding #map .maplibregl-canvas { filter: none; }
 body.transit-riding #color-map, body.transit-riding #site-markers { visibility: hidden; }
+body.ride-own #map canvas, body.ride-own #color-map, body.ride-own #site-markers, body.ride-own .transit-layer { visibility: hidden !important; }
 body.transit-riding #map { background: linear-gradient(var(--sky-top, #8fc7f5), var(--sky-low, #dff0fb) 55%); }
 body.transit-riding .transit-layer, body.transit-riding .maplibregl-control-container { visibility: hidden; }
 
@@ -2592,8 +2593,10 @@ body.transit-riding .transit-layer, body.transit-riding .maplibregl-control-cont
 @media (max-width: 720px) { .station-sign { top: max(50px, env(safe-area-inset-top)); max-width: calc(100vw - 20px); padding: 8px 14px 10px 8px; } .station-hint b { font-size: 15.5px; } .station-badge { min-width: 46px; min-height: 34px; font-size: 13px; } .station-joy { width: 112px; height: 112px; } .station-btns button[data-st="act"] { height: 50px; padding: 0 18px; font-size: 15px; } }
 
 /* 타고 내릴 때 자연스럽게: 차 안 화면이 어두워졌다 밝아져요 */
+.ride-sight { position: absolute; left: 50%; top: 76px; transform: translateX(-50%); z-index: 2; margin: 0; padding: 7px 14px; border-radius: 999px; background: rgba(11,15,19,.82); color: #fff; font-size: 14px; font-weight: 700; white-space: nowrap; max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; pointer-events: none; animation: ride-in-sight .35s ease; } .ride-sight[hidden] { display: none; } .ride-sight b { color: #ffe27a; margin-right: 4px; } .ride-sight small { margin-left: 4px; color: #c7ff58; font-size: 12px; }
+@keyframes ride-in-sight { from { opacity: 0; transform: translate(-50%, -8px); } }
 .ride-fade { position: absolute; inset: 0; background: #0b0f13; opacity: 0; pointer-events: none; transition: opacity .45s ease; z-index: 2; }
-.ride.ride-fadeout .ride-fade { opacity: 1; } .ride.ride-fadein .ride-fade { animation: ride-in .8s ease forwards; }
+.ride.ride-fadeout .ride-fade, .ride.ride-wait:not(.has-cabin) .ride-fade { opacity: 1; } .ride.ride-fadein .ride-fade { animation: ride-in .8s ease forwards; }
 @keyframes ride-in { from { opacity: 1; } to { opacity: 0; } }
 .ride-done { z-index: 3; } .ride.ride-fadeout .ride-dash, .ride.ride-fadeout .ride-sign { z-index: 3; }
 

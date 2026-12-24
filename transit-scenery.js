@@ -124,6 +124,8 @@ const VAR = { villa: 3, hillside: 2, shops: 2, apt: 3, plant: 2, port: 2, wood: 
 // 달리는 차가 다니는 찻길: [바깥으로 x, 토막 안에서 앞(-z)으로 가면 1 · 마주 오면 -1]. 오른쪽 통행이라 바깥 차선이 앞으로 가요
 const LANES = { shops: [[10.4, 1], [6.6, -1]], bridge: [[6.9, 1], [2.9, 1]], airport: [[25.4, 1], [18.4, -1]] };
 
+/** 지도 자료로 세우는 동네(transit-city.js)가 함께 쓰는 재질과 모형 */
+export const CITY = { facadeM, groundM, canopyM, kit, setSeason, WALL };
 // ── 지나가는 토막들 ──
 export function makeScenery(id, lit) {   // lit: 차 안 화면의 조명·눈·비를 재질에 입히는 함수(transit-cabin.js)
   setSeason(); const group = new THREE.Group(), protos = new Map(), live = new Map(), pool = new Map(), cars = [], hash = (n) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); }; let built = 0;

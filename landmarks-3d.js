@@ -676,7 +676,7 @@ function refreshGreen() {
 // 휴대폰은 모형 자료와 지도 나무까지 모두 내려놓고, 돌아오면 다시 세워요(이미 받아 둔 파일이라 금방이에요).
 let resting = false;
 function restMap() {
-  if (resting || !document.body.classList.contains("walk-open")) return; resting = true;
+  if (resting || !(document.body.classList.contains("walk-open") || document.body.classList.contains("ride-own"))) return; resting = true;
   const free = (root) => root?.traverse((o) => { if (!o.isMesh || o.userData.leaf) return; o.geometry?.dispose(); for (const m of [].concat(o.material || [])) for (const v of Object.values(m || {})) if (v?.isTexture && v !== shadowTexture) v.dispose(); });
   for (const entry of entries) {
     if (LOW_POWER && entry.detail?.root) { const { root } = entry.detail; entry.detail = null; root.removeFromParent(); disposeObject(root); if (landmarkLayer.lastShadow === root) landmarkLayer.lastShadow = null; }
@@ -688,6 +688,7 @@ function restMap() {
   if (LOW_POWER && green.root) { landmarkLayer.scene?.remove(green.root); disposeObject(green.root); green.root = null; green.at = null; }
 }
 window.addEventListener("incheon-go:walk", () => setTimeout(restMap, 700));
+window.addEventListener("incheon-go:ride-own", (e) => { if (e.detail) restMap(); else if (resting) { resting = false; landmarkLayer.map?.triggerRepaint(); landmarkLayer.map?.fire?.("moveend"); } });   // 타 보기에서 창밖 동네를 따로 그리는 동안에도 지도 모형은 쉬어요
 window.addEventListener("incheon-go:walk-closed", () => { if (!resting) return; resting = false; landmarkLayer.map?.triggerRepaint(); landmarkLayer.map?.fire?.("moveend"); });
 
 const landmarkLayer = {
@@ -1065,6 +1066,14 @@ window.incheonGo3D = {
   layerId: LAYER_ID,
   entries,
   getEntry: (id) => entryById.get(id),
+  /** 이 랜드마크의 모형을 다른 화면(버스·열차 창밖)에 세울 수 있게 따로 하나 만들어 줘요. 지도용 가벼운 모형이 있으면 그것으로. 원점 = 랜드마크 자리, 1 = 1 m */
+  async standalone(id, renderer) {
+    const def = entryById.get(id)?.def; if (!def?.model) return null;
+    const load = (url) => gltfLoader.loadAsync(new URL(url, document.baseURI).href).then((g) => { if (/^glbkit/.test(g.asset?.generator || "")) g.scene.traverse((o) => { if (o.isMesh) o.userData.kitNormals = true; }); return g; });
+    const gltf = await load(def.model.map || def.model.url), base = def.model.base && !def.model.map ? await load(def.model.base).catch(() => null) : null, Leaf = [gltf, base].some((g) => g?.scene.userData.foliage) ? await import("./walk-foliage.js?v=20261224-w343").catch(() => null) : null;
+    const root = prepareModel(gltf, def, renderer, base, Leaf), drop = []; root.traverse((o) => { if (o.userData.shadowCatcher || o.material?.map === shadowTexture && shadowTexture) drop.push(o); o.castShadow = o.receiveShadow = false; }); drop.forEach((o) => o.removeFromParent()); return root;
+  },
+  drop: (root) => disposeObject(root),
   green: () => green.root?.children[1]?.children.reduce((n, m) => n + m.count, 0) || 0,
 };
 
