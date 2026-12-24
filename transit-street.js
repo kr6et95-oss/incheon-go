@@ -193,7 +193,7 @@ export function block({ w = 12, d = 12, h = 14, seed = 1, wall = 0xd9d2c4, glass
   const G = B.mesh(M); G.userData.h = H + 1; return G;
 }
 // ── 먼 도시: 역 앞 거리 너머로 겹겹이 보이는 건물(셈으로 그린 창 — city-facade.js). 멀수록 하늘빛에 잠겨요 ──
-let farM = null; const FACADE = import(`./city-facade.js?v=20261223-w315`);
+let farM = null; const FACADE = import(`./city-facade.js?v=20261224-w348`);
 /** kind: 동네 성격(town · old · apt · tower · plant · sea · airport · green). open: 비워 둘 쪽 [x, z] 방향들(바다·들) */
 export function farCity(seed = 1, kind = "town", open = []) {
   const g = new THREE.Group(), r = (n) => { const v = Math.sin(seed * 7.31 + n * 78.233) * 43758.5453; return v - Math.floor(v); }, L = [], LOW = [0xb39a86, 0xd4ccbc, 0x9d6f5f, 0xc6c1b8, 0xdcd3c1, 0x9aa1a5], APT = [0xe9e4d8, 0xdfe1e0, 0xe6ddcc, 0xf0eee8], OFF = [0x8fa9ba, 0x9db5bd, 0xa9b0b4], SHED = [0xcfd3d2, 0xb9c2c4, 0xd8d2c2], tall = { tower: .75, apt: .7, town: .42, old: .22, plant: .15, sea: .3, airport: .05, green: .2 }[kind] ?? .4;

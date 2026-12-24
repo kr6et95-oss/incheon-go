@@ -64,6 +64,10 @@ def art_xz(X, Z): return ART_C + np.array(ART.to_world(X, Z))
 def art_boxes(pad=0.0): return [np.array([art_xz(x, z) for x, z in ((x0 - pad, z0 - pad), (x1 + pad, z0 - pad), (x1 + pad, z1 + pad), (x0 - pad, z1 + pad))]) for x0, x1, z0, z1 in ART.BUILDINGS]
 STA_C = np.array([(126.61698 - 126.618) * 88340, (37.4755 - 37.47586) * 110980])
 def sta_xz(u, w): return STA_C + np.array(STA.to_world(u, w))
+def station_lot():
+    """인천역 모형이 차지하는 땅(승강장 둘과 선로, 남쪽 건널목까지). 북쪽은 승강장 끝 선에서 끝나고 그 뒤는 둘레 동네(station_north.py)가 이어 그려요."""
+    from shapely.geometry import Polygon
+    return Polygon([sta_xz(*p) for p in ((STA.PB_W - .4, STA.WN - .04), (-3.25, STA.WN - .04), (-3.25, STA.NN + 4), (-3.25, 34.), (STA.PB_W - .4, 34.))])
 def reserve(G):
     """길가 집을 채우기 전에 땅을 잡아 둬요."""
     for P in (HOTEL_LOT, LIFE_LOT, ART_LOT, _rect(*POCKET), np.array([sta_xz(*p) for p in ((STA.WW, STA.NN), (STA.EF, STA.NN), (STA.EF, STA.SS), (STA.WW, STA.SS))])): G["mark_poly"](P)

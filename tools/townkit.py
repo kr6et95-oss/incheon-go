@@ -136,6 +136,7 @@ class Town:
         s.F, s.FN = Facades(), Facades()                                       # 벽(걷는 곳 지도에 들어감 / 먼 배경)
         s.G, s.GN, s.D = Mesh(), Mesh(), Mesh()                                # 땅·지붕·큰 물건 / 먼 배경 / 가까이서만 그리는 잔손질
         s.R = Rnd(seed); s.signs, s.lamps, s.shopglow, s.fences, s.cars, s.lines = [], [], [], [], [], []; s.nb = 0; s.walls = []; s.solid = []; s.raster = []
+        s.pilfloor = {}; s.inside = {}
         s.hf = None; s.near = near                                                          # near(x, z) → 0 자세히 · 1 조금 · 2 먼 곳
     # ── 작은 물건 ──
     def sign(s, fr, x, y, z, w, h, t, col, vertical=False, back=False, sub=None):
@@ -463,6 +464,8 @@ class Town:
                     q = fr.uv(sx * L * .2, 0); s.fences.append([round(float(q[0]), 2), round(float(q[1]), 2), 1.5, round(y0 - 1, 2), round(y0 + 3, 2)])
                 f2 = Fr(fr.uv(L / 2 + .8, W / 2 + .4), fr.t); f2.box(m, -.12, .12, y0 - .2, y0 + 4.4, -.12, .12, PL("#d3d5d2")); f2.box(m, -.75, .75, y0 + 2.5, y0 + 4.4, -.1, .1, PL("#f4f4f0"), skip=""); [s.sign(f2, 0, y0 + 3.45, .11 if not bk else -.11, 1.4, 1.7, "주유소", ("#f7f7f3", "#1f5fa8"), sub="휘발유 · 경유 · 세차", back=bk) for bk in (False, True)]
             top = H_ + .5
+        if kind != "roof" and not locals().get("pil"): s.inside[len(s.raster)] = y0            # 벽으로 닫힌 건물: 안쪽 바닥은 들어갈 수 없는 자리
+        if locals().get("pil"): s.pilfloor[len(s.raster)] = y0                  # 1층이 트인 주차장: 그 밑의 땅이 바닥 위로 솟지 않게(make_town.py ground)
         s.raster.append((np.array(poly.exterior.coords), top)); return top
     def entrance(s, F, a, b, y0, h, wall, seed, yb=None, name=None):
         """큰 건물의 드나드는 곳: 유리문 두 짝·차양·계단"""

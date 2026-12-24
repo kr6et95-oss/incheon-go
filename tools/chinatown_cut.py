@@ -15,8 +15,8 @@ LIM = (-162., -162., 561., 382.)                       # 처음 장면의 네모
 polys = lambda g: [g] if g.geom_type == "Polygon" else [p for p in getattr(g, "geoms", []) if p.geom_type == "Polygon"]
 
 
-def keep(D, park, spots, signs, lod, main, ring, east):
-    """D 길 자료 · park 공원 · spots {이름: (x, y, z)} · signs [(x, z)] · lod [[바닥 네모, …]] · main 역 앞 큰길 선 · ring (x, z, r) 로터리 · east 홍예문 쪽 이음"""
+def keep(D, park, spots, signs, lod, main, ring, east, sta=None, ways=()):
+    """D 길 자료 · park 공원 · spots {이름: (x, y, z)} · signs [(x, z)] · lod [[바닥 네모, …]] · main 역 앞 큰길 선 · ring (x, z, r) 로터리 · east 홍예문 쪽 이음 · sta 인천역 승강장(둘째 선로와 서쪽 승강장까지 통째로) · ways [(길 가운데 선, 반너비)] 자른 선이 길을 세로로 가르지 않게"""
     st = unary_union([LineString(r["pts"]).buffer(27) for r in D["roads"] if r["name"] in STREETS])
     sp = unary_union([Point(v[0], v[2]).buffer(24) for v in spots.values() if v[0] < 556])
     sn = unary_union([Point(p).buffer(17) for p in signs]).buffer(9).buffer(-9)
@@ -29,12 +29,28 @@ def keep(D, park, spots, signs, lod, main, ring, east):
     rd = unary_union([g.difference(Point(*ring[:2]).buffer(ring[2] + 3)).intersection(box(20, 236, 700, 700)) for g in rd]).buffer(9.5, cap_style=2)
     k = k.difference(rd)
     k = k.difference(box(-90, -170, -24, -140))           # 북쪽 끝에서 비스듬히 잘리던 큰길도 새 동네가 이어 그려요
+    add, sub = [], []                                  # 울타리 선이 길을 따라 나란히 지나면: 가운데 선이 안쪽이면 길을 통째로 품고, 바깥쪽이면 통째로 내줘요(보도와 울타리가 도중에 끊기지 않게)
+    for P, hw in ways:
+        L = LineString(P); n = int(L.length / 1.5)
+        if n < 4: continue
+        pt = [L.interpolate(L.length * i / n) for i in range(n + 1)]; ins = [k.contains(p) for p in pt]; nr = [k.boundary.distance(p) < hw for p in pt]
+        for want, acc in ((True, add), (False, sub)):
+            i = 0
+            while i <= n:
+                if nr[i] and ins[i] == want:
+                    j = i
+                    while j < n and nr[j + 1] and ins[j + 1] == want: j += 1
+                    if (j - i) * L.length / n > hw * 2 + 5: a_, b_ = max(0, i - 2), min(n, j + 2); acc.append(LineString([(p.x, p.y) for p in pt[a_:b_ + 1]]).buffer(hw + .3, cap_style=2, join_style=1))
+                    i = j + 1
+                else: i += 1
+    print("ways kept whole", len(add), [tuple(round(v) for v in g.centroid.coords[0]) for g in add], "given away", len(sub), [tuple(round(v) for v in g.centroid.coords[0]) for g in sub])
+    k = unary_union([k.difference(unary_union(sub).difference(unary_union([sp.buffer(-12), park.buffer(2)])))] + add) if sub or add else k; k = solid(max(polys(k), key=lambda g: g.area))
     for q in lod:                                      # 건물은 통째로 남기거나 통째로 빼요
         b = Polygon(q[0]).buffer(0)
         if not b.is_valid or b.area < 4 or not k.boundary.intersects(b.buffer(1.6)): continue
         k = k.union(b.buffer(1.7, join_style=2)) if k.intersection(b).area > b.area * .5 else k.difference(b.buffer(1.2, join_style=2))
     k = solid(max(polys(k.buffer(-1.6).buffer(2.4).buffer(-.8)), key=lambda g: g.area)).simplify(.35)
-    return max(polys(unary_union([k, east])), key=lambda g: g.area)
+    return max(polys(unary_union([k, east] + ([sta] if sta is not None else []))), key=lambda g: g.area)
 
 
 def _clip(P, C, T, K):

@@ -11,6 +11,22 @@ export const ready = () => D.size > 0;
 
 // 색 번호: 0 피부 1 머리 2 윗옷 3 아래옷 4 신발 5 밑창 6 지퍼·넥타이 7 가방·모자 8 검정 9 휴대폰 화면 10 흰색 11 입술 12 속옷(셔츠) 13 쇠 14 손톱 15 소맷부리
 const BASE = [0xefc3a2, 0x3a2a22, 0x3b5f8f, 0x2b3442, 0xe4e1da, 0xf3f2ee, 0xc4c9ce, 0x3a4048, 0x1b1c20, 0xd6efff, 0xf8f7f4, 0xc9705f, 0xefece5, 0xc4cad0, 0xf6d6c6, 0x27528f], BLUSH = new THREE.Color(0xdf7f68);
+/** 긴 머리와 묶은 머리: 등 뒤로 늘어진 머리카락이 외투나 깃을 뚫지 않게, 옷의 등 겉면 바로 뒤로 밀어 얹어요. 옷의 등 겉면은 세모꼴을 칸(1.2 cm)에 훑어서 재요 */
+function drape(P, I, body, head) {
+  const nk = body.m?.neck; if (!nk) return; const Q = 0.012, W = 52, H = 56, x0 = nk[0] - W * Q / 2, y0 = nk[1] + 0.12 - H * Q, B = new Float32Array(W * H).fill(9);
+  for (let t = 0; t < body.t * 3; t += 3) {
+    if (body.c[I[t]] === 7) continue;   // 책가방은 빼고 재요: 머리카락은 가방 위로 솟지 않고 등과 가방 사이로 들어가요
+    const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3, ya = P[a + 1], yb = P[b + 1], yc = P[c + 1]; if (Math.max(ya, yb, yc) < y0 || Math.min(ya, yb, yc) > y0 + H * Q || Math.min(P[a + 2], P[b + 2], P[c + 2]) > nk[2] + 0.03) continue;
+    const ax = P[a], bx = P[b], cx = P[c], d = (yb - yc) * (ax - cx) + (cx - bx) * (ya - yc); if (Math.abs(d) < 1e-9) continue;
+    const i0 = Math.max(0, Math.ceil((Math.min(ax, bx, cx) - x0) / Q - 0.5)), i1 = Math.min(W - 1, Math.floor((Math.max(ax, bx, cx) - x0) / Q - 0.5)), j0 = Math.max(0, Math.ceil((Math.min(ya, yb, yc) - y0) / Q - 0.5)), j1 = Math.min(H - 1, Math.floor((Math.max(ya, yb, yc) - y0) / Q - 0.5));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = x0 + (i + 0.5) * Q, y = y0 + (j + 0.5) * Q, u = ((yb - yc) * (x - cx) + (cx - bx) * (y - yc)) / d, v = ((yc - ya) * (x - cx) + (ax - cx) * (y - yc)) / d; if (u < -0.01 || v < -0.01 || u + v > 1.01) continue; const z = u * P[a + 2] + v * P[b + 2] + (1 - u - v) * P[c + 2], k = j * W + i; if (z < B[k]) B[k] = z; }
+  }
+  for (let i = 0; i < head.n; i++) {
+    if (head.c[i] !== 1) continue; const k = (body.n + i) * 3, x = P[k], y = P[k + 1], z = P[k + 2]; if (y > nk[1] + 0.10 || z > nk[2] + 0.005) continue;
+    const ci = Math.floor((x - x0) / Q), cj = Math.floor((y - y0) / Q); let bz = 9; for (let q = -2; q <= 2; q++) for (let r = -6; r <= 2; r++) { const m = ci + q, n = cj + r; if (m >= 0 && n >= 0 && m < W && n < H) bz = Math.min(bz, B[n * W + m] + Math.max(0, -1 - r) * 0.004); }   // 깃 바로 위의 머리카락도 미리 물러나 있어야 깃 끝이 비집고 나오지 않아요
+    if (bz > 8) continue; const lim = bz - 0.007 - Math.min(0.022, Math.max(0, nk[2] - 0.02 - z) * 0.16); if (z > lim) P[k + 2] = lim;
+  }
+}
 /** 모형 하나를 색 입힌 기하로 바꿔요. mtx: 자리 바꿈(머리를 목에 얹을 때) */
 function paint(names, pal, mtxs) {
   const L = names.map((k) => D.get(k)), nv = L.reduce((s, e) => s + e.n, 0), nt = L.reduce((s, e) => s + e.t, 0), P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), C = new Float32Array(nv * 3), G = new Float32Array(nv), I = nv < 65536 ? new Uint16Array(nt * 3) : new Uint32Array(nt * 3);
@@ -25,6 +41,7 @@ function paint(names, pal, mtxs) {
     }
     for (let i = 0; i < e.t * 3; i++) I[q++] = e.i[i] + o; o += e.n;
   });
+  if (L[1] && /long|pony/.test(names[1])) drape(P, I, L[0], L[1]);
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("color", new THREE.BufferAttribute(C, 3)); g.setAttribute("aGl", new THREE.BufferAttribute(G, 1)); g.setIndex(new THREE.BufferAttribute(I, 1)); return g;
 }
 export const skinMat = new THREE.MeshLambertMaterial({ vertexColors: true }); skinMat.userData.keep = true; skinMat.userData.people = true;   // 모든 사람이 같은 재질을 써서 한 번에 그려져요
@@ -58,6 +75,8 @@ export function human(parent, x, y, z, yaw, seed, pose = "sit", opts = {}) {
 }
 // ── 걷는 사람: 뼈 13개(다리·팔 11 + 가슴·머리). 걸음은 gait.js 가 셈해요 ──
 const PAR = [-1, 11, 1, 11, 3, 0, 5, 6, 0, 8, 9, 0, 11], CHEST = [0, 1.02, 0], GAITS = new Map();
+const STAIRS = new Map();   // 계단 치수와 다리 길이가 같으면 걸음표를 같이 써요
+function stairGait(J, st, s) { const key = `${J[5][1].toFixed(2)}|${(st.t / s).toFixed(2)}|${(st.h / s).toFixed(3)}|${st.up}`; if (!STAIRS.has(key)) STAIRS.set(key, makeGait({ thigh: J[5][1] - J[6][1], shank: J[6][1] - J[7][1], ankle: J[7][1], stand: J[5][1], stair: { t: st.t / s, h: st.h / s, up: st.up } })); return STAIRS.get(key); }
 export function walker(parent, seed) {
   const o = new THREE.Group(); parent.add(o); if (!D.size) return { o, step() {}, rest() {} }; const r = rnd(seed), body = pick(POSE.walk, r(0)), K = look(body, seed), e = D.get("w:" + body), g = paint(["w:" + body, "h:" + K.head], K.pal, [null, hm(e.m.neck, 0.03, 0, K.hs)]), n = g.attributes.position.count, si = new Uint8Array(n * 4), sw = new Float32Array(n * 4), ss = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
   for (let i = 0; i < n; i++) {   // 골반에 붙어 있던 윗몸은 허리에서 가슴 뼈로 부드럽게 넘겨요(골반과 어깨가 엇갈려 돌게)
@@ -69,9 +88,9 @@ export function walker(parent, seed) {
   const style = Math.floor(r(12) * 3), key = `${body}|${style}`; if (!GAITS.has(key)) GAITS.set(key, makeGait({ thigh: J[5][1] - J[6][1], shank: J[6][1] - J[7][1], ankle: J[7][1], stand: J[5][1], stride: [1.16, 1.22, 1.28][style] })); const G = GAITS.get(key), y0 = J[0][1] - J[5][1], arm = 0.72 + r(13) * 0.5, hx = J[8][0], r1 = Math.atan2(J[6][2] - J[5][2], J[5][1] - J[6][1]), r2 = Math.atan2(J[7][2] - J[6][2], J[6][1] - J[7][1]), LEN = J[5][1] - J[7][1];
   const W = { o, mesh: m, bones: B, stride: G.stride * K.k,   // 한 바퀴(두 걸음) 길이(m): 이만큼 나아갈 때 a 가 2π 만큼 커지면 발이 미끄러지지 않아요
     /** a: 걸음 자리(라디안), k: 걷는 정도 0~1 */
-    step(a, k = 1) {
-      const p = a / 6.283185307, hy = G.height(p, k), M = G.body(p, k, { arm }); B[0].position.set(M.sway, y0 + hy, 0); B[0].rotation.set(0, M.yaw, M.list); B[11].rotation.set(M.lean, M.twist, -M.list * 1.15); B[12].rotation.set(-M.lean * 0.8, -(M.yaw + M.twist) * 0.9, M.list * 0.15);
-      for (const [b, q, s] of [[5, p, -1], [8, p + 0.5, 1]]) { const l = G.leg(q, k, hy), th = -(l.hip - r1), kn = -(l.hip - l.knee - r2) - th; B[b].rotation.set(th, -M.yaw * 0.8, (s * 0.052 - s * hx - M.sway) / LEN * k - M.list); B[b + 1].rotation.x = kn; B[b + 2].rotation.x = -l.foot - th - kn; }
+    step(a, k = 1, st = null) {   // st: 계단 { t, h, up, d 계단을 따라 간 거리(m), m 섞는 정도 0~1 }
+      const p = a / 6.283185307, G2 = st ? stairGait(J, st, K.k) : null, m2 = st ? st.m : 0, ps = st ? (st.d / K.k + G2.x0 - st.t / K.k / 2) / G2.stride : 0, hy = st ? G.height(p, k) * (1 - m2) + G2.height(ps, 1) * m2 : G.height(p, k), M = G.body(p, k * (1 - m2), { arm }); if (st) { const M2 = G.body(ps, 0.7 * m2, { arm }); for (const q in M) M[q] += M2[q]; M.lean += (st.up > 0 ? 0.13 : -0.02) * m2; } B[0].position.set(M.sway, y0 + hy, 0); B[0].rotation.set(0, M.yaw, M.list); B[11].rotation.set(M.lean, M.twist, -M.list * 1.15); B[12].rotation.set(-M.lean * 0.8, -(M.yaw + M.twist) * 0.9, M.list * 0.15);
+      for (const [b, q, s] of [[5, p, -1], [8, p + 0.5, 1]]) { const l = G.leg(q, k, hy); if (st) { const h1 = l.hip, k1 = l.knee, f1 = l.foot, l2 = G2.leg(ps + (s < 0 ? 0 : 0.5), 1, hy); l.hip = h1 + (l2.hip - h1) * m2; l.knee = k1 + (l2.knee - k1) * m2; l.foot = f1 + (l2.foot - f1) * m2; } const th = -(l.hip - r1), kn = -(l.hip - l.knee - r2) - th; B[b].rotation.set(th, -M.yaw * 0.8, (s * 0.052 - s * hx - M.sway) / LEN * k - M.list); B[b + 1].rotation.x = kn; B[b + 2].rotation.x = -l.foot - th - kn; }
       const A = (b, v, s) => { B[b].rotation.set(-v - 0.20, 0, s * (0.02 + 0.02 * k)); B[b + 1].rotation.x = 0.13 - (0.06 + 0.42 * Math.max(0, v + 0.05)) * k; }; A(1, M.armL, -1); A(3, M.armR, 1);
     }, rest() { W.step(0, 0); } };
   W.step(0, 0); return W;

@@ -10,7 +10,7 @@ glbkit.Mesh 위에서 씁니다. 좌표는 glbkit 과 같아요: x = 동쪽, y =
 - stele(...) lantern(...) big_tree(...) willow(...) cannon(...)
 """
 import numpy as np
-from glbkit import Mesh, hexcol, blob, mix
+from glbkit import Mesh, hexcol, blob, mix, foliage_on, tree_mark
 
 H = {k: hexcol(v) for k, v in dict(
     stone="#bdb6a6", stone2="#a8a192", stone3="#cfc8b9", stone4="#958c7b",
@@ -283,6 +283,7 @@ def big_tree(m, x, z, rng, r=5.0, h=12.0, cols=("#3f7a3a", "#4f8f45", "#5e9c4c")
 
 def willow(m, x, z, rng, h=7.0, y0=0.0):
     """버드나무: 약간 기운 줄기, 연두색 잎 덩이, 아래로 늘어진 가는 가지들."""
+    if foliage_on(): tree_mark(m, x, y0, z, h * 1.15, "willow"); m = Mesh()                # 걸어 보기: 늘어진 가지는 walk-foliage.js 가 심어요(난수 순서는 그대로 써요)
     tc = hexcol("#6b5a40"); lx, lz = rng.uniform(-0.6, 0.6), rng.uniform(-0.6, 0.6)
     top = (x + lx, y0 + h * 0.7, z + lz); m.beam((x, y0, z), top, 0.4, 0.4, tc)
     blob(m, top[0], y0 + h * 0.84, top[2], 2.6, hexcol("#8fbf5a"), seg=6)

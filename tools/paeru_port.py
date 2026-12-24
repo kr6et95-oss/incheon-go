@@ -297,6 +297,7 @@ def make(g):
         ln = min(TR, key=lambda l: l.distance(Point(a, b))); ln = LineString(list(ln.coords)[::-1]) if ln.coords[0][1] < ln.coords[-1][1] else ln      # 남쪽 끝에서 북쪽으로
         if ln.distance(Point(a, b)) < 6 and ln.length > u0 + n * (20.2 if kind == "metro" else 14.2): (metro if kind == "metro" else lambda *q: freight(*q, int(abs(a)) % 5))(ln, u0, n)
         else: log("train does not fit", a, b, round(ln.distance(Point(a, b)), 1), round(ln.length))
+    if "sta_rails" in S: import station_north; station_north.make(g)           # 인천역 승강장의 북쪽: 역 모형과 같은 높이로 이어져요
     for P in S["platforms"]:                                                  # 승강장: 낮은 단과 지붕
         a, b, w_ = np.array(P[0]), np.array(P[1]), P[2]; L_ = np.linalg.norm(b - a); d = (b - a) / L_; f = Fr((a + b) / 2, d); yy = min(hf(*a), hf(*b)); f.box(G, -L_ / 2, L_ / 2, yy - .2, yy + 1.25, -w_ / 2, w_ / 2, M("#b9b6ad", "stucco"), top=M("#c9c4b6", "slab")); [f.box(DT, -L_ / 2, L_ / 2, yy + 1.25, yy + 1.27, sg * (w_ / 2 - .75) - .15, sg * (w_ / 2 - .75) + .15, PL("#e2b93a")) for sg in (-1, 1)]
         for u in np.arange(-L_ / 2 + 5, L_ / 2 - 3, 8.0): f.box(G, u - .12, u + .12, yy + 1.25, yy + 4.9, -.12, .12, PL("#7f8a90")); [G.beam(tuple(f.p(u, yy + 4.5, 0)), tuple(f.p(u, yy + 5.0, sg * (w_ / 2 - .2))), .12, .14, PL("#7f8a90")) for sg in (-1, 1)]

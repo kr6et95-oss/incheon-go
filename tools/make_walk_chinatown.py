@@ -2107,8 +2107,17 @@ def old_house(q, yaw, w, d, h, wall, roof, seed):
     B_.box((w * .2, .3, -d / 2 - .25), (.85, .62, .34), hexcol("#dcdcd6")); B_.cyl((w * .3, d * .2), .13, .13, h + rise * .4, h + rise + .7, hexcol("#8b5a48"), seg=8)
     co, si = math.cos(yaw), math.sin(yaw); W_ = lambda u, v: q + np.array([co * u + si * v, -si * u + co * v])
     y = max(H1(*W_(u * w / 2, v * d / 2)) for u in (-1, 0, 1) for v in (-1, 1)) + .05
+    # 비탈에 선 집: 문 앞이 허공이 되지 않게, 앞면 너비만큼 돌 기단(쪽마루 너비)을 내고 높은 쪽 끝을 땅에 잇는 디딤돌을 놓아요. 낮은 쪽과 앞쪽 가장자리에는 난간을 세워요
+    gf = lambda u, v: H1(*W_(u, v)) - y; up = 1 if gf(w / 2 + .4, d / 2 + .5) >= gf(-w / 2 - .4, d / 2 + .5) else -1; TD = .98; ST1, ST2 = hexcol("#b7b1a5"), hexcol("#a29c90")
+    drop = min(gf(u * w / 2, d / 2 + TD) for u in (-1, -.5, 0, .5, 1)); A.box((0, -3.2, d / 2 + .15 + TD / 2 - .06), (w + .3, 3.14, TD - .06), hexcol("#948e84")); A.box((0, -.06, d / 2 + .15 + TD / 2 - .06), (w + .4, .09, TD + .02), ST1)
+    e_ = up * (w / 2 + .15); n_s = 0
+    while n_s < 9 and -.17 * (n_s + 1) > gf(e_ + up * (.3 * n_s + .15), d / 2 + .6) + .04: n_s += 1; A.box((e_ + up * (.3 * n_s - .15), -.17 * n_s - 1.6, d / 2 + .15 + TD / 2 - .06), (.32, 1.63, TD - .1), ST2 if n_s % 2 else ST1)
+    if drop < -.45:
+        rail_c = hexcol("#5d6468"); zf = d / 2 + TD + .04; ux0, ux1 = -up * (w / 2 + .12), up * (w / 2 - .1)
+        for h_ in (.92, .5): B_.beam((ux0, h_, zf), (ux1, h_, zf), .05, .05, rail_c); B_.beam((ux0, h_, d / 2 + .2), (ux0, h_, zf), .05, .05, rail_c)
+        for u in np.linspace(ux0, ux1, 7): B_.beam((u, .02, zf), (u, .94, zf), .05, .05, rail_c)
     for k in range(4): B_.cyl((-w * .46 + k * .42, d / 2 + .55), .16, .2, -.05, .28, hexcol(("#8f4f3a", "#a5533a", "#5b5f62")[k % 3]), seg=10); b_ = W_(-w * .46 + k * .42, d / 2 + .55); bush("bed", b_[0], b_[1], y + .25, .24, 1.2, ("#d8372c", "#f2c22e", "#e2557a")[k % 3])
-    place(m, A, q[0], y, q[1], yaw); place(MD, B_, q[0], y, q[1], yaw); P_ = np.array([W_(u * (w / 2 + .6), v * (d / 2 + .6)) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]); mark_poly(P_); mark_poly(P_, BOCC)
+    place(m, A, q[0], y, q[1], yaw); place(MD, B_, q[0], y, q[1], yaw); P_ = np.array([W_(u * (w / 2 + .6), v) for u, v in ((-1, -d / 2 - .6), (1, -d / 2 - .6), (1, d / 2 + TD + .3), (-1, d / 2 + TD + .3))]); mark_poly(P_); mark_poly(P_, BOCC)
 def stair_houses():
     """경계계단 양옆의 낮은 옛집(사진 001·002): 왼쪽은 흰 회벽과 잿빛 슬레이트, 오른쪽은 파란 지붕. 자리는 어림이에요."""
     n_ = 0; LOOK = {-1: (("#e6e2d6", "#6d7073"), ("#d8d2c2", "#5a5f64"), ("#ece9e0", "#7a6a5c")), 1: (("#b98d63", "#3f78a8"), ("#d9c9a8", "#4b6f57"), ("#c9a77f", "#3f78a8"))}
@@ -3938,7 +3947,7 @@ gc.collect()
 if os.environ.get("CT_FULL") != "1":                                                                 # 자세히 지은 자리만 남기고, 나머지는 실제 지도로 짓는 동네(make_town.py paeru)에 넘겨요
     import chinatown_cut as CUT_
     _lod = json.load(open(os.path.join(HERE, "data", "chinatown_lod.json"))); _rk = CUT_.box(563., -500., 3000., 900.); _full = lambda s_: s_ if isinstance(s_, (list, tuple)) else s_["at"]
-    CUT_RING = (14.4, 232., 29.); KEEP_ = CUT_.keep(D, shapely.Polygon(PARK_POLY).buffer(0), SPOTS, [(s_["at"][0], s_["at"][2]) for s_ in SIGNS if s_["at"][0] < 556], _lod, [tuple(q_) for q_ in CH if q_[1] > -170], CUT_RING, shapely.Polygon(HONGYE_INFO["drop"]).buffer(3.) if HONGYE_INFO else shapely.Polygon())
+    CUT_RING = (14.4, 232., 29.); KEEP_ = CUT_.keep(D, shapely.Polygon(PARK_POLY).buffer(0), SPOTS, [(s_["at"][0], s_["at"][2]) for s_ in SIGNS if s_["at"][0] < 556], _lod, [tuple(q_) for q_ in CH if q_[1] > -170], CUT_RING, shapely.Polygon(HONGYE_INFO["drop"]).buffer(3.) if HONGYE_INFO else shapely.Polygon(), PORT_.station_lot(), [(LAYOUT_.ROAD, 7.2)] + [(r_["P"], r_["hw"] + 1.2) for r_ in ROADS if len(r_["P"]) > 3 and r_["kind"] != "steps"])
     _rr = lambda L_: [[round(float(a_), 2), round(float(b_), 2)] for a_, b_ in L_.coords[:-1]]; json.dump({"out": _rr(KEEP_.exterior), "in": [_rr(i_) for i_ in KEEP_.interiors]}, open(os.path.join(HERE, "data", "chinatown_keep.json"), "w"), separators=(",", ":"))
     _K = shapely.union_all([KEEP_, _rk]); shapely.prepare(_K); _in = lambda x_, z_, r_=0.: bool(_K.contains(shapely.Point(x_, z_))) and (r_ <= 0 or _K.boundary.distance(shapely.Point(x_, z_)) > r_)
     if os.environ.get("CT_CUTDUMP"): np.savez(os.environ["CT_CUTDUMP"], p=m.p, c=m.c, i=m.i, dp=MD.p, dc=MD.c, di=MD.i)

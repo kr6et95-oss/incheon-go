@@ -8,15 +8,15 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261224-w343";
+import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261224-w348";
 import { makeNightArt, townLamps, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261224-w329";
 import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, skyMaterial, createWeather, makeUmbrella, findLamps, makeLampGlow } from "./walk-weather.js?v=20261224-w340";
 import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
-import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261223-w315";
+import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261224-w340";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261224-w329";
 import { createNote } from "./walk-note.js?v=20261213-w192";
-import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261224-w345";
+import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261224-w348";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // 해 그림자는 미추 둘레 네모 칸(약 90 m)에만 져요. 칸 끝에서 그림자가 칼로 자른 듯 끊기지 않게 가장자리 20 % 에서 서서히 옅어지게 해요.
@@ -605,7 +605,7 @@ function paged(n, stride, def, T = Int16Array) {
     free() { at = new Int32Array(1); B = []; used = 1; }, pages: () => used,
   };
 }
-function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck = [], spirals = [], fences = [], phase = null) {
+function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck = [], spirals = [], fences = [], phase = null, solid = null) {
   root.updateMatrixWorld(true);
   const box = new THREE.Box3();
   root.traverse((o) => { if (o.isMesh && !noWalk(o)) box.expandByObject(o); });
@@ -626,10 +626,12 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     if (i >= 0 && j >= 0 && i < W && j < H && Math.hypot(x0 + (i + 0.5) * CELL - S.x, z0 + (j + 0.5) * CELL - S.z) < S.r) guard.add(j * W + i);
   }
   const downOf = (cell) => (guard.size && guard.has(cell) ? UPC : DOWNC);
+  const under = paged(W * H, 1, NOV), shut = paged(W * H, 1, 0, Uint8Array); let anyUnder = false;   // 동네 건물 밑의 땅 높이: 그보다 1.8 m 넘게 높은 곳은 지붕이라 서지 않아요(비탈 윗길에서 아랫집 지붕으로 걸어 나가지 않게)
   const noStand = paged(W * H, 1, 0, Uint8Array);   // 숲길 옆 비탈처럼 땅은 있지만 들어가지 않는 칸(이름에 -bank): 카메라가 그 속으로 들어가지 않게 높이만 적어요
   const low = CELL > 0.52 ? 44 : 30;   // 칸이 크면 계단 두 단의 앞면이 한 칸에 들어와요: 오를 수 있는 높이까지는 벽으로 보지 않아요
   const walled = (cell, y) => {
     if (noStand.get(cell, 0)) return true;
+    if (anyUnder) { const b = under.get(cell, 0); if (b !== NOV && (y > b + 180 || shut.get(cell, 0))) return true; }
     if (wallLo.get(cell, 0) < y + 120 && wallHi.get(cell, 0) > y + low) return true;
     const u = upper.size && upper.get(cell); if (u) for (let k = 0; k < u.length; k += 2) if (u[k] < y + 120 && u[k + 1] > y + low) return true;
     return false;
@@ -675,7 +677,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     }
     if (l < wallLo.get(cell, 0)) wallLo.set(cell, 0, l); if (h > wallHi.get(cell, 0)) wallHi.set(cell, 0, h); if (h > topY.get(cell, 0)) topY.set(cell, 0, h);
   };
-  const addMesh = (mesh, bury = false) => {
+  const addMesh = (mesh, bury = false, wallsOnly = false) => {
     if (!mesh.isMesh) return; const bank = /-bank/.test((mesh.name || "") + (mesh.parent?.name || ""));
     const pos = mesh.geometry.attributes.position, col = mesh.geometry.attributes.color, index = mesh.geometry.index;
     const count = index ? index.count : pos.count;
@@ -688,6 +690,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
       const len = n.length(); if (len < 1e-9) continue;
       const ny = Math.abs(n.y / len);
       if (ny > 0.6) {
+        if (wallsOnly) continue;
         // 물(파란 면)은 걷지 못하는 곳이라 적지 않습니다.
         if (col) {
           const r = col.getX(ia) + col.getX(ib) + col.getX(ic), bl = col.getZ(ia) + col.getZ(ib) + col.getZ(ic);
@@ -730,7 +733,22 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
       }
     }
   };
-  root.traverse((o) => { if (!noWalk(o)) addMesh(o); });
+  root.traverse((o) => { if (!noWalk(o)) addMesh(o); else if (solid?.test((o.name || "") + (o.parent?.name || ""))) addMesh(o, false, true); });   // solid: 걷지 않는 풍경 조각이지만 몸이 지나갈 수 없는 것(세워 둔 차·상자·난간)은 옆면만 벽으로 넣어요
+  root.traverse((o) => {
+    const kind = o.isMesh && /town-nowalk-(under|inside)/.exec((o.name || "") + (o.parent?.name || "")); if (!kind) return; const closed = kind[1] === "inside"; if (closed) o.visible = false;   // inside: 벽으로 닫힌 건물의 바닥 모양(그리지 않아요)
+    const P = o.geometry.attributes.position, I = o.geometry.index, seen = []; anyUnder = true;
+    for (let t = 0, m = I ? I.count : P.count; t < m; t += 3) {
+      a.fromBufferAttribute(P, I ? I.getX(t) : t).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(P, I ? I.getX(t + 1) : t + 1).applyMatrix4(o.matrixWorld); c.fromBufferAttribute(P, I ? I.getX(t + 2) : t + 2).applyMatrix4(o.matrixWorld);
+      const det = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z); if (Math.abs(det) < 1e-9) continue;
+      const i0 = Math.max(0, Math.floor((Math.min(a.x, b.x, c.x) - x0) / CELL)), i1 = Math.min(W - 1, Math.floor((Math.max(a.x, b.x, c.x) - x0) / CELL)), j0 = Math.max(0, Math.floor((Math.min(a.z, b.z, c.z) - z0) / CELL)), j1 = Math.min(H - 1, Math.floor((Math.max(a.z, b.z, c.z) - z0) / CELL));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const px = x0 + (i + 0.5) * CELL, pz = z0 + (j + 0.5) * CELL, u = ((px - a.x) * (c.z - a.z) - (c.x - a.x) * (pz - a.z)) / det, v = ((b.x - a.x) * (pz - a.z) - (px - a.x) * (b.z - a.z)) / det;
+        if (u < -0.02 || v < -0.02 || u + v > 1.02) continue; const y = cmY(a.y + u * (b.y - a.y) + v * (c.y - a.y)), q = j * W + i; const w = under.get(q, 0); if (w === NOV) seen.push(q); if (y > w) under.set(q, 0, y); if (closed) shut.set(q, 0, 1);
+      }
+    }
+    // 벽 밖으로 나온 처마 끝: 아래에 건물 높이의 땅이 있고 위에 지붕 끝이 얹힌 칸도 같은 건물로 봐요
+    for (const q of seen) { const v = under.get(q, 0); for (const e of [q - 1, q + 1, q - W, q + W]) { if (e < 0 || e >= W * H || under.get(e, 0) !== NOV) continue; let lo = false, hi = false; for (let k = 0; k < LAYERS; k++) { const y = lay(e, k); if (y === NOV) continue; if (Math.abs(y - v) < 120) lo = true; if (y > v + 180) hi = true; } if (lo && hi) under.set(e, 0, v); } }
+  });
   // 유리 난간의 가는 윗선·등기둥·돌기둥처럼 얇거나 속이 빈 것(extras.fences): 선 [x0, z0, x1, z1, 아래, 위]는 모서리 틈 없이 이어 막고, 둥근 자리 [x, z, 반지름, 아래, 위]는 속까지 막아요.
   // topY 는 그대로 두어 카메라가 유리 너머로 지나가요
   const fenceAt = (i, j, lo, hi) => { if (i < 0 || j < 0 || i >= W || j >= H) return; const cell = j * W + i; let u = upper.get(cell); if (!u) upper.set(cell, u = [32767, NOV]); u.push(cmY(lo), cmY(hi)); };
@@ -853,7 +871,9 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     home = null; const run = ++homeRun;
     const mark = new Uint32Array(((W * H * LAYERS) >> 5) + 1); let queue = new Int32Array(1 << 16), head = 0, tail = 0, seen = 0, t0 = performance.now();
     const put = (s) => { if (has(mark, s)) return; mark[s >> 5] |= 1 << (s & 31); if (tail === queue.length && head > queue.length >> 1) { queue.copyWithin(0, head, tail); seen += head; tail -= head; head = 0; } if (tail === queue.length) { const q = new Int32Array(queue.length * 2); q.set(queue); queue = q; } queue[tail++] = s; };
-    const stands = (cell, y) => y !== NOV && y >= minWalkC && !walled(cell, y);
+    // 바로 위(30 cm~1.4 m)에 다른 바닥이 덮인 층에는 서지 않아요: 승강장·데크·동산 속에 파묻힌 채 걷지 않게(2026-12-24)
+    const covered = (cell, y) => { for (let k = 0; k < LAYERS; k++) { const v = lay(cell, k); if (v !== NOV && v > y + 30 && v < y + 140) return true; } return false; };
+    const stands = (cell, y) => y !== NOV && y >= minWalkC && !walled(cell, y) && !covered(cell, y);
     for (const [x, z, y] of seeds) {
       const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL); if (i < 0 || j < 0 || i >= W || j >= H) continue;
       const cell = j * W + i; let b = -1, bd = 250;
@@ -1047,7 +1067,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     for (let i = 0; i < w * h; i++) { px[i * 4] = A[i] >> 8; px[i * 4 + 1] = A[i] & 255; px[i * 4 + 3] = 255; }
     return { px, w, h, x0, z0, sx: w * k * CELL, sz: h * k * CELL };
   };
-  const free = () => { homeRun++; home = null; for (const q of [L2, L3, wallLo, wallHi, topY, noStand]) q.free(); upper.clear(); guard.clear(); hKey = hG = hPar = hStamp = hClosed = heapS = heapF = null; };   // 장면을 내려놓을 때: 큰 표를 모두 비워요
+  const free = () => { homeRun++; home = null; for (const q of [L2, L3, wallLo, wallHi, topY, noStand, under, shut]) q.free(); upper.clear(); guard.clear(); hKey = hG = hPar = hStamp = hClosed = heapS = heapF = null; };   // 장면을 내려놓을 때: 큰 표를 모두 비워요
   const api = { free, dump: () => {   // 시험 도구용: 다 펼친 꼴
     const layers = new Int16Array(W * H * LAYERS), h = home && new Uint8Array(W * H * LAYERS); for (let q = 0; q < layers.length; q++) { layers[q] = layS(q); if (h) h[q] = has(home, q); } return { W, H, x0, z0, cell: CELL, layers, home: h, n: LAYERS }; }, topMap, findHome, pinched, surface, dropAt, nearest, findPath, pathStats, camBlocked, liftAt, slopeAt, floorNear, floorsAt, wallAt, addObject, ceilingAbove, cell: CELL, rev: 0 };
   return api;
@@ -1113,7 +1133,7 @@ function build() {
   $("[data-w-mic]").addEventListener("click", (e) => { e.stopPropagation(); toggleMic(); });
   for (const ev of ["pointerdown", "wheel", "keydown"]) $("[data-w-social]").addEventListener(ev, (e) => e.stopPropagation());   // 브라우저가 자동 재생을 막았으면 화면을 누를 때 음악을 다시 틀어요
   ui.fp.addEventListener("click", () => setUserFp(!view.fpUser));
-  { const b = $("[data-w-bus]"); b.hidden = !window.IncheonTransit?.fromPlace; b.addEventListener("click", (e) => { e.stopPropagation(); const lid = world?.landId || world?.id; close(); window.IncheonTransit?.fromPlace?.(lid); }); }   // 걷다가 가까운 역·정류장에서 다시 타요
+  { const b = $("[data-w-bus]"); b.hidden = !window.IncheonTransit?.fromPlace; b.addEventListener("click", (e) => { e.stopPropagation(); const lid = world?.zone || world?.landId || world?.id; close(); window.IncheonTransit?.fromPlace?.(lid); }); }   // 걷다가 가까운 역·정류장에서 다시 타요(함께 쓰는 장면이면 지금 걷고 있는 곳에서)
   setupWalkMap(wrap, { sound, state: () => world && { name: world.def.name, me: [me.pos.x, me.pos.z], dir: [me.dir.x, me.dir.z], goal: me.final && (me.goal || me.route?.length) ? me.final : null, left: world.frags.filter((f) => !f.taken).length, frags: world.frags.map((f) => ({ x: f.pos.x, z: f.pos.z, taken: f.taken })), friends: null },
     go: (x, z) => { if (!world || fun.ride || fun.plan || fun.hop) return null; const n = world.grid.nearest(x, z, me.h, 14); if (!n || !world.grid.findPath(me.pos.x, me.pos.z, me.h, n[0], n[1], n[2])) return null; walkTo(n[0], n[1], false, n[2]); setHint("길지도에서 고른 곳으로 걸어가는 중이야!", true); return n; } });
   bindStick(ui.stick);
@@ -1617,7 +1637,7 @@ async function buildWorld(def) {
     });
   }
   const water = typeof extras.water === "number" ? extras.water : -0.75;
-  const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL, extras.twoDeck, extras.spirals, extras.fences, extras.phase);
+  const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL, extras.twoDeck, extras.spirals, extras.fences, extras.phase, def.walk?.solid ? new RegExp(def.walk.solid) : null);
   // 모형 밖: 둘레 땅(들판·갯벌·바다)과 멀리 보이는 배경(빌딩 숲·마을·산). 모형 자리는 비워 둬야 땅보다 낮은 물이 가려지지 않아요.
   const ground = extras.ground || {};
   if (ground !== false && extras.ground !== false) {
@@ -1675,7 +1695,7 @@ async function buildWorld(def) {
     sc.traverse((o) => {
       if (!o.isMesh) return;
       o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld);
-      const nm = o.name || o.parent?.name || "", f = /^town-nowalk-(far|land)/.test(nm) ? (LOW_POWER ? 1500 : 5000) : /^town-nowalk-fine/.test(nm) ? (LOW_POWER ? 60 : 150) : /-(props|people)-/.test(nm) ? (LOW_POWER ? Math.min(240, +extras.peopleFar || 240) * 0.75 : (+extras.peopleFar || 420)) : far;   // 나무·가로등·사람 칸은 가까이서만 그려요 (멀리는 안개 속)
+      const nm = o.name || o.parent?.name || "", f = /^town-nowalk-(far|land|under)/.test(nm) ? (LOW_POWER ? 1500 : 5000) : /^town-nowalk-fine/.test(nm) ? (LOW_POWER ? 60 : 150) : /-(props|people)-/.test(nm) ? (LOW_POWER ? Math.min(240, +extras.peopleFar || 240) * 0.75 : (+extras.peopleFar || 420)) : far;   // 나무·가로등·사람 칸은 가까이서만 그려요 (멀리는 안개 속)
       tiles.push({ o, c: bs.center, r: bs.radius, far: f });
     });
   }
@@ -4060,17 +4080,50 @@ function walkDef(raw) {
   return { ...raw, sceneId: base.id, members, walk: { ...base.walk, ...raw.walk, model: base.walk.model, neighbors: base.walk.neighbors, fragments } };
 }
 let wantedScene = null;   // 함께 쓰는 장면이면 바탕 랜드마크 id (캐시 열쇠)
-// 역이나 정류장에서 걸어 들어올 때: 처음 자리에서 걸어서 닿는 땅 가운데, 그 역이 있는 쪽 가장자리를 골라요(160 m 안). 없으면 null
-function arriveAt(grid, st, dir) {
-  const Q = [st], S = 2.5, seen = new Set(["0,0"]), key = (x, z) => `${Math.round((x - st[0]) / S)},${Math.round((z - st[1]) / S)}`, out = [];
-  for (let i = 0; i < Q.length && Q.length < 9000; i++) { const [x, z, h] = Q[i]; for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4, nx = x + Math.round(Math.cos(a)) * S, nz = z + Math.round(Math.sin(a)) * S, q = key(nx, nz); if (seen.has(q) || Math.hypot(nx - st[0], nz - st[1]) > 165) continue; const nh = grid.surface(nx, nz, h); if (nh === null || Math.abs(nh - h) > 1.1) continue; seen.add(q); Q.push([nx, nz, nh]); } }
-  for (const [x, z, h] of Q) { const dx = x - st[0], dz = z - st[1], f = dx * dir[0] + dz * dir[1], s = Math.abs(dx * dir[1] - dz * dir[0]); if (f < 22) continue; let room = 0; for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; if (seen.has(key(x + Math.cos(a) * S * 1.4, z + Math.sin(a) * S * 1.4))) room++; } if (room > 5) out.push([f - s * 0.7 + room, x, z, h]); }
-  // 길을 따라 앞뒤가 트인 자리를 골라요: 눈앞에 나무나 벽이 막아서지 않게. 바라보는 쪽은 가는 길의 첫 18 m
-  const clear = (x, z, h, ux, uz, n) => { let k = 0; for (; k < n; k++) { const a = grid.surface(x + ux * (k + 1), z + uz * (k + 1), h); if (a === null || Math.abs(a - h) > 1.4) break; h = a; } return k; };
-  out.sort((a, b) => b[0] - a[0]); let best = null; const step = Math.max(1, Math.floor(Math.min(out.length, 160) / 14));
-  for (let i = 0; i < Math.min(out.length, 160); i += step) { const [q, x, z, h] = out[i], R = grid.findPath(x, z, h, st[0], st[1], st[2]); if (!R?.length) continue; let left = 18, a = [x, z], to = R[R.length - 1]; for (const p of R) { const d = Math.hypot(p[0] - a[0], p[1] - a[1]); if (d >= left) { to = [a[0] + ((p[0] - a[0]) * left) / d, a[1] + ((p[1] - a[1]) * left) / d]; break; } left -= d; a = p; }
-    const l = Math.hypot(to[0] - x, to[1] - z) || 1, ux = (to[0] - x) / l, uz = (to[1] - z) / l; let v = q; for (const w of [0, 0.35, -0.35]) { const c = Math.cos(w), t = Math.sin(w), fx = ux * c - uz * t, fz = ux * t + uz * c; v += clear(x, z, h, fx, fz, 18) * 0.9 + clear(x, z, h, -fx, -fz, 6) * 1.6; } for (let k = -6; k <= 9; k += 1.5) for (const o of [-1.5, 1.5]) { const a = grid.surface(x + ux * k - uz * o, z + uz * k + ux * o, h + (k > 4 ? 0.4 : 0)); if (a === null || Math.abs(a - h) > 1.8) v -= k < 0 ? 5 : 2; } if (!best || v > best[0]) best = [v, x, z, h, to]; }
-  return best && best.slice(1);
+// 역이나 정류장에서 걸어 들어올 때 처음 서는 자리: 장면마다 그림으로 확인해 손으로 정했어요. 보도나 광장 위이고(찻길 아님), 나무와 벽이 카메라를 막지 않고, 찾아온 곳이 첫 화면에 보여요.
+//   { at: [x, z, 어림 높이], look: [바라볼 x, z], pitch: 내려다보는 정도(0 이면 눈높이), dist: 카메라 거리 }. 여기 없는 곳은 그 장면의 원래 첫 자리에서 시작해요.
+//   장면 모형을 크게 고치면 이 자리들도 그림으로 다시 확인해야 해요.
+const ARRIVE = {
+  gtower: { at: [402, -168, 0], look: [337, -235], pitch: -0.05, dist: 12 },
+  tribowl: { at: [430.5, 6, 0], look: [386, -38], pitch: 0.1, dist: 11 },
+  "writing-museum": { at: [661, -51.5, 0], look: [690, -60], pitch: 0.08, dist: 8 },
+  "central-park": { at: [-157, 8, 0], look: [-110, -8], pitch: 0.1, dist: 8 },
+  "city-museum": { at: [470, 82, 0], look: [485, 122], pitch: 0.12, dist: 11 },
+  munhaksan: { at: [20, 63.5, 35.6], look: [23, 53], pitch: 0.12, dist: 6 },
+  "jemulpo-club": { at: [384, 98, 15], look: [402, 91], pitch: 0.08, dist: 7 },
+  "jajang-museum": { at: [18.4, 91.4, 8.9], look: [12, 82.4], pitch: 0.12, dist: 7 },
+  dapdong: { at: [-60, 8, -2], look: [0, 4.5], pitch: -0.01, dist: 8 },
+  "sinpo-market": { at: [-137.6, -3.1, -18.9], look: [-170, 1.6], pitch: 0, dist: 12.5 },
+  "open-port-museum": { at: [227, 230.2, 7.6], look: [230.7, 241.6], pitch: 0.12, dist: 7 },
+  hongyemun: { at: [732.8, 50, 18], look: [722, 78], pitch: 0.08, dist: 5 },
+  "macarthur-statue": { at: [471, 91.5, 20], look: [479, 79], pitch: 0.04, dist: 7 },
+  "sudoguksan-museum": { at: [4, 15, 0], look: [-4, 9.5], pitch: 0.1, dist: 3.8 },
+  gwangseongbo: { at: [-140, 0, 5.8], look: [-96, 0], pitch: 0.06, dist: 8 },
+  jeondeungsa: { at: [204.9, 56.1, 1.7], look: [189, 51.5], pitch: 0.08, dist: 8 },
+  goryeogung: { at: [47, -151, 13], look: [54, -181], pitch: 0.06, dist: 8 },
+  "ganghwa-anglican": { at: [100.5, 125.8, 4.5], look: [106.3, 115.2], pitch: 0.1, dist: 13 },
+  yongheunggung: { at: [63, 180, 3], look: [75, 175], pitch: 0.08, dist: 7 },
+  "icn-terminal": { at: [-28, 38, 0], look: [10, 34], pitch: 0.1, dist: 8 },
+  "palmido-lighthouse": { at: [164.3, -6.6, 2], look: [-13.8, -18.4], pitch: 0.12, dist: 12 },
+  paeru: { at: [-65, -10, 0], look: [-41, -12], pitch: 0.08, dist: 9 },
+  "incheon-station": { at: [-71.8, -37.3, 0.1], look: [-83.7, -42.8], pitch: 0.08, dist: 8 },
+  "jayu-park": { at: [354.2, -27.4, 57.7], look: [329.9, -51], pitch: 0.12, dist: 12 },
+  "daebul-hotel": { at: [178, 197.9, 8], look: [169.5, 199.2], pitch: 0.12, dist: 7 },
+  "art-platform": { at: [128.3, 255.7, 0.4], look: [168.3, 274.1], pitch: 0.1, dist: 10 },
+  "wolmi-observatory": { at: [-83, 756, 98], look: [-70, 746.5], pitch: -0.1, dist: 7 },
+  "wolmi-sea-train": { at: [-46.4, -8.6, 0], look: [-20, 6], pitch: -0.05, dist: 7.5 },
+  "wolmi-theme-park": { at: [-820.8, 573.5, 0], look: [-843, 547], pitch: 0.02, dist: 8 },
+  "camp-market": { at: [0.6, 94, 0], look: [0.3, 60], pitch: 0.06, dist: 9 },
+  "incheon-dohobu": { at: [-3, 72.6, 0.3], look: [4, 48], pitch: 0.08, dist: 8 },
+  "incheon-hyanggyo": { at: [-42.2, 64.4, 0.2], look: [-43, 40], pitch: 0.08, dist: 7 },
+  "sorae-port": { at: [-115.5, -29.8, 0.1], look: [-95, -14], pitch: 0.1, dist: 6.5 },
+  "incheon-lock": { at: [-448, 1160, 1.2], look: [-403, 1184], pitch: 0.08, dist: 9 },
+  "ara-waterway": { at: [-223.8, 172, -1.4], look: [-255, 173], pitch: 0.08, dist: 7.5 },
+};
+function arriveAt(id, grid) {   // 셈이 거의 없어요(예전에는 자리를 찾느라 0.1~0.8초 멈췄어요). 땅이 달라져 설 수 없으면 가까운 땅으로, 그것도 멀면 null
+  const A = ARRIVE[id]; if (!A) return null; let [x, z, y = 0] = A.at, h = grid.dropAt(x, z, y);
+  if (grid.surface(x, z, h) === null) { const n = grid.nearest(x, z, y); if (!n || Math.hypot(n[0] - x, n[1] - z) > 5) return null; [x, z, h] = n; }
+  return { ...A, x, z, h };
 }
 async function open(id, from = null) {   // from: { at: [경도, 위도], label } 역·정류장에서 걸어왔을 때
   const def = walkDef(byId(id));
@@ -4132,8 +4185,8 @@ async function open(id, from = null) {   // from: { at: [경도, 위도], label 
   me.pos.set(st[0], 0, st[2]); me.h = data.grid.dropAt(st[0], st[2], st[1]); me.goal = null; me.moving = false; me.trail = []; me.hops = null;
   // 시작 자리가 물·벽 속이면 가장 가까운 땅으로 옮겨요
   if (data.grid.surface(me.pos.x, me.pos.z, me.h) === null) { const n = data.grid.nearest(st[0], st[2], st[1]); if (n) { me.pos.set(n[0], 0, n[1]); me.h = n[2]; } }
-  let arrived = null; if (from?.at) { try { const c = byId(def.sceneId || id)?.center, own = byId(id)?.center, kx = 111320 * Math.cos(c[1] * Math.PI / 180), dx = (from.at[0] - own[0]) * kx, dz = -(from.at[1] - own[1]) * 111320, l = Math.hypot(dx, dz) || 1; arrived = arriveAt(data.grid, [me.pos.x, me.pos.z, me.h], [dx / l, dz / l]); } catch (e) { console.warn("도착 자리", e); } }
-  const homeAt = arrived && [arrived[3][0], me.h, arrived[3][1]]; if (arrived) { me.pos.set(arrived[0], 0, arrived[1]); me.h = arrived[2]; }
+  const arrived = from ? arriveAt(id, data.grid) : null; if (arrived) { me.pos.set(arrived.x, 0, arrived.z); me.h = arrived.h; }
+  world.enterAt = [me.pos.x, me.pos.z];
   me.checkAt = 0;
   { const G = data.grid, at = [[me.pos.x, me.pos.z, me.h], ...Object.values(data.spots).filter((s) => Array.isArray(s) && s.length > 2).map((s) => [s[0], s[2], s[1]]), ...frags.map((f) => [f.pos.x, f.pos.z, f.pos.y])];
     G.findHomeAgain = () => G.findHome(at, () => new Promise((r) => setTimeout(r, 0))); G.findHomeAgain();
@@ -4150,13 +4203,13 @@ async function open(id, from = null) {   // from: { at: [경도, 위도], label 
   }
   view.yaw += world?.def?.walk?.startTurn || 0;   // 첫 화면을 나무·벽이 가리는 장면은 조금 돌려서 시작해요
   const entry = byId(id).walk;
-  view.dist = Math.min(entry.startDistance ?? (meAv.on ? 10 : 14), data.camMax || 14);
-  view.pitch = entry.startPitch ?? .5;
+  view.dist = Math.min(arrived?.dist ?? entry.startDistance ?? (meAv.on ? 10 : 14), data.camMax || 14);
+  view.pitch = arrived?.pitch ?? entry.startPitch ?? .5;
   view.opacity = 1; view.hillLift = 0;
   waterUniforms.uBlock.value = 0;
   view.target.set(me.pos.x, me.h + HOVER, me.pos.z);
   // 입구에서 대표 건물을 향해 서요. 조각을 이미 주웠어도 같은 풍경이 보이게 해요.
-  const focus = arrived ? homeAt : Array.isArray(entry.startLook) ? entry.startLook : data.spots[entry.startLook];
+  const focus = arrived ? [arrived.look[0], me.h, arrived.look[1]] : Array.isArray(entry.startLook) ? entry.startLook : data.spots[entry.startLook];
   if (focus) {
     view.yaw = Math.atan2(me.pos.x - focus[0], me.pos.z - focus[2]);
     me.dir.set(-Math.sin(view.yaw), 0, -Math.cos(view.yaw));
@@ -4182,7 +4235,7 @@ async function open(id, from = null) {   // from: { at: [경도, 위도], label 
   if (world.movers && world.grid) layNearWalks(world.movers, world.grid);
   try { renderer.render(scene, camera); } catch { /* 첫 화면은 아래 그리기에서 다시 그려요 */ }   // 낮 셰이더를 먼저 엮고 나서 밤 것을 줄 세워요
   warmNight();
-  ui.loading.hidden = true; if (from?.label) setTimeout(() => toast(`🚉 ${from.label}에서 걸어왔어요. 앞으로 쭉 가면 ${def.name}!`), 600);
+  ui.loading.hidden = true; if (from?.label) { const icon = /정류장/.test(from.label) ? "🚏" : "🚉"; setTimeout(() => { if (seq === openSeq) toast(from.here ? `${icon} 역 밖으로 나왔어요. 여기가 ${def.name} 앞이에요!` : arrived ? `${icon} ${from.label}에서 걸어왔어요. 앞을 봐요 — ${def.name}!` : `${icon} ${from.label}에서 걸어왔어요. 여기서부터 ${def.name} 탐험을 시작해요!`, 5200); }, 600); }   // 바라볼 곳을 모를 때는 '앞'이라고 말하지 않아요
   if (renderer.getContext().isContextLost?.()) { ui.loading.hidden = false; ui.loading.textContent = "화면을 다시 준비하고 있어요…"; }
   // 처음 걸어 보는 대원이면 미추가 차근차근 알려 줘요. 아니면 짧은 도움말만.
   if (coachSeen() || !next) { coach = null; if (tapMark) tapMark.visible = false; setHint(HINT); }
@@ -4434,8 +4487,14 @@ function loadProfile() {
 }
 function saveProfile(p) { try { localStorage.setItem(profileKey(), JSON.stringify(p)); } catch { /* 저장 못 해도 계속 */ } }
 function toast(text, ms = 2600) {
-  ui.toast.textContent = text; ui.toast.hidden = false;
+  ui.toast.textContent = text; ui.toast.style.wordBreak = "keep-all"; ui.toast.hidden = false;   // 낱말 가운데서 줄이 바뀌지 않게
   clearTimeout(toast.t); toast.t = setTimeout(() => { ui.toast.hidden = true; }, ms);
+  // 좁은 화면에서는 알림과 미추 말풍선이 같은 자리에 와요: 겹치면 말풍선 바로 아래로 내려요(말풍선이 늦게 커지기도 해서 잠깐 뒤 다시 재요)
+  const place = () => {
+    if (ui.toast.hidden) return; ui.toast.style.top = ui.toast.style.bottom = ""; const h = ui.hint.getBoundingClientRect(), a = ui.toast.getBoundingClientRect(); if (ui.hint.classList.contains("faded") || !h.width) return;
+    if (a.left < h.right && a.right > h.left && a.top < h.bottom + 6 && a.bottom > h.top - 6) { ui.toast.style.top = `${Math.round(h.bottom - ui.wrap.getBoundingClientRect().top + 8)}px`; ui.toast.style.bottom = "auto"; }
+  };
+  place(); clearTimeout(toast.p); toast.p = setTimeout(place, 500);
 }
 function setTogetherBtn() {
   const n = together.peers.size + 1;
@@ -4883,6 +4942,7 @@ function updateZone(t) {
   let best = null, bd = Infinity;
   for (const f of world.frags) { if (!f.owner) continue; const dd = ((f.pos.x - me.pos.x) ** 2 + (f.pos.z - me.pos.z) ** 2) * (f.owner === world.landId ? .16 : f.owner === world.id ? 1 : .36); if (dd < bd) { bd = dd; best = f; } }
   if (!best || best.owner === (world.zone || world.landId)) return;
+  if (!world.zone && world.enterAt && Math.hypot(me.pos.x - world.enterAt[0], me.pos.z - world.enterAt[1]) < 28) return;   // 막 들어왔을 때는 고른 곳 이름을 그대로 둬요(가까이 있는 이웃 장소 이름으로 바로 바뀌지 않게)
   world.zone = best.owner; ui.name.textContent = best.ownerName || world.def.name; updateCount();
 }
 function updateCount() {

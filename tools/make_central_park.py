@@ -1178,6 +1178,19 @@ from glbkit import save_tile_groups
 save_tile_groups([(MG, "central-park", 160.0), (MPR, "central-park-props", 120.0)], out, "central-park")
 _bk = os.environ.get("GLB_BAKE"); os.environ["GLB_BAKE"] = "0"                        # 도시 배경·잔손질은 그늘 굽기 없이 (작은 것·먼 것이라 빠르게)
 save_tiles(MD, os.path.join(os.path.dirname(out) or ".", "central-park-detail.glb"), "central-park-detail", tile=200.0)
+def cut_city():
+    """둘레 도시의 땅판을 새 동네(make_town.py songdo)의 경계 선을 따라 반듯하게 잘라요: 경계에 걸친 큰 삼각형이 새 동네 잔디 위로 검은 띠처럼 비어져 나오던 것(2026-12-24)"""
+    import json, shapely; from shapely.geometry import Polygon, box; from shapely.ops import unary_union; import chinatown_cut as CUT_
+    fn = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "town_edge_songdo.json"); E = json.load(open(fn)); kp = unary_union([Polygon(k[0], k[1:]).buffer(0) for k in E["keep"]])
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "make_town.py"), encoding="utf-8").read(); i = src.index("def cfg_songdo"); j = src.index("out=[", i); ring = eval(src[j + 4:src.index("]", j) + 1])
+    Pm, Im = np.asarray(m.p, float), np.asarray(m.i, np.int64).reshape(-1, 3); a_, b_, c_ = Pm[Im[:, 0]], Pm[Im[:, 1]], Pm[Im[:, 2]]; n_ = np.cross(b_ - a_, c_ - a_); cen = (a_ + b_ + c_) / 3      # 공원 모형이 제 바닥을 깐 곳에서는 도시 땅판을 겹쳐 두지 않아요
+    near = (np.abs(n_[:, 1]) / (np.linalg.norm(n_, axis=1) + 1e-12) > .8) & (np.abs(cen[:, 1]) < 1.2) & shapely.dwithin(shapely.points(cen[:, 0], cen[:, 2]), kp.boundary, 16.); g_ = shapely.polygons(np.stack([a_[near][:, [0, 2]], b_[near][:, [0, 2]], c_[near][:, [0, 2]]], 1)); own = unary_union(g_[shapely.area(g_) > 1e-4]).buffer(.05).buffer(-.03)
+    K_ = box(-9000, -9000, 9000, 9000).difference(unary_union([Polygon(ring).buffer(0).difference(kp).buffer(.02, join_style=2), own])); shapely.prepare(K_)
+    P, C, I = np.asarray(MC.p, float), np.asarray([v[:3] for v in MC.c], float), np.asarray(MC.i, np.int64).reshape(-1, 3); A, B, D = P[I[:, 0]], P[I[:, 1]], P[I[:, 2]]; n = np.cross(B - A, D - A); flat = np.abs(n[:, 1]) / (np.linalg.norm(n, axis=1) + 1e-12) > .8
+    low = np.maximum.reduce([A[:, 1], B[:, 1], D[:, 1]]) < 1.2; inv = shapely.contains_xy(K_, P[:, 0], P[:, 2])[I]; g = shapely.polygons(np.stack([A[:, [0, 2]], B[:, [0, 2]], D[:, [0, 2]]], 1)); ok = shapely.area(g) > 1e-6
+    st = flat & low & ok & shapely.intersects(g, K_.boundary); gone = flat & low & ~inv.any(1) & ~st
+    q, c, t = CUT_._clip(P, C, I[st], K_); T_ = I[~st & ~gone]; MC.p = np.concatenate([P, q]); MC.c = np.concatenate([C, c]); MC.i = np.concatenate([T_, t + len(P)]).ravel(); print("city ground cut", int(st.sum()), "gone", int(gone.sum()), "->", len(t))
+cut_city()
 save_tiles(MC, os.path.join(os.path.dirname(out) or ".", "central-park-city.glb"), "central-park-city", tile=400.0)
 if _bk is None: os.environ.pop("GLB_BAKE")
 else: os.environ["GLB_BAKE"] = _bk

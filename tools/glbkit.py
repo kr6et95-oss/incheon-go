@@ -270,7 +270,7 @@ def shade_(c, k): return mix(c, np.zeros(3), k)
 # ── 진짜 잎이 달린 나무(walk-foliage.js) 자리 표시 (2026-12-22) ──────────────────
 # 환경 변수 FOLIAGE=1 이면 나무 모양 대신 특별한 색의 작은 세모(발치·꼭대기)와 가는 줄기 기둥(걸을 때 부딪히는 곳)만 심어요.
 # 세모는 모형을 옮기거나 돌려도 따라다니고, 저장할 때 뽑아 장면 설명(extras.foliage)에 [x, y, z, 키, 종류] 로 적어요.
-FOL_KINDS = ["zelkova", "pine", "cherry", "blossom", "maple", "redmaple", "ginkgo", "plane", "bonsai", "ginkgot", "oldpine"]
+FOL_KINDS = ["zelkova", "pine", "cherry", "blossom", "maple", "redmaple", "ginkgo", "plane", "bonsai", "ginkgot", "oldpine", "willow"]
 _FR, _FG = 0.98765432, 0.12345678
 FOLIAGE = {"trees": [], "bushes": [], "clumps": []}
 def clump_mark(m, c, rad, yaw, col):

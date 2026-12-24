@@ -5,7 +5,7 @@ import { nightUniforms, NIGHT_HEAD, nightLamp } from "./walk-night.js?v=20261224
 import { wxUniforms } from "./walk-weather.js?v=20261224-w340";
 
 const CELL = { broad: 0, fine: 1, needle: 2, blossom: 3, azalea: 4, hedge: 5, bark: 6, grass: 7, reed: 8 };
-const TREES = ["zelkova", "pine", "cherry", "blossom", "maple", "redmaple", "ginkgo", "plane", "bonsai", "ginkgot", "oldpine"];   // bonsai: 다듬은 정원 소나무(납작한 잎 구름) · ginkgot: 가지치기한 길가 은행나무(달걀꼴) · oldpine: 층층이 구름처럼 퍼진 큰 소나무
+const TREES = ["zelkova", "pine", "cherry", "blossom", "maple", "redmaple", "ginkgo", "plane", "bonsai", "ginkgot", "oldpine", "willow"];   // bonsai: 다듬은 정원 소나무(납작한 잎 구름) · ginkgot: 가지치기한 길가 은행나무(달걀꼴) · oldpine: 층층이 구름처럼 퍼진 큰 소나무 · willow: 가지가 늘어진 물가 버드나무
 const BUSHES = ["azalea", "shrub", "hedge", "grass", "bed", "planter", "reed"];
 
 function random(seed) {
@@ -148,6 +148,7 @@ const FORM = {
   pine: { cell: "needle", fork: .5, limbs: 5, lean: .8, lobes: 11, crown: [3.0, .78, .17], lobe: 1.25, card: .9, trunk: .22 },
   bonsai: { cell: "needle", fork: .50, limbs: 9, lean: 1.5, lobes: 36, pads: 9, crown: [4.9, .74, .17], lobe: 1.15, card: .92, trunk: .40 },
   ginkgot: { cell: "broad", fork: .26, limbs: 6, lean: .42, lobes: 30, crown: [1.18, .645, .30], lobe: .92, card: .60, trunk: .17, taper: .62, straight: .22 },
+  willow: { cell: "fine", fork: .3, limbs: 7, lean: .66, lobes: 9, crown: [3.5, .76, .15], lobe: 1.3, card: .88, trunk: .34, weep: 44 },
   oldpine: { cell: "needle", fork: .56, limbs: 8, lean: 1.2, lobes: 32, pads: 8, crown: [3.5, .80, .17], lobe: 1.0, card: .84, trunk: .20 },
 };
 function treeShape(kind, seed, detail) {
@@ -178,6 +179,11 @@ function treeShape(kind, seed, detail) {
     const from = limbs.reduce((best, p) => p.distanceTo(c) < best.distanceTo(c) ? p : best, limbs[0]), m = from.clone().lerp(c, .55).add(V((rand() - .5) * .5, -.2, (rand() - .5) * .5));
     out.tube([from, m, c], [f.trunk * .24, f.trunk * .16, f.trunk * .05], 4, .72);
   }
+  const weep = []; for (let k = 0; k < (f.weep || 0) * (detail ? 1 : .4); k++) {        // 버드나무: 바깥 가지 끝에서 가는 가지가 물가 쪽으로 길게 늘어져요
+    const a = k * 2.39996 + rand() * .5, far = radius * (.34 + .72 * Math.sqrt((k * .618) % 1)), from = V(centre.x + Math.cos(a) * far, 10 * (mid + half * (.5 - .5 * far / radius)) + rand() * .5, centre.z + Math.sin(a) * far), low = 2 + rand() * 2.6 + (radius - far) * .35;
+    const over = from.clone().add(V(Math.cos(a) * .5, .1, Math.sin(a) * .5)), end = V(over.x + Math.cos(a) * (.1 + rand() * .35), low, over.z + Math.sin(a) * (.1 + rand() * .35)), root = limbs.reduce((best, p) => p.distanceTo(from) < best.distanceTo(from) ? p : best, limbs[0]);
+    if (detail) out.tube([root, from, over.clone().lerp(end, .12), over.clone().lerp(end, .55), end], [f.trunk * .16, f.trunk * .11, .026, .018, .008], 3, .78); else out.tube([from, end], [.03, .01], 3, .78); weep.push([over, end, a]);
+  }
   while ((out.p.length / 3) % 4) out.vertex(V(0, 0, 0), up, [0, 0], [0, 0, 0]);   // 잎 판의 번호를 4로 나눠 셀 수 있게(겨울에 판째 떨구기)
   const perLobe = detail ? (pine ? 20 : 25) : 7, scale = detail ? 1 : 1.75, d = V(0, 0, 0), n = V(0, 0, 0), right = V(0, 0, 0), top_ = V(0, 0, 0);
   for (const c of lobes) for (let j = 0; j < perLobe; j++) {
@@ -191,6 +197,7 @@ function treeShape(kind, seed, detail) {
     out.card(p, r2.multiplyScalar(size), u2.multiplyScalar(size), CELL[f.cell], (q) => q.clone().sub(c).multiplyScalar(.75 / c.r).add(q.clone().sub(centre).multiplyScalar(.8 / radius)).add(V(0, .35, 0)).normalize(),
       [1, (.56 + .44 * under) * (.74 + .26 * Math.min(1, depth * 1.25)), 1]);
   }
+  for (const [from, end, a] of weep) { const n_ = detail ? 3 : 1, h = (from.y - end.y) / n_ / 2; for (let j = 0; j < n_; j++) { const c = from.clone().lerp(end, (j + .5) / n_), b = a + 1.57 + (rand() - .5) * 1.4, nn = V(Math.cos(a), .25, Math.sin(a)).normalize(); out.card(c, V(Math.cos(b), 0, Math.sin(b)).multiplyScalar(.34 + .12 * rand()), V(0, h * 1.12, 0), CELL[f.cell], () => nn, [1, .92 - .2 * j / n_, 1.6]); } }
   return out.geometry();
 }
 // ── 떨기나무(반지름 1 m 기준) ───────────────────────────────────────────────
@@ -249,13 +256,13 @@ function bushShape(kind, seed, detail) {
 const PALETTE = {
   zelkova: ["#86b84f", "#74a848", "#95c05c", "#679a45", "#7dae4e"], plane: ["#8bb85a", "#9cc468", "#7cac50"], cherry: ["#7dae4e", "#8ab85a", "#71a24a", "#9ab95e"],
   blossom: ["#fbe9ee", "#f8dfe7", "#f4d3de", "#fdf3f4"], maple: ["#93c452", "#a0cc5c", "#86b84a"], redmaple: ["#7a4a3e", "#6a3f38", "#86513f"],
-  ginkgo: ["#93c25a", "#86b652"], pine: ["#58813f", "#64894a", "#4e7740", "#6d9150"], bonsai: ["#4d7a38", "#57843f"], oldpine: ["#4f7c3d", "#5a8746", "#47733a"], ginkgot: ["#4f8a3c", "#478038", "#599344"],
+  ginkgo: ["#93c25a", "#86b652"], pine: ["#58813f", "#64894a", "#4e7740", "#6d9150"], bonsai: ["#4d7a38", "#57843f"], oldpine: ["#4f7c3d", "#5a8746", "#47733a"], ginkgot: ["#4f8a3c", "#478038", "#599344"], willow: ["#a3c266", "#97b85a", "#aecb74"],
   shrub: ["#77a048", "#87ac4f", "#688f42", "#95b558"], hedge: ["#84a94b", "#79a046", "#8fb052"], grass: ["#93b257", "#84a54d", "#a6bd63"], reed: ["#a19c6c", "#ada177", "#949762", "#b8ab84", "#a3986c"],
 };
-const BARK = { zelkova: "#8a7a6a", plane: "#a39a84", cherry: "#6d564b", blossom: "#6a5248", maple: "#8b7d6d", redmaple: "#77695e", ginkgo: "#85776a", pine: "#a4694a", bonsai: "#7d6250", oldpine: "#8d6049", ginkgot: "#6f665c", shrub: "#6b5a4a" };
+const BARK = { zelkova: "#8a7a6a", plane: "#a39a84", cherry: "#6d564b", blossom: "#6a5248", maple: "#8b7d6d", redmaple: "#77695e", ginkgo: "#85776a", pine: "#a4694a", bonsai: "#7d6250", oldpine: "#8d6049", ginkgot: "#6f665c", willow: "#8b7a56", shrub: "#6b5a4a" };
 
 // 철에 따라 달라지는 정도: 0 늘푸름 · 1 갈잎나무(1.1 단풍 · 1.3 은행) · 2 벚꽃 · 3 철쭉 · 4 풀
-const KIND_K = { zelkova: 1, plane: 1, cherry: 1.1, maple: 1.1, redmaple: 1.1, ginkgo: 1.3, ginkgot: 1.3, blossom: 2, azalea: 3, bed: 3, planter: 3, grass: 4, reed: 4.3, shrub: 5 };
+const KIND_K = { zelkova: 1, plane: 1, cherry: 1.1, maple: 1.1, redmaple: 1.1, ginkgo: 1.3, ginkgot: 1.3, willow: 1, blossom: 2, azalea: 3, bed: 3, planter: 3, grass: 4, reed: 4.3, shrub: 5 };
 let shared = null, sharedDepth = null;
 // ── 겨울 나무: 잎이 진 갈잎나무는 잎판 자리에 가는 잔가지를 그려요. 잎판 하나가 잔가지 한 줄기(가운데 줄기 + 어긋난 곁가지)가 돼요 ──
 const TWIG_VERT = `{ float th_ = fract(sin(floor(float(gl_VertexID) / 4.) * 12.9898 + instanceMatrix[3].x * .37 + instanceMatrix[3].z * .71) * 43758.5453); vTwig = 0.;

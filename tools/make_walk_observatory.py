@@ -15,7 +15,7 @@ _argv = sys.argv; sys.argv = [sys.argv[0]]
 import make_walk_seatrain as E                        # 월미도 섬(땅·산·건물·철길)과 바다열차
 import make_wolmi_observatory as OB                    # 전망대 모양 (지도 모형과 같음)
 sys.argv = _argv
-from glbkit import Mesh, hexcol, blob, tree as _tree
+from glbkit import Mesh, hexcol, blob, foliage_on, bush_mark, tree as _tree
 from walkkit import Rand, tuft, crowd_person
 from figures import standing_person, SKIN, HAIR, HAIR_STYLES
 
@@ -127,7 +127,10 @@ for deg0, deg1 in ((28, 70), (100, 138), (184, 232), (262, 300), (338, 364)):
     for a in np.radians(np.arange(deg0, deg1, 2.6)):
         x, z = 15.55 * math.cos(a), 15.55 * math.sin(a); yaw = -a + math.pi / 2
         V.box((x, 0, z), (.78, rw.u(.52, .62), .52), rw.pick([HG, HG2]), yaw=yaw, top=H("#6c9a48"))
-        for _ in range(3): r_ = rw.u(14.72, 15.12); b = a + rw.u(-.02, .02); blob(V, r_ * math.cos(b), rw.u(.14, .24), r_ * math.sin(b), rw.u(.13, .20), rw.pick(FL), seg=6)
+        for q_ in range(3):
+            r_ = rw.u(14.72, 15.12); b = a + rw.u(-.02, .02); yb_, rb_, cb_ = rw.u(.14, .24), rw.u(.13, .20), rw.pick(FL)
+            if not foliage_on(): blob(V, r_ * math.cos(b), yb_, r_ * math.sin(b), rb_, cb_, seg=6)
+            elif q_ == 0: bush_mark(V, 14.92 * math.cos(b), .1, 14.92 * math.sin(b), .3 + rb_, "azalea")      # 동글동글한 공 대신 진짜 잎이 달린 철쭉
 def stone(r, deg):
     a = math.radians(deg); x, z = r * math.cos(a), r * math.sin(a); yaw = math.pi / 2 - a + math.pi; c, s = math.cos(yaw), math.sin(yaw)
     V.box((x, 0, z), (2.2, .28, 1.2), H("#8d8a82"), yaw=yaw); n = 9; pr = [(-.75, 0), (-.82, .7), (-.6, 1.45), (-.2, 1.95), (.25, 1.9), (.62, 1.5), (.8, .8), (.74, 0)]

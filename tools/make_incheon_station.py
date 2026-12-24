@@ -69,6 +69,8 @@ C = {k: hexcol(v) for k, v in dict(
     psdg="#a9c6c8", psdf="#c9cdcf", psdh="#d7dadb",
     car="#b9bdc1", car2="#a7acb1", cwin="#2f3b45", cstripe="#2b58b5", cred="#cf3b33", croof="#9fa4a8", bogie="#3c3f42",
     lawn="#8fb55c", soil="#7b6a52", wood="#9a7a5c", bstop="#c8342b").items()}
+from townkit import M as _mat
+C["wood"] = list(_mat("#9a7a5c", "hwood"))                                  # 벽돌로 읽히지 않게 나무 결 번호를 붙여요
 SHRUB = [hexcol(c) for c in ("#4f8f4a", "#5ea64c", "#6aa84f")]
 
 
@@ -504,10 +506,10 @@ def platforms(m, rng):
         if "e" in faces: abox(m, u1 - 0.01, u1, 0.0, PL, w0, w1, C["pface"], skip=("top", "bot", "xn", "zn", "zp"))
         if "n" in faces: abox(m, u0, u1, 0.0, PL, w0, w0 + 0.01, C["pface"], skip=("top", "bot", "xn", "xp", "zp"))
         if "s" in faces: abox(m, u0, u1, 0.0, PL, w1 - 0.01, w1, C["pface"], skip=("top", "bot", "xn", "xp", "zn"))
-    slab(PA_W, WW, WN, 24.0, "wn")                                 # 역 쪽 승강장(1·2번)
-    slab(WW, -3.2, WN, NN, "en")                                   # 역 건물 북쪽: 수인선 건물 앞까지
+    slab(PA_W, WW, WN, 24.0, "w")                                 # 역 쪽 승강장(1·2번)
+    slab(WW, -3.2, WN, NN, "e")                                   # 역 건물 북쪽: 수인선 건물 앞까지
     slab(PB_W, WW, 24.0, 31.0, "ws")                               # 남쪽 끝 건널목 (선로 끝을 건너요)
-    slab(PB_W, PB_E, WN, 24.0, "wen")                              # 서쪽 섬식 승강장(3번)
+    slab(PB_W, PB_E, WN, 24.0, "we")                              # 서쪽 섬식 승강장(3번)
     # 가장자리 흰 선 + 노란 점자블록
     for u, sgn in ((PA_W, 1), (PB_E, -1)):
         abox(m, min(u, u + sgn * 0.12), max(u, u + sgn * 0.12), PL, PL + 0.02, WN, 24.0 - 0.0, C["edge"])
@@ -566,7 +568,7 @@ def platforms(m, rng):
         tube(m, (-24.8, PL, w), (-24.8, PL + 4.6, w), 0.08, C["steel"], seg=8)
         abox(m, -25.6, -24.0, PL + 4.5, PL + 4.65, w - 0.18, w + 0.18, C["dark"], bot=C["white"])
     for w in np.arange(WN + 8.5, 20.0, 9.0):
-        abox(m, -25.9, -25.5, PL, PL + 0.45, w - 0.9, w + 0.9, C["wood"], top=tone(C["wood"], 3, 0.1))
+        abox(m, -25.9, -25.5, PL + 0.38, PL + 0.45, w - 0.9, w + 0.9, C["wood"]); [abox(m, -25.86, -25.54, PL, PL + 0.38, w + e - 0.04, w + e + 0.04, C["dark"], skip=("bot",)) for e in (-0.7, 0.7)]
     for w in np.arange(WN, 31.0, 1.8):
         tube(m, (PB_W + 0.08, PL, w), (PB_W + 0.08, PL + 1.1, w), 0.03, C["alu"], seg=5, cap=False)
     tube(m, (PB_W + 0.08, PL + 1.1, WN), (PB_W + 0.08, PL + 1.1, 31.0), 0.035, C["alu"], seg=6)
@@ -610,7 +612,8 @@ def platform_roof(m):
         m.quad(np.array([uc, yr - 0.47, w]), np.array([ue1, ye1 - 0.45, w]), np.array([ue1, ye1 + 0.02, w]), np.array([uc, yr + 0.02, w]), C["cwhite"])
     # 승강장 위 의자·휴지통
     for w in np.arange(WN + 6.0, 20.0, 11.0):
-        abox(m, -10.6, -10.15, PL, PL + 0.45, w - 1.0, w + 1.0, C["wood"])
+        for k in range(3): abox(m, -10.62 + k * 0.17, -10.48 + k * 0.17, PL + 0.40, PL + 0.45, w - 1.0, w + 1.0, C["wood"])      # 긴 의자: 나무 널 셋과 쇠다리
+        for e in (-0.8, 0.0, 0.8): abox(m, -10.58, -10.2, PL, PL + 0.40, w + e - 0.04, w + e + 0.04, C["dark"], skip=("bot",))
         abox(m, -8.2, -7.8, PL, PL + 0.85, w + 2.0, w + 2.4, C["steel"])
 
 
@@ -629,55 +632,63 @@ def catenary(m):
         tube(m, (uc, 6.3, WN), (uc, 6.3, 13.0), 0.025, C["dark"], seg=4, cap=False)
 
 
-def train(m):
-    """1호선 전동차 두 칸(스테인리스 몸체, 파란 띠, 출입문 위 빨간 표시, 앞머리 빨간 판)."""
-    uc = TRK[0]; hw = 1.56; yb, ys, yr_, yt = 1.05, 3.45, 3.85, 3.92
+def car(m, uc, wf, wr, cab_f=False, cab_r=False, panto=False):
+    """전동차 한 칸: 앞 끝 wf, 뒤 끝 wr(북쪽). 양 끝은 앞머리(cab) 이거나 다음 칸과 잇는 통로 벽이에요."""
+    hw = 1.56; yb, ys, yr_, yt = 1.05, 3.45, 3.85, 3.92; L = wf - wr
     sec = [(-hw, yb), (hw, yb), (hw, ys), (hw - 0.32, yr_), (-hw + 0.32, yr_), (-hw, ys)]
-    front = 18.6; L, gap = 19.5, 0.6
-    for car in range(2):
-        wf = front - car * (L + gap); wr = wf - L
-        P = lambda du, y, w: np.array([uc + du, y, w])
-        cols = [C["bogie"], C["car"], C["car2"], C["croof"], C["car2"], C["car"]]
-        for k in range(len(sec)):
-            a, b = sec[k], sec[(k + 1) % len(sec)]
-            m.quad(P(*a, wr), P(*b, wr), P(*b, wf), P(*a, wf), cols[k])
-        for w, cc in ((wf, C["car"]), (wr, C["car2"])):
-            for k in range(1, len(sec) - 1): m.tri(P(*sec[0], w), P(*sec[k], w), P(*sec[k + 1], w), cc)
-        abox(m, uc - 1.2, uc + 1.2, 0.55, yb, wr + 3.5, wf - 3.5, C["bogie"])            # 바닥 밑 기기
-        for wb in (wr + 2.5, wf - 2.5):                          # 대차 + 바퀴
-            abox(m, uc - 1.05, uc + 1.05, 0.42, 0.95, wb - 1.3, wb + 1.3, C["bogie"])
-            for dw in (-0.95, 0.95):
-                for s in (-0.72, 0.72): tube(m, (uc + s - 0.06, 0.88, wb + dw), (uc + s + 0.06, 0.88, wb + dw), 0.43, C["dark"], seg=10)
-        # 옆면: 창 띠, 출입문 4개, 파란 띠, 문 위 빨간 표시
-        for side in (-1, 1):
-            fr = Fr((uc + side * (hw + 0.012), 0, wr if side > 0 else wf), (0, 0, 1 if side > 0 else -1), (side, 0, 0))
-            doors = [L * f for f in (0.12, 0.37, 0.63, 0.88)]
-            for dcen in doors:
-                fquad(m, fr, dcen - 0.65, dcen + 0.65, 1.12, 3.0, 0.0, C["car2"])
-                fquad(m, fr, dcen - 0.55, dcen - 0.05, 1.95, 2.8, 0.006, C["cwin"]); fquad(m, fr, dcen + 0.05, dcen + 0.55, 1.95, 2.8, 0.006, C["cwin"])
-                fquad(m, fr, dcen - 0.5, dcen + 0.5, 3.08, 3.3, 0.0, C["cred"])
-            spans = [(0.4, doors[0] - 0.85)] + [(doors[k] + 0.85, doors[k + 1] - 0.85) for k in range(3)] + [(doors[3] + 0.85, L - 0.4)]
-            for s0, s1 in spans:
-                fquad(m, fr, s0, s1, 2.05, 2.9, 0.0, C["cwin"])
-                for p in np.arange(s0 + 1.3, s1 - 0.3, 1.3): fquad(m, fr, p - 0.05, p + 0.05, 2.05, 2.9, 0.004, C["car"])
-                fquad(m, fr, s0, s1, 1.82, 1.96, 0.0, C["cstripe"])
-        # 지붕 냉방기, 둘째 칸에 집전장치
-        for w in (wr + 5.0, wf - 5.0): abox(m, uc - 0.9, uc + 0.9, yr_, yr_ + 0.35, w - 1.4, w + 1.4, C["psdh"])
-        if car == 1:
-            wp = wf - 10.0
-            abox(m, uc - 0.5, uc + 0.5, yr_, yr_ + 0.25, wp - 0.8, wp + 0.8, C["dark"])
-            tube(m, (uc, yr_ + 0.25, wp - 0.6), (uc, 4.75, wp + 0.4), 0.04, C["dark"], seg=5)
-            tube(m, (uc, 4.75, wp + 0.4), (uc, 5.27, wp - 0.2), 0.035, C["dark"], seg=5)
-            abox(m, uc - 0.8, uc + 0.8, 5.25, 5.3, wp - 0.25, wp - 0.15, C["dark"])
-    # 앞머리(차막이 쪽): 큰 앞창, 행선 표시, 빨간 판, 파란 띠, 앞등
-    ff = Fr((uc - hw, 0, front + 0.012), (1, 0, 0), (0, 0, 1))
-    fquad(m, ff, 0.25, 1.48, 2.3, 3.25, 0.0, C["cwin"]); fquad(m, ff, 1.64, 2.87, 2.3, 3.25, 0.0, C["cwin"])
-    fquad(m, ff, 0.35, 2.77, 3.36, 3.66, 0.0, C["dark"]); fquad(m, ff, 1.2, 1.9, 3.43, 3.58, 0.004, C["orange"])
-    fquad(m, ff, 0.12, 3.0, 1.32, 2.08, 0.0, C["cred"]); fquad(m, ff, 0.12, 3.0, 2.1, 2.24, 0.0, C["cstripe"])
-    fquad(m, ff, 1.15, 1.97, 1.68, 1.8, 0.004, C["white"])
-    for a in (0.45, 2.67):
-        tube(m, ff.P(a, 1.55, 0.0), ff.P(a, 1.55, 0.05), 0.12, C["white"], seg=10)
-    abox(m, uc - 0.3, uc + 0.3, 0.75, 1.1, front, front + 0.5, C["dark"])
+    P = lambda du, y, w: np.array([uc + du, y, w])
+    cols = [C["bogie"], C["car"], C["car2"], C["croof"], C["car2"], C["car"]]
+    for k in range(len(sec)):
+        a, b = sec[k], sec[(k + 1) % len(sec)]
+        m.quad(P(*a, wr), P(*b, wr), P(*b, wf), P(*a, wf), cols[k])
+    for w, cc in ((wf, C["car"]), (wr, C["car2"])):
+        for k in range(1, len(sec) - 1):
+            q = [P(*sec[0], w), P(*sec[k], w), P(*sec[k + 1], w)]; m.tri(*(q if w == wf else q[::-1]), cc)
+    abox(m, uc - 1.2, uc + 1.2, 0.55, yb, wr + 3.5, wf - 3.5, C["bogie"])            # 바닥 밑 기기
+    for wb in (wr + 2.5, wf - 2.5):                          # 대차 + 바퀴
+        abox(m, uc - 1.05, uc + 1.05, 0.42, 0.95, wb - 1.3, wb + 1.3, C["bogie"])
+        for dw in (-0.95, 0.95):
+            for s in (-0.72, 0.72): tube(m, (uc + s - 0.06, 0.88, wb + dw), (uc + s + 0.06, 0.88, wb + dw), 0.43, C["dark"], seg=10)
+    # 옆면: 창 띠, 출입문 4개, 파란 띠, 문 위 빨간 표시
+    for side in (-1, 1):
+        fr = Fr((uc + side * (hw + 0.012), 0, wr if side > 0 else wf), (0, 0, 1 if side > 0 else -1), (side, 0, 0))
+        doors = [L * f for f in (0.12, 0.37, 0.63, 0.88)]
+        for dcen in doors:
+            fquad(m, fr, dcen - 0.65, dcen + 0.65, 1.12, 3.0, 0.0, C["car2"])
+            fquad(m, fr, dcen - 0.55, dcen - 0.05, 1.95, 2.8, 0.006, C["cwin"]); fquad(m, fr, dcen + 0.05, dcen + 0.55, 1.95, 2.8, 0.006, C["cwin"])
+            fquad(m, fr, dcen - 0.5, dcen + 0.5, 3.08, 3.3, 0.0, C["cred"])
+        spans = [(0.4, doors[0] - 0.85)] + [(doors[k] + 0.85, doors[k + 1] - 0.85) for k in range(3)] + [(doors[3] + 0.85, L - 0.4)]
+        for s0, s1 in spans:
+            fquad(m, fr, s0, s1, 2.05, 2.9, 0.0, C["cwin"])
+            for p in np.arange(s0 + 1.3, s1 - 0.3, 1.3): fquad(m, fr, p - 0.05, p + 0.05, 2.05, 2.9, 0.004, C["car"])
+            fquad(m, fr, s0, s1, 1.82, 1.96, 0.0, C["cstripe"])
+    for w in (wr + 5.0, wf - 5.0): abox(m, uc - 0.9, uc + 0.9, yr_, yr_ + 0.35, w - 1.4, w + 1.4, C["psdh"])      # 지붕 냉방기
+    if panto:                                                # 집전장치
+        wp = wf - 10.0
+        abox(m, uc - 0.5, uc + 0.5, yr_, yr_ + 0.25, wp - 0.8, wp + 0.8, C["dark"])
+        tube(m, (uc, yr_ + 0.25, wp - 0.6), (uc, 4.75, wp + 0.4), 0.04, C["dark"], seg=5)
+        tube(m, (uc, 4.75, wp + 0.4), (uc, 5.27, wp - 0.2), 0.035, C["dark"], seg=5)
+        abox(m, uc - 0.8, uc + 0.8, 5.25, 5.3, wp - 0.25, wp - 0.15, C["dark"])
+    # 앞머리: 큰 앞창, 행선 표시, 빨간 판, 파란 띠, 앞등 · 통로 벽: 이음 문과 주름 통로
+    for w, sg, cab in ((wf, 1, cab_f), (wr, -1, cab_r)):
+        ff = Fr((uc - hw * sg, 0, w + 0.012 * sg), (sg, 0, 0), (0, 0, sg))
+        if not cab:
+            fquad(m, ff, 0.12, 3.0, 1.82, 1.96, 0.0, C["cstripe"]); fquad(m, ff, 1.06, 2.06, 1.12, 3.1, 0.004, C["car"]); fquad(m, ff, 1.2, 1.92, 1.95, 2.85, 0.008, C["cwin"])
+            abox(m, uc - 0.62, uc + 0.62, 1.1, 3.2, *sorted((w, w + 0.3 * sg)), C["bogie"]); continue
+        fquad(m, ff, 0.25, 1.48, 2.3, 3.25, 0.0, C["cwin"]); fquad(m, ff, 1.64, 2.87, 2.3, 3.25, 0.0, C["cwin"])
+        fquad(m, ff, 0.35, 2.77, 3.36, 3.66, 0.0, C["dark"]); fquad(m, ff, 1.2, 1.9, 3.43, 3.58, 0.004, C["orange"])
+        fquad(m, ff, 0.12, 3.0, 1.32, 2.08, 0.0, C["cred"]); fquad(m, ff, 0.12, 3.0, 2.1, 2.24, 0.0, C["cstripe"])
+        fquad(m, ff, 1.15, 1.97, 1.68, 1.8, 0.004, C["white"])
+        for a in (0.45, 2.67):
+            tube(m, ff.P(a, 1.55, 0.0), ff.P(a, 1.55, 0.05), 0.12, C["white"], seg=10)
+        abox(m, uc - 0.3, uc + 0.3, 0.75, 1.1, *sorted((w, w + 0.5 * sg)), C["dark"])
+
+
+CAR_L, CAR_GAP, TRAIN_W, TRAIN_N = 19.5, 0.6, 18.6, 2         # 한 칸 길이·틈, 앞머리 자리, 역 모형 안에 두는 칸 수(그 뒤는 둘레 동네의 station_north.py 가 이어 그려요)
+def train(m, alone=False):
+    """1호선 전동차(스테인리스 몸체, 파란 띠, 출입문 위 빨간 표시, 앞머리 빨간 판): 여덟 칸 가운데 앞 두 칸."""
+    for k in range(TRAIN_N):
+        wf = TRAIN_W - k * (CAR_L + CAR_GAP); car(m, TRK[0], wf, wf - CAR_L, cab_f=k == 0, cab_r=alone and k == TRAIN_N - 1, panto=k == 1)
 
 
 # ── 광장: 돌 기관차 조형물 ─────────────────────────────────────────────────
@@ -908,7 +919,8 @@ def save_sunward(m, path, name):
 def build():
     m = Mesh(); rng = np.random.default_rng(1899)
     central_block(m); station_sign(m); wings(m)
-    platforms(m, rng); platform_roof(m); catenary(m); train(m)
+    platforms(m, rng); platform_roof(m); catenary(m); train(m, alone=True)
+    for u0, u1 in ((PA_W, -3.2), (PB_W, PB_E)): abox(m, u0, u1, 0.0, PL, WN, WN + 0.01, C["pface"], skip=("top", "bot", "xn", "xp", "zp"))      # 지도용 모형은 여기서 끝나요
     locomotive(m, rng); plaza(m, rng)
     # 건물 축 좌표 → 지도 방향
     P = np.array(m.p, float); x = CA * P[:, 0] - SA * P[:, 2]; z = SA * P[:, 0] + CA * P[:, 2]

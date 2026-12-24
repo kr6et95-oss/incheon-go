@@ -260,18 +260,52 @@ function stand(x, z, y) {   // 그 자리에 설 수 있으면 { zone, y }
 }
 
 /** 걷는 사람들을 한 걸음 움직여요. P: 보는 사람 자리(가까운 사람만 그려요), nav: 개찰구를 지날 때 날개를 열어요 */
+// 역 사람들: 저마다 길을 따라 걷되 서로를 봐요. 앞사람이 느리면 속도를 맞추고, 마주 오거나 서 있는 사람은 옆으로 비켜 가고, 길 끝에서는 그 자리에서 돌아서요.
+//   계단에서는 디딤판마다 발을 놓고, 에스컬레이터에서는 한 단에 서서 가요. 한 방향 길(oneWay)은 끝에서 쉬다가, 안 보일 때 처음 자리에서 다시 와요.
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
 function walkTick(built, P, dt, nav, far = 46) {
-  for (const w of built.walkers) {
-    const o = w.m.o; if (!w.on) { o.visible = w.sh.visible = false; continue; }
-    if (w.hold) { const a = w.pts[0], vis = Math.abs(a[1] - P.y) < 4.2 && Math.hypot(a[0] - P.x, a[2] - P.z) < far; o.visible = w.sh.visible = vis; o.position.set(a[0], a[1], a[2]); o.rotation.y = w.face ?? 0; if (w.k !== 0) { w.k = 0; w.m.rest(); } w.sh.position.set(a[0], a[1] + 0.024, a[2]); continue; }
-    const a = w.pts[w.i], b = w.pts[w.i + w.dir]; if (!b) { if (w.once) { w.on = false; continue; } w.dir = -w.dir; continue; }
-    const wy = a[1] + (b[1] - a[1]) * w.u; if (w.lane != null && nav) { const wx = a[0] + (b[0] - a[0]) * w.u; if (Math.abs(wx - nav.GX) < 1.9) { const g = nav.gates[w.lane]; if (g) g.npc = 0.35; } }
-    const len = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1, cx = a[0] + (b[0] - a[0]) * w.u - P.x, cz = a[2] + (b[2] - a[2]) * w.u - P.z, dd = Math.hypot(cx, cz);
-    const yield_ = dd < 1.3 && Math.abs(wy - P.y) < 1.5 && cx * (b[0] - a[0]) + cz * (b[2] - a[2]) < 0;   // 내 쪽으로 걸어오다 부딪힐 것 같으면 멈춰서 비켜 주길 기다려요
-    w.k = (w.k || 0) + ((yield_ ? 0 : 1) - (w.k || 0)) * Math.min(1, dt * 4.5); if (w.k < 0.02) w.k = 0; w.u += (w.sp * w.k * dt) / len; if (w.u >= 1) { w.u = 0; w.i += w.dir; continue; }
-    const x = a[0] + (b[0] - a[0]) * w.u, z = a[2] + (b[2] - a[2]) * w.u; if (w.k > 0) w.ph += (dt * w.sp * 6.2832) / w.m.stride;   // 발이 미끄러지지 않게: 나아간 만큼만 걸음을 옮겨요
-    const dP = Math.hypot(x - P.x, z - P.z); o.visible = Math.abs(wy - P.y) < 6 && dP < far && dP > 0.45; w.sh.visible = o.visible && Math.abs(b[1] - a[1]) < 0.4; if (!o.visible) continue;   // 같은 층, 가까운 사람만 그려요(내 몸과 겹치면 숨겨요)
-    w.m.step(w.ph, w.k); o.position.set(x, wy, z); const ry = Math.atan2(b[0] - a[0], b[2] - a[2]); let d = ry - (w.ry ?? ry); d = Math.atan2(Math.sin(d), Math.cos(d)); w.ry = (w.ry ?? ry) + d * Math.min(1, dt * 6); o.rotation.y = w.ry; w.sh.position.set(x, a[1] + 0.024, z);
+  const L = built.live ||= []; L.length = 0; const mine = S?.built === built, fx = mine ? -Math.sin(S.yaw) : 0, fz = mine ? -Math.cos(S.yaw) : 0, unseen = (x, y, z) => { const dx = x - P.x, dz = z - P.z, d = Math.hypot(dx, dz); return d > 34 || Math.abs(y - P.y) > 2.6 || (mine && d > 4 && dx * fx + dz * fz < -1); };
+  for (const [n, w] of built.walkers.entries()) {
+    const o = w.m.o; w.n = n; if (!w.on) { o.visible = w.sh.visible = false; continue; } w.off ||= 0;
+    if (w.hold) { const a = w.pts[0]; w.x = a[0]; w.y = a[1]; w.z = a[2]; w.still = true; L.push(w); continue; }
+    let a = w.pts[w.i], b = w.pts[w.i + w.dir];
+    if (!b) {
+      if (w.once) { if (w.x == null || w.pts.length < 4 || unseen(w.x, w.y, w.z)) { w.on = false; o.visible = w.sh.visible = false; continue; } w.still = true; L.push(w); continue; }
+      if (w.oneWay) { if (w.rest == null) w.rest = 5 + ((n * 37) % 11) * 0.7; w.rest -= dt; w.still = true; L.push(w); const s0 = w.pts[0]; if (w.rest < 0 && unseen(w.x ?? s0[0], w.y ?? s0[1], w.z ?? s0[2]) && unseen(s0[0], s0[1], s0[2])) { w.i = 0; w.u = 0; w.off = 0; w.rest = null; w.still = false; w.x = s0[0]; w.y = s0[1]; w.z = s0[2]; w.ry = undefined; } continue; }
+      w.dir = -w.dir; w.u = 0; a = w.pts[w.i]; b = w.pts[w.i + w.dir]; if (!b) continue;
+    }
+    const dx = b[0] - a[0], dz = b[2] - a[2], len = Math.hypot(dx, dz) || 1e-3; w.len = len; w.hx = dx / len; w.hz = dz / len; w.dy = b[1] - a[1]; w.bx = a[0] + dx * w.u; w.bz = a[2] + dz * w.u; w.y = a[1] + w.dy * w.u; w.x = w.bx + w.hz * w.off; w.z = w.bz - w.hx * w.off; w.still = false; w.esc = Boolean(a.esc && b.esc && Math.abs(w.dy) > 0.4); L.push(w);
+    if (w.lane != null && nav && Math.abs(w.bx - nav.GX) < 1.9) { const g = nav.gates[w.lane]; if (g) g.npc = 0.35; }
+  }
+  for (const w of L) {
+    const o = w.m.o;
+    if (w.still) {
+      const vis = Math.abs(w.y - P.y) < 4.2 && Math.hypot(w.x - P.x, w.z - P.z) < far; o.visible = w.sh.visible = vis; o.position.set(w.x, w.y, w.z); if (w.hold) o.rotation.y = w.face ?? 0; if (w.k !== 0) { w.k = Math.max(0, (w.k || 0) - dt * 5); if (w.k < 0.03) { w.k = 0; w.m.rest(); } else w.m.step(w.ph, w.k); } w.sh.position.set(w.x, w.y + 0.024, w.z); continue;
+    }
+    // 둘레 살피기
+    const flat = Math.abs(w.dy) < 0.4, gate = w.lane != null && nav && Math.abs(w.bx - nav.GX) < 2.3, lim = flat && !gate ? 0.75 : flat ? 0 : 0.12, nx = w.hz, nz = -w.hx, sp = w.sp * (flat ? 1 : w.dy > 0 ? 0.56 : 0.62); let kT = 1, push = 0, me = false;
+    const see = (x, y, z, still, hx, hz, big, idx) => {
+      if (Math.abs(y - w.y) > 1.1) return; const rx = x - w.x, rz = z - w.z; if (rx * rx + rz * rz > 6.5) return; const f = rx * w.hx + rz * w.hz, sd = rx * nx + rz * nz, as = Math.abs(sd), same = still ? 0 : hx * w.hx + hz * w.hz; if (f < -0.2 || f > 2.4 || as > big + 0.12) return;
+      if (still || same < 0.2) { if (f > -0.1 && f < 2.2 && lim > 0.2) push += (as < 0.05 ? -1 : sd > 0 ? -1 : 1) * Math.max(0, big - as) * (still ? 1 : 0.6); if (f > 0 && f < (still ? 0.95 : 0.8) && as < 0.42 && (still || w.n > idx)) { kT = Math.min(kT, clamp01((f - 0.5) / 0.5)); if (big > 0.75) me = true; } }
+      else if (f > 0.03 || (f > -0.03 && w.n > idx)) { if (as < 0.52) kT = Math.min(kT, clamp01((f - 0.72) / 0.65)); }
+    };
+    if (!(w.pass > 0)) for (const q of L) if (q !== w) see(q.x, q.y, q.z, q.still || q.k < 0.08, q.hx, q.hz, 0.66, q.n); else; if (mine) see(P.x, P.y, P.z, true, 0, 0, 0.82, -1);
+    let offT = lim ? Math.max(-lim, Math.min(lim, w.off + push)) : 0; if (!push) offT = lim ? w.off * Math.exp(-dt * 0.8) : 0; if (mine && Math.abs(offT) > 0.05 && lim > 0.2) { const t = w.bx + nx * offT * 1.25, q = w.bz + nz * offT * 1.25; if (!stand(t, q, w.y)) offT = 0; }
+    w.off += (offT - w.off) * Math.min(1, dt * 2.6);
+    w.wait = kT < 0.06 ? (w.wait || 0) + dt : Math.max(0, (w.wait || 0) - dt * 2); if (w.pass > 0) { w.pass -= dt; kT = Math.max(kT, 0.8); } else if (w.wait > (me ? 6 : 3.5)) { w.pass = 1.3; w.wait = 0; }   // 서로 양보하다 막히면 한 사람이 먼저 지나가요
+    { const c = w.pts[w.i + w.dir], e = w.pts[w.i + 2 * w.dir], rem = (1 - w.u) * w.len; if (rem < 0.7) { let turn = -1; if (e) { const ex = e[0] - c[0], ez = e[2] - c[2], l = Math.hypot(ex, ez) || 1; turn = (ex * w.hx + ez * w.hz) / l; } if (turn < 0.5) kT = Math.min(kT, 0.12 + rem * 1.25); } }   // 모퉁이와 길 끝에서는 미리 느려져요
+    // 몸 돌리기: 많이 돌아야 하면 걸음을 멈추고 제자리에서 돌아요
+    const ry = Math.atan2(w.hx, w.hz); w.ry ??= ry; const d = Math.atan2(Math.sin(ry - w.ry), Math.cos(ry - w.ry)), ad = Math.abs(d); w.ry += Math.sign(d) * Math.min(ad, dt * Math.min(3.6, 0.5 + ad * 5)); if (ad > 1.0) kT = 0; else if (ad > 0.45) kT = Math.min(kT, 0.55); const spin = ad > 0.6 ? 0.32 : 0;
+    w.k = (w.k || 0) + ((w.esc ? 0 : kT) - (w.k || 0)) * Math.min(1, dt * 5.5); if (w.k < 0.02) w.k = 0;
+    let y = w.y; const go = w.sp && w.esc ? 0 : sp * w.k * dt; w.u += go / w.len;
+    if (w.esc) {   // 에스컬레이터: 단 하나를 골라 가운데에 서요. 단과 함께 움직여요
+      const e = built.escs.find((q) => q.ax === "x" && Math.abs(q.c - w.bz) < 0.5 && w.bx > q.u0 && w.bx < q.u1); if (e) { const v = 0.45 + (e.v - 0.45), cell = Math.abs(e.pit), a0 = w.pts[w.i], base = e.u0 + 0.6; let ph = (w.bx - base - e.t * e.pit) / cell - 0.5; ph -= Math.round(ph); w.u += ((v * dt) / w.len) * clamp01(kT * 2) ; const fix = -ph * cell * Math.sign(w.hx) * Math.min(1, dt * 3); w.u += fix / w.len; y = w.y + Math.abs(e.dy) * 0.5 * Math.min(1, Math.min(Math.abs(w.bx - a0[0]), Math.abs(w.pts[w.i + w.dir][0] - w.bx)) / 0.35); }
+    }
+    if (w.u >= 1) { w.u = 0; w.i += w.dir; }
+    if (go > 0 || spin) w.ph += go > 0 ? (go * 6.2832) / w.m.stride : dt * 5.4;   // 발이 미끄러지지 않게: 나아간 만큼만 걸음을 옮겨요
+    const dP = Math.hypot(w.x - P.x, w.z - P.z); o.visible = Math.abs(w.y - P.y) < 6 && dP < far && dP > 0.45; w.sh.visible = o.visible && flat; const up = !flat && !w.esc; w.st = (w.st || 0) + ((up ? 1 : 0) - (w.st || 0)) * Math.min(1, dt * 7); if (!o.visible) continue;   // 같은 층, 가까운 사람만 그려요
+    let st = null; if (up) { const n = Math.max(1, Math.round(Math.abs(w.dy) / 0.166)); w.sg = { t: w.len / n, h: Math.abs(w.dy) / n, up: Math.sign(w.dy), d: 0, m: 0 }; w.sg.d = w.u * w.len; } else if (w.sg) { w.sg.d += go; if (w.st < 0.02) w.sg = null; } if (w.sg) { st = w.sg; st.m = w.st; }
+    w.m.step(w.ph, Math.max(w.k, spin), st); o.position.set(w.x, y, w.z); o.rotation.y = w.ry; w.sh.position.set(w.x, w.y + 0.024, w.z);
   }
 }
 function hud(host) {
@@ -296,6 +330,12 @@ function led(s, a, b, hot) {   // 전광판: 윗줄(행선지) · 아랫줄(상�
   px = 34; x.font = `700 ${px}px sans-serif`; while (x.measureText(b).width > 488 && px > 14) { px -= 2; x.font = `700 ${px}px sans-serif`; } x.fillStyle = "#7dffa0"; x.fillText(b, 12, 94); L.t.needsUpdate = true;
 }
 
+const destOf = (d) => d.toward || `${d.label}행`;
+function ledIdle(cfg) {   // 열차가 아직 안 움직이는 승강장의 전광판도 꺼진 채 두지 않아요: 방면과 안내를 적어 둬요
+  if (cfg.kind === "stop") { for (const s of [-1, 1]) { const q = cfg.sides?.[s]; led(s, q?.label || cfg.name, q?.buses?.length ? `${q.buses.slice(0, 4).map((b) => `${b.ref}번`).join(" · ")} · 다음 ${q.next}` : "이 방향으로 서는 버스가 없어요", false); } return; }
+  for (const s of [-1, 1]) { const d = cfg.dirs[s]; if (d) led(s, destOf(d), `다음 역 ${d.next} · 열차를 기다려요`, false); else led(s, `${cfg.name}역 · 마지막 역`, "여기서는 탈 수 없어요 · 나가는 곳으로", false); }
+}
+
 // 열차와 버스: transit-vehicles.js 의 모형을 역 방향에 맞춰 세워요(타고 나서 보이는 차와 같은 차예요)
 const NUM = { line1: "K1138", incheon1: "1127", incheon2: "2208", suin: "K6042", line7: "7044", arex: "A2015", maglev: "101", wolmi: "2" };
 function makeTrain(E) {   // 승강장 가장자리 E 쪽 선로의 열차: 스크린도어와 맞는 자리마다 문짝이 진짜로 열려요
@@ -308,7 +348,7 @@ function makeTrain(E) {   // 승강장 가장자리 E 쪽 선로의 열차: 스�
   H.userData.leaves = m.leaves.filter((l) => l.side === sideP); H.position.set(nav.XT - E.dir * 170, nav.Yp, E.tz); H.visible = false; S.built.light?.(H, new THREE.Vector3(E.tz, nav.Yp, 1)); S.scene.add(H); return H;
 }
 const slide = (T, open, d = 0.62, out = 0) => { for (const l of T?.userData.leaves || []) { l.o.position.z = l.dir * d * open; if (out) l.o.position.x = out * Math.min(1, open * 5); } };
-const go = (w, hold) => { if (!w) return; w.i = 0; w.u = 0; w.dir = 1; w.on = true; w.hold = Boolean(hold); };   // 걷는 사람을 길 처음에 세워요(hold: 서서 기다림)
+const go = (w, hold) => { if (!w) return; w.i = 0; w.u = 0; w.dir = 1; w.on = true; w.off = 0; w.wait = 0; w.pass = 0; w.ry = undefined; w.hold = Boolean(hold); };   // 걷는 사람을 길 처음에 세워요(hold: 서서 기다림)
 // 열차 돌리기: 기다림 → 들어옴 → 내리는 사람 → 타는 시간 → 문 닫고 떠남 → 다음 열차. 급행이 있는 역에서는 급행과 일반이 번갈아 와요.
 function runTrain(s, dt, here, on = here) {
   const cfg = S.cfg, B = S.built, nav = B.nav, d = cfg.dirs[s]; let U = S.run[s]; if (!d) return null;
@@ -437,7 +477,8 @@ function frame(now) {
     if (U.state === "alight" && de < 2.2) S.waitOff = 0.5;   // 내리는 사람이 먼저 — 다 내릴 때까지 '타기'를 보여 주지 않아요
     if (U.state === "open" && de < 2.3) { const ex = U.express ? d.express : null; act = `🚇 ${ex ? `급행 ${ex.label}행` : (d.express ? "일반 " : "") + (d.toward || `${d.label}행`)} 열차 타기`; fn = () => board(d, ex, U); }
   }
-  else if (S.leaving) { const U = S.leaving; U.t += dt; if (U.t > 1.6) { const k = U.t - 1.6; U.T.position.x = nav.XT + (nav.p.a === "head" ? -U.E.dir : U.E.dir) * k * k * 2.2; } U.open += ((U.t < 1.1 ? 1 : 0) - U.open) * Math.min(1, dt * 3); slideDoors(U.s, null, U.T, U.open); }
+  else if (S.leaving) { const U = S.leaving; U.t += dt; if (U.t > 1.6) { const k = U.t - 1.6; U.T.position.x = nav.XT + (nav.p.a === "head" ? -U.E.dir : U.E.dir) * k * k * 2.2; } U.open += ((U.t < 1.1 ? 1 : 0) - U.open) * Math.min(1, dt * 3); slideDoors(U.s, null, U.T, U.open);
+    const d = cfg.dirs[U.s], to = d ? destOf(d) : `${cfg.name}역 · 마지막 역`; if (U.t < 1.6) led(U.s, to, "열차가 섰어요 · 내리는 사람이 먼저예요", false); else if (U.t < 9.6) led(U.s, to, d ? "출발해요 · 노란 선 뒤로 물러나요" : "빈 열차가 나가요 · 노란 선 뒤로", true); else led(U.s, to, d ? `다음 역 ${d.next} · 열차를 기다려요` : "여기서는 탈 수 없어요 · 나가는 곳으로", false); }
   if (id === "corridor" && cfg.mode === "out" && nav.corrEnd(P) && !S.fired && (!S.tapped || cfg.free)) { S.fired = true; leaveWith(() => cfg.onTransfer()); return; }
   if (id === "street" && cfg.mode === "out" && !S.fired && nav.doneOut(q, P)) { S.fired = true; const t = S.tapped, n = q.exit; leaveWith(() => cfg.onExit(t, n)); return; }
   setAct(busy ? null : act, fn);
@@ -585,7 +626,7 @@ function enterIn(K, THREE, el, canvas, cfg) {
   const built = build(K, cfg); scene.add(built.root, camera);
   S = { K, cfg, el, canvas, renderer, scene, camera, built, zones: null, run: {}, asked: {}, joy: { x: 0, y: 0 }, keys: {}, yaw: Math.PI / 2, pitch: -0.05, bob: 0, fade: 0, last: performance.now(), tapped: cfg.mode === "xfer" || Boolean(cfg.free), panel: false, hemi, sunL: sun };
   if (built.nav && built.lamps) { const o = built.nav.start.in; built.lamps.push([o.x, 5.4, o.z]); for (const e of built.exits || []) if (e.x != null) built.lamps.push([e.x, 5.4, e.z]); }   // 출입구 간판 불빛
-  outdoor(); S.zones = built.zones; S.passed = cfg.mode === "xfer" || Boolean(cfg.free); S_board = (d, ex) => cfg.onBoard(d.d, Boolean(ex));
+  ledIdle(cfg); outdoor(); S.zones = built.zones; S.passed = cfg.mode === "xfer" || Boolean(cfg.free); S_board = (d, ex) => cfg.onBoard(d.d, Boolean(ex));
   // 처음 서는 곳
   if (cfg.kind === "stop") { const out = cfg.mode === "out", sd = out ? cfg.side || 1 : 1; S.startSide = sd; S.p = { x: out ? -sd * 0.82 : 10, y: 0, z: sd * (out ? 7.75 : 10.6) }; S.yaw = out ? (sd > 0 ? Math.PI : 0) + 0.5 : Math.PI / 2 - 0.25; if (out && cfg.bus) { const T = makeBus(sd, cfg.bus); T.position.x = 0; S.leaving = { T, s: sd, t: 0, open: 1 }; setTimeout(() => S && go(built.busOff[sd][0]), 500); } }
   else if (cfg.mode === "out") { const s = cfg.platform || -1, E = built.nav.edge[s], o = built.nav.start.out(s); S.p = { x: o.x, y: o.y, z: o.z }; S.yaw = o.yaw; const T = makeTrain(E); T.visible = true; T.position.x = built.nav.XT; S.leaving = { T, s, E, t: 0, open: 1 }; built.alight[s].forEach((w, j) => setTimeout(() => S && go(w), 300 + j * 700)); }   // 문 앞에 내려, 나가는 계단 쪽을 보고 서요
@@ -623,9 +664,9 @@ function view(cfg) {
   const B = build(K, cfg), nav = B.nav, keep = S; B.guide.visible = false; for (const c of B.traffic) c.g.removeFromParent(); let open0 = 0;
   const myDoor = (s) => nav.XT + nav.edge[s].dir * nav.offs.at(-1);   // 내가 서 있는 맨 앞문. 이 문으로는 아무도 드나들지 않아요(내 몸을 뚫고 지나가지 않게)
   for (const s of [-1, 1]) for (const [L, end] of [[B.alight, 0], [B.boarders, -1]]) L[s] = (L[s] || []).filter((w) => { const ok = Math.abs(w.pts.at(end)[0] - myDoor(s)) > 1.6; if (!ok) { w.once = true; w.on = false; } return ok; });
-  const ledFor = (s) => { const d = cfg.dirs[s]; if (!d) return; S = { built: B }; led(s, d.toward || `${d.label}행`, "열차가 서 있어요 · 조심해서 타고 내려요", false); S = keep; };
+  const ledFor = (s, at = 0) => { const d = cfg.dirs[s]; S = { built: B }; try { if (!at) ledIdle(cfg); led(s, d ? destOf(d) : `${cfg.name}역 · 마지막 역`, ["열차가 들어오고 있어요 · 노란 선 뒤로", "열차가 섰어요 · 조심해서 타고 내려요", "문이 닫혔어요 · 곧 떠나요"][at], at !== 1); } finally { S = keep; } };
   return { root: B.root, nav, uS: B.U.uS.value, start: (s) => { for (const w of B.walkers) if (w.once) w.on = false; for (const w of B.boarders[s] || []) go(w, true); ledFor(s); },
-    door(s, far, open) { const L = B.okLamps[`${s}${far ? "x" : ""}`]; for (const p of (far ? B.psdX : B.psd)[s] || []) p.position.x = p.userData.k * 0.68 * open; if (L) L.color.setHex(open > 0.25 ? 0x3cf08f : 0x2a3a33); if (open > 0.5 && open0 <= 0.5) { B.alight[s].forEach((w, j) => setTimeout(() => go(w), j * 650)); for (const [j, w] of (B.boarders[s] || []).entries()) setTimeout(() => { w.hold = false; }, 1500 + j * 300); } open0 = open; },
+    door(s, far, open) { if (open > 0.3) ledFor(s, 1); else if (open < 0.05 && open0 >= 0.05) ledFor(s, 2); const L = B.okLamps[`${s}${far ? "x" : ""}`]; for (const p of (far ? B.psdX : B.psd)[s] || []) p.position.x = p.userData.k * 0.68 * open; if (L) L.color.setHex(open > 0.25 ? 0x3cf08f : 0x2a3a33); if (open > 0.5 && open0 <= 0.5) { B.alight[s].forEach((w, j) => setTimeout(() => go(w), j * 650)); for (const [j, w] of (B.boarders[s] || []).entries()) setTimeout(() => { w.hold = false; }, 1500 + j * 300); } open0 = open; },
     tick(dt, s) { const E = nav.edge[s]; walkTick(B, { x: myDoor(s), y: nav.Yp, z: E.tz }, dt, null, 60); rollEsc(B.escs, dt, 1); }, free() { B.blank?.dispose(); B.root.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m && !m.userData.keep) { m.map?.dispose(); m.dispose(); } }); } };
 }
 window.IncheonStation = { planOf, view, enter, leave, active: () => Boolean(S), state: () => S, host: () => S?.el };

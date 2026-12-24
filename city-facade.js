@@ -3,7 +3,24 @@
 // 쓰는 쪽에 있어야 하는 것: wxHash(vec2) · wxNoise(vec2) 와 varying vP(상자 안 자리 m) · vN0(면 방향) · vS(aSz)
 export const FACADE_VARY = "varying vec3 vP, vN0; varying vec4 vS;";
 export const FACADE_VERT = "vP = position * aSz.xyz; vN0 = normal; vS = aSz;";
-export const FACADE_HEAD = "float cyGlass = 0.; vec3 cyLit = vec3(0.);";
+// 가게 간판의 한글: 첫소리·홀소리·받침 획을 선분으로 그려 글자를 만들어요. 실제 상호 대신 업종 이름 여덟 가지(분식·식당·문구·국수·만두·김밥·빙수·공방)만 써요. 멀어서 획이 안 보일 때는 고른 띠로 흐려져요
+//   글자 번호 = 첫소리 × 100 + 홀소리 × 10 + 받침. 자음 0 ㄱ 1 ㄴ 2 ㅁ 3 ㅇ 4 ㅅ 5 ㅂ 6 ㄷ (받침 7 은 없음) · 홀소리 0 ㅏ 1 ㅓ 2 ㅣ 3 ㅗ 4 ㅜ
+export const FACADE_HEAD = `float cyGlass = 0.; vec3 cyLit = vec3(0.);
+float hgS(vec2 p, vec2 a, vec2 b) { vec2 d = b - a, q = p - a; return length(q - d * clamp(dot(q, d) / max(dot(d, d), 1e-5), 0., 1.)); }
+float hgC(vec2 q, vec2 h, float t) {
+  if (t < 1.) return min(hgS(q, vec2(-h.x, h.y), h), hgS(q, h, vec2(h.x * .8, -h.y)));
+  if (t < 2.) return min(hgS(q, vec2(-h.x, h.y), -h), hgS(q, -h, vec2(h.x, -h.y)));
+  if (t < 3.) { vec2 d = abs(q) - h; return abs(length(max(d, 0.)) + min(max(d.x, d.y), 0.)); }
+  if (t < 4.) return abs(length(q / h) - 1.) * min(h.x, h.y);
+  if (t < 5.) return min(hgS(q, vec2(0., h.y), -h), hgS(q, vec2(0., h.y * .2), vec2(h.x, -h.y)));
+  if (t < 6.) return min(min(hgS(q, vec2(-h.x, h.y), -h), hgS(q, h, vec2(h.x, -h.y))), min(hgS(q, -h, vec2(h.x, -h.y)), hgS(q, vec2(-h.x, 0.), vec2(h.x, 0.))));
+  return min(hgS(q, vec2(-h.x, h.y), h), min(hgS(q, vec2(-h.x, h.y), -h), hgS(q, -h, vec2(h.x, -h.y)))); }
+float hgG(vec2 p, float r) {
+  float a = floor(r / 100.) + .5, b = floor(mod(r, 100.) / 10.), e = mod(r, 10.) + .5, f = step(e, 7.), c = f * .085, h = mix(.225, .145, f), d;
+  if (b < 2.5) { d = min(hgC(p - vec2(-.085, c), vec2(.105, h * .80), a), hgS(p, vec2(.13, c + h), vec2(.13, c - h))); if (b < .5) d = min(d, hgS(p, vec2(.13, c), vec2(.215, c))); else if (b < 1.5) d = min(d, hgS(p, vec2(.055, c), vec2(.13, c))); }
+  else { float y = c - h * .66; d = min(hgC(p - vec2(0., c + h * .42), vec2(.125, h * .52), a), hgS(p, vec2(-.21, y), vec2(.21, y))); d = min(d, b < 3.5 ? hgS(p, vec2(0., y), vec2(0., y + h * .30)) : hgS(p, vec2(0., y), vec2(0., y - h * .42))); }
+  return f > .5 ? min(d, hgC(p - vec2(0., -.18), vec2(.115, .052), e)) : d; }
+vec2 hgW(float q) { return q < 1. ? vec2(541., 420.) : q < 2. ? vec2(420., 603.) : q < 3. ? vec2(241., 47.) : q < 4. ? vec2(40., 447.) : q < 5. ? vec2(201., 647.) : q < 6. ? vec2(22., 505.) : q < 7. ? vec2(523., 447.) : vec2(33., 503.); }`;
 export const FACADE_COLOR = `{ float ty = floor(vS.w), sd = floor(fract(vS.w) * 97. + .5) / 97., px = max(length(dFdx(vP)), length(dFdy(vP))); bool sideX = abs(vN0.x) > .5; float u = sideX ? vP.z : vP.x, W = sideX ? vS.z : vS.x, y = vP.y; vec3 wall = diffuseColor.rgb, acc = .5 + .5 * cos(6.283 * (sd * 3. + vec3(0., .33, .62))); acc = mix(vec3(dot(acc, vec3(.33))), acc, .55) * .42;
   vec3 gl = mix(vec3(.05, .08, .11), vec3(.26, .36, .46), .25 + .5 * wxHash(vec2(floor(u / 3.), floor(y / 3.)) + sd * 40.)); float see = 1. - smoothstep(.35, 1.4, px), aa = clamp(px, .01, .5);
   if (ty > 4.5) {
@@ -30,9 +47,10 @@ export const FACADE_COLOR = `{ float ty = floor(vS.w), sd = floor(fract(vS.w) * 
     float fl = y / 3.8, a = u / 1.7, fx = fract(a), fy = fract(fl), fr = max(step(.93, fx), max(step(.90, fy), step(fy, .06))), id = wxHash(vec2(floor(a / 3.), floor(fl)) + sd * 17.); vec3 g2 = mix(gl, wall, .35) * (.85 + .3 * id); wall = mix(g2, mix(g2, wall * .8, fr), see); cyGlass = .9 * (1. - fr * see); cyLit = vec3(1., .88, .66) * step(id, .26) * mix(.62, 1. - fr, see) * .8;
   } else if (ty < 2.5) {   // 낮은 상가·빌라: 1층 가게와 간판
     float fl = (y - 3.3) / 3.05, fy = fract(fl), a = u / 3.1, fu = fract(a), win = step(.20, fu) * step(fu, .80) * step(.28, fy) * step(fy, .78) * step(3.3, y), id = wxHash(vec2(floor(a), floor(fl)) + sd * 23.), sh = floor(u / 5.2), hs = wxHash(vec2(sh, sd * 60.)); vec3 c = mix(wall * (.92 + .1 * wxNoise(vec2(u * 1.5, y * .4))), gl, win);
-    if (y < 3.3) { vec3 sg = hs < .15 ? vec3(.035, .085, .24) : hs < .28 ? vec3(.40, .05, .035) : hs < .40 ? vec3(.04, .20, .085) : hs < .50 ? vec3(.70, .43, .05) : hs < .62 ? vec3(.15, .085, .05) : vec3(.74, .73, .70); float su = fract(u / 5.2) * 5.2, ink = step(.9, su) * step(su, 4.3) * step(.16, fract(su / .52)) * step(2.66, y) * step(y, 3.06) * step(.42, wxHash(floor(vec2(u / .105, y / .085)) + hs * 9.));
+    if (y < 3.3) { vec3 sg = hs < .15 ? vec3(.035, .085, .24) : hs < .28 ? vec3(.40, .05, .035) : hs < .40 ? vec3(.04, .20, .085) : hs < .50 ? vec3(.70, .43, .05) : hs < .62 ? vec3(.15, .085, .05) : vec3(.74, .73, .70); float su = fract(u / 5.2) * 5.2, ink = 0., pan = step(.10, su) * step(su, 5.10) * step(2.50, y) * step(y, 3.27);
+      if (y > 2.45) { float s1 = (sideX ? -sign(vN0.x) : sign(vN0.z)) * (su - 2.6), a_ = s1 / .74 + 1., k_ = floor(a_); if (abs(a_ - 1.) < 1. && abs(y - 2.885) < .33) { vec2 w_ = hgW(fract(hs * 41.7 + sh * .13) * 8.); ink = mix(1. - smoothstep(.032 - px * .55, .036 + px * .55, hgG(vec2((fract(a_) - .5) * .74, y - 2.885) / 1.18, k_ < .5 ? w_.x : w_.y)), .40, smoothstep(.035, .11, px)); } }
       vec3 inn = mix(vec3(.10, .085, .07), vec3(.34, .27, .19), wxHash(vec2(floor(u / .9), floor(y / .7)) + hs * 7.)) * (.6 + .5 * y / 2.4), door = mix(inn, vec3(.30, .31, .32), step(.90, fract(u / 1.3))); float shut = step(.80, fract(hs * 7.3)); door = mix(door, vec3(.36, .37, .37) * (.86 + .14 * step(.5, fract(y / .11))), shut); door = mix(door, wall * .7, step(y, .3));
-      c = y > 2.45 ? mix(sg, dot(sg, vec3(.33)) > .5 ? sg * .12 : vec3(.86), ink * see) : mix(door, wall, step(su, .35)); cyLit = y > 2.45 ? c * .9 : inn * 2.6 * (1. - shut) * step(.35, su); } else cyLit = vec3(1., .76, .45) * win * step(id, .45);
+      c = y > 2.45 ? mix(mix(wall * .55, sg, pan), dot(sg, vec3(.33)) > .5 ? (hs > .82 ? vec3(.42, .04, .03) : sg * .12) : vec3(.86), ink * see) : mix(door, wall, step(su, .35)); cyLit = y > 2.45 ? c * .9 : inn * 2.6 * (1. - shut) * step(.35, su); } else cyLit = vec3(1., .76, .45) * win * step(id, .45);
     wall = mix(mix(wall, gl, .25), c, see); cyGlass = win * see; cyLit *= mix(.4, 1., see); }
   else if (ty > 3.5) {   // 벽돌 빌라: 층마다 베란다 창·작은 창, 가운데는 계단 창, 벽돌 줄눈과 가스관
     float fl = (y - .9) / 2.8, fy = fract(fl), half_ = abs(u), stair = step(half_, .95), big = step(1.7, half_) * step(half_, min(W * .5 - .7, 4.5)) * step(.16, fy) * step(fy, .74), sm = stair * step(.55, fy) * step(fy, .86), id = wxHash(vec2(floor(u / 3.1), floor(fl)) + sd * 23.), win = max(big, sm) * step(.9, y) * step(y, vS.y - .9);

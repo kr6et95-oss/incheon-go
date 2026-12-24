@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
-import { makeGait } from "./gait.js?v=20261224-w345";
+import { makeGait } from "./gait.js?v=20261224-w348";
 import { handData } from "./avatar-hands.js?v=20261222-w310";
 
 export const AV_VER = "1";
@@ -434,7 +434,8 @@ const G = {
   // 다리
   thigh: () => geo("thigh", () => limb(0.058, 0.05, 0.15, 0.05, 22, 0.03)), thighW: () => geo("thighW", () => limb(0.062, 0.057, 0.15, 0.04, 22, 0.03)),   // 윗끝은 엉덩이 안에 (옆으로 안 튀어나오게)
   shin: () => geo("shin", () => limb(0.05, 0.041, 0.19, 0.09)), shinW: () => geo("shinW", () => limb(0.058, 0.056, 0.17, 0.02)),
-  shortsLeg: () => geo("shortsLeg", () => lathe([[0.058, 0.05], [0.068, 0.02], [0.074, -0.02], [0.077, -0.06], [0.075, -0.095], [0.068, -0.097], [0.06, -0.093]], 24)),
+  underLeg: () => geo("underLeg", () => lathe([[0.001, 0.0], [0.03, -0.002], [0.05, -0.012], [0.062, -0.03], [0.066, -0.055], [0.066, -0.085], [0.06, -0.09], [0.054, -0.086]], 24)),   // 치마 속바지: 엉덩관절 위로는 올라오지 않게 둥글게 막아요(뛸 때 허리 뒤로 튀어나오지 않게)
+  shortsLeg: () => geo("shortsLeg", () => lathe([[0.001, 0.044], [0.034, 0.042], [0.056, 0.028], [0.068, 0.006], [0.074, -0.02], [0.077, -0.06], [0.075, -0.095], [0.068, -0.097], [0.06, -0.093]], 24)),
   cuff: () => geo("cuff", () => lathe([[0.05, 0.02], [0.058, 0.012], [0.064, -0.028], [0.06, -0.034], [0.05, -0.03]], 22)),   // 바지 밑단: 정강이에서 살짝 벌어져요
   sock: () => geo("sock", () => lathe([[0.046, 0.0], [0.046, 0.03], [0.047, 0.06], [0.05, 0.064], [0.051, 0.071], [0.049, 0.076], [0.043, 0.078]], 22)),   // 정강이를 따라가고 위는 도톰하게 접힘
   kneeSock: () => geo("kneeSock", () => lathe([[0.046, 0.0], [0.048, 0.05], [0.052, 0.1], [0.055, 0.114], [0.056, 0.124], [0.054, 0.131], [0.047, 0.133]], 22)),
@@ -461,6 +462,9 @@ const G = {
   cloak: () => geo("cloak", () => lathe([[0.001, 0.29], [0.236, 0.29], [0.23, 0.36], [0.206, 0.5], [0.181, 0.62], [0.162, 0.72], [0.136, 0.79], [0.075, 0.828], [0.001, 0.832]], 36, 0.84)),
   cloakHem: () => geo("cloakHem", () => new THREE.TorusGeometry(0.231, 0.014, 8, 40).rotateX(Math.PI / 2).scale(1, 1, 0.84)),
   hemBand: () => geo("hemBand", () => lathe([[0.143, 0.455], [0.146, 0.47], [0.146, 0.5], [0.143, 0.505]], 32, 0.8)),
+  // 걷고 뛰는 치마: 허벅지가 밀어 올린 만큼 그 다리 앞(뒤)의 천이 부풀어요. 모양 넷: 왼다리 앞·오른다리 앞·왼다리 뒤·오른다리 뒤 (0번 다리가 -x)
+  skirtSway: () => geo("skirtSway", () => { const g = G.skirt().clone(), q = g.attributes.position, n = q.count, sm = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); }; g.morphTargetsRelative = true;
+    g.morphAttributes.position = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([sx, sz]) => { const d = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const y = q.getY(i), t = Math.max(0, Math.min(1, (0.5 - y) / 0.2)), w = t * sm(-0.09, 0.05, q.getX(i) * sx) * sm(-0.05, 0.09, q.getZ(i) * sz); d[i * 3] = 0.012 * sx * w; d[i * 3 + 1] = 0.03 * w * t; d[i * 3 + 2] = 0.115 * sz * w; } return new THREE.BufferAttribute(d, 3); }); return g; }),
   skirt: () => geo("skirt", () => lathe([[0.001, 0.3], [0.205, 0.3], [0.208, 0.315], [0.19, 0.38], [0.158, 0.44], [0.128, 0.462], [0.118, 0.5], [0.11, 0.53], [0.001, 0.53]], 36, 0.8)),
   chima: () => geo("chima", () => lathe([[0.001, 0.07], [0.245, 0.07], [0.25, 0.095], [0.235, 0.22], [0.21, 0.37], [0.18, 0.5], [0.158, 0.6], [0.152, 0.64], [0.001, 0.64]], 40, 0.86).translate(0, -0.62, 0)),
   neck: () => geo("neck", () => new THREE.CylinderGeometry(0.038, 0.042, 0.06, 16)),
@@ -687,8 +691,8 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
   const knees = [], feet = [];
   const legs = [-1, 1].map((sx) => {
     const hip = new THREE.Group(); hip.position.set(0.07 * sx, HIP, 0); root.add(hip);
-    add(pants ? G.thighW() : G.thigh(), pants ? botM : skin, hip);
-    if (shorts || c.bottom === 2) add(G.shortsLeg(), botM, hip, 0, 0.012, 0);   // 치마 속에는 같은 색 속바지
+    { const th = add(pants ? G.thighW() : G.thigh(), pants ? botM : skin, hip); if (c.bottom === 2) { th.scale.set(0.95, 0.85, 0.95); th.position.y = -0.027; } }   // 치마 허리로 넓적다리 윗끝이 비져나오지 않게 무릎 쪽으로 조금 줄여요
+    if (shorts) add(G.shortsLeg(), botM, hip, 0, 0.012, 0); else if (c.bottom === 2) add(G.underLeg(), botM, hip);   // 치마 속에는 같은 색 속바지
     const knee = new THREE.Group(); knee.position.y = -0.18; hip.add(knee); knees.push(knee);
     add(pants ? G.shinW() : G.shin(), pants ? botM : skin, knee);
     if (pants && !bootM) add(G.cuff(), botDark, knee, 0, -0.165, 0);            // 장화를 신으면 바짓단은 장화 속
@@ -707,7 +711,7 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
     }
     return hip;
   });
-  if (c.bottom === 2) add(G.skirt(), botM, body);
+  let sway = null; if (c.bottom === 2) { const o = add(npc ? G.skirt() : G.skirtSway(), botM, body); if (!npc) sway = o; }
   else if (chima) skirt = add(G.chima(), botM, body, 0, 0.62, 0);
   else add(G.pelvis(), botM, body);
 
@@ -791,7 +795,7 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
   // 팔 (어깨에서 흔들려요). 오른팔(arms[1]) 손에 든 것이 달려요.
   // 어깨 → 팔꿈치(elbow) 두 마디라 걸을 때 팔이 살짝 굽어요. 망토는 넓어서 팔을 조금 더 벌려요
   const spread = top === 3 ? 0.3 : 0.2, elbows = [];
-  const arms = [-1, 1].map((sx) => {
+  const hands = []; const arms = [-1, 1].map((sx) => {
     const sh = new THREE.Group(); sh.position.set(0.15 * sx, 0.762, 0); sh.rotation.z = spread * sx; body.add(sh);
     const el = new THREE.Group(); el.position.y = -0.135; el.rotation.x = -0.15; sh.add(el); elbows.push(el);
     const hanbok = top === 4, hood = top === 1;
@@ -810,7 +814,7 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
     }
     // 손: 살짝 굽은 다섯 손가락이 갈라져 있어요. 물건을 든 손은 손잡이를 감싸 쥐어요
     const fist = sx === 1 && c.hand > 0;
-    add(G.hand(fist ? "fist" : "open", sx), skin, el, 0, 0, 0);
+    { const h = add(G.hand(fist ? "fist" : "open", sx), skin, el, 0, 0, 0); if (!fist && !npc) hands.push({ o: h, open: h.geometry, fist: G.hand("fist", sx) }); }   // 뛸 때는 가볍게 쥔 주먹으로 바꿔요(animateAvatar)
     return sh;
   });
 
@@ -1023,7 +1027,7 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
   if (shadow) { const s = new THREE.Mesh(G.shadow(), new THREE.MeshBasicMaterial({ map: radialTex(), transparent: true, depthWrite: false })); mats.push(s.material); s.position.y = 0.015; s.name = "avatar-shadow"; root.add(s); }
   body.name = "body"; head.name = "head"; lantern.name = "lantern";
   legs.forEach((g, i) => { g.name = "hip" + i; }); feet.forEach((g, i) => { g.name = "ft" + i; }); knees.forEach((g, i) => { g.name = "knee" + i; }); arms.forEach((g, i) => { g.name = "sh" + i; }); elbows.forEach((g, i) => { g.name = "el" + i; });
-  root.userData = { hipY: HIP, sitDrop: 0.14, legs, knees, elbows, spread, arms, body, head, lantern, skirt, phase: Math.random() * 6, walk: 0, sit: 0, hop: -9, seed: Math.random() * 10, glassMat, mats, cfg: c, avatar: true, eyesOpen, eyesShut, feet };
+  root.userData = { hipY: HIP, sitDrop: 0.14, legs, knees, elbows, spread, arms, body, head, lantern, skirt, phase: Math.random() * 6, walk: 0, sit: 0, hop: -9, seed: Math.random() * 10, glassMat, mats, cfg: c, avatar: true, eyesOpen, eyesShut, feet, hands, sway };
   return root;
 }
 
@@ -1057,10 +1061,12 @@ export function animateAvatar(av, t, dt, walking, sitting, speed = walking ? WAL
   const dh = mix(G.walk.height(p, kw), G.run.height(p, kr), R) - G.walk.stand;                  // 디딘 다리가 펴진 만큼만 엉덩이가 오르내려요
   for (let i = 0; i < 2; i++) {
     const pi = p + i * 0.5, a = G.walk.leg(pi, kw, G.walk.stand + dh), hip = a.hip, knee = a.knee, foot = a.foot, b = R > 0.004 ? G.run.leg(pi, kr, G.walk.stand + dh) : a, H = mix(hip, b.hip, R), N = mix(knee, b.knee, R), F = mix(foot, b.foot, R), on = 1 - u.sit;
+    if (u.sway?.morphTargetInfluences) { const m = u.sway.morphTargetInfluences, h = H + u.body.rotation.x * 0.6; m[i] = Math.max(0, Math.min(1.25, (h - 0.12) / 0.75)) * on; m[i + 2] = Math.max(0, Math.min(1, (-h - 0.18) / 0.9)) * on; }
     u.legs[i].rotation.x = -H * on - 1.42 * u.sit; u.knees[i].rotation.x = N * on + 1.35 * u.sit; if (u.feet?.[i]) u.feet[i].rotation.x = (H - N - F) * on;
   }
   // 팔: 같은 쪽 다리와 반대로 흔들어요. 손에 든 팔은 덜 흔들어요. 뛸 때는 팔꿈치를 굽혀요
   const B = G.walk.body(p, 1), Br = G.run.body(p, 1), A = [mix(B.armL, Br.armL, R) * w, mix(B.armR, Br.armR, R) * w], heldArm = u.cfg?.hand ? 0.45 : 1; A[1] *= heldArm;
+  if (u.hands?.length) { const f = R * w > (u.fistOn ? 0.3 : 0.5); if (f !== Boolean(u.fistOn)) { u.fistOn = f; for (const h of u.hands) h.o.geometry = f ? h.fist : h.open; } }
   const spr = u.spread ?? 0.28;
   for (let i = 0; i < 2; i++) { u.arms[i].rotation.x = -A[i] * 1.15 - (i ? 0.35 : 0.45) * u.sit; u.arms[i].rotation.z = (i ? 1 : -1) * (spr + 0.05 * w); if (u.elbows) u.elbows[i].rotation.x = -0.16 - (0.12 + Math.max(0, A[i]) * 0.55) * w - R * w * (i && heldArm < 1 ? 0.35 : 1.3) - 0.2 * u.sit; }
   // 등불은 손에서 대롱대롱: 팔이 흔들리는 반대로 조금 늦게 따라와요
@@ -1078,6 +1084,8 @@ export function animateAvatar(av, t, dt, walking, sitting, speed = walking ? WAL
   u.body.rotation.x = mix(0.045, 0.15, R) * w;               // 앞으로 살짝 기울기
   u.body.rotation.y = -mix(0.10, 0.17, R) * s1;              // 어깨 비틀기
   u.body.rotation.z = 0.032 * side;                          // 좌우로 살짝 흔들기
+  // 기울기의 축은 발밑이 아니라 엉덩이: 윗몸이 다리보다 앞으로 밀려나지 않아서, 뒤로 뻗은 넓적다리가 엉덩이 뒤로 튀어나오지 않아요
+  { const h = u.hipY || 0, bx = u.body.rotation.x, bz = u.body.rotation.z; u.body.position.x += h * Math.sin(bz) * 0.7; u.body.position.y += h * (1 - Math.cos(bx) * Math.cos(bz)); u.body.position.z = -h * Math.sin(bx) * Math.cos(bz); }
   u.body.scale.y = 1 + breathe;
   if (u.skirt) {   // 긴 치마: 걸음마다 내딛는 쪽으로 살짝 흔들리고 앞으로 부풀어요
     u.skirt.rotation.z = -side * 0.05; u.skirt.rotation.x = -Math.abs(s1) * 0.06;

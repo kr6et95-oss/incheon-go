@@ -2,7 +2,7 @@
 // 선로 옆을 100 m 토막으로 나눠, 그 자리에 맞는 풍경(빌라촌·상가 거리·아파트 단지·공장·항구·논밭·산·갯벌·영종대교 …)을 세워요. 모양은 어림으로 만든 배경이에요.
 // 좌표(토막 안): x 는 선로 울타리에서 바깥으로, y 는 눈높이 0 · 땅 G, z 는 0 → -100. 왼쪽에 세울 때는 통째로 돌려요(글자가 뒤집히지 않게).
 import * as THREE from "three";
-const VQ = new URL(import.meta.url).search, [V, St, F] = await Promise.all([import(`./transit-vehicles.js${VQ}`), import(`./transit-street.js${VQ}`), import("./city-facade.js?v=20261223-w315")]);
+const VQ = new URL(import.meta.url).search, [V, St, F] = await Promise.all([import(`./transit-vehicles.js${VQ}`), import(`./transit-street.js${VQ}`), import("./city-facade.js?v=20261224-w348")]);
 const CH = 100, G = -2.93, COARSE = matchMedia("(pointer: coarse)").matches;
 
 // ── 어디에 무엇이 있나: [이 거리(m)까지, 왼쪽, 오른쪽] — 노선의 첫 역에서 끝 역 쪽으로 볼 때 ──
