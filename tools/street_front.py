@@ -20,7 +20,7 @@ class Front:
         self.w = float(np.hypot(*(self.b - self.a))); self.t = (self.b - self.a) / self.w
         self.n = np.array([-self.t[1], self.t[0]]); self.c = (self.a + self.b) / 2
         self.y0, self.h, self.yaw = y0, height, math.atan2(self.n[0], self.n[1])
-        self.M, self.B = Mesh(), Mesh()
+        self.M, self.B = Mesh(), Mesh(); self.top = None                                               # top: 벽 꼭대기(지붕 턱까지). 처마가 그 위에 뜨지 않게
 
     def done(self):
         for layer, part in ((self.G["MD"], self.M), (self.G["m"], self.B)):
@@ -29,6 +29,7 @@ class Front:
     def at(self, u, d): return self.c + self.t * u + self.n * d
 
     def slab(self, u0, u1, y0, y1, d0, d1, col, body=False, **k):
+        if self.top is not None and y1 > self.top and u1 - u0 > self.w * .5: self.top = y1
         self.G["slab"](self.B if body else self.M, u0, u1, y0, y1, d0, d1, col_(col), **k)
 
     def quad(self, u0, u1, y0, y1, d, col): self.M.quad((u0, y0, d), (u1, y0, d), (u1, y1, d), (u0, y1, d), col_(col))
@@ -110,6 +111,7 @@ class Front:
         if text: self.text((u0 + u1) / 2, y - drop - val / 2, min(u1 - u0 - .3, .3 * len(text) + .6), val - .02, text, depth + .03, col, fg)
 
     def eave(self, u0, u1, y, depth, t1, t2, drop=.4, fascia=None, under=None, rib=.3, curl=.4):
+        if self.top is not None: y = min(y, self.top + .05)
         self.G["tile_eave"](self.M, u0, u1, y, y - drop, .02, depth, t1, t2, shade(t1, .35) if fascia is None else fascia,
                             shade(t1, .5) if under is None else under, rib=rib, ends=False, curl=curl)
 
@@ -193,19 +195,20 @@ class Lots:
             m.quad((a[0], top, a[1]), (b[0], top, b[1]), (ib[0], top, ib[1]), (ia[0], top, ia[1]), cc)
             m.quad((ib[0], hi, ib[1]), (ia[0], hi, ia[1]), (ia[0], top, ia[1]), (ib[0], top, ib[1]), shade(wall, .15))
         m.quad(*[(p[0], hi, p[1]) for p in P], hexcol(roof)); G["mark_poly"](P); G["mark_poly"](P, G["BOCC"]); self.log.append((name or f"{P[0].round(0)}", P))
-        F = Front(G, P[0], P[1], y, height); low = min(0.0, min(H1(*F.at(u, .3)) for u in (-F.w / 2, 0, F.w / 2)) - y); F.slab(-F.w / 2, F.w / 2, low - .6, .0, 0, .14, "#a8a297", body=True)
+        F = Front(G, P[0], P[1], y, height); F.top = height + parapet; low = min(0.0, min(H1(*F.at(u, .3)) for u in (-F.w / 2, 0, F.w / 2)) - y); F.slab(-F.w / 2, F.w / 2, low - .6, .0, 0, .14, "#a8a297", body=True)
         low = min(0.0, H1(*F.at(0, .4)) - y)
         if steps and low < -.35:                                                                                # 낮은 쪽: 문턱까지 오르는 짧은 돌계단
             ul = 0.0; n_ = max(2, round(-low / .17)); n_ = min(n_, 5)
             for k in range(n_): F.slab(ul - 1.1, ul + 1.1, low - .4, -k * (-low) / n_ - .02, .14, .14 + .26 * (k + 1), "#b7b0a3")
-        F.side = lambda k: Front(G, P[k], P[(k + 1) % 4], y, height); return F
+        def side(k): E = Front(G, P[k], P[(k + 1) % 4], y, height); E.top = height + parapet; return E
+        F.side = side; return F
 
     @staticmethod
     def plain(F, floors, frame, y=1.2, fh=3.2, h=1.3, skip=0, every=3.4):
         """옆·뒷벽의 보통 창."""
         n = max(1, int(F.w / every))
         for f in range(skip, floors):
-            for i in range(n): u = -F.w / 2 + (i + .5) * F.w / n; F.window(u - .6, u + .6, f * fh + y, f * fh + y + h, frame)
+            for i in range(n): u = -F.w / 2 + (i + .5) * F.w / n; v = min(f * fh + y, F.h - h - .3); F.window(u - .6, u + .6, v, v + h, frame)          # 창이 지붕 위로 삐져나오지 않게
         F.done()
 
     @staticmethod

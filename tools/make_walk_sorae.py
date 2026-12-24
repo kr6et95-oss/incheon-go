@@ -11,7 +11,7 @@
 사용: python make_walk_sorae.py ../assets/walk/sorae.glb
 """
 import os, sys, numpy as np
-from glbkit import Mesh, hexcol, mix, save_parts, tagged
+from glbkit import Mesh, hexcol, mix, save_parts, tagged, tree_mark, bush_mark
 from figures import standing_person, seated_person, sphere, lathe, ellipsoid, tube, flat, frame, SKIN, HAIR, HAIR_STYLES
 import walkkit as WK
 from walkkit import (add_walkers, car, Rand, shade, tint, ground_rect, skirt, railing, tree, reeds, lamp, bench, crowd_person, buoy, tire,
@@ -211,7 +211,9 @@ def chilmyeoncho(mm, x, y, z, r):
     """칠면초 무더기: 한 뼘 남짓한 붉은 줄기가 빽빽이 서요(갯벌 위쪽과 습지에서 자라는 소금기 식물)."""
     for _ in range(int(26 * r)):
         a, d = _cr.uniform(0, 6.283), r * np.sqrt(_cr.uniform(0, 1)); bx, bz = x + np.cos(a) * d, z + np.sin(a) * d * .7; h = _cr.uniform(.12, .27) * (1.15 - .4 * d / r); w = h * .30; c = CHILC[_cr.integers(0, 5)]; q = _cr.uniform(0, 3.14); ux, uz = np.cos(q) * w, np.sin(q) * w; lx, lz = _cr.uniform(-.04, .04), _cr.uniform(-.04, .04)
-        for sx, sz in ((ux, uz), (-uz, ux)): mm.quad((bx - sx * .8, y, bz - sz * .8), (bx + sx * .8, y, bz + sz * .8), (bx + sx + lx, y + h, bz + sz + lz), (bx - sx + lx, y + h * .92, bz - sz + lz), c); mm.quad((bx + sx * .8, y, bz + sz * .8), (bx - sx * .8, y, bz - sz * .8), (bx - sx + lx, y + h * .92, bz - sz + lz), (bx + sx + lx, y + h, bz + sz + lz), c)
+        for sx, sz in ((ux, uz), (-uz, ux)):                                # 밑은 넓고 끝은 가늘게 모이는 줄기 셋(네모난 색종이처럼 보이지 않게)
+            for o_, f_ in ((-.7, .72), (0, 1.), (.7, .84)):
+                p_, q_, t_ = (bx + sx * (o_ - .34), y, bz + sz * (o_ - .34)), (bx + sx * (o_ + .34), y, bz + sz * (o_ + .34)), (bx + sx * o_ * 1.7 + lx, y + h * f_, bz + sz * o_ * 1.7 + lz); mm.tri(p_, q_, t_, c); mm.tri(q_, p_, t_, c)
 # 갯벌 위 칠면초(붉은 풀) 무더기
 for _ in range(70):
     x = rnd.u(X0 + 5, X1 - 5); s = rnd.pick([-1, 1]); off = rnd.u(HW + 0.6, MUD - 0.8)
@@ -291,12 +293,12 @@ for i in range(len(PX) - 1):
         if j > 0: ground_rect(m, xa, xb, PZ[j] - DK, PZ[j] + DK, LAND, C["dike"])
         salty = (i + j) % 3 == 0
         if salty:                                                            # 결정지: 검은 타일 바닥에 얕은 물, 하얀 소금 알갱이
-            ground_rect(m, xa, xb, za, zb, -0.05, tagged(hexcol("#4a565c"), 116), tagged(hexcol("#414c52"), 116), step=1.0)
+            ground_rect(m, xa, xb, za, zb, -0.05, tagged(hexcol("#4a565c"), 125), tagged(hexcol("#414c52"), 125), step=1.0)
             for _ in range(36):
                 cx, cz = rnd.u(xa + 0.3, xb - 0.3), rnd.u(za + 0.3, zb - 0.3); e = rnd.u(0.08, 0.2)
                 m.box((cx, -0.05, cz), (e, 0.03, e * rnd.u(0.6, 1.4)), hexcol("#f4f4f0"), yaw=rnd.u(0, 3))
         else:                                                                # 증발지: 바닷물이 마르는 흙바닥
-            ground_rect(m, xa, xb, za, zb, -0.05, tagged(hexcol("#8d9a94"), 116), tagged(hexcol("#7f8f8d"), 116), step=2.0)
+            ground_rect(m, xa, xb, za, zb, -0.05, tagged(hexcol("#938671"), 111), tagged(hexcol("#7d7362"), 111), step=2.0)
         for a, b in (((xa, za), (xb, za)), ((xb, za), (xb, zb)), ((xb, zb), (xa, zb)), ((xa, zb), (xa, za))):
             skirt(m, [a, b], LAND, -0.05, hexcol("#7e6c52"))
         if salty:                                                            # 모아 놓은 소금 더미
@@ -627,9 +629,9 @@ m.box((-118, LAND, TZ + 3.4), (0.1, 1.2, 0.1), hexcol("#3b4148")); m.box((-118, 
 for u in (-1, 1):
     for v in (-1, 1):
         m.box((-106 + u * 2, LAND, -50 + v * 1.4), (0.36, 0.3, 0.36), hexcol("#9a958a"))
-        cbox(m, (-106 + u * 2, LAND + 0.3, -50 + v * 1.4), (0.2, 2.3, 0.2), hexcol("#6b4f37"), e=0.03)
-for u in (-1, 1): m.beam((-106 + u * 2, LAND + 2.45, -51.4), (-106 + u * 2, LAND + 2.45, -48.6), 0.16, 0.2, hexcol("#5a4230"))
-for v in (-1, 1): m.beam((-108, LAND + 2.45, -50 + v * 1.4), (-104, LAND + 2.45, -50 + v * 1.4), 0.16, 0.2, hexcol("#5a4230"))
+        cbox(m, (-106 + u * 2, LAND + 0.3, -50 + v * 1.4), (0.2, 2.3, 0.2), tagged(hexcol("#7a5a40"), 110), e=0.03)
+for u in (-1, 1): m.beam((-106 + u * 2, LAND + 2.45, -51.4), (-106 + u * 2, LAND + 2.45, -48.6), 0.16, 0.2, tagged(hexcol("#6a4e38"), 117))
+for v in (-1, 1): m.beam((-108, LAND + 2.45, -50 + v * 1.4), (-104, LAND + 2.45, -50 + v * 1.4), 0.16, 0.2, tagged(hexcol("#6a4e38"), 117))
 m.box((-106, LAND + 2.55, -50), (5.3, 0.14, 3.7), hexcol("#e9e6df"))                       # 처마 판
 cR = [(-108.7, -51.9), (-103.3, -51.9), (-103.3, -48.1), (-108.7, -48.1)]; ap = [(-106.8, -50.0), (-105.2, -50.0)]
 rf = hexcol("#4a5a6a"); yb_, yt_ = LAND + 2.69, LAND + 3.5
@@ -1081,9 +1083,22 @@ for k in range(16):
     if abs(x - BX) < 4 and z < zc(BX) + 37: continue
     tree(m, x, z, rnd, y=LAND)
 for X in np.arange(36, XE, 12.0): bench2(X, zc(X) + 25.5, np.pi)
+def tree_pit(x, z, r=.75):
+    """돌바닥에 선 나무의 흙자리: 쇠 덮개와 테두리 돌"""
+    m.box((x, LAND - .1, z), (2 * r + .24, .125, 2 * r + .24), tagged(hexcol("#a8a498"), 121)); m.box((x, LAND, z), (2 * r, .04, 2 * r), tagged(hexcol("#4b3f33"), 111))
+    for k in range(-3, 4): m.box((x + k * r / 3.6, LAND + .02, z), (.05, .035, 2 * r), tagged(hexcol("#3d4042"), 116))
+def planter(x, z, yaw, hue):
+    """길가의 돌 화단: 낮은 돌 테두리 속 흙과 꽃 덤불"""
+    m.box((x, LAND, z), (2.0, .40, .95), tagged(hexcol("#b3aea2"), 121), yaw=yaw); m.box((x, LAND + .40, z), (1.76, .02, .71), tagged(hexcol("#5a4838"), 111), yaw=yaw)
+    for u in (-.55, 0., .55): bush_mark(m, x + np.cos(yaw) * u, LAND + .38, z - np.sin(yaw) * u, .36, "azalea" if hue % 3 else "shrub", .9)
+for k, x in enumerate(np.linspace(-190, 100, 23)): z = -50.5 + _cr.uniform(-.3, .3); tree_pit(x, z); tree_mark(m, x, LAND, z, 6.6 * _cr.uniform(.9, 1.1), "ginkgo")
+for (xa, za), (xb, zb), n_ in (((-188, -36.4), (-64, -32.4), 13), ((-58, -32.1), (8, -29.9), 7), ((14, -29.6), (100, -24.4), 9)):
+    for k in range(n_ + 1):
+        t_ = k / n_; x, z = xa + (xb - xa) * t_, za + (zb - za) * t_
+        if abs(x - BX) > 6: planter(x, z, -np.arctan2(zb - za, xb - xa), k)
 # 북쪽 광장 나무
 for x, z in ((-110, -66), (-100, -70), (-20, -66), (-10, -58), (0, -70), (20, -62), (60, -66), (80, -58), (95, -70)):
-    tree(m, x, z, rnd, y=LAND)
+    tree(m, x, z, rnd, y=LAND); tree_pit(x, z, .9)
 
 # ── 걷는 사람들 ─────────────────────────────────────────────────────
 def free(x, z):

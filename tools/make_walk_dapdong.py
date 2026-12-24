@@ -665,7 +665,9 @@ _green = prep(unary_union([SFpoly(26.0, 80.0, -12.0, 60.0), sbox(-70, 13.0, 60.0
 def ground_col(u, v):
     t = soft_t(u, v, .8)
     if _green.contains(Point(u, v)): return mix(C["lawn2"], C["lawn"], t) if soft_t(u + 50, v, 1.1) < .62 else mix(C["lawn2"], C["soil"], t * .7)
+    if not _hard.contains(Point(u, v)): return mix(C["lawn2"], C["lawn"], t) if soft_t(u + 50, v, 1.1) < .5 else mix(C["lawn2"], C["soil"], t * .6)      # 나무가 선 비탈: 맨 콘크리트 대신 풀 섞인 흙
     return mix(C["conc2"], C["conc"], t * .7)
+_hard = prep(unary_union([b_.buffer(1.7, join_style=2) for b_ in BP.values()]))                             # 건물 둘레만 포장
 _GPC = prep(EP(BDE, P1E, (34.26, -40.01), (40.36, -46.41)).buffer(.3))                                       # 주차장 방 위
 _nat = CUT_P.buffer(3).difference(_ALLP.buffer(-.6)).difference(unary_union([BP[k] for k in BP]).buffer(-1.6)).difference(SFpoly(E_W - 8, -13.5, S_N - 8, S_S + 8)).difference(EXH.buffer(.4)).difference(EP(BDE, P1E, (34.26, -40.0), (34.9, -40.0), (34.9, -59.4), (31.9, -59.4)))
 surface(W, _nat.intersection(sbox(-104, -62, -56, 36)), base, ground_col, step=1.5)

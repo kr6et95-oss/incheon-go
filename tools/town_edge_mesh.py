@@ -1,6 +1,6 @@
 """도려낸 장면(chinatown_cut.py)의 울타리와 그 가장자리 바닥 높이를 tools/data/town_edge_<이름>.json 에 남겨요 — 둘레 동네를 틈 없이 잇는 자리.
 사용: python tools/town_edge_mesh.py paeru <자른 메시 npz(p, i)>"""
-import json, os, sys
+import json, math, os, sys
 import numpy as np
 from shapely import STRtree, polygons, points
 from shapely.geometry import Polygon, Point, box
@@ -82,6 +82,19 @@ for L in RINGS:
         if y is not None and y > OA[int(np.hypot(OA[:, 0] - q.x, OA[:, 1] - q.y).argmin()), 2] + 1.8: y = None
         row.append([round(q.x, 2), round(q.y, 2), y])
     rim.append(row)
+# 가림 띠(cur): 울타리에서 잘린 도톰한 판(붉은 광장·계단참)이 이음 높이보다 떠 있는 자리. 그 밑으로 땅속이 보이지 않게 make_town 이 돌벽을 내려요
+cur = []
+for L in RINGS:
+    m = max(3, int(L.length / .8)); pr = None
+    for a in range(m + 1):
+        q, q2 = L.interpolate(L.length * a / m % L.length), L.interpolate((L.length * a / m + .2) % L.length); d = np.array([q2.x - q.x, q2.y - q.y]); d /= np.linalg.norm(d) + 1e-9; k = int(np.hypot(OA[:, 0] - q.x, OA[:, 1] - q.y).argmin()); y0 = OA[k, 2]; top = None
+        for sg in (1, -1):
+            x, z = q.x - d[1] * .14 * sg, q.y + d[0] * .14 * sg
+            if U.contains(Point(x, z)): r = [v for v in H(x, z) if y0 + .16 < v < y0 + 2.1]; top = max(r) if r else None; break
+        c = None if top is None else [round(q.x, 2), round(q.y, 2), round(float(top), 2), round(float(y0), 2)]
+        if c and pr and math.hypot(c[0] - pr[0], c[1] - pr[1]) < 2: cur.append(pr + c)
+        pr = c
+print("curtains", len(cur), [(round(c[0]), round(c[1]), round(c[2] - c[3], 1)) for c in cur[::6]][:40])
 # 울타리 안인데 바닥이 하나도 없는 자리(gaps): 0.5 m 칸마다 [x, z, 둘레 바닥 높이]. make_town 이 풀밭으로 메워요
 from PIL import Image, ImageDraw
 from scipy.spatial import cKDTree
@@ -96,7 +109,7 @@ un = binary_dilation(un, np.ones((3, 3))); c5 = np.unique(np.stack(np.nonzero(un
 if len(c5):
     near = vt[(np.abs(vt[:, 0:1] - ((c5[None, :, 1] + .5) * .5 + bx)).min(1) < 6)] if len(c5) < 400 else vt; tk = cKDTree(near[:, [0, 2]])
     for j, i in c5: x, z = (i + .5) * .5 + bx, (j + .5) * .5 + bz; d, k = tk.query((x, z), k=12); y = near[k, 1]; gp.append([round(x, 2), round(z, 2), round(float(np.min(y[y < y.min() + .8].mean())), 2)])
-json.dump({"gaps": gp, "rim": rim, "pts": out, "keep": [[rd(u.exterior)] + [rd(i) for i in u.interiors] for u in UP]}, open(os.path.join(HERE, "data", f"town_edge_{name}.json"), "w"), separators=(",", ":")); print(name, "area", round(U.area), "pieces", [round(u.area) for u in UP], "holes", [round(Polygon(i).area) for u in UP for i in u.interiors], "pts", len(out), "missed", miss, np.round(np.percentile(h, [0, 5, 50, 95, 100]), 2))
+json.dump({"gaps": gp, "rim": rim, "cur": cur, "pts": out, "keep": [[rd(u.exterior)] + [rd(i) for i in u.interiors] for u in UP]}, open(os.path.join(HERE, "data", f"town_edge_{name}.json"), "w"), separators=(",", ":")); print(name, "area", round(U.area), "pieces", [round(u.area) for u in UP], "holes", [round(Polygon(i).area) for u in UP for i in u.interiors], "pts", len(out), "missed", miss, np.round(np.percentile(h, [0, 5, 50, 95, 100]), 2))
 # 울타리 안쪽 16 m 띠의 낮은 바닥 높이(1 m 칸): 둘레 동네가 이음매 밑에 까는 판이 옛 바닥을 뚫고 나오지 않게 make_town 이 읽어요
 import shapely
 x0, z0, x1, z1 = (int(v) for v in U.bounds); gx, gz = np.arange(x0 - 1, x1 + 2), np.arange(z0 - 1, z1 + 2); XX, ZZ = np.meshgrid(gx, gz); in_ = shapely.contains_xy(U, XX, ZZ) & (shapely.distance(U.boundary, shapely.points(XX, ZZ)) < 16); LOW = np.full(XX.shape, np.nan, np.float32); jj, ii = np.nonzero(in_); qi, ti = tr.query(shapely.points(XX[jj, ii].astype(float), ZZ[jj, ii].astype(float)), predicate="intersects")

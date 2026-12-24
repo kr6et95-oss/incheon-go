@@ -373,10 +373,11 @@ for (x, z, L, D, H, yaw, tarp) in ((-55.0, -60.0, 26.0, 11.0, 5.5, 0.0, True), (
     if tarp: tarp_wrap(h_, L / 2 - rnd.u(7, 11), L / 2 + 0.3, D, H - 0.12)
     place(m, h_, x, 0.0, z, yaw)
 # 정화 중인 흙더미: 파란·하얀 덮개와 누름 타이어, 노란 굴착기
+FENCES = []                                                                     # 못 올라가는 자리(덮개 더미 둘레): [x0, z0, x1, z1, 아래, 위]
 def covered_pile(x, z, rx, rz, h, col):
     """덮개를 씌운 흙더미: 울퉁불퉁한 더미 위로 천이 주름지고, 가장자리는 모래주머니로, 위는 누름 타이어로 눌러요."""
     ph = [rnd.u(0, 6.28) for _ in range(5)]; n, K_ = 30, 9
-    def hy(a, r): w = .10 * np.sin(3 * a + ph[0]) + .07 * np.sin(5 * a + ph[1] + 3 * r) + .05 * np.sin(2.2 * a + 7 * r + ph[2]); return h * max(0.0, 1 - r ** 2.1) ** .72 * (1 + w) + .05 * np.sin(14 * a + ph[3]) * r * (1 - r) * 4 * .5
+    def hy(a, r): w = .10 * np.sin(3 * a + ph[0]) + .07 * np.sin(5 * a + ph[1] + 3 * r) + .05 * np.sin(2 * a + 7 * r + ph[2]); return h * max(0.0, 1 - r ** 2.1) ** .72 * (1 + w) + .05 * np.sin(14 * a + ph[3]) * r * (1 - r) * 4 * .5
     def R_(a): return 1 + .08 * np.sin(3 * a + ph[4]) + .05 * np.sin(4 * a + ph[1])
     P = lambda a, r: np.array([x + np.cos(a) * rx * R_(a) * r, hy(a, r) + .02, z + np.sin(a) * rz * R_(a) * r])
     for i in range(n):
@@ -393,7 +394,7 @@ def tire_flat(x, y, z):
         m.quad(q(a0, .32, -.06), q(a0, .33, .10), q(a1, .33, .10), q(a1, .32, -.06), K_); m.quad(q(a0, .33, .10), q(a0, .17, .14), q(a1, .17, .14), q(a1, .33, .10), K2); m.quad(q(a0, .17, .14), q(a0, .17, -.04), q(a1, .17, -.04), q(a1, .17, .14), K_)
 for (x, z, rx, rz, h, col) in ((-20.0, -95.0, 9.0, 6.0, 2.4, C["blue"]), (-70.0, -80.0, 7.0, 5.0, 2.0, C["tarp"]), (60.0, -88.0, 8.0, 6.0, 2.2, C["blue2"]),
                                (110.0, -60.0, 6.0, 4.5, 1.8, C["tarp"]), (-125.0, -65.0, 6.5, 5.0, 2.0, C["blue"])):
-    covered_pile(x, z, rx, rz, h, col)
+    covered_pile(x, z, rx, rz, h, col); e_ = [(x + np.cos(a) * (rx * 1.08 + .1), z + np.sin(a) * (rz * 1.08 + .1)) for a in np.linspace(0, 2 * np.pi, 17)]; FENCES += [[round(float(v), 2) for v in (*p, *q)] + [-1.0, 6.0] for p, q in zip(e_[:-1], e_[1:])]
 def excavator(x, z, yaw):
     ex = Mesh(); Y, K, G_, D_ = hexcol("#e3b02c"), hexcol("#2b2b2b"), hexcol("#31424d"), hexcol("#8d9499")
     for s_ in (-1, 1):                                                                       # 무한궤도: 양 끝이 둥근 띠, 바퀴, 발판 마디
@@ -473,17 +474,18 @@ truck(m, DX - 8.5, BZ + 10.0, np.pi, col=hexcol("#3a6fb0"), y=0.02)
 lamp(m, DX - 10.0, BZ - 12.0, y=0.02); lamp(m, DX - 10.0, BZ + 18.0, y=0.02)
 
 # ── 행사 광장: 하얀 천막, 무대, 의자 줄, 만국기 ─────────────────────────────
+T_ = lambda c: tagged(hexcol(c), 116)                                        # 천·칠한 판·쇠: 돌판 줄눈이 그려지지 않게 "무늬 없음"이라고 적어요
 def canopy(x, z, w=3.0):
     """접이식 하얀 천막: 네 기둥, 뾰족한 지붕, 둘레 늘어진 천."""
     for u in (-1, 1):
-        for v in (-1, 1): m.beam((x + u * w / 2, 0.02, z + v * w / 2), (x + u * w / 2, 2.4, z + v * w / 2), 0.05, 0.05, hexcol("#c9ccd0"))
+        for v in (-1, 1): m.beam((x + u * w / 2, 0.02, z + v * w / 2), (x + u * w / 2, 2.4, z + v * w / 2), 0.05, 0.05, T_("#c9ccd0"))
     pts = [(x - w / 2, z - w / 2), (x + w / 2, z - w / 2), (x + w / 2, z + w / 2), (x - w / 2, z + w / 2)]
     for k in range(4):
         a, b = pts[k], pts[(k + 1) % 4]
-        m.tri((a[0], 2.4, a[1]), (b[0], 2.4, b[1]), (x, 3.2, z), C["white"] if k % 2 else hexcol("#e9ecef"))
-        m.quad((a[0], 2.4, a[1]), (b[0], 2.4, b[1]), (b[0], 2.15, b[1]), (a[0], 2.15, a[1]), hexcol("#3f78c8"))
-    m.box((x, 0.02, z), (w * 0.7, 0.75, 0.7), hexcol("#f4f4f0"))                         # 탁자
-    for k in range(rnd.i(3) + 2): m.box((x - 0.6 + k * 0.4, 0.77, z + rnd.u(-0.2, 0.2)), (0.28, 0.05, 0.36), rnd.pick([C["blue"], C["red"], hexcol("#f2c230"), C["white"]]))
+        m.tri((a[0], 2.4, a[1]), (b[0], 2.4, b[1]), (x, 3.2, z), T_("#f2f3f1") if k % 2 else T_("#e9ecef"))
+        m.quad((a[0], 2.4, a[1]), (b[0], 2.4, b[1]), (b[0], 2.15, b[1]), (a[0], 2.15, a[1]), T_("#3f78c8"))
+    m.box((x, 0.02, z), (w * 0.7, 0.75, 0.7), T_("#f4f4f0"))                         # 탁자
+    for k in range(rnd.i(3) + 2): m.box((x - 0.6 + k * 0.4, 0.77, z + rnd.u(-0.2, 0.2)), (0.28, 0.05, 0.36), tagged(rnd.pick([C["blue"], C["red"], hexcol("#f2c230"), C["white"]]), 116))
 for k, x in enumerate(np.arange(30.0, 76.0, 4.2)): canopy(x, 33.0)
 # 무대
 SX, SZ = 53.0, 62.0
@@ -566,6 +568,9 @@ for _ in range(1500):
     if rnd.chance(0.85): tuft(m, x, 0.0, z, rnd, mix(C["grass"], hexcol("#6f9a45"), rnd.u(0, 1)), h=rnd.u(0.14, 0.26))
     else: wildflower(m, x, 0.0, z, rnd, rnd.pick([hexcol("#f4f1e8"), hexcol("#f2c230"), hexcol("#c9a3e0")]))
 
+_hx0 = hexcol
+def hexcol(c):                                                               # 여기부터는 자잘한 물건: 흰·잿빛 판에 돌판 줄눈이 그려지지 않게 "무늬 없음"이라고 적어요
+    v = _hx0(c); return tagged(v, 116) if max(v[:3]) - min(v[:3]) < .14 * max(v[:3]) + .01 and max(v[:3]) > .3 else v
 # ── 벤치 · 가로등 · 자전거 ───────────────────────────────────────────────
 for z in np.arange(-18.0, 56.0, 16.0):
     lamp(m, -4.2, z, y=0.02); lamp(m, 4.2, z + 8, y=0.02)
@@ -736,7 +741,7 @@ SPOTS = {
     "ascom": sp(SX + 17.0, 0.02, SZ - 6.0),
     "area": sp(-14.0, 0.02, 20.0),
 }
-extras = {"water": -50.0, "minWalkY": -1.0, "spots": SPOTS, "signs": SIGNS, "backdrop": "towers",
+extras = {"water": -50.0, "minWalkY": -1.0, "fences": FENCES, "spots": SPOTS, "signs": SIGNS, "backdrop": "towers",
           "ground": {"y": -0.02, "color": "#8fa66a", "hole": [[X0, Z0], [X1, Z0], [X1, Z1], [X0, Z1]]}}
 save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "campmarket-movers.glb"), "campmarket movers", extras)
 print("spots", SPOTS)

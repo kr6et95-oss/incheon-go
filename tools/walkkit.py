@@ -46,7 +46,9 @@ def vquad(m, a, b, c, d, colfn):
 
 def soft_quad(m, a, b, c, d, col, col2, scale=1.0):
     """두 색 사이를 부드러운 얼룩으로 칠한 네모 (바닥·길·돌판용)."""
-    vquad(m, a, b, c, d, lambda x, z: mix(col, col2, soft_t(x, z, scale)))
+    from glbkit import tags_of
+    t = int(tags_of(np.asarray(col[:3], float))); g = (lambda v: v) if t == 255 else (lambda v: tagged(v, t))      # 재질 번호가 있는 색은 섞은 뒤에도 번호를 지켜요
+    vquad(m, a, b, c, d, lambda x, z: g(mix(col, col2, soft_t(x, z, scale))))
 
 
 def ground_rect(m, x0, x1, z0, z1, y, col, col2=None, step=None, yfun=None):
@@ -211,8 +213,9 @@ def crowd_person(m, x, z, yaw, rnd, y=0.0, **kw):
 
 
 # ── 바닷가 물건 ─────────────────────────────────────────────────
+shade_ = lambda c: tagged([v * .72 for v in c[:3]], 116)
 def buoy(m, x, y, z, col, r=0.28):
-    sphere(m, x, y + r, z, r, col, seg=8, rings=4)
+    sphere(m, x, y + r, z, r, tagged(col, 116), seg=16, rings=9); sphere(m, x, y + 2 * r, z, r * .26, shade_(col), seg=8, rings=4)
     m.cyl((x, z), 0.04, 0.04, y + 2 * r, y + 2 * r + 0.25, hexcol("#3a3a40"), seg=5)
 
 
@@ -946,6 +949,15 @@ def _modern_car(m, kind, col):
             for i in range(16): a0, a1 = i * np.pi / 8, (i + 1) * np.pi / 8; m.beam((u + r * .66 * np.cos(a0), r + r * .66 * np.sin(a0), o + s * .01), (u + r * .66 * np.cos(a1), r + r * .66 * np.sin(a1), o + s * .01), .018, .022, hexcol("#c3c7cc"))
 
 
+def plainly(f):
+    """만든 물건의 색에 "무늬 없음"(116)이라고 적어 둬요: 흰 차 지붕에 돌판 줄눈이 그려지지 않게"""
+    def g(m, *a, **k):
+        from glbkit import tagged, tags_of
+        n = len(m.c); r = f(m, *a, **k); C_ = np.asarray([v[:3] for v in m.c[n:]], float)
+        if len(C_): T_ = tags_of(C_); m.c[n:] = [tagged(c, 116) if t == 255 else v for c, t, v in zip(C_, T_, m.c[n:])]
+        return r
+    return g
+@plainly
 def car(m, kind="sedan", col=None):
     """자동차(앞 = +x, 바닥 = 0). kind: sedan(승용차) · suv · taxi(지붕 표시등) · bus(시내버스) · school(어린이 버스)."""
     WH, GL, LT, TL = hexcol("#1d1e21"), hexcol("#36495a"), hexcol("#f4f1e0"), hexcol("#c22a24")

@@ -3876,6 +3876,7 @@ def bank_plants(wood):
     for (x, y, z), d_ in zip(p, d):
         big = .5 + .5 * math.sin(.31 * x + .23 * z) * math.cos(.27 * z - .12 * x); r_ = min(.62 + .46 * rng.random() * (.6 + .8 * big), d_ - .25); gap = .08 + .5 * (1 - big)
         if any(math.hypot(x - a, z - b) < c + r_ * .9 + gap for i in (-1, 0, 1) for j in (-1, 0, 1) for a, b, c in cell.get((int(x // 3) + i, int(z // 3) + j), ())): continue
+        if TOPS_.gap(x, z, y, 1.5) < r_ * .7: continue                                                # 넓은 계단·포장 밑에 묻힌 흙에는 심지 않아요(계단 위로 덤불이 솟던 것)
         az = big > .52 and rng.random() < .75; bush("azalea" if az else "shrub", x, z, y - r_ * .24, r_, .62 + .16 * rng.random(), AZALEA[int(abs(math.sin(.09 * x + .13 * z)) * 4.99)] if az else None); add(x, z, r_); cnt += 1
     print("bank plants", cnt)
 def clear_paved():
@@ -3953,7 +3954,7 @@ def far_boxes():
         if hi.sum() < 8 or len(P) > 12: continue
         out_.append([np.round(P, 1).tolist(), round(float(np.percentile(q[hi, 1], 70)), 1), [round(float(v), 3) for v in np.median(C_[k][hi], 0)]])
     import json as _json; _json.dump(out_, open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "chinatown_lod.json"), "w"), separators=(",", ":")); print("far boxes", len(out_))
-PORT_.open_ground(globals()); far_boxes(); TOPS_ = GROUND_.HardTops([(m.p, m.i, m.c), (MD.p, MD.i, MD.c)])
+PORT_.open_ground(globals()); far_boxes(); TOPS_ = GROUND_.HardTops([(m.p, m.i, m.c), (MD.p, MD.i, MD.c)], box=(200, 552, -157, 138))
 assert np.isfinite(np.asarray(m.p, float)).all() and np.isfinite(np.asarray(MD.p, float)).all(), "좌표가 깨진 점이 있어요"
 if os.environ.get("WALK_DUMP"): np.savez(os.environ["WALK_DUMP"], p=np.asarray(m.p, np.float32), i=np.asarray(m.i, np.int32), c=np.asarray(m.c, np.float32), dp=np.asarray(MD.p, np.float32), di=np.asarray(MD.i, np.int32), dc=np.asarray(MD.c, np.float32))
 if os.environ.get("WALK_DUMP"):

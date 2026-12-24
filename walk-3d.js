@@ -315,7 +315,7 @@ diffuseColor.a = opacity;
   float cool = ink.b / max(ink.r, .001), green = ink.g / max(ink.r, .001);
   bool flat_ = face.y > .88, floor_ = flat_ && ink.r > .012;
   bool grass = face.y > .25 && ink.r > .012 && green > .8 && cool < mix(.48, .69, smoothstep(.88, .95, green));                            // 비탈의 풀에도 같은 결
-  bool brick = !flat_ && face.y < .08 && ink.r > .13 && ink.r > 2.6*ink.g && ink.r < 8.*ink.g;
+  bool brick = !flat_ && face.y < .08 && (ink.r > .13 && ink.r > 2.6*ink.g && ink.r < 8.*ink.g || ink.r > .03 && ink.r > 2.9*ink.g && ink.r < 5.15*ink.g && cool > .095 && cool < .20 || ink.r > .045 && green > .735 && green < .855 && cool > .33 && cool < .445);   // 붉은 벽돌, 누런 벽돌(아트플랫폼)
   bool paver = face.y > .86 && ink.r > .03 && green < .62 && green > .2 && cool > .16 && cool < .62 && !(ink.r < .3 && green > .47 && cool > .36) && !(ink.r < .1 && green > .4);   // 마지막 조건: 나무 갑판에는 벽돌 줄눈을 그리지 않아요
   bool asphalt = floor_ && !grass && green > .93 && cool > 1.075 && cool < 1.5 && ink.r < .3;
   bool sett = floor_ && green > .93 && green < 1.06 && cool > .955 && cool <= 1.075 && ink.r < .6;
@@ -339,7 +339,7 @@ diffuseColor.a = opacity;
     vec2 q = vWalkPos.xz + vWalkPos.y * vec2(.71, .53), r = vec2(vWalkPos.y * 1.3 + vWalkPos.x * .6, vWalkPos.z - vWalkPos.x * .5); float fine = 1. - smoothstep(.2, .9, max(fwidth(q.x), fwidth(q.y)) * 26.);
     float big = portNoise(q * 2.1) * .6 + portNoise(r * 3.7 + 4.) * .4; diffuseColor.rgb *= .78 + .42 * big + fine * ((portNoise(q * 23.) - .5) * .26 + (portNoise(r * 41.) - .5) * .16);
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.80, 1.02, .78), smoothstep(.35, .8, face.y) * smoothstep(.42, .72, portNoise(q * 1.3 + 8.)) * .8);
-  } else if (cut && face.y < .4 && ink.r < .44) {                                              // 돌 축대: 벚꽃길은 엇결(마름모)로 쌓은 돌, 자유공원로는 막돌
+  } else if (cut && face.y < .4 && ink.r < .66) {                                              // 돌 축대: 벚꽃길은 엇결(마름모)로 쌓은 돌, 자유공원로는 막돌
     vec4 su; bool near_ = paveAt(vWalkPos.xz, 1.9, su); bool rough_ = near_ && su.w > 2.5, lattice = !rough_ && (green > 1.077 || near_ && su.w > 1.5); vec2 w = vec2(near_ ? fwidth(su.y) > fwidth(su.x) ? su.y : su.x : face.x > face.z ? vWalkPos.z : vWalkPos.x, vWalkPos.y);   // 길에서 꺾여 들어간 벽은 길을 가로지르는 쪽으로 재요
     float px = max(fwidth(w.x), fwidth(w.y)), seen = 1. - smoothstep(.02, .085, px), edge, tone_;
     if (rough_) { vec3 c = stoneCells(w / vec2(.46, .29)); edge = c.x * .3; tone_ = c.y; }
@@ -387,7 +387,7 @@ diffuseColor.a = opacity;
     way = !brick && !sett && paveAt(vWalkPos.xz, .02, su);
     if (way && su.w == 1.) { paver = true; stone = false; }                                          // 석정루 오르막은 분홍·회색 모두 작은 벽돌이에요(사진 043)
     bool side_ = way && su.w > 2.5;
-    vec2 size = stone ? side_ ? vec2(.90,.45) : vec2(.60,.30) : sett ? vec2(.24,.12) : paver ? vec2(.21,.105) : vec2(.34,.135);
+    vec2 size = stone ? side_ ? vec2(.90,.45) : vec2(.60,.30) : sett ? vec2(.24,.12) : paver ? vec2(.21,.105) : vec2(.24,.08);
     vec2 wall = vec2(face.x > face.z ? vWalkPos.z : vWalkPos.x, vWalkPos.y);
     vec2 cell = (brick ? wall : !way ? lay : side_ ? su.xy : su.yx) / size;
     vec2 footprint = max(fwidth(cell), vec2(.0001));
@@ -397,10 +397,11 @@ diffuseColor.a = opacity;
     vec2 tile = floor(cell);
     float tone = portHash(tile), worn = portNoise(vWalkPos.xz * .9);
     vec2 border = .5 - abs(fract(cell) - .5);
-    vec2 width = stone ? vec2(.007,.014) : sett ? vec2(.022,.044) : paver ? vec2(.016,.032) : vec2(.016,.038);
+    vec2 width = stone ? vec2(.007,.014) : sett ? vec2(.022,.044) : paver ? vec2(.016,.032) : vec2(.024,.075);
     vec2 joint = 1. - smoothstep(width - .48*footprint, width + .48*footprint, border);
     float seam = max(joint.x, joint.y), spread = brick ? .105 : stone ? .17 : .30;
-    diffuseColor.rgb *= 1. + wide * (tone - .5) * spread + (brick ? 0. : (worn - .5) * .12) + visible * (brick ? .19 : stone ? -.3 : -.42) * seam;
+    diffuseColor.rgb *= 1. + wide * (tone - .5) * spread + (brick ? 0. : (worn - .5) * .12) + visible * (brick ? 0. : stone ? -.3 : -.42) * seam;
+    if (brick) diffuseColor.rgb = mix(diffuseColor.rgb * (1. + wide * (fract(tone * 7.) - .5) * .16), vec3(.50, .44, .38) * (.5 + .9 * ink.r), visible * seam * .62);      // 벽돌: 한 장씩 다른 빛깔과 밝은 줄눈
     if (paver && tone > .86 && green < .62) diffuseColor.rgb *= mix(vec3(1.), vec3(.72, .78, .86), wide);
   }
 }
@@ -480,6 +481,11 @@ if (mt > 95 && mt < 128) {
   } else if (mt == 110 || mt == 117) {                                  // 나뭇결: 110 세로 · 117 가로
     vec2 g = mt == 110 ? vec2(w.x * 46., p3.y * 2.1) : vec2((p3.y + (abs(n_.y) > .5 ? p3.x : 0.)) * 46., (p3.z + (abs(n_.z) > .7 ? p3.x : 0.)) * 2.1);
     float k = SEEN(.05), a = portNoise(g) * .6 + portNoise(g * vec2(2.7, 1.6) + 9.) * .4; c_ *= 1. + k * (a - .5) * .62; c_ *= .90 + .20 * big; c_ = mix(c_, c_ * vec3(.62, .52, .46), k * .5 * smoothstep(.70, .86, portNoise(g * vec2(.32, .5) + 31.)));
+  } else if (mt == 111 && n_.y > .7 && ink.b < ink.r * .66) {           // 흙마당·흙길: 밟혀 다져진 자리와 마른 자리의 얼룩, 모래알과 잔돌, 드문드문 돋은 풀
+    vec2 g = p3.xz; float a = portNoise(g * .31 + 3.) * .6 + portNoise(g * 1.1 + 19.) * .4, b = portNoise(g * 3.3 + 7.) * .55 + portNoise(g.yx * 7.7 + 31.) * .45, k = SEEN(.03), s_ = SEEN(.10); vec2 c9 = g * 9.3, i9 = floor(c9); float h = portHash(i9), d = length(fract(c9) - .5 - .28 * (vec2(portHash(i9 + 3.), portHash(i9 + 11.)) - .5));
+    c_ *= .87 + .26 * a + .16 * b; c_ = mix(c_, c_ * vec3(1.10, 1.08, 1.04), smoothstep(.55, .80, a)); c_ *= 1. + k * ((portNoise(g * 37.) - .5) * .26 + (portNoise(g.yx * 83.) - .5) * .16) + SEEN(.3) * (portNoise(g * 13.) - .5) * .12;
+    float r9 = .10 + .13 * portHash(i9 + 23.); c_ = mix(c_, vec3(.42, .39, .34) * (.7 + .6 * portHash(i9 + 5.)), s_ * step(.88, h) * (1. - smoothstep(r9 - .05, r9, d)) * .75);
+    c_ = mix(c_, vec3(.26, .27, .12) * (.7 + .6 * b), .55 * smoothstep(.66, .84, portNoise(g * .47 + 61.) * .6 + b * .4));
   } else if (mt == 111) {                                               // 회벽
     c_ *= (.95 + .10 * big) * (1. + SEEN(.04) * (portNoise(q * 24.) - .5) * .07);
   } else if (mt == 112) {                                               // 돔: 올리브빛 돌에 낀 이끼와 물때
@@ -1742,6 +1748,8 @@ async function buildWorld(def) {
   if (def.walk?.plant) extras.foliage = plantMore(def.walk.plant, extras.foliage, grid);
   if (extras.foliage) {
     const { forest, bushes } = jayuWoodland(extras.woodland || []);
+    // 숲 바닥의 풀포기·떨기나무: 심은 자리의 기울기로 짐작한 높이 대신 진짜 땅에 앉혀요(비탈에서 공중에 뜬 풀포기가 보이던 것)
+    for (const b of bushes) { const [x, y, z, r] = b; let lo = Infinity; for (const [dx, dz] of [[0, 0], [r * .4, 0], [-r * .4, 0], [0, r * .4], [0, -r * .4]]) { const g = grid.dropAt(x + dx, z + dz, y); if (g !== y && Math.abs(g - y) < 1.2) lo = Math.min(lo, g); } if (lo < Infinity) b[1] = lo - .04; }
     root.add(forest);
     root.userData.woodlandTiles = forest.children;
     foliage = makeFoliage({ trees: extras.foliage.trees, bushes: [...(extras.foliage.bushes || []), ...bushes] }, { uniforms: waterUniforms, sight: walkSight("vWalkPos", true), low: LOW_POWER });
