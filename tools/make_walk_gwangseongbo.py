@@ -11,6 +11,7 @@
 사용: python make_walk_gwangseongbo.py ../assets/walk/gwangseongbo.glb
 """
 import os, sys, numpy as np
+import glbkit
 from glbkit import Mesh, hexcol, mix, save_parts, ribbon, smooth_path, foliage_on, bush_mark
 from figures import standing_person, sphere, lathe, ellipsoid, tube, flat, frame, SKIN, HAIR
 from walkkit import (Rand, shade, tint, soft_t, tree, reeds, crowd_person, fishing_boat, gull_body, gull_wing, place, scaled,
@@ -43,24 +44,24 @@ def H(x, z):
         r = np.hypot(x - cx, z - cz); w = 1 - sstep(R, R + band, r)
         for g in GATES.get((cx, cz), ()):
             u, v = (x - cx) * np.cos(g) + (z - cz) * np.sin(g), -(x - cx) * np.sin(g) + (z - cz) * np.cos(g)
-            if u > 0 and r > R: w = max(w, float(np.clip(1 - (u - R) / 13.0, 0, 1)) * (1 - sstep(2.6, 7.0, abs(v))))
+            w = np.where((u > 0) & (r > R), np.maximum(w, np.clip(1 - (u - R) / 13.0, 0, 1) * (1 - sstep(2.6, 7.0, np.abs(v)))), w)
         h = h * (1 - w) + hc * w
     f = sstep(-2.0, 10.0, xs(z) - x)
-    return WY - 1.6 + (h - WY + 1.6) * f
+    r_ = WY - 1.6 + (h - WY + 1.6) * f; return r_ if np.ndim(r_) else float(r_)
 
 # ── 땅 (높낮이 있는 풀밭 · 바닷가 바위) ───────────────────────────────────
 G = [hexcol(c) for c in ("#7ea259", "#789d55", "#83a75e", "#749a52")]
-ROCK, ROCK2, SAND, MUD = hexcol("#8a7f70"), hexcol("#7a7064"), hexcol("#b8a98a"), hexcol("#6b5d4c")
-STEP = 2.0
+ROCK, ROCK2, SAND, MUD = glbkit.tagged(hexcol("#8a7f66"), 96), glbkit.tagged(hexcol("#7a705a"), 96), hexcol("#b8a98a"), hexcol("#6b5d4c")
+STEP = 1.5
 def ground_col(x, y, z):
     """땅 색: 갯벌 · 바위 · 모래 · 풀밭. 자리마다 정해져서 칸 경계 없이 부드럽게 이어져요(바둑판 없음)."""
     s = xs(z) - x
     if y < WY + 0.15: return MUD
-    if s < 7.5: return mix(ROCK, ROCK2, soft_t(x, z, 0.35))
+    if s < 7.5: return glbkit.tagged(mix(ROCK, ROCK2, soft_t(x, z, 0.35)), 96)
     if s < 9.5: return SAND
     nz_ = np.sin(x * 0.11) + np.cos(z * 0.09) + 0.6 * np.sin((x + z) * 0.23) + 0.35 * np.sin(x * 0.7 + z * 1.3)
     t_ = float(np.clip((nz_ + 2.2) / 4.4, 0, 1))
-    return mix(hexcol("#86aa60"), hexcol("#6f9550"), t_) if t_ < 0.5 else mix(hexcol("#6f9550"), hexcol("#7da259"), (t_ - 0.5) * 2)
+    return glbkit.tagged(mix(hexcol("#86aa60"), hexcol("#6f9550"), t_) if t_ < 0.5 else mix(hexcol("#6f9550"), hexcol("#7da259"), (t_ - 0.5) * 2), 123)
 gx = np.arange(X0, X1 + 0.01, STEP); gz = np.arange(Z0, Z1 + 0.01, STEP)
 HG = np.array([[H(x, z) for x in gx] for z in gz])
 for j in range(len(gz) - 1):
@@ -78,20 +79,31 @@ for pts in ([(X0, z) for z in gz], [(x, Z0) for x in gx], [(x, Z1) for x in gx])
 for _ in range(150):                                                                       # 바닷가 바위
     z = rnd.u(Z0 + 2, Z1 - 2); x = xs(z) + rnd.u(-7, 2)
     y = H(x, z); r = rnd.u(0.6, 2.0)
-    ellipsoid(m, (x, y - r * 0.2, z), (r * rnd.u(0.8, 1.4), r * rnd.u(0.45, 0.8), r), rnd.u(0, 3), rnd.pick([ROCK, ROCK2, hexcol("#958a7a")]), n=8, k=5)
+    ellipsoid(m, (x, y - r * 0.2, z), (r * rnd.u(0.8, 1.4), r * rnd.u(0.45, 0.8), r), rnd.u(0, 3), rnd.pick([ROCK, ROCK2, hexcol("#958a6e")]), n=8, k=5)
 
 # ── 길 (흙길) ──────────────────────────────────────────────────────────
 PATH, PATH2, FLAG_STONE = hexcol("#cdbf9e"), hexcol("#c3b493"), hexcol("#a9a49a")
-def road(pts, w=3.0, col=PATH, col2=PATH2, lift=0.12):
-    P = smooth_path(pts, n=max(8, int(sum(np.hypot(*(np.subtract(b, a))) for a, b in zip(pts[:-1], pts[1:])) / 1.5)))
-    ribbon(m, P, w, lift, col, col2, hfun=H)
+def GM(x, z):
+    """땅 모형(세모 칸)의 진짜 높이: 길이 땅에 묻히거나 뜨지 않게 여기에 맞춰요"""
+    u, v = np.clip((x - X0) / STEP, 0, len(gx) - 1.001), np.clip((z - Z0) / STEP, 0, len(gz) - 1.001); i, j = int(u), int(v); u, v = u - i, v - j; a, b, c, d = HG[j, i], HG[j, i + 1], HG[j + 1, i + 1], HG[j + 1, i]
+    return float(a + (b - a) * u + (c - b) * v if u >= v else a + (d - a) * v + (c - d) * u)
+RP = []                                                                                  # 부드럽게 이은 길 점들(나무·풀이 길을 피할 때 써요)
+def road(pts, w=3.0, col=PATH, col2=PATH2, lift=0.09):
+    """땅 높이를 따라가는 흙길: 가로로 네 줄, 옆은 땅속까지 내린 얇은 턱"""
+    P = np.array(smooth_path(pts, n=max(8, int(sum(np.hypot(*(np.subtract(b, a))) for a, b in zip(pts[:-1], pts[1:])) / 0.9)))); P = P[np.r_[True, np.hypot(*np.diff(P, axis=0).T) > .05]]; RP.append(P); D = np.gradient(P, axis=0); D /= np.linalg.norm(D, axis=1)[:, None] + 1e-9; N = np.stack([-D[:, 1], D[:, 0]], 1); us = (-.5, -.17, .17, .5); b0 = len(m.p)
+    for p, n in zip(P, N):
+        for u in us: q = p + n * w * u; m.p.append(np.array([q[0], max(GM(*q), GM(*(q + D[0] * .4)), GM(*(q - D[0] * .4))) + lift - (.04 if abs(u) > .4 else 0), q[1]])); m.c.append(mix(col, col2, soft_t(q[0], q[1], 0.4)))
+        for u in (-.5, .5): q = p + n * (w * u + .10 * np.sign(u)); m.p.append(np.array([q[0], GM(*q) - .25, q[1]])); m.c.append(shade(col, .25))
+    for k in range(len(P) - 1):
+        a, b = b0 + k * 6, b0 + k * 6 + 6
+        for x0, x1 in ((0, 1), (1, 2), (2, 3), (4, 0), (3, 5)): m.i += [a + x0, a + x1, b + x1, a + x0, b + x1, b + x0]
     return P
 road([(-218, 2), (-180, -1), (-150, 0), (-120, 1), (-100, 0), (-90, 0), (-70, 0), (-50, -2), (-44, -12), (-30, -30), (-13, -35)])   # 입구 → 안해루 → 광성돈대
 road([(-50, -2), (-40, 8), (-34, 20), (-30, 26)])                                                         # → 신미순의총
-road([(-40, 8), (-31, 16), (-24, 24), (-18, 29), (-8.0, 30)])                                                        # → 손돌목돈대
-road([(5, 43.0), (5, 51), (9, 56.5), (16, 58.6), (22, 58.5)])                                                          # 손돌목 → 용두돈대
-road([(11, -29), (20, -14), (24, 2), (20, 18)], w=2.4)                                                    # 해안 산책길
-road([(-60, -40), (-75, -70), (-60, -95)], w=2.2); road([(-62, 40), (-78, 72), (-62, 96)], w=2.2)
+road([(-40, 8), (-31, 16), (-24, 24), (-18, 29), (-8.0, 30)])                                             # → 손돌목돈대
+road([(5, 43.0), (5, 51), (9, 56.5), (16, 58.6), (22, 58.5)])                                             # 손돌목 → 용두돈대
+road([(-70, 0), (-76, -16), (-73, -38), (-59, -58), (-38, -74), (-16, -85), (4, -86), (14, -70), (17, -52), (17, -36), (19, -14), (21.5, 2), (21.5, 16), (23.5, 32), (20, 48), (16, 58.6)], w=2.2)      # 성벽 안쪽을 돌아 바닷가로 이어지는 산책길
+road([(-70, 0), (-76, 16), (-73, 38), (-60, 57), (-40, 72), (-18, 83), (2, 88), (14, 78), (16, 58.6)], w=2.2)
 
 # ── 안해루 (성문 + 누각) ─────────────────────────────────────────────────
 GX, GZ = -95.0, 0.0; GY = H(GX, GZ)
@@ -123,6 +135,14 @@ def gate_block():
             p = lambda a, rr: (fx + face * 0.03, GY + SPRING + rr * np.sin(a), GZ + rr * np.cos(a))
             m.quad(p(a0, AR), p(a1, AR), p(a1, AR + 0.55), p(a0, AR + 0.55), GRANITE[2] if k % 2 else GRANITE[3])
         for s in (-1, 1): m.box((fx, GY, GZ + s * (AR + 0.27)), (0.08, SPRING, 0.55), GRANITE[2])
+    for face in (-1, 1):                        # 옆면(성벽이 닿는 쪽)도 같은 돌로
+        fz = GZ + face * (GW / 2 + 0.02)
+        for r in range(int(GH / 0.55)):
+            x = GX - GD / 2 - 0.55 * (r % 2)
+            while x < GX + GD / 2:
+                x0, x1 = max(x, GX - GD / 2), min(x + 1.15, GX + GD / 2)
+                if x1 - x0 > .1: m.box(((x0 + x1) / 2, GY + r * 0.55 + 0.02, fz), (x1 - x0 - 0.05, 0.5, 0.06), GRANITE[(r + int(x * 3)) % 4])
+                x += 1.15
     for s in (-1, 1):                           # 열린 나무 문짝
         m.box((GX + 1.2, GY, GZ + s * (AR - 0.12)), (1.8, SPRING + 1.1, 0.12), hexcol("#7a3b2a"))
         for k in range(4):
@@ -262,11 +282,14 @@ stele(m, c3[0] + 1.5, Y_END + 0.04, c3[1], np.pi / 2, h=3.2, w=1.1, cap=False, c
 
 # ── 소나무 숲 ─────────────────────────────────────────────────────────
 ROADS = [[(-218, 2), (-180, -1), (-150, 0), (-70, 0), (-50, -2), (-44, -12), (-30, -30), (-13, -35)], [(-50, -2), (-40, 8), (-34, 20), (-30, 26)],
-         [(-40, 8), (-25, 18), (-12, 26), (-8.5, 29)], [(5, 44.5), (16, 56), (22, 58.5)], [(11, -29), (20, -14), (24, 2), (20, 18)]]
+         [(-40, 8), (-31, 16), (-24, 24), (-18, 29), (-8.5, 30)], [(5, 46), (9, 56.5), (22, 58.5)], [(17, -50), (19, -14), (21.5, 2), (21.5, 16)]]
+_RP = np.concatenate(RP); WALLP = [np.array([(GX - 0.5, GZ + s * GW / 2), (-93, s * 22), (-86, s * 44), (-70, s * 66), (-48, s * 84), (-22, s * 98), (4, s * 106)], float) for s in (-1, 1)]
 def near_road(x, z, d=3.5):
-    for pts in ROADS:
+    return bool(np.hypot(_RP[:, 0] - x, _RP[:, 1] - z).min() < d)
+def near_wall(x, z, d=3.6):
+    for pts in WALLP:
         for a, b in zip(pts[:-1], pts[1:]):
-            a, b = np.array(a, float), np.array(b, float); ab = b - a; t = np.clip(np.dot([x, z] - a, ab) / np.dot(ab, ab), 0, 1)
+            ab = b - a; t = np.clip(np.dot([x, z] - a, ab) / np.dot(ab, ab), 0, 1)
             if np.hypot(*(a + ab * t - [x, z])) < d: return True
     return False
 def blocked(x, z):
@@ -276,7 +299,7 @@ def blocked(x, z):
         if np.hypot(x - cx, z - cz) < R + 3: return True
     if abs(x - SX) < 11 and abs(z - SZ - 1) < 8: return True
     if np.hypot(x - BX_, z - BZ_) < 5: return True
-    return near_road(x, z)
+    return near_road(x, z) or near_wall(x, z)
 trees = []
 while len(trees) < 200:
     x, z = rnd.u(X0 + 2, X1 - 2), rnd.u(Z0 + 2, Z1 - 2)
@@ -333,7 +356,7 @@ for pts in ROADS:
         d = b - a; yaw = -np.arctan2(d[1], d[0]) + (np.pi if rnd.chance(0.5) else 0); nrm = np.array([-d[1], d[0]]) / np.linalg.norm(d)
         p = p + nrm * rnd.u(-0.8, 0.8)
         if abs(p[0] - GX) < 6: continue
-        crowd_person(m, p[0], p[1], yaw, rnd, y=H(*p) + 0.12)
+        crowd_person(m, p[0], p[1], yaw, rnd, y=GM(*p) + 0.08)
 for k in range(4): crowd_person(m, c1[0] + rnd.u(-6, 6), c1[1] + rnd.u(-6, 6) * 0 + rnd.pick([-6.5, 6.5]), rnd.u(0, 6), rnd, y=HC1)
 for k in range(3): crowd_person(m, c2[0] - rnd.u(3, 7), c2[1] + rnd.u(-5, 5), rnd.u(0, 6), rnd, y=HC2)
 crowd_person(m, c3[0] - 2.5, c3[1] + 2.0, 0.0, rnd, y=Y_END + 0.04, pose=1)
@@ -374,6 +397,6 @@ coast_s = [[round(float(xs(z) + 6), 2), float(z)] for z in np.arange(700.0, Z1 -
 hole = [[X0, Z0], [X1, Z0]] + coast_n[1:] + [[900.0, -700.0], [900.0, 700.0]] + coast_s[:-1] + [[X1, Z1], [X0, Z1]]
 extras = {"water": WY, "minWalkY": 0.3, "spots": SPOTS, "backdrop": "hills",
           "ground": {"y": EDGE_Y - 0.05, "color": "#6f9450", "hole": hole},
-          "sea": {"rect": [30.0, -700.0, 900.0, 700.0], "y": WY, "color": "#5d8597"}}
+          "sea": {"rect": [10.0, -700.0, 900.0, 700.0], "y": WY, "color": "#5d8597"}}
 save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "gwangseongbo-movers.glb"), "gwangseongbo movers", extras)
 print("spots", SPOTS)

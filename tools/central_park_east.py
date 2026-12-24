@@ -10,7 +10,8 @@ import cv2
 import cp_osm
 from cp_osm import Raster, contours, triangulate, grid_points, signed_dist, dist_out, poisson, resample, chaikin, earclip
 from walkkit import Rand as _Rand
-OSMD = cp_osm.OSM()
+from glbkit import tagged as _tagged
+OSMD = cp_osm.OSM(); HERE_ = os.path.dirname(os.path.abspath(cp_osm.__file__))
 ER = np.random.default_rng(2026)                     # 동쪽 전용 난수 (서쪽 배치는 그대로)
 EW = _Rand(515)
 RX0, RZ0, RX1, RZ1 = 300.0, -240.0, 1262.0, 470.0
@@ -49,7 +50,7 @@ REGION = ((PARK_M > 0) | (cv2.dilate(WATER_M, _ell(4.0)) > 0)) & (OLD_IN == 0)
 REGION[:, : int((360 - RX0) * RES)] = False                                         # 서쪽 끝(철길 너머)은 원래 모형 몫
 REGION = cv2.morphologyEx(REGION.astype(np.uint8) * 255, cv2.MORPH_OPEN, _ell(1.0)) > 0  # 원래 땅과의 틈새 부스러기는 버려요
 
-_npond, _npond_nb = 0, None                                                  # 공원 안 작은 연못들 (지도: natural=water) — 트라이볼 물마당은 서쪽 모형 몫
+NPOND = []; _npond, _npond_nb = 0, None                                                  # 공원 안 작은 연못들 (지도: natural=water) — 트라이볼 물마당은 서쪽 모형 몫
 for e in OSMD.E:
     t = e.get("tags", {})
     if e["type"] != "way" or t.get("natural") != "water" or e["id"] == 448332288: continue
@@ -63,8 +64,9 @@ for e in OSMD.E:
                 for r2 in OSMD.rings(e2): GR.fill(_npond_nb, r2)
         _npond_nb = cv2.dilate(_npond_nb, _ell(3.0))
     if ((_pm > 0) & (_npond_nb > 0)).sum() > 0.15 * max(1, (_pm > 0).sum()): continue                 # 둘레 랜드마크 자리와 겹치면 빼요
-    WATER_M[_pm > 0] = 255; _npond += 1
-print("east ponds", _npond)
+    WATER_M[_pm > 0] = 255; _npond += 1; NPOND.append(r)
+    REGION |= (cv2.dilate(_pm, _ell(4.0)) > 0) & (OLD_IN == 0)                                       # 공원 울타리 밖으로 걸친 연못도 통째로: 물이 공원 선에서 잘려 풀밭이 되던 것
+print("east ponds", _npond); import json as _js; _js.dump([[[round(float(a), 1), round(float(b), 1)] for a, b in r] for r in NPOND + [list(q) for q in OSMD.rings(_rel, "outer")]], open(os.path.join(HERE_, "data", "songdo_wet.json"), "w"), separators=(",", ":"))   # 새 동네의 이음매 밑깔개가 물을 덮지 않게
 SD = signed_dist(WATER_M, RES) - 1.0          # 물가선(얕은 물 끝)에서 잰 거리: 물 안 < 0 < 땅. 서쪽 수로와 같은 기준(지도 물선 +1 m)
 
 # 정원·특별한 곳
@@ -119,6 +121,8 @@ NEIGH_M = GR.blank()                                                         # �
 for nm in NEIGHBOR_NAMES:
     for e in _named(nm):
         for r in OSMD.rings(e): GR.fill(NEIGH_M, r)
+import json as _json
+for _nm, _r in _json.load(open(os.path.join(HERE_, "data", "songdo_shut.json"))): GR.fill(NEIGH_M, _r)                    # 모형이 실제로 서는 자리(지도 윤곽과 25 m 어긋난 것도 있어요): neighbor_shut.py 가 모형을 잘라 재요
 NEIGH_M = cv2.dilate(NEIGH_M, _ell(3.0))
 NEIGH_D = dist_out(NEIGH_M, RES)                                             # 둘레 랜드마크 자리에서 떨어진 거리: 그 자리는 언덕 없이 평평하게
 
@@ -158,24 +162,32 @@ SH_S = [0.0, 0.6, 1.0, 1.4, 2.0]; SH_Y = [WY - 0.1, -0.35, -0.35, 0.08, 0.08]
 def shore_y(s): return np.interp(s, SH_S, SH_Y)
 
 # ── 5) 점 찍기 → 들로네 삼각형 ─────────────────────────────────────────────
-_pts = []
-for lv in SH_S:                                                                      # 물가 단면이 꺾이는 줄마다
-    for c in contours((REGION & (SD < lv)).astype(np.uint8), GR, step=0.7, min_len=4): _pts.append(c)
-for k in (K_PATH, K_CYCLE, K_PLAZA, K_BLD, K_DIRT, K_WOOD, K_GARDEN):
-    for c in contours((CL == k).astype(np.uint8), GR, step=1.0, min_len=3): _pts.append(c)
+# 종류의 경계를 다각형으로 만들어 서로 잘라 맞춰요: 갓돌·산책로 가장자리가 톱니나 검은 쐐기 틈 없이 매끈해요
+from shapely.ops import unary_union as _uu
+from shapely.geometry import Polygon as _Pg
 REG_C = contours(REGION.astype(np.uint8), GR, step=1.0, min_len=10)
-_pts += REG_C
 _edge = cv2.morphologyEx(CL, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)) > 0
 _dedge = dist_out(_edge.astype(np.uint8) * 255, RES)
-_pts.append(grid_points(np.isin(CL, [K_LAWN, K_WOOD, K_GARDEN, K_DIRT, K_PLAZA, K_BLD]).astype(np.uint8), GR, 3.2, _dedge, 1.3, seed=5))
-_pts.append(grid_points((CL == K_WATER).astype(np.uint8), GR, 6.0, _dedge, 2.5, seed=6))
-_pts.append(grid_points(np.isin(CL, [K_PATH, K_CYCLE]).astype(np.uint8), GR, 2.5, _dedge, 1.1, seed=7))
-EV, ET, EK = triangulate(np.vstack(_pts), GR, CL, keep=list(range(1, 11)))
+_gp = [grid_points(np.isin(CL, [K_LAWN, K_WOOD, K_GARDEN, K_DIRT, K_PLAZA, K_BLD]).astype(np.uint8), GR, 3.2, _dedge, 1.0, seed=5),
+       grid_points((CL == K_WATER).astype(np.uint8), GR, 6.0, _dedge, 2.5, seed=6), grid_points(np.isin(CL, [K_PATH, K_CYCLE]).astype(np.uint8), GR, 2.5, _dedge, 1.0, seed=7)]
+SDs = cv2.GaussianBlur(np.clip(SD, -12, 12).astype(np.float32), (0, 0), 3.0)           # 물가선의 칸 계단을 0.75 m 번짐으로 다듬어요
+_RGP = cp_osm.iso_polys(1.0 - REGION.astype(np.float32), GR, .5, 1.6)
+_ZN, _cum = [], _Pg()
+for lv, k in zip([0.0] + SH_S[1:], (K_WATER, K_SHORE, K_SHORE, K_SHORE, K_SHORE)):      # 물, 그리고 물가 단면이 꺾이는 줄마다
+    g = _uu([cp_osm.iso_polys(SDs, GR, lv, 0, .07).intersection(_RGP), _cum]); _ZN.append((k, g.difference(_cum))); _cum = g
+_kin = np.isin(CL, [K_WATER, K_SHORE])
+for k in (K_BLD, K_CYCLE, K_PLAZA, K_PATH, K_DIRT, K_GARDEN, K_WOOD):
+    _kin = _kin | (CL == k); g = cp_osm.iso_polys(1.0 - _kin.astype(np.float32), GR, .5, 1.5, .10, .8, 16.0 if k in (K_PATH, K_CYCLE) else 3.0).intersection(_RGP)      # 길 속의 작은 잔디 구멍은 메워요
+    g = _uu([g, _cum]); g = _uu([g, g.buffer(.3, join_style=2).buffer(-.3, join_style=2).intersection(_RGP)]); _ZN.append((k, g.difference(_cum))); _cum = g      # 종류 사이의 실틈도 메워요
+_ZN.append((K_LAWN, _RGP.difference(_cum)))
+print("east zones", {k: round(sum(g.area for q, g in _ZN if q == k)) for k in range(1, 11)})
+EV, ET, EK = cp_osm.zone_mesh(_ZN, np.vstack(_gp), 2.4)
 print("east ground points", len(EV), "tris", len(ET))
-del _pts, _edge
+del _edge, _gp
 
 # ── 6) 삼각형 → 모형 (종류마다 높이·색) ─────────────────────────────────────
-_vs = GR.sample(SD, EV[:, 0], EV[:, 1]).astype(float)
+_vs = cp_osm.bilinear(GR, SDs, EV[:, 0], EV[:, 1])
+for lv in SH_S: _vs[np.abs(_vs - lv) < .13] = lv                                 # 꺾이는 줄 위의 점은 그 줄의 높이에 꼭 맞춰요
 _vt = terr(EV[:, 0], EV[:, 1])
 CYC_A, CYC_B = hexcol("#c4836c"), hexcol("#b5755f")
 WOOD_A, WOOD_B = hexcol("#5f8f45"), hexcol("#6e9a4c")
@@ -207,16 +219,17 @@ for t, k in zip(ET, EK):
         m.p.append(np.array([x, y, z])); m.c.append(col)
     m.i += [base, base + 1, base + 2]
 # 갓돌 바깥 턱(갓돌 0.08 ~ 잔디) 과 새 땅 둘레의 치마(밑으로 -0.35 까지): 낮은 눈높이에서 틈이 안 보이게
-for c in contours((REGION & (SD < SH_W)).astype(np.uint8), GR, step=0.7, min_len=4):
-    for a, b in zip(c, np.roll(c, -1, 0)):
-        if not (0 < GR.sample(SD, [(a[0] + b[0]) / 2], [(a[1] + b[1]) / 2])[0] < 2.6): continue
-        ya, yb = float(terr(a[0], a[1])), float(terr(b[0], b[1]))
-        m.quad(V3(a, ya), V3(b, yb), V3(b, 0.08), V3(a, 0.08), C["coping"])
-for c in REG_C:
-    for a, b in zip(c, np.roll(c, -1, 0)):
-        ya, yb = float(terr(a[0], a[1])), float(terr(b[0], b[1]))
-        if GR.sample(SD, [a[0]], [a[1]])[0] < 0 or GR.sample(SD, [b[0]], [b[1]])[0] < 0: continue     # 물속 둘레는 치마가 필요 없어요 (물 위로 솟아 가는 줄처럼 보였어요)
-        m.quad(V3(a, ya), V3(b, yb), V3(b, -0.35), V3(a, -0.35), C["stone2"])
+_eg = {}
+for t, k in zip(ET, EK):
+    for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])): _eg.setdefault((min(a, b), max(a, b)), []).append((int(k), int(a), int(b)))
+for (a, b), L_ in _eg.items():
+    ks = [q[0] for q in L_]; A_, B_ = EV[a], EV[b]
+    if len(L_) == 1:                                                                   # 새 땅의 둘레
+        if ks[0] in (K_WATER, K_SHORE): continue                                       # 물속 둘레는 치마가 필요 없어요 (물 위로 솟아 가는 줄처럼 보였어요)
+        k, a, b = L_[0]; A_, B_ = EV[a], EV[b]; ya, yb = float(_vt[a]), float(_vt[b]); m.quad(V3(B_, yb), V3(A_, ya), V3(A_, -0.35), V3(B_, -0.35), C["stone2"])
+    elif (K_SHORE in ks) and any(k not in (K_WATER, K_SHORE) for k in ks):             # 갓돌 바깥 턱: 갓돌 쪽 세모의 변을 그대로 써서 틈이 없어요
+        k, a, b = next(q for q in L_ if q[0] == K_SHORE); A_, B_ = EV[a], EV[b]; m.quad(V3(B_, float(shore_y(np.clip(_vs[b], 0, SH_W)))), V3(A_, float(shore_y(np.clip(_vs[a], 0, SH_W)))), V3(A_, float(_vt[a]) - .02), V3(B_, float(_vt[b]) - .02), C["coping"])
+del _eg
 
 # ── 둘레 들판(걸어 보기, 높이 -0.3)에 낼 물 구멍: 서쪽 수로 + 동쪽 호수를 한 번에 (겹치는 구멍 없이) ──────
 _HR = Raster(-220.0, -280.0, 1270.0, 480.0, 1.0)
@@ -224,6 +237,7 @@ _hm = _HR.blank()
 for r in OSMD.rings(_rel, "outer"): _HR.fill(_hm, r)
 _band = [at(i, HWs[i] + 2.0) for i in range(NS)] + [at(i, -(HWs[i] + 2.0)) for i in range(NS - 1, -1, -1)]
 _HR.fill(_hm, _band)
+for r in NPOND: _HR.fill(_hm, r)                                             # 작은 연못에도 구멍: 들판 판이 물을 덮어 마른 연못처럼 보이던 것
 _hm = cv2.dilate(_hm, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11)))
 _cs, _ = cv2.findContours(_hm, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
 FIELD_HOLES = []
@@ -403,6 +417,9 @@ for r, t, nm in EBLD:
             for sz in (-1, 1):
                 for k in range(int(bw / 1.3) + 1): tm.box((-bw / 2 + k * bw / max(1, int(bw / 1.3)), 0.2, sz * (bd / 2 + 0.01)), (0.1, hh, 0.1), C["frame"])
                 tm.box((0, 2.4, sz * (bd / 2 + 0.01)), (bw + 0.1, 0.08, 0.1), C["frame"])
+            for sx in (-1, 1):                                                                                   # 옆면도 앞면처럼
+                for k in range(int(bd / 1.3) + 1): tm.box((sx * (bw / 2 + 0.01), 0.2, -bd / 2 + k * bd / max(1, int(bd / 1.3))), (0.1, hh, 0.1), C["frame"])
+                tm.box((sx * (bw / 2 + 0.01), 2.4, 0), (0.1, 0.08, bd + 0.1), C["frame"])
             tm.box((0, 0.52, bd / 2 + 0.03), (0.08, 2.0, 0.08), C["frame"]); tm.box((0, 2.5, bd / 2 + 0.06), (2.0, 0.5, 0.06), hexcol("#1f5f8b"))
             tm.box((0, 2.65, bd / 2 + 0.1), (0.2, 0.2, 0.02), hexcol("#f7f7f2"))                                  # 'i' 안내 표시
         else:                                                                                                    # 벽돌빛 건물: 높은 띠창 + 문틀 + 문 위 작은 차양
@@ -418,9 +435,9 @@ for r, t, nm in EBLD:
                 tm.box((cx_, 1.4, sz * (bd / 2 + 0.01)), (ww, 0.75, 0.04), C["glass2"])
                 tm.box((cx_, 1.34, sz * (bd / 2 + 0.03)), (ww + 0.12, 0.07, 0.08), C["frame"])
                 tm.box((cx_, 2.15, sz * (bd / 2 + 0.03)), (ww + 0.12, 0.06, 0.08), C["frame"])
-            tm.box((0, 0.2, bd / 2 + 0.03), (1.4, 2.3, 0.06), hexcol("#6b4f3a"))
+            tm.box((0, 0.2, bd / 2 + 0.03), (1.4, 2.3, 0.06), _tagged(hexcol("#6b4f3a"), 110))
             tm.box((0, 0.2, bd / 2 + 0.05), (1.56, 2.4, 0.04), hexcol("#4a3a2c"))                                    # 문틀
-            tm.box((0, 0.2, bd / 2 + 0.07), (1.4, 2.3, 0.02), hexcol("#6b4f3a"))
+            tm.box((0, 0.2, bd / 2 + 0.07), (1.4, 2.3, 0.02), _tagged(hexcol("#6b4f3a"), 110))
             tm.box((0.5, 1.05, bd / 2 + 0.1), (0.05, 0.3, 0.05), hexcol("#c9ccd0"))                                    # 손잡이
             tm.box((0, 2.75, bd / 2 + 0.45), (2.0, 0.08, 0.9), hexcol("#7b6a58"))                                      # 문 위 차양
             for sx in (-1, 1): tm.beam((sx * 0.9, 2.79, bd / 2 + 0.85), (sx * 0.9, 2.2, bd / 2 + 0.03), 0.05, 0.05, C["frame"])
@@ -555,7 +572,7 @@ for e in OSMD.E:
     if q is None or not (300 < q[0] < 1262 and -240 < q[1] < 470) or not GR.sample(PARK_M, [q[0]], [q[1]])[0]: continue
     nm = t.get("name:en") or t.get("name") or ""
     q = _dry(q); y = _gy(*q)
-    if nm == "Songdo Sign": art_sign(q[0], q[1], y, 0.6)
+    if nm == "Songdo Sign": art_sign(q[0], q[1], y, 0.6 + np.pi)
     else: ARTS.get(nm, art_sphere)(q[0], q[1], y)
     DETAIL_CLEAR.append((q[0], q[1], 4.0 if nm != "Songdo Sign" else 7.5)); DETAIL_SPOTS[ART_KO.get(nm, nm or "조각품")] = (float(q[0]), float(q[1]))
 print("east artworks", len(DETAIL_SPOTS))

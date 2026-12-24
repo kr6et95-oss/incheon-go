@@ -894,20 +894,34 @@ PV = {k: hexcol(v) for k, v in dict(pave="#d6ccbd", pave2="#cdc2b2", street="#c4
       banner2="#e0508a", tent="#f7f7f2", tent2="#e6e6e0", table="#f0ede6", planter="#a39b8e", wood="#a07a55").items()}
 def ptin(i, f): return CO[i] * (1 - f) + IN[i] * f                                 # f = 0 바닷가 ~ 1 안쪽
 NB = 6
+_FL = {}                                                                            # 이미 깐 바닥(8 m 칸마다): 굽은 자리에서 돌 조각이 서로 겹쳐 톱니처럼 번쩍이지 않게, 겹치는 만큼 잘라 내고 깔아요
+def floor_quad(a, b, c, d, col):
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    import shapely
+    P = Polygon([tuple(q[:2]) for q in (a, b, c, d)]); P = P if P.is_valid else P.buffer(0)
+    if P.area < 1e-3: return
+    x0, z0, x1, z1 = P.bounds; ks = [(i_, j_) for i_ in range(int(x0 // 8), int(x1 // 8) + 1) for j_ in range(int(z0 // 8), int(z1 // 8) + 1)]; near = {id(u): u for k in ks for u in _FL.get(k, ()) if u.intersects(P)}
+    R = P.difference(unary_union(list(near.values())).buffer(.002)) if near else P
+    for k in ks: _FL.setdefault(k, []).append(P)
+    for g in ([R] if R.geom_type == "Polygon" else list(getattr(R, "geoms", []))):
+        if g.geom_type != "Polygon" or g.area < 2e-3: continue
+        for t in shapely.constrained_delaunay_triangles(g).geoms:
+            q = list(t.exterior.coords)[:3]; up = (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]) - (q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) > 0; q = q if up else [q[0], q[2], q[1]]; m.tri(*[np.array([e[0], DY, e[1]]) for e in q], col)
 for i in range(len(CO) - 1):                                                        # 돌 바닥 (칸 무늬 + 가로 벽돌 띠 + 바닷가 테두리)
     brick = int(S[i] // 2) % 6 == 0
     fs = [0.0, 0.07] + list(np.linspace(0.07, 1.0, NB + 1)[1:])
     for j in range(len(fs) - 1):
         a, b = ptin(i, fs[j]), ptin(i + 1, fs[j]); c, d = ptin(i + 1, fs[j + 1]), ptin(i, fs[j + 1])
         col = PV["edge"] if j == 0 else PV["brick"] if brick else (PV["pave"] if (i // 2 + j) % 2 else PV["pave2"])
-        m.quad(np.array([a[0], DY, a[1]]), np.array([b[0], DY, b[1]]), np.array([c[0], DY, c[1]]), np.array([d[0], DY, d[1]]), col)
+        floor_quad(a, b, c, d, col)
     a, b = CO[i], CO[i + 1]                                                         # 바다 쪽 돌 축대
     m.quad(np.array([a[0], DY, a[1]]), np.array([b[0], DY, b[1]]), np.array([b[0], -1.4, b[1]]), np.array([a[0], -1.4, a[1]]), PV["wall"] if int(S[i] // 3) % 2 else PV["wall2"])
     for j in range(3):                                                              # 거리 바닥 (조금 짙은 돌, 같은 벽돌 띠)
         f0, f1 = j / 3, (j + 1) / 3
         a, b = IN[i] + (IN2[i] - IN[i]) * f0, IN[i + 1] + (IN2[i + 1] - IN[i + 1]) * f0; c, d = IN[i + 1] + (IN2[i + 1] - IN[i + 1]) * f1, IN[i] + (IN2[i] - IN[i]) * f1
         col = PV["brick"] if brick else (PV["street"] if (i // 2 + j) % 2 else PV["street2"])
-        m.quad(np.array([a[0], DY, a[1]]), np.array([b[0], DY, b[1]]), np.array([c[0], DY, c[1]]), np.array([d[0], DY, d[1]]), col)
+        floor_quad(a, b, c, d, col)
     a, b = IN2[i], IN2[i + 1]                                                       # 안쪽 낮은 턱
     m.quad(np.array([a[0], DY, a[1]]), np.array([b[0], DY, b[1]]), np.array([b[0], 0.0, b[1]]), np.array([a[0], 0.0, a[1]]), PV["edge"])
 for i in (0, len(CO) - 1):                                                          # 두 끝 마구리
@@ -977,6 +991,7 @@ for k in range(4):
 
 # 멀리서 보는 산책로 사람은 가벼운 모양으로 (삼각형 약 130개)
 def mini_person(x, z, yaw, y=0.0, sit=False):
+    if os.environ.get("WALK_SCENE"): from walkkit import light_person; return light_person(m, x, z, yaw, rnd, y=y, sit=sit)       # 걸어보기에서는 가까이 보여서 몸이 둥근 사람으로
     k = rnd.u(0.7, 0.78) if rnd.chance(0.2) else rnd.u(0.95, 1.05); R_ = frame(x, z, yaw)
     sh, pa, sk, hr = hexcol(rnd.pick(SH)), hexcol(rnd.pick(PA)), SKIN[rnd.i(3)], HAIR[rnd.i(4)]
     def Q(u, v, h): px, pz = R_(u * k, v * k); return (px, y + h * k, pz)

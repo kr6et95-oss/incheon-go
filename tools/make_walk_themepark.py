@@ -13,6 +13,7 @@ import math, os, sys
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 _argv = sys.argv; sys.argv = [sys.argv[0]]
+os.environ["WALK_SCENE"] = "1"
 import make_walk_seatrain as E                        # 월미도 섬(땅·산·건물·철길)과 바다열차
 import make_wolmi_theme_park as TP                     # 놀이공원·산책로 모양 (지도 모형과 같음)
 sys.argv = _argv

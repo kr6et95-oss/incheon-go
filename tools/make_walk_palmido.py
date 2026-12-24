@@ -28,16 +28,16 @@ class SMesh(Mesh):
         self.quad(*hi, top if top is not None else col); self.quad(*lo, col)
 def build(fn, *a, **kw): out = SMesh(); fn(out, *a, **kw); return out
 def V(x, y, z): return np.array([x, y, z], float)
+import glbkit
 def nolamp(c):
     """밤에 등불 유리로 잘못 알고 빛나지 않게, 노르스름한 색의 초록기를 조금 낮춰요."""
     r, g, b = (float(v) for v in c[:3]); return [r, min(g, .888 * r), b] if r > .55 and .888 < g / r < .998 and .5 < b / r < .82 else [r, g, b]
 def facet(c):
-    """바위 면 표시: 이 색으로 칠한 면은 이웃과 매끈하게 잇지 않고 모나게 그려요(색의 눈에 안 보이는 자리에 표시)."""
-    c = nolamp(c); return [float(c[0]), float(c[1]), np.floor(float(c[2]) * 1000) / 1000 + .0000123]
-import glbkit
+    """바위 면 표시(재질 번호 96): 이웃과 매끈하게 잇지 않고 모나게, 자연 바위 결로 그려요."""
+    return glbkit.tagged(nolamp(c), 96)
 _mcn = glbkit.mesh_corner_normals
 def _corner(P, I, C):
-    I = np.asarray(I, np.int64).reshape(-1, 3); Cc = np.asarray(C, float)[I][..., :3]; f = Cc[..., 2] * 1000; hit = (np.abs(f - np.floor(f) - .0123) < 2e-4).all(1); soft = np.ptp(Cc, axis=1).max(1) > 1e-3
+    I = np.asarray(I, np.int64).reshape(-1, 3); Cc = np.asarray(C, float)[I][..., :3]; hit = (glbkit.tags_of(np.asarray(C, float)[I][..., :3]) == 96).all(1); soft = np.ptp(Cc, axis=1).max(1) > 1e-3
     return glbkit.corner_normals(np.asarray(P, float)[I], np.where(hit, 9.0, np.where(soft, glbkit.SOFT_DEG, glbkit.CREASE_DEG)))
 glbkit.mesh_corner_normals = _corner
 def sstep(a, b, t): t = np.clip((np.asarray(t, float) - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
@@ -95,7 +95,7 @@ TRAIL = road_pts([(PX - 11.0, PZ + 3.0, PY + .12), (43, 50.5, 22.6), (31, 51.5, 
 MUX, MUZ, MUY = 90.0, -20.0, 10.6                                                      # 등대역사관
 OFX, OFZ, OFY = 67.6, -40.6, 17.6; QTX, QTZ, QTY = 79.4, -53.0, 14.6                      # 옛 사무실 · 직원 숙소
 VWX, VWZ, VWY = 27.0, 54.5, 26.4                                                       # 숲길 바다 전망 자리
-SITES = [(PX, PZ, PR + 1.0, PR + 7, PY - .1), (MUX, MUZ, 10.5, 17, MUY - .1), (OFX, OFZ, 6.0, 11, OFY - .1), (QTX, QTZ, 5.0, 9.5, QTY - .1), (VWX, VWZ, 2.4, 8, VWY - 1.0)]
+SITES = [(PX, PZ, PR + 1.0, PR + 7, PY - .1), (MUX, MUZ, 10.5, 17, MUY - .1), (OFX, OFZ, 6.0, 11, OFY - .1), (QTX, QTZ, 6.9, 12.0, QTY - .1), (VWX, VWZ, 2.4, 8, VWY - 1.0)]
 PIER_A, PIER_B = (174.0, -1.4), (132.8, -23.4); PIER_C = (143.0, -74.0)
 
 GX = np.arange(-104, 276, 1.75); GZ = np.arange(-186, 132, 1.75); XX, ZZ = np.meshgrid(GX, GZ)
@@ -141,7 +141,7 @@ JX, JZ = XX.copy(), ZZ.copy(); _r = np.random.default_rng(5); jw = (RKW > .6) * 
 T = Mesh()                                                                              # 땅(멀리서도 보이게 따로)
 IDX = {}
 def gv(j, i):
-    if (j, i) not in IDX: IDX[(j, i)] = len(T.p); T.p.append(V(JX[j, i], HV[j, i], JZ[j, i])); c = CG[j][i]; T.c.append([v * min(1.0, .60 / c[0]) for v in c] if RKW[j, i] > .15 and SB[j, i] < -7 else nolamp(c))          # 바위와 풀이 섞이는 자리: 밤에 등불 색으로 잘못 빛나지 않게 조금 어둡게
+    if (j, i) not in IDX: IDX[(j, i)] = len(T.p); T.p.append(V(JX[j, i], HV[j, i], JZ[j, i])); c = CG[j][i]; c = [v * min(1.0, .60 / c[0]) for v in c] if RKW[j, i] > .15 and SB[j, i] < -7 else nolamp(c); T.c.append(glbkit.tagged(c, 96) if RKW[j, i] > .5 else c if SB[j, i] > -7 and HG[j, i] < 1.9 or HG[j, i] < .3 else glbkit.tagged(c, 123))          # 바위와 풀이 섞이는 자리: 밤에 등불 색으로 잘못 빛나지 않게 조금 어둡게
     return IDX[(j, i)]
 for j in range(len(GZ) - 1):
     for i in range(len(GX) - 1):
@@ -202,7 +202,7 @@ APR = [(119, -88), (137, -91), (154, -83), (152.5, -68.5), (134, -64.5), (123.5,
 side_A = lambda t, s: np.array(PIER_A) + uA * t + nA * s
 pipe_rail([V(q[0], QY, q[1]) for q in (side_A(1.0, -3.4), side_A(47.5, -3.4))], col=STEEL)                                      # 남쪽(바깥 바다) 난간
 pipe_rail([V(q[0], QY, q[1]) for q in (side_A(.4, 3.4), side_A(.4, -3.4))], col=STEEL); pipe_rail([V(q[0], QY, q[1]) for q in (side_A(40.5, 3.4), side_A(44.5, 3.4))], col=STEEL)
-b0, b1 = np.array(PIER_B) + uB * -2.0, np.array(PIER_C) - uB * 4.0; pipe_rail([V(*(lambda q: (q[0], QY, q[1]))(b0 + nB * 2.65 * 1)), V(*(lambda q: (q[0], QY, q[1]))(b1 + nB * 2.65))], col=STEEL); pipe_rail([V(*(lambda q: (q[0], QY, q[1]))(b0 + uB * 6 - nB * 2.65)), V(*(lambda q: (q[0], QY, q[1]))(b1 - nB * 2.65))], col=STEEL)
+b0, b1 = np.array(PIER_B) + uB * -2.0, np.array(PIER_C) - uB * 4.0; pipe_rail([V(*(lambda q: (q[0], QY, q[1]))(b0 + uB * 4.5 + nB * 2.65 * 1)), V(*(lambda q: (q[0], QY, q[1]))(b1 + nB * 2.65))], col=STEEL); pipe_rail([V(*(lambda q: (q[0], QY, q[1]))(side_A(47.5, -3.4))), V(*(lambda q: (q[0], QY, q[1]))(b0 + uB * 6 - nB * 2.65)), V(*(lambda q: (q[0], QY, q[1]))(b1 - nB * 2.65))], col=STEEL)
 for t in np.arange(4, 40, 5.0):                                                                    # 배 매는 말뚝과 타이어
     q = side_A(t, 2.9); m.cyl(q, .17, .15, QY, QY + .42, hx("#2f3438"), seg=10); m.cyl(q, .25, .25, QY + .42, QY + .55, hx("#2f3438"), seg=10); p = side_A(t + 2.2, 3.86); tire(m, (p[0], .75, p[1]), (uA[0], 0, uA[1]), (0, 1, 0), r=.48, tube_r=.15)
 def board(x, z, yaw, t1, s1, w=2.2, h=1.3, y=None, roof=False, bg="#efe6cd", fg="#3b2a1c", edge="#8a5f3e", leg=WOOD2, up=.75, both=False):
@@ -289,12 +289,14 @@ def on_pier(x, z, pad=1.0):
         a, b = np.array(a), np.array(b); e = b - a; t = np.clip(((x - a[0]) * e[0] + (z - a[1]) * e[1]) / (e @ e), 0, 1)
         if np.hypot(x - a[0] - t * e[0], z - a[1] - t * e[1]) < w + pad: return True
     return sdist(APR, np.array([x]), np.array([z]))[0] > -pad
-RK = Mesh(); nr = 0
+RK = Mesh(); nr = 0; RKL = []
 def bilin(A, x, z): i, j = int(np.clip((x - GX[0]) / STEP, 0, len(GX) - 1)), int(np.clip((z - GZ[0]) / STEP, 0, len(GZ) - 1)); return A[j, i]
-for _ in range(9000):
+for _ in range(12000):
     x, z = rnd.u(-95, 268), rnd.u(-182, 126); s1, s2, sb = bilin(SD, x, z), bilin(SS_, x, z), bilin(SB, x, z); y = H(x, z)
     if not (-6 < s1 < 9 or -6 < s2 < 8) or y < -1.4 or (sb > -3 and s1 < 4 and s2 < 2) or on_pier(x, z, 1.4) or near_road(x, z, 1.2) or nr >= 760: continue
-    r = rnd.u(.45, 1.5) if rnd.chance(.75) else rnd.u(1.5, 3.0); c = mix(R1, R2, rnd.u(0, 1.0)) if rnd.chance(.8) else mix(R2, R3, rnd.u(.2, 1)); rock(RK, x, y + r * .12, z, r, mix(WET, c, float(sstep(-.4, 1.0, y + r * .3))), rnd.u(.55, .95)); nr += 1
+    r = rnd.u(.45, 1.5) if rnd.chance(.75) else rnd.u(1.5, 3.0); c = mix(R1, R2, rnd.u(0, 1.0)) if rnd.chance(.8) else mix(R2, R3, rnd.u(.2, 1)); fk = rnd.u(.55, .95); ym = min(H(x + r * .78 * np.cos(q * PI / 4), z + r * .78 * np.sin(q * PI / 4)) for q in range(8))      # 비탈에서는 낮은 쪽 땅에 앉혀요(아래가 허공으로 뜨지 않게)
+    if y - ym > r * 1.15: continue
+    ye = ym + r * .16; rock(RK, x, ye, z, r, mix(WET, c, float(sstep(-.4, 1.0, ye + r * .3))), fk); nr += 1; RKL.append((x, z, r))
 ii = ISLET[1]
 for _ in range(16): x, z = np.array(ISLET[rnd.i(5)]) + np.array([rnd.u(-5, 5), rnd.u(-4, 4)]); rock(RK, x, max(-.5, H(x, z)), z, rnd.u(.8, 2.4))
 for _ in range(90):                                                                                  # 모래톱의 자갈과 조가비
@@ -745,6 +747,7 @@ def blocked(x, z, pad):
     u, v = Li(x, z)
     if any(a - 1 - pad < u < b + 1.5 + pad and c - .6 - pad < v < d + .8 + pad for a, b, c, d in PLAT): return True
     if near_road(x, z, pad) or on_pier(x, z, 2 + pad) or any(np.hypot(x - a, z - b) < r + pad for a, b, r in HOLES): return True
+    if any((x - a) ** 2 + (z - b) ** 2 < (r + .35) ** 2 for a, b, r in RKL if r > .6): return True                       # 바위를 뚫고 자라지 않게
     for a, b, yaw, ln in VIEWC:
         d = (x - a) * np.sin(yaw) + (z - b) * np.cos(yaw); e = abs((x - a) * np.cos(yaw) - (z - b) * np.sin(yaw))
         if 0 < d < ln and e < 3.5 + d * .55: return True

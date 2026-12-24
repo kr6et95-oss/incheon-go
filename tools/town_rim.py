@@ -16,6 +16,16 @@ def ground(files):
     return np.concatenate(TT)
 
 
+def asphalt(KP, files, mark=4, step=1.5):
+    """울타리 가장자리에서 원래 장면의 새까만 새 아스팔트(표 mark)가 끊기는 자리 [[x, z]…]: 동네 찻길이 그 빛깔에서 시작해 서서히 제 빛깔이 되게 해요"""
+    from glbread import read_triangles
+    from shapely import STRtree, polygons, points
+    TT = []
+    for g in files:
+        R = read_triangles(os.path.join(HERE, "..", "assets", "walk", g)); C = np.asarray(R[1])[:, 0]; n = np.cross(R[0][:, 1] - R[0][:, 0], R[0][:, 2] - R[0][:, 0]); TT.append(R[0][(C[:, 3] == mark) & (C[:, :3].max(1) < 40) & (np.abs(n[:, 1]) > .8 * np.linalg.norm(n, axis=1))])
+    T = np.concatenate(TT); tr = STRtree(polygons(T[:, :, [0, 2]])); P = np.array([k.boundary.interpolate(s).coords[0] for k in KP for s in np.arange(0, k.boundary.length, step)]); hit = np.unique(tr.query(points(P), predicate="dwithin", distance=2.2)[0]); return P[hit]
+
+
 def measure(KP, files, old, smooth=True):
     from shapely import STRtree, polygons, dwithin, points
     from shapely.geometry import Point

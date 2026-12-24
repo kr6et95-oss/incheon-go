@@ -149,9 +149,10 @@ grn = LAND.difference(hard)
 ASPH = soft("#53565a", "#5d6064", .8); PAVE = soft("#cdc8bd", "#b9b4a9", .9); WARM = soft("#c9b49c", "#b89f86", .8); GR = soft(GRASS, GRASS2, .55)
 def GRN(x, z):
     d = pond_d(x, z) if z > 90 and x > -250 else 99; c = GR(x, z); c = mix(c, hx("#98a05c"), float(np.clip(soft_t(x + 70, z - 30, .45) * 2.2 - .85, 0, .8))) if z > 160 and x > -235 else c; return mix(hx("#8a8a55"), c, float(np.clip(d / 9, 0, 1)))
+turf_ = lambda f: lambda x, z: tagged(f(x, z), 123)                          # 풀밭이라고 적어 둬요: 철마다 같은 빛깔로 물들고 결도 새 동네 잔디와 이어져요(연못가에 형광 풀 조각이 남던 것)
 def split(poly, y, col, cell, far_cell=14.0):
     fill(W, poly.intersection(CORE), y, col, cell); fill(F, poly.difference(CORE), y, col, far_cell)
-split(ROADS, 0.0, ASPH, 6.0); split(g_pave, YP, PAVE, 5.0); split(prom, YP, WARM, 5.0); split(bike, YP, soft("#a8594b", "#99503f", .8), 5.0); split(lawns, YP + .04, GR, 5.0); split(PARK, .02, ASPH, 7.0); split(grn, GY, GRN, 6.0, 12.0); fill(F, CORE.boundary.buffer(1.2).intersection(grn), lambda x, z: GY(x, z) - .10, GRN, 6.0)   # 촘촘한 풀밭과 성긴 풀밭이 만나는 금 아래를 받쳐요
+split(ROADS, 0.0, ASPH, 6.0); split(g_pave, YP, PAVE, 5.0); split(prom, YP, WARM, 5.0); split(bike, YP, soft("#a8594b", "#99503f", .8), 5.0); split(lawns, YP + .04, turf_(GR), 5.0); split(PARK, .02, ASPH, 7.0); split(grn, GY, turf_(GRN), 6.0, 12.0); fill(F, CORE.boundary.buffer(1.2).intersection(grn), lambda x, z: GY(x, z) - .10, turf_(GRN), 6.0)   # 촘촘한 풀밭과 성긴 풀밭이 만나는 금 아래를 받쳐요
 fill(W, bell_disc, YP + .30, soft("#c4c2be", "#aca9a4", .8), 4.0)
 def edge(g, y, col, dn=.55):
     """땅 조각의 옆면: 높이가 다른 조각이 만나는 자리(보도와 찻길, 잔디와 찻길) 사이로 밑의 물이 비치지 않게 아래로 내린 턱"""
@@ -650,7 +651,7 @@ def terminal(m, v):
             for t in (1.9, 3.4): (m.beam(T3(p[0], y + t, p[1]), T3(q[0], y + t, q[1]), .06, .06, hx("#dfe4e6")) if t < band0 - .3 else None)
         a0, b0 = rp(a, 0, IN), rp(b, 0, IN); hi0, hi1 = h0 - .7, h1 - .7                                                                                          # 지붕과 안쪽 벽
         v.quad(T3(p[0], y + h0 - .2, p[1]), T3(q[0], y + h1 - .2, q[1]), T3(b0[0], y + hi1, b0[1]), T3(a0[0], y + hi0, a0[1]), hx("#cfd3d2") if i % 2 else hx("#c6cbca")); v.quad(T3(a0[0], y, a0[1]), T3(b0[0], y, b0[1]), T3(b0[0], y + hi1, b0[1]), T3(a0[0], y + hi0, a0[1]), hx("#7ba6bf") if i % 4 else hx("#d9dcda")); v.beam(T3(a0[0], y + hi0 + .5, a0[1]), T3(b0[0], y + hi1 + .5, b0[1]), .08, .08, STEEL); v.beam(T3(a0[0], y + hi0, a0[1]), T3(a0[0], y + hi0 + .5, a0[1]), .06, .06, STEEL)
-    lawn = Polygon([tuple(rp(a, -1, IN)) for a in A[:-1]]); fill(v, lawn, YP + .05, GR, 6.0); fill(v, lawn.buffer(1.0).difference(lawn), YP + .04, hx("#b06a45"), 6.0)
+    lawn = Polygon([tuple(rp(a, -1, IN)) for a in A[:-1]]); fill(v, lawn, YP + .05, turf_(GR), 6.0); fill(v, lawn.buffer(1.0).difference(lawn), YP + .04, hx("#b06a45"), 6.0)
     # 출입문 처마와 이름
     for ac, ty in ((1.75, 1), (4.45, -1)):
         c = rp(ac, 2.4); d = rp(ac + .05) - rp(ac - .05); yw = yaw_of(*d); m.box((c[0], YP + 3.5, c[1]), (9.0, .26, 4.6), hx("#eceeed"), yaw=yw, top=hx("#d5d8d8"))
@@ -762,7 +763,9 @@ def solar(a, b, w=11.0, m=F):
     a, b = np.array(a, float), np.array(b, float); d = (b - a) / np.linalg.norm(b - a); n = np.array([-d[1], d[0]]); L = np.linalg.norm(b - a); k = int(L / 2.6); yw = yaw_of(*d); H = lambda i: 3.7 + .32 * math.sin(i * .9)
     for i in range(k):
         p, q = a + d * L * i / k, a + d * L * (i + 1) / k; h0, h1 = H(i), H(i + 1); e = [T3(*(p - n * w / 2).tolist()[:1], h0 + .7, (p - n * w / 2)[1]), T3((q - n * w / 2)[0], h1 + .7, (q - n * w / 2)[1]), T3((q + n * w / 2)[0], h1, (q + n * w / 2)[1]), T3((p + n * w / 2)[0], h0, (p + n * w / 2)[1])]
-        m.quad(*e, hx("#22344a")); [m.beam(e[0] + (e[3] - e[0]) * t + T3(0, .03, 0), e[1] + (e[2] - e[1]) * t + T3(0, .03, 0), .07, .04, hx("#8fa3b2")) for t in (.02, .25, .5, .75, .98)]; m.beam(e[3] - T3(0, .12, 0), e[2] - T3(0, .12, 0), .12, .30, RB_[i % 7])
+        m.quad(*e, hx("#22344a")); o_ = T3(0, .10, 0); m.quad(e[3] - o_, e[2] - o_, e[1] - o_, e[0] - o_, tagged(hx("#c3c9cc"), 116))       # 밑면: 밝은 회색 뒤판과 가로·세로 뼈대(짙은 판 한 겹이라 주차장 지붕 밑이 새까맣던 것)
+        for t in (.14, .38, .62, .86): m.beam(e[0] + (e[3] - e[0]) * t - T3(0, .17, 0), e[1] + (e[2] - e[1]) * t - T3(0, .17, 0), .08, .14, STEEL)
+        m.beam(e[0] - T3(0, .26, 0), e[3] - T3(0, .26, 0), .10, .16, STEEL); [m.beam(e[0] + (e[3] - e[0]) * t + T3(0, .03, 0), e[1] + (e[2] - e[1]) * t + T3(0, .03, 0), .07, .04, hx("#8fa3b2")) for t in (.02, .25, .5, .75, .98)]; m.beam(e[3] - T3(0, .12, 0), e[2] - T3(0, .12, 0), .12, .30, RB_[i % 7])
         if i % 3 == 0: c = p; m.box((c[0], 0, c[1]), (.28, h0 + .3, .28), STEEL, yaw=yw)
     for s in (-1, 1): p = a + d * 2.0 + n * s * 2.75; CARS.append([round(p[0], 1), round(p[1], 1), round(math.degrees(yw), 1), int(L / 2.55) - 2, int(rnd.i(7)), .02])
 for a, b in (((-76, 97), (14, 67)), ((-61, 110), (21, 82)), ((-44.5, 123.5), (26, 98)), ((40, 57), (82, 43)), ((45, 73), (90, 58)), ((50, 88.5), (96, 73))): solar(a, b)
@@ -819,7 +822,7 @@ turbine()
 CANAL = Polygon([(-484, 22), (-470, 4)] + BANK[1:] + QUAY[1:] + [(60, -72), (41, -118), (300, -205), (900, -405), (1420, -575), (1660, -610), (3600, -900), (3600, -985), (1660, -700), (1500, -1015), (900, -823), (71, -549), (-343, -412), (-254, -189), (-484, -121), (-500, -106), (-566, -66), (-552, -44)]).buffer(0)
 fill(L_, CANAL, Y1, WATER_C, 60.0)
 NLAND = Polygon([(-343, -412), (71, -549), (900, -823), (1500, -1015), (1660, -700), (3600, -985), (3600, -3200), (-1700, -3200), (-1900, -900), (-1250, -339), (-657, -342), (-600, -330)]); SLAND = Polygon([(430, 500), (430, -248), (900, -405), (1420, -575), (1660, -610), (3600, -900), (3600, 4200), (-900, 4200), (-900, 1040), (-446, 850), (-206, 752), (60, 660), (60, 545)])
-FG = lambda x, z: mix(hx("#8b9a68"), hx("#a39c86"), soft_t(x, z, 6)); fill(L_, NLAND, -.1, FG, 110.0); fill(L_, SLAND, -.1, FG, 110.0)
+FG = lambda x, z: mix(hx("#8b9a68"), hx("#a39c86"), soft_t(x, z, 6)); fill(L_, NLAND, -.1, turf_(FG), 110.0); fill(L_, SLAND, -.1, turf_(FG), 110.0)
 HWY = [(1500, 170), (794, 380), (434, 490), (144, 600), (-206, 712), (-446, 806), (-790, 938)]; hw = ribbon_poly(HWY, 46); fill(L_, hw.buffer(16), -.05, hx("#7f8a62"), 60.0)
 for a, b in zip(HWY, HWY[1:]): a, b = np.array(a, float), np.array(b, float); d = (b - a) / np.linalg.norm(b - a); n = np.array([-d[1], d[0]]); [F.quad(T3((a + n * o0)[0], 2.6 + h, (a + n * o0)[1]), T3((b + n * o0)[0], 2.6 + h, (b + n * o0)[1]), T3((b + n * o1)[0], 2.6 + h2, (b + n * o1)[1]), T3((a + n * o1)[0], 2.6 + h2, (a + n * o1)[1]), c) for o0, o1, h, h2, c in ((-34, -20, -2.7, 0, hx("#7f8a62")), (-20, 20, 0, 0, hx("#66696c")), (20, 34, 0, -2.7, hx("#7f8a62")), (-.8, .8, .1, .1, hx("#d8d6cc")))]
 # 갯벌: 회갈색, 둑에서 멀어지며 낮아져 바다에 잠겨요

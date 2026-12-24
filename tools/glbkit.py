@@ -285,14 +285,13 @@ def foliage_on(): return os.environ.get("FOLIAGE") in ("1", "2")
 def map_foliage(): return os.environ.get("FOLIAGE") == "2"
 
 
-def tree_mark(m, x, y, z, h, kind, post=False):                       # 줄기 기둥은 세우지 않아요(먼 나무가 사라지면 기둥만 남아요): 부딪히는 자리는 walk-3d.js 가 나무 목록으로 막아요
+def tree_mark(m, x, y, z, h, kind, post=False):                       # 줄기 기둥은 세우지 않아요(먼 나무가 사라지면 기둥만 말뚝처럼 남아요, post 는 옛 호출을 위해 남긴 이름): 부딪히는 자리는 walk-3d.js 가 나무 목록으로 막아요
     col = [_FR, _FG, 0.25 + FOL_KINDS.index(kind) / 100]
     m.tri((x, y, z), (x, y + h, z), (x + 0.013, y, z), col)
-    if post: m.cyl((x, z), 0.11, 0.08, y - 0.2, y + 1.0, hexcol("#6b5a4a"), seg=5, cap=False)
 
 
 def bush_mark(m, x, y, z, r, kind="shrub", ratio=0.85):
-    col = [_FR, _FG, 0.65 + ["azalea", "shrub", "hedge", "grass", "bed", "planter"].index(kind) / 100]
+    col = [_FR, _FG, 0.65 + ["azalea", "shrub", "hedge", "grass", "bed", "planter", "reed"].index(kind) / 100]
     m.tri((x, y, z), (x, y + r * ratio, z), (x + r, y, z), col)
 
 
@@ -356,12 +355,12 @@ def tree(m, x, z, rng, kind="round", h=None, y0=0.0, trunk="#6b4f37"):
 
 def ribbon(m, pts, w, y, col, col2=None, hfun=None):
     """점들을 잇는 폭 w 의 띠 (길, 물길). hfun(x, z) 를 주면 땅 높이를 따라갑니다."""
-    P = np.array(pts, float)
+    P = np.array(pts, float); D = P[1:] - P[:-1]; D = D / np.maximum(np.linalg.norm(D, axis=1), 1e-6)[:, None]; N = np.stack([-D[:, 1], D[:, 0]], 1); E = []
+    for k in range(len(P)):                          # 마디마다 폭 방향을 하나로: 굽이에서 칸 사이가 벌어지지 않고, 양 가장자리는 저마다 제 땅 높이를 따라요
+        n = N[min(k, len(N) - 1)] + N[max(k - 1, 0)]; l = np.linalg.norm(n); n = N[min(k, len(N) - 1)] if l < .3 else n / l; n = n * min(1.6, 1 / max(.3, float(n @ N[min(k, len(N) - 1)]))) * w / 2; E.append((P[k] - n, P[k] + n))
+    h = lambda q: y + (hfun(*q) if hfun else 0); V_ = lambda q: np.array([q[0], h(q), q[1]])
     for k in range(len(P) - 1):
-        a, b = P[k], P[k + 1]; d = (b - a) / max(np.linalg.norm(b - a), 1e-6); n = np.array([-d[1], d[0]]) * w / 2
-        ya = y + (hfun(*a) if hfun else 0); yb = y + (hfun(*b) if hfun else 0)
-        Q = [np.array([a[0] - n[0], ya, a[1] - n[1]]), np.array([b[0] - n[0], yb, b[1] - n[1]]),
-             np.array([b[0] + n[0], yb, b[1] + n[1]]), np.array([a[0] + n[0], ya, a[1] + n[1]])]
+        Q = [V_(E[k][0]), V_(E[k + 1][0]), V_(E[k + 1][1]), V_(E[k][1])]
         if col2 is None: m.quad(*Q, col); continue
         i0 = len(m.p); m.p += Q                     # col2 가 있으면 칸마다 번갈지 않고 꼭짓점마다 부드럽게 섞어요
         m.c += [mix(col, col2, _soft(q[0], q[2], 2.5)) for q in Q]; m.i += [i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3]

@@ -9,6 +9,7 @@
 사용: FOLIAGE=1 python make_walk_dohobu.py ../assets/walk/dohobu.glb   (빨리 보기: DH_FAST=1)
 """
 import os, sys, math
+import shapely
 import numpy as np
 os.environ.setdefault("FOLIAGE", "1")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -79,7 +80,7 @@ def _tris(p):
     e = list(p.exterior.coords)[:-1]
     if len(e) < 3: return []
     if p.convex_hull.area - p.area < 1e-6 and not p.interiors: return [(e[0], e[k], e[k + 1]) for k in range(1, len(e) - 1)]
-    return [list(t.exterior.coords)[:3] for t in triangulate(p) if t.area > 1e-6 and p.contains(t.representative_point())]
+    return [list(t.exterior.coords)[:3] for t in shapely.constrained_delaunay_triangles(p).geoms if t.area > 1e-7]                  # 오목한 조각도 변을 지켜 나눠요(세모꼴 구멍이 나지 않게)
 def surface(m, poly, hf, cf, step=2.0):
     if poly.is_empty: return
     x0, z0, x1, z1 = poly.bounds; PP = prep(poly); idx = {}
@@ -713,7 +714,7 @@ def edu(x, z, w, d, h):
             for f in range(n): F.rect(q, a, b, f * fl + .75 if f or k % 4 else .1, f * fl + 2.6, .03, GL); F.bar(q, a, b, f * fl + 2.6, f * fl + 2.72, .0, .10, WD); [F.bar(q, a + (b - a) * t - .03, a + (b - a) * t + .03, f * fl + .75, f * fl + 2.6, .02, .10, WD) for t in (.0, .25, .5, .75, 1.0)]
         for f in range(1, n): F.bar(q, 0, F.w, f * fl - .12, f * fl + .12, .0, .08, M("#b9ac98", "stone"))
     put(FAR, q, x, y, z, 0)
-for e_ in EDU: edu(*e_)
+for e_ in (): edu(*e_)                                                        # 전수교육관 자리는 둘레 동네(make_town.py dohobu)가 지도의 건물로 세워요: 어림 상자는 경계에 벽 한 장만 남아 뺐어요
 sign("전수교육관", Fr(92.8, 36.1, 90), 0, N(92, 36) + 5.6, 11.12, 4.2, .7, bg="#5a4636", fg="#f7efe0", edge="#5a4636")
 BLK = []; COLS = ["c9b79a", "b5775c", "d9d2c3", "a9604a", "c4c0b5", "e0d6c4", "9fa6a8", "b98f6f", "d3c39f"]
 BK = unary_union([KEEP.buffer(.5), WOODS, rect(74, 114, 4, 72)]); BP = prep(BK); placed = []
@@ -749,7 +750,20 @@ def stadium(m):
 stadium(FAR)
 for a_, b_h in ((0, 34), (9, 26)): FAR.beam(V(-900 + a_, HF(-900, 900) - 2, 900), V(-900 + a_, HF(-900, 900) + b_h, 900), 1.0, 1.0, M("#c9cdcf", "plain"))                                                        # 문학산 꼭대기의 통신탑
 for k in range(6): a = -.5 + k * 1.05; x, z = 560 + 96 * math.cos(a), 300 + 96 * math.sin(a); FAR.beam(V(x, 0, z), V(x, 44, z), 1.4, 1.4, M("#d9dcdb", "plain")); FAR.box((x, 44, z), (11, 7, 2.0), M("#e6e8e6", "plain"), yaw=-a + math.pi / 2)                  # 야구장 조명탑
-for k in range(28): a, b = 2 * math.pi * k / 28, 2 * math.pi * (k + 1) / 28; q = lambda t, r_, y: V(560 + r_ * math.cos(t), y, 300 + r_ * math.sin(t)); FAR.quad(q(a, 78, 0), q(b, 78, 0), q(b, 90, 22), q(a, 90, 22), M("#c4c6c2", "plain")); FAR.quad(q(b, 90, 22), q(a, 90, 22), q(a, 56, 3), q(b, 56, 3), M("#5f7f9a", "plain"))
+def ballpark(cx, cz):
+    """야구장 바깥: 위로 벌어지는 관중석 밑동에 세로 기둥과 층마다 트인 복도, 유리 출입구, 흰 처마"""
+    q = lambda t, r_, y: V(cx + r_ * math.cos(t), y, cz + r_ * math.sin(t)); n = 56; an = [2 * math.pi * k / n for k in range(n + 1)]; rr = lambda y: 78 + 12 * y / 22; W1, W2, DK, GL_, CO_ = M("#e4e5e1", "plain"), M("#c9ccc9", "plain"), M("#33404a", "plain"), M("#4f7186", "plain"), M("#a9b0b2", "plain")
+    for k in range(n):
+        a, b = an[k], an[k + 1]
+        for y0, y1, c, d in ((0, .8, CO_, 0), (.8, 4.6, GL_ if k % 7 in (2, 3, 4) else W2, -.5), (4.6, 6.0, W1, .3), (6.0, 9.4, DK, -1.8), (9.4, 10.8, W1, .3), (10.8, 14.4, DK, -1.8), (14.4, 16.2, W1, .3), (16.2, 21.0, CO_ if k % 2 else W2, 0), (21.0, 22.4, W1, .7)):
+            FAR.quad(q(a, rr(y0) + d, y0), q(b, rr(y0) + d, y0), q(b, rr(y1) + d, y1), q(a, rr(y1) + d, y1), c)
+        for y, c in ((4.6, CO_), (9.4, CO_), (14.4, CO_)): FAR.quad(q(a, rr(y) - 1.9, y), q(b, rr(y) - 1.9, y), q(b, rr(y) + .3, y), q(a, rr(y) + .3, y), c); FAR.quad(q(b, rr(y) - 1.9, y), q(a, rr(y) - 1.9, y), q(a, rr(y) + .3, y), q(b, rr(y) + .3, y), c)
+        FAR.beam(q(a, rr(0) + .5, 0), q(a, rr(21) + .5, 21), .7, .9, W1)
+        if k % 7 in (2, 3, 4): FAR.beam(q((a + b) / 2, rr(2) - .1, .8), q((a + b) / 2, rr(4.6) - .1, 4.6), .16, .2, W1)
+        if k % 7 == 2: FAR.quad(q(a, rr(5) + .2, 5.0), q(an[(k + 3) % n] if k + 3 <= n else a, rr(5) + .2, 5.0), q(an[(k + 3) % n] if k + 3 <= n else a, rr(5) + 5.0, 4.7), q(a, rr(5) + 5.0, 4.7), M("#c8452f", "plain")); FAR.quad(q(an[(k + 3) % n] if k + 3 <= n else a, rr(5) + .2, 4.9), q(a, rr(5) + .2, 4.9), q(a, rr(5) + 5.0, 4.6), q(an[(k + 3) % n] if k + 3 <= n else a, rr(5) + 5.0, 4.6), M("#a83826", "plain"))
+        FAR.quad(q(b, 90.6, 22.4), q(a, 90.6, 22.4), q(a, 56, 3), q(b, 56, 3), M("#5f7f9a" if k % 8 < 4 else "#7d9ab0", "plain"))
+    for a in (math.pi, math.pi * 1.25, math.pi * .75): SIGNS.append({"t": "야구장", "s": "", "at": [round(cx + (rr(18.6) + 1.2) * math.cos(a), 2), 18.6, round(cz + (rr(18.6) + 1.2) * math.sin(a), 2)], "yaw": round(math.pi / 2 - a, 4), "w": 15.0, "h": 3.6, "bg": "#1f4f86", "fg": "#ffffff", "edge": "#1f4f86"})
+ballpark(560, 300)
 # 먼 땅
 def far_c(x, z):
     h = HW(x, z); t = soft_t(x * .2, z * .2, .5); f = mix(H_("#47633a"), H_("#66803f"), float(np.clip(soft_t(x * .06, z * .06, 1.0) * .7 + soft_t(x * .3, z * .3, 1.0) * .4, 0, 1))); p = mix(H_("#9a968a"), H_("#a5a28f"), t); return mix(p, f, float(sstep(10, 26, h)))

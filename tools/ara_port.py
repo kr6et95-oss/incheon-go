@@ -70,7 +70,7 @@ def make(g):
         for sg in (-1, 1):                                                   # 옆벽
             nn = WT * sg; f = Fr(fr.uv(sg * hl, 0), np.array([nn[1], -nn[0]]), nn); rg = y + H + Wd * .07; f.box(G, -hw, hw, y - 1.0, y + 1.15, -.2, .06, w2, skip="b")
             G.quad(f.p(-hw, y + 1.15, 0), f.p(0, y + 1.15, 0), f.p(0, rg, 0), f.p(-hw, y + H, 0), wl); G.quad(f.p(0, y + 1.15, 0), f.p(hw, y + 1.15, 0), f.p(hw, y + H, 0), f.p(0, rg, 0), wl); f.box(G, -hw, hw, y + H - 1.7, y + H - 1.0, 0, .07, bnd, skip="b"); W.sign(f, 0, y + H - 3.6, .1, 4.4, 2.0, f"{no}동", ("#f4f6f4", "#1f4f7c")); f.box(G, -hw + 2.2, -hw + 3.5, y - .2, y + 2.3, .02, .1, PL("#4a5a66"), skip="b")
-            for e in (-hw + 5, 0, hw - 5): f.box(DT, e - .07, e + .07, y - .4, y + H, .06, .2, PL("#aab0b0"))
+            for e in (-hw + 5, 3.1, hw - 5): f.box(DT, e - .07, e + .07, y - .4, y + H, .06, .2, PL("#aab0b0"))
         for sg in (-1, 1):
             Pq = lambda x, u: fr.p(x, y + H + .3 + Wd * .07 * (1 - abs(u)), u * (hw + .4)); m = max(2, int(L // 11))
             for k in range(m): x0, x1 = -hl - .3 + k * (L + .6) / m, -hl - .3 + (k + 1) * (L + .6) / m; q = [Pq(x0, sg), Pq(x1, sg), Pq(x1, 0), Pq(x0, 0)]; G.quad(*(q if sg > 0 else q[::-1]), M("#b9c1c3" if k % 2 else "#a9b3b6", "rib"))
@@ -95,7 +95,7 @@ def make(g):
                 cell = shapely.box(xi, zi, xi + cs, zi + cs)
                 if not bp.intersects(cell): continue
                 for q in polys_(band.intersection(cell)):
-                    for t_ in triangulate(q):
+                    for t_ in shapely.constrained_delaunay_triangles(q).geoms:
                         if t_.area < 1e-3 or not q.buffer(1e-6).contains(t_.representative_point()): continue
                         c = list(t_.exterior.coords)[:3]; A_, B_, C_ = (vy(*p_) for p_ in c); up = (B_[0][2] - A_[0][2]) * (C_[0][0] - A_[0][0]) - (B_[0][0] - A_[0][0]) * (C_[0][2] - A_[0][2]) > 0; q3 = (A_, B_, C_) if up else (A_, C_, B_); b_ = len(G.p); G.p += [v[0] for v in q3]; G.c += [v[1] for v in q3]; G.i += [b_, b_ + 1, b_ + 2]; nq += 1
         for u in np.arange(0, IE.length, 2.3):                               # 물가 풀과 부들

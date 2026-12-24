@@ -9,6 +9,7 @@
 사용: FOLIAGE=1 python make_walk_ganghwa.py ../assets/walk/ganghwa.glb
 """
 import os, sys, math, json
+import shapely
 import numpy as np
 os.environ.setdefault("FOLIAGE", "1")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -74,7 +75,7 @@ def _tris(p):
     e = list(p.exterior.coords)[:-1]
     if len(e) < 3: return []
     if p.convex_hull.area - p.area < 1e-6 and not p.interiors: return [(e[0], e[k], e[k + 1]) for k in range(1, len(e) - 1)]
-    return [list(t.exterior.coords)[:3] for t in triangulate(p) if t.area > 1e-6 and p.contains(t.representative_point())]
+    return [list(t.exterior.coords)[:3] for t in shapely.constrained_delaunay_triangles(p).geoms if t.area > 1e-7]                  # 오목한 조각도 변을 지켜 나눠요(세모꼴 구멍이 나지 않게)
 def surface(m, poly, hf, cf, step=2.0):
     if poly.is_empty: return
     x0, z0, x1, z1 = poly.bounds; PP = prep(poly); idx = {}

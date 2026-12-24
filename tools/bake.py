@@ -12,7 +12,7 @@ glbkit.save_small / Mesh.save 가 저장 직전에 부릅니다. 끄려면 환�
 import os
 import numpy as np
 
-BAKE_VERSION = "4-soft-leaf"                 # 굽는 방법이 바뀌면 올려요(glbkit 캐시가 옛 결과를 쓰지 않게)
+BAKE_VERSION = "5-tag-all"                 # 굽는 방법이 바뀌면 올려요(glbkit 캐시가 옛 결과를 쓰지 않게)
 
 def _fib_dirs(n):
     """하늘 반구에 고르게 퍼진 방향 n 개 (y > 0)."""
@@ -118,10 +118,13 @@ def bake(P, I, Ccols, name="model", N=None, tags_out=None):
     if tags_out is not None and os.environ.get("FOLIAGE") == "2":
         q = tags_out["tags"] != 255
         if q.any(): NN = None if N is None else np.asarray(N, float); aside = (T[q], C[q], None if NN is None else NN[q], tags_out["tags"][q]); T, C = T[~q], C[~q]; N = None if NN is None else NN[~q]
-    sd = subdivide(T, C, lmax=lmax, max_tris=int(n0 * grow) + extra, N=None if N is None else np.asarray(N, float))
+    tri_tag = tags_of(C).min(1) if tags_out is not None else None                 # 면마다 재질 번호 하나. 꼭짓점마다 색(번호)이 다른 면을 나누면 색이 섞여 번호가 사라지니, 넷째 자리에 실어 함께 나눠요
+    Cx = C if tri_tag is None else np.concatenate([C, np.repeat(np.repeat(tri_tag[:, None, None].astype(float), 3, 1), 1, 2)], 2)
+    sd = subdivide(T, Cx, lmax=lmax, max_tris=int(n0 * grow) + extra, N=None if N is None else np.asarray(N, float))
     T, C = sd[:2]; N = sd[2] if N is not None else None
+    if tri_tag is not None: tri_tag = np.round(C[:, 0, 3]).astype(np.uint8); C = C[..., :3]
     if aside is not None: T, C = np.concatenate([T, aside[0]]), np.concatenate([C, aside[1]]); N = None if N is None else np.concatenate([N, aside[2]])
-    if tags_out is not None: tags_out["tags"] = np.concatenate([np.full(len(T) - len(aside[0]), 255, np.uint8), aside[3]]) if aside is not None else tags_of(C).min(1)              # 잘게 나눈 뒤 다시 읽어요(한 면 안에서는 색이 같아 번호도 그대로)
+    if tags_out is not None: tags_out["tags"] = np.concatenate([np.full(len(T) - len(aside[0]), 255, np.uint8), aside[3]]) if aside is not None else tri_tag              # 잘게 나눈 뒤 다시 읽어요(한 면 안에서는 색이 같아 번호도 그대로)
     ao, pix = occlusion(T)
     # 같은 자리·같은 색 꼭짓점은 그늘 값도 평균을 내서 맞춥니다(그래야 저장할 때 하나로 묶임).
     key = np.concatenate([np.round(T.reshape(-1, 3) / max(pix * 0.25, 1e-3)), np.round(C.reshape(-1, 3) * 255)], 1)

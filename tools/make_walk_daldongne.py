@@ -42,7 +42,7 @@ C = {k: H(v) for k, v in dict(
     ash2="#b5ad9f", tire="#1f1f22", brick="#9a5a44", onggi="#5a3826", onggi2="#6b4430", lid="#4a3020", pole="#6b5a48", wire="#1d1e21",
     lamp="#fff1c2", shadeg="#3d5a46", paper="#efe7d2", bucket="#a7adb1", basin="#c8552e", green="#4f8a3a", green2="#3f7a32", pot="#b5643c",
     mural0="#1b2140", mural1="#2a2748", mural2="#4d3858", mural3="#8a5368", mural4="#c8715c", mural5="#e3a062",
-    hill1="#5a4460", hill2="#433550", hill3="#302a3f", winm="#f0c36a", moon="#f4e8bc", halo="#8f6e7c", star="#efe6cc", ceil="#161b33",
+    hill1="#6a5070", hill2="#52425f", hill3="#4a4058", winm="#f0c36a", moon="#f4e8bc", halo="#8f6e7c", star="#efe6cc", ceil="#161b33",
 ).items()}
 PLASTER = [H(c) for c in ("#ddd3bd", "#d2c7ae", "#e4dccb", "#c9c0aa", "#d8cdb4", "#cfc6b6")]
 PAINT = [H(c) for c in ("#b9cdb1", "#e2c9a0", "#d6d1c3", "#d9b8a5", "#c4cfa6")]
@@ -488,9 +488,12 @@ for k, (x, z, col) in enumerate(((-0.95, TPZ + 0.35, None), (-1.4, TPZ + 0.5, No
     bucket(W, x, 0.0, z, col=col)
 basin(W, -1.1, 0.0, TPZ + 1.25, r=0.4)
 YKX, YKZ = 1.55, TZ + 0.3                                                                 # 물지게(축대에 기대 세움)
-D.beam((YKX - 0.6, 1.25, YKZ), (YKX + 0.6, 1.25, YKZ), 0.06, 0.05, C["wood"])
-for v in (-0.5, 0.5):
-    D.beam((YKX + v, 1.25, YKZ), (YKX + v, 0.62, YKZ + 0.05), 0.01, 0.01, C["wire"]); bucket(D, YKX + v, 0.3, YKZ + 0.08, r=0.15, h=0.32)
+D.beam((YKX - 0.6, 0.98, YKZ), (YKX + 0.6, 0.98, YKZ), 0.06, 0.05, C["wood"])
+for v in (-0.28, 0.28):                                                                   # 받침대: 가위 다리 둘에 멜대를 걸쳐 두었어요
+    for w in (-1, 1): D.beam((YKX + v, 0.0, YKZ + w * 0.24), (YKX + v, 1.06, YKZ - w * 0.05), 0.045, 0.045, C["wood"])
+D.beam((YKX - 0.28, 0.42, YKZ + 0.12), (YKX + 0.28, 0.42, YKZ + 0.12), 0.035, 0.035, C["wood"])
+for v in (-0.52, 0.52):
+    D.beam((YKX + v, 0.96, YKZ), (YKX + v, 0.34, YKZ + 0.08), 0.014, 0.014, C["wire"]); bucket(D, YKX + v, 0.0, YKZ + 0.08, r=0.15, h=0.32)
 # 물 받으러 줄 선 사람들
 standing_person(W, -1.9, 0.0, TPZ + 0.75, 0.15, H("#d9cbb0"), H("#4a4e58"), skin=SKIN[0], hair=HAIR[1], style="bun", skirt=True, sleeve="long")
 bucket(W, -1.55, 0.0, TPZ + 0.95, col=H("#3f6fb5"))
@@ -580,8 +583,12 @@ for k, (x, z, yaw, sh, pa, kk) in enumerate(((-7.3, 12.3, math.pi / 2 - 0.5, "#3
 bx(D, -1.8, 1.8, 2.9, 3.5, LOBBY - 0.08, LOBBY + 0.06, H("#2b2f36"))                     # 골목 들어가는 문 위 현판
 for x in (-1.75, 1.6): bx(D, x, x + 0.15, 0.0, 2.95, LOBBY - 0.02, LOBBY + 0.1, H("#2b2f36"))
 sign("수도국산 달동네", (0.0, 3.2, LOBBY + 0.065), 0.0, 3.4, 0.55, bg="#2b2f36", fg="#f2e7c9", s="1960~70년대")
-bx(HALL, -1.3, 1.3, 0.0, 2.7, Z1 - 0.15, Z1 - 0.12, H("#101114"))                        # 들어온 문(남쪽 벽)
-bx(D, -1.45, 1.45, 2.7, 2.85, Z1 - 0.17, Z1 - 0.1, H("#5a5650"))
+bx(HALL, -1.42, 1.42, 0.0, 2.8, Z1 - 0.16, Z1 - 0.12, H("#8f8778"))                      # 들어온 문(남쪽 벽): 문틀 · 두 짝 문 · 창 · 손잡이
+for s_ in (-1, 1):
+    a_, b_ = sorted((s_ * 0.02, s_ * 1.28)); bx(HALL, a_, b_, 0.04, 2.66, Z1 - 0.21, Z1 - 0.16, H("#6f4f3a")); q0, q1 = sorted((s_ * 0.34, s_ * 1.02))
+    bx(D, q0 - 0.05, q1 + 0.05, 1.25, 2.35, Z1 - 0.225, Z1 - 0.21, H("#b9ad96")); bx(D, q0, q1, 1.30, 2.30, Z1 - 0.235, Z1 - 0.225, H("#f2d79a")); bx(D, (q0 + q1) / 2 - 0.02, (q0 + q1) / 2 + 0.02, 1.30, 2.30, Z1 - 0.245, Z1 - 0.235, H("#b9ad96")); bx(D, q0, q1, 1.78, 1.82, Z1 - 0.245, Z1 - 0.235, H("#b9ad96"))
+    bx(D, q0 - 0.05, q1 + 0.05, 0.30, 1.05, Z1 - 0.225, Z1 - 0.21, H("#7d5b43")); D.beam((s_ * 0.13, 0.95, Z1 - 0.29), (s_ * 0.13, 1.35, Z1 - 0.29), 0.035, 0.035, H("#d9c27a")); [D.beam((s_ * 0.13, yy, Z1 - 0.29), (s_ * 0.13, yy, Z1 - 0.20), 0.025, 0.025, H("#d9c27a")) for yy in (0.98, 1.32)]
+bx(D, -0.62, 0.62, 2.92, 3.28, Z1 - 0.2, Z1 - 0.1, H("#1f7a4a")); sign("나가는 곳", (0.0, 3.1, Z1 - 0.205), math.pi, 1.16, 0.32, bg="#1f8a52", fg="#ffffff")
 for x in (-14.0, -10.0, 8.0, 12.0): bench_low(W, x, 0.0, 15.8, 0.0, L=2.2)
 for x in (-16.0, 16.0): pot_plant(W, x, 0.0, 18.4, k=1.6)
 
@@ -598,16 +605,22 @@ for wi, (a, b, n_) in enumerate(WALLS):
     for i in range(nseg):
         t0, t1 = i / nseg, (i + 1) / nseg
         for (ya, ca), (yb, cb) in zip(SKY[:-1], SKY[1:]):
-            n0 = len(MU.p); MU.p += [mpt(a, b, n_, t0, ya, 0.04), mpt(a, b, n_, t1, ya, 0.04), mpt(a, b, n_, t1, yb, 0.04), mpt(a, b, n_, t0, yb, 0.04)]
+            n0 = len(MU.p); MU.p += [mpt(a, b, n_, t0, ya, 0.015), mpt(a, b, n_, t1, ya, 0.015), mpt(a, b, n_, t1, yb, 0.015), mpt(a, b, n_, t0, yb, 0.015)]
             MU.c += [ca, ca, cb, cb]; MU.i += [n0, n0 + 1, n0 + 2, n0, n0 + 2, n0 + 3]
     base_y = TY if wi == 1 else (0.0 if wi == 3 else None)
     for li, (col, off, hlo, hhi, wmin, wmax) in enumerate(((C["hill1"], 0.06, 4.4, 6.4, 1.4, 2.6), (C["hill2"], 0.08, 3.4, 5.1, 1.2, 2.2), (C["hill3"], 0.1, 2.6, 4.0, 1.1, 2.0))):
         s = 0.0
         while s < Lw - 0.3:
-            w_ = min(R.u(wmin, wmax), Lw - s); t0, t1 = s / Lw, (s + w_) / Lw
+            w_ = min(R.u(wmin, wmax), Lw - s); t0, t1 = s / Lw, min(1.0, (s + w_ + 0.17) / Lw)                 # 이웃 집과 살짝 겹쳐 하늘이 실금으로 비치지 않게
             hh = R.u(hlo, hhi) + 0.6 * math.sin(s * 0.21 + li + wi)                       # 산비탈처럼 높낮이
             MU.quad(mpt(a, b, n_, t0, 0.0, off), mpt(a, b, n_, t1, 0.0, off), mpt(a, b, n_, t1, hh, off), mpt(a, b, n_, t0, hh, off), col)
             MU.tri(mpt(a, b, n_, t0 - 0.06 / Lw, hh, off), mpt(a, b, n_, t1 + 0.06 / Lw, hh, off), mpt(a, b, n_, (t0 + t1) / 2, hh + R.u(0.25, 0.5), off), shade(col, 0.15))
+            if li == 2:                                                                   # 맨 앞줄 집: 밋밋한 벽이 되지 않게 돌 축대·처마·문·창틀을 그려 넣어요
+                q_ = lambda ta, tb, ya, yb, c_, o_=0.004: MU.quad(mpt(a, b, n_, ta, ya, off + o_), mpt(a, b, n_, tb, ya, off + o_), mpt(a, b, n_, tb, yb, off + o_), mpt(a, b, n_, ta, yb, off + o_), c_)
+                f_ = lambda u: t0 + (t1 - t0) * u; hb = 0.55 + 0.25 * math.sin(s * 1.7); q_(t0, t1, hh - 0.14, hh, shade(col, 0.45)); q_(t0, t1, 0.0, hb, mix(col, H("#6f675f"), 0.45))
+                for rr in range(3): [q_(f_((kk + 0.5 * (rr % 2)) / 5), f_((kk + 0.5 * (rr % 2)) / 5) + 0.02 / Lw, hb * rr / 3, hb * (rr + 1) / 3, shade(col, 0.35), 0.006) for kk in range(5)]; q_(t0, t1, hb * (rr + 1) / 3 - 0.02, hb * (rr + 1) / 3, shade(col, 0.35), 0.006)
+                dv, kz = (0.12, 0.62) if int(s * 3) % 2 else (0.66, 0.12); q_(f_(dv), f_(dv) + 0.62 / Lw, hb, hb + 1.45, mix(col, H("#7a5a44"), 0.55)); q_(f_(dv) + 0.05 / Lw, f_(dv) + 0.57 / Lw, hb + 0.75, hb + 1.35, mix(col, C["winm"], 0.55), 0.006)
+                q_(f_(kz) - 0.05 / Lw, f_(kz) + 0.55 / Lw, hb + 0.62, hb + 1.22, mix(col, H("#a89a86"), 0.5)); q_(f_(kz), f_(kz) + 0.5 / Lw, hb + 0.67, hb + 1.17, C["winm"] if int(s * 7) % 3 else shade(col, 0.3), 0.006); q_(f_(kz) + 0.235 / Lw, f_(kz) + 0.265 / Lw, hb + 0.67, hb + 1.17, mix(col, H("#a89a86"), 0.5), 0.008)
             for k in range(R.i(3)):                                                       # 불 켜진 작은 창
                 if R.chance(0.6):
                     tw = t0 + (t1 - t0) * R.u(0.2, 0.75); yw = hh - R.u(0.6, 1.4)
@@ -615,10 +628,10 @@ for wi, (a, b, n_) in enumerate(WALLS):
             s += w_ + R.u(0.0, 0.15)
     for k in range(int(Lw * 1.2)):                                                       # 별
         t = R.u(0.02, 0.98); y = R.u(8.2, HALL_H - 0.3); sz = R.u(0.04, 0.1)
-        MU.quad(mpt(a, b, n_, t, y, 0.05), mpt(a, b, n_, t + sz / Lw, y, 0.05), mpt(a, b, n_, t + sz / Lw, y + sz, 0.05), mpt(a, b, n_, t, y + sz, 0.05), C["star"])
+        MU.quad(mpt(a, b, n_, t, y, 0.03), mpt(a, b, n_, t + sz / Lw, y, 0.03), mpt(a, b, n_, t + sz / Lw, y + sz, 0.03), mpt(a, b, n_, t, y + sz, 0.03), C["star"])
 # 달: 북쪽 벽(윗동네 지붕 너머로 보여요) — 둥근 달 + 달무리
-MX, MY, MZ = 7.5, 8.2, Z0 + 0.12
-for r0, r1, col, off in ((2.5, 3.3, C["halo"], 0.0), (0.0, 2.05, C["moon"], 0.01)):
+MX, MY, MZ = 7.5, 8.2, Z0 + 0.036                                                      # 산동네 집 그림(0.06~)보다 뒤, 하늘보다 앞
+for r0, r1, col, off in ((2.0, 3.2, C["halo"], 0.0), (0.0, 2.05, C["moon"], 0.008)):
     for k in range(40):
         a0, a1 = 2 * math.pi * k / 40, 2 * math.pi * (k + 1) / 40
         p = lambda r, a: np.array([MX + r * math.cos(a), MY + r * math.sin(a), MZ + off])
@@ -627,8 +640,8 @@ for r0, r1, col, off in ((2.5, 3.3, C["halo"], 0.0), (0.0, 2.05, C["moon"], 0.01
 for (dx, dy, r) in ((-0.6, 0.4, 0.35), (0.5, -0.5, 0.45), (0.3, 0.8, 0.2)):              # 달 무늬
     for k in range(16):
         a0, a1 = 2 * math.pi * k / 16, 2 * math.pi * (k + 1) / 16
-        MU.tri(np.array([MX + dx, MY + dy, MZ + 0.02]), np.array([MX + dx + r * math.cos(a0), MY + dy + r * math.sin(a0), MZ + 0.02]),
-               np.array([MX + dx + r * math.cos(a1), MY + dy + r * math.sin(a1), MZ + 0.02]), H("#e5d7a6"))
+        MU.tri(np.array([MX + dx, MY + dy, MZ + 0.015]), np.array([MX + dx + r * math.cos(a0), MY + dy + r * math.sin(a0), MZ + 0.015]),
+               np.array([MX + dx + r * math.cos(a1), MY + dy + r * math.sin(a1), MZ + 0.015]), H("#e5d7a6"))
 CE.quad(np.array([X0, HALL_H, Z0]), np.array([X1, HALL_H, Z0]), np.array([X1, HALL_H, Z1]), np.array([X0, HALL_H, Z1]), C["ceil"])
 for k in range(220):
     x, z, sz = R.u(X0 + 0.5, X1 - 0.5), R.u(Z0 + 0.5, Z1 - 0.5), R.u(0.05, 0.13)

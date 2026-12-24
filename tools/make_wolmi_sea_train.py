@@ -146,9 +146,10 @@ for k, s in enumerate(ss):
     prev = sec
 
 # ── 기둥: 크림색 둥근 기둥 약 30 m 마다 (가는 길·오는 길이 나란한 곳은 한 기둥에 두 줄) ─────
+PIERXY = []                                                                                # 기둥 자리: 둘레 동네(make_town.py)가 차도 안에 섬을 두어 비켜 가게
 def pier(p, h, sd, width=0.0):
     """(다듬기) 모 죽인 받침 + 기둥 + 위 띠 + 망치머리(사다리꼴) 기둥머리 + 받침 패드 두 개."""
-    top = h + GB
+    top = h + GB; PIERXY.append((float(p[0]), float(p[1])))
     m.cyl((p[0], p[1]), 1.15, 1.15, -0.2, 0.12, C["foot"], seg=16); m.cyl((p[0], p[1]), 1.15, 0.86, 0.12, 0.3, C["foot"], seg=16, cap=False)
     m.cyl((p[0], p[1]), 0.78, 0.7, 0.25, top - 0.9, C["pier"], seg=16, cap=False)
     m.cyl((p[0], p[1]), 0.74, 0.74, top - 1.15, top - 0.95, C["pier2"], seg=16, cap=False)      # 위 띠

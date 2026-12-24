@@ -21,7 +21,7 @@ import make_walk_seatrain as E
 sys.argv = _argv
 from glbkit import Mesh, hexcol, blob, tree as _tree
 from harbor_props import Local, car_carrier, tug
-from walkkit import Rand, crowd_person, bench, tuft, place, car as car_mesh, cloth_flag, shade, tint
+from walkkit import Rand, crowd_person, bench, tuft, place, car as car_mesh, cloth_flag, taegukgi, shade, tint
 from figures import standing_person, SKIN, HAIR
 import harbor_props as HP
 from shapely.geometry import Polygon, Point, box as sbox
@@ -117,6 +117,14 @@ for va, vb in ((-59.2, -35.0), (-16.0, 4.6), (42.4, 59.2)):
     ps = [va + (vb - va) * k / round((vb - va) / 2.6) for k in range(round((vb - va) / 2.6) + 1)]
     for v in ps: S.box(-184.2, TOP, v, .09, 1.05, .09, K["line"])
     for y in (.55, 1.05): S.beam((-184.2, TOP + y, va), (-184.2, TOP + y, vb), .05, .05, K["line"])
+# 항구 쪽 끝과 그 밖에 물과 만나는 마당 가장자리: 난간(갑거 벽·문집·바깥 울타리가 맡지 않는 자리)
+_pits = unary_union([Lp(a - 1, C_["pv"][0] - 1, b + 1, C_["pv"][1] + 1) for C_ in (BIG, SMALL) for a, b in C_["pit"]])
+for (x0, z0), (x1, z1) in EDGES:
+    e0, e1 = np.array([x0, z0]), np.array([x1, z1]); Le = float(np.linalg.norm(e1 - e0)); mm = (e0 + e1) / 2; du, dz_ = mm[0] - OX, mm[1] - OZ; um, vm = du * CT + dz_ * ST, -du * ST + dz_ * CT
+    if Le < 1.2 or ZONE.exterior.distance(Point(*mm)) < 1.5 or _pits.contains(Point(*mm)) or um < -183 or any(abs(vm - q) < .8 and um < (140 if q == SMALL["v0"] else 252) - 2 for q in (BIG["v0"], BIG["v1"], SMALL["v0"], SMALL["v1"])): continue
+    nn = np.array([-(e1 - e0)[1], (e1 - e0)[0]]) / Le; nn = nn if DECK.contains(Point(*(mm + nn * .8))) else -nn; a0, a1 = e0 + nn * .6, e1 + nn * .6; q = max(1, int(round(Le / 2.6)))
+    for k in range(q + 1): p = a0 + (a1 - a0) * k / q; V.box((p[0], TOP, p[1]), (.09, 1.05, .09), K["line"], yaw=-TH)
+    for y in (.55, 1.05): V.beam((a0[0], TOP + y, a0[1]), (a1[0], TOP + y, a1[1]), .05, .05, K["line"])
 # 문집(구덩이) 둘레 난간
 for C_ in (BIG, SMALL):
     for a, b in C_["pit"]:
@@ -194,16 +202,36 @@ for f in range(2):                                                              
     S.box(TX - 14.0, TOP + 1.2 + f * 3.3, TV + 6.03, 16.0, 1.4, 0.06, K["glass"])
     S.box(TX - 23.03, TOP + 1.2 + f * 3.3, TV, 0.06, 1.4, 9.6, K["glass"])
 S.box(TX - 14.0, TOP + 3.05, TV + 6.05, 18.1, 0.25, 0.1, K["con2"]); S.box(TX - 23.05, TOP + 3.05, TV, 0.1, 0.25, 12.1, K["con2"])   # 층 사이 띠
+for f in range(2):                                                                                    # 사무동 창틀: 칸마다 흰 살과 창턱
+    for sg in (-1, 1):
+        for k in range(9): S.box(TX - 22.0 + k * 2.0, TOP + 1.2 + f * 3.3, TV + sg * 6.07, .10, 1.4, .10, K["white"])
+        for q in (0, 1.4): S.box(TX - 14.0, TOP + 1.16 + f * 3.3 + q, TV + sg * 6.07, 16.1, .08, .12, K["white"])
+        S.box(TX - 14.0, TOP + 1.02 + f * 3.3, TV + sg * 6.12, 16.4, .10, .26, K["con3"])
+    for k in range(6): S.box(TX - 23.07, TOP + 1.2 + f * 3.3, TV - 4.8 + k * 1.92, .10, 1.4, .10, K["white"])
+    for q in (0, 1.4): S.box(TX - 23.07, TOP + 1.16 + f * 3.3 + q, TV, .12, .08, 9.7, K["white"])
+S.box(TX - 14.0, TOP + 7.0, TV, 18.3, .55, 12.3, K["con3"]); S.box(TX - 14.0, TOP + 7.02, TV, 17.6, .56, 11.6, K["con2"])
 S.box(TX - 20.0, TOP, TV + 6.04, 1.3, 2.2, 0.08, K["steel2"])                                          # 출입문
+def win(u, v, w, h, y, sg, ax):
+    """벽에 붙은 창: 흰 틀, 가운데 살, 튀어나온 창턱. ax 0 = v 쪽을 보는 벽, 1 = u 쪽을 보는 벽"""
+    def b(du, dy, bw, bh, o, d, c): S.box(u + (du if ax == 0 else sg * o), y + dy, v + (sg * o if ax == 0 else du), bw if ax == 0 else d, bh, d if ax == 0 else bw, c)
+    b(0, 0, w, h, .02, .06, K["glass"])
+    for e in (-w / 2, 0, w / 2): b(e, 0, .08, h, .04, .10, K["white"])
+    for q in (0, h * .62, h): b(0, q - .04, w + .08, .08, .04, .10, K["white"])
+    b(0, -.12, w + .3, .10, .08, .22, K["con3"])
 def gate_house(u, v):
     SW.box(u, TOP, v, 12.0, 4.6, 7.0, K["house"], top=K["con2"])
-    for f in range(3): S.box(u - 5.4 + f * 5.4, TOP + 1.6, v - 3.53, 2.4, 1.4, 0.06, K["glass"])
+    for f in range(3):                                                                               # 창: 틀·창살·창턱이 있는 창을 앞뒤로, 옆에는 문과 작은 창
+        for sg in (-1, 1): win(u - 3.9 + f * 3.9, v + sg * 3.5, 2.2, 1.4, TOP + 1.6, sg, 0)
+    for sg in (-1, 1): win(u + sg * 6.0, v + 1.6, 1.4, 1.2, TOP + 1.7, sg, 1)
+    S.box(u - 6.05, TOP, v - 1.4, .10, 2.3, 1.3, H("#4b6b78")); S.box(u - 6.05, TOP + 2.3, v - 1.4, .22, .12, 1.6, K["con3"]); S.box(u + 6.05, TOP, v - 1.4, .10, 2.3, 1.3, H("#4b6b78")); S.box(u + 6.05, TOP + 2.3, v - 1.4, .22, .12, 1.6, K["con3"])
+    S.box(u, TOP + 4.35, v, 12.5, .28, 7.5, K["con3"]); S.box(u, TOP, v, 12.12, .55, 7.12, K["con2"])
     S.prism([(u - 2.6, v - 1.8), (u + 2.6, v - 1.8), (u + 2.6, v + 1.8), (u - 2.6, v + 1.8)], TOP + 4.6, TOP + 4.7, K["green"])
     for (a, b) in (((u - 2.6, v - 1.8), (u + 2.6, v - 1.8)), ((u + 2.6, v - 1.8), (u + 2.6, v + 1.8)), ((u + 2.6, v + 1.8), (u - 2.6, v + 1.8)), ((u - 2.6, v + 1.8), (u - 2.6, v - 1.8))):
         S.tri((a[0], TOP + 4.7, a[1]), (b[0], TOP + 4.7, b[1]), (u, TOP + 6.2, v), K["green"])            # 초록 피라미드 채광창
 for C_ in (BIG, SMALL):
     for g in (C_["gates"][1], C_["gates"][2]):
-        gate_house(g + 12.0, C_["v1"] + 9.0 if C_["dirn"] > 0 else C_["v0"] - 9.0)
+        gate_house((C_["gates"][0] + g) / 2 if C_ is SMALL and g < 0 else g + 12.0,      # 작은 갑거 서쪽: 홍보관 문 앞을 막지 않게 두 문집 사이에
+                   C_["v1"] + 9.0 if C_["dirn"] > 0 else C_["v0"] - 9.0)
 # 울타리: 갑문 마당이 둘레 땅과 만나는 곳 (옅은 초록 철망 울타리)
 ZB = ZONE.exterior
 for (x0, z0), (x1, z1) in EDGES:
@@ -242,10 +270,10 @@ def lawn(u0, v0, u1, v1, step=6.0):
     for ua in (u0, u1): S.box(ua, TOP, (v0 + v1) / 2, .16, .14, abs(v1 - v0), CURB)
     for _ in range(int((u1 - u0) * abs(v1 - v0) / 9)): x, z = L(rk.u(u0 + .4, u1 - .4), rk.u(min(v0, v1) + .4, max(v0, v1) - .4)); tuft(V, x, TOP + .05, z, rk, rk.pick([H("#8fae58"), H("#7a9a46"), H("#a3b566")]), h=rk.u(.14, .26), n=4)
 for a, b in ((-168, -146), (-127, -101), (-98, -34), (26, 58), (62, 104), (108, 160), (178, 222)): lawn(a, -.9, b, 3.3)
-def pave_band(u0, u1, v, w, c1, c2, seg=3.0):
+def pave_band(u0, u1, v, w, c1, c2, seg=12.0):
     n = int((u1 - u0) / seg)
     for k in range(n): a = u0 + (u1 - u0) * k / n; b = u0 + (u1 - u0) * (k + 1) / n; S.quad((a, TOP + .012, v - w / 2), (a, TOP + .012, v + w / 2), (b, TOP + .012, v + w / 2), (b, TOP + .012, v - w / 2), c1 if k % 2 else c2)
-pave_band(-180, 246, -8.6, 2.2, H("#b9674c"), H("#c4785c"))                                                 # 걷는 길: 붉은 띠
+pave_band(-180, 246, -8.6, 2.2, H("#bd6e52"), H("#be7054"))                                                 # 걷는 길: 붉은 띠
 pave_band(-180, 246, -14.4, .22, H("#e8c33a"), H("#e8c33a")); pave_band(-180, 246, 4.05, .22, H("#e8c33a"), H("#e8c33a"))
 for C_ in (BIG, SMALL):                                                                                      # 문이 지나는 자리: 노랑·검정 빗금
     for a, b in C_["pit"]:
@@ -281,8 +309,10 @@ def info(u, v, yaw, t_, s_, w=2.3, h=1.2, bg="#eef4f7"):
 for q in ((44.0, -13.9, 0, "갑문은 물 엘리베이터", "문을 닫고 → 물 높이를 맞추고 → 문을 열어요"), (-56.0, -13.9, 0, "인천항 갑문 안내", "큰 갑거 5만 t급 · 작은 갑거 1만 t급"), (112.0, -13.9, 0, "인천항에 오는 배", "자동차 운반선 · 벌크선 · 컨테이너선 · 여객선"),
           (-134.0, -13.9, 0, "왜 갑문이 필요할까?", "인천 바다는 밀물과 썰물 차이가 9 m를 넘기도 해요"), (190.0, -13.9, 0, "내항으로 가는 문", "문을 지나면 늘 물이 가득한 항구예요")): info(*q)
 # 유리 난간을 두른 나무 전망 데크: 큰 갑거 쪽으로 내다보는 자리
+DECKS_ = []
 for u0 in (34.0, 130.0):
-    for k in range(20): S.box(u0 + k * .5, TOP, 3.2, .46, .16, 3.4, tint(H("#9a6b45"), .05 * (k % 3)))
+    SW.box(u0 + 4.75, TOP - .05, 3.2, 10.0, .19, 3.4, H("#6b4a30")); DECKS_.append((u0 - .25, u0 + 9.75, 1.5, 4.9))                       # 밟고 서는 바닥(발이 묻히지 않게)
+    for k in range(20): S.box(u0 + k * .5, TOP + .10, 3.2, .46, .062, 3.4, tint(H("#9a6b45"), .05 * (k % 3)))
     for k in range(6): S.box(u0 - .2 + k * 2.0, TOP + .16, 4.75, .07, 1.05, .07, H("#9fb2be"))
     S.beam((u0 - .2, TOP + 1.2, 4.75), (u0 + 9.8, TOP + 1.2, 4.75), .08, .08, H("#d8e6ec"))
     for q in (2.0, 7.4): S.box(u0 + q, TOP + .16, 4.2, .16, 1.0, .16, H("#33475c")); S.box(u0 + q, TOP + 1.16, 4.35, .30, .26, .62, H("#3f6fb5"))
@@ -292,9 +322,9 @@ for u in np.arange(-160, 236, 22.0):
 def ring_buoy(u, v, sgn):                                                                                    # 난간에 건 구명 튜브
     for j in range(12):
         a0, a1 = 2 * math.pi * j / 12, 2 * math.pi * (j + 1) / 12; S.beam((u + .32 * math.cos(a0), TOP + .62 + .32 * math.sin(a0), v + sgn * .1), (u + .32 * math.cos(a1), TOP + .62 + .32 * math.sin(a1), v + sgn * .1), .12, .12, H("#e8452c") if j % 3 else H("#f6f6f2"))
-for u in np.arange(-170, 246, 37.0): ring_buoy(u, 5.5 - .7, -1); ring_buoy(u + 14, -17 + .7, 1)
+for u in np.arange(-170, 246, 37.0): ring_buoy(u, 5.5 - .7, -1); ring_buoy(min(u + 14, 243.0), -17 + .7, 1)
 # 구경 온 사람들: 섬 마당 산책로와 전망 데크, 기념 조형물 앞
-def visitor(u, v, yw=None): x, z = L(u, v); crowd_person(V, x, z, rk.u(0, 6.28) if yw is None else math.radians(yw) - TH, rk, y=TOP)
+def visitor(u, v, yw=None): x, z = L(u, v); crowd_person(V, x, z, rk.u(0, 6.28) if yw is None else math.radians(yw) - TH, rk, y=TOP + (.16 if any(a < u < b and c < v < d for a, b, c, d in DECKS_) else 0))
 for _ in range(34):
     u = rk.u(-172, 236)
     if -26 < u < -2: continue
@@ -309,7 +339,7 @@ for f in range(2):
     for sx in (-1, 1): S.box(HX + sx * 15.05, TOP + 1.2 + f * 3.9, HV, .1, 2.0, 7.5, H("#2f5468"))
 S.box(HX - 11.5, TOP, HV + 6.6, 5.0, .3, 2.6, H("#b9b4a8")); S.box(HX - 11.5, TOP + 3.4, HV + 6.8, 6.4, .28, 3.2, H("#1f56a0")); S.box(HX - 11.5, TOP + .3, HV + 5.62, 2.6, 2.7, .14, H("#3f6f84"))
 usign(HX + 2.0, HV + 5.6, TOP + 4.15, 9.0, .95, "인천항 갑문 홍보관", "", 0, "#eef0ec", "#1f56a0", "#eef0ec", .12)
-for k in range(3): S.beam((HX + 20 + k * 2.2, TOP, HV + 7), (HX + 20 + k * 2.2, TOP + 9, HV + 7), .12, .12, H("#d8e6ec")); fg = Mesh(); cloth_flag(fg, 2.2, 1.4, [H("#f6f6f2")] if k == 1 else [H("#1f56a0"), H("#2f9e6f")]); x, z = L(HX + 20 + k * 2.2, HV + 7); place(V, fg, x, TOP + 8.9, z, yaw=-TH)
+for k in range(3): S.beam((HX + 20 + k * 2.2, TOP, HV + 7), (HX + 20 + k * 2.2, TOP + 9, HV + 7), .12, .12, H("#d8e6ec")); fg = Mesh(); (taegukgi(fg, 2.25, 0, -1.45) if k == 1 else cloth_flag(fg, 2.2, 1.4, [H("#1f56a0"), H("#2f9e6f")])); x, z = L(HX + 20 + k * 2.2, HV + 7); place(V, fg, x, TOP + 8.9, z, yaw=-TH)
 CC_ = ["#e9e9e9", "#2b2f33", "#9aa3ab", "#7a1f1f", "#1f4f8f", "#c9ccd0"]
 def pcar(u, v, yaw=0): cm = Mesh(); car_mesh(cm, rk.pick(["sedan", "suv", "sedan"]), H(rk.pick(CC_))); x, z = L(u, v); place(V, cm, x, TOP, z, yaw=math.radians(yaw) - TH)
 for k in range(12):
@@ -344,7 +374,7 @@ E.tick("buildings")
 
 # ── 물: 내항(늘 높게)·썰물 갯벌 ────────────────────────────────────────────
 inner = max(E.water.geoms, key=lambda g: g.area)
-INNER_W = inner.difference(Lp(-600, -200, 239.5, 260)).buffer(0)
+INNER_W = unary_union([inner.difference(Lp(-600, -200, 239.5, 260)), Lp(127.2, SMALL["v0"], 250, SMALL["v1"]), inner.intersection(Lp(139.0, -200, 250, SMALL["v0"] + .5))]).difference(DECK).buffer(0)      # 작은 갑거는 마지막 문(u 124)부터 항구 쪽이 늘 가득한 내항 물이에요
 WATER = Mesh(); E.fill(WATER, INNER_W, 60.0, lambda x, z: IN, lambda x, z, y: H("#4f8fa6"))
 near = Point(OX, OZ).buffer(2600)
 FLAT = E.LAND.buffer(85).difference(E.LAND).difference(inner.buffer(4)).difference(ZONE).intersection(near).buffer(0)
@@ -361,7 +391,8 @@ def flat_col(x, z, y):
     k = min(1.0, (-2.2 - y) / 4.3); n = .5 + .5 * math.sin(x * .11 + 2 * math.sin(z * .07)) * math.sin(z * .13 + 1.4 * math.sin(x * .05)); c = HP_mix(HP_mix(K["mud"], K["mud2"], k), H("#857a62"), .42 * n)
     return HP_mix(c, H("#4c5552"), min(1.0, gully(x, z)) * .85)
 _fy = flat_y
-def flat_y(x, z): return _fy(x, z) - .28 * min(1.0, gully(x, z))
+LANE = Lp(-2600, -62, -150, 74)                                                             # 갑문으로 드나드는 뱃길: 썰물에도 깊어 배가 다녀요
+def flat_y(x, z): d_ = LANE.distance(Point(x, z)); return min(_fy(x, z) - .28 * min(1.0, gully(x, z)), -11.5 + d_ * .22)
 MUD = Mesh(); E.fill(MUD, FLAT, 7.0, flat_y, flat_col)
 E.tick("water · mudflat")
 
@@ -421,12 +452,12 @@ SPOTS = {
     "start": sp(-40.0, -9.0),
     "f-elevator": sp(40.0, -4.0),
     "f-tide": sp(28.0, 2.5),
-    "f-gate": sp(-92.0, 49.0),
+    "f-gate": [-449.9, TOP, 1165.0],
     "f-1974": sp(-24.0, -14.0),
-    "f-1918": sp(-170.0, -45.0),
+    "f-1918": [-509.8, TOP, 1134.8],
     "f-mud": sp(-178.0, -6.0),
     "board-ship": sp(246.0, 0.0),
-    "ship-off": sp(-172.0, 49.0),
+    "ship-off": sp(-170.0, -7.0),                                                 # 내린 뒤에도 처음 자리까지 걸어서 돌아올 수 있는 쪽 벽 위
 }
 SEATS = [{"id": "lockship", "label": "🚢 배 타고 갑문 지나기", "board": "board-ship", "parts": ["lk-ship"],
           # 지붕 가장자리(관제탑 쪽)에 앉아 앞쪽 아래로 갑거 벽과 물을 내려다봐요

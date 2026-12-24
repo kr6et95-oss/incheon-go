@@ -8,7 +8,7 @@ const WHITE = (() => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 
 /** 걷기 재질과 나무 재질이 함께 읽는 값 */
 export const wxUniforms = { uWet: { value: 0 }, uSnowK: { value: 0 }, uRainK: { value: 0 }, uCover: { value: WHITE }, uCoverBox: { value: new THREE.Vector4(0, 0, 0, 0) }, uSea: { value: new THREE.Vector4(0, 0, 0, 0) } };   // uSea: 가을빛 · 겨울(잎이 짐) · 벚꽃 없음 · 철쭉 없음
 export const WX_HEAD = `
-uniform vec4 uSea; uniform float uWet; uniform float uSnowK; uniform float uRainK; uniform sampler2D uCover; uniform vec4 uCoverBox;
+uniform vec4 uSea; uniform float uWet; uniform float uSnowK; uniform float uRainK; uniform sampler2D uCover; uniform vec4 uCoverBox; float wxTurf = 0.;   // wxTurf: 1 잔디라고 표시한 땅(빛깔을 어림하지 않고 철을 따라요) · -1 이미 철을 입힌 숲 지붕
 float wxHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float wxNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(wxHash(i), wxHash(i+vec2(1.,0.)), f.x), mix(wxHash(i+vec2(0.,1.)), wxHash(i+vec2(1.,1.)), f.x), f.y); }
 float wxOpen(vec3 w) {   // 하늘이 보이는 자리면 1, 지붕·나무 밑이면 0
@@ -16,7 +16,7 @@ float wxOpen(vec3 w) {   // 하늘이 보이는 자리면 1, 지붕·나무 밑�
   if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) return 1.; vec4 c = texture2D(uCover, uv); float top = (c.r * 65280. + c.g * 255.) * .01 - 60.; return 1. - smoothstep(.9, 1.7, top - w.y); }`;
 /** 법선이 정해진 뒤에 끼워요: 젖으면 짙고 매끈하게(웅덩이는 하늘이 비치게), 눈은 하늘을 보는 면에 소복이. water: 물인 곳(0/1) */
 export const wxSurface = (water = "0.") => `
-if (uSea.x + uSea.y > .01 && ${water} < .5) { float gr_ = diffuseColor.g / max(diffuseColor.r, .004), gb_ = diffuseColor.g / max(diffuseColor.b, .004), k_ = smoothstep(.98, 1.10, gr_) * smoothstep(1.22, 1.5, gb_) * (1. - smoothstep(.62, .75, diffuseColor.g)); if (k_ > .01) { float l_ = dot(diffuseColor.rgb, vec3(.33, .55, .12)), u_ = max(smoothstep(.52, .80, (vec4(normal, 0.) * viewMatrix).y), smoothstep(2.0, 2.5, gb_) * smoothstep(1.05, 1.16, gr_) * (1. - smoothstep(3.0, 3.6, gr_)));   // 뒤쪽: 둥근 덩이로 그린 먼 숲은 옆면까지 함께 물들어요
+if (uSea.x + uSea.y > .01 && ${water} < .5 && wxTurf > -.5) { float gr_ = diffuseColor.g / max(diffuseColor.r, .004), gb_ = diffuseColor.g / max(diffuseColor.b, .004), k_ = smoothstep(.98, 1.10, gr_) * smoothstep(1.22, 1.5, gb_) * (1. - smoothstep(.62, .75, diffuseColor.g)); k_ = max(k_, wxTurf); if (k_ > .01) { float l_ = dot(diffuseColor.rgb, vec3(.33, .55, .12)), u_ = max(smoothstep(.52, .80, (vec4(normal, 0.) * viewMatrix).y), smoothstep(2.0, 2.5, gb_) * smoothstep(1.05, 1.16, gr_) * (1. - smoothstep(3.0, 3.6, gr_))); u_ = max(u_, wxTurf);   // 뒤쪽: 둥근 덩이로 그린 먼 숲은 옆면까지 함께 물들어요
  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(1.36, 1.06, .58), vec3(1.18, 1.02, .66), wxNoise(vWalkPos.xz * .23 + 5.)) * l_ * .92, k_ * u_ * min(1., uSea.y * .88 + uSea.x * .35) * (.80 + .20 * wxNoise(vWalkPos.xz * .6))); } }   // 가을·겨울 잔디
 if (uWet + uSnowK > .001 && ${water} < .5) {
   vec3 wxN = normalize((vec4(normal, 0.) * viewMatrix).xyz); float wxO = wxOpen(vWalkPos), wxB = wxNoise(vWalkPos.xz * .42), wxF = wxNoise(vWalkPos.xz * 3.3), wxU = smoothstep(.45, .9, wxN.y);
@@ -30,10 +30,31 @@ if (uWet + uSnowK > .001 && ${water} < .5) {
   if (wxS > .3 && wxN.y > .8) { vec2 e_ = vec2(.12, 0.); float n0_ = wxNoise(vWalkPos.xz * 1.9), nx_ = wxNoise((vWalkPos.xz + e_.xy) * 1.9) - n0_, nz_ = wxNoise((vWalkPos.xz + e_.yx) * 1.9) - n0_; normal = normalize(normal + (viewMatrix * vec4(-nx_ * 1.1, 0., -nz_ * 1.1, 0.)).xyz * wxS); }
 }`;
 
+// 재질 번호로 고르는 땅의 결: 96 자연 바위(세 방향에서 본 얼룩·잔금·이끼라 가파른 면에서도 늘어지지 않아요) · 123 잔디. 옛 장면과 새 동네가 같은 결을 써요
+export const GROUND_TONES = `
+vec3 rockTone(vec3 c, vec3 q, vec3 n, float px) {
+  vec2 a = q.xz + q.y * vec2(.71, .53), b = vec2(q.y * 1.3 + q.x * .6, q.z - q.x * .5), d = vec2(q.x * .8 - q.z * .6 + q.y * .4, q.y * 1.1 + q.z * .3);
+  float big = wxNoise(a * .55 + 3.) * .6 + wxNoise(b * 1.3 + 11.) * .4, mid = wxNoise(a * 2.6) * .5 + wxNoise(d * 3.4 + 7.) * .5, near_ = 1. - smoothstep(.015, .06, px), crk = 1. - smoothstep(.06, .30, px);
+  c *= .72 + .36 * big + .24 * mid + near_ * ((wxNoise(a * 26.) - .5) * .30 + (wxNoise(b * 43.) - .5) * .20);
+  float cr = abs(wxNoise(d * .75 + wxNoise(a * 1.7) * .8 + 21.) - .5); c *= 1. - crk * .36 * (1. - smoothstep(.004, .020 + px * .3, cr)); c *= 1. + .05 * sin(q.y * 5. + wxNoise(q.xz * .6) * 6.);
+  c = mix(c, c * vec3(.80, 1.02, .72), smoothstep(.35, .85, n.y) * smoothstep(.48, .78, wxNoise(q.xz * 1.1 + 8.)) * .7); return c * mix(vec3(1.), vec3(.70, .76, .86), smoothstep(-.1, -.6, n.y));
+}
+vec3 turfTone(vec3 c, vec3 q, vec3 n, float px) {
+  wxTurf = 1.;
+  #define TSEE(w) (1. - smoothstep((w) * .34, (w) * 1.15, px))
+  vec2 g = q.xz, e = vec2(abs(n.x) > abs(n.z) ? q.z : q.x, q.y); float top = smoothstep(.62, .86, n.y), fine = 1. - smoothstep(.16, .62, px * 17.), blade = 0.;
+  if (fine > .01) { if (top > 0.) blade += top * max(wxNoise(mat2(.94, .34, -.34, .94) * g * vec2(47., 9.)), wxNoise(mat2(.26, .97, -.97, .26) * g * vec2(41., 8.) + 9.)); if (top < 1.) blade += (1. - top) * max(wxNoise(e * vec2(43., 7.)), wxNoise(e * vec2(31., 5.) + 23.)); }
+  float tuft = wxNoise(g * 11. + 3.) * .55 + wxNoise(g.yx * 5.3 + 17.) * .45, clump = wxNoise(g * 2.1 + 5.) * .6 + wxNoise(g.yx * .83 + 29.) * .4, dry = wxNoise(g * .47 + 61.) * .6 + wxNoise(g * 1.9 + 7.) * .4;
+  c *= .90 + .20 * clump + fine * (blade - .70) * .85 + TSEE(.16) * (tuft - .5) * .60 + TSEE(.45) * (wxNoise(g * 3.7 + 41.) - .5) * .26;
+  c = mix(c, c * vec3(1.30, 1.05, .82), .52 * smoothstep(.44, .84, dry + (tuft - .5) * .22)); return mix(c, c * vec3(.70, .84, .66), .50 * smoothstep(.56, .76, wxNoise(g * .9 + 83.) * .7 + tuft * .3));
+}`;
 // ── 옛 장면의 바닥·벽 결: 꼭짓점 색으로 재료를 어림해 풀잎·모래·보도블록·아스팔트·벽돌·돌담·나뭇결을 그려요 ──
 // 멀어지면 무늬가 한 픽셀보다 작아지기 전에 없애서 어른거리지 않아요.
 export const PLAIN_SURFACE = `
-float pl_pane = 0.;
+float pl_pane = 0.; int pl_t = 255;
+#ifdef USE_COLOR_ALPHA
+pl_t = int(vColor.a * 255. + .5);
+#endif
 #ifdef PANE
 pl_pane = step(.02, vPane.x);
 #endif
@@ -43,7 +64,13 @@ if (walkWater < .5 && pl_px < 1.6) {   // 한 화소가 1.6 m 를 넘는 먼 곳
   float pl_mx = max(pl_c.r, max(pl_c.g, pl_c.b)), pl_mn = min(pl_c.r, min(pl_c.g, pl_c.b)), pl_s = (pl_mx - pl_mn) / max(pl_mx, .001);
   #define PLSEE(w) (1. - smoothstep((w) * .35, (w) * 1.1, pl_px))
   float pl_big = wxNoise(pl_p * .11) * .6 + wxNoise(pl_p * .47 + 9.) * .4; bool pl_up = abs(pl_n.y) > .72 || (abs(pl_n.y) > .40 && pl_s > .30 && pl_c.g > pl_c.b * 1.3 && pl_c.r < pl_c.g * 1.35); vec2 pl_w = vec2(abs(pl_n.x) > abs(pl_n.z) ? vWalkPos.z : vWalkPos.x, vWalkPos.y);
-  if (pl_up) {
+  if (pl_t == 96) pl_c = rockTone(pl_c, vWalkPos, pl_n * sign(dot(pl_n, cameraPosition - vWalkPos)), pl_px); else if (pl_t == 123) pl_c = turfTone(pl_c, vWalkPos, abs(pl_n.y) * vec3(0., 1., 0.) + vec3(pl_n.x, 0., pl_n.z), pl_px);
+  else if (pl_t == 117 || pl_t == 110) {   // 나무 널: 117 가로결 · 110 세로결
+    vec2 q_ = pl_up ? pl_p : pl_w; if (pl_t == 110) q_ = q_.yx; float bd = q_.y / .15, id = floor(bd), e_ = min(fract(bd), 1. - fract(bd)) * .15, gr = wxNoise(vec2(q_.x * 2.1 + id * 7.3, q_.y * 46.));
+    pl_c *= .92 + .16 * wxHash(vec2(id, 3.)) + PLSEE(.03) * (gr - .5) * .34 + PLSEE(.12) * (wxNoise(vec2(q_.x * .7 + id, q_.y * 9.)) - .5) * .18; pl_c *= 1. - .42 * PLSEE(.12) * (1. - smoothstep(.003, .009 + pl_px, e_));
+  }
+  else if (pl_t == 116) pl_c *= .97 + .06 * pl_big;   // 116: 칠한 판·천장처럼 무늬 없이 매끈한 면
+  else if (pl_up) {
     if (pl_c.g > pl_c.r * 1.06 && pl_c.g > pl_c.b * 1.22) {   // 풀밭: 풀잎 획 + 포기 얼룩 + 마른 자리. 짙은 숲 바닥은 떨기나무와 그늘이 뭉글뭉글 — 둘 사이는 부드럽게 이어요
       float wood_ = smoothstep(1.18, 1.42, pl_c.g / max(pl_c.r, .001)) * smoothstep(1.2, 1.4, pl_c.g / max(pl_c.b, .001)) * (1. - smoothstep(.17, .23, pl_c.g)); vec3 base_ = pl_c;
       float tuft = wxNoise(pl_p * 8. + 3.), clump = wxNoise(pl_p * 1.7 + 5.), dry = wxNoise(pl_p * .5 + 61.), blade = max(wxNoise(mat2(.94, .34, -.34, .94) * pl_p * vec2(47., 9.)), wxNoise(mat2(.26, .97, -.97, .26) * pl_p * vec2(41., 8.) + 9.));

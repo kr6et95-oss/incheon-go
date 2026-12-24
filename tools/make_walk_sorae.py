@@ -11,7 +11,7 @@
 사용: python make_walk_sorae.py ../assets/walk/sorae.glb
 """
 import os, sys, numpy as np
-from glbkit import Mesh, hexcol, mix, save_parts
+from glbkit import Mesh, hexcol, mix, save_parts, tagged
 from figures import standing_person, seated_person, sphere, lathe, ellipsoid, tube, flat, frame, SKIN, HAIR, HAIR_STYLES
 from walkkit import (add_walkers, car, Rand, shade, tint, ground_rect, skirt, railing, tree, reeds, lamp, bench, crowd_person, buoy, tire,
                      crab_trap, net_pile, water_wheel, water_wheel_frame, salt_cart, fishing_boat, gull_body, gull_wing, windmill_tower, windmill_sails, track,
@@ -202,12 +202,18 @@ for s, F in ((-1, N), (1, S)):
     strip(F(MUD), F(QUAY), None, C["stone"], C["stone2"], ya=-0.62, yb=LAND, nz=3, xa=XA, xb=XB)
     strip(F(QUAY), F(QUAY + 0.5), LAND + 0.18, C["coping"], xa=XA, xb=XB)    # 갓돌
     strip(F(QUAY), F(QUAY), None, C["coping"], ya=LAND, yb=LAND + 0.18, xa=XA, xb=XB)  # 갓돌 옆면
-# 갯벌 위 물골과 젖은 자리, 칠면초(붉은 풀) 무더기
+CHILC = [hexcol(c) for c in ("#8f2f45", "#a63c4a", "#7a2a3e", "#b5524f", "#93485a")]
+_cr = np.random.default_rng(77)
+def chilmyeoncho(mm, x, y, z, r):
+    """칠면초 무더기: 한 뼘 남짓한 붉은 줄기가 빽빽이 서요(갯벌 위쪽과 습지에서 자라는 소금기 식물)."""
+    for _ in range(int(26 * r)):
+        a, d = _cr.uniform(0, 6.283), r * np.sqrt(_cr.uniform(0, 1)); bx, bz = x + np.cos(a) * d, z + np.sin(a) * d * .7; h = _cr.uniform(.12, .27) * (1.15 - .4 * d / r); w = h * .30; c = CHILC[_cr.integers(0, 5)]; q = _cr.uniform(0, 3.14); ux, uz = np.cos(q) * w, np.sin(q) * w; lx, lz = _cr.uniform(-.04, .04), _cr.uniform(-.04, .04)
+        for sx, sz in ((ux, uz), (-uz, ux)): mm.quad((bx - sx * .25, y, bz - sz * .25), (bx + sx * .25, y, bz + sz * .25), (bx + sx + lx, y + h, bz + sz + lz), (bx - sx + lx, y + h * .92, bz - sz + lz), c); mm.quad((bx + sx * .25, y, bz + sz * .25), (bx - sx * .25, y, bz - sz * .25), (bx - sx + lx, y + h * .92, bz - sz + lz), (bx + sx + lx, y + h, bz + sz + lz), c)
+# 갯벌 위 칠면초(붉은 풀) 무더기
 for _ in range(70):
     x = rnd.u(X0 + 5, X1 - 5); s = rnd.pick([-1, 1]); off = rnd.u(HW + 0.6, MUD - 0.8)
     z = zc(x) + s * off; y = WY - 0.05 + (off - HW) / (MUD - HW) * 0.43 + 0.02
-    col = C["mudwet"] if x < 100 else rnd.pick([C["chil"], C["chil2"], C["mudwet"]])
-    ellipsoid(m, (x, y, z), (rnd.u(0.8, 2.2), 0.03, rnd.u(0.4, 1.0)), rnd.u(0, 3), col, n=8, k=4)
+    if x > 60 and off > HW + 2.2: chilmyeoncho(m, x, y - .03, z, rnd.u(.7, 1.6))
 for _ in range(26):                                                          # 갯벌에 꽂힌 말뚝
     x = rnd.u(X0 + 5, X1 - 5); s = rnd.pick([-1, 1]); z = zc(x) + s * rnd.u(HW - 0.5, MUD - 1)
     m.cyl((x, z), 0.12, 0.1, WY - 0.3, WY + rnd.u(0.8, 1.6), hexcol("#5a4a3a"), seg=6)
@@ -282,12 +288,12 @@ for i in range(len(PX) - 1):
         if j > 0: ground_rect(m, xa, xb, PZ[j] - DK, PZ[j] + DK, LAND, C["dike"])
         salty = (i + j) % 3 == 0
         if salty:                                                            # 결정지: 검은 타일 바닥에 얕은 물, 하얀 소금 알갱이
-            ground_rect(m, xa, xb, za, zb, -0.05, hexcol("#5d6b72"), hexcol("#4e5b62"), step=1.0)
+            ground_rect(m, xa, xb, za, zb, -0.05, tagged(hexcol("#4a565c"), 116), tagged(hexcol("#414c52"), 116), step=1.0)
             for _ in range(36):
                 cx, cz = rnd.u(xa + 0.3, xb - 0.3), rnd.u(za + 0.3, zb - 0.3); e = rnd.u(0.08, 0.2)
                 m.box((cx, -0.05, cz), (e, 0.03, e * rnd.u(0.6, 1.4)), hexcol("#f4f4f0"), yaw=rnd.u(0, 3))
         else:                                                                # 증발지: 바닷물이 마르는 흙바닥
-            ground_rect(m, xa, xb, za, zb, -0.05, C["brine"], hexcol("#a9c4c9"), step=2.0)
+            ground_rect(m, xa, xb, za, zb, -0.05, tagged(hexcol("#8d9a94"), 116), tagged(hexcol("#7f8f8d"), 116), step=2.0)
         for a, b in (((xa, za), (xb, za)), ((xb, za), (xb, zb)), ((xb, zb), (xa, zb)), ((xa, zb), (xa, za))):
             skirt(m, [a, b], LAND, -0.05, hexcol("#7e6c52"))
         if salty:                                                            # 모아 놓은 소금 더미
@@ -368,6 +374,12 @@ for x, z, yaw, full in ((PX[2], -50.0 + DZ, np.pi / 2, True), (PX[5], -31.5 + DZ
     salt_cart(m, x, LAND, z, yaw, full)
 
 # 갈대 · 칠면초 (동쪽)
+BOARDS = [((XE + 6, zc(XE + 6) + 33), (160, 44)), ((160, 44), (225, 40))]
+def on_boards(x, z, r):
+    for (xa, za), (xb, zb) in BOARDS:
+        d = np.array([xb - xa, zb - za]); t = np.clip(((x - xa) * d[0] + (z - za) * d[1]) / (d @ d), 0, 1)
+        if np.hypot(x - xa - d[0] * t, z - za - d[1] * t) < r: return True
+    return False
 for _ in range(120):
     x = rnd.u(XE + 2, X1 - 2)
     if rnd.chance(0.5):
@@ -375,10 +387,11 @@ for _ in range(120):
     else:
         z = rnd.u(ZNE + 2, -59 + DZ)
         if any(np.hypot(x - a, z - b) < 4.5 for a, b in WINDMILLS) or any(abs(x - sx) < 11 and abs(z - (-67 + DZ)) < 6 for sx in (150, 198)): continue
+    if on_boards(x, z, 2.1): continue                                                       # 데크 길을 뚫고 자라지 않게
     reeds(m, x, z, rnd, n=rnd.i(5) + 6, y=LAND, h=rnd.u(1.1, 1.7))
-for _ in range(40):
+for _ in range(70):
     x = rnd.u(XE + 2, X1 - 2); z = rnd.u(zc(x) + 31, ZS - 2)
-    ellipsoid(m, (x, LAND, z), (rnd.u(0.6, 1.4), 0.12, rnd.u(0.5, 1.0)), rnd.u(0, 3), rnd.pick([C["chil"], C["chil2"]]), n=8, k=4)
+    if not on_boards(x, z, 2.3): chilmyeoncho(m, x, LAND - .02, z, rnd.u(.8, 1.8))
 # 갈대밭 나무 데크길 (남쪽)
 DW = 2.2; dz0 = zc(140) + 31
 for (xa, za), (xb, zb) in (((XE + 6, zc(XE + 6) + 33), (160, 44)), ((160, 44), (225, 40))):
@@ -451,13 +464,13 @@ def quay_rail(s, xa, xb, gaps):
             seg = []
         else: seg.append((x, zc(x) + s * (QUAY + 0.25)))
     if len(seg) > 1: railing(m, seg, LAND + 0.18, 1.0, C["rail"], post=3.0, w=0.06)
-quay_rail(-1, X0 + 1, X1 - 1, [p for p, s in PONTOONS if s == -1] + list(np.arange(BX - 1.5, BX + 15.1, 1.5)))   # 북쪽 비탈길 자리는 비움
+quay_rail(-1, XA + 1, XB - 1, [p for p, s in PONTOONS if s == -1] + list(np.arange(BX - 1.5, BX + 15.1, 1.5)))   # 북쪽 비탈길 자리는 비움
 railing(m, [(x, zc(x) - QUAY - 0.25) for x in np.arange(BX + 16.6, BX + 19.01, 0.6)], LAND + 0.18, 1.0, C["rail"], post=2.4, w=0.06)   # 비탈길 끝 ~ 난간 잇기
-quay_rail(1, X0 + 1, X1 - 1, [p for p, s in PONTOONS if s == 1] + [BX - 1.5, BX, BX + 1.5])
+quay_rail(1, XA + 1, XB - 1, [p for p, s in PONTOONS if s == 1] + [BX - 1.5, BX, BX + 1.5])
 
 # ── 부잔교(물 위에 뜬 다리)와 건널다리 ──────────────────────────────────
 PY = -0.45; POFF = 13.0; PL, PD = 16.0, 3.6
-FLAG = build(cloth_flag, 2.4, 1.5, [hexcol(c) for c in ("#e63946", "#f2c230", "#2a9d8f", "#3f6fb5", "#f4f4f0")])
+FLAG = build(cloth_flag, 2.4, 1.5, [hexcol(c) for c in ("#f4f4f0", "#c8312f", "#f4f4f0")])
 for k, (px, s) in enumerate(PONTOONS):
     pz = zc(px) + s * POFF
     m.box((px, PY - 0.35, pz), (PL, 0.35, PD), hexcol("#c9c6be"), top=hexcol("#d6d2c8"))

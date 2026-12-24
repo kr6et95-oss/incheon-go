@@ -101,9 +101,9 @@ export function createNote(api) {
     const n = api.world.grid.nearest(p[0], p[1], p[2] ?? hint, 30);
     return n ? [n[0], n[1], n[2]] : [p[0], p[1], p[2] ?? 0];
   }
-  function post(x, z, y, col) {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.3, 8), new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 }));
-    m.position.set(x, y + 1.15, z); m.castShadow = true; return m;
+  function post(x, z, y, col, h = 2.3) {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, h, 8), new THREE.MeshStandardMaterial({ color: col, roughness: 0.6 }));
+    m.position.set(x, y + h / 2, z); m.castShadow = true; return m;
   }
   function addMarker(kind, item, at) {
     const g = new THREE.Group(); const [x, z, y] = at;
@@ -114,11 +114,12 @@ export function createNote(api) {
     } else if (kind === "stamp") {                                                  // 도장대: 낮은 받침 + 둥근 판
       const b = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 1.0, 12), new THREE.MeshStandardMaterial({ color: 0xc8323c, roughness: 0.6 })); b.position.set(x, y + 0.5, z); b.castShadow = true; g.add(b);
       const top = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.08, 16), new THREE.MeshStandardMaterial({ color: 0xf7f3e8 })); top.position.set(x, y + 1.04, z); g.add(top);
-    } else g.add(post(x, z, y, col));
-    const ls = S.cfg.labelScale || 1;                                                // 좁은 실내 장면은 이름표를 작게(가까이서 보니까)
+    }
+    const ls = S.cfg.labelScale || 1, labY = (kind === "story" ? 3.1 : kind === "stamp" ? 2.4 : 2.9) * (ls < 1 ? 0.8 : 1);                                                // 좁은 실내 장면은 이름표를 작게(가까이서 보니까)
+    if (kind !== "story" && kind !== "stamp") g.add(post(x, z, y, col, Math.min(2.3, labY - (kind === "photo" || kind === "deer" ? 0.5 : 0.34) * ls)));      // 기둥은 이름표 아래까지만: 글자와 그림을 가리지 않게
     const lab = kind === "photo" || kind === "deer" ? new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTexture(kind === "photo" ? "📷" : "🌿"), transparent: true, depthWrite: false })) : makeLabel(labelLines(kind, item), { scale: ls });
     if (kind === "photo" || kind === "deer") lab.scale.set(1.3 * ls, 1.3 * ls, 1);
-    lab.position.set(x, y + (kind === "story" ? 3.1 : kind === "stamp" ? 2.4 : 2.9) * (ls < 1 ? 0.8 : 1), z); g.add(lab);
+    lab.position.set(x, y + labY, z); g.add(lab);
     g.userData = { kind, item, at, lab };
     S.group.add(g); S.markers.push(g); return g;
   }

@@ -178,16 +178,27 @@ for x in np.arange(GAP[0] + 5, GAP[1] - 4, 3.0): m.box((x, 0.0, WZ), (0.5, 0.06,
 # 허문 자리 안쪽: 역사 사진을 건 철망 담(가운데는 드나드는 길)
 PF = 79.0
 chainlink([(GAP[0] + 1, PF), (GAP[1] - 1, PF)], h=2.0, top=False, gaps=((36.0, 42.0),))
+PANELS = [("1939년", "조병창이 들어서다", "일제가 무기를 만드는 공장을 세웠어요", "factory"), ("광복 뒤", "미군 기지가 되다", "애스컴(ASCOM)이 자리 잡았어요", "gate"),
+          ("애스컴시티", "음악이 흐르던 거리", "기지 옆에 음악 클럽이 20곳 넘게 있었어요", "music"), ("미군 빵 공장", "빵 굽던 큰 공장", "2021년 무렵 평택으로 옮겨 갔어요", "bread"),
+          ("2019년 12월", "땅이 돌아오다", "A·B구역을 먼저 돌려받았어요", "map"), ("2020년 10월", "담장이 열리다", "시민에게 처음으로 문을 열었어요", "open"),
+          ("2021년 11월", "흙을 깨끗하게", "A구역의 다이옥신 흙을 고쳤어요", "sprout"), ("2023년 12월", "모두 돌아오다", "마지막 D구역까지 돌아왔어요", "tree")]
+PSIGN = []; PK = [0]
 def photo_board(x, z, face):
-    """사진 판: 짙은 틀, 바랜 흑백·누런 사진 두세 장, 아래 글씨 띠."""
-    m.box((x, 0.55, z), (1.5, 1.05, 0.05), hexcol("#2f3438"))
-    tones = [hexcol(c) for c in ("#d8d2c4", "#bdb6a6", "#9c9584", "#cbbf9f", "#7f7a70")]
-    k = rnd.i(2) + 2
-    for j in range(k):
-        w = 1.3 / k
-        m.box((x - 0.65 + w * (j + 0.5), 0.78, z + face * 0.035), (w - 0.08, 0.6, 0.02), rnd.pick(tones))
-        m.box((x - 0.65 + w * (j + 0.5) + rnd.u(-0.1, 0.1), 0.85, z + face * 0.05), (w * 0.4, 0.22, 0.01), rnd.pick(tones[2:]))
-    m.box((x, 0.6, z + face * 0.035), (1.3, 0.1, 0.02), hexcol("#e8e2d0"))
+    """역사 판: 짙은 틀 안에 왼쪽은 단순하게 그린 그림, 오른쪽은 그때 있었던 일(글은 이 장면의 기억 조각과 같은 내용)."""
+    yr, t_, s_, kd = PANELS[PK[0] % len(PANELS)]; PK[0] += 1; f = face
+    m.box((x, 0.50, z), (1.9, 1.20, 0.05), hexcol("#2f3438")); B = lambda u, v, w, h, c, o=0: m.box((x + f * u, .58 + v, z + f * (.045 + .03 * o)), (w, h, .02), hexcol(c)); T_ = lambda a, b, c, col, o=0: m.tri(*[(x + f * q[0], .58 + q[1], z + f * (.06 + .03 * o)) for q in ((a, b, c) if f > 0 else (a, c, b))], hexcol(col))
+    B(-.60, 0, .60, 1.04, "#e6dcc4"); B(-.60, .10, .54, .30, "#c9b98f", 1)                                                       # 누런 종이 빛 그림 바탕
+    if kd == "factory": [T_((-.84 + q * .15, .52), (-.69 + q * .15, .52), (-.84 + q * .15, .68), "#6b5a4a", 1) for q in range(3)]; B(-.62, .34, .45, .18, "#6b5a4a", 1); B(-.42, .34, .06, .54, "#5a4a3d", 1); B(-.39, .90, .16, .05, "#a89c88", 1)
+    elif kd in ("gate", "open"):
+        for e in (-.80, -.40): B(e, .30, .07, .46, "#6f6a5e", 1)
+        if kd == "gate": [B(-.60, .36 + .13 * q, .36, .03, "#b04a3a" if q % 2 else "#f2efe6", 1) for q in range(3)]; B(-.60, .80, .46, .09, "#4a6b58", 1)
+        else: B(-.70, .34, .10, .36, "#8a8474", 1); B(-.50, .34, .10, .36, "#8a8474", 1); T_((-.68, .82), (-.52, .82), (-.60, .97), "#e0a93a", 1)
+    elif kd == "music": B(-.66, .42, .11, .08, "#4a3a30", 1); B(-.46, .38, .11, .08, "#4a3a30", 1); B(-.615, .42, .025, .40, "#4a3a30", 1); B(-.415, .38, .025, .44, "#4a3a30", 1); B(-.515, .78, .225, .06, "#4a3a30", 1)
+    elif kd == "bread": B(-.60, .40, .42, .20, "#c98f4a", 1); B(-.60, .58, .36, .07, "#b57836", 1); [B(-.73 + .13 * q, .48, .03, .12, "#f0d7a6", 2) for q in range(3)]
+    elif kd == "map": B(-.70, .56, .22, .28, "#8fae6a", 1); B(-.46, .56, .20, .28, "#a9c27f", 1); B(-.60, .30, .42, .22, "#cfc6b2", 1)
+    elif kd == "sprout": B(-.60, .30, .46, .14, "#7a5a40", 1); B(-.60, .44, .025, .26, "#4f7f3a", 1); T_((-.60, .62), (-.44, .70), (-.58, .78), "#6fa24a", 1); T_((-.60, .58), (-.62, .74), (-.77, .68), "#7fb257", 1)
+    else: B(-.60, .30, .06, .28, "#6b4d36", 1); [T_((-.82 + .05 * q, .50 + .14 * q), (-.38 - .05 * q, .50 + .14 * q), (-.60, .78 + .12 * q), "#5f8f45" if q % 2 else "#6fa050", 1 + (q == 1)) for q in range(2)]
+    PSIGN.append((yr + " " + t_ if len(yr) < 8 else t_, s_, x + f * .33, 1.10, z + f * .03, 0.0 if f > 0 else np.pi, 1.18, 1.02))
 for x in np.arange(GAP[0] + 2.5, GAP[1] - 1.5, 2.2):
     if 35.5 < x < 42.5: continue
     for face in (-1, 1): photo_board(x, PF + face * 0.04, face)
@@ -255,10 +266,6 @@ for v in (-1, 1):                                                               
 # 환영 간판: 정문 위에 걸린 아치 대신 기둥 두 개 사이의 간판 'CAMP MARKET'
 for v in (-1, 1): m.box((v * 6.6, 3.4, WZ), (0.3, 2.0, 0.3), C["steel"])
 m.box((0.0, 4.6, WZ), (13.6, 1.1, 0.25), hexcol("#2e5a46"))
-txt = Mesh(); tw = pixel_text(txt, "CAMP MARKET", 0.085, C["white"], depth=0.03)
-for face in (1, -1):
-    t2 = Mesh(); t2.p, t2.c, t2.i = list(txt.p), list(txt.c), list(txt.i)
-    place(m, t2, -tw / 2 * face, 4.74, WZ + face * 0.15, 0.0 if face > 0 else np.pi)
 # 길 건너: 부평 상가 건물 줄 (앞 = 북쪽 찻길), 담장 밖 먼 곳: 담장이 이어지다 상가
 street_row(m, rnd, lambda t: (t, Z1 + 0.5), RA + 10, RB - 10, lambda t: np.pi, floors=(3, 6), gap=(0.0, 3.0), skip=lambda t: abs(t) < 9)
 for xa_, xb_ in ((X0 - 150.0, X0 + 1), (X1 - 1, X1 + 150.0)): block_wall((xa_, WZ), (xb_, WZ))
@@ -303,7 +310,7 @@ def gabled_hall(mm, L, D, H, rise, wall, wall2, rows=((1.2, 1.4, 2.4),), bay=4.0
         for x in np.arange(-L / 2 + bay / 2, L / 2, bay):
             for (y, w, h) in rows: window(mm, x, y, s * (D / 2 + 0.06), w, h, broken=rnd.chance(broken), sign=s)
             if stains and rnd.chance(0.6):                                            # 빗물 얼룩
-                mm.box((x + rnd.u(-0.8, 0.8), H * 0.2, s * (D / 2 + 0.135)), (rnd.u(0.15, 0.4), H * 0.75, 0.01), mix(wall, C["stain"], 0.7))
+                w_ = rnd.u(0.15, 0.4); mm.box((x + rnd.pick([-1, 1]) * (bay / 2 - .28 - w_ / 2), H * 0.2, s * (D / 2 + 0.03)), (w_, H * 0.75, 0.05), mix(wall, C["stain"], 0.42))      # 벽기둥 옆을 타고 흐른 자국(창을 가리지 않게)
     for u in (-1, 1):                                                                   # 박공 벽
         mm.tri((u * L / 2, H, -D / 2), (u * L / 2, H, D / 2), (u * L / 2, H + rise, 0), wall)
         mm.tri((u * (L / 2 + 0.02), H, D / 2), (u * (L / 2 + 0.02), H, -D / 2), (u * (L / 2 + 0.02), H + rise, 0), wall)
@@ -315,9 +322,9 @@ def gabled_hall(mm, L, D, H, rise, wall, wall2, rows=((1.2, 1.4, 2.4),), bay=4.0
 def tarp_wrap(mm, x0, x1, D, H, col=None):
     """하얀 천으로 감싼 부분 (x0~x1, 높이 H): 주름 줄이 보여요."""
     col = C["tarp"] if col is None else col
-    mm.box(((x0 + x1) / 2, 0, 0), (x1 - x0, H, D + 0.3), col, top=C["tarp2"])
+    mm.box(((x0 + x1) / 2, 0, 0), (x1 - x0, H, D + 0.62), col, top=C["tarp2"])
     for x in np.arange(x0 + 0.4, x1, 0.9):
-        for s in (-1, 1): mm.box((x + rnd.u(-0.2, 0.2), 0, s * (D / 2 + 0.16)), (0.12, H * rnd.u(0.7, 1.0), 0.02), C["tarp2"])
+        for s in (-1, 1): mm.box((x + rnd.u(-0.2, 0.2), 0, s * (D / 2 + 0.33)), (0.12, H * rnd.u(0.7, 1.0), 0.05), C["tarp2"])
 
 # ── 조병창 주물공장과 굴뚝 두 개 (D구역, 철망 담 너머) ───────────────────────
 FOX, FOZ = 0.0, -62.0
@@ -357,36 +364,65 @@ for (x, z, L, D, H, yaw, tarp) in ((-55.0, -60.0, 26.0, 11.0, 5.5, 0.0, True), (
                                     (95.0, -100.0, 36.0, 14.0, 6.5, 0.0, True), (-40.0, -104.0, 24.0, 10.0, 5.0, 0.0, False),
                                     (40.0, -108.0, 28.0, 11.0, 5.5, 0.0, False)):
     h_ = Mesh(); gabled_hall(h_, L, D, H, 2.6, mix(C["cream"], C["stain"], rnd.u(0, 0.3)), C["cream2"], rows=((1.3, 1.3, 2.0),), bay=4.0, broken=0.35)
-    if tarp: tarp_wrap(h_, L / 2 - rnd.u(7, 11), L / 2 + 0.3, D, H + 0.2)
+    if tarp: tarp_wrap(h_, L / 2 - rnd.u(7, 11), L / 2 + 0.3, D, H - 0.12)
     place(m, h_, x, 0.0, z, yaw)
 # 정화 중인 흙더미: 파란·하얀 덮개와 누름 타이어, 노란 굴착기
 def covered_pile(x, z, rx, rz, h, col):
-    ellipsoid(m, (x, 0.0, z), (rx, h, rz), rnd.u(0, 3), col, n=12, k=6, under=shade(col, 0.2))
-    for _ in range(int(rx * rz / 3)):
-        a = rnd.u(0, 2 * np.pi); rr = rnd.u(0.2, 0.75)
-        px, pz = x + np.cos(a) * rx * rr, z + np.sin(a) * rz * rr; py = h * np.sqrt(max(0, 1 - rr * rr)) - 0.05
-        m.cyl((px, pz), 0.3, 0.3, py, py + 0.18, hexcol("#2a2a2a"), seg=10, top=hexcol("#3a3a3a"))
+    """덮개를 씌운 흙더미: 울퉁불퉁한 더미 위로 천이 주름지고, 가장자리는 모래주머니로, 위는 누름 타이어로 눌러요."""
+    ph = [rnd.u(0, 6.28) for _ in range(5)]; n, K_ = 30, 9
+    def hy(a, r): w = .10 * np.sin(3 * a + ph[0]) + .07 * np.sin(5 * a + ph[1] + 3 * r) + .05 * np.sin(2.2 * a + 7 * r + ph[2]); return h * max(0.0, 1 - r ** 2.1) ** .72 * (1 + w) + .05 * np.sin(14 * a + ph[3]) * r * (1 - r) * 4 * .5
+    def R_(a): return 1 + .08 * np.sin(3 * a + ph[4]) + .05 * np.sin(4 * a + ph[1])
+    P = lambda a, r: np.array([x + np.cos(a) * rx * R_(a) * r, hy(a, r) + .02, z + np.sin(a) * rz * R_(a) * r])
+    for i in range(n):
+        a0, a1 = 2 * np.pi * i / n, 2 * np.pi * (i + 1) / n; c0 = shade(col, .10) if i % 5 == 0 else col
+        for k in range(K_): r0, r1 = k / K_, (k + 1) / K_; m.quad(P(a0, r0), P(a1, r0), P(a1, r1), P(a0, r1), c0) if k else m.tri(P(a0, 0), P(a1, r1), P(a0, r1), c0)
+    for i in range(int((rx + rz) * 2.2)): a = 2 * np.pi * i / int((rx + rz) * 2.2); p = P(a, 1.0); ellipsoid(m, (p[0], .10, p[2]), (.38, .13, .20), -a + np.pi / 2 + rnd.u(-.3, .3), hexcol(rnd.pick(["#d9d2bf", "#cfc6af", "#e2dccb"])), n=7, k=5)
+    for _ in range(int(rx * rz / 3.4)):
+        a, r = rnd.u(0, 6.28), rnd.u(.15, .78); p = P(a, r); tire_flat(p[0], p[1] + .02, p[2])
+def tire_flat(x, y, z):
+    """눕혀 놓은 타이어(가운데가 뚫린 고리)"""
+    K_ = hexcol("#2a2a2a"); K2 = hexcol("#3a3a3a"); n = 12
+    for i in range(n):
+        a0, a1 = 2 * np.pi * i / n, 2 * np.pi * (i + 1) / n; q = lambda a, r, h_: np.array([x + np.cos(a) * r, y + h_, z + np.sin(a) * r])
+        m.quad(q(a0, .32, -.06), q(a0, .33, .10), q(a1, .33, .10), q(a1, .32, -.06), K_); m.quad(q(a0, .33, .10), q(a0, .17, .14), q(a1, .17, .14), q(a1, .33, .10), K2); m.quad(q(a0, .17, .14), q(a0, .17, -.04), q(a1, .17, -.04), q(a1, .17, .14), K_)
 for (x, z, rx, rz, h, col) in ((-20.0, -95.0, 9.0, 6.0, 2.4, C["blue"]), (-70.0, -80.0, 7.0, 5.0, 2.0, C["tarp"]), (60.0, -88.0, 8.0, 6.0, 2.2, C["blue2"]),
                                (110.0, -60.0, 6.0, 4.5, 1.8, C["tarp"]), (-125.0, -65.0, 6.5, 5.0, 2.0, C["blue"])):
     covered_pile(x, z, rx, rz, h, col)
 def excavator(x, z, yaw):
-    ex = Mesh(); Y, K = hexcol("#e8b62a"), hexcol("#2b2b2b")
-    for s in (-1, 1): ex.box((0, 0, s * 1.05), (3.8, 0.75, 0.6), K, top=hexcol("#3a3a3a"))
-    ex.box((0, 0.75, 0), (1.4, 0.35, 1.4), K)
-    ex.box((-0.3, 1.1, 0), (3.0, 0.9, 2.3), Y)
-    ex.box((0.75, 2.0, 0.55), (1.2, 1.4, 1.0), Y, top=hexcol("#d9a520"))
-    ex.box((1.36, 2.15, 0.55), (0.04, 1.1, 0.9), C["win"])
-    ex.box((-1.6, 1.1, 0), (0.6, 1.3, 2.2), shade(Y, 0.1))
-    p0, p1, p2 = np.array([0.9, 2.0, -0.5]), np.array([3.4, 3.7, -0.5]), np.array([5.0, 1.0, -0.5])
-    ex.beam(p0, p1, 0.4, 0.45, Y); ex.beam(p1, p2, 0.3, 0.35, Y)
-    ex.box((5.1, 0.0, -0.5), (0.9, 0.8, 0.9), K)
+    ex = Mesh(); Y, K, G_, D_ = hexcol("#e3b02c"), hexcol("#2b2b2b"), hexcol("#31424d"), hexcol("#8d9499")
+    for s_ in (-1, 1):                                                                       # 무한궤도: 양 끝이 둥근 띠, 바퀴, 발판 마디
+        zc_ = s_ * 1.08; cap_ = [(np.cos(a) * .42, np.sin(a) * .42) for a in np.linspace(-np.pi / 2, np.pi / 2, 9)]; prof = [(1.55 + a, .44 + b) for a, b in cap_] + [(-1.55 - a, .44 - b) for a, b in cap_]
+        for (a0, b0), (a1, b1) in zip(prof, prof[1:] + prof[:1]): ex.quad((a0, b0, zc_ - .27), (a0, b0, zc_ + .27), (a1, b1, zc_ + .27), (a1, b1, zc_ - .27), K)
+        for e in (-1, 1):
+            c = (0.0, .44, zc_ + e * .27)
+            for (a0, b0), (a1, b1) in zip(prof, prof[1:] + prof[:1]): ex.tri(*((c, (a0, b0, c[2]), (a1, b1, c[2])) if e > 0 else (c, (a1, b1, c[2]), (a0, b0, c[2]))), hexcol("#3a3a3a"))
+        for q in (-1.55, -.78, 0, .78, 1.55): tube(ex, [np.array([q, .40, zc_ - .30]), np.array([q, .40, zc_ + .30])], [.27, .27], D_, n=10)
+        for q in np.linspace(-1.5, 1.5, 11):
+            for y_ in (.02, .85): ex.box((q, y_ - .02, zc_), (.10, .05, .58), hexcol("#1f1f1f"))
+    ex.cyl((0, 0), .62, .62, .72, 1.02, K, seg=16); ex.box((-.35, 1.02, 0), (3.1, .22, 2.4), hexcol("#4a4d50"))
+    ex.box((-1.05, 1.24, 0), (1.75, .95, 2.36), Y, top=shade(Y, .06)); ex.box((-1.98, 1.16, 0), (.42, 1.10, 2.36), shade(Y, .16)); ex.box((.55, 1.24, -.72), (1.4, .55, .9), Y)                      # 엔진실·균형추
+    for q in range(5): ex.box((-1.55 + q * .22, 1.62, 1.19), (.10, .42, .04), K)
+    tube(ex, [np.array([-1.3, 2.18, -.7]), np.array([-1.3, 2.75, -.7])], [.07, .07], K, n=8)
+    ex.box((.55, 1.24, .66), (1.45, .62, 1.0), Y); ex.box((.52, 2.95, .66), (1.5, .10, 1.06), Y)                                                     # 운전실: 기둥과 유리
+    for a in (-.18, 1.24):
+        for b in (.18, 1.14): ex.box((a, 1.86, b), (.08, 1.10, .08), Y)
+    ex.box((.53, 1.86, .66), (1.34, 1.08, .90), G_)
+    B0, B1, B2, B3 = (np.array(q, float) for q in ((.85, 1.7, -.42), (2.35, 3.75, -.42), (4.1, 3.55, -.42), (4.75, 1.35, -.42)))                       # 붐(꺾인 팔)·암·버킷
+    for a, b, w0 in ((B0, B1, .44), (B1, B2, .38), (B2 + np.array([-.35, .25, 0]), B3, .30)): ex.beam(a, b, .30, w0, Y)
+    for a, b in ((np.array([1.2, 1.5, -.42]), (B0 + B1) / 2 + np.array([.18, .1, 0])), (B1 + np.array([.1, .28, 0]), B2 + np.array([-.3, .42, 0])), (B2 + np.array([.12, -.1, 0]), B3 + np.array([.2, .35, 0]))): ex.beam(a, b, .11, .11, D_); ex.beam(a, a + (b - a) * .55, .17, .17, K)
+    for q in (B1, B2, B3): tube(ex, [q + np.array([0, 0, -.24]), q + np.array([0, 0, .24])], [.13, .13], K, n=9)
+    bk = [(4.62, 1.32), (5.18, 1.22), (5.42, .80), (5.18, .34), (4.70, .22), (4.36, .42)]
+    for (a0, b0), (a1, b1) in zip(bk[1:], bk[2:]): ex.quad((a0, b0, -.92), (a0, b0, .08), (a1, b1, .08), (a1, b1, -.92), hexcol("#4b4f52")); ex.quad((a1, b1, -.92), (a1, b1, .08), (a0, b0, .08), (a0, b0, -.92), hexcol("#3b3f42"))
+    for zz in (-.92, .08):
+        for (a0, b0), (a1, b1) in zip(bk[1:-1], bk[2:]): ex.tri((bk[0][0], bk[0][1], zz), (a0, b0, zz), (a1, b1, zz), hexcol("#55595c")); ex.tri((bk[0][0], bk[0][1], zz), (a1, b1, zz), (a0, b0, zz), hexcol("#55595c"))
+    for q in range(4): ex.box((4.28, .36, -.80 + q * .25), (.22, .07, .09), D_)
     place(m, ex, x, 0.0, z, yaw)
 excavator(-30.0, -84.0, 0.6)
 # D구역 철망 담 (가운데 문은 닫혀 있어요) · 출입금지 판
 chainlink([(X0 + 1.5, DZ_FENCE), (X1 - 1.5, DZ_FENCE)], h=2.4, post=3.0)
 for x in (-60.0, -20.0, 25.0, 70.0, 115.0):
     m.box((x, 1.0, DZ_FENCE + 0.08), (1.0, 0.7, 0.04), C["white"])
-    m.box((x, 1.47, DZ_FENCE + 0.11), (1.0, 0.22, 0.02), C["red"])
+    m.box((x, 1.47, DZ_FENCE + 0.13), (1.0, 0.22, 0.04), C["red"])
     for k in range(3): m.box((x - 0.3 + k * 0.3, 1.1, DZ_FENCE + 0.11), (0.2, 0.06, 0.02), hexcol("#444444"))
 # 철망 앞 전망 자리: 안내판 두 개와 벤치
 for x in (-6.0, 6.0):
@@ -505,9 +541,9 @@ for (x, z, kind) in TREES:
     elif kind == "zelkova": tree(m, x, z, rnd, y=0.0, scale=rnd.u(1.1, 1.35), leaves=ZELKOVA, puffs=8)
     else: tree(m, x, z, rnd, y=0.0, scale=rnd.u(1.0, 1.25), leaves=GREEN, puffs=7)
     if kind == "ginkgo":                                                                  # 떨어진 은행잎
-        for _ in range(26):
+        for _ in range(46):
             a = rnd.u(0, 2 * np.pi); r = rnd.u(0.3, 3.4)
-            px, pz = x + np.cos(a) * r, z + np.sin(a) * r; e = rnd.u(0.07, 0.13); c = rnd.pick(GINKGO)
+            px, pz = x + np.cos(a) * r, z + np.sin(a) * r; e = rnd.u(0.045, 0.07); c = rnd.pick(GINKGO)
             m.quad((px - e, 0.045, pz), (px, 0.045, pz - e), (px + e, 0.045, pz), (px, 0.045, pz + e), c)
 for x in np.arange(RA + 8, RB - 8, 16.0):                                                # 모형 밖 가로수 (은행나무)
     if X0 - 4 < x < X1 + 4: continue
@@ -544,6 +580,8 @@ for (x, z, yaw) in ((-80.0, 37.5, 0.3), (-75.0, 42.0, 3.4)):
 r2 = Rand(1939); SIGNS = []
 def sign(x, z, y, yaw, w, h, t_, s_="", bg="#f4efe2", fg="#2b2a28", edge="#8a6a48", off=.05):
     SIGNS.append({"t": t_, "s": s_, "at": [round(x + np.sin(yaw) * off, 3), round(y, 3), round(z + np.cos(yaw) * off, 3)], "yaw": round(float(yaw), 3), "w": w, "h": h, "bg": bg, "fg": fg, "edge": edge})
+for f_ in (1, -1): sign(0.0, WZ, 5.15, 0.0 if f_ > 0 else np.pi, 12.6, .92, "CAMP MARKET", "", "#2e5a46", "#ffffff", "#2e5a46", .16)                # 정문 간판 글씨(점 글꼴은 멀리서 뭉개져 글자판으로)
+for t_, s_, x_, y_, z_, yw_, w_, h_ in PSIGN: sign(x_, z_, y_, yw_, w_, h_, t_, s_, "#f3ecd8", "#3a3026", "#8a7a5c", .035)
 FLW = [hexcol(c) for c in ("#e85f93", "#f39ab8", "#f6f0f2", "#ffcf4a", "#b98ad6", "#e8563a")]
 def flowers(x, z, y, r, n):
     for _ in range(n):

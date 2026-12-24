@@ -12,10 +12,13 @@
 사용: python make_walk_airport.py ../assets/walk/airport.glb
 """
 import os, sys, numpy as np
-from glbkit import Mesh, hexcol, mix, save_parts, foliage_on, bush_mark
+import glbkit
+from glbkit import Mesh, hexcol, mix, save_parts, foliage_on, bush_mark, tree_mark
 from figures import standing_person, seated_person, sphere, lathe, ellipsoid, tube, loft, flat, frame, SKIN, HAIR, HAIR_STYLES
 from walkkit import (Rand, shade, tint, ground_rect, railing, tree, lamp, bench, crowd_person, place, scaled, cloth_flag,
-                     car, add_walkers, walker_parts, mirror_z, hanok_roof, street_row, DAN_G, hangul_text, _GLYPHS)
+                     car, add_walkers, walker_parts, mirror_z, hanok_roof, street_row, DAN_G, hangul_text, _GLYPHS, light_person)
+car_mesh = car
+def V(x, y, z): return np.array([x, y, z], float)
 
 rnd = Rand(51)
 m = Mesh(); PARTS = []
@@ -192,12 +195,97 @@ DOORS = (-66.0, -22.0, 22.0, 66.0)
 curtain(FZ, HX0, HX1, lambda x: roof_y(FZ + 2) - 1.6, doors=DOORS, name="glass_front")
 for k, d in enumerate(DOORS): sign_text(str(k + 6), 0.09, C["white"], d, 3.62, FZ + 0.36)
 curtain(AZ, HX0, HX1, lambda x: roof_y(AZ - 2) - 1.6, name="glass_air")
+# ── 양쪽 날개 앞면: 유리 너머로 체크인 홀이 이어져 보이고, 번호가 붙은 문·짐 카트·의자·화분·안내판이 놓여요 ─────────
+WSIGN = []
+def tg(c, t=116): return glbkit.tagged(c, t)
+def wing_front(sgn, xa_, xb_):
+    gl = Mesh(); D_ = 11.0; zb = FZ - D_; mid = (xa_ + xb_) / 2; LEN = xb_ - xa_; wr = Rand(77 + sgn); FL, WL, CE = hexcol("#c9c6be"), tg(hexcol("#ece9e2")), tg(hexcol("#f1f2f1"))
+    gates = [(sgn * (110.0 + 88.0 * k), (5 - k) if sgn < 0 else 10 + k) for k in range(5)]
+    m.box((mid, 0.0, zb - .3), (LEN, 13.2, .6), WL); m.box((mid, 13.0, FZ - D_ / 2), (LEN, .3, D_), CE)
+    ground_rect(m, xa_, xb_, zb, FZ, 0.0, FL, hexcol("#c2bfb6"), step=6.0)
+    m.box((mid, 0.0, FZ), (LEN, 0.42, 0.34), C["mull"], top=C["steel2"])                              # 유리 아래 턱(걸어서 못 지나가요)
+    for x in np.arange(xa_ + 3.0, xb_, 3.0): m.box((x, 0.0, FZ), (0.14, 14.4, 0.26), C["mull"])
+    for y in (4.0, 8.0, 12.0): m.box((mid, y - .06, FZ), (LEN, 0.12, 0.14), C["mull"])
+    gl.quad((xa_, 0.0, FZ), (xb_, 0.0, FZ), (xb_, 14.4, FZ), (xa_, 14.4, FZ), C["glass"])
+    m.box((mid, 12.6, FZ - .1), (LEN, 1.8, .3), tg(hexcol("#dfe5e8")))
+    LGT = tg(hexcol("#fff6dc"))
+    for x in np.arange(xa_ + 6, xb_ - 3, 12.0):                                                       # 안쪽: 흰 기둥, 천장 등, 벽의 나무 띠와 조명 액자
+        m.cyl((x, zb + 2.2), .42, .42, 0.0, 13.0, C["white"], seg=12); [m.box((x + 6, 12.9, zb + 2.6 + 2.6 * j), (7.0, .12, .5), LGT) for j in range(3)]
+    m.box((mid, 0.0, zb + .05), (LEN, 2.6, .16), tg(hexcol("#a98660"))); m.box((mid, 2.6, zb + .05), (LEN, .12, .2), C["steel2"])
+    for k, x in enumerate(np.arange(xa_ + 18, xb_ - 12, 30.0)):                                       # 벽 광고 자리: 인천 풍경을 그린 밝은 그림판
+        picture(x, 3.4, zb + .16, 9.6, 5.2, k + (3 if sgn > 0 else 0))
+    for k, x in enumerate(np.arange(xa_ + 33, xb_ - 20, 30.0)):                                       # 체크인 책상 줄과 줄 서는 사람
+        col = (C["sky"], hexcol("#3f8f7a"), hexcol("#c9503f"), hexcol("#5a6fb0"))[k % 4]
+        m.box((x, 0.0, zb + 3.0), (13.0, 1.05, .9), C["counter"], top=hexcol("#f2f3f4")); m.box((x, .12, zb + 3.47), (12.8, .75, .04), C["counter2"]); m.box((x, 3.0, zb + 2.6), (13.2, .8, .2), tg(col)); [m.box((x + q * 6.4, 0.0, zb + 2.6), (.16, 3.0, .16), C["mull"]) for q in (-1, 1)]
+        for j in range(5): m.box((x - 5.2 + j * 2.6, 1.05, zb + 2.9), (.5, .4, .06), hexcol("#202428")); m.box((x - 5.2 + j * 2.6, 3.2, zb + 2.72), (1.5, .4, .06), tg(hexcol("#eef4f8")))
+        for j in range(wr.i(3) + 2): light_person(m, x - 5 + wr.u(0, 10), zb + 4.6 + wr.u(0, 2.6), np.pi / 2 + wr.u(-.4, .4), wr)
+        light_person(m, x - 3.9 + 2.6 * wr.i(4), zb + 2.1, -np.pi / 2, wr, shirts=hexcol("#2b3f63"))
+    for gx, no in gates:                                                                              # 번호 문: 앞으로 나온 유리 문간
+        for u in (-3.1, 3.1): m.box((gx + u, 0.0, FZ + 1.2), (.22, 3.3, 2.5), C["mull"])
+        m.box((gx, 3.3, FZ + 1.25), (6.9, .32, 2.9), C["steel2"], top=C["white"]); m.box((gx, 3.62, FZ + 2.62), (6.4, 1.05, .14), tg(C["blue"]))
+        for u in (-2.25, -.75, .75, 2.25): m.box((gx + u, 0.0, FZ + 2.4), (.07, 3.2, .07), C["mull"]); m.box((gx + u, .95, FZ + 2.44), (1.36, .10, .05), tg(hexcol("#4fa0d0")))
+        for y in (.0, 3.1): m.box((gx, y, FZ + 2.4), (6.1, .44 if y < 1 else .14, .10), C["mull"])
+        gl.quad((gx - 3.0, .4, FZ + 2.4), (gx + 3.0, .4, FZ + 2.4), (gx + 3.0, 3.1, FZ + 2.4), (gx - 3.0, 3.1, FZ + 2.4), C["glass"])
+        sign_text(str(no), 0.11, C["white"], gx - 2.6, 3.80, FZ + 2.70); WSIGN.append(dict(t="출발 Departures", s=f"{no}번 문", at=[round(gx + .6, 2), 4.14, round(FZ + 2.76, 2)], yaw=0, w=3.6, h=.82, bg="#1f5fa8", fg="#ffffff", edge="#1f5fa8"))
+        px = gx + (-5.4 if sgn < 0 else 5.4); WSIGN.append(dict(t="6~9번 문으로 들어가요", s="← 가운데 출발 홀" if sgn > 0 else "가운데 출발 홀 →", at=[round(px, 2), 1.55, round(FZ + 3.06, 2)], yaw=0, w=2.1, h=.95, bg="#fdf6e0", fg="#2b3b52", edge="#d9a23a"))
+        m.box((px, 0.0, FZ + 3.0), (.10, 1.1, .08), C["mull"]); m.box((px, 1.05, FZ + 3.0), (2.2, 1.02, .07), tg(hexcol("#d9a23a"))); m.box((px, 0.0, FZ + 3.0), (.9, .06, .5), C["mull"])
+        CARTS_.append((gx + (4.4 if sgn < 0 else -4.4), FZ + 1.4, 9))
+    for k, x in enumerate(np.arange(xa_ + 26, xb_ - 12, 22.0)):                                       # 보도: 화분·의자·쓰레기통·기다리는 사람
+        if min(abs(x - g_) for g_, _ in gates) < 9.0: continue
+        m.box((x, 0.0, FZ + 1.5), (3.4, .62, 1.1), hexcol("#a7a39a"), top=hexcol("#5b4a3a"))
+        for j in range(4): bush_mark(m, x - 1.2 + j * .8, .52, FZ + 1.5, .46, "shrub", 1.2)
+        if k % 2: bench(m, x + 3.6, FZ + 1.3, 0.0, y=0.0); m.cyl((x - 3.0, FZ + 1.3), .30, .30, 0.0, .95, hexcol("#7f8a90"), seg=12, top=hexcol("#50585d")); seated = wr.chance(.6); seated and light_person(m, x + 3.2 + wr.u(0, .8), FZ + 1.42, -np.pi / 2, wr, y=.42, sit=True)
+    for x in np.arange(xa_ + 14, xb_ - 6, 9.5):
+        if wr.chance(.52): light_person(m, x + wr.u(-3, 3), FZ + wr.u(4.0, 13.0), wr.pick([0.0, np.pi]) + wr.u(-.5, .5), wr)
+    for k, x in enumerate(np.arange(xa_ + 40, xb_ - 20, 60.0)):                                       # 길가: 내려 주는 곳 표지와 세워 둔 차
+        m.cyl((x, 45.0), .08, .08, 0.0, 3.6, C["mull"], seg=8); m.box((x, 2.6, 45.0), (2.6, .9, .12), tg(C["blue"])); [WSIGN.append(dict(t=("택시", "공항버스", "승용차")[k % 3] + " 내리는 곳", s="Drop-off", at=[round(x, 2), 3.05, round(45.0 + q * .075, 2)], yaw=0 if q > 0 else 3.1416, w=2.5, h=.82, bg="#1f5fa8", fg="#ffffff", edge="#1f5fa8")) for q in (-1, 1)]
+        v = Mesh(); car_mesh(v, ("taxi", "bus", "sedan")[k % 3], None if k % 3 != 2 else hexcol(wr.pick(["#e9e9e9", "#2b2f33", "#9aa3ab"]))); place(m, v, x + 7.0, 0.0, 47.7, np.pi)
+    for x in np.arange(xa_ + 4, xb_ - 2, 8.0): m.box((x, CY - .02, 44.0), (.22, .30, 27.6), C["white"]); m.box((x + 4, CY + .0, 38.0), (4.2, .10, .5), LGT); m.box((x + 4, CY + .0, 50.0), (4.2, .10, .5), LGT)       # 지붕 밑 살과 등
+    glass_part(f"wing_glass{'l' if sgn < 0 else 'r'}", gl)
+def picture(x, y, z, w, h, kind, face=1):
+    """밝은 그림판: 인천의 풍경을 단순한 모양으로(다리·섬과 등대·산성·한옥·갈매기 바다·도시의 밤)"""
+    f = face; P = lambda u, v, o=.0: V(x + f * u * w, y + v * h, z + f * (.10 + o * 5.0));      # 겹마다 5 cm 넘게 띄워요(저장할 때 자리가 2 cm 단위로 다듬어져 얇은 겹은 번쩍여요)
+    q4 = lambda a, b, c, d, col, o: m.quad(P(*a, o), P(*b, o), P(*c, o), P(*d, o), tg(col)); poly = lambda pts, col, o: [m.tri(P(*pts[0], o), P(*pts[i], o), P(*pts[i + 1], o), tg(col)) for i in range(1, len(pts) - 1)]
+    m.box((x, y - .12, z), (w + .3, h + .24, .16), C["mull"]); k = kind % 6
+    top, bot = (("#8fc7e8", "#e8f3f8"), ("#f6b98a", "#fbe7cf"), ("#9ed0ea", "#eef7f4"), ("#c5dcec", "#f6f3e6"), ("#7dbfe6", "#d8eef6"), ("#22335c", "#7a6a9a"))[k]; H_ = hexcol
+    for j in range(6): a, b = j / 6, (j + 1) / 6; q4((-.5, a), (.5, a), (.5, b), (-.5, b), mix(H_(bot), H_(top), (j + .5) / 6), .0)
+    disc = lambda u, v, r, col, o: poly([(u + r * np.cos(t) * h / w, v + r * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 17)[:-1]], col, o)
+    hill = lambda pts, col, o: poly([(-.5, 0)] + pts + [(.5, 0)], col, o) if False else [q4((a[0], 0), (b[0], 0), b, a, col, o) for a, b in zip(pts[:-1], pts[1:])]
+    S_ = lambda b0, amp, fr, ph: [(-.5 + i / 16, b0 + amp * np.sin(i / 16 * fr + ph)) for i in range(17)]
+    if k == 0:                                                                                        # 인천대교: 두 주탑과 케이블
+        hill(S_(.26, .0, 1, 0), H_("#3f7fa3"), .01); hill(S_(.18, .012, 22, 0), H_("#356f94"), .015); q4((-.5, .335), (.5, .335), (.5, .36), (-.5, .36), H_("#f4f5f2"), .02)
+        for u in (-.17, .17):
+            poly([(u - .022, .18), (u + .022, .18), (u + .006, .86), (u - .006, .86)], H_("#f7f7f4"), .025)
+            for j in range(1, 8):
+                for s_ in (-1, 1): e = u + s_ * j * .042; q4((e - .0016, .36), (e + .0016, .36), (u + .0016, .84 - j * .035), (u - .0016, .84 - j * .035), H_("#e6ecee"), .022)
+        disc(.36, .78, .07, H_("#fff3c4"), .012)
+    elif k == 1:                                                                                      # 노을 진 섬과 흰 등대
+        disc(-.22, .46, .13, H_("#ffdf8c"), .006); hill(S_(.34, .035, 5, 1), H_("#b06a5a"), .008); hill(S_(.24, .0, 1, 0), H_("#5a7fa0"), .012); hill([(.02, .16), (.10, .26), (.22, .36), (.34, .40), (.44, .34), (.5, .30)], H_("#3f5a4a"), .016)
+        poly([(.285, .38), (.325, .38), (.317, .66), (.293, .66)], H_("#fbfbf8"), .02); q4((.286, .66), (.324, .66), (.324, .68), (.286, .68), H_("#d8483a"), .022); q4((.295, .68), (.315, .68), (.315, .735), (.295, .735), H_("#ffe9a0"), .022); poly([(.288, .735), (.322, .735), (.305, .78)], H_("#d8483a"), .022)
+    elif k == 2:                                                                                      # 산성과 봄꽃
+        hill(S_(.52, .10, 6, .6), H_("#8fb7a0"), .006); hill(S_(.38, .09, 5, 2.0), H_("#5f9468"), .010); hill(S_(.20, .05, 4, 3.4), H_("#4d8052"), .014)
+        for i in range(26): u = -.5 + i / 26; v = .38 + .09 * np.sin((u + .5) * 5 + 2.0); q4((u, v - .02), (u + .034, v - .02), (u + .034, v + .035 + .012 * (i % 2)), (u, v + .035 + .012 * (i % 2)), H_("#cfc7b4") if i % 2 else H_("#bfb6a2"), .017)
+        for i in range(30): disc(-.48 + (i * .613) % .96, .04 + (i * .377) % .13, .022, H_("#f3a6c0") if i % 3 else H_("#f7d3df"), .02)
+    elif k == 3:                                                                                      # 한옥 지붕과 달
+        disc(.30, .74, .10, H_("#fffbe6"), .006); hill(S_(.36, .06, 5, .4), H_("#9fb8b0"), .008); q4((-.34, .10), (.18, .10), (.18, .36), (-.34, .36), H_("#efe6d2"), .014)
+        for i in range(8): u = -.34 + i * .52 / 7; q4((u - .006, .10), (u + .006, .10), (u + .006, .36), (u - .006, .36), H_("#7a4a34"), .018)
+        poly([(-.42, .37), (.26, .37), (.17, .54), (-.33, .54)], H_("#46505a"), .02); poly([(-.45, .41), (-.42, .37), (-.33, .54)], H_("#3a434c"), .021); poly([(.29, .41), (.26, .37), (.17, .54)], H_("#3a434c"), .021); q4((-.34, .54), (.18, .54), (.18, .565), (-.34, .565), H_("#2f363d"), .022); hill(S_(.10, .012, 9, 0), H_("#b9a98a"), .024)
+    elif k == 4:                                                                                      # 갈매기와 연안 바다
+        hill(S_(.40, .0, 1, 0), H_("#4f9ac0"), .006); hill(S_(.28, .018, 14, 0), H_("#3f88b0"), .009); hill(S_(.14, .022, 11, 1), H_("#2f769f"), .012); poly([(-.10, .36), (.16, .36), (.12, .29), (-.07, .29)], H_("#f4f4f0"), .016); q4((-.03, .36), (.07, .36), (.07, .42), (-.03, .42), H_("#d8483a"), .016)
+        for u, v, r in ((-.34, .72, .06), (-.20, .62, .045), (.24, .78, .05), (.36, .64, .06), (.05, .70, .035)): poly([(u, v), (u - r, v + r * .8), (u - r * .55, v + r * .35)], H_("#ffffff"), .018); poly([(u, v), (u + r * .55, v + r * .35), (u + r, v + r * .8)], H_("#ffffff"), .018)
+    else:                                                                                             # 송도의 밤
+        disc(-.34, .80, .07, H_("#fff6d8"), .006); hs = (.42, .60, .36, .72, .50, .82, .46, .64, .38, .56, .70, .44)
+        for i, a in enumerate(hs):
+            u0 = -.48 + i * .08; q4((u0, .16), (u0 + .066, .16), (u0 + .066, a), (u0, a), H_(("#2c3f63", "#34507a", "#263654")[i % 3]), .010)
+            for r in range(int((a - .2) / .055)):
+                for c_ in range(3):
+                    if (i * 7 + r * 5 + c_ * 3) % 4: q4((u0 + .008 + c_ * .019, .2 + r * .055), (u0 + .020 + c_ * .019, .2 + r * .055), (u0 + .020 + c_ * .019, .232 + r * .055), (u0 + .008 + c_ * .019, .232 + r * .055), H_("#ffe08a"), .013)
+        hill(S_(.16, .0, 1, 0), H_("#2f5a80"), .015)
+CARTS_ = []
 # 홀 토막 밖으로 이어지는 터미널 겉모습(멀리 보이는 유리벽과 청록 지붕)
 for sgn in (-1, 1):
     xa_, xb_ = (HX1, RB - 40) if sgn > 0 else (RA + 40, HX0)
-    m.box(((xa_ + xb_) / 2, 0.0, FZ - 1.0), (xb_ - xa_, 14.4, 1.6), hexcol("#7fa7bd"))
-    for x in np.arange(xa_, xb_, 3.0): m.box((x, 0.0, FZ - 0.15), (0.18, 14.4, 0.2), C["mull"])
-    for y in (4.0, 8.0, 12.0): m.box(((xa_ + xb_) / 2, y, FZ - 0.12), (xb_ - xa_, 0.14, 0.2), C["mull"])
+    wing_front(sgn, xa_, xb_)
     m.quad((xa_, 14.4, FZ + 1.5), (xb_, 14.4, FZ + 1.5), (xb_, 26.0, FZ - 40.0), (xa_, 26.0, FZ - 40.0), C["roofo"])
     m.quad((xa_, 26.0, FZ - 40.0), (xb_, 26.0, FZ - 40.0), (xb_, 20.0, AZ), (xa_, 20.0, AZ), C["roofo2"])
     m.box(((xa_ + xb_) / 2, AY, AZ + 1.0), (xb_ - xa_, 20.0 - AY, 1.0), hexcol("#7fa7bd"))
@@ -262,6 +350,11 @@ fids(-30.0, -27.0, 0.0); fids(30.0, -27.0, 0.0)
 for xa_, xb_ in ((HX0, -9.0), (9.0, HX1)):
     m.box(((xa_ + xb_) / 2, 0.0, SZ_), (xb_ - xa_, 6.0, 0.5), hexcol("#e3e8ec"), top=hexcol("#cfd6dc"))
     for x in np.arange(xa_ + 3, xb_, 6.0): m.box((x, 0.0, SZ_ + 0.3), (0.12, 6.0, 0.1), C["steel2"])
+    for k, x in enumerate(np.arange(xa_ + 13.0, xb_ - 6, 21.0)):                              # 빈 벽 대신: 인천 풍경 그림판과 나무 띠, 위 조명
+        if min(abs(x - f_) for f_ in (-30.0, 30.0)) < 1: continue
+        picture(x, 1.35, SZ_ + .32, 8.4, 3.9, k + (0 if xa_ < 0 else 3)); m.box((x, 5.55, SZ_ + .6), (8.0, .10, .34), tg(hexcol("#fff6dc")))
+        picture(x + 10.0, 1.35, SZ_ - .32, 6.0, 3.0, k + 2, -1) if False else None
+    m.box(((xa_ + xb_) / 2, 0.0, SZ_ + .28), (xb_ - xa_, 1.0, .10), tg(hexcol("#a98660")))
 for v in (-1, 1):                                                                           # 보안 검색 문(두 줄)
     for k in range(2):
         gx = v * (2.2 + k * 3.2)
@@ -331,7 +424,7 @@ for x in np.arange(-90.0, 92.0, 7.0):
     m.box((x, 0.0, AZ + 4.0), (4.8, 0.42, 0.12), C["mull"])
 for x in np.arange(-86.0, 90.0, 21.0):
     m.cyl((x, AZ + 7.0), 0.8, 0.7, 0.0, 0.8, hexcol("#8f9499"), seg=12, top=hexcol("#5b4a3a"))
-    tree(m, x, AZ + 7.0, rnd, y=0.8, scale=0.55, leaves=[C["plant"], hexcol("#5d9a44")], puffs=5)
+    tree_mark(m, x, 0.78, AZ + 7.0, 3.6 + .5 * (int(x) % 3), "bonsai" if int(x) % 2 else "oldpine", post=False)                       # 실내 화분: 한겨울에도 푸른 나무
 TAPSEUNG = []
 # 탑승구 번호 기둥
 for k, gx in enumerate((-70.0, 0.0, 70.0)):
@@ -648,6 +741,8 @@ for ix, _ in ISL:                                                               
     for v_ in (-1, 1):
         for j in range(4): place(m, KIO, ix + v_ * (2.6 + j * 0.85), 0.0, IZ1 + 2.2, -np.pi / 2)
 TR = [trolley(0), trolley(1), trolley(2), trolley(3)]
+for x_, z_, n_ in CARTS_:                                                                    # 날개 문마다 짐 카트 줄
+    for j in range(n_): place(m, TR[0], x_ + j * .42 * (1 if x_ > 0 else -1), 0.0, z_, np.pi / 2)
 for d in DOORS:                                                                              # 문 안쪽 짐 카트 줄
     for j in range(6): place(m, TR[0], d + 4.2 + j * 0.42, 0.0, FZ - 2.2, np.pi / 2)
 for _ in range(12):                                                                          # 여기저기 세워 둔 짐 카트
@@ -697,7 +792,7 @@ for x in (-14.0, -13.2, 12.0, 12.8, 47.5, -46.0):                               
 for _ in range(10):                                                                          # 면세점 안 손님
     x = rnd.pick([v for v in np.arange(-88.0, 90.0, 16.0) if abs(v) > 10]) + rnd.u(-3.5, 3.5); z = rnd.u(-41.5, -38.0)
     crowd_person(m, x, z, rnd.u(0, 6.28), rnd, y=0.0)
-# 출국 심사 입구 큰 간판: 출국 DEPARTURE
+# 출국 심사 입구 큰 간판: 출국 DEPARTURES
 _GLYPHS.update({
     "출": [(0.5, 0.99, 0.5, 0.93), (0.26, 0.9, 0.74, 0.9), (0.5, 0.88, 0.24, 0.7), (0.5, 0.86, 0.76, 0.7), (0.05, 0.6, 0.95, 0.6), (0.5, 0.6, 0.5, 0.47),
            (0.2, 0.4, 0.8, 0.4), (0.8, 0.4, 0.8, 0.23), (0.8, 0.23, 0.2, 0.23), (0.2, 0.23, 0.2, 0.05), (0.2, 0.05, 0.82, 0.05)],
@@ -712,7 +807,7 @@ def hangul_at(text, size, col, x, y, z, yaw=0.0, stroke=0.13, depth=0.08):
     place(m, t, x + u[0], y, z + u[1], yaw); return w
 m.box((0.0, 6.0, SZ_ + 0.05), (21.0, 2.6, 0.7), C["blue"])
 hangul_at("출국", 1.15, C["white"], 0.0, 7.05, SZ_ + 0.45)
-sign_text("DEPARTURE", 0.085, hexcol("#cfe3ff"), 0.0, 6.25, SZ_ + 0.42)
+sign_text("DEPARTURES", 0.085, hexcol("#cfe3ff"), 0.0, 6.25, SZ_ + 0.42)
 for (x, y, z) in TAPSEUNG: hangul_at("탑승구", 0.5, hexcol("#202020"), x, y, z, stroke=0.15, depth=0.04)
 # ── 홀 양 끝 벽의 큰 화면 (점 그림): 서쪽 = 한국의 산과 한옥 지붕, 동쪽 = 바다 위 인천대교와 노을 ────────────
 def media_wall(sx, face, scene):
@@ -947,7 +1042,7 @@ SPOTS = {
     "baggage": sp(45.0, 0.0, IZ0 - 3.5),
     "tower": sp(96.0, 0.0, AZ + 8.0),
 }
-extras = {"water": -50.0, "minWalkY": -1.0, "spots": SPOTS, "backdrop": "hills", "backdropArc": [3.5, 5.9],
+extras = {"water": -50.0, "minWalkY": -1.0, "spots": SPOTS, "backdrop": "hills", "backdropArc": [3.5, 5.9], "signs": WSIGN,
           "sea": {"rect": [-3000.0, -3000.0, 3000.0, -556.0], "y": AY - 2.4, "color": "#5f8796"},          # 공항을 둘러싼 바다(메운 땅 끝)
           "ground": {"y": AY - 0.02, "color": "#8fa86a",
                      "hole": [[-700.0, 64.0], [700.0, 64.0], [700.0, -560.0], [1999.0, -560.0], [1999.0, -1999.0], [-1999.0, -1999.0], [-1999.0, -560.0], [-700.0, -560.0]]}}

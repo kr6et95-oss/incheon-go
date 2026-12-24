@@ -12,7 +12,7 @@
 import os, sys, numpy as np
 os.environ.setdefault("FOLIAGE", "1")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from glbkit import Mesh, hexcol, mix, save_parts, tree_mark, bush_mark, smooth_path
+from glbkit import Mesh, hexcol, mix, save_parts, tree_mark, bush_mark, smooth_path, tagged
 from figures import ellipsoid, tube
 from walkkit import (Rand, shade, tint, soft_t, crowd_person, gull_body, gull_wing, place, scaled, cloth_flag, hanok_roof, hangul_text, tuft, wildflower,
                      bench, lamp, plaque, add_walkers)
@@ -65,10 +65,10 @@ def H(x, z):                                                                    
 X0, X1, Z0, Z1, STEP = -196.0, 196.0, -166.0, 146.0, 2.8
 def ground_col(x, z):
     d = dd(x, z); r, t = dR(x, z); g = mix(hx("#6d9048"), hx("#5b7f3c"), soft_t(x, z, .5)); leaf = mix(hx("#7d7046"), hx("#6a6a3c"), soft_t(x + 40, z, .7))
-    if d < 27: return mix(hx("#b7a06f"), hx("#8f9a57"), float(np.clip(soft_t(x, z, .9) * 1.3 + (d - 20) / 14, 0, 1)))                          # 꼭대기: 마른 풀과 흙
+    if d < 27: return tagged(mix(hx("#b7a06f"), hx("#8f9a57"), float(np.clip(soft_t(x, z, .9) * 1.3 + (d - 20) / 14, 0, 1))), 123)                          # 꼭대기: 마른 풀과 흙
     c = mix(g, leaf, float(np.clip(soft_t(x * 1.3, z * 1.3, .8) * 1.5 - .35, 0, .8)))
-    if r < 4.6 or np.hypot(x - LODGE[0], z - LODGE[1]) < 11.5: c = mix(hx("#ab9468"), c, .25)
-    return c
+    if r < 4.6 or np.hypot(x - LODGE[0], z - LODGE[1]) < 11.5: return mix(hx("#ab9468"), c, .25)
+    return tagged(c, 123)                                                                                       # 잔디 결: 바깥 동네 땅과 같은 무늬로 이어져요
 gx = np.arange(X0, X1 + .01, STEP); gz = np.arange(Z0, Z1 + .01, STEP); HG = np.array([[H(x, z) for x in gx] for z in gz]); CG = [[ground_col(x, z) for x in gx] for z in gz]
 for j in range(len(gz) - 1):
     for i in range(len(gx) - 1):
@@ -139,7 +139,7 @@ def fort():
     segs = [wall_seg(k) for k in range(len(WALL) - 1)]; tops = [None if q is None else q[0] + q[2] * .262 for q in segs]
     P = [np.array(p) for p in WALL]; NN = [(p - np.array([CX, CZ])) / np.linalg.norm(p - np.array([CX, CZ])) for p in P]
     YN = [max([t for t in (tops[k - 1] if k else None, tops[k] if k < len(tops) else None) if t is not None] or [0.0]) for k in range(len(P))]      # 옆 칸과 이어지는 윗면 높이
-    node = lambda k: (V(P[k][0] - NN[k][0] * .3, YN[k], P[k][1] - NN[k][1] * .3), V(P[k][0] - NN[k][0] * 5.2, max(YN[k] - .3, H(P[k][0] - NN[k][0] * 5.2, P[k][1] - NN[k][1] * 5.2) + .03), P[k][1] - NN[k][1] * 5.2))
+    node = lambda k: (V(P[k][0] - NN[k][0] * .3, YN[k], P[k][1] - NN[k][1] * .3), V(P[k][0] - NN[k][0] * 5.2, H(P[k][0] - NN[k][0] * 5.2, P[k][1] - NN[k][1] * 5.2) - .04, P[k][1] - NN[k][1] * 5.2))
     for k, (a, b) in enumerate(zip(WALL, WALL[1:])):
         a, b = np.array(a), np.array(b); c = (a + b) / 2; d = b - a; L = np.linalg.norm(d); u = d / L; yaw = -np.arctan2(u[1], u[0]); n = c - np.array([CX, CZ]); n = n / np.linalg.norm(n)
         if abs(c[0] - STAIR[0][0]) < 2.3: continue
@@ -153,8 +153,13 @@ def fort():
         (q0, i0), (q1, i1) = node(k), node(k + 1)                                                               # 성벽 안쪽은 흙을 채운 비탈: 옆 칸과 틈 없이 이어요
         for e, (q_, i_) in ((k - 1, (q0, i0)), (k + 1, (q1, i1))):
             if 0 <= e < len(segs) and segs[e] is not None: continue
+            for r_ in range(int((q_[1] - H(q_[0], q_[2])) / .262) + 1):                                      # 끊긴 끝의 옆면도 돌을 켜켜이
+                yb_ = q_[1] - .262 * (r_ + 1); D_ = i_ - q_; Ld = float(np.hypot(D_[0], D_[2])); s_ = -.2 * (r_ % 2)
+                while s_ < Ld * .55 * (1 - r_ * .03):
+                    w_ = rnd.u(.42, .8); s0_ = max(0.0, s_); e_ = s_ + w_; s_ = e_; f_ = (s0_ + e_) / 2 / Ld; p_ = q_ + D_ * f_; ytop = q_[1] + D_[1] * f_
+                    if yb_ + .25 < ytop + .05: m.box((p_[0], yb_, p_[2]), (e_ - s0_ - .02, .25, .30), shade(rnd.pick(SC), rnd.u(0, .12)), yaw=-np.arctan2(D_[2], D_[0]))
             gq, gi = V(q_[0], min(q_[1], H(q_[0], q_[2])) - .3, q_[2]), V(i_[0], min(i_[1], H(i_[0], i_[2])) - .3, i_[2]); m.quad(q_, i_, gi, gq, SC[2]); m.quad(gq, gi, i_, q_, SC[2])                    # 계단이 지나는 자리의 옆면
-        m.quad(q0, q1, i1, i0, mix(hx("#7d8f4c"), hx("#8f8a55"), soft_t(c[0], c[1], .8)))
+        m.quad(q0, q1, i1, i0, tagged(mix(hx("#7d8f4c"), hx("#8f8a55"), soft_t(c[0], c[1], .8)), 123))
         if ruin > .35:
             for _ in range(5): w = c + n * rnd.u(.8, 3.6) + u * rnd.u(-1, 1); m.box((w[0], H(*w) - .08, w[1]), (rnd.u(.3, .8), rnd.u(.18, .34), rnd.u(.3, .6)), rnd.pick(SC), yaw=rnd.u(0, 3))
         for _ in range(2): w = c + n * rnd.u(.5, 2.0) + u * rnd.u(-1, 1); tuft(m, w[0], H(*w), w[1], rnd, hx("#7f9a4a"))
@@ -330,7 +335,10 @@ print("trees", count)
 for _ in range(260):
     x, z = rnd.u(-90, 90), rnd.u(-86, 86); d = dd(x, z); y = H(x, z)
     if d < 29 or clear(x, z, .7): continue
-    if rnd.chance(.45): r = rnd.u(.4, 1.5); ellipsoid(m, (x, y + r * .15, z), (r, r * .62, r * rnd.u(.7, 1.0)), rnd.u(0, 3), hx("#9a9284"), n=8, k=5, under=hx("#7a7366"))
+    if rnd.chance(.45):
+        r = rnd.u(.4, 1.5); a_, b_ = r * rnd.u(.7, 1.0), rnd.u(0, 3); ym = min(H(x + r * .8 * np.cos(q * np.pi / 4), z + r * .8 * np.sin(q * np.pi / 4)) for q in range(8))
+        if y - ym > r * .9 or not free(x, z, r + .7) or min(np.hypot(x - p[0], z - p[1]) for p in WALL) < r + 2.2: continue                    # 비탈에서 뜨거나, 나무·성벽에 박히는 바위는 빼요
+        n0 = len(m.c); ellipsoid(m, (x, ym + r * .17, z), (r, r * .66, a_), b_, hx("#958c76"), n=9, k=6, under=hx("#77705d")); m.c[n0:] = [tagged(c_, 96) for c_ in m.c[n0:]]
     else: bush_mark(m, x, y - .05, z, rnd.u(.6, 1.2), rnd.pick(["shrub", "shrub", "grass"]))
 for _ in range(700):
     t = rnd.i(len(ROAD) - 1); a = np.array(ROAD[t]); x, z = a + np.array([rnd.u(-9, 9), rnd.u(-9, 9)])

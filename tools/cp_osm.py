@@ -231,3 +231,56 @@ def earclip(poly):
         if not ear: break
     if len(idx) == 3: out.append(tuple(idx))
     return out
+
+
+# ── 경계선이 꼭 맞는 땅: 종류마다 다각형을 만들어 서로 잘라 맞추고, 그 경계를 지키는 삼각형으로 채워요 ──────────
+def iso_polys(field, R, level, smooth=1.0, tol=.05, min_area=.8, min_hole=0.0):
+    """field < level 인 자리의 다각형(칸보다 고운 선). smooth: 칸 단위 번짐"""
+    import contourpy
+    from shapely.geometry import Polygon
+    from shapely.ops import unary_union
+    f = field.astype(np.float32); f = cv2.GaussianBlur(f, (0, 0), smooth) if smooth > 0 else f
+    f = cv2.copyMakeBorder(f, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=float(level + 1)); out = []
+    g = contourpy.contour_generator(z=-f, fill_type="OuterOffset"); pts, off = g.filled(-float(level), 1e9)
+    for p, o in zip(pts, off):
+        w = (p - 1.0 + 0.5) / R.res + [R.x0, R.z0]; rs = [w[a:b] for a, b in zip(o[:-1], o[1:])]
+        q = Polygon(rs[0], [r for r in rs[1:] if len(r) > 3]).buffer(0)
+        if min_hole > 0: q = unary_union([Polygon(t.exterior, [h for h in t.interiors if Polygon(h).area > min_hole]) for t in getattr(q, "geoms", [q])])
+        q = q.simplify(tol).buffer(0)
+        out += [t for t in getattr(q, "geoms", [q]) if t.area > min_area]
+    return unary_union(out) if out else Polygon()
+
+
+def zone_mesh(zones, points, seg=1.6):
+    """zones: [(종류, 다각형)] 서로 겹치지 않는 땅. points: 안쪽에 흩을 점. 돌려주는 값: V, T, K (경계선이 삼각형 변과 꼭 맞아요)"""
+    import shapely, triangle
+    from shapely import STRtree
+    from shapely.ops import unary_union
+    from shapely.geometry import Point
+    L = []
+    for _, g in zones:
+        for p in getattr(g, "geoms", [g]):
+            if p.is_empty or p.geom_type != "Polygon": continue
+            L += [p.exterior] + list(p.interiors)
+    net = shapely.union_all([shapely.LineString(l.coords) for l in L], grid_size=.05); net = shapely.union_all([net], grid_size=.05); idx, V, S = {}, [], []
+    def vid(q):
+        k = (round(q[0], 6), round(q[1], 6)); i = idx.get(k)
+        if i is None: i = idx[k] = len(V); V.append((q[0], q[1]))
+        return i
+    for l in getattr(net, "geoms", [net]):
+        c = list(l.coords)
+        for a, b in zip(c[:-1], c[1:]):
+            n = max(1, int(np.ceil(np.hypot(b[0] - a[0], b[1] - a[1]) / seg))); q = [vid((a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)) for k in range(n + 1)]; S += [(u, v) for u, v in zip(q[:-1], q[1:]) if u != v]
+    n0 = len(V); tr = STRtree([shapely.LineString([V[a], V[b]]) for a, b in S]); P_ = np.asarray(points, float)
+    if len(P_):
+        far = np.ones(len(P_), bool); hit = tr.query(shapely.points(P_), predicate="dwithin", distance=.55); far[np.unique(hit[0])] = False; V += [tuple(q) for q in P_[far]]
+    r = triangle.triangulate(dict(vertices=np.array(V), segments=np.array(S)), "p"); V, T = r["vertices"], r["triangles"]
+    c = V[T].mean(1); K = np.zeros(len(T), int); parts = [(k, p) for k, g in zones for p in getattr(g, "geoms", [g]) if p.geom_type == "Polygon" and not p.is_empty]; zt = STRtree([p for _, p in parts]); h = zt.query(shapely.points(c), predicate="within")
+    kk = np.array([k for k, _ in parts]); K[h[0]] = kk[h[1]]; T, K = T[K > 0], K[K > 0]
+    a, b, cc = V[T[:, 0]], V[T[:, 1]], V[T[:, 2]]; cr = (b[:, 0] - a[:, 0]) * (cc[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (cc[:, 0] - a[:, 0]); fl = cr > 0; T[fl] = T[fl][:, [0, 2, 1]]
+    ok = np.abs(cr) > 1e-4; print(f"  zone_mesh: border pts {n0}, pts {len(V)}, tris {len(T)}, thin {int((~ok).sum())}"); return V, T[ok], K[ok]
+
+
+def bilinear(R, img, xs, zs):
+    fx = np.clip((np.asarray(xs, float) - R.x0) * R.res - .5, 0, R.W - 1.001); fz = np.clip((np.asarray(zs, float) - R.z0) * R.res - .5, 0, R.H - 1.001); i, j = fx.astype(int), fz.astype(int); u, v = fx - i, fz - j; f = img.astype(float) if img.dtype != np.float32 else img
+    return f[j, i] * (1 - u) * (1 - v) + f[j, i + 1] * u * (1 - v) + f[j + 1, i] * (1 - u) * v + f[j + 1, i + 1] * u * v

@@ -14,7 +14,7 @@
 사용: python -B tools/make_walk_dapdong.py assets/walk/dapdong.glb   (움직이는 조각은 같은 폴더의 dapdong-movers.glb)
 """
 import os, sys, math, json
-import numpy as np
+import numpy as np, shapely
 from shapely.geometry import Polygon, Point, LineString, MultiPolygon, box as sbox
 from shapely.ops import unary_union, triangulate
 from shapely.prepared import prep
@@ -135,8 +135,8 @@ def _tris(poly):
     if poly.convex_hull.area - poly.area < 1e-6 and not poly.interiors:
         return [(ext[0], ext[k], ext[k + 1]) for k in range(1, len(ext) - 1)]
     out = []
-    for t in triangulate(poly):
-        if poly.contains(t.representative_point()) and t.area > 1e-6: out.append(list(t.exterior.coords)[:3])
+    for t in shapely.constrained_delaunay_triangles(poly).geoms:                                      # 오목한 조각도 변을 지켜 나눠요
+        if t.area > 1e-7: out.append(list(t.exterior.coords)[:3])
     return out
 
 
@@ -2127,8 +2127,8 @@ for k in range(9):
     for v0, yw in ((-25.1, math.pi / 2), (-35.8, -math.pi / 2)):
         if R.chance(.3): continue
         nm = R.pick(["sedan_w", "sedan_k", "sedan_s", "suv_b", "suv_w"]); place(W, CAR[nm], u0, yNl(u0, v0), v0, yw + R.u(-.04, .04))
-bus_y = Mesh(); car(bus_y, "bus", H("#f2c230"))
-for u0, v0, yw in ((26.5, -13.9, 0.0), (38.5, -20.0, 1.35), (17.0, -13.6, 0.02)): place(W, bus_y, u0, yNl(u0, v0), v0, yw, scale=.66)
+bus_y = Mesh(); car(bus_y, "school", H("#f2c230"))
+for u0, v0, yw in ((26.5, -13.9, 0.0), (38.5, -20.0, 1.35), (17.0, -13.6, 0.02)): place(W, bus_y, u0, yNl(u0, v0), v0, yw)
 place(W, CAR["sedan_w"], -31.0, YP3, -24.5, 0.03); place(W, CAR["suv_b"], -24.0, YP3, -24.4, -.02)
 
 # ════════════════════════ 자리 · 글자판 · 밤 ════════════════════════

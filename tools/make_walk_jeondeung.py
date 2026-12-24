@@ -8,6 +8,7 @@
 사용: FOLIAGE=1 python make_walk_jeondeung.py ../assets/walk/jeondeung.glb      (JD_FAST=1 이면 그늘 굽기를 건너뛰어 빨라요)
 """
 import os, sys, math
+import shapely
 import numpy as np
 os.environ.setdefault("FOLIAGE", "1")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -82,6 +83,10 @@ def Q(m, a, b, c, d, col, out):
     """바깥쪽(out)을 보게 방향을 맞춘 네모."""
     a, b, c, d = (np.asarray(p, float) for p in (a, b, c, d)); n = np.cross(b - a, c - a) + np.cross(c - a, d - a)
     m.quad(a, b, c, d, col) if np.dot(n, np.asarray(out, float)) >= 0 else m.quad(d, c, b, a, col)
+def Qc(m, a, b, c, d, ca, cb, cc, cd, out):
+    """꼭짓점마다 빛깔이 다른 네모(토막마다 빛깔이 뚝 끊기지 않게)."""
+    k = len(m.c); Q(m, a, b, c, d, ca, out); P_ = [np.asarray(p, float) for p in (a, b, c, d)]
+    for i in range(k, len(m.c)): m.c[i] = (ca, cb, cc, cd)[int(np.argmin([np.abs(m.p[i] - p).sum() for p in P_]))]
 def bbox(m, u0, u1, y0, y1, v0, v1, col, bot=None):
     """밑면까지 있는 상자."""
     box(m, u0, u1, y0, y1, v0, v1, col)
@@ -96,7 +101,7 @@ def _tris(p):
     e = list(p.exterior.coords)[:-1]
     if len(e) < 3: return []
     if p.convex_hull.area - p.area < 1e-6 and not p.interiors: return [(e[0], e[k], e[k + 1]) for k in range(1, len(e) - 1)]
-    return [list(t.exterior.coords)[:3] for t in triangulate(p) if t.area > 1e-6 and p.contains(t.representative_point())]
+    return [list(t.exterior.coords)[:3] for t in shapely.constrained_delaunay_triangles(p).geoms if t.area > 1e-7]                  # 오목한 조각도 변을 지켜 나눠요(세모꼴 구멍이 나지 않게)
 def surface(m, poly, hf, cf, step=2.0, skirt=.0):
     """다각형을 칸으로 나눠 땅을 그려요. skirt: 가장자리를 아래로 조금 내려 이음새 틈으로 하늘이 비치지 않게."""
     if poly.is_empty: return
@@ -145,7 +150,7 @@ def stairs(m, F, u0, u1, v_top, y_top, y_bot, run, col=None, cheeks=True, name="
     for k in range(n):
         y = y_top - r * (k + 1); d = run + (1.5 if k in land else 0)
         if k < n - 1:
-            lo_ = min(y - .9, *(N(*F(u_, v_)) - .5 for u_ in (u0, u1) for v_ in (v, v + d))); e_ = .31 if cheeks else 0
+            lo_ = min(y - .9, y_bot - .4, *(N(*F(u_, v_)) - .5 for u_ in (u0, u1) for v_ in (v, v + d))); e_ = .31
             box(t, u0 - e_, u1 + e_, lo_, y - .14, v, v + d, C["stone2"] if not rough else E["fort"])
             if rough:                                                          # 막돌 계단: 디딤돌 두세 장을 어긋나게
                 q = np.linspace(u0, u1, 3 + k % 2); q[1:-1] += np.array([R.u(-.25, .25) for _ in q[1:-1]])
@@ -359,10 +364,10 @@ def fort_wall(P, near_f):
         q = np.array(L.interpolate(s).coords[0]); near = near_f.contains(Point(q)); step = 2.6 if near else 9.0; t0, t1 = np.array(L.interpolate(max(0, s - 1.5)).coords[0]), np.array(L.interpolate(min(Lm, s + 1.5)).coords[0]); d = (t1 - t0) / np.linalg.norm(t1 - t0); n = np.array([-d[1], d[0]])
         g = N(*q); h = 3.3 + .35 * math.sin(s * .05) + (.22 * math.sin(s * .9) if near else 0); top = g + h
         for (gx, gz, gy) in ((*NG(NGO, 0), Y_NT), (*NG(NGI, 0), Y_NT), (*EG(-4.2, 0), Y_EG + 4.4), (*EG(4.2, 0), Y_EG + 4.4)): w = 1 - float(sstep(1.0, 15.0, math.hypot(q[0] - gx, q[1] - gz))); top = top * (1 - w) + gy * w
-        o0, o1, i1, i2 = q + n * 1.55, q + n * 1.25, q - n * 1.1, q - n * 4.4; cur = (V(o0[0], N(*(q + n * 1.8)) - .7, o0[1]), V(o1[0], top, o1[1]), V(i1[0], top, i1[1]), V(i2[0], N(*i2) - .05, i2[1]), near, n)
+        o0, o1, i1, i2 = q + n * 1.55, q + n * 1.25, q - n * 1.1, q - n * 4.4; cur = (V(o0[0], N(*(q + n * 1.8)) - .7, o0[1]), V(o1[0], top, o1[1]), V(i1[0], top, i1[1]), V(i2[0], N(*i2) - .05, i2[1]), near, n, mix(E["leaf"], E["grass3"], soft_t(*q, .6)), mix(E["grass"], E["leaf"], soft_t(*q, .5)), forest_c(*i2))
         if prev is not None:
             m = W if near and prev[4] else FAR; o = V(n[0], 0, n[1])
-            Q(m, prev[0], cur[0], cur[1], prev[1], E["fort"] if int(s / 17) % 3 else E["fort2"], o); Q(m, prev[1], cur[1], cur[2], prev[2], mix(E["leaf"], E["grass3"], soft_t(*q, .6)), (0, 1, 0)); Q(m, prev[2], cur[2], cur[3], prev[3], mix(E["grass"], E["leaf"], soft_t(*q, .5)), (0, 1, 0))
+            Q(m, prev[0], cur[0], cur[1], prev[1], E["fort"] if int(s / 17) % 3 else E["fort2"], o); Qc(m, prev[1], cur[1], cur[2], prev[2], prev[6], cur[6], cur[6], prev[6], (0, 1, 0)); Qc(m, prev[2], cur[2], cur[3], prev[3], prev[7], cur[7], cur[8], prev[8], (0, 1, 0))
             if m is W:                                                               # 가까운 곳: 갓돌과 튀어나온 큰 돌
                 c0, c1 = prev[1], cur[1]; coping(W, [(c0[0], c0[2]), (c1[0], c1[2])], lambda x, z, c0=c0, c1=c1: float(c0[1] + (c1[1] - c0[1]) * np.clip(np.hypot(x - c0[0], z - c0[2]) / max(.01, np.hypot(c1[0] - c0[0], c1[2] - c0[2])), 0, 1)), None, .55, .30, (.5, 1.0), .10)
                 for _ in range(7):
@@ -686,7 +691,7 @@ for z_ in ZONES:
 STZ = [z_ for z_ in ZONES if "stair" in z_[0]]
 for name, poly, hf, cf, wall, step, draw, cap, p in ZONES:
     if draw:
-        for q in _pieces(p): surface(FAR if name in ("rest", "rest2", "park") else W, q, hf, cf, step, .4 if name in ("rest", "rest2", "park", "rim", "paths", "gpath", "plaza", "ngin") else .0)
+        for q in _pieces(p): surface(FAR if name in ("rest", "rest2", "park") else W, q, hf, cf, step, .4 if name in ("rest", "rest2", "park", "paths", "gpath", "plaza", "ngin") else .10 if name == "rim" else .0)
     if wall is None or not draw: continue
     for q in _pieces(p):
         for ring in [q.exterior] + list(q.interiors):
@@ -722,13 +727,23 @@ def plant(x, z, h, k, post=True): G.setdefault((int(x // 5), int(z // 5)), []).a
 for x, z in GKO: G.setdefault((int(x // 5), int(z // 5)), []).append((x, z))
 BUILT = unary_union([z_[1] for z_ in ZONES if z_[0] in ("hallP", "djunder", "ss", "sg", "mn", "dw", "ts", "yo", "wc", "jm", "msrim", "pond", "yard", "yt", "plaza", "cp", "stair", "park", "ngin")] + [z_[1] for z_ in ZONES if "stair" in z_[0]]); WALLS = unary_union([LineString(RA).buffer(5.6), LineString(RB).buffer(5.6), NG.rect(-9, 13, -13, 16), EG.rect(-7, 7, -8, 9)])
 ROADS = unary_union([P_SP, P_EP, P_X, P_GP, P_WP]); NOGO = prep(unary_union([BUILT.buffer(2.2), WALLS, ROADS.buffer(1.7)]))
+def gnarl(m, x, y, z, r, h):
+    """늙은 느티나무 밑동: 뿌리가 갈래지어 땅으로 벋고, 위로 갈수록 줄기 굵기로 모여요(골이 팬 둥치)."""
+    n = 22; a0 = R.u(0, 6.28); lob = 5 + R.i(3); bk = M("#75655a", "plain"); bk2 = M("#4f443c", "plain"); rings = []
+    for t, rr, w in ((-.35, 1.25, .34), (.0, 1.02, .30), (.28, .78, .22), (.62, .60, .13), (1.0, .47, .06)):
+        rings.append([V(x + r * rr * (1 + w * math.cos(lob * (2 * math.pi * i / n) + a0 + t * .25) + .05 * math.sin(3.1 * i + t * 2)) * math.cos(2 * math.pi * i / n), y + t, z + r * rr * (1 + w * math.cos(lob * (2 * math.pi * i / n) + a0 + t * .25) + .05 * math.sin(3.1 * i + t * 2)) * math.sin(2 * math.pi * i / n)) for i in range(n)])
+    for A_, B_ in zip(rings, rings[1:]):
+        for i in range(n):
+            j = (i + 1) % n; g_ = math.cos(lob * (2 * math.pi * (i + .5) / n) + a0); c_ = mix(bk, bk2, .5 - .5 * g_); m.quad(A_[j], A_[i], B_[i], B_[j], c_)
 def big_zelkova(F, u, v, h, k="zelkova"):
     """마당 가의 큰 느티나무: 굵은 밑동과 둥근 돌 울."""
-    x, z = F(u, v); y = GY(x, z); plant(x, z, h, k); k_ = h / 13; W.cyl((x, z), .78 * k_, .47 * k_, y - .3, y + .42, H_("#54433a"), seg=11, cap=False); W.cyl((x, z), .47 * k_, .40 * k_, y + .42, y + 1.1, H_("#54433a"), seg=11, cap=False)
+    x, z = F(u, v); y = GY(x, z); plant(x, z, h, k); k_ = h / 13; gnarl(W, x, y, z, .74 * k_, h)
+    n_ = 18; P_ = [(x + 1.62 * math.cos(q), z + 1.62 * math.sin(q)) for q in np.linspace(0, 2 * math.pi, n_ + 1)]; sc_ = M("#8f7b5e", "stucco")
+    for a_, b_ in zip(P_, P_[1:]): W.tri((x, y + .16, z), (b_[0], y + .10, b_[1]), (a_[0], y + .10, a_[1]), sc_)                       # 울 안은 흙
     for a in np.linspace(0, 2 * math.pi, 17)[:-1]: W.box((x + 1.75 * math.cos(a), y - .15, z + 1.75 * math.sin(a)), (.34, .42, .62), R.pick(STONES), yaw=-a)
 big_zelkova(DJ, 10.4, 18.2, 15.5); big_zelkova(DR, -14.6, 17.0, 16.0); big_zelkova(DR, 21.4, 15.4, 14.5); big_zelkova(DJ, -20.2, 8.6, 13.0)
 for u, v, h, k in ((-52.5, 22.5, 9, "maple"), (-52, 13.6, 7.5, "oldpine"), (-37, 24, 7, "redmaple"), (13.6, -8.4, 9.5, "oldpine"), (-19.8, -8.6, 8, "maple"), (30.5, 21.4, 8, "cherry"), (33.6, -7.8, 9, "oldpine")): plant(*DJ(u, v), h, k)
-for F, u, v, h, k in ((YK, 6.9, -2.6, 8.5, "oldpine"), (MB, -7.2, 5.6, 8, "maple"), (SS, 4.4, -2.9, 7, "oldpine"), (SG, -11.2, 5.6, 7.5, "oldpine"), (SG, 11.0, -5.8, 8, "oldpine"), (MN, -4.4, 3.6, 7.5, "oldpine"), (DW, -11.4, 13.2, 7.5, "maple"), (DW, 8.0, 4.0, 6.5, "redmaple"), (TS, -8.2, 5.0, 7.5, "cherry"), (YO, 8.0, 5.0, 7.5, "maple"), (CP, 9.4, 6.0, 8, "oldpine"), (JM, 9.6, 6.6, 7.5, "cherry"), (JM, -9.6, 6.8, 8, "zelkova")): plant(*F(u, v), h, k)
+for F, u, v, h, k in ((YK, 3.4, -6.8, 8.5, "oldpine"), (MB, -7.2, 5.6, 8, "maple"), (SS, 4.4, -2.9, 7, "oldpine"), (SG, -11.2, 5.6, 7.5, "oldpine"), (SG, 11.0, -5.8, 8, "oldpine"), (MN, -4.4, 3.6, 7.5, "oldpine"), (DW, -11.4, 13.2, 7.5, "maple"), (DW, 8.0, 4.0, 6.5, "redmaple"), (TS, -8.2, 5.0, 7.5, "cherry"), (YO, 8.0, 5.0, 7.5, "maple"), (CP, 9.4, 6.0, 8, "oldpine"), (JM, 9.6, 6.6, 7.5, "cherry"), (JM, -9.6, 6.8, 8, "zelkova")): plant(*F(u, v), h, k)
 VIEW0 = SG(1.0, 14.5); EYE = (VIEW0[0], N(*VIEW0) + 1.9, VIEW0[1])                       # 사고 앞에서 동쪽(들과 바다)을 보는 눈길: 나무를 낮춰요
 def view_cap(x, z):
     d = math.hypot(x - EYE[0], z - EYE[2]); a = math.degrees(math.atan2(z - EYE[2], x - EYE[0]))
@@ -766,7 +781,8 @@ for t in range(36000):
         if not h: continue
     plant(x, z, h, R.pick(KN) if h > 5 else R.pick(["maple", "cherry", "redmaple"]), post=False); cnt += 1
 print("forest trees", cnt)
-CANO = LIM.difference(unary_union([NEARG.buffer(24), WALLS.buffer(2.5)])); CP_ = prep(CANO); CS = 6.2; cn = {}; CC = [M(c, "turf") for c in ("#4f6f38", "#5d7f3f", "#6b8a45", "#46643a", "#7a8f4a", "#3f5a36", "#86904a", "#8a6a40")]
+KEEPQ = unary_union([q_.buffer(20) for q_ in (P_SP, P_EP, P_GP, P_WP, FLATS)]).buffer(8).buffer(-8); KEEPP = prep(KEEPQ.buffer(6))                 # 새 숲(jeondeung-town)이 덮지 않고 이 장면이 남는 자리: 숲 지붕과 덩이 나무 대신 진짜 나무만
+CANO = LIM.difference(unary_union([NEARG.buffer(24), WALLS.buffer(2.5), KEEPQ.buffer(9)])); CP_ = prep(CANO); CS = 6.2; cn = {}; CC = [M(c, "turf") for c in ("#4f6f38", "#5d7f3f", "#6b8a45", "#46643a", "#7a8f4a", "#3f5a36", "#86904a", "#8a6a40")]
 def cano(i, j):
     """숲 지붕의 한 점: 나무 꼭대기와 그 사이 골이 번갈아 나와요."""
     if (i, j) not in cn:
@@ -793,15 +809,17 @@ def crown(m, x, y, z, r, h, c):
     for a, b in zip(ring, ring[1:]):
         for i in range(n): j = (i + 1) % n; m.i += [a + i, b + i, b + j, a + i, b + j, a + j]
     for i in range(n): m.i += [ring[-1] + i, top, ring[-1] + (i + 1) % n]
-BAND = NEARG.buffer(32).difference(unary_union([NEARG.buffer(-3), WALLS, BUILT.buffer(5)])).intersection(LIM.buffer(-4)); BP = prep(BAND); x0, z0, x1, z1 = BAND.bounds; nb_ = 0; CR = 7.4
+BAND = NEARG.buffer(32).difference(unary_union([NEARG.buffer(-3), WALLS, BUILT.buffer(5)])).intersection(LIM.buffer(-4)); BP = prep(BAND); x0, z0, x1, z1 = BAND.bounds; nb_ = nk_ = 0; CR = 7.4
 for i in range(int(x0 / CR), int(x1 / CR) + 1):
     for j in range(int(z0 / CR), int(z1 / CR) + 1):
         x, z = (i + .5 * (j % 2)) * CR + R.u(-1.2, 1.2), j * CR * .92 + R.u(-1.2, 1.2)
         if not BP.contains(Point(x, z)) or not free(x, z, 5.0): continue
         r_ = R.u(4.1, 5.7); h = R.u(7.0, 10.6); vc = view_cap(x, z)
         if vc < 2.6: continue
-        h = min(h, max(2.4, vc)); lo = min(N(x + a, z + b) for a, b in ((r_, 0), (-r_, 0), (0, r_), (0, -r_))) - N(x, z); crown(FAR, x, N(x, z) + max(-1.2, lo * .5) + min(1.0, h * .1), z, r_ * min(1, h / 6), h, CC[R.i(7 if R.chance(.93) else 8)]); nb_ += 1
-print("crowns", nb_)
+        h = min(h, max(2.4, vc))
+        if KEEPP.contains(Point(x, z)): plant(x, z, h, R.pick(KN) if h > 5 else R.pick(["maple", "cherry", "redmaple"]), post=False); nk_ += 1; continue
+        lo = min(N(x + a, z + b) for a, b in ((r_, 0), (-r_, 0), (0, r_), (0, -r_))) - N(x, z); crown(FAR, x, N(x, z) + max(-1.2, lo * .5) + min(1.0, h * .1), z, r_ * min(1, h / 6), h, CC[R.i(7 if R.chance(.93) else 8)]); nb_ += 1
+print("crowns", nb_, "trees instead", nk_)
 RB6 = ROADS.buffer(7.5)
 for _ in range(1100):                                                            # 길가 풀·떨기나무·바위
     P = R.pick([SP, SP, EP, EP, GP, WP]); p = P[R.i(len(P))]; x, z = p[0] + R.u(-8, 8), p[1] + R.u(-8, 8); q = Point(x, z)
