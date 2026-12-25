@@ -95,7 +95,7 @@ C2 = R_(47, 314.5); RF2 = radial(RL([(63, 305), (60, 300), (53.5, 297), (47, 296
 SX, SZ = R_(115, 247); SY = 28.9; BX_, BZ_ = R_(90.5, 236); BY_ = 29.1; BA_ = -math.pi / 2
 BATT = [(R_(75, 459.5), R_(103, 459), 6, 4.7), (R_(111, 458), R_(131, 456.5), 5, 5.0), (R_(139, 456), R_(158, 456), 5, 5.4)]                # 광성포대 세 곳(왼쪽 끝, 오른쪽 끝, 포좌 수, 바닥 높이)
 def _gate(c, rf, a): r = rf(a); return (c[0] + r * math.cos(a), c[1] + r * math.sin(a)), (math.cos(a), math.sin(a))
-FLAT = [(Point(GX, GZ).buffer(11.5), GY, 5.0, ()), (Polygon(ring_of(C1, RF1, .8)), HC1, 3.0, (_gate(C1, RF1, G1),)), (Polygon(ring_of(C2, RF2, .8)), HC2, 3.0, (_gate(C2, RF2, G2),)),
+FLAT = [(Point(GX, GZ).buffer(11.5), GY, 5.0, ()), (Polygon(ring_of(C1, RF1, .8)), HC1, 7.0, (_gate(C1, RF1, G1),)), (Polygon(ring_of(C2, RF2, .8)), HC2, 5.0, (_gate(C2, RF2, G2),)),
         (sbox(SX - 9.5, SZ - 5.5, SX + 9.5, SZ + 8.5), SY, 4.0, ()), (Point(BX_, BZ_).buffer(4.6), BY_, 3.0, ())] + [(LineString([a, b]).buffer(7.5, cap_style=2), h, 3.0, ()) for a, b, n, h in BATT]
 for f_ in FLAT: shapely.prepare(f_[0])
 def H(x, z):

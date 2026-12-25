@@ -782,13 +782,13 @@ window.INCHEON_GO_WORLD = {
       center: [126.52994, 37.66479],
       height: 11,
       camera: { zoom: 18.1, pitch: 60, bearing: 45 },
-      model: { url: "./assets/gwangseongbo/gwangseongbo-map.glb?v=20261226a", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/gwangseongbo/gwangseongbo-map.glb?v=20261226b", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.529324, 37.664483, 126.530399, 37.665484], site: [[[126.530399,37.665297],[126.530371,37.664889],[126.530323,37.66463],[126.530269,37.664534],[126.530218,37.664506],[126.530096,37.664484],[126.529625,37.664483],[126.529497,37.664497],[126.529442,37.664523],[126.529389,37.664623],[126.529324,37.665296],[126.529346,37.665406],[126.529384,37.665448],[126.529511,37.665478],[126.529914,37.665484],[126.530204,37.665469],[126.530327,37.665438],[126.530367,37.665399]]] },
       // 걸어 보기: 코드로 만든 광성보 장면 (tools/make_walk_gwangseongbo.py). 길·돈대·해안선은 지도 그대로 1:1, 땅 높이와 순의총·비각·포대 자리는 어림
       walk: {
         start: "start",
         ambience: "해협 바다 바람 숲",
-        model: { url: "./assets/walk/gwangseongbo.glb?v=20261226a", parts: "./assets/walk/gwangseongbo-movers.glb?v=20261226a", town: "./assets/walk/gwangseong-town.glb?v=20261226a", port: "dapdong", brightness: 0.95 },
+        model: { url: "./assets/walk/gwangseongbo.glb?v=20261226b", parts: "./assets/walk/gwangseongbo-movers.glb?v=20261226a", town: "./assets/walk/gwangseong-town.glb?v=20261226b", port: "dapdong", brightness: 0.95 },
         fragments: [
           { spot: "stone", title: "강화도의 53돈대", text: "강화도 바닷가에는 돈대가 53곳이나 있었어요. 그중 대부분은 1679년(숙종 5년)에 1만 명이 넘는 군사와 스님들이 40일 만에 쌓았대요. 광성보도 이렇게 섬을 빙 둘러 지키던 요새 가운데 하나예요.", michu: "표지석에 '광성보'라고 쓰여 있지? 여기서부터 요새 탐험 시작이야!" },
           { spot: "gate", title: "광성보와 안해루", text: "광성보는 조선 효종 때(1658년) 강화도 바닷길을 지키려고 만든 요새예요. 성문 위 누각 '안해루'에는 바다를 다스려 지킨다는 뜻이 담겨 있어요.", michu: "성문 위 누각 좀 봐! 처마 끝이 버선코처럼 올라갔어." },
