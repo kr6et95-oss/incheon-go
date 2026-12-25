@@ -216,7 +216,7 @@ def cfg_wolmi():
               dict(line=[(-299.1, 92.2), (-316, 110), (-336, 119)], w=3.4, k="paved"), dict(line=[(-299.1, 92.2), (-268, 60), (-205, 38), (-135, 14), (-78, 2), (-52, 8)], w=3.4, k="paved")]     # 공원 산책로 이름과 길이(인천광역시 월미공원 안내)에 맞춰, 지도에 빠진 숲오름길·전망대길·둘레길 동쪽은 어림으로 이었어요
     pier = LineString([(-894, 640), (-940.2, 715.4), (-1001, 826)]).buffer(3.4, cap_style=2, join_style=2); land = land.union(pier)
     posts = [((-697, 497), "돈대삼거리", "산마루길 · 둘레길 · 노을길"), ((-212, 584), "정상광장", "산마루길 · 숲오름길"), ((-300, 98), "만남의광장", "둘레길 · 달빛누리길"), ((12.6, 687), "전망대길", "월미전망대 150 m"), ((-60, 14), "월미공원", "달빛누리길"), ((-796, 594), "월미노을길", "돈대삼거리로"), ((-470, 612), "박물관길", "한국이민사박물관")]
-    return dict(name="wolmi", revet=False, seed=1906, ncars=640, lotcut=emk.buffer(7), to_global=G, to_local=L, y0=0, base=base, land=land.union(park), keep_parts=keep, forest=park, posts=posts, pier=pier, coast_rail=True, land_under=True, piers=WT.PIERXY, garden=Polygon([(-420, -260), (-30, -260), (-30, 88), (-420, 88)]), track=tl, nobuild=sta, nopaper=True, lamps=[(emk.centroid.x + a - 6, emk.centroid.y + b - 6, 4.8, -math.pi / 2, .9, 15.2) for a, b in ((-11, 29.5), (8.4, 29.5), (-26, 40), (-11, 47.5), (12, 49), (30, 50))], addfull=EM, addtrees=emtr, edge_more=list(empts) + [[round(float(peak[0] + r_ * math.cos(t_)), 2), round(float(peak[1] + r_ * math.sin(t_)), 2), y_] for r_, y_ in ((21.2, 97.92),) for t_ in np.arange(0, 2 * math.pi, 2 * math.pi / 48)], keepjs=unary_union(keep0), trailin=True, apron=False, lots=True, plaza=[front, pier.buffer(.5), LineString(list(cult.coords)[:12]).buffer(15.5, cap_style=2)], trails=trails, infill=False, cell=.6, cell_phone=.8,
+    return dict(name="wolmi", roadat=[([(-1668, 34), (-1480, 34), (-1440, -300), (-1668, -300)], ("secondary",), (14.2, 3.4, 4))], revet=False, seed=1906, ncars=640, lotcut=emk.buffer(7), to_global=G, to_local=L, y0=0, base=base, land=land.union(park), keep_parts=keep, forest=park, posts=posts, pier=pier, coast_rail=True, land_under=True, piers=WT.PIERXY, garden=Polygon([(-420, -260), (-30, -260), (-30, 88), (-420, 88)]), track=tl, nobuild=sta, nopaper=True, lamps=[(emk.centroid.x + a - 6, emk.centroid.y + b - 6, 4.8, -math.pi / 2, .9, 15.2) for a, b in ((-11, 29.5), (8.4, 29.5), (-26, 40), (-11, 47.5), (12, 49), (30, 50))], addfull=EM, addtrees=emtr, edge_more=list(empts) + [[round(float(peak[0] + r_ * math.cos(t_)), 2), round(float(peak[1] + r_ * math.sin(t_)), 2), y_] for r_, y_ in ((21.2, 97.92),) for t_ in np.arange(0, 2 * math.pi, 2 * math.pi / 48)], keepjs=unary_union(keep0), trailin=True, apron=False, lots=True, plaza=[front, pier.buffer(.5), LineString(list(cult.coords)[:12]).buffer(15.5, cap_style=2)], trails=trails, infill=False, cell=.6, cell_phone=.8,
         out=[(-1030, 850), (-985, 380), (-830, -60), (-740, -150), (-640, -165), (-470, -205), (-395, -290), (-150, -335), (-70, -120), (-16.2, 26.8), (28, 12), (62, 34), (64, 150), (74, 240), (95, 330), (135, 600), (30, 960), (-90, 1010), (-215, 990), (-420, 850), (-760, 850)],
         walk=[(-1026, 840), (-975, 380), (-824, -50), (-735, -128), (-560, -168), (-400, -200), (-352, -268), (-314, -226), (-272, -150), (-176, -72), (-96, -62), (-44, -82), (44, -50), (46, 70), (84, 335), (122, 600), (18, 950), (-95, 998), (-208, 976), (-412, 826), (-745, 826), (-800, 846)],
         roadw={"tertiary": (8.0, 2.4, 2), "secondary": (10.5, 2.8, 2), "primary": (18, 4, 4), "residential": (6.0, 0, 1), "service": (4.2, 0, 1), "unclassified": (6.0, 0, 1), "living_street": (5, 0, 1)}, wide=[], hints=[],
@@ -664,6 +664,13 @@ def lengthen_(ln, w):
     return LineString([tuple(p) for p in c])
 class Road: pass
 roads = []
+for poly_, kinds_, w_ in S.get("roadat", []):                                 # 구간마다 폭이 다른 길(거리 사진에서 센 차로 수): 그 구역 안 토막만 따로 떼어 폭을 정해요
+    poly_ = Polygon([from_map(*q) for q in poly_]); new_ = []
+    for k, r, tg in SRC["roads"]:
+        L_ = LineString(r) if len(r) > 1 and k in kinds_ else None; I_ = L_.intersection(poly_) if L_ is not None else None
+        if I_ is None or I_.length < 6: new_.append((k, r, tg)); continue
+        new_ += [(k, list(g.coords), {**tg, "_w": w_}) for g in lines_of(I_)] + [(k, list(g.coords), tg) for g in lines_of(L_.difference(poly_)) if g.length > .5]
+    SRC["roads"] = new_
 for k, r, tg in SRC["roads"]:
     kk = k.replace("_link", "")
     if kk not in S["roadw"] or len(r) < 2 or tg.get("tunnel") == "yes" or tg.get("area") == "yes": continue
@@ -674,6 +681,7 @@ for k, r, tg in SRC["roads"]:
         nl = int(tg["lanes"]) if tg.get("lanes", "").isdigit() else (o.lanes + 1) // 2 if o.one and o.main else o.lanes; o.lanes = nl
         if o.main or tg.get("lanes", "").isdigit(): o.w = nl * 3.25 + 1.1
         if "_link" in k: o.w, o.lanes = 5.2, 1
+    if "_w" in tg: o.w, o.sw, o.lanes = tg["_w"]
     for wl, w in WD:
         if o.main and all(wl.distance(Point(p)) < w["tol"] for p in ln.coords): o.w, o.sw, o.lanes, o.spec, o.name = w["w"], w["sw"], w["lanes"], w, w["name"]
     if not S.get("flare"):                                                   # 원래 장면 가장자리에서 잘린 길: 경계가 비스듬하면 세모꼴 풀밭이 남으니, 길을 경계 안까지 조금 더 늘려요(넘친 만큼은 나중에 잘려요)
@@ -1730,11 +1738,11 @@ def street_marks():
             pr = (p, t, y); cnt[0] += 1
     log("street rails", cnt[0], "posts", cnt[1], "red road", cnt[2])
 street_marks()
-def red_lamp(p):
-    """거리 사진에서 붉은 기둥 가로등이 선 자리"""
+def lamp_look(p):
+    """거리 사진에서 붉은 기둥(차이나타운)·파란 기둥(월미도) 가로등이 선 자리"""
     L_ = next((v for v in LOOKST.values() if v and len(v[0]) > 7), None) if SEEN_ is not None else None
-    if not L_: return False
-    d_, i_ = SEEN_.query(p); return d_ < 25 and i_ < len(L_) and len(L_[i_]) > 7 and L_[i_][7] == "r"
+    if not L_: return {}
+    d_, i_ = SEEN_.query(p); return {"r": dict(col="#b03a35"), "b": dict(col="#3f8fb8")}.get(L_[i_][7], {}) if d_ < 25 and i_ < len(L_) and len(L_[i_]) > 7 else {}
 def street_tree(p, side):
     if SEEN_ is None: return True
     d_, i_ = SEEN_.query(p)
@@ -1748,7 +1756,7 @@ for ln, o in ML:
             if not OKW.contains(P) or not near_w.contains(P) or (JM and JM.contains(P)) or NOTREE.contains(P) or not PS.contains(P) or not PS6_.contains(P): continue
             y = hf(*q) + .15
             if not clear_(q[0], q[1], 1.5): continue
-            if i % 5 == 2: STUFF_.append(tuple(q)); W.street_lamp(q[0], q[1], y, math.atan2(n[1], -n[0]), **(dict(col=o.spec["lamp"][0], low=o.spec["lamp"][1]) if o.spec and "lamp" in o.spec else dict(col="#b03a35") if red_lamp(p) else {})); lampn += 1; continue
+            if i % 5 == 2: STUFF_.append(tuple(q)); W.street_lamp(q[0], q[1], y, math.atan2(n[1], -n[0]), **(dict(col=o.spec["lamp"][0], low=o.spec["lamp"][1]) if o.spec and "lamp" in o.spec else lamp_look(p))); lampn += 1; continue
             if i % 5 == 4 and walkd(P) < 2 and o.sw >= 2.2: STUFF_.append(tuple(q)); W.kerb_item(q[0], q[1], y, t if side > 0 else -t, n, R_.pick((0, 1, 2, 3, 0, 4, 5, 6, 3, 2))); continue
             if i % 5 not in (0, 3) and not (i % 5 == 4 and walkd(P) > 2): continue
             if not street_tree(p, side): continue

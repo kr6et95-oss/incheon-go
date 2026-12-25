@@ -1463,6 +1463,11 @@ BOCC = np.zeros_like(OCC)                                                       
 ALL_PTS = np.concatenate([r["P"] for r in ROADS] + PPATHS)
 def near_any(p, r): return bool((((ALL_PTS - p) ** 2).sum(1)).min() < r * r)
 def _occ(q): return bool(BOCC[int(np.clip(q[1] - OZ0, 0, len(GZ) - 1)), int(np.clip(q[0] - OX0, 0, len(GX) - 1))])
+_NB = []
+def _nbr(q, poly):
+    """그 자리에 (이 집 말고) 다른 집이 붙어 있는지"""
+    if not _NB: P_ = [shapely.Polygon(b["pts"]).buffer(0) for b in D["buildings"]]; _NB.extend([P_, shapely.STRtree(P_)])
+    c = shapely.Point(np.mean(np.asarray(poly), 0)); return any(_NB[0][int(i)].contains(shapely.Point(q)) and not _NB[0][int(i)].buffer(.3).contains(c) for i in _NB[1].query(shapely.Point(q)))
 def _slope_base(a, t_, nn, L, col):
     """벽 밑 굽도리: 두 걸음마다 땅 높이를 읽어 비탈을 따라 35 cm 높이로 두른 띠."""
     n_ = max(1, int(L / 1.6)); P = [a + t_ * (L * k / n_) for k in range(n_ + 1)]; Y = [float(H1(*(p + nn * .3))) for p in P]
@@ -1507,7 +1512,7 @@ def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind
         t_ = d / L; nn = np.array([t_[1], -t_[0]]) * sg                                                    # 바깥쪽
         yaw = math.atan2(nn[0], nn[1]); enear = near and near_walk(*((a + b) / 2 + nn * 1.0), r=14.0)     # 걷는 길 쪽을 보는 벽만 창틀까지
         far_ = not near_walk(*((a + b) / 2 + nn * 1.0), r=60.0) and not near_walk(cx, cz, r=60.0)          # 걷는 길에서 60 m 넘게 먼 건물(공원에서 내려다보는 지붕 바다): 가게 앞면 대신 창 줄만 (세모 아끼기)
-        if cng_ and L > 3.0 and not far_ and not any(_occ(a + t_ * L * k_ + nn * 1.0) for k_ in (.2, .5, .8)):      # 통유리 중국음식점: 드러난 벽마다 붉은 기둥과 유리
+        if cng_ and L > 3.0 and not far_ and not any(_nbr(a + t_ * L * k_ + nn * .7, poly) for k_ in (.2, .5, .8)):      # 통유리 중국음식점: 드러난 벽마다 붉은 기둥과 유리
             A_, B_ = (a, b) if np.dot([-t_[1], t_[0]], nn) > 0 else (b, a); y0 = max(yb + .2, max(H1(*(A_ + (B_ - A_) * k_ + nn * .8)) for k_ in (.1, .5, .9)) - .04)
             if top - y0 > 2.9: E_ = STREET.Front(globals(), A_, B_, y0, top - y0); STREET.cnglass(E_, max(1, int((top - y0 + .4) / fh)), [v for v in cng_ if v] if i in fronts else []); E_.done(); continue
         if i in fronts and not far_:                                                                     # 길 쪽: 칸마다 그 자리 땅 높이에 가게 앞면

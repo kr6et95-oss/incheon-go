@@ -17,6 +17,7 @@ def main():
             try: q = json.loads(l)
             except ValueError: print("버린 줄", l[:80]); continue
             if "stop" in q: ST.append({k: q[k] for k in q if k in ("stop", "trees", "walk", "wcol", "pole", "lamp", "note")} | {"plan": os.path.basename(f)[4:-6]}); continue
+            if q.get("drop"): B.pop(int(q["id"]), None); continue                       # 번호를 잘못 맞춘 줄 지우기
             if q.get("gone") and 0 <= int(q.get("id", -1)) < len(J): B[int(q["id"])] = {"gone": 2 if q["gone"] == "fence" else max(1, B.get(int(q["id"]), {}).get("gone", 1))}; continue      # 헐렸거나 공사 중인 집
             if "tree" in q and str(q.get("id", "")).isdigit() and int(q["id"]) < len(J): c = Polygon(J[int(q["id"])][7]).centroid; AT.append([round(c.x, 1), round(c.y, 1), "both" if q["tree"] else "none", 1 if q.get("pole") else 0])
             if "id" not in q or not 0 <= int(q["id"]) < len(J) or q.get("c", 1) < .58 or not HEX.match(q.get("w") or ""): continue
@@ -39,7 +40,7 @@ def main():
     for q in ST:                                                                  # 길 자리: 가로수가 있는지, 전봇대가 있는지
         n_, k_ = q["plan"].rsplit("_", 1); f = os.path.join(os.environ.get("LOOK", "/home/claude/look"), f"plan_{n_}_{k_}.json")
         if q["plan"] not in PL: PL[q["plan"]] = json.load(open(f)) if os.path.exists(f) else []
-        if isinstance(q.get("stop"), int) and q["stop"] < len(PL[q["plan"]]): x, z, hd = PL[q["plan"]][q["stop"]][:3]; nt = (q.get("note") or "").replace(" ", ""); med = "g" if re.search("화단분리대|중앙화단|가운데화단", nt) else "o" if "차선봉" in nt else "y" if re.search("노란(중앙분리)?난간", nt) else "k" if re.search("중앙(분리)?(난간|가드레일)|가운데(검은)?난간", nt) else ""; st.append([x, z, q.get("trees") or "", 1 if q.get("pole") else 0, med, 2 if re.search("붉은노면띠|붉은띠|붉은구간|띠노면", nt) else 1 if re.search("붉은노면|버스전용붉은|붉은도로|붉은어린이|붉은차도", nt) else 0, hd, "r" if re.search("붉은(전통|기둥|옛)?(문양)?가로등|붉은전통문양가로등|붉은기둥가로등", nt) else ""])      # 가운데 난간(k 검정·y 노랑·o 주황 봉)과 붉은 노면
+        if isinstance(q.get("stop"), int) and q["stop"] < len(PL[q["plan"]]): x, z, hd = PL[q["plan"]][q["stop"]][:3]; nt = (q.get("note") or "").replace(" ", ""); med = "g" if re.search("화단분리대|중앙화단|가운데화단", nt) else "o" if "차선봉" in nt else "y" if re.search("노란(중앙분리)?난간", nt) else "k" if re.search("중앙(분리)?(난간|가드레일)|가운데(검은)?난간", nt) else ""; st.append([x, z, q.get("trees") or "", 1 if q.get("pole") else 0, med, 2 if re.search("붉은노면띠|붉은띠|붉은구간|띠노면", nt) else 1 if re.search("붉은노면|버스전용붉은|붉은도로|붉은어린이|붉은차도", nt) else 0, hd, "r" if re.search("붉은(전통|기둥|옛)?(문양)?가로등|붉은전통문양가로등|붉은기둥가로등", nt) else "b" if re.search("(파란|청록|하늘색)(색)?가로등", nt) else ""])      # 가운데 난간(k 검정·y 노랑·o 주황 봉)과 붉은 노면
     for pn, L_ in PL.items():                                                     # 몇 자리씩 건너뛰며 본 길: 앞뒤 자리가 같으면 사이도 같게 채워요
         got = {q["stop"]: r for q, r in zip([q for q in ST if q["plan"] == pn and isinstance(q.get("stop"), int) and q["stop"] < len(L_)], [r for q, r in zip([q for q in ST if isinstance(q.get("stop"), int) and q["stop"] < len(PL[q["plan"]])], st) if q["plan"] == pn])}
         for i in range(len(L_)):
