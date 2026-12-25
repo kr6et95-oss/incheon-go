@@ -113,7 +113,7 @@ function npcTemplate(cfg, adult) {
   const key = encode(cfg) + (adult ? "a" : "k");
   if (NPC_TPL.has(key)) return NPC_TPL.get(key);
   NPC_TPL.set(key, null);                                              // 만들다 실패하면 다시 시도하지 않게 (null = 실패)
-  const tpl = npcMake(cfg, adult);
+  const tpl = npcMake(cfg, adult); tpl.make = (cell) => npcSkin(tpl).geos.map((g, i) => (g ? coarse(g, cell, i === 1) : null));
   NPC_TPL.set(key, tpl); return tpl;
 }
 function npcMake(cfg, adult, detail = "npc", extra = null) {
@@ -232,13 +232,37 @@ export function buildNpc(cfg, adult = false, { env = null } = {}) {
     mats = em;
   }
   const get = (n) => av.getObjectByName(n), dummy = () => new THREE.Object3D();
-  const sk = new THREE.Skeleton([av, ...NPC_PARTS.map(get)], K.inv);
-  K.geos.forEach((g, i) => { if (!g) return; const m = new THREE.SkinnedMesh(g, mats[i]); m.bind(sk, NO_MOVE); m.name = "npcPart"; m.castShadow = true; m.matrixAutoUpdate = false; m.boundingSphere = K.ball; m.userData.npcShared = true; av.add(m); });
+  const sk = new THREE.Skeleton([av, ...NPC_PARTS.map(get)], K.inv), lod = { t, hi: K.geos, ms: [], lv: 0 };
+  K.geos.forEach((g, i) => { if (!g) return; const m = lod.ms[i] = new THREE.SkinnedMesh(g, mats[i]); m.bind(sk, NO_MOVE); m.name = "npcPart"; m.castShadow = true; m.matrixAutoUpdate = false; m.boundingSphere = K.ball; m.userData.npcShared = true; av.add(m); });
   av.userData = { hipY: HIP, sitDrop: 0.14, legs: [get("hip0"), get("hip1")], knees: [get("knee0"), get("knee1")], feet: [get("ft0"), get("ft1")], elbows: [get("el0"), get("el1")], spread: t.spread,
     arms: [get("sh0"), get("sh1")], body: get("body"), head: get("head"), lantern: dummy(), phase: Math.random() * 6, walk: 0, sit: 0, hop: -9, seed: Math.random() * 10,
-    glassMat: t.glassMat, mats: [], cfg: t.cfg, avatar: true, npc: true, bodyY: t.lift, skeleton: sk };
+    glassMat: t.glassMat, mats: [], cfg: t.cfg, avatar: true, npc: true, bodyY: t.lift, skeleton: sk, lod };
   av.userData.legs.forEach((h) => { h.position.y = HIP + t.lift; });
   return av;
+}
+// 멀리 있는 사람의 세모 줄이기: cell m 안에 모인 꼭짓점(같은 뼈·같은 색끼리만)을 한 점으로 모아요. 눈·입·옷 무늬는 색이 달라 그대로 남아요
+// shell: 머리카락·모자처럼 얇은 껍질(양면 재질)이면 안쪽 면은 빼요(겹치면 얼룩져요)
+export function coarse(g, cell, shell = false) {
+  const P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, S = g.attributes.skinIndex, I = g.index, n = P.count, id = new Int32Array(n), key = new Map(), sum = [], mid = new Map(), skip = new Uint8Array(n); let top = -1e9; if (shell && !S) { for (let i = 0; i < n; i++) top = Math.max(top, P.getY(i)); top -= .5; }
+  if (shell) { for (let i = 0; i < n; i++) { const w = S ? S.getX(i) : P.getY(i) > top ? 1 : 0; let m = mid.get(w); if (!m) mid.set(w, m = [0, 0, 0, 0]); m[0] += P.getX(i); m[1] += P.getY(i); m[2] += P.getZ(i); m[3]++; }
+    for (let i = 0; i < n; i++) { const m = mid.get(S ? S.getX(i) : P.getY(i) > top ? 1 : 0); skip[i] = N.getX(i) * (P.getX(i) - m[0] / m[3]) + N.getY(i) * (P.getY(i) - m[1] / m[3]) + N.getZ(i) * (P.getZ(i) - m[2] / m[3]) < 0 ? 1 : 0; } }
+  for (let i = 0; i < n; i++) {
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i), nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i), r = C.getX(i), q = C.getY(i), b = C.getZ(i), w = S ? S.getX(i) : 0;
+    const k = `${Math.round(x / cell)},${Math.round(y / cell)},${Math.round(z / cell)},${w},${Math.round(r * 40)},${Math.round(q * 40)},${Math.round(b * 40)}${skip[i] ? "i" : ""}`; let u = key.get(k); if (u === undefined) { u = sum.length; key.set(k, u); sum.push([0, 0, 0, 0, 0, 0, r, q, b, w, 0]); }
+    const a = sum[u]; a[0] += x; a[1] += y; a[2] += z; a[3] += nx; a[4] += ny; a[5] += nz; a[10]++; id[i] = u;
+  }
+  const m = I ? I.count : n, out = [], seen = new Set(); for (let t = 0; t < m; t += 3) { const i0 = I ? I.getX(t) : t, i1 = I ? I.getX(t + 1) : t + 1, i2 = I ? I.getX(t + 2) : t + 2, a = id[i0], b = id[i1], c = id[i2]; if (skip[i0] + skip[i1] + skip[i2] > 1) continue; if (a === b || b === c || a === c) continue; const lo = Math.min(a, b, c), k = lo === a ? `${a},${b},${c}` : lo === b ? `${b},${c},${a}` : `${c},${a},${b}`; if (seen.has(k)) continue; seen.add(k); out.push(a, b, c); }
+  const v = sum.length, p = new Float32Array(v * 3), q = new Float32Array(v * 3), c = new Float32Array(v * 3); sum.forEach((a, i) => { const l = Math.hypot(a[3], a[4], a[5]) || 1; for (let k = 0; k < 3; k++) { p[i * 3 + k] = a[k] / a[10]; q[i * 3 + k] = a[3 + k] / l; c[i * 3 + k] = a[6 + k]; } });
+  const o = new THREE.BufferGeometry(); o.setAttribute("position", new THREE.BufferAttribute(p, 3)); o.setAttribute("normal", new THREE.BufferAttribute(q, 3)); o.setAttribute("color", new THREE.BufferAttribute(c, 3)); o.setIndex(out); o.computeBoundingSphere();
+  if (S) { const s = new Uint8Array(v * 4), w = new Uint8Array(v * 4); sum.forEach((a, i) => { s[i * 4] = a[9]; w[i * 4] = 255; }); o.setAttribute("skinIndex", new THREE.BufferAttribute(s, 4)); o.setAttribute("skinWeight", new THREE.BufferAttribute(w, 4, true)); }
+  return o;
+}
+// 멀리 걷는 사람은 세모가 적은 몸으로 바꿔 그려요(뼈대와 걸음은 그대로). lv 0 가까이 · 1 조금 멀리 · 2 멀리. 같은 옷은 한 번만 만들고, 한 번에 한 벌씩만 새로 만들어요
+const LOD_CELL = [0, .028, .055]; let lodAt = -1;
+export function npcLod(av, lv, now) {
+  const L = av.userData.lod; if (!L || L.lv === lv) return; const T = L.t.low || (L.t.low = [L.hi, null, null]);
+  if (!T[lv]) { if (now - lodAt < .1 && now >= lodAt) return; lodAt = now; try { T[lv] = L.t.make(LOD_CELL[lv]); } catch (e) { T[lv] = L.hi; console.warn(e); } }
+  L.lv = lv; L.ms.forEach((m, i) => { if (m && T[lv][i]) m.geometry = T[lv][i]; });
 }
 export function randomCfg(prog) {
   const c = {};

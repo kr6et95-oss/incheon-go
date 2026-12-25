@@ -9,8 +9,15 @@ import json, struct
 import numpy as np
 
 
-def read_glb(path):
+def raw(path):
+    """파일을 통째로 읽어요. gzip 으로 꾸린 것(tools/pack_glb.mjs)이면 풀어서"""
     f = open(path, "rb").read()
+    if f[:2] == b"\x1f\x8b": import gzip; f = gzip.decompress(f)
+    return f
+
+
+def read_glb(path):
+    f = raw(path)
     jl = struct.unpack("<I", f[12:16])[0]; js = json.loads(f[20:20 + jl])
     bl = struct.unpack("<I", f[20 + jl:24 + jl])[0]; bin_ = f[28 + jl:28 + jl + bl]
     return js, bin_

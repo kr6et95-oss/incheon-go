@@ -2716,7 +2716,7 @@ def ground_finder():
 GTRI = ground_finder(); nq_ = len(G.i); [strip_(*q_) for q_ in STRQ]; log("stripes", len(STRQ), "tris", (len(G.i) - nq_) // 3)
 
 # ── 저장 ──────────────────────────────────────────────────────────────────────
-def glb_json(fn): f = open(fn, "rb").read(); n = int.from_bytes(f[12:16], "little"); return json.loads(f[20:20 + n])
+def glb_json(fn): import glbread; f = glbread.raw(fn); n = int.from_bytes(f[12:16], "little"); return json.loads(f[20:20 + n])
 FOFF = []
 if S.get("foff"): ex = glb_json(os.path.join(HERE, "..", "assets", "walk", S["movers"]))["scenes"][0].get("extras", {}); FOFF = [f[:4] for f in ex.get("fences", []) if len(f) == 6 and (f[4], f[5]) in ((-30, 70), (-30, 90), (-6, 9)) and (S["foff"]((f[0] + f[2]) / 2, (f[1] + f[3]) / 2) or "foffseg" in S and LineString([(f[0], f[1]), (f[2], f[3])]).intersects(S["foffseg"]))]; log("fences off", len(FOFF), "of", len(ex.get("fences", [])))
 elif S.get("movers"):                                                        # 원래 장면 끝을 막던 보이지 않는 울타리는 걷어 내요

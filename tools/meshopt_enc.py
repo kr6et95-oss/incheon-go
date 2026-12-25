@@ -86,7 +86,7 @@ def encode_index_sequence(I):
 
 # ── glbkit save_small 파일 다시 쓰기 ──────────────────────────────────────
 def _read_glb(path):
-    f = open(path, "rb").read()
+    from glbread import raw; f = raw(path)
     jl = struct.unpack("<I", f[12:16])[0]; js = json.loads(f[20:20 + jl])
     bl = struct.unpack("<I", f[20 + jl:24 + jl])[0]; bin_ = f[28 + jl:28 + jl + bl]
     return js, bin_

@@ -6,6 +6,7 @@
 //  - 살아 있는 공원: 물결이 일렁이고(물 면만 셰이더로), model.parts 의 배·분수 물줄기가 움직여요.
 //  - 👥 함께 걷기: 같은 학급 코드 친구들이 아트홀 캐릭터로 함께 보여요(hall-net.js joinWalk). walk.crowd·crowdLines 로 산책객을 더 세워요(addCrowd).
 import * as THREE from "three";
+import { loadGLB } from "./glb-load.js?v=20261225-w362";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261225-w355";
@@ -16,7 +17,7 @@ import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-faca
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261224-w340";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261225-w355";
 import { createNote } from "./walk-note.js?v=20261224-w350";
-import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261224-w348";
+import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, coarse, npcCfg, buildNpcStatic, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261225-w362";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // 해 그림자는 미추 둘레 네모 칸(약 90 m)에만 져요. 칸 끝에서 그림자가 칼로 자른 듯 끊기지 않게 가장자리 20 % 에서 서서히 옅어지게 해요.
@@ -689,11 +690,15 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     let hiK = 0; for (let k = 1; k < LAYERS; k++) if (lay(cell, k) > lay(cell, hiK)) hiK = k;
     if (y < lay(cell, hiK)) setLay(cell, hiK, y);
   };
+  // 누각 자리는 몇 곳뿐이에요: 8 m 칸에 미리 표시해 두고, 그 칸의 점만 거리를 재요
+  const dw = Math.ceil(W * CELL / 8) + 1, dh = Math.ceil(H * CELL / 8) + 1, deckMap = twoDeck.length ? new Uint8Array(dw * dh) : null;
+  if (deckMap) for (const d of twoDeck) for (let v = Math.max(0, Math.floor((d[1] - d[2] - z0) / 8)), e = Math.min(dh - 1, Math.floor((d[1] + d[2] - z0) / 8)); v <= e; v++) for (let u = Math.max(0, Math.floor((d[0] - d[2] - x0) / 8)), f = Math.min(dw - 1, Math.floor((d[0] + d[2] - x0) / 8)); u <= f; u++) deckMap[v * dw + u] = 1;
+  const deckNear = (x, z) => { if (!deckMap[Math.floor((z - z0) / 8) * dw + Math.floor((x - x0) / 8)]) return false; for (let k = 0; k < twoDeck.length; k++) { const d = twoDeck[k]; if (Math.hypot(x - d[0], z - d[1]) < d[2]) return true; } return false; };
   const addWall = (x, z, lo, hi) => {
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
     if (i < 0 || j < 0 || i >= W || j >= H) return;
-    const cell = j * W + i, l = cmY(lo), h = cmY(hi);
-    if (twoDeck.length && wallHi.get(cell, 0) !== NOV && twoDeck.some((d) => Math.hypot(x - d[0], z - d[1]) < d[2])) {
+    const cell = j * W + i, l = cmY(lo), h = cmY(hi), wl = wallLo.get(cell, 0), wh = wallHi.get(cell, 0);
+    if (twoDeck.length && wallHi.get(cell, 0) !== NOV && deckNear(x, z)) {
       const u = upper.get(cell), near = (a, b) => l < b + 100 && h > a - 100;
       if (!near(wallLo.get(cell, 0), wallHi.get(cell, 0))) {
         if (h > topY.get(cell, 0)) topY.set(cell, 0, h);
@@ -704,22 +709,23 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
         return;
       }
     }
-    if (wallHi.get(cell, 0) !== NOV && (l > wallHi.get(cell, 0) + 160 || h < wallLo.get(cell, 0) - 160)) {   // 길턱 옆면과 머리 위 간판·들보처럼 1.6 m 넘게 떨어진 벽은 한 덩어리로 묶지 않아요(묶으면 그 사이로 지나갈 수 없어요)
+    if (wh !== NOV && (l > wh + 160 || h < wl - 160)) {   // 길턱 옆면과 머리 위 간판·들보처럼 1.6 m 넘게 떨어진 벽은 한 덩어리로 묶지 않아요(묶으면 그 사이로 지나갈 수 없어요)
       let u = upper.get(cell); if (!u) upper.set(cell, u = [32767, NOV]); if (h > topY.get(cell, 0)) topY.set(cell, 0, h);
       for (let k = 2; k < u.length; k += 2) if (l < u[k + 1] + 160 && h > u[k] - 160) { if (l < u[k]) u[k] = l; if (h > u[k + 1]) u[k + 1] = h; return; }
       u.push(l, h); return;
     }
-    if (l < wallLo.get(cell, 0)) wallLo.set(cell, 0, l); if (h > wallHi.get(cell, 0)) wallHi.set(cell, 0, h); if (h > topY.get(cell, 0)) topY.set(cell, 0, h);
+    if (l < wl) wallLo.set(cell, 0, l); if (h > wh) wallHi.set(cell, 0, h); if (h > topY.get(cell, 0)) topY.set(cell, 0, h);
   };
+  const SX = [0, 0, 0], SY = [0, 0, 0], LH = [0, 0];
+  let pts = new Float64Array(0);
+  const worldPts = (pos, M) => { const n = pos.count; if (pts.length < n * 3) pts = new Float64Array(Math.ceil(n * 3.3)); const v = new THREE.Vector3(); for (let i = 0; i < n; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(M); pts[i * 3] = v.x; pts[i * 3 + 1] = v.y; pts[i * 3 + 2] = v.z; } return pts; };
   const addMesh = (mesh, bury = false, wallsOnly = false) => {
     if (!mesh.isMesh) return; const bank = /-bank/.test((mesh.name || "") + (mesh.parent?.name || ""));
     const pos = mesh.geometry.attributes.position, col = mesh.geometry.attributes.color, index = mesh.geometry.index;
-    const count = index ? index.count : pos.count;
+    const count = index ? index.count : pos.count, I = index?.array, V = worldPts(pos, mesh.matrixWorld);   // 꼭짓점은 세모 여섯이 나눠 쓰니, 먼저 한 번씩만 제자리로 옮겨 두고 읽어요
     for (let t = 0; t < count; t += 3) {
-      const ia = index ? index.getX(t) : t, ib = index ? index.getX(t + 1) : t + 1, ic = index ? index.getX(t + 2) : t + 2;
-      a.fromBufferAttribute(pos, ia).applyMatrix4(mesh.matrixWorld);
-      b.fromBufferAttribute(pos, ib).applyMatrix4(mesh.matrixWorld);
-      c.fromBufferAttribute(pos, ic).applyMatrix4(mesh.matrixWorld);
+      const ia = I ? I[t] : t, ib = I ? I[t + 1] : t + 1, ic = I ? I[t + 2] : t + 2;
+      a.x = V[ia * 3]; a.y = V[ia * 3 + 1]; a.z = V[ia * 3 + 2]; b.x = V[ib * 3]; b.y = V[ib * 3 + 1]; b.z = V[ib * 3 + 2]; c.x = V[ic * 3]; c.y = V[ic * 3 + 1]; c.z = V[ic * 3 + 2];
       n.crossVectors(e1.subVectors(b, a), e2.subVectors(c, a));
       const len = n.length(); if (len < 1e-9) continue;
       const ny = Math.abs(n.y / len);
@@ -757,17 +763,32 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
         const dl = Math.hypot(b.x - a.x, b.z - a.z), dm = Math.hypot(c.x - b.x, c.z - b.z), dn = Math.hypot(a.x - c.x, a.z - c.z), lg = Math.max(dl, dm, dn);
         let at = null;
         if (lg > 1.2 && hi - lo < 3) {
-          const [o, w] = lg === dl ? [a, b] : lg === dm ? [b, c] : [c, a], ux = (w.x - o.x) / lg, uz = (w.z - o.z) / lg, S = [a, b, c].map((v) => [(v.x - o.x) * ux + (v.z - o.z) * uz, v.y]);
-          at = (x, z) => { const t = (x - o.x) * ux + (z - o.z) * uz; let l = Infinity, h = -Infinity; for (let k = 0; k < 3; k++) { const [s0, y0] = S[k], [s1, y1] = S[(k + 1) % 3]; if (Math.abs(s1 - s0) < 1e-4) { if (Math.abs(t - s0) < 0.02) { l = Math.min(l, y0, y1); h = Math.max(h, y0, y1); } continue; } const f = (t - s0) / (s1 - s0); if (f < -0.001 || f > 1.001) continue; const y = y0 + (y1 - y0) * f; l = Math.min(l, y); h = Math.max(h, y); } return h >= l ? [l, h] : [lo, hi]; };
+          const o = lg === dl ? a : lg === dm ? b : c, w = lg === dl ? b : lg === dm ? c : a, ux = (w.x - o.x) / lg, uz = (w.z - o.z) / lg;
+          SX[0] = (a.x - o.x) * ux + (a.z - o.z) * uz; SX[1] = (b.x - o.x) * ux + (b.z - o.z) * uz; SX[2] = (c.x - o.x) * ux + (c.z - o.z) * uz; SY[0] = a.y; SY[1] = b.y; SY[2] = c.y;
+          at = (x, z) => {   // 그 자리에서 세모가 차지하는 [아래, 위] 를 LH 에 적어요
+            const t = (x - o.x) * ux + (z - o.z) * uz; let l = Infinity, h = -Infinity;
+            for (let k = 0; k < 3; k++) {
+              const s0 = SX[k], y0 = SY[k], m = k === 2 ? 0 : k + 1, s1 = SX[m], y1 = SY[m];
+              if (Math.abs(s1 - s0) < 1e-4) { if (Math.abs(t - s0) < 0.02) { l = Math.min(l, y0, y1); h = Math.max(h, y0, y1); } continue; }
+              const f = (t - s0) / (s1 - s0); if (f < -0.001 || f > 1.001) continue; const y = y0 + (y1 - y0) * f; l = Math.min(l, y); h = Math.max(h, y);
+            }
+            if (h >= l) { LH[0] = l; LH[1] = h; } else { LH[0] = lo; LH[1] = hi; }
+          };
         }
-        for (const [p, q] of [[a, b], [b, c], [c, a]]) {
-          const steps = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / (CELL * 0.5)));
-          for (let s = 0; s <= steps; s++) { const x = p.x + ((q.x - p.x) * s) / steps, z = p.z + ((q.z - p.z) * s) / steps, r = at ? at(x, z) : null; addWall(x, z, r ? r[0] : lo, r ? r[1] : hi); }
+        let pi = null, pj = null, pd = false;
+        for (let e = 0; e < 3; e++) {
+          const p = e === 0 ? a : e === 1 ? b : c, q = e === 0 ? b : e === 1 ? c : a, steps = Math.max(1, Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / (CELL * 0.5)));
+          for (let s = 0; s <= steps; s++) {
+            const x = p.x + ((q.x - p.x) * s) / steps, z = p.z + ((q.z - p.z) * s) / steps;
+            if (at) { at(x, z); addWall(x, z, LH[0], LH[1]); continue; }
+            const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL); const dk = deckMap !== null && deckNear(x, z); if (i === pi && j === pj && !dk && !pd) continue; pi = i; pj = j; pd = dk; addWall(x, z, lo, hi);   // 바로 앞 점과 같은 칸이면 이미 적었어요
+          }
         }
       }
     }
   };
   root.traverse((o) => { if (!noWalk(o)) addMesh(o); else if (solid?.test((o.name || "") + (o.parent?.name || ""))) addMesh(o, false, true); });   // solid: 걷지 않는 풍경 조각이지만 몸이 지나갈 수 없는 것(세워 둔 차·상자·난간)은 옆면만 벽으로 넣어요
+  pts = new Float64Array(0);
   // 걷지 않는 둘레 땅(먼 산비탈·숲 바닥)의 높이: 걷는 곳 가까이만 적어요. 카메라가 그 비탈 속으로 들어가 땅 밑이 보이지 않게(2026-12-24)
   const back = paged(W * H, 3, NOV); {   // 칸마다 가장 낮은 두 높이와 맨 위 높이
     const CW = (W >> 5) + 1, CH = (H >> 5) + 1, near_ = new Uint8Array(CW * CH);
@@ -1138,7 +1159,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   const addObject = (obj, skip = [], bury = []) => {
     api.rev++;                                                             // 바닥이 바뀌었으니 걷는 사람 길을 다시 짜요
     obj.updateMatrixWorld(true);
-    obj.traverse((m) => { if (m.isMesh && m.visible && !skip.includes(m.material?.name)) addMesh(m, bury.includes(m.material?.name)); });
+    obj.traverse((m) => { if (m.isMesh && m.visible && !skip.includes(m.material?.name)) addMesh(m, bury.includes(m.material?.name)); }); pts = new Float64Array(0);
   };
   // 머리 위 판(다리 밑·지붕 밑): (x, z) 둘레 2 m 네 곳 모두 h 보다 1.3 m 넘게 위에 거의 평평한 판이 있으면 그 높이 (나무 잎처럼 울퉁불퉁하면 null)
   const ceilingAt = (x, z, h) => {
@@ -1251,6 +1272,7 @@ function build() {
   });
 
   renderer = new THREE.WebGLRenderer({ canvas: ui.canvas, antialias: !LOW_POWER, powerPreference: "high-performance" });
+  renderer.debug.checkShaderErrors = /[?&]glcheck/.test(location.search);   // 셰이더마다 결과를 되묻지 않아요: 묻는 동안 화면이 통째로 멈춰요(시험할 때만 ?glcheck)
   // 그래픽이 끊기면(휴대폰이 메모리가 모자랄 때 등) 멈춘 화면 대신 안내를 띄우고, 돌아오면 장면을 새로 불러요.
   ui.canvas.addEventListener("webglcontextlost", () => { if (!ui.wrap.hidden) { ui.loading.hidden = false; ui.loading.textContent = "화면을 다시 준비하고 있어요…"; } });
   ui.canvas.addEventListener("webglcontextrestored", () => {
@@ -1648,6 +1670,7 @@ function loadWorld(def) {
   if (!pendingWorlds.has(def.id)) pendingWorlds.set(def.id, buildWorld(def).finally(() => pendingWorlds.delete(def.id)));
   return pendingWorlds.get(def.id);
 }
+const breathe = () => new Promise((r) => setTimeout(r, 0));   // 큰 일 사이에 한 번씩 쉬어 가요: '가는 중' 화면이 굳지 않고, 다 쓴 메모리도 그때그때 비워져요
 async function buildWorld(def) {
   const url = (u) => new URL(u, document.baseURI).href;
   const wm = walkModel(def);
@@ -1655,17 +1678,17 @@ async function buildWorld(def) {
   async function loadDetail() {
     if (!wm.detail || (lightWalk && !wm.detailLite) || (LOW_POWER && !wm.detailPhone)) return null;
     const src = url(lightWalk ? wm.detailLite : wm.detail);
-    try { return await loader.loadAsync(src); }
+    try { return await loadGLB(loader, src); }
     catch (error) {
       const status = error.response?.status;
       if (status && status < 500 && status !== 408 && status !== 429) return null;
       await new Promise(resolve => setTimeout(resolve, 350));
-      return loader.loadAsync(src).catch(() => null);
+      return loadGLB(loader, src).catch(() => null);
     }
   }
-  const [statics, movers, city, detail, harbor, town] = await Promise.all([loader.loadAsync(url(wm.url)), wm.parts ? loader.loadAsync(url(wm.parts)) : null,
-    wm.city ? loader.loadAsync(url(wm.city)).catch(() => null) : null,
-    loadDetail(), wm.harbor ? loadHarbor(url(wm.harbor), url(wm.harborMap)) : null, wm.town && !/[?&]notown/.test(location.search) ? loader.loadAsync(url(wm.town)).catch((e) => { console.warn("둘레 동네를 불러오지 못했어요", e); return null; }) : null]);
+  const [statics, movers, city, detail, harbor, town] = await Promise.all([loadGLB(loader, url(wm.url)), wm.parts ? loadGLB(loader, url(wm.parts)) : null,
+    wm.city ? loadGLB(loader, url(wm.city)).catch(() => null) : null,
+    loadDetail(), wm.harbor ? loadHarbor(url(wm.harbor), url(wm.harborMap)) : null, wm.town && !/[?&]notown/.test(location.search) ? loadGLB(loader, url(wm.town)).catch((e) => { console.warn("둘레 동네를 불러오지 못했어요", e); return null; }) : null]);
   if (LOW_POWER) {
     const texs = new Set(), bySource = new Map();
     for (const sc of [statics?.scene, movers?.scene, city?.scene, detail?.scene]) sc?.traverse((o) => { for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v?.isTexture) texs.add(v); });
@@ -1760,6 +1783,7 @@ async function buildWorld(def) {
   if (extras.townFoliage) { const f = extras.foliage || {}, t = extras.townFoliage; extras.foliage = { ...f, trees: [...(inTown ? (f.trees || []).filter((q) => !inTown(q[0], q[2]) && !(T.treeOff || []).some((P) => inPoly(q[0], q[2], P))) : f.trees || []), ...(t.trees || [])], bushes: [...(inTown ? (f.bushes || []).filter((q) => !inTown(q[0], q[2])) : f.bushes || []), ...(t.bushes || [])] }; }   // 새 동네가 덮은 자리의 옛 덤불도 빼요(보도 한가운데에 남지 않게)
   const trunks = (extras.foliage?.trees || []).map((q) => [q[0], q[2], .1, q[1] - .6, q[1] + 1.8]);   // 나무줄기는 따로 세운 기둥 없이도 지나갈 수 없어요
   const fenceList = (extras.fences || []).concat(trunks); fenceList.strict = !!extras.fences?.length;
+  await breathe();
   const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL, extras.twoDeck, extras.spirals, fenceList, def.walk?.phase || extras.phase || [0, 0], def.walk?.solid ? new RegExp(def.walk.solid) : null);
   // 모형 밖: 둘레 땅(들판·갯벌·바다)과 멀리 보이는 배경(빌딩 숲·마을·산). 모형 자리는 비워 둬야 땅보다 낮은 물이 가려지지 않아요.
   const ground = extras.ground || {};
@@ -1795,6 +1819,7 @@ async function buildWorld(def) {
   if (extras.stairArt?.length) {
     root.add(stairMurals(extras.stairArt));
   }
+  await breathe();
   if (Array.isArray(extras.signs) && extras.signs.length) { const sg = makeSigns(extras.signs, !def.walk?.indoor && extras.signs.length > 60); root.add(sg); root.userData.signTick = sg.userData.near || null; }   // 가게 간판·표어·안내판 글씨
   const box = new THREE.Box3().setFromObject(statics.scene);
   const near = neighborSpots(def, extras.spots);
@@ -1803,22 +1828,23 @@ async function buildWorld(def) {
   let crowdLines = null;
   if (def.walk?.crowdLines) { try { crowdLines = (await (await fetch(url(def.walk.crowdLines))).json()).lines; } catch { /* 없어도 계속 */ } }
   if (T?.lines?.length) crowdLines = [...(crowdLines || []), ...T.lines];
+  await breathe();
   // 배 뒤 물결 자국은 장면마다 따로 둬요: 새 장면을 불러오는 동안 지금 장면의 자국은 그대로, 다시 열 때 그 장면 것으로 바꿔 끼워요(open).
   const keepWakes = wakes.splice(0);
   let movers3d, ownWakes;
   try { movers3d = setupMovers(movers?.scene, extras.canal, extras.taxi, typeof extras.water === "number" ? extras.water : -0.75, { grid, crowd: def.walk?.crowd, lines: crowdLines, market: !!extras.steam?.length }); }
   finally { ownWakes = wakes.splice(0, wakes.length, ...keepWakes); }   // 실패해도 지금 장면의 자국은 제자리로
   // 넓은 장면은 칸(타일)마다 나눠 저장돼 있어요: 카메라에서 먼 칸은 안 그려요 (안개 너머라 티가 안 나요. 휴대폰은 더 가깝게)
-  const tiles = [];
+  const tiles = [], cutN = +new URLSearchParams(location.search).get("cut") || (LOW_POWER ? 2048 : 4096); if (cutN > 1) for (const sc of [statics.scene, detail?.scene]) if (sc) splitFar(sc, cutN);
   const dFar = (wm.detailFar || 220) * (LOW_POWER ? 0.46 : 1);   // 잔손질 층은 가까이서만
   for (const [sc, far] of [[statics.scene, 0], [city?.scene, 0], [detail?.scene, dFar]]) {
     if (!sc || sc.children.length < 4) continue;
     sc.updateMatrixWorld(true);
     sc.traverse((o) => {
       if (!o.isMesh) return;
-      o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld);
+      if (!o.geometry.userData.cut) o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld);
       const nm = o.name || o.parent?.name || "", f = /^town-nowalk-(far|land|under)/.test(nm) ? (LOW_POWER ? 1500 : 5000) : /^town-nowalk-fine/.test(nm) ? (LOW_POWER ? 60 : 150) : /-(props|people)-/.test(nm) ? (LOW_POWER ? Math.min(240, +extras.peopleFar || 240) * 0.75 : (+extras.peopleFar || 420)) : far;   // 나무·가로등·사람 칸은 가까이서만 그려요 (멀리는 안개 속)
-      tiles.push({ o, c: bs.center, r: bs.radius, far: f });
+      const ws = o.geometry.userData.cut?.clone().applyMatrix4(o.matrixWorld); tiles.push({ o, c: bs.center, r: bs.radius, far: f, w: ws ? ws.center : null, wr: ws ? ws.radius : 0 });
     });
   }
   // 휴대폰: 한동안 멀리 있던 칸은 그래픽 메모리에서 내려요(다시 가까워지면 다시 올려요). 모형을 함께 쓰는 칸은 그대로 둬요.
@@ -1866,8 +1892,26 @@ async function buildWorld(def) {
   if (data.spots["club-foot"]) data.butterflies = gardenButterflies(root, data.night?.glow?.lamp || []);
   cache.set(def.id, data);
   loadNeighbors(near, root, url, grid); // 둘레 랜드마크는 장면이 뜬 뒤 하나씩 나타나요
-  if (T?.parked?.length || rowCars.length) makeParked((T.parked || []).concat(rowCars), (u) => loader.loadAsync(url(u))).then((g) => { root.add(g); root.userData.parkedTick = g.userData.tick; }).catch((err) => console.warn("세워 둔 차를 불러오지 못했어요", err));
+  if (T?.parked?.length || rowCars.length) makeParked((T.parked || []).concat(rowCars), (u) => loadGLB(loader, url(u))).then((g) => { root.add(g); root.userData.parkedTick = g.userData.tick; }).catch((err) => console.warn("세워 둔 차를 불러오지 못했어요", err));
   return data;
+}
+
+// 큰 조각을 가까운 세모끼리 n 개씩 끊어요: 화면 밖·안개 너머·그림자 범위 밖의 것은 그리지 않아요(보이는 모습은 똑같아요).
+// 세모는 tools/pack_glb.mjs 가 미리 이웃끼리 늘어놓았고, 꼭짓점 자료는 끊은 조각들이 함께 써서 메모리가 늘지 않아요.
+function splitFar(root, n) {
+  const list = []; root.traverse((o) => { const g = o.geometry; if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !Array.isArray(o.material) && g?.index && g.index.count > n * 4.5 && !g.morphAttributes.position && !/people|-pane|-clear/.test((o.name || "") + (o.parent?.name || ""))) list.push(o); });
+  for (const o of list) {
+    const g = o.geometry; g.computeBoundingSphere(); const I = g.index.array, P = g.attributes.position, nt = I.length / 3, k = Math.max(1, Math.round(nt / n)), cut = Array.from({ length: k + 1 }, (_, i) => (i < k ? i * n : nt) * 3), il = P.isInterleavedBufferAttribute, A = il ? P.data.array : P.array, st = il ? P.data.stride : P.itemSize, of = il ? P.offset : 0, un = P.normalized ? (A instanceof Int16Array ? 1 / 32767 : A instanceof Int8Array ? 1 / 127 : A instanceof Uint16Array ? 1 / 65535 : 1 / 255) : 1;
+    for (let c = 0; c < k; c++) {
+      const a = cut[c], b = cut[c + 1]; if (b <= a) continue; let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
+      for (let i = a; i < b; i++) { const v = I[i] * st + of, x = A[v], y = A[v + 1], z = A[v + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+      const q = new THREE.BufferGeometry(); for (const nm in g.attributes) q.setAttribute(nm, g.attributes[nm]); q.setIndex(new THREE.BufferAttribute(I.subarray(a, b), 1)); q.userData.cut = g.boundingSphere;   // 끊기 전 조각이 차지하던 자리: 얼마나 멀리까지 그릴지는 이것으로 정해요
+      q.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0).multiplyScalar(un), new THREE.Vector3(x1, y1, z1).multiplyScalar(un)); q.boundingSphere = q.boundingBox.getBoundingSphere(new THREE.Sphere());
+      if (c === 0) { o.geometry = q; continue; }
+      const m = new THREE.Mesh(q, o.material); m.name = o.name; m.castShadow = o.castShadow; m.receiveShadow = o.receiveShadow; m.renderOrder = o.renderOrder; m.visible = o.visible; m.layers.mask = o.layers.mask; m.userData = o.userData; m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); if (o.customDepthMaterial) m.customDepthMaterial = o.customDepthMaterial; m.onBeforeRender = o.onBeforeRender; m.matrixAutoUpdate = o.matrixAutoUpdate; m.matrix.copy(o.matrix); (o.parent || root).add(m);
+    }
+  }
+  root.updateMatrixWorld(true);
 }
 
 // data/world.js 의 walk.plant: 모형을 다시 만들지 않고 나무·꽃밭을 더 심어요. 땅 높이는 걸을 곳 지도에서 읽고, 벽·지붕·물 자리는 건너뛰어요
@@ -2230,7 +2274,11 @@ function makeSigns(list, lod = false) {
     x.fillStyle = it.bg || "#f1ead6"; if (!it.road) x.fillRect(0, 0, pxW, pxH);
     const ew = Math.max(3, Math.round(Math.min(pxW,pxH) * 0.035)); x.strokeStyle = it.edge || "rgba(0,0,0,.28)"; x.lineWidth = ew; if (!it.road) x.strokeRect(ew / 2, ew / 2, pxW - ew, pxH - ew);
     x.fillStyle = it.fg || "#222"; x.textAlign = "center"; x.textBaseline = "middle";
-    const fit = (txt, size, weight, maxW) => { let f = size; x.font = `${weight} ${f}px ${fam}`; while (x.measureText(txt).width > maxW && f > 10) { f -= 2; x.font = `${weight} ${f}px ${fam}`; } };
+    const fit = (txt, size, weight, maxW) => {   // 2px 씩 줄여 가며 맞추되, 첫 너비로 어림해 거의 다 온 자리에서 시작해요(글씨 크기를 바꿀 때마다 글꼴을 다시 읽어 오래 걸려요)
+      let f = size; x.font = `${weight} ${f}px ${fam}`; let wide = x.measureText(txt).width; if (!(wide > maxW) || f <= 10) return;
+      const skip = Math.floor((f - Math.max(10, f * maxW / wide)) / 2) - 2; if (skip > 0) { f -= skip * 2; x.font = `${weight} ${f}px ${fam}`; wide = x.measureText(txt).width; if (!(wide > maxW)) { f = size; x.font = `${weight} ${f}px ${fam}`; wide = Infinity; } }
+      while (wide > maxW && f > 10) { f -= 2; x.font = `${weight} ${f}px ${fam}`; wide = x.measureText(txt).width; }
+    };
     if (it.market) {
       x.lineWidth = 2;
       x.strokeRect(ew+4,ew+4,pxW-2*ew-8,pxH-2*ew-8);
@@ -2554,7 +2602,7 @@ function clipGround(o, r) {
   if (keep.length !== I.count) g.setIndex(keep.length ? keep : [0, 0, 0]);
 }
 function loadNeighbor(nb, root, url, grid) {
-    return loader.loadAsync(url(nb.def.model.url)).then((gltf) => {
+    return loadGLB(loader, url(nb.def.model.url)).then((gltf) => {
       // 모형에 딸린 넓고 납작한 땅 사진판(위성 사진·자리 사진)은 걸어 보기 들판과 겹쳐 울퉁불퉁해 보여서 숨겨요
       gltf.scene.updateMatrixWorld(true);
       gltf.scene.traverse((o) => {
@@ -2839,7 +2887,7 @@ function dropFarBuildings(root, poly) {
 const SAIL = [[-2350, 0, 620, 130, 1.9, 7], [-2150, 900, 420, 160, 0.9, 6], [-3300, 1700, 1100, 260, 1.45, 8]];
 async function loadHarbor(src, mapSrc) {
   try {
-    const [gltf, map] = await Promise.all([loader.loadAsync(src), new THREE.TextureLoader().loadAsync(mapSrc)]);
+    const [gltf, map] = await Promise.all([loadGLB(loader, src), new THREE.TextureLoader().loadAsync(mapSrc)]);
     const g = gltf.scene, [x0, z0, x1, z1] = g.userData.map, cut = mkCut(), seaCut = mkCut(); g.userData.cut = cut; g.userData.seaCut = seaCut; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; map.flipY = false;
     if (LOW_POWER && Math.max(map.image?.width || 0, map.image?.height || 0) > 1024) {   // 휴대폰: 먼 바다·항구 바닥 그림은 1024 로 줄여요 (그래픽 메모리 약 16 MB 덜 써요)
       const im = map.image, k = 1024 / Math.max(im.width, im.height), c = document.createElement("canvas"); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
@@ -3193,7 +3241,7 @@ function rowsToParked(rows) {
   for (const [x, z, yaw, n, , y = 0] of rows) { const a = yaw * Math.PI / 180; for (let k = 0; k < n; k++) { const h = hash(x + k, z), g = hash(z + k * 3.7, x); if (h < .14) continue; out.push([x + k * 2.55 * Math.cos(a), y, z - k * 2.55 * Math.sin(a), a + Math.PI / 2 + (h > .55 ? Math.PI : 0), 0, g < .62 ? 0 : g < .88 ? 1 : 3, PAL[Math.floor(hash(k, x + z) * PAL.length)]]); } }
   return out;
 }
-const PARKED_URL = "./assets/walk/parked.glb?v=20261224r";
+const PARKED_URL = "./assets/walk/parked.glb?v=20261225k";
 async function makeParked(list, load) {
   const gltf = await load(PARKED_URL), group = new THREE.Group(), KD = ["sedan", "suv", "truck", "van"], NEAR = LOW_POWER ? 22 : 62, FAR = LOW_POWER ? 170 : 520, M = new THREE.Matrix4(), S = new THREE.Matrix4(), q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), col = new THREE.Color();
   gltf.scene.updateMatrixWorld(true); const mats = new Map(), sets = {};
@@ -3496,7 +3544,7 @@ function addCrowd(scene, list, grid, crowd, lines = null) {
 }
 // 산책객: 모형의 단순한 사람(막대 팔다리) 대신 아바타와 같은 몸(둥근 머리·얼굴·옷·신발)으로 바꿔 세워요.
 // 옷차림은 장면마다 정해진 몇 벌(NPC_KINDS) 중에서 골라요(같은 옷은 한 번만 만들어 복사). 키는 모형 사람에 맞춰요(아이는 작게).
-const NPC_KINDS = LOW_POWER ? 8 : 16, NPC_SCALE = 1.35;
+const NPC_KINDS = LOW_POWER ? 8 : 16, NPC_SCALE = 1.35, NPC_LOD = LOW_POWER ? 10 : 18;   // 이보다 먼 산책객은 세모가 적은 몸으로(npcLod)
 let NPC_CFGS = null;
 function npcify(list) {
   // 산책객 찾기: 팔·다리(stride) 조각이 붙은, 걸음이 고른(steady) cruise — 이름(walker·w0_0 등)과 상관없이
@@ -3526,6 +3574,7 @@ function npcify(list) {
 // 모형 extras.people 한 명: [앉음, x, y, z, yaw, 크기, 칸, 윗옷, 바지, 머리색, 피부, 머리 모양, 긴소매, 치마, 가방, 모자, 자세, 앞치마, 장화, 구명조끼] (tools/glbkit.py split_people)
 // 굽힌 모양은 '-people-칸' 노드로 따로 있어서, 가까운 칸만 숨기고 그 자리에 같은 사람을 InstancedMesh 로 세워요.
 // 먼 칸은 작게 보여 굽힌 모양 그대로 둬요(휴대폰 부담). 옷차림은 장면마다 몇 벌(CROWD_KINDS)로 묶어 비슷한 사람끼리 같은 본을 써요.
+const LOD_STILL = [.03, .055];
 const CROWD_NEAR = LOW_POWER ? 38 : 58, CROWD_KINDS = LOW_POWER ? 10 : 22;
 const rgbOf = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
 const PAL_RGB = PAL.map(rgbOf), HAIR_RGB = HAIR_COL.map(rgbOf), SKIN_RGB = AV_SKIN.map(rgbOf);
@@ -3593,7 +3642,8 @@ function makeCrowd(statics, grid) {
     try { all = buildNpcStatic(tp.tpl.c, tp.tpl.adult, tp.kinds.map((k) => k.pose), tp.tpl.extra); } catch (err) { console.warn("배경 사람 본을 만들지 못했어요", err); tp.failed = true; return; }
     for (const kind of tp.kinds) {
       const st = all[kind.pose]; kind.st = st;
-      kind.ims = st.geos.map((g, j) => { if (!g) return null; const im = new THREE.InstancedMesh(g, st.mats[j], kind.people.length); im.count = 0; im.frustumCulled = false; im.castShadow = !LOW_POWER; im.receiveShadow = true; im.userData.npcShared = true; group.add(im); return im; });
+      st.low = LOD_STILL.map((c) => st.geos.map((g, j) => (g ? coarse(g, c, j === 1) : null)));
+      [kind.ims, kind.mid, kind.low] = [st.geos, ...st.low].map((G) => G.map((g, j) => { if (!g) return null; const im = new THREE.InstancedMesh(g, st.mats[j], kind.people.length); im.count = 0; im.frustumCulled = false; im.castShadow = !LOW_POWER; im.receiveShadow = true; im.userData.npcShared = true; group.add(im); return im; }));
       for (const p of kind.people) {
         q.setFromAxisAngle(up, p.yaw + Math.PI / 2); sc.setScalar(p.S);
         pos.set(p.x, kind.pose === "sit" || kind.pose === "ground" ? p.y - st.seatY * p.S : p.y, p.z);
@@ -3606,7 +3656,7 @@ function makeCrowd(statics, grid) {
     }
   };
   return { group, kinds, tiles, tpls, build, idleAt: 0, get shadow() { return shadow; }, frus: new THREE.Frustum(), pm: new THREE.Matrix4(), tmp: new THREE.Matrix4(), sph: new THREE.Sphere(),
-    dispose() { for (const k of kinds.values()) { k.st?.geos.forEach((g) => g?.dispose()); k.ims?.forEach((im) => im?.dispose()); } shadow?.im.dispose(); } };
+    dispose() { for (const k of kinds.values()) { k.st?.geos.concat(...(k.st.low || [])).forEach((g) => g?.dispose()); for (const L of [k.ims, k.mid, k.low]) L?.forEach((im) => im?.dispose()); } shadow?.im.dispose(); } };
 }
 function updateCrowd(cr, fq = 1, t = 0) {
   const cx = camera.position.x, cz = camera.position.z, R = CROWD_NEAR * Math.min(1, fq);
@@ -3628,7 +3678,7 @@ function updateCrowd(cr, fq = 1, t = 0) {
   if (want) cr.build(want);
   // 2) 화면 안에 든 사람만 그려요 (InstancedMesh 는 통째로만 걸러져서 한 명씩 따져요)
   cr.frus.setFromProjectionMatrix(cr.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-  for (const k of cr.kinds.values()) k.n = 0;
+  for (const k of cr.kinds.values()) k.n = k.n1 = k.n2 = 0; const e1 = (NPC_LOD + 1) ** 2, e2 = (NPC_LOD * 2.4) ** 2;   // 가까운 사람은 온전한 몸, 먼 사람은 세모가 적은 몸
   const sh = cr.shadow; let ns = 0;
   for (const tl of cr.tiles.values()) {
     if (!tl.on) continue;
@@ -3638,13 +3688,12 @@ function updateCrowd(cr, fq = 1, t = 0) {
       if (!cr.frus.intersectsSphere(cr.sph)) continue;
       // 카메라에 너무 가까운 행인이 화면을 채우지 않게 해요.
       if (world.id === "paeru" && cr.sph.center.distanceToSquared(camera.position) < 6.25) continue;
-      for (const im of k.ims) if (im) im.setMatrixAt(k.n, p.m);
-      k.n++;
+      const dd = cr.sph.center.distanceToSquared(camera.position), L = dd > e2 ? k.low : dd > e1 ? k.mid : k.ims, at = dd > e2 ? k.n2++ : dd > e1 ? k.n1++ : k.n++; for (const im of L) if (im) im.setMatrixAt(at, p.m);
       if (sh && (k.pose === "stand" || k.pose === "wave")) sh.im.setMatrixAt(ns++, cr.tmp.multiplyMatrices(p.m, sh.local));
     }
   }
   const upload = (im, n) => { im.visible = n > 0; if (!n && !im.count) return; im.count = n; const a = im.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, n * 16); a.needsUpdate = true; };   // 그린 만큼만 올려요
-  for (const k of cr.kinds.values()) if (k.ims) for (const im of k.ims) if (im) upload(im, k.n);
+  for (const k of cr.kinds.values()) if (k.ims) { for (const im of k.ims) if (im) upload(im, k.n); for (const im of k.mid) if (im) upload(im, k.n1); for (const im of k.low) if (im) upload(im, k.n2); }
   if (sh) upload(sh.im, ns);
 }
 // 물보라 고리: 숭어가 뛰어오른 자리와 들어간 자리에 퍼져요
@@ -3979,6 +4028,7 @@ function animateMovers(movers, t, dt) {
       }
       if (it.home && !obj.parent) it.home.add(obj);
       if (it.kind !== "leap") obj.visible = true;
+      if (it.npc) { const d = Math.hypot(obj.position.x - camera.position.x, obj.position.z - camera.position.z), l = it.npc.userData.lod?.lv || 0; npcLod(it.npc, d > NPC_LOD * 2.4 + (l > 1 ? -2 : 2) ? 2 : d > NPC_LOD + (l > 0 ? -1.2 : 1.2) ? 1 : 0, t); }
     }
     if (it.kind === "bob" || it.kind === "drift") {
       let x = it.base.x, z = it.base.z, yaw = it.yaw;
@@ -4434,6 +4484,9 @@ async function open(id, from = null) {   // from: { at: [경도, 위도], label 
   } catch { /* 그대로 */ } finally { raycaster.far = Infinity; }
   updateCount(); showWalkMap(world.id);
   if (world.movers && world.grid) layNearWalks(world.movers, world.grid);
+  // 셰이더 수십 개를 그래픽 칩이 나란히 엮는 동안 멈추지 않고 기다려요(예전에는 첫 화면을 그리면서 하나씩 엮어 화면이 굳었어요)
+  cancelAnimationFrame(raf); try { await shadersReady(renderer.compile(scene, camera), 9000); } catch { /* 그리면서 엮어요 */ }
+  if (ui.wrap.hidden || seq !== openSeq) return;
   try { renderer.render(scene, camera); } catch { /* 첫 화면은 아래 그리기에서 다시 그려요 */ }   // 낮 셰이더를 먼저 엮고 나서 밤 것을 줄 세워요
   warmNight();
   ui.loading.hidden = true; if (from?.label) { const icon = /정류장/.test(from.label) ? "🚏" : "🚉"; setTimeout(() => { if (seq === openSeq) toast(from.here ? `${icon} 역 밖으로 나왔어요. 여기가 ${def.name} 앞이에요!` : arrived ? `${icon} ${from.label}에서 걸어왔어요. 앞을 봐요 — ${def.name}!` : `${icon} ${from.label}에서 걸어왔어요. 여기서부터 ${def.name} 탐험을 시작해요!`, 5200); }, 600); }   // 바라볼 곳을 모를 때는 '앞'이라고 말하지 않아요
@@ -5298,6 +5351,11 @@ function syncMore() {   // 보이는 '늘 있는 단추'가 하나뿐이면 접�
   ui.actions.classList.toggle("few", n <= 2); m.hidden = n <= 2; if (n <= 2 && ui.actions.classList.contains("open")) moreOpen(false);
 }
 function moreOpen(on) { ui.actions.classList.toggle("open", on); const m = ui.actions.querySelector(".walk-more"); if (m) m.textContent = on ? "✕ 닫기" : "⋯ 더보기"; }
+// 셰이더가 다 엮일 때까지 멈추지 않고 기다려요(기다리는 사이 장면을 닫아 재질이 사라져도 괜찮아요)
+async function shadersReady(mats, max) {
+  const left = new Set(mats), t0 = performance.now();
+  while (left.size && performance.now() - t0 < max) { for (const m of left) { const p = renderer.properties.get(m).currentProgram; if (!p || p.isReady()) left.delete(m); } if (left.size) await new Promise((r) => setTimeout(r, 16)); }
+}
 // 처음 밤을 켤 때 화면이 몇 초씩 멈추지 않게, 불러오는 동안 밤 그림과 셰이더를 준비해 둬요.
 // 켜진 조명 수가 달라지면 재질마다 셰이더가 새로 필요해서, 밤 등을 잠깐 켠 채로 한 번 엮어요(뒤에서 이어 만들어져요).
 function warmNight() {
@@ -5305,7 +5363,7 @@ function warmNight() {
   try {
     fun.art?.userData.build();
     for (const o of list) o.visible = true;
-    renderer.compileAsync(scene, camera).catch(() => {});
+    renderer.compile(scene, camera);
   } catch { /* 준비 못 해도 그리면서 만들어요 */ } finally { for (const o of list) o.visible = false; }
 }
 function setupFun(data) {
@@ -6644,7 +6702,9 @@ function frame(now) {
   if (world.tiles?.length) {
     // viewFar: 산꼭대기처럼 높은 곳 장면은 멀리까지 그려요. 망원경으로 확대하면(fov 가 좁아지면) 그만큼 더 멀리
     const boost = (world.viewFar || 1) * (50 / camera.fov), far = (LOW_POWER ? 460 : 1100) * boost, fq = QUALITY[qual.level].far; lodNear.value = far * fq - 4;
-    for (const tl of world.tiles) tl.o.visible = Math.hypot(tl.c.x - camera.position.x, tl.c.z - camera.position.z) - tl.r < (tl.far ? tl.far * Math.min(boost, 2) : far) * fq;
+    // 끊어 놓은 조각(w): 끊기 전 조각이 보이던 거리까지는 그대로 다 그리고, 안개에 완전히 묻힌 것만 빼요(멀리 있는 집의 창틀·차양이 먼저 사라지지 않게)
+    const cx = camera.position.x, cz = camera.position.z, haze = world.clear ? Infinity : Math.max(far, scene.fog?.far || 0) * fq;
+    for (const tl of world.tiles) { const lim = (tl.far ? tl.far * Math.min(boost, 2) : far) * fq, d = Math.hypot(tl.c.x - cx, tl.c.z - cz) - tl.r; tl.o.visible = tl.w ? d < haze && (d < lim || Math.hypot(tl.w.x - cx, tl.w.z - cz) - tl.wr < lim) : d < lim; }
     if (LOW_POWER) {   // 휴대폰: 15초 넘게 멀리 있던 칸의 모형은 그래픽 메모리에서 내려요 (4초마다 살펴요)
       const now = performance.now();
       for (const tl of world.tiles) if (tl.o.visible || tl.seen === undefined) tl.seen = now;   // 처음부터 안 보이던 칸도 지금부터 셉니다

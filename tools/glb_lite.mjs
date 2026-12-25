@@ -1,10 +1,11 @@
 // 잔손질 층의 가벼운 판: 작은 조각(화분 잎·문고리·장식)은 빼고, 창·문·차양·간판 받침처럼 멀리서도 보이는 조각만 남겨요.
 // 휴대폰이 메모리가 모자라 "가볍게" 열 때 써요(빈 벽에 간판만 남지 않게).   node glb_lite.mjs in.glb out.glb [작은 조각 기준 m] [넓이 기준 m²]
-import { createRequire } from "module"; import { pathToFileURL } from "url";
+import fs from "fs"; import zlib from "zlib"; import { createRequire } from "module"; import { pathToFileURL } from "url";
 const req = createRequire(process.env.GT || "/home/claude/gt/"), imp = (n) => import(pathToFileURL(req.resolve(n)).href);
 const { NodeIO, VertexLayout } = await imp("@gltf-transform/core"), { ALL_EXTENSIONS } = await imp("@gltf-transform/extensions"), { MeshoptDecoder } = await imp("meshoptimizer");
 await MeshoptDecoder.ready; const io = new NodeIO().setVertexLayout(VertexLayout.SEPARATE).registerExtensions(ALL_EXTENSIONS).registerDependencies({ "meshopt.decoder": MeshoptDecoder });
-const [, , src, out, ext = "1.0", area = ".10"] = process.argv, doc = await io.read(src), root = doc.getRoot(); let tot = 0, kept = 0; const H = {};
+const unz = (f) => { const b = fs.readFileSync(f); return b[0] === 0x1f ? zlib.gunzipSync(b) : b; };
+const [, , src, out, ext = "1.0", area = ".10"] = process.argv, doc = await io.readBinary(new Uint8Array(unz(src))), root = doc.getRoot(); let tot = 0, kept = 0; const H = {};
 for (const node of root.listNodes()) {
   const mesh = node.getMesh(); if (!mesh) continue; const s = node.getScale()[0], K = [];
   for (const pr of mesh.listPrimitives()) {
