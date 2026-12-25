@@ -11,4 +11,11 @@ export async function fetchModel(url, opt) {
   return inflateIfGz(await r.arrayBuffer());
 }
 // loader.loadAsync 와 똑같이 써요: loadGLB(loader, 주소)
-export async function loadGLB(loader, url) { const buf = await fetchModel(url); return loader.parseAsync(buf, url.slice(0, url.lastIndexOf("/") + 1)); }
+// oneByOne(휴대폰): 받기는 한꺼번에 하되, 풀어서 펼치는 일은 하나씩 해요. 압축을 푼 큰 덩어리 여럿이 한순간에 겹쳐 메모리가 치솟지 않게
+export const oneByOne = { on: false }; let line = Promise.resolve();
+export async function loadGLB(loader, url) {
+  const base = url.slice(0, url.lastIndexOf("/") + 1); if (!oneByOne.on) return loader.parseAsync(await fetchModel(url), base);
+  const r = await fetch(url); if (!r.ok) throw Object.assign(new Error(`모형을 받지 못했어요 (${r.status})`), { response: r }); let buf = await r.arrayBuffer();
+  const before = line; let done; line = new Promise((q) => (done = q)); await before;
+  try { const raw = buf; buf = null; return await loader.parseAsync(await inflateIfGz(raw), base); } finally { done(); }
+}

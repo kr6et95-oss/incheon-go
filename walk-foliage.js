@@ -2,7 +2,7 @@
 // 자리와 종류는 장면 모형의 extras.foliage 에 있어요: { trees: [[x, y, z, 키, 종류]], bushes: [[x, y, z, 반지름, 높이 비율, 종류, 색, 방향]] }
 import * as THREE from "three";
 import { nightUniforms, NIGHT_HEAD, nightLamp } from "./walk-night.js?v=20261224-w329";
-import { wxUniforms } from "./walk-weather.js?v=20261224-w350";
+import { wxUniforms } from "./walk-weather.js?v=20261225-w363";
 
 const CELL = { broad: 0, fine: 1, needle: 2, blossom: 3, azalea: 4, hedge: 5, bark: 6, grass: 7, reed: 8 };
 const TREES = ["zelkova", "pine", "cherry", "blossom", "maple", "redmaple", "ginkgo", "plane", "bonsai", "ginkgot", "oldpine", "willow"];   // bonsai: 다듬은 정원 소나무(납작한 잎 구름) · ginkgot: 가지치기한 길가 은행나무(달걀꼴) · oldpine: 층층이 구름처럼 퍼진 큰 소나무 · willow: 가지가 늘어진 물가 버드나무
@@ -268,10 +268,14 @@ let shared = null, sharedDepth = null;
 // ── 겨울 나무: 잎이 진 갈잎나무는 잎판 자리에 가는 잔가지를 그려요. 잎판 하나가 잔가지 한 줄기(가운데 줄기 + 어긋난 곁가지)가 돼요 ──
 const TWIG_VERT = `{ float th_ = fract(sin(floor(float(gl_VertexID) / 4.) * 12.9898 + instanceMatrix[3].x * .37 + instanceMatrix[3].z * .71) * 43758.5453); vTwig = 0.;
   if (uSea.y > .01 && kindK > .5 && kindK < 2.5 && leafy.x > .5) { vTwig = th_ < uSea.y * 1.02 ? 1. + th_ : 0.; if (leafy.x > 2.5 && uSea.y > .5 || vTwig > 1.74) transformed = vec3(0.); } }`;
+// 잔가지가 아닌 빈자리가 거의 전부라, 곁가지마다 닿을 수 있는 높이인지 먼저 보고 아니면 그만둬요(그려지는 모습은 똑같아요)
 const TWIG_FRAG = `if (vTwig > .5 && vLeafy.x > .5) {
-  vec2 q_ = (fract(vMapUv * vec2(4., 3.)) - .015) / .97; q_.y = 1. - q_.y; float h_ = fract(vTwig * 17.3), px_ = max(fwidth(q_.x), fwidth(q_.y)), c_ = .5 + .09 * sin(q_.y * 5. + h_ * 6.3), a_ = step(abs(q_.x - c_), max(.017 * (1.25 - q_.y), px_ * .37)) * step(q_.y, .97);
-  for (int k_ = 0; k_ < 6; k_++) { float y0_ = .05 + .15 * float(k_) + .05 * h_, s_ = (k_ & 1) == 0 ? 1. : -1., x_ = (q_.x - c_) * s_, l_ = .47 * (1.08 - y0_ * .7); if (x_ < 0. || x_ > l_) continue; float t_ = max(.011 * (1.4 - x_ / l_), px_ * .37);
+  vec2 q_ = (fract(vMapUv * vec2(4., 3.)) - .015) / .97; q_.y = 1. - q_.y; float h_ = fract(vTwig * 17.3), px_ = max(fwidth(q_.x), fwidth(q_.y)), c_ = .5 + .09 * sin(q_.y * 5. + h_ * 6.3), a_ = step(abs(q_.x - c_), max(.017 * (1.25 - q_.y), px_ * .37)) * step(q_.y, .97), low_ = .04 + 2.2 * max(.0155, px_ * .37);
+  for (int k_ = 0; k_ < 6; k_++) { if (a_ > .5) break; float y0_ = .05 + .15 * float(k_) + .05 * h_; if (q_.y < y0_ - low_) break; float s_ = (k_ & 1) == 0 ? 1. : -1., x_ = (q_.x - c_) * s_, l_ = .47 * (1.08 - y0_ * .7); if (x_ < 0. || x_ > l_) continue; float t_ = max(.011 * (1.4 - x_ / l_), px_ * .37);
     a_ = max(a_, step(abs(q_.y - y0_ - x_ * (.95 + .5 * h_) - .03 * sin(x_ * 17. + h_ * 9.)) * .72, t_)); if (x_ > l_ * .32) a_ = max(a_, step(abs(q_.y - y0_ - l_ * .32 * (.95 + .5 * h_) - (x_ - l_ * .32) * 2.6) * .38, t_ * .8)); }
+#ifndef ALPHA_TO_COVERAGE
+  if (a_ < .5) discard;
+#endif
   diffuseColor = vec4(vec3(.42), a_); }`;
 /** 그림자용 재질: 겨울에는 잎판을 접어 줄기와 가지 그림자만 남겨요 */
 function shadowMaterial(material, uSea) {
@@ -303,10 +307,14 @@ if (treeK.x > 0. && uSee > 0.) { vec3 rw = (modelMatrix * instanceMatrix * vec4(
   vGone = uSee * smoothstep(treeK.x * 1.04, treeK.x * .68, length(p_ - r_ * t_)) * smoothstep(1.4, 1.12, raw) * smoothstep(ly - 1., ly + .6, rw.y + treeK.y); }`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nuniform vec4 uSea; varying float vKind, vTwig, vGone; varying vec3 vLeafy; varying vec3 vBark; varying vec3 vWalkPos; uniform float uSee; uniform float uInLeaf; uniform float uBlock; uniform float uNight; uniform float uSnowK; uniform float uWet; uniform vec3 uSeeTo; " + NIGHT_HEAD)
-      .replace("#include <map_fragment>", `#include <map_fragment>
-{ vec2 texel = vMapUv * vec2(textureSize(map, 0)); float lod = .5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))); diffuseColor.a *= 1. + .22 * max(0., lod); }
-${TWIG_FRAG}
-if (vLeafy.x > .5 && vLeafy.x < 2.5) { vec3 eye_ = cameraPosition - vWalkPos; float away = length(eye_); if (away < 30.) { vec3 card_ = cross(dFdx(vWalkPos), dFdy(vWalkPos)); diffuseColor.a *= mix(smoothstep(.10, .30, abs(dot(card_, eye_)) / max(length(card_) * away, 1.e-9)), 1., smoothstep(18., 30., away)); } }`)      // 옆으로 누운 잎판은 가까이서 긴 줄무늬로 늘어져 보여, 사라지게 해요
+      .replace("#include <map_fragment>", `
+vec3 card_ = cross(dFdx(vWalkPos), dFdy(vWalkPos)); vec2 du_ = dFdx(vMapUv), dv_ = dFdy(vMapUv);
+${TWIG_FRAG} else {
+  diffuseColor *= textureGrad(map, vMapUv, du_, dv_); vec2 size_ = vec2(textureSize(map, 0)); du_ *= size_; dv_ *= size_; diffuseColor.a *= 1. + .22 * max(0., .5 * log2(max(dot(du_, du_), dot(dv_, dv_)))); }
+if (vLeafy.x > .5 && vLeafy.x < 2.5) { vec3 eye_ = cameraPosition - vWalkPos; float away = length(eye_); if (away < 30.) diffuseColor.a *= mix(smoothstep(.10, .30, abs(dot(card_, eye_)) / max(length(card_) * away, 1.e-9)), 1., smoothstep(18., 30., away)); }
+#ifndef ALPHA_TO_COVERAGE
+if (diffuseColor.a < alphaTest && (vTwig > .5 || vLeafy.x < 3.5 || vLeafy.x > 4.5 && vLeafy.x < 5.5)) discard;   // 잎 그림의 빈자리는 빛과 색을 셈하기 전에 바로 버려요(예전에는 다 셈한 뒤에 버렸어요)
+#endif`)      // 옆으로 누운 잎판은 가까이서 긴 줄무늬로 늘어져 보여, 사라지게 해요
       .replace("#include <color_fragment>", `
 { vec3 tex = diffuseColor.rgb; float colourful = max(tex.r, max(tex.g, tex.b)) - min(tex.r, min(tex.g, tex.b));
   vec3 sc = vColor;   // 철에 따라 물드는 잎빛
@@ -368,7 +376,7 @@ export function makeFoliage(data, { uniforms, sight, low }) {
   const list = [];
   for (const tile of tiles.values()) {
     const crowns = []; for (const [name, items] of tile.sets) if (name.startsWith("tree")) for (const o of items) { const h = o.sy * 10; crowns.push(o.x, o.y + h * .28, o.z, h * .40, h * .78); }   // 갓: 밑동 위 높이·반지름·두께
-    const near = new THREE.Group(), far = new THREE.Group(), low_ = new THREE.Group(); far.add(low_);   // low_: 멀리선 안 보이는 작은 풀꽃
+    const todo = [], near = new THREE.Group(), far = new THREE.Group(), low_ = new THREE.Group(); near.visible = false; far.add(low_);   // low_: 멀리선 안 보이는 작은 풀꽃
     for (const [name, items] of tile.sets) {
       const [family, kind] = name.split(":"), bark = new THREE.Color(BARK[kind] || "#6b5a4a");
       // 같은 칸에서도 나무 모양이 되풀이되지 않게 두 모양을 번갈아 써요(휴대폰은 하나).
@@ -379,8 +387,8 @@ export function makeFoliage(data, { uniforms, sight, low }) {
           pose.position.set(o.x - tile.x, o.y, o.z - tile.z); pose.rotation.set(0, o.yaw, 0); if (o.lean) pose.quaternion.premultiply(tilt.setFromUnitVectors(UP, slope.set(-o.lean[0], 1, -o.lean[1]).normalize())); pose.scale.set(o.sx, o.sy, o.deep ? o.sx * o.deep : o.sx); pose.updateMatrix();
           const q = from + i * ROW; pose.matrix.toArray(R, q); colour.set(o.tint).multiplyScalar(o.light).toArray(R, q + 16); bark.toArray(R, q + 19); R[q + 22] = KIND_K[kind] ?? 0; R[q + 23] = family === "tree" ? (CROWN_R[kind] ?? 4.6) * o.sx : 0; R[q + 24] = o.sy * 10;
         });
-        for (const [box, detail] of [[near, 1], [far, 0]]) {
-          if (!detail && kind === "grass") continue;
+        const make = (box, detail) => {
+          if (!detail && kind === "grass") return;
           const base = shape(family, kind, seed, detail), geo = new THREE.BufferGeometry();
           for (const a of Object.keys(base.attributes)) geo.setAttribute(a, base.attributes[a]); geo.setIndex(base.index);
           geo.setAttribute("barkTint", new THREE.InterleavedBufferAttribute(rows, 3, from + 19)); geo.setAttribute("kindK", new THREE.InterleavedBufferAttribute(rows, 1, from + 22)); geo.setAttribute("treeK", new THREE.InterleavedBufferAttribute(rows, 2, from + 23));
@@ -388,11 +396,12 @@ export function makeFoliage(data, { uniforms, sight, low }) {
           mesh.boundingSphere = around(base, R, from, mine.length); mesh.instanceMatrix = new THREE.InterleavedBufferAttribute(rows, 16, from); mesh.instanceColor = new THREE.InterleavedBufferAttribute(rows, 3, from + 16);
           mesh.receiveShadow = !!detail; mesh.castShadow = family === "tree" ? !!detail || !low : !!detail && !low && kind !== "grass" && kind !== "reed";
           mesh.userData.camSkip = true; (detail || family === "tree" || kind === "reed" ? box : low_).add(mesh);
-        }
+        };
+        make(far, 0); shape(family, kind, seed, 1); todo.push(() => make(near, 1));   // 가까운 나무 모형은 그 칸에 처음 다가갈 때 만들어요(장면을 열 때 만들 물체가 절반)
       }
     }
     for (const g of [near, far]) { g.position.set(tile.x, 0, tile.z); group.add(g); }
-    list.push({ crowns, x: tile.x, z: tile.z, near, far, small: low_ });
+    list.push({ crowns, todo, x: tile.x, z: tile.z, near, far, small: low_ });
   }
   const reach = low ? 30 : 62;
   const update = (cam, farK = 1) => {
@@ -400,6 +409,7 @@ export function makeFoliage(data, { uniforms, sight, low }) {
     for (const t of list) {
       const d = Math.max(Math.abs(cam.x - t.x), Math.abs(cam.z - t.z)) - SIZE / 2;
       const close = d < (t.near.visible ? reach + 4 : reach) * farK;                // 경계에서 깜빡이지 않게 조금 겹쳐요
+      if (close && t.todo) { t.todo.forEach((f) => f()); t.todo = null; t.near.updateMatrixWorld(true); }
       t.near.visible = close; t.far.visible = !close && d < (low ? 330 : 900) * farK; t.small.visible = d < (low ? 95 : 240) * farK;
       if (d < 6) for (let i = 0, C = t.crowns; i < C.length; i += 5) { const dy = cam.y - C[i + 1]; if (dy < -.6 || dy > C[i + 4]) continue; const r = Math.hypot(cam.x - C[i], cam.z - C[i + 2]) / C[i + 3]; if (r < 1.25) deep = Math.max(deep, Math.min(1, (1.25 - r) * 3)); }
     }

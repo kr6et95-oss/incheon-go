@@ -6,12 +6,12 @@
 //  - 살아 있는 공원: 물결이 일렁이고(물 면만 셰이더로), model.parts 의 배·분수 물줄기가 움직여요.
 //  - 👥 함께 걷기: 같은 학급 코드 친구들이 아트홀 캐릭터로 함께 보여요(hall-net.js joinWalk). walk.crowd·crowdLines 로 산책객을 더 세워요(addCrowd).
 import * as THREE from "three";
-import { loadGLB } from "./glb-load.js?v=20261225-w362";
+import { loadGLB, oneByOne } from "./glb-load.js?v=20261225-w363";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261225-w355";
+import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261225-w363";
 import { makeNightArt, townLamps, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261224-w329";
-import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, GROUND_TONES, skyMaterial, createWeather, makeUmbrella, findLamps, makeLampGlow } from "./walk-weather.js?v=20261224-w350";
+import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, GROUND_TONES, skyMaterial, createWeather, makeUmbrella, findLamps, makeLampGlow } from "./walk-weather.js?v=20261225-w363";
 import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261224-w340";
@@ -27,14 +27,31 @@ const SHADOW_FADE = THREE.ShaderChunk.shadowmap_pars_fragment.includes(SHADOW_FA
   ? THREE.ShaderChunk.shadowmap_pars_fragment.replace(SHADOW_FADE_FROM,
     "shadow = mix( shadow, 1.0, smoothstep( 0.8, 1.0, max( abs( shadowCoord.x - 0.5 ), abs( shadowCoord.y - 0.5 ) ) * 2.0 ) );\n\t\treturn mix( 1.0, shadow, shadowIntensity );")
   : (console.warn("걷기: three.js 그림자 셰이더가 바뀌어 그림자 가장자리 흐리기를 건너뛰어요."), null);
+// 그림자 한 점에 그림자 지도를 17번 읽던 것: 둘레 아홉 칸을 먼저 읽어 모두 그늘이거나 모두 볕이면 거기서 끝내요.
+// 나머지 여덟 번은 그 아홉 칸 가운데 하나를 다시 읽는 것이라(칸 사이를 섞지 않는 지도, 반지름 1) 결과가 똑같아요. 그늘 가장자리만 17번 읽어요.
+function fewTaps(src) {
+  const a = src.indexOf("shadow = (", src.indexOf("float dy3 = dy1 / 2.0;")), b = src.indexOf(") * ( 1.0 / 17.0 );", a); if (a < 0 || b < 0) return src;
+  const taps = src.slice(a + 10, b).split(/\+\s*\n/).map((q) => q.trim()), far = taps.filter((q) => !/d[xy][23]/.test(q)), mid = taps.filter((q) => /d[xy][23]/.test(q)); if (taps.length !== 17 || far.length !== 9) return src;
+  return `${src.slice(0, a)}shadow = ${far.join(" + ")};\n\t\t\tif ( shadow < 0.5 ) shadow = 0.0; else if ( shadow > 8.5 ) shadow = 1.0; else shadow = ( shadow + ${mid.join(" + ")} ) * ( 1.0 / 17.0 );${src.slice(b + 19)}`;
+}
+const SHADOW_SRC = SHADOW_FADE && fewTaps(SHADOW_FADE);
+// 꺼진 등(밝기 0: 낮의 가로등·미추 등불·불꽃 조명)도 점마다 반사를 셈하고 있었어요: 빛이 0 이면 건너뛰어요(더해지는 값이 0 이라 모습은 그대로예요)
+const LIT_ONLY = (() => { const C = THREE.ShaderChunk.lights_fragment_begin, d = C.indexOf("NUM_DIR_LIGHTS > 0"), f = "RE_Direct( directLight,"; return d < 0 ? C : C.slice(0, d).replaceAll(f, `if ( directLight.visible ) ${f}`) + C.slice(d); })();
 function useEdgeFade(r) {
-  if (!SHADOW_FADE) return;
+  const C = THREE.ShaderChunk;
   for (const k of ["render", "compile", "compileAsync"]) {
     const f = r[k].bind(r);
-    r[k] = (...a) => { const prev = THREE.ShaderChunk.shadowmap_pars_fragment; THREE.ShaderChunk.shadowmap_pars_fragment = SHADOW_FADE; try { return f(...a); } finally { THREE.ShaderChunk.shadowmap_pars_fragment = prev; } };
+    r[k] = (...a) => { const p0 = C.shadowmap_pars_fragment, p1 = C.lights_fragment_begin; if (SHADOW_SRC) C.shadowmap_pars_fragment = SHADOW_SRC; C.lights_fragment_begin = LIT_ONLY; try { return f(...a); } finally { C.shadowmap_pars_fragment = p0; C.lights_fragment_begin = p1; } };
   }
 }
+// 가까운 것부터 그려요: 앞 건물에 가린 뒤쪽은 칠하기 전에 걸러져요(예전에는 재질 차례라, 가려질 벽을 다 칠한 뒤 앞 건물이 덮었어요).
+// 거리를 여덟 단계로만 나누고 같은 단계 안에서는 재질끼리 모아, 재질을 바꾸는 일이 늘지 않게 해요.
+const NEAR_STEP = [7, 14, 26, 45, 80, 140, 260, 520], nearZ = new Float64Array(8);
+const nearStep = (z) => { let k = 0; while (k < 8 && z > nearZ[k]) k++; return k; };
+const nearFirst = (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || nearStep(a.z) - nearStep(b.z) || a.material.id - b.material.id || a.z - b.z || a.id - b.id;
+const setNearSteps = (cam) => { const n = cam.near, f = cam.far; for (let k = 0; k < 8; k++) nearZ[k] = (f + n) / (f - n) - 2 * f * n / ((f - n) * NEAR_STEP[k]); };
 const LOW_POWER = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700;
+oneByOne.on = LOW_POWER;
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 const SAVE_KEY = "incheongo.walk.v1";
 const SUN = new THREE.Vector3(-90, 130, 95).normalize(); // 지도와 같은 해 방향
@@ -631,12 +648,12 @@ const cmY = (y) => Math.max(-32767, Math.min(32767, Math.round(y * 100)));
 // 이름에 '-nowalk' 가 든 조각(멀리 보이기만 하는 땅·철길·산)은 걸을 곳 지도에 넣지 않아요. 지도 크기도 걷는 곳만큼만.
 const noWalk = (o) => /-nowalk/.test(o.name || "") || /-nowalk/.test(o.parent?.name || "");   // 재질이 둘인 조각은 이름이 부모(묶음)에 있어요
 // 칸마다 적는 큰 표: 64칸 묶음으로 나눠, 적을 것이 있는 묶음에만 자리를 만들어요(지붕 위·바다·빈 산자락에는 거의 안 써요). def: 안 적은 칸의 값
-function paged(n, stride, def, T = Int16Array) {
-  let at = new Int32Array((n >> 6) + 1), B = [], used = 1;
+function paged(n, stride, def, T = Int16Array, sh = 6) {   // sh: 한 묶음의 칸 수(2의 거듭제곱) — 드문드문 적는 표는 작게 묶어야 빈자리가 덜 생겨요
+  const N = 1 << sh, M = N - 1; let at = new Int32Array((n >> sh) + 1), B = [], used = 1;
   return {
-    get(c, k) { const p = at[c >> 6]; return p ? B[p >> 8][((p & 255) * 64 + (c & 63)) * stride + k] : def; },
-    set(c, k, v) { let p = at[c >> 6]; if (!p) { if (v === def) return; p = at[c >> 6] = used++; if (!B[p >> 8]) B[p >> 8] = new T(256 * 64 * stride).fill(def); } B[p >> 8][((p & 255) * 64 + (c & 63)) * stride + k] = v; },
-    free() { at = new Int32Array(1); B = []; used = 1; }, pages: () => used, each(f) { for (let p = 0; p < at.length; p++) if (at[p]) f(p << 6); },
+    get(c, k) { const p = at[c >> sh]; return p ? B[p >> 8][((p & 255) * N + (c & M)) * stride + k] : def; },
+    set(c, k, v) { let p = at[c >> sh]; if (!p) { if (v === def) return; p = at[c >> sh] = used++; if (!B[p >> 8]) B[p >> 8] = new T(256 * N * stride).fill(def); } B[p >> 8][((p & 255) * N + (c & M)) * stride + k] = v; },
+    free() { at = new Int32Array(1); B = []; used = 1; }, pages: () => used, each(f) { for (let p = 0; p < at.length; p++) if (at[p]) f(p << sh); },
   };
 }
 function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck = [], spirals = [], fences = [], phase = null, solid = null) {
@@ -647,7 +664,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   const snap = (v, p) => (phase ? Math.floor((v - p) / CELL) * CELL + p : v), x0 = snap(box.min.x - 1, phase?.[0]), z0 = snap(box.min.z - 1, phase?.[1]);
   const W = Math.ceil((box.max.x + 1 - x0) / CELL), H = Math.ceil((box.max.z + 1 - z0) / CELL);
   // 칸마다 높이를 여섯 층까지 적지만, 거의 모든 칸은 한두 층뿐이에요: 두 층은 바로 두고, 셋째 층부터는 그런 칸이 있는 자리(64칸 묶음)에만 자리를 만들어요
-  const L2 = paged(W * H, 2, NOV), L3 = paged(W * H, LAYERS - 2, NOV);
+  const L2 = paged(W * H, 2, NOV), L3 = paged(W * H, LAYERS - 2, NOV, Int16Array, 3);
   const lay = (cell, k) => (k < 2 ? L2.get(cell, k) : L3.get(cell, k - 2)), setLay = (cell, k, y) => { if (k < 2) L2.set(cell, k, y); else L3.set(cell, k - 2, y); };
   const layS = (q) => { const cell = (q / LAYERS) | 0; return lay(cell, q - cell * LAYERS); };
   const wallLo = paged(W * H, 1, 32767), wallHi = paged(W * H, 1, NOV), topY = paged(W * H, 1, NOV);
@@ -1272,6 +1289,7 @@ function build() {
   });
 
   renderer = new THREE.WebGLRenderer({ canvas: ui.canvas, antialias: !LOW_POWER, powerPreference: "high-performance" });
+  renderer.setOpaqueSort(nearFirst);
   renderer.debug.checkShaderErrors = /[?&]glcheck/.test(location.search);   // 셰이더마다 결과를 되묻지 않아요: 묻는 동안 화면이 통째로 멈춰요(시험할 때만 ?glcheck)
   // 그래픽이 끊기면(휴대폰이 메모리가 모자랄 때 등) 멈춘 화면 대신 안내를 띄우고, 돌아오면 장면을 새로 불러요.
   ui.canvas.addEventListener("webglcontextlost", () => { if (!ui.wrap.hidden) { ui.loading.hidden = false; ui.loading.textContent = "화면을 다시 준비하고 있어요…"; } });
@@ -1330,9 +1348,9 @@ vec3 CustomToneMapping( vec3 color ) {
     envScene.add(skyDome(50, !s || s.over < .6, s)); scene.environment = makeEnv();
   };
   const makeEnv = () => { const pmrem = new THREE.PMREMGenerator(renderer); try { const rt = pmrem.fromScene(envScene, 0.02); envRT?.dispose(); envRT = rt; return rt.texture; } finally { pmrem.dispose(); } };   // 만드는 도구는 쓰고 바로 정리(그래픽 메모리 약 6MB)
-  scene.environment = makeEnv();
+  scene.environment = makeEnv(); scene.matrixAutoUpdate = false;
   scene.environmentIntensity = LT.env;
-  skyMesh = new THREE.Group(); skyMesh.add(new THREE.Mesh(new THREE.SphereGeometry(2000, 48, 24), skyMaterial())); scene.add(skyMesh);
+  skyMesh = new THREE.Group(); skyMesh.add(new THREE.Mesh(new THREE.SphereGeometry(2000, 48, 24), skyMaterial())); skyMesh.children[0].renderOrder = 100; scene.add(skyMesh);   // 하늘은 맨 나중에: 건물에 가린 하늘은 칠하지 않아요
   weather = createWeather({ scene, low: LOW_POWER, uniforms: waterUniforms }); window.IncheonSky?.on(() => { if (world && !ui.wrap.hidden) syncSky(); });
   clouds = makeClouds(); scene.add(clouds);
 
@@ -1803,7 +1821,7 @@ async function buildWorld(def) {
   }
   if (extras.farView) root.add(makeFarView(extras.farView));   // 멀리 보이는 바다·섬·항구 크레인 (자유공원에서 내려다보는 인천항·월미도·영종도)
   if (extras.spots?.["club-turn"]) root.add(clubDirections(extras.spots,extras.clubEdges));
-  let foliage = null;
+  let foliage = null; const stills = [];
   if (T?.reeds) extras.foliage.bushes.push(...reedBushes(T.reeds));
   if (def.walk?.plant) extras.foliage = plantMore(def.walk.plant, extras.foliage, grid);
   if (extras.foliage) {
@@ -1820,10 +1838,10 @@ async function buildWorld(def) {
     root.add(stairMurals(extras.stairArt));
   }
   await breathe();
-  if (Array.isArray(extras.signs) && extras.signs.length) { const sg = makeSigns(extras.signs, !def.walk?.indoor && extras.signs.length > 60); root.add(sg); root.userData.signTick = sg.userData.near || null; }   // 가게 간판·표어·안내판 글씨
+  if (Array.isArray(extras.signs) && extras.signs.length) { const sg = makeSigns(extras.signs, !def.walk?.indoor && extras.signs.length > 60); root.add(sg); stills.push(sg); root.userData.signTick = sg.userData.near || null; }   // 가게 간판·표어·안내판 글씨
   const box = new THREE.Box3().setFromObject(statics.scene);
   const near = neighborSpots(def, extras.spots);
-  for (const kind of [].concat(extras.backdrop || "towers")) { const bd = makeBackdrop(kind, box, { ...extras, avoid: near }); bd.userData.layer = "city"; root.add(bd); }
+  for (const kind of [].concat(extras.backdrop || "towers")) { const bd = makeBackdrop(kind, box, { ...extras, avoid: near }); bd.userData.layer = "city"; root.add(bd); stills.push(bd); }
   // 더 세울 산책객 줄 (공원 산책로 지도에서 뽑은 곧은 토막) — 없으면 모형 속 산책객 길만 써요
   let crowdLines = null;
   if (def.walk?.crowdLines) { try { crowdLines = (await (await fetch(url(def.walk.crowdLines))).json()).lines; } catch { /* 없어도 계속 */ } }
@@ -1890,6 +1908,9 @@ async function buildWorld(def) {
   if (foliage) data.foliage = foliage.update;
   if (extras.cherry?.length) data.petals = makeJayuPetals(root, extras.cherry);
   if (data.spots["club-foot"]) data.butterflies = gardenButterflies(root, data.night?.glow?.lamp || []);
+  // 움직이지 않는 묶음은 자리를 굳혀 둬요(움직이는 것: 사람·차·배가 든 movers, 세워 둔 차, 바다의 배)
+  root.matrixAutoUpdate = false; if (harbor && cutN > 1) splitFar(harbor, 4096);
+  for (const o of [statics.scene, city?.scene, detail?.scene, foliage?.group, crowd?.group, ...stills]) holdStill(o); if (harbor) holdStill(harbor, (harbor.userData.sail || []).filter(Boolean));
   cache.set(def.id, data);
   loadNeighbors(near, root, url, grid); // 둘레 랜드마크는 장면이 뜬 뒤 하나씩 나타나요
   if (T?.parked?.length || rowCars.length) makeParked((T.parked || []).concat(rowCars), (u) => loadGLB(loader, url(u))).then((g) => { root.add(g); root.userData.parkedTick = g.userData.tick; }).catch((err) => console.warn("세워 둔 차를 불러오지 못했어요", err));
@@ -1898,14 +1919,27 @@ async function buildWorld(def) {
 
 // 큰 조각을 가까운 세모끼리 n 개씩 끊어요: 화면 밖·안개 너머·그림자 범위 밖의 것은 그리지 않아요(보이는 모습은 똑같아요).
 // 세모는 tools/pack_glb.mjs 가 미리 이웃끼리 늘어놓았고, 꼭짓점 자료는 끊은 조각들이 함께 써서 메모리가 늘지 않아요.
+const packFru = new THREE.Frustum(), packMat = new THREE.Matrix4(), packBall = new THREE.Sphere();
+function tilePacks(tiles) {
+  const by = new Map();
+  for (const tl of tiles) { if (!tl.w) { const k = "f" + tl.far; if (!by.has(k)) by.set(k, { w: null, r: 0, over: 0, far: tl.far, list: [] }); by.get(k).list.push(tl); continue; } const k = tl.o.geometry.userData.cut; if (!by.has(k)) by.set(k, { w: tl.w, wr: tl.wr, r: tl.wr, over: 0, far: tl.far, list: [] }); const p = by.get(k); p.list.push(tl); p.r = Math.max(p.r, p.w.distanceTo(tl.c) + tl.r); p.over = p.r - p.wr; }
+  return [...by.values()];
+}
+// 움직이지 않는 묶음(땅·건물·나무): 자리를 한 번 셈해 두고, 프레임마다 조각 수천 개를 다시 훑지 않아요. 안에 움직이는 것(live)이 있으면 그 길만 열어 둬요
+function holdStill(root, live = null) {
+  if (!root) return; root.updateMatrixWorld(true);
+  const hold = (o) => { if (live?.length && live.some((q) => { for (let p = q; p; p = p.parent) if (p === o) return true; return false; })) { if (!live.includes(o)) o.children.forEach(hold); return; } o.matrixAutoUpdate = false; o.updateMatrixWorld = stillWorld; };
+  hold(root);
+}
+function stillWorld(force) { if (force) THREE.Object3D.prototype.updateMatrixWorld.call(this, true); }
 function splitFar(root, n) {
   const list = []; root.traverse((o) => { const g = o.geometry; if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !Array.isArray(o.material) && g?.index && g.index.count > n * 4.5 && !g.morphAttributes.position && !/people|-pane|-clear/.test((o.name || "") + (o.parent?.name || ""))) list.push(o); });
   for (const o of list) {
-    const g = o.geometry; g.computeBoundingSphere(); const I = g.index.array, P = g.attributes.position, nt = I.length / 3, k = Math.max(1, Math.round(nt / n)), cut = Array.from({ length: k + 1 }, (_, i) => (i < k ? i * n : nt) * 3), il = P.isInterleavedBufferAttribute, A = il ? P.data.array : P.array, st = il ? P.data.stride : P.itemSize, of = il ? P.offset : 0, un = P.normalized ? (A instanceof Int16Array ? 1 / 32767 : A instanceof Int8Array ? 1 / 127 : A instanceof Uint16Array ? 1 / 65535 : 1 / 255) : 1;
+    const g = o.geometry; g.computeBoundingSphere(); const whole = g.boundingSphere.clone(), I = g.index.array, P = g.attributes.position, nt = I.length / 3, k = Math.max(1, Math.round(nt / n)), cut = Array.from({ length: k + 1 }, (_, i) => (i < k ? i * n : nt) * 3), il = P.isInterleavedBufferAttribute, A = il ? P.data.array : P.array, st = il ? P.data.stride : P.itemSize, of = il ? P.offset : 0, un = P.normalized ? (A instanceof Int16Array ? 1 / 32767 : A instanceof Int8Array ? 1 / 127 : A instanceof Uint16Array ? 1 / 65535 : 1 / 255) : 1;
     for (let c = 0; c < k; c++) {
       const a = cut[c], b = cut[c + 1]; if (b <= a) continue; let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
       for (let i = a; i < b; i++) { const v = I[i] * st + of, x = A[v], y = A[v + 1], z = A[v + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
-      const q = new THREE.BufferGeometry(); for (const nm in g.attributes) q.setAttribute(nm, g.attributes[nm]); q.setIndex(new THREE.BufferAttribute(I.subarray(a, b), 1)); q.userData.cut = g.boundingSphere;   // 끊기 전 조각이 차지하던 자리: 얼마나 멀리까지 그릴지는 이것으로 정해요
+      const q = new THREE.BufferGeometry(); for (const nm in g.attributes) q.setAttribute(nm, g.attributes[nm]); q.setIndex(new THREE.BufferAttribute(I.subarray(a, b), 1)); q.userData.cut = whole;   // 끊기 전 조각이 차지하던 자리: 얼마나 멀리까지 그릴지는 이것으로 정해요
       q.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0).multiplyScalar(un), new THREE.Vector3(x1, y1, z1).multiplyScalar(un)); q.boundingSphere = q.boundingBox.getBoundingSphere(new THREE.Sphere());
       if (c === 0) { o.geometry = q; continue; }
       const m = new THREE.Mesh(q, o.material); m.name = o.name; m.castShadow = o.castShadow; m.receiveShadow = o.receiveShadow; m.renderOrder = o.renderOrder; m.visible = o.visible; m.layers.mask = o.layers.mask; m.userData = o.userData; m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); if (o.customDepthMaterial) m.customDepthMaterial = o.customDepthMaterial; m.onBeforeRender = o.onBeforeRender; m.matrixAutoUpdate = o.matrixAutoUpdate; m.matrix.copy(o.matrix); (o.parent || root).add(m);
@@ -2164,7 +2198,7 @@ function stairMurals(flights) {
     geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
     geo.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
     geo.setIndex(indices);geo.computeVertexNormals();
-    const map=new THREE.CanvasTexture(imperialArtwork(i));
+    const map=freeAfterUpload(new THREE.CanvasTexture(imperialArtwork(i)));
     map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
     group.add(new THREE.Mesh(geo,lampLit(new THREE.MeshLambertMaterial({map}))));
   });
@@ -2241,7 +2275,11 @@ function addSignSheets(group, list, paint, density = null) {
     for (const f of faces.values()) { const v = f.it.k ? q : o; f.pw = f.W; f.ph = f.H; f.W = Math.max(16, Math.round(f.W * v)); f.H = Math.max(16, Math.round(f.H * v)); }
   }
   let page = null, x = 0, y = 0, row = 0; const scratch = document.createElement("canvas");   // 간판 하나를 그리는 판은 하나를 돌려 써요(아이폰은 그림판 메모리가 넉넉하지 않아요)
-  const done = (p) => {   // 한 장이 차면 바로 그래픽 메모리로 올리고 그림판은 비워요
+  const done = (p, used = size) => {   // 한 장이 차면 바로 그래픽 메모리로 올리고 그림판은 비워요
+    if (used < size - 32) {   // 마지막 장은 쓴 데까지만 잘라 올려요(남은 빈자리도 메모리를 차지해요)
+      const c = document.createElement("canvas"); c.width = size; c.height = used; c.getContext("2d").drawImage(p.c, 0, 0); p.c.width = p.c.height = 1; p.c = c;
+      for (let i = 1; i < p.uv.length; i += 2) p.uv[i] = 1 - (1 - p.uv[i]) * size / used;
+    }
     const tx = freeAfterUpload(new THREE.CanvasTexture(p.c), true); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(p.pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(p.uv, 2)); geo.setAttribute("color", new THREE.Float32BufferAttribute(p.col, 3)); geo.setIndex(p.idx);
     group.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tx, alphaTest: .5, vertexColors: true })));
@@ -2263,7 +2301,7 @@ function addSignSheets(group, list, paint, density = null) {
     }
     x += f.W + 6; row = Math.max(row, f.H);
   }
-  done(page); scratch.width = scratch.height = 1;
+  done(page, Math.min(size, y + row + 8)); scratch.width = scratch.height = 1;
 }
 
 // 모형(꼭짓점 색)으로는 한글을 쓰기 어려워, 그림판에 써서 판(앞면만)으로 세워요. 빛을 받지 않는 재질이라 어두운 실내에서도 읽혀요.
@@ -2934,7 +2972,7 @@ if (vColor.a < 0.5 && abs(vFarN.y) < 0.4) {
     const land = farMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide }, near(false), "", cut);
     g.traverse((o) => {
       if (!o.isMesh) return;
-      const name = o.name || o.parent?.name || "";
+      const name = o.name || o.parent?.name || ""; o.renderOrder = 50;   // 먼 풍경은 가까운 동네 다음에
       if (LOW_POWER ? name.startsWith("harbor-yard") : name.startsWith("harbor-lod")) o.visible = false;   // 폰: 마당의 차와 먼 가로수는 빼요 / PC: 먼 칸을 숨기지 않으니 대신할 모형이 필요 없어요
       if (name.startsWith("harbor-sail")) (g.userData.sail ||= [])[+name.split("-")[2]] = o;
       if (name.startsWith("harbor-ground")) {   // 땅 무늬 자리는 장면 미터에서 바로 계산해요
@@ -2955,7 +2993,7 @@ if (vColor.a < 0.5 && abs(vFarN.y) < 0.4) {
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.68, 0.80), fr * 0.62);
   float s = pow(max(0.0, dot(reflect(-V, N), normalize(vec3(${SUN.x.toFixed(3)}, ${SUN.y.toFixed(3)}, ${SUN.z.toFixed(3)})))), 60.0); diffuseColor.rgb += s * 0.5 * (1.0 - uNight);
 }`, "", seaCut));
-    sea.name = "harbor-sea"; sea.position.set(330, g.userData.sea, 0); g.add(sea);
+    sea.name = "harbor-sea"; sea.renderOrder = 60; sea.position.set(330, g.userData.sea, 0); g.add(sea);
     if (g.userData.lamps?.length) {   // 밤 항구: 부두 조명탑과 크레인의 주황 불빛이 바다 건너까지 줄지어 보여요
       const lamps = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(g.userData.lamps.flat(), 3)),
         new THREE.PointsMaterial({ vertexColors: true, map: radialTexture([[0, "rgba(255,255,255,1)"], [0.16, "rgba(255,255,255,.92)"], [0.4, "rgba(255,255,255,.24)"], [1, "rgba(255,255,255,0)"]]), size: 30, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
@@ -6440,8 +6478,14 @@ function hillPitch(dt) {
   return Math.min(1.25, pitch + Math.max(view.hillLift, lift-.045));
 }
 
+// 120Hz 휴대폰은 화면이 1초에 120번 바뀌어요: 두 번에 한 번만 그려 60장으로 고르게(배터리와 발열을 반으로, 뜨거워져 느려지는 일도 줄어요)
+const pace = { last: 0, gap: 16, drawn: 0 };
+function tooSoon(now) {
+  const g = now - pace.last; pace.last = now; if (g > 0 && g < 100) pace.gap += (g - pace.gap) * .05;
+  if (LOW_POWER && pace.gap < 10 && now - pace.drawn < 12) return true; pace.drawn = now; return false;
+}
 function frame(now) {
-  raf = requestAnimationFrame(frame);
+  raf = requestAnimationFrame(frame); if (tooSoon(now)) return;
   if (document.body.classList.contains("av-editing")) { lastTime = now / 1000; return; }   // 꾸미기 창이 열린 동안은 쉬어요(휴대폰은 그림판 두 개를 같이 돌리기 버거워요)
   const t = now / 1000, dt = Math.max(0, Math.min(0.05, t - lastTime)); const t0 = performance.now();   // 장면을 막 연 첫 장면: 그림 시각이 연 시각보다 앞서 dt 가 음수가 될 수 있어요(걷는 사람이 하늘로 튀었어요)
   if (t > lastTime) stats.fps = stats.fps * 0.95 + (1 / (t - lastTime)) * 0.05;
@@ -6704,12 +6748,20 @@ function frame(now) {
     const boost = (world.viewFar || 1) * (50 / camera.fov), far = (LOW_POWER ? 460 : 1100) * boost, fq = QUALITY[qual.level].far; lodNear.value = far * fq - 4;
     // 끊어 놓은 조각(w): 끊기 전 조각이 보이던 거리까지는 그대로 다 그리고, 안개에 완전히 묻힌 것만 빼요(멀리 있는 집의 창틀·차양이 먼저 사라지지 않게)
     const cx = camera.position.x, cz = camera.position.z, haze = world.clear ? Infinity : Math.max(far, scene.fog?.far || 0) * fq;
-    for (const tl of world.tiles) { const lim = (tl.far ? tl.far * Math.min(boost, 2) : far) * fq, d = Math.hypot(tl.c.x - cx, tl.c.z - cz) - tl.r; tl.o.visible = tl.w ? d < haze && (d < lim || Math.hypot(tl.w.x - cx, tl.w.z - cz) - tl.wr < lim) : d < lim; }
-    if (LOW_POWER) {   // 휴대폰: 15초 넘게 멀리 있던 칸의 모형은 그래픽 메모리에서 내려요 (4초마다 살펴요)
-      const now = performance.now();
-      for (const tl of world.tiles) if (tl.o.visible || tl.seen === undefined) tl.seen = now;   // 처음부터 안 보이던 칸도 지금부터 셉니다
-      const stale = (u) => !u.o.visible && (u.seen === 0 || now - u.seen > 15000);   // seen 0 = 이미 내려놓은 칸
-      if (now - (world.gpuSweep || 0) > 4000) { world.gpuSweep = now; for (const tl of world.tiles) if (tl.solo && tl.seen && stale(tl) && tl.mates.every(stale)) for (const u of tl.mates) { if (u.seen) u.o.geometry.dispose(); u.seen = 0; } }
+    // 끊은 조각은 한 묶음(끊기 전 조각)씩: 묶음이 너무 멀거나, 화면에도 그림자 칸(미추 둘레)에도 걸리지 않으면 조각 수십 개를 하나하나 살피지 않고 통째로 꺼요
+    const packs = world.packs ||= tilePacks(world.tiles), sweep = LOW_POWER && performance.now() - (world.gpuSweep || 0) > 4000; camera.updateMatrixWorld(); packFru.setFromProjectionMatrix(packMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    let shFru = null; if (renderer.shadowMap.enabled) { sunLight.updateMatrixWorld(); sunLight.target.updateMatrixWorld(); sunLight.shadow.updateMatrices(sunLight); shFru = sunLight.shadow.getFrustum(); }
+    for (const p of packs) {
+      const lim = (p.far ? p.far * Math.min(boost, 2) : far) * fq, dw = p.w ? Math.hypot(p.w.x - cx, p.w.z - cz) - p.r : 0, near = !p.w || dw < Math.min(lim + p.over, haze);
+      const on = near && (!p.w || sweep || world.showAll || packFru.intersectsSphere(packBall.set(p.w, p.r)) || !!shFru && shFru.intersectsSphere(packBall));   // showAll: 시험 도구용
+      if (!on) { if (p.on !== false) { p.on = false; for (const tl of p.list) tl.o.visible = false; } continue; } p.on = true;
+      for (const tl of p.list) { const d = Math.hypot(tl.c.x - cx, tl.c.z - cz) - tl.r, v = p.w ? d < haze && (d < lim || dw + p.over < lim) : d < lim; if (tl.o.visible !== v) tl.o.visible = v; if (sweep && v) tl.seen = performance.now(); }
+    }
+    if (sweep) {   // 휴대폰: 15초 넘게 멀리 있던 칸의 모형은 그래픽 메모리에서 내려요 (4초마다 살펴요)
+      const now = world.gpuSweep = performance.now();   // 살피는 차례에는 화면 밖 묶음도 거리를 다 재서, 뒤돌면 바로 보일 칸을 내려놓지 않아요
+      for (const tl of world.tiles) if (tl.seen === undefined) tl.seen = now;   // 처음부터 안 보이던 칸도 지금부터 셉니다
+      const stale = (u) => u.seen === 0 || now - u.seen > 15000;   // seen 0 = 이미 내려놓은 칸
+      for (const tl of world.tiles) if (tl.solo && tl.seen && stale(tl) && tl.mates.every(stale)) for (const u of tl.mates) { if (u.seen) u.o.geometry.dispose(); u.seen = 0; }
     }
     // 화질을 낮춰 먼 칸을 더 가까이서 숨길 때(fq < 1)는 안개도 같이 당겨요: 칸이 맑은 하늘에서 '툭' 사라지지 않게
     world.sail?.forEach((o, i) => {   // 바다를 천천히 도는 배: 길쭉한 타원을 따라가며 뱃머리를 돌려요 [가운데 x, z, 긴 반지름, 짧은 반지름, 방향, 빠르기 m/s]
@@ -6743,7 +6795,7 @@ function frame(now) {
   world.steam?.(t, calm);
   if (!calm) world.smoke?.(t, window.IncheonSky?.now().wind, window.IncheonSky?.now().windDir, waterUniforms.uNight.value);
   if (world?.crowd) { camera.updateMatrixWorld(); updateCrowd(world.crowd, QUALITY[qual.level].far, t); }   // 이번 프레임 카메라로 걸러요 (빨리 돌려도 가장자리 사람이 늦게 안 나타나게)
-  if (fx.composer && fx.k > 0.01) fx.composer.render(dt); else renderer.render(scene, camera);
+  setNearSteps(camera); if (fx.composer && fx.k > 0.01) fx.composer.render(dt); else renderer.render(scene, camera);
   stats.frameMs = stats.frameMs * 0.95 + (performance.now() - t0) * 0.05;
 }
 

@@ -114,7 +114,7 @@ export const skyUniforms = { uZen: { value: new THREE.Color(0x4a8fe0) }, uHor: {
 export function skyMaterial({ puff = 0 } = {}) {   // puff 1: 뭉게구름을 하늘 그림에 함께 그려요(3D 구름이 없는 역 앞 거리)
   const m = new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, depthWrite: false });
   m.onBeforeCompile = (sh) => { Object.assign(sh.uniforms, skyUniforms, { uPuff: { value: puff } });
-    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vDir;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvDir = position;");
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vDir;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvDir = position;").replace("#include <project_vertex>", "#include <project_vertex>\ngl_Position.z = gl_Position.w;");   // 언제나 가장 먼 깊이: 맨 나중에 그려도 먼 산과 바다를 덮지 않아요
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
 varying vec3 vDir; uniform vec3 uZen, uHor, uGnd, uSunAt, uMoonAt; uniform float uGold, uOver, uStar, uMoon, uSunDisc, uFlash, uSkyT, uPuff, uCov;
 float skH(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
