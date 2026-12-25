@@ -41,7 +41,7 @@ OX0, OX1, OZ0, OZ1 = -160.0, 560.0, -160.0, 380.0          # 땅 전체 (높이 
 IX0, IX1, IZ0, IZ1 = -150.0, 520.0, -150.0, 330.0          # 자세히 만드는 곳 (2026-12-14: 자유공원 꼭대기·맥아더 동상까지 넓혔어요)
 C = {k: hexcol(v) for k, v in dict(
     back="#a9a296", back2="#9f9889", grass="#7fa35a", grass2="#6f9550", brick="#b87565", brick2="#aa6a5b", sett="#b0a89c", sett2="#a39b8f", cobble="#8f8d8c",
-    cobble2="#7f7d7d", conc="#b9b2a6", conc2="#aaa397", asph="#56585c", asph2="#4d4f53", step="#c3bcae", step2="#b5ae9f",
+    cobble2="#7f7d7d", conc="#b9b2a6", conc2="#aaa397", asph="#77756f", asph2="#6d6b66", step="#c3bcae", step2="#b5ae9f",
     plaza="#b2a894", plaza2="#a69c88", line="#eeeeea", yline="#e2b23a", glass="#3f5664", glass2="#4d6570", lit="#ecd9a2").items()}
 
 # ── 장식 도우미 (2026-12-12 손질: 테두리·창틀·처마·난간을 사진처럼) ─────────────────────
@@ -1081,6 +1081,12 @@ def trim_steps(P, me):
     Q = Q[k[0]:k[-1] + 1]; L = np.r_[0, np.cumsum(np.hypot(*np.diff(Q, axis=0).T))]
     if L[-1] < 1.6: return P
     t = np.linspace(0, L[-1], max(3, int(round(L[-1] / 2)) + 1)); return np.c_[np.interp(t, L, Q[:, 0]), np.interp(t, L, Q[:, 1])]
+ROADSEEN = {}; ST_FENCE = []; _ST = [q for q in (json.load(open(os.path.join(HERE, "data", "looks_harbor.json"), encoding="utf-8")).get("st") or []) if len(q) > 6]; C["redroad"], C["redroad2"] = hexcol("#94564c"), hexcol("#8d5147")
+def seen_st(x, z, t):
+    """거리 사진을 본 자리 가운데 17 m 안, 같은 방향인 것"""
+    b = min(_ST, key=lambda q: (q[0] - x) ** 2 + (q[1] - z) ** 2, default=None)
+    if b is None or math.hypot(b[0] - x, b[1] - z) > 17 or not (b[4] or b[5]): return None
+    h = math.radians(b[6]); return b if abs(math.sin(h) * t[0] - math.cos(h) * t[1]) > .85 else None
 for k, r in enumerate(ROADS):
     if r["kind"] == "stairs": continue
     P, hw = r["P"], r["hw"]; P = trim_steps(P, r) if r["kind"] == "steps" and not in_park(*P.mean(0)) else P; T, N = normals(P); st = road_style(r); lift = LAYER[st] + 0.004 * (k % 7)
@@ -1127,6 +1133,20 @@ for k, r in enumerate(ROADS):
             for i in range(len(P) - 1):
                 if dash and i % 5 >= 2 or not lane_ok[i]: continue
                 m.quad((A[i][0], ya[i], A[i][1]), (A[i + 1][0], ya[i + 1], A[i + 1][1]), (B[i + 1][0], yb[i + 1], B[i + 1][1]), (B[i][0], yb[i], B[i][1]), col)
+        for i in range(len(P) - 1):                                          # 거리 사진에서 본 붉은 노면·붉은 띠, 가운데 난간·주황 차선봉
+            q_ = seen_st(*P[i], T[i]) if lane_ok[i] else None
+            if q_ is None: continue
+            ci = ROADSEEN[k] = ROADSEEN.get(k, -1) + 1
+            if q_[5] == 1 or q_[5] == 2 and ci % 4 == 0:
+                for sg in (1, -1):
+                    u0, u1 = sorted((sg * .55, sg * (hw - .75)), reverse=True); a, b, c, d = [P[i + e] + N[i + e] * u for e, u in ((0, u0), (1, u0), (1, u1), (0, u1))]; m.quad(*[(float(v[0]), H1(*v) + lift + .006, float(v[1])) for v in (a, b, c, d)], C["redroad"] if ci % 2 else C["redroad2"])
+            if q_[4] and hw > 4.2:
+                p_ = P[i]; y_ = H1(*p_) + lift; e_ = T[i] * .17
+                if q_[4] == "o":
+                    if ci % 3 == 0: m.cyl((float(p_[0]), float(p_[1])), .10, .10, y_, y_ + .04, hexcol("#3a3c3e"), seg=7); m.cyl((float(p_[0]), float(p_[1])), .04, .04, y_, y_ + .72, hexcol("#e0632a"), seg=7); [m.cyl((float(p_[0]), float(p_[1])), .043, .043, y_ + h_, y_ + h_ + .08, C["line"], seg=7) for h_ in (.42, .58)]
+                elif lane_ok[i + 1]:
+                    kc_ = hexcol("#d9a321" if q_[4] == "y" else "#2c2f32"); b_ = P[i + 1]; yb_ = H1(*b_) + lift
+                    m.cyl((float(p_[0]), float(p_[1])), .07, .06, y_, y_ + .84, kc_, seg=6); [m.beam((float(p_[0]), y_ + h_, float(p_[1])), (float(b_[0]), yb_ + h_, float(b_[1])), .05, .05, kc_) for h_ in (.26, .5, .74)]; ST_FENCE.append([p_[0], p_[1], b_[0], b_[1], min(y_, yb_) - 1, max(y_, yb_) + 3])
         for off in (0.18, -0.18): line(off, C["yline"])
         for off in (hw * 0.5, -hw * 0.5): line(off, C["line"], dash=True)
 def end_ramp(P, hw, lift):
@@ -1458,7 +1478,7 @@ def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind
     fh = 3.2; Ht = (3.8 if style == "cn" else 3.4) + (levels - 1) * fh; top = gt + Ht
     mat = 0
     look_ = STREET.LOOKS_.at(poly) if style != "mural" else None; STREET.LOOK[0] = look_                       # 거리 사진을 보고 적어 둔 벽이 있으면 그 색과 재료로
-    if look_: _c, mat = look_.get("w2") or look_["w"], STREET.LOOKS_.MAT.get(look_.get("m2") or look_.get("m"), 0); wall = hexcol(_c)
+    if look_ and look_.get("w"): _c, mat = look_.get("w2") or look_["w"], STREET.LOOKS_.MAT.get(look_.get("m2") or look_.get("m"), 0); wall = hexcol(_c)
     if wall is None and style in STREET.TONES: _c, mat = STREET.tone(style, *np.mean(poly, 0)); wall = hexcol(_c)
     wall = wall if wall is not None else hexcol(rnd.pick(WALLS[style])); trim = shade(wall, 0.25) if style != "jp" else hexcol("#4a3a2e")
     if style == "mural": wall = hexcol(("#e4dccb", "#c9b596", "#b9664a", "#d9c9ae", "#9fb0a2", "#d8a98c", "#e9e4d8", "#a88a6c")[int(abs(math.sin(np.mean(poly, 0)[0] * 1.7 + np.mean(poly, 0)[1])) * 997) % 8]); trim = shade(wall, .25)   # 골목 집마다 벽 색이 달라요
@@ -4041,7 +4061,7 @@ def last_look():
         out_.append(b)
     FOLIAGE["bushes"][:] = out_; print("last look: dropped", n_[0], "leaned", n_[1])
 KERB_ = GROUND_.KERB_W; last_look()
-extras = {"phase": [0., .2918], "paving": PAVING, "clubEdges": CLUB_EDGES, "foliage": FOLIAGE, "woodland": WOOD_, "stairArt": STAIR_ART, "twoDeck": [[round(float(SJR[0]), 2), round(float(SJR[1]), 2), 5.6], [round(float(YEO[0]), 2), round(float(YEO[1]), 2), 5.4]], "spirals": [{"x": round(float(SJR[0]), 3), "z": round(float(SJR[1]), 3), "r": 2.9, "ro": RO, "rm": 1.25, "y0": round(float(Y0), 3), "y1": round(float(Y1), 3), "turn": 1}], "fences": [[round(float(v), 2) for v in F] for F in PLAZA_.FENCES + SPIRAL_RAIL], "steam": STEAM, "water": -50.0, "minWalkY": -0.5, "spots": SPOTS, "signs": SIGNS, "backdrop": "town", "camCollide": 1, "camFar": 7000, "farView": FAR, "night": NIGHT, "peopleFar": 190,
+extras = {"phase": [0., .2918], "paving": PAVING, "clubEdges": CLUB_EDGES, "foliage": FOLIAGE, "woodland": WOOD_, "stairArt": STAIR_ART, "twoDeck": [[round(float(SJR[0]), 2), round(float(SJR[1]), 2), 5.6], [round(float(YEO[0]), 2), round(float(YEO[1]), 2), 5.4]], "spirals": [{"x": round(float(SJR[0]), 3), "z": round(float(SJR[1]), 3), "r": 2.9, "ro": RO, "rm": 1.25, "y0": round(float(Y0), 3), "y1": round(float(Y1), 3), "turn": 1}], "fences": [[round(float(v), 2) for v in F] for F in ST_FENCE] + [[round(float(v), 2) for v in F] for F in PLAZA_.FENCES + SPIRAL_RAIL], "steam": STEAM, "water": -50.0, "minWalkY": -0.5, "spots": SPOTS, "signs": SIGNS, "backdrop": "town", "camCollide": 1, "camFar": 7000, "farView": FAR, "night": NIGHT, "peopleFar": 190,
           "cherry": [sp(p) + [round(float(p[3]), 2)] for p in cherry_trees],
           "ground": {"y": -0.6, "color": "#a49d90", "hole": [[OX0, OZ0], [OX1, OZ0], [OX1, OZ1], [OX0, OZ1]], "holes": [_clamp(SEA)]}}
 save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "chinatown-movers.glb"), "chinatown movers", extras)

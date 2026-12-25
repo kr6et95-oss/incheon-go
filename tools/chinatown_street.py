@@ -329,8 +329,14 @@ def tone(style, x, z):
     T = TONES[style]; return T[int(abs(math.sin(x * 1.31 + z * 2.17)) * 997) % len(T)]
 
 
+def terrace(F, names, awn):
+    """차이나타운 초입에 마주 선 2층 마루집: 짙은 벽돌 벽, 붉은 기둥, 옥색 난간의 긴 마루, 기와 처마 (거리 사진에서 본 짜임)"""
+    w = F.w / 2; F.grid(.16, 90, "#5a5552"); F.slab(-w, w, 3.2, 3.42, 0, 1.4, "#8fb8a6", body=True); n = max(2, round(F.w / 4.2)); F.pillars([-w + .2 + (F.w - .4) * k / n for k in range(n + 1)], 6.4, "#a3202a", r=.16, d=1.2); F.G["lattice_rail"](F.M, -w + .2, w - .2, 3.42, .85, 1.32, hexcol("#8fb8a6"), step=.8)
+    F.eave(-w - .3, w + .3, 6.9, 1.9, TILE_K, TILE_K2, drop=.6, under=hexcol("#5f9080")); F.row(max(2, round(F.w / 2.6)), 4.0, 5.8, "#e6e0d2", gap=.8, mull=1); F.shop(-w + .3, w - .3, 2.45, "#5f9080"); F.awning(-w + .15, w - .15, 2.95, 1.7, awn or "#127f86", drop=.45)
+    if names: F.board(0, 2.5, min(F.w - .8, .62 * len(names[0]) + 1), .62, names[0], *(LOOKS_.sign(LOOK[0], names[0]) or ("#b3202c", "#fff3d0")), d=.2, depth=.06)
 def generic(F, style, mat, wall, floors, fh=3.2):
     """보통 가게 앞면: 벽 재질·창·차양·간판 짜임이 자리마다 달라요."""
+    if LOOK[0] and LOOK[0].get("st") == "terrace" and F.w > 3.6 and F.h > 5.5: _h = RNAMES.near(*F.c[:2], 13.0) if RNAMES.ok else None; return terrace(F, [_h[0]] if _h else list(LOOK[0].get("signs", {}))[:1], LOOK[0].get("awn"))
     r = np.random.default_rng(int(abs(F.c[0] * 131 + F.c[1] * 977)) + 7); pick = lambda xs: xs[int(r.integers(0, len(xs)))]; w = F.w / 2; ac = pick(ACCENT[style]); wc = "#%02x%02x%02x" % tuple(int(v) for v in np.clip(np.asarray(wall) * 255, 0, 255))
     F.slab(-w, w, -1.5, .12, 0, .1, "#a09a8f"); up = 3.35
     if mat == 1: F.band(up, up + .22, .09, wall * .78)

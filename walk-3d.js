@@ -331,7 +331,7 @@ diffuseColor.a = opacity;
   bool cut = green > 1.032 && green < 1.12 && cool > .78 && cool < 1.02 && ink.r > .012;               // 다듬은 화강석(경계석·갓돌·디딤돌·축대)은 아주 옅은 풀빛을 섞어 두었어요
   bool tactile = floor_ && green > .62 && green < .78 && cool > .12 && cool < .31 && ink.r > .06;      // 노란 유도 블록
   bool soil = floor_ && !tactile && green > .62 && green < .8 && cool > .31 && cool < .58;             // 흙 마당
-  bool brown = !flat_ && !brick && face.y < .012 && ink.r > .035 && ink.r > 1.42*ink.g && ink.r <= 2.6*ink.g && cool > .235;      // 갈색·붉은갈색 벽: 벽돌
+  bool brown = !flat_ && !brick && face.y < .012 && ink.r > .035 && ink.r > 1.42*ink.g && ink.r <= 2.6*ink.g && cool > .235 && cool < .9;      // 갈색·붉은갈색 벽: 벽돌
   bool plaster = !flat_ && !brown && !brick && !cut && face.y < .012 && ink.r > .10 && green > .70 && green < 1.12 && cool > .42 && cool < 1.35;      // 미색·잿빛 벽: 미장한 벽
   if (brown || plaster) {
     vec2 w = vec2(face.x > face.z ? vWalkPos.z : vWalkPos.x, vWalkPos.y); float px = max(fwidth(w.x), fwidth(w.y)), fine = 1. - smoothstep(.2, .9, px * 30.), mid_ = 1. - smoothstep(.03, .16, px);
@@ -1263,7 +1263,24 @@ function build() {
   qual.basePR = Math.min(LOW_POWER ? 1.5 : 2, window.devicePixelRatio || 1);
   renderer.setPixelRatio(qual.basePR);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.NeutralToneMapping;   // ACES 는 흰색·파스텔을 회백색으로 눌러요 — Neutral 은 색을 그대로 살려요
+  // ACES 는 흰색·파스텔을 회백색으로 눌러요 — Neutral 은 색을 그대로 살리지만, 반사광 4%가 있는 재질을 가정하고 그만큼 빼서
+  // 반사 없는 우리 벽은 실제보다 진하고 새빨갛게 나왔어요. 빼는 양만 1/4 로 줄인 Neutral 이에요(거리 사진에서 적은 색과 맞춰 봤어요).
+  if (!/float igNeutral/.test(THREE.ShaderChunk.tonemapping_pars_fragment)) THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(/vec3 CustomToneMapping\(\s*vec3 color\s*\)\s*\{[^}]*\}/, `
+const float igNeutral = 0.25;
+vec3 CustomToneMapping( vec3 color ) {
+  const float S = 0.8 - 0.04; const float D = 0.15;
+  color *= toneMappingExposure;
+  float x = min( color.r, min( color.g, color.b ) );
+  float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
+  color -= offset * mix( 1.0, igNeutral, smoothstep( 1.12, 1.15, toneMappingExposure ) );   // 밤(노출을 살짝 낮춰 알려요)에는 원래대로 깊은 어둠
+  float peak = max( color.r, max( color.g, color.b ) );
+  if ( peak < S ) return color;
+  float d = 1. - S; float np = 1. - d * d / ( peak + d - S );
+  color *= np / peak;
+  float g = 1. - 1. / ( D * ( peak - np ) + 1. );
+  return mix( color, vec3( np ), g );
+}`);
+  renderer.toneMapping = THREE.CustomToneMapping;
   renderer.toneMappingExposure = 1.15;
   renderer.shadowMap.enabled = false;   // 화질 단계(applyQuality)가 켜요 — 폰도 1단계 그림자까지
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -5877,7 +5894,7 @@ function applySky(s, initial = false) {
 }
 const _sunNow = new THREE.Vector3(), _skyBase = new THREE.Color(1, 1, 1), _c = new THREE.Color();
 function applyNight(k) {
-  fun.night = k; waterUniforms.uNight.value = k;
+  fun.night = k; waterUniforms.uNight.value = k; if (renderer) renderer.toneMappingExposure = 1.15 - .03 * k;
   const W = weather?.k.live ? weather.k : null, over = W?.over || 0; weather?.night(k, !fun.auto);
   if (skyMesh) skyMesh.traverse((o) => { if (o.isMesh && o.material?.color) o.material.color.copy(_skyBase).lerp(NIGHT_SKY, k); });
   if (scene?.fog) scene.fog.color.copy(W ? W.haze : FOG_DAY).lerp(NIGHT_FOG, k);

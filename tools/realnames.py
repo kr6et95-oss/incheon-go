@@ -26,7 +26,7 @@ class Looks:
     def at(s, poly):
         """바닥 모양이 가장 많이 겹치는 건물의 기록(절반 넘게 겹칠 때만)"""
         from shapely.geometry import Polygon
-        q = Polygon(poly).buffer(0); b = max(((p.intersection(q).area / max(1e-6, min(p.area, q.area)), i) for i, (p, _) in enumerate(s.L) if p.intersects(q)), default=(0, -1)); return s.L[b[1]][1] if b[0] > .5 else None
+        q = Polygon(poly).buffer(0); b = max(((p.intersection(q).area / max(1e-6, min(p.area, q.area)), i) for i, (p, _) in enumerate(s.L) if p.intersects(q)), default=(0, -1)); k = s.L[b[1]][1] if b[0] > .5 else None; return k if k and k.get("w") else None
     @staticmethod
     def sign(look, name):
         n = (name or "").replace(" ", "")
@@ -40,9 +40,18 @@ def merge_osm(D, key="harbor"):
     from shapely.geometry import Polygon
     from shapely.strtree import STRtree
     J = json.load(open(f, encoding="utf-8")); xs = [p[0] for b in D["buildings"] for p in b["pts"]]; zs = [p[1] for b in D["buildings"] for p in b["pts"]]; bx = (min(xs) - 5, min(zs) - 5, max(xs) + 5, max(zs) + 5)
+    from shapely.geometry import Point
+    lf = os.path.join(_D, f"looks_{key}.json"); LK = {}
+    if os.path.exists(lf):                                                     # 거리 사진에서 센 층수, 헐린 건물
+        PA = [Polygon(b[7]).buffer(0) for b in J["b"]]; TA = STRtree(PA)
+        for x, z, k in json.load(open(lf, encoding="utf-8"))["b"]:
+            h = [int(i) for i in TA.query(Point(x, z)) if PA[int(i)].contains(Point(x, z))]
+            if h: LK[min(h, key=lambda i: PA[i].area)] = k
     poly = lambda q: Polygon(q).buffer(0); keep = [b for b in D["buildings"] if b["name"]]; other = [b for b in D["buildings"] if not b["name"]]; KP = [poly(b["pts"]) for b in keep]; T = STRtree(KP); new, NP = [], []
-    for b in J["b"]:
-        x, z = b[7][0]
+    for i_, b in enumerate(J["b"]):
+        x, z = b[7][0]; k_ = LK.get(i_) or {}
+        if k_.get("gone"): continue
+        if k_.get("fl") and abs(k_["fl"] - (b[3] or k_["fl"])) <= 3: b = [*b[:3], int(k_["fl"]), *b[4:]]
         if not (bx[0] < x < bx[2] and bx[1] < z < bx[3]): continue
         p = poly(b[7])
         if p.is_empty or p.geom_type != "Polygon" or p.area < 12 or any(KP[int(i)].intersection(p).area > p.area * .2 for i in T.query(p)): continue
