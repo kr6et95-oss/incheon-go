@@ -9,12 +9,12 @@ import * as THREE from "three";
 import { loadGLB, oneByOne, lazyAttribute, isLean, bytesOf, leanAudit } from "./glb-load.js?v=20261225-w364";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261225-w365";
+import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261226-w366";
 import { makeNightArt, townLamps, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261224-w329";
-import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, GROUND_TONES, TURF, skyMaterial, createWeather, makeUmbrella, findLamps, makeLampGlow } from "./walk-weather.js?v=20261225-w365";
+import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, GROUND_TONES, TURF, skyMaterial, createWeather, makeUmbrella, findLamps, makeLampGlow } from "./walk-weather.js?v=20261226-w366";
 import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
-import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261224-w340";
+import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261226-w366";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261225-w355";
 import { createNote } from "./walk-note.js?v=20261224-w350";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261225-w365";
@@ -3212,7 +3212,7 @@ function makeHills(box, extras) {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), col = new THREE.Color(); let n = 0;
   for (let k = 0; k < 400 && n < 60; k++) {
     const a = rnd() * Math.PI * 2; if (!inArc(-a, extras.backdropArc)) continue;
-    const r = R * (1.1 + rnd() * 0.8), w = 120 + rnd() * 220, M = meshes[n % G];
+    const f = 1.1 + rnd() * 0.8, w = 120 + rnd() * 220, r = R * f + (extras.hillsGap ? w + extras.hillsGap : 0), M = meshes[n % G];   // hillsGap: 바다 건너 산은 물가에서 이만큼 더 물러나요
     m.compose(new THREE.Vector3(cx + Math.cos(a) * r, -2, cz + Math.sin(a) * r), q.setFromAxisAngle(UP, n * 1.3), new THREE.Vector3(w, 14 + rnd() * 40, w * (0.6 + rnd() * 0.5)));
     M.setMatrixAt(M.count, m); M.setColorAt(M.count, col.setHSL(0.27 + rnd() * 0.05, 0.36, 0.33 + rnd() * 0.07)); M.count++; n++;
   }
@@ -3832,7 +3832,7 @@ function makeSplash() {
 }
 // ── 걸어 보기 소리: 서 있는 자리(소리 지도 extras.sound)와 분수·수상택시 거리에 따라 배경 소리 층 크기를 바꿔요 ──
 let soundMixAt = 0;
-const _fwd = new THREE.Vector3();
+const _fwd = new THREE.Vector3(), _sunX = new THREE.Vector3(), _sunY = new THREE.Vector3();
 function panOf(x, z) {
   camera.getWorldDirection(_fwd); const dx = x - camera.position.x, dz = z - camera.position.z, l = Math.hypot(dx, dz) || 1;
   return Math.max(-0.9, Math.min(0.9, (dx * -_fwd.z + dz * _fwd.x) / l));
@@ -4476,7 +4476,7 @@ const ARRIVE = {
   hongyemun: { at: [732.8, 50, 18], look: [722, 78], pitch: 0.08, dist: 5 },
   "macarthur-statue": { at: [471, 91.5, 20], look: [479, 79], pitch: 0.04, dist: 7 },
   "sudoguksan-museum": { at: [4, 15, 0], look: [-4, 9.5], pitch: 0.1, dist: 3.8 },
-  gwangseongbo: { at: [-140, 0, 5.8], look: [-96, 0], pitch: 0.06, dist: 8 },
+  gwangseongbo: { at: [-141.5, 19.5, 8.6], look: [-96, -1], pitch: 0.06, dist: 8 },
   jeondeungsa: { at: [204.9, 56.1, 1.7], look: [189, 51.5], pitch: 0.08, dist: 8 },
   goryeogung: { at: [47, -151, 13], look: [54, -181], pitch: 0.06, dist: 8 },
   "ganghwa-anglican": { at: [100.5, 125.8, 4.5], look: [106.3, 115.2], pitch: 0.1, dist: 13 },
@@ -6827,9 +6827,12 @@ function frame(now) {
   if (meAv.av) meAv.av.visible = rail.fp < 0.6;
   // 해 그림자는 미추 둘레만 (멀리는 이미 그늘이 구워져 있어요)
   const low = weather?.k.sunAt; _sunNow.copy(SUN); if (low && fun.auto && fun.data) _sunNow.lerp(low.d, low.k).normalize();   // 아침저녁: 진짜 해의 방향에서 길게 비춰요
-  sunLight.position.copy(view.target).addScaledVector(_sunNow, 200); sunLight.target.position.copy(view.target);
-  // 폰: 그림자 지도는 두 장면에 한 번만 다시 그려요(그림자 켠 비용을 반으로)
-  if (LOW_POWER && renderer.shadowMap.enabled) { renderer.shadowMap.autoUpdate = false; if ((qual.shN = (qual.shN || 0) + 1) % 2 === 0) renderer.shadowMap.needsUpdate = true; }
+  // 폰: 그림자 지도는 두 장면에 한 번만 다시 그려요(그림자 켠 비용을 반으로). 다시 그리지 않는 장면에서는 해도 그대로 두어야, 걷는 동안 땅에 가는 줄무늬가 번쩍이지 않아요
+  const redraw = !LOW_POWER || !renderer.shadowMap.enabled || (qual.shN = (qual.shN || 0) + 1) % 2 === 0; if (LOW_POWER && renderer.shadowMap.enabled) { renderer.shadowMap.autoUpdate = false; if (redraw) renderer.shadowMap.needsUpdate = true; }
+  if (redraw) {   // 그림자 점 크기에 맞춰 조금씩 건너뛰며 따라가요 → 걸을 때 그림자 가장자리가 자글거리지 않아요
+    const dot = (sunLight.shadow.camera.right - sunLight.shadow.camera.left) / sunLight.shadow.mapSize.x; _sunX.set(_sunNow.z, 0, -_sunNow.x).normalize(); _sunY.crossVectors(_sunNow, _sunX); const u = view.target.dot(_sunX), v = view.target.dot(_sunY);
+    sunLight.target.position.copy(view.target).addScaledVector(_sunX, Math.round(u / dot) * dot - u).addScaledVector(_sunY, Math.round(v / dot) * dot - v); sunLight.position.copy(sunLight.target.position).addScaledVector(_sunNow, 200);
+  }
   world.root.userData.signTick?.(camera, performance.now());   // 가까운 간판을 또렷하게
   if (LOW_POWER) { const now_ = performance.now(); for (const o of world.arts ||= artsOf(world.root)) o.userData.artTick?.(camera, now_); }
   world.root.userData.parkedTick?.(me.pos.x, me.pos.z);   // 세워 둔 차: 가까운 것만 자세한 모형으로

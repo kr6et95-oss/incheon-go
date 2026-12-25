@@ -2,7 +2,7 @@
 // 자리와 종류는 장면 모형의 extras.foliage 에 있어요: { trees: [[x, y, z, 키, 종류]], bushes: [[x, y, z, 반지름, 높이 비율, 종류, 색, 방향]] }
 import * as THREE from "three";
 import { nightUniforms, NIGHT_HEAD, nightLamp } from "./walk-night.js?v=20261224-w329";
-import { wxUniforms } from "./walk-weather.js?v=20261225-w365";
+import { wxUniforms } from "./walk-weather.js?v=20261226-w366";
 
 const CELL = { broad: 0, fine: 1, needle: 2, blossom: 3, azalea: 4, hedge: 5, bark: 6, grass: 7, reed: 8 };
 const TREES = ["zelkova", "pine", "cherry", "blossom", "maple", "redmaple", "ginkgo", "plane", "bonsai", "ginkgot", "oldpine", "willow"];   // bonsai: 다듬은 정원 소나무(납작한 잎 구름) · ginkgot: 가지치기한 길가 은행나무(달걀꼴) · oldpine: 층층이 구름처럼 퍼진 큰 소나무 · willow: 가지가 늘어진 물가 버드나무

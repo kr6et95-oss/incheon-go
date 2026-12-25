@@ -43,10 +43,16 @@ def harvest(scene):
     glbkit.save_tiles = lambda mesh, path, name, tile=160.0, extras=None: grab(mesh, name)
     def parts_(parts, path, name, extras=None): ex["parts"] = [(n, k, np.asarray(m.p, np.float32), np.asarray([c[:3] for c in m.c]), np.asarray(m.i, np.int64).reshape(-1, 3), pos, yaw) for n, k, m, pos, yaw, _ in parts if len(m.i)]; ex["extras"] = extras
     glbkit.save_parts = parts_
+    fol_ = {}
+    def save_(self, path, name="walk", *a, **k):                          # 한 덩어리로 저장하는 장면(광성보): 나무·덤불 표시는 목록으로 빼고 모형만
+        for v in glbkit.FOLIAGE.values(): v.clear()
+        q = glbkit.take_foliage(self); fol_.update({k_: list(v) for k_, v in glbkit.FOLIAGE.items()}); [v.clear() for v in glbkit.FOLIAGE.values()]; grab(q, "walk")
+    glbkit.Mesh.save = save_
     os.environ["FOLIAGE"] = "1"; tmp = os.path.join(HDIR, "out"); os.makedirs(tmp, exist_ok=True); import shutil
     for f in os.listdir(os.path.join(HERE, "..", "assets", "walk")):                                    # 장면 코드가 저장한 파일을 다시 읽는 자리가 있어 지금 파일을 놓아 둬요
         if f.endswith(".glb"): shutil.copy(os.path.join(HERE, "..", "assets", "walk", f), tmp)
     sys.argv = [f"make_walk_{scene}.py", os.path.join(tmp, f"{scene}.glb")]; runpy.run_path(os.path.join(HERE, f"make_walk_{scene}.py"), run_name="__main__")
+    if fol_: ex.setdefault("extras", {})["foliage"] = fol_
     pickle.dump((out, ex), open(os.path.join(HDIR, f"{scene}.pkl"), "wb"))
 
 
@@ -202,8 +208,9 @@ def campmarket(M, rng):
 
 
 def gwangseongbo(M, rng):
-    """안해루(성문과 누각)와 양쪽 성벽, 들머리 길과 숲."""
-    crop(M, "gwangseongbo", blobby(-100, 0, 42, 46, seed=3), (-95, 0), 5.8, fade=9, small=.12, warp=vec(lambda x, z, y: np.where(y < .8, y * .5 + .05, y)))
+    """안해루(성문과 누각)와 바로 북쪽의 광성돈대, 들머리 길과 솔숲. 실제 자리와 방향 그대로예요."""
+    crop(M, "gwangseongbo", blobby(-102, -23, 45, 55, seed=3, n=6, wob=.04), (-95, 0), 8.6, fade=9, small=.12, warp=vec(lambda x, z, y: np.where(y < .8, np.maximum(y, 0) * .5 + .05, y)))
+    crop_foliage(M, "gwangseongbo", blobby(-102, -23, 45, 55, seed=3, n=6, wob=.04), (-95, 0), 8.6, warp=vec(lambda x, z, y: np.maximum(y, .05)), margin=4.0, thin=.8)
 
 
 def lock(M, rng):

@@ -45,11 +45,17 @@ if (uWet + uSnowK > .001 && ${water} < .5) {
 
 // 재질 번호로 고르는 땅의 결: 96 자연 바위(세 방향에서 본 얼룩·잔금·이끼라 가파른 면에서도 늘어지지 않아요) · 123 잔디. 옛 장면과 새 동네가 같은 결을 써요
 export const GROUND_TONES = `${TURF}
+vec3 rockCell(vec2 p) {   // 갈라진 바위 덩이: x 덩이 사이 금까지 거리, y 덩이마다 다른 값, z 덩이 안에서의 기울기
+  vec2 i = floor(p), f = fract(p), bo = vec2(0.), bc = vec2(0.); float d1 = 9., d2 = 9.;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(float(x), float(y)), o = g + .12 + .76 * vec2(wxHash(i + g), wxHash(i + g + 37.)) - f; float d = max(abs(o.x) + .32 * abs(o.y), abs(o.y) + .22 * abs(o.x)); if (d < d1) { d2 = d1; d1 = d; bo = o; bc = i + g; } else if (d < d2) d2 = d; }
+  return vec3(d2 - d1, wxHash(bc + 5.), dot(bo, vec2(wxHash(bc + 11.), wxHash(bc + 23.)) - .5));
+}
 vec3 rockTone(vec3 c, vec3 q, vec3 n, float px) {
-  vec2 a = q.xz + q.y * vec2(.71, .53), b = vec2(q.y * 1.3 + q.x * .6, q.z - q.x * .5), d = vec2(q.x * .8 - q.z * .6 + q.y * .4, q.y * 1.1 + q.z * .3);
-  float big = wxNoise(a * .55 + 3.) * .6 + wxNoise(b * 1.3 + 11.) * .4, mid = wxNoise(a * 2.6) * .5 + wxNoise(d * 3.4 + 7.) * .5, near_ = 1. - smoothstep(.015, .06, px), crk = 1. - smoothstep(.06, .30, px);
-  c *= .72 + .36 * big + .24 * mid + near_ * ((wxNoise(a * 26.) - .5) * .30 + (wxNoise(b * 43.) - .5) * .20);
-  float cr = abs(wxNoise(d * .75 + wxNoise(a * 1.7) * .8 + 21.) - .5); c *= 1. - crk * .36 * (1. - smoothstep(.004, .020 + px * .3, cr)); c *= 1. + .05 * sin(q.y * 5. + wxNoise(q.xz * .6) * 6.);
+  vec2 a = q.xz + q.y * vec2(.71, .53), b = vec2(q.y * 1.3 + q.x * .6, q.z - q.x * .5), u = abs(n.y) > .74 ? q.xz : vec2(abs(n.x) > abs(n.z) ? q.z : q.x, q.y); u.y += u.x * .30;   // 결이 비스듬히 누운 바위
+  float big = wxNoise(a * .55 + 3.) * .6 + wxNoise(b * 1.3 + 11.) * .4, near_ = 1. - smoothstep(.015, .06, px), k1 = 1. - smoothstep(.10, .55, px), k2 = 1. - smoothstep(.03, .15, px);
+  u += (vec2(wxNoise(u * 1.1), wxNoise(u.yx * 1.1 + 9.)) - .5) * .55; float vein = smoothstep(.22, .62, wxNoise(u * .8 + 33.)); c *= .74 + .40 * big + near_ * ((wxNoise(a * 26.) - .5) * .26 + (wxNoise(b * 43.) - .5) * .18);
+  if (k1 > .01) { vec3 r = rockCell(u * vec2(.62, 1.15)); c *= 1. + k1 * ((r.y - .5) * .26 + r.z * .34); c = mix(c, c * vec3(1.10, .98, .84), k1 * step(.72, r.y) * .7); c *= 1. - k1 * (.16 + .32 * vein) * (1. - smoothstep(.0, .055 + px * .5, r.x)); }
+  if (k2 > .01) { vec3 r = rockCell(u * vec2(2.3, 4.4) + 50.); c *= 1. + k2 * ((r.y - .5) * .16 + r.z * .22); c *= 1. - k2 * .24 * (1. - vein * .8) * (1. - smoothstep(.0, .09 + px * 2., r.x)); }
   c = mix(c, c * vec3(.80, 1.02, .72), smoothstep(.35, .85, n.y) * smoothstep(.48, .78, wxNoise(q.xz * 1.1 + 8.)) * .7); return c * mix(vec3(1.), vec3(.70, .76, .86), smoothstep(-.1, -.6, n.y));
 }
 vec3 turfTone(vec3 c, vec3 q, vec3 n, float px) {
