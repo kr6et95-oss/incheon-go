@@ -239,13 +239,34 @@ class Town:
         return ""
     def real_begin(s):
         """이 건물의 1층 가게와 위층 가게(이름 있는 것만)를 층별로 나눠 둬요"""
-        r = s.real; s.shop1, s.shopup = [], []
+        r = s.real; s.shop1, s.shopup = [], []; s.look = getattr(r, "look", None) if r is not None else None
         if r is None: return
         for nm, mid, small, fl, x, z in r.shops:
             it = (nm, s.generic(mid, small))
             if fl.isdigit() and int(fl) > 1: s.shopup.append((int(fl), *it))
             elif fl in ("", "1"): s.shop1.append(it)
         s.shop1.sort(key=lambda q: not q[0])
+        if s.look and not any(q[0] for q in s.shop1): have = {q[1] for q in s.shopup}; s.shop1 = [(n, "") for n in s.look.get("signs", {}) if n not in have][:4] + s.shop1      # 상가 자료에는 없지만 거리 사진에 보이는 간판
+    LMAT = dict(brick="brick", tile="gtile", stone="ashlar", stucco="stucco", panel="panel", metal="rib", wood="wood", glass="panel", pebble="ashlar")
+    def lw(s, wall, up=False):
+        """거리 사진을 보고 적어 둔 벽(looks.py): 있으면 그 색과 재료로"""
+        k = s.look
+        if not k: return wall
+        c, m = (k.get("w2") or k.get("w"), k.get("m2") or k.get("m")) if up else (k.get("w"), k.get("m")); return M(c, s.LMAT.get(m, "stucco")) if c else wall
+    def lwin(s, up): return {"strip": "shopup", "punched": "home", "curtain": "glass", "few": "plain"}.get((s.look or {}).get("win"), up)
+    def lsash(s, sash): v = (s.look or {}).get("sash"); return {"dark": "black"}.get(v, v) if v in ("white", "silver", "dark", "brown", "black", "green") else sash
+    def lsign(s, name, col):
+        """그 가게 간판의 실제 바탕색·글자색을 적어 두었으면 그대로"""
+        g = (s.look or {}).get("signs") or {}; n = name.replace(" ", "")
+        for k, v in g.items():
+            q = k.replace(" ", "")
+            if len(q) > 1 and len(n) > 1 and (q == n or q in n or n in q): return tuple(v)
+        return col
+    def lroof(s, F, m, poly, H, wall, W):
+        """거리 사진에서 경사지붕으로 보인 집"""
+        v = (s.look or {}).get("roof") or ""
+        if ":" not in v or poly.area / max(1e-6, obb(poly)[2] * obb(poly)[3]) < .8: return False
+        k, c = v.split(":", 1); s.tile_roof(m, poly, H, M(c, "tiles" if k == "tile" else "rib"), rise=max(.8, W * .2), over=.35, hip=k == "tile", wall=wall, F=F); return True
     def realhf(s, floors, h0, hf):
         """건축물대장의 높이가 있으면 층 높이를 거기에 맞춰요(말이 되는 범위에서만)"""
         r = s.real
@@ -297,13 +318,13 @@ class Town:
             x += ww
         if det >= 2: return
         for x0, x1, shut, yb, hg, t, rn_ in units:
-            col = R.pick(SIGNC); hs = R.u(.62, .86); ys = yb + hg - hs - .06; wd = x1 - x0; pc = PL(col[0])
+            col = s.lsign(rn_ or t or "", R.pick(SIGNC)); hs = R.u(.62, .86); ys = yb + hg - hs - .06; wd = x1 - x0; pc = PL(col[0])
             
             if rn_ == "": fr.box(s.D if det else s.G, x0 - .04, x1 + .04, ys + hs - .16, ys + hs, .02, .10, PL("#8d8f8e"), skip="b")           # 이름을 모르는 가게: 간판 없이 문틀 위 띠만
             else: fr.box(s.D if det else s.G, x0 - .04, x1 + .04, ys, ys + hs, .02, .16, shade(pc, .12) if R.ch(.8) else PL("#d9d6cc"), skip="b"); s.sign(fr, (x0 + x1) / 2, ys + hs / 2, .172, wd * .98, hs * .94, rn_ or t, col)
-            awn = not shut and rn_ != "" and R.ch(.30 if not market else .6); q = fr.p((x0 + x1) / 2, ys - (.75 if awn else .1), .5); s.shopglow.append([round(float(v), 2) for v in q])
+            awn = not shut and rn_ != "" and R.ch(.30 if not market else .6); awn = awn if not s.look else bool(s.look.get("awn")) and not shut; q = fr.p((x0 + x1) / 2, ys - (.75 if awn else .1), .5); s.shopglow.append([round(float(v), 2) for v in q])
             if awn:                    # 접이식 차양
-                ac = R.pick(("#c8453a", "#2f6b4a", "#2d5b8c", "#d9b03c", "#e8e4d8", "#7a4a34")); d = R.u(.8, 1.25); y = ys - .04; k = max(2, int(wd / .55)); c1, c2 = PL(ac), PL("#efeade") if R.ch(.6) else PL(ac)
+                ac = R.pick(("#c8453a", "#2f6b4a", "#2d5b8c", "#d9b03c", "#e8e4d8", "#7a4a34")) if not s.look else s.look["awn"]; d = R.u(.8, 1.25); y = ys - .04; k = max(2, int(wd / .55)); c1, c2 = PL(ac), PL("#efeade") if R.ch(.6) else PL(ac)
                 for j in range(k): u0, u1 = x0 + wd * j / k, x0 + wd * (j + 1) / k; cc = c1 if j % 2 else c2; fr.quad(s.D, [(u0, y - .42, d), (u1, y - .42, d), (u1, y, .05), (u0, y, .05)], cc); fr.quad(s.D, [(u0, y - .62, d), (u1, y - .62, d), (u1, y - .42, d), (u0, y - .42, d)], cc)
             if det == 0:
                 yg = (lambda u, v: hf(*fr.uv(u, v)) + .02) if hf is not None else (lambda u, v: yb - lift + .02)
@@ -425,9 +446,9 @@ class Town:
         s.real_begin(); R = s.R; far = det >= 2; F = s.FN if det >= 2 else s.F; m = s.GN if det >= 2 else s.G; r = ring_cw(poly); n = len(r); ylo = y0 if ylo is None else ylo; s.nb += 1
         Ls = [math.hypot(*(r[(k + 1) % n] - r[k])) for k in range(n)]; main = max(range(n), key=lambda k: (fronts[k], Ls[k])); hf = 2.9
         if kind == "shop":
-            old = floors <= 3 and R.ch(.5) if s.real is None or not s.real.year else s.real.year < 1990; wall = R.pick(R.pick(s.wallpick((BRICK, STUC, TILEW, TILEW, PANEL, BRICK2, STUC, PAINT if old else PANEL)))); side = wall if R.ch(.55) else R.pick((STUC[3], CONC, BRICK[4], STUC[7])); h0 = R.u(3.45, 3.95) if zone != "market" else 3.45; hf = s.realhf(floors, h0, R.u(3.0, 3.35) if zone != "market" else 2.95); sash = R.pick(("silver", "black", "white", "brown", "silver")); up = "old" if old else R.pick(("shopup", "shopup", "shopup", "home", "villa"))
+            old = floors <= 3 and R.ch(.5) if s.real is None or not s.real.year else s.real.year < 1990; wall = s.lw(R.pick(R.pick(s.wallpick((BRICK, STUC, TILEW, TILEW, PANEL, BRICK2, STUC, PAINT if old else PANEL))))); side = wall if R.ch(.55) or s.look else R.pick((STUC[3], CONC, BRICK[4], STUC[7])); h0 = R.u(3.45, 3.95) if zone != "market" else 3.45; hf = s.realhf(floors, h0, R.u(3.0, 3.35) if zone != "market" else 2.95); sash = R.pick(("silver", "black", "white", "brown", "silver")); up = "old" if old else R.pick(("shopup", "shopup", "shopup", "home", "villa"))
             if floors >= 5 and R.ch(.3): up = "glass"; sash = "silver"
-            H_ = y0 + h0 + (floors - 1) * hf
+            H_ = y0 + h0 + (floors - 1) * hf; up, sash, wup = s.lwin(up), s.lsash(sash), s.lw(wall, True)
             for k in range(n):
                 a, b = r[k], r[(k + 1) % n]; f = fronts[k]; c = wall if f else side; L = Ls[k]
                 sf = f and L > 2.6 and not (f == 1 and k != main and R.ch(.22))
@@ -435,12 +456,12 @@ class Town:
                 nn, t = out_n(a, b); fr = Fr((a + b) / 2, t, nn)
                 if sf: s.shopfront(F, fr, L, y0, h0, c, seed + k * 31, det, market=f == 3, hf=s.hf if det < 2 else None, lift=.17 if f == 2 else .06)
                 else: F.quad(a, b, y0, y0 + h0, c, "home" if (L > 3 and R.ch(.5) or L > 5) and det < 3 else "plain", cw=3.1, ch=h0, seed=seed + k, sash=sash)
-                if floors > 1: F.quad(a, b, y0 + h0, H_, c, up if f else ("home" if R.ch(.8) or L > 5 else "plain"), cw=R.u(2.5, 3.3) if f and up != "glass" else 1.6 if f else 3.2, ch=hf, v0=1, seed=seed + k * 7, sash=sash)
+                if floors > 1: F.quad(a, b, y0 + h0, H_, wup if s.look else c, up if f else ("home" if R.ch(.8) or L > 5 else "plain"), cw=R.u(2.5, 3.3) if f and up != "glass" else 1.6 if f else 3.2, ch=hf, v0=1, seed=seed + k * 7, sash=sash)
                 if det == 0 and f and floors > 1:
                     for fl in range(1, floors):
                         if s.real is not None or s.real_only:
                             up_ = [q for q in s.shopup if q[0] == fl + 1 and q[1]] if s.real is not None else []
-                            if up_ and L > 3.2: q = up_[0]; s.shopup.remove(q); col = R.pick(SIGNC); w = min(L - .8, max(2.0, len(q[1]) * .5 + .6)); xx = R.u(-L / 2 + w / 2 + .3, L / 2 - w / 2 - .3); yy = y0 + h0 + (fl - 1) * hf + .36; (s.hf is None or yy - max(s.hf(*fr.uv(xx + e_, .5)) for e_ in (-w / 2, 0, w / 2)) > 2.3) and (fr.box(s.D, xx - w / 2, xx + w / 2, yy - .3, yy + .3, .02, .12, shade(PL(col[0]), .1), skip="b"), s.sign(fr, xx, yy, .13, w * .97, .56, q[1], col))
+                            if up_ and L > 3.2: q = up_[0]; s.shopup.remove(q); col = s.lsign(q[1], R.pick(SIGNC)); w = min(L - .8, max(2.0, len(q[1]) * .5 + .6)); xx = R.u(-L / 2 + w / 2 + .3, L / 2 - w / 2 - .3); yy = y0 + h0 + (fl - 1) * hf + .36; (s.hf is None or yy - max(s.hf(*fr.uv(xx + e_, .5)) for e_ in (-w / 2, 0, w / 2)) > 2.3) and (fr.box(s.D, xx - w / 2, xx + w / 2, yy - .3, yy + .3, .02, .12, shade(PL(col[0]), .1), skip="b"), s.sign(fr, xx, yy, .13, w * .97, .56, q[1], col))
                             elif R.ch(.35): s.ac(s.D, fr, R.u(-L / 2 + .7, L / 2 - .7), y0 + h0 + (fl - 1) * hf + .1)
                         elif R.ch(.40) and L > 4.5: w = min(L - .8, R.u(2.4, 4.2)); col = R.pick(SIGNC); xx = R.u(-L / 2 + w / 2 + .3, L / 2 - w / 2 - .3); yy = y0 + h0 + (fl - 1) * hf + .36; nm_ = R.pick(UPN); (s.hf is None or yy - max(s.hf(*fr.uv(xx + e_, .5)) for e_ in (-w / 2, 0, w / 2)) > 2.3) and (fr.box(s.D, xx - w / 2, xx + w / 2, yy - .3, yy + .3, .02, .12, shade(PL(col[0]), .1), skip="b"), s.sign(fr, xx, yy, .13, w * .97, .56, nm_, col))      # 비탈 위쪽 벽: 땅에 닿는 2층 간판은 달지 않아요
                         elif R.ch(.35): s.ac(s.D, fr, R.u(-L / 2 + .7, L / 2 - .7), y0 + h0 + (fl - 1) * hf + .1)
@@ -449,9 +470,9 @@ class Town:
                         col = R.pick(SIGNC); hh = min((floors - 1) * hf - .3, R.u(1.8, 3.4)); xs = R.pick((-1, 1)) * (L / 2 - .45); yb = y0 + h0 + .25; yb = max(yb, s.hf(*fr.uv(xs, .6)) + 2.5) if s.hf is not None else yb; hh = max(1.2, min(hh, H_ + .6 - yb)); fr.box(s.D, xs - .1, xs + .1, yb, yb + hh, .18, .98, PL(col[0]), skip=""); t2 = Fr(fr.uv(xs, .58), -fr.n, fr.t)
                         tx = R.pick(vn_).replace(" ", "") if vn_ else R.pick([q for q in SHOPN + UPN if 2 <= len(q) <= 4 and " " not in q]); s.sign(t2, 0, yb + hh / 2, .105, .76, hh * .96, tx, col, vertical=True); s.sign(t2, 0, yb + hh / 2, -.105, .76, hh * .96, tx, col, vertical=True, back=True)
                 elif det == 0 and not f and L > 4: s.pipes(s.D, fr, L, y0, H_); (R.ch(.5) and s.ac(s.D, fr, R.u(-L / 2 + 1, L / 2 - 1), y0 + h0 + .2))
-            s.flat_roof(F, m, poly, H_, wall, det, seed); top = H_ + .85
+            s.lroof(F, m, poly, H_, wup, obb(poly)[3]) or s.flat_roof(F, m, poly, H_, wup, det, seed); top = H_ + .85
         elif kind == "villa":
-            wall = R.pick(R.pick(s.wallpick((BRICK, BRICK, STUC, PANEL, BRICK2, TILEW)))); w2 = R.pick((wall, STUC[2], PANEL[0], wall)); h0 = 2.7; hf = s.realhf(floors, h0, 2.85); sash = R.pick(("white", "brown", "black", "white")); pil = det == 0 and Ls[main] > 8 and R.ch(.7) and n <= 6; H_ = y0 + h0 + (floors - 1) * hf
+            wall = s.lw(R.pick(R.pick(s.wallpick((BRICK, BRICK, STUC, PANEL, BRICK2, TILEW)))), True); w2 = R.pick((wall, STUC[2], PANEL[0], wall)) if not s.look else wall; h0 = 2.7; hf = s.realhf(floors, h0, 2.85); sash = R.pick(("white", "brown", "black", "white")); pil = det == 0 and Ls[main] > 8 and R.ch(.7) and n <= 6; H_ = y0 + h0 + (floors - 1) * hf
             pd_ = 0
             if pil:                                                            # 1층 주차장은 건물 모양 안에 다 들어갈 때만(얇거나 비뚤어진 집에서 옆벽 밖으로 상자가 튀어나오던 것)
                 a, b = r[main], r[(main + 1) % n]; nn, t = out_n(a, b); fr = Fr((a + b) / 2, t, nn); L = Ls[main]; in_ = prep(Polygon(r).buffer(.12))
@@ -477,7 +498,7 @@ class Town:
                 if det == 0: s.pipes(s.D, fr, L, y0, H_); [s.ac(s.D, fr, R.u(-L / 2 + .7, L / 2 - .7), y0 + h0 + j * hf + .05) for j in range(floors - 1) if L > 4 and R.ch(.3)]
             s.flat_roof(F, m, poly, H_, wall, det, seed, par=1.0); top = H_ + 1
         elif kind in ("house", "house2"):
-            fl = 2 if kind == "house2" else 1; wall = R.pick(R.pick(s.wallpick((BRICK, BRICK, STUC, PAINT, BRICK2)))); sash = R.pick(("brown", "white", "white", "brown", "black")); h0 = 2.95; H_ = y0 + .3 + h0 + (fl - 1) * 2.8
+            fl = 2 if kind == "house2" else 1; wall = s.lw(R.pick(R.pick(s.wallpick((BRICK, BRICK, STUC, PAINT, BRICK2))))); sash = s.lsash(R.pick(("brown", "white", "white", "brown", "black"))); h0 = 2.95; H_ = y0 + .3 + h0 + (fl - 1) * 2.8
             for k in range(n):
                 a, b = r[k], r[(k + 1) % n]; s.base(F, a, b, ylo - .4, y0 + .3, seed); L = Ls[k]
                 if k == main and det < 2 and L > 2.2:
@@ -494,7 +515,7 @@ class Town:
             for k in range(n): F.quad(r[k], r[(k + 1) % n], ylo - .3, H_, wall, "home" if Ls[k] > 2.4 else "plain", cw=2.7, ch=H_ - ylo + .3, seed=seed + k, sash=R.pick(("wood", "brown", "white")))
             s.tile_roof(m, poly, H_, R.pick(SLATE + TILER[2:5]), rise=max(.8, obb(poly)[3] * .2), over=.35, hip=False, wall=wall, F=F); top = H_ + 1.2
         elif kind == "apt":
-            wall = M(R.pick(("#e6e1d5", "#ece8de", "#dcd9d0", "#e3ded6")), "stucco"); acc = M(R.pick(("#b98a6a", "#8fa4ad", "#9fae95", "#c2a27c")), "stucco"); hf = 2.8; H_ = y0 + floors * hf + .4; c, t, L, W = obb(poly); lng = []
+            wall = M(R.pick(("#e6e1d5", "#ece8de", "#dcd9d0", "#e3ded6")), "stucco"); acc = M(R.pick(("#b98a6a", "#8fa4ad", "#9fae95", "#c2a27c")), "stucco"); wall = s.lw(wall, True); acc = acc if not s.look else shade(wall, .16); hf = 2.8; H_ = y0 + floors * hf + .4; c, t, L, W = obb(poly); lng = []
             for k in range(n):
                 a, b = r[k], r[(k + 1) % n]; nn, tt = out_n(a, b); LL = Ls[k]; longs = LL > W * 1.15 or (LL > 8 and max(Ls) <= W * 1.15); front = longs and (nn[1] > .05 or (abs(nn[1]) <= .05 and nn[0] < 0))
                 s.base(F, a, b, ylo - .6, y0 + .4, seed); F.quad(a, b, y0 + .4, H_, wall, "aptf" if front else "aptb" if longs else "plain", cw=3.6 if front else 3.0, ch=hf, seed=seed + k, sash="white" if front else "silver")
@@ -532,7 +553,7 @@ class Town:
             else: top = H_ + 1.5
             if floors > 25: m.cyl((c[0], c[1]), .12, .08, top, top + 6, PL("#c9cdcc"), seg=6); s.lamps_red = getattr(s, "lamps_red", []) + [[c[0], top + 6, c[1]]]
         elif kind == "school":
-            wall = R.pick((M("#e7dcc6", "stucco"), M("#d9c3a6", "stucco"), BRICK[3], M("#e9e6dc", "stucco"))); hf = 3.4; H_ = y0 + floors * hf
+            wall = R.pick((M("#e7dcc6", "stucco"), M("#d9c3a6", "stucco"), BRICK[3], M("#e9e6dc", "stucco"))); wall = s.lw(wall, True); hf = 3.4; H_ = y0 + floors * hf
             for k in range(n):
                 a, b = r[k], r[(k + 1) % n]; s.base(F, a, b, ylo - .6, y0, seed, wall, "school", 3.9, hf, "white"); F.quad(a, b, y0, H_, wall, "school" if Ls[k] > 9 else "home" if Ls[k] > 4 else "plain", cw=3.9, ch=hf, seed=seed + k, sash="white")
             if det < 3:                                                        # 현관: 긴 벽마다 유리문과 차양(문 없는 상자가 되지 않게)
@@ -550,13 +571,13 @@ class Town:
             for k in range(4): F.quad(rr[k], rr[(k + 1) % 4], y0, yt, wall, "church", cw=4, ch=4.2, seed=seed, sash="white")
             cc = tw.centroid; m.cyl((cc.x, cc.y), 2.5, .06, yt, yt + 5.5, PL("#5b6468"), seg=4); m.box((cc.x, yt + 5.3, cc.y), (.16, 2.2, .16), PL("#d23b30")); fr2 = Fr((cc.x, cc.y), fr.t); fr2.box(m, -.62, .62, yt + 6.6, yt + 6.76, -.08, .08, PL("#d23b30")); s.lamps_red = getattr(s, "lamps_red", []) + [[cc.x, yt + 6.7, cc.y]]; top = yt + 7
         elif kind == "ware":
-            wall = R.pick(METAL + [CONC]); H_ = y0 + (min(s.real.hh, 32) if s.real is not None and s.real.hh > 2.6 else max(3.2 if s.real is not None else 4.5, floors * 3.2)); c, t, L, W = obb(poly)
+            wall = s.lw(R.pick(METAL + [CONC])); H_ = y0 + (min(s.real.hh, 32) if s.real is not None and s.real.hh > 2.6 else max(3.2 if s.real is not None else 4.5, floors * 3.2)); c, t, L, W = obb(poly)
             for k in range(n): f = fronts[k]; F.quad(r[k], r[(k + 1) % n], ylo - .4, H_, wall, "shutter" if f and Ls[k] < 9 and R.ch(.6) else "ware" if Ls[k] > 5 else 0, cw=4.5, ch=H_ - ylo + .4, seed=seed + k, sash="silver")
             if poly.area / (L * W) > .92: s.tile_roof(m, poly, H_, R.pick(METAL), rise=W * .14, over=.3, hip=False, wall=wall, F=F)
             else: s.flat_roof(F, m, poly, H_, wall, 1, seed, par=.5, clutter=False)
             top = H_ + 2
         elif kind == "public":                                                 # 관공서·큰 병원·공연장
-            wall = R.pick(PANEL[:5] + [STUC[2]]); hf = 3.7; H_ = y0 + floors * hf
+            wall = s.lw(R.pick(PANEL[:5] + [STUC[2]]), True); hf = 3.7; H_ = y0 + floors * hf
             for k in range(n):
                 a, b = r[k], r[(k + 1) % n]; s.base(F, a, b, ylo - .5, y0, seed, wall, "home", 3.2, hf, "silver"); s.ground_glass(F, m, a, b, y0, hf, wall, seed + k, "silver", det) if fronts[k] else F.quad(a, b, y0, y0 + hf, wall, "shopup", cw=3.4, ch=hf, seed=seed + k, sash=SASH["silver"] + 64, opt=max(1, int(round(Ls[k] / 2.4))))
                 if det < 2 and Ls[k] > 5 and k in s.door_sides(r, Ls, [bool(fronts[q]) or q == main and not max(fronts) for q in range(n)], y0): s.entrance(F, r[k], r[(k + 1) % n], y0, hf, wall, seed, name=(getattr(s, "pubname", None) or None) if k == main or getattr(s, "pubname", None) else None)

@@ -1,12 +1,12 @@
 """문학산 꼭대기 '걸어 보기' 장면을 코드로 만듭니다. (AI 생성 아님, 2026-12-23)
 
-사진을 눈으로 보고 모양을 맞춘 어림 모형이에요(실제 배치·거리와 다를 수 있어요. 사진은 넣지 않았어요).
+산 모양은 실제 고도 자료, 시설은 사진을 눈으로 보고 모양을 맞춘 어림 모형이에요(시설의 자리는 실제와 다를 수 있어요. 사진은 넣지 않았어요).
 - 산허리 쉼터: 산 모양 이름판, 등산로 안내판, 정자, 운동 기구
 - 콘크리트 산길(돌아 오르는 길)과 나무 계단(곧장 오르는 길), 나무 기둥 밧줄 울타리
 - 문학산성: 납작한 돌을 촘촘히 쌓은 성벽, 무너진 자리, 안내판
 - 꼭대기: 마른 풀 마당, '문학산' 표지석, 흰 큰 글자, 남쪽 나무 전망 데크와 망원경·풍경 안내판, 둥근 나무 쉼터,
   벽돌로 지은 문학산역사관(옛 군부대 건물을 고친 곳), 봉수대(어림 복원), 비류정 이야기 우물, 통신탑
-좌표: x = 동쪽, z = 남쪽, y = 위(m). 산 아래 들판(도시) = 0, 꼭대기 = 62.
+좌표: x = 동쪽, z = 남쪽, y = 위(m). 꼭대기 = 62, 산 아래 시내 = -130 안팎(실제 높이 차이 그대로).
 사용: FOLIAGE=1 python make_walk_munhaksan.py ../assets/walk/munhaksan.glb
 """
 import os, sys, numpy as np
@@ -30,11 +30,15 @@ def dist_line(P):
 
 # ── 땅 모양 ──────────────────────────────────────────────────────────
 def dd(x, z): return float(np.hypot((x - CX) / 1.28, z - CZ))
+import realfar as RFAR; TERR = RFAR.munhak_terrain()                                # 실제 산 모양(코페르니쿠스 30 m 고도 자료). 꼭대기 마당만 고르게 다듬어요
+_tq = np.arange(-240.0, 241.0, 2.0); _TG = TERR(*np.meshgrid(_tq, _tq)).tolist()      # 자주 묻는 자리는 2 m 표로 미리
+def terr_(x, z):
+    u, v = min(max((x + 240) / 2, 0), 239.999), min(max((z + 240) / 2, 0), 239.999); i, j = int(u), int(v); a, b = u - i, v - j; A, B = _TG[j], _TG[j + 1]; return (A[i] * (1 - a) + A[i + 1] * a) * (1 - b) + (B[i] * (1 - a) + B[i + 1] * a) * b
 def raw(x, z):
-    d = dd(x, z); s = np.clip((d - 27) / 124, 0, 1); h = TOP * (1 - s) ** 1.22
-    if d > 30: h += (1.6 * np.sin(x / 13.0 + z / 29.0) + 1.1 * np.sin(z / 9.0 - x / 21.0)) * sstep(30, 48, d) * (1 - s)
+    d = dd(x, z); w = float(sstep(25, 47, d)); h = TOP * (1 - w) + min(terr_(x, z), TOP) * w
+    if d > 30: h += (.5 * np.sin(x / 13.0 + z / 29.0) + .35 * np.sin(z / 9.0 - x / 21.0)) * sstep(30, 48, d)
     return float(h)
-LODGE = (22.0, 62.0); YL = 35.5                                                    # 산허리 쉼터
+LODGE = (22.0, 62.0); YL = round(raw(*LODGE), 2)                                                    # 산허리 쉼터
 ROAD = smooth_path([(30, 66), (22, 60), (6, 57), (-16, 55), (-38, 47), (-54, 31), (-60, 11), (-52, -7), (-40, -13), (-30, -14)], 90); dR = dist_line(ROAD)
 STAIR = [(8.0, 54.0), (8.0, 15.5)]
 def yR(t): return YL + (TOP - YL) * float(sstep(0.10, 1.04, t) * .35 + np.clip((t - .10) / .84, 0, 1) * .65)
@@ -73,8 +77,7 @@ gx = np.arange(X0, X1 + .01, STEP); gz = np.arange(Z0, Z1 + .01, STEP); HG = np.
 for j in range(len(gz) - 1):
     for i in range(len(gx) - 1):
         q = [(j, i), (j, i + 1), (j + 1, i + 1), (j + 1, i)]
-        if max(HG[a] for a in q) < .05: continue
-        n = len(m.p); m.p += [V(gx[b], HG[a, b] - .12 * (HG[a, b] < .1), gz[a]) for a, b in q]; m.c += [CG[a][b] for a, b in q]; m.i += [n, n + 1, n + 2, n, n + 2, n + 3]
+        n = len(m.p); m.p += [V(gx[b], HG[a, b], gz[a]) for a, b in q]; m.c += [CG[a][b] for a, b in q]; m.i += [n, n + 1, n + 2, n, n + 2, n + 3]
 
 def clear(x, z, pad=1.0):
     """나무·풀이 비켜야 하는 곳인가."""
@@ -340,7 +343,7 @@ def free(x, z, r):
     i, j = int(x // 5), int(z // 5); return all((x - p) ** 2 + (z - q) ** 2 > r * r for a in range(i - 1, i + 2) for b in range(j - 1, j + 2) for p, q in G.get((a, b), []))
 for _ in range(26000):
     x, z = rnd.u(X0 + 6, X1 - 6), rnd.u(Z0 + 6, Z1 - 6); d = dd(x, z); y = H(x, z)
-    if y < 1.2 or d < 30.5 or clear(x, z, 1.6) or not free(x, z, 4.3 if d < 80 else 6.4): continue
+    if d < 30.5 or clear(x, z, 1.6) or not free(x, z, 4.3 if d < 80 else 6.4): continue
     if 34 < d < 45 and z > 8: continue                                                                     # 성벽 앞뒤는 비워 잘 보이게
     if np.hypot(x - STAIR[0][0], z - LANDS[1][1]) < 12 or (d < 90 and dR(x, z)[0] < 6.4): continue                        # 산성 쉼터·산길 가에서 시야가 막히지 않게
     if z < -12 and -38 < x < 0 and d < 56 and rnd.chance(.6): continue                                           # 북쪽 시내 전망
@@ -385,11 +388,7 @@ add_walkers(PARTS, [(-24, -14.0, 0.0, 40), (16, -13.2, np.pi, 34), (-18, 13.4, 0
 def sp(x, y, z): return [round(float(x), 2), round(float(y), 2), round(float(z), 2)]
 wa = np.array(WALL[18]); wn = (wa - np.array([CX, CZ])) / np.linalg.norm(wa - np.array([CX, CZ]))
 SPOTS = {"start": sp(lx + 1.5, YL + .1, lz + 4.0), "f-foot": sp(lx + 3.4, YL + .1, lz - 3.0), "f-gate": sp(-24.0, Y + .1, -11.0), "f-mark": sp(-15.5, Y + .05, 2.6), "f-beacon": sp(BX + .2, Y + .05, BZ + 6.6), "f-wall": sp(MX, Y + .3, MZ + 6.6), "f-deck": sp(-9.5, DY + .02, DZ1 - 2.2), "f-fort": sp(8.0, LANDS[1][0] + .02, LANDS[1][1]), "f-well": sp(WX, Y + .05, WZ + 3.0), "f-loop": sp(21.0, Y + .05, -4.0)}
-extras = {"spots": SPOTS, "backdrop": "towers", "cityUnder": {"y": TOP, "far": 980}, "fogAt": [320, 2300], "ground": {"y": -.05, "color": "#7f9a5c"}, "signs": SIGNS, "smoke": [sp(BX, Y + 4.1, BZ - .7) + [1.0]], "minWalkY": 20.0,
-          "fences": [[*a_, *b_, 18.0, TOP + 3.0] for a_, b_ in (((-33, DZ1 + .5), (STAIR[0][0] - 1.9, DZ1 + .5)), ((STAIR[0][0] + 1.9, DZ1 + .5), (33, DZ1 + .5)), ((STAIR[0][0] - 1.9, DZ1 + .5), (STAIR[0][0] - 1.9, STAIR[0][1] - 1.5)), ((STAIR[0][0] + 1.9, DZ1 + .5), (STAIR[0][0] + 1.9, STAIR[0][1] - 1.5)))],   # 데크 밑·성벽 위 비탈로는 내려가지 않아요
-          # 남서쪽 먼 풍경(보이게 당겨 놓은 어림 배치): 송도의 높은 건물들, 인천대교, 서해의 섬들
-          "farView": {"from": [0, 0], "seaY": -1.0, "mist": .30, "sea": [[-5600, 900], [-900, 980], [600, 1500], [2600, 2200], [2600, 5600], [-5600, 5600]],
-                      "islands": [{"x": -4900, "z": 2300, "rx": 1250, "rz": 420, "h": 150, "yaw": .5}, {"x": -4600, "z": 3500, "rx": 700, "rz": 300, "h": 120, "yaw": .3}, {"x": -300, "z": 4600, "rx": 900, "rz": 300, "h": 110, "yaw": .1}],
-                      "towers": [[-1749, 2540, 28, 26, 104], [-2315, 2412, 33, 34, 125], [-2048, 2375, 32, 40, 87], [-1313, 2827, 31, 30, 97], [-1858, 2679, 37, 27, 142], [-1595, 2656, 33, 33, 72], [-1861, 2719, 35, 26, 150], [-1343, 2966, 42, 29, 73], [-2141, 2326, 35, 30, 110], [-1767, 2713, 34, 34, 84], [-2133, 2621, 32, 27, 85], [-1924, 2471, 37, 32, 101], [-1749, 2784, 29, 39, 69], [-1498, 2809, 33, 27, 99], [-1856, 2440, 28, 40, 106], [-1465, 2735, 36, 30, 87], [-1815, 2728, 28, 30, 105], [-2291, 2283, 31, 31, 54], [-2037, 2451, 37, 30, 81], [-2105, 2617, 29, 26, 79], [-1240, 3082, 27, 34, 108], [-1940, 2386, 42, 30, 93], [-1641, 2670, 33, 33, 65], [-1836, 2523, 39, 39, 95], [-1760, 2591, 42, 29, 108], [-1731, 2617, 36, 35, 65], [-1376, 2876, 27, 33, 114], [-1964, 2529, 31, 31, 109], [-1809, 2529, 39, 34, 120], [-1585, 2665, 38, 33, 137], [-910, 3135, 27, 32, 123], [-1555, 2783, 27, 39, 83], [-1509, 2861, 38, 29, 124], [-1724, 2724, 34, 27, 74], [-1690, 2560, 40, 40, 215]],
-                      "bridge": {"line": [[-2150, 2560], [-3050, 2080], [-3900, 1800], [-5200, 1480]], "y": 34, "pylons": [[-3400, 1960, 128, .33], [-3900, 1800, 128, .30]]}}}
+extras = {"spots": SPOTS, "backdrop": "none", "ground": False, "signs": SIGNS, "smoke": [sp(BX, Y + 4.1, BZ - .7) + [1.0]], "minWalkY": -120.0,
+          "fences": [[*a_, *b_, 24.0, TOP + 3.0] for a_, b_ in (((-33, DZ1 + .5), (STAIR[0][0] - 1.9, DZ1 + .5)), ((STAIR[0][0] + 1.9, DZ1 + .5), (33, DZ1 + .5)), ((STAIR[0][0] - 1.9, DZ1 + .5), (STAIR[0][0] - 1.9, STAIR[0][1] - 1.5)), ((STAIR[0][0] + 1.9, DZ1 + .5), (STAIR[0][0] + 1.9, STAIR[0][1] - 1.5)))],   # 데크 밑·성벽 위 비탈로는 내려가지 않아요
+          }      # 먼 풍경(시내·송도·인천대교)은 munhak-far.glb (tools/make_munhak_view.py)
 save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "munhaksan-movers.glb"), "munhaksan movers", extras); print("spots", SPOTS)

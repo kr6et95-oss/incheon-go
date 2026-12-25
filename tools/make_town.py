@@ -60,6 +60,16 @@ def real_kind(use, struct, fl, area, name, shops):
     if has("근린생활", "판매", "위락", "숙박", "자동차", "위험물"): return ("commercial", "tower" if fl >= 11 else "shop")
     if shops: return ("commercial", "shop")
     return ("yes", "ware" if "철골" in struct and area > 160 else "villa" if fl >= 3 else "house2" if fl == 2 else "house")
+LOOKST = {}
+def looks_(key, P, T):
+    """거리 사진을 눈으로 보고 적어 둔 벽 색·재료·간판 빛깔(looks.py → data/looks_<이름>.json)을 건물 번호에 맞춰요"""
+    f = os.path.join(HERE, "data", f"looks_{key}.json"); out = {}
+    if not os.path.exists(f): return out
+    J_ = json.load(open(f, encoding="utf-8")); LOOKST[key] = J_.get("st") or []
+    for x, z, k in J_["b"]:
+        h = [int(i) for i in T.query(Point(x, z)) if P[int(i)].contains(Point(x, z))]
+        if h: out[min(h, key=lambda i: P[i].area)] = k
+    log("looks", key, len(out)); return out
 def with_real(key, bl):
     """지도(OSM) 건물 목록을 실제 건물 자료로 바꿔요. 자료에 없는 자리의 지도 건물만 남기고, 겹치는 지도 건물은 이름만 물려줘요"""
     fn = os.path.join(HERE, "data", f"real_{key}.json")
@@ -67,7 +77,7 @@ def with_real(key, bl):
     from shapely import STRtree
     J = json.load(open(fn, encoding="utf-8")); SH = {}
     for q in J["s"]: SH.setdefault(q[6], []).append(q[:6])
-    P = [Polygon(b[7]).buffer(0) for b in J["b"]]; T = STRtree(P); O = [Polygon(b[4]).buffer(0) if len(b[4]) > 3 else Polygon() for b in bl]; nm_ = {}; left = []; lvl = {}
+    P = [Polygon(b[7]).buffer(0) for b in J["b"]]; T = STRtree(P); LK = looks_(key, P, T); O = [Polygon(b[4]).buffer(0) if len(b[4]) > 3 else Polygon() for b in bl]; nm_ = {}; left = []; lvl = {}
     for b, p in zip(bl, O):
         if p.is_empty or not p.is_valid: continue
         hit = [(int(i), P[i].intersection(p).area) for i in T.query(p)]; cov = sum(a for _, a in hit)
@@ -79,7 +89,8 @@ def with_real(key, bl):
     out = []
     for i, (b, p) in enumerate(zip(J["b"], P)):
         if p.is_empty or p.geom_type != "Polygon": continue
-        use, struct, yr, fl, hh, nm, dong = b[:7]; nm = nm_.get(i) or nm; fl = fl or lvl.get(i) or (max(1, round(hh / 3.2)) if hh else 0); sh = SH.get(i, []); osm, k = real_kind(use, struct, fl, p.area, nm, sh); r = RK(osm); r.k, r.fl, r.use, r.struct, r.year, r.name, r.dong, r.shops, r.hh = k, fl, use, struct, yr, nm, dong, sh, hh
+        use, struct, yr, fl, hh, nm, dong = b[:7]; nm = nm_.get(i) or nm; fl = fl or lvl.get(i) or (max(1, round(hh / 3.2)) if hh else 0); sh = SH.get(i, []); osm, k = real_kind(use, struct, fl, p.area, nm, sh); r = RK(osm); r.k, r.fl, r.use, r.struct, r.year, r.name, r.dong, r.shops, r.hh = k, fl, use, struct, yr, nm, dong, sh, hh; r.look = LK.get(i)
+        if r.look and r.look.get("fl") and abs(r.look["fl"] - fl) <= 3 or r.look and not fl: r.fl = fl = int(r.look.get("fl") or fl); r.hh = 0 if r.look.get("fl") and b[3] and b[3] != r.look["fl"] else hh
         out.append((r, nm, "", str(fl) if fl else "", [tuple(q) for q in b[7]]))
     log("real buildings", key, len(out), "shops", len(J["s"]), "osm kept", len(left), "names from osm", len(nm_)); return out + left
 def is_real(): return any(isinstance(b[0], RK) for b in SRC["buildings"])
@@ -419,21 +430,34 @@ def cfg_gwangseong():
         out=[(-500, -430), (60, -430), (60, 430), (-500, 430)], walk=[(-455, -392), (56, -392), (56, 392), (-455, 392)], roadw={"secondary": (9.5, 2.4, 2), "tertiary": (7.5, 1.6, 2), "residential": (6.4, 0, 1), "service": (4.6, 0, 1), "track": (3.2, 0, 1), "unclassified": (5, 0, 1)}, wide=[], hints=[], tri=(20, 30),
         posts=[((14, -160), "염하 솔숲길", "북쪽 바닷가 산책로"), ((14, 160), "염하 솔숲길", "남쪽 바닷가 산책로"), ((-161.5, -4.6), "광성보 안해루", "광성 · 손돌목 · 용두 돈대", math.pi / 2)], shopn=["강화 순무김치", "밴댕이 식당", "바지락 칼국수", "젓국갈비", "카페", "매점", "약쑥 아이스크림", "강화 인삼", "한식당", "손두부 식당", "편의점", "기념품", "횟집", "찐빵"], upn=["민박", "식당 2층"])
 def cfg_munhak():
-    """문학산 둘레: 봉우리에서 동서로 이어지는 산줄기와 숲길 두 바퀴. 산줄기 모양과 길은 어림이에요."""
-    g = scene_code("make_walk_munhaksan.py", r"X0, X1, Z0, Z1, STEP"); H_ = np.vectorize(g["H"], otypes=[float]); D_ = lambda x, z: np.hypot(x / 1.28, z + 10); PX = ([-600, -430, -335, -245, -160, 0, 160, 245, 340, 440, 600], [0, 24, 53, 40, 45, 62, 46, 38, 49, 24, 0])
-    def rg(x, z):
-        zc_ = -12 + 20 * np.sin(x / 120.0); s_ = np.interp(x, *PX) * np.exp(-((z - zc_) / 112.0) ** 2 * (1 + .25 * np.sin(x / 47.0))); n = 2.2 * np.sin(x / 23.0 + z / 31.0) + 1.5 * np.sin(z / 14.0 - x / 27.0); e = np.clip(np.minimum(600 - np.abs(x), 350 - np.abs(z)) / 70, 0, 1); return np.clip(s_ + n * np.clip(s_ / 20, 0, 1), 0, None) * e
+    """문학산 둘레: 실제 고도 자료의 산등성이를 따라 동서로 이어지는 능선길과, 비탈을 가로질러 돌아오는 둘레길 두 바퀴. 길은 산등성이와 등고선을 따라 어림했어요."""
+    g = scene_code("make_walk_munhaksan.py", r"X0, X1, Z0, Z1, STEP"); H_ = np.vectorize(g["H"], otypes=[float]); D_ = lambda x, z: np.hypot(x / 1.28, z + 10); T_ = g["TERR"]
     def base(x, z):
-        x, z = np.asarray(x, float), np.asarray(z, float); d = D_(x, z); r = np.clip((d - 27) / 124, 0, 1); lo = 62.0 * (1 - r) ** 1.22; far = np.maximum(rg(x, z), lo * np.clip((151 - d) / 60, 0, 1)); k = sstep(100, 146, d); h = np.array(far, float); m_ = d < 147
-        if np.any(m_): h = np.where(m_, 0, h); hh = H_(x[m_] if x.ndim else x, z[m_] if z.ndim else z); h = np.array(h, float); (h.__setitem__(m_, hh * (1 - k[m_]) + np.maximum(hh, far[m_]) * k[m_])) if x.ndim else None; h = h if x.ndim else float(hh * (1 - k) + max(hh, far) * k)
-        return h
+        x, z = np.asarray(x, float), np.asarray(z, float); sh = np.broadcast(x, z).shape; x1, z1 = np.broadcast_to(x, sh).ravel(), np.broadcast_to(z, sh).ravel(); d1 = D_(x1, z1); h = np.array(T_(x1, z1), float); m_ = d1 < 170; k = sstep(110, 165, d1)
+        if m_.any(): h[m_] = H_(x1[m_], z1[m_]) * (1 - k[m_]) + h[m_] * k[m_]
+        return h.reshape(sh) if sh else float(h[0])
     keep = Polygon([(128 * math.cos(t), -10 + 100 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 73)[:-1]]); edge_write("munhak", keep, base)
-    tr = [dict(line=L, w=2.4, k=k) for L, k in (([(-33.5, -16.5), (-42, -22), (-62, -27), (-90, -21), (-116, -14), (-150, -24), (-196, -30), (-240, -30), (-290, -20), (-334, -8)], "dirt"), ([(-334, -8), (-352, 26), (-330, 62), (-284, 78), (-226, 74), (-168, 62), (-118, 62), (-72, 66), (-30, 68), (-12, 65.5), (3, 64.2), (12.6, 62.6), (15.0, 62.2)], "dirt"), ([(31, 61.4), (40, 62), (74, 58), (112, 40), (146, 22), (190, 6), (240, 2), (292, -2), (340, 2)], "dirt"),
-        ([(340, 2), (356, -34), (330, -68), (280, -84), (222, -84), (164, -82), (110, -92), (50, -102), (-10, -106), (-70, -98), (-124, -76), (-150, -24)], "dirt"), ([(-240, -30), (-236, 20), (-226, 74)], "steps"), ([(240, 2), (232, -40), (222, -84)], "steps"))]
-    TB = unary_union([LineString(t["line"]).buffer(2.4) for t in tr])
-    return dict(name="munhak", revet=False, seed=213, src=dict(roads=[], buildings=[], areas=[]), to_global=lambda u, v: (u, v), to_local=lambda x, z: (x, z), y0=0, base=base, keep_parts=[keep], forest=sbox(-700, -400, 700, 400), trails=tr, treeoff=TB.intersection(keep.buffer(3)), trailin=True, cell=.5, cell_phone=.65, hide="munhaksan-", keepgrid=(-196.0, -166.0, 2.8), wipeBox=[[-39.2, -20.2, -33.0, -15.9, 61.8, 63.4]], seamcol="#6a7d42", forestcol="#74794a", minWalkY=2.0, ncars=0,
-        out=[(-600, -350), (600, -350), (600, 350), (-600, 350)], walk=[(-420, -190), (420, -190), (420, 150), (-420, 150)], roadw={}, wide=[], hints=[], rest=[(-334, -8), (340, 2), (-168, 62), (222, -84)],
-        posts=[((-112, -15), "산줄기 숲길", "서쪽 봉우리 쉼터"), ((110, 41), "산줄기 숲길", "동쪽 봉우리 쉼터"), ((-330, -9), "서쪽 봉우리", "남쪽 숲길 · 문학산 꼭대기"), ((334, 2), "동쪽 봉우리", "북쪽 숲길 · 문학산 꼭대기")])
+    def smooth_line_(P):
+        P = np.array(P, float)
+        for _ in range(2): P[1:-1, 1] = (P[:-2, 1] + 2 * P[1:-1, 1] + P[2:, 1]) / 4
+        return [(round(float(a), 1), round(float(b), 1)) for a, b in P]
+    def ridge(xs, z0):                                                           # 산등성이: 옆으로 44 m 안에서 가장 높은 곳을 이어요
+        out = []
+        for x in xs: zz = np.linspace(z0 - 44, z0 + 44, 45); z0 = float(zz[int(np.argmax(np.asarray(T_(np.full(45, float(x)), zz)) - .012 * np.abs(zz - z0)))]); out.append((float(x), z0))
+        return smooth_line_(out)
+    def side(xs, R, sg, drop, lim):                                              # 산등성이보다 drop m 낮은 비탈을 가로지르는 길
+        out = []; R = sorted(R)
+        for x in xs:
+            c = float(np.interp(x, [p[0] for p in R], [p[1] for p in R])); zz = np.linspace(c, c + sg * 120, 61); y = np.asarray(T_(np.full(61, float(x)), zz)); i = int(np.argmax(y < y[0] - drop)) or 60; out.append((float(x), float(np.clip(zz[i], *sorted((lim, sg * 178))))))
+        return smooth_line_(out)
+    RW = ridge(np.arange(-92, -409, -26), -4.0); RE = ridge(np.arange(118, 411, 26), 6.0); SW = side(np.arange(-372, -139, 26), RW, 1, 24, 52); NE = side(np.arange(372, 139, -26), RE, -1, 24, -58)
+    eW, eE = RW[-1], RE[-1]; mW, mE = RW[len(RW) // 2], RE[len(RE) // 2]; sW = min(SW, key=lambda p: abs(p[0] - mW[0])); nE = min(NE, key=lambda p: abs(p[0] - mE[0]))
+    tr = [dict(line=L, w=2.4, k=k) for L, k in (([(-33.5, -16.5), (-42, -22), (-62, -20)] + RW, "dirt"), ([eW] + SW + [(-118, 66), (-72, 66), (-30, 68), (-12, 65.5), (3, 64.2), (12.6, 62.6), (15.0, 62.2)], "dirt"), ([(31, 61.4), (40, 62), (66, 54), (92, 34)] + RE, "dirt"),
+        ([eE] + NE + [(110, -92), (50, -102), (-10, -106), (-70, -98), (-112, -72), RW[2]], "dirt"), ([mW, ((mW[0] + sW[0]) / 2 + 3, (mW[1] + sW[1]) / 2), sW], "steps"), ([mE, ((mE[0] + nE[0]) / 2 - 3, (mE[1] + nE[1]) / 2), nE], "steps"))]
+    TB = unary_union([LineString(t["line"]).buffer(2.4) for t in tr]); print("munhak trails", [(round(p[0]), round(p[1]), round(float(T_(*p)))) for p in RW + SW + RE + NE])
+    return dict(name="munhak", revet=False, seed=213, src=dict(roads=[], buildings=[], areas=[]), to_global=lambda u, v: (u, v), to_local=lambda x, z: (x, z), y0=0, base=base, keep_parts=[keep], forest=sbox(-700, -400, 700, 400), trails=tr, treeoff=TB.intersection(keep.buffer(3)), trailin=True, cell=.5, cell_phone=.65, hide="munhaksan-", keepgrid=(-196.0, -166.0, 2.8), wipeBox=[[-39.2, -20.2, -33.0, -15.9, 61.8, 63.4]], seamcol="#6a7d42", forestcol="#74794a", minWalkY=-120.0, ncars=0,
+        out=[(-600, -350), (600, -350), (600, 350), (-600, 350)], walk=[(-430, -200), (430, -200), (430, 185), (-430, 185)], roadw={}, wide=[], hints=[], rest=[eW, eE, sW, nE],
+        posts=[((-104, RW[0][1] + 5), "산줄기 숲길", "서쪽 능선 쉼터"), ((112, RE[0][1] + 6), "산줄기 숲길", "동쪽 능선 쉼터"), ((eW[0] + 6, eW[1] - 3), "서쪽 능선", "남쪽 비탈길 · 문학산 꼭대기"), ((eE[0] - 6, eE[1] - 3), "동쪽 능선", "북쪽 비탈길 · 문학산 꼭대기")])
 def cfg_ara():
     """아라뱃길 정서진 동쪽·남쪽: 아라빛섬 산책길, 정서진로와 경인항 물류 창고, 바다 둑을 따라 이어지는 정서진남로와 자전거길(길은 지도, 창고는 원래 장면의 어림 자리)"""
     g = scene_code("make_walk_ara.py", r"for x0, z0 in \(\(900"); GYv = np.vectorize(g["GY"], otypes=[float]); base = lambda x, z: GYv(np.asarray(x, float), np.asarray(z, float)); raw = json_src("ara"); land = g["LAND"].buffer(0); keep = unary_union([g["CORE"], g["WATERS"].buffer(4)]).buffer(1.5).buffer(-1.5); keep = unary_union([Polygon(k.exterior) for k in polys(keep)]).intersection(land); KB_ = keep.buffer(3); roads, tr = [], []; WT_ = g["WATERS"].buffer(7.4); BRD_ = g["ROADS"].buffer(.15)
@@ -1646,6 +1670,16 @@ def along(ln, step, start=0.):
     s_ = start
     while s_ < ln.length: p = ln.interpolate(s_); q = ln.interpolate(min(ln.length, s_ + .5)); p0 = ln.interpolate(max(0, s_ - .5)); yield s_, np.array([p.x, p.y]), (lambda t: t / (np.linalg.norm(t) + 1e-9))(np.array([q.x - p0.x, q.y - p0.y])); s_ += step
 OKW = prep(LAND.buffer(-1.0)); PS6_ = prep(SIDE.buffer(-.45)); lampn = 0; TREEP = []
+def seen_streets():
+    """거리 사진으로 본 길 자리(looks_*.json 의 st): 가로수가 없는 길에는 심지 않아요"""
+    for k_ in LOOKST: 
+        if LOOKST[k_]: L_ = LOOKST[k_]; X_ = [tuple(float(v) for v in S["to_local"](q_[0], q_[1])) for q_ in L_]; log("streets seen", k_, len(L_)); return cKDTree(np.array(X_)), [q_[2] for q_ in L_]
+    return None, []
+SEEN_, SEENT_ = seen_streets()
+def street_tree(p, side):
+    if SEEN_ is None: return True
+    d_, i_ = SEEN_.query(p)
+    return d_ > 26 or SEENT_[i_] == "both" or SEENT_[i_] == "one" and side > 0 or not SEENT_[i_]
 for ln, o in ML:
     kind = R_.pick(("plane", "ginkgo", "zelkova")) if not o.spec else o.spec.get("tree", "plane")
     for side in (-1, 1):
@@ -1658,6 +1692,7 @@ for ln, o in ML:
             if i % 5 == 2: STUFF_.append(tuple(q)); W.street_lamp(q[0], q[1], y, math.atan2(n[1], -n[0]), **(dict(col=o.spec["lamp"][0], low=o.spec["lamp"][1]) if o.spec and "lamp" in o.spec else {})); lampn += 1; continue
             if i % 5 == 4 and walkd(P) < 2 and o.sw >= 2.2: STUFF_.append(tuple(q)); W.kerb_item(q[0], q[1], y, t if side > 0 else -t, n, R_.pick((0, 1, 2, 3, 0, 4, 5, 6, 3, 2))); continue
             if i % 5 not in (0, 3) and not (i % 5 == 4 and walkd(P) > 2): continue
+            if not street_tree(p, side): continue
             if o.sw >= 2.4 and R_.ch(.86): strip(q - t * .6, q + t * .6, 1.2, PL("#3f3f3d"), lift=.165); [strip(q + n * e - t * .56, q + n * e + t * .56, .05, PL("#6f6f6a"), lift=.175) for e in (-.45, -.3, -.15, .15, .3, .45)]; TREEP.append((q[0], y, q[1])); tree_mark_(G, q[0], y, q[1], R_.u(8.6, 10.8) if kind != "ginkgot" else R_.u(9.6, 12.0), kind)
 from shapely.strtree import STRtree as _ST
 STRtree_ = _ST

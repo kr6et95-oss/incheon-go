@@ -65,6 +65,16 @@ def _dsm():
         return (B[j, i] * (1 - a) + B[j, i + 1] * a) * (1 - b) + (B[j + 1, i] * (1 - a) + B[j + 1, i + 1] * a) * b
     return A, G, at
 MUNHAK = (126.67736, 37.43097, 88390.0, 110960.0)                                      # 문학산 꼭대기(고도 자료의 가장 높은 곳) = 장면의 (0, -10)
+TOP = 62.0                                                                                # 장면에서 꼭대기 높이
+def munhak_terrain():
+    """문학산 둘레의 실제 땅 높이(코페르니쿠스 30 m 고도 자료): f(x, z) = 장면 높이(꼭대기 62). 산은 그대로, 시내는 건물을 걷어 낸 땅으로"""
+    from scipy.ndimage import map_coordinates, gaussian_filter, spline_filter
+    A, G, _ = _dsm(); S = gaussian_filter(A, .75); w = np.clip((G - 20) / 26, 0, 1); w = w * w * (3 - 2 * w); F = spline_filter(gaussian_filter(G + w * (S - G), .5), order=3); lo, la, kx, kz = MUNHAK; la0 = la - 10 / kz
+    Z = np.load(D("harbor_dsm.npz")); lon0, lat0 = float(Z["lon0"]), float(Z["lat0"])
+    def f(x, z):
+        x, z = np.asarray(x, float), np.asarray(z, float); u = (lo + x / kx - lon0) * 3600 - .5; v = (lat0 - (la0 - z / kz)) * 3600 - .5
+        return map_coordinates(F, [np.ravel(v), np.ravel(u)], order=3, mode="nearest", prefilter=False).reshape(x.shape)
+    off = TOP - float(max(f(np.linspace(-20, 20, 9), np.full(9, -10.0)))); g = lambda x, z: f(x, z) + off; g.sea = -5.2 + off; g.off = off; return g
 if __name__ == "__main__":
     A, G, at = _dsm(); lo, la, kx, kz = MUNHAK; la0 = la - 10 / kz                                       # 장면 원점(z = 0)은 꼭대기에서 남쪽으로 10 m
     B = from_shp(sys.argv[1], lo, la0, kx, kz, 6500, near=250, n=5600, ground=lambda x, z: at(G, lo + x / kx, la0 - z / kz))

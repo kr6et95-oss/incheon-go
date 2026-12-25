@@ -11,6 +11,28 @@ class RealNames:
         if b is None: return None
         if take: b[6] = True
         return b[0], b[1], b[2]
+class Looks:
+    """거리 사진을 눈으로 보고 적어 둔 겉모습(looks.py 가 만든 data/looks_*.json): 그 건물의 벽 색·재료·간판 빛깔"""
+    MAT = dict(brick=1, tile=2, stone=2, panel=2, glass=2, wood=3, metal=0, stucco=0, pebble=0)
+    def __init__(s, key="harbor"):
+        f, g = os.path.join(_D, f"looks_{key}.json"), os.path.join(_D, f"real_{key}.json"); s.L = []
+        if os.path.exists(f) and os.path.exists(g):
+            from shapely.geometry import Polygon, Point
+            from shapely.strtree import STRtree
+            P = [Polygon(b[7]).buffer(0) for b in json.load(open(g, encoding="utf-8"))["b"]]; T = STRtree(P)
+            for x, z, k in json.load(open(f, encoding="utf-8"))["b"]:
+                h = [int(i) for i in T.query(Point(x, z)) if P[int(i)].contains(Point(x, z))]
+                if h: s.L.append((min((P[i] for i in h), key=lambda q: q.area), k))
+    def at(s, poly):
+        """바닥 모양이 가장 많이 겹치는 건물의 기록(절반 넘게 겹칠 때만)"""
+        from shapely.geometry import Polygon
+        q = Polygon(poly).buffer(0); b = max(((p.intersection(q).area / max(1e-6, min(p.area, q.area)), i) for i, (p, _) in enumerate(s.L) if p.intersects(q)), default=(0, -1)); return s.L[b[1]][1] if b[0] > .5 else None
+    @staticmethod
+    def sign(look, name):
+        n = (name or "").replace(" ", "")
+        for k, v in ((look or {}).get("signs") or {}).items():
+            q = k.replace(" ", "")
+            if len(q) > 1 and len(n) > 1 and (q == n or q in n or n in q): return tuple(v)
 def merge_osm(D, key="harbor"):
     """차이나타운 장면의 지도 건물(D["buildings"])을 실제 건물 자료로 바꿔요: 이름난 건물은 그대로 두고, 나머지는 실제 모양·층수로. 자료가 없으면 False"""
     f = os.path.join(_D, f"real_{key}.json")

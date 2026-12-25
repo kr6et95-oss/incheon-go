@@ -1457,6 +1457,8 @@ def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind
     levels = max(1, min(levels, int((view_top(np.mean([p[0] for p in poly]), np.mean([p[1] for p in poly]), 2.2) - gt - 3.6) // 3.2) + 1))   # 공원 전망을 가리지 않게
     fh = 3.2; Ht = (3.8 if style == "cn" else 3.4) + (levels - 1) * fh; top = gt + Ht
     mat = 0
+    look_ = STREET.LOOKS_.at(poly) if style != "mural" else None; STREET.LOOK[0] = look_                       # 거리 사진을 보고 적어 둔 벽이 있으면 그 색과 재료로
+    if look_: _c, mat = look_.get("w2") or look_["w"], STREET.LOOKS_.MAT.get(look_.get("m2") or look_.get("m"), 0); wall = hexcol(_c)
     if wall is None and style in STREET.TONES: _c, mat = STREET.tone(style, *np.mean(poly, 0)); wall = hexcol(_c)
     wall = wall if wall is not None else hexcol(rnd.pick(WALLS[style])); trim = shade(wall, 0.25) if style != "jp" else hexcol("#4a3a2e")
     if style == "mural": wall = hexcol(("#e4dccb", "#c9b596", "#b9664a", "#d9c9ae", "#9fb0a2", "#d8a98c", "#e9e4d8", "#a88a6c")[int(abs(math.sin(np.mean(poly, 0)[0] * 1.7 + np.mean(poly, 0)[1])) * 997) % 8]); trim = shade(wall, .25)   # 골목 집마다 벽 색이 달라요

@@ -323,13 +323,13 @@ window.INCHEON_GO_WORLD = {
       // 코드로 직접 만든 모델 (tools/make_map_from_walk.py). 걸어보기 장면의 꼭대기 마당·데크·성벽·역사관을 오려 왔어요.
       model: { url: "./assets/munhaksan/munhaksan-map.glb?v=20261223e", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       map: { clearing: [126.676156, 37.430662, 126.67853, 37.432349], site: [[[126.6764,37.432252],[126.676258,37.432061],[126.676156,37.43174],[126.676254,37.43129],[126.676254,37.431025],[126.676392,37.430788],[126.676583,37.430711],[126.67736,37.430662],[126.678165,37.430866],[126.678376,37.431005],[126.67853,37.431789],[126.678437,37.43199],[126.678331,37.432074],[126.678047,37.4322],[126.677648,37.432301],[126.677254,37.432275],[126.676632,37.432349]]], hideFeatureIds: [23491010] },
-      // 걸어 보기: 코드로 만든 문학산 꼭대기 장면 (tools/make_walk_munhaksan.py, 사진을 눈으로 보고 맞춘 어림 모형)
+      // 걸어 보기: 코드로 만든 문학산 꼭대기 장면 (tools/make_walk_munhaksan.py, 산 모양과 먼 시내는 실제 고도·건물 자료, 시설은 사진을 보고 맞춘 어림 모형)
       // 산허리 쉼터 → 콘크리트 산길(또는 나무 계단) → 문학산성 성벽 → 꼭대기 마당(표지석·봉수대·우물·역사관) → 남쪽 전망 데크
       walk: {
-        model: { url: "./assets/walk/munhaksan.glb?v=20261225e", parts: "./assets/walk/munhaksan-movers.glb?v=20261225e", town: "./assets/walk/munhak-town.glb?v=20261225e", brightness: 0.95 },
+        model: { url: "./assets/walk/munhaksan.glb?v=20261225g", parts: "./assets/walk/munhaksan-movers.glb?v=20261225g", town: "./assets/walk/munhak-town.glb?v=20261225g", harbor: "./assets/walk/munhak-far.glb?v=20261225g", harborMap: "./assets/walk/munhak-far-map.webp?v=20261225f", brightness: 0.95 },
         start: "start",
         ambience: "산꼭대기 바람 새소리",
-        neighbors: [{ id: "munhak-stadium", at: [560, -270] }],   // 꼭대기에서 내려다보이는 문학경기장(실제로는 동쪽으로 약 1.2 km — 보이게 당겨 놓았어요)
+        neighbors: [{ id: "munhak-stadium", at: [1180, -474], lift: -132.6 }],   // 꼭대기에서 내려다보이는 문학경기장: 실제 자리(동북동쪽 약 1.27 km)와 실제 높이 차이 그대로
         fragments: [
           { spot: "f-foot", title: "문학산 아래 옛 고을", text: "문학산 아래는 옛 인천 고을의 중심이었어요. 인천은 1459년에 도호부로 올라갔고, 산 아래 관아에서 부사가 고을을 다스렸어요.", michu: "산길도 있고 나무 계단도 있어. 어느 쪽으로 올라갈까?" },
           { spot: "f-fort", title: "돌로 두른 문학산성", text: "문학산 꼭대기 둘레에는 돌로 쌓은 산성이 있어요. 납작하게 다듬은 돌을 촘촘히 쌓았고, 지금은 동쪽과 남동쪽에 성벽이 많이 남아 있어요. 1986년에 인천시 기념물이 되었어요.", michu: "돌을 하나하나 손으로 쌓았대. 무너진 데도 있네!" },
@@ -540,7 +540,7 @@ window.INCHEON_GO_WORLD = {
         ambience: "성당 종소리 공원 새들 사람들",
         // 먼 풍경은 차이나타운 장면의 것을 이 장면 좌표로 옮겨 써요: harborAt = [x, z, 돌림, 높이]. harborCut 안의 먼 땅은 비우고, harborDrop 안에 걸친 먼 건물은 통째로 빼요.
         townMinY: -26,      // 우현로 남쪽 네거리는 성당 언덕보다 22 m 넘게 낮아요
-        model: { url: "./assets/walk/dapdong.glb?v=20261225f", parts: "./assets/walk/dapdong-movers.glb?v=20261225f", town: "./assets/walk/dapdong-town.glb?v=20261225f", harbor: "./assets/walk/harbor.glb?v=20261225f", harborMap: "./assets/walk/harbor-map.webp?v=20261224a",
+        model: { url: "./assets/walk/dapdong.glb?v=20261225f", parts: "./assets/walk/dapdong-movers.glb?v=20261225f", town: "./assets/walk/dapdong-town.glb?v=20261225g", harbor: "./assets/walk/harbor.glb?v=20261225f", harborMap: "./assets/walk/harbor-map.webp?v=20261224a",
           harborAt: [-1080.9217, -364.3913, 0.1158, -24.73], harborCut: [[-125.25, -82.0], [64.0, -82.0], [64.0, 62.0], [-88.0, 62.0], [-163.07, 21.5]], harborDrop: [[-124.2, -80.5], [-161.22, 20.8], [-87.62, 60.5], [62.5, 60.5], [62.5, -80.5]], port: "dapdong", brightness: 1 },
         fragments: [
           { spot: "stairs", title: "답동 언덕", text: "성당은 '답동'이라는 동네의 언덕 위에 있어요. 옛날 이 근처에 논이 많아 '논골'이라 불렀는데, 그 이름을 한자로 바꾼 것이 '답동'이라고 전해져요.", michu: "계단 끝까지 올라가 보자! 언덕 위라서 탑이 훨씬 높아 보여." },
@@ -1001,7 +1001,7 @@ window.INCHEON_GO_WORLD = {
         start: "start", startLook: "gate", startPitch: .15,
         fwLift: 45,   // 불꽃놀이: 건물 위로 보이게 더 높이 쏘아요
         ambience: "차이나타운 골목 사람들",
-        model: { url: "./assets/walk/chinatown.glb?v=20261225f", parts: "./assets/walk/chinatown-movers.glb?v=20261225f", town: "./assets/walk/paeru-town.glb?v=20261225f", detail: "./assets/walk/chinatown-detail.glb?v=20261225f", detailLite: "./assets/walk/chinatown-detail-lite.glb?v=20261225f", harbor: "./assets/walk/harbor.glb?v=20261225f", harborMap: "./assets/walk/harbor-map.webp?v=20261224a", detailFar: 150, harborDrop: [[553.7,75.3],[687.9,115.5],[679.6,137.0],[694.4,155.0],[714.9,151.5],[731.2,131.5],[752.9,131.2],[774.1,120.4],[798.5,153.1],[808.7,160.3],[823.9,160.9],[834.2,149.9],[834.5,99.7],[827.5,64.0],[808.6,40.4],[793.5,33.0],[772.1,30.5],[782.0,14.4],[782.3,-1.2],[766.9,-15.2],[746.7,-11.2],[734.1,9.1],[701.1,32.5],[663.7,28.5],[604.2,34.1],[590.0,30.5],[556.2,33.2],[550.2,40.5],[550.0,68.5]], detailPhone: true, brightness: 0.95 },
+        model: { url: "./assets/walk/chinatown.glb?v=20261225f", parts: "./assets/walk/chinatown-movers.glb?v=20261225g", town: "./assets/walk/paeru-town.glb?v=20261225f", detail: "./assets/walk/chinatown-detail.glb?v=20261225g", detailLite: "./assets/walk/chinatown-detail-lite.glb?v=20261225g", harbor: "./assets/walk/harbor.glb?v=20261225f", harborMap: "./assets/walk/harbor-map.webp?v=20261224a", detailFar: 150, harborDrop: [[553.7,75.3],[687.9,115.5],[679.6,137.0],[694.4,155.0],[714.9,151.5],[731.2,131.5],[752.9,131.2],[774.1,120.4],[798.5,153.1],[808.7,160.3],[823.9,160.9],[834.2,149.9],[834.5,99.7],[827.5,64.0],[808.6,40.4],[793.5,33.0],[772.1,30.5],[782.0,14.4],[782.3,-1.2],[766.9,-15.2],[746.7,-11.2],[734.1,9.1],[701.1,32.5],[663.7,28.5],[604.2,34.1],[590.0,30.5],[556.2,33.2],[550.2,40.5],[550.0,68.5]], detailPhone: true, brightness: 0.95 },
         // 자유공원도 같은 장면이에요(아래 jayu-park 의 walk.scene). 맥아더 장군 동상은 지도 모형을 실제 자리·땅 높이에 세워요.
         neighbors: [{ id: "macarthur-statue", baseSpot: "mac-base", solid: true }],
         fragments: [
