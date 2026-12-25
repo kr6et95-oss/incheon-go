@@ -6,7 +6,7 @@
 //  - 살아 있는 공원: 물결이 일렁이고(물 면만 셰이더로), model.parts 의 배·분수 물줄기가 움직여요.
 //  - 👥 함께 걷기: 같은 학급 코드 친구들이 아트홀 캐릭터로 함께 보여요(hall-net.js joinWalk). walk.crowd·crowdLines 로 산책객을 더 세워요(addCrowd).
 import * as THREE from "three";
-import { loadGLB, oneByOne } from "./glb-load.js?v=20261225-w363";
+import { loadGLB, oneByOne, lazyAttribute, isLean, bytesOf, leanAudit } from "./glb-load.js?v=20261225-w364";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261225-w363";
@@ -126,7 +126,7 @@ const note = createNote({
   addButton: actButton,
 });
 let lastHint = null;   // 조각이 하나만 남았을 때 미추가 그쪽을 알려 주는 중: { at, look, f }
-window.IncheonWalk = { found: (id) => foundSet(id).size, foundTotal: () => Object.entries(loadSave()).reduce((n, [k, v]) => n + (!k.includes("#") && Array.isArray(v) ? v.length : 0), 0), stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv) => applyQuality(lv), debug: () => ({ see: waterUniforms.uSee, keys, me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together, social, onAir, rail, boardTrain, leaveRide, seatRide, boardSeat }) };
+window.IncheonWalk = { leanAudit, found: (id) => foundSet(id).size, foundTotal: () => Object.entries(loadSave()).reduce((n, [k, v]) => n + (!k.includes("#") && Array.isArray(v) ? v.length : 0), 0), stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv) => applyQuality(lv), debug: () => ({ see: waterUniforms.uSee, keys, me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together, social, onAir, rail, boardTrain, leaveRide, seatRide, boardSeat }) };
 
 // 휴대폰: 그림을 그래픽 메모리에 올린 뒤에는 원본(그림판·사진)을 놓아 줘요. 같은 그림을 두 벌 들고 있지 않게 해서 튕김을 줄여요.
 // 다시 올릴 일이 없는 고정된 그림에만 써요. 그래픽이 끊겼다 돌아오면 장면을 새로 불러요(webglcontextrestored).
@@ -139,7 +139,7 @@ function freeAfterUpload(tx, all = false) {
     const im = tx.image; if (!im) return;
     if (tx.userData.freed) { console.warn("비운 그림을 다시 올리려 했어요", tx.name || tx.uuid); return; }
     tx.userData.freed = true; const w = im.width, h = im.height;
-    try { if (typeof im.close === "function") im.close(); else if (im.getContext) im.width = im.height = 1; } catch { /* 그대로 */ }
+    try { if (typeof im.close === "function") im.close(); else if (im.getContext) im.width = im.height = 1; else if (im.removeAttribute) im.removeAttribute("src"); } catch { /* 그대로 */ }
     tx.image = { width: w, height: h };
   };
   return tx;
@@ -667,7 +667,8 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   const L2 = paged(W * H, 2, NOV), L3 = paged(W * H, LAYERS - 2, NOV, Int16Array, 3);
   const lay = (cell, k) => (k < 2 ? L2.get(cell, k) : L3.get(cell, k - 2)), setLay = (cell, k, y) => { if (k < 2) L2.set(cell, k, y); else L3.set(cell, k - 2, y); };
   const layS = (q) => { const cell = (q / LAYERS) | 0; return lay(cell, q - cell * LAYERS); };
-  const wallLo = paged(W * H, 1, 32767), wallHi = paged(W * H, 1, NOV), topY = paged(W * H, 1, NOV);
+  // 벽은 여섯 칸 가운데 하나꼴로만 있어요: 아래·위 높이를 한 표에 작은 묶음(8칸)으로 적어요(아래 높이는 부호를 뒤집어 '없음' 값을 같이 써요)
+  const wall_ = paged(W * H, 2, NOV, Int16Array, 3), wallLo = { get: (c) => { const v = wall_.get(c, 0); return v === NOV ? 32767 : -v; }, set: (c, k, v) => wall_.set(c, 0, v === 32767 ? NOV : -v) }, wallHi = { get: (c) => wall_.get(c, 1), set: (c, k, v) => wall_.set(c, 1, v) }, topY = paged(W * H, 1, NOV);
   const minWalkC = cmY(minWalkY), UPC = Math.round(STEP_UP * 100), DOWNC = Math.round(STEP_DOWN * 100);
   // 누각처럼 다리와 지붕 사이에 마루가 있는 자리(twoDeck: [x, z, 반지름])는 위아래 벽을 따로 기억해요. 한 덩어리로 묶으면 그 사이 마루까지 막혀요.
   const upper = new Map();
@@ -862,6 +863,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
       fenceAt(i, j, lo, hi); pi = i; pj = j;
     }
   }
+  upper.forEach((u, c) => upper.set(c, u.slice()));   // 하나씩 늘려 온 배열은 빈자리를 넉넉히 쥐고 있어요: 딱 맞게 다시 담아요(9만 칸이면 10 MB 넘게 줄어요)
   // 발밑 높이의 층이 벽에 막힌 칸에서 그 아래 숨은 바닥(갑판 속·계단 밑)으로 꺼지지 않게 해요
   const strict = fences?.strict ?? !!fences?.length;   // 나무줄기만 막는 장면(strict=false)은 예전처럼 셈해요
   const sinks = (cell, hc, y) => {
@@ -1203,7 +1205,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     for (let i = 0; i < w * h; i++) { px[i * 4] = A[i] >> 8; px[i * 4 + 1] = A[i] & 255; px[i * 4 + 3] = 255; }
     return { px, w, h, x0, z0, sx: w * k * CELL, sz: h * k * CELL };
   };
-  const free = () => { homeRun++; home = null; for (const q of [L2, L3, wallLo, wallHi, topY, noStand, under, shut, back]) q.free(); upper.clear(); guard.clear(); hKey = hG = hPar = hStamp = hClosed = heapS = heapF = null; };   // 장면을 내려놓을 때: 큰 표를 모두 비워요
+  const free = () => { homeRun++; home = null; for (const q of [L2, L3, wall_, topY, noStand, under, shut, back]) q.free(); upper.clear(); guard.clear(); hKey = hG = hPar = hStamp = hClosed = heapS = heapF = null; };   // 장면을 내려놓을 때: 큰 표를 모두 비워요
   const api = { free, dump: () => {   // 시험 도구용: 다 펼친 꼴
     const layers = new Int16Array(W * H * LAYERS), h = home && new Uint8Array(W * H * LAYERS); for (let q = 0; q < layers.length; q++) { layers[q] = layS(q); if (h) h[q] = has(home, q); } return { W, H, x0, z0, cell: CELL, layers, home: h, n: LAYERS, wall: (q) => [wallLo.get(q, 0), wallHi.get(q, 0), upper.get(q) || null, noStand.get(q, 0), under.get(q, 0)] }; }, topMap, findHome, pinched, surface, dropAt, nearest, findPath, pathStats, camBlocked, boxed, liftAt, slopeAt, ridge, floorNear, floorsAt, wallAt, addObject, ceilingAbove, cell: CELL, rev: 0 };
   return api;
@@ -1919,6 +1921,35 @@ async function buildWorld(def) {
 
 // 큰 조각을 가까운 세모끼리 n 개씩 끊어요: 화면 밖·안개 너머·그림자 범위 밖의 것은 그리지 않아요(보이는 모습은 똑같아요).
 // 세모는 tools/pack_glb.mjs 가 미리 이웃끼리 늘어놓았고, 꼭짓점 자료는 끊은 조각들이 함께 써서 메모리가 늘지 않아요.
+// 지금 카메라에서 그릴 조각만 켜요. 처음 화면을 그리기 전에도 한 번 불러서, 앞 장면의 카메라가 보던 쪽 건물까지 그래픽 메모리에 올라가지 않게 해요
+const GPU_BUDGET = 52e6;   // 휴대폰: 건물 모형이 그래픽 메모리에 이만큼 넘게 쌓이면, 오래 안 본 것부터 내려놓아요
+function cullTiles() {
+  // viewFar: 산꼭대기처럼 높은 곳 장면은 멀리까지 그려요. 망원경으로 확대하면(fov 가 좁아지면) 그만큼 더 멀리
+  const boost = (world.viewFar || 1) * (50 / camera.fov), far = (LOW_POWER ? 460 : 1100) * boost, fq = QUALITY[qual.level].far, now = performance.now(); lodNear.value = far * fq - 4;
+  // 끊어 놓은 조각(w): 끊기 전 조각이 보이던 거리까지는 그대로 다 그리고, 안개에 완전히 묻힌 것만 빼요(멀리 있는 집의 창틀·차양이 먼저 사라지지 않게)
+  const cx = camera.position.x, cz = camera.position.z, haze = world.clear ? Infinity : Math.max(far, scene.fog?.far || 0) * fq;
+  // 끊은 조각은 한 묶음(끊기 전 조각)씩: 묶음이 너무 멀거나, 화면에도 그림자 칸(미추 둘레)에도 걸리지 않으면 조각 수십 개를 하나하나 살피지 않고 통째로 꺼요
+  const packs = world.packs ||= tilePacks(world.tiles); camera.updateMatrixWorld(); packFru.setFromProjectionMatrix(packMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+  let shFru = null; if (renderer.shadowMap.enabled) { sunLight.updateMatrixWorld(); sunLight.target.updateMatrixWorld(); sunLight.shadow.updateMatrices(sunLight); shFru = sunLight.shadow.getFrustum(); }
+  for (const p of packs) {
+    const lim = (p.far ? p.far * Math.min(boost, 2) : far) * fq, dw = p.w ? Math.hypot(p.w.x - cx, p.w.z - cz) - p.r : 0, near = !p.w || dw < Math.min(lim + p.over, haze);
+    const on = near && (!p.w || world.showAll || packFru.intersectsSphere(packBall.set(p.w, p.r)) || !!shFru && shFru.intersectsSphere(packBall));   // showAll: 시험 도구용
+    if (near) p.near = now;
+    if (!on) { if (p.on !== false) { p.on = false; for (const tl of p.list) tl.o.visible = false; } continue; } p.on = true; p.at = now;
+    for (const tl of p.list) { const d = Math.hypot(tl.c.x - cx, tl.c.z - cz) - tl.r, v = p.w ? d < haze && (d < lim || dw + p.over < lim) : d < lim; if (tl.o.visible !== v) tl.o.visible = v; if (v && !p.w) tl.at = now; }
+  }
+  if (LOW_POWER && now - (world.gpuSweep || 0) > 3000) { world.gpuSweep = now; sweepTiles(now); }
+  return [boost, fq];
+}
+// 휴대폰: 그래픽 메모리 비우기. 15초 넘게 멀리 있던 칸은 내려놓고, 가까워도 다 합쳐 한도를 넘으면 가장 오래 안 본 것부터 내려놓아요.
+// 다시 보이면 압축본에서 풀어 곧바로 올라가요(모습은 똑같아요)
+function sweepTiles(now) {
+  const groups = world.gpuGroups ||= (() => { const m = new Map(); for (const p of world.packs) for (const tl of p.list) if (tl.solo && tl.mates) { let g = m.get(tl.mates); if (!g) { const seen = new Set(); let n = 0; for (const u of tl.mates) for (const a of [...Object.values(u.o.geometry.attributes), u.o.geometry.index]) { const h = a?.data || a; if (h && !seen.has(h)) { seen.add(h); n += bytesOf(h); } } m.set(tl.mates, g = { mates: tl.mates, n, from: new Set(), up: false, at: 0, near: 0 }); } g.from.add(p.w ? p : tl); } return [...m.values()]; })();
+  let sum = 0; for (const g of groups) { let at = 0, near = 0; for (const f of g.from) { at = Math.max(at, f.at || 0); near = Math.max(near, f.near || f.at || 0); } if (at > g.at) { g.at = at; g.up = true; } g.near = near; if (g.up) sum += g.n; }
+  const drop = (g) => { g.up = false; sum -= g.n; for (const u of g.mates) u.o.geometry.dispose(); };
+  for (const g of groups) if (g.up && now - Math.max(g.near, g.at) > 15000) drop(g);
+  if (sum > GPU_BUDGET) for (const g of groups.filter((g) => g.up && now - g.at > 4000).sort((a, b) => a.at - b.at)) { if (sum < GPU_BUDGET * .85) break; drop(g); }
+}
 const packFru = new THREE.Frustum(), packMat = new THREE.Matrix4(), packBall = new THREE.Sphere();
 function tilePacks(tiles) {
   const by = new Map();
@@ -1931,15 +1962,17 @@ function holdStill(root, live = null) {
   const hold = (o) => { if (live?.length && live.some((q) => { for (let p = q; p; p = p.parent) if (p === o) return true; return false; })) { if (!live.includes(o)) o.children.forEach(hold); return; } o.matrixAutoUpdate = false; o.updateMatrixWorld = stillWorld; };
   hold(root);
 }
+const artsOf = (root) => { const L = []; root.traverse((o) => { if (o.userData.artTick || /^walk-art-/.test(o.name)) L.push(o); }); return L; };
 function stillWorld(force) { if (force) THREE.Object3D.prototype.updateMatrixWorld.call(this, true); }
+const partOf = (ix, a, b) => () => ix.array.slice(a, b);   // 큰 번호표에서 이 조각의 몫만
 function splitFar(root, n) {
   const list = []; root.traverse((o) => { const g = o.geometry; if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !Array.isArray(o.material) && g?.index && g.index.count > n * 4.5 && !g.morphAttributes.position && !/people|-pane|-clear/.test((o.name || "") + (o.parent?.name || ""))) list.push(o); });
   for (const o of list) {
-    const g = o.geometry; g.computeBoundingSphere(); const whole = g.boundingSphere.clone(), I = g.index.array, P = g.attributes.position, nt = I.length / 3, k = Math.max(1, Math.round(nt / n)), cut = Array.from({ length: k + 1 }, (_, i) => (i < k ? i * n : nt) * 3), il = P.isInterleavedBufferAttribute, A = il ? P.data.array : P.array, st = il ? P.data.stride : P.itemSize, of = il ? P.offset : 0, un = P.normalized ? (A instanceof Int16Array ? 1 / 32767 : A instanceof Int8Array ? 1 / 127 : A instanceof Uint16Array ? 1 / 65535 : 1 / 255) : 1;
+    const g = o.geometry; g.computeBoundingSphere(); const whole = g.boundingSphere.clone(), ix = isLean(g.index) ? g.index : null, I = g.index.array, P = g.attributes.position, nt = I.length / 3, k = Math.max(1, Math.round(nt / n)), cut = Array.from({ length: k + 1 }, (_, i) => (i < k ? i * n : nt) * 3), il = P.isInterleavedBufferAttribute, A = il ? P.data.array : P.array, st = il ? P.data.stride : P.itemSize, of = il ? P.offset : 0, un = P.normalized ? (A instanceof Int16Array ? 1 / 32767 : A instanceof Int8Array ? 1 / 127 : A instanceof Uint16Array ? 1 / 65535 : 1 / 255) : 1;
     for (let c = 0; c < k; c++) {
       const a = cut[c], b = cut[c + 1]; if (b <= a) continue; let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
       for (let i = a; i < b; i++) { const v = I[i] * st + of, x = A[v], y = A[v + 1], z = A[v + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
-      const q = new THREE.BufferGeometry(); for (const nm in g.attributes) q.setAttribute(nm, g.attributes[nm]); q.setIndex(new THREE.BufferAttribute(I.subarray(a, b), 1)); q.userData.cut = whole;   // 끊기 전 조각이 차지하던 자리: 얼마나 멀리까지 그릴지는 이것으로 정해요
+      const q = new THREE.BufferGeometry(); for (const nm in g.attributes) q.setAttribute(nm, g.attributes[nm]); q.setIndex(ix ? lazyAttribute(I.constructor, 1, false, b - a, partOf(ix, a, b)) : new THREE.BufferAttribute(I.subarray(a, b), 1)); q.userData.cut = whole;   // 끊기 전 조각이 차지하던 자리: 얼마나 멀리까지 그릴지는 이것으로 정해요
       q.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0).multiplyScalar(un), new THREE.Vector3(x1, y1, z1).multiplyScalar(un)); q.boundingSphere = q.boundingBox.getBoundingSphere(new THREE.Sphere());
       if (c === 0) { o.geometry = q; continue; }
       const m = new THREE.Mesh(q, o.material); m.name = o.name; m.castShadow = o.castShadow; m.receiveShadow = o.receiveShadow; m.renderOrder = o.renderOrder; m.visible = o.visible; m.layers.mask = o.layers.mask; m.userData = o.userData; m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); if (o.customDepthMaterial) m.customDepthMaterial = o.customDepthMaterial; m.onBeforeRender = o.onBeforeRender; m.matrixAutoUpdate = o.matrixAutoUpdate; m.matrix.copy(o.matrix); (o.parent || root).add(m);
@@ -2184,6 +2217,33 @@ function imperialArtwork(scene, windowIndex = -1) {
   return c;
 }
 
+// 큰 벽화(한 장에 8~12 MB)는 휴대폰에서 가까이 갔을 때만 온전한 그림을 올려요. 멀리서는 가로세로 1/4 그림이면 충분해요:
+// 그 거리에서는 화면의 점 하나에 그림의 점이 여섯 개씩 겹쳐서, 온전한 그림을 올려 둬도 그래픽 칩이 어차피 줄인 그림을 골라 써요.
+// spots: [x, y, z, 1 m 에 든 그림 점 수] · make(): 온전한 그림(이미지나 그림판)을 돌려줘요
+function artByDistance(mesh, spots, make) {
+  const mat = mesh.material, far = mat.farMap = mat.map; let full = null, busy = false, last = 0, tried = 0;
+  const alive = () => { let p = mesh; while (p.parent) p = p.parent; return p === scene; };
+  mesh.userData.artTick = (cam, now) => {
+    if (busy || now - last < 300) return; last = now;
+    const S = renderer.domElement.height / (2 * Math.tan(cam.fov * Math.PI / 360)), P = cam.position; let want = false;
+    for (const [x, y, z, dens] of spots) { const reach = 6 * S / dens * (full ? 1.2 : 1); if ((x - P.x) ** 2 + (y - P.y) ** 2 + (z - P.z) ** 2 < reach * reach) { want = true; break; } }
+    if (want === !!full || want && now < tried) return;
+    if (!want) { mat.map = far; full.dispose(); full = null; return; }
+    busy = true; Promise.resolve().then(make).then((img) => {
+      if (!alive()) return; const tx = new THREE.CanvasTexture(img); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4; freeAfterUpload(tx); renderer.initTexture(tx); full = tx; mat.map = tx;
+    }).catch((e) => { tried = performance.now() + 8000; console.warn("벽화를 다시 불러오지 못했어요", e); }).finally(() => { busy = false; });
+  };
+}
+// 온전한 그림을 잠깐 올려 그래픽 칩이 스스로 만드는 1/4 그림을 그대로 떠 둬요(그림판으로 줄이면 밝기가 조금 달라져, 다가갈 때 그림이 바뀌는 티가 나요)
+let shrinkGear = null;
+function quarter(img) {
+  const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height, full = new THREE.CanvasTexture(img); full.colorSpace = THREE.SRGBColorSpace;
+  if (!shrinkGear) { const m = new THREE.ShaderMaterial({ uniforms: { map: { value: null } }, depthTest: false, depthWrite: false, vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy * 2., 0., 1.); }", fragmentShader: "varying vec2 vUv; uniform sampler2D map; void main() { gl_FragColor = textureLod(map, vUv, 2.); }" }), q = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m), sc = new THREE.Scene(); q.frustumCulled = false; sc.add(q); shrinkGear = { m, sc, cam: new THREE.Camera() }; }
+  const rt = new THREE.WebGLRenderTarget(Math.max(1, w >> 2), Math.max(1, h >> 2), { colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, anisotropy: 4 }), was = renderer.getRenderTarget();
+  shrinkGear.m.uniforms.map.value = full; renderer.setRenderTarget(rt); renderer.render(shrinkGear.sc, shrinkGear.cam); renderer.setRenderTarget(was); shrinkGear.m.uniforms.map.value = null; full.dispose(); if (img.getContext) img.width = img.height = 1; else img.removeAttribute?.("src");
+  rt.texture.dispose = () => rt.dispose(); return rt.texture;
+}
+const loadImage = async (src) => { const im = new Image(); im.src = src; await im.decode(); return im; };
 function stairMurals(flights) {
   const group=new THREE.Group();
   flights.forEach((steps,i)=>{
@@ -2198,9 +2258,10 @@ function stairMurals(flights) {
     geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
     geo.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
     geo.setIndex(indices);geo.computeVertexNormals();
-    const map=freeAfterUpload(new THREE.CanvasTexture(imperialArtwork(i)));
+    const art=imperialArtwork(i),map=LOW_POWER?quarter(art):new THREE.CanvasTexture(art);
     map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
-    group.add(new THREE.Mesh(geo,lampLit(new THREE.MeshLambertMaterial({map}))));
+    const mesh=new THREE.Mesh(geo,lampLit(new THREE.MeshLambertMaterial({map})));group.add(mesh);
+    if(LOW_POWER)artByDistance(mesh,steps.map(([x,y,z,X,Y,Z,w])=>[(x+X)/2,(y+Y)/2,(z+Z)/2,768/Math.max(.5,2*w)]),()=>imperialArtwork(i));
   });
   return group;
 }
@@ -2213,10 +2274,11 @@ function addArt(group, list) {
     for (let k = 0; k < 4; k++) p.nor.push(it.road ? 0 : S, it.road ? 1 : 0, it.road ? 0 : C);
     p.uv.push(u0, v0, u1, v0, u1, v1, u0, v1); p.idx.push(n, n + 1, n + 2, n, n + 2, n + 3); }
   for (const [name, p] of sheets) {
-    const tx = freeAfterUpload(new THREE.TextureLoader().load(`./assets/walk/mural-${name}.webp?v=20261219a`)); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+    const src = `./assets/walk/mural-${name}.webp?v=20261219a`, tx = LOW_POWER ? new THREE.Texture() : new THREE.TextureLoader().load(src); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
     const geo = new THREE.BufferGeometry(); for (const [key, data, size] of [["position", p.pos, 3], ["normal", p.nor, 3], ["uv", p.uv, 2]]) geo.setAttribute(key, new THREE.Float32BufferAttribute(data, size)); geo.setIndex(p.idx);
     const glow = list.some((it) => it.art === name && it.glow);   // 색유리: 해를 등진 쪽에서도 빛이 비쳐 들어와 밝게 보여요
     const mesh = new THREE.Mesh(geo, glow ? new THREE.MeshBasicMaterial({ map: tx, color: new THREE.Color().setScalar(.92) }) : lampLit(new THREE.MeshLambertMaterial({ map: tx }))); mesh.name = "walk-art-" + name; mesh.receiveShadow = !glow; group.add(mesh);
+    if (LOW_POWER) loadImage(src).then((im) => { const W = im.naturalWidth, H = im.naturalHeight; mesh.material.map = quarter(im); tx.dispose(); artByDistance(mesh, list.filter((it) => it.art === name).flatMap((it) => { const d = Math.max((it.uv[2] - it.uv[0]) * W / it.w, (it.uv[3] - it.uv[1]) * H / it.h); return it.road ? it.road.map((q) => [...q, d]) : [[...it.at, d]]; }), () => loadImage(src)); }).catch((e) => console.warn("벽화를 불러오지 못했어요", e));
   }
 }
 
@@ -4525,6 +4587,7 @@ async function open(id, from = null) {   // from: { at: [경도, 위도], label 
   // 셰이더 수십 개를 그래픽 칩이 나란히 엮는 동안 멈추지 않고 기다려요(예전에는 첫 화면을 그리면서 하나씩 엮어 화면이 굳었어요)
   cancelAnimationFrame(raf); try { await shadersReady(renderer.compile(scene, camera), 9000); } catch { /* 그리면서 엮어요 */ }
   if (ui.wrap.hidden || seq !== openSeq) return;
+  { const cp = Math.cos(view.pitch); camera.position.set(view.target.x + Math.sin(view.yaw) * cp * view.dist, view.target.y + Math.sin(view.pitch) * view.dist, view.target.z + Math.cos(view.yaw) * cp * view.dist); camera.lookAt(view.target); sunLight.position.copy(view.target).addScaledVector(SUN, 200); sunLight.target.position.copy(view.target); if (world.tiles?.length) cullTiles(); setNearSteps(camera); }   // 첫 화면도 들어설 자리의 카메라로: 엉뚱한 쪽을 그리지 않아요
   try { renderer.render(scene, camera); } catch { /* 첫 화면은 아래 그리기에서 다시 그려요 */ }   // 낮 셰이더를 먼저 엮고 나서 밤 것을 줄 세워요
   warmNight();
   ui.loading.hidden = true; if (from?.label) { const icon = /정류장/.test(from.label) ? "🚏" : "🚉"; setTimeout(() => { if (seq === openSeq) toast(from.here ? `${icon} 역 밖으로 나왔어요. 여기가 ${def.name} 앞이에요!` : arrived ? `${icon} ${from.label}에서 걸어왔어요. 앞을 봐요 — ${def.name}!` : `${icon} ${from.label}에서 걸어왔어요. 여기서부터 ${def.name} 탐험을 시작해요!`, 5200); }, 600); }   // 바라볼 곳을 모를 때는 '앞'이라고 말하지 않아요
@@ -6741,28 +6804,11 @@ function frame(now) {
   // 폰: 그림자 지도는 두 장면에 한 번만 다시 그려요(그림자 켠 비용을 반으로)
   if (LOW_POWER && renderer.shadowMap.enabled) { renderer.shadowMap.autoUpdate = false; if ((qual.shN = (qual.shN || 0) + 1) % 2 === 0) renderer.shadowMap.needsUpdate = true; }
   world.root.userData.signTick?.(camera, performance.now());   // 가까운 간판을 또렷하게
+  if (LOW_POWER) { const now_ = performance.now(); for (const o of world.arts ||= artsOf(world.root)) o.userData.artTick?.(camera, now_); }
   world.root.userData.parkedTick?.(me.pos.x, me.pos.z);   // 세워 둔 차: 가까운 것만 자세한 모형으로
   // 입장 첫 프레임부터 새 카메라 위치로 근처 건물의 세부 장식을 표시해요.
   if (world.tiles?.length) {
-    // viewFar: 산꼭대기처럼 높은 곳 장면은 멀리까지 그려요. 망원경으로 확대하면(fov 가 좁아지면) 그만큼 더 멀리
-    const boost = (world.viewFar || 1) * (50 / camera.fov), far = (LOW_POWER ? 460 : 1100) * boost, fq = QUALITY[qual.level].far; lodNear.value = far * fq - 4;
-    // 끊어 놓은 조각(w): 끊기 전 조각이 보이던 거리까지는 그대로 다 그리고, 안개에 완전히 묻힌 것만 빼요(멀리 있는 집의 창틀·차양이 먼저 사라지지 않게)
-    const cx = camera.position.x, cz = camera.position.z, haze = world.clear ? Infinity : Math.max(far, scene.fog?.far || 0) * fq;
-    // 끊은 조각은 한 묶음(끊기 전 조각)씩: 묶음이 너무 멀거나, 화면에도 그림자 칸(미추 둘레)에도 걸리지 않으면 조각 수십 개를 하나하나 살피지 않고 통째로 꺼요
-    const packs = world.packs ||= tilePacks(world.tiles), sweep = LOW_POWER && performance.now() - (world.gpuSweep || 0) > 4000; camera.updateMatrixWorld(); packFru.setFromProjectionMatrix(packMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    let shFru = null; if (renderer.shadowMap.enabled) { sunLight.updateMatrixWorld(); sunLight.target.updateMatrixWorld(); sunLight.shadow.updateMatrices(sunLight); shFru = sunLight.shadow.getFrustum(); }
-    for (const p of packs) {
-      const lim = (p.far ? p.far * Math.min(boost, 2) : far) * fq, dw = p.w ? Math.hypot(p.w.x - cx, p.w.z - cz) - p.r : 0, near = !p.w || dw < Math.min(lim + p.over, haze);
-      const on = near && (!p.w || sweep || world.showAll || packFru.intersectsSphere(packBall.set(p.w, p.r)) || !!shFru && shFru.intersectsSphere(packBall));   // showAll: 시험 도구용
-      if (!on) { if (p.on !== false) { p.on = false; for (const tl of p.list) tl.o.visible = false; } continue; } p.on = true;
-      for (const tl of p.list) { const d = Math.hypot(tl.c.x - cx, tl.c.z - cz) - tl.r, v = p.w ? d < haze && (d < lim || dw + p.over < lim) : d < lim; if (tl.o.visible !== v) tl.o.visible = v; if (sweep && v) tl.seen = performance.now(); }
-    }
-    if (sweep) {   // 휴대폰: 15초 넘게 멀리 있던 칸의 모형은 그래픽 메모리에서 내려요 (4초마다 살펴요)
-      const now = world.gpuSweep = performance.now();   // 살피는 차례에는 화면 밖 묶음도 거리를 다 재서, 뒤돌면 바로 보일 칸을 내려놓지 않아요
-      for (const tl of world.tiles) if (tl.seen === undefined) tl.seen = now;   // 처음부터 안 보이던 칸도 지금부터 셉니다
-      const stale = (u) => u.seen === 0 || now - u.seen > 15000;   // seen 0 = 이미 내려놓은 칸
-      for (const tl of world.tiles) if (tl.solo && tl.seen && stale(tl) && tl.mates.every(stale)) for (const u of tl.mates) { if (u.seen) u.o.geometry.dispose(); u.seen = 0; }
-    }
+    const [boost, fq] = cullTiles();
     // 화질을 낮춰 먼 칸을 더 가까이서 숨길 때(fq < 1)는 안개도 같이 당겨요: 칸이 맑은 하늘에서 '툭' 사라지지 않게
     world.sail?.forEach((o, i) => {   // 바다를 천천히 도는 배: 길쭉한 타원을 따라가며 뱃머리를 돌려요 [가운데 x, z, 긴 반지름, 짧은 반지름, 방향, 빠르기 m/s]
       const [x, z, a, b, dir, v] = SAIL[i] || SAIL[0], w = waterUniforms.uTime.value * v / a + i * 2.1, C = Math.cos(dir), S = Math.sin(dir), u = a * Math.cos(w), n = b * Math.sin(w), du = -a * Math.sin(w), dn = b * Math.cos(w);

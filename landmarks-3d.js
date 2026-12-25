@@ -675,8 +675,15 @@ function refreshGreen() {
 // 걸어보기가 지도를 덮는 동안에는 지도 모형이 쥔 그래픽 메모리를 내려놓아요. 돌아오면 그릴 때 저절로 다시 올라가요(모양은 그대로).
 // 휴대폰은 모형 자료와 지도 나무까지 모두 내려놓고, 돌아오면 다시 세워요(이미 받아 둔 파일이라 금방이에요).
 let resting = false;
+// 숨은 지도 두 장의 그림판도 우표만 하게 줄여 둬요: 보이지 않아도 화면 크기 × 4겹(계단 없애기)이 두 벌씩 그래픽 메모리를 쥐고 있었어요. 돌아오면 원래 크기로 한 번에 다시 그려요
+const napping = new Map();
+function napMaps() { for (const m of [window.incheonGo?.map, window.incheonGo?.colorMap]) if (m?.setPixelRatio && !napping.has(m)) try { const r = m.getPixelRatio(); napping.set(m, r); m.setPixelRatio(0.04); } catch (e) { console.warn("지도 재우기", e); } }
+function wakeMaps() { const L = [...napping]; napping.clear(); for (const [m, r] of L) try { m.setPixelRatio(r); m.redraw(); } catch (e) { console.warn("지도 깨우기", e); } }
 function restMap() {
   if (resting || !(document.body.classList.contains("walk-open") || document.body.classList.contains("ride-own"))) return; resting = true;
+  dropModels(); napMaps(); for (const ms of [5000, 15000]) setTimeout(() => { if (resting) dropModels(); }, ms);   // 받던 중이던 모형이 뒤늦게 도착하면 그것도 내려놓아요
+}
+function dropModels() {
   const free = (root) => root?.traverse((o) => { if (!o.isMesh || o.userData.leaf) return; o.geometry?.dispose(); for (const m of [].concat(o.material || [])) for (const v of Object.values(m || {})) if (v?.isTexture && v !== shadowTexture) v.dispose(); });
   for (const entry of entries) {
     if (LOW_POWER && entry.detail?.root) { const { root } = entry.detail; entry.detail = null; root.removeFromParent(); disposeObject(root); if (landmarkLayer.lastShadow === root) landmarkLayer.lastShadow = null; }
@@ -686,10 +693,11 @@ function restMap() {
     entry.shadowDirty = true;
   }
   if (LOW_POWER && green.root) { landmarkLayer.scene?.remove(green.root); disposeObject(green.root); green.root = null; green.at = null; }
+  const sh = landmarkLayer.keyLight?.shadow; if (sh?.map) { sh.map.dispose(); sh.map = null; landmarkLayer.lastShadow = null; }   // 그림자 지도 8 MB: 다시 그릴 때 새로 만들어져요
 }
 window.addEventListener("incheon-go:walk", () => setTimeout(restMap, 700));
-window.addEventListener("incheon-go:ride-own", (e) => { if (e.detail) restMap(); else if (resting) { resting = false; landmarkLayer.map?.triggerRepaint(); landmarkLayer.map?.fire?.("moveend"); } });   // 타 보기에서 창밖 동네를 따로 그리는 동안에도 지도 모형은 쉬어요
-window.addEventListener("incheon-go:walk-closed", () => { if (!resting) return; resting = false; landmarkLayer.map?.triggerRepaint(); landmarkLayer.map?.fire?.("moveend"); });
+window.addEventListener("incheon-go:ride-own", (e) => { if (e.detail) restMap(); else if (resting) { resting = false; wakeMaps(); landmarkLayer.map?.triggerRepaint(); landmarkLayer.map?.fire?.("moveend"); } });   // 타 보기에서 창밖 동네를 따로 그리는 동안에도 지도 모형은 쉬어요
+window.addEventListener("incheon-go:walk-closed", () => { if (!resting) return; resting = false; wakeMaps(); landmarkLayer.map?.triggerRepaint(); landmarkLayer.map?.fire?.("moveend"); });
 
 const landmarkLayer = {
   id: LAYER_ID,
@@ -1028,7 +1036,7 @@ function shouldLoad(entry, mapCenter, zoom, view) {
 }
 
 function preloadNearbyModels() {
-  if (!landmarkLayer.renderer) return;
+  if (!landmarkLayer.renderer || resting) return;   // 걷는 동안에는 지도 모형을 새로 받지 않아요
   const mapCenter = map.getCenter().toArray();
   const zoom = map.getZoom();
   const view = paddedBounds(map);
