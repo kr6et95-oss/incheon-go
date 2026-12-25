@@ -1001,12 +1001,13 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
       if (h !== null && (th === null || Math.abs(h - th) < 1.5) && straight(sx, sz, sh, tx, tz, h)) return [[tx, tz, h]];
     }
     const hfun = (i, j) => { const dx = Math.abs(i - ti), dz = Math.abs(j - tj); return Math.max(dx, dz) + (Math.SQRT2 - 1) * Math.min(dx, dz); };
-    const HWT = 1.35;   // 목표 쪽을 조금 더 믿고 찾아요: 길이 거의 같으면서 훨씬 빨라요
+    const start = (sj * W + si) * LAYERS + sk, thc = th === null ? null : cmY(th);
+    let bestS = -1, bestH = 0, expanded = 0;
+    for (const HWT of [1.35, 5]) {   // 목표 쪽을 조금 더 믿고 찾아요: 길이 거의 같으면서 훨씬 빨라요. 멀고 골목이 복잡해 셈이 넘치면 목표 쪽을 훨씬 더 믿고 한 번 더
     curStamp = (curStamp + 1) & 0xffff; if (curStamp === 0) { hStamp.fill(0); curStamp = 1; }
     hUsed = 0; heapN = 0;
-    const start = (sj * W + si) * LAYERS + sk, thc = th === null ? null : cmY(th);
     const s0 = slotOf(start, true); hG[s0] = 0; hPar[s0] = -1; push(start, hfun(si, sj) * HWT);
-    let bestS = start, bestH = hfun(si, sj), expanded = 0;
+    bestS = start; bestH = hfun(si, sj); expanded = 0; let got = false;
     while (heapN > 0 && expanded < 150000) {
       const s = pop(), ss = slotOf(s, false);
       if (ss < 0 || hClosed[ss]) continue; // 더 짧은 길로 이미 다녀간 자리
@@ -1014,7 +1015,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
       const cell = (s / LAYERS) | 0, i = cell % W, j = (cell / W) | 0, y = layS(s);
       const hh = hfun(i, j);
       if (hh < bestH) { bestH = hh; bestS = s; }
-      if (i === ti && j === tj && (thc === null || Math.abs(y - thc) < 150)) { bestS = s; break; }
+      if (i === ti && j === tj && (thc === null || Math.abs(y - thc) < 150)) { bestS = s; got = true; break; }
       const g0 = hG[ss];
       for (const [di, dj, cost] of NB) {
         const ni = i + di, nj = j + dj;
@@ -1028,6 +1029,8 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
         if (hG[sl] <= ng) continue;
         hG[sl] = ng; hPar[sl] = s; push(ns, ng + hfun(ni, nj) * HWT);
       }
+    }
+    if (got || expanded < 150000) break;
     }
     pathStats.exp = expanded; pathStats.t1 = performance.now();
     // 거꾸로 따라가 칸 가운데 점들을 모으고, 곧장 갈 수 있는 곳은 건너뛰어 길을 곧게 폅니다.
@@ -1205,6 +1208,7 @@ function build() {
     <div class="hall-music" aria-hidden="true" data-w-music></div>
     <p class="walk-hint" data-w-hint>가고 싶은 곳을 눌러요 · 끌어서 둘러보기</p>
     <p class="walk-loading" data-w-loading>가는 중…</p>
+    <p class="walk-credit">건물 국토교통부 GIS건물통합정보(브이월드) · 가게 소상공인시장진흥공단 상가정보 · 길 © OpenStreetMap</p>
     <div class="walk-flash" data-w-flash></div>
     <div class="walk-actions" data-w-actions hidden></div>
     <section class="walk-card glass" data-w-card hidden role="dialog" aria-live="polite">
@@ -1703,7 +1707,8 @@ async function buildWorld(def) {
   const extras = { ...(def.walk?.extras || {}), ...(movers?.scene.userData || {}) };
   if (T) {
     if (inTown) { for (const k of ["blocks", "cars", "groves"]) if (extras[k]) extras[k] = extras[k].filter((q) => !inTown(q[0], q[1])); }
-    if (T.cell) extras.cell = Number(new URLSearchParams(location.search).get("cell")) || (LOW_POWER ? T.cellPhone || T.cell : T.cell); if (T.camCollide !== false) extras.camCollide = true; if (typeof T.minWalkY === "number") extras.minWalkY = T.minWalkY; if (T.ground) extras.ground = T.ground; if (typeof def.walk?.townMinY === "number") extras.minWalkY = def.walk.townMinY;
+    if (T.blocks?.length) { extras.blocks = T.blocks; extras.backdrop = extras.backdrop ? [].concat(extras.backdrop).filter((k) => k !== "towers") : []; if (extras.ground !== false) extras.ground = { color: "#a19f95", ...(extras.ground || {}) }; }   // 먼 건물도 실제 자리·높이(국토교통부 건물 자료): 어림 배경 도시는 쓰지 않아요
+    if (T.phase) extras.phase = T.phase; if (T.cell) extras.cell = Number(new URLSearchParams(location.search).get("cell")) || (LOW_POWER ? T.cellPhone || T.cell : T.cell); if (T.camCollide !== false) extras.camCollide = true; if (typeof T.minWalkY === "number") extras.minWalkY = T.minWalkY; if (T.ground) extras.ground = T.ground; if (typeof def.walk?.townMinY === "number") extras.minWalkY = def.walk.townMinY;
     const off = new Set((T.fencesOff || []).map((f) => f.join())); extras.fences = [...(extras.fences || []).filter((f) => !off.has(f.slice(0, 4).join())), ...(T.fences || [])];
     extras.signs = [...(extras.signs || []), ...(T.signs || [])]; extras.townFoliage = T.foliage; extras.spots = { ...(extras.spots || {}), ...(T.spots || {}) };
     const g = T.night?.glow || {}, n = (extras.night ||= {}); n.glow = { ...(n.glow || {}) }; for (const k of Object.keys(g)) n.glow[k] = [...(n.glow[k] || []), ...g[k]];
@@ -1737,7 +1742,7 @@ async function buildWorld(def) {
   if (extras.townFoliage) { const f = extras.foliage || {}, t = extras.townFoliage; extras.foliage = { ...f, trees: [...(inTown ? (f.trees || []).filter((q) => !inTown(q[0], q[2]) && !(T.treeOff || []).some((P) => inPoly(q[0], q[2], P))) : f.trees || []), ...(t.trees || [])], bushes: [...(inTown ? (f.bushes || []).filter((q) => !inTown(q[0], q[2])) : f.bushes || []), ...(t.bushes || [])] }; }   // 새 동네가 덮은 자리의 옛 덤불도 빼요(보도 한가운데에 남지 않게)
   const trunks = (extras.foliage?.trees || []).map((q) => [q[0], q[2], .1, q[1] - .6, q[1] + 1.8]);   // 나무줄기는 따로 세운 기둥 없이도 지나갈 수 없어요
   const fenceList = (extras.fences || []).concat(trunks); fenceList.strict = !!extras.fences?.length;
-  const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL, extras.twoDeck, extras.spirals, fenceList, extras.phase, def.walk?.solid ? new RegExp(def.walk.solid) : null);
+  const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL, extras.twoDeck, extras.spirals, fenceList, def.walk?.phase || extras.phase || [0, 0], def.walk?.solid ? new RegExp(def.walk.solid) : null);
   // 모형 밖: 둘레 땅(들판·갯벌·바다)과 멀리 보이는 배경(빌딩 숲·마을·산). 모형 자리는 비워 둬야 땅보다 낮은 물이 가려지지 않아요.
   const ground = extras.ground || {};
   if (ground !== false && extras.ground !== false) {
@@ -3081,6 +3086,7 @@ function addCityWindows(material) {
   } else if (abs(vCityN.y) > 0.8 && vCityPos.y < 0.6) {   // 땅: 아스팔트 알갱이 · 보도블록 · 단지 마당 · 잔디
     vec2 p = vCityPos.xz; float n1 = cyN(p * .13) * .6 + cyN(p * .9 + 7.) * .4, near = 1. - smoothstep(.05, .32, cpx), mid = 1. - smoothstep(.3, 1.8, cpx); vec3 c = diffuseColor.rgb;
     if (c.g > c.r * 1.06 && c.g > c.b * 1.22) c *= .78 + .34 * n1 + near * (cyN(p * vec2(31., 9.)) - .5) * .5 + mid * (cyN(p * 1.7) - .5) * .30, c = mix(c, mix(vec3(1.36, 1.06, .58), vec3(1.18, 1.02, .66), n1) * dot(c, vec3(.33, .55, .12)) * .92, min(1., uSea.y * .88 + uSea.x * .35));
+    else if (c.b > c.r * 1.7 && c.b > c.g * 1.03) c *= .90 + .20 * n1 + mid * (cyN(p * vec2(1.3, .5) + 3.) - .5) * .16 + near * (cyN(p * vec2(6., 2.6)) - .5) * .18;   // 호수·바다: 줄눈 대신 잔물결
     else if (mx < .22) c *= .86 + .22 * n1 + near * (cyN(p * 27.) - .5) * .4;
     else { vec2 g = p / vec2(1.2, .6); g.x += mod(floor(g.y), 2.) * .5; vec2 f = abs(fract(g) - .5); float h = CITYH(floor(g)), patchy = smoothstep(.52, .60, cyN(p * .035 + 3.)); c = mix(c * vec3(.80, .79, .77), vec3(.20, .205, .21), patchy * .55); c *= (.84 + .24 * n1) * (1. + mid * (h - .5) * .14) * (1. - near * .24 * max(smoothstep(.478, .492, f.x), smoothstep(.455, .484, f.y))); }
     diffuseColor.rgb = c;
@@ -3090,7 +3096,7 @@ function addCityWindows(material) {
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.82, 0.52) * cityLit * uNight * 1.3 * (1.0 - 0.55 * uShow);");   // 밤: 창문 절반쯤 불이 켜져요 (불꽃놀이 땐 은은하게 — 블룸에 번지지 않게)
     shader.uniforms.uNight = waterUniforms.uNight; shader.uniforms.uShow = waterUniforms.uShow; shader.uniforms.uSea = wxUniforms.uSea;
   };
-  material.customProgramCacheKey = () => "walk-city-win2";
+  material.customProgramCacheKey = () => "walk-city-win3";
   material.needsUpdate = true;
 }
 // ── 둘레 도시: 길로 나뉜 블록마다 아파트 단지·사무 빌딩·낮은 상가·공원을 놓아요. 모양은 어림으로 만든 배경이에요 ──

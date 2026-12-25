@@ -11,6 +11,8 @@ P = lambda a, d: tuple(float(v) for v in W0 + WT * a + WN * d)
 # (a, d, 길이, 폭, 짐 싣는 쪽(+1 = 땅 쪽), 동 번호, 벽 색)
 HOUSES = [(105, 78, 88, 42, 1, 1, "#d9dcd8"), (215, 78, 88, 42, 1, 2, "#c9d2d6"), (325, 78, 88, 42, 1, 3, "#dcd6c6"), (60, 157, 80, 40, -1, 5, "#c9d2d6"), (168, 157, 88, 40, -1, 6, "#dfe0da"), (280, 157, 88, 40, -1, 7, "#bcc8cd"), (160, 234, 84, 38, -1, 8, "#dcd6c6"), (268, 234, 84, 38, -1, 9, "#d9dcd8")]
 EXTRA = [((325., 157.), 84, 34, 1, 11, "#d9dcd8")]
+import os
+if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "real_ara.json")): HOUSES, EXTRA = [], []      # 실제 건물 자료(국토교통부)에는 이 부두에 창고가 없어요: 어림으로 세웠던 창고를 걷어내고, 실제 짐 상자 마당으로 비워 둬요
 
 
 def rect(c, t, L, W): t = np.asarray(t, float); n = np.array([-t[1], t[0]]); c = np.asarray(c, float); return Polygon([tuple(c + t * u * L / 2 + n * v * W / 2) for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))])

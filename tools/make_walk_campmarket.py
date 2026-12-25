@@ -621,7 +621,7 @@ def info_center(x, z):
     for k in range(5): m.box((x - 1.6 + k * 1.25, .24, z + 2.0), (.08, 2.5, .08), hexcol("#e8ecee"))
     for v in (-1, 1): m.box((x + v * 4.6, .24, z + 3.1), (.16, 3.0, .16), hexcol("#3b4148"))
     for u in (-3.2, 3.4): bench(m, x + u, z + 2.75, 0.0, y=.24)
-    sign(x, z + 1.99, 3.0, 0.0, 3.6, .42, "캠프마켓 쉼터", "", "#1f6b46", "#ffffff", "#1f6b46", .06)
+    sign(x, z + 1.99, 3.0, 0.0, 3.6, .42, "캠프마켓 오늘&내일", "", "#1f6b46", "#ffffff", "#1f6b46", .06)
 info_center(-22.0, 64.0)
 ground_rect(m, -28.0, -14.0, 67.4, 71.5, .02, C["pave"], C["pave2"], step=2.0)
 # 먹거리 트럭과 파라솔 탁자
@@ -633,7 +633,7 @@ def food_truck(x, z, yaw, col, t_):
         for v in (-.82, .82): q = P(u, v); w = np.array([s, 0, c]) * .11; q3 = np.array([q[0], .36, q[1]]); tube(m, [q3 - w, q3 + w], [.36, .36], hexcol("#1f2023"), n=14); tube(m, [q3 - w * 1.05, q3 + w * 1.05], [.18, .18], hexcol("#b8bcc2"), n=10)
     q = P(-.5, .98); sign(q[0], q[1], .84, yaw, 2.4, .42, t_, "", "#fff7e6", "#5b2f1c", col, .03)
     q = P(-.6, 1.55 - .4); w0 = P(-.95, .972); [m.box((P(u, .978)[0], y_, P(u, .978)[1]), (.34, .22, .02), hexcol(cc), yaw=yaw) for u, y_, cc in ((-1.45, 1.42, "#e9b45c"), (-1.0, 1.42, "#c9733a"), (.42, 1.42, "#f0d9a0"))]   # 창 안 진열대의 먹거리
-for (x, z, yaw, col, t_) in ((29.5, 41.0, np.pi / 2, "#e8563a", "빵 공장 토스트"), (29.5, 48.0, np.pi / 2, "#2f8f83", "은행잎 와플"), (29.5, 55.0, np.pi / 2, "#e0a21f", "떡볶이 · 어묵")): food_truck(x, z, yaw, col, t_)
+# 이름을 지어낸 먹거리 트럭은 세우지 않아요(2026-12-25)
 def parasol(x, z, col):
     m.cyl((x, z), .035, .035, .02, 2.4, hexcol("#e8ecee"), seg=6); m.cyl((x, z), .55, .55, .70, .75, hexcol("#f4f4f0"), seg=14)
     for k in range(10): a0, a1 = 2 * np.pi * k / 10, 2 * np.pi * (k + 1) / 10; m.tri((x + 1.45 * np.cos(a0), 2.12, z + 1.45 * np.sin(a0)), (x + 1.45 * np.cos(a1), 2.12, z + 1.45 * np.sin(a1)), (x, 2.62, z), hexcol(col) if k % 2 else hexcol("#f6f6f2"))

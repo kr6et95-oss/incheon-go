@@ -230,7 +230,7 @@ def reserve(G):
         for u_ in np.arange(-w + .1, w, 1.15): F.slab(u_ - .05, u_ + .05, 6.45, 7.35, .02, .12, "#33363a", back=True); sphere(F.M, u_, 7.43, .07, .09, hexcol("#33363a"), seg=7, rings=4)                  # 옥상 난간
         for yy in (6.75, 7.28): F.slab(-w, w, yy, yy + .05, .04, .1, "#33363a", back=True)
         for u_ in np.arange(-w + .25, w, .17): F.quad(u_ - .012, u_ + .012, 6.6, 7.28, .07, "#33363a")
-        F.board(-w + 2.5, 2.4, 2.8, .5, ("전동 카트 타는 곳", "공원 앞 찻집", "벽화길 커피", "한옥 분식")[j], "#3a2c24", "#f3e3bd", "#a3846f", d=.1, depth=.05); F.done(); plain(F.side(1), 2, "#e9e4d8"); plain(F.side(3), 2, "#e9e4d8")
+        j == 2 and F.board(-w + 2.5, 2.4, 2.8, .5, "더선셋카페", "#3a2c24", "#f3e3bd", "#a3846f", d=.1, depth=.05); F.done(); plain(F.side(1), 2, "#e9e4d8"); plain(F.side(3), 2, "#e9e4d8")
 
     # ───── 한중문화관과 이웃 (제물량로) ─────
     F = block([(51, 226), (82, 231), (86, 206), (55, 201)], 18.5, "#6d7476", parapet=.5, roof="#4b5055", cap="#3f7d63", name="한중문화관"); w = F.w / 2

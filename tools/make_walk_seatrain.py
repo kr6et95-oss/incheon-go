@@ -546,6 +546,14 @@ tick("harbor")
 _inner = max(water.geoms, key=lambda g: g.area)
 _lock = lock_rect(-215, -92, 340, 160)                                              # 갑문 마당은 갑문 장면이 그려요
 _b, CARS, GROVES = ENV.fill_env(LAND, PARK, TL, _inner, OSM_POLYS, [_lock, Point(*TPARK0).buffer(95)] + [Point(x, z).buffer(26) for x, z, _y, _L in []])
+import realfar as RFAR                                                              # 실제 건물 자료(국토교통부)가 있으면 어림으로 채운 집·공장 대신 실제 자리·모양·높이로
+_o = np.array(W.P(126.618, 37.4755)); _real = RFAR.real_blocks("harbor", to=lambda R: [(x * 88344.0548 / 88330 + _o[0], z * 110540.0 / 110980 + _o[1]) for x, z in R], eye=(0, 200))
+if _real:
+    from shapely import STRtree
+    _rt = STRtree(_real[1]); _bx = lambda b: Polygon([(b[0] + u * math.cos(math.radians(b[8])) + v * math.sin(math.radians(b[8])), b[1] - u * math.sin(math.radians(b[8])) + v * math.cos(math.radians(b[8]))) for u, v in ((-b[2] / 2, -b[3] / 2), (b[2] / 2, -b[3] / 2), (b[2] / 2, b[3] / 2), (-b[2] / 2, b[3] / 2))]); _boxes = [_bx(b) for b in BLOCKS]; _bu = STRtree(_boxes) if _boxes else None
+    _mesh = [q for q in OSM_POLYS if not (_boxes and any(_boxes[i].intersection(q).area > q.area * .5 for i in _bu.query(q)))]; _mt = STRtree(_mesh)      # 모형으로 세운 이름난 건물 자리는 비워요
+    _new = [b for b in _real[0] if (lambda g: not any(_mesh[i].intersection(g).area > g.area * .12 for i in _mt.query(g)))(_bx(b))]
+    BLOCKS[:] = [b for b, g in zip(BLOCKS, _boxes) if sum(_real[1][i].intersection(g).area for i in _rt.query(g)) < g.area * .15]; _yd = STRtree([_bx(b) for b in _new]); _b = [b for b in _b if b[5] == 6 and not len(_yd.query(_bx(b), predicate="intersects"))]; tick(f"real blocks {len(_new)} osm kept {len(BLOCKS)} yards {len(_b)}"); BLOCKS += _new
 _lp = prep(_lock); BLOCKS[:] = [b for b in BLOCKS + _b if not _lp.contains(Point(b[0], b[1]))]; tick(f"env blocks {len(BLOCKS)} (+{len(_b)}) cars {len(CARS)} groves {len(GROVES)}")
 ENV_BAKE["nowalk-harbor"] = ("1", "250000")
 ENV_GROUPS = [(rl, "nowalk-rail", 300.0), (hill, "nowalk-hill", 400.0), (sc, "nowalk-city", 400.0), (land, "nowalk-land", 700.0), (harbor_m, "nowalk-harbor", 500.0)]

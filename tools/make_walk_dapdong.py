@@ -313,7 +313,12 @@ def glass_rail(m, pts, hf, h=1.1, post=1.5, top_col=None, glass_col=None, mid=Fa
         if L > .3:
             t = .07 / L; q = lambda k, y0: (a[0] + (b[0] - a[0]) * k, ya + (yb - ya) * k + y0, a[1] + (b[1] - a[1]) * k); PN.quad(q(t, .17), q(1 - t, .17), q(1 - t, h - .09), q(t, h - .09), GLS if glass_col is None else glass_col)
     a = P[-1]; m.beam((a[0], hf(*a) - .07, a[1]), (a[0], hf(*a) + h, a[1]), .042, .042, col2)
+# 간판 이름은 지어내지 않아요: 그 자리의 실제 가게(소상공인시장진흥공단 상가정보, 2026-09)로 바꾸고, 자료에 없으면 비워요
+REAL_NAME = {"설비 · 수리 · 인테리어": "", "세탁": "", "수선": "", "신포 페인트": "", "페인트": "", "성물 · 초 · 묵주": "세실리아성물센타", "가정의학과 의원": "연세참가정의학과의원", "소아과 · 내과 · 치과": "", "우현 메디컬": "", "동네 약국": "건강한21세기약국", "안경점": "참좋은안경", "맑은 안과 의원": "다본안과",
+             "바느질 한복": "", "신포 빵집": "파리바게뜨 신포시장점", "카페 우현": "", "전집 · 백반": "", "우현 공인중개사": "신포과자점", "피아노 교실": "아트뮤직실용음악학원", "동네 머리방": "가온헤어", "우현 치과": "다비치 신포"}
 def letters(t, F, x0, x1, y0, y1, z, fg="#26282c", **kw):
+    t = REAL_NAME.get(t, t)
+    if not t: return
     """벽에 글자만 바로 붙여요(바탕 없이). F 틀의 x0→x1 이 글의 왼쪽→오른쪽, z = 벽 앞면."""
     q = [F.p(x0, y0, z), F.p(x1, y0, z), F.p(x1, y1, z), F.p(x0, y1, z)]; c = (q[0] + q[2]) / 2
     sign(t, c, 0.0, round(abs(x1 - x0), 3), round(y1 - y0, 3), bg="#d3d4d2", fg=fg, atlas=1, road=[[round(float(v), 3) for v in p] for p in q], **kw)
@@ -1399,7 +1404,7 @@ def shutter(F, x0, x1, y0, y1, base_="#a9adad", stripes=()):
     for x in (x0 - .05, x1 + .05): F.box(W, x - .04, x + .04, y0, y1, .0, .08, M("#6d7272", "plain"))
 def aircon(F, x, y, z=.0): F.box(W, x, x + .85, y, y + .62, z + .05, z + .42, M("#dddcd4", "plain")); r = Fr(F.uv(0, z + .425), F.a); disc(DT, r, x + .34, y + .31, .004, .24, M("#8f9290", "plain")); disc(DT, r, x + .34, y + .31, .008, .07, M("#cfcfc8", "plain"))
 def pipe(F, x, y0, y1, c="#d4d6d3"): W.cyl(tuple(F.uv(x, .07)), .045, .045, y0, y1, M(c, "plain"), seg=7)
-def wall_sign(F, t, x0, x1, y0, y1, bg, fg, z=.0, pad=.18): F.box(W, x0, x1, y0, y1, z, z + .14, M(bg, "plain")); letters(t, F, x0 + pad, x1 - pad, y0 + (y1 - y0) * .16, y1 - (y1 - y0) * .16, z + .146, fg=fg)
+def wall_sign(F, t, x0, x1, y0, y1, bg, fg, z=.0, pad=.18): REAL_NAME.get(t, t) and (F.box(W, x0, x1, y0, y1, z, z + .14, M(bg, "plain")), letters(t, F, x0 + pad, x1 - pad, y0 + (y1 - y0) * .16, y1 - (y1 - y0) * .16, z + .146, fg=fg))
 # 집 1: 잿빛 이층 설비 가게
 F, L, G = old_house(-70.0, -62.5, 8.0, 6.7, M("#d6d5d0", "stucco"), 2, cornice=.5)
 win(F, 1.9, 7.2, G + 4.0, G + 5.6, "#5b4c42", 3, gl=M("#39454c", "plain")); F.box(DT, 1.9, 7.2, G + 4.55, G + 4.62, .055, .075, M("#5b4c42", "plain")); win(F, .75, 1.35, G + 4.9, G + 5.5, "#8d8a84", 0)
@@ -1476,7 +1481,7 @@ F, L, G = west_front(-33.6, -18.6, 13.6, 13.0, M("#857d78", "panel")); F.box(W, 
 F.box(W, 1.6, 9.2, G + 4.6, G + 6.9, .0, .05, C["glassd"]); F.box(W, 1.6, 9.2, G + 7.6, G + 9.6, .0, .05, M("#8fa4a6", "plain")); F.box(W, 5.0, 9.2, G + 10.5, G + 12.2, .0, .05, C["glassd"]); F.box(W, 1.2, 9.6, G + 9.7, G + 10.35, .0, .55, M("#4a4643", "plain")); wall_sign(F, "가정의학과 의원", 1.9, 9.0, G + 9.72, G + 10.3, "#33383c", "#e9eef0", z=.55)
 for k in range(6): x = 1.6 + 7.6 * k / 5; F.box(DT, x - .035, x + .035, G + 4.6, G + 9.6, .05, .08, M("#2e3032", "plain"))
 F.box(W, 1.4, 9.4, G + 6.95, G + 7.55, .0, .12, M("#2b2d2f", "plain")); letters("소아과 · 내과 · 치과", F, 2.2, 8.6, G + 7.05, G + 7.45, .126, fg="#eceeea"); F.box(W, 10.4, 13.2, G + 4.2, G + 12.3, .0, .20, M("#3d3a39", "plain"))
-for k, ch in enumerate("맑은안과"): letters(ch, F, 11.1, 12.5, G + 10.75 - 1.45 * k, G + 12.05 - 1.45 * k, .206, fg="#f2f2ef")
+for k, ch in enumerate("다본안과"): letters(ch, F, 11.1, 12.5, G + 10.75 - 1.45 * k, G + 12.05 - 1.45 * k, .206, fg="#f2f2ef")
 letters("우현 메디컬", F, 2.2, 8.4, G + 12.4, G + 13.3, .012, fg="#e6e7e4"); wall_sign(F, "동네 약국", 5.0, 9.9, G + 3.0, G + 4.1, "#2b3f9c", "#f5f6f8", pad=.9); wall_sign(F, "안경점", .3, 4.8, G + 3.0, G + 4.1, "#2d2f31", "#f0f0ec", pad=1.2); wall_sign(F, "맑은 안과 의원", 10.1, 14.7, G + 3.0, G + 4.1, "#2b3f9c", "#f5f6f8")
 for a, b in ((.4, 4.6), (5.1, 9.7), (10.2, 14.6)): F.box(W, a, b, G + .05, G + 2.95, .0, .05, M("#b9c0c2", "plain")); F.box(W, a + .08, b - .08, G + .45, G + 2.85, .05, .06, C["glassd"]); WARM.append(sp(*F.p((a + b) / 2, G + 1.7, .5))); [F.box(DT, x - .03, x + .03, G + .45, G + 2.85, .06, .08, M("#b9c0c2", "plain")) for x in np.linspace(a, b, 4)[1:-1]]
 for x in (11.0, 12.1, 13.2): win(F, x - .28, x + .28, G + 12.45, G + 13.25, "#8f8d8a", 0)

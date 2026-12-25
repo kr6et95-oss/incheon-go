@@ -305,7 +305,7 @@ def platform_station(name, s, L, Wd, off, floors, wall, wall2, roof_green=False,
         for u in np.linspace(-L / 2, L / 2, int(L / 3) + 1):
             m.beam(W(u, vv, h + 0.75), W(u, vv, h + roof_h), 0.12, 0.12, C["mull"])
         o_ = 1 if vv > mid else -1                                                         # (다듬기) 걸레받이 판·가운데 가로살·위 보, 승강장 판 옆 주황 띠
-        oriented_box(m, W, -L / 2, L / 2, min(vv, vv + o_ * 0.08), max(vv, vv + o_ * 0.08), h + 0.75, h + 1.15, C["station2"], top=C["mull"])
+        oriented_box(m, W, -L / 2, L / 2, min(vv + o_ * 0.02, vv + o_ * 0.10), max(vv + o_ * 0.02, vv + o_ * 0.10), h + 0.75, h + 1.15, C["station2"], top=C["mull"])
         m.beam(W(-L / 2, vv + o_ * 0.03, h + 2.3), W(L / 2, vv + o_ * 0.03, h + 2.3), 0.07, 0.07, C["mull"])
         oriented_box(m, W, -L / 2 - 0.1, L / 2 + 0.1, min(vv, vv + o_ * 0.2), max(vv, vv + o_ * 0.2), h + roof_h - 0.12, h + roof_h + 0.12, C["white2"])
         m.quad(W(-L / 2, vv + o_ * 0.02, h - 0.2), W(L / 2, vv + o_ * 0.02, h - 0.2), W(L / 2, vv + o_ * 0.02, h + 0.2), W(-L / 2, vv + o_ * 0.02, h + 0.2), C["orange"])

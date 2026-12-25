@@ -1345,7 +1345,7 @@ def facade(mm, w, style, k, floors_h, top_h, rname=""):
         if near: bordered_sign(mm, 0, 3.02, w - 0.3, 0.83, 0.13, sign, GOLD if k % 5 != 1 else hexcol("#e9e1cc"), depth=0.14, bw=0.07)   # 가로 간판 (금테)
         else: mm.box((0, 3.02, 0.2), (w - 0.3, 0.83, 0.14), sign)
         name = ("화덕만두","공갈빵","월병","탕후루","자장면","만두")[k % 6]
-        if RNAMES.ok: _hit = RNAMES.near(*CUR_AT[0], 14.0) if CUR_AT[0] is not None else None; name = _hit[0].split()[0][:8] if _hit else ""                 # 실제 가게 이름만(없으면 이름 없는 간판판)
+        if RNAMES.ok: name = ""                                                                          # 먼 가게: 지어낸 글씨를 쓰지 않아요
         if not name: rname = rname or "-"
         size = min(.49,(w-.72)/(1.22*max(1,len(name))))
         gc = hexcol("#fff2bc") if k % 5 != 3 else hexcol("#fffbea")
@@ -1492,7 +1492,7 @@ def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind
                 u = (q + 0.5) * bw; p = a + t_ * u; y0 = max(yb + 0.2, H1(*(p + nn * 1.5)))
                 k = rnd.i(97)
                 sub = Mesh()
-                market = style=="cn" and -39<p[0]<145 and abs(p[1]-(p[0]*.075-9))<15 and bw>3.3
+                market = not RNAMES.ok and style=="cn" and -39<p[0]<145 and abs(p[1]-(p[0]*.075-9))<15 and bw>3.3
                 if market: k = int((p[0]+42)/4.7) + (3 if nn[1]>0 else 0)
                 facade(sub,bw-.1,style,k,Ht,top-y0,rname="market" if market else "")
                 if style=="mural":

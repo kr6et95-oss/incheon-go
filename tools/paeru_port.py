@@ -120,7 +120,7 @@ def make(g):
     for i, u in enumerate(S["quay_rest"]):
         o = clear_lane(u, (9.0, 7.0, 5.4, 12.0, 14.5, 17.0), 2.4)
         if o is not None: p, d = qd(u, o); rest(*p, d, i)
-    for (u, off, col, nm) in S["trucks"]: p, d = qd(u, off); truck(*p, -d if (np.array([-d[1], d[0]]) @ (np.array(Q.interpolate(u).coords[0]) - p)) < 0 else d, col, nm)
+    for (u, off, col, nm) in [] if S.get("real") else S["trucks"]: p, d = qd(u, off); truck(*p, -d if (np.array([-d[1], d[0]]) @ (np.array(Q.interpolate(u).coords[0]) - p)) < 0 else d, col, nm)
     for (x, z), yaw, w_, tx, sb in S["boards"]:                              # 안내판
         f = Fr((x, z), (math.cos(yaw), math.sin(yaw))); yy = hf(x, z) + .1; [f.box(G, a - .06, a + .06, yy - .2, yy + 2.2, -.06, .06, PL("#4b5459")) for a in (-w_ / 2, w_ / 2)]; f.box(G, -w_ / 2 - .1, w_ / 2 + .1, yy + .95, yy + 2.25, -.05, .05, PL("#e9ece8"), skip="")
         for bk in (False, True): W.sign(f, 0, yy + 1.6, .07 if not bk else -.07, w_, 1.2, tx, ("#173f66", "#ffffff"), sub=sb, back=bk)
@@ -175,17 +175,17 @@ def make(g):
         f.box(G, -1.35, 1.35, yy, yy + .82, .55, 1.3, PL("#efe9dc"), top=M("#b98a5a", "wood")); f.box(G, -1.4, 1.4, yy + .02, yy + .8, 1.3, 1.33, c, skip="b"); post(x, z, 1.7, yy)
         for j in range(6): a, b = f.uv(-1.1 + .44 * j, .92 + .12 * (j % 2)); K.cone_(DT, a, b, yy + .82, .15, .12, .16 + .05 * (j % 3), PL(("#d9534a", "#e8a33a", "#7fa24a", "#f2e4c4", "#8a5aa0", "#c98a5a")[(i + j) % 6]), n=8)
         f.box(DT, -1.3, 1.3, yy + .1, yy + .75, -1.35, -.95, M(("#a98458", "#8a6a4a", "#b99a6a")[i % 3], "wood")); W.sign(f, 0, yy + 2.17, 1.68, 1.9, .34, S["tentn"][i % len(S["tentn"])], ("#fbf7ea", "#4a3322"))
-    m0 = np.array(S["bazaar"]); ni = 0
-    for side in (-1, 1):
+    m0 = np.array(S["bazaar"]); ni = 0; mk_ = not S.get("real")                 # 지어낸 먹거리 트럭과 천막 장터는 실제 자료를 쓰는 동네에 세우지 않아요
+    for side in (-1, 1) if mk_ else ():
         for k in range(6):
             q = m0 + na * (k - 2.5) * 5.2 + ta * side * 5.6
             if free(*q, 2.6): tent(*q, na * side, ni); ni += 1
-    for k in range(5):                                                       # 장터 가운데 높은 식탁과 의자, 작은 등줄
+    for k in range(5) if mk_ else ():                                        # 장터 가운데 높은 식탁과 의자, 작은 등줄
         q = m0 + na * (k - 2) * 5.2
         if not free(*q, 1.2): continue
         yy = hf(*q) + .05; K.cone_(G, *q, yy, .05, .05, 1.0, PL("#8a8f92"), n=6); K.cone_(G, *q, yy + .72, .62, .62, .06, M("#b98a5a", "wood"), n=14); post(*q, .7, yy); [K.cone_(DT, q[0] + 1.0 * math.cos(v), q[1] + 1.0 * math.sin(v), yy, .19, .19, .45, PL(("#d9694f", "#3f8f8a")[k % 2]), n=8) for v in (0.4, 2.0, 3.6, 5.2)]
     ends_ = [m0 + na * 15.6 * sg for sg in (-1, 1)]
-    for sd in (-1, 1):
+    for sd in (-1, 1) if mk_ else ():
         pz = [m0 + na * u * 7.8 + ta * sd * 2.4 for u in (-2, -1, 0, 1, 2)]
         for q in pz: yy = hf(*q); K.cone_(DT, *q, yy, .05, .04, 4.3, PL("#5a6266"), n=6); post(*q, .16, yy)
         for a, b in zip(pz[:-1], pz[1:]):

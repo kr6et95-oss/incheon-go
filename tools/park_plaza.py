@@ -332,7 +332,7 @@ def cafe(G, NL):
         if k < 6:
             (x1, y1, z1) = FP[k + 1]; g_ = lambda h: ((x, y_ + h, z), (x1, y1 + h, z1)); S.beam(*g_(.755), .05, .95, hexcol(("#e9e4d6", "#d9c68f", "#e3e6e4", "#c9d6d8", "#e9e4d6", "#dccfae")[k])); S.beam(*g_(1.31), .08, .07, wh)
     place(m, B, c[0], y, c[1], ya); place(MD, S, c[0], y, c[1], ya); place(NL, N_, c[0], y, c[1], ya); p = c + f * .42
-    G["SIGNS"].append(dict(at=[float(p[0]), y + 3.22, float(p[1])], yaw=ya, w=2.6, h=.5, t="공원 카페", bg="#ecebe6", fg="#26282a", edge="#ecebe6")); G["mark_poly"](np.array([a - t * 2.8, b + t * 4.6, b + t * 4.6 - f * 7, a - t * 2.8 - f * 7]))
+    G["SIGNS"].append(dict(at=[float(p[0]), y + 3.22, float(p[1])], yaw=ya, w=2.6, h=.5, t="카페", bg="#ecebe6", fg="#26282a", edge="#ecebe6")); G["mark_poly"](np.array([a - t * 2.8, b + t * 4.6, b + t * 4.6 - f * 7, a - t * 2.8 - f * 7]))
     return [float(c[0] + f[0] * 1.5), float(c[1] + f[1] * 1.5)]
 
 

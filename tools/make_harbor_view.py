@@ -176,13 +176,20 @@ APT = ["#efeae0", "#e9e4da", "#f2efe8", "#dfe2e0"]; LOW = ["#d9cbb5", "#c9b9a4",
 ROOF_I = ["#4f7fa6", "#7a8b95", "#a9b0ae", "#b7b3a6", "#3f6f95", "#8fa0a4"]; ROOF_L = ["#6c9a76", "#5f8f6b", "#9b9a93", "#8b8b86", "#a7a297", "#7c9f85"]; ROOF_H = ["#a4523f", "#8d4536", "#4d6f93", "#5f6468", "#7a4a3c", "#3f5f7d"]
 pick = lambda L: C(L[rng.integers(len(L))])
 nb = 0
+_rf = os.path.join(HERE, "data", "real_harbor.json"); REAL = os.path.exists(_rf)
+if REAL:                                                                                                 # 실제 건물 자료(국토교통부 GIS건물통합정보)로 바꾸고, 지도에만 있는 건물은 남겨요
+    from shapely import STRtree
+    RB = [b for b in json.load(open(_rf, encoding="utf-8"))["b"]]; RP = [Polygon(b[7]).buffer(0) for b in RB]; RT = STRtree(RP); KD = {"공동주택": "apartments", "공장": "industrial", "창고시설": "warehouse", "위험물저장및처리시설": "industrial", "자동차관련시설": "warehouse"}
+    keep_ = [b for b in D["buildings"] if len(b[4]) > 3 and (lambda P: P.is_valid and P.area > 0 and sum(RP[int(i)].intersection(P).area for i in RT.query(P)) < P.area * .15)(Polygon(b[4]).buffer(0))]
+    kind_ = lambda b: "industrial" if b[0] not in ("공동주택", "단독주택") and KD.get(b[0]) != "apartments" and KD.get(b[0]) else ("apartments" if b[0] == "공동주택" and b[3] > 5 else "house")
+    D["buildings"] = keep_ + [[kind_(b), b[5], str(b[4]) if b[4] > 2.4 else "", str(b[3]) if b[3] else "", [list(q) for q in b[7]] + [list(b[7][0])]] for b in RB]; print("real buildings", len(RB), "osm kept", len(keep_))
 for kind, name, hh, lv, R in D["buildings"]:
     P = Polygon(R).buffer(0)
     if P.is_empty or P.geom_type != "Polygon": continue
     c = P.centroid
     if SCENE.buffer(2).intersects(P) or name in ("월미전망대",): continue
     far = math.hypot(c.x - 330, c.y - 10)
-    if P.area < (60 if far < 900 else 140 if far < 1600 else 260): continue
+    if P.area < ((36 if far < 700 else 60 if far < 1100 else 110 if far < 1700 else 220) if REAL else 60 if far < 900 else 140 if far < 1600 else 260): continue
     g = ground(c.x, c.y); obs = float(gridval(DSM, c.x, c.y)) - float(gridval(GND, c.x, c.y))
     try: h = float(hh)
     except ValueError: h = float(lv) * 3.1 + 1 if lv.isdigit() else float(np.clip(obs * 1.1, 5, 46))
@@ -199,6 +206,7 @@ for e in D["buildings"]: do.polygon(p1(Polygon(e[4]).buffer(2).exterior.coords) 
 OA = np.array(OCC); hc = 0
 for k, r in D["roads"]:
     if k not in ("residential", "tertiary", "unclassified", "living_street", "secondary", "primary"): continue
+    if REAL: break                                                                                       # 실제 자료가 있으면 지어내지 않아요
     L = LineString(r); n = int(L.length / 13)
     for s in range(n):
         p = L.interpolate(s * 13 + 6); q = L.interpolate(min(L.length, s * 13 + 7)); t = np.array([q.x - p.x, q.y - p.y]); t /= np.hypot(*t) + 1e-9; nn = np.array([-t[1], t[0]])

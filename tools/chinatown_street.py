@@ -59,7 +59,7 @@ def build(G):
     F = block(rect((47.3, -15.3), (52.9, -14.9), 14), 7.4, "#b5533c", parapet=.35, name="쥬라카페")       # 붉은 벽돌 2층, 초록 아래층
     F.slab(-2.8, 2.8, 3.4, 5.9, 0, .25, "#cfcbc2"); F.slab(-2.8, 2.8, 5.9, 6.15, 0, .42, "#3d4046")
     for k in (-1, 0, 1): F.disc(k * 1.75, 4.85, .27, .78, "#8f3f30", 20, (.66, "#2f4a55"))
-    F.text(0, 3.75, 5.2, .6, "자유공원 PC방", .29, "#cfcbc2", "#75716a"); F.shop(-2.2, 2.2, 2.1, "#1d7a55"); F.pillars((-2.6, -1.2, 2.6), 2.6, "#1c9061", r=.2, d=.35, base=False); F.board(.2, 2.3, 4.6, 1.0, "공원 카페", "#188a5c", "#f4edc2", "#0f6d47", d=.3)
+    F.text(0, 3.75, 5.2, .6, "자유공원 PC방", .29, "#cfcbc2", "#75716a"); F.shop(-2.2, 2.2, 2.1, "#1d7a55"); F.pillars((-2.6, -1.2, 2.6), 2.6, "#1c9061", r=.2, d=.35, base=False); F.board(.2, 2.3, 4.6, 1.0, "쥬라옵티크", "#188a5c", "#f4edc2", "#0f6d47", d=.3)
     F.window(-2.4, .4, 6.3, 7.2, "#3b3b3c"); F.done(); plain(F.side(1), 2, "#4a4a4a"); plain(F.side(3), 2, "#4a4a4a", skip=1)
 
     F = block(rect((62.6, -9.4), (74.0, -8.8), 9), 6.4, "#eae7df", parapet=.1, roof="#3a3d42", name="커피")     # 흰 벽돌 2층 커피집
@@ -273,7 +273,7 @@ def build(G):
     return lots.log
 
 
-PASTEL = ((24.6, 31.2, "#8b9092", "혜비치 주얼리공방", "#f2f2ee", "#eec12e", 6.8), (31.6, 37.8, "#d59ab4", "향기공방", "#7c4f8f", "#b7487a", 7.2), (38.2, 43.6, "#a9c4cc", "개항로 과자점", "#f2f2ee", "#3a5f86", 6.6))
+PASTEL = ((24.6, 31.2, "#8b9092", "해비치주얼리공방", "#f2f2ee", "#eec12e", 6.8), (31.6, 37.8, "#d59ab4", "보이명차", "#7c4f8f", "#b7487a", 7.2), (38.2, 43.6, "#a9c4cc", "고문진보", "#f2f2ee", "#3a5f86", 6.6))
 
 
 def gonghwa(G, poly, a, b, nn):
@@ -321,7 +321,7 @@ NAMES = {"cn": ("양꼬치", "마라탕", "왕만두", "중화요리", "월병 �
 TONES = {"cn": (("#b0553c", 1), ("#8c4a3a", 1), ("#d9cdb6", 0), ("#a9a49a", 2), ("#6f5140", 3), ("#e6e0d2", 2), ("#9a6a50", 1), ("#c3a988", 0)),
          "kr": (("#d8d0c0", 0), ("#a7614a", 1), ("#c4bfb5", 2), ("#e3ded3", 2), ("#b9a58e", 0), ("#9aa3a3", 2), ("#8f5f4c", 1), ("#cdb9a2", 0)),
          "jp": (("#6a4c38", 3), ("#d6cdbb", 0), ("#7a5a44", 3), ("#8d4b3b", 1), ("#c8bda8", 0), ("#5c4434", 3))}
-ACCENT = {"cn": ("#9c2430", "#1f6f58", "#a8342a", "#7c2430", "#2b5f9a"), "kr": ("#2f5f8f", "#3d7a5a", "#8a3b3f", "#4b5257", "#b5702e", "#5a4a7a"), "jp": ("#3a2c24", "#2f4a44", "#5a2f2a", "#3a3f44")}
+ACCENT = {"cn": ("#9c2430", "#1f6f58", "#a8342a", "#7c2430", "#2b5f9a"), "kr": ("#2f5f8f", "#3d7a5a", "#8f2436", "#4b5257", "#b57a34", "#5a4a7a"), "jp": ("#3a2c24", "#2f4a44", "#5a2f2a", "#3a3f44")}
 
 
 def tone(style, x, z):
@@ -348,7 +348,7 @@ def generic(F, style, mat, wall, floors, fh=3.2):
         if style == "jp":
             F.shop(a + .15, b - .15, 2.35, "#4a3626"); F.eave(a - .1, b + .1, 3.25, 1.0, TILE_K, TILE_K2, drop=.42); name and F.board(c, 3.3, min(W_ - .4, .55 * len(name) + .9), .62, name, "#e9dfc8" if light else "#33271f", "#33271f" if light else "#ecdcb4", d=.1)
         else:
-            F.shop(a + .15, b - .15, 2.45, pick(("#3b4146", "#6b3d2a", "#8a9196", ac))); (F.board if name else lambda *a_, **k_: F.slab(a, b, 2.72, 2.9, 0, .12, ac))(c, 2.72, W_ - .1, .82, name, bg, fg, ac if light else None, d=.14, depth=.16)
+            F.shop(a + .15, b - .15, 2.45, pick(("#3b4146", "#5e4030", "#8a9196", ac))); (F.board if name else lambda *a_, **k_: F.slab(a, b, 2.72, 2.9, 0, .12, ac))(c, 2.72, W_ - .1, .82, name, bg, fg, ac if light else None, d=.14, depth=.16)
             if r.random() < .7: F.awning(a, b, 2.72, .9 + r.random() * .5, pick(ACCENT[style]), drop=.36, stripe=pick((None, "#efe9dc")))
             elif style == "cn": F.eave(a - .1, b + .1, 4.1, .8, TILE_K, TILE_K2, drop=.4)
         if style != "jp" and r.random() < .4 and F.h > 6.2 and name and len(name) < 9: F.blade(b - .25, 3.8, .75, min(2.4, .6 * len(name) + .5), name.replace(" ", ""), bg, fg, ac)
