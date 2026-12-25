@@ -51,7 +51,7 @@ def merge_osm(D, key="harbor"):
     for i_, b in enumerate(J["b"]):
         x, z = b[7][0]; k_ = LK.get(i_) or {}
         if k_.get("gone"): continue
-        if k_.get("fl") and abs(k_["fl"] - (b[3] or k_["fl"])) <= 3: b = [*b[:3], int(k_["fl"]), *b[4:]]
+        if k_.get("fl") and not (k_.get("lo") and b[3]) and abs(k_["fl"] - (b[3] or k_["fl"])) <= 3: b = [*b[:3], int(k_["fl"]), *b[4:]]
         if not (bx[0] < x < bx[2] and bx[1] < z < bx[3]): continue
         p = poly(b[7])
         if p.is_empty or p.geom_type != "Polygon" or p.area < 12 or any(KP[int(i)].intersection(p).area > p.area * .2 for i in T.query(p)): continue

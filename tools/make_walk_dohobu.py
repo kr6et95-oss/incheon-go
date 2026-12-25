@@ -688,6 +688,14 @@ for x0, x1, z0, z1, hy in TIERS:                                                
     for _ in range(70):
         x, z = R.u(x0 + .5, x1 - .5), R.u(z0 + .2, z1 - .5)
         if abs(x - cx) > 3.6: (wildflower if R.chance(.10) else tuft)(DT, x, hy(x, z), z, R, R.pick([H_("#8aa552"), H_("#77953f"), H_("#a3a052")]))
+# 길가 담: 거리 사진 그대로, 정문 양옆으로 사괴석 담(어른 키보다 조금 높게)이 앞마당을 두르고 그 바깥에 낮은 나무가 있어요
+for P_ in ([(-19.2, 68.3), (-9.0, 68.3), (-8.0, 67.0)], [(2.2, 67.0), (3.2, 68.3), (76.0, 68.3)]): tile_wall(W, P_, yf, 1.95, .44, body=E["sago"], step=2.0)
+def gate_board(x0, x1, z):
+    """정문 왼쪽 안내판: 붉은 기둥 사이 흰 판 셋, 위에 작은 기와지붕"""
+    y = yf(x0, z); tile_wall(W, [(x0 - .3, z), (x1 + .3, z)], lambda x, z_: y, 2.45, .10, body=M("#6a3b30", "wood"), step=2.0, capw=.62); w = (x1 - x0) / 3
+    for k in range(4): box(W, x0 + k * w - .11, x0 + k * w + .11, y - .3, y + 2.42, z - .12, z + .16, M("#7a2f28", "wood"))
+    for k in range(3): box(W, x0 + k * w + .2, x0 + (k + 1) * w - .2, y + .75, y + 1.95, z + .04, z + .10, H_("#eef0ee"))
+gate_board(-17.6, -11.2, 69.35)
 for x in np.arange(-19, 75, 1.0):                                              # 앞마당 끝의 낮은 울타리 나무(정문 자리는 비워요)
     if not -8.4 < x < 2.4: bush_mark(W, x, yf(x, 69.0) - .02, min(69.2, RZ(x) - RW / 2 - SW - .5), .52, "shrub")
 for x, z in [(x, 33.5 + .2) for x in (-12, -10, -7, -4.4, 16.4, 19, 21.5)] + [(x, 31.0) for x in (-9.0, -6.2, 16.8, 20.0)] + [(-12.8, z) for z in (26.0, 28.0)] + [(62.6, z) for z in (13.0 + 5, 19.6, 31.2)] + [(27.4, z) for z in (17.8, 26.2, 28.4)]: bush(x, z, R.u(.42, .6), R.pick(["shrub", "shrub", "grass"]))

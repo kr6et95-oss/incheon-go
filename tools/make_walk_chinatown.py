@@ -41,7 +41,7 @@ OX0, OX1, OZ0, OZ1 = -160.0, 560.0, -160.0, 380.0          # 땅 전체 (높이 
 IX0, IX1, IZ0, IZ1 = -150.0, 520.0, -150.0, 330.0          # 자세히 만드는 곳 (2026-12-14: 자유공원 꼭대기·맥아더 동상까지 넓혔어요)
 C = {k: hexcol(v) for k, v in dict(
     back="#a9a296", back2="#9f9889", grass="#7fa35a", grass2="#6f9550", brick="#b87565", brick2="#aa6a5b", sett="#b0a89c", sett2="#a39b8f", cobble="#8f8d8c",
-    cobble2="#7f7d7d", conc="#b9b2a6", conc2="#aaa397", asph="#77756f", asph2="#6d6b66", step="#c3bcae", step2="#b5ae9f",
+    cobble2="#7f7d7d", conc="#b9b2a6", conc2="#aaa397", asph="#56585c", asph2="#4d4f53", step="#c3bcae", step2="#b5ae9f",
     plaza="#b2a894", plaza2="#a69c88", line="#eeeeea", yline="#e2b23a", glass="#3f5664", glass2="#4d6570", lit="#ecd9a2").items()}
 
 # ── 장식 도우미 (2026-12-12 손질: 테두리·창틀·처마·난간을 사진처럼) ─────────────────────
@@ -1081,7 +1081,7 @@ def trim_steps(P, me):
     Q = Q[k[0]:k[-1] + 1]; L = np.r_[0, np.cumsum(np.hypot(*np.diff(Q, axis=0).T))]
     if L[-1] < 1.6: return P
     t = np.linspace(0, L[-1], max(3, int(round(L[-1] / 2)) + 1)); return np.c_[np.interp(t, L, Q[:, 0]), np.interp(t, L, Q[:, 1])]
-ROADSEEN = {}; ST_FENCE = []; _ST = [q for q in (json.load(open(os.path.join(HERE, "data", "looks_harbor.json"), encoding="utf-8")).get("st") or []) if len(q) > 6]; C["redroad"], C["redroad2"] = hexcol("#94564c"), hexcol("#8d5147")
+ROADSEEN = {}; ST_FENCE = []; _ST = [q for q in (json.load(open(os.path.join(HERE, "data", "looks_harbor.json"), encoding="utf-8")).get("st") or []) if len(q) > 6]; C["redroad"], C["redroad2"] = hexcol("#8f6a62"), hexcol("#8a665e")
 def seen_st(x, z, t):
     """거리 사진을 본 자리 가운데 17 m 안, 같은 방향인 것"""
     b = min(_ST, key=lambda q: (q[0] - x) ** 2 + (q[1] - z) ** 2, default=None)
@@ -1473,11 +1473,13 @@ def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind
     CUR_AT[0] = tuple(np.mean(np.asarray(poly, float), 0))
     """poly = [(x, z)], fronts = {변 번호: 길 높이}. 비탈에선 낮은 쪽 벽이 땅 아래까지 내려가요."""
     poly = [tuple(map(float, p)) for p in poly]; n = len(poly)
+    look_ = STREET.LOOKS_.at(poly) if style != "mural" else None; style = "cn" if look_ and look_.get("st") == "cn" else style      # 거리 사진에서 중국식으로 꾸민 집
     g = H(np.array([p[0] for p in poly]), np.array([p[1] for p in poly])); yb = float(g.min()) - 0.8; gt = float(g.max())
     levels = max(1, min(levels, int((view_top(np.mean([p[0] for p in poly]), np.mean([p[1] for p in poly]), 2.2) - gt - 3.6) // 3.2) + 1))   # 공원 전망을 가리지 않게
     fh = 3.2; Ht = (3.8 if style == "cn" else 3.4) + (levels - 1) * fh; top = gt + Ht
     mat = 0
-    look_ = STREET.LOOKS_.at(poly) if style != "mural" else None; STREET.LOOK[0] = look_                       # 거리 사진을 보고 적어 둔 벽이 있으면 그 색과 재료로
+    cng_ = [n_ for n_ in look_.get("signs", {})][:1] or [""] if look_ and look_.get("st") == "cn" and look_.get("win") in ("curtain", "strip") and look_.get("m") in ("panel", "glass", "tile", "stucco") and hexcol(look_["w"])[0] > 1.6 * hexcol(look_["w"])[1] else None
+    STREET.LOOK[0] = look_                       # 거리 사진을 보고 적어 둔 벽이 있으면 그 색과 재료로
     if look_ and look_.get("w"): _c, mat = look_.get("w2") or look_["w"], STREET.LOOKS_.MAT.get(look_.get("m2") or look_.get("m"), 0); wall = hexcol(_c)
     if wall is None and style in STREET.TONES: _c, mat = STREET.tone(style, *np.mean(poly, 0)); wall = hexcol(_c)
     wall = wall if wall is not None else hexcol(rnd.pick(WALLS[style])); trim = shade(wall, 0.25) if style != "jp" else hexcol("#4a3a2e")
@@ -1505,6 +1507,9 @@ def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind
         t_ = d / L; nn = np.array([t_[1], -t_[0]]) * sg                                                    # 바깥쪽
         yaw = math.atan2(nn[0], nn[1]); enear = near and near_walk(*((a + b) / 2 + nn * 1.0), r=14.0)     # 걷는 길 쪽을 보는 벽만 창틀까지
         far_ = not near_walk(*((a + b) / 2 + nn * 1.0), r=60.0) and not near_walk(cx, cz, r=60.0)          # 걷는 길에서 60 m 넘게 먼 건물(공원에서 내려다보는 지붕 바다): 가게 앞면 대신 창 줄만 (세모 아끼기)
+        if cng_ and L > 3.0 and not far_ and not any(_occ(a + t_ * L * k_ + nn * 1.0) for k_ in (.2, .5, .8)):      # 통유리 중국음식점: 드러난 벽마다 붉은 기둥과 유리
+            A_, B_ = (a, b) if np.dot([-t_[1], t_[0]], nn) > 0 else (b, a); y0 = max(yb + .2, max(H1(*(A_ + (B_ - A_) * k_ + nn * .8)) for k_ in (.1, .5, .9)) - .04)
+            if top - y0 > 2.9: E_ = STREET.Front(globals(), A_, B_, y0, top - y0); STREET.cnglass(E_, max(1, int((top - y0 + .4) / fh)), [v for v in cng_ if v] if i in fronts else []); E_.done(); continue
         if i in fronts and not far_:                                                                     # 길 쪽: 칸마다 그 자리 땅 높이에 가게 앞면
             nb = max(1, int(L / 4.2)); bw = L / nb
             if style in ("cn", "kr", "jp") and (enear or near_walk(*((a + b) / 2 + nn * 1.0), r=64.0)):                                                # 보통 가게: 자리마다 다른 앞면 (chinatown_street.generic)
@@ -1586,13 +1591,15 @@ def draw_building(poly, levels, style, fronts, detail=True, wall=None, roof_kind
                 wbox(MD, a, t_, nn, 0.0, L, top - 0.53, top - 0.47, -0.02, 0.08, GOLD, sides=False)
     # 지붕 위
     area = abs(0.5 * sum(poly[i][0] * poly[(i + 1) % n][1] - poly[(i + 1) % n][0] * poly[i][1] for i in range(n)))
+    _lr = (look_ or {}).get("roof") or ""; roof_ = hexcol(_lr.split(":")[1]) if ":#" in _lr and area < 900 and (style == "cn" or _lr.startswith("tile")) and area > .8 * shapely.Polygon(poly).minimum_rotated_rectangle.area else None
     if plain: roofed = True
-    elif style == "cn" and n == 4 and area < 260 and rnd.chance(0.45):                                     # 초록·노란 기와 지붕
-        e = [np.hypot(poly[(i + 1) % 4][0] - poly[i][0], poly[(i + 1) % 4][1] - poly[i][1]) for i in range(4)]
-        i = int(np.argmax(e)); d = np.array(poly[(i + 1) % 4]) - np.array(poly[i]); yaw_r = -math.atan2(d[1], d[0])
-        tile = (hexcol("#2f7a5a"), hexcol("#3a8a66")) if rnd.chance(0.6) else (hexcol("#f9b631"), hexcol("#e3901b"))
+    elif (look_ is None or roof_ is not None) if style == "cn" and n == 4 and area < 260 and rnd.chance(0.45) else roof_ is not None:      # 초록·노란 기와 지붕(거리 사진에서 본 집은 본 대로)
+        R4 = poly if n == 4 else [tuple(v) for v in shapely.Polygon(poly).minimum_rotated_rectangle.exterior.coords[:4]]; cx, cz = np.mean([p[0] for p in R4]), np.mean([p[1] for p in R4])
+        e = [np.hypot(R4[(i + 1) % 4][0] - R4[i][0], R4[(i + 1) % 4][1] - R4[i][1]) for i in range(4)]
+        i = int(np.argmax(e)); d = np.array(R4[(i + 1) % 4]) - np.array(R4[i]); yaw_r = -math.atan2(d[1], d[0])
+        tile = (roof_, tint(roof_, .1)) if roof_ is not None else (hexcol("#2f7a5a"), hexcol("#3a8a66")) if rnd.chance(0.6) else (hexcol("#f9b631"), hexcol("#e3901b"))
         hanok_roof(m, cx, top + 0.45, cz, e[i] - 0.6, min(e[(i + 1) % 4], e[(i + 3) % 4]) - 0.6, yaw=yaw_r, rise=1.5, oh=0.7, tile=tile[0], tile2=tile[1],
-                   under=hexcol("#c8312c"), curl=0.55, ridge=hexcol("#c9a23a"), hip=False); roofed = True
+                   under=hexcol("#c8312c") if style == "cn" else hexcol("#8a7a66"), curl=0.55 if style == "cn" else .25, ridge=hexcol("#c9a23a") if style == "cn" else shade(tile[0], .2), hip=False); roofed = True
     elif style == "jp" and n == 4 and area < 300 and rnd.chance(0.6):                                    # 박공 기와지붕
         e = [np.hypot(poly[(i + 1) % 4][0] - poly[i][0], poly[(i + 1) % 4][1] - poly[i][1]) for i in range(4)]
         i = int(np.argmax(e)); A_, B_, C_, D_ = [np.array(poly[(i + j) % 4]) for j in range(4)]

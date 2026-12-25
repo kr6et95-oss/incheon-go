@@ -540,7 +540,7 @@ window.INCHEON_GO_WORLD = {
         ambience: "성당 종소리 공원 새들 사람들",
         // 먼 풍경은 차이나타운 장면의 것을 이 장면 좌표로 옮겨 써요: harborAt = [x, z, 돌림, 높이]. harborCut 안의 먼 땅은 비우고, harborDrop 안에 걸친 먼 건물은 통째로 빼요.
         townMinY: -26,      // 우현로 남쪽 네거리는 성당 언덕보다 22 m 넘게 낮아요
-        model: { url: "./assets/walk/dapdong.glb?v=20261225f", parts: "./assets/walk/dapdong-movers.glb?v=20261225f", town: "./assets/walk/dapdong-town.glb?v=20261225h", harbor: "./assets/walk/harbor.glb?v=20261225f", harborMap: "./assets/walk/harbor-map.webp?v=20261224a",
+        model: { url: "./assets/walk/dapdong.glb?v=20261225f", parts: "./assets/walk/dapdong-movers.glb?v=20261225f", town: "./assets/walk/dapdong-town.glb?v=20261225i", harbor: "./assets/walk/harbor.glb?v=20261225f", harborMap: "./assets/walk/harbor-map.webp?v=20261224a",
           harborAt: [-1080.9217, -364.3913, 0.1158, -24.73], harborCut: [[-125.25, -82.0], [64.0, -82.0], [64.0, 62.0], [-88.0, 62.0], [-163.07, 21.5]], harborDrop: [[-124.2, -80.5], [-161.22, 20.8], [-87.62, 60.5], [62.5, 60.5], [62.5, -80.5]], port: "dapdong", brightness: 1 },
         fragments: [
           { spot: "stairs", title: "답동 언덕", text: "성당은 '답동'이라는 동네의 언덕 위에 있어요. 옛날 이 근처에 논이 많아 '논골'이라 불렀는데, 그 이름을 한자로 바꾼 것이 '답동'이라고 전해져요.", michu: "계단 끝까지 올라가 보자! 언덕 위라서 탑이 훨씬 높아 보여." },
@@ -1001,7 +1001,7 @@ window.INCHEON_GO_WORLD = {
         start: "start", startLook: "gate", startPitch: .15,
         fwLift: 45,   // 불꽃놀이: 건물 위로 보이게 더 높이 쏘아요
         ambience: "차이나타운 골목 사람들",
-        model: { url: "./assets/walk/chinatown.glb?v=20261225f", parts: "./assets/walk/chinatown-movers.glb?v=20261225g", town: "./assets/walk/paeru-town.glb?v=20261225f", detail: "./assets/walk/chinatown-detail.glb?v=20261225g", detailLite: "./assets/walk/chinatown-detail-lite.glb?v=20261225g", harbor: "./assets/walk/harbor.glb?v=20261225f", harborMap: "./assets/walk/harbor-map.webp?v=20261224a", detailFar: 150, harborDrop: [[553.7,75.3],[687.9,115.5],[679.6,137.0],[694.4,155.0],[714.9,151.5],[731.2,131.5],[752.9,131.2],[774.1,120.4],[798.5,153.1],[808.7,160.3],[823.9,160.9],[834.2,149.9],[834.5,99.7],[827.5,64.0],[808.6,40.4],[793.5,33.0],[772.1,30.5],[782.0,14.4],[782.3,-1.2],[766.9,-15.2],[746.7,-11.2],[734.1,9.1],[701.1,32.5],[663.7,28.5],[604.2,34.1],[590.0,30.5],[556.2,33.2],[550.2,40.5],[550.0,68.5]], detailPhone: true, brightness: 0.95 },
+        model: { url: "./assets/walk/chinatown.glb?v=20261225i", parts: "./assets/walk/chinatown-movers.glb?v=20261225i", town: "./assets/walk/paeru-town.glb?v=20261225i", detail: "./assets/walk/chinatown-detail.glb?v=20261225i", detailLite: "./assets/walk/chinatown-detail-lite.glb?v=20261225i", harbor: "./assets/walk/harbor.glb?v=20261225f", harborMap: "./assets/walk/harbor-map.webp?v=20261224a", detailFar: 150, harborDrop: [[553.7,75.3],[687.9,115.5],[679.6,137.0],[694.4,155.0],[714.9,151.5],[731.2,131.5],[752.9,131.2],[774.1,120.4],[798.5,153.1],[808.7,160.3],[823.9,160.9],[834.2,149.9],[834.5,99.7],[827.5,64.0],[808.6,40.4],[793.5,33.0],[772.1,30.5],[782.0,14.4],[782.3,-1.2],[766.9,-15.2],[746.7,-11.2],[734.1,9.1],[701.1,32.5],[663.7,28.5],[604.2,34.1],[590.0,30.5],[556.2,33.2],[550.2,40.5],[550.0,68.5]], detailPhone: true, brightness: 0.95 },
         // 자유공원도 같은 장면이에요(아래 jayu-park 의 walk.scene). 맥아더 장군 동상은 지도 모형을 실제 자리·땅 높이에 세워요.
         neighbors: [{ id: "macarthur-statue", baseSpot: "mac-base", solid: true }],
         fragments: [
@@ -1066,7 +1066,7 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         ambience: "산꼭대기 바람 새소리 갈매기",
         solid: "nowalk-(stations|rail|props|city)",   // 풍경 조각이지만 역·기둥·집은 지나갈 수 없어요
-        model: { url: "./assets/walk/observatory.glb?v=20261225f", parts: "./assets/walk/observatory-movers.glb?v=20261225f", town: "./assets/walk/wolmi-town.glb?v=20261225f", brightness: 0.95 },
+        model: { url: "./assets/walk/observatory.glb?v=20261225f", parts: "./assets/walk/observatory-movers.glb?v=20261225f", town: "./assets/walk/wolmi-town.glb?v=20261225i", brightness: 0.95 },
         neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 1.35, dry: true }],
         fragments: [
           { spot: "f-peak", title: "월미산 꼭대기", text: "월미산은 높이 약 108 m의 작은 산이에요. 꼭대기에 서면 사방이 탁 트여서 인천항과 인천 시내, 서해 바다와 섬들이 한 바퀴 빙 둘러 보여요.", michu: "바깥 계단으로 전망대 꼭대기까지 올라가 보자!" },
@@ -1105,7 +1105,7 @@ window.INCHEON_GO_WORLD = {
         ],
         ambience: "월미도 바닷가 갈매기 바람 파도",
         solid: "nowalk-(stations|rail|props|city)",   // 풍경 조각이지만 역·기둥·집은 지나갈 수 없어요
-        model: { url: "./assets/walk/seatrain.glb?v=20261225f", parts: "./assets/walk/seatrain-movers.glb?v=20261225f", town: "./assets/walk/wolmi-town.glb?v=20261225f", brightness: 0.95 },
+        model: { url: "./assets/walk/seatrain.glb?v=20261225f", parts: "./assets/walk/seatrain-movers.glb?v=20261225f", town: "./assets/walk/wolmi-town.glb?v=20261225i", brightness: 0.95 },
         neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "wolmi-observatory", at: [-69.7, 746.5], lift: 93.65, clipR: 18 }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 1.35, dry: true }],
         fragments: [
           { spot: "f-park", title: "하늘을 달리는 바다열차", text: "월미바다열차는 2019년 10월 8일 문을 열었어요. 땅에서 7~18 m 높이의 철길 위로 월미도를 한 바퀴 도는 6.1 km 길이에요. 두 칸짜리 작은 열차는 전깃줄 없이 배터리로 달려요.", michu: "승강장에서 '바다열차 타기'를 눌러 봐! 맨 앞자리에 같이 타자." },
@@ -1138,7 +1138,7 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         ambience: "월미도 바닷가 갈매기 바람 파도 놀이공원",
         solid: "nowalk-(stations|rail|props|city)",   // 풍경 조각이지만 역·기둥·집은 지나갈 수 없어요
-        model: { url: "./assets/walk/themepark.glb?v=20261225f", parts: "./assets/walk/themepark-movers.glb?v=20261225f", town: "./assets/walk/wolmi-town.glb?v=20261225f", brightness: 0.95 },
+        model: { url: "./assets/walk/themepark.glb?v=20261225f", parts: "./assets/walk/themepark-movers.glb?v=20261225f", town: "./assets/walk/wolmi-town.glb?v=20261225i", brightness: 0.95 },
         neighbors: [{ id: "wolmi-observatory", at: [-69.7, 746.5], lift: 93.65, clipR: 18 }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 1.35, dry: true }],
         fragments: [
           { spot: "f-myland", title: "바닷가 놀이공원의 시작", text: "월미테마파크는 1992년 '마이랜드'라는 이름으로 문을 열었고, 2009년에 지금 이름으로 새로 열었어요. 바다 바로 앞에 있는 놀이공원이라 놀이기구를 타면 인천 앞바다와 오가는 배들이 한눈에 보여요." },
@@ -1337,7 +1337,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start", startLook: "front", startPitch: .10, startDistance: 8,
         ambience: "한옥 산 새소리 바람",
-        model: { url: "./assets/walk/dohobu.glb?v=20261225d", parts: "./assets/walk/dohobu-movers.glb?v=20261225d", town: "./assets/walk/dohobu-town.glb?v=20261225f", port: "dapdong", brightness: 0.95 },
+        model: { url: "./assets/walk/dohobu.glb?v=20261225i", parts: "./assets/walk/dohobu-movers.glb?v=20261225d", town: "./assets/walk/dohobu-town.glb?v=20261225i", port: "dapdong", brightness: 0.95 },
         fragments: [
           { spot: "d-hwado", title: "옛 지도를 보고 다시 지은 관아", text: "관아는 옛날의 관청이에요. 지금 둘러보는 건물들은 2001년에 인천시가 새로 지은 거예요. 조선 시대에 그린 지도 '화도진도'를 보고 객사와 동헌 같은 건물 일곱 채를 되살렸어요. 옛 모습과 똑같지는 않지만, 관아가 어떤 곳이었는지 느껴 볼 수 있어요.", michu: "옛날 지도 한 장이 이렇게 큰 집들을 다시 불러냈구나!" },
           { spot: "d-amun", title: "도호부가 뭘까?", text: "조선 시대에는 나라를 여러 고을로 나누어 다스렸어요. '도호부'는 그 가운데 꽤 큰 고을이에요. 옛 아문을 본떠 지은 이 이층 문은 관아의 정문이에요. '아문'이라고 불러요.", michu: "사또 납시오! 이층 누각이라 멀리서도 잘 보이겠다." },
@@ -1622,7 +1622,7 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         ambience: "항구 바다 갈매기 뱃고동 바람",
         solid: "nowalk-lock",   // 풍경 조각이지만 세워 둔 차·난간은 지나갈 수 없어요
-        model: { url: "./assets/walk/lock.glb?v=20261225f", parts: "./assets/walk/lock-movers.glb?v=20261225f", town: "./assets/walk/wolmi-town.glb?v=20261225f", brightness: 0.95 },
+        model: { url: "./assets/walk/lock.glb?v=20261225f", parts: "./assets/walk/lock-movers.glb?v=20261225f", town: "./assets/walk/wolmi-town.glb?v=20261225i", brightness: 0.95 },
         neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "wolmi-observatory", at: [-69.7, 746.5], lift: 93.65, clipR: 18 }],
         fragments: [
           { spot: "f-elevator", title: "배를 위한 물 엘리베이터", text: "갑문은 문이 두 개 달린 커다란 물 상자(갑거)예요. 배가 들어오면 뒤쪽 문을 닫고, 물을 채우거나 빼서 배를 바깥 물 높이에 맞춰 올리거나 내려요. 높이가 같아지면 앞쪽 문을 열고 배가 나가요.", michu: "물이 빠지는 동안 큰 배가 천천히 내려가는 걸 지켜봐!" },

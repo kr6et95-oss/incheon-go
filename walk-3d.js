@@ -378,6 +378,7 @@ diffuseColor.a = opacity;
     diffuseColor.rgb *= .80 + .40 * big + fine * (blade - .70) * .95;
     diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.45, 1.02, .75), smoothstep(.56, .82, portNoise(q * .31 + 4.)) * .55);
   } else if (asphalt) {
+    diffuseColor.rgb *= mix(vec3(2.05, 1.90, 1.55), vec3(1.), smoothstep(.12, .2, ink.r));               // 푸른 회색은 '아스팔트' 표시일 뿐, 빛깔은 거리 사진처럼 바랜 회색으로
     vec2 q = vWalkPos.xz; float fine = 1. - smoothstep(.2, .8, max(fwidth(q.x), fwidth(q.y)) * 40.);
     vec2 a = mat2(.809, .588, -.588, .809) * q, b = mat2(.43, -.903, .903, .43) * q;                  // 두 방향으로 돌려 겹쳐, 천을 짠 듯한 무늬가 생기지 않게 해요
     diffuseColor.rgb *= .9 + .2 * portNoise(a * .7) + fine * ((portNoise(a * 47.) - .5) * .20 + (portNoise(b * 83. + 3.) - .5) * .22 + step(.93, portHash(floor(b * 60.))) * .16);

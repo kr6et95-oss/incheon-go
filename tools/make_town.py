@@ -70,6 +70,7 @@ def looks_(key, P, T):
         h = [int(i) for i in T.query(Point(x, z)) if P[int(i)].contains(Point(x, z))]
         if h: out[min(h, key=lambda i: P[i].area)] = k
     log("looks", key, len(out)); return out
+HOARD_ = []                                                                  # 헐려서 공사 가림막을 친 집터(지도 좌표)
 def with_real(key, bl):
     """지도(OSM) 건물 목록을 실제 건물 자료로 바꿔요. 자료에 없는 자리의 지도 건물만 남기고, 겹치는 지도 건물은 이름만 물려줘요"""
     fn = os.path.join(HERE, "data", f"real_{key}.json")
@@ -89,8 +90,10 @@ def with_real(key, bl):
             if str(b[3]).isdigit(): lvl.setdefault(i, int(b[3]))
     out = []
     for i, (b, p) in enumerate(zip(J["b"], P)):
+        if (LK.get(i) or {}).get("gone") == 2: HOARD_.append(p)
         if p.is_empty or p.geom_type != "Polygon" or (LK.get(i) or {}).get("gone"): continue
         use, struct, yr, fl, hh, nm, dong = b[:7]; nm = nm_.get(i) or nm; fl = fl or lvl.get(i) or (max(1, round(hh / 3.2)) if hh else 0); sh = SH.get(i, []); osm, k = real_kind(use, struct, fl, p.area, nm, sh); r = RK(osm); r.k, r.fl, r.use, r.struct, r.year, r.name, r.dong, r.shops, r.hh = k, fl, use, struct, yr, nm, dong, sh, hh; r.look = LK.get(i); r.i = i
+        if r.look and r.look.get("lo") and fl: r.look = {k_: v_ for k_, v_ in r.look.items() if k_ != "fl"}
         if r.look and r.look.get("fl") and abs(r.look["fl"] - fl) <= 3 or r.look and not fl: r.fl = fl = int(r.look.get("fl") or fl); r.hh = 0 if r.look.get("fl") and b[3] and b[3] != r.look["fl"] else hh
         out.append((r, nm, "", str(fl) if fl else "", [tuple(q) for q in b[7]]))
     log("real buildings", key, len(out), "shops", len(J["s"]), "osm kept", len(left), "names from osm", len(nm_)); return out + left
@@ -551,7 +554,7 @@ def cfg_paeru():
     assert sum(k == "gateroad" for k, _, _ in rds) == 1, "홍예문로 끝을 찾지 못했어요"
     yl = [q for q in (lambda g: [g] if g.geom_type == "LineString" else list(g.geoms))(yard.buffer(-.8).exterior.difference(keep.buffer(3)).difference(unary_union([Polygon(b_[4]).buffer(7.5) for b_ in bl if len(b_[4]) > 3])).intersection(wp.buffer(9))) if q.length > 6]; tz = unary_union([r.buffer(3.6, cap_style=2) for r in rails if r.centroid.y > 40]).buffer(2).buffer(-2); wy = unary_union([LineString(r).buffer(5.0) for k, r in D["roads"] if len(r) > 1]); tl = [q for q in (lambda g: [g] if g.geom_type == "LineString" else list(getattr(g, "geoms", [])))(unary_union([p.exterior for p in polys(tz)]).difference(wy).intersection(wp.buffer(4))) if q.length > 5]
     se = LineString([(-306, 323.4), (-172, 292)]).intersection(land.buffer(-.3)); mf = [[tuple(p) for p in q.simplify(.4).segmentize(24).coords] for q in yl + tl + [se]]; Q3 = lambda u, o: (lambda p: (p.x + .938 * o, p.y - .346 * o))(quay.interpolate(u))
-    return dict(name="paeru", keepcut=True, wipeBox=[[560.9, 27.2, 563.4, 34.9, 43.3, 45.9]], fillq=[[(430.2, 49.05, -.2), (432.9, 48.72, -.6), (433.4, 48.9, 1.6), (431.0, 49.5, 2.4)]], seed=1884, spread=100., soilwall=[[(559.95, 45.6, 45.3, 46.38), (559.93, 46.6, 45.4, 46.54), (559.93, 47.45, 45.4, 46.66), (559.9, 48.22, 45.4, 46.76), (559.9, 48.9, 45.4, 46.85), (559.85, 49.8, 45.4, 46.97), (559.85, 50.8, 45.4, 47.1)]], roadseam=(.60, .625, .70), roadcol="#77756f", edge_more=json.load(open(os.path.join(HERE, "data", "hongyemun_edge.json")))["road"], gapcol=lambda x, z: M("#b5b0a5", "slab") if x < 226 or z > 114 else M("#6e7145", "turf"), nogap=Polygon(json.load(open(os.path.join(HERE, "data", "hongyemun_edge.json")))["keep"][1]).buffer(.3), seamcol="#6e7145", parkseam="#6e7145", src=dict(roads=rds, buildings=bl, areas=A2), to_global=lambda u, v: (np.asarray(u, float), np.asarray(v, float)), to_local=lambda x, z: (x, z), y0=0, base=base, land=land, keep_parts=polys(keep), walkkeep=True, hide=".", ncars=340, tri=(20, 30), villa=.5,
+    return dict(name="paeru", keepcut=True, wipeBox=[[560.9, 27.2, 563.4, 34.9, 43.3, 45.9]], fillq=[[(430.2, 49.05, -.2), (432.9, 48.72, -.6), (433.4, 48.9, 1.6), (431.0, 49.5, 2.4)]], seed=1884, spread=100., soilwall=[[(559.95, 45.6, 45.3, 46.38), (559.93, 46.6, 45.4, 46.54), (559.93, 47.45, 45.4, 46.66), (559.9, 48.22, 45.4, 46.76), (559.9, 48.9, 45.4, 46.85), (559.85, 49.8, 45.4, 46.97), (559.85, 50.8, 45.4, 47.1)]], roadseam=(.60, .625, .70), roadcol="#84817a", edge_more=json.load(open(os.path.join(HERE, "data", "hongyemun_edge.json")))["road"], gapcol=lambda x, z: M("#b5b0a5", "slab") if x < 226 or z > 114 else M("#6e7145", "turf"), nogap=Polygon(json.load(open(os.path.join(HERE, "data", "hongyemun_edge.json")))["keep"][1]).buffer(.3), seamcol="#6e7145", parkseam="#6e7145", src=dict(roads=rds, buildings=bl, areas=A2), to_global=lambda u, v: (np.asarray(u, float), np.asarray(v, float)), to_local=lambda x, z: (x, z), y0=0, base=base, land=land, keep_parts=polys(keep), walkkeep=True, hide=".", ncars=340, tri=(20, 30), villa=.5,
         kindmap={"ballast": "ballast", "pave": "apron", "construction": "pave"}, plaza=[prom, front], coast_rail=True, campus_in=sch, solid=hall.buffer(.6).union(hotel_), hotel=hotel_, barepave=port, nopole=port.buffer(3), parkcars=lambda p: .26 if p[0] < -160 else .55, banners=[("개항광장", "#1f5fa8"), ("열린 바다", "#0f6f78"), ("1883 인천", "#c8332c"), ("함께 걷는 길", "#2e7d4f")],
         cutjs=[(-301.4, 392), (-516, -179.6), (-545, -190)] + OUT_[1:-1], seacut=[(-277.0, 392), (-491.5, -188.6), (-530, -201)] + OUT_[1:-1], quay=quay, rails=rails, compass=(-300., 171.), bazaar=(-288., 206.), hoops=(-316., 128.), bike=(-342., 30.), cafe=((-317., 203.), 1), promline=[(Q3(215, 25), Q3(440, 25)), ((-262., 146.), (-238., 212.)), ((-306., 262.), (-240., 238.))], tentn=["꽃과 화분", "헌책", "수제 빵", "도자기", "과일", "손뜨개", "나무 공예", "엽서", "꿀과 차", "장난감", "비누", "그림"], signview=Polygon([(-262, 58), (-232, 47), (-196, 118), (-262, 128)]), stops=[((-86.6, -102.0), (0, -1)), ((-131.4, -64.0), (0, -1))], trains=[(-127, -90, "freight", 8, 7)], platforms=[], sta_rails=srail, masts=[], meshfence=mf,
         quay_rest=[66, 118, 172, 226, 322, 372], trucks=[(286, 17.5, "#d9762f", "따끈한 어묵"), (297, 17.5, "#2f7f8f", "시원한 차"), (308, 17.5, "#b8452f", "핫도그")], boxes=[((-262, 236), .35, 4, 2), ((-236, 262), .35, 3, 3), ((-216, 208), -.36, 2, 2), ((-268, 292), .35, 4, 3)],
@@ -985,8 +988,8 @@ for i_bl, (p, k, fl, nm) in enumerate(BL):
     fr = front_of(p, PMK is not None and PMK.contains(p.centroid), back=k == "shop" and i_bl in REAL_); lo, hi = hmm(p); y0 = base_y(p, fr, .16 if max(fr) == 2 else .06); y0 = max(y0, lo + (hi - lo) * .5); fl = min(fl, 25 if k == "apt" else 70 if k in ("tower", "aptt") else 12); sid += 1
     if W.real is not None:
         if k == "shop" and not max(fr): fr = [1 if j == max(range(len(fr)), key=lambda q: math.dist(*(lambda r_: (r_[q], r_[(q + 1) % len(r_)]))(ring_cw(p)))) else 0 for j in range(len(fr))] if W.real.shops else fr
-        rc_ = ring_cw(p); FL_ = sum(math.dist(rc_[j], rc_[(j + 1) % len(rc_)]) for j in range(len(rc_)) if fr[j] == 2) if WALK.distance(p) < 20 else 0; SEENL_[0] += FL_; SEENL_[1] += FL_ * bool(getattr(W.real, "look", None)); SEENL_[2] += 1; SEENL_[3] += bool(getattr(W.real, "look", None))
-        if FL_ and not getattr(W.real, "look", None): j_ = max((j for j in range(len(rc_)) if fr[j] == 2), key=lambda j: math.dist(rc_[j], rc_[(j + 1) % len(rc_)])); ua_, ub_ = rc_[j_], rc_[(j_ + 1) % len(rc_)]; un_ = out_n(ua_, ub_)[0]; um_ = (np.array(ua_) + np.array(ub_)) / 2; g0_, g1_ = [np.array(to_map(*q_)) for q_ in (um_, um_ + un_ * 9)]; UNSEEN_.append([W.real.i, *[round(float(v), 1) for v in (*g0_, *g1_)], round(FL_, 1)])
+        rc_ = ring_cw(p); FL_ = sum(math.dist(rc_[j], rc_[(j + 1) % len(rc_)]) for j in range(len(rc_)) if fr[j] == 2) if WALK.distance(p) < 20 else 0; SEENL_[0] += FL_; SEENL_[1] += FL_ * bool(getattr(W.real, "look", None) and not W.real.look.get("lo")); SEENL_[2] += 1; SEENL_[3] += bool(getattr(W.real, "look", None))
+        if FL_ and (not getattr(W.real, "look", None) or W.real.look.get("lo")): j_ = max((j for j in range(len(rc_)) if fr[j] == 2), key=lambda j: math.dist(rc_[j], rc_[(j + 1) % len(rc_)])); ua_, ub_ = rc_[j_], rc_[(j_ + 1) % len(rc_)]; un_ = out_n(ua_, ub_)[0]; um_ = (np.array(ua_) + np.array(ub_)) / 2; g0_, g1_ = [np.array(to_map(*q_)) for q_ in (um_, um_ + un_ * 9)]; UNSEEN_.append([W.real.i, *[round(float(v), 1) for v in (*g0_, *g1_)], round(FL_, 1)])
         W.pubname = nm or None; W.building(p, y0, k, fl, fr, 17 * sid, det_of(p), lo); W.pubname = None; W.real = None; continue
     if not S.get("infill", True) and k == "public" and not nm and not PLZ.is_empty and PLZ.distance(p) < 26: k = "shop"; fl = int(np.clip(fl, 2, 4))      # 문화의거리 앞 큰 건물: 창문만 있는 벽 대신 가게가 늘어선 상가로
     if not S.get("infill", True) and k == "shop" and S.get("yard") != "campus":                               # 월미도: 큰길·바닷가는 가게, 안쪽 골목은 빌라와 주택
@@ -1691,6 +1694,7 @@ def seen_streets():
         if LOOKST[k_]: L_ = LOOKST[k_]; X_ = [from_map(q_[0], q_[1]) for q_ in L_]; log("streets seen", k_, len(L_)); return cKDTree(np.array(X_)), [q_[2] for q_ in L_], [q_[3] for q_ in L_]
     return None, [], []
 SEEN_, SEENT_, SEENP_ = seen_streets()
+MEDT_ = []
 def street_marks():
     """거리 사진에서 본 가운데 난간·주황 차선봉·붉은 노면(어린이 보호 구역·버스 차로)을 그 구간에 놓아요"""
     L_ = next((v for v in LOOKST.values() if v and len(v[0]) > 6), None) if SEEN_ is not None else None
@@ -1715,7 +1719,7 @@ def street_marks():
                 if hw < 6: continue
                 fr = Fr(tuple(p - t * 1.0), t); W.fences += [[round(float(v), 2) for v in (*(p - t + n * e), *(p + t + n * e))] + [round(y - 1, 2), round(y + 2, 2)] for e in (-.7, .7)]
                 [fr.box(G, 0, 2.0, y - .3, y + .24, *sorted((e * .66, e * .82)), M("#b9b6ad", "stucco"), skip="b") for e in (-1, 1)]; fr.box(G, 0, 2.0, y - .3, y + .2, -.66, .66, M("#7d7a4c", "turf"), skip="b")
-                for u in (.5, 1.5): c_ = fr.uv(u, ((cnt[1] * 7 + u * 3) % 5 - 2) * .06); K.cone_(G, c_[0], c_[1], y + .18, .52, .40, .34, M("#66713a", "leafy"), n=8); K.cone_(G, c_[0], c_[1], y + .52, .40, .10, .16, M("#717d42", "leafy"), n=8)
+                if int(s_ / 2) % 4 == 1 and near_w.contains(Point(p)): MEDT_.append((float(p[0]), y + .2, float(p[1])))
                 cnt[1] += 1; continue
             bk = COL[q_[4]]
             if q_[4] == "o":
@@ -1726,6 +1730,11 @@ def street_marks():
             pr = (p, t, y); cnt[0] += 1
     log("street rails", cnt[0], "posts", cnt[1], "red road", cnt[2])
 street_marks()
+def red_lamp(p):
+    """거리 사진에서 붉은 기둥 가로등이 선 자리"""
+    L_ = next((v for v in LOOKST.values() if v and len(v[0]) > 7), None) if SEEN_ is not None else None
+    if not L_: return False
+    d_, i_ = SEEN_.query(p); return d_ < 25 and i_ < len(L_) and len(L_[i_]) > 7 and L_[i_][7] == "r"
 def street_tree(p, side):
     if SEEN_ is None: return True
     d_, i_ = SEEN_.query(p)
@@ -1739,11 +1748,12 @@ for ln, o in ML:
             if not OKW.contains(P) or not near_w.contains(P) or (JM and JM.contains(P)) or NOTREE.contains(P) or not PS.contains(P) or not PS6_.contains(P): continue
             y = hf(*q) + .15
             if not clear_(q[0], q[1], 1.5): continue
-            if i % 5 == 2: STUFF_.append(tuple(q)); W.street_lamp(q[0], q[1], y, math.atan2(n[1], -n[0]), **(dict(col=o.spec["lamp"][0], low=o.spec["lamp"][1]) if o.spec and "lamp" in o.spec else {})); lampn += 1; continue
+            if i % 5 == 2: STUFF_.append(tuple(q)); W.street_lamp(q[0], q[1], y, math.atan2(n[1], -n[0]), **(dict(col=o.spec["lamp"][0], low=o.spec["lamp"][1]) if o.spec and "lamp" in o.spec else dict(col="#b03a35") if red_lamp(p) else {})); lampn += 1; continue
             if i % 5 == 4 and walkd(P) < 2 and o.sw >= 2.2: STUFF_.append(tuple(q)); W.kerb_item(q[0], q[1], y, t if side > 0 else -t, n, R_.pick((0, 1, 2, 3, 0, 4, 5, 6, 3, 2))); continue
             if i % 5 not in (0, 3) and not (i % 5 == 4 and walkd(P) > 2): continue
             if not street_tree(p, side): continue
             if o.sw >= 2.4 and R_.ch(.86): strip(q - t * .6, q + t * .6, 1.2, PL("#3f3f3d"), lift=.165); [strip(q + n * e - t * .56, q + n * e + t * .56, .05, PL("#6f6f6a"), lift=.175) for e in (-.45, -.3, -.15, .15, .3, .45)]; TREEP.append((q[0], y, q[1])); tree_mark_(G, q[0], y, q[1], R_.u(8.6, 10.8) if kind != "ginkgot" else R_.u(9.6, 12.0), kind)
+for q in MEDT_: TREEP.append(q); tree_mark_(G, *q, R_.u(5.6, 7.2), "zelkova")      # 가운데 화단의 나무
 mpole = 0; MPOS = []
 if SEEN_ is not None:                                                        # 거리 사진에서 큰길에도 전봇대가 선 것을 본 자리(강화대로 등): 보도 가장자리에 줄지어 세우고 전깃줄을 이어요
     for ln, o in ML:
@@ -2234,6 +2244,23 @@ def sound_walls():
                 W.fences.append([round(float(v), 2) for v in (*a, *b)] + [round(y - 1, 2), round(y + h_, 2)])
     log("sound walls", n)
 if S.get("soundwall"): sound_walls()
+def hoardings():
+    """집을 헐고 공사 가림막을 친 자리: 흰 골판 판 2 m 마다, 높이 3 m"""
+    if not HOARD_: return
+    U = unary_union([p.buffer(1.2, join_style=2) for p in HOARD_]).buffer(3).buffer(-3); n = 0; W1, W2 = PL("#e3e5e3"), PL("#d6d9d8"); ST = PL("#8a8f92")
+    for g in polys(U):
+        r = Polygon([from_map(*q) for q in g.exterior.coords]).simplify(.4); r = r.difference(unary_union([KEEP, OB.buffer(.3), TRZ, CAR, SIDE]).buffer(.15)) if not r.is_empty else r
+        for h in polys(r):
+            if h.area < 20 or not WALK.buffer(40).intersects(h): continue
+            c = list(ring_cw(h))
+            for a, b in zip(c, c[1:] + c[:1]):
+                L = math.dist(a, b); k = max(1, round(L / 2.0)); t = (np.array(b) - np.array(a)) / max(L, 1e-6); n += 1
+                if L < .3: continue
+                for q_ in range(k):
+                    u0, u1 = L * q_ / k, L * (q_ + 1) / k; p0, p1 = np.array(a) + t * u0, np.array(a) + t * u1; fr = Fr(tuple(p0), t); y = min(hf(*p0), hf(*p1)); fr.box(DT, 0, u1 - u0, y - .3, y + 3.0, -.03, .03, W1 if q_ % 2 else W2); fr.box(DT, -.04, .04, y, y + 3.05, -.06, .06, ST)
+                    W.fences.append([round(float(v), 2) for v in (*p0, *p1)] + [round(y - 1, 2), round(y + 4, 2)])
+    log("hoardings", n)
+hoardings()
 for P_, col_, *hw_ in S.get("patchwall", []):                                         # 원래 장면 비탈의 밑자락을 받치는 막돌 축대 [(x, z, 밑, 위), …]
     m_ = M(col_, "rubble")
     for a, b in zip(P_[:-1], P_[1:]):

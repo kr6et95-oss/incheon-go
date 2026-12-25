@@ -334,6 +334,14 @@ def terrace(F, names, awn):
     w = F.w / 2; F.grid(.16, 90, "#5a5552"); F.slab(-w, w, 3.2, 3.42, 0, 1.4, "#8fb8a6", body=True); n = max(2, round(F.w / 4.2)); F.pillars([-w + .2 + (F.w - .4) * k / n for k in range(n + 1)], 6.4, "#a3202a", r=.16, d=1.2); F.G["lattice_rail"](F.M, -w + .2, w - .2, 3.42, .85, 1.32, hexcol("#8fb8a6"), step=.8)
     F.eave(-w - .3, w + .3, 6.9, 1.9, TILE_K, TILE_K2, drop=.6, under=hexcol("#5f9080")); F.row(max(2, round(F.w / 2.6)), 4.0, 5.8, "#e6e0d2", gap=.8, mull=1); F.shop(-w + .3, w - .3, 2.45, "#5f9080"); F.awning(-w + .15, w - .15, 2.95, 1.7, awn or "#127f86", drop=.45)
     if names: F.board(0, 2.5, min(F.w - .8, .62 * len(names[0]) + 1), .62, names[0], *(LOOKS_.sign(LOOK[0], names[0]) or ("#b3202c", "#fff3d0")), d=.2, depth=.06)
+def cnglass(F, floors, names, fh=3.2):
+    """붉은 기둥 사이를 통유리로 두르고 층마다 단청 띠를 댄 중국음식점(거리 사진에서 본 짜임)"""
+    w = F.w / 2; F.slab(-w, w, -1.5, .12, 0, .1, "#a09a8f"); sq = ("#2f7a5a", "#c8312c", "#2a6a9a", "#e0b04a")
+    for f in range(floors):
+        y1 = min(F.h - .1, (f + 1) * fh + .15); F.window(-w + .22, w - .22, f * fh + (.18 if f == 0 else .45), y1 - .28, "#8e1f26", mull=max(2, round(F.w / 1.5)), d=.07); F.slab(-w, w, y1 - .28, y1 + .22, 0, .2, "#25628f")
+        for k in range(max(2, int(F.w / 1.1))): u = -w + (k + .5) * F.w / max(2, int(F.w / 1.1)); F.slab(u - .2, u + .2, y1 - .16, y1 + .1, .2, .225, sq[(k + f) % 4])
+    n = max(1, round(F.w / 3.8)); F.pillars([-w + .16 + (F.w - .32) * k / n for k in range(n + 1)], F.h - .05, "#b3202c", r=.16, d=.18)
+    if names: F.board(0, 3.0, min(F.w - .8, .62 * len(names[0]) + 1), .66, names[0], *(LOOKS_.sign(LOOK[0], names[0]) or ("#b3202c", "#ffe9a8")), d=.3, depth=.06)
 def generic(F, style, mat, wall, floors, fh=3.2):
     """보통 가게 앞면: 벽 재질·창·차양·간판 짜임이 자리마다 달라요."""
     if LOOK[0] and LOOK[0].get("st") == "terrace" and F.w > 3.6 and F.h > 5.5: _h = RNAMES.near(*F.c[:2], 13.0) if RNAMES.ok else None; return terrace(F, [_h[0]] if _h else list(LOOK[0].get("signs", {}))[:1], LOOK[0].get("awn"))
@@ -345,6 +353,9 @@ def generic(F, style, mat, wall, floors, fh=3.2):
     n = max(1, round(F.w / 3.1)); fr = {"cn": ("#8b2a2c", "#efe6d2", "#3b3230"), "kr": ("#d7dadc", "#4b5257", "#efece4"), "jp": ("#2e241d", "#f0ebe0", "#4a3a2e")}[style]; fc = pick(fr)
     for f in range(1, floors):
         kind = int(r.integers(0, 3)); y = f * fh + (.95 if kind else .75)
+        lw_ = LOOK[0].get("win") if LOOK[0] else None; kind = {"strip": 2, "curtain": 3, "punched": 0 if kind == 0 else 1, "few": 4}.get(lw_, kind); fc = {"white": "#e9ebea", "silver": "#c6cbce", "dark": "#33383c", "brown": "#5a3f2e", "black": "#26292c", "green": "#3f7a62"}.get(LOOK[0].get("sash"), fc) if LOOK[0] else fc
+        if kind == 4: F.row(1, y, y + 1.2, fc, gap=max(1.1, F.w * .36), mull=1, d=.08); continue
+        if kind == 3: F.window(-w + .3, w - .3, f * fh + .4, min(F.h - .25, (f + 1) * fh + .1), fc, mull=max(2, n * 2), d=.08); continue
         if kind == 2 and F.w > 5: F.window(-w + .8, w - .8, y, y + 1.35, fc, mull=max(2, n * 2 - 1), d=.08)
         else: F.row(n, y, y + (1.7 if kind == 0 else 1.35), fc, gap=1.1, mull=1 + (mat == 2), d=.08)
         if style == "cn" and f == 1 and r.random() < .45: F.G["lattice_rail"](F.M, -w + .4, w - .4, f * fh + .3, .6, .42, hexcol("#a32a22"), step=.9); F.slab(-w + .4, w - .4, f * fh + .18, f * fh + .3, 0, .5, "#4a3a30")
