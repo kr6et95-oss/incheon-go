@@ -1272,3 +1272,10 @@ def taegukgi(m, w=2.1, x0=0.0, y0=0.0):
         for j, full in enumerate(bars):
             r0 = D * .75 + j * D / 8; q = C + d * r0
             for a, b in (((-.25, .25),) if full else ((-.25, -.021), (.021, .25))): poly([tuple(q + t * a * D), tuple(q + t * b * D), tuple(q + t * b * D + d * D / 12), tuple(q + t * a * D + d * D / 12)], BK, .012)
+
+
+# ── 글자: 획을 이어 붙인 어림 글자 대신, 게임이 진짜 글꼴로 그리는 글자판(extras.signs, bare = 바탕 없음)으로 ─────────────
+def letters(signs, text, x, y, z, yaw, size, col, depth=.05, **kw):
+    """(x, z) 가운데, 글자 아래 끝 y, 글자 높이 size(m). yaw 쪽(+z 를 yaw 만큼 돌린 쪽)에서 읽어요. 벽에서 depth 만큼 앞으로 띄워요."""
+    w = sum(.32 if ch == " " else .66 if ord(ch) < 256 else .96 for ch in text) * size; h = size / .66; f = "#%02x%02x%02x" % tuple(int(round(max(0, min(1, float(v))) * 255)) for v in np.asarray(col)[:3])
+    signs.append({"t": text, "at": [round(float(x + np.sin(yaw) * depth), 3), round(float(y + size * .47), 3), round(float(z + np.cos(yaw) * depth), 3)], "yaw": round(float(yaw), 4), "w": round(w / .9, 3), "h": round(h, 3), "bg": "#000000", "fg": f, "bare": 1, **kw}); return w

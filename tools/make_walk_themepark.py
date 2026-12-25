@@ -123,6 +123,8 @@ SEATS = [
 ]
 extras = E.base_extras(SPOTS, boardable=False)
 extras["seats"] = SEATS
+for g_ in TP.SIGNS: g_["at"] = [round(g_["at"][0] + OX, 3), g_["at"][1], round(g_["at"][2] + OZ, 3)]
+extras["signs"] = list(extras.get("signs") or []) + TP.SIGNS                          # 정문·매표소·바이킹 간판 글자
 walk_props = Mesh()
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "themepark.glb"

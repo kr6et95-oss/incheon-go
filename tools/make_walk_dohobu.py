@@ -121,7 +121,7 @@ def stairs(m, F, u0, u1, v_top, y_top, y_bot, run, col=None, rail=None, cheeks=T
     n = max(2, int(math.ceil((y_top - y_bot) / .172))); r = (y_top - y_bot) / n; t = Mesh(); v = v_top; tops = [(v_top, y_top)]
     for k in range(n):                                                          # k 번째 디딤판(위에서부터 한 칸씩 낮아짐)
         y = y_top - r * (k + 1); d = run + (1.2 if k in land else 0)
-        if k < n - 1: lo_ = min(y - .9, *(N(*F(u_, v_)) - .35 for u_ in (u0, u1) for v_ in (v, v + d))); box(t, u0 - (.31 if cheeks else 0), u1 + (.31 if cheeks else 0), lo_, y - .14, v, v + d, C["stone2"]); box(t, u0, u1, y - .16, y, v, v + d, col or (E["step"] if k % 2 else E["step2"]))
+        if k < n - 1: lo_ = min(y - 2.3, *(N(*F(u_, v_)) - 1.6 for u_ in (u0, u1) for v_ in (v, v + d))); box(t, u0 - (.31 if cheeks else 0), u1 + (.31 if cheeks else 0), lo_, y - .14, v, v + d, C["stone2"]); box(t, u0, u1, y - .16, y, v, v + d, col or (E["step"] if k % 2 else E["step2"]))
         v += d if k < n - 1 else 0; tops.append((v, y))
     TU, TY = [p[0] for p in tops], [p[1] for p in tops]
     if cheeks:
@@ -649,8 +649,8 @@ for i, (name, poly, hf, cf, wall, step, draw, p) in enumerate(ZONES):
                 if l < .02: continue
                 nr = np.array([d[1], -d[0]]) / l * (1 if ccw else -1); m_ = (a + b) / 2 + nr * .06
                 if q.contains(Point(m_)): nr = -nr
-                hi = [hf(*a), hf(*b)]; lo = [GY(*(a + nr * .06 + (b - a) * .02)), GY(*(b + nr * .06 - (b - a) * .02))]
-                if max(hi[0] - lo[0], hi[1] - lo[1]) > .03: W.quad(V(a[0], min(lo[0], hi[0]) - .25, a[1]), V(b[0], min(lo[1], hi[1]) - .25, b[1]), V(b[0], hi[1], b[1]), V(a[0], hi[0], a[1]), wall)
+                hi = [hf(*a), hf(*b)]; lo = [GY(*(a + nr * .06 + (b - a) * .02)), GY(*(b + nr * .06 - (b - a) * .02))]; lw_ = min(GY(*(a + nr * .06 + (b - a) * t_)) for t_ in (.02, .2, .5, .8, .98))      # 벽 밑은 가장 낮은 땅까지(한쪽 끝이 계단 밑에 닿으면 비스듬히 들려 세모 구멍이 나요)
+                if max(hi[0] - lo[0], hi[1] - lo[1]) > .03: W.quad(V(a[0], min(lw_, lo[0], hi[0]) - .25, a[1]), V(b[0], min(lw_, lo[1], hi[1]) - .25, b[1]), V(b[0], hi[1], b[1]), V(a[0], hi[0], a[1]), wall)
                 elif max(lo[0] - hi[0], lo[1] - hi[1]) > .10 and lo[0] < 60:                       # 둘레 비탈이 마당보다 높은 자리: 마당 쪽을 보는 돌 축대
                     c_, d_ = a + nr * .02, b + nr * .02; W.quad(V(d_[0], hi[1] - .1, d_[1]), V(c_[0], hi[0] - .1, c_[1]), V(c_[0], max(lo[0], hi[0]), c_[1]), V(d_[0], max(lo[1], hi[1]), d_[1]), C["rubble"])
 

@@ -16,7 +16,7 @@
 import os, sys, numpy as np
 from glbkit import Mesh, hexcol, mix, save_parts, tagged
 from figures import standing_person, seated_person, sphere, lathe, ellipsoid, tube, flat, frame, SKIN, HAIR, HAIR_STYLES
-from walkkit import (Rand, shade, tint, ground_rect, railing, tree, reeds, lamp, bench, crowd_person, place, scaled, cloth_flag,
+from walkkit import (letters, Rand, shade, tint, ground_rect, railing, tree, reeds, lamp, bench, crowd_person, place, scaled, cloth_flag,
                      tuft, wildflower, car, add_walkers, bicycle, truck, hangul_text, _GLYPHS, gull_wing, street_row)
 
 rnd = Rand(39)
@@ -44,7 +44,7 @@ GREEN = [hexcol(c) for c in ("#4f8a3a", "#5d9a44", "#47803a")]
 def rot(x, z, yaw):
     c, s = np.cos(yaw), np.sin(yaw); return np.array([x * c + z * s, -x * s + z * c])
 
-for _k in ("tarp", "tarp2", "blue", "blue2"): C[_k] = tagged(C[_k], 116)                          # 덮개 천이라고 적어 둬요(돌판 줄눈이 그려지던 것)
+for _k in ("tarp", "tarp2", "blue", "blue2", "shutter"): C[_k] = tagged(C[_k], 116)                          # 덮개 천이라고 적어 둬요(돌판 줄눈이 그려지던 것)
 
 # ── 땅 ─────────────────────────────────────────────────────────────
 ground_rect(m, X0, X1, -28.0, WZ, 0.0, C["grass"], C["grass2"], step=4.0)          # 열린 구역(A·B): 풀밭
@@ -236,11 +236,9 @@ def stop_sign(mm):
         for k in range(8): mm.tri(np.array([0, Y, z]), ring[k], ring[(k + 1) % 8], col)
     back = [np.array([R0 * np.cos(a), Y + R0 * np.sin(a), -0.02]) for a in ang]
     for k in range(8): mm.tri(np.array([0, Y, -0.02]), back[(k + 1) % 8], back[k], hexcol("#8e9297"))
-    t = Mesh(); w = hangul_text(t, "정지", 0.26, C["white"], stroke=0.16, depth=0.02, gap=0.2)
-    place(mm, t, -w / 2, Y + 0.02, 0.03)
-    t2 = Mesh(); w2 = pixel_text(t2, "STOP", 0.034, C["white"], depth=0.02)
-    place(mm, t2, -w2 / 2, Y - 0.27, 0.03)
-STOP = build(stop_sign)
+STOP = build(stop_sign); SIGNS = []
+for x_, z_, a_ in ((7.6, 83.0, 0.0), (-7.6, 60.5, np.pi)):                              # 글자는 진짜 글꼴로(표지판 앞 1.5 cm)
+    letters(SIGNS, "정지", x_, 2.34, z_, a_, .29, C["white"], .03); letters(SIGNS, "STOP", x_, 2.03, z_, a_, .24, C["white"], .03)
 place(m, STOP, 7.6, 0.02, 83.0, 0.0)                                                  # 들어오는 쪽(찻길)을 봐요
 place(m, STOP, -7.6, 0.02, 60.5, np.pi)                                               # 안에서 나가는 쪽
 def guard_booth(x, z):
@@ -453,7 +451,7 @@ DX = BX - BL / 2
 m.box((DX - 1.6, 0.0, BZ), (3.2, 1.2, BD - 4), C["conc3"], top=C["conc"])
 for z in np.arange(BZ - BD / 2 + 4.5, BZ + BD / 2 - 3, 4.6):
     m.box((DX - 0.04, 1.2, z), (0.1, 3.0, 3.0), C["shutter"])
-    for k in range(1, 14): m.box((DX - 0.1, 1.2 + k * 0.21, z), (0.02, 0.03, 2.95), shade(C["shutter"], 0.12))
+    for k in range(1, 14): m.box((DX - 0.1, 1.2 + k * 0.21, z), (0.03, 0.035, 2.95), tagged(shade(C["shutter"], 0.38), 116))
     for v in (-1, 1): m.box((DX - 3.25, 0.5, z + v * 1.0), (0.12, 0.5, 0.35), hexcol("#202020"))   # 고무 범퍼
     m.box((DX - 3.22, 0.0, z), (0.08, 1.2, 3.6), hexcol("#e6c23a"))
 m.box((DX - 2.2, 4.6, BZ), (4.4, 0.25, BD - 2), hexcol("#bfc3c6"))                      # 차양
@@ -588,7 +586,7 @@ for (x, z, yaw) in ((-80.0, 37.5, 0.3), (-75.0, 42.0, 3.4)):
     crowd_person(m, x, z, yaw, rnd, y=0.02, scale=0.72, pose=2)
 
 # ── 공원 꾸미기 (2026-12-23, 어림): 정문 광장 화단과 둥근 바닥 무늬, 안내 쉼터, 먹거리 트럭과 파라솔, 잔디 위 돗자리, 놀이터, 그네 의자, 들꽃 길 ──
-r2 = Rand(1939); SIGNS = []
+r2 = Rand(1939)
 def sign(x, z, y, yaw, w, h, t_, s_="", bg="#f4efe2", fg="#2b2a28", edge="#8a6a48", off=.05):
     SIGNS.append({"t": t_, "s": s_, "at": [round(x + np.sin(yaw) * off, 3), round(y, 3), round(z + np.cos(yaw) * off, 3)], "yaw": round(float(yaw), 3), "w": w, "h": h, "bg": bg, "fg": fg, "edge": edge})
 for f_ in (1, -1): sign(0.0, WZ, 5.15, 0.0 if f_ > 0 else np.pi, 12.6, .92, "CAMP MARKET", "", "#2e5a46", "#ffffff", "#2e5a46", .16)                # 정문 간판 글씨(점 글꼴은 멀리서 뭉개져 글자판으로)

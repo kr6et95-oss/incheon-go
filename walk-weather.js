@@ -7,6 +7,19 @@ import * as THREE from "three";
 const WHITE = (() => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); t.needsUpdate = true; return t; })();
 /** 걷기 재질과 나무 재질이 함께 읽는 값 */
 export const wxUniforms = { uWet: { value: 0 }, uSnowK: { value: 0 }, uRainK: { value: 0 }, uCover: { value: WHITE }, uCoverBox: { value: new THREE.Vector4(0, 0, 0, 0) }, uSea: { value: new THREE.Vector4(0, 0, 0, 0) } };   // uSea: 가을빛 · 겨울(잎이 짐) · 벚꽃 없음 · 철쭉 없음
+// 풀 한 포기: 손바닥만 한 칸마다 다른 쪽으로 누운 짧은 풀잎. 두 방향 빗금만 엇갈리면 멍석처럼 보여서 칸마다 방향을 달리해요. 비탈에서는 비탈면을 따라 그려 길게 늘어지지 않아요
+const SMALL = typeof matchMedia === "function" && (matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700);
+export const TURF = `
+float wxTuft(vec2 p, float c, float s) {
+  vec2 q = p / c${SMALL ? " + .5 * (vec2(sin(p.y * 31. + s), sin(p.x * 27. + s * 2.)))" : " + .9 * (vec2(wxNoise(p * 9. + s), wxNoise(p.yx * 9. + s + 5.)) - .5)"}, i = floor(q); float a = wxHash(i + s) * 3.1416, b = wxHash(i + s + 7.); vec2 d = vec2(cos(a), sin(a));
+  return wxNoise(vec2(dot(p, d) * 16. + b * 9., dot(p, vec2(-d.y, d.x)) * 76. + b * 31.)) * (.82 + .30 * b);
+}
+float wxBlade(vec3 q, vec3 n) {
+  float top = smoothstep(.52, .78, abs(n.y)), b = 0.; vec2 g = q.xz, e = vec2(abs(n.x) > abs(n.z) ? q.z : q.x, q.y * 1.15);
+  if (top > 0.) b += top * max(wxTuft(g, .13, 1.), ${SMALL ? "wxTuft(g + .31, .19, 17.)" : "max(wxTuft(g + .31, .19, 17.), wxTuft(g.yx + .77, .10, 41.) * .96)"});
+  if (top < 1.) b += (1. - top) * max(wxTuft(e, .15, 5.), wxTuft(e + .37, .21, 23.));
+  return b;
+}`;
 export const WX_HEAD = `
 uniform vec4 uSea; uniform float uWet; uniform float uSnowK; uniform float uRainK; uniform sampler2D uCover; uniform vec4 uCoverBox; float wxTurf = 0.;   // wxTurf: 1 잔디라고 표시한 땅(빛깔을 어림하지 않고 철을 따라요) · -1 이미 철을 입힌 숲 지붕
 float wxHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -31,7 +44,7 @@ if (uWet + uSnowK > .001 && ${water} < .5) {
 }`;
 
 // 재질 번호로 고르는 땅의 결: 96 자연 바위(세 방향에서 본 얼룩·잔금·이끼라 가파른 면에서도 늘어지지 않아요) · 123 잔디. 옛 장면과 새 동네가 같은 결을 써요
-export const GROUND_TONES = `
+export const GROUND_TONES = `${TURF}
 vec3 rockTone(vec3 c, vec3 q, vec3 n, float px) {
   vec2 a = q.xz + q.y * vec2(.71, .53), b = vec2(q.y * 1.3 + q.x * .6, q.z - q.x * .5), d = vec2(q.x * .8 - q.z * .6 + q.y * .4, q.y * 1.1 + q.z * .3);
   float big = wxNoise(a * .55 + 3.) * .6 + wxNoise(b * 1.3 + 11.) * .4, mid = wxNoise(a * 2.6) * .5 + wxNoise(d * 3.4 + 7.) * .5, near_ = 1. - smoothstep(.015, .06, px), crk = 1. - smoothstep(.06, .30, px);
@@ -42,8 +55,7 @@ vec3 rockTone(vec3 c, vec3 q, vec3 n, float px) {
 vec3 turfTone(vec3 c, vec3 q, vec3 n, float px) {
   wxTurf = 1.;
   #define TSEE(w) (1. - smoothstep((w) * .34, (w) * 1.15, px))
-  vec2 g = q.xz, e = vec2(abs(n.x) > abs(n.z) ? q.z : q.x, q.y); float top = smoothstep(.62, .86, n.y), fine = 1. - smoothstep(.16, .62, px * 17.), blade = 0.;
-  if (fine > .01) { if (top > 0.) blade += top * max(wxNoise(mat2(.94, .34, -.34, .94) * g * vec2(47., 9.)), wxNoise(mat2(.26, .97, -.97, .26) * g * vec2(41., 8.) + 9.)); if (top < 1.) blade += (1. - top) * max(wxNoise(e * vec2(43., 7.)), wxNoise(e * vec2(31., 5.) + 23.)); }
+  vec2 g = q.xz, e = vec2(abs(n.x) > abs(n.z) ? q.z : q.x, q.y); float top = smoothstep(.62, .86, abs(n.y)), fine = 1. - smoothstep(.16, .62, px * 17.), blade = fine > .01 ? wxBlade(q, n) : .7; g += vec2(.6, .8) * q.y * (1. - top);
   float tuft = wxNoise(g * 11. + 3.) * .55 + wxNoise(g.yx * 5.3 + 17.) * .45, clump = wxNoise(g * 2.1 + 5.) * .6 + wxNoise(g.yx * .83 + 29.) * .4, dry = wxNoise(g * .47 + 61.) * .6 + wxNoise(g * 1.9 + 7.) * .4;
   c *= .90 + .20 * clump + fine * (blade - .70) * .85 + TSEE(.16) * (tuft - .5) * .60 + TSEE(.45) * (wxNoise(g * 3.7 + 41.) - .5) * .26;
   c = mix(c, c * vec3(1.30, 1.05, .82), .52 * smoothstep(.44, .84, dry + (tuft - .5) * .22)); return mix(c, c * vec3(.70, .84, .66), .50 * smoothstep(.56, .76, wxNoise(g * .9 + 83.) * .7 + tuft * .3));
@@ -70,10 +82,14 @@ if (walkWater < .5 && pl_px < 1.6) {   // 한 화소가 1.6 m 를 넘는 먼 곳
     pl_c *= .92 + .16 * wxHash(vec2(id, 3.)) + PLSEE(.03) * (gr - .5) * .34 + PLSEE(.12) * (wxNoise(vec2(q_.x * .7 + id, q_.y * 9.)) - .5) * .18; pl_c *= 1. - .42 * PLSEE(.12) * (1. - smoothstep(.003, .009 + pl_px, e_));
   }
   else if (pl_t == 116) pl_c *= .97 + .06 * pl_big;   // 116: 칠한 판·천장처럼 무늬 없이 매끈한 면
+  else if (abs(pl_n.y) > .72 && dot(pl_n, cameraPosition - vWalkPos) * pl_n.y < 0.) {   // 올려다본 면(천장·처마 밑): 보도블록 줄눈 대신, 밝은 천장은 네모 판 이음매만 가늘게
+    vec2 g = pl_p / vec2(1.2, .6), f = abs(fract(g) - .5) * vec2(1.2, .6); float w_ = .004 + pl_px * .5, k = PLSEE(.35) * (1. - smoothstep(.22, .34, pl_s)) * smoothstep(.16, .30, pl_mx), gap = max(smoothstep(.6 - w_ - .003, .6 - w_ * .4, f.x), smoothstep(.3 - w_ - .003, .3 - w_ * .4, f.y));
+    pl_c *= (.96 + .07 * pl_big) * (1. - .16 * k * gap) * (1. + PLSEE(.03) * (wxNoise(pl_p * 41.) - .5) * .06);
+  }
   else if (pl_up) {
     if (pl_c.g > pl_c.r * 1.06 && pl_c.g > pl_c.b * 1.22) {   // 풀밭: 풀잎 획 + 포기 얼룩 + 마른 자리. 짙은 숲 바닥은 떨기나무와 그늘이 뭉글뭉글 — 둘 사이는 부드럽게 이어요
       float wood_ = smoothstep(1.18, 1.42, pl_c.g / max(pl_c.r, .001)) * smoothstep(1.2, 1.4, pl_c.g / max(pl_c.b, .001)) * (1. - smoothstep(.17, .23, pl_c.g)); vec3 base_ = pl_c;
-      float tuft = wxNoise(pl_p * 8. + 3.), clump = wxNoise(pl_p * 1.7 + 5.), dry = wxNoise(pl_p * .5 + 61.), blade = max(wxNoise(mat2(.94, .34, -.34, .94) * pl_p * vec2(47., 9.)), wxNoise(mat2(.26, .97, -.97, .26) * pl_p * vec2(41., 8.) + 9.));
+      pl_p += vec2(.6, .8) * vWalkPos.y * (1. - smoothstep(.62, .9, abs(pl_n.y))); float tuft = wxNoise(pl_p * 8. + 3.), clump = wxNoise(pl_p * 1.7 + 5.), dry = wxNoise(pl_p * .5 + 61.), blade = PLSEE(.09) > .01 ? wxBlade(vWalkPos, pl_n) : .68;
       pl_c *= .84 + .30 * clump + PLSEE(.09) * (blade - .66) * .9 + PLSEE(.2) * (tuft - .5) * .5; pl_c = mix(pl_c, pl_c * vec3(1.36, 1.06, .74), .55 * smoothstep(.55, .78, dry)); pl_c = mix(pl_c, pl_c * vec3(.68, .84, .66), .45 * smoothstep(.58, .8, clump * .7 + tuft * .3));
       if (wood_ > .01) { float a_ = wxNoise(pl_p * .34 + 4. * wxNoise(pl_p * .09)), b_ = wxNoise(pl_p * 1.1 + 13.), k = PLSEE(2.4); base_ *= mix(1., .48 + 1.05 * smoothstep(.22, .78, a_ * .66 + b_ * .34), k) * (1. + PLSEE(.25) * (wxNoise(pl_p * 6.) - .5) * .5) * (1. + PLSEE(.09) * (blade - .62) * .55); base_ = mix(base_, base_ * vec3(1.35, 1.12, .7), .5 * smoothstep(.5, .75, wxNoise(pl_p * .06 + 31.))); pl_c = mix(pl_c, base_, wood_); }
     } else if ((pl_s < .09 && pl_mx < .30) || (pl_s < .26 && pl_c.b >= pl_c.r && pl_mx < .38)) {   // 아스팔트: 고운 돌 알갱이 + 넓은 얼룩 + 가는 금
@@ -90,7 +106,7 @@ if (walkWater < .5 && pl_px < 1.6) {   // 한 화소가 1.6 m 를 넘는 먼 곳
       pl_c *= .86 + .28 * pl_big + PLSEE(.04) * (wxNoise(pl_p * 34.) - .5) * .34 + PLSEE(.12) * (wxNoise(pl_p * 6.) - .5) * .22; float pb = step(.955, wxHash(floor(pl_p * 15.))) * (1. - smoothstep(.18, .30, length(fract(pl_p * 15.) - .5))); pl_c = mix(pl_c, pl_c * 1.5 + .03, pb * PLSEE(.05) * .7);
     } else if (pl_c.b * 1.35 > max(pl_c.r, pl_c.g) || pl_c.r > pl_c.g * 1.35 || pl_mx > .62) pl_c *= .95 + .10 * pl_big;   // 칠한 바닥·철판: 거의 그대로
     else {   // 풀과 흙 사이: 듬성듬성한 풀, 드러난 흙
-      float tuft = wxNoise(pl_p * 8. + 3.), clump = wxNoise(pl_p * 1.7 + 5.), blade = wxNoise(mat2(.94, .34, -.34, .94) * pl_p * vec2(44., 9.)); pl_c *= .86 + .28 * clump + PLSEE(.09) * (blade - .6) * .5 + PLSEE(.2) * (tuft - .5) * .4 + PLSEE(.04) * (wxNoise(pl_p * 34.) - .5) * .24; pl_c = mix(pl_c, pl_c * vec3(.78, 1.02, .66), .6 * smoothstep(.5, .75, clump * .6 + tuft * .4));
+      float tuft = wxNoise(pl_p * 8. + 3.), clump = wxNoise(pl_p * 1.7 + 5.), blade = PLSEE(.09) > .01 ? wxTuft(pl_p, .15, 3.) : .6; pl_c *= .86 + .28 * clump + PLSEE(.09) * (blade - .6) * .5 + PLSEE(.2) * (tuft - .5) * .4 + PLSEE(.04) * (wxNoise(pl_p * 34.) - .5) * .24; pl_c = mix(pl_c, pl_c * vec3(.78, 1.02, .66), .6 * smoothstep(.5, .75, clump * .6 + tuft * .4));
     }
   } else if (abs(pl_n.y) < .5 && pl_pane < .5) {
     float str = wxNoise(vec2(pl_w.x * 2.3, pl_w.y * .22)), fine = wxNoise(pl_w * 31.);

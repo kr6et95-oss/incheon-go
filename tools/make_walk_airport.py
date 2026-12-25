@@ -15,7 +15,7 @@ import os, sys, numpy as np
 import glbkit
 from glbkit import Mesh, hexcol, mix, save_parts, foliage_on, bush_mark, tree_mark
 from figures import standing_person, seated_person, sphere, lathe, ellipsoid, tube, loft, flat, frame, SKIN, HAIR, HAIR_STYLES
-from walkkit import (Rand, shade, tint, ground_rect, railing, tree, lamp, bench, crowd_person, place, scaled, cloth_flag,
+from walkkit import (letters, Rand, shade, tint, ground_rect, railing, tree, lamp, bench, crowd_person, place, scaled, cloth_flag,
                      car, add_walkers, walker_parts, mirror_z, hanok_roof, street_row, DAN_G, hangul_text, _GLYPHS, light_person)
 car_mesh = car
 def V(x, y, z): return np.array([x, y, z], float)
@@ -63,8 +63,8 @@ def pixel_text(mm, text, px, col, depth=0.04):
     return len(text) * 6 * px - px
 def sign_text(text, px, col, x, y, z, yaw=0.0, depth=0.04):
     """가운데 맞춘 글씨를 (x, y, z) 에 (yaw 로 돌려) 붙여요."""
-    t = Mesh(); w = pixel_text(t, text, px, col, depth); u = rot2(-w / 2, 0.0, yaw)
-    place(m, t, x + u[0], y, z + u[1], yaw)
+    em = px * 7 / .72; letters(WSIGN, text, x, y + px * 3.5 - em * 1.1 * .47, z, yaw, em * 1.1, col, depth / 2 + .012)      # 대문자 높이를 예전 점 글씨(px × 7)와 같게, 진짜 글꼴로
+WSIGN = []
 def rot2(u, v, yaw):
     c, s = np.cos(yaw), np.sin(yaw); return np.array([u * c + v * s, -u * s + v * c])
 def glass_part(name, mm, x=0.0, y=0.0, z=0.0):
@@ -196,7 +196,7 @@ curtain(FZ, HX0, HX1, lambda x: roof_y(FZ + 2) - 1.6, doors=DOORS, name="glass_f
 for k, d in enumerate(DOORS): sign_text(str(k + 6), 0.09, C["white"], d, 3.62, FZ + 0.36)
 curtain(AZ, HX0, HX1, lambda x: roof_y(AZ - 2) - 1.6, name="glass_air")
 # ── 양쪽 날개 앞면: 유리 너머로 체크인 홀이 이어져 보이고, 번호가 붙은 문·짐 카트·의자·화분·안내판이 놓여요 ─────────
-WSIGN = []
+pass      # WSIGN(글자판 목록)은 위에서 만들어요
 def tg(c, t=116): return glbkit.tagged(c, t)
 def wing_front(sgn, xa_, xb_):
     gl = Mesh(); D_ = 11.0; zb = FZ - D_; mid = (xa_ + xb_) / 2; LEN = xb_ - xa_; wr = Rand(77 + sgn); FL, WL, CE = hexcol("#c9c6be"), tg(hexcol("#ece9e2")), tg(hexcol("#f1f2f1"))
@@ -334,17 +334,17 @@ for ix, L in ISL:
         sign_text(L, 0.26, C["letter"], ix + u[0], PH - 2.6, IZ1 + 1.6 + u[1], yaw, depth=0.05)
     m.box((ix, PH - 4.2, IZ1 + 1.6), (2.5, 0.12, 2.5), C["letter"])
 # 출발 안내판 두 개 (검은 판, 노랑·하양 줄) – 출국 심사 벽 앞
+FIDS = [("09:10", "도쿄", "12", "탑승 중"), ("09:25", "타이베이", "8", "탑승 중"), ("09:40", "오사카", "24", "탑승구 변경"), ("10:05", "방콕", "31", "수속 중"), ("10:20", "싱가포르", "17", "수속 중"), ("10:45", "파리", "42", "수속 중"), ("11:00", "뉴욕", "37", "정시"), ("11:15", "시드니", "28", "정시"), ("11:30", "하노이", "15", "정시")]
 def fids(x, z, yaw):
     b = Mesh()
     b.box((0, 0, 0), (0.3, 6.0, 0.3), C["mull"]); b.box((3.6, 0, 0), (0.3, 6.0, 0.3), C["mull"]); b.box((-3.6, 0, 0), (0.3, 6.0, 0.3), C["mull"])
     b.box((0, 2.2, 0.05), (8.0, 3.6, 0.3), C["board"])
     b.box((0, 5.5, 0.05), (8.0, 0.5, 0.32), C["blue"])
-    for r in range(10):
-        y = 5.0 - 0.3 - r * 0.3
-        for (u, w, col) in ((-3.3, 0.9, C["yellow"]), (-1.9, 1.6, C["white"]), (0.0, 0.7, C["white"]), (1.2, 0.5, C["yellow"]), (2.6, 1.4, hexcol("#7cd992") if r % 4 == 0 else C["white"])):
-            b.box((u + rnd.u(-0.05, 0.05), y, 0.22), (w * rnd.u(0.7, 1.0), 0.14, 0.02), col)
-    t = Mesh(); w = pixel_text(t, "DEPARTURES", 0.05, C["white"], 0.02); place(b, t, -w / 2, 5.58, 0.22)
-    place(m, b, x, 0.0, z, yaw)
+    for r in range(9): b.box((0, 4.93 - r * .3 - .13, 0.205), (7.6, .012, .01), hexcol("#2b3646"))        # 줄 사이 가는 선
+    for r, (tm, to, gate, st) in enumerate(FIDS):                                                 # 시각 · 도시 · 탑승구 · 안내 (예시 표시. 진짜 운항 정보가 아니에요)
+        for u0, t_, c_ in ((-3.15, tm, C["yellow"]), (-1.35, to, C["white"]), (0.75, gate, C["yellow"]), (2.55, st, hexcol("#7cd992") if "탑승" in st else C["white"])):
+            u = rot2(u0, .20, yaw); letters(WSIGN, t_, x + u[0], 4.93 - r * .3, z + u[1], yaw, .19, c_, .02)
+    place(m, b, x, 0.0, z, yaw); u = rot2(0.0, .21, yaw); sign_text("DEPARTURES", 0.05, C["white"], x + u[0], 5.58, z + u[1], yaw, .02)
 fids(-30.0, -27.0, 0.0); fids(30.0, -27.0, 0.0)
 # 출국 심사 벽 (가운데 넓은 입구, 위 안내 띠) — 가운데로만 지나가요
 for xa_, xb_ in ((HX0, -9.0), (9.0, HX1)):
@@ -372,7 +372,7 @@ def shop(x, z, w, d, col, face, word="SHOP", kind=0):
     for sx in (-1, 1): s.box((sx * (w / 2 - 0.1), 0.0, -d / 2), (0.2, 4.4, d), WL)              # 옆벽
     s.box((0, 4.4, -d / 2), (w, 0.15, d), hexcol("#e9e7e1"))                                    # 천장
     s.box((0, 3.4, 0.0), (w, 1.0, 0.35), col, top=shade(col, 0.15))                            # 간판 띠
-    t = Mesh(); tw = pixel_text(t, word, 0.085, C["white"], 0.03); place(s, t, -tw / 2, 3.6, 0.19)
+    f_ = 0.0 if face > 0 else np.pi; u = rot2(0.0, .175, f_); sign_text(word, 0.085, C["white"], x + u[0], 3.6, z + u[1], f_, .03)
     for sx in (-1, 1): s.box((sx * (w / 2 - 0.25), 0.0, 0.0), (0.5, 3.4, 0.4), hexcol("#dcd9d2"))   # 기둥
     for k in range(int(w / 2.2)):                                                              # 천장 조명
         s.box((-w / 2 + 1.4 + k * 2.2, 4.32, -d / 2), (1.2, 0.06, 0.4), hexcol("#fffbe8"))
@@ -803,8 +803,7 @@ _GLYPHS.update({
     "승": [(0.5, 0.97, 0.18, 0.66), (0.5, 0.9, 0.82, 0.66), (0.05, 0.55, 0.95, 0.55), ("o", 0.5, 0.22, 0.17)],
 })
 def hangul_at(text, size, col, x, y, z, yaw=0.0, stroke=0.13, depth=0.08):
-    t = Mesh(); w = hangul_text(t, text, size, col, stroke=stroke, depth=depth); u = rot2(-w / 2, 0.0, yaw)
-    place(m, t, x + u[0], y, z + u[1], yaw); return w
+    return letters(WSIGN, text, x, y, z, yaw, size * 1.02, col, depth / 2 + .012)
 m.box((0.0, 6.0, SZ_ + 0.05), (21.0, 2.6, 0.7), C["blue"])
 hangul_at("출국", 1.15, C["white"], 0.0, 7.05, SZ_ + 0.45)
 sign_text("DEPARTURES", 0.085, hexcol("#cfe3ff"), 0.0, 6.25, SZ_ + 0.42)

@@ -241,7 +241,7 @@ def seated_person(m, x, y, z, yaw, shirt, pants, skin=None, hair=None, vest=None
 @_people_mark("stand")
 def standing_person(m, x, y, z, yaw, shirt, pants, skin=None, hair=None, scale=1.0, pose=0, skirt=False,
                     style="short", sleeve="short", bag=None, apron=None, boots=None, cap=None):
-    """서 있는 사람. (x, y, z) = 발바닥 가운데. pose: 0 차렷, 1 한 손 흔들기, 2 걷는 자세."""
+    """서 있는 사람. (x, y, z) = 발바닥 가운데. pose: 0 차렷, 1 가까이 가면 한 번 손을 흔드는 사람(먼 모양은 차렷 — 든 채로 굳어 보이지 않게, 흔들기는 게임이 해요), 2 걷는 자세."""
     skin = SKIN[0] if skin is None else skin; hair = HAIR[0] if hair is None else hair
     k = scale; R = frame(x, z, yaw)
     def P(u, v, h):
@@ -268,9 +268,7 @@ def standing_person(m, x, y, z, yaw, shirt, pants, skin=None, hair=None, scale=1
             m.beam(P(0.17, 0.17 * v, 1.38), P(0.05, 0.12 * v, 1.47), 0.025 * k, 0.025 * k, apron)
     for v in (-1, 1):                                                                         # 팔
         sh = P(0, 0.21 * v, 1.39)
-        if pose == 1 and v == 1:
-            el, ha = P(0.05, 0.36, 1.57), P(0.08, 0.34, 1.84)
-        elif pose == 2:
+        if pose == 2:
             sw = 0.16 * v
             el, ha = P(sw * 0.6, 0.25 * v, 1.14), P(sw * 1.2, 0.24 * v, 0.92)
         else:

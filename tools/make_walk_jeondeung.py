@@ -150,7 +150,7 @@ def stairs(m, F, u0, u1, v_top, y_top, y_bot, run, col=None, cheeks=True, name="
     for k in range(n):
         y = y_top - r * (k + 1); d = run + (1.5 if k in land else 0)
         if k < n - 1:
-            lo_ = min(y - .9, y_bot - .4, *(N(*F(u_, v_)) - .5 for u_ in (u0, u1) for v_ in (v, v + d))); e_ = .31
+            lo_ = min(y - 2.0, y_bot - 1.2, *(N(*F(u_, v_)) - 1.5 for u_ in (u0, u1) for v_ in (v, v + d))); e_ = .31
             box(t, u0 - e_, u1 + e_, lo_, y - .14, v, v + d, C["stone2"] if not rough else E["fort"])
             if rough:                                                          # 막돌 계단: 디딤돌 두세 장을 어긋나게
                 q = np.linspace(u0, u1, 3 + k % 2); q[1:-1] += np.array([R.u(-.25, .25) for _ in q[1:-1]])
@@ -705,11 +705,11 @@ for name, poly, hf, cf, wall, step, draw, cap, p in ZONES:
                 if l < .02: continue
                 nr = np.array([d[1], -d[0]]) / l; m_ = (a + b) / 2 + nr * .06
                 if q.contains(Point(m_)): nr = -nr
-                hi = [hf(*a), hf(*b)]; lo = [GY(*(a + nr * .06 + (b - a) * .02)), GY(*(b + nr * .06 - (b - a) * .02))]
+                hi = [hf(*a), hf(*b)]; lo = [GY(*(a + nr * .06 + (b - a) * .02)), GY(*(b + nr * .06 - (b - a) * .02))]; lw_ = min(GY(*(a + nr * .06 + (b - a) * t_)) for t_ in (.02, .2, .5, .8, .98))      # 벽 밑은 가장 낮은 땅까지(한쪽 끝이 계단 밑에 닿으면 비스듬히 들려 세모 구멍이 나요)
                 if max(hi[0] - lo[0], hi[1] - lo[1]) < .03: continue
                 STQ = Point(*((a + b) / 2 + nr * .2)); in_st = any(z_[1].contains(STQ) for z_ in STZ)
                 if in_st: hi = [h_ - .19 for h_ in hi]                                          # 계단 맨 윗단에 벽이 솟아 발이 걸리지 않게
-                Q(W, V(a[0], min(lo[0], hi[0]) - .3, a[1]), V(b[0], min(lo[1], hi[1]) - .3, b[1]), V(b[0], hi[1], b[1]), V(a[0], hi[0], a[1]), wall, V(nr[0], 0, nr[1]))
+                Q(W, V(a[0], min(lw_, lo[0], hi[0]) - .3, a[1]), V(b[0], min(lw_, lo[1], hi[1]) - .3, b[1]), V(b[0], hi[1], b[1]), V(a[0], hi[0], a[1]), wall, V(nr[0], 0, nr[1]))
                 if cap and not in_st and max(hi[0] - lo[0], hi[1] - lo[1]) > .18 and l > .25: coping(W, [a - nr * .16, b - nr * .16], lambda x, z, h=hi[0]: h, None, .46, .2, (.4, .8), .07)
 
 # 칸 이음새 받침: 모형을 나누는 줄(110 m 마다) 밑에 같은 색 띠를 깔아 점선 같은 틈이 보이지 않게

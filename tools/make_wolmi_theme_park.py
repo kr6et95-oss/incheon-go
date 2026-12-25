@@ -21,9 +21,10 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from glbkit import Mesh, hexcol, mix, save_tiles
 from figures import flat, frame, lathe, sphere, seated_person, standing_person, SKIN, HAIR, HAIR_STYLES
-from walkkit import Rand, crowd_person, lamp, bench, tree, soft_t, place, hangul_text, _GLYPHS
+from walkkit import Rand, crowd_person, lamp, bench, tree, soft_t, place, hangul_text, letters, _GLYPHS
 
 m = Mesh(); rnd = Rand(1992)
+WALK = os.environ.get("WALK_SCENE") == "1"; SIGNS = []                             # 걸어 보기 장면에서는 간판 글자를 진짜 글꼴로 써요(지도 모형은 획 모양 글자)
 C = {k: hexcol(v) for k, v in dict(
     steel="#a6e2f7", steel2="#8ad4f0", steel3="#cdeffa", hub="#7cc6e8", ground="#cfe3d8", ground2="#bdd8cc", paint="#f2d36b", paint2="#f29bb5",
     curb="#9a9f9f", white="#f6f6f2", white2="#dfe3e3", pink="#ff5f9e", blue="#2f7fe0", red="#e2413b", yellow="#ffd23a", green="#7ccf3a",
@@ -544,7 +545,8 @@ obox(m, PV_, -2.0, 2.0, -0.55, -0.25, VH + 0.25, VH + 0.5, C["dark"])
 for u in (-1.5, 1.5): tube(m, PV_(u, -0.4, VH + 0.5), PV_(u, -0.4, VH + 0.9), 0.07, C["dark"], seg=8)
 sign_board(m, PV_, -2.7, 2.7, VH + 0.85, VH + 2.35, 0.0, C["yellow"], C["red"], t=0.16, bw=0.14, n_bulbs=6)
 TX = Mesh(); w_ = hangul_text(TX, "바이킹", 1.0, C["red"], stroke=0.16, depth=0.08)
-put(m, TX, PV_, -w_ / 2, 0.04, VH + 1.08)
+if WALK: q_ = PV_(0, 0.03, VH + 1.18); letters(SIGNS, "바이킹", q_[0], q_[1], q_[2], 0.0, 0.88, C["red"], .03)
+else: put(m, TX, PV_, -w_ / 2, 0.04, VH + 1.08)
 sw = 0.28                                                                             # 한쪽으로 들린 모습
 def ship_pt(u, v, y):
     yy = y - VH; uu = u
@@ -603,6 +605,43 @@ for (u0, y0, r0), (u1, y1, r1) in zip(TAIL[:-1], TAIL[1:]): tube(m, SPt(u0, 0, y
 N_SHIP1 = len(m.i)
 
 # ── 회전목마 (줄무늬 천막 지붕 + 기둥 + 말) ─────────────────────────────────
+def limb(mm, Q, y, rings, col, seg=8, sv=0.0):
+    """둥근 몸통·다리: rings = [(앞뒤 u, 높이, 세로 반지름, 옆 반지름, 기울기)]. 기울기 0 이면 단면이 앞(u)을 봐요, pi/2 면 위를 봐요."""
+    R = []
+    for (u, h, a, b, t) in rings:
+        R.append([np.array(Q(u - math.sin(t) * a * math.cos(q), sv + b * math.sin(q), y + h + math.cos(t) * a * math.cos(q))) for q in np.linspace(0, 2 * math.pi, seg, endpoint=False)])
+    for A, B in zip(R[:-1], R[1:]):
+        for j in range(seg): mm.quad(A[j], A[(j + 1) % seg], B[(j + 1) % seg], B[j], col)
+    for A in (R[0], R[-1]):
+        c = sum(A) / seg
+        for j in range(seg): mm.tri(c, A[j], A[(j + 1) % seg], col)
+def horse(mm, Q, y, col, sad, lead=0):
+    """회전목마 말: 뛰는 모습. 둥근 몸통·휜 목·긴 얼굴, 굽힌 다리 넷과 발굽, 갈기·꼬리·안장·굴레."""
+    hoof = shade_(col, .45); hair = C["gold"]
+    limb(mm, Q, y, [(-.60, .02, .09, .08, 0), (-.54, .03, .19, .17, 0), (-.38, .03, .235, .2, 0), (-.12, -.01, .215, .185, 0), (.12, -.01, .22, .19, 0), (.34, .03, .235, .19, .25), (.48, .1, .17, .14, .5), (.52, .13, .08, .07, .5)], col, 10)
+    limb(mm, Q, y, [(.36, .1, .2, .14, .7), (.5, .3, .15, .1, .95), (.6, .5, .115, .08, 1.05), (.66, .66, .1, .075, .9)], col)                    # 목
+    limb(mm, Q, y, [(.6, .7, .08, .07, -.5), (.7, .67, .11, .085, -.5), (.84, .58, .078, .062, -.5), (.95, .5, .06, .055, -.5), (.99, .47, .03, .03, -.5)], col)  # 얼굴
+    for sv in (-.045, .045):
+        a, b, c = (np.array(Q(*v)) for v in ((.6, sv * 1.6, y + .73), (.68, sv * .5, y + .76), (.61, sv * 1.3, y + .89))); d = np.array(Q(.62, sv * .2, y + .74))
+        mm.tri(a, b, c, col); mm.tri(b, d, c, col); mm.tri(d, a, c, col)
+        e = Q(.755, sv * 1.75, y + .685); sphere(mm, e[0], e[1], e[2], .016, C["dark"], seg=6, rings=4)
+    for sv, f in ((-.1, 0), (.1, 1)):                                                   # 다리: 앞다리 하나는 높이 접고 하나는 뻗어요
+        f = (f + lead) % 2
+        K = ((.36, -.12), (.62, -.2), (.56, -.44)) if f else ((.33, -.14), (.5, -.38), (.68, -.6))
+        H = ((-.42, -.1), (-.58, -.36), (-.8, -.52)) if f else ((-.42, -.1), (-.34, -.38), (-.52, -.6))
+        for (h0, k0_, e0), r0 in ((K, .085), (H, .115)):
+            def leg(a, b): return math.atan2(b[0] - a[0], -(b[1] - a[1]))
+            t1, t2 = leg(h0, k0_), leg(k0_, e0); fl = lambda t: t - math.pi / 2         # 단면을 뼈 방향에 맞춰요
+            d2 = np.array(e0) - np.array(k0_); d2 = d2 / np.linalg.norm(d2)
+            limb(mm, Q, y, [(h0[0], h0[1], r0, .07, fl(t1)), (k0_[0], k0_[1], .05, .045, fl((t1 + t2) / 2)), (e0[0], e0[1], .034, .034, fl(t2))], col, 6, sv)
+            limb(mm, Q, y, [(e0[0], e0[1], .04, .04, fl(t2)), (e0[0] + d2[0] * .08, e0[1] + d2[1] * .08, .055, .05, fl(t2))], hoof, 6, sv)
+    for k_ in range(5):                                                                 # 갈기 다섯 가닥
+        q0 = (.3 + k_ * .075, .33 + k_ * .115); limb(mm, Q, y, [(q0[0] + .02, q0[1] - .02, .07, .035, .9), (q0[0] - .06, q0[1] + .0, .05, .03, .4), (q0[0] - .12, q0[1] - .07, .012, .012, 0)], hair, 5)
+    limb(mm, Q, y, [(-.57, .12, .05, .045, .2), (-.72, .12, .07, .055, .5), (-.84, -.02, .075, .055, 1.1), (-.88, -.22, .05, .04, 1.4), (-.96, -.36, .01, .01, 1.2)], hair, 6)   # 꼬리
+    limb(mm, Q, y, [(-.3, .06, .23, .205, 0), (-.24, .05, .235, .21, 0), (.08, .03, .235, .21, 0), (.14, .03, .23, .205, 0)], sad, 10)            # 안장 깔개
+    limb(mm, Q, y, [(-.24, .3, .05, .11, 0), (-.16, .27, .04, .12, 0), (-.02, .26, .035, .11, 0), (.08, .3, .05, .06, 0)], shade_(sad, .3), 8)      # 안장
+    limb(mm, Q, y, [(.80, .605, .093, .075, -.5), (.83, .585, .09, .073, -.5)], C["gold"]); limb(mm, Q, y, [(.40, .15, .215, .155, .7), (.43, .19, .205, .145, .75)], C["gold"])   # 굴레·가슴띠
+def shade_(c, k): return mix(c, hexcol("#20242a"), k)
 KX_, KZ_ = -8.5, 3.0
 N_CARO0 = len(m.i)                               # 걸어 보기용 표시: 도는 회전목마
 m.cyl((KX_, KZ_), 5.0, 5.0, 0.12, 0.55, C["white2"], seg=24)
@@ -620,19 +659,7 @@ for i in range(12):
     tube(m, (x, 0.55, z), (x, ptop, z), 0.04, C["gold"], seg=8); m.cyl((x, z), 0.07, 0.07, y + 0.32, y + 0.42, C["yellow"], seg=8)
     yaw = -t + math.pi / 2; R_ = frame(x, z, yaw); col = C[["white", "pink", "yellow", "cyan"][i % 4]]
     def Q(u, v, h): px, pz = R_(u, v); return (px, h, pz)
-    m.beam(Q(-0.45, 0, y), Q(0.45, 0, y), 0.36, 0.42, col)                             # 몸
-    m.beam(Q(0.4, 0, y + 0.15), Q(0.62, 0, y + 0.6), 0.2, 0.22, col)                   # 목
-    m.beam(Q(0.58, 0, y + 0.62), Q(0.85, 0, y + 0.52), 0.18, 0.2, col)                 # 머리
-    for su in (-0.35, 0.35):
-        m.beam(Q(su, 0, y - 0.1), Q(su + 0.12, 0, y - 0.6), 0.08, 0.08, col)           # 다리
-    # (다듬기) 안장·갈기·꼬리·귀·굴레
-    sad = C[["red", "blue", "purple", "red"][i % 4]]
-    m.beam(Q(-0.18, 0, y + 0.2), Q(0.14, 0, y + 0.2), 0.4, 0.1, sad); m.beam(Q(-0.2, 0, y + 0.26), Q(-0.12, 0, y + 0.34), 0.3, 0.1, sad)
-    m.beam(Q(-0.05, 0, y - 0.05), Q(-0.05, 0, y + 0.18), 0.44, 0.05, C["gold"])
-    m.beam(Q(0.37, 0, y + 0.32), Q(0.53, 0, y + 0.78), 0.07, 0.14, C["gold"])
-    m.beam(Q(-0.45, 0, y + 0.12), Q(-0.72, 0, y - 0.3), 0.07, 0.1, C["gold"])
-    for sv in (-0.05, 0.05): m.beam(Q(0.6, sv, y + 0.68), Q(0.58, sv * 1.6, y + 0.84), 0.04, 0.04, col)
-    m.beam(Q(0.72, 0, y + 0.47), Q(0.72, 0, y + 0.65), 0.2, 0.04, sad)
+    horse(m, Q, y, col, C[["red", "blue", "purple", "red"][i % 4]], i % 2)
 # (다듬기) 돌림판 테두리·전구·바닥 무늬, 가운데 거울 기둥, 지붕 물결 띠·전구·금테, 꼭대기 깃발
 band(m, KX_, KZ_, 5.02, 0.36, 5.02, 0.55, 24, lambda i: C["gold"]); band(m, KX_, KZ_, 5.03, 0.12, 5.03, 0.36, 24, lambda i: C["red"] if i % 2 else C["white"])
 for i in range(32):
@@ -719,6 +746,8 @@ def kiosk(x, z, yaw, col, roofc, kind=0):
     us = [0.0]
     if kind: L.p = [q * 0.75 for q in L.p]; us = [-0.62, 0.0, 0.62]
     for sv in (1, -1):                                                                                # 앞뒤 두 얼굴
+        if WALK and kind == 0:
+            q_ = P(0.0, sv * 0.078, yr + 0.38); letters(SIGNS, "매표소", q_[0], q_[1], q_[2], yaw + (0 if sv > 0 else math.pi), 0.46, C["red"], .02); continue
         Ls = Mesh(); Ls.p = [np.array([q[0] * sv, q[1], q[2] * sv]) for q in L.p]; Ls.c = list(L.c); Ls.i = list(L.i)
         for u_ in us: put(m, Ls, P, u_, sv * 0.078, yb)
 kiosk(12.0, 8.0, -math.pi / 2, C["yellow"], C["red"], 1); kiosk(12.0, 14.0, -math.pi / 2, C["white"], C["blue"], 0)
@@ -748,6 +777,11 @@ for n_, ch in enumerate("월미테마파크"):
     GT_.p += [q + np.array([n_ * gs_ * 1.18, 0, 0]) for q in Lc.p]; GT_.c += Lc.c; GT_.i += [j + (len(GT_.p) - len(Lc.p)) for j in Lc.i]
 gw_ = 6 * gs_ * 1.18 - 0.18 * gs_; GT_.p = [q + np.array([-gw_ / 2, 0, 0]) for q in GT_.p]
 for sv in (1, -1):
+    if WALK:                                                                           # 글자마다 다른 색. 진짜 글꼴
+        for n_, ch in enumerate("월미테마파크"):
+            q_ = PG_(sv * (n_ - 2.5) * 0.98, sv * 0.345, 4.95)
+            letters(SIGNS, ch, q_[0], q_[1], q_[2], math.pi / 2 * sv, 0.72, C[["purple", "red", "blue", "green", "pink", "purple"][n_]], .02)
+        continue
     Ls = Mesh(); Ls.p = [np.array([q[0] * sv, q[1], q[2] * sv]) for q in GT_.p]; Ls.c = list(GT_.c); Ls.i = list(GT_.i)
     put(m, Ls, PG_, 0.0, sv * 0.36, 5.02)
 S_ = Mesh(); flat(S_, [np.array([(0.75 if j % 2 == 0 else 0.33) * math.cos(math.pi / 2 + j * math.pi / 5), (0.75 if j % 2 == 0 else 0.33) * math.sin(math.pi / 2 + j * math.pi / 5), 0]) for j in range(10)], C["yellow"])

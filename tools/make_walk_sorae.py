@@ -154,11 +154,10 @@ def text_mesh(text, size, col, stroke=0.13, depth=0.06, ring_n=12):
         ox += size * 1.16
     return tm, ox - size * 0.16
 
+LETTERS = []
 def sign_text(mm, text, R, u, v, y, size, col, yaw, **kw):
     """글자 줄을 (u, v) 가운데, 아래 y 에 세워요. yaw 쪽(로컬 +z)을 봐요."""
-    tm, W = text_mesh(text, size, col, **kw)
-    tm.p = [np.asarray(p, float) - np.array([W / 2, 0, 0]) for p in tm.p]
-    px, pz = R(u, v); place(mm, tm, px, y, pz, yaw)
+    px, pz = R(u, v); WK.letters(LETTERS, text, px, y, pz, yaw, size, col, kw.get("depth", .05) + .01)
 
 WY = -1.0                     # 물높이
 X0, X1, ZN, ZS = -200.0, 240.0, -75.0, 60.0
@@ -680,8 +679,8 @@ m.box((hx, LAND + EAVE - 1.32, HZ1 - 0.2), (HX1 - HX0 + 0.5, 0.14, 0.62), hexcol
 m.box((hx, LAND + EAVE - 0.06, HZ1 - 0.2), (HX1 - HX0 + 0.5, 0.14, 0.62), hexcol("#2f5f9f"))
 RF = frame(hx, HZ1 + 0.05, 0.0)
 sign_text(m, "소래포구 종합어시장", RF, 0, 0.03, LAND + EAVE - 1.1, 0.76, hexcol("#2a5aa6"), 0.0, depth=0.08, stroke=0.14)
-for k, (u, txt, col) in enumerate(((-9.8, "바다수산", "#c8312c"), (-16.4, "새우", "#e9a21f"), (-23.0, "회센터", "#1f7a5a"), (-28.6, "수산", "#c8312c"),
-                                   (9.8, "소래수산", "#c8312c"), (16.4, "포구수산", "#2f5f8f"), (23.0, "어시장", "#e9a21f"), (28.6, "회센터", "#c8312c"))):
+for k, (u, txt, col) in enumerate(((-9.8, "꽃게", "#c8312c"), (-16.4, "새우", "#e9a21f"), (-23.0, "젓갈", "#1f7a5a"), (-28.6, "활어", "#c8312c"),
+                                   (9.8, "조개", "#c8312c"), (16.4, "낙지", "#2f5f8f"), (23.0, "건어물", "#e9a21f"), (28.6, "소라", "#c8312c"))):
     pw = 4.6 if abs(u) < 25 else 3.2
     panel(m, RF, u, 0.04, LAND + EAVE - 1.1, pw, 0.8, 0.06, hexcol(col), 0.0)
     border(m, RF, u, 0.09, LAND + EAVE - 1.1, pw, 0.8, 0.05, 0.04, hexcol("#f8f6ee"), 0.0, front=1)
@@ -793,7 +792,7 @@ for X in (-86.0, -55.0):                                                        
     flat(m, [(X - 0.12 + 0.28 * np.cos(t), LAND + 0.45 + 0.28 * np.sin(t), HZ0 - 0.87) for t in np.linspace(0, 2 * np.pi, 10, endpoint=False)], hexcol("#3b4148"))
     m.beam((X + 0.4, LAND + 0.6, HZ0 - 0.25), (X + 0.4, LAND + 0.6, HZ0 - 0.02), 0.05, 0.05, ALU)
 # 좌판 두 줄 (가운데 통로): 원래 market_stall 과 똑같은 순서로 rnd 를 써서(생선·꽃게·대야 자리 그대로) 모양만 다듬어요
-STALL_NAMES = ["소래수산", "바다수산", "포구수산", "새우수산", "회센터", "어시장수산", "구포수산", "소래회센터", "다래수산", "장수산"]
+STALL_NAMES = ["꽃게", "새우", "젓갈", "활어", "조개", "낙지", "건어물", "새우젓", "소라", "광어"]      # 가게 이름은 지어내지 않고 파는 물건만 적어요
 FISHC = [hexcol("#9fb0bb"), hexcol("#7a8c99"), hexcol("#c7cfd4")]
 TANK2 = Mesh(); TANK2.box((0, 0, 0), (3.44, 0.9, 0.76), hexcol("#9cc6d8"))
 def basin2(bx, y, bz, col, r=0.35, h=0.18):
@@ -987,8 +986,7 @@ TANK = Mesh()
 TANK.box((0, 0, 0), (1.8, 1.0, 1.0), hexcol("#9cc6d8"))
 WALLS = ["#f2efe6", "#e8e1d0", "#dfe7ec", "#f4e9d8", "#e9ecef", "#efe0d6"]
 SIGNS = ["#c8312c", "#2f5f8f", "#e9a21f", "#1f7a5a", "#7a3b8f", "#c8312c"]
-SHOP_NAMES = ["소래회센터", "바다수산", "포구회센터", "새우수산", "어시장회센터", "소래수산", "바다회센터", "구포수산", "회센터", "포구수산",
-              "장수산", "다래회센터", "새우바다"]
+SHOP_NAMES = ["생선회", "조개구이", "해물탕", "꽃게탕", "새우구이", "매운탕", "활어회", "칼국수", "해물찜", "새우튀김", "물회", "생선구이", "모둠회"]      # 가게 이름 대신 음식 이름
 ALU2, STEEL1 = hexcol("#9aa3ab"), hexcol("#b9c0c6")
 def awning(X, fz, col, w=11.2, n=8):
     """줄무늬 천 차양: 살짝 볼록한 천, 앞에 늘어진 물결 술, 양 끝 옆판, 밑의 철 까치발."""
@@ -1062,7 +1060,7 @@ for k, X in enumerate(np.arange(-190, 22, 13.0)):
         standing_person(m, X, LAND, fz - 2.2, np.pi / 2, hexcol("#f2efe6"), hexcol("#2f3b4c"), skin=SKIN[k % 3], hair=HAIR[k % 4],
                         style=rnd.pick(HAIR_STYLES), sleeve="long", apron=hexcol(SIGNS[k % 6]), pose=1)
     if k % 2 == 1:                                                                    # 세로 돌출 간판 (위층 모서리)
-        sx_, sy_ = X + 5.5, LAND + 4.3; chars = ["수산", "회센터"][(k // 2) % 2]
+        sx_, sy_ = X + 5.5, LAND + 4.3; chars = ["활어", "꽃게"][(k // 2) % 2]
         cbox(m, (sx_, sy_, fz - 0.55), (0.24, 2.5, 1.0), sc, e=0.04, bottom=True)
         for sd in (-1, 1):
             Rv = frame(sx_ + sd * 0.12, fz - 0.55, sd * np.pi / 2)
@@ -1153,7 +1151,7 @@ Q = QUAY + 0.5
 xw = np.arange(XA, X0 + 0.01, 20.0); xe = np.arange(X1, XB + 0.01, 20.0)
 hole = ([[float(x), round(float(zc(x) - Q), 2)] for x in xw] + [[X0, ZN], [XE, ZN], [XE, ZNE], [X1, ZNE]] + [[float(x), round(float(zc(x) - Q), 2)] for x in xe]
         + [[float(x), round(float(zc(x) + Q), 2)] for x in xe[::-1]] + [[X1, ZS], [X0, ZS]] + [[float(x), round(float(zc(x) + Q), 2)] for x in xw[::-1]])
-extras = {"water": WY, "minWalkY": -0.55, "spots": SPOTS, "backdrop": "towers",
+extras = {"water": WY, "minWalkY": -0.55, "spots": SPOTS, "signs": LETTERS, "backdrop": "towers",
           "fences": WK.RAILS,                                                    # 난간을 뚫고 물가로 나가지 않게
           "ground": {"y": LAND - 0.02, "color": "#93a873", "hole": hole}}
 save_parts(PARTS, os.path.join(os.path.dirname(out) or ".", "sorae-movers.glb"), "sorae movers", extras)
