@@ -16,6 +16,7 @@ import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261226-w366";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261225-w355";
+import { loadEdges, edgeLayer } from "./walk-edges.js?v=20261226-w367";   // 바닥 경계 마감(경계석·측구)
 import { createNote } from "./walk-note.js?v=20261224-w350";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261225-w365";
 
@@ -1699,9 +1700,10 @@ async function buildWorld(def) {
       return loadGLB(loader, src).catch(() => null);
     }
   }
-  const [statics, movers, city, detail, harbor, town] = await Promise.all([loadGLB(loader, url(wm.url)), wm.parts ? loadGLB(loader, url(wm.parts)) : null,
+  const [statics, movers, city, detail, harbor, town, edges] = await Promise.all([loadGLB(loader, url(wm.url)), wm.parts ? loadGLB(loader, url(wm.parts)) : null,
     wm.city ? loadGLB(loader, url(wm.city)).catch(() => null) : null,
-    loadDetail(), wm.harbor ? loadHarbor(url(wm.harbor), url(wm.harborMap)) : null, wm.town && !/[?&]notown/.test(location.search) ? loadGLB(loader, url(wm.town)).catch((e) => { console.warn("둘레 동네를 불러오지 못했어요", e); return null; }) : null]);
+    loadDetail(), wm.harbor ? loadHarbor(url(wm.harbor), url(wm.harborMap)) : null, wm.town && !/[?&]notown/.test(location.search) ? loadGLB(loader, url(wm.town)).catch((e) => { console.warn("둘레 동네를 불러오지 못했어요", e); return null; }) : null,
+    wm.edges && !/[?&]noedge/.test(location.search) ? loadEdges(url(wm.edges)).catch((e) => { console.warn(e); return null; }) : null]);
   if (LOW_POWER) {
     const texs = new Set(), bySource = new Map();
     for (const sc of [statics?.scene, movers?.scene, city?.scene, detail?.scene]) sc?.traverse((o) => { for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v?.isTexture) texs.add(v); });
@@ -1755,7 +1757,7 @@ async function buildWorld(def) {
   });
   if (detail) {
     detail.scene.traverse((o) => { if (o.isMesh) { o.receiveShadow = true; o.castShadow = false; [].concat(o.material).forEach((m) => tune(m, true)); } });
-    root.add(detail.scene);
+    detail.scene.name = "walk-detail"; root.add(detail.scene);
   }
   // 걷기 전용 모형 없이 지도 모형으로 걷는 곳은 자리 이름·둘레 땅·배경을 data/world.js 의 walk.extras 에 적어요 (모형 속 설정이 있으면 그쪽이 먼저)
   const extras = { ...(def.walk?.extras || {}), ...(movers?.scene.userData || {}) };
@@ -1802,7 +1804,8 @@ async function buildWorld(def) {
   const ground = extras.ground || {};
   if (ground !== false && extras.ground !== false) {
     const field = new THREE.Mesh(makeFieldGeometry(ground.noCanal ? null : extras.canal, ground.hole, ground.holes), new THREE.MeshStandardMaterial({ color: new THREE.Color(ground.color || "#7fa35e"), roughness: 1 }));
-    field.position.y = (typeof ground.y === "number" ? ground.y : -0.3) - (T ? .35 : 0); field.receiveShadow = true; field.userData.layer = "ground"; root.add(field);
+    field.position.y = (typeof ground.y === "number" ? ground.y : -0.3) - (T ? .35 : 0); field.receiveShadow = !T;   // 둘레 동네가 덮은 곳에서는 바닥판 사이 실금으로 그늘진 밑판이 검은 점처럼 반짝이지 않게
+    field.userData.layer = "ground"; root.add(field);
     if (ground.mottle) { field.material.map = mottleTexture(); field.material.needsUpdate = true; }   // 잔디처럼 얼룩진 들판(공원 잔디와 이어지게)
     if (ground.water || plain) addWaterShader(field.material, null, false, plain); if (plain && !extras.cityBox && [].concat(extras.backdrop || "towers").includes("towers")) cityGround(field.material, new THREE.Box3().setFromObject(statics.scene)); // 둘레가 바다면 바다도 일렁여요
   }
@@ -1835,6 +1838,10 @@ async function buildWorld(def) {
   await breathe();
   if (Array.isArray(extras.signs) && extras.signs.length) { const sg = makeSigns(extras.signs, !def.walk?.indoor && extras.signs.length > 60); root.add(sg); stills.push(sg); root.userData.signTick = sg.userData.near || null; }   // 가게 간판·표어·안내판 글씨
   const box = new THREE.Box3().setFromObject(statics.scene);
+  if (T?.cut?.length > 2) {   // 밑판: 바닥 세모와 세모 사이의 실금(머리카락 굵기)으로 어두운 하늘 바닥이 비쳐 보도에 검은 점이 줄지어 반짝이던 것을 가려요
+    const g = new THREE.ShapeGeometry(new THREE.Shape(T.cut.map(([x, z]) => new THREE.Vector2(x, -z)))); g.rotateX(-Math.PI / 2);
+    const sheet = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: "#96938a", roughness: 1, side: THREE.DoubleSide })); sheet.position.y = Math.min(box.min.y, water) - 1.5; sheet.receiveShadow = false; sheet.castShadow = false; sheet.renderOrder = 1; sheet.userData.layer = "ground"; sheet.name = "under-sheet"; root.add(sheet);
+  }
   const near = neighborSpots(def, extras.spots);
   for (const kind of [].concat(extras.backdrop || "towers")) { const bd = makeBackdrop(kind, box, { ...extras, avoid: near }); bd.userData.layer = "city"; root.add(bd); stills.push(bd); }
   // 더 세울 산책객 줄 (공원 산책로 지도에서 뽑은 곧은 토막) — 없으면 모형 속 산책객 길만 써요
@@ -1901,6 +1908,10 @@ async function buildWorld(def) {
     }
   }
   if (foliage) data.foliage = foliage.update;
+  if (edges?.length) {   // 차도·보도·잔디·흙이 만나는 줄마다 경계석과 측구: 둘레 동네 바닥과 같은 재질(날씨·밤빛·눈이 똑같이 들어요)
+    const em = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .93, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); em.userData.town = true; em.defines = { ...em.defines, NOLAMP: 1, NOPAPER: 1 }; tune(em, true);
+    const layer = edgeLayer(edges, em, LOW_POWER ? 48 : 84); root.add(layer.group); data.edges = layer.update; data.edgeMat = em;
+  }
   if (extras.cherry?.length) data.petals = makeJayuPetals(root, extras.cherry);
   if (data.spots["club-foot"]) data.butterflies = gardenButterflies(root, data.night?.glow?.lamp || []);
   // 움직이지 않는 묶음은 자리를 굳혀 둬요(움직이는 것: 사람·차·배가 든 movers, 세워 둔 차, 바다의 배)
@@ -6865,7 +6876,7 @@ function frame(now) {
     glow.material.opacity *= THREE.MathUtils.smoothstep(d, 0.8, 2.8);
     beam.material.opacity *= THREE.MathUtils.smoothstep(Math.hypot(camera.position.x - f.pos.x, camera.position.z - f.pos.z), 1, 2.4);
   }
-  world.foliage?.(camera.position, QUALITY[qual.level].far);
+  world.foliage?.(camera.position, QUALITY[qual.level].far); world.edges?.(me.pos.x, me.pos.z);
   world.petals?.(t, calm);
   world.butterflies?.(t, calm);
   world.steam?.(t, calm);

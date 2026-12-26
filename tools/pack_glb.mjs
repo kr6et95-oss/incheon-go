@@ -31,7 +31,7 @@ function kd(cen, n) {   // 세모 n 개를 공간에서 반씩 나눠 늘어놓�
     const sub = ord.slice(a, b).sort((p, q) => cen[p * 3 + ax] - cen[q * 3 + ax] || p - q); ord.set(sub, a); const m = a + Math.ceil(Math.ceil(c / LEAF) / 2) * LEAF; if (m < b) st.push([a, m], [m, b]); }
   return ord;
 }
-function pack(file) {
+export function pack(file, edit = null) {   // edit(이름들, 자료들, 노드): 꾸리기 전에 꼭짓점을 고치고 싶을 때(tools/sink_ground.mjs)
   const g = readGlb(file), { js } = g, V = views(g), st = { tri: 0, v0: 0, v1: 0 }, data = new Map();   // 접근자 번호 → { d, st, n, filter, mode }
   const nm = js.meshes.map(() => []); for (const q of js.nodes || []) if (q.mesh !== undefined) nm[q.mesh].push(q.name || "");
   const groups = new Map(), used = new Map(); js.meshes.forEach((m, mi) => m.primitives.forEach((p) => { const k = JSON.stringify(Object.entries(p.attributes).sort()); if (!groups.has(k)) groups.set(k, []); groups.get(k).push({ p, mi }); for (const a of Object.values(p.attributes)) { if (!used.has(a)) used.set(a, new Set()); used.get(a).add(k); } }));
@@ -40,6 +40,7 @@ function pack(file) {
     const at = L[0].p.attributes, names = Object.keys(at), free = names.every((q) => used.get(at[q]).size === 1 && !/JOINTS|WEIGHTS/.test(q)) && L.every(({ p }) => (p.mode ?? 4) === 4 && p.indices !== undefined && !p.targets && ixUse.get(p.indices) === 1);
     if (!free) continue;
     const A = names.map((q) => raw(js, V, at[q])), n = A[0].n; if (A.some((q) => q.n !== n)) continue; st.v0 += n;
+    if (edit) for (const mi of new Set(L.map((q) => q.mi))) edit(names, A, js.nodes.find((q) => q.mesh === mi), js, js.accessors[at.POSITION]);
     // 똑같은 꼭짓점 하나로
     const w = A.reduce((s, q) => s + q.st, 0), row = Buffer.alloc(w), seen = new Map(), same = new Uint32Array(n); for (let i = 0; i < n; i++) { let o = 0; for (const q of A) { row.set(q.d.subarray(i * q.st, i * q.st + q.st), o); o += q.st; } const h = row.toString("latin1"); const f = seen.get(h); if (f === undefined) { seen.set(h, i); same[i] = i; } else same[i] = f; }
     const P = js.accessors[at.POSITION], PT = TA[P.componentType], pr = A[names.indexOf("POSITION")], pos = new PT(pr.d.slice().buffer), ps = pr.st / SZ[P.componentType];
