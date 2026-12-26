@@ -828,10 +828,10 @@ def seal(s):
     # 포장으로 메운 자리 가장자리에 실낱처럼 남은 풀(둥근 귀퉁이의 얇은 세모): 옆 조각 빛깔로 덮어요
     C4=np.array(C_); hp=np.flatnonzero((C4[:,3]!=123)&ok&(ar>2e-4)&~((C4[:,1]>C4[:,0]*1.06)&(C4[:,1]>C4[:,2]*1.22))); gt=np.flatnonzero((k==0)&(np.abs(_n[:,1])>1e-6)); gp=shapely.polygons(T[gt][:,:,[0,2]]); m2=0; t2=0.
     if len(hp) and len(gt):
-        a1,b1=STRtree(gp).query(pj[hp],predicate="dwithin",distance=.03); c=shapely.get_coordinates(shapely.centroid(gp[b1])) if False else W[hp[a1]].mean(1)[:,[0,2]]; yg=pa[gt[b1]]*c[:,0]+pc[gt[b1]]*c[:,1]+pb[gt[b1]]; yh=qa[hp[a1]]*c[:,0]+qc[hp[a1]]*c[:,1]+qb[hp[a1]]; nz=(yh>yg-.01)&(yh<yg+.05); near=np.unique(b1[nz]); low=np.zeros(len(pj),bool); low[hp[a1[yh<yg-.03]]]=True; hi_=~low; uh=shapely.unary_union(pj[hi_]); Fg=F[gt[near]]; L_=np.concatenate([pieces(np.array([minus(mk(gp[near[Fg==v]]).buffer(.0005),uh.buffer(.0005))],dtype=object)) for v in np.unique(Fg)]) if len(near) else []
+        a1,b1=STRtree(gp).query(pj[hp],predicate="dwithin",distance=.03); c=W[hp[a1]].mean(1)[:,[0,2]]; yg=pa[gt[b1]]*c[:,0]+pc[gt[b1]]*c[:,1]+pb[gt[b1]]; yh=qa[hp[a1]]*c[:,0]+qc[hp[a1]]*c[:,1]+qb[hp[a1]]; nz=(yh>yg-.01)&(yh<yg+.05); near=np.unique(b1[nz]); low=np.zeros(len(pj),bool); low[hp[a1[yh<yg-.03]]]=True; hi_=~low; uh=shapely.unary_union(pj[hi_]); Fg=F[gt[near]]; L_=np.concatenate([pieces(np.array([minus(mk_(gp[near[Fg==v]]).buffer(.0005),uh.buffer(.0005))],dtype=object)) for v in np.unique(Fg)]) if len(near) else []
         for h in L_:
             if h.area<1.5e-4 or h.area>.08 or h.length>6 or not h.buffer(-.03).is_empty: continue
-            c=h.representative_point(); i=hp[STRtree(pj[hp]).query(h.buffer(.02),predicate="intersects")] if False else tr.query(h.buffer(.02),predicate="intersects"); i=i[np.isin(i,hp)&~low[i]]
+            c=h.representative_point(); i=tr.query(h.buffer(.02),predicate="intersects"); i=i[np.isin(i,hp)&~low[i]]
             if not len(i): continue
             j=i[int(ar[i].argmax())]; t=gt[near][np.flatnonzero(shapely.intersects(gp[near],c.buffer(.01)))]
             if not len(t): continue
