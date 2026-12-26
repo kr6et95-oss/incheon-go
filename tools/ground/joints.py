@@ -223,10 +223,13 @@ def want(g,x0,z0,W,H,trees,sig=.5,R1=2.2):
     for r in (R1,1.4,.8):
         hard=n2>=1; f=(cv2.morphologyEx(hard.astype(np.uint8),cv2.MORPH_CLOSE,disk(int(r/S)),borderType=cv2.BORDER_REPLICATE)>0)&(n2==0)&~lock; f=cv2.morphologyEx(f.astype(np.uint8),cv2.MORPH_OPEN,disk(1))>0; L,m=nd.label(f)
         if not m: continue
-        ob_=nd.find_objects(L); a=nd.sum_labels(f,L,range(1,m+1))*S*S
+        ob_=nd.find_objects(L); a=nd.sum_labels(f,L,range(1,m+1))*S*S; Lg,ng=nd.label(cv2.erode((n2==G).astype(np.uint8),disk(7),borderValue=1)); ga=np.bincount(Lg.ravel(),minlength=ng+1)*S*S
         for q in np.flatnonzero((a>=.08)&(a<=18)):
             s=tuple(slice(max(0,v.start-3),v.stop+3) for v in ob_[q]); b_=L[s]==q+1; ln=np.hypot(b_.any(1).sum(),b_.any(0).sum())*S; ring=dil(b_,1)&~b_; h=(n2[s][ring]>=1).mean()
-            if (n2[s][b_]==G).mean()>.5 and np.median(gup[s][b_])>.05: continue   # 갓돌로 돋운 화단 귀퉁이: 덮으면 솟은 테가 남아요
+            gi=np.bincount(Lg[s][b_],minlength=ng+1)*S*S; gi[0]=0
+            if ((gi>.5*ga)&(ga>1.)&(gi>0)).any() and not (n2[s][ring]==D).mean()>.12: continue   # 뾰족한 귀퉁이가 아니라 작은 화단 하나를 통째로 덮는 셈이면 그대로 둬요
+            gz=b_&(k[s]==G)&(wh_[s]>1e-3)
+            if (n2[s][b_]==G).mean()>.5 and gz.any() and np.median(gup[s][gz])>.04: continue   # 갓돌로 돋운 화단 귀퉁이: 덮으면 솟은 테가 남아요
             if ln>r*4.2 or h>.93 or (lock[s][ring]).mean()>.06 or (wall[s][b_]>0).any(): continue
             gl,gn=nd.label(ring&(n2[s]==G),np.ones((3,3))); gs=nd.sum_labels(gl>0,gl,range(1,gn+1)) if gn else []
             if sum(v>=3 for v in gs)>=2 and not (n2[s][ring]==D).mean()>.12: continue   # 두 길 사이로 이어지는 화단 띠의 한 토막: 메우면 띠가 토막나요
@@ -305,7 +308,22 @@ def redo(g,s,only=None):
                 if p.area<.004: continue
                 PT.append((i,p,(X,Z_),cg,wt,int(tg.argmax()) if tg.sum() else TAG[i],dq,top,r["who"],own,tags,sp,nr,r["col"]))
         npt+=len(PT); dr=drape(g,PT,s)
-        if len(dr[0]): OUT.append(dr)
+        if len(dr[0]):
+            OUT.append(dr); m_=(g._bb[:,0]<X+W*S)&(g._bb[:,2]>X)&(g._bb[:,1]<Z_+W*S)&(g._bb[:,3]>Z_)&(g.k<5); T_=np.ascontiguousarray(np.concatenate([g.T[m_],dr[0]])); k_=np.r_[g.k[m_],dr[3]]; t2=np.full(W*W,-1e9,np.float32); w2=np.full(W*W,-1,np.int32); a2=t2.copy(); b2=w2.copy()
+            lib.rast(len(T_),pp(T_),pp(np.ascontiguousarray(k_.astype(np.int32))),W,W,ctypes.c_double(X),ctypes.c_double(Z_),ctypes.c_double(S),pp(t2),pp(w2),pp(a2),pp(b2)); t2=t2.reshape(W,W); w2=w2.reshape(W,W); v2=np.where(w2>=0,k_[np.maximum(w2,0)],-1); mis=(v2!=n)&(v2>=0)&(n>=0)&cc&~sl&(np.abs(t2-top)<.25); mis=cv2.morphologyEx(mis.astype(np.uint8),cv2.MORPH_OPEN,np.ones((2,2),np.uint8))>0; ex=[]
+            for i in range(5):
+                z=mis&(n==i)
+                if not z.any(): continue
+                own=pure&(n==i)
+                if not own.any(): continue
+                nr=nd.distance_transform_edt(~own,return_distances=False,return_indices=True); z=dil(z,1)&(n==i)
+                for p_,_ in rf.shapes(z.astype(np.uint8),mask=z,connectivity=8,transform=Affine(S,0,X,0,S,Z_)):
+                    p_=shapely.geometry.shape(p_).buffer(.02).simplify(.05)
+                    for tri in shapely.get_parts(shapely.constrained_delaunay_triangles(p_)):
+                        xy=np.array(tri.exterior.coords)[:3]; I_=np.clip(((xy[:,1]-Z_)/S).astype(int),1,W-2); J_=np.clip(((xy[:,0]-X)/S).astype(int),1,W-2); y=np.max([t2[I_+u,J_+v] for u in (-1,0,1) for v in (-1,0,1)],0)
+                        if (y<-1e8).any() or np.ptp(y)>.3: continue
+                        c0=r["col"][nr[0][I_[0],J_[0]],nr[1][I_[0],J_[0]]]; tg=int(g.col[max(0,r["who"][nr[0][I_[0],J_[0]],nr[1][I_[0],J_[0]]]),0,3]); ex.append((np.c_[xy[:,0],y+.008,xy[:,1]],np.r_[np.round(c0/3)*3,TAG[i] if tg==116 or tg==255 and s not in PORT else tg],0,i))
+            if ex: OUT.append((np.array([e[0] for e in ex]),np.array([e[1] for e in ex]),np.array([e[2] for e in ex],np.uint8),np.array([e[3] for e in ex],int))); g._mis=getattr(g,"_mis",0)+mis.sum()*S*S
     st[2]=npt; return Zs,NP,OUT,st
 def cutgrid(p,c):
     return pieces(shapely.intersection(p,np.array([shapely.box(a-.03,b-.03,a+c+.03,b+c+.03) for a in np.arange(np.floor(p.bounds[0]/c)*c,p.bounds[2],c) for b in np.arange(np.floor(p.bounds[1]/c)*c,p.bounds[3],c)],dtype=object)))
@@ -369,7 +387,7 @@ def apply(g,s,only=None):
     if not getattr(g,'_pre',False): fillgaps(g)
     g._oa=oball(s); g._hole=0
     g._lo,lo_=lone(g); print('  풀로 덮은 외딴 조각',lo_); g._ln,sn=links(g,s,np.array(treelist(s)).reshape(-1,2)); print('  이은 길',len(sn),[q[:3] for q in sn[:12]])
-    Zs,NP,OUT,st=redo(g,s,only); print(s,"번진 칸",round(st[0]*S*S),"m² 편 칸",round(st[1]*S*S),"m² 구멍",round(g._hole,1),"m² 얽힌 조각",round(getattr(g,"_tan",0)),"m² 빈 자리",round(getattr(g,"_nc",0)),"m² 길 위 흙",round(getattr(g,"_road",0)),"m² 조각",int(st[2]),flush=True)
+    Zs,NP,OUT,st=redo(g,s,only); print(s,"번진 칸",round(st[0]*S*S),"m² 편 칸",round(st[1]*S*S),"m² 구멍",round(g._hole,1),"m² 얽힌 조각",round(getattr(g,"_tan",0)),"m² 빈 자리",round(getattr(g,"_nc",0)),"m² 비친 자리",round(getattr(g,"_mis",0),1),"m² 길 위 흙",round(getattr(g,"_road",0)),"m² 조각",int(st[2]),flush=True)
     if not Zs: return
     T,Cc,F,k=(np.concatenate([o[e] for o in OUT]) for e in range(4)) if OUT else (np.zeros((0,3,3)),np.zeros((0,4)),np.zeros(0,np.uint8),np.zeros(0,int)); Z=shapely.unary_union(Zs).buffer(.003,join_style="mitre")
     for i in range(5):
@@ -488,6 +506,7 @@ def repaint(g):
     bur=(np.nan_to_num(py,nan=-1e9)>y-.004).reshape(-1,4).any(1)
     # 본디 보이던 칠만(바닥 밑에 숨어 있던 면은 빼요)
     c=g.T[o].mean(1); npt=len(T); N=len(g.T)-npt; p,t,h=g.at(c[:,[0,2]]); ok=(g.k[t]<5)&(t<N)&(np.abs(h-c[p,1])<.3); f=first_by(p[ok],h[ok],len(o)); gt=np.full(len(o),-1e9); m=f>=0; gt[m]=h[ok][f[m]]; bur&=c[:,1]>gt-.002
+    ck=g.col[o].astype(float).mean(1); bur&=((ck[:,:3].min(1)>95)|(ck[:,0]>115)&(ck[:,1]>70)&(ck[:,2]<.75*ck[:,0]))&((ck[:,1]<=ck[:,0]*1.06)|(ck[:,:3].min(1)>95))   # 흰 줄·노란 줄만
     if not bur.any(): return
     py=py.reshape(-1,4)[:,:3]; W=g.T[o].copy(); W[:,:,1]=np.fmax(W[:,:,1],py+.008); W=W[bur]; col=g.col[o[bur]].astype(float).mean(1); g.patches=(np.concatenate([T,W]),np.concatenate([c_,col]),np.r_[k_,np.full(len(W),O)]); print("  다시 그린 칠",len(W))
 def visible_col(g,q,z):
@@ -700,9 +719,71 @@ def slim(s,write=True):
     b0=os.path.getsize(f)
     if write: json.dump(d,open(f,"w"),separators=(",",":"))
     print(s,"세모",len(I),"→",int(kp.sum()),"KB",b0//1024,"→",os.path.getsize(f)//1024,"gz",len(gzip.compress(open(f,"rb").read()))//1024,flush=True)
+def edge_lines(s):
+    J=json.load(open(f"{ROOT}/assets/walk/edges/{s}.json")); q=0; out=[]; P=J["p"]
+    for k,n in zip(J["k"],J["n"]): out.append((k,np.array(P[q:q+4*n]).reshape(-1,4).cumsum(0)*[.01,.01,.002,.002],P[q:q+4*n])); q+=4*n
+    return J,out
+def edge_save(s,J,L): J["k"]=[l[0] for l in L]; J["n"]=[len(l[2])//4 for l in L]; J["p"]=[v for l in L for v in l[2]]; json.dump(J,open(f"{ROOT}/assets/walk/edges/{s}.json","w"),separators=(",",":"))
+def wavy(s,U,wr=True):
+    """포장과 포장 사이 띠돌·측구가 이리저리 구불거리는 토막만 걷어요(U: 다시 그리기 전의 바닥 그림)"""
+    tr=STRtree(U); J,L=edge_lines(s); keep=[]; dl=0; ex=[]
+    for l in L:
+        k,a,raw=l
+        if k[0] not in (2,3): keep.append(l); continue
+        P=a[:,:2]; d=np.diff(P,axis=0); ln=np.hypot(*d.T); cs=np.r_[0,np.cumsum(ln)]; T=cs[-1]
+        if T<1.: keep.append(l); continue
+        h=.4; m=max(4,int(T/h)+1); q=np.linspace(0,T,m); R=np.stack([np.interp(q,cs,a[:,c]) for c in range(4)],1); v=np.diff(R[:,:2],axis=0); u=v/np.maximum(np.hypot(*v.T),1e-9)[:,None]; N=np.c_[-u[:,1],u[:,0]]; mid=(R[1:,:2]+R[:-1,:2])/2; nc=np.zeros(m-1,bool)
+        for o in (.25,-.25): z=np.zeros(m-1,bool); z[tr.query(shapely.points(mid+N*o),predicate="intersects")[0]]=True; nc|=~z
+        an=np.arctan2(v[:,1],v[:,0]); t=(np.diff(an)+np.pi)%(2*np.pi)-np.pi; t2=np.convolve(t,np.ones(2),"same") if len(t)>2 else t; ev=[]   # 꺾임 방향이 6 m 안에서 네 번 넘게 번갈아 바뀌면 구불구불한 줄
+        for e,x in enumerate(t2):
+            if abs(x)>.24:
+                sg=1 if x>0 else -1
+                if not ev or ev[-1][1]!=sg: ev.append((e+1,sg))
+        bad=np.zeros(m,bool)
+        for e in range(len(ev)-3):
+            x,y=ev[e][0],ev[e+3][0]
+            if (y-x)*h<6 and (k[0]==3 or nc[max(0,x-1):y+1].mean()>.25): bad[max(0,x-3):y+4]=True
+        if not bad.any(): keep.append(l); continue
+        dl+=bad.sum()*h; ex.append((round(float(bad.sum()*h),1),k[0],R[int(np.flatnonzero(bad)[0])][:2].round(1).tolist())); e=0
+        while e<m:
+            if bad[e]: e+=1; continue
+            f=e
+            while f<m and not bad[f]: f+=1
+            if (f-e)*h>=2.4:
+                r=R[e:f]; kp=keepidx(r,.02,.012); Q=np.round(r[kp]/[.01,.01,.002,.002]).astype(int)
+                if len(Q)>1: D=np.vstack([Q[:1],np.diff(Q,axis=0)]); keep.append(([*k[:3],0,*k[4:]],Q*[.01,.01,.002,.002],D.reshape(-1).tolist()))
+            e=f
+    if wr and dl: edge_save(s,J,keep)
+    ex.sort(reverse=True); print(s,"걷은 줄",round(dl),"m",len(L)-len(keep),ex[:6],flush=True)
+def tidy(a,cl):
+    P=a.copy(); ch=True
+    while ch and len(P)>3:
+        ch=False; d=np.hypot(*np.diff(P[:,:2],axis=0).T); i=int(d.argmin())
+        if d[i]<.16:
+            if i==0 and not cl: P=np.delete(P,1,0)
+            elif i==len(d)-1 and not cl: P=np.delete(P,len(P)-2,0)
+            elif cl and i in (0,len(d)-1): 
+                m=(P[i]+P[i+1])/2; P=np.delete(P,i+1 if i==0 else i,0); P[0]=P[-1]=m
+            else: P[i]=(P[i]+P[i+1])/2; P=np.delete(P,i+1,0)
+            ch=True
+    if not cl:
+        for e in (0,1):
+            if len(P)>2:
+                Q=P if e==0 else P[::-1]; u=Q[2,:2]-Q[0,:2]; L=np.hypot(*u)
+                if np.hypot(*(Q[1,:2]-Q[0,:2]))<.32 and L>1e-6 and abs(u[0]*(Q[1,1]-Q[0,1])-u[1]*(Q[1,0]-Q[0,0]))/L<.08: P=np.delete(P,1 if e==0 else len(P)-2,0)
+    return P
+def shortseg(s):
+    J,L=edge_lines(s); out=[]; n=0
+    for k,a,raw in L:
+        if k[0] in (4,5) or len(a)<4 and k[0]!=1 or len(a)<3: out.append((k,a,raw)); continue
+        P=tidy(a,bool(k[3]))
+        if len(P)==len(a): out.append((k,a,raw)); continue
+        n+=len(a)-len(P); I=np.round(P/[.01,.01,.002,.002]).astype(int); out.append((k,P,np.vstack([I[:1],np.diff(I,axis=0)]).reshape(-1).tolist()))
+    if n: edge_save(s,J,out)
+    print(s,"줄인 꼭짓점",n,"/",sum(len(a) for _,a,_ in L))
 if __name__=="__main__":
     for s in sys.argv[1:]:
-        t0=time.time(); g=load_(s); g.name=s; split_dirt(g); white_floor(g); old_grass(g); drop_wrong(g); apply(g,s); g._oa=None
+        t0=time.time(); g=load_(s); g.name=s; split_dirt(g); white_floor(g); old_grass(g); drop_wrong(g); U0=np.concatenate([g.U[i] for i in range(5) if len(g.U[i])]); apply(g,s); g._oa=None
         L,E=lines2(g); L=unzig(merge(L)); L,rp,nm=mouths(L,g); L=[l for l in L if l[0]>1 or l[3] or np.hypot(*np.diff(l[4][:,:2],axis=0).T).sum()>1.5]; L+=blends(g); S_,gap=e3.seams(E,g); S_=list(S_)+rp; out=f"{ROOT}/assets/walk/edges/{s}.json"; repaint(g); export(s,L,g,S_,out); n=[0]*7; m=[0]*7
         for l in L: n[l[0]]+=len(l[4])-1; m[l[0]]+=np.hypot(*np.diff(l[4][:,:2],axis=0).T).sum()
-        print(s,"어귀",nm,"줄",len(L),"길이",[round(x) for x in m],"KB",os.path.getsize(out)//1024,"gz",len(gzip.compress(open(out,"rb").read()))//1024,round(time.time()-t0),"초",flush=True); slim(s)
+        print(s,"어귀",nm,"줄",len(L),"길이",[round(x) for x in m],"KB",os.path.getsize(out)//1024,"gz",len(gzip.compress(open(out,"rb").read()))//1024,round(time.time()-t0),"초",flush=True); slim(s); wavy(s,U0); shortseg(s)
