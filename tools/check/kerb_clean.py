@@ -4,7 +4,7 @@ def clean(s,write=False):
     J,L=lines(s); out=[]; cut=0; ln=0; ex=[]
     for k,a,raw in L:
         d=np.diff(a,axis=0); h=np.hypot(d[:,0],d[:,1]); dy=np.maximum(np.abs(d[:,2]),np.abs(d[:,3])); bad=(dy>.10)&(dy>.50*h)
-        if k[0]==4 or not bad.any(): out.append((k,a,raw)); continue
+        if k[0]>=4 or not bad.any(): out.append((k,a,raw)); continue
         ex+= [a[i][:2].round(1).tolist() for i in np.flatnonzero(bad)[:3]]; cut+=int(bad.sum()); i0=0; n=len(a); cuts=[-1]+np.flatnonzero(bad).tolist()+[n-1]
         for u,v in zip(cuts[:-1],cuts[1:]):
             q=a[u+1:v+1]

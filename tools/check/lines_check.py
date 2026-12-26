@@ -5,7 +5,7 @@ def cls(g,who):
 def check(s,g=None,write=False,step=.5,off=.24):
     g=g or Ob(s); J=g.J; W,H,C=J["W"],J["H"],J["cell"]; JJ,L=lines(s); P=[]; I=[]
     for i,(k,a,_) in enumerate(L):
-        if k[0] not in (0,1,4): continue
+        if k[0] not in (0,1): continue   # 4·5 는 섞여 번지는 띠(높이 자료 b 와 짝이 맞아야 해서 건드리지 않아요)
         for e in range(len(a)-1):
             u,v=a[e],a[e+1]; d=v[:2]-u[:2]; l=np.hypot(*d)
             if l<1e-3: continue

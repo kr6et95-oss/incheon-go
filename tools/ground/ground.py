@@ -35,6 +35,7 @@ def minus(a,b,grid=.001):
         try: return f()
         except shapely.errors.GEOSException: pass
     return a
+def only(a): return np.array([p if p.geom_type in ('Polygon','MultiPolygon') else shapely.MultiPolygon([q for q in shapely.get_parts(shapely.get_parts(p)) if q.geom_type=='Polygon']) for p in np.atleast_1d(a)],dtype=object)
 def pieces(u): return np.array([p for p in shapely.get_parts(shapely.get_parts(u)) if p.geom_type=="Polygon"],dtype=object)
 class Ground:
     def __init__(g,s,patch=True):
@@ -82,7 +83,7 @@ class Ground:
             op=shapely.buffer(shapely.buffer(P_[~small],-thin,join_style="mitre",mitre_limit=2),thin+.012,join_style="mitre",mitre_limit=2)
             for w,o_ in zip(P_[~small],op):   # 가는 목으로만 이어진 작은 덩이
                 if o_.geom_type=='MultiPolygon': Q+=[(i,p) for p in pieces(o_) if .05<p.area<big]
-            for p in pieces(shapely.difference(shapely.make_valid(P_[~small]),shapely.make_valid(op),grid_size=.001)):
+            for p in pieces(shapely.difference(only(shapely.make_valid(P_[~small])),only(shapely.make_valid(op)),grid_size=.001)):
                 if .03<p.area<60 and p.length>.5 and p.area/p.length<thin*1.3 and len(p.interiors)<3: Q.append((i,p))
         # 옛 장면과 새 동네가 만나는 들쭉날쭉한 톱니: 단단한 바닥 쪽으로 메워 반듯하게
         seam=set()

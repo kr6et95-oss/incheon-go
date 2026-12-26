@@ -16,7 +16,7 @@ import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261226-w366";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261225-w355";
-import { loadEdges, edgeLayer } from "./walk-edges.js?v=20261226-w368";   // 바닥 경계 마감(경계석·측구)
+import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261227-w369";   // 바닥 경계 마감(경계석·측구)
 import { createNote } from "./walk-note.js?v=20261224-w350";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261225-w365";
 
@@ -801,19 +801,20 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   };
   root.traverse((o) => { if (!noWalk(o)) addMesh(o); else if (solid?.test((o.name || "") + (o.parent?.name || ""))) addMesh(o, false, true); });   // solid: 걷지 않는 풍경 조각이지만 몸이 지나갈 수 없는 것(세워 둔 차·상자·난간)은 옆면만 벽으로 넣어요
   // 걷지 않는 먼 풍경의 풀밭(-nowalk-far·land)이 걷는 땅을 한 뼘쯤 덮은 자리: 보이는 풀밭 위를 디뎌요. 발목까지 풀 속에 묻혀 걷던 문제(2026-12-26)
+  const lift = (V, a, b, c, max) => {   // 세모(점 번호 a b c)가 걷는 층을 살짝 덮은 칸의 높이를 세모 위로 올려요
+    const ax = V[a * 3], ay = V[a * 3 + 1], az = V[a * 3 + 2], bx = V[b * 3] - ax, by = V[b * 3 + 1] - ay, bz = V[b * 3 + 2] - az, cx = V[c * 3] - ax, cy = V[c * 3 + 1] - ay, cz = V[c * 3 + 2] - az, det = bx * cz - cx * bz; if (Math.abs(det) < 1e-9) return;
+    const i0 = Math.max(0, Math.floor((ax + Math.min(0, bx, cx) - x0) / CELL)), i1 = Math.min(W - 1, Math.floor((ax + Math.max(0, bx, cx) - x0) / CELL)), j0 = Math.max(0, Math.floor((az + Math.min(0, bz, cz) - z0) / CELL)), j1 = Math.min(H - 1, Math.floor((az + Math.max(0, bz, cz) - z0) / CELL));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const px = x0 + (i + .5) * CELL - ax, pz = z0 + (j + .5) * CELL - az, u = (px * cz - cx * pz) / det, v = (bx * pz - px * bz) / det; if (u < 0 || v < 0 || u + v > 1) continue;
+      const q = j * W + i, y = cmY(ay + u * by + v * cy); for (let k = 0; k < LAYERS; k++) { const h = lay(q, k); if (h !== NOV && y > h + 3 && y - h < max) setLay(q, k, y); }
+    }
+  };
   root.traverse((o) => {
     if (!o.isMesh || !/-nowalk-(far|land)/.test((o.name || "") + (o.parent?.name || ""))) return; const pos = o.geometry.attributes.position, col = o.geometry.attributes.color; if (!col || col.itemSize < 4) return;
     const I = o.geometry.index?.array, count = I ? I.length : pos.count; let V = null;
-    for (let t = 0; t < count; t += 3) {
-      const ia = I ? I[t] : t; if (Math.abs(col.getW(ia) * 255 - 123) > .6) continue; V ||= worldPts(pos, o.matrixWorld);
-      const ib = I ? I[t + 1] : t + 1, ic = I ? I[t + 2] : t + 2, ax = V[ia * 3], ay = V[ia * 3 + 1], az = V[ia * 3 + 2], bx = V[ib * 3] - ax, by = V[ib * 3 + 1] - ay, bz = V[ib * 3 + 2] - az, cx = V[ic * 3] - ax, cy = V[ic * 3 + 1] - ay, cz = V[ic * 3 + 2] - az, det = bx * cz - cx * bz; if (Math.abs(det) < 1e-9) continue;
-      const i0 = Math.max(0, Math.floor((ax + Math.min(0, bx, cx) - x0) / CELL)), i1 = Math.min(W - 1, Math.floor((ax + Math.max(0, bx, cx) - x0) / CELL)), j0 = Math.max(0, Math.floor((az + Math.min(0, bz, cz) - z0) / CELL)), j1 = Math.min(H - 1, Math.floor((az + Math.max(0, bz, cz) - z0) / CELL));
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const px = x0 + (i + .5) * CELL - ax, pz = z0 + (j + .5) * CELL - az, u = (px * cz - cx * pz) / det, v = (bx * pz - px * bz) / det; if (u < 0 || v < 0 || u + v > 1) continue;
-        const q = j * W + i, y = cmY(ay + u * by + v * cy); for (let k = 0; k < LAYERS; k++) { const h = lay(q, k); if (h !== NOV && y > h + 3 && y - h < 45) setLay(q, k, y); }
-      }
-    }
+    for (let t = 0; t < count; t += 3) { const ia = I ? I[t] : t; if (Math.abs(col.getW(ia) * 255 - 123) > .6) continue; V ||= worldPts(pos, o.matrixWorld); lift(V, ia, I ? I[t + 1] : t + 1, I ? I[t + 2] : t + 2, 45); }
   });
+  for (const { P } of fences.fill || []) for (let t = 0; t < P.length / 3; t += 3) lift(P, t, t + 1, t + 2, 25);   // 길 어귀를 메운 자리(walk-edges.js)도 보이는 높이로 디뎌요
   pts = new Float64Array(0);
   // 걷지 않는 둘레 땅(먼 산비탈·숲 바닥)의 높이: 걷는 곳 가까이만 적어요. 카메라가 그 비탈 속으로 들어가 땅 밑이 보이지 않게(2026-12-24)
   const back = paged(W * H, 3, NOV); {   // 칸마다 가장 낮은 두 높이와 맨 위 높이
@@ -1822,7 +1823,7 @@ async function buildWorld(def) {
   if (city?.scene.userData.foliage?.trees) { const f = extras.foliage || {}; extras.foliage = { trees: [...(f.trees || []), ...city.scene.userData.foliage.trees], bushes: f.bushes || [] }; }   // 둘레 도시 모형의 가로수도 잎이 달린 나무로
   if (extras.townFoliage) { const f = extras.foliage || {}, t = extras.townFoliage; extras.foliage = { ...f, trees: [...(inTown ? (f.trees || []).filter((q) => !inTown(q[0], q[2]) && !(T.treeOff || []).some((P) => inPoly(q[0], q[2], P))) : f.trees || []), ...(t.trees || [])], bushes: [...(inTown ? (f.bushes || []).filter((q) => !inTown(q[0], q[2])) : f.bushes || []), ...(t.bushes || [])] }; }   // 새 동네가 덮은 자리의 옛 덤불도 빼요(보도 한가운데에 남지 않게)
   const trunks = (extras.foliage?.trees || []).map((q) => [q[0], q[2], .1, q[1] - .6, q[1] + 1.8]);   // 나무줄기는 따로 세운 기둥 없이도 지나갈 수 없어요
-  const fenceList = (extras.fences || []).concat(trunks, edges?.walls || []); fenceList.strict = !!extras.fences?.length;
+  const fenceList = (extras.fences || []).concat(trunks, edges?.walls || []); fenceList.strict = !!extras.fences?.length; fenceList.fill = edges?.fill;
   await breathe();
   const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL, extras.twoDeck, extras.spirals, fenceList, def.walk?.phase || extras.phase || [0, 0], def.walk?.solid ? new RegExp(def.walk.solid) : null);
   // 모형 밖: 둘레 땅(들판·갯벌·바다)과 멀리 보이는 배경(빌딩 숲·마을·산). 모형 자리는 비워 둬야 땅보다 낮은 물이 가려지지 않아요.
@@ -1935,7 +1936,8 @@ async function buildWorld(def) {
   if (foliage) data.foliage = foliage.update;
   if (edges?.length) {   // 차도·보도·잔디·흙이 만나는 줄마다 경계석과 측구: 둘레 동네 바닥과 같은 재질(날씨·밤빛·눈이 똑같이 들어요)
     const em = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .93, metalness: 0, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }); em.userData.town = true; em.defines = { ...em.defines, NOLAMP: 1, NOPAPER: 1 }; tune(em, true);
-    const layer = edgeLayer(edges, em, LOW_POWER ? 48 : 84); root.add(layer.group); data.edges = layer.update; data.edgeMat = em;
+    const mx = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .93, metalness: 0 }); mx.userData.town = true; mx.defines = { ...mx.defines, NOLAMP: 1, NOPAPER: 1 }; tune(mx, true); blendShader(mx);   // 풀과 흙, 흙과 포장이 번지는 띠
+    const layer = edgeLayer(edges, em, LOW_POWER ? 48 : 84, mx); root.add(layer.group); data.edges = layer.update; data.edgeMat = em;
   }
   if (extras.cherry?.length) data.petals = makeJayuPetals(root, extras.cherry);
   if (data.spots["club-foot"]) data.butterflies = gardenButterflies(root, data.night?.glow?.lamp || []);
