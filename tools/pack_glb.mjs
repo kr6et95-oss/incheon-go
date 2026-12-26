@@ -39,15 +39,17 @@ export function pack(file, edit = null) {   // edit(이름들, 자료들, 노드
   for (const [k, L] of groups) {
     const at = L[0].p.attributes, names = Object.keys(at), free = names.every((q) => used.get(at[q]).size === 1 && !/JOINTS|WEIGHTS/.test(q)) && L.every(({ p }) => (p.mode ?? 4) === 4 && p.indices !== undefined && !p.targets && ixUse.get(p.indices) === 1);
     if (!free) continue;
-    const A = names.map((q) => raw(js, V, at[q])), n = A[0].n; if (A.some((q) => q.n !== n)) continue; st.v0 += n;
-    if (edit) for (const mi of new Set(L.map((q) => q.mi))) edit(names, A, js.nodes.find((q) => q.mesh === mi), js, js.accessors[at.POSITION]);
+    const A = names.map((q) => raw(js, V, at[q])); let n = A[0].n; if (A.some((q) => q.n !== n)) continue; st.v0 += n; const more = [];
+    if (edit) for (const mi of new Set(L.map((q) => q.mi))) { const f = edit(names, A, js.nodes.find((q) => q.mesh === mi), js, js.accessors[at.POSITION]); if (f) more.push([mi, f]); }
+    n = A[0].n;   // edit 가 돌려준 함수는 그 모형의 세모 번호표를 고쳐요(세모를 빼거나 더할 때: tools/mend_glb.mjs)
+    const IX = new Map(L.map(({ p, mi }) => [p, more.reduce((I, [m, f]) => (m === mi ? f(I, p) : I), idx32(js, V, p.indices))]));
     // 똑같은 꼭짓점 하나로
     const w = A.reduce((s, q) => s + q.st, 0), row = Buffer.alloc(w), seen = new Map(), same = new Uint32Array(n); for (let i = 0; i < n; i++) { let o = 0; for (const q of A) { row.set(q.d.subarray(i * q.st, i * q.st + q.st), o); o += q.st; } const h = row.toString("latin1"); const f = seen.get(h); if (f === undefined) { seen.set(h, i); same[i] = i; } else same[i] = f; }
     const P = js.accessors[at.POSITION], PT = TA[P.componentType], pr = A[names.indexOf("POSITION")], pos = new PT(pr.d.slice().buffer), ps = pr.st / SZ[P.componentType];
     const to = new Int32Array(n).fill(-1); const from = []; let nv = 0;
-    if (!process.env.VSORT) { const u = new Uint8Array(n); for (const { p } of L) for (const i of idx32(js, V, p.indices)) u[same[i]] = 1; for (let i = 0; i < n; i++) if (u[i]) { to[i] = nv++; from.push(i); } }
+    if (!process.env.VSORT) { const u = new Uint8Array(n); for (const { p } of L) for (const i of IX.get(p)) u[same[i]] = 1; for (let i = 0; i < n; i++) if (u[i]) { to[i] = nv++; from.push(i); } }
     for (const { p, mi } of L) {
-      let I = idx32(js, V, p.indices); for (let i = 0; i < I.length; i++) I[i] = same[I[i]]; const nt = I.length / 3; st.tri += nt;
+      let I = IX.get(p).slice(); for (let i = 0; i < I.length; i++) I[i] = same[I[i]]; const nt = I.length / 3; st.tri += nt;
       const mt = js.materials?.[p.material], keep = mt?.alphaMode === "BLEND" || nm[mi].some((q) => /people|pane|-clear/.test(q)) || nt < LEAF * 1.5;
       if (!keep) { const cen = new Float32Array(nt * 3); for (let t = 0; t < nt; t++) for (let c = 0; c < 3; c++) cen[t * 3 + c] = (pos[I[t * 3] * ps + c] + pos[I[t * 3 + 1] * ps + c] + pos[I[t * 3 + 2] * ps + c]) / 3; const o = kd(cen, nt), J = new Uint32Array(I.length); for (let t = 0; t < nt; t++) { J[t * 3] = I[o[t] * 3]; J[t * 3 + 1] = I[o[t] * 3 + 1]; J[t * 3 + 2] = I[o[t] * 3 + 2]; } I = J; }
       for (let i = 0; i < I.length; i++) { if (to[I[i]] < 0) { to[I[i]] = nv++; from.push(I[i]); } I[i] = to[I[i]]; }

@@ -87,6 +87,16 @@ if (walkWater < .5 && pl_px < 1.6) {   // 한 화소가 1.6 m 를 넘는 먼 곳
     vec2 q_ = pl_up ? pl_p : pl_w; if (pl_t == 110) q_ = q_.yx; float bd = q_.y / .15, id = floor(bd), e_ = min(fract(bd), 1. - fract(bd)) * .15, gr = wxNoise(vec2(q_.x * 2.1 + id * 7.3, q_.y * 46.));
     pl_c *= .92 + .16 * wxHash(vec2(id, 3.)) + PLSEE(.03) * (gr - .5) * .34 + PLSEE(.12) * (wxNoise(vec2(q_.x * .7 + id, q_.y * 9.)) - .5) * .18; pl_c *= 1. - .42 * PLSEE(.12) * (1. - smoothstep(.003, .009 + pl_px, e_));
   }
+  else if (pl_t == 98) pl_c *= .93 + .10 * pl_big + PLSEE(.03) * ((wxNoise(pl_p * 58.) - .5) * .38 + step(.95, wxHash(floor(pl_p * 46.))) * .16);   // 98: 빛깔을 입힌 아스팔트(자전거 길)
+  else if (pl_t == 97) {   // 97: 물 빠진 갯벌 — 물골, 잔물결 자국, 게 구멍, 젖어 번들거리는 자리
+    vec2 q = pl_p + 1.6 * (vec2(wxNoise(pl_p * .23), wxNoise(pl_p.yx * .23 + 9.)) - .5); float r1 = abs(wxNoise(vec2(q.x * .62, q.y * .17) + 5.) - .5), r2 = abs(wxNoise(vec2(q.x * 1.7, q.y * .5) + 31.) - .5), wet = smoothstep(.46, .74, wxNoise(pl_p * vec2(.31, .16) + 17.));
+    pl_c *= .82 + .34 * pl_big + PLSEE(.10) * (wxNoise(q * vec2(4.2, 11.)) - .5) * .30 + PLSEE(.04) * (wxNoise(pl_p * 27.) - .5) * .20; pl_c *= 1. - .40 * PLSEE(.5) * (1. - smoothstep(.0, .075, r1)) - .22 * PLSEE(.2) * (1. - smoothstep(.0, .06, r2));
+    pl_c *= 1. - .5 * PLSEE(.05) * step(.965, wxHash(floor(pl_p * 5.) + 3.)) * (1. - smoothstep(.05, .10, length(fract(pl_p * 5.) - .5) * .4)); pl_c = mix(pl_c, pl_c * vec3(.74, .84, .96) + vec3(.018, .024, .030), wet * .75);
+  }
+  else if (pl_t == 109) {   // 109: 돌로 쌓은 호안 — 줄지어 놓은 돌과 물때
+    vec2 g = vec2(pl_p.x, pl_p.y * 1.0) / vec2(.92, .56); g.x += mod(floor(g.y), 2.) * .5 + (wxHash(vec2(floor(g.y), 7.)) - .5) * .3; vec2 id = floor(g), f = abs(fract(g) - .5); float h = wxHash(id), gap = max(smoothstep(.462, .49, f.x), smoothstep(.435, .48, f.y)), k = PLSEE(.32), al = smoothstep(uWaterY + 1.5, uWaterY + .35, vWalkPos.y);
+    pl_c *= (.88 + .20 * pl_big) * (1. + k * (h - .5) * .34) * (1. - k * gap * .46) * (1. + PLSEE(.05) * (wxNoise(pl_p * 23.) - .5) * .30); pl_c = mix(pl_c, pl_c * vec3(.62, .70, .56), al * (.55 + .45 * wxNoise(pl_p * 1.3)));
+  }
   else if (pl_t == 116) pl_c *= .97 + .06 * pl_big;   // 116: 칠한 판·천장처럼 무늬 없이 매끈한 면
   else if (abs(pl_n.y) > .72 && dot(pl_n, cameraPosition - vWalkPos) * pl_n.y < 0.) {   // 올려다본 면(천장·처마 밑): 보도블록 줄눈 대신, 밝은 천장은 네모 판 이음매만 가늘게
     vec2 g = pl_p / vec2(1.2, .6), f = abs(fract(g) - .5) * vec2(1.2, .6); float w_ = .004 + pl_px * .5, k = PLSEE(.35) * (1. - smoothstep(.22, .34, pl_s)) * smoothstep(.16, .30, pl_mx), gap = max(smoothstep(.6 - w_ - .003, .6 - w_ * .4, f.x), smoothstep(.3 - w_ - .003, .3 - w_ * .4, f.y));

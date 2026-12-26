@@ -9,14 +9,14 @@ import * as THREE from "three";
 import { loadGLB, oneByOne, lazyAttribute, isLean, bytesOf, leanAudit } from "./glb-load.js?v=20261225-w364";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261226-w366";
+import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261226-w368";
 import { makeNightArt, townLamps, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261224-w329";
-import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, GROUND_TONES, TURF, skyMaterial, createWeather, makeUmbrella, findLamps, makeLampGlow } from "./walk-weather.js?v=20261226-w366";
+import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, GROUND_TONES, TURF, skyMaterial, createWeather, makeUmbrella, findLamps, makeLampGlow } from "./walk-weather.js?v=20261226-w368";
 import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261226-w366";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261225-w355";
-import { loadEdges, edgeLayer } from "./walk-edges.js?v=20261226-w367";   // 바닥 경계 마감(경계석·측구)
+import { loadEdges, edgeLayer } from "./walk-edges.js?v=20261226-w368";   // 바닥 경계 마감(경계석·측구)
 import { createNote } from "./walk-note.js?v=20261224-w350";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261225-w365";
 
@@ -800,6 +800,20 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     }
   };
   root.traverse((o) => { if (!noWalk(o)) addMesh(o); else if (solid?.test((o.name || "") + (o.parent?.name || ""))) addMesh(o, false, true); });   // solid: 걷지 않는 풍경 조각이지만 몸이 지나갈 수 없는 것(세워 둔 차·상자·난간)은 옆면만 벽으로 넣어요
+  // 걷지 않는 먼 풍경의 풀밭(-nowalk-far·land)이 걷는 땅을 한 뼘쯤 덮은 자리: 보이는 풀밭 위를 디뎌요. 발목까지 풀 속에 묻혀 걷던 문제(2026-12-26)
+  root.traverse((o) => {
+    if (!o.isMesh || !/-nowalk-(far|land)/.test((o.name || "") + (o.parent?.name || ""))) return; const pos = o.geometry.attributes.position, col = o.geometry.attributes.color; if (!col || col.itemSize < 4) return;
+    const I = o.geometry.index?.array, count = I ? I.length : pos.count; let V = null;
+    for (let t = 0; t < count; t += 3) {
+      const ia = I ? I[t] : t; if (Math.abs(col.getW(ia) * 255 - 123) > .6) continue; V ||= worldPts(pos, o.matrixWorld);
+      const ib = I ? I[t + 1] : t + 1, ic = I ? I[t + 2] : t + 2, ax = V[ia * 3], ay = V[ia * 3 + 1], az = V[ia * 3 + 2], bx = V[ib * 3] - ax, by = V[ib * 3 + 1] - ay, bz = V[ib * 3 + 2] - az, cx = V[ic * 3] - ax, cy = V[ic * 3 + 1] - ay, cz = V[ic * 3 + 2] - az, det = bx * cz - cx * bz; if (Math.abs(det) < 1e-9) continue;
+      const i0 = Math.max(0, Math.floor((ax + Math.min(0, bx, cx) - x0) / CELL)), i1 = Math.min(W - 1, Math.floor((ax + Math.max(0, bx, cx) - x0) / CELL)), j0 = Math.max(0, Math.floor((az + Math.min(0, bz, cz) - z0) / CELL)), j1 = Math.min(H - 1, Math.floor((az + Math.max(0, bz, cz) - z0) / CELL));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const px = x0 + (i + .5) * CELL - ax, pz = z0 + (j + .5) * CELL - az, u = (px * cz - cx * pz) / det, v = (bx * pz - px * bz) / det; if (u < 0 || v < 0 || u + v > 1) continue;
+        const q = j * W + i, y = cmY(ay + u * by + v * cy); for (let k = 0; k < LAYERS; k++) { const h = lay(q, k); if (h !== NOV && y > h + 3 && y - h < 45) setLay(q, k, y); }
+      }
+    }
+  });
   pts = new Float64Array(0);
   // 걷지 않는 둘레 땅(먼 산비탈·숲 바닥)의 높이: 걷는 곳 가까이만 적어요. 카메라가 그 비탈 속으로 들어가 땅 밑이 보이지 않게(2026-12-24)
   const back = paged(W * H, 3, NOV); {   // 칸마다 가장 낮은 두 높이와 맨 위 높이
@@ -1151,6 +1165,16 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     return [slope, D, roof];
   };
   // 움직이는 사람의 발밑 높이: 벽(기둥·서 있는 사람)은 따지지 않고 h 에 가장 가까운 바닥 (없으면 null)
+  // 눈에 보이는 발 높이: 칸마다 높이가 하나뿐이라 비탈에서는 반 칸만큼 땅에 파묻히거나 떠 보였어요. 둘레 네 칸의 높이를 거리만큼 섞어 비탈·계단을 매끄럽게 디뎌요(2026-12-26)
+  const fine = (x, z, h) => {
+    const u = (x - x0) / CELL - .5, v = (z - z0) / CELL - .5, i0 = Math.floor(u), j0 = Math.floor(v), fu = u - i0, fv = v - j0, hc = h * 100; let s = 0, w = 0;
+    for (let q = 0; q < 4; q++) {
+      const i = i0 + (q & 1), j = j0 + (q >> 1), t = (q & 1 ? fu : 1 - fu) * (q >> 1 ? fv : 1 - fv); if (t < .001 || i < 0 || j < 0 || i >= W || j >= H) continue;
+      const cell = j * W + i; let best = NOV; for (let k = 0; k < LAYERS; k++) { const y = lay(cell, k); if (y !== NOV && Math.abs(y - hc) <= 45 && (best === NOV || Math.abs(y - hc) < Math.abs(best - hc)) && !walled(cell, y) && (!home || has(home, cell * LAYERS + k))) best = y; }
+      if (best !== NOV) { s += best * t; w += t; }
+    }
+    return w > .2 ? s / w / 100 : h;
+  };
   const floorNear = (x, z, h) => {
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
     if (i < 0 || j < 0 || i >= W || j >= H) return null;
@@ -1201,7 +1225,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   };
   const free = () => { homeRun++; home = null; for (const q of [L2, L3, wall_, topY, noStand, under, shut, back]) q.free(); upper.clear(); guard.clear(); hKey = hG = hPar = hStamp = hClosed = heapS = heapF = null; };   // 장면을 내려놓을 때: 큰 표를 모두 비워요
   const api = { free, dump: () => {   // 시험 도구용: 다 펼친 꼴
-    const layers = new Int16Array(W * H * LAYERS), h = home && new Uint8Array(W * H * LAYERS); for (let q = 0; q < layers.length; q++) { layers[q] = layS(q); if (h) h[q] = has(home, q); } return { W, H, x0, z0, cell: CELL, layers, home: h, n: LAYERS, wall: (q) => [wallLo.get(q, 0), wallHi.get(q, 0), upper.get(q) || null, noStand.get(q, 0), under.get(q, 0)] }; }, topMap, findHome, pinched, surface, dropAt, nearest, findPath, pathStats, camBlocked, boxed, liftAt, slopeAt, ridge, floorNear, floorsAt, wallAt, addObject, ceilingAbove, cell: CELL, rev: 0 };
+    const layers = new Int16Array(W * H * LAYERS), h = home && new Uint8Array(W * H * LAYERS); for (let q = 0; q < layers.length; q++) { layers[q] = layS(q); if (h) h[q] = has(home, q); } return { W, H, x0, z0, cell: CELL, layers, home: h, n: LAYERS, wall: (q) => [wallLo.get(q, 0), wallHi.get(q, 0), upper.get(q) || null, noStand.get(q, 0), under.get(q, 0)] }; }, topMap, findHome, pinched, surface, dropAt, nearest, findPath, pathStats, camBlocked, boxed, liftAt, slopeAt, ridge, floorNear, fine, floorsAt, wallAt, addObject, ceilingAbove, cell: CELL, rev: 0 };
   return api;
 }
 
@@ -1786,6 +1810,7 @@ async function buildWorld(def) {
     root.add(movers.scene);
     movers.scene.traverse((o) => {
       if (!o.isMesh) return;
+      if (plain && [o, o.parent].some((q) => q?.name === "bank")) { o.material = o.material.clone(); o.receiveShadow = true; tune(o.material, true); return; }   // 난간 밖 돌 비탈과 갯벌: 걷지 못해서 따로 담긴 땅이에요. 장면의 다른 바닥처럼 결을 그려요
       o.castShadow = true;
       [].concat(o.material).forEach((m) => tune(m, false));
       if (/-clear/.test(o.name || "") || /-clear/.test(o.parent?.name || "")) { o.material = o.material.clone(); o.material.fog = false; o.castShadow = false; }   // 먼 랜드마크: 안개에 묻히지 않게
@@ -1797,7 +1822,7 @@ async function buildWorld(def) {
   if (city?.scene.userData.foliage?.trees) { const f = extras.foliage || {}; extras.foliage = { trees: [...(f.trees || []), ...city.scene.userData.foliage.trees], bushes: f.bushes || [] }; }   // 둘레 도시 모형의 가로수도 잎이 달린 나무로
   if (extras.townFoliage) { const f = extras.foliage || {}, t = extras.townFoliage; extras.foliage = { ...f, trees: [...(inTown ? (f.trees || []).filter((q) => !inTown(q[0], q[2]) && !(T.treeOff || []).some((P) => inPoly(q[0], q[2], P))) : f.trees || []), ...(t.trees || [])], bushes: [...(inTown ? (f.bushes || []).filter((q) => !inTown(q[0], q[2])) : f.bushes || []), ...(t.bushes || [])] }; }   // 새 동네가 덮은 자리의 옛 덤불도 빼요(보도 한가운데에 남지 않게)
   const trunks = (extras.foliage?.trees || []).map((q) => [q[0], q[2], .1, q[1] - .6, q[1] + 1.8]);   // 나무줄기는 따로 세운 기둥 없이도 지나갈 수 없어요
-  const fenceList = (extras.fences || []).concat(trunks); fenceList.strict = !!extras.fences?.length;
+  const fenceList = (extras.fences || []).concat(trunks, edges?.walls || []); fenceList.strict = !!extras.fences?.length;
   await breathe();
   const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL, extras.twoDeck, extras.spirals, fenceList, def.walk?.phase || extras.phase || [0, 0], def.walk?.solid ? new RegExp(def.walk.solid) : null);
   // 모형 밖: 둘레 땅(들판·갯벌·바다)과 멀리 보이는 배경(빌딩 숲·마을·산). 모형 자리는 비워 둬야 땅보다 낮은 물이 가려지지 않아요.
@@ -6671,9 +6696,11 @@ function frame(now) {
   // 미추: 둥실둥실, 가는 쪽을 보며 살짝 기울기
   const bob = calm ? 0 : Math.sin(t * 2.2) * 0.12;
   // 보이는 높이(vh): 한 칸 아래로 내려설 때 '뚝' 끊기지 않고 톡 떨어지듯(중력), 오를 때는 빠르게 따라가요. 순간이동(6 m 넘게)은 바로 맞춰요
-  if (me.vh == null || hopY !== null || fun.ride || Math.abs(me.h - me.vh) > 6) { me.vh = me.h; me.vy = 0; }
-  else if (me.vh > me.h) { me.vy = (me.vy || 0) + 24 * dt; me.vh = Math.max(me.h, me.vh - me.vy * dt); if (me.vh === me.h) me.vy = 0; }
-  else { me.vh = Math.min(me.h, me.vh + Math.max(3, (me.h - me.vh) * 16) * dt); me.vy = 0; }
+  const gh = me.gh = hopY !== null || fun.ride ? me.h : world.grid.fine(me.pos.x, me.pos.z, me.h);
+  if (me.vh == null || hopY !== null || fun.ride || Math.abs(gh - me.vh) > 6) { me.vh = gh; me.vy = 0; }
+  else if (me.vh - gh > .4 || me.vy) { me.vy = (me.vy || 0) + 24 * dt; me.vh = Math.max(gh, me.vh - me.vy * dt); if (me.vh === gh) me.vy = 0; }
+  else if (me.vh > gh) me.vh += (gh - me.vh) * Math.min(1, dt * 20);   // 비탈을 내려갈 때는 땅에 붙어서
+  else me.vh = Math.min(gh, me.vh + Math.max(3, (gh - me.vh) * 16) * dt);
   const groundY = hopY !== null ? hopY : fun.ride ? fun.ride.y : me.vh;
   michu.position.set(me.pos.x, groundY + HOVER + (riding ? bob * 0.3 : bob), me.pos.z);
   const wantYaw = Math.atan2(me.dir.x, me.dir.z);
@@ -6684,7 +6711,7 @@ function frame(now) {
   updateFloaters(t);
   if (social.pending && !fun.ride && !fun.plan && !fun.hop) { if (skyNow() - social.pending.t < 90e3) gatherTo(social.pending); else social.pending = null; }
   michu.rotation.z = calm ? 0 : Math.sin(t * 1.7) * 0.06 + (t - me.bump < 0.4 ? Math.sin((t - me.bump) * 40) * 0.12 : 0);
-  const footY = hopY !== null || fun.ride ? groundY : me.h;
+  const footY = hopY !== null || fun.ride ? groundY : gh;
   michuShadow.position.set(me.pos.x, footY + 0.04, me.pos.z);
   if (michuPool) { const nk = fun.night || 0; michuPool.position.set(me.pos.x, footY + 0.05, me.pos.z); michuPool.visible = michuShadow.visible && nk > 0.03; michuPool.material.opacity = 0.75 * nk; }
   // 발밑 그림자·빛 웅덩이는 진짜 땅 높이(me.h)에: 내려앉는 동안(me.vh) 같이 공중에 뜨지 않게, 빛 웅덩이는 밤에만

@@ -661,7 +661,7 @@ function refreshGreen() {
   const source = m.getLayer("restored-buildings-3d")?.source; if (!source) return; const at = m.getCenter().toArray(), R = Math.min(820, 430 * 2 ** (16.6 - Math.min(17.2, zoom))), done = entries.filter((e) => e.restored && e.root).length, sig = `${done}|${Math.round(zoom * 2)}`;
   if (!entries.some((e) => e.restored && distanceKm(e.def.center, at) * 1000 < R + 1500)) { if (green.root) { landmarkLayer.scene.remove(green.root); disposeObject(green.root); green.root = null; } green.at = null; return; }   // 되찾은 곳이 가까이 없으면 색 지도가 보이지 않으니 셈하지 않아요
   if (green.at && green.sig === sig && distanceKm(green.at, at) * 1000 < R * .28 && green.full) return; green.busy = true;
-  Promise.all([import("./map-green.js?v=20261223-w316"), import("./walk-foliage.js?v=20261226-w366")]).then(async ([G, Leaf]) => {
+  Promise.all([import("./map-green.js?v=20261223-w316"), import("./walk-foliage.js?v=20261226-w368")]).then(async ([G, Leaf]) => {
     // 이미 터를 지어 놓은 랜드마크 둘레는 비워 둬요
     const kx = 111320 * Math.cos(at[1] * Math.PI / 180), boxes = [], rings = []; for (const e of entries) { if (!e.restored || !e.root || distanceKm(at, e.def.center) > 2.2) continue; const site = e.def.map?.site; if (site) { for (const r of site) { const P = r.map((p) => [(p[0] - at[0]) * kx, (at[1] - p[1]) * 111320]); rings.push([Math.min(...P.map((p) => p[0])) - 5, Math.min(...P.map((p) => p[1])) - 5, Math.max(...P.map((p) => p[0])) + 5, Math.max(...P.map((p) => p[1])) + 5, P]); } continue; }   // 모형이 덮는 터의 테두리를 아는 곳은 그 모양대로만 비워 숲이 바로 곁까지 이어지게 해요
       const x = (e.def.center[0] - at[0]) * kx, z = (at[1] - e.def.center[1]) * 111320; if (!e.box) { const b = new THREE.Box3(), q = new THREE.Box3(); e.root.updateMatrixWorld(true); e.root.traverse((o) => { if (o.isMesh && !o.userData.leaf && !o.userData.shadowCatcher && o.renderOrder >= 0) b.union(q.setFromObject(o)); }); e.box = b; }
@@ -933,7 +933,7 @@ function loadModelRoot(def, lite, wanted = null) {
     if (/^glbkit/.test(gltf.asset?.generator || "")) gltf.scene.traverse((o) => { if (o.isMesh) o.userData.kitNormals = true; });
     return gltf;
   });
-  const leafKit = (...list) => (list.some((g) => g?.scene.userData.foliage) ? import("./walk-foliage.js?v=20261226-w366").catch((e) => { console.warn("나뭇잎", e); return null; }) : null);
+  const leafKit = (...list) => (list.some((g) => g?.scene.userData.foliage) ? import("./walk-foliage.js?v=20261226-w368").catch((e) => { console.warn("나뭇잎", e); return null; }) : null);
   if (lite) return load(def.model.map).then(async (gltf) => prepareModel(gltf, def, landmarkLayer.renderer, null, await leafKit(gltf)));
   // 받침(model.base)은 없어도 건물은 보여야 하므로, 받침을 못 받으면 건물만 세웁니다.
   const baseLoad = def.model.base
@@ -1078,7 +1078,7 @@ window.incheonGo3D = {
   async standalone(id, renderer) {
     const def = entryById.get(id)?.def; if (!def?.model) return null;
     const load = (url) => gltfLoader.loadAsync(new URL(url, document.baseURI).href).then((g) => { if (/^glbkit/.test(g.asset?.generator || "")) g.scene.traverse((o) => { if (o.isMesh) o.userData.kitNormals = true; }); return g; });
-    const gltf = await load(def.model.map || def.model.url), base = def.model.base && !def.model.map ? await load(def.model.base).catch(() => null) : null, Leaf = [gltf, base].some((g) => g?.scene.userData.foliage) ? await import("./walk-foliage.js?v=20261226-w366").catch(() => null) : null;
+    const gltf = await load(def.model.map || def.model.url), base = def.model.base && !def.model.map ? await load(def.model.base).catch(() => null) : null, Leaf = [gltf, base].some((g) => g?.scene.userData.foliage) ? await import("./walk-foliage.js?v=20261226-w368").catch(() => null) : null;
     const root = prepareModel(gltf, def, renderer, base, Leaf), drop = []; root.traverse((o) => { if (o.userData.shadowCatcher || o.material?.map === shadowTexture && shadowTexture) drop.push(o); o.castShadow = o.receiveShadow = false; }); drop.forEach((o) => o.removeFromParent()); return root;
   },
   drop: (root) => disposeObject(root),

@@ -1076,12 +1076,12 @@ def arcade(m, a, first):
                     z = sg * (hw - .22); u = fr.uv(x, z)
                     if any(j != first and LineString(o_).distance(Point(u)) < hw + .25 for j, o_ in enumerate(MKT["arc"])) or first < 2 and min(math.dist(u, c[0]), math.dist(u, c[-1])) < hw + 1.0: continue
                     K.cone_(m, u[0], u[1], Y(x) - .2, .12, .12, ys + .1, PK, n=8); K.cone_(m, u[0], u[1], Y(x) - .1, .19, .14, .5, PL("#c97d93"), n=8); W.fences.append([round(u[0], 2), round(u[1], 2), .2, round(Y(x) - 1, 2), round(Y(x) + 4, 2)])
-                u = fr.p(x + 1.6, Y(x) + 5.35, 0); K.cone_(m, u[0], u[2], u[1] - .16, .05, .2, .16, PL("#fff4cf"), n=8); K.cone_(m, u[0], u[2], u[1], .2, .05, .16, PL("#fff4cf"), n=8); fr.box(W.D, x + 1.585, x + 1.615, Y(x) + 5.5, yy + .02, -.015, .015, PL("#7d8180")); W.balls.append([round(float(v), 2) for v in u])
+                u = fr.p(x + 1.6, Y(x) + 5.35, 0); K.cone_(m, u[0], u[2], u[1] - .16, .05, .2, .16, PL("#fff4cf"), n=8); K.cone_(m, u[0], u[2], u[1], .2, .05, .16, PL("#fff4cf"), n=8); fr.box(W.D, x + 1.585, x + 1.615, Y(x) + 5.5, yy + hw * .86 - .06, -.015, .015, PL("#7d8180")); W.balls.append([round(float(v), 2) for v in u])
         for z, h in ((-hw + .05, 0), (hw - .05, 0), (0, hw * .86 - .1), (-hw * .7, hw * .6), (hw * .7, hw * .6)):                 # 길이 방향 띠·처마 물받이
             A = [fr.p(0, y0 + ys + h - .06, z), fr.p(L, y1 + ys + h - .06, z), fr.p(L, y1 + ys + h + .06, z), fr.p(0, y0 + ys + h + .06, z)]; m.quad(*A, GT)
         for x in np.arange(11 - tot % 22, L - 3, 22.0):                      # 천장에 매단 안내판
             if x < 4: continue
-            yy = Y(x) + 4.25; tx = MKT_T[len(W.hang) % len(MKT_T)]; W.hang.append(1); f2 = Fr(fr.uv(x, 0), n, -t); f2.box(W.D, -1.9, 1.9, yy - .36, yy + .36, -.05, .05, PL("#e9e6dc"), skip=""); W.sign(f2, 0, yy, .06, 3.7, .66, tx, ("#1f5fa8", "#ffffff")); W.sign(f2, 0, yy, -.06, 3.7, .66, tx, ("#1f5fa8", "#ffffff"), back=True); [f2.box(W.D, z - .015, z + .015, yy + .36, Y(x) + ys, -.015, .015, PL("#8d9190")) for z in (-1.6, 1.6)]
+            yy = Y(x) + 4.25; tx = MKT_T[len(W.hang) % len(MKT_T)]; W.hang.append(1); f2 = Fr(fr.uv(x, 0), n, -t); f2.box(W.D, -1.9, 1.9, yy - .36, yy + .36, -.05, .05, PL("#e9e6dc"), skip=""); W.sign(f2, 0, yy, .06, 3.7, .66, tx, ("#1f5fa8", "#ffffff")); W.sign(f2, 0, yy, -.06, 3.7, .66, tx, ("#1f5fa8", "#ffffff"), back=True); [f2.box(W.D, z - .015, z + .015, yy + .36, Y(x) + ys, -.015, .015, PL("#8d9190")) for z in (-1.6, 1.6)]; f2.box(W.D, -hw + .05, hw - .05, Y(x) + ys - .03, Y(x) + ys + .03, -.03, .03, WH_, skip="")   # 안내판을 매다는 가로대
         tot += L
     return c
 def gate_(m, o, t, w, y, txt, sub):
@@ -1352,7 +1352,8 @@ def play_fill(g):
                 for h_ in (.35, .75): beam((u + a[0], y0 + 1.3 + h_, v + a[1]), (u + b[0], y0 + 1.3 + h_, v + b[1]), .05, GN_)
             y1 = y(u + 3.4, v)
             for e0, e1, h_ in ((-.32, .32, 0), (-.36, -.30, .2), (.30, .36, .2)): q = [fr.p(u + .85, y0 + 1.3 + h_, v + e0), fr.p(u + 3.3, y1 + .22 + h_, v + e0), fr.p(u + 3.3, y1 + .22 + h_, v + e1), fr.p(u + .85, y0 + 1.3 + h_, v + e1)]; G.quad(*q, RD if not h_ else YE); G.quad(*q[::-1], RD if not h_ else YE)
-            for j in range(4): B_(u - 1.0 - .28 * (3 - j), u - .85, y0 + .28 * j + .1, y0 + .28 * j + .18, v - .4, v + .4, GN_)
+            for j in range(4): B_(u - 1.0 - .28 * (3 - j), u - .85, y0 + .28 * j + .1, y0 + .28 * j + .18, v - .4, v + .4, YE)
+            for e in (-.42, .42): G.beam(tuple(fr.p(u - 1.9, y0 - .02, v + e)), tuple(fr.p(u - .83, y0 + 1.2, v + e)), .05, .22, BL_)   # 발판을 붙드는 옆판
         elif k == "swing":
             for a in (-1.7, 1.7):
                 for b in (-.85, .85): beam((u + a, y0 - .1, v + b), (u + a, y0 + 2.25, v), .08, BL_)

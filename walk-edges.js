@@ -17,6 +17,7 @@ const STEP = { ...KIND[3], w: .15, up: .012, unit: 1, lay: false };
 export async function loadEdges(url) {
   const r = await fetch(url); if (!r.ok) throw new Error(`경계 자료를 받지 못했어요 (${r.status})`); const d = await r.json(), out = []; let q = 0;
   d.k.forEach(([kind, a, b, closed, ...grass], i) => { const n = d.n[i], P = new Float32Array(n * 4); let x = 0, z = 0, u = 0, v = 0; for (let e = 0; e < n; e++, q += 4) { x += d.p[q]; z += d.p[q + 1]; u += d.p[q + 2]; v += d.p[q + 3]; P.set([x * .01, z * .01, u * .002, v * .002], e * 4); } if (KIND[kind]) out.push({ kind, a, b, closed, P, n, grass }); });
+  out.walls = (d.w || []).map((q) => q.map((v) => v * .01));   // 몸이 뚫고 지나가던 울타리·놀이 기구·상자의 자리 [x0, z0, x1, z1, 아래, 위] (tools/check/walls.py): 걸을 곳 지도에서 막아요
   out.fill = (d.q || []).map((a) => { const n = (a.length - 4) / 3, P = new Float32Array(n * 3); let x = 0, y = 0, z = 0; for (let i = 0; i < n; i++) { x += a[4 + i * 3]; y += a[5 + i * 3]; z += a[6 + i * 3]; P.set([x * .01, y * .002, z * .01], i * 3); } return { c: a.slice(0, 4), P }; });   // 덮는 조각 [빛깔·재질 번호, 세모 …]
   return out;
 }
