@@ -283,7 +283,7 @@ def redo(g,s,only=None):
         geo=np.array([p for p,_ in ps],dtype=object); cl=np.array([v for _,v in ps]); geo=shapely.coverage_simplify(geo,.16); zp=[shapely.geometry.shape(p) for p,v in rf.shapes(Zm.astype(np.uint8),mask=Zm,connectivity=8,transform=Affine(S,0,X,0,S,Z_))]
         zp=shapely.unary_union(zp).buffer(.05).simplify(.06).intersection(box); Zs.append(zp)
         if hz.any(): h_=dil(hz&(n>=0),4); g.soft+=[shapely.geometry.shape(p).buffer(.05).simplify(.1) for p,v in rf.shapes(h_.astype(np.uint8),mask=h_,connectivity=8,transform=Affine(S,0,X,0,S,Z_))]
-        cp=dil(ch&~sl,1)|dil(r['tan'],3)|(dil(cv2.erode(sl.astype(np.uint8),disk(1))>0,2)&sl)
+        cp=dil(ch&~sl,1)|dil(r['tan'],3)|(dil(ch&~sl&(k0==0)&(n>0),4)&(n>0)&(n!=D))|(dil(cv2.erode(sl.astype(np.uint8),disk(1))>0,2)&sl)
         c1=shapely.unary_union([shapely.geometry.shape(p) for p,v in rf.shapes(cp.astype(np.uint8),mask=cp,connectivity=8,transform=Affine(S,0,X,0,S,Z_))]).buffer(.06).simplify(.05).intersection(box)
         sp=shapely.unary_union([shapely.geometry.shape(p) for p,v in rf.shapes(sl.astype(np.uint8),mask=sl,connectivity=8,transform=Affine(S,0,X,0,S,Z_))]) if sl.any() else None
         # 높이: 높은 길에 잇대어 메운 자리는 그 길 높이까지 올려요
@@ -322,7 +322,7 @@ def redo(g,s,only=None):
                     for tri in shapely.get_parts(shapely.constrained_delaunay_triangles(p_)):
                         xy=np.array(tri.exterior.coords)[:3]; I_=np.clip(((xy[:,1]-Z_)/S).astype(int),1,W-2); J_=np.clip(((xy[:,0]-X)/S).astype(int),1,W-2); y=np.max([t2[I_+u,J_+v] for u in (-1,0,1) for v in (-1,0,1)],0)
                         if (y<-1e8).any() or np.ptp(y)>.3: continue
-                        c0=r["col"][nr[0][I_[0],J_[0]],nr[1][I_[0],J_[0]]]; tg=int(g.col[max(0,r["who"][nr[0][I_[0],J_[0]],nr[1][I_[0],J_[0]]]),0,3]); ex.append((np.c_[xy[:,0],y+.008,xy[:,1]],np.r_[np.round(c0/3)*3,TAG[i] if tg==116 or tg==255 and s not in PORT else tg],0,i))
+                        c0=r["col"][nr[0][I_[0],J_[0]],nr[1][I_[0],J_[0]]]; tg=int(g.col[max(0,r["who"][nr[0][I_[0],J_[0]],nr[1][I_[0],J_[0]]]),0,3]); ex.append((np.c_[xy[:,0],y+.008,xy[:,1]],np.r_[np.round(c0/3)*3,TAG[i] if tg==255 and s not in PORT else tg],0,i))
             if ex: OUT.append((np.array([e[0] for e in ex]),np.array([e[1] for e in ex]),np.array([e[2] for e in ex],np.uint8),np.array([e[3] for e in ex],int))); g._mis=getattr(g,"_mis",0)+mis.sum()*S*S
     st[2]=npt; return Zs,NP,OUT,st
 def cutgrid(p,c):
@@ -339,7 +339,7 @@ def drape(g,PT,s):
             if nr is not None and wt[a,b]>1e-4:   # 가장 가까운 같은 바닥의 빛깔(붉은 벽돌과 흰 판석이 만나도 섞이지 않게)
                 a1,b1=nr[0][a,b],nr[1][a,b]; ww=slice(max(0,a1-8),a1+9),slice(max(0,b1-8),b1+9); c0=craw[a1,b1]; m_=own[ww]&(np.abs(craw[ww]-c0).max(2)<16)&(tags[ww]==tags[a1,b1]); col=craw[ww][m_].mean(0) if m_.any() else c0; tag=int(tags[a1,b1])
             else: col=np.array({G:(45,65,14),A:(58,55,48),P:(99,94,84),C:(80,77,69),D:(94,65,33)}[i],float)
-            if tag is None or tag==116: ww=slice(max(0,i0-15),i1+15),slice(max(0,j0-15),j1+15); o=own[ww]; t_=np.bincount(tags[ww][o].astype(int),minlength=256); t_[116]=0; tag=int(t_.argmax()) if t_.sum() else tg
+            if tag is None: ww=slice(max(0,i0-15),i1+15),slice(max(0,j0-15),j1+15); o=own[ww]; t_=np.bincount(tags[ww][o].astype(int),minlength=256); t_[116]=0; tag=int(t_.argmax()) if t_.sum() else tg
             if tag==255 and s not in PORT: tag=TAG[i]
             if sp is not None and dep==0:
                 for u in pieces(np.array([shapely.intersection(w,sp.buffer(.05),grid_size=.001)],dtype=object)):
@@ -363,9 +363,24 @@ def drape(g,PT,s):
                             nT.append(np.c_[xy[:,0],y+.012,xy[:,1]]); nC.append(np.r_[np.round(col/3)*3,tag]); nF.append(0); nk.append(i)
                     continue
                 if dep==0 and w.area>.5: cells+=[(q9,1) for q9 in cutgrid(w,1.1)]; continue
-            for t,pp_ in zip(tt[ok],q[ok]):
+            def tz(x,y): a_,b_=int(np.clip((y-Z_)/S,0,who.shape[0]-1)),int(np.clip((x-X)/S,0,who.shape[1]-1)); return float(top[a_,b_])
+            pl_=lambda t,x,y: float(g.pa[t]*x+g.pc[t]*y+g.pb[t])
+            tq=[]
+            for t,pp_ in zip(tt[ok],q[ok]):   # 위 바닥에 가려 보이지 않는 아래층 땅에는 깔지 않아요
                 for u in pieces(np.array([pp_],dtype=object)):
-                    if u.area<2e-4: continue
+                    if u.area<4e-4: continue
+                    r_=u.representative_point()
+                    if pl_(t,r_.x,r_.y)>tz(r_.x,r_.y)-.05: tq.append((t,u))
+            rem=minus(w,shapely.unary_union([u for _,u in tq]).buffer(.0015)) if tq else w   # 둥근 귀퉁이의 실낱 같은 세모들은 모아서 한 조각으로
+            for u in pieces(np.array([rem],dtype=object)):
+                if u.area<3e-4: continue
+                r_=u.representative_point(); z_=tz(r_.x,r_.y)
+                if z_<-1e8: continue
+                df=np.array([abs(pl_(t,r_.x,r_.y)-z_) for t in tt]); ds=shapely.distance(g.poly[tt],u); c_=np.where(df<.03,ds,1e9)
+                if c_.min()<1e8: tq.append((tt[int(c_.argmin())],u.buffer(.004,join_style="mitre")))
+            for t,pp_ in tq:
+                for u in pieces(np.array([pp_],dtype=object)):
+                    if u.area<4e-4: continue
                     for tri in shapely.get_parts(shapely.constrained_delaunay_triangles(u)):
                         xy=np.array(tri.exterior.coords)[:3]; y=g.pa[t]*xy[:,0]+g.pc[t]*xy[:,1]+g.pb[t]
                         if dq is not None and g.k[t]==G: y=y+up_(xy)   # 풀밭 위에 새로 까는 만큼만 길 높이로 올려요
@@ -697,7 +712,7 @@ def export(s,L,g,S_,out):
     by={}
     for t,c in F_:
         i=np.round(t/[.01,.002,.01]).astype(int)
-        if abs((i[1,0]-i[0,0])*(i[2,2]-i[0,2])-(i[2,0]-i[0,0])*(i[1,2]-i[0,2]))<8: continue
+        if abs((i[1,0]-i[0,0])*(i[2,2]-i[0,2])-(i[2,0]-i[0,0])*(i[1,2]-i[0,2]))<3: continue
         by.setdefault(tuple(np.round(c).astype(int).tolist()),[]).append(i.ravel())
     for c,t in by.items(): t=np.array(t); f=t.reshape(-1,3); d["q"].append([*c,*f[0].tolist(),*np.diff(f,axis=0).ravel().tolist()])
     if "w" in old: d["w"]=old["w"]
@@ -711,7 +726,11 @@ def slim(s,write=True):
     for w in ((1/3,1/3,1/3),(.8,.1,.1),(.1,.8,.1),(.1,.1,.8)):   # 가운데와 세 모서리 모두에서 밑바닥이 같을 때만
         c=(W*np.array(w)[None,:,None]).sum(1); p,t=tree.query(shapely.points(c[:,[0,2]]),predicate="intersects"); h=pa[t]*c[p,0]+pc[t]*c[p,2]+pb[t]; ok=(h<c[p,1]+.02)&(h>c[p,1]-.4); o=np.lexsort((h[ok],p[ok])); pp,tt=p[ok][o],t[ok][o]; last=np.r_[pp[1:]!=pp[:-1],True] if len(pp) else np.array([],bool); top=np.full(len(I),-1); top[pp[last]]=tt[last]; m=top>=0; cc=col[top].astype(float).mean(1)
         same&=m&(k[top]<5)&(cc[:,3]==K[:,3])&(np.abs(cc[:,:3]-K[:,:3]).max(1)<8)&(np.abs(c[:,1]-(pa[top]*c[:,0]+pc[top]*c[:,2]+pb[top]))<.035)
-    kp=~same&(a>.0012); by={}
+    # 네 점은 같아도 가장자리에 다른 바닥(풀 귀퉁이)이 실낱만큼 걸친 조각은 남겨요
+    j=np.flatnonzero(same); pj=shapely.polygons(W[j][:,:,[0,2]]); p,t=tree.query(pj,predicate="intersects"); m=(k[t]<5)&(k[t]!=k[top[j[p]]]); p,t=p[m],t[m]
+    if len(p):
+        q=shapely.intersection(shapely.make_valid(pj[p]),shapely.polygons(T[t][:,:,[0,2]])); ok=shapely.area(q)>2e-4; p,t,q=p[ok],t[ok],q[ok]; c=shapely.get_coordinates(shapely.point_on_surface(q)); hh=pa[t]*c[:,0]+pc[t]*c[:,1]+pb[t]; z=np.abs(hh-W[j[p]][:,:,1].mean(1))<.05; same[j[p[z]]]=False
+    kp=~same&(a>.0003); by={}
     for t,c,ok in zip(I,C_,kp):
         if ok: by.setdefault(c,[]).append(t.ravel())
     d["q"]=[]
@@ -781,9 +800,55 @@ def shortseg(s):
         n+=len(a)-len(P); I=np.round(P/[.01,.01,.002,.002]).astype(int); out.append((k,P,np.vstack([I[:1],np.diff(I,axis=0)]).reshape(-1).tolist()))
     if n: edge_save(s,J,out)
     print(s,"줄인 꼭짓점",n,"/",sum(len(a) for _,a,_ in L))
+def seal(s):
+    f=f"{ROOT}/assets/walk/edges/{s}.json"; d=json.load(open(f)); P_=[];C_=[]
+    for q in d["q"]: t=np.array(q[4:]).reshape(-1,3).cumsum(0).reshape(-1,3,3); P_.append(t); C_+=[tuple(q[:4])]*len(t)
+    if not P_: return
+    # 다시 그린 차선(흰 줄·노란 줄)은 빼요: 두 줄 사이가 메워지면 안 돼요
+    C0=np.array(C_); paint=(C0[:,:3].min(1)>150)|((C0[:,0]>115)&(C0[:,1]>70)&(C0[:,2]<.45*C0[:,0])&(C0[:,1]>.55*C0[:,0])&(C0[:,3]!=111)); P_=[np.concatenate(P_)[~paint]]; C_=[c for c,p in zip(C_,paint) if not p]
+    if not C_: return
+    W=np.concatenate(P_)*np.array([.01,.002,.01]); pj=shapely.make_valid(shapely.polygons(W[:,:,[0,2]])); tr=STRtree(pj); n=np.cross(W[:,1]-W[:,0],W[:,2]-W[:,0]); ok=np.abs(n[:,1])>1e-5; n1=np.where(ok,n[:,1],1.); qa=-n[:,0]/n1; qc=-n[:,2]/n1; qb=W[:,0,1]-qa*W[:,0,0]-qc*W[:,0,2]; ar=np.abs(n[:,1])/2
+    T,col,F,_n,_ar,k=ground(s); tree=STRtree(shapely.polygons(T[:,:,[0,2]])); m=np.where(np.abs(_n[:,1])<1e-9,1e-9,_n[:,1]); pa=-_n[:,0]/m; pc=-_n[:,2]/m; pb=T[:,0,1]-pa*T[:,0,0]-pc*T[:,0,2]
+    u=shapely.unary_union(pj); H=[]
+    for p in shapely.get_parts(u): H+=[h for h in shapely.get_parts(minus(p.buffer(.03,join_style="mitre").buffer(-.03,join_style="mitre"),p)) if h.geom_type=="Polygon"] if p.area>.05 else []
+    H=np.array(H,dtype=object); H=H[(shapely.area(H)>1e-4)&(shapely.area(H)<.06)&(shapely.length(H)<5)] if len(H) else H; add={}; m_=0; tot=0.
+    for h in H:
+        c=h.representative_point(); i=tr.query(h.buffer(.02),predicate="intersects"); i=i[ok[i]&(ar[i]>4e-4)]
+        if not len(i): continue
+        z=qa[i]*c.x+qc[i]*c.y+qb[i]; j=i[int(np.argmax(np.where(z>z.max()-.03,ar[i],0)))]; zj=qa[j]*c.x+qc[j]*c.y+qb[j]
+        t=tree.query(c,predicate="intersects"); y=pa[t]*c.x+pc[t]*c.y+pb[t]; w=(y<zj+.03)&(y>zj-.2)
+        if not w.any(): continue
+        t0=t[w][int(np.argmax(y[w]))]; g0=col[t0].astype(float).mean(0)
+        if g0[3]==C_[j][3] and np.abs(g0[:3]-np.array(C_[j][:3])).max()<9: continue
+        b=h.buffer(.02,join_style="mitre").simplify(.008); m_+=1; tot+=h.area
+        for tri in shapely.get_parts(shapely.constrained_delaunay_triangles(b)):
+            xy=np.array(tri.exterior.coords)[:3]; yy=qa[j]*xy[:,0]+qc[j]*xy[:,1]+qb[j]; I=np.round(np.c_[xy[:,0],yy,xy[:,1]]/[.01,.002,.01]).astype(int)
+            if abs((I[1,0]-I[0,0])*(I[2,2]-I[0,2])-(I[2,0]-I[0,0])*(I[1,2]-I[0,2]))<1: continue
+            add.setdefault(C_[j],[]).append(I.ravel())
+    # 포장으로 메운 자리 가장자리에 실낱처럼 남은 풀(둥근 귀퉁이의 얇은 세모): 옆 조각 빛깔로 덮어요
+    C4=np.array(C_); hp=np.flatnonzero((C4[:,3]!=123)&ok&(ar>2e-4)&~((C4[:,1]>C4[:,0]*1.06)&(C4[:,1]>C4[:,2]*1.22))); gt=np.flatnonzero((k==0)&(np.abs(_n[:,1])>1e-6)); gp=shapely.polygons(T[gt][:,:,[0,2]]); m2=0; t2=0.
+    if len(hp) and len(gt):
+        a1,b1=STRtree(gp).query(pj[hp],predicate="dwithin",distance=.03); c=shapely.get_coordinates(shapely.centroid(gp[b1])) if False else W[hp[a1]].mean(1)[:,[0,2]]; yg=pa[gt[b1]]*c[:,0]+pc[gt[b1]]*c[:,1]+pb[gt[b1]]; yh=qa[hp[a1]]*c[:,0]+qc[hp[a1]]*c[:,1]+qb[hp[a1]]; nz=(yh>yg-.01)&(yh<yg+.05); near=np.unique(b1[nz]); low=np.zeros(len(pj),bool); low[hp[a1[yh<yg-.03]]]=True; hi_=~low; uh=shapely.unary_union(pj[hi_]); Fg=F[gt[near]]; L_=np.concatenate([pieces(np.array([minus(mk(gp[near[Fg==v]]).buffer(.0005),uh.buffer(.0005))],dtype=object)) for v in np.unique(Fg)]) if len(near) else []
+        for h in L_:
+            if h.area<1.5e-4 or h.area>.08 or h.length>6 or not h.buffer(-.03).is_empty: continue
+            c=h.representative_point(); i=hp[STRtree(pj[hp]).query(h.buffer(.02),predicate="intersects")] if False else tr.query(h.buffer(.02),predicate="intersects"); i=i[np.isin(i,hp)&~low[i]]
+            if not len(i): continue
+            j=i[int(ar[i].argmax())]; t=gt[near][np.flatnonzero(shapely.intersects(gp[near],c.buffer(.01)))]
+            if not len(t): continue
+            t0=t[0]; y0=pa[t0]*c.x+pc[t0]*c.y+pb[t0]; zj=qa[j]*c.x+qc[j]*c.y+qb[j]
+            if not -.03<zj-y0<.2: continue
+            m2+=1; t2+=h.area; e_=max(zj-y0,.012)
+            for tri in shapely.get_parts(shapely.constrained_delaunay_triangles(h.buffer(.012,join_style="mitre").simplify(.006))):
+                xy=np.array(tri.exterior.coords)[:3]; yy=pa[t0]*xy[:,0]+pc[t0]*xy[:,1]+pb[t0]+e_; I=np.round(np.c_[xy[:,0],yy,xy[:,1]]/[.01,.002,.01]).astype(int)
+                if abs((I[1,0]-I[0,0])*(I[2,2]-I[0,2])-(I[2,0]-I[0,0])*(I[1,2]-I[0,2]))<1: continue
+                add.setdefault(C_[j],[]).append(I.ravel())
+    print("  남은 풀 실낱",m2,round(t2,2),"m²")
+    for c,t in add.items(): v=np.array(t).reshape(-1,3); d["q"].append([*map(int,c),*v[0].tolist(),*np.diff(v,axis=0).ravel().tolist()])
+    if add: json.dump(d,open(f,"w"),separators=(",",":"))
+    print(s,"메운 틈",m_,round(tot,2),"m² 세모",sum(len(t) for t in add.values()),"KB",os.path.getsize(f)//1024,flush=True)
 if __name__=="__main__":
     for s in sys.argv[1:]:
         t0=time.time(); g=load_(s); g.name=s; split_dirt(g); white_floor(g); old_grass(g); drop_wrong(g); U0=np.concatenate([g.U[i] for i in range(5) if len(g.U[i])]); apply(g,s); g._oa=None
         L,E=lines2(g); L=unzig(merge(L)); L,rp,nm=mouths(L,g); L=[l for l in L if l[0]>1 or l[3] or np.hypot(*np.diff(l[4][:,:2],axis=0).T).sum()>1.5]; L+=blends(g); S_,gap=e3.seams(E,g); S_=list(S_)+rp; out=f"{ROOT}/assets/walk/edges/{s}.json"; repaint(g); export(s,L,g,S_,out); n=[0]*7; m=[0]*7
         for l in L: n[l[0]]+=len(l[4])-1; m[l[0]]+=np.hypot(*np.diff(l[4][:,:2],axis=0).T).sum()
-        print(s,"어귀",nm,"줄",len(L),"길이",[round(x) for x in m],"KB",os.path.getsize(out)//1024,"gz",len(gzip.compress(open(out,"rb").read()))//1024,round(time.time()-t0),"초",flush=True); slim(s); wavy(s,U0); shortseg(s)
+        print(s,"어귀",nm,"줄",len(L),"길이",[round(x) for x in m],"KB",os.path.getsize(out)//1024,"gz",len(gzip.compress(open(out,"rb").read()))//1024,round(time.time()-t0),"초",flush=True); slim(s); wavy(s,U0); shortseg(s); seal(s)
