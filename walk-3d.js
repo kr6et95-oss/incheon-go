@@ -16,7 +16,7 @@ import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261227-w376";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261225-w355";
-import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261227-w381";   // 바닥 경계 마감(경계석·측구)
+import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261227-w382";   // 바닥 경계 마감(경계석·측구)
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
 import { createNote } from "./walk-note.js?v=20261227-w378";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261225-w365";
@@ -228,13 +228,13 @@ const walkSight = (pos, leaf = false) => `
 vec3 sightNormal = cross(dFdx(${pos}), dFdy(${pos}));
 bool sightFloor = ${leaf ? "false" : `abs(sightNormal.y) > .64 * length(sightNormal)`}, sightEarth = false;${leaf ? "" : `
 #ifdef USE_COLOR_ALPHA
-{ int sTag = int(vColor.a * 255. + .5); sightEarth = sTag == 123 || sTag == 96; }   // 잔디·바위 비탈은 가팔라도 땅이에요: 걷어 내면 땅속이 보여요
+{ int sTag = int(vColor.a * 255. + .5); sightEarth = sTag == 123 || sTag == 96 || (sTag > 89 && sTag < 95); }   // 잔디·바위 비탈은 가팔라도 땅이에요: 걷어 내면 땅속이 보여요
 #endif`}
 if (uSee > 0.0 && !sightEarth && ${pos}.y > uSeeTo.y + (sightFloor ? .65 : mix(.65, -1.18, uBlock))${leaf ? "" : " && (!sightFloor || uRoof > .5)"}) {
   vec3 ray = uSeeTo - cameraPosition, point = ${pos} - cameraPosition;
   float depth = dot(point, ray) / max(dot(ray, ray), 1.0);
   if (depth > 0.0 && depth < ${leaf ? "1.01" : "0.97"} && point.y > ray.y * depth - .85) {
-    float radius = mix(${leaf ? "1.15 + 2.1" : ".35 + 2.4"} * (1. - depth), 1.75 + 3.1 * (1. - depth), uBlock) * uSee;
+    float radius = mix(${leaf ? "1.15 + 2.1" : ".40 + .95"} * (1. - depth), 1.75 + 3.1 * (1. - depth), uBlock) * uSee;
     vec3 diff = point - ray * depth;${leaf ? "" : `
     if (sightFloor) { float gq = clamp((1. - depth) * 7., 0., 6.99); int gi = int(gq); if (${pos}.y < max(uGnd[gi], uGnd[gi + 1]) + 1.6) radius = 0.; }`}
     float offset = length(diff * vec3(1.-.31*uBlock,1.,1.-.31*uBlock));
@@ -428,9 +428,10 @@ diffuseColor.a = opacity;
 `;
 // ── 답동성당 재질: 꼭짓점 투명도 자리의 번호(101~127, tools/dapdong_kit.py 의 MAT)로 골라 그려요. 벽돌·쌓은 돌·마름모 슬레이트·판석은 크기가 실제와 같아요.
 const churchSurface = `
-int mt = 0;
+int mt = 0; bool knob_ = false;                                            // knob_: 94 = 긴 돌과 짧은 돌을 번갈아 쌓은 혹두기 돌담(축대)
 #ifdef USE_COLOR_ALPHA
 mt = int(vColor.a * 255. + .5);
+knob_ = mt == 94; if (knob_) mt = 104; if (mt > 89 && mt < 94) mt = mt == 90 ? 114 : mt == 91 ? 111 : mt == 92 ? 104 : 121;   // 90~93: 흙을 받치는 축대(무늬는 막돌·회벽·네모돌·돌과 같음)
 #endif
 if (mt > 95 && mt < 128) {
   diffuseColor.a = opacity;
@@ -488,11 +489,12 @@ if (mt > 95 && mt < 128) {
     float h, e_, size = .3;
     if (mt == 114) { vec3 s_ = stoneCells(w / vec2(.52, .34)); h = s_.y; e_ = s_.x * .22; }
     else if (mt == 127) { vec3 s_ = stoneCells(q / vec2(.19, .13)); h = s_.y; e_ = s_.x * .075; size = .12; }
+    else if (knob_) { float row = floor(w.y / .205), x_ = w.x / .56 + portHash(vec2(row, 9.)) * 7. + .05 * (portNoise(vec2(w.x * .8, row * 3.1)) - .5), i_ = floor(x_), f_ = fract(x_); bool lg = f_ < .70; float d_ = (lg ? min(f_, .70 - f_) : min(f_ - .70, 1. - f_)) * .56, dy = (.5 - abs(fract(w.y / .205) - .5)) * .205; h = portHash(vec2(i_ + (lg ? 0. : .5), row)); e_ = min(d_, dy); size = .2; }
     else { float row = floor(w.y / .335), ln = .56 + .30 * portHash(vec2(row, 5.)); vec2 g = vec2(w.x / ln + portHash(vec2(row, 9.)) * 7., w.y / .335), id = floor(g), f = fract(g), d = min(f, 1. - f) * vec2(ln, .335); h = portHash(id); e_ = min(d.x, d.y); }
     float mid_ = SEEN(size); c_ *= 1. + mid_ * (h - .5) * (mt == 104 ? .30 : .62); c_ *= mix(vec3(1.), mix(vec3(1.06, .98, .86), vec3(.95, .99, 1.03), fract(h * 7.3)), mid_);
-    c_ *= mix(1., mt == 127 ? .24 : mt == 114 ? .42 : .60, SEEN(.12) * (1. - smoothstep(.004, .011 + px * .6, e_))); c_ *= 1. + SEEN(.12) * .12 * (smoothstep(.0, .05, e_) - .6);
+    c_ *= mix(1., mt == 127 ? .24 : mt == 114 ? .42 : .60, SEEN(.12) * (1. - smoothstep(.004, (knob_ ? .019 : .011) + px * .6, e_))); if (knob_) { c_ *= mix(1., .62, SEEN(.10) * (1. - smoothstep(.010, .022, e_))); c_ *= 1. + SEEN(.06) * ((portNoise(w * 26. + h * 40.) - .5) * .62 + (portNoise(w * 71.) - .5) * .28); c_ = mix(c_, c_ * vec3(.40, .40, .41), .62 * smoothstep(.55, .86, portNoise(vec2(w.x * .55, w.y * .9) + 13.) * .75 + portNoise(w * 5.3) * .35)); } c_ *= 1. + SEEN(.12) * .12 * (smoothstep(.0, .05, e_) - .6);
     c_ *= (.84 + .32 * big) * (1. + SEEN(.03) * ((portNoise(w * 41.) - .5) * .26 + (portNoise(w * 17. + 7.) - .5) * .18));
-    c_ = mix(c_, c_ * vec3(.80, .68, .48), .55 * smoothstep(.52, .78, portNoise(vec2(w.x * 1.1, w.y * .5) + 40.)));                // 누런 물때
+    c_ = mix(c_, c_ * vec3(.80, .68, .48), (knob_ ? .22 : .55) * smoothstep(.52, .78, portNoise(vec2(w.x * 1.1, w.y * .5) + 40.)));                // 누런 물때
   } else if (mt == 125 && up_) {                                        // 둥근 겹고리 무늬를 찍은 붉은 포장(차이나타운 골목, 2025-07 거리사진): 길을 따라 2.2 m 네모마다 고리 여덟 겹, 고리마다 토막 돌
     vec2 r_ = p3.xz - uFan.xy, g = vec2(dot(r_, uFan.zw), dot(r_, vec2(-uFan.w, uFan.z))) / 2.2, id = floor(g), f = (fract(g) - .5) * 2.2; float R9 = length(f), ring = floor(R9 / .137), rr = (ring + .5) * .137, n9 = ring < .5 ? 1. : max(5., floor(rr * 6.2832 / .235)), th = (atan(f.y, f.x) / 6.2832 + .5 + ring * .37) * n9;
     float k = SEEN(.09), d9 = min(.137 * (.5 - abs(fract(R9 / .137) - .5)), n9 < 1.5 ? 1. : (.5 - abs(fract(th) - .5)) / n9 * 6.2832 * R9), e9 = min(1.1 - abs(f.x), 1.1 - abs(f.y)), h = portHash(vec2(floor(th), ring) + id * 17.);

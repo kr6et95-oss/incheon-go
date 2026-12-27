@@ -14,8 +14,11 @@ from shapely.ops import unary_union, linemerge
 from shapely.strtree import STRtree
 import townkit as K
 from townkit import Town, Sky, V, M, H, Fr, ST, out_n, ring_cw, obb, PL, pack_facades, pack_mesh, shade, tint, cap, cone_
-from glbkit import Mesh, _write_packed, take_foliage, FOLIAGE, tree_mark, bush_mark
+from glbkit import _TAGQ, Mesh, _write_packed, take_foliage, FOLIAGE, tree_mark, bush_mark
 polys = lambda g: [g] if g.geom_type == "Polygon" and not g.is_empty else [q for h in getattr(g, "geoms", []) for q in polys(h)]
+EARTH_ = {114: 90, 111: 91, 104: 92, 121: 93, 94: 94}                                # 흙을 받치는 담(축대) 번호: 무늬는 같고, 게임이 카메라 앞을 걷어 낼 때 지우지 않아요(지우면 땅속 허공이 보여요)
+def earth(c):
+    f = c[0] * _TAGQ; t = round(((f - math.floor(f)) - .2) / .6 * 256); return [(math.floor(f) + .2 + EARTH_.get(t, t) / 256 * .6) / _TAGQ, *c[1:]]
 lines = lambda g: [g] if g.geom_type in ("LineString", "LinearRing") and not g.is_empty else [q for h in getattr(g, "geoms", []) for q in lines(h)]
 Mesh.cbox = lambda m, c, size, col, yaw=0., top=None: m.box((c[0], c[1] - size[1] / 2, c[2]), size, col, yaw, top)      # 가운데 점으로 적는 상자(glbkit 의 box 는 바닥 점)
 cr2 = lambda a, b: float(a[0] * b[1] - a[1] * b[0])
@@ -168,6 +171,7 @@ class Hand:
         T = np.gradient(P, axis=0) if len(P) > 2 else np.repeat([P[-1] - P[0]], 2, 0); T /= np.linalg.norm(T, axis=1)[:, None] + 1e-9; N = np.c_[T[:, 1], -T[:, 0]] * side; Q = P + N * th
         f = lambda h, d: [float(h(q)) for q in u] if callable(h) else np.interp(u, np.linspace(0, L.length, len(h)), h).tolist() if isinstance(h, (list, tuple)) else [float(h)] * len(u) if h is not None else d
         hi = f(y1, None); hi = [max(q, float(max(behind(*(P[k] + N[k] * e)) for e in (.15, .6)))+ .1) for k, q in enumerate(hi)] if behind else hi; lo = f(y0, [min(s.gy(*P[k]), s.gy(*Q[k]), s.gy(*(P[k] - N[k] * .3)), s.gy(*(Q[k] + N[k] * .3))) - .4 for k in range(len(P))]); c = M(col, mat) if isinstance(col, str) else col
+        dg = [abs(s.gy(*(P[k] + N[k] * (th + .45))) - s.gy(*(P[k] - N[k] * .45))) for k in range(len(P))]; c = earth(c) if behind or np.median(dg) > .45 else c
         for k in range(len(P) - 1):
             a, b, a2, b2 = P[k], P[k + 1], Q[k], Q[k + 1]; m.quad(V(a[0], lo[k], a[1]), V(b[0], lo[k + 1], b[1]), V(b[0], hi[k + 1], b[1]), V(a[0], hi[k], a[1]), c); m.quad(V(b2[0], lo[k + 1], b2[1]), V(a2[0], lo[k], a2[1]), V(a2[0], hi[k], a2[1]), V(b2[0], hi[k + 1], b2[1]), c); m.quad(V(a[0], hi[k], a[1]), V(b[0], hi[k + 1], b[1]), V(b2[0], hi[k + 1], b2[1]), V(a2[0], hi[k], a2[1]), c)
         for k, sg in ((0, 1), (-1, -1)): a, a2 = P[k], Q[k]; m.quad(V(a2[0], lo[k], a2[1]), V(a[0], lo[k], a[1]), V(a[0], hi[k], a[1]), V(a2[0], hi[k], a2[1]), c)
@@ -219,7 +223,7 @@ class Hand:
         return fr
     def hem(s, col="#a39d91", gap=.24):
         """단의 가장자리에서 높이가 뚝 떨어지는데 축대를 적지 않은 자리: 콘크리트 옹벽과 갓돌로 막아요(땅에 뚫린 구멍처럼 보이지 않게). 한 길 넘게 낮으면 난간도 세워요"""
-        W = s.W; near = [q for q in s.walls]; T_ = STRtree(near) if near else None; inn = s.Z.buffer(-.25); BU = unary_union([Polygon(W.raster[i][0]).buffer(-.1) for i in W.inside]) if W.inside else Polygon(); FL = unary_union([q.buffer(.25) for q in s.flights]) if s.flights else Polygon(); c, k = M(col, "stucco"), M("#c2bdb2", "stone"); tot = 0
+        W = s.W; near = [q for q in s.walls]; T_ = STRtree(near) if near else None; inn = s.Z.buffer(-.25); BU = unary_union([Polygon(W.raster[i][0]).buffer(-.1) for i in W.inside]) if W.inside else Polygon(); FL = unary_union([q.buffer(.25) for q in s.flights]) if s.flights else Polygon(); c, k = earth(M(col, "stucco")), M("#c2bdb2", "stone"); tot = 0
         for g, f in s.levels:
             for p in polys(g):
                 R = p.exterior; n = int(R.length / .5); seg = []
