@@ -291,7 +291,7 @@ def tree_mark(m, x, y, z, h, kind, post=False):                       # 줄기 �
 
 
 def bush_mark(m, x, y, z, r, kind="shrub", ratio=0.85):
-    col = [_FR, _FG, 0.65 + ["azalea", "shrub", "hedge", "grass", "bed", "planter", "reed"].index(kind) / 100]
+    col = [_FR, _FG, 0.65 + ["azalea", "shrub", "hedge", "grass", "bed", "planter", "reed", "juniper"].index(kind) / 100]
     m.tri((x, y, z), (x, y + r * ratio, z), (x + r, y, z), col)
 
 

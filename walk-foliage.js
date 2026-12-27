@@ -6,7 +6,7 @@ import { wxUniforms } from "./walk-weather.js?v=20261227-w381";
 
 const CELL = { broad: 0, fine: 1, needle: 2, blossom: 3, azalea: 4, hedge: 5, bark: 6, grass: 7, reed: 8 };
 const TREES = ["zelkova", "pine", "cherry", "blossom", "maple", "redmaple", "ginkgo", "plane", "bonsai", "ginkgot", "oldpine", "willow"];   // bonsai: 다듬은 정원 소나무(납작한 잎 구름) · ginkgot: 가지치기한 길가 은행나무(달걀꼴) · oldpine: 층층이 구름처럼 퍼진 큰 소나무 · willow: 가지가 늘어진 물가 버드나무
-const BUSHES = ["azalea", "shrub", "hedge", "grass", "bed", "planter", "reed"];
+const BUSHES = ["azalea", "shrub", "hedge", "grass", "bed", "planter", "reed", "juniper"];   // juniper: 둥글게 전정한 향나무 갓(반지름 1 · 높이 1, 밑은 납작)
 
 function random(seed) {
   let s = (seed * 2654435761) >>> 0 || 1;
@@ -235,6 +235,14 @@ function bushShape(kind, seed, detail) {
     if (detail) for (let k = 0; k < 24; k++) { const a = k / 24 * 6.28318 + rand() * .2, [x, z] = at(a, .95), t = rand(), n = V(Math.cos(a) * (1 - t * .6), .3 + t, Math.sin(a) * (1 - t * .6)).normalize(), r = V(-Math.sin(a), (rand() - .5) * .7, Math.cos(a)).normalize(), s = .11 + rand() * .06; out.card(V(x * (1 - t * .1), .3 + t * .64, z * (1 - t * .1)), r.clone().multiplyScalar(s), new THREE.Vector3().crossVectors(n, r).normalize().multiplyScalar(s), CELL.fine, () => n, [5, .8 + .2 * t, .25]); }
     return out.geometry();
   }
+  if (kind === "juniper") {                                                        // 전정한 향나무·소나무의 둥근 갓: 촘촘한 잔잎, 밑면은 안으로 말려 닫혀요(나무 아래에서 올려다봐도 속이 비지 않게)
+    const rows = detail ? 7 : 4, cols = detail ? 14 : 8, at = (b, a, k) => { const lump = 1 + .05 * Math.sin(a * 4 + seed) + .04 * Math.sin(a * 7 + b * 5), r = (b < 0 ? Math.max(0, 1 + b * 1.6) : Math.max(0, Math.cos(b)) ** .72) * lump * k; return [V(Math.cos(a) * r, b < 0 ? b * .22 : Math.sin(b) * lump * k, Math.sin(a) * r), V(Math.cos(a) * Math.cos(b), Math.sin(b) + (b < 0 ? -.3 : .1), Math.sin(a) * Math.cos(b)).normalize()]; };
+    const ring = [-.63, -.3, ...Array.from({ length: rows + 1 }, (_, j) => j / rows * 1.5708)];
+    for (let j = 0; j + 1 < ring.length; j++) for (let k = 0; k < cols; k++) { const q = [[j, k, 0, 0], [j, k + 1, 1, 0], [j + 1, k, 0, 1], [j + 1, k + 1, 1, 1]].map(([r, c, u, v]) => { const [p, n] = at(ring[r], c / cols * 6.2832, .95), w = (k + j) % 2 ? 1 - u : u; return out.vertex(p, n, uvIn(CELL.hedge, .1 + .8 * w, .1 + .8 * v), [6, ring[r] < 0 ? .34 : .5 + .42 * Math.sin(ring[r]), 0]); }); out.i.push(q[0], q[2], q[1], q[1], q[2], q[3]); }
+    while ((out.p.length / 3) % 4) out.vertex(V(0, 0, 0), up, [0, 0], [0, 0, 0]);
+    const n_ = detail ? 190 : 34; for (let j = 0; j < n_; j++) { const y = (j + rand()) / n_, a = j * 2.39996, b = Math.asin(Math.min(.999, y)), [p, n] = at(b, a, 1), lean = n.clone().add(V((rand() - .5) * .8, .35, (rand() - .5) * .8)).normalize(), r = new THREE.Vector3().crossVectors(lean, Math.abs(lean.y) > .95 ? V(1, 0, 0) : up).normalize(), t = new THREE.Vector3().crossVectors(r, lean), s = (detail ? .125 : .30) * (.8 + rand() * .4); out.card(p, r.multiplyScalar(s), t.multiplyScalar(s), CELL.needle, () => n, [1, .6 + .36 * y, .3]); }
+    return out.geometry();
+  }
   const flat = kind === "bed" ? .5 : .84, cell = kind === "shrub" ? CELL.broad : CELL.azalea, tint = kind === "shrub" ? 1 : 2;
   // 속을 채우는 덩이: 칸마다 잎(꽃) 무늬를 하나씩 입혀, 바깥 잎 사이로 검은 속이나 늘어진 줄무늬가 보이지 않아요. 밑자락은 흙 속까지 내려요.
   const rows = detail ? 4 : 3, cols = detail ? 9 : 6, inner = kind === "shrub" ? CELL.hedge : CELL.azalea, code = kind === "shrub" ? 6 : 4;
@@ -257,7 +265,7 @@ const PALETTE = {
   zelkova: ["#86b84f", "#74a848", "#95c05c", "#679a45", "#7dae4e"], plane: ["#8bb85a", "#9cc468", "#7cac50"], cherry: ["#7dae4e", "#8ab85a", "#71a24a", "#9ab95e"],
   blossom: ["#fbe9ee", "#f8dfe7", "#f4d3de", "#fdf3f4"], maple: ["#93c452", "#a0cc5c", "#86b84a"], redmaple: ["#7a4a3e", "#6a3f38", "#86513f"],
   ginkgo: ["#93c25a", "#86b652"], pine: ["#6d7b58", "#78865f", "#616f50", "#818d68"], bonsai: ["#62734c", "#6c7d55"], oldpine: ["#667552", "#717f5b", "#5b694a"], ginkgot: ["#4f8a3c", "#478038", "#599344"], willow: ["#a3c266", "#97b85a", "#aecb74"],
-  shrub: ["#77a048", "#87ac4f", "#688f42", "#95b558"], hedge: ["#84a94b", "#79a046", "#8fb052"], grass: ["#93b257", "#84a54d", "#a6bd63"], reed: ["#a19c6c", "#ada177", "#949762", "#b8ab84", "#a3986c"],
+  shrub: ["#77a048", "#87ac4f", "#688f42", "#95b558"], hedge: ["#84a94b", "#79a046", "#8fb052"], juniper: ["#5d7f40", "#56773b", "#658745"], grass: ["#93b257", "#84a54d", "#a6bd63"], reed: ["#a19c6c", "#ada177", "#949762", "#b8ab84", "#a3986c"],
 };
 const BARK = { zelkova: "#8a7a6a", plane: "#a39a84", cherry: "#6d564b", blossom: "#6a5248", maple: "#8b7d6d", redmaple: "#77695e", ginkgo: "#85776a", pine: "#8f6a52", bonsai: "#7d6250", oldpine: "#80604e", ginkgot: "#6f665c", willow: "#8b7a56", shrub: "#6b5a4a" };
 
