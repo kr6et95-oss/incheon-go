@@ -16,7 +16,7 @@ import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261227-w376";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261225-w355";
-import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261228-w383";   // 바닥 경계 마감(경계석·측구)
+import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261228-w384";   // 바닥 경계 마감(경계석·측구)
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
 import { createNote } from "./walk-note.js?v=20261227-w378";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261225-w365";
@@ -1386,7 +1386,7 @@ vec3 CustomToneMapping( vec3 color ) {
   scene.environment = makeEnv(); scene.matrixAutoUpdate = false;
   scene.environmentIntensity = LT.env;
   skyMesh = new THREE.Group(); skyMesh.add(new THREE.Mesh(new THREE.SphereGeometry(2000, 48, 24), skyMaterial())); skyMesh.children[0].renderOrder = 100; scene.add(skyMesh);   // 하늘은 맨 나중에: 건물에 가린 하늘은 칠하지 않아요
-  weather = createWeather({ scene, low: LOW_POWER, uniforms: waterUniforms }); window.IncheonSky?.on(() => { if (world && !ui.wrap.hidden) syncSky(); });
+  weather = createWeather({ scene, low: LOW_POWER, uniforms: waterUniforms }); window.IncheonSky?.on(() => { if (world && !ui.wrap.hidden) { syncSky(); shareWeather(); } });
   clouds = makeClouds(); scene.add(clouds);
 
   // 미추: 등불지기. 몸은 assets/michu/michu.glb, 발밑에 둥근 그림자, 따뜻한 빛.
@@ -5034,10 +5034,11 @@ async function joinTogether({ nick, code, color, teacher }, errEl = null) {
     room.on("music", (m) => { if (together.room === room) setBgm(m); });                                   // Firebase: 학급 코드의 배경 음악
     room.on("state", (st) => { if (together.room === room && room.mode === "local") setBgm(st?.music); });  // 연습 모드
     setBgm(room.mode === "local" ? room.state?.music : room.music);
-    sky.t = 0;
+    sky.t = 0; sky.wx = "live"; if (window.IncheonSky) window.IncheonSky.crew = canSetSky() ? "lead" : "follow";
     room.on("sky", (s) => { if (together.room === room) applySky(s); });                                  // Firebase: 이 장소의 하늘(밤·불꽃놀이)
     room.on("state", (st) => { if (together.room === room && room.mode === "local") applySky(st?.sky); });  // 연습 모드
-    applySky(room.mode === "local" ? room.state?.sky : room.sky, true);
+    const mine = window.IncheonSky?.mode; applySky(room.mode === "local" ? room.state?.sky : room.sky, true);
+    if (canSetSky() && mine && mine !== "live" && mine !== window.IncheonSky.mode) window.IncheonSky.setMode(mine); else shareWeather();   // 선생님이 골라 둔 날씨가 있으면 그 하늘로 시작해요
     // 반응·우리 반 조각 · 모두 모여 · 선생님 방송
     social.more.clear(); social.lastK.clear(); social.cheered = false; social.mine = { f: 0, e: 0, k: 0 }; social.sentMore = ""; social.pending = null;
     social.call = skyNow();   // 들어오기 전에 부른 것은 따르지 않아요
@@ -5059,7 +5060,7 @@ async function joinTogether({ nick, code, color, teacher }, errEl = null) {
 }
 function leaveTogether() {
   endMic(true); voiceTick(false); onAir.known = null; if (ui) ui.onair.hidden = true;
-  const r = together.room; together.room = null; sky.t = 0;
+  const r = together.room; together.room = null; sky.t = 0; sky.wx = "live"; if (window.IncheonSky) window.IncheonSky.crew = "";
   social.more.clear(); social.pending = null; if (world && ui) updateCount();
   bgm.want = null; bgmStop();
   for (const p of together.peers.values()) dropFriendAv(p.av);
@@ -6124,30 +6125,41 @@ function toggleNight(on) { fun.auto = false; fun.nightOn = on ?? !fun.nightOn; f
 // ── 🌙🎆 함께 걷기 하늘: 선생님이 밤으로 바꾸거나 불꽃놀이를 열면, 같은 장소를 함께 걷는 모두의 하늘이 같이 바뀌어요 ──
 // 연습 모드(같은 컴퓨터 창끼리)는 누구나 바꿀 수 있어요. 학생이 혼자 누른 밤·불꽃놀이는 자기 화면에서만.
 // sky = { n: 밤인지, f: 불꽃놀이를 연 시각(ms, 0 = 없음), x, z: 불꽃 무대 자리, t: 바꾼 시각 }  (Firebase: walks/{코드}/sky/{장소})
+// 날씨(비·눈·안개·노을…)도 같이 가요. 보안 규칙이 정해 둔 칸만 받으므로, x 의 소수 셋째 자리 아래에 번호를 실어요: x = (10 cm 로 반올림한 자리) + (1 + 2 × 날씨 차례 + 저절로 밤낮) × 1 mm
+const WX_KEYS = ["live", "clear", "sunset", "night", "rain", "snow", "fog", "storm"];
+const wxPack = (x) => { const k = Math.max(0, WX_KEYS.indexOf(window.IncheonSky?.mode || "live")); return Math.round((Math.round(x * 10) / 10 + (1 + 2 * k + (fun.auto ? 1 : 0)) * .001) * 1000) / 1000; };
+const wxRead = (x) => { const c = Math.round((x - Math.round(x * 10) / 10) * 1000) - 1; return c >= 0 && c < WX_KEYS.length * 2 ? { mode: WX_KEYS[c >> 1], auto: !!(c & 1) } : null; };   // 옛 판이 보낸 하늘에는 번호가 없어요
 const SKY_STALE = 6 * 3600e3, FW_LEN = 36e3;   // 여섯 시간 지난 하늘(지난 수업)은 따르지 않아요 · 쇼 길이 약 36초
-const sky = { t: 0, seenF: 0, f: 0, c: null };
+const sky = { t: 0, seenF: 0, f: 0, c: null, wx: "live" };   // wx: 모두에게 알린(또는 전해 받은) 날씨
 function skyNow() { return together.room?.now ? together.room.now() : Date.now(); }
 function canSetSky() { return !!together.room && (together.teacher || together.room.mode === "local"); }
 function seededRnd(seed) { let a = (seed % 4294967296) >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; }; }
+const toward = (w) => { const k = (w.charCodeAt(w.length - 1) - 0xac00) % 28; return `'${w}'${k && k !== 8 ? "으로" : "로"}`; };   // '비'로 · '눈'으로 · '노을'로
+/** 선생님이 하늘 판에서 날씨를 고르면 함께 걷는 모두에게 알려요 */
+function shareWeather() { const Y = window.IncheonSky; if (!Y || Y.led || !canSetSky() || !fun.data || Y.mode === sky.wx) return; shareSky("wx"); }
 function shareSky(fw = false) {
   const room = together.room; if (!canSetSky() || !fun.data || !room.setSky) return;
   const t = skyNow();
-  if (fw && fun.show) { sky.f = fun.show.at || t; sky.c = fun.show.c; sky.seenF = sky.f; }
+  sky.wx = window.IncheonSky?.mode || "live"; const pick = window.IncheonSky?.PICK[sky.wx];
+  if (fw === true && fun.show) { sky.f = fun.show.at || t; sky.c = fun.show.c; sky.seenF = sky.f; }
   const c = sky.c || [me.pos.x, me.pos.z];
-  const s = { n: !!fun.nightOn, f: sky.f || 0, x: Math.round(c[0] * 10) / 10, z: Math.round(c[1] * 10) / 10, t };
+  const s = { n: !!fun.nightOn, f: sky.f || 0, x: wxPack(c[0]), z: Math.round(c[1] * 10) / 10, t };
   sky.t = t;
-  room.setSky?.(s).then(() => toast(fw ? "🎆 함께 걷는 모두가 불꽃놀이를 같이 봐요" : fun.nightOn ? "🌙 모두의 하늘이 밤이 됐어요" : "☀ 모두의 하늘이 낮이 됐어요"))
+  room.setSky?.(s).then(() => toast(fw === "wx" ? `${pick?.icon || ""} 모두의 하늘을 ${toward(pick?.name || "지금 인천")} 바꿨어요` : fw ? "🎆 함께 걷는 모두가 불꽃놀이를 같이 봐요" : fun.nightOn ? "🌙 모두의 하늘이 밤이 됐어요" : "☀ 모두의 하늘이 낮이 됐어요"))
     .catch((e) => { console.warn(e); toast("친구들 화면은 바꾸지 못했어요. (선생님 안내서의 보안 규칙 'sky' 확인)", 4200); });
 }
 function applySky(s, initial = false) {
   if (!fun.data || !s || typeof s !== "object" || !(s.t > sky.t)) return;   // 이미 따른 하늘(내가 보낸 것 포함)은 건너뛰어요
   sky.t = s.t; sky.f = s.f || 0; sky.c = [s.x, s.z];
   const now = skyNow(); if (now - s.t > SKY_STALE) return;
+  const W = wxRead(s.x), Y = window.IncheonSky, was = Y?.mode; let turned = "";
   if (!canSetSky()) { fun.nightOn = nightWant() > .5; fun.auto = false; }   // 선생님이 정한 하늘을 따르는 동안은 지금 날씨가 밤낮을 바꾸지 않아요
+  if (W && Y) { sky.wx = W.mode; fun.skyMode = W.mode; fun.auto = W.auto; Y.lead(W.mode); if (W.auto) { fun.auto = true; syncSky(); } if (was !== W.mode) turned = `${Y.PICK[W.mode].icon} 선생님이 하늘을 ${toward(Y.PICK[W.mode].name)} 바꿨어요`; }
   const fw = s.f > 0 && now - s.f < FW_LEN && s.f !== sky.seenF;
   const boss = !canSetSky();   // 선생님 화면엔 알림을 안 띄워요
   if (fw) { sky.seenF = s.f; startFireworks({ at: s.f, c: [s.x, s.z] }); if (boss) toast("🎆 선생님이 불꽃놀이를 시작했어요! 하늘을 봐요", 3400); }
-  else if (!!s.n !== fun.nightOn) { toggleNight(!!s.n); if (boss && !initial) toast(s.n ? "🌙 선생님이 밤으로 바꿨어요" : "☀ 선생님이 낮으로 바꿨어요"); }
+  else if (turned) { if (!W.auto && !!s.n !== fun.nightOn) toggleNight(!!s.n); if (boss && !initial) toast(turned); }
+  else if (!W?.auto && !!s.n !== fun.nightOn) { toggleNight(!!s.n); if (boss && !initial) toast(s.n ? "🌙 선생님이 밤으로 바꿨어요" : "☀ 선생님이 낮으로 바꿨어요"); }
 }
 const _sunNow = new THREE.Vector3(), _skyBase = new THREE.Color(1, 1, 1), _c = new THREE.Color();
 function applyNight(k) {
