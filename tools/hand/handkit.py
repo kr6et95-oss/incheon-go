@@ -9,6 +9,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); TOOLS = os.path.dirname(HERE); sys.path.insert(0, TOOLS)
 import shapely, triangle as TRI
 from shapely.geometry import Polygon, Point, LineString, MultiPolygon, box as sbox
+import shapely.ops
 from shapely.ops import unary_union, linemerge
 from shapely.strtree import STRtree
 import townkit as K
@@ -16,6 +17,7 @@ from townkit import Town, Sky, V, M, H, Fr, ST, out_n, ring_cw, obb, PL, pack_fa
 from glbkit import Mesh, _write_packed, take_foliage, FOLIAGE, tree_mark, bush_mark
 polys = lambda g: [g] if g.geom_type == "Polygon" and not g.is_empty else [q for h in getattr(g, "geoms", []) for q in polys(h)]
 lines = lambda g: [g] if g.geom_type in ("LineString", "LinearRing") and not g.is_empty else [q for h in getattr(g, "geoms", []) for q in lines(h)]
+Mesh.cbox = lambda m, c, size, col, yaw=0., top=None: m.box((c[0], c[1] - size[1] / 2, c[2]), size, col, yaw, top)      # 가운데 점으로 적는 상자(glbkit 의 box 는 바닥 점)
 cr2 = lambda a, b: float(a[0] * b[1] - a[1] * b[0])
 def sstep(a, b, x): t = np.clip((np.asarray(x, float) - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 def nse(x, z, s_): return .5 + .5 * np.sin(x * s_ + 1.3 * np.sin(z * s_ * .7)) * np.sin(z * s_ * 1.1 + 2.0 * np.sin(x * s_ * .45 + 1))
@@ -207,6 +209,26 @@ class Hand:
         m = m or s.W.G; a, b = np.array(a, float), np.array(b, float); n = n or max(1, round(abs(y1 - y0) / .16)); t = (b - a); L = np.linalg.norm(t); t /= L; fr = Fr(a, np.array([-t[1], t[0]]), t); c = M(col, mat); r = (y1 - y0) / n
         for k in range(n): fr.box(m, -w / 2, w / 2, min(y0, y0 + r * k) - th, y0 + r * (k + 1), L * k / n, L, c) if k == n - 1 else fr.box(m, -w / 2, w / 2, y0 + r * k - th, y0 + r * (k + 1), L * k / n, L * (k + 1) / n + .02, c)
         return fr
+    # ── 길가의 작은 물건 ──
+    def chain(s, L, col="#dfe5ea", h=.5):
+        """찻길 가의 낮은 고리 울(흰 기둥 사이에 고리를 줄줄이 엮은 것): 고리는 지그재그 띠 두 줄로"""
+        L = LineString(L); n = int(L.length / .19); c = PL(col); P = [np.array(L.interpolate(k * L.length / n).coords[0]) for k in range(n + 1)]; Y = s.top([p[0] for p in P], [p[1] for p in P]); D = s.W.D
+        for k in range(n):
+            a, b = P[k], P[k + 1]; lo, hi = .16, .38
+            for u, v in ((lo, hi), (hi, lo)): u, v = (u, v) if k % 2 == 0 else (v, u); D.quad(V(a[0], Y[k] + u - .022, a[1]), V(b[0], Y[k + 1] + v - .022, b[1]), V(b[0], Y[k + 1] + v + .022, b[1]), V(a[0], Y[k] + u + .022, a[1]), c)
+        m = max(1, round(L.length / 1.75))
+        for k in range(m + 1): p = L.interpolate(k * L.length / m); y = s.gy(p.x, p.y); cone_(D, p.x, p.y, y - .05, .05, .045, h + .05, c, n=6); cone_(D, p.x, p.y, y + h, .055, .01, .07, c, n=6)
+        for k in range(m): a, b = L.interpolate(k * L.length / m), L.interpolate((k + 1) * L.length / m); y = s.gy(a.x, a.y); s.W.fences.append([round(a.x, 2), round(a.y, 2), round(b.x, 2), round(b.y, 2), round(y - .4, 2), round(y + .55, 2)])
+    def planks(s, L, h=1.05, col=("#8a4f36", "#7a4530", "#96583c"), post="#e6e3da", every=4):
+        """나무 널 울타리: 흰 기둥, 밤색 가로널 다섯 줄, 가끔 흰 살 무늬 칸"""
+        L = LineString(L); n = max(1, round(L.length / 2.0)); D, G = s.W.D, s.W.G
+        for k in range(n + 1): p = L.interpolate(k * L.length / n); y = s.gy(p.x, p.y); G.cbox((p.x, y + h / 2, p.y), (.15, h + .12, .15), PL(post)); cone_(D, p.x, p.y, y + h + .06, .11, .02, .08, PL(post), n=4)
+        for k in range(n):
+            a, b = (np.array(L.interpolate((k + e) * L.length / n).coords[0]) for e in (0, 1)); ya, yb = s.gy(*a), s.gy(*b)
+            if every and k % every == every - 1: [D.beam(V(a[0], ya + q, a[1]), V(b[0], yb + q, b[1]), .03, .03, PL(post)) for q in (.12, .5, .95)]; [D.beam(V(*(lambda t: (a[0] + (b[0] - a[0]) * t, ya + (yb - ya) * t + .12, a[1] + (b[1] - a[1]) * t))(j / 9)), V(*(lambda t: (a[0] + (b[0] - a[0]) * t, ya + (yb - ya) * t + .95, a[1] + (b[1] - a[1]) * t))(j / 9)), .022, .022, PL(post)) for j in range(1, 9)]
+            else: [G.beam(V(a[0], ya + .14 + .185 * q, a[1]), V(b[0], yb + .14 + .185 * q, b[1]), .035, .145, M(col[(k + q) % len(col)], "hwood")) for q in range(5)]
+            s.W.fences.append([round(float(a[0]), 2), round(float(a[1]), 2), round(float(b[0]), 2), round(float(b[1]), 2), round(min(ya, yb) - .4, 2), round(max(ya, yb) + h, 2)])
+    def wood(s, poly, d, kinds=("zelkova",), hh=(7, 10), seed=5, inset=.6): [s.tree(x, z, s.R.u(*hh), s.R.pick(kinds)) for x, z in s.scatter(poly, d, seed, inset)]
     def shrubs(s, pts, r=(.4, .7), kind="shrub"): [bush_mark(s.W.D, x, s.gy(x, z) + .1, z, s.R.u(*r), kind, .9) for x, z in pts]
     def tree(s, x, z, h, kind="zelkova"): tree_mark(s.W.G, x, s.gy(x, z) - .05, z, h, kind, post=False)
     def scatter(s, poly, d, seed=3, inset=.5):
@@ -230,6 +252,48 @@ class Hand:
                 for t in shapely.constrained_delaunay_triangles(q.simplify(.05)).geoms: o = len(gi.p); c = list(t.exterior.coords)[:3]; gi.p += [V(x, y, zz) for x, zz in c]; gi.c += [PL("#808080")] * 3; gi.i += [o, o + 1, o + 2]
         pack_mesh(gi, sky, 180, f"town-nowalk-inside-{z}", packs, nodes)
         return {"signs": W.signs, "fences": W.fences, "foliage": fol, "lines": W.lines, "night": {"glow": {"lamp": W.lamps, "shop": W.shopglow, "ball": getattr(W, "balls", []), "red": getattr(W, "lamps_red", [])}}, **({"parked": W.parked} if W.parked else {})}
+def vbuf(P):
+    """마디마다 폭이 다른 길: [(x, z, 왼쪽 폭, 오른쪽 폭), …] (한 폭이면 반씩). 왼쪽 = 진행 방향 왼손 쪽"""
+    q = [(p[0], p[1], p[2] / 2, p[2] / 2) if len(p) == 3 else p for p in P]; c = np.array([v[:2] for v in q], float); T = np.gradient(c, axis=0); T /= np.linalg.norm(T, axis=1)[:, None]; N = np.c_[T[:, 1], -T[:, 0]]; return Polygon(np.r_[c + N * np.array([v[2] for v in q])[:, None], (c - N * np.array([v[3] for v in q])[:, None])[::-1]]).buffer(0)
+def curve(P, n=3):
+    """꺾인 선을 매끈하게(모서리 깎기 n 번). 폭 같은 뒷자리 값도 함께 이어요"""
+    P = np.array(P, float)
+    for _ in range(n): Q = [P[0]]; [Q.extend((a * .75 + b * .25, a * .25 + b * .75)) for a, b in zip(P, P[1:])]; P = np.array(Q + [P[-1]])
+    return P.tolist()
+class Real:
+    def __init__(s, fl, look, name="", shops=(), year=1990, struct="철근콘크리트구조", hh=0): s.fl, s.look, s.name, s.shops, s.year, s.struct, s.hh, s.use, s.dong, s.i, s.k = fl, look, name, list(shops), year, struct, hh, "", "", -1, ""
+GOV_ = None
+def gov_all():
+    """국토교통부 GIS건물통합정보(tools/data/real_harbor.json)의 [바닥 모양, 자료]"""
+    global GOV_
+    if GOV_ is None: J = json.load(open(os.path.join(TOOLS, "data", "real_harbor.json"))); LK = json.load(open(os.path.join(TOOLS, "data", "looks_harbor.json")))["b"]; P = [Polygon(b[7]).buffer(0) for b in J["b"]]; T = STRtree(P); lk = {}; [lk.update({min(h, key=lambda i: P[i].area): k}) for x, z, k in LK for h in [[int(i) for i in T.query(Point(x, z)) if P[int(i)].contains(Point(x, z))]] if h]; GOV_ = [(p, b, lk.get(i)) for i, (p, b) in enumerate(zip(P, J["b"]))]
+    return GOV_
+def gov(x, z): c = [p for p, _, _ in gov_all() if p.contains(Point(x, z))]; return min(c, key=lambda p: p.area)
+def put(h, p, kind, fl, look, front=None, y0=None, det=0, **k):
+    """건물 하나: front 는 드나드는 쪽 점들(가까운 변이 앞). look["rc"]: 위성사진에서 본 지붕 빛깔"""
+    W = h.W; r = ring_cw(p); n = len(r); fs = []; F_ = front or []; g = [h.hf(*q) for q in r]; look = dict(look or {}); rc = look.pop("rc", None); sv = K.URE[:], K.ROOFC[:]
+    if rc: K.URE[:] = [M(rc, "stucco")]; K.ROOFC[:] = [M(rc, "stucco")]
+    for i in range(n): a, b = r[i], r[(i + 1) % n]; nn, t = out_n(a, b); m = (np.array(a) + b) / 2; fs.append(2 if math.dist(a, b) > 1.6 and any((np.array(q) - m) @ nn / (np.linalg.norm(np.array(q) - m) + 1e-9) > .6 and np.linalg.norm(np.array(q) - m) < 16 for q in F_) else 0)
+    lo = min(g); fy = [h.hf(*((np.array(r[i]) + r[(i + 1) % n]) / 2 + out_n(r[i], r[(i + 1) % n])[0] * .6)) for i in range(n) if fs[i]]; y = y0 if y0 is not None else (max(fy) if fy else (lo + max(g)) / 2) + .12; look = {"fl": fl, **look}; W.real = Real(fl, look, **k); top = W.building(p, y, kind, fl, fs, 17 * (W.nb + 3), det, lo); W.real = None; K.URE[:], K.ROOFC[:] = sv; return y, top
+def auto(h, skip=(), roofs={}, looks={}, fronts=None, road=None):
+    """구역 안의 나머지 건물을 자료(용도·구조·층수)와 적어 둔 겉모습대로 세워요. skip: 손으로 짓거나 헐린 집의 자리, road: 앞을 정할 길 도형"""
+    n = 0; road = road if road is not None else unary_union([q[1] for q in h.P if q[0] in ("road", "alley", "sett", "red", "wblock", "bluish", "walk")])
+    for p, b, lk in gov_all():
+        if not h.Z.contains(p.centroid) or p.area < 11 or any(p.contains(Point(q)) for q in skip) or (lk or {}).get("gone"): continue
+        use, st, yr, fl, hh = b[:5]; key = next((q for q in looks if p.contains(Point(q))), None); lk = {**(lk or {}), **(looks.get(key) or {})}; fl = int(lk.get("fl") or fl or (max(1, round(hh / 3.2)) if hh else 1)); rc = next((c for q, c in roofs.items() if p.contains(Point(q))), None); rc and lk.update(rc=rc)
+        kind = lk.pop("k", None) or ("villa" if fl >= 3 or "공동" in use else "house2" if fl == 2 and "단독" in use else "shop" if "근린" in use else ("shack" if "목" in st and p.area < 120 or not use and p.area < 70 else "house") if fl == 1 else "house2"); c = np.array(p.centroid.coords[0]); q = shapely.ops.nearest_points(road, p.centroid)[0] if not road.is_empty else p.centroid; fr = [(q.x, q.y)] if p.distance(q) < 9 else []; put(h, Polygon(p.exterior).simplify(.15), kind, fl, lk, fr, year=yr or 1985, struct=st or "", hh=hh); n += 1
+    print(h.name, "자료대로 세운 집", n)
+def face(r, i): a, b = np.array(r[i], float), np.array(r[(i + 1) % len(r)], float); nn, t = out_n(a, b); return Fr((a + b) / 2, t, nn), math.dist(a, b), a, b
+def win(h, fr, x, y, w, hh, mull=2, col="#f1f0ea"):
+    """창 하나: 흰 틀과 창살, 뒤판은 밤에 불이 켜지는 창 재질"""
+    F, D = h.W.F, h.W.D; c = PL(col); F.quad(fr.uv(x - w / 2, .03), fr.uv(x + w / 2, .03), y, y + hh, M("#5a6670", "plain"), "glass", n=max(1, mull), ch=hh, seed=int(abs(x * 7 + y * 3)) % 97, sash="white" if col != "#3a3d40" else "black"); e = .07
+    fr.box(D, x - w / 2 - e, x + w / 2 + e, y - e, y, .0, .10, c); fr.box(D, x - w / 2 - e, x + w / 2 + e, y + hh, y + hh + e, .0, .08, c); fr.box(D, x - w / 2 - e, x - w / 2, y, y + hh, .0, .08, c); fr.box(D, x + w / 2, x + w / 2 + e, y, y + hh, .0, .08, c)
+def awn(m, fr, x0, x1, y, d, drop, cols):
+    """차양: 비스듬한 천과 앞 드림"""
+    n = max(1, round((x1 - x0) / .45)) if len(cols) > 1 else 1; w = (x1 - x0) / n
+    for k in range(n): a, b = x0 + w * k, x0 + w * (k + 1); c = PL(cols[k % len(cols)]); fr.quad(m, [(a, y - drop, d), (b, y - drop, d), (b, y, .04), (a, y, .04)], c); fr.quad(m, [(a, y - drop - .18, d), (b, y - drop - .18, d), (b, y - drop, d), (a, y - drop, d)], c)
+    for e in (x0, x1): m.tri(fr.p(e, y, .04), fr.p(e, y - drop, d), fr.p(e, y - drop, .04), PL(cols[0]))
+def old(m, f=lambda x, z: True): return [tuple(q) for q in json.load(open(os.path.join(HERE, f"old_{m}.json"))) if f(q[0], q[1])]
 def merge(a, b):
     for k, v in b.items():
         if isinstance(v, dict): merge(a.setdefault(k, {}), v)
