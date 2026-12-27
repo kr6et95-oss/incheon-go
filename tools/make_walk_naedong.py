@@ -228,6 +228,9 @@ def yard():
                     if p.area < 1e-4: continue
                     for t in shapely.constrained_delaunay_triangles(p).geoms: a = list(t.exterior.coords)[:3]; up = (a[1][1] - a[0][1]) * (a[2][0] - a[0][0]) - (a[1][0] - a[0][0]) * (a[2][1] - a[0][1]); a = a if up > 0 else a[::-1]; GRD.tri(*[V(q[0], float(yard_y(*q)), q[1]) for q in a], col)
     fill(drive, M("#c4c1b8", "slab")); fill(lawn, M("#7f8f52", "turf"))
+    for a_, b_ in zip(list(Y.exterior.coords), list(Y.exterior.coords)[1:]):                                     # 마당 가장자리 옆면: 길보다 조금 높은 자리에서 밑이 뚫려 보이지 않게
+        n_ = max(1, int(math.dist(a_, b_) / 1.2)); P_ = [(a_[0] + (b_[0] - a_[0]) * i / n_, a_[1] + (b_[1] - a_[1]) * i / n_) for i in range(n_ + 1)]
+        for p_, q_ in zip(P_, P_[1:]): yp, yq = float(yard_y(*p_)), float(yard_y(*q_)); T_ = [V(p_[0], min(yp, H(*p_)) - .7, p_[1]), V(q_[0], min(yq, H(*q_)) - .7, q_[1]), V(q_[0], yq, q_[1]), V(p_[0], yp, p_[1])]; GRD.quad(*T_, M("#a9a69c", "stone")); GRD.quad(*T_[::-1], M("#a9a69c", "stone"))
     # 서쪽 벽돌담(송학로 쪽): 돌 받침 + 벽돌 + 갓, 4.6 m 마다 기둥
     w = ND.WEST; n = int(round((w.length - 1.0) / 4.6)); cs = [np.array(w.interpolate(1.0 + (w.length - 1.0) * i / n).coords[0]) for i in range(n + 1)] + [np.array(q) for q in ((818.6, 146.0), (817.3, 141.0), (816.6, 137.0))]; brk, brk2, cap_ = M("#a3573c", "rust"), M("#8e4a38", "rust"), M("#9c5a44", "brick")
     for a, b in zip(cs, cs[1:]):
@@ -271,7 +274,7 @@ def sign(f, x, y, z, w, h, t, bg, fg, vertical=0, back=False):
 church(); yard()
 # ── 자리 이름·빛 ────────────────────────────────────────────────────────────────
 sp = lambda x, z, y=None: [round(x, 2), round((y if y is not None else float(yard_y(x, z))) + .04, 2), round(z, 2)]; w_ = lambda u, v, y=None: sp(*W(u, v), y)
-SPOTS = {"start": sp(810.8, 199.4, H(810.8, 199.4)), "look": sp(828.0, 182.0), "gate": sp(817.6, 192.4), "tower": w_(33.0, .3), "nave": w_(20.0, 0, FL), "font": w_(L1 - 4.6, .9, FL), "glass": w_(1.6, 0, FL), "lattice": w_(12.0, AV + 1.9), "east": sp(862.5, 169.0, H(862.5, 169.0))}
+SPOTS = {"start": sp(810.8, 199.4, H(810.8, 199.4)), "look": sp(828.0, 182.0), "gate": sp(817.6, 192.4), "tower": w_(33.0, .3), "nave": w_(20.0, 0, FL), "font": w_(L1 - 4.6, .9, FL), "glass": w_(1.6, 0, FL), "lattice": w_(12.0, AV + 1.9), "east": sp(862.5, 169.0, H(862.5, 169.0)), "hall": sp(1073.0, 17.2, H(1073.0, 17.2))}
 extras = {"water": -60.0, "minWalkY": -3.0, "spots": SPOTS, "backdrop": "none", "ground": False, "signs": SIGNS, "camCollide": True, "camMax": 14.0, "foliage": {"trees": TREES, "bushes": BUSHES}, "night": {"glow": {"lamp": GLOW}}}
 CAR = {n: (lambda m: (car(m, k, hexcol(c)), m)[1])(Mesh()) for n, k, c in (("car_w", "sedan", "#eceeef"), ("car_k", "suv", "#26292e"), ("car_s", "sedan", "#a9aeb4"))}
 from walkkit import place

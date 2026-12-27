@@ -586,7 +586,7 @@ def cfg_naedong():
     import nd_landmarks as ND
     HB_ = Harbor(); HB_.detrend(); W = ND.Site(HB_, HB_.D); ky = unary_union(W.keep); L_ = [r for k in polys(ky) for r in [k.exterior]]; P_ = [L.interpolate(u) for L in L_ for u in np.arange(0, L.length, 2.5)]
     json.dump({"pts": [[round(q.x, 2), round(q.y, 2), round(float(W.base(q.x, q.y)), 3)] for q in P_], "keep": []}, open(os.path.join(HERE, "data", "town_edge_naedong.json"), "w"), separators=(",", ":"))
-    return dict(name="naedong", seed=1890, src=dict(roads=W.roads, buildings=W.buildings, areas=W.areas), to_global=lambda u, v: (np.asarray(u, float), np.asarray(v, float)), to_local=lambda x, z: (x, z), y0=0, base=W.base, keep_parts=W.keep, nobuild=W.nobuild, solid=W.solid, out=W.OUT, walk=W.WALK, hide=".", nopole=W.nopole, clear=[W.nopole], rim=False,
+    return dict(name="naedong", seed=1890, src=dict(roads=W.roads, buildings=W.buildings, areas=W.areas), to_global=lambda u, v: (np.asarray(u, float), np.asarray(v, float)), to_local=lambda x, z: (x, z), y0=0, base=W.base, keep_parts=W.keep, nobuild=W.nobuild, solid=W.solid, out=W.OUT, walk=W.WALK, hide=".", nopole=unary_union([W.nopole, W.plz.buffer(.5)]), clear=[W.nopole, W.clear], roadpave=3.6, cz=W.cz, kindmap=W.kindmap, site=W, post=lambda T, hf, zone: ND.post(T, hf, W, zone), nocar=unary_union([Point(813, 199).buffer(13), W.plz]), rim=False,
         roadw={"tertiary": (9.5, 2.6, 2), "tertiary_link": (6.5, 1.8, 1), "secondary": (16.5, 3.6, 4), "secondary_link": (6.5, 2.0, 1), "primary": (21, 4, 6), "residential": (5.6, 0, 1), "service": (3.8, 0, 1), "unclassified": (6.5, 0, 1), "living_street": (5, 0, 1)}, wide=[], hints=[])
 def cfg_sinheung():
     """신흥중학교와 둘레(인항로24번길·신흥여중·물길·매소홀로). 건물 자료는 real_sinheung.json, 거리 기록은 looks_sinheung.json"""
@@ -1022,7 +1022,7 @@ def base_y(poly, fr, lift):
     return max(hf(*a), hf(*b)) + lift if fr[k] else hmm(poly)[1] + .05
 yards = [] if S.get("infill", True) else [(FREE, "conc")]; sid = 0
 if yards and S.get("yardgreen", True):                                        # 건물 둘레만 포장하고, 그 바깥 넓은 빈터는 풀밭으로(비탈이 통째로 맨 콘크리트로 보이던 것)
-    nb_ = unary_union([OB.buffer(5.5, join_style=2), SIDE.buffer(1.2).intersection(OB.buffer(13))] + ([SIDE.buffer(15).intersection(OB.buffer(20))] if S.get("real") and name not in ("gwangseong", "ara", "songdo") else [])); g_ = unary_union([q for q in polys(FREE.difference(nb_).buffer(-.7).buffer(.7)) if q.area > 30]); yards = [(FREE.difference(g_), "conc"), (g_, "green")]
+    nb_ = unary_union([OB.buffer(5.5, join_style=2), SIDE.buffer(1.2).intersection(OB.buffer(13))] + ([SIDE.buffer(15).intersection(OB.buffer(20))] if S.get("real") and name not in ("gwangseong", "ara", "songdo") else [])); g_ = unary_union([q for q in polys(FREE.difference(nb_ if not S.get("roadpave") else unary_union([nb_, ROADZ.buffer(S["roadpave"])])).buffer(-.7).buffer(.7)) if q.area > 30]); yards = [(FREE.difference(g_), "conc"), (g_, "green")]
 for st in S.get("strips", []):                                               # 원래 장면 안쪽에 새로 세우는 가게 줄(바닥은 원래 장면 것)
     n0 = len(lots); split(Polygon(st), "main"); lots[n0:] = [(q, "strip") for q, _ in lots[n0:]]
 for g in ROWS:
