@@ -89,7 +89,7 @@ class Hand:
     # ── 바닥 조각 ──
     def add(s, kind, poly, lift=None, col=None, mat=None, over=False, walk=True, tri=None, on=None):
         """바닥 한 갈래. 먼저 적은 것이 이겨요(over=True 면 나중 것이 이겨요). on: 어느 단 위인지(level 이 돌려준 도형), 없으면 길 높이"""
-        g = poly if hasattr(poly, "geom_type") else unary_union([Polygon(q).buffer(0) for q in (poly if isinstance(poly[0][0], (list, tuple)) else [poly])]); g = g.intersection(s.Z)
+        g = poly if hasattr(poly, "geom_type") else unary_union([Polygon(q).buffer(0) for q in (poly if isinstance(poly[0][0], (list, tuple)) else [poly])]); g = safe_(shapely.intersection, g if g.is_valid else shapely.make_valid(g), s.Z)
         if over: s.P = [(q[0], q[1].difference(g), *q[2:]) for q in s.P]
         else: g = safe_(shapely.difference, g, s.used)
         s.used = safe_(shapely.union, s.used, g); k = KIND[kind]; s.P.append((kind, g, k[2] if lift is None else lift, col or k[0], mat or k[1], walk, tri or k[3], next((f for q, f in s.levels if q is on), None))); return g
