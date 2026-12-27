@@ -9,15 +9,15 @@ import * as THREE from "three";
 import { loadGLB, oneByOne, lazyAttribute, isLean, bytesOf, leanAudit } from "./glb-load.js?v=20261225-w364";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261226-w368";
+import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261227-w378";
 import { makeNightArt, townLamps, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261224-w329";
-import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, GROUND_TONES, TURF, skyMaterial, createWeather, makeUmbrella, findLamps, makeLampGlow } from "./walk-weather.js?v=20261226-w368";
+import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, GROUND_TONES, TURF, skyMaterial, createWeather, makeUmbrella, findLamps, makeLampGlow } from "./walk-weather.js?v=20261227-w378";
 import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261227-w376";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261225-w355";
-import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261227-w377";   // 바닥 경계 마감(경계석·측구)
-import { createNote } from "./walk-note.js?v=20261227-w376";
+import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261227-w378";   // 바닥 경계 마감(경계석·측구)
+import { createNote } from "./walk-note.js?v=20261227-w378";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261225-w365";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -1963,7 +1963,8 @@ async function buildWorld(def) {
 const GPU_BUDGET = 52e6;   // 휴대폰: 건물 모형이 그래픽 메모리에 이만큼 넘게 쌓이면, 오래 안 본 것부터 내려놓아요
 function cullTiles() {
   // viewFar: 산꼭대기처럼 높은 곳 장면은 멀리까지 그려요. 망원경으로 확대하면(fov 가 좁아지면) 그만큼 더 멀리
-  const boost = (world.viewFar || 1) * (50 / camera.fov), far = (LOW_POWER ? 460 : 1100) * boost, fq = QUALITY[qual.level].far, now = performance.now(); lodNear.value = far * fq - 4;
+  const HV = world.def.walk?.highView, high = !!HV && me.h > HV.y;   // highView: 높은 층에 올라갔을 때만 온 도시를 멀리까지 그려요
+  const boost = (high ? HV.far : world.viewFar || 1) * (50 / camera.fov), far = (LOW_POWER ? 460 : 1100) * boost, fq = QUALITY[qual.level].far, now = performance.now(); lodNear.value = far * fq - 4;
   // 끊어 놓은 조각(w): 끊기 전 조각이 보이던 거리까지는 그대로 다 그리고, 안개에 완전히 묻힌 것만 빼요(멀리 있는 집의 창틀·차양이 먼저 사라지지 않게)
   const cx = camera.position.x, cz = camera.position.z, haze = world.clear ? Infinity : Math.max(far, scene.fog?.far || 0) * fq;
   // 끊은 조각은 한 묶음(끊기 전 조각)씩: 묶음이 너무 멀거나, 화면에도 그림자 칸(미추 둘레)에도 걸리지 않으면 조각 수십 개를 하나하나 살피지 않고 통째로 꺼요
@@ -3105,6 +3106,8 @@ if (vColor.a < 0.5 && abs(vFarN.y) < 0.4) {
     if (g.userData.lamps?.length) {   // 밤 항구: 부두 조명탑과 크레인의 주황 불빛이 바다 건너까지 줄지어 보여요
       const lamps = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(g.userData.lamps.flat(), 3)),
         new THREE.PointsMaterial({ vertexColors: true, map: radialTexture([[0, "rgba(255,255,255,1)"], [0.16, "rgba(255,255,255,.92)"], [0.4, "rgba(255,255,255,.24)"], [1, "rgba(255,255,255,0)"]]), size: 30, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      // 멀리서 보는 풍경용 불빛이라 가까운 것은 그리지 않아요: 등도 없는 30 m 짜리 빛 덩이가 거리 위에 둥둥 떠 보이던 것
+      lamps.material.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace("gl_PointSize = size;", "gl_PointSize = size * smoothstep(420., 1100., -mvPosition.z);"); }; lamps.material.customProgramCacheKey = () => "port-lamps";
       const tint = new THREE.Color(); lamps.geometry.setAttribute("color", new THREE.Float32BufferAttribute(g.userData.lamps.flatMap((_, i) => tint.set(i % 6 === 4 ? 0xffe6c4 : 0xff9a3a).toArray()), 3));
       lamps.visible = false; lamps.frustumCulled = false; g.userData.lampMesh = lamps; g.add(lamps);
     } g.userData.layer = "city"; g.userData.clear = true;
@@ -6907,8 +6910,9 @@ function frame(now) {
     weather.tick(dt, t, me.pos, groundY, camera, ui.canvas.height, fun.night, calm); if (weather.k.flash > 0 || weather.lit) { applyNight(fun.night); hemiLight.intensity += weather.k.flash * 1.8; weather.lit = weather.k.flash > 0; }
     holdUmbrella(t, dt, groundY);
   }
-  if (skyMesh) skyMesh.position.set(camera.position.x, 0, camera.position.z);
-  if (clouds) { clouds.position.x = camera.position.x; clouds.position.z = camera.position.z; }
+  const lofty = world.def.walk?.highView && me.h > world.def.walk.highView.y ? camera.position.y - 20 : 0;   // 65층처럼 아주 높은 곳: 지평선과 구름도 눈높이로 올려요
+  if (skyMesh) skyMesh.position.set(camera.position.x, lofty, camera.position.z);
+  if (clouds) { clouds.position.y = lofty; clouds.position.x = camera.position.x; clouds.position.z = camera.position.z; }
   // 카메라가 기억 조각을 통과할 때 잘린 구와 빛기둥이 화면을 덮지 않게 해요. 수집 판정은 그대로예요.
   for (const f of world.frags) {
     if (!f.group.visible) continue;

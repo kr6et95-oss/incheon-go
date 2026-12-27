@@ -1,0 +1,8 @@
+// GLB 의 장면 자료(extras)만 고쳐요: node tools/extras_glb.mjs 파일.glb 고칠것.json   { night: { move: [[x, y, z, dx, dy, dz]], drop: [[x, y, z]] } }  (모형·칠은 건드리지 않아요)
+import fs from "fs"; import zlib from "zlib"; import { readGlb } from "./pack_glb.mjs";
+const [file, list] = process.argv.slice(2), F = JSON.parse(fs.readFileSync(list)), { js, bin } = readGlb(file), near = (p, q, o) => Math.abs(p[0] - q[o]) < .08 && Math.abs(p[1] - q[o + 1]) < .3 && Math.abs(p[2] - q[o + 2]) < .08; let n = 0, d = 0;
+const E = [js.scenes?.[0]?.extras, ...(js.nodes || []).map((q) => q.extras), js.asset?.extras, js.extras].filter((e) => e?.night);
+const walk = (o) => { for (const k of Object.keys(o)) { const L = o[k]; if (Array.isArray(L) && Array.isArray(L[0]) && typeof L[0][0] === "number") { for (const p of L) for (const q of F.night.move || []) if (near(p, q, 0)) { for (let i = 0; i < 3; i++) p[i] = +(p[i] + q[3 + i]).toFixed(3); n++; break; } const keep = L.filter((p) => !(F.night.drop || []).some((q) => near(p, q, 0))); d += L.length - keep.length; o[k] = keep; } else if (L && typeof L === "object") walk(L); } };
+for (const e of E) walk(e.night);
+let j = Buffer.from(JSON.stringify(js)); j = Buffer.concat([j, Buffer.alloc((4 - j.length % 4) % 4, 32)]); const h = Buffer.alloc(20), b = Buffer.alloc(8), B = Buffer.concat([bin, Buffer.alloc((4 - bin.length % 4) % 4)]); h.write("glTF", 0); h.writeUInt32LE(2, 4); h.writeUInt32LE(28 + j.length + B.length, 8); h.writeUInt32LE(j.length, 12); h.write("JSON", 16); b.writeUInt32LE(B.length, 0); b.write("BIN\0", 4);
+fs.writeFileSync(file, zlib.gzipSync(Buffer.concat([h, j, b, B]), { level: 9, memLevel: 9 })); console.log(file, "밤 불빛: 옮김", n, "뺌", d, "종류", E.map((e) => Object.keys(e.night)).join("|"));

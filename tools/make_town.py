@@ -583,7 +583,14 @@ def cfg_yeonmudang():
     raw = {"buildings": with_real("yeonmudang", [])}; W = YM.Site(raw); edge_write("yeonmudang", Polygon(YM.OUT).buffer(-3), W.base, dy=0., step=30.)
     return dict(name="yeonmudang", seed=1870, src=dict(roads=W.roads, buildings=W.buildings, areas=W.areas), to_global=lambda u, v: (np.asarray(u, float), np.asarray(v, float)), to_local=lambda x, z: (x, z), y0=0, base=W.base, keep_parts=[], nobuild=W.nobuild, solid=W.solid, out=W.OUT, walk=W.WALK, post=lambda T, hf, zone: YM.post(T, hf, W, zone), cz=W.cz, clear=[W.clear], site=W, hide="-nowalk-land", nopole=W.nopole, kindmap=W.kindmap, forest=W.forest, banners=[("강화산성", "#5a3a8a")], keepgreen=True, noyard=True, nostuff=True, gs=.5, ground=dict(y=-3.4, color="#93a072"),
         roadw={"tertiary": (8.0, 1.9, 2), "tertiary_link": (6.5, 1.8, 1), "secondary": (14.0, 3.1, 4), "secondary_link": (6.5, 2.0, 1), "primary": (21, 4, 6), "residential": (5.4, 0, 1), "service": (3.8, 0, 1), "unclassified": (6.0, 0, 1), "living_street": (5, 0, 1)}, wide=[], hints=[])
-CFG = {"yeonmudang": cfg_yeonmudang, "sinheung": cfg_sinheung, "baedari": cfg_baedari, "naedong": cfg_naedong, "dapdong": cfg_dapdong, "wolmi": cfg_wolmi, "songdo": cfg_songdo, "dohobu": cfg_dohobu, "ganghwa": cfg_ganghwa, "camp": cfg_camp, "sorae": cfg_sorae, "jeondeung": cfg_jeondeung, "gwangseong": cfg_gwangseong, "munhak": cfg_munhak, "ara": cfg_ara, "paeru": cfg_paeru}
+def cfg_posco():
+    """포스코타워-송도 둘레(컨벤시아대로). 탑·로비·65층·둘레 큰 건물은 pc_landmarks.py, 먼 건물은 실제 건물 자료(far_posco.json)"""
+    import pc_landmarks as PC
+    W = PC.Site({"buildings": []}); edge_write("posco", Polygon(PC.OUT).buffer(-3), W.base, dy=0., step=30.)
+    def post(T, hf, zone): T.PN, T.GN = PN, GN; return PC.post(T, hf, W, zone)
+    return dict(name="posco", seed=2014, src=dict(roads=W.roads, buildings=W.buildings, areas=W.areas), to_global=lambda u, v: (np.asarray(u, float), np.asarray(v, float)), to_local=lambda x, z: (x, z), y0=0, base=W.base, keep_parts=[], nobuild=W.nobuild, solid=W.solid, out=W.OUT, walk=W.WALK, post=post, cz=W.cz, clear=[W.clear], site=W, hide="-nowalk-land", nopole=W.nopole, kindmap=W.kindmap, forest=Polygon(), banners=[("송도국제도시", "#2d8a92")], keepgreen=True, noyard=True, nostuff=True, infill=False, revet=False, gs=.5, real=True, farfile="far_posco.json", ground=dict(y=-3.4, color="#8f968a"),
+        roadw={"trunk": (42.0, 0, 1), "secondary": (28.0, 0, 1)}, wide=[], hints=[])
+CFG = {"posco": cfg_posco, "yeonmudang": cfg_yeonmudang, "sinheung": cfg_sinheung, "baedari": cfg_baedari, "naedong": cfg_naedong, "dapdong": cfg_dapdong, "wolmi": cfg_wolmi, "songdo": cfg_songdo, "dohobu": cfg_dohobu, "ganghwa": cfg_ganghwa, "camp": cfg_camp, "sorae": cfg_sorae, "jeondeung": cfg_jeondeung, "gwangseong": cfg_gwangseong, "munhak": cfg_munhak, "ara": cfg_ara, "paeru": cfg_paeru}
 name = sys.argv[1]; S = CFG[name](); OUTF = sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "..", "assets", "walk", f"{name}-town.glb"); FAST = os.environ.get("TOWN_FAST") == "1"
 Lp = lambda R: [tuple(float(q) for q in S["to_local"](*p)) for p in R]
 if "src" in S: HB = None; SRC = S["src"]

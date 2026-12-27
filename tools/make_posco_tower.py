@@ -17,12 +17,13 @@
 
 사용: python tools/make_posco_tower.py assets/posco-tower/posco-tower.glb
 """
-import sys, itertools
+import os, sys, itertools
 import numpy as np
 from glbkit import Mesh, hexcol, mix, tree
 
 out_path = sys.argv[1] if len(sys.argv) > 1 else "posco-tower.glb"
 m = Mesh(); rng = np.random.default_rng(11)
+WALK = os.environ.get("POSCO_WALK") == "1"          # 걸어 보기(pc_landmarks.py): 로비와 65층의 유리는 비우고(그쪽에서 비치는 유리로 끼워요) 앞마당·차양은 빼요
 
 # ── 1. 바닥(OSM)과 꼭대기 삼각형 ───────────────────────────────────────────
 BASE = [np.array(p, float) for p in [(-2.6, 22.8), (11.1, 18.5), (33.9, -24.5), (10.2, -52.0), (-32.1, -30.7), (-35.4, -17.4)]]
@@ -108,7 +109,7 @@ def face_kind(P):
     return nb, nt
 
 # ── 4. 유리면: 접힌 삼각형마다 하늘 비침이 다르게 ───────────────────────────────
-LOBBY_H = 12.0
+LOBBY_H = 12.0; FLOOR_H = (H_BACK - 4.0 - LOBBY_H) / 64; DECK0, DECK1 = LOBBY_H + FLOOR_H * 62, LOBBY_H + FLOOR_H * 63.4          # 65층 전망대의 바닥·유리 윗선(층 높이로 어림)
 def add_poly_colored(P, colf):
     i0 = len(m.p)
     for q in P: m.p.append(q); m.c.append(colf(q))
@@ -139,9 +140,10 @@ for fi, (P, n) in enumerate(SIDES):
     else: tint = 0.7                                                    # 거꾸로 선 삼각형: 어둡게
     gs = 1 if nb == 1 else (-1 if nt == 1 else 1.7)                        # 거꾸로 선 면은 아래가, 선 면은 위가 조금 더 어둡게
     lo = clip_poly_y(P, 0, LOBBY_H)
-    if lo is not None: add_poly_colored(lo, lambda q: mix(hexcol("#5f7f94"), LOBBY, q[1] / LOBBY_H))
-    hi = clip_poly_y(P, LOBBY_H, 400)
-    if hi is not None: add_poly_colored(hi, lambda q, t=tint, g_=gs: glass_col(q[1], t * (1 + g_ * 0.12 * (q[1] / H_PEAK - 0.5))))
+    if lo is not None and not WALK: add_poly_colored(lo, lambda q: mix(hexcol("#5f7f94"), LOBBY, q[1] / LOBBY_H))
+    for a_, b_ in (((LOBBY_H, DECK0), (DECK1, 400)) if WALK else ((LOBBY_H, 400),)):
+        hi = clip_poly_y(P, a_, b_)
+        if hi is not None: add_poly_colored(hi, lambda q, t=tint, g_=gs: glass_col(q[1], t * (1 + g_ * 0.12 * (q[1] / H_PEAK - 0.5))))
 
 # ── 5. 층마다 은색 가로 차양 (자른 단면을 바깥으로 넓힌 고리) ──────────────────────
 _R = [V(p, h) for p, h in TOP]; ROOF_N = np.cross(_R[1] - _R[0], _R[2] - _R[0]); ROOF_N /= np.linalg.norm(ROOF_N)
@@ -170,6 +172,7 @@ y = LOBBY_H + FLOOR_H
 while y < H_PEAK - 1.0:
     poly = slice_poly(y)
     if len(poly) < 3 or np.ptp(poly[:, 0]) < 3: break
+    if WALK and DECK0 + .5 < y < DECK1 - .5: y += FLOOR_H; continue
     big = abs(((y - LOBBY_H) / FLOOR_H) % 16) < 0.5                       # 16층마다 피난·기계층: 조금 두꺼운 띠
     ring(y, 0.75 if big else 0.6, 0.8 if big else 0.42, FIN, FIN_FRONT, FIN_UNDER)
     y += FLOOR_H
@@ -194,8 +197,8 @@ def mullions(P, n, step, y0, y1, w, off, col):
         o = n * off; hw = h * w / 2
         m.quad(a2 - hw + o, a2 + hw + o, b2 + hw + o, b2 - hw + o, col)
 for P, n in SIDES:
-    mullions(P, n, 1.5, LOBBY_H, H_PEAK, 0.12, 0.05, MULL)
-    mullions(P, n, 1.8, 0.0, LOBBY_H - 1.2, 0.18, 0.06, hexcol("#dfe5e9"))  # 로비 유리벽 창틀
+    mullions(P, n, 1.5, LOBBY_H, DECK0 if WALK else H_PEAK, 0.12, 0.05, MULL); WALK and mullions(P, n, 1.5, DECK1, H_PEAK, 0.12, 0.05, MULL); WALK and mullions(P, n, 3.0, DECK0, DECK1, 0.10, 0.05, MULL)
+    if not WALK: mullions(P, n, 1.8, 0.0, LOBBY_H - 1.2, 0.18, 0.06, hexcol("#dfe5e9"))  # 로비 유리벽 창틀
 
 # ── 7. 접힌 모서리의 금속 띠 (가늘고 거의 평평하게) + 가림벽 윗선 ─────────────────
 edges = {}
@@ -349,128 +352,129 @@ for fi, (P, n) in enumerate(SIDES):
     if has_tip and nb == 1 and nt == 2:                                   # 거꾸로 선 삼각형 = 꼭짓점과 낮은 모서리를 잇는 큰 면
         h, u = face_axes(n)
         other = [p for p in P if p[1] > 1 and np.linalg.norm(p - tip) > 1e-3][0]
-        sign_on_face(fi, 12.5, (tip @ h) < (other @ h))
+        sign_on_face(fi, 4.6 if WALK else 12.5, (tip @ h) < (other @ h))
 
-# ── 10. 아래: 실제 대지 모양에 맞춘 앞마당 ─────────────────────────────────────
+# 앞마당과 차양은 지도 모형에만 (걸어 보기에서는 pc_landmarks.py 가 실제 배치대로 만들어요)
 foot = slice_poly(0.0)
-def face_frame(p0, p1):
-    """바닥 변 p0→p1 (동, 북) 의 가운데, 바깥 방향, 변 방향 (glTF x,z)."""
-    a, b = V(p0, 0), V(p1, 0); mid = (a + b) / 2; t = (b - a) / np.linalg.norm(b - a)
-    o = np.array([t[2], 0, -t[0]]); c = V(CEN, 0)
-    if o @ (mid - c) < 0: o = -o
-    return mid, o, t, np.linalg.norm(b - a)
-def flat(pts, yv, col):
-    add_poly_colored(np.array([[p[0], yv, p[2]] for p in pts]), lambda q: col)
-def slab(pts, y0, y1, col, top=None):
-    P0 = [np.array([p[0], y0, p[2]]) for p in pts]; P1 = [np.array([p[0], y1, p[2]]) for p in pts]
-    for k in range(len(pts)): m.quad(P0[k], P0[(k + 1) % len(pts)], P1[(k + 1) % len(pts)], P1[k], col)
-    add_poly_colored(np.array(P1), lambda q: top or col)
+def yard():
+    # ── 10. 아래: 실제 대지 모양에 맞춘 앞마당 ─────────────────────────────────────
+    def face_frame(p0, p1):
+        """바닥 변 p0→p1 (동, 북) 의 가운데, 바깥 방향, 변 방향 (glTF x,z)."""
+        a, b = V(p0, 0), V(p1, 0); mid = (a + b) / 2; t = (b - a) / np.linalg.norm(b - a)
+        o = np.array([t[2], 0, -t[0]]); c = V(CEN, 0)
+        if o @ (mid - c) < 0: o = -o
+        return mid, o, t, np.linalg.norm(b - a)
+    def flat(pts, yv, col):
+        add_poly_colored(np.array([[p[0], yv, p[2]] for p in pts]), lambda q: col)
+    def slab(pts, y0, y1, col, top=None):
+        P0 = [np.array([p[0], y0, p[2]]) for p in pts]; P1 = [np.array([p[0], y1, p[2]]) for p in pts]
+        for k in range(len(pts)): m.quad(P0[k], P0[(k + 1) % len(pts)], P1[(k + 1) % len(pts)], P1[k], col)
+        add_poly_colored(np.array(P1), lambda q: top or col)
 
-# (1) 둘레 화강석 포장 10 m + 연석
-plaza = offset_poly(foot, 10.0)
-for k in range(len(plaza)):
-    a, b = plaza[k], plaza[(k + 1) % len(plaza)]; fa, fb = foot[k], foot[(k + 1) % len(foot)]
-    m.quad(np.array([fa[0], 0.06, fa[1]]), np.array([fb[0], 0.06, fb[1]]), np.array([b[0], 0.06, b[1]]), np.array([a[0], 0.06, a[1]]), STONE)
-    m.quad(np.array([a[0], 0.0, a[1]]), np.array([b[0], 0.0, b[1]]), np.array([b[0], 0.06, b[1]]), np.array([a[0], 0.06, a[1]]), STONE2)
-for r in (3.5, 7.0):                                                     # 포장 줄눈
-    rp = offset_poly(foot, r)
-    for k in range(len(rp)):
-        a, b = rp[k], rp[(k + 1) % len(rp)]; d = b - a; L = np.linalg.norm(d); nn = np.array([d[1], -d[0]]) / L * 0.1
-        m.quad(np.array([a[0] - nn[0], 0.07, a[1] - nn[1]]), np.array([b[0] - nn[0], 0.07, b[1] - nn[1]]),
-               np.array([b[0] + nn[0], 0.07, b[1] + nn[1]]), np.array([a[0] + nn[0], 0.07, a[1] + nn[1]]), STONE2)
+    # (1) 둘레 화강석 포장 10 m + 연석
+    plaza = offset_poly(foot, 10.0)
+    for k in range(len(plaza)):
+        a, b = plaza[k], plaza[(k + 1) % len(plaza)]; fa, fb = foot[k], foot[(k + 1) % len(foot)]
+        m.quad(np.array([fa[0], 0.06, fa[1]]), np.array([fb[0], 0.06, fb[1]]), np.array([b[0], 0.06, b[1]]), np.array([a[0], 0.06, a[1]]), STONE)
+        m.quad(np.array([a[0], 0.0, a[1]]), np.array([b[0], 0.0, b[1]]), np.array([b[0], 0.06, b[1]]), np.array([a[0], 0.06, a[1]]), STONE2)
+    for r in (3.5, 7.0):                                                     # 포장 줄눈
+        rp = offset_poly(foot, r)
+        for k in range(len(rp)):
+            a, b = rp[k], rp[(k + 1) % len(rp)]; d = b - a; L = np.linalg.norm(d); nn = np.array([d[1], -d[0]]) / L * 0.1
+            m.quad(np.array([a[0] - nn[0], 0.07, a[1] - nn[1]]), np.array([b[0] - nn[0], 0.07, b[1] - nn[1]]),
+                   np.array([b[0] + nn[0], 0.07, b[1] + nn[1]]), np.array([a[0] + nn[0], 0.07, a[1] + nn[1]]), STONE2)
 
-# 건물 발치의 어두운 띠 (벽과 땅이 만나는 곳)
-ci, co_ = offset_poly(foot, 0.0), offset_poly(foot, 1.6)
-for k in range(len(ci)):
-    a, b, c_, d_ = ci[k], ci[(k + 1) % len(ci)], co_[(k + 1) % len(co_)], co_[k]
-    m.quad(*(np.array([p[0], 0.068, p[1]]) for p in (a, b, c_, d_)), hexcol("#8f897e"))
+    # 건물 발치의 어두운 띠 (벽과 땅이 만나는 곳)
+    ci, co_ = offset_poly(foot, 0.0), offset_poly(foot, 1.6)
+    for k in range(len(ci)):
+        a, b, c_, d_ = ci[k], ci[(k + 1) % len(ci)], co_[(k + 1) % len(co_)], co_[k]
+        m.quad(*(np.array([p[0], 0.068, p[1]]) for p in (a, b, c_, d_)), hexcol("#8f897e"))
 
-def joints(mid, o, t, half, r0, r1):
-    """광장 확장부의 포장 줄눈: 둘레 포장의 줄과 같은 결로 이어지게."""
-    for r_ in np.arange(r0 + 3.5, r1, 3.5):
-        w_ = half * (1 - 0.1 * (r_ - r0) / (r1 - r0))
-        flat([mid - t * w_ + o * (r_ - 0.1), mid + t * w_ + o * (r_ - 0.1), mid + t * w_ + o * (r_ + 0.1), mid - t * w_ + o * (r_ + 0.1)], 0.07, STONE2)
-    for s_ in np.arange(-half + 3.5, half, 3.5):
-        flat([mid + t * (s_ - 0.1) + o * r0, mid + t * (s_ + 0.1) + o * r0, mid + t * (s_ + 0.1) * 0.9 + o * r1, mid + t * (s_ - 0.1) * 0.9 + o * r1], 0.07, STONE2)
-def plaza_ext(mid, o, t, L, r1):
-    ext = [mid - t * L * 0.55 + o * 10, mid + t * L * 0.55 + o * 10, mid + t * L * 0.5 + o * r1, mid - t * L * 0.5 + o * r1]
-    flat(ext, 0.06, STONE)
-    for a, b in zip(ext[1:], ext[2:] + ext[:1]):
-        m.quad(np.array([a[0], 0, a[2]]), np.array([b[0], 0, b[2]]), np.array([b[0], 0.06, b[2]]), np.array([a[0], 0.06, a[2]]), STONE2)
-    joints(mid, o, t, L * 0.52, 10, r1)
+    def joints(mid, o, t, half, r0, r1):
+        """광장 확장부의 포장 줄눈: 둘레 포장의 줄과 같은 결로 이어지게."""
+        for r_ in np.arange(r0 + 3.5, r1, 3.5):
+            w_ = half * (1 - 0.1 * (r_ - r0) / (r1 - r0))
+            flat([mid - t * w_ + o * (r_ - 0.1), mid + t * w_ + o * (r_ - 0.1), mid + t * w_ + o * (r_ + 0.1), mid - t * w_ + o * (r_ + 0.1)], 0.07, STONE2)
+        for s_ in np.arange(-half + 3.5, half, 3.5):
+            flat([mid + t * (s_ - 0.1) + o * r0, mid + t * (s_ + 0.1) + o * r0, mid + t * (s_ + 0.1) * 0.9 + o * r1, mid + t * (s_ - 0.1) * 0.9 + o * r1], 0.07, STONE2)
+    def plaza_ext(mid, o, t, L, r1):
+        ext = [mid - t * L * 0.55 + o * 10, mid + t * L * 0.55 + o * 10, mid + t * L * 0.5 + o * r1, mid - t * L * 0.5 + o * r1]
+        flat(ext, 0.06, STONE)
+        for a, b in zip(ext[1:], ext[2:] + ext[:1]):
+            m.quad(np.array([a[0], 0, a[2]]), np.array([b[0], 0, b[2]]), np.array([b[0], 0.06, b[2]]), np.array([a[0], 0.06, a[2]]), STONE2)
+        joints(mid, o, t, L * 0.52, 10, r1)
 
-# (2) 공원 쪽(북서): 공원으로 이어지는 넓은 광장 + 화단 두 줄(가운데는 길)
-mid, o, t, L = face_frame(BASE[5], BASE[0])
-plaza_ext(mid, o, t, L, 26)
-for side in (-1, 1):
-    for k in range(3):
-        c = mid + t * side * (9 + k * 8) + o * 17
-        pl = [c - t * 3.2 - o * 2.2, c + t * 3.2 - o * 2.2, c + t * 3.2 + o * 2.2, c - t * 3.2 + o * 2.2]
-        slab(pl, 0.06, 0.55, STONE2, top=hexcol("#6f9a4f"))
-        tree(m, c[0], c[2], rng, kind="round" if k != 1 else "cherry", h=rng.uniform(5.5, 7), y0=0.55)
+    # (2) 공원 쪽(북서): 공원으로 이어지는 넓은 광장 + 화단 두 줄(가운데는 길)
+    mid, o, t, L = face_frame(BASE[5], BASE[0])
+    plaza_ext(mid, o, t, L, 26)
+    for side in (-1, 1):
+        for k in range(3):
+            c = mid + t * side * (9 + k * 8) + o * 17
+            pl = [c - t * 3.2 - o * 2.2, c + t * 3.2 - o * 2.2, c + t * 3.2 + o * 2.2, c - t * 3.2 + o * 2.2]
+            slab(pl, 0.06, 0.55, STONE2, top=hexcol("#6f9a4f"))
+            tree(m, c[0], c[2], rng, kind="round" if k != 1 else "cherry", h=rng.uniform(5.5, 7), y0=0.55)
 
-# (3) 남동(호텔 쪽): 차가 들어와 내려주는 U자 찻길 + 가운데 화단
-mid, o, t, L = face_frame(E, S)
-def stadium(c, t, o, half, r, n=12):
-    """길쭉한 둥근 고리 모양 (가운데 c, 긴 방향 t, 반지름 r)."""
-    pts = []
-    for sgn in (1, -1):
-        for a in np.linspace(-np.pi / 2, np.pi / 2, n):
-            pts.append(c + t * sgn * (half + r * np.cos(a)) + o * sgn * r * np.sin(a))
-    return pts
-cS = mid + o * 19.0; HALF = L * 0.24
-outer, inner = stadium(cS, t, o, HALF, 9.5), stadium(cS, t, o, HALF, 3.6)
-for k in range(len(outer)):                                                 # 섬을 한 바퀴 도는 둥근 U자 찻길
-    a, b, c_, d_ = outer[k], outer[(k + 1) % len(outer)], inner[(k + 1) % len(inner)], inner[k]
-    m.quad(*(np.array([p[0], 0.08, p[2]]) for p in (a, b, c_, d_)), hexcol("#74787b"))
-    m.quad(np.array([a[0], 0.0, a[2]]), np.array([b[0], 0.0, b[2]]), np.array([b[0], 0.08, b[2]]), np.array([a[0], 0.08, a[2]]), STONE2)
-midl = stadium(cS, t, o, HALF, 6.55, 16)
-for k in range(0, len(midl), 2):                                            # 가운데 점선
-    a, b = midl[k], midl[(k + 1) % len(midl)]; d = b - a; d /= np.linalg.norm(d); nn = np.cross([0, 1.0, 0], d) * 0.12
-    flat([a - nn, b - nn, b + nn, a + nn], 0.09, hexcol("#e9e6d8"))
-slab(inner, 0.0, 0.45, STONE2, top=hexcol("#78a453"))
-for s_ in (-0.6, 0.0, 0.6):
-    p = cS + t * HALF * s_; tree(m, p[0], p[2], rng, kind="dark", h=rng.uniform(5, 6.5), y0=0.45)
+    # (3) 남동(호텔 쪽): 차가 들어와 내려주는 U자 찻길 + 가운데 화단
+    mid, o, t, L = face_frame(E, S)
+    def stadium(c, t, o, half, r, n=12):
+        """길쭉한 둥근 고리 모양 (가운데 c, 긴 방향 t, 반지름 r)."""
+        pts = []
+        for sgn in (1, -1):
+            for a in np.linspace(-np.pi / 2, np.pi / 2, n):
+                pts.append(c + t * sgn * (half + r * np.cos(a)) + o * sgn * r * np.sin(a))
+        return pts
+    cS = mid + o * 19.0; HALF = L * 0.24
+    outer, inner = stadium(cS, t, o, HALF, 9.5), stadium(cS, t, o, HALF, 3.6)
+    for k in range(len(outer)):                                                 # 섬을 한 바퀴 도는 둥근 U자 찻길
+        a, b, c_, d_ = outer[k], outer[(k + 1) % len(outer)], inner[(k + 1) % len(inner)], inner[k]
+        m.quad(*(np.array([p[0], 0.08, p[2]]) for p in (a, b, c_, d_)), hexcol("#74787b"))
+        m.quad(np.array([a[0], 0.0, a[2]]), np.array([b[0], 0.0, b[2]]), np.array([b[0], 0.08, b[2]]), np.array([a[0], 0.08, a[2]]), STONE2)
+    midl = stadium(cS, t, o, HALF, 6.55, 16)
+    for k in range(0, len(midl), 2):                                            # 가운데 점선
+        a, b = midl[k], midl[(k + 1) % len(midl)]; d = b - a; d /= np.linalg.norm(d); nn = np.cross([0, 1.0, 0], d) * 0.12
+        flat([a - nn, b - nn, b + nn, a + nn], 0.09, hexcol("#e9e6d8"))
+    slab(inner, 0.0, 0.45, STONE2, top=hexcol("#78a453"))
+    for s_ in (-0.6, 0.0, 0.6):
+        p = cS + t * HALF * s_; tree(m, p[0], p[2], rng, kind="dark", h=rng.uniform(5, 6.5), y0=0.45)
 
-# (4) 북동: 잔디 띠와 나무 줄
-mid, o, t, L = face_frame(BASE[1], E)
-lawn = [mid - t * L * 0.5 + o * 10, mid + t * L * 0.5 + o * 10, mid + t * L * 0.45 + o * 16, mid - t * L * 0.45 + o * 16]
-slab(lawn, 0.0, 0.2, STONE2, top=hexcol("#7fae58"))
-for s_ in np.linspace(-0.4, 0.4, 6):
-    p = mid + t * L * s_ + o * 13; tree(m, p[0], p[2], rng, kind="round", h=rng.uniform(5.5, 7.5), y0=0.2)
+    # (4) 북동: 잔디 띠와 나무 줄
+    mid, o, t, L = face_frame(BASE[1], E)
+    lawn = [mid - t * L * 0.5 + o * 10, mid + t * L * 0.5 + o * 10, mid + t * L * 0.45 + o * 16, mid - t * L * 0.45 + o * 16]
+    slab(lawn, 0.0, 0.2, STONE2, top=hexcol("#7fae58"))
+    for s_ in np.linspace(-0.4, 0.4, 6):
+        p = mid + t * L * s_ + o * 13; tree(m, p[0], p[2], rng, kind="round", h=rng.uniform(5.5, 7.5), y0=0.2)
 
-# (5) 남서: 국기 게양대 줄 + 큰 입구
-mid, o, t, L = face_frame(S, BASE[4])
-plaza_ext(mid, o, t, L, 24)                                                 # 큰 입구 앞 광장 (차양 끝까지 포장)
-FLAGS = ["#c8102e", "#003478", "#ffffff", "#ffcd00", "#009b3a", "#0055a4", "#e03c31", "#00247d"]
-for k, fc in enumerate(FLAGS):
-    q = mid + t * (-16.8 + k * 4.8) + o * 21.0
-    m.cyl((q[0], q[2]), 0.09, 0.07, 0.06, 9.0, hexcol("#e4e8ea"), seg=6, cap=False)
-    m.quad(q + np.array([0, 7.2, 0]) + t * 0.1, q + np.array([0, 7.2, 0]) + t * 2.3, q + np.array([0, 8.8, 0]) + t * 2.3, q + np.array([0, 8.8, 0]) + t * 0.1, hexcol(fc))
-for s_ in (-0.42, 0.42):
-    p = mid + t * L * s_ + o * 12; tree(m, p[0], p[2], rng, kind="round", h=6.0, y0=0.06)
+    # (5) 남서: 국기 게양대 줄 + 큰 입구
+    mid, o, t, L = face_frame(S, BASE[4])
+    plaza_ext(mid, o, t, L, 24)                                                 # 큰 입구 앞 광장 (차양 끝까지 포장)
+    FLAGS = ["#c8102e", "#003478", "#ffffff", "#ffcd00", "#009b3a", "#0055a4", "#e03c31", "#00247d"]
+    for k, fc in enumerate(FLAGS):
+        q = mid + t * (-16.8 + k * 4.8) + o * 21.0
+        m.cyl((q[0], q[2]), 0.09, 0.07, 0.06, 9.0, hexcol("#e4e8ea"), seg=6, cap=False)
+        m.quad(q + np.array([0, 7.2, 0]) + t * 0.1, q + np.array([0, 7.2, 0]) + t * 2.3, q + np.array([0, 8.8, 0]) + t * 2.3, q + np.array([0, 8.8, 0]) + t * 0.1, hexcol(fc))
+    for s_ in (-0.42, 0.42):
+        p = mid + t * L * s_ + o * 12; tree(m, p[0], p[2], rng, kind="round", h=6.0, y0=0.06)
 
-# ── 11. 들어가는 곳: 접힌 쐐기 모양 차양 (끝으로 갈수록 솟고, 밑면은 푸른 조명) ───────
-def wedge(p0, p1, width, depth, y_wall, y_tip, tip_w, rise=0.8):
-    mid, o, t, L = face_frame(p0, p1)
-    up = np.array([0, 1.0, 0])
-    A = mid - t * width / 2 + up * y_wall; B = mid + t * width / 2 + up * y_wall       # 벽 쪽 양 끝
-    R0 = mid + o * 0.6 + up * (y_wall + rise)                                           # 벽 쪽 등마루
-    C = mid + o * depth - t * tip_w / 2 + up * (y_tip - 0.6); D = mid + o * depth + t * tip_w / 2 + up * (y_tip - 0.6)
-    R1 = mid + o * (depth + 1.5) + up * y_tip                                          # 끝 등마루 (가장 높음)
-    th = np.array([0, 0.5, 0])
-    for a, b, c in ((A, R0, R1), (A, R1, C), (R0, B, D), (R0, D, R1)):              # 윗면 두 장(접힘)
-        m.tri(a + th, b + th, c + th, CANOPY)
-        m.tri(a, c, b, SOFFIT)                                                         # 밑면: 푸른 조명
-    for a, b in ((A, C), (C, R1), (R1, D), (D, B)):                                    # 날 끝 테두리
-        m.quad(a, b, b + th, a + th, hexcol("#f2f4f5"))
-    for q in (C + up * -(y_tip - 0.6), D + up * -(y_tip - 0.6)):                      # 끝을 받치는 비스듬한 가는 기둥
-        top_ = q + up * (y_tip - 0.8); bot = q - o * 2.5
-        m.beam(tuple(bot), tuple(top_), 0.35, 0.35, hexcol("#c9d0d5"))
-    m.quad(mid - t * width * 0.3 + o * 0.5 + up * 0.08, mid + t * width * 0.3 + o * 0.5 + up * 0.08,
-           mid + t * width * 0.3 + o * (depth - 2) + up * 0.08, mid - t * width * 0.3 + o * (depth - 2) + up * 0.08, hexcol("#8f897f"))
-wedge(S, BASE[4], 28, 14, 6.5, 10.5, 5)     # 남서 큰 입구 (사진 속 접힌 쐐기 차양)
-wedge(BASE[5], BASE[0], 18, 9, 6.0, 8.0, 4, rise=0.5)  # 공원 쪽 입구
-wedge(E, S, 16, 8, 5.5, 6.6, 4, rise=0.35)  # 호텔 입구 (낮고 납작한 쐐기)
-
-m.save(out_path, "posco-tower")
+    # ── 11. 들어가는 곳: 접힌 쐐기 모양 차양 (끝으로 갈수록 솟고, 밑면은 푸른 조명) ───────
+    def wedge(p0, p1, width, depth, y_wall, y_tip, tip_w, rise=0.8):
+        mid, o, t, L = face_frame(p0, p1)
+        up = np.array([0, 1.0, 0])
+        A = mid - t * width / 2 + up * y_wall; B = mid + t * width / 2 + up * y_wall       # 벽 쪽 양 끝
+        R0 = mid + o * 0.6 + up * (y_wall + rise)                                           # 벽 쪽 등마루
+        C = mid + o * depth - t * tip_w / 2 + up * (y_tip - 0.6); D = mid + o * depth + t * tip_w / 2 + up * (y_tip - 0.6)
+        R1 = mid + o * (depth + 1.5) + up * y_tip                                          # 끝 등마루 (가장 높음)
+        th = np.array([0, 0.5, 0])
+        for a, b, c in ((A, R0, R1), (A, R1, C), (R0, B, D), (R0, D, R1)):              # 윗면 두 장(접힘)
+            m.tri(a + th, b + th, c + th, CANOPY)
+            m.tri(a, c, b, SOFFIT)                                                         # 밑면: 푸른 조명
+        for a, b in ((A, C), (C, R1), (R1, D), (D, B)):                                    # 날 끝 테두리
+            m.quad(a, b, b + th, a + th, hexcol("#f2f4f5"))
+        for q in (C + up * -(y_tip - 0.6), D + up * -(y_tip - 0.6)):                      # 끝을 받치는 비스듬한 가는 기둥
+            top_ = q + up * (y_tip - 0.8); bot = q - o * 2.5
+            m.beam(tuple(bot), tuple(top_), 0.35, 0.35, hexcol("#c9d0d5"))
+        m.quad(mid - t * width * 0.3 + o * 0.5 + up * 0.08, mid + t * width * 0.3 + o * 0.5 + up * 0.08,
+               mid + t * width * 0.3 + o * (depth - 2) + up * 0.08, mid - t * width * 0.3 + o * (depth - 2) + up * 0.08, hexcol("#8f897f"))
+    wedge(S, BASE[4], 28, 14, 6.5, 10.5, 5)     # 남서 큰 입구 (사진 속 접힌 쐐기 차양)
+    wedge(BASE[5], BASE[0], 18, 9, 6.0, 8.0, 4, rise=0.5)  # 공원 쪽 입구
+    wedge(E, S, 16, 8, 5.5, 6.6, 4, rise=0.35)  # 호텔 입구 (낮고 납작한 쐐기)
+if not WALK: yard(); m.save(out_path, "posco-tower")

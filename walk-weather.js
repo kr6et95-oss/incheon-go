@@ -24,9 +24,11 @@ export const WX_HEAD = `
 uniform vec4 uSea; uniform float uWet; uniform float uSnowK; uniform float uRainK; uniform sampler2D uCover; uniform vec4 uCoverBox; float wxTurf = 0.;   // wxTurf: 1 잔디라고 표시한 땅(빛깔을 어림하지 않고 철을 따라요) · -1 이미 철을 입힌 숲 지붕
 float wxHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float wxNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(wxHash(i), wxHash(i+vec2(1.,0.)), f.x), mix(wxHash(i+vec2(0.,1.)), wxHash(i+vec2(1.,1.)), f.x), f.y); }
-float wxOpen(vec3 w) {   // 하늘이 보이는 자리면 1, 지붕·나무 밑이면 0
-  if (uCoverBox.z <= 0.) return 1.; vec2 uv = (w.xz + (vec2(wxHash(floor(w.xz * 9.)), wxHash(floor(w.zx * 9.) + 7.)) - .5) * .7 - uCoverBox.xy) * uCoverBox.zw;
-  if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) return 1.; vec4 c = texture2D(uCover, uv); float top = (c.r * 65280. + c.g * 255.) * .01 - 60.; return 1. - smoothstep(.9, 1.7, top - w.y); }`;
+float wxTop(vec2 uv, float y) { vec4 c = texture2D(uCover, uv); return 1. - smoothstep(.9, 1.7, (c.r * 65280. + c.g * 255.) * .01 - 60. - y); }
+float wxOpen(vec3 w) {   // 하늘이 보이는 자리면 1, 지붕·나무 밑이면 0. 지도 칸 넷을 부드럽게 섞어요(칸마다 흩뿌리면 처마 끝과 차양에 네모난 얼룩이 생겨요)
+  if (uCoverBox.z <= 0.) return 1.; vec2 uv = (w.xz - uCoverBox.xy) * uCoverBox.zw; if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) return 1.;
+  vec2 sz = vec2(textureSize(uCover, 0)), t = uv * sz + (vec2(wxNoise(w.xz * 1.3), wxNoise(w.zx * 1.3 + 9.)) - .5) * .7 - .5, i = floor(t), f = smoothstep(0., 1., t - i); i += .5;
+  return mix(mix(wxTop(i / sz, w.y), wxTop((i + vec2(1., 0.)) / sz, w.y), f.x), mix(wxTop((i + vec2(0., 1.)) / sz, w.y), wxTop((i + 1.) / sz, w.y), f.x), f.y); }`;
 /** 법선이 정해진 뒤에 끼워요: 젖으면 짙고 매끈하게(웅덩이는 하늘이 비치게), 눈은 하늘을 보는 면에 소복이. water: 물인 곳(0/1) */
 export const wxSurface = (water = "0.") => `
 if (uSea.x + uSea.y > .01 && ${water} < .5 && wxTurf > -.5) { float gr_ = diffuseColor.g / max(diffuseColor.r, .004), gb_ = diffuseColor.g / max(diffuseColor.b, .004), k_ = smoothstep(.98, 1.10, gr_) * smoothstep(1.22, 1.5, gb_) * (1. - smoothstep(.62, .75, diffuseColor.g)); k_ = max(k_, wxTurf); if (k_ > .01) { float l_ = dot(diffuseColor.rgb, vec3(.33, .55, .12)), u_ = max(smoothstep(.52, .80, (vec4(normal, 0.) * viewMatrix).y), smoothstep(2.0, 2.5, gb_) * smoothstep(1.05, 1.16, gr_) * (1. - smoothstep(3.0, 3.6, gr_))); u_ = max(u_, wxTurf);   // 뒤쪽: 둥근 덩이로 그린 먼 숲은 옆면까지 함께 물들어요
