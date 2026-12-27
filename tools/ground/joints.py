@@ -7,6 +7,8 @@
   drape()    바뀐 자리를 밑의 땅 모양대로 덮는 조각(q)으로 만들어요
   blends()   풀밭–흙·흙–포장은 돌을 놓지 않고 두 바닥이 섞여 번지는 띠(종류 4·5)로, mouths() 는 길 어귀를 낮춤 경계석(비스듬히 눕힌 돌, 종류 6)으로 곧게 마감해요
   unzig()    왔다 갔다 하는 경계석 줄만 펴고, slim() 은 보이지 않는 조각을 빼요
+주의(2026-12-27, w372): 이 도구를 그대로 돌리면 나무 데크·염전 물·횡단보도 줄·광장 무늬처럼 "일부러 놓은 바닥"까지 포장이나 돌띠로 덮어요.
+  지금 배포된 자료는 돌린 뒤에 그런 자리를 앞 모습으로 되돌리고 손본 거예요. 다시 돌렸다면 앞 자료와 위에서 겹쳐 보고(빛깔이 16 넘게 바뀐 자리), 학생이 걷는 길에서 눈높이로 꼭 확인하세요.
 """
 import sys,os,json,time,gzip,pickle,ctypes,subprocess,numpy as np,cv2,shapely,rasterio.features as rf
 from affine import Affine; from scipy import ndimage as nd; from shapely import STRtree; from shapely.geometry import Polygon,Point,LineString
