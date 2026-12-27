@@ -152,6 +152,7 @@ def bake(P, I, Ccols, name="model", N=None, tags_out=None):
                 tot[ok] += ssum[j[ok]]; totn[ok] += scnt[j[ok]]
         As = tot / np.maximum(totn, 1)
         shade[flat] = (0.52 + 0.48 * As ** 1.3).reshape(-1, 3)
+    fl_ = float(os.environ.get("GLB_AO_FLOOR", 0) or 0); shade = fl_ + (1 - fl_) * shade   # 건물 안: 천장 아래 전체가 시커메지지 않게 구석만 어둡게
     C = (C ** 2.2 * shade[..., None]) ** (1 / 2.2)
     if os.environ.get("GLB_AO_DEBUG"): C = np.repeat(ao[..., None], 3, -1)
     print(f"  bake {name}: tris {n0} -> {len(T)}, ao mean {ao.mean():.2f}, pix {pix:.2f} m, glossy {gl.sum()}")

@@ -14,10 +14,10 @@ import { makeNightArt, townLamps, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLam
 import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, GROUND_TONES, TURF, skyMaterial, createWeather, makeUmbrella, findLamps, makeLampGlow } from "./walk-weather.js?v=20261226-w368";
 import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
-import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261227-w374";
+import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261227-w375";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261225-w355";
-import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261227-w374";   // 바닥 경계 마감(경계석·측구)
-import { createNote } from "./walk-note.js?v=20261227-w373";
+import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261227-w375";   // 바닥 경계 마감(경계석·측구)
+import { createNote } from "./walk-note.js?v=20261227-w375";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261225-w365";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -650,10 +650,11 @@ function paged(n, stride, def, T = Int16Array, sh = 6) {   // sh: 한 묶음의 
     free() { at = new Int32Array(1); B = []; used = 1; }, pages: () => used, each(f) { for (let p = 0; p < at.length; p++) if (at[p]) f(p << sh); },
   };
 }
-function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck = [], spirals = [], fences = [], phase = null, solid = null) {
+function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck = [], spirals = [], fences = [], phase = null, solid = null, area = null) {
   root.updateMatrixWorld(true);
   const box = new THREE.Box3();
   root.traverse((o) => { if (o.isMesh && !noWalk(o)) box.expandByObject(o); });
+  if (area) { box.min.x = Math.max(box.min.x, area[0]); box.min.z = Math.max(box.min.z, area[1]); box.max.x = Math.min(box.max.x, area[2]); box.max.z = Math.min(box.max.z, area[3]); }   // 넓은 동네를 함께 쓰지만 건물 안을 촘촘히 걷는 장면(walk.area): 그 둘레만 잔칸으로 나눠요
   // 칸 금은 장면마다 정해 둔 자리(phase)에 맞춰요: 장면 끝이 몇 cm 달라져도 나선 계단·난간의 칸 나눔이 그대로예요
   const snap = (v, p) => (phase ? Math.floor((v - p) / CELL) * CELL + p : v), x0 = snap(box.min.x - 1, phase?.[0]), z0 = snap(box.min.z - 1, phase?.[1]);
   const W = Math.ceil((box.max.x + 1 - x0) / CELL), H = Math.ceil((box.max.z + 1 - z0) / CELL);
@@ -1106,6 +1107,10 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     if (i < 0 || j < 0 || i >= W || j >= H) return false;
     return y * 100 < topY.get(j * W + i, 0) + 30;   // 그 칸의 가장 높은 면(벽 꼭대기·지붕·처마·비탈)보다 낮으면 막힘
   };
+  const solidAt = (x, z, y) => {   // 이 점이 벽 속인지(방 안 카메라용): 지붕·천장은 세지 않아요
+    const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL); if (i < 0 || j < 0 || i >= W || j >= H) return false; const c = j * W + i, v = y * 100; if (wallLo.get(c, 0) < v + 12 && wallHi.get(c, 0) > v - 12) return true;
+    const u = upper.size && upper.get(c); if (u) for (let k = 0; k < u.length; k += 2) if (u[k] < v + 12 && u[k + 1] > v - 12) return true; return false;
+  };
   // 카메라 자리가 건물 속인지: 걸어서 갈 수 없는 칸이고, 그 높이에서 여덟 방향 가운데 여섯 넘게 벽에 막혀 있으면 속이에요(길·마당·처마 밑은 걸어서 갈 수 있거나 트여 있어서 걸리지 않아요)
   const inside = (x, y, z, any) => {
     const ci = Math.floor((x - x0) / CELL), cj = Math.floor((z - z0) / CELL), yc = y * 100; if (ci < 0 || cj < 0 || ci >= W || cj >= H) return false;
@@ -1227,7 +1232,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   };
   const free = () => { homeRun++; home = null; for (const q of [L2, L3, wall_, topY, noStand, under, shut, back]) q.free(); upper.clear(); guard.clear(); hKey = hG = hPar = hStamp = hClosed = heapS = heapF = null; };   // 장면을 내려놓을 때: 큰 표를 모두 비워요
   const api = { free, dump: () => {   // 시험 도구용: 다 펼친 꼴
-    const layers = new Int16Array(W * H * LAYERS), h = home && new Uint8Array(W * H * LAYERS); for (let q = 0; q < layers.length; q++) { layers[q] = layS(q); if (h) h[q] = has(home, q); } return { W, H, x0, z0, cell: CELL, layers, home: h, n: LAYERS, wall: (q) => [wallLo.get(q, 0), wallHi.get(q, 0), upper.get(q) || null, noStand.get(q, 0), under.get(q, 0)] }; }, topMap, findHome, pinched, surface, dropAt, nearest, findPath, pathStats, camBlocked, boxed, liftAt, slopeAt, ridge, floorNear, fine, floorsAt, wallAt, addObject, ceilingAbove, cell: CELL, rev: 0 };
+    const layers = new Int16Array(W * H * LAYERS), h = home && new Uint8Array(W * H * LAYERS); for (let q = 0; q < layers.length; q++) { layers[q] = layS(q); if (h) h[q] = has(home, q); } return { W, H, x0, z0, cell: CELL, layers, home: h, n: LAYERS, wall: (q) => [wallLo.get(q, 0), wallHi.get(q, 0), upper.get(q) || null, noStand.get(q, 0), under.get(q, 0)] }; }, topMap, findHome, pinched, surface, dropAt, nearest, findPath, pathStats, camBlocked, solidAt, boxed, liftAt, slopeAt, ridge, floorNear, fine, floorsAt, wallAt, addObject, ceilingAbove, cell: CELL, rev: 0 };
   return api;
 }
 
@@ -1745,7 +1750,8 @@ async function buildWorld(def) {
   if (T?.wipeBox) wipeBoxes(statics.scene, T.wipeBox);   // 새 길이 난간·울타리를 지나는 자리: 그 토막만 비워요
   if (town) {   // 실제 지도의 길·건물로 이어 만든 둘레 동네(tools/make_town.py): 장면 모형에 합쳐서, 걸을 곳 지도·그림자·칸 거르기가 똑같이 되게 해요
     town.scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) { m.userData.town = true; m.defines = { ...m.defines, NOLAMP: 1, ...(/facade/.test(m.name) ? { TOWN: 1 } : { NOPAPER: 1 }) }; } });   // 벽이 아닌 것(차·의자·돌)은 미색이어도 창호지처럼 빛나지 않아요
-    statics.scene.add(...[...town.scene.children].filter((o) => lightWalk < 2 || !/^town-nowalk-fine/.test(o.name || "")));
+    const shut = wm.open ? new RegExp("^town-shut-" + wm.open) : null;   // 안으로 들어가는 장면에서는 닫힌 유리문을 빼요(비치는 유리는 장면 모형에 있어요)
+    statics.scene.add(...[...town.scene.children].filter((o) => (lightWalk < 2 || !/^town-nowalk-fine/.test(o.name || "")) && !shut?.test(o.name || "")));
   }
   root.add(statics.scene);
   // 둘레 도시(진짜 건물 자리·높이로 만든 아파트·빌딩·길): 보기만 하는 배경이라 걸을 곳 지도에는 넣지 않아요. 벽에는 창문 무늬.
@@ -1790,7 +1796,7 @@ async function buildWorld(def) {
   if (T) {
     if (inTown) { for (const k of ["blocks", "cars", "groves"]) if (extras[k]) extras[k] = extras[k].filter((q) => !inTown(q[0], q[1])); }
     if (T.blocks?.length) { extras.blocks = T.blocks; extras.backdrop = extras.backdrop ? [].concat(extras.backdrop).filter((k) => k !== "towers") : []; if (extras.ground !== false) extras.ground = { color: "#a19f95", ...(extras.ground || {}) }; }   // 먼 건물도 실제 자리·높이(국토교통부 건물 자료): 어림 배경 도시는 쓰지 않아요
-    if (T.phase) extras.phase = T.phase; if (T.cell) extras.cell = Number(new URLSearchParams(location.search).get("cell")) || (LOW_POWER ? T.cellPhone || T.cell : T.cell); if (T.camCollide !== false) extras.camCollide = true; if (typeof T.minWalkY === "number") extras.minWalkY = T.minWalkY; if (T.ground) extras.ground = T.ground; if (typeof def.walk?.townMinY === "number") extras.minWalkY = def.walk.townMinY;
+    if (T.phase) extras.phase = T.phase; if (T.cell) extras.cell = Number(new URLSearchParams(location.search).get("cell")) || (LOW_POWER ? T.cellPhone || T.cell : T.cell); if (T.camCollide !== false) extras.camCollide = true; if (typeof T.minWalkY === "number") extras.minWalkY = T.minWalkY; if (T.ground) extras.ground = T.ground; if (typeof def.walk?.townMinY === "number") extras.minWalkY = def.walk.townMinY; if (def.walk?.cell) extras.cell = def.walk.cell;
     const off = new Set((T.fencesOff || []).map((f) => f.join())); extras.fences = [...(extras.fences || []).filter((f) => !off.has(f.slice(0, 4).join())), ...(T.fences || [])];
     extras.signs = [...(extras.signs || []), ...(T.signs || [])]; extras.townFoliage = T.foliage; extras.spots = { ...(extras.spots || {}), ...(T.spots || {}) };
     const g = T.night?.glow || {}, n = (extras.night ||= {}); n.glow = { ...(n.glow || {}) }; for (const k of Object.keys(g)) n.glow[k] = [...(n.glow[k] || []), ...g[k]];
@@ -1826,7 +1832,7 @@ async function buildWorld(def) {
   const trunks = (extras.foliage?.trees || []).map((q) => [q[0], q[2], .1, q[1] - .6, q[1] + 1.8]);   // 나무줄기는 따로 세운 기둥 없이도 지나갈 수 없어요
   const fenceList = (extras.fences || []).concat(trunks, edges?.walls || []); fenceList.strict = !!extras.fences?.length; fenceList.fill = edges?.fill;
   await breathe();
-  const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL, extras.twoDeck, extras.spirals, fenceList, def.walk?.phase || extras.phase || [0, 0], def.walk?.solid ? new RegExp(def.walk.solid) : null);
+  const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL, extras.twoDeck, extras.spirals, fenceList, def.walk?.phase || extras.phase || [0, 0], def.walk?.solid ? new RegExp(def.walk.solid) : null, def.walk?.area || null);
   // 모형 밖: 둘레 땅(들판·갯벌·바다)과 멀리 보이는 배경(빌딩 숲·마을·산). 모형 자리는 비워 둬야 땅보다 낮은 물이 가려지지 않아요.
   const ground = extras.ground || {};
   if (ground !== false && extras.ground !== false) {
@@ -6778,6 +6784,8 @@ function frame(now) {
     const px = me.pos.x - c.at[0], pz = me.pos.z - c.at[1], a = px * c.dir[0] + pz * c.dir[1], b = Math.abs(px * c.dir[1] - pz * c.dir[0]);
     if (b < c.half && a > c.from && a < c.to) vd = Math.min(vd, c.dist + Math.max(0, (c.both ? Math.abs(a) : a) - c.hold) * c.grow);
   }
+  const RM = world.def.walk?.rooms, inRoom = !!RM && !fpOn && !fun.ride && inPoly(me.pos.x, me.pos.z, RM.poly);   // 바깥 장면 속 건물 안(walk.rooms): 층과 천장이 겹치니, 벽을 비쳐 보는 대신 가까이 붙어 방 안에 머물러요
+  if (inRoom) vd = Math.min(vd, RM.dist || 3.4);
   view.near = view.near == null || view.nearOf !== world ? vd : view.near + (vd - view.near) * Math.min(1, Math.max(0, dt * 4.5)); view.nearOf = world; vd = Math.min(view.dist, view.near);
   view.cd = vd;
   waterUniforms.uSeeTo.value.copy(view.target);
@@ -6785,7 +6793,7 @@ function frame(now) {
   const pp = world.id === "paeru" && !fpOn && !fun.ride ? hillPitch(dt) : view.pitch;
   let cp = Math.cos(pp), sp = Math.sin(pp);
   waterUniforms.uRoof.value = 1;   // 지붕을 걷어도 되는지 (아래에서 다시 재요)
-  if (!fpOn && !fun.ride && !world.def.walk?.indoor && world.grid.ridge && vd > 1) {   // 카메라와 미추 사이에 비탈이나 축대가 솟아 있으면: 땅을 지워 비쳐 보이게 하지 않고, 시선이 땅을 넘도록 카메라를 올려요. 넘을 수 없이 높은 축대면 그 앞까지 다가가요
+  if (!fpOn && !fun.ride && !world.def.walk?.indoor && !inRoom && world.grid.ridge && vd > 1) {   // 카메라와 미추 사이에 비탈이나 축대가 솟아 있으면: 땅을 지워 비쳐 보이게 하지 않고, 시선이 땅을 넘도록 카메라를 올려요. 넘을 수 없이 높은 축대면 그 앞까지 다가가요
     const Dh = cp * vd, sy = Math.sin(view.yaw), cy = Math.cos(view.yaw), [sl, far, roof] = world.grid.ridge(me.pos.x, me.pos.z, groundY, me.pos.x + sy * Dh, me.pos.z + cy * Dh, view.target.y, 2.1, waterUniforms.uGnd.value); waterUniforms.uRoof.value = roof ? 1 : 0;   // 실내 장면은 천장과 층이 겹쳐 있어 그대로 둬요
     const wantD = Math.min(Dh, Math.max(2, far)), wantS = Math.max(sp / cp, sl, far < Dh - .3 ? .75 : -9), f = (r) => 1 - Math.exp(-r * dt), fresh = view.ridgeOf !== world; view.ridgeOf = world;
     view.rk = fresh ? wantD / Dh : (view.rk ?? 1) + (wantD / Dh - (view.rk ?? 1)) * f(wantD / Dh < (view.rk ?? 1) ? 14 : 3.5); view.rs = fresh ? wantS : Math.max(sp / cp, (view.rs ?? wantS) + (wantS - (view.rs ?? wantS)) * f(wantS > (view.rs ?? wantS) ? 12 : 3.5));
@@ -6808,9 +6816,9 @@ function frame(now) {
   const cols = world.root.userData.cols;
   let clearance = vd;
   if (!fpOn && (world.camCollide || cols?.length)) {
-    for (let d = 1.8; d < vd; d += .25) {
+    for (let d = inRoom ? .35 : 1.8; d < vd; d += inRoom ? .12 : .25) {
       const x = view.target.x + dxCam*d, z = view.target.z + dzCam*d, y = view.target.y + sp*d;
-      if ((world.camCollide && world.grid.camBlocked(x,z,y)) || (cols?.length && colBlocked(cols,x,z,y))) {
+      if ((world.camCollide && (inRoom ? world.grid.solidAt(x,z,y) : world.grid.camBlocked(x,z,y))) || (cols?.length && colBlocked(cols,x,z,y))) {
         clearance = d;
         break;
       }
@@ -6818,8 +6826,8 @@ function frame(now) {
   }
   // 내리막에서 카메라 뒤쪽 비탈이 대원을 덮지 않도록 경사면의 가림도 검사해요.
   const block = waterUniforms.uBlock;
-  block.value += ((clearance < vd ? 1 : 0) - block.value) * (1 - Math.exp(-20 * dt));
-  const wantedOpacity = .35 + .65 * THREE.MathUtils.smoothstep(clearance, 2.5, 5);
+  block.value += ((clearance < vd && !inRoom ? 1 : 0) - block.value) * (1 - Math.exp(-20 * dt));
+  const wantedOpacity = inRoom ? THREE.MathUtils.smoothstep(Math.min(clearance, view.rc ?? vd), .8, 1.7) : .35 + .65 * THREE.MathUtils.smoothstep(clearance, 2.5, 5);
   view.opacity += (wantedOpacity - view.opacity) * (1 - Math.exp(-12 * dt));
   const op = Math.abs(view.opacity - wantedOpacity) < .015 ? wantedOpacity : view.opacity;
   if ((michuMats.length || meAv.mats.length) && Math.abs(op - michuOp) > 0.01) {
@@ -6837,9 +6845,10 @@ function frame(now) {
       }
     }
   }
+  if (inRoom) { const w = Math.max(.25, clearance < vd ? clearance - .3 : vd); view.rc = view.rc == null || w < view.rc ? w : view.rc + (w - view.rc) * Math.min(1, dt * 3); vd = Math.min(vd, view.rc); view.cd = vd; } else view.rc = null;   // 방 안: 벽 앞에서 멈춰요
   camera.position.set(view.target.x + dxCam * vd, view.target.y + sp * vd, view.target.z + dzCam * vd);
   {   // 축대 밑에서 뒤돌아보거나 비탈을 등질 때: 카메라가 땅속이면 그 땅 위로 부드럽게 올려요
-    const g = !fpOn && !fun.ride && world.camCollide ? world.grid.liftAt(camera.position.x, camera.position.z, camera.position.y - .5, groundY) : null, sl = !fpOn && !fun.ride && world.camCollide ? world.grid.slopeAt(me.pos.x, me.pos.z, groundY, camera.position.x, camera.position.z) : null, want = Math.max(0, g === null ? 0 : g + .75 - camera.position.y, sl === null ? 0 : sl + .75 - camera.position.y);
+    const g = !fpOn && !fun.ride && !inRoom && world.camCollide ? world.grid.liftAt(camera.position.x, camera.position.z, camera.position.y - .5, groundY) : null, sl = !fpOn && !fun.ride && !inRoom && world.camCollide ? world.grid.slopeAt(me.pos.x, me.pos.z, groundY, camera.position.x, camera.position.z) : null, want = Math.max(0, g === null ? 0 : g + .75 - camera.position.y, sl === null ? 0 : sl + .75 - camera.position.y);
     view.lift = (view.lift || 0) + (want - (view.lift || 0)) * Math.min(1, dt * (want > (view.lift || 0) ? 14 : 5)); if (want && view.lift < want - .5) view.lift = want - .5; camera.position.y += view.lift;
   }
   camera.position.y = Math.max(camera.position.y, groundY + 0.8);

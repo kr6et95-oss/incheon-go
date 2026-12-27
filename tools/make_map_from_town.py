@@ -113,6 +113,18 @@ def naedong():
     r = K.ring_cw(Polygon(ND.KEEP)); yb = ND.YARD - 3.2; [m.quad(V(a[0], yb, a[1]), V(b_[0], yb, b_[1]), V(b_[0], float(g["yard_y"](*b_)), b_[1]), V(a[0], float(g["yard_y"](*a)), a[1]), PL("#9c968a")) for a, b_ in zip(r, r[1:] + r[:1])]
     tr = [(x, y, z, h, t) for x, y, z, h, t in g["TREES"] if keep.contains(Point(x, z))]; ll = CEN["naedong"]; finish(m, W, "naedong-anglican", ll, yb + .1, only=keep, trees=tr, signs=False)
 CEN = {}
+# ── 한국이민사박물관 ─────────────────────────────────────────────────────────────
+def emigration():
+    import em_museum as EM; from glbkit import bush_mark; m, D, SH, G, T, B = EM.build(); W = Town(7); W.signs = [dict(s) for s in EM.signs()]; a = Mesh()
+    for q in (G, m, SH, D):   # 겉은 걸어보기와 같은 도형 그대로. 손바닥보다 작은 잔손질만 빼요
+        P, I = np.asarray(q.p, float), np.asarray(q.i).reshape(-1, 3); I = I if q is not D else I[np.linalg.norm(np.cross(P[I[:, 1]] - P[I[:, 0]], P[I[:, 2]] - P[I[:, 0]]), axis=1) > .05]; b = len(a.p); a.p += q.p; a.c += q.c; a.i += (I + b).ravel().tolist()
+    r = K.ring_cw(EM.SITE); L = LineString([*r, r[0]]); n = int(L.length / 2.5); e = [L.interpolate(i / n, normalized=True) for i in range(n)]; c = PL("#7d8a52")   # 터 둘레 치마: 지도 바닥과의 틈을 막아요
+    lo = min(EM.gh(q.x, q.y) for q in e)
+    for i in range(n): p, q = e[i], e[(i + 1) % n]; a.quad(V(p.x, lo - .8, p.y), V(q.x, lo - .8, q.y), V(q.x, EM.gh(q.x, q.y) + .02, q.y), V(p.x, EM.gh(p.x, p.y) + .02, p.y), c); a.quad(V(q.x, lo - .8, q.y), V(p.x, lo - .8, p.y), V(p.x, EM.gh(p.x, p.y) + .02, p.y), V(q.x, EM.gh(q.x, q.y) + .02, q.y), c)
+    for x, y, z, r_, h, k in B: bush_mark(a, x, y, z, r_, ("shrub", "azalea", "hedge")[int(k) % 3], h)
+    ll = (126.600236, 37.470162); cx, cz = (ll[0] - 126.618) * 88330, (37.4755 - ll[1]) * 110980; a.p = [np.asarray(p, float) + V(cx, 0, cz) for p in a.p]
+    for it in W.signs: it["at"] = [it["at"][0] + cx, it["at"][1], it["at"][2] + cz]
+    finish(a, W, "emigration-museum", ll, lo - .1, trees=[(x + cx, y, z + cz, h, k) for x, y, z, h, k in T]); print("SITE", [[round(ll[0] + x / 88330, 6), round(ll[1] - z / 110980, 6)] for x, z in EM.SITE.exterior.coords[:-1]], [round(v, 6) for v in (ll[0] + EM.SITE.bounds[0] / 88330, ll[1] - EM.SITE.bounds[3] / 110980, ll[0] + EM.SITE.bounds[2] / 88330, ll[1] - EM.SITE.bounds[1] / 110980)])
 if __name__ == "__main__":
     import re; w = open(os.path.join(HERE, "..", "data", "world.js"), encoding="utf-8").read(); i = w.index('id: "naedong-anglican"'); CEN["naedong"] = tuple(float(v) for v in re.search(r"center: \[([\d.]+), ([\d.]+)\]", w[i:]).groups())
     for n in sys.argv[1:] or ("sinheung", "dongincheon", "baedari", "naedong"): globals()[n]()

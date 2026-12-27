@@ -148,37 +148,17 @@ def cfg_dapdong():
         roadw={"tertiary": (9.5, 2.6, 2), "secondary": (16.5, 3.6, 4), "primary": (21, 4, 6), "residential": (5.6, 0, 1), "service": (3.8, 0, 1), "unclassified": (6.5, 0, 1), "living_street": (5, 0, 1)},
         hints=[(*es(e, s), None) for e in (-9, 0, 9) for s in range(44, 122, 6)] + [(*es(e, s), None) for e in (-9, 0, 9) for s in range(-190, -92, 6)])
 def emigration_museum(WT):
-    """한국이민사박물관: 지도에 세워 둔 모형(make_emigration_museum.py)을 제자리에 옮겨 와요. 나무만 동네의 잎 달린 나무로 바꿔요."""
-    import make_emigration_museum as E; from make_baedari import GridMesh; from glbkit import Mesh as M_
-    o = np.array(WT.P(E.LON0, E.LAT0)); y0 = 15.2; E.edge_t = lambda x, z: 0.0; site = E.plate_inner(.86); rng = np.random.default_rng(2008); m = GridMesh()
-    E.drum(m); E.fins(m); E.corten(m); E.entrance(m); E.terrace(m); E.steps(m); E.name_wall(m); E.office(m); E.flagpoles(m); E.west_wing(m); E.pavilion(m); m.cyl((39.0, 17.5), 5.0, 5.0, E.gh(39.0, 17.5) - .2, E.gh(39.0, 17.5) + .45, E.C["stone3"], seg=36, top=E.C["soil"]); g = M_(); E.ground(g); ps = prep(site.buffer(.4)); out = M_(); col = lambda c, k: M([float(v) for v in c[:3]], k); C_ = lambda c: "turf" if c[1] > c[0] * 1.02 or c[0] < .5 and c[1] > c[2] * 1.25 else "asph2" if abs(c[0] - c[2]) < .035 and c[0] < .52 else "plain"
-    for src, gnd in ((m, False), (g, True)):
-        if gnd: nb_ = len(out.i)
-        b = len(out.p); out.p += [V(p[0] + o[0], p[1] + y0, p[2] + o[1]) for p in src.p]; out.c += [col(c, C_(c) if gnd else "plain") for c in src.c]
-        for k in range(0, len(src.i), 3):
-            t = src.i[k:k + 3]; q = Point(sum(src.p[j][0] for j in t) / 3, sum(src.p[j][2] for j in t) / 3)
-            if not gnd: out.i += [b + j for j in t]; continue
-            tp = Polygon([(src.p[j][0], src.p[j][2]) for j in t])
-            if site.contains(tp): out.i += [b + j for j in t]; continue
-            if tp.area < 1e-6 or not site.intersects(tp): continue
-            for pz in polys(site.intersection(tp)):                          # 가장자리에 걸친 조각은 선을 따라 잘라요
-                rg = list(pz.exterior.coords)[:-1]; A_, B_, C__ = (np.asarray(src.p[j], float) for j in t); dn = (B_[2] - C__[2]) * (A_[0] - C__[0]) + (C__[0] - B_[0]) * (A_[2] - C__[2]); b1 = len(out.p)
-                for x_, z_ in rg: u_ = ((B_[2] - C__[2]) * (x_ - C__[0]) + (C__[0] - B_[0]) * (z_ - C__[2])) / dn; v_ = ((C__[2] - A_[2]) * (x_ - C__[0]) + (A_[0] - C__[0]) * (z_ - C__[2])) / dn; y_ = u_ * A_[1] + v_ * B_[1] + (1 - u_ - v_) * C__[1]; out.p.append(V(x_ + o[0], y_ + y0, z_ + o[1])); out.c.append(out.c[b + t[0]])
-                for w_ in range(1, len(rg) - 1):
-                    a_, b__, c_ = (out.p[b1 + e] for e in (0, w_, w_ + 1)); up = (b__[2] - a_[2]) * (c_[0] - a_[0]) - (b__[0] - a_[0]) * (c_[2] - a_[2]); out.i += [b1, b1 + w_, b1 + w_ + 1] if up > 0 else [b1, b1 + w_ + 1, b1 + w_]
-    nr_ = len(out.i); from figures import ellipsoid as el_                      # 둥근 화단: 자연석을 둘러 놓은 소나무 자리(소나무는 아래 나무 목록)
-    for k in range(19):
-        a = k * 2 * math.pi / 19 + rng.uniform(-.07, .07); r_ = rng.uniform(.42, .72); rr = 5.0 - .55 - r_ * .5; el_(out, (o[0] + 39.0 + rr * math.cos(a), y0 + float(E.gh(39.0, 17.5)) + .45 + r_ * .16, o[1] + 17.5 + rr * math.sin(a)), (r_, r_ * rng.uniform(.55, .85), r_ * rng.uniform(.6, .85)), rng.uniform(0, 3), M(("#8f8a7c", "#9b9484", "#7f7a6e")[k % 3], "rock"), n=9, k=6)
-    gt = unary_union([q for q in (Polygon([(out.p[j][0], out.p[j][2]) for j in out.i[k:k + 3]]) for k in range(nb_, nr_, 3)) if q.is_valid and q.area > 1e-5]); rest = affinity.translate(site, *o).difference(gt.buffer(-.12)); fc_ = col((.42, .41, .39), "asph2")      # 건물 밑처럼 땅이 비어 있던 곳: 벽 아래 틈으로 바다가 비치지 않게 바닥을 깔아요
-    for bx in (sbox(x, z, x + 3, z + 3) for x in np.arange(math.floor(rest.bounds[0]), rest.bounds[2], 3) for z in np.arange(math.floor(rest.bounds[1]), rest.bounds[3], 3)):
-        for pz in polys(rest.intersection(bx)):
-            if pz.area < .01: continue
-            for t in shapely_.constrained_delaunay_triangles(pz).geoms:
-                q = list(t.exterior.coords)[:3]; b1 = len(out.p); up = (q[1][1] - q[0][1]) * (q[2][0] - q[0][0]) - (q[1][0] - q[0][0]) * (q[2][1] - q[0][1])
-                for x_, z_ in q: out.p.append(V(x_, float(E.gh(x_ - o[0], z_ - o[1])) + y0 - .06, z_)); out.c.append(fc_)
-                out.i += [b1, b1 + 1, b1 + 2] if up > 0 else [b1, b1 + 2, b1 + 1]
-    S1 = affinity.translate(site, *o); K1 = S1.buffer(-2.2); L_ = K1.exterior; pts = [[round(q.x, 2), round(q.y, 2), round(float(E.gh(q.x - o[0], q.y - o[1])) + y0 - .05, 3)] for q in (L_.interpolate(u) for u in np.arange(0, L_.length, 3.0))]
-    return out, K1.simplify(.2), pts, [(float(o[0] + x), float(E.gh(x, z) + y0), float(o[1] + z), h, k) for x, z, h, k in ((39.0, 17.5, 5.6, "oldpine"), (-34, -8, 9.5, "pine"), (-38, 4, 8.5, "zelkova"), (-33, 16, 8, "pine"), (-26, -22, 10, "zelkova"), (-12, -30, 10.5, "zelkova"), (6, -34, 10, "pine"), (22, -33, 9.5, "zelkova"), (40, -30, 9, "pine"), (54, -14, 8.5, "cherry"), (12, 31, 6.2, "oldpine"), (24, 27, 7.0, "oldpine"), (44, 40, 7.5, "zelkova"), (-20, 50, 7.5, "zelkova"), (52, 22, 8, "cherry"))]
+    """한국이민사박물관: em_museum.py(위성·거리 사진·층별 안내도)로 지은 건물과 터를 제자리에 옮겨 와요. 터는 월미로에서 완만히 오르는 산자락 아래(예전에는 산비탈 위에 떠 있었어요)."""
+    import em_museum as E
+    o = np.array(WT.P(E.LON0, E.LAT0)); y0 = 1.8; m, D, SH, GR, T, B = E.build()
+    def mv(*Q):
+        out = Mesh()
+        for q in Q: b = len(out.p); out.p += [V(v[0] + o[0], v[1] + y0, v[2] + o[1]) for v in q.p]; out.c += list(q.c); out.i += [b + j for j in q.i]
+        return out
+    keep = affinity.translate(E.SITE.buffer(-1.6), *o); L_ = keep.exterior; pts = [[round(q.x, 2), round(q.y, 2), round(float(E.gh(q.x - o[0], q.y - o[1])) + y0 - .06, 3)] for q in (L_.interpolate(u) for u in np.arange(0, L_.length, 2.5))]
+    sg = [{**it, "at": [round(it["at"][0] + float(o[0]), 3), round(it["at"][1] + y0, 3), round(it["at"][2] + float(o[1]), 3)]} for it in E.signs()]
+    return dict(o=o, y0=y0, mesh=mv(m, GR), fine=mv(D), shut=mv(SH), keep=keep, pts=pts, trees=[(float(o[0] + x), y + y0, float(o[1] + z), h, k) for x, y, z, h, k in T], bushes=[(float(o[0] + b[0]), b[1] + y0, float(o[1] + b[2]), *b[3:]) for b in B], signs=sg,
+                lamps=[(float(o[0] + x), float(o[1] + z), 4.4, a_, .5, round(E.gh(x, z) + y0, 2)) for x, z, a_ in ((4.3, 58.6, 0), (16.0, 58.6, math.pi), (4.3, 76, 0), (16.0, 76, math.pi), (4.3, 92, 0), (30.6, 20.0, math.pi), (33.0, 52, 0), (33.0, 78, 0), (-3.4, 42.4, 0), (52.6, 30, 0), (52.6, 46, 0))])
 def cfg_wolmi():
     """월미도: 문화의거리 상가·주택가, 월미로 순환길, 월미산 숲길(OSM)과 전망대. 바다열차·테마파크·전망대·갑문 네 장면이 함께 써요(좌표 = 월미공원역 원점)."""
     import io, contextlib
@@ -202,15 +182,16 @@ def cfg_wolmi():
     pb = park.exterior
     def hill(x, z):
         x, z = np.asarray(x, float), np.asarray(z, float); sh = x.shape; x, z = x.ravel(), z.ravel(); P = pts_(x, z); inn = contains_xy(park, x, z); dE = np.maximum(np.where(inn, dist_(pb, P), 0.) - 5.0, 0.); dP = np.hypot(x - peak[0], z - peak[1]); dq = np.maximum(dP - 20, 0); f = dE / (dE + dq * dq / (dq + 30) + 1e-6); nw = np.clip((dP - 20) / 60, 0, 1); h = HM * np.clip(f, 0, None) ** .85 * (1 + .07 * noise(x, z, 1.3) * nw * nw * (3 - 2 * nw)); h = np.minimum(h, np.maximum(0, (dist_(tl, P) - 9) * (.75 + .35 * np.clip((95 - dP) / 60, 0, 1)))); return np.where(dP < 20, LY + HM, LY + np.clip(h, 0, HM)).reshape(sh) + .05
-    bl = ref("wolmi-buildings-osm.json"); EM, emk, empts, emtr = emigration_museum(WT)
+    bl = ref("wolmi-buildings-osm.json"); EM = emigration_museum(WT); emk = EM["keep"]; emt = __import__("scipy.spatial", fromlist=["cKDTree"]).cKDTree(np.array(EM["pts"])[:, :2]); emy = np.array(EM["pts"])[:, 2]
     # 공원 안 주차장·축구장은 비탈이 아니라 산자락을 깎아 만든 평평한 터(둘레 16 m 는 풀 비탈로 이어요)
     flat = [Polygon(np.stack(L(*np.array(a_, float).T), 1)).buffer(0) for k_, a_ in Harbor().D["areas"] if k_ == "parking" and len(a_) > 3] + [Polygon(geo(CO[733386324])).buffer(0)]
-    flat = [q for f in flat if park.buffer(1).contains(f) for q in polys(f.difference(emk.buffer(7)).buffer(2, join_style=2))]; terr = []
+    flat = [q for f in flat if park.buffer(1).contains(f) for q in polys(f.difference(emk.buffer(3.2)).buffer(2, join_style=2))]; terr = []
     for q in flat:
         e_ = np.array([q.exterior.interpolate(t_, normalized=True).coords[0] for t_ in np.linspace(0, 1, 60)]); h_ = hill(e_[:, 0], e_[:, 1])
-        if h_.max() - h_.min() > .8: terr.append((q, max(.4, float(np.percentile(h_, 42)))))
+        if h_.max() - h_.min() > .8: terr.append((q, .5 if q.distance(Point(EM["o"])) < 60 else max(.4, float(np.percentile(h_, 42)))))      # 박물관 옆 주차장은 앞마당보다 한 단 낮아요(거리 사진)
     def base(x, z):
         x, z = np.asarray(x, float), np.asarray(z, float); h = np.array(hill(x, z), float); sh = h.shape; h = h.ravel(); X_, Z_ = np.broadcast_to(x, sh).ravel(), np.broadcast_to(z, sh).ravel()
+        d_, i_ = emt.query(np.stack([X_, Z_], -1), distance_upper_bound=120.0); k_ = np.isfinite(d_); d_ = np.where(contains_xy(emk, X_, Z_), 0, d_); lim = np.where(k_, emy[np.where(k_, i_, 0)] + .1 + np.minimum(d_, 24) * .2 + np.clip(d_ - 24, 0, None) * .42, 1e9); g_ = lim - h; h = np.where(g_ > 3, h, np.where(g_ < -3, lim, h + g_ / 2 - (g_ * g_ + 9) / 12))      # 박물관은 산자락 끝 평지에 있어요: 뒷산은 박물관 터에서부터 차츰 올라가요
         for q, y_ in terr:
             b_ = q.bounds; i = np.flatnonzero((X_ > b_[0] - 16) & (X_ < b_[2] + 16) & (Z_ > b_[1] - 16) & (Z_ < b_[3] + 16))
             if not len(i): continue
@@ -227,10 +208,11 @@ def cfg_wolmi():
     front = Polygon(list(cult.coords)[:13] + [(-960, 500), (-960, 100), (-800, -120)]).buffer(0)
     trails = [dict(line=tr(307540576), w=3.4, k="paved"), dict(line=tr(1226188134), w=2.4, k="dirt"), dict(line=tr(307540773), w=2.2, k="steps"), dict(line=tr(445166134), w=2.2, k="steps"), dict(line=tr(445166135), w=2.4, k="paved"), dict(line=tr(307540772), w=2.6, k="paved"), dict(line=[(-804.8, 592.5), (-790.6, 588.3), (-768.9, 584.3)], w=2.6, k="paved"),
               dict(line=[(-207.7, 580.5), (-150, 556), (-95, 528), (-49.9, 495.2)], w=2.2, k="steps"), dict(line=[(9.8, 684.5)] + [(round(float(peak[0] + r_ * math.cos(math.radians(d_))), 2), round(float(peak[1] + r_ * math.sin(math.radians(d_))), 2)) for r_, d_ in ((94, -43), (86.5, -51), (79, -61), (71.5, -72), (64.5, -82.5), (58, -93), (52.5, -103), (46.5, -106), (42.5, -98), (39.5, -84), (36.5, -69), (33.5, -54), (30.5, -39), (27.5, -25), (24.5, -15.5), (20.9, -12))], w=3.0, k="paved"), dict(line=[(-299.1, 92.2), (-228, 140), (-168, 232), (-124, 330), (-86, 420), (-58.7, 491.5)], w=2.4, k="dirt"), dict(line=[(-478.4, 599.4), (-461, 628), (-446, 662), (-446, 702), (-447, 713)], w=2.8, k="paved"),
+              dict(line=[(float(EM["o"][0] + x_), float(EM["o"][1] + z_)) for x_, z_ in ((-41.5, 24.4), (-47.6, 18.4), (-50.6, 4), (-50.4, -12), (-47.6, -25), (-45.6, -37))], w=2.6, k="paved"),
               dict(line=[(-299.1, 92.2), (-316, 110), (-336, 119)], w=3.4, k="paved"), dict(line=[(-299.1, 92.2), (-268, 60), (-205, 38), (-135, 14), (-78, 2), (-52, 8)], w=3.4, k="paved")]     # 공원 산책로 이름과 길이(인천광역시 월미공원 안내)에 맞춰, 지도에 빠진 숲오름길·전망대길·둘레길 동쪽은 어림으로 이었어요
     pier = LineString([(-894, 640), (-940.2, 715.4), (-1001, 826)]).buffer(3.4, cap_style=2, join_style=2); land = land.union(pier)
     posts = [((-697, 497), "돈대삼거리", "산마루길 · 둘레길 · 노을길"), ((-212, 584), "정상광장", "산마루길 · 숲오름길"), ((-300, 98), "만남의광장", "둘레길 · 달빛누리길"), ((12.6, 687), "전망대길", "월미전망대 150 m"), ((-60, 14), "월미공원", "달빛누리길"), ((-796, 594), "월미노을길", "돈대삼거리로"), ((-470, 612), "박물관길", "한국이민사박물관")]
-    return dict(name="wolmi", roadat=[([(-1668, 34), (-1480, 34), (-1440, -300), (-1668, -300)], ("secondary",), (14.2, 3.4, 4))], revet=False, seed=1906, ncars=640, lotcut=emk.buffer(7), to_global=G, to_local=L, y0=0, base=base, land=land.union(park), keep_parts=keep, forest=park, posts=posts, pier=pier, coast_rail=True, land_under=True, piers=WT.PIERXY, garden=Polygon([(-420, -260), (-30, -260), (-30, 88), (-420, 88)]), track=tl, nobuild=sta, nopaper=True, lamps=[(emk.centroid.x + a - 6, emk.centroid.y + b - 6, 4.8, -math.pi / 2, .9, 15.2) for a, b in ((-11, 29.5), (8.4, 29.5), (-26, 40), (-11, 47.5), (12, 49), (30, 50))], addfull=EM, addtrees=emtr, edge_more=list(empts) + [[round(float(peak[0] + r_ * math.cos(t_)), 2), round(float(peak[1] + r_ * math.sin(t_)), 2), y_] for r_, y_ in ((21.2, 97.92),) for t_ in np.arange(0, 2 * math.pi, 2 * math.pi / 48)], keepjs=unary_union(keep0), trailin=True, apron=False, lots=True, plaza=[front, pier.buffer(.5), LineString(list(cult.coords)[:12]).buffer(15.5, cap_style=2)], trails=trails, infill=False, cell=.6, cell_phone=.8,
+    return dict(name="wolmi", roadat=[([(-1668, 34), (-1480, 34), (-1440, -300), (-1668, -300)], ("secondary",), (14.2, 3.4, 4))], revet=False, seed=1906, ncars=640, lotcut=emk.buffer(7), to_global=G, to_local=L, y0=0, base=base, land=land.union(park), keep_parts=keep, forest=park, posts=posts, pier=pier, coast_rail=True, land_under=True, piers=WT.PIERXY, garden=Polygon([(-420, -260), (-30, -260), (-30, 88), (-420, 88)]), track=tl, nobuild=sta, nopaper=True, lamps=EM["lamps"], addfull=EM, edge_more=list(EM["pts"]) + [[round(float(peak[0] + r_ * math.cos(t_)), 2), round(float(peak[1] + r_ * math.sin(t_)), 2), y_] for r_, y_ in ((21.2, 97.92),) for t_ in np.arange(0, 2 * math.pi, 2 * math.pi / 48)], keepjs=unary_union(keep0), trailin=True, apron=False, lots=True, plaza=[front, pier.buffer(.5), LineString(list(cult.coords)[:12]).buffer(15.5, cap_style=2)], trails=trails, infill=False, cell=.6, cell_phone=.8,
         out=[(-1030, 850), (-985, 380), (-830, -60), (-740, -150), (-640, -165), (-470, -205), (-395, -290), (-150, -335), (-70, -120), (-16.2, 26.8), (28, 12), (62, 34), (64, 150), (74, 240), (95, 330), (135, 600), (30, 960), (-90, 1010), (-215, 990), (-420, 850), (-760, 850)],
         walk=[(-1026, 840), (-975, 380), (-824, -50), (-735, -128), (-560, -168), (-400, -200), (-352, -268), (-314, -226), (-272, -150), (-176, -72), (-96, -62), (-44, -82), (44, -50), (46, 70), (84, 335), (122, 600), (18, 950), (-95, 998), (-208, 976), (-412, 826), (-745, 826), (-800, 846)],
         roadw={"tertiary": (8.0, 2.4, 2), "secondary": (10.5, 2.8, 2), "primary": (18, 4, 4), "residential": (6.0, 0, 1), "service": (4.2, 0, 1), "unclassified": (6.0, 0, 1), "living_street": (5, 0, 1)}, wide=[], hints=[],
@@ -2451,7 +2433,9 @@ if "base" in S and S.get("apron", bool(S.get("trailin"))):
 if S.get("post") is not None:                                                 # 거리 사진대로 따로 짓는 건물(동인천역·헌책방·학교): 동네의 벽·간판·땅 높이를 그대로 써요
     n_ = (len(W.F.P), len(W.G.i) // 3, len(W.D.i) // 3); S["post"](W, hf, lambda k_: unary_union([g_ for k2_, g_ in zones_a if k2_ == k_] or [Polygon()])); [tree_mark_(G, x, y - .1, z, h, k) for x, y, z, h, k in S["site"].trees]; log("landmarks", len(W.F.P) - n_[0], len(W.G.i) // 3 - n_[1], len(W.D.i) // 3 - n_[2])
 if S.get("addfull") is not None:                                              # 통째로 들여오는 건물(한국이민사박물관)
-    am = S["addfull"]; b0 = len(G.p); G.p += am.p; G.c += am.c; G.i += [b0 + j for j in am.i]; [tree_mark_(G, x, y - .1, z, h, k) for x, y, z, h, k in S.get("addtrees", [])]; log("added building", len(am.i) // 3)
+    am = S["addfull"]
+    for M_, q_ in ((G, am["mesh"]), (DT, am["fine"])): b0 = len(M_.p); M_.p += q_.p; M_.c += q_.c; M_.i += [b0 + j for j in q_.i]
+    [tree_mark_(G, x, y - .1, z, h, k) for x, y, z, h, k in am["trees"]]; [bush_mark(G, b[0], b[1], b[2], b[3], "shrub", b[4]) for b in am["bushes"]]; W.signs += am["signs"]; log("added building", len(am["mesh"].i) // 3, len(am["fine"].i) // 3)
 if S.get("addmesh") is not None:                                             # 원래 장면의 식으로 만든 조각(성벽)을 새 동네 자리만 골라 더해요
     am = S["addmesh"]; pk_ = prep(KEEP.buffer(-.5)); inn_ = np.array([pk_.contains(Point(q[0], q[2])) for q in am.p]); b0 = len(G.p); G.p += [np.asarray(q, float) for q in am.p]; G.c += list(am.c); nt = 0
     for k in range(0, len(am.i), 3):
@@ -2871,6 +2855,7 @@ def settle_bushes():
 settle_bushes()
 log("foliage inside houses removed", _nt[0] - len(FOLIAGE["trees"]), _nt[1] - len(FOLIAGE["bushes"]))
 n1 = pack_mesh(GF, sky, tile, "town-land", packs, nodes); pack_mesh(GB, sky, tile, "town-bank", packs, nodes); n2 = pack_mesh(GO, sky, 180, "town-nowalk-land", packs, nodes); pack_mesh(GU, sky, 180, "town-nowalk-under", packs, nodes); pack_mesh(GI, sky, 180, "town-nowalk-inside", packs, nodes); n3 = pack_mesh(G2, sky, tile, "town-solid", packs, nodes); n4 = pack_mesh(GN2, sky, 180, "town-nowalk-far", packs, nodes); n5 = pack_mesh(D2, sky, 60, "town-nowalk-fine", packs, nodes); pack_mesh(PN, sky, tile, "town-nowalk-pane", packs, nodes)
+if S.get("addfull") is not None: pack_mesh(S["addfull"]["shut"], sky, tile, "town-shut-museum", packs, nodes)      # 닫힌 유리문·유리벽: 안으로 들어가는 장면에서는 빼고 비치는 유리로 바꿔 끼워요
 log("walls fitted", K.fit_walls(W.F, hf), K.fit_walls(W.FN, hf)); n6 = pack_facades(W.F, sky, tile, "town-wall", packs, nodes); n7 = pack_facades(W.FN, sky, 180, "town-nowalk-farwall", packs, nodes)
 fol = {k: list(v) for k, v in FOLIAGE.items() if v}; rnd2 = lambda L: [[round(float(q), 2) for q in p] for p in L]
 FLP_ = prep(unary_union([u for k, u in S.get("patches", []) if k == "flower"])) if any(k == "flower" for k, _ in S.get("patches", [])) else None

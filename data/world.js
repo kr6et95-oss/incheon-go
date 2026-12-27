@@ -325,7 +325,7 @@ window.INCHEON_GO_WORLD = {
       // 걸어 보기: 코드로 만든 문학산 꼭대기 장면 (tools/make_walk_munhaksan.py, 산 모양과 먼 시내는 실제 고도·건물 자료, 시설은 사진을 보고 맞춘 어림 모형)
       // 산허리 쉼터 → 콘크리트 산길(또는 나무 계단) → 문학산성 성벽 → 꼭대기 마당(표지석·봉수대·우물·역사관) → 남쪽 전망 데크
       walk: {
-        model: { url: "./assets/walk/munhaksan.glb?v=20261226g", edges: "./assets/walk/edges/munhaksan.json?v=20261227d", parts: "./assets/walk/munhaksan-movers.glb?v=20261225k", town: "./assets/walk/munhak-town.glb?v=20261226g", harbor: "./assets/walk/munhak-far.glb?v=20261225k", harborMap: "./assets/walk/munhak-far-map.webp?v=20261225f", brightness: 0.95 },
+        model: { url: "./assets/walk/munhaksan.glb?v=20261226g", edges: "./assets/walk/edges/munhaksan.json?v=20261227e", parts: "./assets/walk/munhaksan-movers.glb?v=20261225k", town: "./assets/walk/munhak-town.glb?v=20261226g", harbor: "./assets/walk/munhak-far.glb?v=20261225k", harborMap: "./assets/walk/munhak-far-map.webp?v=20261225f", brightness: 0.95 },
         start: "start",
         ambience: "산꼭대기 바람 새소리",
         neighbors: [{ id: "munhak-stadium", at: [1180, -474], lift: -132.6 }],   // 꼭대기에서 내려다보이는 문학경기장: 실제 자리(동북동쪽 약 1.27 km)와 실제 높이 차이 그대로
@@ -377,7 +377,7 @@ window.INCHEON_GO_WORLD = {
       // spot 은 tools/make_central_park.py 가 움직이는 조각 파일(extras.spots)에 적어 둔 자리 이름입니다.
       walk: {
         // 지도 모형과 같은 공원에서 나무만 잎이 달린 나무로 바꿔 심은 걷기 전용 모형 (FOLIAGE=1 make_central_park.py)
-        model: { url: "./assets/walk/centralpark.glb?v=20261226g", edges: "./assets/walk/edges/central-park.json?v=20261227d", parts: "./assets/central-park/central-park-movers.glb?v=20261225l", town: "./assets/walk/songdo-town.glb?v=20261226g", city: "./assets/walk/centralpark-city.glb?v=20261225l", detail: "./assets/central-park/central-park-detail.glb?v=20261225a", brightness: 0.95 },
+        model: { url: "./assets/walk/centralpark.glb?v=20261226g", edges: "./assets/walk/edges/central-park.json?v=20261227e", parts: "./assets/central-park/central-park-movers.glb?v=20261225l", town: "./assets/walk/songdo-town.glb?v=20261226g", city: "./assets/walk/centralpark-city.glb?v=20261225l", detail: "./assets/central-park/central-park-detail.glb?v=20261225a", brightness: 0.95 },
         start: "start",
         startShift: [8, -2],   // 첫 화면: 바로 왼쪽 큰 나무가 화면을 덮지 않게 시작 자리를 물가 길 앞쪽으로 조금
         crowd: 2,   // 산책로 하나에 사람을 2명씩 더 세워 북적이게 (휴대폰은 1명) — walk-3d.js addCrowd
@@ -539,7 +539,7 @@ window.INCHEON_GO_WORLD = {
         ambience: "성당 종소리 공원 새들 사람들",
         // 먼 풍경은 차이나타운 장면의 것을 이 장면 좌표로 옮겨 써요: harborAt = [x, z, 돌림, 높이]. harborCut 안의 먼 땅은 비우고, harborDrop 안에 걸친 먼 건물은 통째로 빼요.
         townMinY: -26,      // 우현로 남쪽 네거리는 성당 언덕보다 22 m 넘게 낮아요
-        model: { url: "./assets/walk/dapdong.glb?v=20261226g", edges: "./assets/walk/edges/dapdong.json?v=20261227d", parts: "./assets/walk/dapdong-movers.glb?v=20261226g", town: "./assets/walk/dapdong-town.glb?v=20261226g", harbor: "./assets/walk/harbor.glb?v=20261225k", harborMap: "./assets/walk/harbor-map.webp?v=20261224a",
+        model: { url: "./assets/walk/dapdong.glb?v=20261226g", edges: "./assets/walk/edges/dapdong.json?v=20261227e", parts: "./assets/walk/dapdong-movers.glb?v=20261226g", town: "./assets/walk/dapdong-town.glb?v=20261226g", harbor: "./assets/walk/harbor.glb?v=20261225k", harborMap: "./assets/walk/harbor-map.webp?v=20261224a",
           harborAt: [-1080.9217, -364.3913, 0.1158, -24.73], harborCut: [[-125.25, -82.0], [64.0, -82.0], [64.0, 62.0], [-88.0, 62.0], [-163.07, 21.5]], harborDrop: [[-124.2, -80.5], [-161.22, 20.8], [-87.62, 60.5], [62.5, 60.5], [62.5, -80.5]], port: "dapdong", brightness: 1 },
         fragments: [
           { spot: "stairs", title: "답동 언덕", text: "성당은 '답동'이라는 동네의 언덕 위에 있어요. 옛날 이 근처에 논이 많아 '논골'이라 불렀는데, 그 이름을 한자로 바꾼 것이 '답동'이라고 전해져요.", michu: "계단 끝까지 올라가 보자! 언덕 위라서 탑이 훨씬 높아 보여." },
@@ -672,7 +672,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start", startLook: "look", startPitch: .1, startDistance: 6,
         ambience: "성당 종소리 새소리",
-        model: { url: "./assets/walk/naedong.glb?v=20261227c", parts: "./assets/walk/naedong-movers.glb?v=20261227c", town: "./assets/walk/naedong-town.glb?v=20261227c", port: "dapdong", brightness: 0.95 },
+        model: { url: "./assets/walk/naedong.glb?v=20261227-w375", parts: "./assets/walk/naedong-movers.glb?v=20261227-w375", town: "./assets/walk/naedong-town.glb?v=20261227-w375", port: "dapdong", brightness: 0.95 },
         fragments: [
           { spot: "gate", title: "영국에서 온 주교", text: "1890년 9월, 영국에서 온 코프 주교 일행이 인천항에 내렸어요. 이듬해 이 언덕에 우리나라 첫 성공회 성당을 세웠어요.", michu: "배를 타고 몇 달을 왔을까? 정말 먼 길이었겠다." },
           { spot: "look", title: "의사 랜디스의 병원", text: "성당 곁에는 의사 랜디스가 문을 연 성누가병원이 있었어요. 인천에 처음 생긴 서양식 병원이었고, 가난한 사람은 돈을 받지 않고 치료해 주었어요. 랜디스는 1898년, 서른두 살에 인천에서 세상을 떠났어요.", michu: "아픈 사람을 위해 온 힘을 다한 의사 선생님이었어." },
@@ -720,7 +720,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "s-book", startLook: [1626, 1.8, 321.2], startPitch: .1, startDistance: 6,
         ambience: "헌책방 골목 사람들",
-        model: { url: "./assets/walk/baedari.glb?v=20261227b", parts: "./assets/walk/baedari-movers.glb?v=20261227b", town: "./assets/walk/baedari-town.glb?v=20261227b", port: "dapdong", brightness: 0.95 },
+        model: { url: "./assets/walk/baedari.glb?v=20261227-w375", parts: "./assets/walk/baedari-movers.glb?v=20261227-w375", town: "./assets/walk/baedari-town.glb?v=20261227-w375", port: "dapdong", brightness: 0.95 },
         notebook: {
           title: "📒 배다리 골목 수첩", storyLabel: "배다리 이야기", activityTitle: "📦 골목 심부름", stampDone: "도장을 다 모았어! 이제 배다리 골목 박사야!", michu: "도장대와 안내판, 📷 표시를 찾아다녀 봐!", labelScale: 0.6,
           intro: "동인천역에서 창영초등학교까지 걸으며 도장과 이야기를 모으고, 골목 심부름도 해 보세요.",
@@ -806,7 +806,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "s-gate", startLook: "k-gate", startPitch: .1, startDistance: 6,
         ambience: "운동장에서 들리는 공 소리",
-        model: { url: "./assets/walk/sinheung.glb?v=20261227b", parts: "./assets/walk/sinheung-movers.glb?v=20261227b", town: "./assets/walk/sinheung-town.glb?v=20261227b", port: "dapdong", brightness: 0.95 },
+        model: { url: "./assets/walk/sinheung.glb?v=20261227-w375", parts: "./assets/walk/sinheung-movers.glb?v=20261227-w375", town: "./assets/walk/sinheung-town.glb?v=20261227-w375", port: "dapdong", brightness: 0.95 },
         notebook: {
           title: "📒 신흥 학교 수첩", storyLabel: "학교 이야기", activityTitle: "⚾ 학교 심부름", stampDone: "도장을 다 모았어! 이제 우리 학교 안내원이야!", michu: "교문에서 물길 다리까지 천천히 한 바퀴 돌아 봐!", labelScale: 0.6,
           intro: "교문에서 본관, 운동장, 물길 다리까지 돌며 도장과 이야기를 모아 보세요.",
@@ -862,7 +862,7 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         indoor: true, lowBeams: true,   // 실내: 밤·불꽃놀이 단추를 두지 않아요(빛은 extras.dusk 로 어스름하게) · 빛기둥은 천장 아래로 짧게
         ambience: "달동네 골목 사람들 아이들 해가 지자",
-        model: { url: "./assets/walk/daldongne.glb?v=20261225l", edges: "./assets/walk/edges/sudoguksan-museum.json?v=20261227d", parts: "./assets/walk/daldongne-movers.glb?v=20261225l", brightness: 1.0 },
+        model: { url: "./assets/walk/daldongne.glb?v=20261225l", edges: "./assets/walk/edges/sudoguksan-museum.json?v=20261227e", parts: "./assets/walk/daldongne-movers.glb?v=20261225l", brightness: 1.0 },
         fragments: [
           { spot: "f-name", title: "수도국산이라는 이름", text: "이 산의 옛 이름은 송림산·만수산이었어요. 1910년에 물을 모아 두는 배수지와 수도국이 들어서면서 '수도국산'이라고 불리게 됐어요. 박물관은 2005년, 옛 달동네가 있던 바로 그 자리에 문을 열었어요.", michu: "수돗물이 지나가던 산이라서 수도국산이구나!" },
           { spot: "f-alley", title: "다닥다닥 붙은 골목", text: "6·25 전쟁 뒤 피란민(전쟁을 피해 온 사람들)과 일자리를 찾아온 사람들이 산비탈에 모여 살면서 한때 3천여 가구가 살았어요. 골목 폭은 1m쯤이라 손수레도 제대로 다니기 어려웠대요. 1990년대 후반 재개발(낡은 집을 헐고 새로 짓는 일)로 달동네는 사라졌어요. (이 게임의 골목은 미추가 다니기 좋게 넓혔어요.)", michu: "3천 가구나? 이 산비탈에 집이 빼곡했겠다!" },
@@ -925,7 +925,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start",
         ambience: "해협 바다 바람 숲",
-        model: { url: "./assets/walk/gwangseongbo.glb?v=20261226g", edges: "./assets/walk/edges/gwangseongbo.json?v=20261227d", parts: "./assets/walk/gwangseongbo-movers.glb?v=20261226a", town: "./assets/walk/gwangseong-town.glb?v=20261226g", port: "dapdong", brightness: 0.95 },
+        model: { url: "./assets/walk/gwangseongbo.glb?v=20261226g", edges: "./assets/walk/edges/gwangseongbo.json?v=20261227e", parts: "./assets/walk/gwangseongbo-movers.glb?v=20261226a", town: "./assets/walk/gwangseong-town.glb?v=20261226g", port: "dapdong", brightness: 0.95 },
         fragments: [
           { spot: "stone", title: "강화도의 53돈대", text: "강화도 바닷가에는 돈대가 53곳이나 있었어요. 그중 대부분은 1679년(숙종 5년)에 1만 명이 넘는 군사와 스님들이 40일 만에 쌓았대요. 광성보도 이렇게 섬을 빙 둘러 지키던 요새 가운데 하나예요.", michu: "표지석에 '광성보'라고 쓰여 있지? 여기서부터 요새 탐험 시작이야!" },
           { spot: "gate", title: "광성보와 안해루", text: "광성보는 조선 효종 때(1658년) 강화도 바닷길을 지키려고 만든 요새예요. 성문 위 누각 '안해루'에는 바다를 다스려 지킨다는 뜻이 담겨 있어요.", michu: "성문 위 누각 좀 봐! 처마 끝이 버선코처럼 올라갔어." },
@@ -956,7 +956,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start", startLook: "gate", startPitch: .12, startDistance: 8,
         ambience: "산 새소리 바람 숲",
-        model: { url: "./assets/walk/jeondeung.glb?v=20261226g", edges: "./assets/walk/edges/jeondeungsa.json?v=20261227d", parts: "./assets/walk/jeondeung-movers.glb?v=20261225k", town: "./assets/walk/jeondeung-town.glb?v=20261226g", port: "dapdong", brightness: 0.95 },
+        model: { url: "./assets/walk/jeondeung.glb?v=20261226g", edges: "./assets/walk/edges/jeondeungsa.json?v=20261227e", parts: "./assets/walk/jeondeung-movers.glb?v=20261225k", town: "./assets/walk/jeondeung-town.glb?v=20261226g", port: "dapdong", brightness: 0.95 },
         fragments: [
           { spot: "f-wall", title: "세 아들이 쌓은 성, 삼랑성", text: "이 산성의 이름은 '삼랑성'이에요. '세 사내의 성'이라는 뜻이지요. 단군의 세 아들이 쌓았다는 이야기가 전해져요. 솥의 세 발처럼 봉우리가 셋이라 '정족산성'이라고도 불러요.", michu: "절에 가는데 성문부터 지나네! 절을 산성이 꼭 안고 있어." },
           { spot: "f-ginkgo", title: "열매를 맺지 않는 은행나무", text: "수백 년을 산 커다란 은행나무예요. 옛날에 나라에서 열매를 너무 많이 바치라고 했대요. 그러자 스님들이 차라리 열매가 열리지 않게 해 달라고 빌었지요. 그 뒤로 열매를 맺지 않는다는 이야기가 전해져요.", michu: "나무가 사람들 마음을 알아준 걸까? 가을에 잎이 노랗게 물들면 정말 멋져!" },
@@ -1006,7 +1006,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start", startLook: "gate", startPitch: .12, startDistance: 8,
         ambience: "산 공원 새소리 바람",
-        model: { url: "./assets/walk/ganghwa.glb?v=20261226g", edges: "./assets/walk/edges/goryeogung.json?v=20261227d", parts: "./assets/walk/ganghwa-movers.glb?v=20261225k", town: "./assets/walk/ganghwa-town.glb?v=20261226g", port: "dapdong", brightness: 0.95 },
+        model: { url: "./assets/walk/ganghwa.glb?v=20261226g", edges: "./assets/walk/edges/goryeogung.json?v=20261227e", parts: "./assets/walk/ganghwa-movers.glb?v=20261225k", town: "./assets/walk/ganghwa-town.glb?v=20261226g", port: "dapdong", brightness: 0.95 },
         fragments: [
           { spot: "f-gate", title: "궁궐의 정문 이름, 승평문", text: "고려 궁궐의 정문 이름이 '승평문'이었어요. 지금 서 있는 문은 그 이름을 이어받아 새로 지은 문이에요. 뒤를 돌아보면 계단 아래로 강화읍이 내려다보여요.", michu: "현판은 오른쪽부터 읽어 봐. 승, 평, 문! 이 문을 지나면 진짜 궁궐터야." },
           { spot: "f-capital", title: "강화도가 나라의 서울이던 때", text: "1232년, 고려는 몽골의 침입에 맞서려고 수도를 개경(지금의 개성)에서 강화도로 옮겼어요. 1270년에 돌아갈 때까지 약 39년 동안 강화도가 나라의 서울이었어요. 그때의 궁궐은 남아 있지 않고, 이곳이 궁궐이 있던 자리로 짐작돼요.", michu: "이 넓은 풀밭에 궁궐이 있었다고? 눈을 감고 상상해 보자!" },
@@ -1055,7 +1055,7 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         indoor: true,   // 실내: 밤·불꽃놀이 단추를 두지 않아요
         ambience: "공항 비행기 사람들",
-        model: { url: "./assets/walk/airport.glb?v=20261225l", edges: "./assets/walk/edges/icn-terminal.json?v=20261227d", parts: "./assets/walk/airport-movers.glb?v=20261225l", brightness: 0.85 },
+        model: { url: "./assets/walk/airport.glb?v=20261225l", edges: "./assets/walk/edges/icn-terminal.json?v=20261227e", parts: "./assets/walk/airport-movers.glb?v=20261225l", brightness: 0.85 },
         fragments: [
           { spot: "doors", title: "바다를 메운 땅 위의 공항", text: "인천국제공항은 2001년 3월 29일에 문을 열었어요. 영종도와 용유도 사이의 얕은 바다와 갯벌을 메워 넓은 땅을 만들고 그 위에 지었어요. 자동차는 높은 찻길을 타고 3층 출발층 문 앞까지 올라와 사람을 내려 줘요.", michu: "여기가 원래 바다였다니! 땅을 만든 거야?" },
           { spot: "counter", title: "체크인 카운터", text: "비행기를 타기 전에 먼저 카운터에서 여권을 보여 주고 큰 짐을 맡겨요. 짐은 벨트를 타고 비행기까지 옮겨지고, 우리는 자리 번호가 적힌 탑승권을 받아요. A부터 알파벳이 적힌 높은 기둥으로 카운터를 찾아요.", michu: "내 가방은 벨트 타고 먼저 출발! 비행기에서 다시 만나자." },
@@ -1102,7 +1102,7 @@ window.INCHEON_GO_WORLD = {
       map: { clearing: [126.510237, 37.358094, 126.511043, 37.358706], site: [[[126.510985,37.358185],[126.510891,37.358123],[126.510766,37.358094],[126.510626,37.358102],[126.510487,37.358146],[126.510368,37.358221],[126.510281,37.358317],[126.510237,37.358423],[126.510242,37.358527],[126.510295,37.358615],[126.510389,37.358678],[126.510514,37.358706],[126.510654,37.358698],[126.510792,37.358654],[126.510912,37.35858],[126.510999,37.358483],[126.511043,37.358377],[126.511038,37.358273]]] },
       // 걸어 보기: 코드로 만든 팔미도 장면 (tools/make_walk_palmido.py: OpenStreetMap 섬 모양·길 자리를 0.62 배로 줄이고, 꼭대기 건물들은 실제 크기, assets/walk/ATTRIBUTION.md)
       walk: {
-        model: { url: "./assets/walk/palmido.glb?v=20261226g", edges: "./assets/walk/edges/palmido-lighthouse.json?v=20261227d", parts: "./assets/walk/palmido-movers.glb?v=20261225l", brightness: 0.95 },
+        model: { url: "./assets/walk/palmido.glb?v=20261226g", edges: "./assets/walk/edges/palmido-lighthouse.json?v=20261227e", parts: "./assets/walk/palmido-movers.glb?v=20261225l", brightness: 0.95 },
         start: "start", startLook: "look", startPitch: .12,
         ambience: "섬 바닷가 갈매기 바람 파도",
         fragments: [
@@ -1137,7 +1137,7 @@ window.INCHEON_GO_WORLD = {
         start: "start", startLook: "gate", startPitch: .15,
         fwLift: 45,   // 불꽃놀이: 건물 위로 보이게 더 높이 쏘아요
         ambience: "차이나타운 골목 사람들",
-        model: { url: "./assets/walk/chinatown.glb?v=20261226g", edges: "./assets/walk/edges/paeru.json?v=20261227d", parts: "./assets/walk/chinatown-movers.glb?v=20261226g", town: "./assets/walk/paeru-town.glb?v=20261226g", detail: "./assets/walk/chinatown-detail.glb?v=20261226g", detailLite: "./assets/walk/chinatown-detail-lite.glb?v=20261225k", harbor: "./assets/walk/harbor.glb?v=20261225k", harborMap: "./assets/walk/harbor-map.webp?v=20261224a", detailFar: 150, harborDrop: [[553.7,75.3],[687.9,115.5],[679.6,137.0],[694.4,155.0],[714.9,151.5],[731.2,131.5],[752.9,131.2],[774.1,120.4],[798.5,153.1],[808.7,160.3],[823.9,160.9],[834.2,149.9],[834.5,99.7],[827.5,64.0],[808.6,40.4],[793.5,33.0],[772.1,30.5],[782.0,14.4],[782.3,-1.2],[766.9,-15.2],[746.7,-11.2],[734.1,9.1],[701.1,32.5],[663.7,28.5],[604.2,34.1],[590.0,30.5],[556.2,33.2],[550.2,40.5],[550.0,68.5]], detailPhone: true, brightness: 0.95 },
+        model: { url: "./assets/walk/chinatown.glb?v=20261226g", edges: "./assets/walk/edges/paeru.json?v=20261227e", parts: "./assets/walk/chinatown-movers.glb?v=20261226g", town: "./assets/walk/paeru-town.glb?v=20261226g", detail: "./assets/walk/chinatown-detail.glb?v=20261226g", detailLite: "./assets/walk/chinatown-detail-lite.glb?v=20261225k", harbor: "./assets/walk/harbor.glb?v=20261225k", harborMap: "./assets/walk/harbor-map.webp?v=20261224a", detailFar: 150, harborDrop: [[553.7,75.3],[687.9,115.5],[679.6,137.0],[694.4,155.0],[714.9,151.5],[731.2,131.5],[752.9,131.2],[774.1,120.4],[798.5,153.1],[808.7,160.3],[823.9,160.9],[834.2,149.9],[834.5,99.7],[827.5,64.0],[808.6,40.4],[793.5,33.0],[772.1,30.5],[782.0,14.4],[782.3,-1.2],[766.9,-15.2],[746.7,-11.2],[734.1,9.1],[701.1,32.5],[663.7,28.5],[604.2,34.1],[590.0,30.5],[556.2,33.2],[550.2,40.5],[550.0,68.5]], detailPhone: true, brightness: 0.95 },
         // 자유공원도 같은 장면이에요(아래 jayu-park 의 walk.scene). 맥아더 장군 동상은 지도 모형을 실제 자리·땅 높이에 세워요.
         neighbors: [{ id: "macarthur-statue", baseSpot: "mac-base", solid: true }],
         fragments: [
@@ -1202,7 +1202,7 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         ambience: "산꼭대기 바람 새소리 갈매기",
         solid: "nowalk-(stations|rail|props|city)",   // 풍경 조각이지만 역·기둥·집은 지나갈 수 없어요
-        model: { url: "./assets/walk/observatory.glb?v=20261226g", edges: "./assets/walk/edges/wolmi-observatory.json?v=20261227d", parts: "./assets/walk/observatory-movers.glb?v=20261225k", town: "./assets/walk/wolmi-town.glb?v=20261226g", brightness: 0.95 },
+        model: { url: "./assets/walk/observatory.glb?v=20261226g", edges: "./assets/walk/edges/wolmi-observatory.json?v=20261227e", parts: "./assets/walk/observatory-movers.glb?v=20261225k", town: "./assets/walk/wolmi-town.glb?v=20261227-w375", brightness: 0.95 },
         neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 1.35, dry: true }],
         fragments: [
           { spot: "f-peak", title: "월미산 꼭대기", text: "월미산은 높이 약 108 m의 작은 산이에요. 꼭대기에 서면 사방이 탁 트여서 인천항과 인천 시내, 서해 바다와 섬들이 한 바퀴 빙 둘러 보여요.", michu: "바깥 계단으로 전망대 꼭대기까지 올라가 보자!" },
@@ -1241,7 +1241,7 @@ window.INCHEON_GO_WORLD = {
         ],
         ambience: "월미도 바닷가 갈매기 바람 파도",
         solid: "nowalk-(stations|rail|props|city)",   // 풍경 조각이지만 역·기둥·집은 지나갈 수 없어요
-        model: { url: "./assets/walk/seatrain.glb?v=20261226f", edges: "./assets/walk/edges/wolmi-sea-train.json?v=20261227d", parts: "./assets/walk/seatrain-movers.glb?v=20261225k", town: "./assets/walk/wolmi-town.glb?v=20261226g", brightness: 0.95 },
+        model: { url: "./assets/walk/seatrain.glb?v=20261226f", edges: "./assets/walk/edges/wolmi-sea-train.json?v=20261227e", parts: "./assets/walk/seatrain-movers.glb?v=20261225k", town: "./assets/walk/wolmi-town.glb?v=20261227-w375", brightness: 0.95 },
         neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "wolmi-observatory", at: [-69.7, 746.5], lift: 93.65, clipR: 18 }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 1.35, dry: true }],
         fragments: [
           { spot: "f-park", title: "하늘을 달리는 바다열차", text: "월미바다열차는 2019년 10월 8일 문을 열었어요. 땅에서 7~18 m 높이의 철길 위로 월미도를 한 바퀴 도는 6.1 km 길이에요. 두 칸짜리 작은 열차는 전깃줄 없이 배터리로 달려요.", michu: "승강장에서 '바다열차 타기'를 눌러 봐! 맨 앞자리에 같이 타자." },
@@ -1274,7 +1274,7 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         ambience: "월미도 바닷가 갈매기 바람 파도 놀이공원",
         solid: "nowalk-(stations|rail|props|city)",   // 풍경 조각이지만 역·기둥·집은 지나갈 수 없어요
-        model: { url: "./assets/walk/themepark.glb?v=20261226g", edges: "./assets/walk/edges/wolmi-theme-park.json?v=20261227d", parts: "./assets/walk/themepark-movers.glb?v=20261225l", town: "./assets/walk/wolmi-town.glb?v=20261226g", brightness: 0.95 },
+        model: { url: "./assets/walk/themepark.glb?v=20261226g", edges: "./assets/walk/edges/wolmi-theme-park.json?v=20261227e", parts: "./assets/walk/themepark-movers.glb?v=20261225l", town: "./assets/walk/wolmi-town.glb?v=20261227-w375", brightness: 0.95 },
         neighbors: [{ id: "wolmi-observatory", at: [-69.7, 746.5], lift: 93.65, clipR: 18 }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 1.35, dry: true }],
         fragments: [
           { spot: "f-myland", title: "바닷가 놀이공원의 시작", text: "월미테마파크는 1992년 '마이랜드'라는 이름으로 문을 열었고, 2009년에 지금 이름으로 새로 열었어요. 바다 바로 앞에 있는 놀이공원이라 놀이기구를 타면 인천 앞바다와 오가는 배들이 한눈에 보여요." },
@@ -1378,7 +1378,7 @@ window.INCHEON_GO_WORLD = {
         fwLift: 35,   // 불꽃놀이: 가로수 위로 보이게 더 높이 쏘아요
         startTurn: 0.25,   // 첫 화면: 정문 간판과 가로수 길이 곧장 보이게
         ambience: "열린 공원 잔디밭 사람들",
-        model: { url: "./assets/walk/campmarket.glb?v=20261226g", edges: "./assets/walk/edges/camp-market.json?v=20261227d", parts: "./assets/walk/campmarket-movers.glb?v=20261225l", town: "./assets/walk/camp-town.glb?v=20261226g", brightness: 0.95 },
+        model: { url: "./assets/walk/campmarket.glb?v=20261226g", edges: "./assets/walk/edges/camp-market.json?v=20261227e", parts: "./assets/walk/campmarket-movers.glb?v=20261225l", town: "./assets/walk/camp-town.glb?v=20261226g", brightness: 0.95 },
         fragments: [
           { spot: "gate", title: "옛 정문과 '정지' 표지판", text: "광복 뒤 이곳은 오랫동안 미군 기지였어요. 정문에는 한글과 영어로 '정지 STOP'이라고 쓴 표지판이 서 있었고, 허락받은 사람만 들어갈 수 있었어요.", michu: "옛날엔 여기서 꼭 멈춰야 했대. 이제는 우리도 들어갈 수 있어!" },
           { spot: "wall", title: "허문 담장과 옛 사진", text: "높은 담장과 철조망 때문에 사람들은 80년 넘게 안을 볼 수 없었어요. 2019년부터 땅을 돌려받기 시작했고, 2020년 10월 처음으로 시민에게 문을 열었어요. 담장을 허문 자리에 옛 사진들을 걸어 두었어요.", michu: "사진 속에 옛날 공장이랑 기지 모습이 보여!" },
@@ -1473,7 +1473,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start", startLook: "front", startPitch: .10, startDistance: 8,
         ambience: "한옥 산 새소리 바람",
-        model: { url: "./assets/walk/dohobu.glb?v=20261226g", edges: "./assets/walk/edges/incheon-dohobu.json?v=20261227d", parts: "./assets/walk/dohobu-movers.glb?v=20261225k", town: "./assets/walk/dohobu-town.glb?v=20261226g", port: "dapdong", brightness: 0.95 },
+        model: { url: "./assets/walk/dohobu.glb?v=20261226g", edges: "./assets/walk/edges/incheon-dohobu.json?v=20261227e", parts: "./assets/walk/dohobu-movers.glb?v=20261225k", town: "./assets/walk/dohobu-town.glb?v=20261226g", port: "dapdong", brightness: 0.95 },
         fragments: [
           { spot: "d-hwado", title: "옛 지도를 보고 다시 지은 관아", text: "관아는 옛날의 관청이에요. 지금 둘러보는 건물들은 2001년에 인천시가 새로 지은 거예요. 조선 시대에 그린 지도 '화도진도'를 보고 객사와 동헌 같은 건물 일곱 채를 되살렸어요. 옛 모습과 똑같지는 않지만, 관아가 어떤 곳이었는지 느껴 볼 수 있어요.", michu: "옛날 지도 한 장이 이렇게 큰 집들을 다시 불러냈구나!" },
           { spot: "d-amun", title: "도호부가 뭘까?", text: "조선 시대에는 나라를 여러 고을로 나누어 다스렸어요. '도호부'는 그 가운데 꽤 큰 고을이에요. 옛 아문을 본떠 지은 이 이층 문은 관아의 정문이에요. '아문'이라고 불러요.", michu: "사또 납시오! 이층 누각이라 멀리서도 잘 보이겠다." },
@@ -1703,7 +1703,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start",
         ambience: "소래포구 어시장 사람들",
-        model: { url: "./assets/walk/sorae.glb?v=20261226g", edges: "./assets/walk/edges/sorae-port.json?v=20261227d", parts: "./assets/walk/sorae-movers.glb?v=20261226g", town: "./assets/walk/sorae-town.glb?v=20261226g", brightness: 0.95 },
+        model: { url: "./assets/walk/sorae.glb?v=20261226g", edges: "./assets/walk/edges/sorae-port.json?v=20261227e", parts: "./assets/walk/sorae-movers.glb?v=20261226g", town: "./assets/walk/sorae-town.glb?v=20261226g", brightness: 0.95 },
         fragments: [
           { spot: "train", title: "수인선 꼬마기차", text: "1937년부터 1995년까지 수원과 인천을 오가던 수인선 기차가 소래역에 섰어요. 철길 폭이 76.2cm로 좁아서 '꼬마기차'라고 불렀어요. 소금과 젓갈도 실어 날랐답니다.", michu: "칙칙폭폭! 이렇게 작은 기차에 사람도 짐도 가득 탔대!" },
           { spot: "museum", title: "소래역사관", text: "2012년 6월에 문을 연 남동구의 첫 공립박물관이에요. 소래갯벌, 소래포구, 소래염전, 수인선 협궤열차 네 가지 이야기로 사라져 가는 소래의 옛 모습을 모아 두었어요. 안에는 실제의 70% 크기로 다시 만든 협궤열차도 있어요.", michu: "붉은 벽돌 탑이 있는 건물이 역사관이야! 안에도 꼬마기차가 있대." },
@@ -1758,7 +1758,7 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         ambience: "항구 바다 갈매기 뱃고동 바람",
         solid: "nowalk-lock",   // 풍경 조각이지만 세워 둔 차·난간은 지나갈 수 없어요
-        model: { url: "./assets/walk/lock.glb?v=20261226g", edges: "./assets/walk/edges/incheon-lock.json?v=20261227d", parts: "./assets/walk/lock-movers.glb?v=20261225k", town: "./assets/walk/wolmi-town.glb?v=20261226g", brightness: 0.95 },
+        model: { url: "./assets/walk/lock.glb?v=20261226g", edges: "./assets/walk/edges/incheon-lock.json?v=20261227e", parts: "./assets/walk/lock-movers.glb?v=20261225k", town: "./assets/walk/wolmi-town.glb?v=20261227-w375", brightness: 0.95 },
         neighbors: [{ id: "wolmi-theme-park", at: [-842.9, 540.7] }, { id: "wolmi-observatory", at: [-69.7, 746.5], lift: 93.65, clipR: 18 }],
         fragments: [
           { spot: "f-elevator", title: "배를 위한 물 엘리베이터", text: "갑문은 문이 두 개 달린 커다란 물 상자(갑거)예요. 배가 들어오면 뒤쪽 문을 닫고, 물을 채우거나 빼서 배를 바깥 물 높이에 맞춰 올리거나 내려요. 높이가 같아지면 앞쪽 문을 열고 배가 나가요.", michu: "물이 빠지는 동안 큰 배가 천천히 내려가는 걸 지켜봐!" },
@@ -1824,7 +1824,7 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         startLook: "f-bell", startPitch: .1, startDistance: 7.5,
         ambience: "바다 바람 갈매기 물결 공원",
-        model: { url: "./assets/walk/ara.glb?v=20261226g", edges: "./assets/walk/edges/ara-waterway.json?v=20261227d", parts: "./assets/walk/ara-movers.glb?v=20261225k", town: "./assets/walk/ara-town.glb?v=20261226g", brightness: 0.95 },
+        model: { url: "./assets/walk/ara.glb?v=20261226g", edges: "./assets/walk/edges/ara-waterway.json?v=20261227e", parts: "./assets/walk/ara-movers.glb?v=20261225k", town: "./assets/walk/ara-town.glb?v=20261226g", brightness: 0.95 },
         neighbors: [{ id: "yeongjong-bridge", at: [-2295, 1564.5], sink: 3.6, clear: true }],   // 영종대교 모형을 실제 방향·거리(약 2.8 km)에 세워요
         fragments: [
           { spot: "f-name", title: "정서진이라는 이름", text: "정서진(正西津)은 '정확히 서쪽에 있는 나루'라는 뜻이에요. 서울 광화문에서 서쪽으로 곧장 가면 닿는 바닷가라는 뜻으로, 2011년에 붙인 이름이에요. 동해 강릉의 정동진과 짝을 이뤄요.", michu: "해 뜨는 정동진, 해 지는 정서진! 돌 위의 은빛 공은 해를 나타낸대." },
@@ -1850,9 +1850,59 @@ window.INCHEON_GO_WORLD = {
       center: [126.600236, 37.470162],
       height: 14,
       camera: { zoom: 18.0, pitch: 58, bearing: 0 },
-      // 코드로 직접 만든 모델(tools/make_emigration_museum.py). 원통 전시관 지름(약 34 m)·높이와 옆 동 크기는 사진·위성 사진으로 어림했어요.
-      model: { url: "./assets/emigration-museum/emigration-museum.glb?v=20261223a", fit: "none", recenter: false, groundShadow: false, brightness: 0.92 },
-      map: { clearing: [126.599638, 37.469577, 126.601068, 37.470712], site: [[[126.600445,37.4707],[126.600261,37.470712],[126.600057,37.470654],[126.599819,37.470528],[126.59969,37.470392],[126.59965,37.470242],[126.599638,37.469837],[126.599711,37.469697],[126.599834,37.469623],[126.599977,37.469593],[126.600394,37.469577],[126.600598,37.469599],[126.600819,37.469723],[126.601028,37.469959],[126.601068,37.470124],[126.601013,37.47025],[126.600588,37.470626]]] },
+      // 코드로 직접 만든 모델(tools/make_map_from_town.py emigration): 걸어보기와 같은 설계(tools/em_museum.py). 벽 자리는 공개 지도의 건물 윤곽과 위성 사진, 높이와 겉모습은 거리 사진을 보고 맞췄어요.
+      model: { url: "./assets/emigration-museum/emigration-museum.glb?v=20261227-w375", fit: "none", recenter: false, groundShadow: false, brightness: 0.92 },
+      map: { clearing: [126.599715, 37.469293, 126.601006, 37.470468], site: [[[126.599828, 37.470306], [126.599896, 37.470378], [126.600055, 37.47045], [126.600236, 37.470468], [126.600394, 37.470459], [126.600576, 37.470414], [126.600802, 37.470369], [126.600893, 37.470297], [126.600961, 37.470216], [126.600995, 37.470135], [126.601006, 37.469964], [126.601, 37.469711], [126.600915, 37.469621], [126.600813, 37.469585], [126.60074, 37.469531], [126.600728, 37.469293], [126.600162, 37.469293], [126.600162, 37.46972], [126.599851, 37.469842], [126.599822, 37.469766], [126.599783, 37.469757], [126.599715, 37.46982], [126.599715, 37.469968], [126.599817, 37.469982], [126.599817, 37.470144]]] },
+      // 걸어 보기: 박물관 안팎 1:1 장면 (겉·터 tools/em_museum.py + 안쪽 tools/make_walk_emigration.py + 월미도 동네 tools/make_town.py wolmi)
+      walk: {
+        start: "start", startLook: "look", startPitch: .06, startDistance: 6.5, cell: .4, area: [-705, 560, -395, 850], rooms: { dist: 3.6, poly: [[-534.8, 687.9], [-532, 694.1], [-528.4, 698.4], [-523.7, 701.6], [-517.3, 703.7], [-511.6, 703.8], [-505.1, 702.1], [-500.3, 699.1], [-496.3, 694.8], [-502.9, 694.8], [-503, 692], [-521.4, 691.9], [-521.4, 675.7], [-519, 675.5], [-518.9, 671.1], [-514.9, 670.1], [-510.6, 670.5], [-507.8, 661.5], [-509.9, 661], [-515.8, 660.7], [-520.6, 661.7], [-525.7, 664.1], [-530, 667.8], [-532.6, 671.5], [-534.5, 675.5], [-524.9, 675.6], [-524.8, 687.7]] },   // 월미도 동네를 함께 쓰되, 박물관 둘레만 잔칸으로 걸어요
+        ambience: "파도 소리 멀리 뱃고동",
+        model: { url: "./assets/walk/emigration.glb?v=20261227-w375", parts: "./assets/walk/emigration-movers.glb?v=20261227-w375", town: "./assets/walk/wolmi-town.glb?v=20261227-w375", port: "dapdong", open: "museum", brightness: 0.95 },
+        notebook: {
+          title: "📒 나의 이민 여권", storyLabel: "떠난 사람들 이야기", activityTitle: "🧳 배 타기 전에", stampDone: "여권 도장을 다 모았어! 이제 태평양도 건널 수 있어!", michu: "도장대와 안내판, 📷 표시를 찾아다녀 봐!", labelScale: 0.4,
+          intro: "120년 전 이민자가 되어 여권에 도장을 받으며 박물관을 걸어 보세요. 로비 계단으로 올라가 2층을 돌고, 둥근 계단으로 1층에 내려오면 돼요.",
+          stamps: [
+            { id: "doc", name: "출국 서류", at: "n-doc", info: "나라 밖으로 나가려면 '집조'라는 여권이 있어야 했어요. 1902년에 만든 관청 '유민원'이 집조를 내주었어요.", q: "그때 여권을 부르던 말은 무엇일까요?", options: ["집조", "호패", "어음", "암행"], answer: 0, hint: "안내판에 두 글자로 적혀 있어.", michu: "내 여권에도 도장 쾅!" },
+            { id: "ship", name: "신체검사와 승선", at: "n-ship", info: "일본 나가사키에서 신체검사를 받고, 합격한 102명만 갤릭호에 탔어요.", q: "제물포를 떠난 121명 가운데 갤릭호에 탄 사람은 몇 명일까요?", options: ["102명", "121명", "64명", "19명"], answer: 0, hint: "열아홉 명은 되돌아와야 했어.", michu: "건강해야 배를 탈 수 있었구나." },
+            { id: "farm", name: "농장의 하루", at: "n-farm", info: "농장에서는 이름 대신 번호로 불렸어요. 그 번호표를 목에 걸고 품삯을 받았어요.", q: "하와이 농장에서 기르던 것은 무엇일까요?", options: ["사탕수수", "인삼", "포도", "녹차"], answer: 0, hint: "설탕을 만드는 풀이야.", michu: "내 이름은 번호가 아니라 미추야!" },
+            { id: "class", name: "한인학교 수업", at: "n-school", info: "하와이 한인들은 학교를 세워 아이들에게 우리말과 우리 역사를 가르쳤어요.", q: "이 교실 칠판에 적힌 글자는 어느 나라 글자일까요?", options: ["한글", "영어 알파벳", "일본 가나", "한자"], answer: 0, hint: "가, 나, 다…", michu: "나도 매일 배우는 글자야!" },
+            { id: "home", name: "고향에 보낸 마음", at: "n-home", info: "하와이 동포의 성금이 바탕이 되어 1954년 인천에 인하공과대학이 문을 열었어요.", q: "'인하'라는 이름은 어디에서 따왔을까요?", options: ["인천과 하와이", "인삼과 하늘", "인왕산과 하회마을", "인도와 하얼빈"], answer: 0, hint: "두 곳의 첫 글자를 이어 봐.", michu: "바다 건너에서도 고향을 잊지 않았어." },
+          ],
+          stories: [
+            { id: "y1902", year: "1902년", at: "y-1902", title: "눈물로 헤어진 겨울", text: "1902년 12월 22일은 월요일이었어요. 추운 겨울 제물포 부두에서 가족과 헤어진 사람들은 이틀 동안 바다를 건너 나가사키에 닿았어요.", michu: "언제 다시 만날지 몰랐을 거야." },
+            { id: "y1919", year: "1919년", at: "y-1919", title: "바다 건너의 독립운동", text: "3·1 운동 소식이 전해지자 미국의 한인들은 품삯을 아껴 독립 자금을 모았어요. 외국 사람들에게 우리 사정을 알리고, 군인을 기르기도 했어요.", michu: "멀리 있어도 마음은 하나였어." },
+            { id: "y1921", year: "1921년", at: "y-1921", title: "멕시코에서 다시 쿠바로", text: "멕시코 농장의 일이 끊기자 1921년 한인 약 300명이 쿠바로 다시 옮겨 갔어요. 낯선 섬에서도 우리말 학교를 열었어요.", michu: "두 번이나 새로 시작한 거네." },
+            { id: "y1937", year: "1937년", at: "y-1937", title: "열차에 실려 간 고려인", text: "연해주에 살던 한인들은 1937년 강제로 기차에 태워져 중앙아시아의 허허벌판으로 보내졌어요. 맨손으로 땅을 일군 이들의 후손을 '고려인'이라고 불러요.", michu: "얼마나 춥고 무서웠을까…" },
+            { id: "y1963", year: "1963년", at: "y-1963", title: "독일로 간 광부와 간호사", text: "1963년부터 광부들이, 뒤이어 간호사들이 독일로 일하러 갔어요. 땅속과 병원에서 번 돈을 고향의 가족에게 보냈어요.", michu: "고마운 분들이야. 꾸벅!" },
+            { id: "y2003", year: "2003년", at: "y-2003", title: "100년을 기념하며", text: "2003년은 하와이 이민 100주년이었어요. 이 해를 기념해 짓기로 한 박물관이 2008년 이 자리에 문을 열었어요. 전시실의 사진과 편지, 책은 동포들이 기증한 것이 많아요.", michu: "로비 벽의 이름판은 물건을 보내 준 분들의 이름이래." },
+          ],
+          carry: [
+            { id: "bag", name: "이삿짐 나르기", emoji: "🧳", item: "bundle", from: "c-bag", to: "c-bag-to", toName: "갤릭호 안", start: "🧳 보따리 들기", hint: "보자기에 싼 이삿짐이야! 나무 발판을 지나 갤릭호 안의 짐 쌓는 곳까지 나르자.", title: "🧳 짐 싣기 완료!", text: "이불과 옷, 씨앗과 책. 먼 길을 떠나는 사람들은 작은 보따리에 살림을 모두 담았어요." },
+            { id: "letter", name: "사진 편지 배달", emoji: "✉️", item: "letter", from: "c-letter", to: "c-letter-to", toName: "1층 로비 안내대", start: "✉️ 편지 들기", hint: "하와이에서 온 사진 편지야! 둥근 계단으로 1층에 내려가서, 전시실을 지나 로비 안내대까지 배달하자.", title: "✉️ 편지 배달 완료!", text: "편지도 배를 타고 여러 날 걸려 태평양을 건넜어요. 사진 한 장과 편지가 가족을 이어 주는 하나뿐인 끈이었지요." },
+          ],
+          photos: [
+            { id: "front", name: "박물관 정문", at: "p-front", text: "휘어진 회색 벽과 주황빛 쇠 기둥이 보이는 박물관 정문." },
+            { id: "hull", name: "갤릭호 뱃전", at: "p-hull", text: "'S.S. Gaelic'이라고 적힌 갤릭호의 뱃전." },
+            { id: "port", name: "둥근 창 복도", at: "p-port", text: "둥근 창으로 햇빛이 드는 붉은 복도." },
+            { id: "round", name: "둥근 전시실", at: "p-round", text: "바닥 둘레에 돌을 두른 둥근 전시실." },
+          ],
+        },
+        fragments: [
+          { spot: "gate", title: "떠난 사람들을 기억하는 집", text: "2003년은 우리나라 사람들이 하와이로 처음 떠난 지 100년이 되는 해였어요. 이를 기념해 2008년 6월, 첫 이민선이 떠난 도시 인천에 우리나라 첫 이민사 박물관이 문을 열었어요.", michu: "휘어진 회색 벽이 커다란 배의 옆구리 같지 않아?" },
+          { spot: "world", title: "세계로 뻗은 선", text: "로비 벽의 세계 지도에는 우리나라에서 여러 나라로 뻗어 나간 길이 그려져 있어요. 살던 나라를 떠나 다른 나라로 옮겨 가 사는 일을 '이민'이라고 해요.", michu: "너라면 어느 나라에서 살아 보고 싶어?" },
+          { spot: "time", title: "100년이 넘는 연표", text: "2층 복도의 유리판에는 1860년대 연해주로 간 농민부터 오늘날까지의 이야기가 차례로 적혀 있어요. 가난과 전쟁을 피해, 때로는 나라를 되찾기 위해 사람들은 먼 길을 떠났어요.", michu: "할머니 할아버지가 태어나신 해도 찾아보자!" },
+          { spot: "open", title: "배가 드나들던 제물포", text: "1883년 항구가 열리자 제물포에는 외국 배와 상인이 몰려들었어요. 탁자 위의 땅 모형은 그때의 항구 마을을 작게 만든 거예요. 이 항구에서 첫 이민선이 떠났어요.", michu: "모형 속 언덕이 지금의 자유공원이야!" },
+          { spot: "recruit", title: "하와이로 갈 사람을 찾습니다", text: "1902년, 거리에 하와이에서 일할 사람을 모은다는 글이 붙었어요. 날씨가 좋고 일한 값을 미국 돈으로 준다고 적혀 있었지요. 이민을 맡은 관청 '유민원'은 떠나는 사람에게 여권을 만들어 주었어요.", michu: "흰 덧문이 달린 집은 사람을 모으던 데쉴러의 집을 본뜬 거야." },
+          { spot: "gaelic", title: "갤릭호에 오르다", text: "1902년 12월 22일, 121명이 제물포에서 배를 탔어요. 일본 나가사키에서 신체검사를 받은 뒤 102명이 갤릭호로 갈아타고 태평양을 건너, 1903년 1월 13일 하와이 호놀룰루에 닿았어요.", michu: "떨어진 19명은 얼마나 속상했을까…" },
+          { spot: "ports", title: "예순네 번의 뱃길", text: "1905년까지 배가 64번 오가며 7,415명이 하와이로 갔어요. 둥근 창은 배의 창문을, 바닥의 네모 유리는 떠난 배와 사람들의 기록을 떠올리게 해요.", michu: "창밖이 온통 바다뿐이었을 거야." },
+          { spot: "farm", title: "사탕수수밭의 하루", text: "하와이에 간 사람들은 주로 사탕수수 농장에서 일했어요. 뜨거운 햇볕 아래 새벽부터 일하고, 이름 대신 목에 건 번호로 불렸어요. 농장에서 살던 나무집과 부엌살림도 찾아보세요.", michu: "사탕수수 잎은 칼처럼 날카로워. 눈으로만 보자!" },
+          { spot: "bride", title: "사진만 보고 떠난 신부", text: "1910년부터 1924년까지 약 700명의 여성이 사진만 주고받은 신랑을 찾아 하와이로 갔어요. '사진신부'라고 불린 이들은 가족을 돌보고 일하며 한인 사회의 든든한 기둥이 되었어요.", michu: "사진보다 훨씬 나이 든 신랑이 마중 나온 일도 많았대." },
+          { spot: "school", title: "바다 건너 한글 교실", text: "하와이의 한인들은 어려운 살림에도 학교부터 세웠어요. 아이들은 낮은 나무 책상에 앉아 우리말과 역사를 배웠어요. 어른들은 품삯을 모아 독립운동을 도왔어요.", michu: "칠판에 '가나다'가 적혀 있어. 같이 읽어 볼까?" },
+          { spot: "mexico", title: "가시 돋친 밭, 에네켄", text: "1905년에는 1,033명이 멕시코로 떠났어요. 밧줄 재료인 '에네켄' 농장에서 가시에 찔려 가며 힘들게 일했고, 일부는 다시 쿠바로 옮겨 갔어요.", michu: "약속과 다른 힘든 일이었대. 그래도 서로 도우며 이겨 냈어." },
+          { spot: "names", title: "흩어졌지만 이어진 사람들", text: "벽 가득 이어진 줄은 바다를 건넌 사람들의 이름을 떠올리게 해요. 나라 밖에 흩어져 살면서도 뿌리를 잊지 않는 사람들을 '디아스포라'라고 불러요.", michu: "긴 의자에 앉아 가운데 마당도 내다봐." },
+          { spot: "inha", title: "인천의 '인', 하와이의 '하'", text: "하와이 동포들은 모은 돈을 고향의 배움터를 세우는 데 보냈어요. 그렇게 1954년 문을 연 학교가 지금의 인하대학교예요. 이름은 인천과 하와이의 첫 글자를 땄어요.", michu: "둥근 방 바닥 둘레를 한 바퀴 돌아 보자!" },
+        ],
+      },
     },
     {
       id: "landing-memorial",

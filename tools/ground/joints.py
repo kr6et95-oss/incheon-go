@@ -72,6 +72,9 @@ dil=lambda m,r:cv2.dilate(m.astype(np.uint8),disk(r))>0
 # 바닥 경계 다시 그리기 (tools/check/ground_joints.py 로 옮겨요)
 # 1) 번진 세모(옛 장면의 시멘트→풀 번짐)를 화소마다 갈라 또렷한 두 바닥으로  2) 톱니·계단꼴 경계 펴기  3) 길이 만나는 오목한 모서리를 둥글게  → 덮는 조각과 새 경계줄
 UP=2
+def clipr(g,a,b,c,d):
+    try: return shapely.clip_by_rect(g,a,b,c,d)
+    except Exception: return shapely.intersection(shapely.make_valid(g),shapely.box(a,b,c,d))
 def pixcol(g,who,x0,z0):
     H,W=who.shape; j,i=np.meshgrid(np.arange(W),np.arange(H)); m=who>=0; t=who[m]; T=g.T[t]; px=x0+(j[m]+.5)*S; pz=z0+(i[m]+.5)*S
     A=T[:,0]; b=T[:,1]-A; c=T[:,2]-A; Dn=b[:,0]*c[:,2]-b[:,2]*c[:,0]; Dn=np.where(np.abs(Dn)<1e-9,1e-9,Dn); u=((px-A[:,0])*c[:,2]-(pz-A[:,2])*c[:,0])/Dn; v=(b[:,0]*(pz-A[:,2])-b[:,2]*(px-A[:,0]))/Dn; w=np.stack([1-u-v,u,v],1).clip(0,1); C=(g.col[t][:,:,:3]*w[:,:,None]).sum(1)
@@ -271,7 +274,7 @@ def redo(g,s,only=None):
         cv=np.zeros((W,W),np.uint8)   # 두 판이 겹쳐 갈래 그림에서 빠져 있던 자리: 실제로 맨 위에 보이는 바닥으로 채워요(조각은 깔지 않아요)
         for i in range(5):
             if not len(g.U[i]): continue
-            u=shapely.clip_by_rect(g.U[i][g._ut[i].query(shapely.box(X,Z_,X+W*S,Z_+W*S))],X,Z_,X+W*S,Z_+W*S); u=[p for p in u if not p.is_empty]
+            u=clipr(g.U[i][g._ut[i].query(shapely.box(X,Z_,X+W*S,Z_+W*S))],X,Z_,X+W*S,Z_+W*S); u=[p for p in u if not p.is_empty]
             if u: cv|=rf.rasterize(u,out_shape=(W,W),transform=Affine(S,0,X,0,S,Z_),fill=0,default_value=1,all_touched=True,dtype=np.uint8)
         nc=cv2.morphologyEx(((cv==0)&(n>=0)&(r["who"]>=0)&dil(r["rm"],6)&~dil(r["ob"],1)).astype(np.uint8),cv2.MORPH_OPEN,disk(1))>0; g._nc=getattr(g,"_nc",0)+nc[M:-M,M:-M].sum()*S*S
         cc=ch.copy(); cc[:M]=cc[-M:]=0; cc[:,:M]=cc[:,-M:]=0

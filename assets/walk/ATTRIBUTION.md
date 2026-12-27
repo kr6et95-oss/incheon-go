@@ -220,3 +220,4 @@
 - 겉모습(벽 색·재료·층수·창·간판 이름·보도 폭·가로등·울타리): 거리 사진(2025~2026)과 위성사진을 눈으로만 보고 적은 기록(`tools/data/looks_harbor.json`, `looks_sinheung.json`)이에요. 사진은 저장소에 넣지 않았어요. 간판의 전화번호·사람 이름은 적지 않았어요.
 - 어림: 거리 사진이 없는 골목 안쪽 집의 벽 색, 헌책방과 성냥마을박물관 안의 가구 배치(실제 전시와 달라요), 신흥중학교 본관 남쪽 벽·체육관 벽·건물 안. 성냥갑 그림은 이 장면을 위해 새로 그린 색 면이에요.
 - 신흥중학교 남쪽 물길 쪽은 지도의 길 자리가 위성사진보다 약 6 m 북쪽으로 당겨져 있어, 위성사진에 맞춰 내렸어요.
+- 한국이민사박물관(emigration.glb, emigration-movers.glb, wolmi-town.glb): `tools/em_museum.py`(겉·터) + `tools/make_walk_emigration.py`(안쪽) + `tools/make_town.py wolmi`(동네). 방 배치와 패널 제목은 박물관이 공개한 온라인 관람을 보고 맞췄고, 패널 그림과 작은 글(mural-em1.webp, mural-em2.webp)은 `tools/make_mural_emigration.py` 로 새로 그린 것이라 실제 전시 사진이 아니에요.
