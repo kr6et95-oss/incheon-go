@@ -12,6 +12,7 @@ from shapely.prepared import prep
 from shapely import affinity
 from glbkit import Mesh
 import bd_rooms as RM
+import dongin_station as DS
 from townkit import V, M, Fr, PL, ST, ring_cw, out_n, shade, tint, bush_mark
 HERE = os.path.dirname(os.path.abspath(__file__))
 sstep = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((np.asarray(x, float) - a) / (b - a), 0, 1))
@@ -76,11 +77,11 @@ class Site:
         s.keep = [s.yard]; s.edge = []; s.trees = []; s.mesh = None
         R = json.load(open(os.path.join(HERE, "data", "real_harbor.json"), encoding="utf-8"))["b"]; s.R = R; s.poly = lambda i: Polygon(R[i][7]).buffer(0)
         s.head = Polygon([(1191.9, -25.5), (1222.1, -53.4), (1233.5, -41.5), (1206.6, -9.8)])
-        own = [13531, 13524, 13668, 13519, 4709, 4708, 4707, 4713, 4712, 4711, 4350, 4352, 4789] + [i for i, b in enumerate(R) if CORR.buffer(-1.5).intersects(Polygon(b[7]).buffer(0)) and Polygon(b[7]).buffer(0).intersection(CORR).area > .35 * Polygon(b[7]).buffer(0).area]
-        s.nobuild = unary_union([s.poly(i).buffer(-.6) for i in own] + [s.head.buffer(-.5), Polygon([(1301, 62), (1317, 47.5), (1331.5, 63.5), (1315.5, 78)]), CORR.difference(BR).buffer(-2.2)]); s.solid = unary_union([s.poly(i) for i in own if i not in (4350, 13531)] + [s.head, Polygon([(1300, 62), (1317, 46.5), (1332.5, 63.5), (1315.5, 79)]), Polygon([(1586, 297), (1597, 293), (1599, 298), (1588, 302)]), CORR.difference(BR)]); s.solid = s.solid.difference(unary_union(RM.ROOMS)); s.nobuild = unary_union([s.nobuild] + [q.buffer(.4) for q in RM.ROOMS])
+        own = [10369, 13531, 13524, 13668, 13519, 4709, 4708, 4707, 4713, 4712, 4711, 4350, 4352, 4789] + [i for i, b in enumerate(R) if CORR.buffer(-1.5).intersects(Polygon(b[7]).buffer(0)) and Polygon(b[7]).buffer(0).intersection(CORR).area > .35 * Polygon(b[7]).buffer(0).area]
+        s.nobuild = unary_union([s.poly(i).buffer(-.6) for i in own] + [s.head.buffer(-.5), Polygon([(1301, 62), (1317, 47.5), (1331.5, 63.5), (1315.5, 78)]), CORR.difference(BR).buffer(-2.2)]); s.solid = unary_union([s.poly(i) for i in own if i not in (4350, 13531)] + [s.head, Polygon([(1300, 62), (1317, 46.5), (1332.5, 63.5), (1315.5, 79)]), Polygon([(1586, 297), (1597, 293), (1599, 298), (1588, 302)]), CORR.difference(BR)]); s.solid = s.solid.difference(unary_union(RM.ROOMS + DS.ROOMS)); s.nobuild = unary_union([s.nobuild] + [q.buffer(.4) for q in RM.ROOMS])
         # 바닥 구역: 북광장·역 앞마당·학교 앞 보도·공사터·빈터·주차장(하늘 사진에서 읽은 자리)
         s.cz = dict(pgr=("#5f9a82", "asph2"), por=("#c9a45e", "asph2"), prd=("#b06a56", "asph2"), fcrt=("#838486", "asph2"), gplz=("#b9bab8", "slab"), isl=("#7f9a4c", "turf"), mpl=("#a4a094", "bpave"), npl=("#b4765c", "bpave"), gpl=("#b3aba0", "slab"), spl=("#c9b19c", "slab"), swalk=("#bab5a9", "slab"), nyard=("#a3a097", "asph2"), site=("#b79a72", "stucco"), vlot=("#8f8f5c", "turf"), embl=("#d3c9b2", "slab"), hedge=("#6f8a45", "turf"))
-        s.emb = [Polygon([(1258.4, -157.3), (1277.9, -173.9), (1297.4, -158.8), (1277.9, -141.4)]), Polygon([(1230.2, -134.5), (1249.4, -150.6), (1269.0, -133.0), (1249.6, -116.6)])]; hd = Polygon([(1216.4, -113.8), (1220.0, -117.5), (1291.5, -51.0), (1287.0, -47.5)]).difference(CORR.buffer(.4)).buffer(0)
+        s.emb = [Polygon([(1258.4, -157.3), (1277.9, -173.9), (1297.4, -158.8), (1277.9, -141.4)]), Polygon([(1230.2, -134.5), (1249.4, -150.6), (1269.0, -133.0), (1249.6, -116.6)])]; hd = Polygon([(1216.4, -113.8), (1220.0, -117.5), (1291.5, -51.0), (1287.0, -47.5)]).difference(CORR.buffer(.4)).difference(DS.quad4(DS.FS, 6.4, 16.6, -92, -74)).buffer(0)
         z = [("mpl", LineString(MKT).buffer(3.3, cap_style=2)), ("isl", Point(1181.2, 8.2).buffer(4.2)), ("gplz", Polygon([(1210.4, 47.0), (1213.0, 44.4), (1228, 42.5), (1246.5, 50.4), (1240.0, 57.0), (1228, 69.4), (1217, 66), (1212, 55)])), ("gplz", Polygon([(1192, 42), (1200, 50), (1204, 57), (1203, 61), (1194, 54), (1189, 46)])),
              ("fcrt", Polygon([(1168, 3), (1176, -3), (1186, 6), (1196, 13), (1207, 20), (1222, 28.5), (1243, 35), (1262, 40.5), (1268, 47), (1247, 51), (1240, 58), (1228, 70), (1216, 68), (1204, 66), (1186, 48), (1172, 28), (1164, 14)]))] + [("hedge", hd)] + [("embl", q) for q in s.emb] + [("npl", Polygon([(1217.9, -143.8), (1268.9, -206.8), (1326.0, -142.0), (1352.0, -112.0), (1362.0, -98.0), (1330.0, -68.0), (1291.0, -52.0), (1250.9, -107.8)]).buffer(1.5)), ("gpl", Polygon([(1196.0, -141.0), (1217.9, -143.8), (1251.5, -108.0), (1292.0, -52.0), (1284.0, -44.0), (1240.0, -90.0)]).buffer(1.0)),
              ("spl", Polygon([(1160, -44), (1176, -50), (1194, -30), (1212, -8), (1216, 6), (1230, 24), (1243, 30), (1258, 32), (1262, 44), (1236, 48), (1206, 40), (1172, 8)])), ("parking", Polygon([(1320, 101), (1344, 87), (1391, 140), (1367, 158)])), ("vlot", Polygon([(1392, 138), (1398, 130), (1459, 212), (1440, 222), (1420, 190)]).difference(CORR.buffer(.5))),
@@ -90,7 +91,7 @@ class Site:
         # 창영초 정문 앞 색칠한 어린이보호구역 길(초록·주황·붉은 칠)
         pt_ = [("pgr", Polygon([(1836.4, 424.6), (1843.2, 423.6), (1841.6, 433.0), (1834.0, 431.6)])), ("por", Polygon([(1831.6, 423.4), (1836.4, 424.6), (1834.0, 431.6), (1829.6, 430.2)])), ("prd", Polygon([(1829.6, 430.2), (1834.0, 431.6), (1837.4, 432.3), (1834.6, 440.0), (1826.6, 437.4)])), ("prd", Polygon([(1833.6, 415.0), (1838.4, 416.2), (1836.4, 424.6), (1831.6, 423.4)]))]; pu_ = unary_union([g_ for _, g_ in pt_]).buffer(.01)
         z = pt_ + [(k, g_.difference(pu_) if k == "swalk" else g_) for k, g_ in z]
-        s.areas = [(k, list(q.exterior.coords)) for k, g_ in z for q in polys(g_)] + s.areas; s.kindmap = {k: k for k in s.cz}; s.clear = unary_union(RM.ROOMS + [g_ for k, g_ in z if k not in ("parking", "vlot", "nyard")] + [LineString([(1592, 314), (1606, 317), (1619, 320), (1643, 322.5), (1653, 323), (1664, 320)]).buffer(3.2)]).buffer(.5)
+        s.areas = [(k, list(q.exterior.coords)) for k, g_ in z for q in polys(g_)] + s.areas; s.kindmap = {k: k for k in s.cz}; s.clear = unary_union(RM.ROOMS + DS.ROOMS + [g_ for k, g_ in z if k not in ("parking", "vlot", "nyard")] + [LineString([(1592, 314), (1606, 317), (1619, 320), (1643, 322.5), (1653, 323), (1664, 320)]).buffer(3.2)]).buffer(.5)
         s.sidecut = Polygon([(1166, 2), (1176, -3), (1196, 13), (1222, 28.5), (1262, 40.5), (1268, 47), (1247, 51), (1240, 58), (1229, 71), (1204, 72), (1184, 56), (1160, 20)]); s.nopole = unary_union([CORR.buffer(1), s.yard.buffer(3), s.head.buffer(6), s.clear])
     def base(s, x, z):
         x, z = np.asarray(x, float), np.asarray(z, float); h = s.H(x, z); return h
@@ -171,7 +172,8 @@ def railway(k):
     for c in runs(body):
         for a, b in split(c, 4.0):
             f, L = k.fr(a, b); x_, z_ = f.uv(L / 2, 0); ya, yb = deck_y(*a), deck_y(*b); y1 = (ya + yb) / 2; g0 = min(hf(*f.uv(0, .4)), hf(*f.uv(L, .4)), hf(*f.uv(L / 2, .4))) - .5; se = side_of((x_, z_), SE_) > 0; north = f.n[0] > 0
-            sta = x_ < 1330
+            sta = x_ < 1330; q_ = np.array([x_, z_]) - DS.A_; hx_, hz_ = float(q_ @ DS.FS.t), float(q_ @ DS.FS.n)
+            if -84 < hz_ < -36 and (DS.HX0 - .8 < hx_ < DS.HX1 + .8 if hz_ > -60 else DS.LX0 - .3 < hx_ < DS.LX1 + .3): g0 = 3.62      # 동인천역 맞이방이 둑 속에 있어요
             if se or x_ > 1484 and not north:                                   # 다리 남동쪽과 참외전로 북쪽: 네모 칸이 파인 크림빛 콘크리트 벽
                 f.box(G, 0, L, g0, y1 + .05, -.5, -.18, shade(cream, .10), skip="bd"); f.box(G, 0, .55, g0, y1 - .5, -.2, .0, cream, skip="bd"); f.box(G, 0, L, y1 - .75, y1 + .10, -.2, .04, cream, skip="b"); f.box(G, 0, L, g0, g0 + 1.15, -.2, .0, cream, skip="bd")
             elif sta and north: f.box(G, 0, L, g0, y1 + .05, -.5, .0, conc, skip="bd"); f.box(G, 0, L, y1 - .22, y1 + .10, -.1, .12, conc2, skip="b")
@@ -180,7 +182,7 @@ def railway(k):
             hb = 1.5 if pl else 2.6; f.box(D, -.07, .07, y1, y1 + hb + .1, -.08, .06, grey, skip="d")
             if pl: [f.box(D, 0, L, y1 + h_, y1 + h_ + .06, -.03, .03, grey) for h_ in (.5, 1.0, 1.45)]
             else: f.box(G, 0, L, y1 + .1, y1 + hb, -.05, .03, clear if (se or x_ > 1480) else M("#a3a9a8", "rib"), skip="d"); f.box(D, 0, L, y1 + hb, y1 + hb + .12, -.08, .06, rust if x_ > 1470 else grey, skip="d")
-            if sta and north and rng.random() < .75: ivy(k, f, .2, L - .2, g0 + .5, y1 - .3, rng)
+            if sta and north and rng.random() < .75 and g0 < 3: ivy(k, f, .2, L - .2, g0 + .5, y1 - .3, rng)
     # 다리 덱: 밑판·옆면(흰 골판에 물결 무늬)·방음벽
     dk = CORR.intersection(BR); cen = dk.centroid; yd = deck_y(cen.x, cen.y); soff = yd - 1.25
     k.slab(dk.buffer(-.02), yd - .62, yd - .15, M("#4d4740", "stucco"), bottom=True)
@@ -299,10 +301,42 @@ def station(k, S):
         for x in np.arange(2.4, L - .6, 1.9): f.box(D, x - .06, x + .06, H + .5, yt - .5, -.28, .05, PL("#d8dbdb"))
     k.flat(T, yt, M("#8f8d84", "slab"))
     b0 = c0 + u * 26; Q = Polygon([tuple(b0 + u * a + v * b) for a, b in ((-6, -6), (6, -6), (6, 6), (-6, 6))]); k.slab(Q, H - .5, H + 3.4, cream, top=M("#8f8d84", "slab")); b1 = c0 + u * 40 + v * 2; Q = Polygon([tuple(b1 + u * a + v * b) for a, b in ((-7, -8), (7, -8), (7, 7), (-7, 7))]); k.slab(Q, H - .5, H + 2.2, M("#c9c7bd", "stucco"), top=M("#5f9bc4", "rib"))
-    head_house(k, S, g0, wp, teal)
+    head_house(k, S, g0, wp, teal); exit4(k)
+def vine(k, f, rng, x0, x1, y0, y1):
+    """벽에 얇게 붙어 옆으로 번진 담쟁이: 작은 잎 뭉치를 고르지 않게 흩어요"""
+    from glbkit import bush_mark
+    for _ in range(int(10 + 14 * (x1 - x0) * (y1 - y0))):
+        t = rng.random() ** 1.5; x = x0 + (x1 - x0) * t; y = (y0 + y1) / 2 + (y1 - y0) * (rng.random() - .5) * (1 - .75 * t); q = f.p(x, y, .05); bush_mark(k.G, q[0], q[1], q[2], rng.uniform(.13, .24), "shrub", .5)
+def exit4(k):
+    """북광장 쪽 4번 출구: 회색 콘크리트 건물과 흰 차양(2025년 8월 거리사진). 옛 이름 '축현역'이 벽에 붙어 있어요"""
+    k.W.fences.append([round(float(v), 2) for v in (*DS.FS.uv(DS.GX, DS.HZ0), *DS.FS.uv(DS.GX, DS.HZ1))] + [-.5, 3.2])      # 개찰구 줄: 교통카드 없이는 못 지나가요
+    G, D, W, hf = k.G, k.D, k.W, k.hf; f = Fr(DS.FS.uv(15.6, DS.LZ0), -DS.FS.t, -DS.FS.n); L = 8.3; g0 = .1; dp = 5.7; con, con2 = M("#b7b3aa", "stucco"), M("#a7a39a", "stucco"); H = 10.4      # f: 북광장에서 볼 때 왼쪽(남동) 끝이 0
+    f.box(G, 0, 1.7, g0 - .5, H, -.35, .0, con, skip="d"); f.box(G, 1.7, L, 3.25, H, -.35, .0, con, skip=""); f.box(G, -.35, .0, g0 - .5, H + .55, -dp, .55, con2, skip="d"); f.box(G, 0, L, 3.4, H, -dp, -dp + .3, con, skip="")
+    for x0 in (L - .3,): f.box(G, x0, x0 + .3, g0 - .5, H, -dp, .0, con, skip="d"); f.box(G, L - 1.3, L, H, H + .5, -1.6, -.4, con2)
+    k.flat(Polygon([f.uv(0, 0), f.uv(L, 0), f.uv(L, -dp), f.uv(0, -dp)]), H - .3, M("#8f8d84", "slab")); [f.box(D, 1.9, 2.0, 3.9 + .3 * i, 4.1 + .3 * i, .0, .05, PL("#8d9296")) for i in range(9)]; f.box(D, 2.1, 5.2, 4.3, 7.4, .0, .05, PL("#9c9a94")); f.box(D, 2.2, 5.1, 4.4, 7.3, .05, .07, PL("#8a8f93")); [f.box(D, x, x + .05, 4.4, 7.3, .07, .1, PL("#b9bdbf")) for x in (3.1, 4.1)]
+    # 차양과 유리문
+    wh, dk = PL("#eceeee"), PL("#33383c"); f.box(G, 1.0, L + .15, 3.05, 4.0, .0, 2.3, wh, skip=""); W.sign(f, 3.0, 3.53, 2.315, 2.7, .72, "동인천역", ("#eceeee", "#1b1d1f")); W.sign(f, 5.35, 3.62, 2.315, 1.7, .32, "Dongincheon Sta.", ("#eceeee", "#1b1d1f")); W.sign(f, 7.35, 3.55, 2.315, 1.5, .5, "4 출입구", ("#eceeee", "#1b1d1f")); [k.cyl(*f.uv(x, 2.05), .11, .11, g0 - .3, 3.05, wh, n=10) for x in (1.25, L - .15)]
+    for x0, x1 in ((1.7, 4.2), (4.9, 8.0)):                                           # 유리문 두 무리(가운데 두 짝은 열려 있어요)
+        n = 3 if x1 - x0 < 2.8 else 4; w = (x1 - x0) / n; f.box(G, x0, x1, 2.55, 3.25, -.3, -.02, PL("#4b5257"), skip=""); [f.box(D, x0 + w * i - .035, x0 + w * i + .035, g0, 2.55, -.2, -.1, dk, skip="") for i in range(n + 1) if not (n == 4 and i == 2)]
+        for i in range(n):
+            if (n == 3 and i == 1) or (n == 4 and i in (1, 2)): continue
+            k.F.quad(f.uv(x0 + w * i + .03, -.15), f.uv(x0 + w * (i + 1) - .03, -.15), g0 + .06, 2.52, M("#4f6266", "plain"), "wide", n=1, ch=2.46, seed=3 + i, sash="black"); f.box(D, x0 + w * i, x0 + w * (i + 1), 1.05, 1.15, -.14, -.12, PL("#2f6fc0"), skip=""); k.W.fences.append([round(float(v), 2) for v in (*f.uv(x0 + w * i, -.15), *f.uv(x0 + w * (i + 1), -.15))] + [-1, 3])
+    f.box(G, 4.2, 4.9, g0 - .3, 3.25, -.35, -.02, con, skip="d"); f.box(G, 8.0, L, g0 - .3, 3.25, -.35, .0, con, skip="d")
+    W.sign(f, L - 1.75, H - 1.05, .02, 1.7, .6, "축현역", ("#b7b3aa", "#3b3a38"), bare=True); rng = np.random.default_rng(16); [vine(k, f, rng, *q) for q in ((.05, 1.5, 7.2, 9.3), (.05, 2.3, 7.6, 8.3), (.05, 1.3, 5.2, 6.6), (.4, 2.6, 5.0, 5.7), (.05, .9, 3.6, 5.2), (.05, 1.4, 1.2, 3.2))]
+    cw = M("#b9b2a2", "stucco"); bx = lambda x0, x1, z0, z1, a_, b_, **q: k.slab(Polygon([DS.FS.uv(x0, z0), DS.FS.uv(x1, z0), DS.FS.uv(x1, z1), DS.FS.uv(x0, z1)]), a_, b_, cw, top=M("#8f8d84", "slab"), **q)      # 맞이방이 둑 밖으로 나온 자리: 바깥벽과 지붕
+    bx(2.7, 7.35, -73.85, -70.6, g0 - .5, 3.78); bx(15.55, 21.9, -73.85, -70.6, g0 - .5, 3.78); bx(7.3, 7.62, -75.9, -73.8, g0 - .5, 3.78); bx(15.28, 15.6, -75.9, -73.8, g0 - .5, 3.78); bx(7.3, 15.6, -75.9, -70.6, 3.5, 3.78, bottom=True)
+    # 보랏빛 문틀 전광판(기관차와 출구 사이), 길 안내판
+    h = Fr(DS.FS.uv(23.4, -78.0), -DS.FS.t, -DS.FS.n); y = hf(*h.uv(2, 0)); pu = PL("#a79ac0"); [h.box(G, *q, -.3, .3, pu, skip="") for q in ((0, .65, y - .2, y + 3.75), (3.65, 4.3, y - .2, y + 3.75), (-.12, 4.42, y + 3.1, y + 3.7), (0, .65, y + 3.7, y + 4.0), (3.65, 4.3, y + 3.7, y + 4.0))]; h.box(G, .65, 3.65, y + .5, y + 3.1, -.12, .12, PL("#26282b"), skip=""); h.box(G, .65, 3.65, y - .2, y + .5, -.2, .2, pu, skip="")
+    h = Fr(DS.FS.uv(17.7, -81.8), -DS.FS.t, -DS.FS.n); y = hf(*h.uv(.7, 0)); [h.box(G, x, x + .08, y - .2, y + 2.1, -.05, .05, PL("#4a3a30"), skip="") for x in (0, 1.4)]; h.box(G, .08, 1.4, y + .75, y + 2.05, -.04, .04, PL("#e6e3da"), skip=""); W.sign(h, .74, y + 1.4, .05, 1.2, 1.1, "동인천역 둘레 안내", ("#e6e3da", "#3a3f44"))
+    # 맞이방 지붕: 역 건물 뒤와 둑 사이
+    r = Polygon([DS.FS.uv(DS.HX0 - .5, -40.8), DS.FS.uv(DS.HX1 + .5, -40.8), DS.FS.uv(DS.HX1 + .5, -46), DS.FS.uv(DS.HX0 - .5, -46)]); k.slab(r, .1, 4.4, M("#b9b2a2", "stucco"), top=M("#8f8d84", "slab"), m=G) if False else [k.slab(q, a_, 4.4, M("#b9b2a2", "stucco"), top=M("#8f8d84", "slab")) for q, a_ in ((r, 3.62), (Polygon([DS.FS.uv(DS.HX0 - .5, -40.8), DS.FS.uv(DS.HX0 - .15, -40.8), DS.FS.uv(DS.HX0 - .15, -46), DS.FS.uv(DS.HX0 - .5, -46)]), -.4), (Polygon([DS.FS.uv(DS.HX1 + .15, -40.8), DS.FS.uv(DS.HX1 + .5, -40.8), DS.FS.uv(DS.HX1 + .5, -46), DS.FS.uv(DS.HX1 + .15, -46)]), -.4))]
+    # 찻길가 초록 기둥(노란 띠 둘)
+    o, fw, rt = np.array([1276.31, -78.8]), np.array([-.5736, .8192]), np.array([-.8192, -.5736])
+    for a, b in ((-8.7, 5.95), (-5.22, 6.43), (-3.43, 6.63), (-1.81, 6.73), (-.63, 6.7), (.64, 6.63), (1.89, 6.48), (3.59, 6.34), (5.7, 5.8), (7.8, 5.0)):
+        q = o + fw * b + rt * a; y = hf(*q); k.cyl(*q, .16, .16, y - .1, y + .92, PL("#1f4f42"), n=12); [k.cyl(*q, .166, .166, y + v, y + v + .1, PL("#e8c22c"), n=12, m=D) for v in (.6, .78)]; W.fences.append([round(float(q[0]), 2), round(float(q[1]), 2), .2, round(y - .3, 2), round(y + .9, 2)])
 def head_house(k, S, g0, wp, teal):
     """유리 역사: 불룩한 청록 유리벽과 잎 모양 은색 지붕, 그 아래 깊은 입구"""
-    W, hf, G, D = k.W, k.hf, k.G, k.D; A, B, C, E = (np.array(p) for p in ((1191.9, -25.5), (1222.1, -53.4), (1233.5, -41.5), (1206.6, -9.8))); fl = g0 + .8; yg0, yg1, ye = g0 + 6.0, g0 + 15.0, g0 + 16.3; steel, dark = PL("#c6cbcd"), PL("#23282c"); H_ = ye
+    W, hf, G, D = k.W, k.hf, k.G, k.D; A, B, C, E = (np.array(p) for p in ((1191.9, -25.5), (1222.1, -53.4), (1233.5, -41.5), (1206.6, -9.8))); fl = g0 + .8; yg0, yg1, ye = g0 + 6.85, g0 + 15.2, g0 + 16.5; steel, dark = PL("#c6cbcd"), PL("#23282c"); H_ = ye
     f, L = k.fr(A, E); k.head = (f, L, fl)                                      # 남서면(광장 쪽)
     # 왼쪽 기둥벽 · 오른쪽 끝 기둥벽
     k.wall(f, 0, 2.45, hf(*A) - .6, H_, wp); k.joints(f, 0, 2.45, g0, H_, 1.22, .62, "#a7abac"); f.box(G, 0, 2.45, fl, H_, -.9, .02, wp, skip="d"); f.box(G, L - .9, L, fl - 1.2, H_, -1.2, .02, wp, skip="d")
@@ -312,13 +346,16 @@ def head_house(k, S, g0, wp, teal):
         x0, x1 = xs[i], xs[i + 1]; p, q = f.uv(x0, bow(x0)), f.uv(x1, bow(x1)); k.F.quad(p, q, yg0, yg1, teal, "glass", n=2, ch=(yg1 - yg0) / 5, seed=30 + i * 3, sash="silver")
         for y_ in ys: k.beam(f.p(x0, y_, bow(x0) + .10), f.p(x1, y_, bow(x1) + .10), .16, .14, PL("#e6e9e9"), G)
         k.beam(f.p(x0, yg0, bow(x0) + .02), f.p(x0, yg1, bow(x0) + .02), .05, .05, steel)
-        G.quad(f.p(x0, yg0 - .85, bow(x0) + .25), f.p(x1, yg0 - .85, bow(x1) + .25), f.p(x1, yg0 - .05, bow(x1) + .25), f.p(x0, yg0 - .05, bow(x0) + .25), wp); G.quad(f.p(x1, yg0 - .85, bow(x1) + .25), f.p(x0, yg0 - .85, bow(x0) + .25), f.p(x0, yg0 - .85, -6.), f.p(x1, yg0 - .85, -6.), PL("#b9bdbd"))      # 유리 밑 흰 띠와 입구 천장
+        G.quad(f.p(x0, yg0 - .85, bow(x0) + .25), f.p(x1, yg0 - .85, bow(x1) + .25), f.p(x1, yg0 - .05, bow(x1) + .25), f.p(x0, yg0 - .05, bow(x0) + .25), wp); G.quad(f.p(x1, yg0 - .85, bow(x1) + .25), f.p(x0, yg0 - .85, bow(x0) + .25), f.p(x0, yg0 - .85, DS.ST0 - .3), f.p(x1, yg0 - .85, DS.ST0 - .3), PL("#b9bdbd"))      # 유리 밑 흰 띠와 입구 천장
         G.quad(f.p(x0, yg0 - .05, bow(x0) + .25), f.p(x1, yg0 - .05, bow(x1) + .25), f.p(x1, yg0 - .05, bow(x1)), f.p(x0, yg0 - .05, bow(x0)), wp)
-    # 입구 안: 뒷벽(유리문 넷과 개찰구 어귀), 옆벽, 바닥
-    f.box(G, 2.45, L - .9, fl, yg0 - .85, -6.3, -6.0, PL("#4b5358"), skip="bd"); k.wall(f, 5.0, 15.4, fl, fl + 2.7, PL("#3a4247"), "wide", z=-5.96, n=8, ch=2.7, sash="silver"); f.box(G, 2.40, 2.5, fl, yg0 - .85, -6.0, .0, PL("#7b8284"), skip="d"); f.box(G, L - 1.0, L - .88, fl, yg0 - .85, -6.0, .0, PL("#7b8284"), skip="d")
-    k.board(f, 7.2, 13.2, fl + 2.9, fl + 3.6, "동인천역 타는 곳", "#2a4fa8", "#ffffff", z=-6.0, dep=.12)
-    for x in (6.6, 12.8): q = f.uv(x, -1.1); k.cyl(q[0], q[1], .46, .46, fl - .1, yg0 - .85, M("#b3b3ad", "stone"), n=14)
-    F_ = Polygon([f.uv(2.45, -6.1), f.uv(L - .9, -6.1), f.uv(L - .9, .6), f.uv(L - .9, 2.2), f.uv(8.0, 2.2), f.uv(2.45, .6)]); k.slab(F_, g0 - .8, fl, M("#b9b2a6", "slab"), top=M("#b4a79a", "slab"))
+    # 입구 안: 짙은 돌벽에 밝은 가로 줄, 왼쪽은 지하 통로로 내려가는 계단. 오른쪽 절반은 2025년 7월 거리사진처럼 흰 가림벽과 회색 골판으로 막혀 있어요
+    dw, lt = M("#5a5c5e", "panel"), PL("#a9a9a4"); yt_ = yg0 - .85; z0_ = DS.ST0; f.box(G, DS.SX1, 13.8, fl, yt_, z0_ - .3, z0_, dw, skip="bd"); f.box(G, 2.45, DS.SX1, 4.12, yt_, z0_ - .3, z0_, dw, skip="b"); f.box(G, 2.45, DS.SX0, fl, 4.12, z0_ - .3, z0_, dw, skip="bd"); [f.box(D, DS.SX1 if y_ < 4.1 else 2.5, 13.8, y_, y_ + .16, z0_, z0_ + .02, lt, skip="b") for y_ in (fl + .95, fl + 2.05, fl + 3.15)]
+    f.box(G, 2.40, 2.5, fl, yt_, z0_, .0, dw, skip="d"); [f.box(D, 2.5, 2.52, y_, y_ + .16, z0_, -.05, lt, skip="") for y_ in (fl + .95, fl + 2.05, fl + 3.15)]; f.box(D, 8.6, 11.2, fl + 1.2, fl + 2.0, z0_ + .02, z0_ + .05, PL("#3a3d40"), skip="b"); [f.box(D, x, x + .04, fl + 1.2, fl + 2.0, z0_ + .05, z0_ + .07, PL("#8a8f92"), skip="b") for x in np.arange(8.7, 11.2, .22)]
+    pa, pb = f.uv(13.6, z0_), f.uv(17.7, 3.0); fp, Lp = k.fr(pb, pa) if k.fr(pb, pa)[0].n @ f.t < 0 else k.fr(pa, pb); wp_ = M("#e9ebea", "stucco"); fp.box(G, 0, Lp, g0 - .3, fl + 2.35, -.12, .0, M("#a9adb0", "rib"), skip="d"); fp.box(G, 0, Lp, fl + 2.35, yt_ + .4, -.12, .03, wp_, skip="d"); fp.box(D, Lp * .62, Lp * .62 + 1.0, fl + .75, fl + 1.45, .0, .05, PL("#8f9598")); fp.box(D, Lp * .2, Lp * .2 + .9, fl + .02, fl + 2.0, .0, .04, PL("#b4b8ba"))
+    k.W.fences.append([round(float(v), 2) for v in (*pa, *pb)] + [-1.0, 60]); [f.box(D, x - .45, x + .45, yt_ - .06, yt_ - .02, z - .12, z + .12, DS.LIT("#fbf6e6"), skip="t") for x in (4.6, 9.4) for z in (-1.9, -4.6)]
+    for x in (6.6, 12.8):
+        q = f.uv(x, -1.1); k.cyl(q[0], q[1], .52, .52, fl - .1, yt_, M("#b3b3ad", "stone"), n=16); [k.cyl(q[0], q[1], .535, .535, y_, y_ + .14, PL("#4b4d50"), n=16) for y_ in (fl + .9, fl + 1.9, fl + 2.9)]
+    F_ = Polygon([f.uv(2.45, DS.ST0), f.uv(L - .9, DS.ST0), f.uv(L - .9, .6), f.uv(L - .9, 2.2), f.uv(8.0, 2.2), f.uv(2.45, .6)]); k.slab(F_, g0 - .8, fl, M("#b9b2a6", "slab"), top=M("#b4a79a", "slab"))
     for i in range(5):                                                           # 돌계단 다섯 단
         y_ = fl - .16 * (i + 1); z0 = 2.2 + .36 * i; f.box(G, 8.0 - .36 * i, L - .9, g0 - .8, y_ + .0, z0, z0 + .36, M("#a3a099", "step"), skip="bd")
     # 휠체어 비탈길과 은색 난간
@@ -327,12 +364,12 @@ def head_house(k, S, g0, wp, teal):
         for z in (z0 + .06, z1 - .06):
             for h_ in (.45, .9): k.beam(f.p(x0 - 3.2, pts[0][1] + h_, z), f.p(8.0, fl + h_, z), .05, .05, steel)
             for t in np.linspace(0, 1, 7): y_ = pts[0][1] + (fl - pts[0][1]) * t; q = f.p(x0 - 3.2 + (8.0 - x0 + 3.2) * t, 0, z); k.beam((q[0], y_, q[2]), (q[0], y_ + .92, q[2]), .05, .05, steel)
-    k.board(f, .35, 2.35, fl + .3, fl + .95, "동인천역", "#1f4fa0", "#ffffff", z=.02, dep=.06, sub="3번 나가는 곳"); q = f.uv(-2.6, .15)
+    k.board(f, .35, 2.35, fl + .3, fl + .95, "동인천역   3", "#1f4fa0", "#ffffff", z=.02, dep=.06, sub="Dongincheon Sta.   출입구"); q = f.uv(-2.6, .15)
     # 북서면: 흰 판 10 m, 그 뒤로 세로 날개판과 유리 띠
     f2, L2 = k.fr(B, A); yl = min(hf(*A), hf(*B)) - .6; k.wall(f2, L2 - 10, L2, yl, H_, wp); k.joints(f2, L2 - 10, L2, g0, H_, 1.25, .62, "#a7abac"); k.wall(f2, 0, L2 - 10, yl, g0 + 4.6, M("#a7a69f", "panel")); k.wall(f2, 0, L2 - 10, g0 + 4.6, H_ - .3, M("#5b8f9c", "plain"), "glass", cw=1.45, ch=3.0, sash="silver")
     for x in np.arange(.5, L2 - 10.2, 1.45): f2.box(G, x - .09, x + .09, g0 + 4.6, H_ - .2, 0, .62, wp, skip="b")
     f2.box(G, 0, L2 - 10, g0 + 4.3, g0 + 4.75, 0, .7, wp, skip="b")
-    for (p, q) in ((C, B), (E, C)): f3, L3 = k.fr(p, q); k.wall(f3, 0, L3, min(hf(*p), hf(*q)) - .6, H_, wp); k.joints(f3, 0, L3, g0, H_, 1.25, .62, "#a7abac")
+    for (p, q) in ((C, B), (E, C)): f3, L3 = k.fr(p, q); k.wall(f3, 0, L3, 3.6 if p is C else min(hf(*p), hf(*q)) - .6, H_, wp); k.joints(f3, 0, L3, g0, H_, 1.25, .62, "#a7abac")
     k.flat(Polygon([tuple(A), tuple(B), tuple(C), tuple(E)]).buffer(-.1), H_ - .05, M("#9b9c97", "slab"))
     # 잎(렌즈) 모양 은색 타공 지붕: 앞으로 내밀어 조금 들려요
     Ln = L + 4.6; x0 = -1.7; N = 22; top, bot, rim = M("#8e979b", "rib"), M("#a9b1b4", "rib"), PL("#d6dadc")
@@ -648,8 +685,8 @@ def plazas(k, S, zone):
             if not spl.contains(Point(c)): continue
             q = Polygon([tuple(c + a * p_ + b * q_) for p_, q_ in ((.02, .02), (.88, .02), (.88, .88), (.02, .88))]).intersection(spl); [k.flat(p, 0, M(("#d8a792", "#ddc6ae", "#c98f7a")[int(rng.integers(3))], "slab"), hf=lambda x, z: hf(x, z) + .05) for p in polys(q)]
     # 북광장 물건: 버스 승강장 둘, 증기기관차, 물결 난간, 생울타리
-    shelter(k, (1262.8, -103.5), (.05, 1.0), 16.5, "동인천역 북광장"); shelter(k, (1301.0, -64.5), (-1.0, .06), 17.5, "동인천역 북광장"); hedge(k, zone("hedge"), 1.0); loco(k, (1270.5, -64.0), (.66, .75)); extras_np(k)
-    rd = Point(1296, -96).buffer(47)
+    shelter(k, (1262.8, -103.5), (.05, 1.0), 16.5, "동인천역 북광장"); shelter(k, (1301.0, -64.5), (-1.0, .06), 17.5, "동인천역 북광장"); hedge(k, zone("hedge"), 1.0); loco(k, DS.FS.uv(35.8, -79.5), tuple(-DS.T_)); extras_np(k)
+    rd = Point(1296, -96).buffer(47).difference(Point(1272, -74).buffer(13))
     for g_ in polys(npl):
         l = g_.exterior.intersection(rd); l = [l] if l.geom_type == "LineString" else list(getattr(l, "geoms", []))
         for q in l: q.length > 5 and wave_rail(k, q.parallel_offset(.35, "left") if g_.contains(q.parallel_offset(.35, "left").interpolate(.5, normalized=True)) else q.parallel_offset(.35, "right"))
@@ -680,23 +717,22 @@ def wave_rail(k, l):
         k.W.fences.append([round(float(v), 2) for v in (*a, *b)] + [-40, 60])
 def loco(k, c, t):
     """북광장에 전시된 검은 증기기관차(생울타리 안, 짧은 철길 위)"""
-    t = np.array(t, float) / np.linalg.norm(t); f = Fr(np.array(c, float) - t * 7, t); y = k.hf(*c) + .25; G, D = k.G, k.D; bk, ir, rd = PL("#1f2225"), PL("#34383b"), PL("#a8332c"); f.box(G, -.6, 15.2, y - .6, y, -1.6, 1.6, M("#8b857a", "heap"))
-    for z in (-.72, .72): f.box(G, -.4, 15, y, y + .14, z - .04, z + .04, PL("#6d5a4c"))
-    y += .14; f.box(G, .3, 9.2, y + 1.05, y + 1.35, -1.25, 1.25, bk, skip="")
+    t = np.array(t, float) / np.linalg.norm(t); f = Fr(np.array(c, float) - t * 5.9, t); y = k.hf(*c) + .25; G, D = k.G, k.D; bk, ir, rd = PL("#1f2225"), PL("#34383b"), PL("#a8332c"); f.box(G, -.6, 12.4, y - .6, y, -1.6, 1.6, M("#8b857a", "heap"))
+    for z in (-.72, .72): f.box(G, -.4, 12.2, y, y + .14, z - .04, z + .04, PL("#6d5a4c"))
+    y += .14; f.box(G, .3, 11.1, y + 1.05, y + 1.35, -1.25, 1.25, bk, skip="")
     n = 14; A = [(math.cos(2 * math.pi * i / n), math.sin(2 * math.pi * i / n)) for i in range(n + 1)]
-    for x0, x1, r, h_ in ((.5, 6.4, .78, 2.2), (.2, 1.4, .86, 2.2)):
+    for x0, x1, r, h_ in ((.5, 7.8, .78, 2.2), (.2, 1.5, .86, 2.2)):
         for (a, b), (c_, d) in zip(A, A[1:]): G.quad(f.p(x0, y + h_ + b * r, a * r), f.p(x0, y + h_ + d * r, c_ * r), f.p(x1, y + h_ + d * r, c_ * r), f.p(x1, y + h_ + b * r, a * r), bk); G.tri(f.p(x0, y + h_, 0), f.p(x0, y + h_ + d * r, c_ * r), f.p(x0, y + h_ + b * r, a * r), ir)
-    for x, r, h_ in ((1.1, .22, 1.1), (2.9, .34, .55), (4.6, .3, .5)): q = f.uv(x, 0); k.cyl(q[0], q[1], r, r * (1.15 if x < 2 else .8), y + 2.85, y + 2.95 + h_, bk, n=10)
-    f.box(G, 6.4, 9.1, y + 1.35, y + 3.7, -1.35, 1.35, bk); f.box(G, 6.1, 9.5, y + 3.7, y + 3.85, -1.55, 1.55, ir)
-    for z in (-1.36, 1.36): f.box(D, 6.8, 7.7, y + 2.4, y + 3.3, z - .01, z + .01, PL("#7d929a"), skip="")
-    f.box(G, 9.6, 14.3, y + .9, y + 2.7, -1.35, 1.35, bk); f.box(G, 9.8, 14.1, y + 2.7, y + 2.85, -1.1, 1.1, PL("#2a2522"))
-    for x, r in ((1.6, .42), (3.4, .72), (4.95, .72), (6.5, .72), (8.2, .42), (10.5, .45), (12.0, .45), (13.4, .45)):
+    for x, r, h_ in ((1.2, .22, 1.1), (3.5, .34, .55), (5.6, .3, .5)): q = f.uv(x, 0); k.cyl(q[0], q[1], r, r * (1.15 if x < 2 else .8), y + 2.85, y + 2.95 + h_, bk, n=10)
+    f.box(G, 7.7, 10.9, y + 1.35, y + 3.7, -1.35, 1.35, bk); f.box(G, 7.4, 11.3, y + 3.7, y + 3.85, -1.55, 1.55, ir); [f.box(G, 3.2, 7.4, y + 1.35, y + 2.35, *q, bk, skip="") for q in ((-1.3, -.85), (.85, 1.3))]
+    for z in (-1.36, 1.36): f.box(D, 8.2, 9.3, y + 2.4, y + 3.3, z - .01, z + .01, PL("#7d929a"), skip="")
+    for x, r in ((1.9, .42), (4.1, .72), (5.9, .72), (7.7, .72), (9.8, .42)):
         for z in (-.80, .80):
             for (a, b), (c_, d) in zip(A, A[1:]): s_ = 1 if z > 0 else -1; q = [f.p(x, y + r, z + .08 * s_), f.p(x + a * r, y + r + b * r, z + .08 * s_), f.p(x + c_ * r, y + r + d * r, z + .08 * s_)]; G.tri(*(q if s_ > 0 else q[::-1]), ir); G.quad(f.p(x + a * r, y + r + b * r, z - .08), f.p(x + a * r, y + r + b * r, z + .08), f.p(x + c_ * r, y + r + d * r, z + .08), f.p(x + c_ * r, y + r + d * r, z - .08), PL("#c9c9c4"))
-    for z in (-.95, .95): f.box(D, 3.2, 6.8, y + .62, y + .74, z - .03, z + .03, rd, skip="")
-    P = [f.uv(-1.4, -2.7), f.uv(15.8, -2.7), f.uv(15.8, 2.7), f.uv(-1.4, 2.7)]; yb = k.hf(*c)
-    for x in (-.9, 4.6, 10.0, 15.3): [f.box(G, x - .09, x + .09, yb - .3, yb + 5.0, z - .09, z + .09, PL("#5b6266")) for z in (-2.4, 2.4)]; k.beam(f.p(x, yb + 5.0, -2.6), f.p(x, yb + 5.5, 0), .12, .16, PL("#5b6266")); k.beam(f.p(x, yb + 5.5, 0), f.p(x, yb + 5.0, 2.6), .12, .16, PL("#5b6266"))
-    for z0, z1 in ((-2.9, 0), (0, 2.9)): q = [f.p(-1.4, yb + (5.02 if z0 < 0 else 5.58), z0), f.p(15.8, yb + (5.02 if z0 < 0 else 5.58), z0), f.p(15.8, yb + (5.58 if z0 < 0 else 5.02), z1), f.p(-1.4, yb + (5.58 if z0 < 0 else 5.02), z1)]; G.quad(q[3], q[2], q[1], q[0], M("#8d979c", "rib")); G.quad(q[0], q[1], q[2], q[3], PL("#c9cdcf"))
+    for z in (-.95, .95): f.box(D, 3.9, 8.0, y + .62, y + .74, z - .03, z + .03, rd, skip="")
+    P = [f.uv(-1.4, -2.7), f.uv(13.2, -2.7), f.uv(13.2, 2.7), f.uv(-1.4, 2.7)]; yb = k.hf(*c)
+    for x in (-.9, 3.6, 8.2, 12.7): [f.box(G, x - .09, x + .09, yb - .3, yb + 5.0, z - .09, z + .09, PL("#5b6266")) for z in (-2.4, 2.4)]; k.beam(f.p(x, yb + 5.0, -2.6), f.p(x, yb + 5.5, 0), .12, .16, PL("#5b6266")); k.beam(f.p(x, yb + 5.5, 0), f.p(x, yb + 5.0, 2.6), .12, .16, PL("#5b6266"))
+    for z0, z1 in ((-2.9, 0), (0, 2.9)): q = [f.p(-1.4, yb + (5.02 if z0 < 0 else 5.58), z0), f.p(13.2, yb + (5.02 if z0 < 0 else 5.58), z0), f.p(13.2, yb + (5.58 if z0 < 0 else 5.02), z1), f.p(-1.4, yb + (5.58 if z0 < 0 else 5.02), z1)]; G.quad(q[3], q[2], q[1], q[0], M("#8d979c", "rib")); G.quad(q[0], q[1], q[2], q[3], PL("#c9cdcf"))
     for (a, b) in zip(P, P[1:] + P[:1]):
         l = LineString([a, b]); n = max(2, int(l.length / .3)); [k.beam((q.x, yb, q.y), (q.x, yb + 1.1, q.y), .025, .025, PL("#1f2123")) for q in (l.interpolate(l.length * i / n) for i in range(n + 1))]; [k.beam((a[0], yb + h_, a[1]), (b[0], yb + h_, b[1]), .04, .04, PL("#1f2123"), G) for h_ in (.12, 1.08)]
     P = P; [k.W.fences.append([round(float(v), 2) for v in (*P[i], *P[(i + 1) % 4])] + [-40, 60]) for i in range(4)]

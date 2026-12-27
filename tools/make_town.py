@@ -560,7 +560,7 @@ def cfg_baedari():
     """동인천역·중앙시장·배다리 헌책방 거리·창영초등학교 둘레(지도 좌표 그대로). 길·건물은 답동 둘레와 같은 원도심 자료, 역·철길·헌책방·학교는 bd_landmarks.py 가 거리 사진을 보고 적은 기록대로 세워요."""
     import bd_landmarks as BD
     HB_ = Harbor(); HB_.detrend(); D = HB_.D; W = BD.Site(HB_, D); edge_write("baedari", unary_union(W.keep) if W.keep else Polygon(W.OUT).buffer(-3), W.base, dy=0., step=4.0 if W.keep else 30.)
-    return dict(name="baedari", seed=1899, src=dict(roads=W.roads, buildings=W.buildings, areas=W.areas), to_global=lambda u, v: (np.asarray(u, float), np.asarray(v, float)), to_local=lambda x, z: (x, z), y0=0, base=W.base, keep_parts=W.keep, edge_more=W.edge, spread=60., nobuild=W.nobuild, solid=W.solid,
+    return dict(name="baedari", seed=1899, holes=unary_union(BD.DS.HOLES), src=dict(roads=W.roads, buildings=W.buildings, areas=W.areas), to_global=lambda u, v: (np.asarray(u, float), np.asarray(v, float)), to_local=lambda x, z: (x, z), y0=0, base=W.base, keep_parts=W.keep, edge_more=W.edge, spread=60., nobuild=W.nobuild, solid=W.solid,
         out=W.OUT, walk=W.WALK, post=lambda T, hf, zone: BD.post(T, hf, W, zone), cz=W.cz, sidecut=W.sidecut, clear=[W.clear], site=W, nocar=Point(1836, 427).buffer(16), shopfront=BD.MKB.buffer(1.4, join_style=2), hide="-nowalk-land", nopole=W.nopole, kindmap=W.kindmap, banners=[("제물포구", "#5a3a8a"), ("배다리", "#2f6a5a")],
         roadw={"tertiary": (9.5, 2.6, 2), "tertiary_link": (6.5, 1.8, 1), "secondary": (16.5, 3.6, 4), "secondary_link": (6.5, 2.0, 1), "primary": (21, 4, 6), "residential": (5.6, 0, 1), "service": (3.8, 0, 1), "unclassified": (6.5, 0, 1), "living_street": (5, 0, 1)}, wide=[], hints=[])
 def cfg_naedong():
@@ -2799,6 +2799,22 @@ for (u, v), L in ed.items():
     au_, av_, bu_, bv_ = (zlift(L[i_], w_) for i_ in (0, 1) for w_ in (u, v))
     if max(abs(au_ - bu_), abs(av_ - bv_)) < .012 or (inb[L[0]] and inb[L[1]]): continue
     hu_, hv_, lu_, lv_ = max(au_, bu_), max(av_, bv_), min(au_, bu_), min(av_, bv_); P, Q = Vt[u], Vt[v]; MM = GF if inw[L[0]] or inw[L[1]] else GO; side = "side" in (Z[At[L[0]] - 1][1], Z[At[L[1]] - 1][1]); MM.quad(V(P[0], Yv[u] + hu_, P[1]), V(Q[0], Yv[v] + hv_, Q[1]), V(Q[0], Yv[v] + lv_ - .02, Q[1]), V(P[0], Yv[u] + lu_ - .02, P[1]), CB if side else CB2 if {Z[At[L[0]] - 1][1], Z[At[L[1]] - 1][1]} & HARD_ and {Z[At[L[0]] - 1][1], Z[At[L[1]] - 1][1]} & {"park", "grass", "lawn", "relig", "y_green", "flower", "bank", "wood"} else CB4 if {Z[At[L[0]] - 1][1], Z[At[L[1]] - 1][1]} & SOFT_ else CB2); nk += 1
+def punch(M_, H_):
+    """땅 그물에서 H_ 자리를 도려내요(지하로 내려가는 계단, 둑 속의 맞이방)"""
+    from shapely import constrained_delaunay_triangles as cdt_
+    n0 = len(M_.i) // 3; I_ = []; pr = prep(H_)
+    for t in range(0, len(M_.i), 3):
+        ids = M_.i[t:t + 3]; q = [M_.p[i] for i in ids]; T_ = Polygon([(v[0], v[2]) for v in q])
+        if T_.area < 1e-6 or not pr.intersects(T_): I_ += ids if T_.area >= 1e-6 or not pr.contains(Point(q[0][0], q[0][2])) else []; continue
+        a, b, c = (np.asarray(v, float) for v in q); up = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]); d_ = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2])
+        for g_ in polys(T_.difference(H_)):
+            if g_.area < 1e-4: continue
+            for s_ in cdt_(g_).geoms:
+                e = list(s_.exterior.coords)[:3]; o = len(M_.p); u_ = (e[1][1] - e[0][1]) * (e[2][0] - e[0][0]) - (e[1][0] - e[0][0]) * (e[2][1] - e[0][1]); e = e if u_ * up > 0 else e[::-1]
+                for x, z in e: w1 = ((x - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (z - a[2])) / d_; w2 = ((b[0] - a[0]) * (z - a[2]) - (x - a[0]) * (b[2] - a[2])) / d_; M_.p.append(V(x, a[1] + w1 * (b[1] - a[1]) + w2 * (c[1] - a[1]), z)); M_.c.append(M_.c[ids[0]])
+                I_ += [o, o + 1, o + 2]
+    M_.i = I_; return n0, len(M_.i) // 3
+if S.get("holes") is not None: log("땅 구멍", [punch(m_, S["holes"]) for m_ in (GF, GB, GO, GU)])
 log("ground tris", len(GF.i) // 3, len(GO.i) // 3, "curbs", nk)
 def ground_finder():
     """그려진 땅 세모판의 높이(구역 턱 포함)를 돌려주는 함수"""
@@ -2851,7 +2867,7 @@ if S.get("rimtrees"):                                                         # 
                 tree_mark(G, a_, hf(a_, b_) - .1, b_, R_.u(7.5, 12.5), R_.pick(("zelkova", "pine", "zelkova", "plane", "pine")), post=False); nr_ += 1
     log("rim trees", nr_)
 G2 = take_foliage(G); D2 = take_foliage(DT); GN2 = take_foliage(GN)
-_bp = [(Polygon(r).buffer(.12), t) for r, t in W.raster if len(r) > 3 and Polygon(r).is_valid]; _bt = STRtree_([q for q, _ in _bp]) if _bp else None; _nt = [len(FOLIAGE["trees"]), len(FOLIAGE["bushes"])]      # 집 속에 심긴 나무·덤불은 빼요(지붕을 뚫고 나오던 것). 옥상 화분은 그대로
+_bp = [(Polygon(r).buffer(.12), t) for r, t in W.raster if len(r) > 3 and Polygon(r).is_valid] + ([(q, 3.6) for q in polys(S["holes"])] if S.get("holes") is not None else []); _bt = STRtree_([q for q, _ in _bp]) if _bp else None; _nt = [len(FOLIAGE["trees"]), len(FOLIAGE["bushes"])]      # 집 속에 심긴 나무·덤불은 빼요(지붕을 뚫고 나오던 것). 옥상 화분은 그대로
 _inb = lambda f: _bt is not None and any(_bp[k][1] - 1.2 > f[1] for k in _bt.query(Point(f[0], f[2]), predicate="within"))
 for _k in ("trees", "bushes"): FOLIAGE[_k][:] = [f for f in FOLIAGE[_k] if not _inb(f)]
 def settle_bushes():

@@ -15,8 +15,8 @@ import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, GROUND_TONES, TURF, skyM
 import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261227-w376";
-import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261225-w355";
-import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261228-w384";   // 바닥 경계 마감(경계석·측구)
+import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261228-w385";
+import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261228-w385";   // 바닥 경계 마감(경계석·측구)
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
 import { createNote } from "./walk-note.js?v=20261227-w378";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261225-w365";
@@ -206,7 +206,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, uCloud + uDusk * exp(-max(0., vSkyAt.y 
 }
 
 // ── 물결 셰이더: 물 높이 근처의 파란 면만 골라, 시간에 따라 일렁이는 법선과 매끈한 반사를 줍니다 ──────
-const waterUniforms = { uTime: { value: 0 }, uWaterY: { value: -0.75 }, uWaterY2: { value: -999 }, uSway: { value: 0 }, uNight: { value: 0 }, uShow: { value: 0 }, uGlare: { value: 0 }, uSee: { value: 0 }, uBlock: { value: 0 }, uRoof: { value: 0 }, uGnd: { value: new Float32Array(8) }, uSeeTo: { value: new THREE.Vector3() } };   // uSee·uSeeTo: 카메라와 미추 사이를 가리는 나뭇잎·처마를 비쳐 보이게(미추 자리)   // uGlare: 작은 장면의 불꽃놀이 동안(0~1) 가까운 가로등·창 불빛을 줄여요   // uShow: 불꽃놀이 블룸이 켜진 만큼(0~1) 도시 창문 불빛을 줄여요   // uSway: 잎·풀 살랑임 세기(장면 extras.sway)   // uWaterY2: 둘째 물 높이(트라이볼 물마당 등)
+const waterUniforms = { uTime: { value: 0 }, uWaterY: { value: -0.75 }, uWaterY2: { value: -999 }, uSway: { value: 0 }, uNight: { value: 0 }, uShow: { value: 0 }, uGlare: { value: 0 }, uHallA: { value: new THREE.Vector4(0, 0, 1, 0) }, uHallB: { value: new THREE.Vector4(0, 0, 0, 0) }, uSee: { value: 0 }, uBlock: { value: 0 }, uRoof: { value: 0 }, uGnd: { value: new Float32Array(8) }, uSeeTo: { value: new THREE.Vector3() } };   // uSee·uSeeTo: 카메라와 미추 사이를 가리는 나뭇잎·처마를 비쳐 보이게(미추 자리)   // uGlare: 작은 장면의 불꽃놀이 동안(0~1) 가까운 가로등·창 불빛을 줄여요   // uShow: 불꽃놀이 블룸이 켜진 만큼(0~1) 도시 창문 불빛을 줄여요   // uSway: 잎·풀 살랑임 세기(장면 extras.sway)   // uWaterY2: 둘째 물 높이(트라이볼 물마당 등)
 // 바람: 초록 잎(과 분홍 벚꽃)·풀 포기의 꼭짓점을 높이에 따라 조금씩 흔들어요. 자리마다 박자가 달라 숲이 물결치듯 살랑여요.
 // 꼭짓점 색으로 고르니 땅(낮은 곳)·건물은 그대로예요. 같은 자리 꼭짓점은 같이 움직여 틈이 벌어지지 않아요.
 const SWAY_VERTEX = `#include <begin_vertex>
@@ -428,10 +428,10 @@ diffuseColor.a = opacity;
 `;
 // ── 답동성당 재질: 꼭짓점 투명도 자리의 번호(101~127, tools/dapdong_kit.py 의 MAT)로 골라 그려요. 벽돌·쌓은 돌·마름모 슬레이트·판석은 크기가 실제와 같아요.
 const churchSurface = `
-int mt = 0; bool knob_ = false, pale_ = false;                                            // knob_: 94 = 긴 돌과 짧은 돌을 번갈아 쌓은 혹두기 돌담(축대)
+int mt = 0; bool knob_ = false, pale_ = false, lit_ = false;                                            // knob_: 94 = 긴 돌과 짧은 돌을 번갈아 쌓은 혹두기 돌담(축대)
 #ifdef USE_COLOR_ALPHA
 mt = int(vColor.a * 255. + .5);
-knob_ = mt == 94; if (knob_) mt = 104; pale_ = mt == 95; if (pale_) mt = 101;   // 95: 검은 벽돌에 흰 줄눈(차이나타운 연립상가)
+lit_ = mt == 89; knob_ = mt == 94; if (knob_) mt = 104; pale_ = mt == 95; if (pale_) mt = 101;   // 95: 검은 벽돌에 흰 줄눈(차이나타운 연립상가)
  if (mt > 89 && mt < 94) mt = mt == 90 ? 114 : mt == 91 ? 111 : mt == 92 ? 104 : 121;   // 90~93: 흙을 받치는 축대(무늬는 막돌·회벽·네모돌·돌과 같음)
 #endif
 if (mt > 95 && mt < 128) {
@@ -580,7 +580,7 @@ function addWaterShader(material, fixedY = null, port = false, plain = false) { 
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = waterUniforms.uTime; shader.uniforms.uWaterY = waterY; shader.uniforms.uWaterY2 = waterY2;
     shader.uniforms.uSway = fixedY == null ? waterUniforms.uSway : { value: 0 };
-    shader.uniforms.uNight = waterUniforms.uNight; shader.uniforms.uGlare = waterUniforms.uGlare; shader.uniforms.uSee = waterUniforms.uSee; shader.uniforms.uSeeTo = waterUniforms.uSeeTo; shader.uniforms.uBlock = waterUniforms.uBlock; shader.uniforms.uRoof = waterUniforms.uRoof; shader.uniforms.uGnd = waterUniforms.uGnd;
+    shader.uniforms.uNight = waterUniforms.uNight; shader.uniforms.uHallA = waterUniforms.uHallA; shader.uniforms.uHallB = waterUniforms.uHallB; shader.uniforms.uGlare = waterUniforms.uGlare; shader.uniforms.uSee = waterUniforms.uSee; shader.uniforms.uSeeTo = waterUniforms.uSeeTo; shader.uniforms.uBlock = waterUniforms.uBlock; shader.uniforms.uRoof = waterUniforms.uRoof; shader.uniforms.uGnd = waterUniforms.uGnd;
     if (port) Object.assign(shader.uniforms, nightUniforms, paveUniforms); Object.assign(shader.uniforms, wxUniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vWalkPos; uniform float uTime; uniform float uSway;\n#ifdef PANE\nattribute vec4 pane; varying vec4 vPane;\n#endif" + (port === "dapdong" ? TOWN_VERT_HEAD : ""))
@@ -591,7 +591,7 @@ function addWaterShader(material, fixedY = null, port = false, plain = false) { 
 #ifdef PANE
 varying vec4 vPane;
 #endif
-varying vec3 vWalkPos; uniform float uTime; uniform float uWaterY; uniform float uWaterY2; uniform float uNight; uniform float uGlare; uniform float uSee; uniform float uBlock; uniform float uRoof; uniform float uGnd[8]; uniform vec3 uSeeTo; float walkWater = 0.0, plGloss = 0.0; vec2 walkG = vec2(0.0);
+varying vec3 vWalkPos; uniform float uTime; uniform float uWaterY; uniform float uWaterY2; uniform float uNight; uniform vec4 uHallA, uHallB; uniform float uGlare; uniform float uSee; uniform float uBlock; uniform float uRoof; uniform float uGnd[8]; uniform vec3 uSeeTo; float walkWater = 0.0, plGloss = 0.0; vec2 walkG = vec2(0.0);
 ${WX_HEAD}
 ${plain || port === "dapdong" ? GROUND_TONES : port ? TURF : ""}
 vec2 walkWave(vec2 p, vec2 d, float k, float s, float a) { return a * k * d * cos(dot(p, d) * k + uTime * s); }${port ? `${portNoise}
@@ -614,7 +614,10 @@ if (walkWater > 0.5) {
       .replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\nif (wxTurf != 0. && uWet < .01) { material.specularF90 = .06; material.specularColor *= .3; }")   // 풀밭: 해를 마주 볼 때 비스듬한 비탈이 물이 고인 듯 희푸르게 번들거리지 않게
       .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nif (walkWater > 0.5) metalnessFactor = 0.0;")
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
-${port === "dapdong" ? TOWN_LIGHT : ""}
+${port === "dapdong" ? TOWN_LIGHT + `
+if (lit_) totalEmissiveRadiance += diffuseColor.rgb * mix(.62, .95, uNight);      // 89번: 늘 켜진 형광등·안내 화면(동인천역 안)
+else if (uHallB.x > 0. && vWalkPos.y > uHallB.z && vWalkPos.y < uHallB.w) { vec2 h_ = vWalkPos.xz - uHallA.xy; h_ = abs(vec2(dot(h_, uHallA.zw), dot(h_, vec2(-uHallA.w, uHallA.z)))); if (h_.x < uHallB.x && h_.y < uHallB.y) totalEmissiveRadiance += diffuseColor.rgb * mix(.20, .52, uNight); }      // 형광등이 늘 켜진 실내
+` : ""}
 if (uNight > 0.0) {   // 밤: 가로등 유리(연노랑)는 환하게, 한옥 창호지(밝은 미색)는 은은하게
   vec3 dc = diffuseColor.rgb; float mx = max(dc.r, 1e-3);
   float lampC = ${"\n"}#ifdef NOLAMP
@@ -919,6 +922,11 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     }
     if (shut !== null && (best === null || Math.abs(best - hint) > 2)) return shut;   // 바로 그 높이의 바닥이 간판 기둥 따위로 막힌 칸이면, 머리 위 지붕으로 올려 보내지 않아요
     return best ?? hint;
+  };
+  /** (x, z) 에서 높이 y 보다 낮은 바닥 가운데 가장 높은 것 (없으면 null) */
+  const under_ = (x, z, y) => {
+    const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL); if (i < 0 || j < 0 || i >= W || j >= H) return null; const cell = j * W + i, c = y * 100; let best = null;
+    for (let k = 0; k < LAYERS; k++) { const v = lay(cell, k); if (v !== NOV && v <= c && (best === null || v > best)) best = v; } return best === null ? null : best / 100;
   };
   // 갇혔을 때 꺼내 줄 곳: (x, z) 둘레를 점점 넓게 살펴 디딜 수 있는 가장 가까운 칸 [x, z, 높이] (없으면 null)
   const nearest = (x, z, hint = 0, maxR = 60) => {
@@ -1239,7 +1247,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     return { px, w, h, x0, z0, sx: w * k * CELL, sz: h * k * CELL };
   };
   const free = () => { homeRun++; home = null; for (const q of [L2, L3, wall_, topY, noStand, under, shut, back]) q.free(); upper.clear(); guard.clear(); hKey = hG = hPar = hStamp = hClosed = heapS = heapF = null; };   // 장면을 내려놓을 때: 큰 표를 모두 비워요
-  const api = { free, dump: () => {   // 시험 도구용: 다 펼친 꼴
+  const api = { free, floorUnder: under_, dump: () => {   // 시험 도구용: 다 펼친 꼴
     const layers = new Int16Array(W * H * LAYERS), h = home && new Uint8Array(W * H * LAYERS); for (let q = 0; q < layers.length; q++) { layers[q] = layS(q); if (h) h[q] = has(home, q); } return { W, H, x0, z0, cell: CELL, layers, home: h, n: LAYERS, wall: (q) => [wallLo.get(q, 0), wallHi.get(q, 0), upper.get(q) || null, noStand.get(q, 0), under.get(q, 0)] }; }, topMap, findHome, pinched, surface, dropAt, nearest, findPath, pathStats, camBlocked, solidAt, boxed, liftAt, slopeAt, ridge, floorNear, fine, floorsAt, wallAt, addObject, ceilingAbove, cell: CELL, rev: 0 };
   return api;
 }
@@ -1925,7 +1933,7 @@ async function buildWorld(def) {
   }
   let crowd = null;
   try { crowd = makeCrowd(statics.scene, grid); if (crowd) root.add(crowd.group); } catch (err) { console.warn("배경 사람을 세우지 못했어요 (굽힌 모양 그대로)", err); crowd = null; }
-  const data = { pave, plain: plain && !def.walk?.indoor, dim: movers?.dim || null, spirals: extras.spirals || null, clear: !!harbor, sail: harbor?.userData.sail || null, portLamps: harbor?.userData.lampMesh || null, crowd, root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, doors: def.walk?.doors || null, viewFar: +extras.viewFar || 1, fogAt: extras.fogAt ? (LOW_POWER ? extras.fogAt.map((v) => v * .6) : extras.fogAt) : null, camFar: +extras.camFar || (extras.farView?.towers || extras.farView?.far ? 6400 : 0), night: extras.night || null, town: !!T, wakes: ownWakes, camMax: +extras.camMax || 0, camNear: extras.camNear || null, dusk: Math.min(1, Math.max(0, +extras.dusk || 0)) };
+  const data = { pave, plain: plain && !def.walk?.indoor, dim: movers?.dim || null, hall: extras.hall || null, spirals: extras.spirals || null, clear: !!harbor, sail: harbor?.userData.sail || null, portLamps: harbor?.userData.lampMesh || null, crowd, root, statics: statics.scene, movers: movers3d, grid, spots: extras.spots || {}, water, water2: typeof extras.water2 === "number" ? extras.water2 : -999, camCollide: !!extras.camCollide, sway: +extras.sway || 0, tiles, sound: extras.sound || null, fun: extras.fun || null, rail: extras.rail || null, seats: extras.seats || null, doors: def.walk?.doors || null, viewFar: +extras.viewFar || 1, fogAt: extras.fogAt ? (LOW_POWER ? extras.fogAt.map((v) => v * .6) : extras.fogAt) : null, camFar: +extras.camFar || (extras.farView?.towers || extras.farView?.far ? 6400 : 0), night: extras.night || null, town: !!T, wakes: ownWakes, camMax: +extras.camMax || 0, camNear: extras.camNear || null, dusk: Math.min(1, Math.max(0, +extras.dusk || 0)) };
   if (extras.smoke?.length) data.smoke = makeSmoke(root, extras.smoke);
   // 둘레 건물·자동차는 칸으로 나눠, 멀거나 화면 밖인 칸은 그리지 않아요
   const cells = (list, size) => { const m = new Map(); for (const q of list) { const k = `${Math.floor(q[0] / size)}|${Math.floor(q[1] / size)}`; if (!m.has(k)) m.set(k, []); m.get(k).push(q); } return [...m.values()]; };
@@ -4610,6 +4618,7 @@ async function open(id, from = null) {   // from: { at: [경도, 위도], label 
   if (wakes.length) { wakes.forEach((w) => w.mesh.removeFromParent()); wakes.length = 0; }
   wakes.push(...(data.wakes || []));
   scene.add(data.root);
+  { const h = data.hall; waterUniforms.uHallB.value.set(0, 0, 0, 0); if (h) { waterUniforms.uHallA.value.set(h.at[0], h.at[1], h.dir[0], h.dir[1]); waterUniforms.uHallB.value.set(h.half[0], h.half[1], h.y[0], h.y[1]); } }   // 형광등이 늘 켜진 실내(동인천역 안)
   waterUniforms.uWaterY.value = data.water; waterUniforms.uWaterY2.value = data.water2; waterUniforms.uSway.value = data.sway; applyPaving(data.pave); paveUniforms.uFan.value.fromArray(data.fan || [0, 0, 1, 0]);
   const foundBy = new Map(); const foundOf = (o) => { if (!foundBy.has(o)) foundBy.set(o, foundSet(o)); return foundBy.get(o); };
   const frags = def.walk.fragments.map((f, i) => {
@@ -6120,6 +6129,10 @@ function syncSky(quiet) {
   waterUniforms.uSway.value = (world.data?.sway || 0) * THREE.MathUtils.clamp(.55 + s.wind * .15, .55, 2.4); fun.checkAt = 0; if (!world.def.walk?.indoor) skyEnv?.(s); else skyEnv?.(null); if (!quiet) applyNight(fun.night);
   try { window.IncheonSound?.weather?.(world.def.walk?.indoor ? { rain: s.rain * .25 } : { rain: s.rain, wind: s.wind }); } catch { /* 소리 없음 */ }
 }
+/** 형광등이 켜진 실내 상자(extras.hall) 안인지 */
+function inHallBox(x, z, y) { const h = world?.data?.hall; if (!h || y < h.y[0] || y > h.y[1]) return false; if (h.cam) { const a = x - h.o[0], b = z - h.o[1], u = a * h.dir[0] + b * h.dir[1], v = -a * h.dir[1] + b * h.dir[0]; return u > h.cam[0] && u < h.cam[1] && v > h.cam[2] && v < h.cam[3]; } const a = x - h.at[0], b = z - h.at[1]; return Math.abs(a * h.dir[0] + b * h.dir[1]) < h.half[0] && Math.abs(-a * h.dir[1] + b * h.dir[0]) < h.half[1]; }
+/** 실내 상자 안의 방(네모)들 가운데 하나에 드는 자리인지: 카메라가 벽 뒤로 새지 않게 */
+function inHallRoom(x, z, y) { const h = world.data.hall; if (!h.rooms) return true; const a = x - h.o[0], b = z - h.o[1], u = a * h.dir[0] + b * h.dir[1], v = -a * h.dir[1] + b * h.dir[0]; for (const r of h.rooms) if (u > r[0] && u < r[1] && v > r[2] && v < r[3] && y > r[4]) return true; return false; }
 function nightWant() { const s = weather?.sky; return fun.data ? (fun.auto && s ? s.night : fun.nightOn ? 1 : 0) : world?.data?.dusk || 0; }
 function toggleNight(on) { fun.auto = false; fun.nightOn = on ?? !fun.nightOn; fun.checkAt = 0; sound(fun.nightOn ? "open" : "close"); }
 // ── 🌙🎆 함께 걷기 하늘: 선생님이 밤으로 바꾸거나 불꽃놀이를 열면, 같은 장소를 함께 걷는 모두의 하늘이 같이 바뀌어요 ──
@@ -6827,12 +6840,12 @@ function frame(now) {
     const px = me.pos.x - c.at[0], pz = me.pos.z - c.at[1], a = px * c.dir[0] + pz * c.dir[1], b = Math.abs(px * c.dir[1] - pz * c.dir[0]);
     if (b < c.half && a > c.from && a < c.to) vd = Math.min(vd, c.dist + Math.max(0, (c.both ? Math.abs(a) : a) - c.hold) * c.grow);
   }
-  const RM = world.def.walk?.rooms, inRoom = !!RM && !fpOn && !fun.ride && inPoly(me.pos.x, me.pos.z, RM.poly);   // 바깥 장면 속 건물 안(walk.rooms): 층과 천장이 겹치니, 벽을 비쳐 보는 대신 가까이 붙어 방 안에 머물러요
-  if (inRoom) vd = Math.min(vd, RM.dist || 3.4);
+  const RM = world.def.walk?.rooms, inHall = !fpOn && !fun.ride && inHallBox(me.pos.x, me.pos.z, groundY), inRoom = inHall || !!RM && !fpOn && !fun.ride && inPoly(me.pos.x, me.pos.z, RM.poly);   // 바깥 장면 속 건물 안(walk.rooms): 층과 천장이 겹치니, 벽을 비쳐 보는 대신 가까이 붙어 방 안에 머물러요
+  if (inRoom) vd = Math.min(vd, inHall ? 4.6 : RM.dist || 3.4);
   view.near = view.near == null || view.nearOf !== world ? vd : view.near + (vd - view.near) * Math.min(1, Math.max(0, dt * 4.5)); view.nearOf = world; vd = Math.min(view.dist, view.near);
   view.cd = vd;
   waterUniforms.uSeeTo.value.copy(view.target);
-  waterUniforms.uSee.value = fpOn ? 0 : (1 - rail.fp) * THREE.MathUtils.smoothstep(vd, 3.5, 4.5);
+  waterUniforms.uSee.value = fpOn || inHall ? 0 : (1 - rail.fp) * THREE.MathUtils.smoothstep(vd, 3.5, 4.5);   // 역 안(hall)에서는 벽·천장을 비쳐 보지 않아요
   const pp = world.id === "paeru" && !fpOn && !fun.ride ? hillPitch(dt) : view.pitch;
   let cp = Math.cos(pp), sp = Math.sin(pp);
   waterUniforms.uRoof.value = 1;   // 지붕을 걷어도 되는지 (아래에서 다시 재요)
@@ -6861,7 +6874,7 @@ function frame(now) {
   if (!fpOn && (world.camCollide || cols?.length)) {
     for (let d = inRoom ? .35 : 1.8; d < vd; d += inRoom ? .12 : .25) {
       const x = view.target.x + dxCam*d, z = view.target.z + dzCam*d, y = view.target.y + sp*d;
-      if ((world.camCollide && (inRoom ? world.grid.solidAt(x,z,y) : world.grid.camBlocked(x,z,y))) || (cols?.length && colBlocked(cols,x,z,y))) {
+      if ((world.camCollide && (inRoom ? inHall && !inHallRoom(x,z,y) || world.grid.solidAt(x,z,y) : world.grid.camBlocked(x,z,y))) || (cols?.length && colBlocked(cols,x,z,y))) {
         clearance = d;
         break;
       }
@@ -6894,7 +6907,10 @@ function frame(now) {
     const g = !fpOn && !fun.ride && !inRoom && world.camCollide ? world.grid.liftAt(camera.position.x, camera.position.z, camera.position.y - .5, groundY) : null, sl = !fpOn && !fun.ride && !inRoom && world.camCollide ? world.grid.slopeAt(me.pos.x, me.pos.z, groundY, camera.position.x, camera.position.z) : null, want = Math.max(0, g === null ? 0 : g + .75 - camera.position.y, sl === null ? 0 : sl + .75 - camera.position.y);
     view.lift = (view.lift || 0) + (want - (view.lift || 0)) * Math.min(1, dt * (want > (view.lift || 0) ? 14 : 5)); if (want && view.lift < want - .5) view.lift = want - .5; camera.position.y += view.lift;
   }
-  camera.position.y = Math.max(camera.position.y, groundY + 0.8);
+  if (inHall) {   // 지하 통로·계단·낮은 천장: 카메라 밑 바닥에서 0.9~2.4 m 사이에 머물러, 천장이나 디딤판을 뚫지 않아요
+    const fl = world.grid.floorUnder(camera.position.x, camera.position.z, groundY + 3.2), y = fl != null && fl > groundY - 5 ? THREE.MathUtils.clamp(camera.position.y, fl + .9, fl + 2.4) : Math.min(camera.position.y, groundY + 2.4), d = y - camera.position.y;
+    view.hy = view.hyOf === world && view.hy != null ? view.hy + (d - view.hy) * (1 - Math.exp(-9 * dt)) : d; view.hyOf = world; camera.position.y += view.hy;
+  } else { view.hy = null; camera.position.y = Math.max(camera.position.y, groundY + 0.8); }
   if (fun.watch > 0.001) {
     // 불꽃놀이 볼 때: 미추는 화면 아래에 두고 하늘 쪽(위로 15°)을 올려다봐요
     const dx = view.target.x - camera.position.x, dz = view.target.z - camera.position.z, l = Math.hypot(dx, dz) || 1, dd = camera.position.distanceTo(view.target), el = 0.27 + (fun.lookUp || 0);

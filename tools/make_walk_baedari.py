@@ -9,6 +9,7 @@ from shapely.geometry import LineString, Point, Polygon
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); av = sys.argv; sys.argv = ["make_town.py", "baedari"]
 src = open(os.path.join(HERE, "make_town.py"), encoding="utf-8").read(); g = {"__file__": os.path.join(HERE, "make_town.py")}; exec(compile(src[:src.index("# ── 장면 설정")], "make_town.py", "exec"), g); sys.argv = av
 import bd_landmarks as BD
+import dongin_station as DS
 from glbkit import Mesh, hexcol, save_parts
 from walkkit import car, Rand
 HB = g["Harbor"](); HB.detrend(); W = BD.Site(HB, HB.D); H = lambda x, z: float(W.base(x, z)); rnd = Rand(1899); PARTS = []
@@ -28,8 +29,8 @@ for li, (P, off, names, spd) in enumerate(((R1, 1.7, ["car_w", "bus_b", "taxi", 
     for j, nm in enumerate(names): PARTS.append((f"drv{li}_{j}", nm, CAR[nm], tuple(p[0]), 0.0, {"kind": "drive", "path": p, "speed": spd, "phase": (j + .37 * li) / len(names), "lane": li, "half": 5.6 if nm.startswith("bus") else 2.4}))
 # ── 자리 이름 ──────────────────────────────────────────────────────────────────
 sp = lambda x, z, d=.05: [round(x, 2), round(H(x, z) + d, 2), round(z, 2)]
-SPOTS = {"s-station": sp(1183.0, -14.0), "k-station": sp(1199.0, -16.0), "s-book": sp(1612.4, 319.6), "k-book": sp(1622.0, 316.5), "s-school": sp(1846.5, 424.6), "k-school": sp(1866.0, 420.0)}
-for n, x, z in (("f-clock", 1199.5, 37.5), ("f-loco", 1261.0, -77.0), ("f-old", 1212.0, 20.0), ("f-arch", 1292.0, -45.0), ("f-under", 1583.5, 301.5), ("f-hanbok", 1501.4, 209.5), ("f-road", 1770.0, 300.0), ("f-uturn", 1836.5, 341.0), ("f-gate", 1834.0, 432.0), ("f-shade", 1826.5, 478.5),
+SPOTS = {"s-station": sp(1183.0, -14.0), "k-station": sp(1199.0, -16.0, .85), "s-book": sp(1612.4, 319.6), "k-book": sp(1622.0, 316.5), "s-school": sp(1846.5, 424.6), "k-school": sp(1866.0, 420.0)}
+for n, x, z in (("f-clock", 1199.5, 37.5), ("f-loco", *(round(v, 1) for v in DS.FS.uv(33.5, -87.0))), ("f-old", 1212.0, 20.0), ("f-arch", 1292.0, -45.0), ("f-under", 1583.5, 301.5), ("f-hanbok", 1501.4, 209.5), ("f-road", 1770.0, 300.0), ("f-uturn", 1836.5, 341.0), ("f-gate", 1834.0, 432.0), ("f-shade", 1826.5, 478.5),
                 ("n-station", 1190.0, -20.0), ("n-market", 1411.0, 87.7), ("n-books", 1629.0, 321.2), ("n-school", 1841.5, 415.2), ("y-1899", 1203.0, -8.0), ("y-bridge", 1572.0, 306.0), ("y-1917", 1755.0, 297.0), ("y-1919", 1842.0, 392.0), ("y-1950", 1599.6, 315.4), ("y-1973", 1641.0, 323.0),
                 ("c-book", 1634.0, 321.8), ("c-book-to", 1834.6, 428.0), ("c-match", 1672.1, 378.0), ("c-match-to", 1739.5, 297.5), ("p-hanmi", 1648.0, 327.2), ("p-bridge", 1548.0, 306.0), ("p-clock", 1194.5, 33.5), ("p-school", 1858.0, 428.0)): SPOTS[n] = sp(x, z)
 import bd_rooms as RM, glbkit
@@ -38,13 +39,14 @@ RS = [RM.museum(H), RM.bookshop(H)]
 for r in RS:
     for n, q in r.spots.items(): SPOTS[n] = [round(float(q[0]), 2), round(float(r.y) + .05, 2), round(float(q[1]), 2)]
 SPOTS["mus-door"] = sp(*RM.FM.uv(5.8, 4.2)); SPOTS["n-match"] = sp(*RM.FM.uv(10.8, 3.4)); SPOTS["book-door"] = sp(*RM.FA.uv(11.1, 3.2))
-extras = {"water": -60.0, "minWalkY": -3.0, "spots": SPOTS, "backdrop": "town", "signs": [q for r in RS for q in r.signs], "camCollide": True, "camMax": 14.0, "night": {"glow": {"lamp": [q for r in RS for q in r.glow]}}}
+ST = DS.station(); RS.append(ST); SPOTS.update(ST.spots)
+extras = {"water": -60.0, "minWalkY": -5.5, "hall": DS.BOX, "ground": {"holes": [[[round(float(v), 2) for v in DS.FS.uv(*q)] for q in ((2.45, -7.3), (28.8, -7.3), (28.8, -81.2), (2.45, -81.2))]]}, "spots": SPOTS, "backdrop": "town", "signs": [q for r in RS for q in r.signs], "camCollide": True, "camMax": 14.0, "night": {"glow": {"lamp": [q for r in RS for q in r.glow]}}}
 S_, D_, C_ = Mesh(), Mesh(), Mesh()
 def join(m, o):
     b = len(m.p); [getattr(m, a).extend(getattr(o, a)) for a in ("p", "c", "n", "uv") if isinstance(getattr(o, a, None), list)]; m.i.extend([i + b for i in o.i])
 for r in RS: join(S_, r.S); join(D_, r.D); join(C_, r.C)
 def save_all(out):
-    groups = [(S_, "baedari-walkin", "1"), (D_, "baedari-nowalk-detail", "0"), (C_, "baedari-nowalk-ceil", "0")]; bake = {n: b for _, n, b in groups}; p0 = glbkit._pack
+    groups = [(S_, "baedari-walkin", "1"), (D_, "baedari-nowalk-detail", "0"), (C_, "baedari-nowalk-ceil", "0"), (ST.P, "baedari-nowalk-pane", "0")]; bake = {n: b for _, n, b in groups}; p0 = glbkit._pack
     def tuned(mesh, name): os.environ["GLB_BAKE"] = "0" if os.environ.get("DD_FAST") else bake.get(name.rsplit(" ", 1)[0], "1"); return p0(mesh, name)
     glbkit._pack = tuned
     try: save_tile_groups([(m, n, 200.0) for m, n, _ in groups if len(m.i)], out, "baedari-walk")
