@@ -16,7 +16,7 @@ import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261227-w376";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261225-w355";
-import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261227-w382";   // 바닥 경계 마감(경계석·측구)
+import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261228-w383";   // 바닥 경계 마감(경계석·측구)
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
 import { createNote } from "./walk-note.js?v=20261227-w378";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261225-w365";
@@ -428,10 +428,11 @@ diffuseColor.a = opacity;
 `;
 // ── 답동성당 재질: 꼭짓점 투명도 자리의 번호(101~127, tools/dapdong_kit.py 의 MAT)로 골라 그려요. 벽돌·쌓은 돌·마름모 슬레이트·판석은 크기가 실제와 같아요.
 const churchSurface = `
-int mt = 0; bool knob_ = false;                                            // knob_: 94 = 긴 돌과 짧은 돌을 번갈아 쌓은 혹두기 돌담(축대)
+int mt = 0; bool knob_ = false, pale_ = false;                                            // knob_: 94 = 긴 돌과 짧은 돌을 번갈아 쌓은 혹두기 돌담(축대)
 #ifdef USE_COLOR_ALPHA
 mt = int(vColor.a * 255. + .5);
-knob_ = mt == 94; if (knob_) mt = 104; if (mt > 89 && mt < 94) mt = mt == 90 ? 114 : mt == 91 ? 111 : mt == 92 ? 104 : 121;   // 90~93: 흙을 받치는 축대(무늬는 막돌·회벽·네모돌·돌과 같음)
+knob_ = mt == 94; if (knob_) mt = 104; pale_ = mt == 95; if (pale_) mt = 101;   // 95: 검은 벽돌에 흰 줄눈(차이나타운 연립상가)
+ if (mt > 89 && mt < 94) mt = mt == 90 ? 114 : mt == 91 ? 111 : mt == 92 ? 104 : 121;   // 90~93: 흙을 받치는 축대(무늬는 막돌·회벽·네모돌·돌과 같음)
 #endif
 if (mt > 95 && mt < 128) {
   diffuseColor.a = opacity;
@@ -475,8 +476,8 @@ if (mt > 95 && mt < 128) {
     c_ *= 1. + mid_ * (h - .5) * (rough_ ? .62 : .42);
     c_ = mix(c_, ink * (rough_ ? vec3(.50, .47, .56) : vec3(.58, .55, .64)), mid_ * step(rough_ ? .78 : .88, h2));
     c_ = mix(c_, ink * (rough_ ? vec3(1.5, 1.62, 1.42) : vec3(1.28, 1.24, 1.12)), mid_ * step(h2, rough_ ? .2 : .1));
-    vec3 mo = ink.r * (rough_ ? vec3(1.02, .93, .84) : vec3(.92, .80, .68)); float m_ = 1. - smoothstep(.0028, .0052 + px * .55, min(d.x, d.y));
-    c_ = mix(c_, mo, mix(.16, .82 * m_, near_));
+    vec3 mo = pale_ ? vec3(.50, .47, .42) : ink.r * (rough_ ? vec3(1.02, .93, .84) : vec3(.92, .80, .68)); float m_ = 1. - smoothstep(pale_ ? .0046 : .0028, (pale_ ? .0082 : .0052) + px * .55, min(d.x, d.y));
+    c_ = mix(c_, mo, mix(pale_ ? .20 : .16, .82 * m_, near_));
     c_ *= (.88 + .24 * big) * (1. + SEEN(.02) * (portNoise(w * 61.) - .5) * .34);
     c_ *= 1. - .16 * smoothstep(.52, .8, portNoise(vec2(w.x * 2.6, w.y * .22)));                   // 빗물이 흘러내린 자국
   } else if (mt == 103) {                                               // 마름모 슬레이트 지붕
