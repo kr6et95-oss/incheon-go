@@ -14,7 +14,7 @@ def build():
     # ── 바닥: 삼거리와 거리는 바랜 잿빛 아스팔트, 51번 길은 붉은 아스팔트 ──
     AS = "#8b8a86"; st = Polygon([T(20.8, 84.6), T(57.6, 84.6), T(57.6, 90.6), T(28.5, 90.6), T(25.5, 90.8), T(23.2, 92.2), (68.0, 65.6), (69.6, 65.0), (70.9, 61.2), (62.0, 59.9), (54, 57.3), (46.7, 55.0), (45.5, 58.4), (52.6, 60.9), T(20.9, 82.0)])
     up = Polygon([(69.6, 65.0), (72.0, 65.55), (77.6, 67.0), (84.2, 69.4), (84.65, 64.95), (79.4, 63.5), (74.0, 61.9), (71.8, 61.25), (70.9, 61.2)]); sr = Polygon([T(52.9, 91.6), T(57.6, 91.6), T(57.6, 106.2), T(52.9, 106.2)])
-    h.add("road", st, col=AS); h.add("road", up, col="#a8523f"); h.add("road", sr, col="#a8523f"); h.add("road", Polygon([T(52, 90.5), T(57.6, 90.5), T(57.6, 91.7), T(52, 91.7)]), col=AS)
+    h.add("road", st, col=AS); h.add("road", up.intersection(sbox(60, 50, 75.6, 80)), col="#a8523f"); h.add("road", up, col=AS); h.add("road", sr, col="#a8523f"); h.add("road", Polygon([T(52, 90.5), T(57.6, 90.5), T(57.6, 91.7), T(52, 91.7)]), col=AS)
     h.add("brickred", Polygon([T(20.8, 82.9), T(54.6, 82.9), T(54.6, 84.5), T(20.8, 84.5)]), lift=.07, col="#8a4a40")        # 풍미 쪽 붉은 벽돌 보도
     h.add("conc", Polygon([T(27.0, 90.6), T(40.0, 90.6), T(40.0, 94.6), T(27.0, 94.6)]), lift=.07, col="#a29e95"); h.add("brickred", Polygon([T(40.0, 90.7), T(52.7, 90.7), T(52.7, 94.6), T(40.0, 94.6)]), lift=.07, col="#a8563c")
     h.add("walk", Polygon([(71.8, 61.25), (74.0, 61.9), (79.4, 63.5), (84.65, 64.95), (84.8, 64.2), (79.7, 62.7), (74.3, 61.25)]), lift=.08, col="#a9a8a2"); h.add("conc", h.Z.difference(h.used), lift=.04, col="#a5a29a")
@@ -27,7 +27,7 @@ def build():
     for x, z, r in ((62.4, 62.6, .42), (59.2, 61.6, .38), (*T(47.2, 87.4), .3), (*T(30.4, 86.6), .34), (*T(41, 88.6), .3)): h.paint(Point(x, z).buffer(r), "#5f6163", lift=.012); h.paint(Point(x, z).buffer(r * .84).difference(Point(x, z).buffer(r * .70)), "#83857f", lift=.016)
     for t, d in ((52.1, 91.0), (33.0, 90.2)): h.paint(Polygon([T(t - .8, d - .3), T(t + .8, d - .3), T(t + .8, d + .3), T(t - .8, d + .3)]), "#b5b3ab", lift=.012); h.paint(Polygon([T(t - .65, d - .2), T(t + .65, d - .2), T(t + .65, d + .2), T(t - .65, d + .2)]), "#2f3133", lift=.016)
     ftext(h, T(55.2, 97.6), -N2, "일방통행", 3.4, 1.9); ring = Point(56.4, 60.4); h.paint(ring.buffer(1.0).difference(ring.buffer(.86)), WH); ftext(h, (56.4, 60.4), (.95, .32), "30", 1.1, 1.05)
-    h.bake(); castle(h); rows(h); street(h); auto(h, skip=[(71.9, 74.4), (55.9, 93.8), (65.1, 91.5), (59.5, 100), (68.8, 83.2), (60.1, 51.2), (85.5, 60.2)]); return h
+    ftext(h, (81.0, 66.55), (.965, .26), "천천히", 2.5, 2.1); h.bake(); castle(h); rows(h); street(h); auto(h, skip=[(71.9, 74.4), (55.9, 93.8), (65.1, 91.5), (59.5, 100), (68.8, 83.2), (60.1, 51.2), (85.5, 60.2)]); return h
 
 def castle(h):
     """중국성: 분홍빛 네모 돌판 3층, 모서리 붉은 세로 간판 / 동쪽 별채는 담쟁이와 회색 기와 처마"""
@@ -47,7 +47,7 @@ def castle(h):
     for fr, L, a, b in o:
         F.quad(a, b, y1 - 1.4, y1, M("#8f8a84", "stone"), 0); F.quad(a, b, y1, yb, pk, 0, seed=5); pent(h, fr, -L / 2 - .2, L / 2 + .2, yb - .1, .7, .5, "#55585a", under="#6a5a50", ends="#7b7e80")
         if fr.n[0] < -.6: board(h, fr, 0, y1 + 5.6, L - .6, 1.5, "中國城", "#e8e6e2", "#b8202e", d=.1); F.quad(fr.uv(-L / 2 + .5, .03), fr.uv(L / 2 - .5, .03), y1 + 3.3, y1 + 4.5, gl, "glass", n=2, ch=1.2, seed=3, sash="black"); board(h, fr, 0, y1 + 1.6, 2.0, 1.4, "", "#5f8fb8", "#ffffff", d=.05)
-        else: h.ivy([tuple(a), tuple(b)], lambda q: y1 + .9, lambda q: yb + .1, 1.0, .12, ragged=2.6, tufts=.9); L < 5.5 and board(h, fr, 0, y1 + 1.3, 1.1, 1.8, "", "#c9c4b8", "#ffffff", d=.04)
+        else: vines(h, [tuple(np.array(a) + fr.n * .15), tuple(np.array(b) + fr.n * .15)], lambda q: yb + .15, lambda q: 5.2, .55, (.4, .58), seed=11); L < 5.5 and board(h, fr, 0, y1 + 1.3, 1.1, 1.8, "", "#c9c4b8", "#ffffff", d=.04)
 
 NWP, SEP = [22.0 + 4.05 * k for k in range(9)], [27.4 + 6.2 * k for k in range(5)]     # 기둥 자리(t)
 def row(h, fr, xs, dep, out, y0, lo, hi, rail, eave, ridge, brick, paint, band, roofs, dens):

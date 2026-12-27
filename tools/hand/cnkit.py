@@ -100,3 +100,10 @@ def flowers(h, fr, x0, x1, y0, y1, z, seed=1):
     R = np.random.default_rng(seed); x = x0 + .5
     while x < x1 - .3:
         y = lambda q: y0(q) + (y1(q) - y0(q)) * R.uniform(.35, .75); yy = y(x); c = PL(str(R.choice(["#e8a0b4", "#f2c94c", "#e07a5a", "#c890c8", "#f4f0e2"]))); r = R.uniform(.16, .3); [h.W.disc(h.W.D, fr, x + r * .8 * math.cos(a), yy + r * .8 * math.sin(a), z, r * .62, c, 7) for a in np.arange(5) * 1.2566]; h.W.disc(h.W.D, fr, x, yy, z + .006, r * .5, PL("#f6e27a"), 7); fr.box(h.W.D, x - .02, x + .02, yy - .5, yy - r * .8, z - .004, z + .004, PL("#5f9a4a"), skip="b"); x += R.uniform(.7, 1.15)
+def vines(h, L, top, drop, step=.6, r=(.3, .44), seed=1, ratio=1.0):
+    """담 위에서 늘어진 담쟁이: 잎 뭉치를 줄기마다 위에서 아래로 이어 달아요. top·drop: 윗높이·늘어진 길이(함수(거리))"""
+    L = LineString(L); g = np.random.default_rng(seed); s = step / 2
+    while s < L.length:
+        p = L.interpolate(s); y = top(s) + g.uniform(-.05, .12); y1 = top(s) - drop(s) * g.uniform(.35, 1.05)
+        while y > y1: k = g.uniform(*r) * (.72 + .28 * (y - y1) / max(.3, top(s) - y1)); bush_mark(h.W.D, p.x + g.uniform(-.2, .2), y - k * .5 + g.uniform(-.12, .06), p.y + g.uniform(-.06, .06), k, "shrub", ratio); y -= k * 1.08
+        s += step * g.uniform(.75, 1.25)

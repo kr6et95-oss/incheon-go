@@ -21,6 +21,10 @@ def earth(c):
     f = c[0] * _TAGQ; t = round(((f - math.floor(f)) - .2) / .6 * 256); return [(math.floor(f) + .2 + EARTH_.get(t, t) / 256 * .6) / _TAGQ, *c[1:]]
 lines = lambda g: [g] if g.geom_type in ("LineString", "LinearRing") and not g.is_empty else [q for h in getattr(g, "geoms", []) for q in lines(h)]
 Mesh.cbox = lambda m, c, size, col, yaw=0., top=None: m.box((c[0], c[1] - size[1] / 2, c[2]), size, col, yaw, top)      # 가운데 점으로 적는 상자(glbkit 의 box 는 바닥 점)
+def safe_(f, a, b):
+    """도형 셈: 거의 겹친 변 때문에 막히면 0.01 mm 눈금에 맞춰 다시 셈해요"""
+    try: return f(a, b)
+    except shapely.errors.GEOSException: return f(shapely.make_valid(a), shapely.make_valid(b), grid_size=1e-5)
 cr2 = lambda a, b: float(a[0] * b[1] - a[1] * b[0])
 def sstep(a, b, x): t = np.clip((np.asarray(x, float) - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 def nse(x, z, s_): return .5 + .5 * np.sin(x * s_ + 1.3 * np.sin(z * s_ * .7)) * np.sin(z * s_ * 1.1 + 2.0 * np.sin(x * s_ * .45 + 1))
@@ -32,12 +36,12 @@ KIND = dict(road=("#84817a", "asph", 0, 7), alley=("#8b8880", "asph2", 0, 7), pa
 
 MATES = []                                                                    # 같은 장면에서 먼저 지은 구역들(build.py 가 채워요)
 class Hand:
-    def __init__(s, name, zone, ctl, seed=11, smooth=.05, join=None):
+    def __init__(s, name, zone, ctl, seed=11, smooth=.05, join=None, free=()):
         s.name, s.Z, s.W = name, Polygon(zone), Town(seed); s.W.real_only = True; s.R = s.W.R; q = np.array(ctl, float); _, k = np.unique(np.round(q[:, :2], 1), axis=0, return_index=True); q = q[np.sort(k)]
         from scipy.interpolate import RBFInterpolator
         f = RBFInterpolator(q[:, :2], q[:, 2], kernel="thin_plate_spline", smoothing=smooth); b = s.Z.bounds; s.g = .5; s.x0, s.z0 = b[0] - 4, b[1] - 4; nx, nz = int((b[2] - b[0] + 8) / s.g) + 2, int((b[3] - b[1] + 8) / s.g) + 2
         X, Zz = np.meshgrid(s.x0 + np.arange(nx) * s.g, s.z0 + np.arange(nz) * s.g); s.H = f(np.c_[X.ravel(), Zz.ravel()]).reshape(X.shape)
-        f_ = os.path.join(HERE, f"join_{join}.json"); s.J = json.load(open(f_)) if join and os.path.exists(f_) else []
+        f_ = os.path.join(HERE, f"join_{join}.json"); s.J = json.load(open(f_)) if join and os.path.exists(f_) else []; s.J = [v for v in s.J if all(Polygon(q).distance(Point(v[0], v[1])) > .8 for q in free)]      # free: 뒤에 지을 옆 구역 — 그쪽이 이쪽 높이에 맞춰요
         for q in MATES:                                                       # 먼저 지은 옆 구역과 맞닿은 줄: 옛 땅이 아니라 그 구역의 높이에 맞춰요
             L_ = s.Z.boundary.intersection(q.Z.buffer(.05))
             if L_.length < .5: continue
@@ -70,7 +74,7 @@ class Hand:
         r = np.array(s.HF(x, z), float)
         for g, h in s.levels[::-1]: k = shapely.contains_xy(g, x, z); r[k] = h(np.asarray(x)[k], np.asarray(z)[k])
         return r
-    def level(s, poly, h):
+    def level(s, poly, h, fit=True):
         """축대 위의 단: 이 안에서는 높이가 h(x, z) 예요 (h: 수·함수·[[x, z, y], …] 로 이은 고른 면)"""
         g = Polygon(poly) if not hasattr(poly, "geom_type") else poly
         if isinstance(h, (list, tuple)):
@@ -79,7 +83,7 @@ class Hand:
             if len(q) >= 5: from scipy.interpolate import RBFInterpolator; F_ = RBFInterpolator(q[:, :2], q[:, 2], kernel="thin_plate_spline", smoothing=.2); f = lambda x, z: F_(np.c_[np.ravel(np.asarray(x, float)), np.ravel(np.asarray(z, float))]).reshape(np.shape(x)) if np.ndim(x) else float(F_(np.array([[x, z]], float))[0])
         elif callable(h): f = h
         else: f = lambda x, z, h=h: np.zeros(np.shape(x)) + h
-        if s.J: f0 = f; r_ = s.fit(lambda a, b: float(f0(np.array([a], float), np.array([b], float))[0]), 2.2); f = lambda x, z: np.asarray(f0(x, z), float) + r_(x, z) if np.ndim(x) else float(f0(np.array([x], float), np.array([z], float))[0]) + float(r_(np.array([x]), np.array([z]))[0])
+        if s.J and fit: f0 = f; r_ = s.fit(lambda a, b: float(f0(np.array([a], float), np.array([b], float))[0]), 2.2); f = lambda x, z: np.asarray(f0(x, z), float) + r_(x, z) if np.ndim(x) else float(f0(np.array([x], float), np.array([z], float))[0]) + float(r_(np.array([x]), np.array([z]))[0])
         s.levels.append((g, f)); return g
     def lv(s, g): f = next(f for q, f in s.levels if q is g); return lambda x, z: float(f(np.float64(x), np.float64(z)))
     # ── 바닥 조각 ──
@@ -87,8 +91,8 @@ class Hand:
         """바닥 한 갈래. 먼저 적은 것이 이겨요(over=True 면 나중 것이 이겨요). on: 어느 단 위인지(level 이 돌려준 도형), 없으면 길 높이"""
         g = poly if hasattr(poly, "geom_type") else unary_union([Polygon(q).buffer(0) for q in (poly if isinstance(poly[0][0], (list, tuple)) else [poly])]); g = g.intersection(s.Z)
         if over: s.P = [(q[0], q[1].difference(g), *q[2:]) for q in s.P]
-        else: g = g.difference(s.used)
-        s.used = s.used.union(g); k = KIND[kind]; s.P.append((kind, g, k[2] if lift is None else lift, col or k[0], mat or k[1], walk, tri or k[3], next((f for q, f in s.levels if q is on), None))); return g
+        else: g = safe_(shapely.difference, g, s.used)
+        s.used = safe_(shapely.union, s.used, g); k = KIND[kind]; s.P.append((kind, g, k[2] if lift is None else lift, col or k[0], mat or k[1], walk, tri or k[3], next((f for q, f in s.levels if q is on), None))); return g
     def strip(s, L, w, w2=None): L = LineString(L); return L.buffer(w / 2, cap_style=2, join_style=2) if w2 is None else unary_union([L.buffer(w, single_sided=True, join_style=2), L.buffer(-w2, single_sided=True, join_style=2)])
     def kerbed(s, hi, lo, w=.17, gutter=.45, up=.008, col="#c4c1b8", drop=()):
         """hi 갈래와 lo 갈래가 만나는 줄마다 경계석(hi 쪽)과 콘크리트 측구(lo 쪽)"""
@@ -244,6 +248,23 @@ class Hand:
                         if d > .7: lv = LineString([r[1] - r[5] * .1 for r in run] + [run[-1][2] - run[-1][5] * .1]); s.rail(list(lv.simplify(.05).coords), .95, "#5f656a", 1.7, 2, .045) if lv.length > 1 else None
                     run = []
         return tot
+    def seam(s, o=None, col="#a8a297", gap=.1):
+        """옆 구역(o) 또는 옛 땅과 높이가 어긋난 이음매: 두 높이 사이를 세로 벽으로 막아요(땅에 틈이 벌어져 아래가 들여다보이지 않게)"""
+        G = s.W.G; c = earth(M(col, "stucco")); n = 0; BU = [Polygon(q.W.raster[i][0]).buffer(-.05) for q in ([s, o] if o else [s]) for i in q.W.inside]; BU = unary_union([q.buffer(0) for q in BU]) if BU else Polygon(); inn = s.Z.buffer(-.06); seg = []
+        if o:
+            L = s.Z.boundary.intersection(o.Z.buffer(.05)); L = linemerge(L) if L.geom_type == "MultiLineString" else L; oi = o.Z.buffer(-.06)
+            for g in lines(L):
+                P = [g.interpolate(u) for u in np.linspace(0, g.length, max(2, int(g.length / .45) + 1))]; H_ = []
+                for p in P: a, b = shapely.ops.nearest_points(inn, p)[0], shapely.ops.nearest_points(oi, p)[0]; H_.append((float(s.top(a.x, a.y)[0]), float(o.top(b.x, b.y)[0])))
+                seg += [((p.x, p.y), (q.x, q.y), h, k) for p, q, h, k in zip(P, P[1:], H_, H_[1:])]
+        else:
+            Q = []
+            for x, z, hh in s.J: a = shapely.ops.nearest_points(inn, Point(x, z))[0]; t = float(s.top(a.x, a.y)[0]); Q.append((x, z, t, min(hh, key=lambda v: abs(v - t))))
+            seg = [((a[0], a[1]), (b[0], b[1]), a[2:], b[2:]) for a, b in zip(Q, Q[1:]) if math.dist(a[:2], b[:2]) < 1.3 and all(q.Z.distance(Point(a[0], a[1])) > .5 for q in MATES if q is not s)]
+        for a, b, (h0, k0), (h1, k1) in seg:
+            if max(abs(h0 - k0), abs(h1 - k1)) < gap or BU.contains(Point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)): continue
+            y = [min(h0, k0) - .3, min(h1, k1) - .3, max(h1, k1) + .02, max(h0, k0) + .02]; q = [V(a[0], y[0], a[1]), V(b[0], y[1], b[1]), V(b[0], y[2], b[1]), V(a[0], y[3], a[1])]; G.quad(*q, c); G.quad(*q[::-1], c); n += 1
+        return n
     # ── 길가의 작은 물건 ──
     def chain(s, L, col="#dfe5ea", h=.5):
         """찻길 가의 낮은 고리 울(흰 기둥 사이에 고리를 줄줄이 엮은 것): 고리는 지그재그 띠 두 줄로"""
