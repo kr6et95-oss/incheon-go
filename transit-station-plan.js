@@ -3,7 +3,8 @@
 // 기둥·벽·천장·지붕의 색과 모양은 같은 문서에 실린 실제 역 사진을 보고 골랐어요. 사진을 찾지 못한 역은 그 노선의 기본 모습이에요.
 // a(층): under 지하 · deep 깊은 지하 · over 땅 위 승강장 + 선로 위 대합실 · elev 고가 승강장 + 아래 대합실 · high 더 높은 고가 · head 땅 위 두단식(선로가 끝나는 역)
 // p(승강장): side 상대식 · island 섬식 · dual 쌍섬식 | split: 방면마다 개찰구가 따로
-// lay 대합실 틀(std 보통 · shops 가게가 있는 긴 대합실 · low 낮은 천장 · tall 높은 천장 · story 이야기 벽이 큰 곳) · lm 등 배치(rect·line·cross·sq·spot) · env 바깥 풍경 · mini 작은 관광 열차 역
+// lay 대합실 틀(std 보통 · shops 가게가 있는 긴 대합실(지금은 안 써요) · low 낮은 천장 · tall 높은 천장 · story 이야기 벽이 큰 곳) · lm 등 배치(rect·line·cross·sq·spot) · env 바깥 풍경 · mini 작은 관광 열차 역
+// solid 유리창 없이 벽으로 둘린 대합실(철길 밑) · colH 대합실 기둥
 // col 기둥 · wall 벽 · fl 바닥 · inl 바닥 띠 · ceil 천장 · roof 지붕(땅 위) · hall 대합실의 특징 · mural 승강장 벽 그림
 const LINES = {
   line1: { a: "over", p: "dual", sign: "korail", left: true, fl: "#a9a59c", wall: { k: "tile", c: "#ece9df", j: "#b9b4a6" }, col: { k: "steel", c: "#2f7a68", b: "#d9772f" }, ceil: { k: "panel", c: "#e9e7df" }, roof: { k: "canopy", c: "#3f8272" }, psd: { c: "#a7b3bf" } },
@@ -21,7 +22,7 @@ const NEW25 = { fl: "#dbd9d2", inl: { k: "patch", c: "#4c4c4d" }, wall: { k: "pa
 const S = {
   line1: {
     인천: { a: "head", p: "island", hall: "house", col: { k: "panel", c: "#efece2" }, wall: { k: "stone", c: "#e7e0cd", j: "#c4bba3" }, roof: { k: "canopy", c: "#6f7a80" }, note: "땅 위의 두단식 승강장이에요. 선로가 이 역에서 끝나요. 지금 건물은 1960년에 지었고 2015년에 고쳤어요." },
-    동인천: { roof: { k: "canopy", c: "#2f6ea3" }, col: { k: "steel", c: "#2f77b4", b: "#8a5a3a" }, note: "승강장 안쪽은 급행이 떠나고 멈추는 곳, 바깥쪽은 일반 열차가 서는 곳이에요." },
+    동인천: { a: "elev", lay: "std", roof: { k: "canopy", c: "#2f6ea3" }, col: { k: "steel", c: "#2f77b4", b: "#8a5a3a" }, colH: { k: "stonecol", c: "#cfc5b4", r: 0.55, bands: "#a98a7a" }, wall: { k: "stone", c: "#d9d2c4", j: "#b3a899", b: "#a98a7a" }, fl: "#c9bba6", inl: { k: "band", c: "#b08a78" }, ceil: { k: "panel", c: "#eef0ee", c2: "#a9d2dc", rare: 10 }, solid: true, note: "개찰구가 있는 맞이방이 철길 밑에 있고, 승강장은 그 위예요. 안쪽 승강장은 급행이 떠나고 멈추는 곳, 바깥쪽은 일반 열차가 서는 곳이에요." },   // 2025~2026년 맞이방 사진과 역 평면도
     도원: { roof: { k: "canopy", c: "#5f7d86" } },
     제물포: { roof: { k: "canopy", c: "#4a7f73" } }, 도화: { roof: { k: "canopy", c: "#54796e" }, ceil: { k: "panel", c: "#c9d0bd" } },
     주안: { roof: { k: "arch", c: "#4f8a72" }, col: { k: "steel", c: "#3f7f69", b: "#d9772f" }, note: "인천 2호선 승강장은 땅속에, 1호선 승강장은 땅 위에 있어요." },
@@ -96,8 +97,8 @@ const ENV = {
   green: "운연,인천대공원,계양,귤현,아라,왕길,검단오류,독정,검바위,송도", plant: "남동인더스파크,주안국가산단,가재울,인천가좌",
   town: "부평,부평시장,부평구청,주안,인천터미널,예술회관,인천시청,간석오거리,석바위시장,모래내시장,가정중앙시장,송내,상동,계산,작전,동암,간석,백운,문학경기장,석천사거리,부평삼거리,시민공원,남동구청",
 };
-// 가게가 있는 긴 대합실(사람이 많이 갈아타거나 상가와 이어진 역). 가게 이름은 게임에서 지은 것이에요
-const SHOPS = "line1:부평,line1:주안,line1:동인천,line1:송내,line1:부개,incheon1:부평,incheon1:부평시장,incheon1:인천터미널,incheon1:예술회관,incheon1:계산,incheon1:작전,incheon1:인천시청,incheon1:동춘,incheon1:부평구청,incheon2:주안,incheon2:검단사거리,incheon2:가정,line7:상동,line7:부평구청,line7:삼산체육관,arex:검암,arex:계양,suin:인천논현,suin:연수".split(",");
+// 가게가 줄지은 대합실(shops)은 쓰지 않아요: 어떤 가게가 있는지 확인하지 못한 채 서점·빵집 같은 간판을 지어내지 않으려고요(2026-12-28). 확인한 역만 노선:역 으로 적어요
+const SHOPS = "";
 const LAY = ["std", "low", "tall", "story", "low", "story", "tall"], LM = ["rect", "line", "cross", "sq", "rect", "line", "spot"];
 const DESC = { side: "상대식 — 선로를 사이에 두고 승강장이 마주 봐요", island: "섬식 — 가운데 승강장 하나, 양옆이 선로예요", dual: "쌍섬식 — 섬처럼 생긴 승강장이 두 개예요" };
 const FLOOR = { under: "땅속", deep: "땅속 깊은 곳", over: "승강장은 땅 위, 대합실은 그 위", elev: "대합실은 1층, 승강장은 고가 위", high: "승강장이 아주 높은 고가 위", head: "땅 위 (선로가 끝나는 역)" };
