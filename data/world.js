@@ -1596,7 +1596,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start", startLook: "look", startPitch: .05, startDistance: 6.5, cell: .4,
         ambience: "새소리 바람 냇물 소리",
-        model: { url: "./assets/walk/yeonmudang.glb?v=20261227-w376", parts: "./assets/walk/yeonmudang-movers.glb?v=20261227-w376", town: "./assets/walk/yeonmudang-town.glb?v=20261227-w376", port: "dapdong", brightness: 0.95 },
+        model: { url: "./assets/walk/yeonmudang.glb?v=20261227-w376", parts: "./assets/walk/yeonmudang-movers.glb?v=20261227-w376", town: "./assets/walk/yeonmudang-town.glb?v=20261227-w377", port: "dapdong", brightness: 0.95 },
         notebook: {
           title: "📒 강화 수문장 수첩", storyLabel: "성과 조약 이야기", activityTitle: "🚩 수문장의 하루", stampDone: "도장을 다 모았어! 이제 너도 강화산성의 든든한 수문장이야!", michu: "도장대와 안내판, 📷 표시를 찾아다녀 봐!", labelScale: 0.6,
           intro: "강화산성 서문을 지키는 수문장이 되어 성문과 성벽, 길 건너 연무당 옛터와 석수문을 돌아보세요. 문 옆 돌계단으로 누각에도 올라갈 수 있어요.",

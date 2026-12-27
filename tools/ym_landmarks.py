@@ -138,7 +138,7 @@ def gate(k, S):
         q = [(-s0, yt + .35), (-e - .3, y + .45), (-e - .3, lo), (-s0, lo)]; Q0, Q1 = [f.p(a, h, zz) for a, h in q], [f.p(a, h, zz + w) for a, h in q]; G.quad(*Q0, ASHL); G.quad(*Q0[::-1], ASHL); G.quad(*Q1, ASHL); G.quad(*Q1[::-1], ASHL); G.quad(Q0[0], Q1[0], Q1[1], Q0[1], CAP); G.quad(*[Q0[0], Q1[0], Q1[1], Q0[1]][::-1], CAP); G.quad(Q0[1], Q1[1], Q1[2], Q0[2], ASHL); G.quad(*[Q0[1], Q1[1], Q1[2], Q0[2]][::-1], ASHL); fen(W, f.uv(-s0, zz + w / 2), f.uv(-e - .3, zz + w / 2), -2, yt + 2)
     # 북쪽: 문대에서 비탈로 내려가는 옆막이와 비탈 밑 축대
     q = [f.p(W2, yt - .1, DP - .02), f.p(W2 + 3.8, y + 2.1, DP - .02), f.p(W2 + 3.8, lo, DP - .02), f.p(W2, lo, DP - .02)]; G.quad(*q, ASHL); G.quad(*q[::-1], ASHL)
-    r = [f.uv(W2 + 3.8, DP - .02), s2(-684.6, 129.0), s2(-682.2, 125.6)]
+    r = [f.uv(W2 + 3.8, DP - .02), s2(-684.0, 133.4), s2(-680.6, 131.6)]
     for a, b in zip(r, r[1:]): a, b = np.array(a), np.array(b); L = float(np.linalg.norm(b - a)); g = Fr(tuple(a), (b - a) / L); g.box(G, 0, L, lo, y + 2.1, -.25, .25, ASH, top=CAP, skip="d"); fen(W, a, b, -2, y + 2.6)
     # 누각: 세 칸 × 두 칸, 겹처마 팔작지붕. 기둥 사이에 붉은 널벽과 노란 가운데 널
     h = Mesh(); xs, zs = (-4.8, -1.6, 1.6, 4.8), (-1.75, 0, 1.75); HK.hall(h, xs, zs, .12, 2.75, ("open",) * 3, ("open",) * 3, ("open",) * 2, ("open",) * 2, "palace", E=1.55, base=.1, baseout=.28, steps=(), steps_back=())
