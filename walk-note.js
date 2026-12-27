@@ -5,7 +5,7 @@
 //  - 사진 명소: 가까이 가면 '사진 찍기' 단추가 나와요. 찍은 사진은 수첩에 붙어요(이번에 걷는 동안).
 //  - 공원 체험: 수상택시로 건너편 정류장까지, 카약 타기, 사슴에게 먹이 주기.
 //  - 그때와 지금: 1994 갯벌 → 2003 메운 땅 → 2009 공원 개장 → 지금, 장면을 바꿔 보여 줘요.
-//  - 나르기 체험(carry): 시작 자리에서 단추를 누르면 미추가 짐(물지게·연탄)을 지고, 도착 자리까지 가면 체험 완료 (달동네박물관).
+//  - 나르기 체험(carry): 시작 자리에서 단추를 누르면 미추가 짐(물지게·연탄·책 묶음·성냥갑)을 지고, 도착 자리까지 가면 체험 완료 (달동네박물관).
 // 이름·제목은 설정에서 바꿔요: title(수첩 제목), storyLabel(이야기 이름), stampDone(도장 완주 말), activityTitle(체험 이름).
 // 설정에 없는 거리(사진·사슴·그때와 지금)는 단추도 만들지 않아요.
 // walk-3d.js 가 createNote(api) 로 만들고, 장면을 열 때 setup(), 장면마다 update(t, dt) 를 불러요.
@@ -173,6 +173,16 @@ export function createNote(api) {
       add(new THREE.CylinderGeometry(0.012, 0.012, 0.5, 5), rope, 0, -0.2, 0.3);
       for (const y of [-0.52, -0.33]) { add(new THREE.CylinderGeometry(0.095, 0.095, 0.17, 12), coal, 0, y, 0.3); add(new THREE.CylinderGeometry(0.094, 0.094, 0.005, 12), top, 0, y + 0.087, 0.3); }
       add(new THREE.TorusGeometry(0.1, 0.012, 5, 14), rope, 0, -0.42, 0.3).rotation.x = Math.PI / 2;
+    } else if (kind === "books") {                                                 // 끈으로 묶은 헌책 한 묶음(두 손에)
+      const rope = M(0xc2a36a, { roughness: 1 }), page = M(0xe9e0c8); let y = -0.62;
+      [[0x8a4a36, 0.055], [0x3f5a6e, 0.04], [0xc9b48a, 0.06], [0x6a7a4c, 0.035], [0xb0563c, 0.05]].forEach(([c, h], i) => { const w = 0.30 - (i % 2) * 0.02; add(new THREE.BoxGeometry(w, h, 0.22), M(c), 0, y + h / 2, 0.34); add(new THREE.BoxGeometry(w - 0.012, h - 0.014, 0.012), page, 0, y + h / 2, 0.452); y += h + 0.002; });
+      add(new THREE.BoxGeometry(0.014, 0.25, 0.236), rope, 0, -0.5, 0.34); add(new THREE.BoxGeometry(0.31, 0.25, 0.014), rope, 0, -0.5, 0.34);
+    } else if (kind === "matches") {                                               // 성냥갑을 담은 대바구니
+      const cane = M(0xb98d52, { roughness: 0.95 }), rim = M(0x8f6636); add(new THREE.CylinderGeometry(0.24, 0.17, 0.2, 14, 1, true), cane, 0, -0.52, 0.36).material.side = THREE.DoubleSide; add(new THREE.TorusGeometry(0.24, 0.015, 6, 18), rim, 0, -0.42, 0.36).rotation.x = Math.PI / 2; add(new THREE.CircleGeometry(0.2, 14), cane, 0, -0.5, 0.36).rotation.x = -Math.PI / 2;
+      const C = [0xb8402f, 0xd8a23c, 0x2f6f9a, 0xd9cdb0, 0x3f7d5a]; for (let i = 0; i < 16; i++) { const a = i * 2.4, r = 0.15 * Math.sqrt((i % 8) / 8), m = add(new THREE.BoxGeometry(0.085, 0.03, 0.055), M(C[i % 5]), Math.cos(a) * r, -0.45 + (i >> 3) * 0.03, 0.36 + Math.sin(a) * r); m.rotation.y = a; }
+    } else if (kind === "balls") {                                                 // 야구공을 담은 철망 바구니
+      const wire = M(0x3f7f5c, { roughness: 0.6 }), ball = M(0xf3f1ea, { roughness: 0.85 }), seam = M(0xc23b34); add(new THREE.CylinderGeometry(0.25, 0.2, 0.24, 14, 1, true), wire, 0, -0.5, 0.38).material.side = THREE.DoubleSide; add(new THREE.TorusGeometry(0.25, 0.014, 6, 20), wire, 0, -0.38, 0.38).rotation.x = Math.PI / 2; add(new THREE.CircleGeometry(0.21, 14), wire, 0, -0.5, 0.38).rotation.x = -Math.PI / 2;
+      for (let i = 0; i < 14; i++) { const a = i * 2.4, r = i < 10 ? 0.17 * Math.sqrt((i + .5) / 10) : 0.08 * Math.sqrt((i - 9.5) / 4), y = i < 10 ? -0.455 : -0.395, x = Math.cos(a) * r, z = 0.38 + Math.sin(a) * r; add(new THREE.SphereGeometry(0.037, 10, 8), ball, x, y, z); const q = add(new THREE.TorusGeometry(0.0365, 0.003, 4, 14), seam, x, y, z); q.rotation.set(a, i * 1.7, 0); q.castShadow = false; }
     } else {                                                                       // 물지게: 어깨 막대 + 줄 + 물 담은 양동이 둘
       const wood = M(0x7a5a3d), tin = M(0xa7adb1, { metalness: 0.3, roughness: 0.45 }), water = M(0x6f8fa0, { roughness: 0.2 }), rope = M(0x2a2a2a);
       add(new THREE.BoxGeometry(1.5, 0.07, 0.08), wood, 0, 0.12, 0);

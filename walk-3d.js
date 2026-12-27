@@ -14,10 +14,10 @@ import { makeNightArt, townLamps, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLam
 import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, GROUND_TONES, TURF, skyMaterial, createWeather, makeUmbrella, findLamps, makeLampGlow } from "./walk-weather.js?v=20261226-w368";
 import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
-import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261226-w366";
+import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261227-w373";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261225-w355";
-import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261227-w372";   // 바닥 경계 마감(경계석·측구)
-import { createNote } from "./walk-note.js?v=20261224-w350";
+import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261227-w373";   // 바닥 경계 마감(경계석·측구)
+import { createNote } from "./walk-note.js?v=20261227-w373";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261225-w365";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -1111,6 +1111,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     const ci = Math.floor((x - x0) / CELL), cj = Math.floor((z - z0) / CELL), yc = y * 100; if (ci < 0 || cj < 0 || ci >= W || cj >= H) return false;
     const c0 = cj * W + ci; if (anyUnder && shut.get(c0, 0) && yc < topY.get(c0, 0) + 30) return true;
     if (home && !any) for (let k = 0; k < LAYERS; k++) if (has(home, c0 * LAYERS + k)) return false;
+    if (!home && !any && !(anyUnder && under.get(c0, 0) !== NOV)) for (let k = 0; k < LAYERS; k++) { const v = lay(c0, k); if (v !== NOV && v < yc - 30 && v > yc - 450) return false; }   // 갈 수 있는 칸 셈이 끝나기 전(막 들어왔을 때): 발밑에 길바닥이 있는 칸은 건물 속이 아니에요. 좁은 골목에서 첫 화면이 머리 위로 치솟던 것(2026-12-27)
     let hit = 0; for (let a = 0; a < 8; a++) { const ux = Math.cos(a * .7854 + .2) * CELL, uz = Math.sin(a * .7854 + .2) * CELL; for (let q = 0, n = 26 / CELL; q < n; q++) { const i = Math.floor((x + ux * q - x0) / CELL), j = Math.floor((z + uz * q - z0) / CELL); if (i < 0 || j < 0 || i >= W || j >= H) break; const c = j * W + i; if (faceAt(c, yc)) { hit++; break; } } if (hit + 7 - a < 6) return false; }
     return hit >= 6;
   };

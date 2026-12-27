@@ -211,3 +211,12 @@
 - 차이나타운·자유공원·홍예문 둘레(paeru-town.glb, w333): 답동 둘레와 같은 원도심 지도 자료(`tools/data/harbor_osm.json`, `harbor_dsm.npz`)로 북쪽·동쪽·남쪽 블록을 이었어요. 지도에 윤곽이 없는 집·가게와 가게 이름은 지어낸 것이에요. w339부터 원래 장면의 빈 땅과 어림 집을 걷어 내고(`tools/chinatown_cut.py`) 같은 지도 자료로 채웠으며, 서쪽으로 인천역 철길 마당·내항 1·8부두·상상플랫폼(`tools/paeru_port.py`)까지 이었어요. 상상플랫폼은 지도 윤곽과 신문 기사(1978년, 270 × 45 m)를 보고 겉모습을 어림한 것이에요.
 - 신포국제시장의 등대 쉼터(빨간 등대·긴 의자)와 채소전 사람들 모형은 시장 안내와 신문 기사 설명을 읽고 새로 꾸민 우리 모양이에요(실제 조형물을 베낀 것이 아니에요).
 - 월미빛등대(2026년 5월 새로 세운 돛단배 모양 등대)는 경기일보 2026-04-27, 2026-07-02 기사 설명을 읽고 어림한 모양이에요.
+
+## 동인천·배다리·창영초, 내동성당, 신흥중학교 (2026-12-27, w373)
+- 배다리(baedari.glb, baedari-town.glb): 동인천역·중앙시장·배다리 헌책방 골목·창영초등학교를 잇는 1:1 장면이에요. `tools/make_town.py baedari` + `tools/bd_landmarks.py` + `tools/bd_rooms.py` + `tools/make_walk_baedari.py`.
+- 내동성당(naedong.glb, naedong-town.glb): `tools/make_town.py naedong` + `tools/nd_landmarks.py` + `tools/make_walk_naedong.py`.
+- 신흥중학교(sinheung.glb, sinheung-town.glb): `tools/make_town.py sinheung` + `tools/sh_landmarks.py` + `tools/make_walk_sinheung.py`.
+- 자리와 층수: 국토교통부 건물 자료(`tools/data/real_harbor.json`, `real_sinheung.json`), 소상공인시장진흥공단 상가 자료, 길은 OpenStreetMap(`tools/data/harbor_osm.json`, ODbL).
+- 겉모습(벽 색·재료·층수·창·간판 이름·보도 폭·가로등·울타리): 거리 사진(2025~2026)과 위성사진을 눈으로만 보고 적은 기록(`tools/data/looks_harbor.json`, `looks_sinheung.json`)이에요. 사진은 저장소에 넣지 않았어요. 간판의 전화번호·사람 이름은 적지 않았어요.
+- 어림: 거리 사진이 없는 골목 안쪽 집의 벽 색, 헌책방과 성냥마을박물관 안의 가구 배치(실제 전시와 달라요), 신흥중학교 본관 남쪽 벽·체육관 벽·건물 안. 성냥갑 그림은 이 장면을 위해 새로 그린 색 면이에요.
+- 신흥중학교 남쪽 물길 쪽은 지도의 길 자리가 위성사진보다 약 6 m 북쪽으로 당겨져 있어, 위성사진에 맞춰 내렸어요.
