@@ -577,7 +577,13 @@ def cfg_sinheung():
     edge_write("sinheung", Polygon(SH.OUT).buffer(-3), W.base, dy=0., step=30.)
     return dict(name="sinheung", seed=1983, src=dict(roads=W.roads, buildings=W.buildings, areas=W.areas), to_global=lambda u, v: (np.asarray(u, float), np.asarray(v, float)), to_local=lambda x, z: (x, z), y0=0, base=W.base, keep_parts=[], spread=60., nobuild=W.nobuild, solid=W.solid, out=W.OUT, walk=W.WALK, post=lambda T, hf, zone: SH.post(T, hf, W, zone), cz=W.cz, clear=[W.clear], site=W, hide="-nowalk-land", nopole=W.nopole, kindmap=W.kindmap, banners=[("제물포구", "#5a3a8a")],
         roadw={"tertiary": (12.0, 2.8, 4), "tertiary_link": (6.5, 1.8, 1), "secondary": (18.0, 3.6, 6), "secondary_link": (6.5, 2.0, 1), "primary": (27.0, 4, 8), "residential": (5.6, 0, 1), "service": (3.8, 0, 1), "unclassified": (7.0, 0, 2), "living_street": (5, 0, 1)}, wide=[], hints=[])
-CFG = {"sinheung": cfg_sinheung, "baedari": cfg_baedari, "naedong": cfg_naedong, "dapdong": cfg_dapdong, "wolmi": cfg_wolmi, "songdo": cfg_songdo, "dohobu": cfg_dohobu, "ganghwa": cfg_ganghwa, "camp": cfg_camp, "sorae": cfg_sorae, "jeondeung": cfg_jeondeung, "gwangseong": cfg_gwangseong, "munhak": cfg_munhak, "ara": cfg_ara, "paeru": cfg_paeru}
+def cfg_yeonmudang():
+    """연무당 옛터와 강화산성 서문 둘레(강화읍 서쪽 끝, 강화읍 장면과 같은 자). 서문·성벽·비석·석수문은 ym_landmarks.py"""
+    import ym_landmarks as YM
+    raw = {"buildings": with_real("yeonmudang", [])}; W = YM.Site(raw); edge_write("yeonmudang", Polygon(YM.OUT).buffer(-3), W.base, dy=0., step=30.)
+    return dict(name="yeonmudang", seed=1870, src=dict(roads=W.roads, buildings=W.buildings, areas=W.areas), to_global=lambda u, v: (np.asarray(u, float), np.asarray(v, float)), to_local=lambda x, z: (x, z), y0=0, base=W.base, keep_parts=[], nobuild=W.nobuild, solid=W.solid, out=W.OUT, walk=W.WALK, post=lambda T, hf, zone: YM.post(T, hf, W, zone), cz=W.cz, clear=[W.clear], site=W, hide="-nowalk-land", nopole=W.nopole, kindmap=W.kindmap, forest=W.forest, banners=[("강화산성", "#5a3a8a")], keepgreen=True, noyard=True, nostuff=True, gs=.5, ground=dict(y=-3.4, color="#93a072"),
+        roadw={"tertiary": (8.0, 1.9, 2), "tertiary_link": (6.5, 1.8, 1), "secondary": (14.0, 3.1, 4), "secondary_link": (6.5, 2.0, 1), "primary": (21, 4, 6), "residential": (5.4, 0, 1), "service": (3.8, 0, 1), "unclassified": (6.0, 0, 1), "living_street": (5, 0, 1)}, wide=[], hints=[])
+CFG = {"yeonmudang": cfg_yeonmudang, "sinheung": cfg_sinheung, "baedari": cfg_baedari, "naedong": cfg_naedong, "dapdong": cfg_dapdong, "wolmi": cfg_wolmi, "songdo": cfg_songdo, "dohobu": cfg_dohobu, "ganghwa": cfg_ganghwa, "camp": cfg_camp, "sorae": cfg_sorae, "jeondeung": cfg_jeondeung, "gwangseong": cfg_gwangseong, "munhak": cfg_munhak, "ara": cfg_ara, "paeru": cfg_paeru}
 name = sys.argv[1]; S = CFG[name](); OUTF = sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "..", "assets", "walk", f"{name}-town.glb"); FAST = os.environ.get("TOWN_FAST") == "1"
 Lp = lambda R: [tuple(float(q) for q in S["to_local"](*p)) for p in R]
 if "src" in S: HB = None; SRC = S["src"]
@@ -635,7 +641,7 @@ if name in ("dapdong", "dohobu", "ganghwa", "camp", "munhak", "paeru") and not K
 if "nogap" in S and GAPS_: ng_ = prep(S["nogap"]); GAPS_ = [g for g in GAPS_ if not ng_.contains(Point((g[0] + g[2]) / 2, (g[1] + g[3]) / 2) if len(g) == 8 else Point(g[0], g[1]))]      # 절개지 아래 찻길처럼 일부러 푹 꺼진 자리: 메우면 축대 앞에 풀색 판이 서요
 ctl = np.array(E["pts"] + S.get("edge_more", []), float); ctl = S["edge_fix"](ctl).astype(float) if "edge_fix" in S else ctl; RIM_ = [S["edge_fix"](r).tolist() for r in RIM_] if "edge_fix" in S and RIM_ else RIM_                        # [x, z, 바닥 높이]
 from scipy.spatial import cKDTree
-b_ = OUT.bounds; GS = 2.0; GX = np.arange(b_[0] - 20, b_[2] + 24, GS); GZ = np.arange(b_[1] - 20, b_[3] + 24, GS); XX, ZZ = np.meshgrid(GX, GZ)
+b_ = OUT.bounds; GS = S.get("gs", 2.0); GX = np.arange(b_[0] - 20, b_[2] + 24, GS); GZ = np.arange(b_[1] - 20, b_[3] + 24, GS); XX, ZZ = np.meshgrid(GX, GZ)
 dl = ctl[:, 2] - gnd0(ctl[:, 0], ctl[:, 1]); tr = cKDTree(ctl[:, :2]); dd, ii = tr.query(np.stack([XX, ZZ], -1), k=min(16, len(ctl))); w_ = 1 / np.maximum(dd, .6) ** 2.2; COR = (w_ * dl[ii]).sum(-1) / w_.sum(-1) * (1 - sstep(8, 95, dd[..., 0]))
 def smooth_cor(reach):
     """가장자리 높이 차이를 고무막처럼 고르게 풀어요: 가까운 점만 보고 이어 붙이면 두 가장자리 사이에서 땅이 절벽처럼 꺾여요. reach m 마다 1/e 로 줄어요"""
@@ -645,6 +651,7 @@ def smooth_cor(reach):
     u_ = spsolve((L_ + sp.diags((h_ / reach) ** 2 + 60. * W_)).tocsc(), 60. * D_).reshape(ny, nx); from scipy.interpolate import RegularGridInterpolator as RG_
     f_ = RG_((gz, gx), u_, bounds_error=False, fill_value=None); C_ = f_(np.stack([ZZ, XX], -1)); res = dl - f_(ctl[:, [1, 0]]); return C_ + (w_ * res[ii]).sum(-1) / w_.sum(-1) * (1 - sstep(2, 16, dd[..., 0]))
 if "spread" in S: COR = smooth_cor(S["spread"])
+if "gs" in S: COR = np.zeros(XX.shape)                                     # 성벽처럼 땅이 뚝 끊기는 장면: 촘촘한 칸으로 설계 높이를 그대로 써요
 BASE = gnd0(XX, ZZ) + COR
 if TRL:                                                                      # 숲길: 비탈을 깎아 옆으로는 평평하게, 길을 따라서는 완만하게
     from scipy.ndimage import gaussian_filter1d
@@ -1807,8 +1814,8 @@ for ln, o in ML:
             if not OKW.contains(P) or not near_w.contains(P) or (JM and JM.contains(P)) or NOTREE.contains(P) or not PS.contains(P) or not PS6_.contains(P): continue
             y = hf(*q) + .15
             if not clear_(q[0], q[1], 1.5): continue
-            if i % 5 == 2: STUFF_.append(tuple(q)); W.street_lamp(q[0], q[1], y, math.atan2(n[1], -n[0]), **(dict(col=o.spec["lamp"][0], low=o.spec["lamp"][1]) if o.spec and "lamp" in o.spec else lamp_look(p, ln))); lampn += 1; continue
-            if i % 5 == 4 and walkd(P) < 2 and o.sw >= 2.2: STUFF_.append(tuple(q)); W.kerb_item(q[0], q[1], y, t if side > 0 else -t, n, R_.pick((0, 1, 2, 3, 0, 4, 5, 6, 3, 2))); continue
+            if i % 5 == 2 and not S.get("nostuff"): STUFF_.append(tuple(q)); W.street_lamp(q[0], q[1], y, math.atan2(n[1], -n[0]), **(dict(col=o.spec["lamp"][0], low=o.spec["lamp"][1]) if o.spec and "lamp" in o.spec else lamp_look(p, ln))); lampn += 1; continue
+            if i % 5 == 4 and walkd(P) < 2 and o.sw >= 2.2 and not S.get("nostuff"): STUFF_.append(tuple(q)); W.kerb_item(q[0], q[1], y, t if side > 0 else -t, n, R_.pick((0, 1, 2, 3, 0, 4, 5, 6, 3, 2))); continue
             if i % 5 not in (0, 3) and not (i % 5 == 4 and walkd(P) > 2): continue
             if not street_tree(p, side): continue
             if o.sw >= 2.4 and R_.ch(.86): strip(q - t * .6, q + t * .6, 1.2, PL("#3f3f3d"), lift=.165); [strip(q + n * e - t * .56, q + n * e + t * .56, .05, PL("#6f6f6a"), lift=.175) for e in (-.45, -.3, -.15, .15, .3, .45)]; TREEP.append((q[0], y, q[1])); tree_mark_(G, q[0], y, q[1], R_.u(8.6, 10.8) if kind != "ginkgot" else R_.u(9.6, 12.0), kind)
@@ -1892,7 +1899,7 @@ for A, B, t, n, L, p in arms:
         y = hf(*q) + (.15 if PS.contains(P) else 0); K.cone_(G, q[0], q[1], y - .1, .07, .06, 3.2, PL("#7d868c"), n=7); f3 = Fr(q, np.array([rt_[1], -rt_[0]]), rt_); f3.box(G, -.19, .19, y + 2.35, y + 3.1, .06, .26, PL("#24282b"), skip=""); W.disc(DT, f3, 0, y + 2.92, .27, .12, PL("#431b18")); W.disc(DT, f3, 0, y + 2.55, .27, .12, PL("#2fae6e")); W.fences.append([round(float(q[0]), 2), round(float(q[1]), 2), .15, round(y - 1, 2), round(y + 3, 2)])
 BUSB = []
 for ln, o in ML:
-    if o.w < 12 or o.sw < 2.4: continue
+    if o.w < 12 or o.sw < 2.4 or S.get("nostuff"): continue
     for side in (-1, 1):
         for s_, p, t in along(ln, 9.0, 30 + side * 14):
             n = np.array([-t[1], t[0]]) * side; q = p + n * (o.w / 2 + 1.15); P = Point(q)
@@ -2122,7 +2129,7 @@ def yard_fill(Y):
                 elif r < .82: [bush_mark(G, *(lambda p: (p[0], hf(*p), p[1]))(fr.uv(e, 0)), .6, R_.pick(("shrub", "azalea")), 1.0) for e in (-1.2, 0, 1.2)]
                 elif r < .87 and not S.get("real"): [pallets_(fr, e, y, 1 + R_.i(4)) for e in (0, 1.4)]
     log("yard walls", n1, "items", n2)
-if not S.get("infill", True) and S.get("yard") != "campus": yard_fill(FREE.difference(OB.buffer(.3)))
+if not S.get("infill", True) and S.get("yard") != "campus" and not S.get("noyard"): yard_fill(FREE.difference(OB.buffer(.3)))
 # ── 바닷가: 난간·가로등·긴 의자, 방파제 끝 등대 ─────────────────────────────────────────
 if S.get("coast_rail"):
     cz = unary_union([PLZ, SIDE]).buffer(.3); shore = OUT.boundary.difference(OUT0.boundary.buffer(1.5)).intersection(cz).difference(KEEP.buffer(1.2)); nr = 0

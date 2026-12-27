@@ -14,10 +14,10 @@ import { makeNightArt, townLamps, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLam
 import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, GROUND_TONES, TURF, skyMaterial, createWeather, makeUmbrella, findLamps, makeLampGlow } from "./walk-weather.js?v=20261226-w368";
 import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
-import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261227-w375";
+import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261227-w376";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261225-w355";
-import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261227-w375";   // 바닥 경계 마감(경계석·측구)
-import { createNote } from "./walk-note.js?v=20261227-w375";
+import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261227-w376";   // 바닥 경계 마감(경계석·측구)
+import { createNote } from "./walk-note.js?v=20261227-w376";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261225-w365";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -3255,6 +3255,10 @@ function makeHills(box, extras) {
   const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
   const R = Math.max(box.max.x - box.min.x, box.max.z - box.min.z) / 2 + 220;
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), col = new THREE.Color(); let n = 0;
+  if (extras.hillList) {   // 실제 산이 있는 쪽에 맞춰 놓은 산줄기: [x, z, 반너비, 높이, 반깊이, 돌린 각]
+    for (const [x, z, w, h, d, r] of extras.hillList) { const M = meshes[n % G]; if (M.count >= 24) { n++; continue; } m.compose(new THREE.Vector3(x, -3, z), q.setFromAxisAngle(UP, r || 0), new THREE.Vector3(w, h, d || w)); M.setMatrixAt(M.count, m); M.setColorAt(M.count, col.setHSL(0.27 + rnd() * 0.04, 0.34, 0.33 + rnd() * 0.05)); M.count++; n++; }
+    return group;
+  }
   for (let k = 0; k < 400 && n < 60; k++) {
     const a = rnd() * Math.PI * 2; if (!inArc(-a, extras.backdropArc)) continue;
     const f = 1.1 + rnd() * 0.8, w = 120 + rnd() * 220, r = R * f + (extras.hillsGap ? w + extras.hillsGap : 0), M = meshes[n % G];   // hillsGap: 바다 건너 산은 물가에서 이만큼 더 물러나요

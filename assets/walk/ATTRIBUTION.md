@@ -221,3 +221,4 @@
 - 어림: 거리 사진이 없는 골목 안쪽 집의 벽 색, 헌책방과 성냥마을박물관 안의 가구 배치(실제 전시와 달라요), 신흥중학교 본관 남쪽 벽·체육관 벽·건물 안. 성냥갑 그림은 이 장면을 위해 새로 그린 색 면이에요.
 - 신흥중학교 남쪽 물길 쪽은 지도의 길 자리가 위성사진보다 약 6 m 북쪽으로 당겨져 있어, 위성사진에 맞춰 내렸어요.
 - 한국이민사박물관(emigration.glb, emigration-movers.glb, wolmi-town.glb): `tools/em_museum.py`(겉·터) + `tools/make_walk_emigration.py`(안쪽) + `tools/make_town.py wolmi`(동네). 방 배치와 패널 제목은 박물관이 공개한 온라인 관람을 보고 맞췄고, 패널 그림과 작은 글(mural-em1.webp, mural-em2.webp)은 `tools/make_mural_emigration.py` 로 새로 그린 것이라 실제 전시 사진이 아니에요.
+- 연무당 옛터·강화산성 서문(yeonmudang.glb, yeonmudang-town.glb): `tools/make_town.py yeonmudang` + `tools/ym_landmarks.py` + `tools/make_walk_yeonmudang.py`. 강화읍은 위성사진이 흐려 서문·비석·석수문 자리는 거리 사진 여러 장의 방향을 이어 구했고(어림 1~2 m), 산비탈 높이와 먼 산은 어림이에요.
