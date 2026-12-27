@@ -16,7 +16,7 @@ import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261227-w376";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261225-w355";
-import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261227-w378";   // 바닥 경계 마감(경계석·측구)
+import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261227-w379";   // 바닥 경계 마감(경계석·측구)
 import { createNote } from "./walk-note.js?v=20261227-w378";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261225-w365";
 
@@ -502,8 +502,8 @@ if (mt > 95 && mt < 128) {
     c_ *= (.80 + .40 * big) * (1. - SEEN(.2) * .35 * (1. - smoothstep(.003, .007 + px * .6, min(d.x, d.y))));
   } else if (mt == 108 || mt == 109) {                                  // 108 붉은 벽돌 바닥(두 장씩 엇갈린 무늬) · 109 밝은 화강석 판석
     vec2 sz = mt == 108 ? vec2(.20, .10) : vec2(.60, .30), g = p3.zx / sz; g.x += .5 * mod(floor(g.y), 2.); vec2 id = floor(g), f = fract(g), d = min(f, 1. - f) * sz;
-    float h = portHash(id), h2 = portHash(id + 13.), k = SEEN(sz.y), m_ = SEEN(sz.x * 1.3); c_ *= 1. + m_ * (h - .5) * (mt == 108 ? .44 : .17); if (mt == 108) { c_ = mix(c_, ink * vec3(.60, .60, .70), m_ * step(.87, h2)); c_ = mix(c_, ink * vec3(1.30, 1.36, 1.24), m_ * step(h2, .12)); }
-    c_ *= 1. - k * (mt == 108 ? .46 : .24) * (1. - smoothstep(.002, .0055 + px * .6, min(d.x, d.y))); c_ *= (.88 + .24 * big) * (1. + SEEN(.02) * ((portNoise(q * 57.) - .5) * .22 + (portNoise(q.yx * 23.) - .5) * .12));
+    float h = portHash(id), h2 = portHash(id + 13.), k = SEEN(sz.y), m_ = SEEN(sz.x * 1.3); bool ash_ = mt == 108 && ink.b > ink.r * .82; c_ *= 1. + m_ * (h - .5) * (ash_ ? .15 : mt == 108 ? .44 : .17); if (mt == 108 && !ash_) {   /* 잿빛 보도블록은 붉은 벽돌보다 고른 빛깔 */ c_ = mix(c_, ink * vec3(.60, .60, .70), m_ * step(.87, h2)); c_ = mix(c_, ink * vec3(1.30, 1.36, 1.24), m_ * step(h2, .12)); }
+    c_ *= 1. - k * (ash_ ? .36 : mt == 108 ? .46 : .24) * (1. - smoothstep(.002, .0055 + px * .6, min(d.x, d.y))); c_ *= (.88 + .24 * big) * (1. + SEEN(.02) * ((portNoise(q * 57.) - .5) * .22 + (portNoise(q.yx * 23.) - .5) * .12));
   } else if (mt == 110 || mt == 117) {                                  // 나뭇결: 110 세로 · 117 가로
     vec2 g = mt == 110 ? vec2(w.x * 46., p3.y * 2.1) : vec2((p3.y + (abs(n_.y) > .5 ? p3.x : 0.)) * 46., (p3.z + (abs(n_.z) > .7 ? p3.x : 0.)) * 2.1);
     float k = SEEN(.05), a = portNoise(g) * .6 + portNoise(g * vec2(2.7, 1.6) + 9.) * .4; c_ *= 1. + k * (a - .5) * .62; c_ *= .90 + .20 * big; c_ = mix(c_, c_ * vec3(.62, .52, .46), k * .5 * smoothstep(.70, .86, portNoise(g * vec2(.32, .5) + 31.)));
@@ -1731,10 +1731,11 @@ async function buildWorld(def) {
       return loadGLB(loader, src).catch(() => null);
     }
   }
-  const [statics, movers, city, detail, harbor, town, edges] = await Promise.all([loadGLB(loader, url(wm.url)), wm.parts ? loadGLB(loader, url(wm.parts)) : null,
+  const [statics, movers, city, detail, harbor, town0, edges, hand] = await Promise.all([loadGLB(loader, url(wm.url)), wm.parts ? loadGLB(loader, url(wm.parts)) : null,
     wm.city ? loadGLB(loader, url(wm.city)).catch(() => null) : null,
     loadDetail(), wm.harbor ? loadHarbor(url(wm.harbor), url(wm.harborMap)) : null, wm.town && !/[?&]notown/.test(location.search) ? loadGLB(loader, url(wm.town)).catch((e) => { console.warn("둘레 동네를 불러오지 못했어요", e); return null; }) : null,
-    wm.edges && !/[?&]noedge/.test(location.search) ? loadEdges(url(wm.edges)).catch((e) => { console.warn(e); return null; }) : null]);
+    wm.edges && !/[?&]noedge/.test(location.search) ? loadEdges(url(wm.edges)).catch((e) => { console.warn(e); return null; }) : null,
+    wm.hand && !/[?&]nohand/.test(location.search) ? loadGLB(loader, url(wm.hand)) : null]), town = joinHand(town0, hand);   // 위성사진을 따라 손으로 다시 그린 구역(tools/hand)
   if (LOW_POWER) {
     const texs = new Set(), bySource = new Map();
     for (const sc of [statics?.scene, movers?.scene, city?.scene, detail?.scene]) sc?.traverse((o) => { for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v?.isTexture) texs.add(v); });
@@ -3032,6 +3033,12 @@ function dropFarBuildings(root, poly) {
   });
 }   // 이보다 가까운 곳은 진짜 건물이 서 있으니 낮은 품질 모형을 그리지 않아요
 const SAIL = [[-2350, 0, 620, 130, 1.9, 7], [-2150, 900, 420, 160, 0.9, 6], [-3300, 1700, 1100, 260, 1.45, 8]];
+/** 손으로 다시 그린 구역을 둘레 동네에 합쳐요: 조각은 한 식구로, 간판·울타리·나무·불빛 목록은 이어 붙여요 */
+function joinHand(town, hand) {
+  if (!hand || !town) return hand || town;
+  const join = (a, b) => { for (const [k, v] of Object.entries(b)) if (Array.isArray(v)) a[k] = [...(a[k] || []), ...v]; else if (v && typeof v === "object") join((a[k] ||= {}), v); else a[k] = v; return a; };
+  const spots = { ...(town.scene.userData.spots || {}), ...(hand.scene.userData.spots || {}) }; join(town.scene.userData, { ...hand.scene.userData, spots: {} }); town.scene.userData.spots = spots; town.scene.add(...hand.scene.children); return town;
+}
 async function loadHarbor(src, mapSrc) {
   try {
     const [gltf, map] = await Promise.all([loadGLB(loader, src), new THREE.TextureLoader().loadAsync(mapSrc)]);

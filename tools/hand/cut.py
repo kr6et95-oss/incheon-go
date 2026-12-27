@@ -1,0 +1,60 @@
+"""손으로 다시 그린 구역만큼 옛 모형을 걷어 내요: python3 -B tools/hand/cut.py paeru <옛 모형 폴더>
+옛 모형(원본 폴더)에서 읽어 assets/walk 에 써요: 되풀이해 돌려도 결과가 같아요. 울타리에 걸친 땅 세모는 바깥쪽만 남겨 tools/hand/rim_<장면>.npz 에 적고, build.py 가 새 모형에 넣어요."""
+import sys, os, json, gzip, struct, subprocess, shutil, importlib
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
+import numpy as np, shapely
+from shapely.geometry import Polygon, Point, LineString
+from shapely.ops import unary_union
+from glbread import read_triangles, raw
+from build import ZONES
+S = dict(paeru=dict(solid=["chinatown", "chinatown-detail", "chinatown-detail-lite", "paeru-town"], extra=["chinatown-movers", "paeru-town"]))
+W = os.path.join(HERE, "..", "..", "assets", "walk")
+def zone(s): return unary_union([Polygon(importlib.import_module(m).ZONE) for m in ZONES[s]])
+def extras(src, dst, Z, fix=None):
+    b = raw(src); n = struct.unpack("<I", b[12:16])[0]; js = json.loads(b[20:20 + n]); rest = b[20 + n:]; e = js["scenes"][0].get("extras") or {}; I = lambda x, z: Z.contains(Point(x, z)); cnt = {}
+    def drop(L, f, k): r = [q for q in L if not f(q)]; cnt[k] = cnt.get(k, 0) + len(L) - len(r); return r
+    if e.get("signs"): e["signs"] = drop(e["signs"], lambda q: I(q["at"][0], q["at"][2]), "간판")
+    if e.get("fences"): e["fences"] = drop(e["fences"], lambda q: I((q[0] + q[2]) / 2, (q[1] + q[3]) / 2) if len(q) in (4, 6) else I(q[0], q[1]), "울타리")
+    if e.get("parked"): e["parked"] = drop(e["parked"], lambda q: I(q[0], q[2]), "차")
+    if e.get("woodland"): e["woodland"] = drop(e["woodland"], lambda q: I(q[0], q[2]), "숲")
+    for k, v in (e.get("foliage") or {}).items():
+        if isinstance(v, list): e["foliage"][k] = drop(v, lambda q: I(q[0], q[2]), "나무")
+    for k, v in ((e.get("night") or {}).get("glow") or {}).items(): e["night"]["glow"][k] = drop(v, lambda q: I(q[0], q[2]), "불빛")
+    if e.get("lines"): e["lines"] = drop(e["lines"], lambda q: I(q[0], q[1]), "산책객 줄")
+    fix and fix(js, e, I); j = json.dumps(js, separators=(",", ":"), ensure_ascii=False).encode(); j += b" " * ((4 - len(j) % 4) % 4); out = struct.pack("<4sII", b"glTF", 2, 20 + len(j) + len(rest)) + struct.pack("<I4s", len(j), b"JSON") + j + rest; open(dst, "wb").write(gzip.compress(out, 9)); print(os.path.basename(dst), "자료에서 뺀 것", cnt)
+def main(s, base):
+    Z = zone(s); shapely.prepare(Z); zb = Z.boundary; shapely.prepare(zb); rim = []; mo = next(p for p in ("/home/claude/mo/package.json", "/home/claude/gt/package.json") if os.path.exists(p))
+    for f in S[s]["solid"]:
+        src, dst = os.path.join(base, f + ".glb"), os.path.join(W, f + ".glb"); shutil.copy(src, dst); P, C, G, N, nm, _ = read_triangles(src); b = Z.bounds; lo, hi = P.min(1), P.max(1); m = np.flatnonzero((lo[:, 0] < b[2]) & (hi[:, 0] > b[0]) & (lo[:, 2] < b[3]) & (hi[:, 2] > b[1])); T = P[m]; ins = shapely.contains_xy(Z, T[:, :, 0].ravel(), T[:, :, 2].ravel()).reshape(-1, 3); c = T.mean(1); ci = shapely.contains_xy(Z, c[:, 0], c[:, 2]); n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); L = np.linalg.norm(n, axis=1); up = np.abs(n[:, 1]) > .5 * L
+        pl = shapely.polygons(np.concatenate([T[:, :, [0, 2]], T[:, :1, [0, 2]]], 1)); cross = ~ins.all(1) & up & (L > 1e-5); cross[cross] = shapely.intersects(zb, pl[cross]); ground = np.array(["people" not in nm[i] for i in N[m]]); cut = ins.all(1) | (ci & ~cross); k = 0
+        for i in np.flatnonzero(cross & ground):
+            try: o = pl[i].difference(Z)
+            except Exception: continue
+            if o.area > pl[i].area * .985: continue
+            cut[i] = True; A = T[i]; q = np.c_[A[:, [0, 2]], np.ones(3)]
+            try: co = np.linalg.solve(q, A[:, 1])
+            except np.linalg.LinAlgError: continue
+            for g in getattr(o, "geoms", [o]):
+                if g.geom_type != "Polygon" or g.area < .004: continue
+                for t in shapely.constrained_delaunay_triangles(g).geoms: v = np.array(t.exterior.coords)[:3]; V_ = np.c_[v[:, 0], v @ co[:2] + co[2], v[:, 1]]; nn = np.cross(V_[1] - V_[0], V_[2] - V_[0]); rim.append(np.r_[(V_ if nn[1] > 0 else V_[::-1]).ravel(), C[m[i]].astype(float).mean(0)]); k += 1
+        json.dump({"cut": c[cut].round(4).tolist()}, open("/tmp/hand-cut.json", "w")); r = subprocess.run(["node", os.path.join(HERE, "..", "mend_glb.mjs"), dst, "/tmp/hand-cut.json"], capture_output=True, text=True, env={**os.environ, "MO": mo}); print(f, "걷을 세모", int(cut.sum()), "가장자리 조각", k, "|", (r.stdout or r.stderr).strip()[-160:])
+    np.savez_compressed(os.path.join(HERE, f"rim_{s}.npz"), r=np.array(rim, np.float32)); fx = getattr(importlib.import_module(ZONES[s][0]), "old_fix", None)
+    for f in S[s]["extra"]: extras(os.path.join(W if f in S[s]["solid"] else base, f + ".glb"), os.path.join(W, f + ".glb"), Z, fx if "movers" in f else None)
+    # 옛 바닥 경계 줄과 덮개
+    J = json.load(open(os.path.join(base, "edges.json"))); k2, n2, p2, b2 = [], [], [], []; o = h = 0; gone = 0
+    for k, n in zip(J["k"], J["n"]):
+        a = np.array(J["p"][o * 4:(o + n) * 4]).reshape(-1, 4); o += n; bl = k[0] in (4, 5); H = J["b"][h * 4:(h + n) * 4] if bl else None; h += n if bl else 0; X = a.cumsum(0) * [.01, .01, .002, .002]; i = shapely.contains_xy(Z, X[:, 0], X[:, 1])
+        if not i.any(): k2.append(k); n2.append(n); p2 += a.ravel().tolist(); bl and b2.extend(H); continue
+        gone += 1; R = a.cumsum(0); st = None                                  # 울타리 밖 토막만 남겨요
+        for q in range(n + 1):
+            out = q < n and not i[q]
+            if out and st is None: st = q
+            if not out and st is not None:
+                if q - st >= 2: v = R[st:q]; kk = list(k); kk[3] = 0; k2.append(kk); n2.append(q - st); p2 += np.r_[v[:1], np.diff(v, axis=0)].ravel().astype(int).tolist(); bl and b2.extend(H[st * 4:q * 4])
+                st = None
+    q2 = []; g2 = 0
+    for q in J["q"]:
+        t = np.array(q[4:]).reshape(-1, 3).cumsum(0).reshape(-1, 3, 3); m = (t * [.01, .002, .01]).mean(1); i = shapely.contains_xy(Z, m[:, 0], m[:, 2]); g2 += int(i.sum()); t = t[~i]
+        if len(t): v = t.reshape(-1, 3); q2.append([*map(int, q[:4]), *v[0].tolist(), *np.diff(v, axis=0).ravel().tolist()])
+    w2 = [q for q in J["w"] if not Z.contains(Point((q[0] + q[2]) / 200, (q[1] + q[3]) / 200))]; J.update(k=k2, n=n2, p=p2, b=b2, q=q2, w=w2); json.dump(J, open(os.path.join(W, "edges", f"{s}.json"), "w"), separators=(",", ":")); print("경계 줄", gone, "덮개 세모", g2, "막은 자리", len(J["w"]))
+if __name__ == "__main__": main(*sys.argv[1:3])
