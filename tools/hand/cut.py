@@ -38,7 +38,7 @@ def main(s, base):
                 if g.geom_type != "Polygon" or g.area < .004: continue
                 for t in shapely.constrained_delaunay_triangles(g).geoms: v = np.array(t.exterior.coords)[:3]; V_ = np.c_[v[:, 0], v @ co[:2] + co[2], v[:, 1]]; nn = np.cross(V_[1] - V_[0], V_[2] - V_[0]); rim.append(np.r_[(V_ if nn[1] > 0 else V_[::-1]).ravel(), C[m[i]].astype(float).mean(0)]); k += 1
         json.dump({"cut": c[cut].round(4).tolist()}, open("/tmp/hand-cut.json", "w")); r = subprocess.run(["node", os.path.join(HERE, "..", "mend_glb.mjs"), dst, "/tmp/hand-cut.json"], capture_output=True, text=True, env={**os.environ, "MO": mo}); print(f, "걷을 세모", int(cut.sum()), "가장자리 조각", k, "|", (r.stdout or r.stderr).strip()[-160:])
-    np.savez_compressed(os.path.join(HERE, f"rim_{s}.npz"), r=np.array(rim, np.float32)); fx = getattr(importlib.import_module(ZONES[s][0]), "old_fix", None)
+    np.savez_compressed(os.path.join(HERE, f"rim_{s}.npz"), r=np.array(rim, np.float32)); fxs = [f for f in (getattr(importlib.import_module(m), "old_fix", None) for m in ZONES[s]) if f]; fx = lambda js, e, I: [f(js, e, I) for f in fxs]
     for f in S[s]["extra"]: extras(os.path.join(W if f in S[s]["solid"] else base, f + ".glb"), os.path.join(W, f + ".glb"), Z, fx if "movers" in f else None)
     # 옛 바닥 경계 줄과 덮개
     J = json.load(open(os.path.join(base, "edges.json"))); k2, n2, p2, b2 = [], [], [], []; o = h = 0; gone = 0

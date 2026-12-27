@@ -9,14 +9,15 @@ import * as THREE from "three";
 import { loadGLB, oneByOne, lazyAttribute, isLean, bytesOf, leanAudit } from "./glb-load.js?v=20261225-w364";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261227-w378";
+import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261227-w381";
 import { makeNightArt, townLamps, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261224-w329";
-import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, GROUND_TONES, TURF, skyMaterial, createWeather, makeUmbrella, findLamps, makeLampGlow } from "./walk-weather.js?v=20261227-w378";
+import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, GROUND_TONES, TURF, skyMaterial, createWeather, makeUmbrella, findLamps, makeLampGlow } from "./walk-weather.js?v=20261227-w381";
 import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261227-w376";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261225-w355";
-import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261227-w380";   // 바닥 경계 마감(경계석·측구)
+import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261227-w381";   // 바닥 경계 마감(경계석·측구)
+import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
 import { createNote } from "./walk-note.js?v=20261227-w378";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261225-w365";
 
@@ -255,7 +256,7 @@ float portNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
 // 그래서 굽은 길에서도 벽돌과 판석 줄이 길과 나란하고, 축대의 돌 줄도 길을 따라 끊기지 않아요.
 const blankPave = new THREE.DataTexture(new Uint8Array(4), 1, 1), blankPts = new THREE.DataTexture(new Float32Array(16), 2, 2, THREE.RGBAFormat, THREE.FloatType);
 blankPave.needsUpdate = blankPts.needsUpdate = true;
-const paveUniforms = { uPaveIdx: { value: blankPave }, uPavePts: { value: blankPts }, uPaveBox: { value: new THREE.Vector4(0, 0, 0, 0) } };
+const paveUniforms = { uPaveIdx: { value: blankPave }, uPavePts: { value: blankPts }, uPaveBox: { value: new THREE.Vector4(0, 0, 0, 0) }, uFan: { value: new THREE.Vector4(0, 0, 1, 0) } };
 function setPaving(paths) {                                                          // 칸마다 후보 넷(넓은 길 둘, 산책길 둘)을 적어, 구역이 '내 길' 을 집어낼 수 있게 해요
   const CELL = 1.25, STEP = 2, pts = []; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; const segs = [];
   for (const [id, [hw, style, flat]] of paths.entries()) {
@@ -294,7 +295,7 @@ function applyPaving(p) {   // 장면을 열 때마다 그 장면의 길 자료�
   if (p) paveUniforms.uPaveBox.value.copy(p.box); else paveUniforms.uPaveBox.value.set(0, 0, 0, 0);
 }
 const PAVE_HEAD = `
-uniform highp sampler2D uPavePts; uniform highp sampler2D uPaveIdx; uniform vec4 uPaveBox;
+uniform highp sampler2D uPavePts; uniform highp sampler2D uPaveIdx; uniform vec4 uPaveBox; uniform vec4 uFan;   // uFan: 둥근 무늬 바닥이 놓인 길의 기준점과 방향
 bool paveSeg(int i, vec2 p, out vec4 su) {                                          // su = (s, u, 길 반폭, 길 종류)
   for (int k = 0; k < 2; k++) {
     vec4 A = texelFetch(uPavePts, ivec2(i, 0), 0), B = texelFetch(uPavePts, ivec2(i + 1, 0), 0);
@@ -492,6 +493,10 @@ if (mt > 95 && mt < 128) {
     c_ *= mix(1., mt == 127 ? .24 : mt == 114 ? .42 : .60, SEEN(.12) * (1. - smoothstep(.004, .011 + px * .6, e_))); c_ *= 1. + SEEN(.12) * .12 * (smoothstep(.0, .05, e_) - .6);
     c_ *= (.84 + .32 * big) * (1. + SEEN(.03) * ((portNoise(w * 41.) - .5) * .26 + (portNoise(w * 17. + 7.) - .5) * .18));
     c_ = mix(c_, c_ * vec3(.80, .68, .48), .55 * smoothstep(.52, .78, portNoise(vec2(w.x * 1.1, w.y * .5) + 40.)));                // 누런 물때
+  } else if (mt == 125 && up_) {                                        // 둥근 겹고리 무늬를 찍은 붉은 포장(차이나타운 골목, 2025-07 거리사진): 길을 따라 2.2 m 네모마다 고리 여덟 겹, 고리마다 토막 돌
+    vec2 r_ = p3.xz - uFan.xy, g = vec2(dot(r_, uFan.zw), dot(r_, vec2(-uFan.w, uFan.z))) / 2.2, id = floor(g), f = (fract(g) - .5) * 2.2; float R9 = length(f), ring = floor(R9 / .137), rr = (ring + .5) * .137, n9 = ring < .5 ? 1. : max(5., floor(rr * 6.2832 / .235)), th = (atan(f.y, f.x) / 6.2832 + .5 + ring * .37) * n9;
+    float k = SEEN(.09), d9 = min(.137 * (.5 - abs(fract(R9 / .137) - .5)), n9 < 1.5 ? 1. : (.5 - abs(fract(th) - .5)) / n9 * 6.2832 * R9), e9 = min(1.1 - abs(f.x), 1.1 - abs(f.y)), h = portHash(vec2(floor(th), ring) + id * 17.);
+    c_ *= 1. + SEEN(.2) * (h - .5) * .20; c_ *= 1. - k * .46 * (1. - smoothstep(.003, .010 + px * .7, min(d9, e9))); c_ = mix(c_, c_ * vec3(1.16, 1.12, 1.10), .7 * smoothstep(.45, .75, portNoise(p3.xz * .8 + 5.))); c_ *= (.88 + .24 * big) * (1. + SEEN(.02) * ((portNoise(q * 61.) - .5) * .26 + (portNoise(q.yx * 27.) - .5) * .14));
   } else if (mt == 105 || mt == 107 || mt == 122 || mt == 124 || mt == 125 || mt == 126) {                     // 105 화강석 판벽 0.8 × 1.05 m(줄 맞춤) · 107 흰 작은 타일 · 122 좁고 긴 세로 판(가로줄 없음) · 124 네모 돌판 .50 × .47 · 125 잿빛 네모 타일 · 126 크림빛 긴 줄 타일
     vec2 sz = mt == 105 ? vec2(.80, 1.05) : mt == 122 ? vec2(.62, 40.) : mt == 124 ? vec2(.50, .47) : mt == 125 ? vec2(.30, .33) : mt == 126 ? vec2(.34, .085) : vec2(.20, .10), g = (mt == 122 ? vec2(w.x, w.y + 20.) : w) / sz; if (mt == 126) g.x += .5 * mod(floor(g.y), 2.); vec2 id = floor(g), f = fract(g), d = min(f, 1. - f) * sz;
     float h = portHash(id), k = SEEN(min(sz.x, sz.y) * .6); c_ *= 1. + k * (h - .5) * .13; c_ *= 1. - k * (mt == 126 ? .24 : .50) * (1. - smoothstep(.003, .0065 + px * .6, mt == 126 ? min(d.x * 1.8, d.y) : min(d.x, d.y)));
@@ -1731,11 +1736,12 @@ async function buildWorld(def) {
       return loadGLB(loader, src).catch(() => null);
     }
   }
-  const [statics, movers, city, detail, harbor, town0, edges, hand] = await Promise.all([loadGLB(loader, url(wm.url)), wm.parts ? loadGLB(loader, url(wm.parts)) : null,
+  const [statics, movers, city, detail, harbor, town0, edges, hand, gates] = await Promise.all([loadGLB(loader, url(wm.url)), wm.parts ? loadGLB(loader, url(wm.parts)) : null,
     wm.city ? loadGLB(loader, url(wm.city)).catch(() => null) : null,
     loadDetail(), wm.harbor ? loadHarbor(url(wm.harbor), url(wm.harborMap)) : null, wm.town && !/[?&]notown/.test(location.search) ? loadGLB(loader, url(wm.town)).catch((e) => { console.warn("둘레 동네를 불러오지 못했어요", e); return null; }) : null,
     wm.edges && !/[?&]noedge/.test(location.search) ? loadEdges(url(wm.edges)).catch((e) => { console.warn(e); return null; }) : null,
-    wm.hand && !/[?&]nohand/.test(location.search) ? loadGLB(loader, url(wm.hand)) : null]), town = joinHand(town0, hand);   // 위성사진을 따라 손으로 다시 그린 구역(tools/hand)
+    wm.hand && !/[?&]nohand/.test(location.search) ? loadGLB(loader, url(wm.hand)) : null,
+    wm.gates && !/[?&]nogates/.test(location.search) ? loadGates(url(wm.gates)).catch((e) => { console.warn(e); return null; }) : null]), town = joinHand(town0, hand);   // 위성사진을 따라 손으로 다시 그린 구역(tools/hand)
   if (LOW_POWER) {
     const texs = new Set(), bySource = new Map();
     for (const sc of [statics?.scene, movers?.scene, city?.scene, detail?.scene]) sc?.traverse((o) => { for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v?.isTexture) texs.add(v); });
@@ -1831,7 +1837,7 @@ async function buildWorld(def) {
   if (city?.scene.userData.foliage?.trees) { const f = extras.foliage || {}; extras.foliage = { trees: [...(f.trees || []), ...city.scene.userData.foliage.trees], bushes: f.bushes || [] }; }   // 둘레 도시 모형의 가로수도 잎이 달린 나무로
   if (extras.townFoliage) { const f = extras.foliage || {}, t = extras.townFoliage; extras.foliage = { ...f, trees: [...(inTown ? (f.trees || []).filter((q) => !inTown(q[0], q[2]) && !(T.treeOff || []).some((P) => inPoly(q[0], q[2], P))) : f.trees || []), ...(t.trees || [])], bushes: [...(inTown ? (f.bushes || []).filter((q) => !inTown(q[0], q[2])) : f.bushes || []), ...(t.bushes || [])] }; }   // 새 동네가 덮은 자리의 옛 덤불도 빼요(보도 한가운데에 남지 않게)
   const trunks = (extras.foliage?.trees || []).map((q) => [q[0], q[2], .1, q[1] - .6, q[1] + 1.8]);   // 나무줄기는 따로 세운 기둥 없이도 지나갈 수 없어요
-  const fenceList = (extras.fences || []).concat(trunks, edges?.walls || []); fenceList.strict = !!extras.fences?.length; fenceList.fill = edges?.fill;
+  const fenceList = (extras.fences || []).concat(trunks, edges?.walls || [], gates ? gateFences(gates) : []); fenceList.strict = !!extras.fences?.length; fenceList.fill = edges?.fill;
   await breathe();
   const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL, extras.twoDeck, extras.spirals, fenceList, def.walk?.phase || extras.phase || [0, 0], def.walk?.solid ? new RegExp(def.walk.solid) : null, def.walk?.area || null);
   // 모형 밖: 둘레 땅(들판·갯벌·바다)과 멀리 보이는 배경(빌딩 숲·마을·산). 모형 자리는 비워 둬야 땅보다 낮은 물이 가려지지 않아요.
@@ -1947,6 +1953,8 @@ async function buildWorld(def) {
     const mx = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .93, metalness: 0 }); mx.userData.town = true; mx.defines = { ...mx.defines, NOLAMP: 1, NOPAPER: 1 }; tune(mx, true); blendShader(mx);   // 풀과 흙, 흙과 포장이 번지는 띠
     const layer = edgeLayer(edges, em, LOW_POWER ? 48 : 84, mx); root.add(layer.group); data.edges = layer.update; data.edgeMat = em;
   }
+  data.fan = wm.fan;
+  if (gates?.length) { const g = makeGates(gates); new Set(g.children.map((o) => o.material)).forEach((o) => tune(o, true)); root.add(g); data.gates = g; }
   if (extras.cherry?.length) data.petals = makeJayuPetals(root, extras.cherry);
   if (data.spots["club-foot"]) data.butterflies = gardenButterflies(root, data.night?.glow?.lamp || []);
   // 움직이지 않는 묶음은 자리를 굳혀 둬요(움직이는 것: 사람·차·배가 든 movers, 세워 둔 차, 바다의 배)
@@ -4599,7 +4607,7 @@ async function open(id, from = null) {   // from: { at: [경도, 위도], label 
   if (wakes.length) { wakes.forEach((w) => w.mesh.removeFromParent()); wakes.length = 0; }
   wakes.push(...(data.wakes || []));
   scene.add(data.root);
-  waterUniforms.uWaterY.value = data.water; waterUniforms.uWaterY2.value = data.water2; waterUniforms.uSway.value = data.sway; applyPaving(data.pave);
+  waterUniforms.uWaterY.value = data.water; waterUniforms.uWaterY2.value = data.water2; waterUniforms.uSway.value = data.sway; applyPaving(data.pave); paveUniforms.uFan.value.fromArray(data.fan || [0, 0, 1, 0]);
   const foundBy = new Map(); const foundOf = (o) => { if (!foundBy.has(o)) foundBy.set(o, foundSet(o)); return foundBy.get(o); };
   const frags = def.walk.fragments.map((f, i) => {
     const found = foundOf(f.owner || id);
@@ -6594,6 +6602,12 @@ function updateFireworks(t, dt) {
 
 // 비·눈 오는 날의 우산: 미추는 머리 위에 둥둥, 내 아바타는 오른손 쪽에. 지붕 밑이나 놀이기구를 탔을 때는 접어요
 let umbMichu = null, umbMe = null, umbK = 0;
+let gateAt = 0, gateSaid = 0;
+/** '준비 중' 울타리 앞에 서면 까닭을 알려 줘요 */
+function gateTalk(t) {
+  if (t < gateAt || !world?.data?.gates?.userData.near || fun.ride) return; gateAt = t + .5;
+  if (t > gateSaid && world.data.gates.userData.near(me.pos.x, me.pos.z)) { gateSaid = t + 20; setHint("여기부터는 아직 준비 중이야. 실제 거리와 똑같이 만들면 열어 줄게!", true); }
+}
 function holdUmbrella(t, dt, footY) {
   const s = weather.sky, wantIt = s && !world.def.walk?.indoor && (s.rain > .08 || s.snow > .35) && !fun.ride && rail.fp < .6 && world.grid.ceilingAbove(me.pos.x, me.pos.z, me.h) == null; umbK += ((wantIt ? 1 : 0) - umbK) * Math.min(1, dt * 5);
   if (umbK < .02) { if (umbMichu) umbMichu.visible = false; if (umbMe) umbMe.visible = false; return; }
@@ -6915,7 +6929,7 @@ function frame(now) {
   if (weather) {   // 안개·비·눈: 멀리가 하늘빛에 잠겨요
     if (!world.tiles?.length && scene.fog) { scene.fog.near = world.fogAt?.[0] || (LOW_POWER ? 120 : 160); scene.fog.far = world.fogAt?.[1] || (LOW_POWER ? 440 : 900); } const f = weather.k.fog; if (scene.fog && f > .02) { scene.fog.near = Math.min(scene.fog.near, 160) * (1 - .9 * f); scene.fog.far = Math.min(scene.fog.far, 900 + (scene.fog.far - 900) * (1 - f)) * (1 - .84 * f); }
     weather.tick(dt, t, me.pos, groundY, camera, ui.canvas.height, fun.night, calm); if (weather.k.flash > 0 || weather.lit) { applyNight(fun.night); hemiLight.intensity += weather.k.flash * 1.8; weather.lit = weather.k.flash > 0; }
-    holdUmbrella(t, dt, groundY);
+    holdUmbrella(t, dt, groundY); gateTalk(t);
   }
   const lofty = world.def.walk?.highView && me.h > world.def.walk.highView.y ? camera.position.y - 20 : 0;   // 65층처럼 아주 높은 곳: 지평선과 구름도 눈높이로 올려요
   if (skyMesh) skyMesh.position.set(camera.position.x, lofty, camera.position.z);

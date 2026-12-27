@@ -222,7 +222,7 @@ def houses(h):
     for i in range(len(B_)): a, b = B_[i], B_[(i + 1) % len(B_)]; G.quad(V(a[0], y0 + 3.05, a[1]), V(b[0], y0 + 3.05, b[1]), ec[(i + 1) % len(B_)], ec[i], M("#c9c4b8", "stucco"))
     W.raster.append((np.array(body.exterior.coords), y0 + 4)); W.inside[len(W.raster) - 1] = y0
     # 돌타일 찻집(Felis): 연노랑 기둥, 큰 유리창 둘
-    body = gov(744.9, 55.8); rr = ring_cw(body); stn = M("#cfc3bb", "ashlar"); yel = M("#efe8a8", "stucco"); y0 = 20.05; yt = y0 + 7.0
+    body = max(polys(gov(744.9, 55.8).difference(Polygon([(737.5, 57.0), (739.6, 57.6), (742.6, 59.0), (743.6, 60.6), (743, 62), (737, 62)]))), key=lambda g: g.area); rr = ring_cw(body); stn = M("#cfc3bb", "ashlar"); yel = M("#efe8a8", "stucco"); y0 = 20.05; yt = y0 + 7.0
     for i in range(len(rr)):
         g_, l_, a, b = face(rr, i); F.quad(a, b, min(h.hf(*a), h.hf(*b)) - .5, y0, M("#b5b0a5", "stucco"), 0, seed=4)
         if l_ > 7 and g_.n[0] < -.6:

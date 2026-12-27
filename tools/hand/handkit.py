@@ -9,7 +9,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); TOOLS = os.path.dirname(HERE); sys.path.insert(0, TOOLS)
 import shapely, triangle as TRI
 from shapely.geometry import Polygon, Point, LineString, MultiPolygon, box as sbox
-import shapely.ops
+import shapely.ops, shapely.affinity
 from shapely.ops import unary_union, linemerge
 from shapely.strtree import STRtree
 import townkit as K
@@ -27,14 +27,22 @@ KIND = dict(road=("#84817a", "asph", 0, 7), alley=("#8b8880", "asph2", 0, 7), pa
             gutter=("#b3a894", "stucco", .003, 5), kerb=("#c4c1b8", "stone", 0, 4), walk=("#c3beb3", "slab", .12, 5), wblock=("#b9b8b2", "bpave", .12, 5), bluish=("#b4bcc2", "bpave", .12, 5), brickred=("#a5543f", "bpave", .124, 4),
             conc=("#b0aca2", "stucco", .03, 8), lot=("#87847c", "asph2", .02, 8), deck=("#c9c7c0", "stucco", .02, 14), lawn=("#7f9a4a", "turf", .06, 5), scrub=("#77803f", "turf", .02, 5), soil=("#a08a6c", "stucco", .02, 6), turfmat=("#4f9a3c", "turf", .03, 6), stone=("#c6c2b8", "slab", .04, 5))
 
+MATES = []                                                                    # 같은 장면에서 먼저 지은 구역들(build.py 가 채워요)
 class Hand:
     def __init__(s, name, zone, ctl, seed=11, smooth=.05, join=None):
         s.name, s.Z, s.W = name, Polygon(zone), Town(seed); s.W.real_only = True; s.R = s.W.R; q = np.array(ctl, float); _, k = np.unique(np.round(q[:, :2], 1), axis=0, return_index=True); q = q[np.sort(k)]
         from scipy.interpolate import RBFInterpolator
         f = RBFInterpolator(q[:, :2], q[:, 2], kernel="thin_plate_spline", smoothing=smooth); b = s.Z.bounds; s.g = .5; s.x0, s.z0 = b[0] - 4, b[1] - 4; nx, nz = int((b[2] - b[0] + 8) / s.g) + 2, int((b[3] - b[1] + 8) / s.g) + 2
         X, Zz = np.meshgrid(s.x0 + np.arange(nx) * s.g, s.z0 + np.arange(nz) * s.g); s.H = f(np.c_[X.ravel(), Zz.ravel()]).reshape(X.shape)
-        f_ = os.path.join(HERE, f"join_{join}.json"); s.J = json.load(open(f_)) if join and os.path.exists(f_) else []; s.H = s.H + s.fit(s.HF)(X, Zz)
-        s.W.hf = s.hf; s.P = []; s.used = Polygon(); s.drops = []; s.paints = []; s.kerbs = []; s.GF, s.GO = Mesh(), Mesh(); s.PN = Mesh(); s.holes = []; s.levels = []
+        f_ = os.path.join(HERE, f"join_{join}.json"); s.J = json.load(open(f_)) if join and os.path.exists(f_) else []
+        for q in MATES:                                                       # 먼저 지은 옆 구역과 맞닿은 줄: 옛 땅이 아니라 그 구역의 높이에 맞춰요
+            L_ = s.Z.boundary.intersection(q.Z.buffer(.05))
+            if L_.length < .5: continue
+            s.J = [v for v in s.J if L_.distance(Point(v[0], v[1])) > .8]; inn = q.Z.buffer(-.08)
+            for g in lines(linemerge(L_) if L_.geom_type == "MultiLineString" else L_):
+                for u in np.arange(0, g.length + .01, .45): a = g.interpolate(min(u, g.length)); b_ = shapely.ops.nearest_points(inn, a)[0]; s.J.append([a.x, a.y, sorted({round(q.hf(b_.x, b_.y), 3), round(float(q.HF(b_.x, b_.y)), 3)}, reverse=True)])
+        s.H = s.H + s.fit(s.HF)(X, Zz)
+        s.W.hf = s.hf; s.P = []; s.used = Polygon(); s.drops = []; s.paints = []; s.kerbs = []; s.GF, s.GO = Mesh(), Mesh(); s.PN = Mesh(); s.holes = []; s.levels = []; s.flights, s.walls, s.rails = [], [], []
     # ── 높이 ──
     def fit(s, f, near=1.4, reach=5.):
         """울타리에서 옛 바닥과 꼭 맞게: 설계 높이와 near m 안으로 비슷한 자리의 차이를 reach m 에 걸쳐 풀어요 → 고침값 함수(x, z)"""
@@ -155,7 +163,7 @@ class Hand:
     # ── 담·축대 ──
     def wall(s, L, y1, col, y0=None, mat="rubble", th=.35, side=1, capc=None, capw=.06, caph=.12, step=1.2, m=None, behind=None):
         """줄 L 을 따라 선 담. y1: 윗면 높이(수·목록·함수(거리)), y0: 아랫면(없으면 바닥 40 cm 밑). 두께는 진행 방향 왼쪽(side=1)·오른쪽(-1)으로(줄이 보이는 앞면). behind(x, z): 뒤에 메운 땅 높이 — 담이 땅보다 낮아지지 않게"""
-        m = m or s.W.G; L = LineString(L); n = max(1, int(math.ceil(L.length / step))); u = sorted({*np.linspace(0, L.length, n + 1).round(4).tolist(), *[round(L.project(Point(c)), 4) for c in L.coords]}); P = np.array([L.interpolate(q).coords[0] for q in u]); O = np.array(L.parallel_offset(th, "left" if side > 0 else "right", join_style=2).coords) if th else P
+        m = m or s.W.G; L = LineString(L); s.walls.append(L); n = max(1, int(math.ceil(L.length / step))); u = sorted({*np.linspace(0, L.length, n + 1).round(4).tolist(), *[round(L.project(Point(c)), 4) for c in L.coords]}); P = np.array([L.interpolate(q).coords[0] for q in u]); O = np.array(L.parallel_offset(th, "left" if side > 0 else "right", join_style=2).coords) if th else P
         # 두께 쪽 점: 꺾인 모서리에서는 두 변의 가운데 방향으로
         T = np.gradient(P, axis=0) if len(P) > 2 else np.repeat([P[-1] - P[0]], 2, 0); T /= np.linalg.norm(T, axis=1)[:, None] + 1e-9; N = np.c_[T[:, 1], -T[:, 0]] * side; Q = P + N * th
         f = lambda h, d: [float(h(q)) for q in u] if callable(h) else np.interp(u, np.linspace(0, L.length, len(h)), h).tolist() if isinstance(h, (list, tuple)) else [float(h)] * len(u) if h is not None else d
@@ -183,7 +191,7 @@ class Hand:
         while tufts and u < L.length: a = np.array(L.interpolate(u).coords[0]); k = min(n, int(u / L.length * n)); bush_mark(s.W.D, a[0] + N[k][0] * .08, f1(u) + .02, a[1] + N[k][1] * .08, s.R.u(*r), kind, .8); u += s.R.u(.8, 1.5) * tufts
     def rail(s, L, h=1.0, col="#26282a", post=1.6, bars=2, w=.045, y=None, pick=None, block=True, m=None):
         """난간: 기둥과 가로대(pick: 세로 살 간격). y: 바닥 높이 함수(거리)"""
-        m = m or s.W.D; L = LineString(L); n = max(1, round(L.length / post)); u = np.linspace(0, L.length, n + 1); P = [np.array(L.interpolate(q).coords[0]) for q in u]; Y = [y(q) if y else s.gy(*p) for q, p in zip(u, P)]; c = PL(col) if isinstance(col, str) else col
+        m = m or s.W.D; L = LineString(L); block and s.rails.append(L); n = max(1, round(L.length / post)); u = np.linspace(0, L.length, n + 1); P = [np.array(L.interpolate(q).coords[0]) for q in u]; Y = [y(q) if y else s.gy(*p) for q, p in zip(u, P)]; c = PL(col) if isinstance(col, str) else col
         for p, q in zip(P, Y): m.beam(V(p[0], q - .05, p[1]), V(p[0], q + h, p[1]), w * 1.25, w * 1.25, c)
         for k in range(n):
             a, b = P[k], P[k + 1]
@@ -206,9 +214,32 @@ class Hand:
         block and s.W.fences.append([round(float(a[0]), 2), round(float(a[1]), 2), round(float(b[0]), 2), round(float(b[1]), 2), round(min(ya, yb) - .3, 2), round(max(ya, yb) + h, 2)])
     def flight(s, a, b, w, y0, y1, n=None, col="#cfccc4", mat="slab", th=.5, m=None):
         """계단: a(아래)에서 b(위)로, 폭 w"""
-        m = m or s.W.G; a, b = np.array(a, float), np.array(b, float); n = n or max(1, round(abs(y1 - y0) / .16)); t = (b - a); L = np.linalg.norm(t); t /= L; fr = Fr(a, np.array([-t[1], t[0]]), t); c = M(col, mat); r = (y1 - y0) / n
+        m = m or s.W.G; a, b = np.array(a, float), np.array(b, float); s.flights.append(LineString([a, b]).buffer(w / 2, cap_style=2)); n = n or max(1, round(abs(y1 - y0) / .16)); t = (b - a); L = np.linalg.norm(t); t /= L; fr = Fr(a, np.array([-t[1], t[0]]), t); c = M(col, mat); r = (y1 - y0) / n
         for k in range(n): fr.box(m, -w / 2, w / 2, min(y0, y0 + r * k) - th, y0 + r * (k + 1), L * k / n, L, c) if k == n - 1 else fr.box(m, -w / 2, w / 2, y0 + r * k - th, y0 + r * (k + 1), L * k / n, L * (k + 1) / n + .02, c)
         return fr
+    def hem(s, col="#a39d91", gap=.24):
+        """단의 가장자리에서 높이가 뚝 떨어지는데 축대를 적지 않은 자리: 콘크리트 옹벽과 갓돌로 막아요(땅에 뚫린 구멍처럼 보이지 않게). 한 길 넘게 낮으면 난간도 세워요"""
+        W = s.W; near = [q for q in s.walls]; T_ = STRtree(near) if near else None; inn = s.Z.buffer(-.25); BU = unary_union([Polygon(W.raster[i][0]).buffer(-.1) for i in W.inside]) if W.inside else Polygon(); FL = unary_union([q.buffer(.25) for q in s.flights]) if s.flights else Polygon(); c, k = M(col, "stucco"), M("#c2bdb2", "stone"); tot = 0
+        for g, f in s.levels:
+            for p in polys(g):
+                R = p.exterior; n = int(R.length / .5); seg = []
+                for i in range(n):
+                    a, b = (np.array(R.interpolate(R.length * (i + e) / n).coords[0]) for e in (0, 1)); m = (a + b) / 2; t = b - a; l = np.linalg.norm(t); nn = np.array([t[1], -t[0]]) / (l + 1e-9); nn = nn if not p.contains(Point(m + nn * .05)) else -nn; Pm = Point(m)
+                    ok = inn.contains(Pm) and not BU.contains(Pm) and not FL.contains(Pm) and (T_ is None or min(near[int(j)].distance(Pm) for j in [T_.nearest(Pm)]) > .75); hi = [float(max(s.top(*(q - nn * .1))[0], s.top(*(q + nn * .1))[0])) for q in (a, b)]; lo = [float(min(s.top(*(q - nn * .1))[0], s.top(*(q + nn * .1))[0])) for q in (a, b)]
+                    seg.append((ok and max(hi[0] - lo[0], hi[1] - lo[1]) > gap, a, b, hi, lo, nn if s.top(*(m + nn * .1))[0] < s.top(*(m - nn * .1))[0] else -nn))
+                run = []
+                for q in seg + [(False,) * 6]:
+                    if q[0]: run.append(q); continue
+                    if len(run) > 1:
+                        L = [run[0][1]] + [r[2] for r in run]; tot += len(run)
+                        for _, a, b, hi, lo, o in run:
+                            u = np.array([-o[1], o[0]]); a_, b_ = (a, b) if (b - a) @ u > 0 else (b, a); h_, l_ = (hi, lo) if (b - a) @ u > 0 else (hi[::-1], lo[::-1]); A, B = a_ + o * .03, b_ + o * .03; W.G.quad(V(B[0], l_[1] - .3, B[1]), V(A[0], l_[0] - .3, A[1]), V(A[0], h_[0] + .02, A[1]), V(B[0], h_[1] + .02, B[1]), c)
+                            I0, I1 = a_ - o * .17, b_ - o * .17; O0, O1 = a_ + o * .07, b_ + o * .07; y0, y1 = h_[0] + .1, h_[1] + .1; W.G.quad(V(O1[0], y1, O1[1]), V(O0[0], y0, O0[1]), V(I0[0], y0, I0[1]), V(I1[0], y1, I1[1]), k) if cr2(O0 - O1, I1 - O1) < 0 else W.G.quad(V(O0[0], y0, O0[1]), V(O1[0], y1, O1[1]), V(I1[0], y1, I1[1]), V(I0[0], y0, I0[1]), k)
+                            for (P0, P1) in ((O0, O1), (I1, I0)): W.G.quad(V(P1[0], (y1 if P1 is O1 or P1 is I1 else y0) - .12, P1[1]), V(P0[0], (y0 if P0 is O0 or P0 is I0 else y1) - .12, P0[1]), V(P0[0], y0 if P0 is O0 or P0 is I0 else y1, P0[1]), V(P1[0], y1 if P1 is O1 or P1 is I1 else y0, P1[1]), k)
+                        s.walls.append(LineString(L)); d = max(max(r[3][0] - r[4][0], r[3][1] - r[4][1]) for r in run)
+                        if d > .7: lv = LineString([r[1] - r[5] * .1 for r in run] + [run[-1][2] - run[-1][5] * .1]); s.rail(list(lv.simplify(.05).coords), .95, "#5f656a", 1.7, 2, .045) if lv.length > 1 else None
+                    run = []
+        return tot
     # ── 길가의 작은 물건 ──
     def chain(s, L, col="#dfe5ea", h=.5):
         """찻길 가의 낮은 고리 울(흰 기둥 사이에 고리를 줄줄이 엮은 것): 고리는 지그재그 띠 두 줄로"""

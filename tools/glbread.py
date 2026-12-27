@@ -82,7 +82,7 @@ def decode_index_sequence(data, count):
     ends = np.nonzero(b < 0x80)[0][:count]                                         # 가변 길이 정수의 끝 바이트
     starts = np.concatenate([[0], ends[:-1] + 1])
     v = np.zeros(count, np.int64); L = ends - starts + 1
-    for k in range(int(L.max())):                                                  # 7비트씩
+    for k in range(int(L.max()) if L.size else 0):                                                  # 7비트씩
         has = L > k
         v[has] |= (b[starts[has] + k] & 0x7F) << (7 * k)
     cur = v & 1; v >>= 1

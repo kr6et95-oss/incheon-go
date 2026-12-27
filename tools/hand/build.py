@@ -2,7 +2,12 @@
 import sys, os, importlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import handkit
-ZONES = dict(paeru=["paeru_jeondong", "paeru_jayuro"])
+ZONES = dict(paeru=["paeru_jeondong", "paeru_jayuro", "paeru_china1"])
+def all_(s):
+    """장면의 구역을 차례로 지어요(뒤 구역은 앞 구역의 높이에 맞춰요)"""
+    handkit.MATES.clear()
+    for m in ZONES[s]: z = importlib.import_module(m).build(); print(z.name, '덧댄 옹벽 토막', z.hem()); handkit.MATES.append(z)
+    return list(handkit.MATES)
 if __name__ == "__main__":
     s = sys.argv[1]; out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(handkit.TOOLS, "..", "assets", "walk", f"{s}-hand.glb")
-    handkit.save(out, f"{s} hand", [importlib.import_module(m).build() for m in ZONES[s]], os.path.join(handkit.HERE, f"rim_{s}.npz"))
+    handkit.save(out, f"{s} hand", all_(s), os.path.join(handkit.HERE, f"rim_{s}.npz"))
