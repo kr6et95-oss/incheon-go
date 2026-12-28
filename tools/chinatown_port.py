@@ -151,7 +151,7 @@ def museum(G, P):
         slab(F, -lw, lw, lo, h + 1.0, -.45, 0, joint, top=trim2, back=True)
         wins = [s_ * u for s_ in (-1, 1) for u in (3.45, 5.15, 6.85)] if front else [(-lw + 2 * lw * (k + .5) / max(2, int(lw / 1.4))) for k in range(max(2, int(lw / 1.4)))]
         cuts = [(u - .62, u + .62, 1.35, 3.85) for u in wins] + ([(-2.3, 2.3, -1, 9)] if front else [])
-        ashlar(F, -lw, lw, .03, cuts, i * 5 + 1, bottom=.0); slab(F, -lw - .06, lw + .06, lo, .62, 0, .12, trim2, top=trim)
+        ashlar(F, -lw, lw, .03, cuts, i * 5 + 1, bottom=.0); [slab(F, u0, u1, lo, .62, 0, .12, trim2, top=trim) for u0, u1 in (((-lw - .06, -1.02), (1.02, lw + .06)) if front else ((-lw - .06, lw + .06),))]      # 밑단 돌은 문 앞에서 끊겨요
         for u in wins:                                                                                # 좁고 긴 창: 돌 테 · 쇠창살 · 돌 창턱
             for a0, a1, b0, b1, d_ in ((u - .62, u - .46, 1.35, 3.6, .09), (u + .46, u + .62, 1.35, 3.6, .09), (u - .68, u + .68, 3.6, 3.86, .13), (u - .72, u + .72, 1.17, 1.35, .17)): slab(F, a0, a1, b0, b1, 0, d_, trim)
             slab(F, u - .46, u + .46, 1.35, 3.6, 0, .012, hexcol("#33424a"), sides=False, top=False, bottom=False)
@@ -188,7 +188,7 @@ def museum(G, P):
     cupola(0, -2.3, 1.62, 7.05, 2.5); [cupola(s_ * 3.15, -1.15, .62, 6.25, 1.15, 16) for s_ in (-1, 1)]
     # 가운데 현관채: 앞으로 나온 돌벽, 무지개문, 두꺼운 처마, 층진 머릿돌
     D = .62; r0, sp = 1.02, 2.38
-    slab(R, -2.3, 2.3, lo, 6.35, 0, D - .03, joint, top=trim)
+    for u0, u1, v0 in ((-2.3, -r0, lo), (r0, 2.3, lo), (-r0, r0, sp + r0)): slab(R, u0, u1, v0, 6.35, 0, D - .03, joint, top=trim)      # 문 자리는 비워서 안쪽의 나무 중문이 보여요
     ashlar(R, -2.3, 2.3, D, [(-r0 - .36, r0 + .36, -1, sp + r0 + .36)], 91, y1=4.75)
     for s_ in (-1, 1):
         M_ = Mesh(); ashlar(M_, 0, D, 0, [], 95 + s_, y1=4.75); place(R, M_, s_ * 2.315, 0, D if s_ > 0 else 0, s_ * math.pi / 2)

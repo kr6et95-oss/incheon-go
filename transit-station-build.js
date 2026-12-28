@@ -55,8 +55,8 @@ export function lightUp(THREE, root, U, seen, tr) {
   root.traverse((o) => {
     if (!o.isMesh || Array.isArray(o.material) || !o.material.isMeshLambertMaterial || o.material.userData.stn) return; let m = seen.get(o.material);
     if (!m) { m = o.material.clone(); if (m.userData.leaf) m.color = o.material.color; delete m.userData.lux; m.userData.stn = true; const own = { uGlo: { value: m.vertexColors ? 0 : m.userData.gloss ?? 0.1 }, uTr: { value: tr || new THREE.Vector3(0, 0, 0) }, uPan: { value: m.userData.win || 0 }, uKeep: { value: tr ? 1 : 0 }, uDry: { value: m.userData.people ? 1 : 0 } };
-      m.onBeforeCompile = (s) => { Object.assign(s.uniforms, U, SKYU, own); s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float aGl; uniform mat4 uS; varying vec3 vStn; varying float vGl;").replace("#include <project_vertex>", "#include <project_vertex>\nvStn = (uS * modelMatrix * vec4(transformed, 1.)).xyz; vGl = aGl;"); s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\n" + HEAD).replace("#include <opaque_fragment>", BODY + "#include <opaque_fragment>"); };
-      m.customProgramCacheKey = () => "station7"; seen.set(o.material, m); }
+      const src = o.material; m.onBeforeCompile = (s) => { src.userData.pre?.(s); Object.assign(s.uniforms, U, SKYU, own); s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float aGl; uniform mat4 uS; varying vec3 vStn; varying float vGl;").replace("#include <project_vertex>", "#include <project_vertex>\nvStn = (uS * modelMatrix * vec4(transformed, 1.)).xyz; vGl = aGl;"); s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\n" + HEAD).replace("#include <opaque_fragment>", BODY + "#include <opaque_fragment>"); };
+      m.customProgramCacheKey = () => "station7" + (src.userData.pre ? src.userData.key : ""); seen.set(o.material, m); }
     o.material = m;
   });
 }

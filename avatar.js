@@ -148,6 +148,15 @@ function crowdify(m) {
   };
   m.customProgramCacheKey = () => "avatar-crowd"; return m;
 }
+/** 대중교통의 승객(transit-people.js)도 같은 몸짓을 써요. 여기서는 한 사람씩 값을 넘기지 않고, 셰이더가 때때로 고개를 돌리고 손짓하게 해요 */
+const FOLK_GLSL = CROWD_GLSL.replace("void crowdMove(", `float fkH(float n){ return fract(sin(n * 91.7) * 4375.5); }
+vec4 fkWho(float t) {   // 고개: 몇 초마다 새 쪽을 봐요. 몸짓: 서 있는 사람은 가끔 손목(시계)을 보거나 이야기 손짓
+  float ph = aWho.x * 6.2832, q = t * (.2 + .09 * aWho.x) + aWho.x * 37., k = floor(q), f = smoothstep(0., .16, fract(q)), a = fkH(k - 1. + aWho.x), b = fkH(k + aWho.x), look = mix((a - .5) * step(.3, a), (b - .5) * step(.3, b), f) * 1.25;
+  float q2 = t * .085 + aWho.x * 13., k2 = floor(q2), f2 = fract(q2), on = step(.45, fkH(k2 * 1.7 + aWho.x)) * smoothstep(.0, .07, f2) * (1. - smoothstep(.34, .42, f2));
+  return vec4(aWho.x, aWho.y + (aWho.y > 6. ? 0. : fkH(k2 + 3.) > .5 ? 3. : 2.), aWho.y > 6. ? 0. : on * aWho.z, aWho.w + look); }
+void crowdMove(`).replace(/(void crowdMove\(inout vec3 p, inout vec3 n\) \{\n)([\s\S]*)$/, (m, h, body) => h + "  vec4 W_ = fkWho(crowdNow);\n" + body.replace(/aWho/g, "W_"));
+export const FOLK_NOW = { value: 0 };
+export function folkPatch(sh) { sh.uniforms.crowdNow = FOLK_NOW; sh.vertexShader = FOLK_GLSL + sh.vertexShader.replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\nvec3 crowdP = vec3(position); crowdMove(crowdP, objectNormal);").replace("#include <begin_vertex>", "vec3 transformed = crowdP;").replace("#include <color_vertex>", "#include <color_vertex>\nvColor.rgb = crowdDye(vColor.rgb);"); }
 let crowdMats = null;
 const NPC_ENV = new WeakMap();   // 빛 지도(env)마다 NPC 재질 한 벌 (아트홀 친구가 내 캐릭터와 같은 밝기로 보이게)
 // 합치는 마디: 몸, 머리(두리번거려요), 두 다리(허벅지·정강이·발), 두 팔(위팔·손에 든 것까지의 아래팔). 움직이는 사람은 buildNpc 가 이 마디를 뼈로 삼아 한두 번에 그려요
@@ -227,17 +236,20 @@ function npcMake(cfg, adult, detail = "npc", extra = null) {
 // 가만히 있는 배경 사람(벤치에 앉은 사람·구경꾼): 자세를 굳혀 한 덩어리(앞면 재질 + 양면 재질)로 합쳐요 → 걸어 보기가 InstancedMesh 로 여러 명을 한 번에 그려요.
 // poses: ["stand" 서 있기(손 흔들기도 이 몸으로 — 팔은 셰이더가 들었다 내려요), "sit" 의자에 앉기, "ground" 바닥에 앉아 다리 뻗기] 중 필요한 것 — 본은 한 번만 만들어 자세마다 복사해요.
 // 돌려주는 값: { 자세: { geos: [앞면, 양면], low: 세모를 cells 만큼 줄인 [앞면, 양면] 들, mats, seatY (앉은 엉덩이 바닥 높이), shadow: { geo, mat, mtx } } } — 본은 남기지 않아요(메모리)
-export function buildNpcStatic(cfg, adult, poses = ["stand"], extra = null, cells = []) {
+export function buildNpcStatic(cfg, adult, poses = ["stand"], extra = null, cells = [], legK = 1.25) {
   const t = npcMake(cfg, adult, "crowd", extra), out = {}, seed = (encode(cfg).split("").reduce((a, ch) => (Math.imul(a, 31) + ch.charCodeAt(0)) | 0, 7) >>> 0) % 1000;
   for (const pose of [].concat(poses)) {
     const av = t.av.clone(true), get = (n) => av.getObjectByName(n);
     const u = { hipY: HIP, sitDrop: 0.14, legs: [get("hip0"), get("hip1")], knees: [get("knee0"), get("knee1")], feet: [get("ft0"), get("ft1")], spread: t.spread, arms: [get("sh0"), get("sh1")],
-      body: get("body"), head: get("head"), lantern: new THREE.Object3D(), phase: 0, walk: 0, sit: pose === "sit" || pose === "ground" ? 1 : 0, hop: -9, seed, cfg: t.cfg, bodyY: t.lift };
+      body: get("body"), head: get("head"), lantern: new THREE.Object3D(), phase: 0, walk: 0, sit: /^(sit|ground|seat|drive)$/.test(pose) ? 1 : 0, hop: -9, seed, cfg: t.cfg, bodyY: t.lift };
     av.userData = u; u.legs.forEach((h) => { h.position.y = HIP + t.lift; });
     animateAvatar(av, 0, 0, false, u.sit > 0);
     // 바닥에 앉기: 무릎을 살짝 세우고(발바닥이 바닥에) 두 손은 허벅지 위에
     if (pose === "ground") { u.legs.forEach((h, i) => { h.rotation.x = -1.8; h.rotation.z = (i ? 1 : -1) * 0.1; }); u.knees.forEach((k) => { k.rotation.x = 0.75; }); u.arms.forEach((a, i) => { a.rotation.x = -0.72; a.rotation.z = (i ? 1 : -1) * 0.12; }); }
-    av.updateMatrixWorld(true);
+    // 대중교통: 의자에 바로 앉기(두 손은 무릎, 종아리는 바닥에 닿게 legK 배) · 운전하기 · 기둥 잡고 서기
+    if (pose === "seat" || pose === "drive") { u.knees.forEach((k, i) => { k.scale.y = legK; u.feet[i].scale.y = 1 / legK; }); u.arms.forEach((a, i) => { a.rotation.x = pose === "drive" ? -1.02 : -.5; a.rotation.z = (i ? 1 : -1) * (pose === "drive" ? .02 : .1); }); [get("el0"), get("el1")].forEach((e, i) => { e.rotation.x = pose === "drive" ? -.42 : -.62; e.rotation.z = (i ? -1 : 1) * (pose === "drive" ? .1 : .3); }); }
+    if (pose === "pole") { u.arms[0].rotation.set(-1.32, 0, .16); get("el0").rotation.x = -.42; }
+    av.updateMatrixWorld(true); const grip = new THREE.Vector3(0, -.17, 0).applyMatrix4(get("el0").matrixWorld);
     const at = (n) => new THREE.Vector3().setFromMatrixPosition(get(n).matrixWorld), q8 = (v) => [(v.x + 1) / 2, v.y / 2, (v.z + 1) / 2].map((k) => Math.max(0, Math.min(255, Math.round(k * 255))));
     const J = { body: 1, head: 2, sh0: 3, el0: 4, sh1: 5, el1: 6 }, zero = [0, 0, 0], piv = [[zero, zero], [zero, zero], [q8(at("head")), zero], ...[0, 0, 1, 1].map((i) => [q8(at("sh" + i)), q8(at("el" + i))])];
     const lists = [[], []], hipSet = new Set(u.legs);
@@ -262,7 +274,7 @@ export function buildNpcStatic(cfg, adult, poses = ["stand"], extra = null, cell
     const raw = lists.map((l) => { if (!l.length) return null; const m = mergeGeometries(l); l.forEach((g) => g.dispose()); m.computeBoundingSphere(); return m; });
     const low = cells.map((c) => raw.map((g, i) => (g ? joints(coarse(g, c, i === 1)) : null))), geos = raw.map((g) => (g ? joints(g) : null));
     crowdMats = crowdMats || [npcMat, npcMat2].map((m) => crowdify(rimify(m.clone())));
-    out[pose] = { geos, low, mats: crowdMats, seatY: isFinite(seatY) ? seatY : 0, shadow };
+    out[pose] = { geos, low, mats: crowdMats, seatY: isFinite(seatY) ? seatY : 0, shadow, grip };
   }
   t.av.traverse((o) => { if (o.name === "npcPart") o.geometry.dispose(); });   // 합친 본 조각은 더 안 써요
   return out;
@@ -302,19 +314,34 @@ export function coarse(g, cell, shell = false) {
   const P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, S = g.attributes.skinIndex, I = g.index, n = P.count, id = new Int32Array(n), key = new Map(), sum = [], mid = new Map(), skip = new Uint8Array(n), limb = S?.array instanceof Uint16Array ? 7 : 255; let top = -1e9; if (shell && !S) { for (let i = 0; i < n; i++) top = Math.max(top, P.getY(i)); top -= .5; }
   if (shell) { for (let i = 0; i < n; i++) { const w = S ? S.getX(i) & limb : P.getY(i) > top ? 1 : 0; let m = mid.get(w); if (!m) mid.set(w, m = [0, 0, 0, 0]); m[0] += P.getX(i); m[1] += P.getY(i); m[2] += P.getZ(i); m[3]++; }
     for (let i = 0; i < n; i++) { const m = mid.get(S ? S.getX(i) & limb : P.getY(i) > top ? 1 : 0); skip[i] = N.getX(i) * (P.getX(i) - m[0] / m[3]) + N.getY(i) * (P.getY(i) - m[1] / m[3]) + N.getZ(i) * (P.getZ(i) - m[2] / m[3]) < 0 ? 1 : 0; } }
+  else if (limb === 7) {   // 깃·소맷단처럼 얇은 천은 안쪽 면을 빼요(겉과 겹쳐 얼룩져요). 다리(0)와 살(4번 물들임)은 그대로
+    const mid = new Map(); for (let i = 0; i < n; i++) { const w = S.getX(i) & 7; let m = mid.get(w); if (!m) mid.set(w, m = [0, 0, 0]); m[0] += P.getX(i); m[1] += P.getZ(i); m[2]++; }
+    for (let i = 0; i < n; i++) { const w = S.getX(i); if (!(w & 7) || w >> 7 === 4) continue; const m = mid.get(w & 7), dx = P.getX(i) - m[0] / m[2], dz = P.getZ(i) - m[1] / m[2]; if (N.getX(i) * dx + N.getZ(i) * dz < -.6 * Math.hypot(dx, dz)) skip[i] = 1; } }
   for (let i = 0; i < n; i++) {
     const x = P.getX(i), y = P.getY(i), z = P.getZ(i), nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i), r = C.getX(i), q = C.getY(i), b = C.getZ(i), w = S ? S.getX(i) : 0;
-    const k = `${Math.round(x / cell)},${Math.round(y / cell)},${Math.round(z / cell)},${w},${Math.round(r * 40)},${Math.round(q * 40)},${Math.round(b * 40)}${skip[i] ? "i" : ""}`; let u = key.get(k); if (u === undefined) { u = sum.length; key.set(k, u); sum.push([0, 0, 0, 0, 0, 0, r, q, b, w, 0]); }
+    const ce = limb !== 7 ? cell : (w & 7) === 2 && !shell && w >> 7 !== 4 ? cell * .3 : w >> 3 === 0 ? cell * .55 : cell;   // 눈·눈썹·입·안경·단추·신발끈은 작아서 더 곱게
+    const k = `${Math.round(x / ce)},${Math.round(y / ce)},${Math.round(z / ce)},${w},${Math.round(r * 40)},${Math.round(q * 40)},${Math.round(b * 40)}${skip[i] ? "i" : ""}`; let u = key.get(k); if (u === undefined) { u = sum.length; key.set(k, u); sum.push([0, 0, 0, 0, 0, 0, r, q, b, w, 0]); }
     const a = sum[u]; a[0] += x; a[1] += y; a[2] += z; a[3] += nx; a[4] += ny; a[5] += nz; a[10]++; id[i] = u;
   }
   const m = I ? I.count : n, out = [], seen = new Set(); for (let t = 0; t < m; t += 3) { const i0 = I ? I.getX(t) : t, i1 = I ? I.getX(t + 1) : t + 1, i2 = I ? I.getX(t + 2) : t + 2, a = id[i0], b = id[i1], c = id[i2]; if (skip[i0] + skip[i1] + skip[i2] > 1) continue; if (a === b || b === c || a === c) continue; const lo = Math.min(a, b, c), k = lo === a ? `${a},${b},${c}` : lo === b ? `${b},${c},${a}` : `${c},${a},${b}`; if (seen.has(k)) continue; seen.add(k); out.push(a, b, c); }
-  const v = sum.length, p = new Float32Array(v * 3), q = new Float32Array(v * 3), c = new Float32Array(v * 3); sum.forEach((a, i) => { const l = Math.hypot(a[3], a[4], a[5]) || 1; for (let k = 0; k < 3; k++) { p[i * 3 + k] = a[k] / a[10]; q[i * 3 + k] = a[3 + k] / l; c[i * 3 + k] = a[6 + k]; } });
+  const v = sum.length, p = new Float32Array(v * 3), q = new Float32Array(v * 3), c = new Float32Array(v * 3); { let mx = 0, my = 0, mz = 0; for (const a of sum) { mx += a[0] / a[10]; my += a[1] / a[10]; mz += a[2] / a[10]; } for (const a of sum) if (Math.hypot(a[3], a[4], a[5]) < a[10] * .12) { a[3] = a[0] / a[10] - mx / v; a[4] = (a[1] / a[10] - my / v) * .4; a[5] = a[2] / a[10] - mz / v; } }   // 얇은 껍질의 안팎이 한 점이 되면 방향이 서로 지워져요(새까매짐) → 몸 바깥쪽으로
+  sum.forEach((a, i) => { const l = Math.hypot(a[3], a[4], a[5]) || 1; for (let k = 0; k < 3; k++) { p[i * 3 + k] = a[k] / a[10]; q[i * 3 + k] = a[3 + k] / l; c[i * 3 + k] = a[6 + k]; } });
   const o = new THREE.BufferGeometry(); o.setAttribute("position", new THREE.BufferAttribute(p, 3)); o.setAttribute("normal", new THREE.BufferAttribute(q, 3)); o.setAttribute("color", new THREE.BufferAttribute(c, 3)); o.setIndex(out); o.computeBoundingSphere();
   if (S) { const s = new S.array.constructor(v * 4), w = new Uint8Array(v * 4); sum.forEach((a, i) => { s[i * 4] = a[9]; w[i * 4] = 255; }); o.setAttribute("skinIndex", new THREE.BufferAttribute(s, 4)); o.setAttribute("skinWeight", new THREE.BufferAttribute(w, 4, true)); }
   return o;
 }
 // 멀리 걷는 사람은 세모가 적은 몸으로 바꿔 그려요(뼈대와 걸음은 그대로). lv 0 가까이 · 1 조금 멀리 · 2 멀리. 같은 옷은 한 번만 만들고, 한 번에 한 벌씩만 새로 만들어요
 const LOD_CELL = [0, .028, .055]; let lodAt = -1;
+/** 걷는 사람 한 명을 걸음 자리(a)대로 놓아요 — 역·정류장의 사람(transit-people.js). a: 한 바퀴(두 걸음)에 2π, k: 걷는 정도 0~1, st: 계단 { t 디딤, h 높이, up, d 계단을 따라 간 거리, m 섞는 정도 } */
+const STAIR = new Map(), KW = .92;
+export function strideOf(av) { const u = av.userData, G = u.gait || (u.gait = gaitFor(u)); return G.walk.stride * KW; }
+export function poseWalk(av, t, dt, a, k, st = null, S = 1) {
+  const u = av.userData, G = u.gait || (u.gait = gaitFor(u)); u.phase = a; u.walk = k; u.run = 0; animateAvatar(av, t, k > .01 ? 0 : dt, k > .01, false, 1.05 * KW * KW * u.hipSpan); u.walk = k;
+  if (!st || st.m <= 0) return;
+  const key = `${u.knees[0].position.y.toFixed(3)}|${(st.t / S).toFixed(2)}|${(st.h / S).toFixed(3)}|${st.up}`; if (!STAIR.has(key)) { const thigh = -u.knees[0].position.y, shank = -u.feet[0].position.y; STAIR.set(key, makeGait({ thigh, shank, ankle: .08, stand: thigh + shank + .08, heel: -.078, ball: .086, stair: { t: st.t / S, h: st.h / S, up: st.up } })); }
+  const g = STAIR.get(key), W = G.walk, m = st.m, p = a / 6.283185307, ps = (st.d / S + g.x0 - st.t / S / 2) / g.stride, kw = u.kw * k, h1 = W.height(p, kw), hy = h1 * (1 - m) + g.height(ps, 1) * m, dy = hy - h1; u.body.position.y += dy; u.body.rotation.x += (st.up > 0 ? .11 : -.02) * m;
+  for (let i = 0; i < 2; i++) { const l = W.leg(p + i * .5, kw, hy), q = g.leg(ps + i * .5, 1, hy), H = l.hip + (q.hip - l.hip) * m, N = l.knee + (q.knee - l.knee) * m, F = l.foot + (q.foot - l.foot) * m; u.legs[i].position.y += dy; u.legs[i].rotation.x = -H; u.knees[i].rotation.x = N; u.feet[i].rotation.x = H - N - F; }
+}
 export function npcLod(av, lv, now) {
   const L = av.userData.lod; if (!L || L.lv === lv) return; const T = L.t.low || (L.t.low = [L.hi, null, null]);
   if (!T[lv]) { if (now - lodAt < .1 && now >= lodAt) return; lodAt = now; try { T[lv] = L.t.make(LOD_CELL[lv]); } catch (e) { T[lv] = L.hi; console.warn(e); } }

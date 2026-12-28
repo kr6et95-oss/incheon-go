@@ -1,6 +1,8 @@
+# 2026-12-28부터 게임은 people.bin 을 쓰지 않아요(사람은 avatar.js, 내 손만 data/hand.bin = "a:card" 조각).
 import struct,json,time,sys
 from concurrent.futures import ProcessPoolExecutor
 from figs import *; from head import Head,HEADS
+# 2026-12-28부터 게임은 people.bin 을 쓰지 않아요(사람은 avatar.js, 내 손만 data/hand.bin = "a:card" 조각).
 import mkhand
 def smooth(a,b,x): t=np.clip((x-a)/(b-a),0,1); return t*t*(3-2*t)
 def skin(P,m):   # 뼈: 0 몸, 1·2 팔(-x) 위·아래, 3·4 팔(+x), 5·6·7 다리(-x) 넓적다리·정강이·발, 8·9·10 다리(+x)

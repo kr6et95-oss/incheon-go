@@ -16,10 +16,10 @@ import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261227-w376";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261228-w385";
-import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261228-w391";   // 바닥 경계 마감(경계석·측구)
+import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261228-w392";   // 바닥 경계 마감(경계석·측구)
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
 import { createNote } from "./walk-note.js?v=20261227-w378";
-import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261225-w365";
+import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261228-w392";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // 해 그림자는 미추 둘레 네모 칸(약 90 m)에만 져요. 칸 끝에서 그림자가 칼로 자른 듯 끊기지 않게 가장자리 20 % 에서 서서히 옅어지게 해요.
@@ -1854,6 +1854,7 @@ async function buildWorld(def) {
   const trunks = (extras.foliage?.trees || []).map((q) => [q[0], q[2], .1, q[1] - .6, q[1] + 1.8]);   // 나무줄기는 따로 세운 기둥 없이도 지나갈 수 없어요
   const fenceList = (extras.fences || []).concat(trunks, edges?.walls || [], gates ? gateFences(gates) : []); fenceList.strict = !!extras.fences?.length; fenceList.fill = edges?.fill;
   await breathe();
+  let strollers = []; try { strollers = freeStanders(statics.scene, extras.still); } catch (err) { console.warn("서 있던 사람을 떼어 내지 못했어요", err); }   // 걷기 칸을 만들기 전에 떼어 내야 그 자리에 보이지 않는 벽이 남지 않아요
   const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL, extras.twoDeck, extras.spirals, fenceList, def.walk?.phase || extras.phase || [0, 0], def.walk?.solid ? new RegExp(def.walk.solid) : null, def.walk?.area || null);
   // 모형 밖: 둘레 땅(들판·갯벌·바다)과 멀리 보이는 배경(빌딩 숲·마을·산). 모형 자리는 비워 둬야 땅보다 낮은 물이 가려지지 않아요.
   const ground = extras.ground || {};
@@ -1909,6 +1910,7 @@ async function buildWorld(def) {
   let movers3d, ownWakes;
   try { movers3d = setupMovers(movers?.scene, extras.canal, extras.taxi, typeof extras.water === "number" ? extras.water : -0.75, { grid, crowd: def.walk?.crowd, lines: crowdLines, market: !!extras.steam?.length }); }
   finally { ownWakes = wakes.splice(0, wakes.length, ...keepWakes); }   // 실패해도 지금 장면의 자국은 제자리로
+  try { addStrollers(movers3d, root, strollers, grid, statics.scene); } catch (err) { console.warn("서 있던 사람을 걷게 하지 못했어요", err); }
   // 넓은 장면은 칸(타일)마다 나눠 저장돼 있어요: 카메라에서 먼 칸은 안 그려요 (안개 너머라 티가 안 나요. 휴대폰은 더 가깝게)
   const tiles = [], cutN = +new URLSearchParams(location.search).get("cut") || (LOW_POWER ? 2048 : 4096); if (cutN > 1) for (const sc of [statics.scene, detail?.scene]) if (sc) splitFar(sc, cutN);
   const dFar = (wm.detailFar || 220) * (LOW_POWER ? 0.46 : 1);   // 잔손질 층은 가까이서만
@@ -3729,6 +3731,12 @@ function addCrowd(scene, list, grid, crowd, lines = null) {
 // 옷차림은 장면마다 정해진 몇 벌(NPC_KINDS) 중에서 골라요(같은 옷은 한 번만 만들어 복사). 키는 모형 사람에 맞춰요(아이는 작게).
 const NPC_KINDS = LOW_POWER ? 8 : 16, NPC_SCALE = 1.42, NPC_LOD = LOW_POWER ? 10 : 18;   // 이보다 먼 산책객은 세모가 적은 몸으로(npcLod)
 let NPC_CFGS = null;
+// 옷 고르기: 둘레 24 m 안에서 가장 덜 입은 옷으로(같은 옷 둘이 나란히 걷지 않게). worn: 이미 고른 [x, z, 옷 번호] 들
+function pickWear(worn, x, z, rnd) {
+  const c = new Float32Array(NPC_KINDS); for (const [a, b, k] of worn) { const d = Math.hypot(a - x, b - z); if (d < 24) c[k] += 2 - d / 24; else c[k] += 0.01; }
+  let best = 0, bs = Infinity; const o = Math.floor(rnd() * NPC_KINDS); for (let i = 0; i < NPC_KINDS; i++) { const k = (o + i) % NPC_KINDS; if (c[k] < bs) { bs = c[k]; best = k; } }
+  worn.push([x, z, best]); return best;
+}
 function npcify(list) {
   // 산책객 찾기: 팔·다리(stride) 조각이 붙은, 걸음이 고른(steady) cruise — 이름(walker·w0_0 등)과 상관없이
   const strideObjs = new Set(list.filter((it) => it.kind === "stride").map((it) => it.obj));
@@ -3739,19 +3747,68 @@ function npcify(list) {
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   const cfgs = NPC_CFGS || (NPC_CFGS = Array.from({ length: NPC_KINDS }, () => npcCfg(rnd)));
   for (const w of walkers.slice(0, 8)) seed = (seed * 31 + Math.round(w.base.x * 10) * 7 + Math.round(w.base.z * 10)) >>> 0;
-  const gone = new Set();
-  walkers.forEach((it, i) => {
+  const gone = new Set(), worn = (list.worn = []);
+  walkers.forEach((it) => {
     const obj = it.obj, limbs = obj.children.filter((o) => strideObjs.has(o));
     const k = Math.min(...limbs.map((o) => o.position.y)) / 0.86 || 1;     // 다리 관절 높이(0.86k) → 모형 사람 크기 (어른 1, 아이 0.7 쯤)
     let av;
     // 어른(k > 0.85)은 다리가 길고 머리가 조금 작은 몸
-    try { av = buildNpc(cfgs[(i * 7 + Math.floor(rnd() * NPC_KINDS)) % NPC_KINDS], k > 0.85); } catch (err) { console.warn("산책객을 만들지 못했어요", err); return; }   // 실패하면 원래 사람 그대로
+    try { av = buildNpc(cfgs[pickWear(worn, it.base.x + Math.cos(it.yaw) * it.len / 2, it.base.z - Math.sin(it.yaw) * it.len / 2, rnd)], k > 0.85); } catch (err) { console.warn("산책객을 만들지 못했어요", err); return; }   // 실패하면 원래 사람 그대로
     for (const o of [...obj.children]) { if (strideObjs.has(o)) gone.add(o); o.removeFromParent(); }   // 원래 몸·팔다리는 떼어 내요 (숨기기만 하면 위치 계산은 계속돼요)
     av.scale.setScalar(NPC_SCALE * k); av.rotation.y = Math.PI / 2;      // 아바타 앞(+z) → 모형 앞(+x)
     av.traverse((o) => { if (o.isMesh) o.castShadow = o.name !== "avatar-shadow"; });
     obj.add(av); it.npc = av; it.npcK = NPC_SCALE * k; it.cull = it.cull || 150;   // 이름이 walker 가 아닌 산책객(차이나타운 등)도 멀면 안 그려요
   });
   for (let i = list.length - 1; i >= 0; i--) if (gone.has(list[i].obj)) list.splice(i, 1);   // 떼어 낸 팔다리는 더 흔들지 않아요
+}
+// ── 서 있던 사람 걷게 하기: 모형 속에 굳은 듯 서 있던 구경꾼·행인은 그 자리를 지나는 길을 찾아 천천히 오가게 해요(일하는 사람과 앉은 사람은 그대로 둬요) ──
+// 길: 선 자리에서 열두 방향으로 막힘없이 걸을 수 있는 만큼 재서 골라요(높이 차가 크거나 벽·난간이면 거기까지). 자세한 길(비켜 가기·찻길 피하기)은 planWalk 가 짜요.
+// still: 옛 모형에 통째로 굳어 있다 걷어 낸 사람 자리 [x, 땅 높이, z, 크기] (tools/hand/cut.py)
+function strollLine(grid, x, y, z, rnd, taken) {
+  let h = grid.surface(x, z, y + 0.3); if (h === null || Math.abs(h - y) > 1.2 || grid.wallAt(x, z, h)) { const n = grid.nearest(x, z, y, 3); if (!n || Math.abs(n[2] - y) > 1.2) return null; [x, z, h] = n; }
+  const reach = (a, R) => { const dx = Math.cos(a), dz = -Math.sin(a); let q = h, s = 0; for (let k = 1; k * 0.5 <= R; k++) { const t = k * 0.5, g = grid.surface(x + dx * t, z + dz * t, q + 0.05); if (g === null || Math.abs(g - q) > 0.32 || grid.wallAt(x + dx * t, z + dz * t, g)) break; q = g; s = t; } return [s, q]; };
+  let best = null, bs = 0; const a0 = rnd() * Math.PI;
+  for (let i = 0; i < 12; i++) {
+    const a = a0 + (i * Math.PI) / 12, [f] = reach(a, 8), [b, yb] = reach(a + Math.PI, 8), len = f + b; if (len < 3.5) continue;
+    const mx = x + Math.cos(a) * (f - b) / 2, mz = z - Math.sin(a) * (f - b) / 2, sc = Math.min(len, 12) + rnd() * 3 - (taken.some(([p, q]) => Math.hypot(p - mx, q - mz) < 2.6) ? 5 : 0);
+    if (sc > bs) { bs = sc; best = { x: x - Math.cos(a) * b, y: yb, z: z + Math.sin(a) * b, yaw: a, len, mx, mz }; }
+  }
+  return best;
+}
+function freeStanders(statics, still) {
+  const all = Array.isArray(statics.userData?.people) ? statics.userData.people : [], stand = all.filter((p) => !p[0] && !(p[17] || p[18] || p[19]));
+  const who = [...stand.map((p) => ({ x: p[1], y: p[2], z: p[3], k: p[5], p })), ...(still || []).map(([x, y, z, k]) => ({ x, y, z, k }))];
+  // 굽힌 모형에서 그 사람들의 세모만 빼요(같은 칸에 앉은 사람은 남아요)
+  const gone = new Set(stand); statics.userData.people = all.filter((p) => !gone.has(p)); if (!gone.size) return who;
+  const by = new Map(); for (const p of all) { if (!by.has(p[6])) by.set(p[6], []); by.get(p[6]).push(p); }
+  const v = new THREE.Vector3(), kill = []; statics.updateMatrixWorld(true);
+  statics.traverse((o) => {
+    if (!o.isMesh) return; const m = /-people-(-?\d+_-?\d+)$/.exec(o.name) || /-people-(-?\d+_-?\d+)$/.exec(o.parent?.name || ""), P = m && by.get(m[1]); if (!P || !P.some((p) => gone.has(p))) return;
+    if (P.every((p) => gone.has(p))) { kill.push(o); return; }
+    const g = o.geometry, A = g.attributes.position, I = g.index, N = I ? I.count : A.count, out = [];
+    for (let t = 0; t < N; t += 3) { let x = 0, z = 0; for (let k = 0; k < 3; k++) { v.fromBufferAttribute(A, I ? I.getX(t + k) : t + k).applyMatrix4(o.matrixWorld); x += v.x / 3; z += v.z / 3; } let b = null, bd = Infinity; for (const p of P) { const d = (p[1] - x) ** 2 + (p[3] - z) ** 2; if (d < bd) { bd = d; b = p; } } if (!gone.has(b)) for (let k = 0; k < 3; k++) out.push(I ? I.getX(t + k) : t + k); }
+    const G = new THREE.BufferGeometry(); for (const k in g.attributes) G.setAttribute(k, g.attributes[k]); G.setIndex(out); G.boundingSphere = g.boundingSphere; G.boundingBox = g.boundingBox; o.geometry = G;
+  });
+  for (const o of kill) o.removeFromParent();
+  return who;
+}
+// 계산대 안쪽처럼 오갈 데가 없는 자리의 사람은 그 자리에서 일하는 몸짓을 계속하게 해요(makeCrowd)
+function addStrollers(list, root, who, grid, statics) {
+  const stay = (w) => { if (w.p) { w.p.work = 1; statics.userData.people.push(w.p); } };
+  if (!grid || !who.length) return;
+  let seed = 40503 + who.length * 77; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const cfgs = NPC_CFGS || (NPC_CFGS = Array.from({ length: NPC_KINDS }, () => npcCfg(rnd))), taken = [], worn = list.worn || (list.worn = []), cap = LOW_POWER ? 60 : 150; let n = 0;
+  const put = (w, L, off, speed, phase) => {
+    const av = buildNpc(cfgs[pickWear(worn, L.mx, L.mz, rnd)], w.k > 0.85), K = NPC_SCALE * w.k, obj = new THREE.Group(), base = new THREE.Vector3(L.x + Math.sin(L.yaw) * off, L.y + 0.04, L.z + Math.cos(L.yaw) * off);
+    av.scale.setScalar(K); av.rotation.y = Math.PI / 2; av.traverse((o) => { if (o.isMesh) o.castShadow = o.name !== "avatar-shadow"; }); obj.add(av); obj.name = `stroll${n++}`; obj.position.copy(base); obj.rotation.set(0, L.yaw, 0, "YXZ"); root.add(obj);
+    const it = { obj, kind: "cruise", phase, base, yaw: L.yaw, yawNow: L.yaw, len: L.len, speed, steady: true, ground: true, gy: L.y, side: off, minLen: 3.2, cull: 110, npc: av, npcK: K }; list.push(it); return it;
+  };
+  const order = who.map((w) => [rnd(), w]).sort((a, b) => a[0] - b[0]).map(([, w]) => w), done = new Set();
+  for (const w of order) {
+    if (done.has(w)) continue; done.add(w); const L = n < cap && strollLine(grid, w.x, w.y, w.z, rnd, taken); if (!L) { stay(w); continue; } taken.push([L.mx, L.mz]);
+    const mate = order.find((q) => !done.has(q) && Math.abs(q.y - w.y) < 0.6 && Math.hypot(q.x - w.x, q.z - w.z) < 1.7), speed = 0.78 + rnd() * 0.4, phase = rnd() * 2;   // 이야기하던 둘은 나란히 걸어요
+    if (mate) { done.add(mate); const a = put(w, L, -0.36, speed, phase), b = put(mate, L, 0.36, speed, phase); a.mate = b; b.mate = a; } else put(w, L, 0, speed, phase);
+  }
 }
 // ── 배경 사람: 모형 속 앉은·선 사람(벤치·구경꾼·줄 선 사람)을 가까운 칸부터 진짜 3D 몸으로 바꿔 그려요 ──────────────
 // 모형 extras.people 한 명: [앉음, x, y, z, yaw, 크기, 칸, 윗옷, 바지, 머리색, 피부, 머리 모양, 긴소매, 치마, 가방, 모자, 자세, 앞치마, 장화, 구명조끼] (tools/glbkit.py split_people)
@@ -3816,7 +3873,7 @@ function makeCrowd(statics, grid) {
     if (!kinds.has(kk)) { const kd = { T: tpls.get(tpl), pose: ps, people: [], st: null, ims: null, n: 0 }; kinds.set(kk, kd); kd.T.kinds.push(kd); }
     const kind = kinds.get(kk);
     if (!tiles.has(key)) { const [kx, kz] = key.split("_").map(Number); tiles.set(key, { cx: (kx + 0.5) * T, cz: (kz + 0.5) * T, r: T * 0.71, nodes: [], people: [], kinds: new Set(), on: false }); }
-    const tl = tiles.get(key), person = { kind, x, y, z, yaw, S, m: null, sit: !!sit, dye: dyes[i], greet: pose === 1, who: mark, g: 0, a: 0, next: 0, end: 0, look: 0, lookTo: 0, lookAt: 0 };
+    const tl = tiles.get(key), person = { kind, x, y, z, yaw, S, m: null, sit: !!sit, dye: dyes[i], work: !sit && !!(p.work || p[17] || p[18] || p[19]), who: mark, g: 0, a: 0, next: 0, end: 0, look: 0, lookTo: 0, lookAt: 0 };
     kind.people.push(person); tl.people.push(person); tl.kinds.add(kind);
   });
   // 이야기 상대: 2.1 m 안에서 서로 앞쪽에 선 둘. 상대가 있는 쪽 고개 각도를 적어 둬요
@@ -3846,23 +3903,20 @@ function makeCrowd(statics, grid) {
   return { group, kinds, tiles, tpls, build, idleAt: 0, get shadow() { return shadow; }, frus: new THREE.Frustum(), pm: new THREE.Matrix4(), tmp: new THREE.Matrix4(), sph: new THREE.Sphere(),
     dispose() { for (const k of kinds.values()) { k.st?.geos.concat(...(k.st.low || [])).forEach((g) => g?.dispose()); for (const L of [k.ims, k.mid, k.low]) L?.forEach((im) => im?.dispose()); } shadow?.im.dispose(); } };
 }
-// 서 있는 사람의 몸짓 고르기. 손은 인사할 때만 잠깐 들었다 내려요(든 채로 굳어 있지 않게): 가까이 온 나를 보고 한 번 흔들고, 한참 뒤에야 다시.
-// 둘이 마주 보고 선 사람은 가끔 이야기하는 손짓, 혼자 선 사람은 가끔 손목을 들여다보고, 나머지 시간은 두리번거리며 서 있어요
+// 앉은 사람과 일하는 사람의 몸짓 고르기: 마주 본 둘은 자주 이야기하는 손짓, 혼자면 가끔 손목·전화를 들여다보고, 일하는 사람은 두 손을 바삐 놀려요. 그 사이에는 두리번거려요.
+// (손을 번쩍 든 채 서 있는 사람은 이제 없어요. 그냥 서 있던 사람은 addStrollers 가 모두 걷게 해요)
 function crowdAct(p, t, dt) {
   if (CROWD_CALM?.matches) { p.a = 0; p.g = 0; p.look = 0; return; }
   const dx = me.pos.x - p.x, dz = me.pos.z - p.z, d2 = dx * dx + dz * dz; let see = 9;   // see: 내가 이 사람 앞쪽 어느 방향에 있는지(고개 각도)
   if (d2 < 90) { const c = Math.cos(p.yaw), s = Math.sin(p.yaw), f = dx * c - dz * s, r = dx * s + dz * c; if (f > 0) see = Math.atan2(-r, f); }   // 앞 = (cos, -sin)
-  if (!p.next) p.next = t + (p.greet ? .4 + p.who * 1.2 : 1 + p.who * 9);
+  if (!p.next) p.next = t + .5 + p.who * 5;
   if (p.a <= 0 && t > p.next) {
-    if (p.greet && !p.sit) { if (d2 < 81 && d2 > 1.2 && Math.abs(see) < 1.1) { p.g = 1; p.end = t + 2.3; p.next = t + 24 + p.who * 20; } else p.next = t + .4; }
-    else if (p.mate) { p.g = 2; p.end = t + 2.6 + p.who * 3; p.next = p.end + 2.5 + Math.random() * 6; }
-    else if (p.sit) p.next = t + 20;
-    else if (p.who < .45) { p.g = 3; p.end = t + 3 + p.who * 5; p.next = p.end + 9 + Math.random() * 16; }
-    else p.next = t + 30;
+    if (p.work || p.mate !== undefined) { p.g = 2; p.end = t + 2.6 + p.who * (p.work ? 5 : 3); p.next = p.end + (p.work ? .8 + Math.random() * 1.6 : 2 + Math.random() * 5); }
+    else { p.g = 3; p.end = t + 3 + p.who * 5; p.next = p.end + 5 + Math.random() * 12; }
   }
   const up = t < p.end ? 1 : 0; if (up || p.a > 0) { p.k = Math.max(0, Math.min(1, (p.k || 0) + (up ? dt : -dt) * 2.4)); p.a = p.k * p.k * (3 - 2 * p.k); }
   if (t > p.lookAt) { const at = Math.abs(see) < 1.25 && d2 < 42 && Math.random() < .55; p.lookTo = at ? "me" : p.mate !== undefined && Math.random() < .75 ? p.mate : Math.random() < .35 ? 0 : (Math.random() * 2 - 1) * .6; p.lookAt = t + 2 + Math.random() * 4; }
-  let to = p.lookTo === "me" ? (see > 2 ? 0 : see) : p.lookTo; if (p.g === 1 && p.a > 0 && see < 2) to = see; if (p.g === 3 && p.a > 0) to = -.12;
+  let to = p.lookTo === "me" ? (see > 2 ? 0 : see) : p.lookTo; if (p.g === 3 && p.a > 0) to = -.12;
   p.look += (Math.max(-.95, Math.min(.95, to)) - p.look) * Math.min(1, dt * 3.2);
 }
 const CROWD_CALM = window.matchMedia?.("(prefers-reduced-motion: reduce)");
@@ -4209,7 +4263,7 @@ function layWalk(it, movers, grid) {
     from = bad ? i + 1 : i;
   }
   who.forEach((w, q) => {
-    if ((b - a) * ds < 2) { w.plan = { none: true, rev: grid.rev }; return; }   // 오갈 곳이 없으면 세우지 않아요
+    if ((b - a) * ds < (w.minLen || 2)) { w.plan = { none: true, rev: grid.rev }; return; }   // 오갈 곳이 없으면 세우지 않아요
     const ys = R[q].ys.slice(a, b + 1), os = R[q].os.slice(a, b + 1), raw = os.slice(), m = ys.length, dx = Math.cos(w.yaw), dz = -Math.sin(w.yaw);
     for (const A of [ys, os, os]) { let p = A[0]; for (let i = 1; i < m - 1; i++) { const v = A[i]; A[i] = (p + 2 * v + A[i + 1]) / 4; p = v; } }   // 모서리 없이 부드럽게
     w.base.x += dx * a * ds; w.base.z += dz * a * ds; w.len = (b - a) * ds;

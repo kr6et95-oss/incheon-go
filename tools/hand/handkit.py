@@ -13,6 +13,7 @@ import shapely.ops, shapely.affinity
 from shapely.ops import unary_union, linemerge
 from shapely.strtree import STRtree
 import townkit as K
+NUDGE = json.load(open(os.path.join(TOOLS, 'data', 'car_nudge.json')))
 from townkit import Town, Sky, V, M, H, Fr, ST, out_n, ring_cw, obb, PL, pack_facades, pack_mesh, shade, tint, cap, cone_
 from glbkit import _TAGQ, Mesh, _write_packed, take_foliage, FOLIAGE, tree_mark, bush_mark
 polys = lambda g: [g] if g.geom_type == "Polygon" and not g.is_empty else [q for h in getattr(g, "geoms", []) for q in polys(h)]
@@ -210,7 +211,11 @@ class Hand:
             if block: s.W.fences.append([round(float(a[0]), 2), round(float(a[1]), 2), round(float(b[0]), 2), round(float(b[1]), 2), round(min(Y[k], Y[k + 1]) - .3, 2), round(max(Y[k], Y[k + 1]) + h, 2)])
         return P, Y
     def car(s, x, z, yaw, kind="sedan", col="#e8e8e4"):
-        """세워 둔 차(비탈이면 앞뒤로 기울여요)"""
+        """세워 둔 차(비탈이면 앞뒤로 기울여요). 다른 차나 벽에 닿는 차는 tools/check_cars.py 가 찾은 빈 자리로 조금 옮겨요"""
+        for _ in range(3):
+            q = NUDGE.get(f"{round(float(x), 2):.1f},{round(float(z), 2):.1f}")
+            if q == 0: return
+            if q: x, z, yaw = q
         c, n = math.cos(yaw), -math.sin(yaw); a, b = s.gy(x + c * 1.4, z + n * 1.4), s.gy(x - c * 1.4, z - n * 1.4); y = (a + b) / 2 + .02; s.W.parked.append([round(float(x), 2), round(float(y), 3), round(float(z), 2), round(float(yaw), 3), round((a - b) / 2.8, 3), dict(sedan=0, suv=1, hatch=1, truck=2, van=3)[kind], col]); r = [(x + p * c - q * n, z + p * n + q * c) for p, q in ((-2.3, -.9), (2.3, -.9), (2.3, .9), (-2.3, .9))]
         s.W.fences += [[*(round(float(v), 2) for v in (*r[i], *r[(i + 1) % 4])), round(float(y) - .6, 2), round(float(y) + 1.6, 2)] for i in range(4)]
     def bollard(s, x, z, col="#6d7276", h=.8, r=.075, band="#e8c23a"):
