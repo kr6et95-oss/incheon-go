@@ -3487,8 +3487,9 @@ function resetGameProgress() {
 // ---------------------------------------------------------------------------
 // 색 복원 마스크: 컬러 지도를 챕터별 원 모양으로 오려 무채색 지도 위에 보여 줍니다.
 // ---------------------------------------------------------------------------
-function syncColorMap() {
+function syncColorMap(force = false) {
   if (!mapReady || !colorMapReady) return;
+  if (colorCover === "none" && force !== true && map.isMoving()) return;   // 화면에 되찾은 곳이 하나도 없으면 색 지도는 보이지 않으니 끄는 동안 따라 그리지 않아요(멈추면 맞춰요)
   if (document.body.classList.contains("transit-live") || document.body.classList.contains("transit-riding")) return; // 색 지도가 가려진 동안에는 따라 그리지 않아요(끝나면 돌아오는 카메라가 다시 맞춰요)
   colorMap.jumpTo({
     center: map.getCenter(),
@@ -3500,6 +3501,12 @@ function syncColorMap() {
 
 const shownRadius = {};
 let radiusAnimating = false;
+// 색 지도가 화면을 얼마나 덮는지: full 다 덮음(회색 지도와 안개는 안 보여요) · part 일부 · none 하나도 안 보임. 안 보이는 쪽은 map-perf.js 가 쉬게 해요
+let colorCover = "part";
+function setColorCover(v) {
+  if (colorCover === v) return; const was = colorCover; colorCover = v; colorMapElement.dataset.cover = v; if (was === "none") syncColorMap(true);
+  window.dispatchEvent(new CustomEvent("incheon-go:map-cover", { detail: v }));
+}
 
 function getTargetRadius(chapter) {
   const radii = chapter.radii || [0];
@@ -3510,10 +3517,10 @@ function drawRestorationMask() {
   // 지금 보고 있는 지역의 지역 미션을 모두 풀었다면 화면 전체를 색으로 채웁니다.
   const viewChapter = chapterByPlace.get(currentPlace.id);
   if (viewChapter && isAreaRestored(viewChapter.id)) {
-    colorMapElement.style.clipPath = "inset(0)";
+    colorMapElement.dataset.clip = colorMapElement.style.clipPath = "inset(0)"; setColorCover("full");
     return;
   }
-  const circles = [];
+  const circles = [], W = map.getContainer().clientWidth, H = map.getContainer().clientHeight; let any = false, all = false;
   chapters.forEach((chapter) => {
     const radius = shownRadius[chapter.id] || 0;
     if (radius <= 0) return;
@@ -3523,11 +3530,14 @@ function drawRestorationMask() {
     if (pixels < 0.5) return;
     const y = center.y.toFixed(1);
     const r = pixels.toFixed(1);
+    const nx = Math.max(0, Math.min(W, center.x)) - center.x, ny = Math.max(0, Math.min(H, center.y)) - center.y; if (Math.hypot(nx, ny) >= pixels) return;   // 화면에 걸치지 않는 동그라미
+    any = true; if (Math.hypot(Math.max(Math.abs(center.x), Math.abs(W - center.x)), Math.max(Math.abs(center.y), Math.abs(H - center.y))) <= pixels - 1) all = true;
     circles.push(`M ${(center.x - pixels).toFixed(1)} ${y} a ${r} ${r} 0 1 0 ${(pixels * 2).toFixed(1)} 0 a ${r} ${r} 0 1 0 ${(-pixels * 2).toFixed(1)} 0 Z`);
   });
-  colorMapElement.style.clipPath = circles.length > 0
+  const clip = all ? "inset(0)" : circles.length > 0
     ? `path("${circles.join(" ")}")`
-    : "circle(0px at 50% 50%)";
+    : "circle(0px at 50% 50%)"; if (colorMapElement.dataset.clip !== clip) { colorMapElement.dataset.clip = clip; colorMapElement.style.clipPath = clip; }
+  setColorCover(all ? "full" : any ? "part" : "none");
 }
 
 function stepRestorationMask() {
@@ -3956,7 +3966,7 @@ map.on("move", () => {
   updateLandmarkRevealPosition();
   positionSiteMarkers();
 });
-map.on("moveend", updateRestorationMask);
+map.on("moveend", () => { updateRestorationMask(); syncColorMap(true); });
 map.on("dragstart", stopTour);
 map.on("wheel", stopTour);
 ["mousedown", "touchstart", "wheel"].forEach((type) => map.getCanvas().addEventListener(type, stopOrbit, { passive: true }));

@@ -34,14 +34,19 @@ const SPARKLES = 26;
 
 if (map) {
   let target = null, model = null, glow = null, sparkles = null, ground = null;
+  // 미추는 지도 위에 얹은 작은 그림판에 따로 그려요(2026-12-28). 예전에는 미추가 둥실거릴 때마다(1초에 30번) 지도 전체와 랜드마크를 모두 다시 그려서, 가만히 있어도 지도가 무거웠어요.
+  // 지도를 그릴 때 쓴 행렬을 받아 두었다가 그 가운데 미추 둘레만 잘라 그려서, 보이는 모습과 자리는 전과 똑같아요.
+  const BOX_W = Math.round(PIXELS_TALL * 4.4), BOX_H = Math.round(PIXELS_TALL * 5), UP = PIXELS_TALL * 2.9, board = document.createElement("canvas"), crop = new THREE.Matrix4(); let seen = null, shown = false;
+  board.className = "michu-board"; board.style.cssText = `position:absolute;left:0;top:0;width:${BOX_W}px;height:${BOX_H}px;pointer-events:none;visibility:hidden;will-change:transform`;
+  const show = (on) => { if (shown !== on) { shown = on; board.style.visibility = on ? "visible" : "hidden"; } };
   const layer = {
     id: LAYER_ID, type: "custom", renderingMode: "3d",
     onAdd(m, gl) {
       this.map = m; this.camera = new THREE.Camera(); this.scene = new THREE.Scene();
       this.scene.add(new THREE.HemisphereLight(0xfffbe8, 0x5a6656, 2.4));
       const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(-1, 2, 1.5); this.scene.add(key);
-      this.renderer = new THREE.WebGLRenderer({ canvas: m.getCanvas(), context: gl, antialias: true });
-      this.renderer.autoClear = false; this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+      m.getContainer().appendChild(board); this.renderer = new THREE.WebGLRenderer({ canvas: board, antialias: true, alpha: true });
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, COARSE ? 1.5 : 2)); this.renderer.setSize(BOX_W, BOX_H, false); this.renderer.autoClear = false; this.renderer.outputColorSpace = THREE.SRGBColorSpace;
       glow = new THREE.PointLight(0xffd36b, 3, 3); glow.position.set(0, 0.45, 0.2); this.scene.add(glow);
       new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load(new URL("./assets/michu/michu.glb?v=1", document.baseURI).href, (gltf) => {
         const root = gltf.scene; const box = new THREE.Box3().setFromObject(root); const size = box.getSize(new THREE.Vector3()); const c = box.getCenter(new THREE.Vector3());
@@ -63,7 +68,7 @@ if (map) {
           y: 0.15 + Math.random() * 0.8, twinkle: 2 + Math.random() * 4, warm: Math.random(),
         }));
         model.add(sparkles);
-        m.triggerRepaint();
+        this.paint();
       });
       // 바닥 빛무리: 미추가 가리키는 곳 땅 위에 은은하게 퍼지는 빛 + 퍼져 나가는 고리
       this.groundScene = new THREE.Scene();
@@ -75,10 +80,13 @@ if (map) {
       [disc, pulse].forEach((mesh) => { mesh.rotation.x = -Math.PI / 2; mesh.position.y = 0.5; this.groundScene.add(mesh); });
       ground = { disc, pulse };
     },
-    render(gl, args) {
-      const matrixArray = args.defaultProjectionData?.mainMatrix || args.projectionMatrix;
-      if (!model || !target || !matrixArray || !document.body.classList.contains("game-active")) return;
-      if (document.body.classList.contains("walk-open")) return; // 걸어 보기 화면이 지도를 덮는 동안은 쉬어요(닫을 때 다시 그림)
+    render(gl, args) { const M = args.defaultProjectionData?.mainMatrix || args.projectionMatrix; if (M) { seen = Array.from(M); this.paint(); } },
+    paint() {
+      const matrixArray = seen; if (!this.tick) this.again();
+      if (!model || !target || !matrixArray || !document.body.classList.contains("game-active") || document.body.classList.contains("walk-open")) { show(false); return; } // 걸어 보기 화면이 지도를 덮는 동안은 쉬어요
+      const box = this.map.getContainer(), W = box.clientWidth, H = box.clientHeight, at = this.map.project(target), left = Math.round(at.x - BOX_W / 2), top = Math.round(at.y - UP);
+      if (!(left < W && top < H && left + BOX_W > 0 && top + BOX_H > 0)) { show(false); return; } board.style.transform = `translate(${left}px, ${top}px)`; show(true);
+      crop.set(W / BOX_W, 0, 0, (W - 2 * left) / BOX_W - 1, 0, H / BOX_H, 0, 1 - (H - 2 * top) / BOX_H, 0, 0, 1, 0, 0, 0, 0, 1);
       const zoom = this.map.getZoom(); const lat = target[1];
       const metersPerPixel = (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (512 * 2 ** zoom);
       const height = PIXELS_TALL * metersPerPixel; const t = performance.now() / 1000;
@@ -105,8 +113,8 @@ if (map) {
         sparkles.geometry.attributes.position.needsUpdate = true;
         sparkles.geometry.attributes.color.needsUpdate = true;
       }
-      const mapMatrix = new THREE.Matrix4().fromArray(matrixArray);
-      this.renderer.resetState(); this.renderer.clearDepth();
+      const mapMatrix = new THREE.Matrix4().fromArray(matrixArray).premultiply(crop);
+      this.renderer.clear();
       // 바닥 빛무리 (땅 높이)
       if (ground) {
         const base = maplibregl.MercatorCoordinate.fromLngLat(target, 0);
@@ -119,23 +127,13 @@ if (map) {
         ground.pulse.scale.setScalar(r * (0.5 + p * 1.6));
         ground.pulse.material.opacity = (1 - p) * 0.7;
         this.camera.projectionMatrix = mapMatrix.clone().multiply(groundLocal);
-        this.renderer.render(this.groundScene, this.camera);
+        this.renderer.render(this.groundScene, this.camera); this.renderer.clearDepth();
       }
       this.camera.projectionMatrix = mapMatrix.multiply(local);
       this.renderer.render(this.scene, this.camera);
-      // 미추가 둥실거리도록 다시 그려요. 매 화면마다가 아니라 1초에 30번(터치 기기 24번)만 — 지도 전체를 다시 그리는 일이라 무거워요.
-      // 지도가 가려져 있으면 다시 그리지 않고 0.4초마다 살펴보다가, 걷히면 이어서 둥실거려요
-      if (!this.tick) {
-        const wait = () => {
-          this.tick = setTimeout(() => {
-            this.tick = 0;
-            if (mapCovered()) { wait(); return; }
-            this.map.triggerRepaint();
-          }, mapCovered() ? 400 : COARSE ? 42 : 33);
-        };
-        wait();
-      }
     },
+    // 미추가 둥실거리도록 제 그림판만 1초에 30번(터치 기기 24번) 다시 그려요. 지도가 가려져 있으면 0.4초마다 살펴보다가, 걷히면 이어서 둥실거려요
+    again() { const hid = document.hidden || mapCovered(); this.tick = setTimeout(() => { this.tick = 0; if (document.hidden || mapCovered()) { this.again(); return; } requestAnimationFrame(() => this.paint()); }, hid ? 400 : shown ? (COARSE ? 42 : 33) : 200); },
   };
   // 말풍선: 다음에 풀 기억(미션) 이름을 보여 주고, 누르면 그 미션을 엽니다.
   const bubble = document.createElement("button");
@@ -161,7 +159,6 @@ if (map) {
     info = api.getGuideInfo?.() || null;
     if (info) bubble.innerHTML = `<small>다음 기억 · ${info.place}</small><b>${info.title.replace(/[<>&]/g, "")}</b>`;
     placeBubble();
-    map.triggerRepaint();
   };
   const install = () => { if (!map.getLayer(LAYER_ID)) map.addLayer(layer); update(); };
   if (map.loaded()) install(); else map.once("load", install);

@@ -552,7 +552,7 @@ function prepareModel(gltf, def, renderer, baseGltf = null, Leaf = null) {
       const baseSize = measure(base).size;
       radius = Math.max(radius, Math.max(baseSize.x, baseSize.z) / 2 + 2);
     }
-    root.userData.shadowFit = { center: placed.center.clone().setY(placed.size.y * 0.3), radius };
+    root.userData.shadowFit = { center: placed.center.clone().setY(placed.size.y * 0.3), radius, reach: Math.max(radius, Math.hypot(placed.size.x, placed.size.z) / 2 + placed.size.y * 0.75) };
   }
   root.rotation.y = -THREE.MathUtils.degToRad(options.headingDeg || 0);
   const [east, north] = options.offsetMeters || [0, 0];
@@ -675,6 +675,21 @@ function refreshGreen() {
 // 걸어보기가 지도를 덮는 동안에는 지도 모형이 쥔 그래픽 메모리를 내려놓아요. 돌아오면 그릴 때 저절로 다시 올라가요(모양은 그대로).
 // 휴대폰은 모형 자료와 지도 나무까지 모두 내려놓고, 돌아오면 다시 세워요(이미 받아 둔 파일이라 금방이에요).
 let resting = false;
+// 랜드마크마다 제 그림자 지도를 하나씩 갖고 있어요(2026-12-28). 해·모형·그림자 카메라가 모두 그 랜드마크 기준이라 지도를 움직여도 그림자는 그대로예요.
+// 예전에는 하나를 돌려써서, 화면에 여럿이 보이면 매 화면 그 수만큼(많게는 스무 번) 그림자를 새로 그리느라 지도가 심하게 버벅였어요.
+const SHADOW_TEXELS = LOW_POWER ? 3.3e6 : 17e6;   // 모두 더한 크기의 한도(한 점에 8 바이트)
+function dropShadow(entry) { const sh = landmarkLayer.keyLight?.shadow; if (!entry.shadow) return; if (sh?.map === entry.shadow.map) sh.map = null; entry.shadow.map?.dispose(); entry.shadow = null; }
+function trimShadows(frame, need = 0) {
+  const have = entries.filter((e) => e.shadow).sort((a, b) => a.shadow.used - b.shadow.used); let sum = have.reduce((n, e) => n + e.shadow.size ** 2, need);
+  for (const e of have) { if (sum <= SHADOW_TEXELS) break; if (e.shadow.used === frame) continue; sum -= e.shadow.size ** 2; dropShadow(e); } return sum <= SHADOW_TEXELS;
+}
+const frustum = new THREE.Frustum(), ball = new THREE.Sphere();
+/** 이 랜드마크가 지금 화면에 걸치는지, 걸치면 화면에서 반지름이 몇 픽셀쯤인지(안 보이면 0). M: 모형 미터 → 화면 */
+function pixelsOf(root, M, height) {
+  const fit = root.userData.shadowFit; if (!fit) return 1e4; root.updateMatrixWorld(); ball.center.copy(fit.center).applyMatrix4(root.matrixWorld); ball.radius = fit.reach * 1.15;
+  if (!frustum.setFromProjectionMatrix(M).intersectsSphere(ball)) return 0;
+  const m = M.elements, c = ball.center, w = m[3] * c.x + m[7] * c.y + m[11] * c.z + m[15]; if (w <= 0) return 1e4; return fit.reach * Math.hypot(m[1], m[5], m[9]) / w * height / 2;
+}
 // 숨은 지도 두 장의 그림판도 우표만 하게 줄여 둬요: 보이지 않아도 화면 크기 × 4겹(계단 없애기)이 두 벌씩 그래픽 메모리를 쥐고 있었어요. 돌아오면 원래 크기로 한 번에 다시 그려요
 const napping = new Map();
 function napMaps() { for (const m of [window.incheonGo?.map, window.incheonGo?.colorMap]) if (m?.setPixelRatio && !napping.has(m)) try { const r = m.getPixelRatio(); napping.set(m, r); m.setPixelRatio(0.04); } catch (e) { console.warn("지도 재우기", e); } }
@@ -686,14 +701,13 @@ function restMap() {
 function dropModels() {
   const free = (root) => root?.traverse((o) => { if (!o.isMesh || o.userData.leaf) return; o.geometry?.dispose(); for (const m of [].concat(o.material || [])) for (const v of Object.values(m || {})) if (v?.isTexture && v !== shadowTexture) v.dispose(); });
   for (const entry of entries) {
-    if (LOW_POWER && entry.detail?.root) { const { root } = entry.detail; entry.detail = null; root.removeFromParent(); disposeObject(root); if (landmarkLayer.lastShadow === root) landmarkLayer.lastShadow = null; }
+    if (LOW_POWER && entry.detail?.root) { const { root } = entry.detail; entry.detail = null; root.removeFromParent(); disposeObject(root); }
     else free(entry.detail?.root);
-    if (LOW_POWER && entry.status === "ready" && entry.root) { const { root } = entry; entry.root = null; entry.status = "idle"; root.removeFromParent(); disposeObject(root); if (landmarkLayer.lastShadow === root) landmarkLayer.lastShadow = null; }
+    if (LOW_POWER && entry.status === "ready" && entry.root) { const { root } = entry; entry.root = null; entry.status = "idle"; root.removeFromParent(); disposeObject(root); }
     else free(entry.root);
-    entry.shadowDirty = true;
+    dropShadow(entry); entry.shadowDirty = true;
   }
   if (LOW_POWER && green.root) { landmarkLayer.scene?.remove(green.root); disposeObject(green.root); green.root = null; green.at = null; }
-  const sh = landmarkLayer.keyLight?.shadow; if (sh?.map) { sh.map.dispose(); sh.map = null; landmarkLayer.lastShadow = null; }   // 그림자 지도 8 MB: 다시 그릴 때 새로 만들어져요
 }
 window.addEventListener("incheon-go:walk", () => setTimeout(restMap, 700));
 window.addEventListener("incheon-go:ride-own", (e) => { if (e.detail) restMap(); else if (resting) { resting = false; wakeMaps(); landmarkLayer.map?.triggerRepaint(); landmarkLayer.map?.fire?.("moveend"); } });   // 타 보기에서 창밖 동네를 따로 그리는 동안에도 지도 모형은 쉬어요
@@ -782,18 +796,17 @@ const landmarkLayer = {
     const viewport = gl.getParameter(gl.VIEWPORT);
     this.renderer.setViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
     if (grove) {   // 랜드마크 사이의 나무: 지도 건물 뒤로 가려지도록 지도의 깊이값을 그대로 두고 먼저 그려요
-      grove.root.userData.leaf?.(zoom >= 17); grove.root.visible = true; this.keyLight.shadow.intensity = 0; this.renderer.shadowMap.needsUpdate = false; this.renderer.toneMappingExposure = 1.25;
+      grove.root.userData.leaf?.(zoom >= 17); grove.root.visible = true; this.keyLight.shadow.intensity = 0; this.keyLight.shadow.map = null; this.renderer.shadowMap.needsUpdate = false; this.renderer.toneMappingExposure = 1.25;
       aimCamera(this.camera, drawMatrix.multiplyMatrices(mapMatrix, grove.matrix)); this.renderer.render(this.scene, this.camera); grove.root.visible = false; if (visible.length === 0) return;
     }
     // 지도 건물의 깊이값을 그대로 둬요: 앞에 선 건물은 랜드마크를 가리고, 뒤의 건물은 랜드마크에 가려져 한 동네처럼 어울려요.
     // (모형 자리 안의 지도 건물은 app.js 가 터 테두리(map.site)로 골라 미리 가려 두어 모형을 뚫고 나오지 않아요.)
-    // 그림자 지도: 모델·햇빛·그림자 카메라가 모두 그 랜드마크 기준이라, 그림자 진 랜드마크가 하나뿐이고 자라나는 중이 아니면
-    // 지난번 그림자를 그대로 써요(매 화면 2048² 그림자를 다시 그리지 않게). 둘 이상이면 서로 덮어쓰니 그때마다 새로 그려요.
-    const shadowCount = visible.filter((e) => drawRoot(e).userData.shadowFit && zoom >= SHADOW_MIN_ZOOM && distanceKm(mapCenter, e.def.center) <= SHADOW_RANGE_KM).length;
-
+    const frame = (this.frame = (this.frame || 0) + 1);
     visible.forEach((entry) => {
       const { def } = entry;
       const root = drawRoot(entry);
+      drawMatrix.multiplyMatrices(mapMatrix, entry.matrix);
+      const px = entry.revealStartedAt !== null ? 1e4 : pixelsOf(root, drawMatrix, viewport[3]); if (px < 2.5) return;   // 화면 밖이거나 점만 한 것은 그리지 않아요
       let exposure = 1.25;
       let beamOpacity = 0;
       let fxProgress = null;
@@ -839,9 +852,14 @@ const landmarkLayer = {
       root.userData.leaves ??= (() => { const l = []; root.traverse((o) => { if (o.userData.leaf instanceof Function) l.push(o); }); return l; })();
       for (const l of root.userData.leaves) if (l.userData.leaf(zoom >= 16.6)) entry.shadowDirty = true;
       const fit = root.userData.shadowFit;
-      const shadowed = Boolean(fit) && zoom >= SHADOW_MIN_ZOOM && distanceKm(mapCenter, def.center) <= SHADOW_RANGE_KM;
-      const key = this.keyLight;
-      if (shadowed) {
+      const shadowed = Boolean(fit) && zoom >= SHADOW_MIN_ZOOM && px > 24 && distanceKm(mapCenter, def.center) <= SHADOW_RANGE_KM;
+      const key = this.keyLight, had = entry.shadow?.root === root ? entry.shadow : null;
+      // 화면에서 크게 보일수록 촘촘한 그림자. 이미 더 촘촘한 것이 있으면 그대로 써요
+      const want = Math.max(px > 300 ? (LOW_POWER ? 1024 : 2048) : px > 110 ? 1024 : 512, had?.want || 0); let size = had?.size || 0;
+      const reuse = shadowed && had && had.want === want && entry.revealStartedAt === null && !entry.shadowDirty;
+      if (shadowed && !reuse) {
+        if (had?.want !== want) { dropShadow(entry); size = want; while (!trimShadows(frame, size * size) && size > 512) size /= 2; }
+        key.shadow.mapSize.set(size, size); key.shadow.map = entry.shadow?.map || null;
         root.updateMatrixWorld();
         const center = fit.center.clone().applyMatrix4(root.matrixWorld);
         key.target.position.copy(center);
@@ -857,13 +875,12 @@ const landmarkLayer = {
         key.shadow.normalBias = (fit.radius * 2) / key.shadow.mapSize.x * 1.2;
       }
       key.shadow.intensity = shadowed ? 0.9 : 0;
-      // 가벼운 모형 ↔ 원래 모형이 바뀌면 그림자도 새로 그려요(그래서 랜드마크가 아니라 그린 모형으로 비교해요).
-      const reuse = shadowed && shadowCount === 1 && this.lastShadow === root && entry.revealStartedAt === null && !entry.shadowDirty;
+      if (reuse) { key.shadow.mapSize.set(size, size); key.shadow.map = had.map; key.shadow.matrix.copy(had.matrix); key.shadow.normalBias = had.bias; } else if (!shadowed) key.shadow.map = null;
       this.renderer.shadowMap.needsUpdate = shadowed && !reuse;
-      if (shadowed) { this.lastShadow = shadowCount === 1 ? root : null; entry.shadowDirty = false; }
-      aimCamera(this.camera, drawMatrix.multiplyMatrices(mapMatrix, entry.matrix));
+      aimCamera(this.camera, drawMatrix);
       this.renderer.toneMappingExposure = exposure;
       this.renderer.render(this.scene, this.camera);
+      if (shadowed && !reuse) { entry.shadow = { map: key.shadow.map, matrix: key.shadow.matrix.clone(), bias: key.shadow.normalBias, size, want, root, used: frame }; entry.shadowDirty = false; } else if (reuse) had.used = frame;
       root.visible = false;
       if (entry.beam) entry.beam.visible = false;
       if (entry.fx) entry.fx.visible = false;
@@ -996,7 +1013,7 @@ function updateDetail(entry, mapCenter, zoom, view) {
     if (root) {
       root.removeFromParent();
       disposeObject(root);
-      if (landmarkLayer.lastShadow === root) landmarkLayer.lastShadow = null;
+      if (entry.shadow?.root === root) dropShadow(entry);
     }
   }
 }
@@ -1062,7 +1079,7 @@ function install() {
   if (map.getLayer(LAYER_ID)) return;
   // 도로·POI 글자가 건물 위에 그려지지 않도록 가장 위에 올립니다.
   map.addLayer(landmarkLayer);
-  map.on("moveend", preloadNearbyModels);
+  let soon = 0; map.on("moveend", () => { soon ||= setTimeout(() => { soon = 0; preloadNearbyModels(); }, 180); });   // 색 지도는 끄는 동안 화면마다 moveend 가 와요
   map.on("idle", refreshGreen);
 }
 

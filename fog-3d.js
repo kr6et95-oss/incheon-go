@@ -20,7 +20,8 @@ const LAYER_ID = "incheon-go-fog-3d";
 // 인천 앞바다와 서해5도까지 덮는 넓은 판 (경위도)
 const FIELD = { west: 124.45, east: 126.95, south: 37.25, north: 38.05 };
 const CENTER = [(FIELD.west + FIELD.east) / 2, (FIELD.south + FIELD.north) / 2];
-const FPS = 15; // 안개는 느리게 흐르니 자주 다시 그릴 필요가 없어요(배터리 절약).
+// 안개는 흐릿해서 한 번에 두 화소쯤 옮겨도 티가 나지 않아요: 확대한 만큼만 자주(1초에 2~8번) 다시 그려요. 지도를 움직이는 동안은 어차피 매 화면 그려져요
+const fps = (zoom) => Math.max(2, Math.min(8, 47 / (78271 * Math.cos(.654) / 2 ** zoom) / 2.2));
 
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -57,12 +58,9 @@ const fragmentShader = /* glsl */ `
   uniform vec3 uColor;
   varying vec2 vWorld;
   varying vec2 vUv;
-  float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-  float noise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-  }
+  // 무늬의 씨앗은 256×256 그림에 미리 뿌려 두고 그래픽카드가 사이를 이어요(화소마다 서른 번씩 하던 셈이 그림 한 번 읽기로 줄어요. 모양은 같아요)
+  uniform sampler2D uSeed;
+  float noise(vec2 p) { vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f); return texture2D(uSeed, (i + u + 0.5) / 256.0).r; }
   float fbm(vec2 p) {
     float v = 0.0, a = 0.5;
     for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + vec2(17.3, 9.1); a *= 0.5; }
@@ -84,11 +82,12 @@ const fragmentShader = /* glsl */ `
   }
 `;
 
+const seed = (() => { const d = new Uint8Array(256 * 256); let s = 20261228; for (let i = 0; i < d.length; i++) { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; d[i] = s >>> 24; } const t = new THREE.DataTexture(d, 256, 256, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; })();
 function makeSheet(width, height, altitude, { scale, wind, opacity, color }) {
   const material = new THREE.ShaderMaterial({
     vertexShader, fragmentShader,
     uniforms: {
-      uTime: { value: 0 }, uOpacity: { value: opacity }, uScale: { value: scale },
+      uSeed: { value: seed }, uTime: { value: 0 }, uOpacity: { value: opacity }, uScale: { value: scale },
       uWind: { value: new THREE.Vector2(...wind) }, uColor: { value: new THREE.Color(color) },
     },
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
@@ -126,7 +125,7 @@ if (map && window.maplibregl) {
       const matrixArray = args.defaultProjectionData?.mainMatrix || args.projectionMatrix;
       if (!matrixArray || !sheets.length) return;
       // 색 지도가 화면을 다 덮었으면(지역 전체 복원) 안개를 그릴 필요가 없어요.
-      if (colorMapEl?.style.clipPath === "inset(0)" || colorMapEl?.style.clipPath === "inset(0px)") return;
+      if (colorMapEl?.dataset.cover === "full") return;
       const zoom = this.map.getZoom();
       // 멀리서 볼 때는 짙게, 골목까지 내려오면 길이 보이도록 옅게
       const zoomFade = THREE.MathUtils.clamp(1.15 - (zoom - 11) * 0.14, 0.28, 1);
@@ -148,8 +147,8 @@ if (map && window.maplibregl) {
   // 안개가 흐르도록 가끔 다시 그립니다. 탭이 가려졌거나 움직임 줄이기면 멈춰요.
   const tick = (now) => {
     requestAnimationFrame(tick);
-    if (document.hidden || reducedMotion() || now - lastFrame < 1000 / FPS) return;
-    if (mapCovered()) return; // 걷기·아트홀·연출·도감이 지도를 덮고 있으면 다시 그리지 않아요
+    if (now - lastFrame < 1000 / fps(map.getZoom()) || document.hidden || reducedMotion() || map.isMoving()) return;
+    if (colorMapEl?.dataset.cover === "full" || mapCovered() || document.querySelector(".quiz-modal:not([hidden]), #story-box:not([hidden])")) return; // 문제·이야기 창 뒤는 흐리게 비쳐서 안개가 멈춰도 티가 나지 않아요 · // 색 지도가 다 덮었거나 걷기·아트홀·연출·도감이 지도를 덮고 있으면 다시 그리지 않아요
     lastFrame = now;
     map.triggerRepaint();
   };

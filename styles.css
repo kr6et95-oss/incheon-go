@@ -42,6 +42,7 @@ button { color: inherit; }
   clip-path: circle(0px at var(--restore-x) var(--restore-y));
   transition: clip-path 1.9s cubic-bezier(.16, .84, .31, 1);
 }
+#map.under .maplibregl-canvas { filter: none; opacity: 0; }   /* 색 지도가 다 덮고 있을 때: 누르기는 그대로 되고 그리지는 않아요(map-perf.js) */
 #color-map .maplibregl-control-container { display: none; }
 #color-map.camera-sync { transition: none; }
 #color-map.area-fully-restored { transition: none; }
