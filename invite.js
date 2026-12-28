@@ -23,12 +23,16 @@
       const W = await walk(), net = await W.net(), info = await net.peekInvite(code);
       if (!info.open) { over(); return; }
       if (info.place && W.landOf(info.place)) land = info.place;
-      const c = card(`<img src="./assets/michu/happy.png" alt="" /><h2>${esc(info.name || "선생님")}이 초대했어요!</h2><p><b>${esc(W.landOf(land) || "인천")}</b>에서 기다리고 있어요.<br>아래 단추만 누르면 바로 옆으로 가요.</p>
+      const c = card(`<img src="./assets/michu/happy.png" alt="" /><h2>${esc(info.name || "선생님")}이 초대했어요!</h2><p><b>${esc(W.landOf(land) || "인천")}</b>${info.place ? "에서 기다리고 있어요.<br>아래 단추만 누르면 바로 옆으로 가요." : "에서 만나기로 했어요.<br>선생님은 잠깐 자리를 비웠어요. 먼저 들어가 있으면 선생님이 돌아올 때 바로 옆으로 가요."}</p>
         <label>내 별명 <small>실제 이름 대신 별명으로 해요</small><input maxlength="12" value="손님${10 + Math.floor(Math.random() * 90)}" /></label><p data-err role="alert"></p><button class="go" type="button">바로 들어가기 →</button>`);
       const go = c.querySelector(".go"), input = c.querySelector("input");
       const enter = () => { const bad = net.nickProblem(input.value); if (bad) { c.querySelector("[data-err]").textContent = bad; return; } go.disabled = true; W.guest({ land, code, nick: net.cleanNick(input.value) }); hide(); };
       go.addEventListener("click", enter); input.addEventListener("keydown", (e) => { if (e.key === "Enter") enter(); });
-    } catch (e) { console.warn(e); over("들어가지 못했어요", esc(e?.message || "인터넷 연결을 확인하고 링크를 다시 눌러 주세요.")); } finally { busy = false; }
+    } catch (e) {
+      console.warn(e);
+      const c = card(`<img src="./assets/michu/worried.png" alt="" /><h2>들어가지 못했어요</h2><p>${esc(e?.message || "인터넷 연결을 확인하고 다시 해 보세요.")}</p><button class="go" type="button">다시 해 보기</button><button class="go quiet" type="button">INCHEON GO! 둘러보기</button>`);
+      const [again, skip] = c.querySelectorAll(".go"); again.addEventListener("click", () => start(hash)); skip.addEventListener("click", hide);
+    } finally { busy = false; }
   }
   window.addEventListener("incheon-go:invite-end", () => over("💥 방이 닫혔어요", "선생님이 초대 방을 마쳤어요. 함께 걸어 줘서 고마워요!"));
   window.addEventListener("hashchange", () => start(location.hash));

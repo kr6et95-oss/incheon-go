@@ -2182,13 +2182,15 @@ body.map-pick .mission-panel, body.map-pick .field-hud, body.map-pick .walk-hud 
 .invite-box input { width: 100%; font-size: 12px; }
 .invite-qr { width: 150px; aspect-ratio: 1; margin: 0 auto; padding: 6px; border-radius: 12px; background: #fff; } .invite-qr:empty { display: none; } .invite-qr svg { width: 100%; height: 100%; display: block; }
 .invite-blast { background: rgba(255,92,72,.16); border-color: rgba(255,120,100,.6); color: #ffb4a6; }
-.invite-card { position: fixed; inset: 0; z-index: 140; display: grid; place-items: center; padding: 20px; background: radial-gradient(circle at 50% 40%, rgba(16,40,31,.94), rgba(3,9,8,.98)); }
+.invite-card { position: fixed; inset: 0; z-index: 140; display: grid; place-items: safe center; overflow-y: auto; padding: 20px; background: radial-gradient(circle at 50% 40%, rgba(16,40,31,.94), rgba(3,9,8,.98)); }
 .invite-card[hidden] { display: none; }
 .invite-card > div { width: min(380px, 100%); display: grid; gap: 12px; justify-items: center; text-align: center; color: var(--ink); }
 .invite-card img { width: 112px; height: 112px; object-fit: contain; }
 .invite-card h2 { margin: 0; font-size: 22px; word-break: keep-all; } .invite-card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; word-break: keep-all; }
 .invite-card label { width: 100%; display: grid; gap: 6px; font-size: 13px; text-align: left; } .invite-card input { width: 100%; padding: 12px 14px; border: 1px solid rgba(255,255,255,.18); border-radius: 12px; background: rgba(255,255,255,.07); color: var(--ink); font: inherit; }
 .invite-card button.go { width: 100%; padding: 15px; border: 0; border-radius: 14px; background: var(--lime, #c8f560); color: #10200f; font: inherit; font-size: 17px; font-weight: 800; cursor: pointer; } .invite-card button.go:disabled { opacity: .6; }
+.invite-card button.go.quiet { padding: 12px; background: rgba(255,255,255,.1); color: var(--ink); font-size: 14px; font-weight: 600; }
+.guest-note { position: absolute; left: 50%; top: 118px; z-index: 3; transform: translateX(-50%); width: max-content; max-width: min(420px, calc(100% - 28px)); margin: 0; padding: 9px 16px; border-radius: 18px; background: rgba(10,22,18,.88); border: 1px solid rgba(200,245,96,.5); color: var(--ink); font-size: 14px; line-height: 1.45; text-align: center; word-break: keep-all; pointer-events: none; }
 .walk-hint { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); margin: 0; padding: 8px 14px; border-radius: 999px; background: rgba(10,22,18,.72); color: var(--ink); font-size: 13px; white-space: nowrap; pointer-events: none; transition: opacity .8s; }
 .walk-hint.faded { opacity: 0; }
 .walk-hint.coach { display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(460px, calc(100% - 28px)); padding: 8px 18px 8px 8px; border-radius: 20px; border: 1px solid rgba(255,214,110,.65); background: rgba(10,22,18,.86); box-shadow: 0 0 36px rgba(255,200,90,.22); font-size: 15px; font-weight: 600; line-height: 1.45; white-space: normal; animation: walkCoachIn .45s ease-out; }

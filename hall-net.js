@@ -66,9 +66,10 @@ export class HallError extends Error {
 
 // ── 공통: 듣는 곳 ───────────────────────────────────────────────────────────
 class Emitter {
-  constructor() { this.handlers = {}; }
-  on(ev, fn) { (this.handlers[ev] ||= []).push(fn); return this; }
-  emit(ev, ...a) { for (const fn of this.handlers[ev] || []) { try { fn(...a); } catch (e) { console.error(e); } } }
+  constructor() { this.handlers = {}; this.early = []; }
+  on(ev, fn) { (this.handlers[ev] ||= []).push(fn); if (this.early.length) { const q = this.early.filter((e) => e[0] === ev); this.early = this.early.filter((e) => e[0] !== ev); for (const [, ...a] of q) { try { fn(...a); } catch (e) { console.error(e); } } } return this; }
+  emit(ev, ...a) { if (!this.handlers[ev] && (ev === "peer" || ev === "avatar") && this.early.length < 200) { this.early.push([ev, ...a]); return; }   // 듣는 쪽이 준비되기 전에 온 친구 소식은 모아 두었다가 전해요
+    for (const fn of this.handlers[ev] || []) { try { fn(...a); } catch (e) { console.error(e); } } }
 }
 
 // ── 연습 모드: 같은 브라우저의 다른 창끼리 ──────────────────────────────────────
@@ -132,8 +133,12 @@ class LocalRoom extends Emitter {
 
 // ── Firebase ───────────────────────────────────────────────────────────────
 const fbps = new Map();   // 앱 이름(대원)마다 하나
-async function firebase() {
-  const name = appName();
+// 초대 링크로 온 손님은 늘 따로 만든 손님 계정을 써요. 그 컴퓨터에 선생님 구글 계정이 로그인되어 있으면 선생님과 같은 사람이 되어 서로 자리를 덮어쓰거든요
+const GUEST_APP = "incheongo-guest";
+// 막힌 인터넷에서는 실패도 성공도 오지 않아요. 기다리다 안 되면 까닭을 알려 줘요
+const SLOW = "인터넷 연결이 막혀 있거나 아주 느려요. 다른 와이파이나 휴대폰 데이터로 바꿔서 다시 눌러 주세요.";
+const within = (p, ms = 15000) => { let t = 0; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new HallError("slow", SLOW)), ms); })]).finally(() => clearTimeout(t)); };
+async function firebase(name = appName()) {
   if (!fbps.has(name)) {
     fbps.set(name, (async () => {
       const [appM, authM, dbM] = await Promise.all([import(`${SDK}/firebase-app.js`), import(`${SDK}/firebase-auth.js`), import(`${SDK}/firebase-database.js`)]);
@@ -143,7 +148,7 @@ async function firebase() {
       return { ...authM, ...dbM, app, auth, db: dbM.getDatabase(app) };
     })());
   }
-  try { return await fbps.get(name); } catch (e) { fbps.delete(name); throw e; }
+  try { return await within(fbps.get(name), 25000); } catch (e) { if (e?.code !== "slow") fbps.delete(name); throw e; }
 }
 
 // 선생님: 구글 계정으로 로그인 (선생님 목록은 database.rules.json 이 정해요)
@@ -164,6 +169,7 @@ export async function teacherSignIn({ switchAccount = false } = {}) {
 export async function currentEmail() { try { const fb = await firebase(); const u = fb.auth.currentUser; return u && !u.isAnonymous ? u.email || "" : ""; } catch { return ""; } }
 
 function friendly(e) {
+  if (e instanceof HallError) return e;
   const c = String(e?.code || e?.message || "");
   if (/PERMISSION_DENIED|permission/i.test(c)) return new HallError("permission", "권한이 없어요.");
   if (/popup-blocked/i.test(c)) return new HallError("popup-blocked", "브라우저가 구글 로그인 창을 막았어요. 주소창 오른쪽의 '팝업 차단' 아이콘을 눌러 이 사이트의 팝업을 허용한 뒤 다시 눌러 주세요.");
@@ -302,17 +308,20 @@ class FirebaseWalk extends Emitter {
       try { await fb.set(openRef, true); } catch (e) { const em = fb.auth.currentUser?.email || ""; throw new HallError("not-teacher", `${em ? `지금 로그인한 구글 계정(${em})은` : "이 계정은"} 선생님 계정으로 등록되어 있지 않아요. 아래 '다른 구글 계정으로 로그인'을 눌러 선생님 계정을 골라 주세요.`); }
     } else {
       let open = null;
-      try { open = (await fb.get(openRef)).val(); } catch (e) { throw friendly(e); }
+      try { open = (await within(fb.get(openRef))).val(); } catch (e) { throw friendly(e); }
       if (open !== true) throw new HallError("closed", isInvite(this.code) ? INVITE_OVER : "선생님이 아직 이 학급 코드를 열지 않았어요. 코드를 확인하거나 잠시 뒤 다시 해 보세요.");
     }
     const all = fb.ref(fb.db, `walks/${this.code}/${this.place}`);
     this.meRef = fb.ref(fb.db, `walks/${this.code}/${this.place}/${this.uid}`);
-    try { await fb.set(this.meRef, this.me); } catch (e) { throw friendly(e); }
-    await fb.onDisconnect(this.meRef).remove();
+    try { await within(fb.set(this.meRef, this.me)); } catch (e) { throw friendly(e); }
+    // 초대 방의 선생님 자리는 연결이 끊겨도 남겨 둬요: 휴대폰에서 링크를 보내러 다른 앱으로 가면 연결이 끊기는데, 그때 온 손님도 선생님을 찾아올 수 있게
+    const stay = isInvite(this.code) && this.isTeacher, bye = () => (stay ? fb.onDisconnect(fb.ref(fb.db, `walks/${this.code}/${this.place}/${this.uid}/w`)).set(0) : fb.onDisconnect(this.meRef).remove());
+    this.stay = stay; if (stay) await this.clearOld();
+    await bye();
     const u = this.unsubs;
     u.push(fb.onValue(fb.ref(fb.db, ".info/connected"), (s) => {
       if (s.val() !== true || this.left) return;
-      fb.onDisconnect(this.meRef).remove(); fb.set(this.meRef, this.me).catch(() => {});
+      bye(); fb.set(this.meRef, this.me).catch(() => {});
       if (this.mine && this.moreRef) { fb.onDisconnect(this.moreRef).remove(); fb.set(this.moreRef, this.mine).catch(() => {}); }
       if (this.onAir) { const v = fb.ref(fb.db, `walks/${this.code}/voice`); fb.set(fb.ref(fb.db, `walks/${this.code}/voice/on`), true).catch(() => {}); fb.onDisconnect(v).remove(); }
       if (this.av) { this.avOD = false; putAvatar(this); }
@@ -344,6 +353,13 @@ class FirebaseWalk extends Emitter {
     }
     return this;
   }
+  /** 앞서 다른 장소에 남겨 둔 내 자리를 지워요(손님이 옛 자리로 찾아가지 않게) */
+  async clearOld() {
+    const fb = this.fb; try {
+      const all = (await within(fb.get(fb.ref(fb.db, `walks/${this.code}`)), 8000)).val() || {};
+      for (const [place, who] of Object.entries(all)) if (place !== this.place && !EXTRA.has(place) && who?.[this.uid]) fb.remove(fb.ref(fb.db, `walks/${this.code}/${place}/${this.uid}`)).catch(() => {});
+    } catch { /* 못 지워도 계속 */ }
+  }
   async setMusic(m) { try { await this.fb.set(this.fb.ref(this.fb.db, `walks/${this.code}/music`), m || null); } catch (e) { throw friendly(e); } }
   async setSky(s) { try { await this.fb.set(this.fb.ref(this.fb.db, `walks/${this.code}/sky/${this.place}`), s || null); } catch (e) { throw friendly(e); } }
   async setCall(c) { try { await this.fb.set(this.fb.ref(this.fb.db, `walks/${this.code}/call/${this.place}`), c || null); } catch (e) { throw friendly(e); } }
@@ -366,11 +382,13 @@ class FirebaseWalk extends Emitter {
     if (this.onAir) await this.voiceOn(false).catch(() => {});
     this.left = true;
     for (const f of this.unsubs) { try { f(); } catch { /* 이미 끊김 */ } }
+    if (this.stay) this.fb.onDisconnect(this.fb.ref(this.fb.db, `walks/${this.code}/${this.place}/${this.uid}/w`)).cancel().catch(() => {});
     try { await this.fb.remove(this.meRef); } catch { /* 닫힌 코드 */ }
     if (this.moreOD) { try { await this.fb.remove(this.moreRef); } catch { /* 규칙 없음 */ } }
     if (this.avOD) { try { await this.fb.remove(this.fb.ref(this.fb.db, `avatars/${this.code}/${this.uid}`)); } catch { /* 규칙 없음 */ } }
   }
 }
+const EXTRA = new Set(["music", "sky", "more", "call", "voice"]);   // walks/{코드} 아래에서 장소가 아닌 것
 const INVITE_OVER = "이 초대 방은 끝났어요. 선생님께 새 링크를 받아 주세요.";
 // 💥 폭파: 문을 닫으면(open=false) 들어와 있던 사람은 모두 바로 나가고, 자리·아바타 기록도 지워요
 async function closeRoom(fb, code) {
@@ -387,13 +405,13 @@ export async function blastRoom(code) {
 export async function peekInvite(code) {
   code = cleanCode(code); if (!isInvite(code)) return { open: false };
   if (hallMode() === "local") { let at = {}; try { at = JSON.parse(localStorage.getItem(`incheongo.inviteAt:${code}`)) || {}; } catch { /* */ } return { open: !localStorage.getItem(`incheongo.blasted:${code}`), ...at }; }
-  let fb; try { fb = await firebase(); if (!fb.auth.currentUser) await fb.signInAnonymously(fb.auth); } catch (e) { throw friendly(e); }
+  let fb; try { fb = await firebase(GUEST_APP); if (!fb.auth.currentUser) await within(fb.signInAnonymously(fb.auth)); } catch (e) { throw friendly(e); }
+  try { if ((await within(fb.get(fb.ref(fb.db, `halls/${code}/open`)))).val() !== true) return { open: false }; } catch (e) { throw friendly(e); }
   try {
-    if ((await fb.get(fb.ref(fb.db, `halls/${code}/open`))).val() !== true) return { open: false };
-    const all = (await fb.get(fb.ref(fb.db, `walks/${code}`))).val() || {};
-    for (const [place, people] of Object.entries(all)) if (!["music", "sky", "more", "call", "voice"].includes(place)) for (const p of Object.values(people || {})) if (p && p.c === 8) return { open: true, place, name: String(p.n || "선생님").slice(0, 12) };
-    return { open: true };
-  } catch (e) { throw friendly(e); }
+    const all = (await within(fb.get(fb.ref(fb.db, `walks/${code}`)))).val() || {};
+    for (const [place, people] of Object.entries(all)) if (!EXTRA.has(place)) for (const p of Object.values(people || {})) if (p && p.c === 8) return { open: true, place, name: String(p.n || "선생님").slice(0, 12) };
+  } catch (e) { console.warn(e); }   // 자리를 못 읽어도 링크에 적힌 장소로 들어갈 수 있어요
+  return { open: true };
 }
 // 함께 걷기에 들어가요. place = 랜드마크 id, me = { n, c, x, y, z, r, w }
 export async function joinWalk({ code, place, me, teacher = false }) {
@@ -406,10 +424,10 @@ export async function joinWalk({ code, place, me, teacher = false }) {
   }
   if (code.length < 3) throw new HallError("code", "학급 코드를 써 주세요.");
   let fb;
-  try { fb = await firebase(); } catch (e) { throw friendly(e); }
+  try { fb = await firebase(isInvite(code) && !teacher ? GUEST_APP : undefined); } catch (e) { throw friendly(e); }
   try {
     if (teacher) await teacherSignIn();
-    else if (!fb.auth.currentUser) await fb.signInAnonymously(fb.auth);
+    else if (!fb.auth.currentUser) await within(fb.signInAnonymously(fb.auth));
   } catch (e) { throw friendly(e); }
   return new FirebaseWalk(fb, code, place, me, teacher).start();
 }

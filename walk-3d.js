@@ -1772,7 +1772,7 @@ async function buildWorld(def) {
     }
   }
   // 가는 길 화면: 파일을 받는 만큼(무게대로), 그다음은 짓는 일마다 한 걸음씩 나아가요
-  const got = { n: 0, all: 0 }, on = () => ui?.go && wantedScene === def.id, tick = (w, p) => { got.all += w; Promise.resolve(p).then(() => { got.n += w; const f = got.n / got.all; if (on()) ui.go.step(f > .6 ? 1 : 0, .08 + f * .5, .08 + Math.min(1, f + .3) * .5); }, () => {}); return p; };
+  const got = { n: 0, all: 0 }, on = () => ui?.go && wantedScene === def.id, tick = (w, p) => { got.all += w; Promise.resolve(p).then(() => { got.n += w; gotAt = performance.now(); const f = got.n / got.all; if (on()) ui.go.step(f > .6 ? 1 : 0, .08 + f * .5, .08 + Math.min(1, f + .3) * .5); }, () => {}); return p; };
   const [statics, movers, city, detail, harbor, town0, edges, hand, gates] = await Promise.all([tick(3, loadGLB(loader, url(wm.url))), wm.parts ? tick(1, loadGLB(loader, url(wm.parts))) : null,
     wm.city ? tick(2, loadGLB(loader, url(wm.city)).catch(() => null)) : null,
     tick(3, loadDetail()), wm.harbor ? loadHarbor(url(wm.harbor), url(wm.harborMap)) : null, wm.town && !/[?&]notown/.test(location.search) ? tick(3, loadGLB(loader, url(wm.town))).catch((e) => { console.warn("둘레 동네를 불러오지 못했어요", e); return null; }) : null,
@@ -4662,7 +4662,19 @@ function arriveAt(id, grid) {   // 셈이 거의 없어요(예전에는 자리�
   if (grid.surface(x, z, h) === null) { const n = grid.nearest(x, z, y); if (!n || Math.hypot(n[0] - x, n[1] - z) > 5) return null; [x, z, h] = n; }
   return { ...A, x, z, h };
 }
-async function open(id, from = null) {   // from: { at: [경도, 위도], label } 역·정류장에서 걸어왔을 때
+/** 걸어 보기 열기. 여는 도중 무엇이 잘못되면 '가는 길' 화면에 갇히지 않게 까닭과 '다시 해 보기'를 보여 줘요 */
+async function open(id, from = null) {
+  const at = performance.now(); gotAt = at; const slow = setInterval(() => {   // 45초 동안 아무것도 새로 받지 못했으면 알려 줘요(계속 받고는 있어요)
+    if (!ui || ui.wrap.hidden || ui.loading.hidden || wantedId !== id) { if (performance.now() - at > 4000) clearInterval(slow); return; }
+    if (performance.now() - gotAt > 45000) { clearInterval(slow); const sid = wantedScene; ui.go.say("인터넷이 느려서 오래 걸리고 있어요. 조금 더 기다리거나 다시 해 보세요", () => { pendingWorlds.delete(sid); open(id, from); }); }
+  }, 1000);
+  try { return await openScene(id, from); } catch (error) {
+    console.error("걸어 보기를 여는 중에 문제가 생겼어요.", error); guard.ok();
+    if (ui && !ui.wrap.hidden && wantedId === id && !ui.loading.hidden) ui.go.say("여는 중에 문제가 생겼어요. 다시 해 보세요", () => open(id, from));
+  } finally { clearInterval(slow); }
+}
+let gotAt = 0;   // 모형 파일을 마지막으로 하나 받은 때
+async function openScene(id, from = null) {   // from: { at: [경도, 위도], label } 역·정류장에서 걸어왔을 때
   const def = walkDef(byId(id));
   if (!def?.walk || !walkModel(def)?.url) return;
   const seq = ++openSeq;
@@ -4793,7 +4805,7 @@ async function open(id, from = null) {   // from: { at: [경도, 위도], label 
 
 function close() {
   if (!ui || ui.wrap.hidden) return;
-  if (together.guest) { together.guest = false; together.auto = null; clearTimeout(together.follow); }   // 손님이 스스로 닫으면 더 따라다니지 않아요
+  if (together.guest) { together.guest = false; together.auto = null; clearTimeout(together.follow); guestNote(""); }   // 손님이 스스로 닫으면 더 따라다니지 않아요
   guard.ok(1500); leaveTogether(); ui.join.hidden = true;
   saveQuality();   // 이 기기에 맞춘 화질 단계를 다음에도 써요
   note.close(); cardOk = null;
@@ -5141,7 +5153,7 @@ async function sendInvite(code) {
 }
 /** 초대 링크로 온 손님: 장면을 열고 저절로 들어가 선생님 옆에 서요 */
 function guest({ land, code, nick }) {
-  Object.assign(together, { teacher: false, guest: true, seek: 0 });
+  Object.assign(together, { teacher: false, guest: true, seek: 0, tries: 0 });
   together.auto = { nick, code, color: Math.floor(Math.random() * 8), teacher: false }; if (together.room) leaveTogether();
   if (world && ui && !ui.wrap.hidden && (world.id === land || world.landId === land)) joinTogether(together.auto); else open(byId(land)?.walk ? land : "central-park");
 }
@@ -5153,28 +5165,39 @@ function arriveBy(d, name) {   // 조금 떨어진 곳에서 선생님 옆으로
   to ||= [d.x, d.y, d.z]; me.goal = null; me.route = null; me.final = null; startHop(() => to, () => { me.h = to[1]; const dx = d.x - me.pos.x, dz = d.z - me.pos.z; if (dx * dx + dz * dz > .01) me.dir.set(dx, 0, dz).normalize(); });
   toast(`✨ ${name} 옆에 도착했어요!`, 3200);
 }
-/** 선생님이 이 장면을 떠났으면(다른 곳을 여는 동안 기다렸다가) 간 곳을 찾아 따라가요 */
-async function followHost(left = 16) {
-  const room = together.room, code = room?.code, here = () => [...together.peers.values()].some((p) => isHost(p.data)); clearTimeout(together.follow);
-  if (!together.guest || !room || here()) return; if (left === 15) toast("🚀 선생님이 다른 곳으로 가고 있어요. 곧 따라갈게요…", 4000);
+/** 손님: 선생님이 보일 때까지 찾아요. 다른 곳으로 갔으면 따라가고, 잠깐 자리를 비웠으면 알려 주고 계속 기다려요 */
+async function followHost(n = 0) {
+  const room = together.room, code = room?.code, host = () => [...together.peers.values()].find((p) => isHost(p.data)); clearTimeout(together.follow);
+  if (!together.guest || !room) return;
+  const now = host(); if (now) { guestNote(""); if (together.seek && world && !fun.ride && !fun.hop) arriveBy({ x: +now.data.x || 0, y: +now.data.y || 0, z: +now.data.z || 0 }, now.name); if (together.seek) together.follow = setTimeout(() => followHost(n + 1), 2500); return; }
+  let lost = false;
   try {
-    const { open: on, place, name } = await (await NET()).peekInvite(code); if (together.room !== room || !world || here() || !on) return;
-    if (place && place !== world.id && byId(place)?.walk && !fun.ride) { toast(`🚀 ${name || "선생님"} 따라 이동! 다음 장소: ${byId(place).name}`, 3500); leaveTogether(); setTimeout(() => { if (together.guest) open(place); }, 900); return; }
-  } catch { /* 다음에 다시 */ }
-  if (left > 0 && together.room === room) together.follow = setTimeout(() => followHost(left - 1), 2500);
+    const { open: on, place, name } = await (await NET()).peekInvite(code); if (together.room !== room || !world || host()) { if (together.room === room) followHost(n); return; }
+    if (!on) return;   // 방이 닫혔어요: open 소식이 마무리해요
+    if (place && place !== world.id && byId(place)?.walk && !fun.ride) { guestNote(""); toast(`🚀 ${name || "선생님"} 따라 이동! 다음 장소: ${byId(place).name}`, 3500); leaveTogether(); setTimeout(() => { if (together.guest) open(place); }, 900); return; }
+  } catch { lost = true; }
+  if (together.room !== room) return;
+  guestNote(lost ? "📶 인터넷이 잠깐 끊겼어요. 다시 잇고 있어요…" : n < 3 ? "🔎 선생님을 찾고 있어요…" : "⏳ 선생님이 잠깐 자리를 비웠어요. 돌아오시면 바로 옆으로 갈게요. 그동안 자유롭게 둘러봐요!");
+  together.follow = setTimeout(() => followHost(n + 1), n < 12 ? 2500 : 6000);
+}
+/** 손님 화면 위의 한 줄: 지금 무엇을 기다리는지 사라지지 않게 보여 줘요 */
+function guestNote(text) {
+  if (!ui) return; let el = ui.wrap.querySelector(".guest-note");
+  if (!text) { el?.remove(); return; }
+  if (!el) { el = document.createElement("p"); el.className = "guest-note"; el.setAttribute("role", "status"); ui.wrap.append(el); } if (el.textContent !== text) el.textContent = text;
 }
 async function joinTogether({ nick, code, color, teacher }, errEl = null) {
   if (!world || together.busy) return;
-  together.busy = true; if (errEl) errEl.textContent = "들어가는 중…";
+  let again = false; together.busy = true; if (errEl) errEl.textContent = "들어가는 중…";
   try {
     const [net, av] = await Promise.all([NET(), AVATAR()]); together.mod = av;
     if (teacher && net.hallMode() === "firebase") { if (errEl) errEl.textContent = "구글 로그인 창에서 선생님 계정을 골라 주세요…"; await net.teacherSignIn(); }
     Object.assign(together, { nick, color, teacher, place: world.id });
     const room = await net.joinWalk({ code, place: world.id, me: presence(me.h), teacher });
-    if (!world || world.id !== together.place || !ui || ui.wrap.hidden) { room.leave(); return; }   // 들어가는 사이 장면을 닫았어요
-    together.room = room; together.sent = ""; together.last = 0;
+    if (!world || world.id !== together.place || !ui || ui.wrap.hidden) { room.leave(); again = true; return; }   // 들어가는 사이 장면을 닫았어요
+    together.room = room; together.sent = ""; together.last = 0; together.tries = 0;
     const prof = loadProfile(); saveProfile({ ...prof, [teacher ? "tn" : "n"]: nick, ...(teacher ? {} : { c: color }), ...(net.isInvite(room.code) ? { code: prof.code || "", ...(teacher ? { invite: room.code } : {}) } : { code: room.code === "연습" ? prof.code || "" : room.code }) });
-    if (net.isInvite(room.code) && !teacher) { together.guest = true; together.seek = performance.now(); clearTimeout(together.follow); together.follow = setTimeout(() => followHost(), 5000); } else together.guest = false;
+    if (net.isInvite(room.code) && !teacher) { together.guest = true; together.seek = performance.now(); clearTimeout(together.follow); together.follow = setTimeout(() => followHost(), 2500); } else together.guest = false;
     together.auto = { nick, code, color, teacher };   // 다른 장면을 열어도 같은 코드로 다시 들어가요
     room.on("peer", (uid, d) => onFriend(uid, d));
     room.on("avatar", (uid, a) => { if (together.room !== room) return; together.avs.set(uid, typeof a === "string" ? a : ""); const p = together.peers.get(uid); if (p) onFriend(uid, p.data); });
@@ -5201,18 +5224,22 @@ async function joinTogether({ nick, code, color, teacher }, errEl = null) {
     room.on("open", (o) => { if (!o && together.room === room && net.isInvite(room.code)) { const g = together.guest; together.auto = null; together.guest = false; leaveTogether(); if (g) { close(); window.dispatchEvent(new CustomEvent("incheon-go:invite-end")); } } });
     room.on("open", (o) => { if (!o && together.room === room) { together.auto = null; leaveTogether(); toast("선생님이 학급 코드를 닫았어요. 혼자 걷기로 돌아와요.", 4000); } });
     ui.join.hidden = true; setTogetherBtn(); sound("correct");
-    if (net.isInvite(room.code)) toast(teacher ? "🔗 초대 방을 열었어요. 링크를 보내 보세요." : "선생님을 찾고 있어요…"); else toast(room.mode === "local" ? "연습 모드로 함께 걸어요 (이 컴퓨터의 다른 창끼리)" : `학급 코드 ${room.code} 친구들과 함께 걸어요`);
+    if (net.isInvite(room.code)) { if (teacher) toast("🔗 초대 방을 열었어요. 링크를 보내 보세요."); else guestNote("🔎 선생님을 찾고 있어요…"); } else toast(room.mode === "local" ? "연습 모드로 함께 걸어요 (이 컴퓨터의 다른 창끼리)" : `학급 코드 ${room.code} 친구들과 함께 걸어요`);
   } catch (e) {
     console.warn(e);
     if (errEl) errEl.textContent = e?.message || "들어가지 못했어요."; else toast(e?.message || "함께 걷기에 다시 들어가지 못했어요.");
+    if (together.guest && e?.code !== "closed" && !together.room && world) {   // 손님: 못 들어갔으면 까닭을 보여 주고 몇 번 더 해 봐요
+      const a = together.auto, k = together.tries = (together.tries || 0) + 1; guestNote(`📶 ${e?.message || "들어가지 못했어요."} ${k < 5 ? "다시 해 보는 중…" : "링크를 다시 눌러 주세요."}`);
+      if (k < 5) { clearTimeout(together.follow); together.follow = setTimeout(() => { if (together.guest && together.auto === a && !together.room) joinTogether(a); }, 3000); }
+    }
     if (together.guest && e?.code === "closed") { together.auto = null; together.guest = false; close(); window.dispatchEvent(new CustomEvent("incheon-go:invite-end")); }
     return false;
-  } finally { together.busy = false; }
+  } finally { together.busy = false; if (again && together.auto && !together.room && world && ui && !ui.wrap.hidden && ui.loading.hidden) setTimeout(() => { if (together.auto && !together.room) joinTogether(together.auto); }, 0); }   // 들어가는 사이 다른 장면으로 옮겼으면 그 장면에서 다시
   return true;
 }
 function leaveTogether() {
   endMic(true); voiceTick(false); onAir.known = null; if (ui) ui.onair.hidden = true;
-  const r = together.room; together.room = null; sky.t = 0; sky.wx = "live"; if (window.IncheonSky) window.IncheonSky.crew = "";
+  guestNote(""); const r = together.room; together.room = null; sky.t = 0; sky.wx = "live"; if (window.IncheonSky) window.IncheonSky.crew = "";
   social.more.clear(); social.pending = null; if (world && ui) updateCount();
   bgm.want = null; bgmStop();
   for (const p of together.peers.values()) dropFriendAv(p.av);
@@ -5278,6 +5305,7 @@ function onFriend(uid, d) {
     Object.assign(q, { av: a, key, name }); together.peers.set(uid, q);
   }
   together.peers.get(uid).data = d;
+  if (together.guest && isHost(d)) guestNote("");
   if (together.guest && together.seek && isHost(d) && world && !fun.ride && !fun.hop) arriveBy({ x: +d.x || 0, y: +d.y || 0, z: +d.z || 0 }, name);
   setTogetherBtn();
 }
