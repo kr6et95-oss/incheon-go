@@ -16,7 +16,7 @@ import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261227-w376";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261228-w385";
-import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261228-w393";   // 바닥 경계 마감(경계석·측구)
+import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261228-w394";   // 바닥 경계 마감(경계석·측구)
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
 import { createNote } from "./walk-note.js?v=20261227-w378";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261228-w392";
@@ -206,7 +206,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, uCloud + uDusk * exp(-max(0., vSkyAt.y 
 }
 
 // ── 물결 셰이더: 물 높이 근처의 파란 면만 골라, 시간에 따라 일렁이는 법선과 매끈한 반사를 줍니다 ──────
-const waterUniforms = { uTime: { value: 0 }, uWaterY: { value: -0.75 }, uWaterY2: { value: -999 }, uSway: { value: 0 }, uNight: { value: 0 }, uShow: { value: 0 }, uGlare: { value: 0 }, uHallA: { value: new THREE.Vector4(0, 0, 1, 0) }, uHallB: { value: new THREE.Vector4(0, 0, 0, 0) }, uSee: { value: 0 }, uBlock: { value: 0 }, uRoof: { value: 0 }, uGnd: { value: new Float32Array(8) }, uSeeTo: { value: new THREE.Vector3() } };   // uSee·uSeeTo: 카메라와 미추 사이를 가리는 나뭇잎·처마를 비쳐 보이게(미추 자리)   // uGlare: 작은 장면의 불꽃놀이 동안(0~1) 가까운 가로등·창 불빛을 줄여요   // uShow: 불꽃놀이 블룸이 켜진 만큼(0~1) 도시 창문 불빛을 줄여요   // uSway: 잎·풀 살랑임 세기(장면 extras.sway)   // uWaterY2: 둘째 물 높이(트라이볼 물마당 등)
+const waterUniforms = { uTime: { value: 0 }, uWaterY: { value: -0.75 }, uWaterY2: { value: -999 }, uSway: { value: 0 }, uNight: { value: 0 }, uShow: { value: 0 }, uGlare: { value: 0 }, uHallA: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 1, 0)) }, uHallB: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uSee: { value: 0 }, uBlock: { value: 0 }, uRoof: { value: 0 }, uGnd: { value: new Float32Array(8) }, uSeeTo: { value: new THREE.Vector3() } };   // uSee·uSeeTo: 카메라와 미추 사이를 가리는 나뭇잎·처마를 비쳐 보이게(미추 자리)   // uGlare: 작은 장면의 불꽃놀이 동안(0~1) 가까운 가로등·창 불빛을 줄여요   // uShow: 불꽃놀이 블룸이 켜진 만큼(0~1) 도시 창문 불빛을 줄여요   // uSway: 잎·풀 살랑임 세기(장면 extras.sway)   // uWaterY2: 둘째 물 높이(트라이볼 물마당 등)
 // 바람: 초록 잎(과 분홍 벚꽃)·풀 포기의 꼭짓점을 높이에 따라 조금씩 흔들어요. 자리마다 박자가 달라 숲이 물결치듯 살랑여요.
 // 꼭짓점 색으로 고르니 땅(낮은 곳)·건물은 그대로예요. 같은 자리 꼭짓점은 같이 움직여 틈이 벌어지지 않아요.
 const SWAY_VERTEX = `#include <begin_vertex>
@@ -438,7 +438,7 @@ if (mt == 87 || mt == 88) {                                                     
   diffuseColor.a = opacity; float fc_ = abs(dot(sightNormal / max(length(sightNormal), 1.e-10), normalize(cameraPosition - vWalkPos))), fk_ = smoothstep(.90, .70, fc_), fl_ = diffuseColor.r;
   diffuseColor.rgb = fl_ * (mt == 87 ? mix(vec3(.05, .80, .62), vec3(.05, .30, .82), fk_) : mix(mix(vec3(.86, .50, .37), vec3(.50, .80, .08), smoothstep(.88, .78, fc_)), vec3(.13, .76, .30), smoothstep(.70, .50, fc_)));
 }
-if (mt > 95 && mt < 128) {
+if ((mt > 95 && mt < 128) || mt == 84 || mt == 85) {
   diffuseColor.a = opacity;
   vec3 n_ = sightNormal / max(length(sightNormal), 1.e-10), ink = diffuseColor.rgb, p3 = vWalkPos, c_ = ink;
   float an = atan(n_.z, n_.x), a8 = floor(an / .7853982 + .5) * .7853982, ar = floor((an - .3503) / 1.5707963 + .5) * 1.5707963 + .3503, dir = abs(an - a8) < abs(an - ar) ? a8 : ar;
@@ -507,6 +507,11 @@ if (mt > 95 && mt < 128) {
   } else if (mt == 126 && up_) {                                        // 육각 바닥돌(신포국제시장 아케이드, 거리사진): 마주 보는 변 사이 .52 m, 판마다 조금씩 다른 황토빛과 닳은 자리
     vec2 g = p3.xz / .52, r_ = vec2(1., 1.7320508), a = mod(g, r_) - r_ * .5, b = mod(g - r_ * .5, r_) - r_ * .5, h2_ = dot(a, a) < dot(b, b) ? a : b, id = g - h2_, ab = abs(h2_); float e_ = (.5 - max(dot(ab, vec2(.5, .8660254)), ab.x)) * .52, h = portHash(floor(id * 2. + .5));
     c_ *= 1. + SEEN(.4) * (h - .5) * .22; c_ *= 1. - SEEN(.10) * .42 * (1. - smoothstep(.003, .010 + px * .7, e_)); c_ *= (.82 + .36 * big) * (1. + SEEN(.02) * ((portNoise(q * 53.) - .5) * .24 + (portNoise(q.yx * 21.) - .5) * .16)); c_ *= 1. - .22 * smoothstep(.55, .85, portNoise(p3.xz * .9 + 13.));
+  } else if ((mt == 85 || mt == 84) && up_) {                            // 85 팔각 돌과 마름모 돌(.52 m), 84 가장자리의 작은 네모 타일(.165 m): 신포국제시장 우현로49번길 바닥(거리사진). 길이 살짝 꺾이는 자리에서 무늬도 따라 꺾여요
+    vec2 r_ = p3.xz - vec2(-159.70, -43.68), e8 = p3.x > -159.70 ? vec2(-.98836, .15212) : vec2(-.98152, .19137), g = vec2(dot(r_, e8), dot(r_, vec2(-e8.y, e8.x))) / (mt == 85 ? .52 : .165); if (mt == 85) g.y += .06;
+    vec2 f = abs(fract(g) - .5), id = floor(g); float e_, k = SEEN(mt == 85 ? .10 : .07);
+    if (mt == 85) { float dd = 1. - f.x - f.y; if (dd < .21) { e_ = (.21 - dd) * .7071 * .52; id = floor(g + .5) + 71.; c_ *= 1. - .16 * k; } else e_ = min(min(.5 - f.x, .5 - f.y), (dd - .21) * .7071) * .52; } else e_ = (.5 - max(f.x, f.y)) * .165;
+    float h = portHash(id + .5); c_ *= 1. + k * (h - .5) * .17; c_ *= 1. - k * .44 * (1. - smoothstep(.002, .008 + px * .7, e_)); c_ *= (.84 + .32 * big) * (1. + SEEN(.02) * ((portNoise(q * 53.) - .5) * .24 + (portNoise(q.yx * 21.) - .5) * .16)); c_ *= 1. - .20 * smoothstep(.55, .85, portNoise(p3.xz * .9 + 13.));
   } else if (mt == 105 || mt == 107 || mt == 122 || mt == 124 || mt == 125 || mt == 126) {                     // 105 화강석 판벽 0.8 × 1.05 m(줄 맞춤) · 107 흰 작은 타일 · 122 좁고 긴 세로 판(가로줄 없음) · 124 네모 돌판 .50 × .47 · 125 잿빛 네모 타일 · 126 크림빛 긴 줄 타일
     vec2 sz = mt == 105 ? vec2(.80, 1.05) : mt == 122 ? vec2(.62, 40.) : mt == 124 ? vec2(.50, .47) : mt == 125 ? vec2(.30, .33) : mt == 126 ? vec2(.34, .085) : vec2(.20, .10), g = (mt == 122 ? vec2(w.x, w.y + 20.) : w) / sz; if (mt == 126) g.x += .5 * mod(floor(g.y), 2.); vec2 id = floor(g), f = fract(g), d = min(f, 1. - f) * sz;
     float h = portHash(id), k = SEEN(min(sz.x, sz.y) * .6); c_ *= 1. + k * (h - .5) * .13; c_ *= 1. - k * (mt == 126 ? .24 : .50) * (1. - smoothstep(.003, .0065 + px * .6, mt == 126 ? min(d.x * 1.8, d.y) : min(d.x, d.y)));
@@ -559,7 +564,8 @@ ${LOW_POWER ? `  } else if (mt == 123) {                                        
     if (SEEN(.05) > 0.) c_ = mix(c_, vec3(.80, .80, .70), SEEN(.05) * step(.965, portHash(floor(g * 9.))) * step(.72, portNoise(g * .7 + 19.)) * (1. - smoothstep(.12, .20, length(fract(g * 9.) - .5))));   // 토끼풀 꽃
 `}  } else c_ *= (.95 + .10 * big) * (1. + SEEN(.03) * (portNoise(q * 33.) - .5) * .06);   // 116: 무늬 없는 면(고운 얼룩만)
   diffuseColor.rgb = c_;
-} else {
+} else if (skyl_ || lit_) diffuseColor.a = opacity;      // 지붕판·형광등에는 바닥 줄눈을 그리지 않아요
+else {
 ${portSurface}
 }
 `;
@@ -598,7 +604,7 @@ function addWaterShader(material, fixedY = null, port = false, plain = false) { 
 #ifdef PANE
 varying vec4 vPane;
 #endif
-varying vec3 vWalkPos; uniform float uTime; uniform float uWaterY; uniform float uWaterY2; uniform float uNight; uniform vec4 uHallA, uHallB; uniform float uGlare; uniform float uSee; uniform float uBlock; uniform float uRoof; uniform float uGnd[8]; uniform vec3 uSeeTo; float walkWater = 0.0, plGloss = 0.0; vec2 walkG = vec2(0.0);
+varying vec3 vWalkPos; uniform float uTime; uniform float uWaterY; uniform float uWaterY2; uniform float uNight; uniform vec4 uHallA[4], uHallB[4]; uniform float uGlare; uniform float uSee; uniform float uBlock; uniform float uRoof; uniform float uGnd[8]; uniform vec3 uSeeTo; float walkWater = 0.0, plGloss = 0.0; vec2 walkG = vec2(0.0);
 ${WX_HEAD}
 ${plain || port === "dapdong" ? GROUND_TONES : port ? TURF : ""}
 vec2 walkWave(vec2 p, vec2 d, float k, float s, float a) { return a * k * d * cos(dot(p, d) * k + uTime * s); }${port ? `${portNoise}
@@ -624,7 +630,7 @@ if (walkWater > 0.5) {
 ${port === "dapdong" ? TOWN_LIGHT + `
 if (lit_) totalEmissiveRadiance += diffuseColor.rgb * mix(.62, .95, uNight);      // 89번: 늘 켜진 형광등·안내 화면(동인천역 안)
 else if (skyl_) totalEmissiveRadiance += diffuseColor.rgb * mix(.78, .05, uNight);     // 86번: 햇빛이 비쳐 드는 반투명 지붕판(신포국제시장 아케이드). 밤에는 어두워요
-else if (uHallB.x > 0. && vWalkPos.y > uHallB.z && vWalkPos.y < uHallB.w) { float hk_ = length(uHallA.zw); vec2 h_ = vWalkPos.xz - uHallA.xy, hd_ = uHallA.zw / hk_; h_ = abs(vec2(dot(h_, hd_), dot(h_, vec2(-hd_.y, hd_.x)))); if (h_.x < uHallB.x && h_.y < uHallB.y) totalEmissiveRadiance += diffuseColor.rgb * mix(.20 * hk_, .52, uNight); }      // 형광등이 늘 켜진 실내
+else for (int i_ = 0; i_ < 4; i_++) { if (uHallB[i_].x <= 0.) break; if (vWalkPos.y <= uHallB[i_].z || vWalkPos.y >= uHallB[i_].w) continue; float hk_ = length(uHallA[i_].zw); vec2 h_ = vWalkPos.xz - uHallA[i_].xy, hd_ = uHallA[i_].zw / hk_; h_ = abs(vec2(dot(h_, hd_), dot(h_, vec2(-hd_.y, hd_.x)))); if (h_.x < uHallB[i_].x && h_.y < uHallB[i_].y) { totalEmissiveRadiance += diffuseColor.rgb * mix(.20 * hk_, .52, uNight); break; } }      // 형광등이 늘 켜진 실내(상자 넷까지)
 ` : ""}
 if (uNight > 0.0) {   // 밤: 가로등 유리(연노랑)는 환하게, 한옥 창호지(밝은 미색)는 은은하게
   vec3 dc = diffuseColor.rgb; float mx = max(dc.r, 1e-3);
@@ -3699,11 +3705,11 @@ function addCrowd(scene, list, grid, crowd, lines = null) {
     const taken = walkers.map((w) => [w.base.x + Math.cos(w.yaw) * w.len / 2, w.base.z - Math.sin(w.yaw) * w.len / 2]);
     const order = lines.map((l, i) => [rnd(), i]).sort((a, b) => a[0] - b[0]).map(([, i]) => lines[i]);
     let placed = 0; const cap = LOW_POWER ? 60 : 180;
-    for (const [x, z, yaw, len] of order) {
+    for (const [x, z, yaw, len, fy] of order) {   // fy: 바닥 높이(지붕 덮인 시장 골목처럼 위에 지붕이 있는 자리)
       if (placed >= cap) break;
       const mx = x + Math.cos(yaw) * len / 2, mz = z - Math.sin(yaw) * len / 2;
       if (taken.some(([a, b]) => Math.hypot(a - mx, b - mz) < 9)) continue;   // 이미 사람이 오가는 길 바로 옆은 건너뛰어요
-      const y = grid.dropAt(x, z, 0), line = { base: { x, z, y }, yaw, len, ground: true, gy: y };
+      const y = grid.dropAt(x, z, fy === undefined ? 0 : fy + 1.2), line = { base: { x, z, y }, yaw, len, ground: true, gy: y };
       if (!okLine(line, 0)) continue;
       taken.push([mx, mz]);
       const tpl = walkers[Math.floor(rnd() * walkers.length)], speed = 0.95 + rnd() * 0.4, phase = rnd() * 2;
@@ -4681,7 +4687,7 @@ async function open(id, from = null) {   // from: { at: [경도, 위도], label 
   if (wakes.length) { wakes.forEach((w) => w.mesh.removeFromParent()); wakes.length = 0; }
   wakes.push(...(data.wakes || []));
   scene.add(data.root);
-  { const h = data.hall; waterUniforms.uHallB.value.set(0, 0, 0, 0); if (h) { const k = (h.day || .2) / .2; waterUniforms.uHallA.value.set(h.at[0], h.at[1], h.dir[0] * k, h.dir[1] * k);   /* 방향의 길이 = 낮 밝기(.2 의 몇 배) */ waterUniforms.uHallB.value.set(h.half[0], h.half[1], h.y[0], h.y[1]); } }   // 형광등이 늘 켜진 실내(동인천역 안)
+  { const hs = [data.hall || []].flat(); for (let i = 0; i < 4; i++) { const h = hs[i], A = waterUniforms.uHallA.value[i], B = waterUniforms.uHallB.value[i]; if (!h) { B.set(0, 0, 0, 0); continue; } const k = (h.day || .2) / .2; A.set(h.at[0], h.at[1], h.dir[0] * k, h.dir[1] * k);   /* 방향의 길이 = 낮 밝기(.2 의 몇 배) */ B.set(h.half[0], h.half[1], h.y[0], h.y[1]); } }   // 형광등이 늘 켜진 실내(동인천역 안 · 신포국제시장 골목마다)
   waterUniforms.uWaterY.value = data.water; waterUniforms.uWaterY2.value = data.water2; waterUniforms.uSway.value = data.sway; applyPaving(data.pave); paveUniforms.uFan.value.fromArray(data.fan || [0, 0, 1, 0]);
   const foundBy = new Map(); const foundOf = (o) => { if (!foundBy.has(o)) foundBy.set(o, foundSet(o)); return foundBy.get(o); };
   const frags = def.walk.fragments.map((f, i) => {
@@ -6193,7 +6199,7 @@ function syncSky(quiet) {
   try { window.IncheonSound?.weather?.(world.def.walk?.indoor ? { rain: s.rain * .25 } : { rain: s.rain, wind: s.wind }); } catch { /* 소리 없음 */ }
 }
 /** 형광등이 켜진 실내 상자(extras.hall) 안인지 */
-function inHallBox(x, z, y) { const h = world?.data?.hall; if (!h || y < h.y[0] || y > h.y[1]) return false; if (h.cam) { const a = x - h.o[0], b = z - h.o[1], u = a * h.dir[0] + b * h.dir[1], v = -a * h.dir[1] + b * h.dir[0]; return u > h.cam[0] && u < h.cam[1] && v > h.cam[2] && v < h.cam[3]; } const a = x - h.at[0], b = z - h.at[1]; return Math.abs(a * h.dir[0] + b * h.dir[1]) < h.half[0] && Math.abs(-a * h.dir[1] + b * h.dir[0]) < h.half[1]; }
+function inHallBox(x, z, y, h = world?.data?.hall) { if (Array.isArray(h)) return h.some((q) => inHallBox(x, z, y, q)); if (!h || y < h.y[0] || y > h.y[1]) return false; if (h.cam) { const a = x - h.o[0], b = z - h.o[1], u = a * h.dir[0] + b * h.dir[1], v = -a * h.dir[1] + b * h.dir[0]; return u > h.cam[0] && u < h.cam[1] && v > h.cam[2] && v < h.cam[3]; } const a = x - h.at[0], b = z - h.at[1]; return Math.abs(a * h.dir[0] + b * h.dir[1]) < h.half[0] && Math.abs(-a * h.dir[1] + b * h.dir[0]) < h.half[1]; }
 /** 실내 상자 안의 방(네모)들 가운데 하나에 드는 자리인지: 카메라가 벽 뒤로 새지 않게 */
 function inHallRoom(x, z, y) { const h = world.data.hall; if (!h.rooms) return true; const a = x - h.o[0], b = z - h.o[1], u = a * h.dir[0] + b * h.dir[1], v = -a * h.dir[1] + b * h.dir[0]; for (const r of h.rooms) if (u > r[0] && u < r[1] && v > r[2] && v < r[3] && y > r[4]) return true; return false; }
 function nightWant() { const s = weather?.sky; return fun.data ? (fun.auto && s ? s.night : fun.nightOn ? 1 : 0) : world?.data?.dusk || 0; }

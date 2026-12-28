@@ -312,7 +312,7 @@ class Hand:
             for q in polys(Polygon(W.raster[i][0]).buffer(0)):
                 for t in shapely.constrained_delaunay_triangles(q.simplify(.05)).geoms: o = len(gi.p); c = list(t.exterior.coords)[:3]; gi.p += [V(x, y, zz) for x, zz in c]; gi.c += [PL("#808080")] * 3; gi.i += [o, o + 1, o + 2]
         pack_mesh(gi, sky, 180, f"town-nowalk-inside-{z}", packs, nodes)
-        return {"signs": W.signs, "fences": W.fences, "foliage": fol, "lines": W.lines, "night": {"glow": {"lamp": W.lamps, "shop": W.shopglow, "ball": getattr(W, "balls", []), "red": getattr(W, "lamps_red", [])}}, **({"parked": W.parked} if W.parked else {}), **({"vendors": s.vendors} if getattr(s, "vendors", None) else {}), **({"hall": s.hall} if getattr(s, "hall", None) else {})}
+        return {"signs": W.signs, "fences": W.fences, "foliage": fol, "lines": [l if len(l) > 4 else [*l, round(float(s.gy(l[0], l[1])), 2)] for l in W.lines], "night": {"glow": {"lamp": W.lamps, "shop": W.shopglow, "ball": getattr(W, "balls", []), "red": getattr(W, "lamps_red", [])}}, **({"parked": W.parked} if W.parked else {}), **({"vendors": s.vendors} if getattr(s, "vendors", None) else {}), **({"hall": s.hall} if getattr(s, "hall", None) else {})}
 def vbuf(P):
     """마디마다 폭이 다른 길: [(x, z, 왼쪽 폭, 오른쪽 폭), …] (한 폭이면 반씩). 왼쪽 = 진행 방향 왼손 쪽"""
     q = [(p[0], p[1], p[2] / 2, p[2] / 2) if len(p) == 3 else p for p in P]; c = np.array([v[:2] for v in q], float); T = np.gradient(c, axis=0); T /= np.linalg.norm(T, axis=1)[:, None]; N = np.c_[T[:, 1], -T[:, 0]]; return Polygon(np.r_[c + N * np.array([v[2] for v in q])[:, None], (c - N * np.array([v[3] for v in q])[:, None])[::-1]]).buffer(0)

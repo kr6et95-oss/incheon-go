@@ -38,7 +38,7 @@ def build():
     h.add("walk", PO((916.0, 420.9), (918.4, 421.6), (920.4, 422.2), (921.6, 421.0), (926.6, 410.6), (930.4, 402.6), (926.0, 401.5), (921.3, 410.4)), col=WK, mat="bpave")
     # 아케이드 바닥: 황토빛 팔각 타일, 양옆 짙은 물길 줄
     co = Polygon(TP(CORR)).buffer(.1); mid = Polygon([C(894, -2.12), C(894, 2.12), C(816, 2.12), C(816, -2.12)]); h.add("sett", mid.intersection(Polygon(TP(CORR + [])).buffer(.2)), lift=.01, col="#9d9386", mat="rtile"); [h.add("gutter", Polygon([C(893, s * 2.12), C(893, s * 2.3), C(816, s * 2.3), C(816, s * 2.12)]), lift=.0, col="#4b4640", mat="stucco") for s in (1, -1)]; h.add("conc", co, lift=.02, col="#8b857d", mat="stucco")
-    h.add("sett", PO((904.0, 427.4), (904.0, 420.8), (916.0, 420.9), (912.7, 427.9)), lift=.01, col="#a88f6c", mat="rtile")
+    h.add("sett", PO((904.0, 427.4), (904.0, 420.8), (916.0, 420.9), (912.7, 427.9)), lift=.01, col="#c9ad86", mat="otile")
     h.add("road", h.Z, col="#7d7b77"); h.kerbed(("walk",), ("road",), gutter=.35, up=.012, col="#c6c3ba"); paint(h, PO, WH, YL, BL); h.bake()
     fronts(h); fronts_n(h); arcade(h); gate(h, (891.7, 469.6), 7.62, 4.75, 7.35); gate(h, (912.95, 427.4), 6.75, 4.25, 6.75); shops(h); street(h)
     return h
@@ -162,7 +162,7 @@ def arcade(h):
         L = NCOL if s < 0 else SCOL
         for a, b in zip(L[::2], L[2::2]): m_ = (a + b) / 2; [D.beam(P_(u, s * (LC + .12), y), P_(v, s * (LC + .12), z), .012, .012, PL("#2c2a26")) for u, v, y, z in ((a, m_, 4.05, 3.86), (m_, b, 3.86, 4.05))]
     # 위쪽 아케이드(우현로49번길) 들머리: 같은 짜임으로 여덟 걸음만. 안쪽은 다음 구역
-    U = lambda x, d=0.: T(x, 424.2 + (912 - x) * .055 + d); y0_ = h.gy(*U(908)); Q = lambda x, d, y: V(*(lambda q: (q[0], y0_ + y - .1, q[1]))(U(x, d)))
+    U = lambda x, d=0.: T(x, 424.0 + (905 - x) * .037 + d); y0_ = h.gy(*U(908)); Q = lambda x, d, y: V(*(lambda q: (q[0], y0_ + y - .1, q[1]))(U(x, d)))
     for x in (905.0, 910.6):
         for s in (-1, 1): q = U(x, s * 2.45); g = h.gy(*q); cone_(G, *q, g - .2, .15, .15, 4.6, gu, n=12); W.fences.append([round(q[0], 2), round(q[1], 2), .19, round(g - .4, 2), round(g + 4, 2)])
     for a, b in ((904.2, 905.8), (905.8, 907.4), (907.4, 909.0), (909.0, 910.6), (910.6, 912.2)):
@@ -322,7 +322,7 @@ def others(h):
     for x, d, r in ((834.6, 1.95, .28), (836.0, -2.0, .24), (841.9, -1.35, .3), (838.6, 1.7, .26)): q = C(x, d); g = h.gy(*q); h.paint(Point(q).buffer(r), "#3a86a8" if r > .25 and d > 0 else "#6a5a44", lift=.014) if False else None
     y = fl(h, 891, -2.6); cl = ("#7a3a5a", "#c8b8a8", "#3a4a6a", "#b85a6a", "#5a5a62", "#d9c8b0", "#8a6a9a", "#a83a4a", "#4a6a5a", "#e0a8b0")
     for a0, a1, z in ((891.2, 893.4, -2.55), (891.4, 893.6, -3.2)): D.beam(f.p(a0 - 850, y + 1.62, z), f.p(a1 - 850, y + 1.62, z), .035, .035, PL("#9a9d9f")); [D.beam(f.p(v - 850, y - .05, z), f.p(v - 850, y + 1.62, z), .035, .035, PL("#9a9d9f")) for v in (a0, a1)]; [f.box(D, v - .06, v + .05, y + .62 + .2 * rnd(v * 7), y + 1.56, z - .2, z + .2, PL(cl[int(rnd(v * 3 + z) * 9.99)]), skip="") for v in np.arange(a0 - 850 + .12, a1 - 850 - .05, .13)]; fence(h, f, a0 - 850, a1 - 850, z - .22, z + .22, y)
-    for a, b in ((888.0, 867.0), (866.0, 846.0), (843.0, 819.0)): p, q = C(a, .45), C(b, .45); W.lines.append([round(p[0], 2), round(p[1], 2), round(math.atan2(-(q[1] - p[1]), q[0] - p[0]), 3), round(math.dist(p, q), 1)]); p, q = C(b, -.25), C(a, -.25); W.lines.append([round(p[0], 2), round(p[1], 2), round(math.atan2(-(q[1] - p[1]), q[0] - p[0]), 3), round(math.dist(p, q), 1)])
+    for k, (a, b) in enumerate(((888.0, 877.0), (868.0, 878.0), (871.0, 859.0), (850.0, 861.0), (853.0, 842.0), (834.0, 845.0), (836.0, 821.0))): p, q = C(a, (.45, -.25, .1)[k % 3]), C(b, (.45, -.25, .1)[k % 3]); W.lines.append([round(p[0], 2), round(p[1], 2), round(math.atan2(-(q[1] - p[1]), q[0] - p[0]), 3), round(math.dist(p, q), 1)])
 
 # ── 길가 물건 ──
 def median(h, P):
@@ -372,5 +372,5 @@ def street(h):
     a = Fr(T(914.6, 421.7), tE, nS); g = h.gy(*a.o); a.box(D, -1.4, 1.4, g + 1.55, g + 1.6, -.02, .02, PL("#8a8d90"), skip=""); [a.box(D, u - .11, u + .11, g + .55, g + 1.55, -.12, .12, PL(h.R.pick(("#d8a0b0", "#3a4a6a", "#c8c2b8", "#b0485a", "#6a6f7a", "#e6d2c0"))), skip="") for u in np.arange(-1.25, 1.3, .24)]; W.fences.append([*(round(float(v), 2) for v in (*a.uv(-1.4, 0), *a.uv(1.4, 0))), round(g - .4, 2), round(g + 1.6, 2)])
     for p, q in (((905.0, 461.4), (909.3, 452.6)), ((896.6, 463.2), (903.4, 449.6)), ((904.2, 447.6), (908.2, 439.8)), ((918.4, 418.8), (923.4, 408.4)), ((889.2, 476.2), (893.4, 470.9))): a, b = T(*p), T(*q); W.lines.append([round(a[0], 2), round(a[1], 2), round(math.atan2(-(b[1] - a[1]), b[0] - a[0]), 3), round(math.dist(a, b), 1)])
     for x, z, s, k, c in ((900.8, 470.6, 1, "truck", "#eceded"), (913.4, 446.6, 1, "sedan", "#f0f1f0")): h.car(*T(x, z), -math.atan2(tR[1], tR[0]) + (0 if s > 0 else math.pi), k, c)
-    a, b = np.array(C(816.6)), np.array(C(892.0)); c_ = (a + b) / 2; h.hall = {"at": [round(float(v), 2) for v in c_], "dir": [round(float(v), 5) for v in (b - a) / np.linalg.norm(b - a)], "half": [round(float(np.linalg.norm(b - a)) / 2, 2), 6.35], "y": [-19.8, -13.2], "day": .42}      # 햇빛이 드는 아케이드 안
+    a, b = np.array(C(816.6)), np.array(C(892.0)); c_ = (a + b) / 2; h.hall = [{"at": [round(float(v), 2) for v in c_], "dir": [round(float(v), 5) for v in (b - a) / np.linalg.norm(b - a)], "half": [round(float(np.linalg.norm(b - a)) / 2, 2), 6.35], "y": [-19.8, -13.2], "day": .42}]      # 햇빛이 드는 아케이드 안
     h.spots = {**{k: [round(float(q[0]), 2), round(float(h.gy(*q)) + .05, 2), round(float(q[1]), 2)] for k, q in (("mk-gate", C(884.0, .2)), ("mk-green", C(854.6, .25)), ("mk-name", C(843.8, .2)))}}
