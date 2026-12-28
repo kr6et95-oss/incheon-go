@@ -539,7 +539,7 @@ window.INCHEON_GO_WORLD = {
         ambience: "성당 종소리 공원 새들 사람들",
         // 먼 풍경은 차이나타운 장면의 것을 이 장면 좌표로 옮겨 써요: harborAt = [x, z, 돌림, 높이]. harborCut 안의 먼 땅은 비우고, harborDrop 안에 걸친 먼 건물은 통째로 빼요.
         townMinY: -26,      // 우현로 남쪽 네거리는 성당 언덕보다 22 m 넘게 낮아요
-        model: { url: "./assets/walk/dapdong.glb?v=20261228-w394", gates: "./assets/walk/gates/dapdong.json?v=20261228-w394", edges: "./assets/walk/edges/dapdong.json?v=20261228l", parts: "./assets/walk/dapdong-movers.glb?v=20261228-w394", town: "./assets/walk/dapdong-town.glb?v=20261228x", hand: "./assets/walk/dapdong-hand.glb?v=20261228-w394", harbor: "./assets/walk/harbor.glb?v=20261225k", harborMap: "./assets/walk/harbor-map.webp?v=20261224a",
+        model: { url: "./assets/walk/dapdong.glb?v=20261228-w394", gates: "./assets/walk/gates/dapdong.json?v=20261228y-w394", edges: "./assets/walk/edges/dapdong.json?v=20261228y", parts: "./assets/walk/dapdong-movers.glb?v=20261228y-w394", town: "./assets/walk/dapdong-town.glb?v=20261228y", hand: "./assets/walk/dapdong-hand.glb?v=20261228y-w394", harbor: "./assets/walk/harbor.glb?v=20261225k", harborMap: "./assets/walk/harbor-map.webp?v=20261224a",
           harborAt: [-1080.9217, -364.3913, 0.1158, -24.73], harborCut: [[-125.25, -82.0], [64.0, -82.0], [64.0, 62.0], [-88.0, 62.0], [-163.07, 21.5]], harborDrop: [[-124.2, -80.5], [-161.22, 20.8], [-87.62, 60.5], [62.5, 60.5], [62.5, -80.5]], port: "dapdong", brightness: 1 },
         fragments: [
           { spot: "stairs", title: "답동 언덕", text: "성당은 '답동'이라는 동네의 언덕 위에 있어요. 옛날 이 근처에 논이 많아 '논골'이라 불렀는데, 그 이름을 한자로 바꾼 것이 '답동'이라고 전해져요.", michu: "계단 끝까지 올라가 보자! 언덕 위라서 탑이 훨씬 높아 보여." },

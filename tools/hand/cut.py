@@ -33,11 +33,11 @@ def main(s, base):
         dup = drops.picked(s, P, C, handkit.gov_all); m |= dup                                       # 정자·안내소 자리에 겹쳐 선 집(drops.py)
         for _v, i in folk: m[i] = True
         m = np.flatnonzero(m); T = P[m]; ins = shapely.contains_xy(Z, T[:, :, 0].ravel(), T[:, :, 2].ravel()).reshape(-1, 3); c = T.mean(1); ci = shapely.contains_xy(Z, c[:, 0], c[:, 2]); n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); L = np.linalg.norm(n, axis=1); up = np.abs(n[:, 1]) > .5 * L
-        pl = shapely.polygons(np.concatenate([T[:, :, [0, 2]], T[:, :1, [0, 2]]], 1)); cross = ~ins.all(1) & up & (L > 1e-5); cross[cross] = shapely.intersects(zb, pl[cross]); ground = np.array(["people" not in nm[i] for i in N[m]]); gone = np.zeros(len(T), bool)
+        pl = shapely.polygons(np.concatenate([T[:, :, [0, 2]], T[:, :1, [0, 2]]], 1)); cross = up & (L > 1e-5); cross[cross] = shapely.intersects(zb, pl[cross]); ground = np.array(["people" not in nm[i] for i in N[m]]); gone = np.zeros(len(T), bool)
         for m_ in ZONES[s]:                                                   # 구역 밖으로 걸친, 실제로는 없는 옛 건물: 벽과 지붕을 통째로 걷어요(땅은 남겨요). GONE = [(도형, 땅 높이 점들 [(x, z, y), …]), …]
             for q_, h_ in getattr(importlib.import_module(m_), "GONE", ()): h_ = np.array(h_, float); A_ = np.linalg.lstsq(np.c_[h_[:, :2], np.ones(len(h_))], h_[:, 2], rcond=None)[0]; gone |= shapely.contains_xy(Polygon(q_), c[:, 0], c[:, 2]) & (~up | (c[:, 1] > c[:, [0, 2]] @ A_[:2] + A_[2] + .35)) & ground
         gone |= dup[m]
-        cross &= ~gone; cut = ins.all(1) | (ci & ~cross) | gone; k = 0
+        cross &= ~gone; cut = (ins.all(1) & ~cross) | (ci & ~cross) | gone; k = 0                                     # 세 꼭짓점이 모두 구역 안이어도 그 사이로 바깥 골목이 지나는 큰 땅 세모는 통째로 걷지 않고 바깥쪽을 남겨요(안 그러면 골목 바닥에 구멍이 나요)
         for v, i in folk:                                             # 옛 모형에 굳어 있던 사람: 통째로 걷고, 구역 밖이면 그 자리(머리 높이 → 땅 높이)를 적어 걷는 사람을 세워요
             cut |= np.isin(m, i); stood += [] if Z.contains(Point(v[0], v[2])) else [[round(float(v[0]), 2), round(float(P[i][:, :, 1].min()), 2), round(float(v[2]), 2), 1 if v[1] - P[i][:, :, 1].min() > 1.4 else .8]]
 
@@ -45,6 +45,7 @@ def main(s, base):
             try: o = pl[i].difference(Z)
             except Exception: continue
             if o.area > pl[i].area * .985: continue
+            if o.area < 1e-3: cut[i] = True; continue
             cut[i] = True; A = T[i]; q = np.c_[A[:, [0, 2]], np.ones(3)]
             try: co = np.linalg.solve(q, A[:, 1])
             except np.linalg.LinAlgError: continue
@@ -71,4 +72,7 @@ def main(s, base):
         t = np.array(q[4:]).reshape(-1, 3).cumsum(0).reshape(-1, 3, 3); m = (t * [.01, .002, .01]).mean(1); i = shapely.contains_xy(Z, m[:, 0], m[:, 2]); g2 += int(i.sum()); t = t[~i]
         if len(t): v = t.reshape(-1, 3); q2.append([*map(int, q[:4]), *v[0].tolist(), *np.diff(v, axis=0).ravel().tolist()])
     w2 = [q for q in J["w"] if not Z.contains(Point((q[0] + q[2]) / 200, (q[1] + q[3]) / 200))]; J.update(k=k2, n=n2, p=p2, b=b2, q=q2, w=w2); json.dump(J, open(os.path.join(W, "edges", f"{s}.json"), "w"), separators=(",", ":")); print("경계 줄", gone, "덮개 세모", g2, "막은 자리", len(J["w"]))
-if __name__ == "__main__": main(*sys.argv[1:3])
+def inside_(s):
+    """다시 걷어 낸 동네 모형의 가게 속을 간판·업종에 맞게(모르는 칸은 비워 둬요: tools/shop_inside.py)"""
+    import shop_inside; [shop_inside.main(os.path.join(W, f + ".glb"), False) for f in S[s]["solid"] if f.endswith("-town")]
+if __name__ == "__main__": main(*sys.argv[1:3]); inside_(sys.argv[1])

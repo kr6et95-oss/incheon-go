@@ -90,6 +90,40 @@ def disc_(h, f, u, y, z, a, b, col, n=20): c = PL(col); P = [(u + a * math.cos(2
 def vendor(h, f, u, z, y, face=1, shirt="#6b4a7a", pants="#2c2e34", hair="#1f1c1a", skin="#e8b88f", style="bun", apron="#8a2a3a", k=1.0, skirt=0, cap=None, seat=0, boots=None):
     """매대 뒤에서 일하는 사람: 걷기 화면이 아바타와 같은 몸으로 세워 줘요. face: 1 = 통로 쪽을 봐요"""
     q = f.p(u, y, z); d = f.n * face; h.__dict__.setdefault("vendors", []).append([seat, round(float(q[0]), 2), round(float(q[1]), 2), round(float(q[2]), 2), round(math.atan2(-d[1], d[0]), 3), k, "0_0", shirt, pants, hair, skin, style, 1, skirt, None, cap, 0, apron, boots, None])
+class Way:
+    """남북으로 난 골목 한 토막: 자리는 z(남쪽으로 커져요), d > 0 은 서쪽. 쓰는 법은 Lane 과 같아요"""
+    def __init__(s, h, T, A, B, zo, lo, hi):
+        (xa, za), (xb, zb) = A, B; k = (xb - xa) / (zb - za); n = math.hypot(1, k); s.h, s.xo, s.lo, s.hi = h, zo, lo, hi
+        s.C = lambda z, d=0.: T(xa + (z - za) * k - d / n, z + d * k / n); o = np.array(s.C(zo)); e = np.array(s.C(zo + 1.)) - o; s.tE = e / np.hypot(*e); g = np.array(s.C(zo, 1.)) - o; s.nS = g / np.hypot(*g); s.nN, s.tW = -s.nS, -s.tE; s.FN, s.FS = Fr(o, s.tE, s.nS), Fr(o, s.tW, s.nN)
+    def fl(s, z, d=0.): return s.h.gy(*s.C(min(max(z, s.lo), s.hi), d))
+    def lines(s, a, b, *D): Lane.lines(s, a, b, *D)
+class Side:
+    """건물 앞줄 하나: 마주 본 사람의 왼쪽 끝 P → 오른쪽 끝 Q (항구 좌표). z = 0 이 벽, 앞(통로)이 +"""
+    def __init__(s, h, T, P, Q, key="x"):
+        k = "xz".index(key); a, b = np.array(T(*P)), np.array(T(*Q)); s.h, s.L = h, float(np.hypot(*(b - a))); t = (b - a) / s.L; s.f = Fr(a, t); s.t, s.n = t, s.f.n; s.u = lambda v: (v - P[k]) / (Q[k] - P[k]) * s.L; s.span = tuple(sorted((P[k], Q[k])))
+    def R(s, a, b): return tuple(sorted((s.u(a), s.u(b))))
+    def g(s, v, z=1.2): return s.h.gy(*s.f.uv(s.u(v), z))
+def bldg(h, p, strips, y, hh, col, mat, roof="#8b8c84", lift=2.4, up=True):
+    """시장 건물: 앞줄(strips = [(Side, 깊이, 가게 자리들), …])만 아래층을 비우고 나머지는 벽. p: 장면 좌표 도형. 바닥이 기울어도 가게마다 제 바닥에서 재고, 남는 틈은 벽띠로 메워요"""
+    G, D = h.W.G, h.W.D; core = p; m = M(shade(H(col), .3), mat); gl = lambda S, u: h.gy(*S.f.uv(u, .7)); hi = [gl(S, u) for S, _, _ in strips for u in (.3, S.L / 2, S.L - .3)]; top = max(hi + [y]) + lift + .02 if hi else y + lift
+    for S, dep, opens in strips: core = core.difference(Polygon([S.f.uv(*q) for q in ((-.6, .8), (S.L + .6, .8), (S.L + .6, -dep), (-.6, -dep))]))
+    for v in polys(core):
+        if v.area > 1.5: [h.W.F.quad(a, b, y - 1.4, top, M(col, mat), 0, seed=3) for fr, L_, a, b in (face(ring_cw(v), i) for i in range(len(ring_cw(v))))]
+    r = ring_cw(p); [h.W.F.quad(a, b, top, y + hh, M(col, mat), 0, seed=5) for fr, L_, a, b in (face(r, i) for i in range(len(r)))]; cap(G, p, y + hh, M(roof, "stucco")); h.W.raster.append((np.array(list(p.exterior.coords)[:-1], float), y + hh)); h.W.inside[len(h.W.raster) - 1] = y + .5
+    if hh > 5.9:                                                                                   # 지붕 둘레 턱, 옥탑, 지붕 위로 드러난 층의 창
+        [G.beam(V(a[0], y + hh + .22, a[1]), V(b[0], y + hh + .22, b[1]), .16, .5, m) for a, b in zip(r, list(r[1:]) + [r[0]])]; q = p.representative_point(); w = min(1.7, math.sqrt(p.area) * .22); g = Fr((q.x, q.y), np.array([1., 0.])); f_ = y + hh; p.contains(sbox(q.x - w, q.y - w, q.x + w, q.y + w)) and g.box(G, -w, w, f_, f_ + 2.3, -w, w, m)
+        for i in range(len(r)):
+            fr, L_, a, b = face(r, i); k = int((L_ - 1.0) / 2.7)
+            for v in np.arange(y + 6.1, y + hh - 1.5, 3.1):
+                for j in range(k): u = (j - (k - 1) / 2) * (L_ - .6) / max(k, 1); fr.box(D, u - .8, u + .8, v - .07, v + 1.37, .0, .04, PL("#d9d6cc"), skip="b"); fr.box(D, u - .73, u - .03, v, v + 1.3, .04, .05, PL("#3a464c"), skip="b"); fr.box(D, u + .03, u + .73, v, v + 1.3, .04, .05, PL("#46535a"), skip="b")
+    for S, dep, opens in strips:
+        f = S.f; x = 0.; O = sorted(S.R(*q) for q in opens)
+        for a, b in O + [(S.L, S.L)]:
+            if a - x > .03: f.box(G, max(x, 0), min(a, S.L), gl(S, (a + x) / 2) - .4, top, -dep, .0, m, skip="t")
+            if b - a > .1 and top - gl(S, (a + b) / 2) > lift + .03: f.box(G, a, b, gl(S, (a + b) / 2) + lift - .02, top, -.35, .0, m, skip="t")
+            x = max(x, b)
+        if up:
+            for u in np.arange(.15, S.L - .9, 1.75): e = min(u + 1.5, S.L - .2); w = gl(S, u + .7); f.box(D, u + .2, e, w + 3.72, w + 4.6, .0, .05, PL("#24262a"), skip="b"); f.box(D, u + .14, e + .06, w + 3.64, w + 3.72, .0, .09, PL("#5a5044"), skip="b"); f.box(D, (u + e) / 2 + .08, (u + e) / 2 + .12, w + 3.72, w + 4.6, .0, .07, PL("#6a5f50"), skip="b")
 class Lane:
     """시장 골목 한 토막(곧은 가운데 줄 A→B, 동서 자리 x 로 재요). FN·FS: 북쪽·남쪽 줄 벽 틀(u: 북 = x-xo, 남 = xo-x), z = -(가운데에서 잰 거리)"""
     def __init__(s, h, T, A, B, xo, lo, hi):
@@ -98,28 +132,30 @@ class Lane:
     def fl(s, x, d=0.): return s.h.gy(*s.C(min(max(x, s.lo), s.hi), d))
     def lines(s, a, b, *D):
         for i, d in enumerate(D): p, q = (s.C(a, d), s.C(b, d))[:: 1 if i % 2 else -1]; s.h.W.lines.append([round(p[0], 2), round(p[1], 2), round(math.atan2(-(q[1] - p[1]), q[0] - p[0]), 3), round(math.dist(p, q), 1)])
-def vault(h, L, X0, X1, NC, SC, LC, HW, OUT, col="#1c4634", so="#bdb29c", fa="#cdc8ba", fr="#d3d5d1", hs=4.45, ys=4.8, rise=1.2, ends=(1, 1), lamps=(), stepy=1.1, gapN=(), gapS=()):
-    """둥근 반투명 지붕의 아케이드: 기둥 두 줄 · 널 천장 · 활 모양 지붕판과 살. OUT: 널 천장이 뻗는 바깥 거리. gapN·gapS: 이음길이라 처마 밖 판을 빼는 구간"""
+def vault(h, L, X0, X1, NC, SC, LC, HW, OUT, col="#1c4634", so="#bdb29c", fa="#cdc8ba", fr="#d3d5d1", hs=4.45, ys=4.8, rise=1.2, ends=(1, 1), lamps=(), stepy=1.1, gapN=(), gapS=(), sh=0., eave=1.1):
+    """둥근 반투명 지붕의 아케이드: 기둥 두 줄 · 널 천장 · 활 모양 지붕판과 살. OUT: 널 천장이 뻗는 바깥 거리(수, 또는 (자리, 쪽) → 거리). gapN·gapS: 이음길이라 처마 밖 판을 빼는 구간
+    NC·SC: 기둥 자리, 또는 (자리, 가운데 줄에서의 거리). sh: 둥근 지붕이 가운데 줄에서 비낀 거리"""
+    OU = OUT if callable(OUT) else (lambda x, s_: OUT); NC, SC = ([(q if isinstance(q, tuple) else (q, LC)) for q in Q_] for Q_ in (NC, SC))
     W, G, D = h.W, h.W.G, h.W.D; gr, gd = PL(col), PL(shade(H(col), .15)); so, fa, fr_ = M(so, "vpanel"), PL(fa), PL(fr); C = L.C; P_ = lambda x, d, y: (lambda q: V(q[0], L.fl(x) + y, q[1]))(C(x, d)); up = lambda q: np.cross(q[1] - q[0], q[3] - q[0])[1] > 0
     for s, Q in ((-1, NC), (1, SC)):
-        for i, x in enumerate(Q):
-            q = C(x, s * LC); g = L.fl(x); cone_(G, *q, g - .2, .15, .15, hs + .2, gr, n=12); cone_(D, *q, g - .1, .19, .16, .3, gd, n=12); W.fences.append([round(q[0], 2), round(q[1], 2), .19, round(g - .4, 2), round(g + 4, 2)])
-            if i % 3 != 1: q = C(x + (.27 if i % 2 else -.27), s * (LC + .02)); cone_(D, *q, g - .05, .045, .045, hs, PL("#a8a49a"), n=8)
-    X = np.linspace(X0, X1, max(2, round((X1 - X0) / stepy)) + 1); nb = 12; P = [(-HW * math.cos(t), ys + rise * math.sin(t)) for t in np.linspace(0, math.pi, nb + 1)]
+        for i, (x, lc) in enumerate(Q):
+            q = C(x, s * lc); g = L.fl(x); cone_(G, *q, g - .2, .15, .15, hs + .2, gr, n=12); cone_(D, *q, g - .1, .19, .16, .3, gd, n=12); W.fences.append([round(q[0], 2), round(q[1], 2), .19, round(g - .4, 2), round(g + 4, 2)])
+            if i % 3 != 1: q = C(x + (.27 if i % 2 else -.27), s * (lc + .02)); cone_(D, *q, g - .05, .045, .045, hs, PL("#a8a49a"), n=8)
+    X = np.linspace(X0, X1, max(2, round((X1 - X0) / stepy)) + 1); nb = 12; P = [(sh - HW * math.cos(t), ys + rise * math.sin(t)) for t in np.linspace(0, math.pi, nb + 1)]
     for i, (a, b) in enumerate(zip(X, X[1:])):
         for s, gap in ((-1, gapN), (1, gapS)):
-            q = [P_(a, s * HW, hs), P_(b, s * HW, hs), P_(b, s * OUT, hs), P_(a, s * OUT, hs)]; G.quad(*(q[::-1] if up(q) else q), so); q = [P_(a, s * HW, hs - .02), P_(b, s * HW, hs - .02), P_(b, s * HW, ys + .05), P_(a, s * HW, ys + .05)]; G.quad(*(q if s < 0 else q[::-1]), fa); D.beam(P_(a, s * (HW - .05), hs + .1), P_(b, s * (HW - .05), hs + .1), .05, .05, LIT("#fbf6e6")) if i % 2 else None; D.beam(P_(a, s * HW, ys + .04), P_(b, s * HW, ys + .04), .1, .08, fa)
-            q = [P_(a, s * HW, hs + .12), P_(b, s * HW, hs + .12), P_(b, s * OUT, 5.02), P_(a, s * OUT, 5.02)]; G.quad(*(q if up(q) else q[::-1]), PL("#8f9698"))
+            q = [P_(a, sh + s * HW, hs), P_(b, sh + s * HW, hs), P_(b, s * OU(b, s), hs), P_(a, s * OU(a, s), hs)]; G.quad(*(q[::-1] if up(q) else q), so); q = [P_(a, sh + s * HW, hs - .02), P_(b, sh + s * HW, hs - .02), P_(b, sh + s * HW, ys + .05), P_(a, sh + s * HW, ys + .05)]; G.quad(*(q if s < 0 else q[::-1]), fa); D.beam(P_(a, (sh + s * (HW - .05)), hs + .1), P_(b, (sh + s * (HW - .05)), hs + .1), .05, .05, LIT("#fbf6e6")) if i % 2 else None; D.beam(P_(a, sh + s * HW, ys + .04), P_(b, sh + s * HW, ys + .04), .1, .08, fa)
+            q = [P_(a, sh + s * HW, hs + .12), P_(b, sh + s * HW, hs + .12), P_(b, s * OU(b, s), 5.02), P_(a, s * OU(a, s), 5.02)]; G.quad(*(q if up(q) else q[::-1]), PL("#8f9698"))
             if any(u < (a + b) / 2 < v for u, v in gap): continue
-            q = [P_(a, s * OUT, hs), P_(b, s * OUT, hs), P_(b, s * OUT, 5.0), P_(a, s * OUT, 5.0)]; G.quad(*(q if s > 0 else q[::-1]), PL("#4a4238")); q = [P_(a, s * OUT, 5.02), P_(b, s * OUT, 5.02), P_(b, s * (OUT + 1.1), 5.2), P_(a, s * (OUT + 1.1), 5.2)]; q = q if up(q) else q[::-1]; G.quad(*[v + V(0, .05, 0) for v in q], PL("#8f9698")); G.quad(*q[::-1], PL("#4f4a42"))
+            q = [P_(a, s * OU(a, s), hs), P_(b, s * OU(b, s), hs), P_(b, s * OU(b, s), 5.0), P_(a, s * OU(a, s), 5.0)]; G.quad(*(q if s > 0 else q[::-1]), PL("#4a4238")); q = [P_(a, s * OU(a, s), 5.02), P_(b, s * OU(b, s), 5.02), P_(b, s * (OU(b, s) + eave), 5.2), P_(a, s * (OU(a, s) + eave), 5.2)]; q = q if up(q) else q[::-1]; G.quad(*[v + V(0, .05, 0) for v in q], PL("#8f9698")); G.quad(*q[::-1], PL("#4f4a42"))
         for (d0, y0), (d1, y1) in zip(P, P[1:]): q = [P_(a, d0, y0), P_(b, d0, y0), P_(b, d1, y1), P_(a, d1, y1)]; q = q if up(q) else q[::-1]; G.quad(*[v + V(0, .03, 0) for v in q], PL("#e3e2d8")); G.quad(*q[::-1], SKYL("#eef2f1"))
         w = .11 if i % 6 == 0 else .032; [D.beam(P_(a, d0, y0 - w * .6), P_(a, d1, y1 - w * .6), w, w, fr_) for (d0, y0), (d1, y1) in zip(P, P[1:])]
     for d, y in P[2:-1:2]: [D.beam(P_(a, d, y - .025), P_(b, d, y - .025), .03, .03, fr_) for a, b in zip(X[::6], list(X[6::6]) + [X[-1]]) if b - a > .1]
     for x, e in zip((X0, X1), ends):
-        if e: [D.beam(P_(x, d0, y0), P_(x, d1, y1), .16, .16, fa) for (d0, y0), (d1, y1) in zip(P, P[1:])]; D.beam(P_(x, -HW, ys), P_(x, HW, ys), .09, .09, fr_); D.beam(P_(x, 0, ys), P_(x, 0, ys + rise), .06, .06, fr_)
-    for x in lamps: q = C(x); g = L.fl(x); D.beam(P_(x, 0, ys + rise), P_(x, 0, 5.35), .03, .03, PL("#6a6048")); cone_(D, q[0], q[1], g + 5.05, .24, .1, .3, PL("#8f8a7c"), n=10); cone_(D, q[0], q[1], g + 5.0, .1, .16, .06, LIT("#f6f0dc"), n=10)
+        if e: [D.beam(P_(x, d0, y0), P_(x, d1, y1), .16, .16, fa) for (d0, y0), (d1, y1) in zip(P, P[1:])]; D.beam(P_(x, sh - HW, ys), P_(x, sh + HW, ys), .09, .09, fr_); D.beam(P_(x, sh, ys), P_(x, sh, ys + rise), .06, .06, fr_)
+    for x in lamps: q = C(x, sh); g = L.fl(x); D.beam(P_(x, sh, ys + rise), P_(x, sh, 5.35), .03, .03, PL("#6a6048")); cone_(D, q[0], q[1], g + 5.05, .24, .1, .3, PL("#8f8a7c"), n=10); cone_(D, q[0], q[1], g + 5.0, .1, .16, .06, LIT("#f6f0dc"), n=10)
     for s, Q in ((-1, NC), (1, SC)):
-        for a, b in zip(Q[::2], Q[2::2]): m_ = (a + b) / 2; [D.beam(P_(u, s * (LC + .12), y), P_(v, s * (LC + .12), z), .012, .012, PL("#2c2a26")) for u, v, y, z in ((a, m_, 4.05, 3.86), (m_, b, 3.86, 4.05))]
+        for (a, la), (b, lb) in zip(Q[::2], Q[2::2]): m_ = (a + b) / 2; lm = (la + lb) / 2; [D.beam(P_(u, s * (lu + .12), y), P_(v, s * (lv + .12), z), .012, .012, PL("#2c2a26")) for u, v, y, z, lu, lv in ((a, m_, 4.05, 3.86, la, lm), (m_, b, 3.86, 4.05, lm, lb))]
 def rowwall(h, L, side, LW, dep, opens, B, lift=2.4):
     """가게 줄의 벽: 가게 자리(opens)만 비우고 위는 벽과 어두운 위층 창. B: [(x0, x1, 빛깔, 재질, 높이), …]"""
     G, D = h.W.G, h.W.D; f = L.FN if side < 0 else L.FS; U_ = (lambda x: x - L.xo) if side < 0 else (lambda x: L.xo - x)
