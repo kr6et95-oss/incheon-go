@@ -268,7 +268,7 @@ class Hand:
             seg = [((a[0], a[1]), (b[0], b[1]), a[2:], b[2:]) for a, b in zip(Q, Q[1:]) if math.dist(a[:2], b[:2]) < 1.3 and all(q.Z.distance(Point(a[0], a[1])) > .5 for q in MATES if q is not s)]
         for a, b, (h0, k0), (h1, k1) in seg:
             if max(abs(h0 - k0), abs(h1 - k1)) < gap or BU.contains(Point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)): continue
-            y = [min(h0, k0) - .3, min(h1, k1) - .3, max(h1, k1) + .02, max(h0, k0) + .02]; q = [V(a[0], y[0], a[1]), V(b[0], y[1], b[1]), V(b[0], y[2], b[1]), V(a[0], y[3], a[1])]; G.quad(*q, c); G.quad(*q[::-1], c); n += 1
+            y = [min(h0, k0) - .3, min(h1, k1) - .3, max(h1, k1) + .02, max(h0, k0) + .02]; q = [V(a[0], y[0], a[1]), V(b[0], y[1], b[1]), V(b[0], y[2], b[1]), V(a[0], y[3], a[1])]; e = np.array([-(b[1] - a[1]), b[0] - a[0]]) / (math.dist(a[:2], b[:2]) + 1e-9) * .02; G.quad(*[V(v[0] + e[0], v[1], v[2] + e[1]) for v in q], c); G.quad(*[V(v[0] - e[0], v[1], v[2] - e[1]) for v in q[::-1]], c); n += 1      # 앞뒤 면을 4 cm 벌려요(같은 자리에 겹치면 자글거려요)
         return n
     # ── 길가의 작은 물건 ──
     def chain(s, L, col="#dfe5ea", h=.5):
@@ -304,7 +304,7 @@ class Hand:
     # ── 저장 ──
     def parts(s, packs, nodes, tile=90.0):
         """이 구역의 모형 조각들과 자료(extras)"""
-        W = s.W; b = s.Z.bounds; sky = Sky(b[0] - 5, b[1] - 5, b[2] + 5, b[3] + 5, .6); sky.ground(s.hf); [sky.add(r, t) for r, t in W.raster]; G2 = take_foliage(W.G); D2 = take_foliage(W.D); GN2 = take_foliage(W.GN); K.fit_walls(W.F, s.hf); z = s.name
+        W = s.W; b = s.Z.bounds; sky = Sky(b[0] - 5, b[1] - 5, b[2] + 5, b[3] + 5, .6); sky.ground(s.hf); [sky.add(r, t) for r, t in W.raster]; G2 = take_foliage(W.G); D2 = take_foliage(W.D); GN2 = take_foliage(W.GN); K.fit_walls(W.F, s.hf); z = s.name; apart(W.F, W.G, W.D)
         n = [pack_mesh(s.GF, sky, tile, f"town-land-{z}", packs, nodes), pack_mesh(s.GO, sky, 180, f"town-nowalk-land-{z}", packs, nodes), pack_mesh(G2, sky, tile, f"town-solid-{z}", packs, nodes), pack_mesh(GN2, sky, 180, f"town-nowalk-far-{z}", packs, nodes), pack_mesh(D2, sky, 60, f"town-nowalk-fine-{z}", packs, nodes), pack_mesh(s.PN, sky, tile, f"town-nowalk-pane-{z}", packs, nodes), pack_facades(W.F, sky, tile, f"town-wall-{z}", packs, nodes), pack_facades(W.FN, sky, 180, f"town-nowalk-farwall-{z}", packs, nodes)]
         fol = {k: [[round(float(q), 2) if isinstance(q, (int, float, np.floating)) else q for q in p] for p in v] for k, v in FOLIAGE.items() if v}; [FOLIAGE[k].clear() for k in FOLIAGE]; print(z, "세모(바닥·먼바닥·물건·먼물건·잔손질·유리·벽·먼벽)", n, "간판", len(W.signs), "나무", len(fol.get("trees", [])), "덤불", len(fol.get("bushes", [])))
         gi = Mesh()
@@ -313,6 +313,37 @@ class Hand:
                 for t in shapely.constrained_delaunay_triangles(q.simplify(.05)).geoms: o = len(gi.p); c = list(t.exterior.coords)[:3]; gi.p += [V(x, y, zz) for x, zz in c]; gi.c += [PL("#808080")] * 3; gi.i += [o, o + 1, o + 2]
         pack_mesh(gi, sky, 180, f"town-nowalk-inside-{z}", packs, nodes)
         return {"signs": W.signs, "fences": W.fences, "foliage": fol, "lines": [l if len(l) > 4 else [*l, round(float(s.gy(l[0], l[1])), 2)] for l in W.lines], "night": {"glow": {"lamp": W.lamps, "shop": W.shopglow, "ball": getattr(W, "balls", []), "red": getattr(W, "lamps_red", [])}}, **({"parked": W.parked} if W.parked else {}), **({"vendors": s.vendors} if getattr(s, "vendors", None) else {}), **({"hall": s.hall} if getattr(s, "hall", None) else {})}
+def apart(F, *solid):
+    """같은 자리에 겹친 두 벽(큰 건물 벽과 그 안에 든 작은 채의 벽)은 서로 자글거려요: 큰 벽에 다 덮이는 작은 벽은 빼고, 일부만 겹치면 작은 쪽을 1.4 cm 안으로 넣어요. 물건 면과 겹친 유리는 1.2 cm 앞으로"""
+    n = len(F.P)
+    if not n: return
+    P = np.array([[[float(v) for v in p[:3]] for p in q] for q in F.P]); nn = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); A = np.linalg.norm(nn, axis=1); nn /= A[:, None] + 1e-12; ok = (np.abs(nn[:, 1]) < .02) & (A > .01); d = (P.mean(1) * nn).sum(1); t = np.c_[-nn[:, 2], nn[:, 0]]
+    ang = np.degrees(np.arctan2(nn[:, 2], nn[:, 0])); box = lambda i, tt: ((P[i][:, [0, 2]] @ tt).min(), (P[i][:, [0, 2]] @ tt).max(), P[i][:, 1].min(), P[i][:, 1].max()); H = {}
+    for i in np.flatnonzero(ok): H.setdefault((int(round(ang[i] / 2)) % 180, int(math.floor(d[i] / .05))), []).append(i)
+    ar = lambda b: (b[1] - b[0]) * (b[3] - b[2]); drop, sh = set(), {}
+    for i in np.flatnonzero(ok):
+        k0, k1 = int(round(ang[i] / 2)) % 180, int(math.floor(d[i] / .05))
+        for j in (v for a_ in (-1, 0, 1) for b_ in (-1, 0, 1) for v in H.get(((k0 + a_) % 180, k1 + b_), ())):
+            if j <= i or i in drop or j in drop or nn[i] @ nn[j] < .9998 or abs((P[j].mean(0) - P[i].mean(0)) @ nn[i]) > .008: continue
+            a, b = box(i, t[i]), box(j, t[i]); w, h = min(a[1], b[1]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[2], b[2])
+            if w < .05 or h < .05: continue
+            s_, big = (i, j) if ar(a) < ar(b) else (j, i)
+            if w * h > .97 * min(ar(a), ar(b)): drop.add(s_)
+            else: sh[s_] = min(sh.get(s_, 0), sh.get(big, 0) - .014)
+    m = 0
+    for S in solid:
+        if not len(S.i): continue
+        Q = np.asarray(S.p, float)[np.asarray(S.i, int).reshape(-1, 3)]; q = np.cross(Q[:, 1] - Q[:, 0], Q[:, 2] - Q[:, 0]); L = np.linalg.norm(q, axis=1); q = q / (L[:, None] + 1e-12); e = np.flatnonzero((np.abs(q[:, 1]) < .02) & (L > .3)); g = {}
+        for k in e: g.setdefault((int(round(math.degrees(math.atan2(q[k, 2], q[k, 0])) / 2)) % 180, int(math.floor((Q[k, 0] @ q[k]) / .05))), []).append(k)
+        for i in np.flatnonzero(ok):
+            if i in drop or A[i] > 12: continue
+            k0, k1 = int(round(ang[i] / 2)) % 180, int(math.floor(d[i] / .05)); c = P[i].mean(0)
+            for k in (v for a_ in (-1, 0, 1) for b_ in (-1, 0, 1) for v in g.get(((k0 + a_) % 180, k1 + b_), ())):
+                if q[k] @ nn[i] > .9998 and abs((c - Q[k, 0]) @ q[k]) < .006 and (np.abs(Q[k].min(0) - .01 <= c) & (c <= Q[k].max(0) + .01)).all(): sh[i] = .012; m += 1; break
+    for i, v in sh.items(): F.P[i] = [type(p)((p[0] + nn[i, 0] * v, p[1], p[2] + nn[i, 2] * v)) if isinstance(p, (list, tuple)) else p + nn[i] * v for p in F.P[i]]
+    if drop:
+        for a in ("P", "UV", "S", "C"): l = getattr(F, a); l[:] = [v for i, v in enumerate(l) if i not in drop]
+    print("겹친 벽: 뺀 것", len(drop), "비킨 것", len(sh), "유리", m)
 def vbuf(P):
     """마디마다 폭이 다른 길: [(x, z, 왼쪽 폭, 오른쪽 폭), …] (한 폭이면 반씩). 왼쪽 = 진행 방향 왼손 쪽"""
     q = [(p[0], p[1], p[2] / 2, p[2] / 2) if len(p) == 3 else p for p in P]; c = np.array([v[:2] for v in q], float); T = np.gradient(c, axis=0); T /= np.linalg.norm(T, axis=1)[:, None]; N = np.c_[T[:, 1], -T[:, 0]]; return Polygon(np.r_[c + N * np.array([v[2] for v in q])[:, None], (c - N * np.array([v[3] for v in q])[:, None])[::-1]]).buffer(0)
@@ -367,11 +398,12 @@ def merge(a, b):
     return a
 def rim(packs, nodes, f):
     """울타리에 걸쳐 잘린 옛 땅 세모의 바깥쪽 조각(cut.py 가 적어 둔 것): 옛 빛깔·그늘 그대로 넣어요"""
-    if not os.path.exists(f): return
-    r = np.load(f)["r"].astype(float)
+    if not isinstance(f, np.ndarray) and not os.path.exists(f): return
+    r = f if isinstance(f, np.ndarray) else np.load(f)["r"].astype(float)
     if not len(r): return
-    P = r[:, :9].reshape(-1, 3, 3); C = r[:, 9:13]; n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); n /= np.linalg.norm(n, axis=1)[:, None] + 1e-12; Q, c, st, size = K._quant(P.reshape(-1, 3)); Cb = np.repeat(np.round(C).astype(np.uint8), 3, 0); Nb = np.concatenate([np.round(np.repeat(n, 3, 0) * 127).astype(np.int8), np.zeros((len(Q), 1), np.int8)], 1)
-    _, fi, inv = np.unique(np.concatenate([Q, Cb, Nb], 1).astype(np.int32), axis=0, return_index=True, return_inverse=True); packs.append((Q[fi], Cb[fi], [inv.reshape(-1, 3)], [0], c, st, size, Nb[fi])); nodes.append({"name": "town-land-rim", "mesh": len(packs) - 1, "translation": c.tolist(), "scale": [st] * 3}); print("가장자리 조각", len(P))
+    if r.shape[1] > 13 and r[:, 13].any() and not r[:, 13].all(): [rim(packs, nodes, r[r[:, 13] == v]) for v in (0, 1)]; return
+    solid = r.shape[1] > 13 and bool(r[0, 13]); P = r[:, :9].reshape(-1, 3, 3); C = r[:, 9:13]; n = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); n /= np.linalg.norm(n, axis=1)[:, None] + 1e-12; Q, c, st, size = K._quant(P.reshape(-1, 3)); Cb = np.repeat(np.round(C).astype(np.uint8), 3, 0); Nb = np.concatenate([np.round(np.repeat(n, 3, 0) * 127).astype(np.int8), np.zeros((len(Q), 1), np.int8)], 1)
+    _, fi, inv = np.unique(np.concatenate([Q, Cb, Nb], 1).astype(np.int32), axis=0, return_index=True, return_inverse=True); packs.append((Q[fi], Cb[fi], [inv.reshape(-1, 3)], [0], c, st, size, Nb[fi])); nodes.append({"name": "town-solid-rim" if solid else "town-land-rim", "mesh": len(packs) - 1, "translation": c.tolist(), "scale": [st] * 3}); print("가장자리 조각", len(P))
 def save(path, name, zones, rimf=None):
     packs, nodes, ex = [], [], {}
     for h in zones: merge(ex, h.parts(packs, nodes))

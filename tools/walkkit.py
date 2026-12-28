@@ -685,7 +685,7 @@ def cannon_small(m, x, y, z, yaw, scale=1.0):
     for u in (-0.6, 0.6): m.beam(P(u, -0.3, 0.45), P(u, 0.3, 0.45), 0.08 * k, 0.08 * k, wood)
     tube(m, [P(-0.75, 0, 0.66), P(0.2, 0, 0.66), P(0.95, 0, 0.66)], [0.16 * k, 0.14 * k, 0.11 * k], bronze, n=10)
     m.box(tuple(P(-0.45, 0, 0.6)), (0.35 * k, 0.24 * k, 0.26 * k), shade(bronze, 0.2), yaw=yaw)   # 자포(약실)
-    m.beam(P(-0.9, 0, 0.7), P(-1.25, 0, 0.82), 0.04 * k, 0.04 * k, wood)                     # 손잡이
+    m.beam(P(-0.7, 0, 0.66), P(-1.25, 0, 0.82), 0.04 * k, 0.04 * k, wood)                      # 손잡이(포신 끝에 박혀 있어요)
 
 
 def chain_fence(m, pts, y_fn, col=None, h=0.55):

@@ -186,7 +186,13 @@ function watchAvatars(room) {
   const fb = room.fb, all = fb.ref(fb.db, `avatars/${room.code}`);
   const on = (s) => { if (s.key !== room.uid) room.emit("avatar", s.key, AV_RE.test(String(s.val() || "")) ? s.val() : ""); };
   room.unsubs.push(fb.onChildAdded(all, on, () => {}), fb.onChildChanged(all, on, () => {}),
-    fb.onChildRemoved(all, (s) => { if (s.key !== room.uid) room.emit("avatar", s.key, ""); }, () => {}));
+    fb.onChildRemoved(all, (s) => { if (s.key !== room.uid) room.emit("avatar", s.key, ""); else if (room.av) keepMine(room, () => { room.avOD = false; putAvatar(room); }, "tAv"); }, () => {}));
+}
+// 와이파이가 잠깐 끊겼다 이어지면, 서버는 '옛 연결이 끊겼다'는 것을 한참 뒤에야 알고 그때 내 자리를 지워요(이미 새 연결로 들어와 있어도).
+// 가만히 서 있으면 자리를 다시 보내지 않아서 친구들 화면에서 사라진 채로 남았어요 → 내 자리가 지워졌는데 나는 나간 적이 없으면 곧바로 다시 올려요
+function keepMine(room, put, slot) {
+  if (room.left || room.shut) return; room.backs = (room.backs || 0) + 1; const wait = Math.min(600 * 1.6 ** Math.min(room.backs - 1, 6), 8000) + Math.random() * 300;
+  clearTimeout(room[slot]); room[slot] = setTimeout(() => { if (!room.left && !room.shut) put(); }, wait); clearTimeout(room.backT); room.backT = setTimeout(() => { room.backs = 0; }, 30000);
 }
 function putAvatar(room) {
   if (room.left || !room.fb) return;
@@ -229,9 +235,9 @@ class FirebaseRoom extends Emitter {
     const players = this.r("players");
     u.push(fb.onChildAdded(players, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, s.val(), true); }));
     u.push(fb.onChildChanged(players, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, s.val(), false); }));
-    u.push(fb.onChildRemoved(players, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, null); }));
+    u.push(fb.onChildRemoved(players, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, null); else keepMine(this, () => { fb.onDisconnect(meRef).remove(); fb.set(meRef, this.me).catch(() => {}); }, "tMe"); }));
     u.push(fb.onValue(this.r("state"), (s) => this.emit("state", s.val())));
-    u.push(fb.onValue(this.r("open"), (s) => this.emit("open", s.val() === true)));
+    u.push(fb.onValue(this.r("open"), (s) => { this.shut = s.val() !== true; this.emit("open", s.val() === true); }));
     const onReact = (s) => { const v = s.val(); if (s.key !== this.uid && v && Number(v.t) > this.joinedAt - 3000 + this.offset) this.emit("react", s.key, v.e); };
     u.push(fb.onChildAdded(this.r("reacts"), onReact)); u.push(fb.onChildChanged(this.r("reacts"), onReact));
     // 선생님 방송: 켜짐/꺼짐과 목소리 묶음(16자리를 돌려 가며 덮어써요). 선생님은 자기 목소리를 받지 않아요.
@@ -329,8 +335,8 @@ class FirebaseWalk extends Emitter {
     watchAvatars(this);
     u.push(fb.onChildAdded(all, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, s.val(), true); }));
     u.push(fb.onChildChanged(all, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, s.val(), false); }));
-    u.push(fb.onChildRemoved(all, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, null); }));
-    u.push(fb.onValue(openRef, (s) => this.emit("open", s.val() === true)));
+    u.push(fb.onChildRemoved(all, (s) => { if (s.key !== this.uid) this.emit("peer", s.key, null); else keepMine(this, () => { bye(); fb.set(this.meRef, this.me).catch(() => {}); }, "tMe"); }));
+    u.push(fb.onValue(openRef, (s) => { this.shut = s.val() !== true; this.emit("open", s.val() === true); }));
     u.push(fb.onValue(fb.ref(fb.db, ".info/serverTimeOffset"), (s) => { this.offset = Number(s.val()) || 0; }));
     // 배경 음악: 선생님이 고른 유튜브 음악 하나를 학급 코드 전체(모든 장소)가 같이 들어요 (walks/{코드}/music = { id, at })
     u.push(fb.onValue(fb.ref(fb.db, `walks/${this.code}/music`), (s) => { this.music = s.val() || null; this.emit("music", this.music); }, () => this.emit("music", null)));
@@ -341,7 +347,7 @@ class FirebaseWalk extends Emitter {
     this.moreRef = fb.ref(fb.db, `walks/${this.code}/more/${this.place}/${this.uid}`);
     const onMore = (s) => { if (s.key !== this.uid) this.emit("more", s.key, s.val()); };
     u.push(fb.onChildAdded(moreAll, onMore, () => {})); u.push(fb.onChildChanged(moreAll, onMore, () => {}));
-    u.push(fb.onChildRemoved(moreAll, (s) => { if (s.key !== this.uid) this.emit("more", s.key, null); }, () => {}));
+    u.push(fb.onChildRemoved(moreAll, (s) => { if (s.key !== this.uid) this.emit("more", s.key, null); else if (this.mine) keepMine(this, () => { this.moreOD = false; this.sendMore(this.mine); }, "tMore"); }, () => {}));
     // 모두 모여: walks/{코드}/call/{장소} = { x, y, z, t } (선생님 자리)
     u.push(fb.onValue(fb.ref(fb.db, `walks/${this.code}/call/${this.place}`), (s) => this.emit("call", s.val()), () => {}));
     // 선생님 방송: walks/{코드}/voice (아트홀 방송과 같은 방식, 학급 코드 전체). 선생님은 자기 목소리를 받지 않아요.

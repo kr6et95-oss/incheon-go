@@ -31,7 +31,7 @@ def find(P, C):
     return out
 def body(P, v, R=.62):
     """머리 v 의 사람을 이루는 세모 번호: 머리에서 시작해 맞닿은 작은 조각을 모아요(바닥·벽처럼 큰 조각은 빼요)"""
-    c = P.mean(1); q = np.flatnonzero((np.hypot(c[:, 0] - v[0], c[:, 2] - v[2]) < R + .3) & (c[:, 1] > v[1] - 1.75) & (c[:, 1] < v[1] + .5)); T = P[q]; V, inv = np.unique(np.round(T.reshape(-1, 3), 3), axis=0, return_inverse=True); inv = inv.reshape(-1, 3)
+    c = P.mean(1); q = np.flatnonzero((np.hypot(c[:, 0] - v[0], c[:, 2] - v[2]) < R + .3) & (c[:, 1] > v[1] - 1.75) & (c[:, 1] < v[1] + .75)); T = P[q]; V, inv = np.unique(np.round(T.reshape(-1, 3), 3), axis=0, return_inverse=True); inv = inv.reshape(-1, 3)
     l = link(len(V), np.r_[inv[:, :2], inv[:, 1:]])[inv[:, 0]]; part = {}
     for k in np.unique(l):
         t = T[l == k]; a, b = t.min((0, 1)), t.max((0, 1)); h = b - a
@@ -43,4 +43,5 @@ def body(P, v, R=.62):
         for k in list(todo):
             a2, b2, t2 = part[k]
             if (np.maximum(a - b2, a2 - b) < .03).all() and (((a2 >= a - .03) & (b2 <= b + .03)).all() or tr.query(t2)[0].min() < .07 or np.hypot(*((a2 + b2) / 2 - v)[[0, 2]]) < .24): have.append(k); todo.discard(k)
-    return q[np.isin(l, have)], [part[k][:2] for k in have]
+    top = [k for k in np.unique(l) if k not in have for t in [T[l == k]] for a, b in [(t.min((0, 1)), t.max((0, 1)))] if max(b[0] - a[0], b[2] - a[2]) < .6 and np.hypot(*((a + b) / 2 - v)[[0, 2]]) < .32 and a[1] > v[1] - .2 and b[1] < v[1] + .75]      # 정수리·모자 꼭대기처럼 얇아서 빠졌던 조각(사람을 걷고 나면 공중에 검은 접시로 남았어요)
+    return q[np.isin(l, have + top)], [part[k][:2] for k in have]

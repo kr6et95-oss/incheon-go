@@ -28,6 +28,7 @@ CY = lambda x: float(np.interp(x, (815, 830, 850, 870, 885, 893), (-18.75, -18.8
 _ax = lambda z: 905.9 + (466.25 - z) * .5                                          # 우현로 가운데쯤
 CTL = [(*T(_ax(z) + d, z + d * .5), RY(z)) for z in range(402, 488, 7) for d in (-7, 0, 7, 13)] + [(*C(x, d), CY(x)) for x in range(816, 893, 6) for d in (-3.6, 0, 3.6)] + [(*T(906, 424.2), -17.75)]
 INPO = ("#8f2a30", "#f0b43a")
+GONE = [([(-129.5, -64.0), (-133.0, -54.0), (-129.6, -52.6), (-124.9, -43.4), (-121.0, -50.3), (-117.6, -59.4)], [(*T(x, z), y) for x, z, y in ((906, 412, -17.4), (922, 412, -17.4), (914, 426, -17.85))])]      # 자리가 어긋난 옛 네거리 건물(답동 모형에 있던 것): 울타리 밖으로 반쪽이 남아 있었어요
 
 def build():
     h = Hand("m1", ZONE, CTL, seed=4545, join="dapdong_market1", smooth=.15); W = h.W; PO = lambda *q: Polygon(TP(q))
@@ -133,6 +134,7 @@ def gate(h, A, L, y0, y1):
 NCOL = (817.6, 820.1, 824.0, 828.5, 831.9, 836.8, 839.3, 843.9, 848.3, 852.4, 857.6, 860.8, 863.4, 867.2, 871.7, 875.0, 880.5, 884.4, 888.3); SCOL = (817.2, 822.0, 826.2, 829.2, 834.1, 838.5, 842.0, 846.8, 850.9, 855.0, 859.0, 863.7, 865.6, 870.7, 874.4, 878.0, 882.8, 886.0, 889.6)
 LC, LS, LW, HW = 2.45, 2.71, 3.9, 1.7                                                  # 가운데에서: 기둥 · 간판 앞면 · 가게 벽 · 둥근 지붕 반폭
 FN = Fr(C(850.), tE, nS); FS = Fr(C(850.), tW, nN)                                     # 북쪽 줄 틀(u = x-850), 남쪽 줄 틀(u = 850-x). z = -(가운데에서 잰 거리)
+FN.wall = FS.wall = -LW
 def fl(h, x, d=0.): return h.gy(*C(min(max(x, 817.), 891.), d))
 def arcade(h):
     W, G, D = h.W, h.W.G, h.W.D; gr, gd, st = PL("#cf7f97"), PL("#b56a82"), PL("#c98a9c"); gu = PL("#1c4634"); so, fa, fr_ = M("#b7ab95", "vpanel"), PL("#cdc8ba"), PL("#d3d5d1"); X0, X1 = 816.6, 892.4; P_ = lambda x, d, y: (lambda q: V(q[0], fl(h, x) + y, q[1]))(C(x, d)); hs, ys, rise = 4.45, 4.8, 1.2
@@ -146,7 +148,7 @@ def arcade(h):
             q = [P_(a, s * HW, hs), P_(b, s * HW, hs), P_(b, s * 3.15, hs), P_(a, s * 3.15, hs)]; q = q if s < 0 else q[::-1]; G.quad(*q[::-1] if np.cross(q[1] - q[0], q[3] - q[0])[1] > 0 else q, so)      # 밝은 나무빛 널 천장(아래를 봐요)
             q = [P_(a, s * HW, hs - .02), P_(b, s * HW, hs - .02), P_(b, s * HW, ys + .05), P_(a, s * HW, ys + .05)]; G.quad(*(q if s < 0 else q[::-1]), fa); D.beam(P_(a, s * (HW - .05), hs + .1), P_(b, s * (HW - .05), hs + .1), .05, .05, LIT("#fbf6e6")) if i % 2 else None; D.beam(P_(a, s * HW, ys + .04), P_(b, s * HW, ys + .04), .1, .08, fa)
             q = [P_(a, s * 3.15, hs), P_(b, s * 3.15, hs), P_(b, s * 3.15, 5.0), P_(a, s * 3.15, 5.0)]; G.quad(*(q if s > 0 else q[::-1]), PL("#4a4238"))
-            q = [P_(a, s * 3.15, 5.02), P_(b, s * 3.15, 5.02), P_(b, s * 4.3, 5.2), P_(a, s * 4.3, 5.2)]; q = q if np.cross(q[1] - q[0], q[3] - q[0])[1] > 0 else q[::-1]; G.quad(*q, PL("#8f9698")); G.quad(*q[::-1], PL("#4f4a42")); q = [P_(a, s * HW, hs + .12), P_(b, s * HW, hs + .12), P_(b, s * 3.15, 5.02), P_(a, s * 3.15, 5.02)]; q = q if np.cross(q[1] - q[0], q[3] - q[0])[1] > 0 else q[::-1]; G.quad(*q, PL("#8f9698"))
+            q = [P_(a, s * 3.15, 5.02), P_(b, s * 3.15, 5.02), P_(b, s * 4.3, 5.2), P_(a, s * 4.3, 5.2)]; q = q if np.cross(q[1] - q[0], q[3] - q[0])[1] > 0 else q[::-1]; G.quad(*[v + V(0, .05, 0) for v in q], PL("#8f9698")); G.quad(*q[::-1], PL("#4f4a42")); q = [P_(a, s * HW, hs + .12), P_(b, s * HW, hs + .12), P_(b, s * 3.15, 5.02), P_(a, s * 3.15, 5.02)]; q = q if np.cross(q[1] - q[0], q[3] - q[0])[1] > 0 else q[::-1]; G.quad(*q, PL("#8f9698"))
         for (d0, y0), (d1, y1) in zip(P, P[1:]): q = [P_(a, d0, y0), P_(b, d0, y0), P_(b, d1, y1), P_(a, d1, y1)]; q = q if np.cross(q[1] - q[0], q[3] - q[0])[1] > 0 else q[::-1]; G.quad(*[v + V(0, .03, 0) for v in q], PL("#e3e2d8")); G.quad(*q[::-1], SKYL("#eef2f1"))
         big = i % 6 == 0; w = .11 if big else .032; [D.beam(P_(a, d0, y0 - w * .6), P_(a, d1, y1 - w * .6), w, w, fr_) for (d0, y0), (d1, y1) in zip(P, P[1:])]
     for d, y in P[2:-1:2]: [D.beam(P_(a, d, y - .025), P_(b, d, y - .025), .03, .03, fr_) for a, b in zip(X[::6], list(X[6::6]) + [X[-1]])]

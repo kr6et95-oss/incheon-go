@@ -46,10 +46,12 @@ def bags(m, f, u0, u1, zs, y, cols, k0=0, p=.34):
     for j, (z, dy) in enumerate(zs):
         for i in range(int((u1 - u0) / p)):
             r = rnd(k0 + i * 5 + j * 17); u = u0 + p * (i + .5); w, hh = .13 + .05 * r, .2 + .1 * rnd(k0 + i + j * 9); c = PL(cols[int(r * 7.77) % len(cols)]); slab(m, f, u - w, u + w, y + dy, y + dy + hh, z - .07, z + .07, c); [m.beam(f.p(u + a, y + dy + hh, z), f.p(u + a * .5, y + dy + hh + .12, z), .02, .02, shade(c, .3)) for a in (-w * .7, w * .7)]
+CEIL = 4.42                                                                             # 아케이드 널 천장 높이(바닥에서)
+def cord(h, q, y, up): return max(y + up, h.gy(*q) + CEIL)                              # 매단 등의 줄은 천장까지(공중에 뜬 것처럼 보이지 않게)
 def globe(h, f, u, y, z, r=.11, up=.9):
     """검은 갓에 우윳빛 유리 등"""
-    D = h.W.D; q = f.uv(u, z); D.beam(f.p(u, y + r, z), f.p(u, y + up, z), .014, .014, PL("#2c2e30")); cone_(D, *q, y + r * .55, r * 1.25, r * .4, r * .7, PL("#3c3630"), n=10); cone_(D, *q, y - r * .5, r * .75, r, r * .55, LIT("#fff2d2"), n=10); cone_(D, *q, y - r, r * .3, r * .75, r * .5, LIT("#fff2d2"), n=10); cone_(D, *q, y + r * .05, r, r * .9, r * .5, LIT("#fff2d2"), n=10)
-def bulb(h, f, u, y, z, up=.7): D = h.W.D; q = f.uv(u, z); D.beam(f.p(u, y, z), f.p(u, y + up, z), .012, .012, PL("#2c2e30")); cone_(D, *q, y - .02, .03, .03, .06, PL("#8a8478"), n=6); cone_(D, *q, y - .13, .025, .05, .11, LIT("#fff4dc"), n=8)
+    D = h.W.D; q = f.uv(u, z); D.beam(f.p(u, y + r, z), f.p(u, cord(h, q, y, up), z), .014, .014, PL("#2c2e30")); cone_(D, *q, y + r * .55, r * 1.25, r * .4, r * .7, PL("#3c3630"), n=10); cone_(D, *q, y - r * .5, r * .75, r, r * .55, LIT("#fff2d2"), n=10); cone_(D, *q, y - r, r * .3, r * .75, r * .5, LIT("#fff2d2"), n=10); cone_(D, *q, y + r * .05, r, r * .9, r * .5, LIT("#fff2d2"), n=10)
+def bulb(h, f, u, y, z, up=.7): D = h.W.D; q = f.uv(u, z); D.beam(f.p(u, y, z), f.p(u, cord(h, q, y, up), z), .012, .012, PL("#2c2e30")); cone_(D, *q, y - .02, .03, .03, .06, PL("#8a8478"), n=6); cone_(D, *q, y - .13, .025, .05, .11, LIT("#fff4dc"), n=8)
 def showcase(m, f, u0, u1, z0, z1, y, food, base="#a09e98", hh=1.22):
     """스테인리스 유리 진열장: 아래는 스텐, 위는 유리 틀 안에 쟁반 두 단"""
     st = PL("#c6c4bc"); slab(m, f, u0, u1, y + .08, y + .72, z0, z1, base, top="#dbd9d2"); [slab(m, f, u - .02, u + .02, y + .72, y + hh, z - .02, z + .02, st) for u in (u0 + .02, u1 - .02) for z in (z0 + .02, z1 - .02)]; slab(m, f, u0, u1, y + hh, y + hh + .03, z0, z1, "#b8c6c8", skip=""); n = max(1, round((u1 - u0) / .42)); w = (u1 - u0 - .08) / n
@@ -78,7 +80,8 @@ def shutter(h, f, u0, u1, y, y1, z, col, bands=()):
 KENN = tuple((v0 + k * .075, c) for v0 in (.62, 1.55) for k, c in enumerate(("#2c6684", "#d9a72e", "#b8301f")))        # 회색 셔터의 빨강·노랑·청록 줄
 def sgnb(h, f, u0, u1, y0, y1, z, bg, T_=(), th=.14, tilt=0., edge=None, inpo=None):
     """상자 간판. T_: [(글, 빛깔, u, v, 너비, 높이), …] — u·v 는 간판 가운데에서(−.5~.5), 너비·높이도 간판에 대한 비"""
-    D = h.W.D; f_ = f; slab(D, f, u0, u1, y0, y1, z - th, z, bg, skip=""); w, hh = u1 - u0, y1 - y0
+    D = h.W.D; f_ = f; slab(D, f, u0, u1, y0, y1, z - th, z, bg, skip=""); w, hh = u1 - u0, y1 - y0; wl = getattr(f, "wall", None)
+    if wl is not None and .12 < z - th - wl < 1.7: c_ = shade(PL(bg), .3); [slab(D, f, a, a + .03, y0, y1, wl, z - th, c_, skip="b") for a in (u0, u1 - .03)]; [slab(D, f, u0, u1, a, a + .025, wl, z - th, c_ if k else shade(PL(bg), .5), skip="") for k, a in enumerate((y0, y1 - .025))]      # 옆 꺾임판·위아래 판: 간판 상자는 가게 벽에 붙어 있어요
     if edge: [slab(D, f, *q, z - .01, z + .018, edge, skip="b") for q in ((u0, u1, y0, y0 + .035), (u0, u1, y1 - .035, y1), (u0, u0 + .035, y0, y1), (u1 - .035, u1, y0, y1))]
     if inpo: a = u1 - w * .24; slab(D, f, a, u1 - .03, y0 + .04, y1 - .04, z, z + .008, "#e9e0c8", skip="b"); wtext(D, f, (a + u1) / 2, y1 - hh * .13, z + .008, w * .15, hh * .12, "INPO", inpo, .006); slab(D, f, a + w * .04, u1 - w * .05, y0 + hh * .16, y0 + hh * .62, z + .008, z + .014, "#c9b48c", skip="b"); slab(D, f, a + w * .055, u1 - w * .065, y0 + hh * .2, y0 + hh * .58, z + .014, z + .018, inpo, skip="b")
     for t, c, u, v, tw, tt in T_: wtext(D, f, (u0 + u1) / 2 + u * w, (y0 + y1) / 2 + v * hh, z, w * tw, hh * tt, t, c, .012)
@@ -101,7 +104,7 @@ class Way:
 class Side:
     """건물 앞줄 하나: 마주 본 사람의 왼쪽 끝 P → 오른쪽 끝 Q (항구 좌표). z = 0 이 벽, 앞(통로)이 +"""
     def __init__(s, h, T, P, Q, key="x"):
-        k = "xz".index(key); a, b = np.array(T(*P)), np.array(T(*Q)); s.h, s.L = h, float(np.hypot(*(b - a))); t = (b - a) / s.L; s.f = Fr(a, t); s.t, s.n = t, s.f.n; s.u = lambda v: (v - P[k]) / (Q[k] - P[k]) * s.L; s.span = tuple(sorted((P[k], Q[k])))
+        k = "xz".index(key); a, b = np.array(T(*P)), np.array(T(*Q)); s.h, s.L = h, float(np.hypot(*(b - a))); t = (b - a) / s.L; s.f = Fr(a, t); s.f.wall = 0.; s.t, s.n = t, s.f.n; s.u = lambda v: (v - P[k]) / (Q[k] - P[k]) * s.L; s.span = tuple(sorted((P[k], Q[k])))
     def R(s, a, b): return tuple(sorted((s.u(a), s.u(b))))
     def g(s, v, z=1.2): return s.h.gy(*s.f.uv(s.u(v), z))
 def bldg(h, p, strips, y, hh, col, mat, roof="#8b8c84", lift=2.4, up=True):
@@ -184,7 +187,7 @@ def case(m, f, u0, u1, z0, z1, y, food, base, frame="#c6c4bc", hh=1.3, top=.78, 
     n = max(1, round((u1 - u0) / .5)); w = (u1 - u0 - .08) / n; [tray(m, f, u0 + .06 + w * i, u0 + .02 + w * (i + 1), z0 + .08, z1 - .08, y + top + .005, "#2f3032" if (i + k0) % 2 else "#d8d8d4", food[(i + k0) % len(food)], .055 + .03 * rnd(i + k0), .025, row=(i + k0) % 3 != 1) for i in range(n)]
 def cone_lamp(h, f, u, y, z, up=.7, col="#e8e8e4"):
     """흰 고깔 갓등"""
-    D = h.W.D; q = f.uv(u, z); D.beam(f.p(u, y + .12, z), f.p(u, y + up, z), .012, .012, PL("#2c2e30")); cone_(D, *q, y, .17, .04, .13, PL(col), n=12); cone_(D, *q, y - .05, .05, .08, .06, LIT("#fff6e2"), n=8)
+    D = h.W.D; q = f.uv(u, z); D.beam(f.p(u, y + .12, z), f.p(u, cord(h, q, y, up), z), .012, .012, PL("#2c2e30")); cone_(D, *q, y, .17, .04, .13, PL(col), n=12); cone_(D, *q, y - .05, .05, .08, .06, LIT("#fff6e2"), n=8)
 def photo(m, f, u0, u1, y0, y1, z, k=0, pal=("#c8642a", "#d9a24a", "#8a4a2a", "#e6d2a0", "#b8382a")):
     """음식 사진 자리: 그림은 옮기지 않고 빛깔 덩어리만"""
     slab(m, f, u0, u1, y0, y1, z, z + .012, "#efece2", skip="b"); w, t = u1 - u0, y1 - y0; slab(m, f, u0 + w * .06, u1 - w * .06, y0 + t * .24, y1 - t * .08, z + .012, z + .015, pal[k % len(pal)], skip="b"); slab(m, f, u0 + w * .2, u1 - w * .24, y0 + t * .34, y1 - t * .24, z + .015, z + .018, pal[(k + 1) % len(pal)], skip="b"); slab(m, f, u0 + w * .14, u1 - w * .2, y0 + t * .08, y0 + t * .16, z + .012, z + .015, "#4a4a4c", skip="b")

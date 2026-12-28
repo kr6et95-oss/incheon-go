@@ -47,7 +47,7 @@ def rows(h):
     for (s, l), B in R.items(): L = E if l == "E" else O; rowwall(h, L, s, E_LW if l == "E" else W_LW, 6.0 if l == "E" else 6.5, dict(EN=NO, ES=SO, ON=NW, OS=SW)[l + "NS"[s > 0]], B)
 def ctx(h, L, side):
     """줄마다 쓰는 짧은 이름: 틀 · 자리 → u · 바닥 높이 · 간판 앞면 · 벽"""
-    e = L is E; f = L.FS if side > 0 else L.FN; u = (lambda x: L.xo - x) if side > 0 else (lambda x: x - L.xo); R_ = lambda a, b: tuple(sorted((u(a), u(b)))); return f, u, R_, (lambda x: L.fl(x, 2.8 * side)), -(E_LS if e else W_LS), -(E_LW if e else W_LW)
+    e = L is E; f = L.FS if side > 0 else L.FN; f.wall = -(E_LW if e else W_LW); u = (lambda x: L.xo - x) if side > 0 else (lambda x: x - L.xo); R_ = lambda a, b: tuple(sorted((u(a), u(b)))); return f, u, R_, (lambda x: L.fl(x, 2.8 * side)), -(E_LS if e else W_LS), -(E_LW if e else W_LW)
 FRM = "#dcd0a8"; TL, TS = "#c9ad86", "#bda37e"
 BLU, WAVE = "#1f5aa8", "#8fd0e6"
 def chick(h, f, a, b, y, zS, name, first=None):

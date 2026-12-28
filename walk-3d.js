@@ -1829,7 +1829,7 @@ async function buildWorld(def) {
   if (T?.nopaper) statics.scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) m.defines = { ...m.defines, NOPAPER: 1 }; });   // 한옥이 없는 장면: 미색 옷과 돌이 창호지처럼 빛나지 않게
   if (inTown && T.wipeBig) dropBigIn(statics.scene, new RegExp(T.wipeBig[0]), T.wipeBig[1], T.wipeBig[2], (x, z) => (T.keep || []).some((k) => inPoly(x, z, k)));   // 둘레가 잘려 외톨이로 떠 있는 옛 숲 지붕 조각
   if (T?.treeOff) { const ft = (statics.scene.userData.foliage || movers?.scene?.userData.foliage || movers?.userData?.foliage)?.trees || [], B = ft.filter((q) => T.treeOff.some((P) => inPoly(q[0], q[2], P))).map((q) => [q[0] - .17, q[2] - .17, q[0] + .17, q[2] + .17, q[1] - .4, q[1] + 1.25]); if (B.length) T.wipeBox = [...(T.wipeBox || []), ...B]; }   // 길에서 비킨 나무의 밑동 말뚝도 함께
-  if (T?.wipeBox) wipeBoxes(statics.scene, T.wipeBox);   // 새 길이 난간·울타리를 지나는 자리: 그 토막만 비워요
+  if (T?.wipeBox || wm.wipe) wipeBoxes(statics.scene, [...(T?.wipeBox || []), ...(wm.wipe || [])]);   // 새 길이 난간·울타리를 지나는 자리: 그 토막만 비워요
   if (town) {   // 실제 지도의 길·건물로 이어 만든 둘레 동네(tools/make_town.py): 장면 모형에 합쳐서, 걸을 곳 지도·그림자·칸 거르기가 똑같이 되게 해요
     town.scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) { m.userData.town = true; m.defines = { ...m.defines, NOLAMP: 1, ...(/facade/.test(m.name) ? { TOWN: 1 } : { NOPAPER: 1 }) }; } });   // 벽이 아닌 것(차·의자·돌)은 미색이어도 창호지처럼 빛나지 않아요
     const shut = wm.open ? new RegExp("^town-shut-" + wm.open) : null;   // 안으로 들어가는 장면에서는 닫힌 유리문을 빼요(비치는 유리는 장면 모형에 있어요)
@@ -5341,12 +5341,13 @@ function onFriend(uid, d) {
   const name = String(d.n || "친구").slice(0, 12), c = Number(d.c) || 0, code = together.avs.get(uid) || "", key = name + c + code;
   if (!p || p.key !== key) {
     if (p) dropFriendAv(p.av);
-    const a = av.makeAvatar(c, name, code, null, true);   // (가벼운 몸을 못 만들면 makeAvatar 가 자세한 몸으로 대신해요) a.scale.setScalar(FRIEND_SCALE);   // 친구는 가벼운(합친) 몸
+    const a = av.makeAvatar(c, name, code, null, true);   // 친구는 가벼운(합친) 몸. 못 만들면 makeAvatar 가 자세한 몸으로 대신해요
+    a.scale.multiplyScalar(FRIEND_SCALE);   // 내 아바타와 같은 키로 (이 줄이 윗줄 설명에 묻혀 있어서, 함께 걷는 친구들이 나보다 훨씬 작게 보였어요)
     a.userData.label.scale.multiplyScalar(1.5); a.userData.label.position.y += 0.12;   // 멀리서도 이름이 보이게
     a.traverse((o) => { if (o.isMesh) o.castShadow = o.name !== "avatar-shadow"; });
     const q = p || { pos: new THREE.Vector3(+d.x || 0, +d.y || 0, +d.z || 0), yaw: +d.r || 0, spd: 0 };
     a.position.copy(q.pos); a.rotation.y = q.yaw; scene.add(a);
-    Object.assign(q, { av: a, key, name }); together.peers.set(uid, q);
+    Object.assign(q, { av: a, key, name, sh: null }); together.peers.set(uid, q);
   }
   together.peers.get(uid).data = d;
   if (together.guest && isHost(d)) guestNote("");
@@ -5366,6 +5367,10 @@ function updateFriends(t, dt) {
     }
     let dy = (+d.r || 0) - p.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); p.yaw += dy * Math.min(1, dt * 8);
     p.av.position.copy(p.pos); p.av.rotation.y = p.yaw;
+    // 반 친구가 많이 모여도 가볍게: 먼 친구는 세모가 적은 몸으로, 아주 멀면 걸음 셈을 쉬고, 그림자는 가까운 친구만(산책객과 같은 규칙)
+    const cd = Math.hypot(p.pos.x - camera.position.x, p.pos.z - camera.position.z), u = p.av.userData; if (u.lod) { const l = u.lod.lv || 0; npcLod(p.av, cd > NPC_LOD * 2.4 + (l > 1 ? -2 : 2) ? 2 : cd > NPC_LOD + (l > 0 ? -1.2 : 1.2) ? 1 : 0, t); }
+    const sh = cd < 34; if (p.sh !== sh) { p.sh = sh; p.av.traverse((o) => { if (o.isMesh && o.name !== "avatar-shadow") o.castShadow = sh; }); }
+    if (cd > 130) continue;
     const walking = d.w === 1 || p.spd > 0.4;
     // 아트홀 캐릭터를 키운 만큼 걸음 박자는 느리게(보폭이 커져요). 미추는 빨라서 너무 빨리 발을 놀리지 않게 끊어요.
     together.mod.animateAvatar(p.av, t, dt, walking, false, Math.min(3.2, p.spd / FRIEND_SCALE));
@@ -6101,7 +6106,8 @@ function signTexture(name, en) {
 function stationSigns(root) {
   // 같은 장면을 다시 열면(저장해 둔 장면) 예전 이름판을 치우고 새로 달아요. 안 그러면 열 때마다 겹겹이 쌓여요.
   root.children.filter((o) => o.name === "station-sign").forEach((o) => { o.removeFromParent(); disposeTree(o); });
-  const seen = new Set();
+  const seen = new Set(), ray = new THREE.Raycaster(), from = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0); root.updateMatrixWorld(true);
+  const roof = (x, y, z) => { from.set(x, y, z); ray.set(from, UP); ray.far = 9; for (const h of ray.intersectObject(root, true)) if (h.object.visible && !h.object.isInstancedMesh && !h.object.isSkinnedMesh) return h.distance; return 0; };   // 위로 지붕까지의 거리(없으면 0)
   for (const st of rail.stops) {
     if (!st.landP || seen.has(st.land)) continue; seen.add(st.land);
     railAt(st.s, _rp); railDir(st.s, _rd); _rd.y = 0; _rd.normalize();
@@ -6110,13 +6116,16 @@ function stationSigns(root) {
     const nx = -_rd.z, nz = _rd.x;                                                  // 철길에 수직(판이 보는 쪽)
     const side = Math.sign((st.landP[0] - _rp.x) * nx + (st.landP[2] - _rp.z) * nz) || 1;
     const dOff = Math.abs((st.landP[0] - _rp.x) * nx + (st.landP[2] - _rp.z) * nz);
-    for (const k of [-7, 7]) {
-      const g = new THREE.Group();
-      g.position.set(_rp.x + _rd.x * k + nx * side * Math.max(1.8, dOff - 0.6), st.landP[1] + 3.1, _rp.z + _rd.z * k + nz * side * Math.max(1.8, dOff - 0.6));
+    for (const k0 of [-7, 7]) {
+      // 지붕 밑에만 매달아요: 지붕이 없는 자리면 승강장 가운데 쪽으로 옮기고, 매단 막대는 천장까지 이어요(하늘에 매달린 것처럼 보이지 않게)
+      let k = k0, tops = [0, 0]; const at = (q, x) => [_rp.x + _rd.x * (q + x) + nx * side * Math.max(1.8, dOff - 0.6), _rp.z + _rd.z * (q + x) + nz * side * Math.max(1.8, dOff - 0.6)];
+      for (let q = Math.abs(k0); q >= -3; q -= 1) { const kk = Math.sign(k0) * q, T2 = [-1.7, 1.7].map((x) => { const [a, b] = at(kk, x); return roof(a, st.landP[1] + 3.7, b); }); if (T2[0] && T2[1]) { k = kk; tops = [-1.2, 1.2].map((x) => { const [a, b] = at(kk, x); return roof(a, st.landP[1] + 3.7, b) || 1; }); break; } }
+      const g = new THREE.Group(), [gx, gz] = at(k, 0);
+      g.position.set(gx, st.landP[1] + 3.1, gz);
       g.rotation.y = Math.atan2(_rd.x, _rd.z) - Math.PI / 2;
       for (const f of [0, Math.PI]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.0), mat); m.rotation.y = f; m.position.z = f ? -0.03 : 0.03; g.add(m); }
       const box = new THREE.Mesh(new THREE.BoxGeometry(3.3, 1.08, 0.05), back); g.add(box);
-      for (const x of [-1.2, 1.2]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 6), back); r.position.set(x, 1.1, 0); g.add(r); }
+      for (const [i, x] of [-1.2, 1.2].entries()) { const L = tops[i] ? tops[i] + .14 : 1.2, r = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, L, 6), back); r.position.set(x, .5 + L / 2, 0); g.add(r); }
       g.name = "station-sign"; root.add(g);
     }
   }

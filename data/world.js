@@ -539,7 +539,7 @@ window.INCHEON_GO_WORLD = {
         ambience: "성당 종소리 공원 새들 사람들",
         // 먼 풍경은 차이나타운 장면의 것을 이 장면 좌표로 옮겨 써요: harborAt = [x, z, 돌림, 높이]. harborCut 안의 먼 땅은 비우고, harborDrop 안에 걸친 먼 건물은 통째로 빼요.
         townMinY: -26,      // 우현로 남쪽 네거리는 성당 언덕보다 22 m 넘게 낮아요
-        model: { url: "./assets/walk/dapdong.glb?v=20261228-w394", gates: "./assets/walk/gates/dapdong.json?v=20261228-w404", edges: "./assets/walk/edges/dapdong.json?v=20261228-w404", parts: "./assets/walk/dapdong-movers.glb?v=20261228y-w394", town: "./assets/walk/dapdong-town.glb?v=20261228-w404", hand: "./assets/walk/dapdong-hand.glb?v=20261228-w404", harbor: "./assets/walk/harbor.glb?v=20261225k", harborMap: "./assets/walk/harbor-map.webp?v=20261224a",
+        model: { url: "./assets/walk/dapdong.glb?v=20261228-w405", gates: "./assets/walk/gates/dapdong.json?v=20261228-w405", edges: "./assets/walk/edges/dapdong.json?v=20261228-w404", parts: "./assets/walk/dapdong-movers.glb?v=20261228y-w394", town: "./assets/walk/dapdong-town.glb?v=20261228-w405", hand: "./assets/walk/dapdong-hand.glb?v=20261228-w405", harbor: "./assets/walk/harbor.glb?v=20261225k", harborMap: "./assets/walk/harbor-map.webp?v=20261224a",
           harborAt: [-1080.9217, -364.3913, 0.1158, -24.73], harborCut: [[-125.25, -82.0], [64.0, -82.0], [64.0, 62.0], [-88.0, 62.0], [-163.07, 21.5]], harborDrop: [[-124.2, -80.5], [-161.22, 20.8], [-87.62, 60.5], [62.5, 60.5], [62.5, -80.5]], port: "dapdong", brightness: 1 },
         fragments: [
           { spot: "stairs", title: "답동 언덕", text: "성당은 '답동'이라는 동네의 언덕 위에 있어요. 옛날 이 근처에 논이 많아 '논골'이라 불렀는데, 그 이름을 한자로 바꾼 것이 '답동'이라고 전해져요.", michu: "계단 끝까지 올라가 보자! 언덕 위라서 탑이 훨씬 높아 보여." },
@@ -925,7 +925,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start",
         ambience: "해협 바다 바람 숲",
-        model: { url: "./assets/walk/gwangseongbo.glb?v=20261226g", gates: "./assets/walk/gates/gwangseongbo.json?v=20261227-w381", edges: "./assets/walk/edges/gwangseongbo.json?v=20261228l", parts: "./assets/walk/gwangseongbo-movers.glb?v=20261226a", town: "./assets/walk/gwangseong-town.glb?v=20261228x", port: "dapdong", brightness: 0.95 },
+        model: { url: "./assets/walk/gwangseongbo.glb?v=20261228-w405", gates: "./assets/walk/gates/gwangseongbo.json?v=20261227-w381", edges: "./assets/walk/edges/gwangseongbo.json?v=20261228l", parts: "./assets/walk/gwangseongbo-movers.glb?v=20261226a", town: "./assets/walk/gwangseong-town.glb?v=20261228x", port: "dapdong", brightness: 0.95 },
         fragments: [
           { spot: "stone", title: "강화도의 53돈대", text: "강화도 바닷가에는 돈대가 53곳이나 있었어요. 그중 대부분은 1679년(숙종 5년)에 1만 명이 넘는 군사와 스님들이 40일 만에 쌓았대요. 광성보도 이렇게 섬을 빙 둘러 지키던 요새 가운데 하나예요.", michu: "표지석에 '광성보'라고 쓰여 있지? 여기서부터 요새 탐험 시작이야!" },
           { spot: "gate", title: "광성보와 안해루", text: "광성보는 조선 효종 때(1658년) 강화도 바닷길을 지키려고 만든 요새예요. 성문 위 누각 '안해루'에는 바다를 다스려 지킨다는 뜻이 담겨 있어요.", michu: "성문 위 누각 좀 봐! 처마 끝이 버선코처럼 올라갔어." },
@@ -1006,7 +1006,8 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start", startLook: "gate", startPitch: .12, startDistance: 8,
         ambience: "산 공원 새소리 바람",
-        model: { url: "./assets/walk/ganghwa.glb?v=20261226g", gates: "./assets/walk/gates/goryeogung.json?v=20261227-w381", edges: "./assets/walk/edges/goryeogung.json?v=20261228l", parts: "./assets/walk/ganghwa-movers.glb?v=20261227p", town: "./assets/walk/ganghwa-town.glb?v=20261228x", port: "dapdong", brightness: 0.95 },
+        model: { url: "./assets/walk/ganghwa.glb?v=20261226g", wipe: [[11.6, 91.6, 12.4, 92.4, 7.3, 8.1]],   // 기둥은 새 동네에 가려지고 갓만 하늘에 떠 있던 등
+           gates: "./assets/walk/gates/goryeogung.json?v=20261227-w381", edges: "./assets/walk/edges/goryeogung.json?v=20261228l", parts: "./assets/walk/ganghwa-movers.glb?v=20261227p", town: "./assets/walk/ganghwa-town.glb?v=20261228x", port: "dapdong", brightness: 0.95 },
         fragments: [
           { spot: "f-gate", title: "궁궐의 정문 이름, 승평문", text: "고려 궁궐의 정문 이름이 '승평문'이었어요. 지금 서 있는 문은 그 이름을 이어받아 새로 지은 문이에요. 뒤를 돌아보면 계단 아래로 강화읍이 내려다보여요.", michu: "현판은 오른쪽부터 읽어 봐. 승, 평, 문! 이 문을 지나면 진짜 궁궐터야." },
           { spot: "f-capital", title: "강화도가 나라의 서울이던 때", text: "1232년, 고려는 몽골의 침입에 맞서려고 수도를 개경(지금의 개성)에서 강화도로 옮겼어요. 1270년에 돌아갈 때까지 약 39년 동안 강화도가 나라의 서울이었어요. 그때의 궁궐은 남아 있지 않고, 이곳이 궁궐이 있던 자리로 짐작돼요.", michu: "이 넓은 풀밭에 궁궐이 있었다고? 눈을 감고 상상해 보자!" },
@@ -1137,7 +1138,7 @@ window.INCHEON_GO_WORLD = {
         start: "start", startLook: "gate", startPitch: .15,
         fwLift: 45,   // 불꽃놀이: 건물 위로 보이게 더 높이 쏘아요
         ambience: "차이나타운 골목 사람들",
-        model: { url: "./assets/walk/chinatown.glb?v=20261228-w396", edges: "./assets/walk/edges/paeru.json?v=20261228l", gates: "./assets/walk/gates/paeru.json?v=20261228-w392", fan: [114.1, 17.9, -0.756, 0.654], parts: "./assets/walk/chinatown-movers.glb?v=20261228-w392", town: "./assets/walk/paeru-town.glb?v=20261228x", hand: "./assets/walk/paeru-hand.glb?v=20261228x", detail: "./assets/walk/chinatown-detail.glb?v=20261228-w396", detailLite: "./assets/walk/chinatown-detail-lite.glb?v=20261228-w396", harbor: "./assets/walk/harbor.glb?v=20261225k", harborMap: "./assets/walk/harbor-map.webp?v=20261224a", detailFar: 150, harborDrop: [[553.7,75.3],[687.9,115.5],[679.6,137.0],[694.4,155.0],[714.9,151.5],[731.2,131.5],[752.9,131.2],[774.1,120.4],[798.5,153.1],[808.7,160.3],[823.9,160.9],[834.2,149.9],[834.5,99.7],[827.5,64.0],[808.6,40.4],[793.5,33.0],[772.1,30.5],[782.0,14.4],[782.3,-1.2],[766.9,-15.2],[746.7,-11.2],[734.1,9.1],[701.1,32.5],[663.7,28.5],[604.2,34.1],[590.0,30.5],[556.2,33.2],[550.2,40.5],[550.0,68.5]], detailPhone: true, brightness: 0.95 },
+        model: { url: "./assets/walk/chinatown.glb?v=20261228-w405", edges: "./assets/walk/edges/paeru.json?v=20261228l", gates: "./assets/walk/gates/paeru.json?v=20261228-w405", fan: [114.1, 17.9, -0.756, 0.654], parts: "./assets/walk/chinatown-movers.glb?v=20261228-w405", town: "./assets/walk/paeru-town.glb?v=20261228-w405", hand: "./assets/walk/paeru-hand.glb?v=20261228-w405", detail: "./assets/walk/chinatown-detail.glb?v=20261228-w405", detailLite: "./assets/walk/chinatown-detail-lite.glb?v=20261228-w405", harbor: "./assets/walk/harbor.glb?v=20261225k", harborMap: "./assets/walk/harbor-map.webp?v=20261224a", detailFar: 150, harborDrop: [[553.7,75.3],[687.9,115.5],[679.6,137.0],[694.4,155.0],[714.9,151.5],[731.2,131.5],[752.9,131.2],[774.1,120.4],[798.5,153.1],[808.7,160.3],[823.9,160.9],[834.2,149.9],[834.5,99.7],[827.5,64.0],[808.6,40.4],[793.5,33.0],[772.1,30.5],[782.0,14.4],[782.3,-1.2],[766.9,-15.2],[746.7,-11.2],[734.1,9.1],[701.1,32.5],[663.7,28.5],[604.2,34.1],[590.0,30.5],[556.2,33.2],[550.2,40.5],[550.0,68.5]], detailPhone: true, brightness: 0.95 },
         // 자유공원도 같은 장면이에요(아래 jayu-park 의 walk.scene). 맥아더 장군 동상은 지도 모형을 실제 자리·땅 높이에 세워요.
         neighbors: [{ id: "macarthur-statue", baseSpot: "mac-base", solid: true }],
         fragments: [
