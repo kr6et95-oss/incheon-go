@@ -129,7 +129,7 @@ const note = createNote({
   addButton: actButton,
 });
 let lastHint = null;   // 조각이 하나만 남았을 때 미추가 그쪽을 알려 주는 중: { at, look, f }
-window.IncheonWalk = { guest, net: () => NET(), landOf: (id) => byId(id)?.name || "", leanAudit, found: (id) => foundSet(id).size, foundTotal: () => Object.entries(loadSave()).reduce((n, [k, v]) => n + (!k.includes("#") && Array.isArray(v) ? v.length : 0), 0), stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv) => applyQuality(lv), debug: () => ({ see: waterUniforms.uSee, keys, me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together, social, onAir, rail, boardTrain, leaveRide, seatRide, boardSeat }) };
+window.IncheonWalk = { guest, net: () => NET(), landOf: (id) => byId(id)?.name || "", leanAudit, found: (id) => foundSet(id).size, foundTotal: () => Object.entries(loadSave()).reduce((n, [k, v]) => n + (!k.includes("#") && Array.isArray(v) ? v.length : 0), 0), stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv, hold = false) => { qual.hold = hold; applyQuality(lv, !hold); }, debug: () => ({ see: waterUniforms.uSee, keys, me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together, social, onAir, rail, boardTrain, leaveRide, seatRide, boardSeat }) };
 
 // 휴대폰: 그림을 그래픽 메모리에 올린 뒤에는 원본(그림판·사진)을 놓아 줘요. 같은 그림을 두 벌 들고 있지 않게 해서 튕김을 줄여요.
 // 다시 올릴 일이 없는 고정된 그림에만 써요. 그래픽이 끊겼다 돌아오면 장면을 새로 불러요(webglcontextrestored).
@@ -1369,6 +1369,7 @@ function build() {
   });
   useEdgeFade(renderer);
   qual.basePR = Math.min(LOW_POWER ? 1.5 : 2, window.devicePixelRatio || 1);
+  if (!LOW_POWER && softGpu()) { QUALITY.push({ pr: .32, sh: 0, far: .45, low: .3 }); LEVEL_COST.push(.1); }   // 그래픽 가속이 꺼진 컴퓨터만: 흐려도 움직일 수 있게
   renderer.setPixelRatio(qual.basePR);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   // ACES 는 흰색·파스텔을 회백색으로 눌러요 — Neutral 은 색을 그대로 살리지만, 반사광 4%가 있는 재질을 가정하고 그만큼 빼서
@@ -1454,34 +1455,60 @@ vec3 CustomToneMapping( vec3 color ) {
 // 화질 단계 바꾸기: 해상도는 바로, 그림자를 켜고 끄면 재질을 다시 만들어요(한 번만 잠깐)
 function applyQuality(lv, remember = true) {
   const q = QUALITY[lv]; qual.level = lv;
-  renderer.setPixelRatio(Math.max(LOW_POWER ? Math.min(1, qual.basePR) : 0.5, qual.basePR * q.pr));   // 폰은 화면 점 1:1 아래로는 안 내려요(글자·선이 깨져 보여요) — 대신 먼 곳을 덜 그려요
+  renderer.setPixelRatio(Math.max(LOW_POWER ? Math.min(1, qual.basePR) : q.low || 0.5, qual.basePR * q.pr));   // 폰은 화면 점 1:1 아래로는 안 내려요(글자·선이 깨져 보여요) — 대신 먼 곳을 덜 그려요
   const sh = LOW_POWER ? Math.min(1, q.sh) : q.sh, on = sh > 0, type = sh === 2 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap, size = sh === 2 ? 2048 : 1024;
+  qual.swap = (qual.swap || 0) + 1;
   if (renderer.shadowMap.enabled !== on || (on && (renderer.shadowMap.type !== type || sunLight.shadow.mapSize.x !== size))) {
-    renderer.shadowMap.enabled = on; renderer.shadowMap.type = type; sunLight.castShadow = on;
-    sunLight.shadow.mapSize.set(size, size); sunLight.shadow.map?.dispose(); sunLight.shadow.map = null;
-    scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { if (m) m.needsUpdate = true; }); });
-    clearTimeout(qual.warm); qual.warm = setTimeout(warmNight, 700);   // 낮 화면부터 다시 그리고, 밤 셰이더도 새 그림자 설정으로 미리 엮어 둬요
+    if (world && ui.loading.hidden && renderer.extensions.has("KHR_parallel_shader_compile")) softShadow(on, type, size, qual.swap); else setShadow(on, type, size);
   }
   if (michuShadow) michuShadow.material.opacity = on ? 0.45 : 1;   // 해 그림자가 있으면 둥근 그림자는 옅게(둘이 겹쳐 보이지 않게)
   fx.composer?.setPixelRatio(renderer.getPixelRatio());
   resize();
   if (remember) saveQuality();
 }
+const remakeAll = () => scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { if (m) m.needsUpdate = true; }); });
+function setShadow(on, type, size) {
+  renderer.shadowMap.enabled = on; renderer.shadowMap.type = type; sunLight.castShadow = on;
+  sunLight.shadow.mapSize.set(size, size); sunLight.shadow.map?.dispose(); sunLight.shadow.map = null; remakeAll();
+  clearTimeout(qual.warm); qual.warm = setTimeout(warmNight, 700);   // 낮 화면부터 다시 그리고, 밤 셰이더도 새 그림자 설정으로 미리 엮어 둬요
+}
+// 걷는 도중에 그림자 단계를 바꾸면 재질 수십 개의 셰이더를 새로 엮느라 느린 컴퓨터는 몇 초씩 굳었어요. 지금 것으로 계속 그리면서 새것을 뒤에서 다 엮은 다음에 바꿔 끼워요
+async function softShadow(on, type, size, turn) {
+  const R = renderer.shadowMap, was = [R.enabled, R.type, sunLight.castShadow]; let list = [];
+  try { R.enabled = on; R.type = type; sunLight.castShadow = on; remakeAll(); list = [...renderer.compile(scene, camera)].map((m) => renderer.properties.get(m).currentProgram).filter(Boolean); }
+  catch (e) { console.warn(e); } finally { [R.enabled, R.type, sunLight.castShadow] = was; remakeAll(); }
+  const left = new Set(list), t0 = performance.now(); while (left.size && performance.now() - t0 < 60000) { for (const p of left) if (p.isReady()) left.delete(p); if (left.size) await new Promise((r) => setTimeout(r, 40)); if (qual.swap !== turn) return; }
+  if (qual.swap === turn && scene) setShadow(on, type, size);
+}
+// 장면을 처음 보여 주기 전에 한 장 그리는 데 걸리는 시간을 재서, 이 컴퓨터에 맞는 단계로 바로 시작해요(예전에는 몇십 초 버벅이고 나서야 낮아졌어요)
+const LEVEL_COST = [1, .72, .45, .32, .22];
+function probeLevel() {
+  try {
+    const g = renderer.getContext(), px = new Uint8Array(4), read = () => g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); read(); let ms = 1e9;
+    for (let i = 0; i < 3 && ms > 14; i++) { const t = performance.now(); renderer.render(scene, camera); read(); ms = Math.min(ms, performance.now() - t); }
+    let lv = qual.level; while (lv < QUALITY.length - 1 && ms * LEVEL_COST[lv] / LEVEL_COST[qual.level] > 20) lv++; qual.probe = Math.round(ms); return lv;
+  } catch { return qual.level; }
+}
+/** 그래픽 가속이 꺼져 있는 컴퓨터인지(그래픽카드 대신 프로세서가 그림을 그려요) */
+const softGpu = () => { try { const g = renderer.getContext(), x = g.getExtension("WEBGL_debug_renderer_info"); return /swiftshader|basic render|llvmpipe|software/i.test(String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER))); } catch { return false; } };
 function saveQuality() { try { localStorage.setItem(QKEY, String(qual.level)); } catch { /* 저장 못 함 */ } }
 // 한 장면 그린 간격(ms)을 모아 2초마다 살펴요. 버벅임 한 번(길 찾기·불러오기)에 흔들리지 않게 가운데 값으로 봐요.
 function tuneQuality(ms, t) {
-  if (document.hidden || !ui.loading.hidden || ms > 250) { qual.buf.length = 0; qual.since = t; return; }
-  qual.buf.push(ms);
+  if (document.hidden || !ui.loading.hidden || qual.hold) { qual.buf.length = 0; qual.since = t; qual.slow = 0; return; }
+  const drop = (n) => {
+    qual.drops[qual.level] = (qual.drops[qual.level] || 0) + 1; if (qual.drops[qual.level] >= 2) qual.minLevel = Math.max(qual.minLevel, qual.level + 1);   // 올렸다가 다시 버벅이면 그 위로는 안 올려요
+    applyQuality(Math.min(QUALITY.length - 1, qual.level + n), false); qual.bad = 0; qual.slow = 0;
+  };
+  if (ms > 250) {   // 한 번이면 불러오느라 잠깐 멈춘 것, 잇달아 네 번이면 이 컴퓨터에 너무 무거운 것(예전에는 이런 컴퓨터일수록 단계가 영영 안 낮아졌어요)
+    qual.buf.length = 0; qual.since = t; qual.slow = (qual.slow || 0) + 1; if (qual.slow >= 4 && qual.level < QUALITY.length - 1) drop(4); return;
+  }
+  qual.slow = 0; qual.buf.push(ms);
   if (t - qual.since < 2.5) return;
   const a = qual.buf.slice().sort((x, y) => x - y), med = a[Math.floor(a.length * 0.5)];
   qual.buf.length = 0; qual.since = t;
-  if (med > 22) {                                                            // 초당 45장 아래가 두 번(5초) 이어지면 한 단계 낮춰요
+  if (med > 22) {                                                            // 초당 45장 아래가 두 번(5초) 이어지면 한 단계 낮춰요. 많이 느리면(초당 25장 아래) 바로 두세 단계
     qual.good = 0; qual.bad++;
-    if (qual.bad >= 2 && qual.level < QUALITY.length - 1) {
-      qual.drops[qual.level] = (qual.drops[qual.level] || 0) + 1;
-      if (qual.drops[qual.level] >= 2) qual.minLevel = Math.max(qual.minLevel, qual.level + 1);   // 올렸다가 다시 버벅이면 그 위로는 안 올려요
-      applyQuality(qual.level + 1, false); qual.bad = 0;
-    }
+    if ((qual.bad >= 2 || med > 40) && qual.level < QUALITY.length - 1) drop(med > 70 ? 3 : med > 40 ? 2 : 1);
   } else if (med < 17.8) {                                                   // 넉넉해요: 15초 이어지면 한 단계 올려 봐요
     qual.bad = 0; qual.good += 2.5;
     if (qual.good >= 15 && qual.level > qual.minLevel) { applyQuality(qual.level - 1, false); qual.good = 0; }
@@ -4786,11 +4813,13 @@ async function openScene(id, from = null) {   // from: { at: [경도, 위도], l
   updateCount(); showWalkMap(world.id);
   if (world.movers && world.grid) layNearWalks(world.movers, world.grid);
   // 셰이더 수십 개를 그래픽 칩이 나란히 엮는 동안 멈추지 않고 기다려요(예전에는 첫 화면을 그리면서 하나씩 엮어 화면이 굳었어요)
-  cancelAnimationFrame(raf); try { await shadersReady(renderer.compile(scene, camera), 9000); } catch { /* 그리면서 엮어요 */ }
+  cancelAnimationFrame(raf); try { await shadersReady(renderer.compile(scene, camera), 60000, (k) => { gotAt = performance.now(); if (seq === openSeq) ui.go.step(5, .92 + k * .06, .985); }); } catch { /* 그리면서 엮어요 */ }
   if (ui.wrap.hidden || seq !== openSeq) return;
   { const cp = Math.cos(view.pitch); camera.position.set(view.target.x + Math.sin(view.yaw) * cp * view.dist, view.target.y + Math.sin(view.pitch) * view.dist, view.target.z + Math.cos(view.yaw) * cp * view.dist); camera.lookAt(view.target); sunLight.position.copy(view.target).addScaledVector(SUN, 200); sunLight.target.position.copy(view.target); if (world.tiles?.length) cullTiles(); setNearSteps(camera); }   // 첫 화면도 들어설 자리의 카메라로: 엉뚱한 쪽을 그리지 않아요
   try { renderer.render(scene, camera); } catch { /* 첫 화면은 아래 그리기에서 다시 그려요 */ }   // 낮 셰이더를 먼저 엮고 나서 밤 것을 줄 세워요
+  { const lv = probeLevel(); if (lv !== qual.level) { applyQuality(lv, false); try { await shadersReady(renderer.compile(scene, camera), 60000, () => { gotAt = performance.now(); }); renderer.render(scene, camera); } catch { /* 그리면서 엮어요 */ } if (ui.wrap.hidden || seq !== openSeq) return; } }
   warmNight();
+  if (!qual.told && softGpu()) { qual.told = true; setTimeout(() => { if (ui && !ui.wrap.hidden) toast("🐢 이 컴퓨터는 그래픽 가속이 꺼져 있어서 많이 느려요. 크롬 설정 → 시스템 → '가능한 경우 그래픽 가속 사용'을 켜고 크롬을 다시 열어 주세요.", 12000); }, 2500); }
   ui.loading.hidden = true; if (from?.label) { const icon = /정류장/.test(from.label) ? "🚏" : "🚉"; setTimeout(() => { if (seq === openSeq) toast(from.here ? `${icon} 역 밖으로 나왔어요. 여기가 ${def.name} 앞이에요!` : arrived ? `${icon} ${from.label}에서 걸어왔어요. 앞을 봐요 — ${def.name}!` : `${icon} ${from.label}에서 걸어왔어요. 여기서부터 ${def.name} 탐험을 시작해요!`, 5200); }, 600); }   // 바라볼 곳을 모를 때는 '앞'이라고 말하지 않아요
   if (renderer.getContext().isContextLost?.()) ui.go.say("화면을 다시 준비하고 있어요");
   // 처음 걸어 보는 대원이면 미추가 차근차근 알려 줘요. 아니면 짧은 도움말만.
@@ -5733,9 +5762,9 @@ function syncMore() {   // 보이는 '늘 있는 단추'가 하나뿐이면 접�
 }
 function moreOpen(on) { ui.actions.classList.toggle("open", on); const m = ui.actions.querySelector(".walk-more"); if (m) m.textContent = on ? "✕ 닫기" : "⋯ 더보기"; }
 // 셰이더가 다 엮일 때까지 멈추지 않고 기다려요(기다리는 사이 장면을 닫아 재질이 사라져도 괜찮아요)
-async function shadersReady(mats, max) {
-  const left = new Set(mats), t0 = performance.now();
-  while (left.size && performance.now() - t0 < max) { for (const m of left) { const p = renderer.properties.get(m).currentProgram; if (!p || p.isReady()) left.delete(m); } if (left.size) await new Promise((r) => setTimeout(r, 16)); }
+async function shadersReady(mats, max, on = null) {
+  const left = new Set(mats), all = left.size, t0 = performance.now();
+  while (left.size && performance.now() - t0 < max) { on?.(1 - left.size / all); for (const m of left) { const p = renderer.properties.get(m).currentProgram; if (!p || p.isReady()) left.delete(m); } if (left.size) await new Promise((r) => setTimeout(r, 16)); }
 }
 // 처음 밤을 켤 때 화면이 몇 초씩 멈추지 않게, 불러오는 동안 밤 그림과 셰이더를 준비해 둬요.
 // 켜진 조명 수가 달라지면 재질마다 셰이더가 새로 필요해서, 밤 등을 잠깐 켠 채로 한 번 엮어요(뒤에서 이어 만들어져요).
