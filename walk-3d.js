@@ -9,7 +9,7 @@ import * as THREE from "three";
 import { loadGLB, oneByOne, lazyAttribute, isLean, bytesOf, leanAudit } from "./glb-load.js?v=20261225-w364";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
-import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261228-w406";
+import { makeFoliage, makeMapFoliage } from "./walk-foliage.js?v=20261229-w407";
 import { makeNightArt, townLamps, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLamp, nightProjector } from "./walk-night.js?v=20261224-w329";
 import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, GROUND_TONES, TURF, skyMaterial, createWeather, makeUmbrella, findLamps, makeLampGlow } from "./walk-weather.js?v=20261228-w406";
 import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
@@ -196,12 +196,16 @@ diffuseColor.rgb = mix(diffuseColor.rgb, uCloud + uDusk * exp(-max(0., vSkyAt.y 
   for (let k = 0; k < 34; k++) {
     const cloud = new THREE.Group(); const a = rnd() * Math.PI * 2, d = 620 + rnd() * 780, s = 40 + rnd() * 60;
     cloud.position.set(Math.cos(a) * d, d * (0.09 + rnd() * 0.12), Math.sin(a) * d); cloud.rotation.y = rnd() * Math.PI;
-    const n = 7 + Math.floor(rnd() * 7);
+    const n = 7 + Math.floor(rnd() * 7), puffs = [];
     for (let j = 0; j < n; j++) {
-      const puff = new THREE.Mesh(geo, mat); const mid = 1 - Math.abs(j - n / 2) / n, r = s * (0.4 + rnd() * 0.5) * mid;
-      puff.position.set((j - n / 2) * s * 0.36 + (rnd() - 0.5) * s * 0.3, r * 0.35 + rnd() * s * 0.22 * mid, (rnd() - 0.5) * s * 0.55);   // 밑면 높이를 맞춰 평평한 구름 밑바닥
-      puff.scale.set(r * 1.2, r * 0.8, r); cloud.add(puff);
+      const mid = 1 - Math.abs(j - n / 2) / n, r = s * (0.4 + rnd() * 0.5) * mid;
+      puffs.push({ p: new THREE.Vector3((j - n / 2) * s * 0.36 + (rnd() - 0.5) * s * 0.3, r * 0.35 + rnd() * s * 0.22 * mid, (rnd() - 0.5) * s * 0.55), s: new THREE.Vector3(r * 1.2, r * 0.8, r) });   // 밑면 높이를 맞춰 평평한 구름 밑바닥
     }
+    // 덩이들을 먼 것부터 한 그물로 이어 구름 하나를 한 번에 그려요(구름은 늘 카메라를 따라다녀서 앞뒤 차례가 바뀌지 않아요)
+    cloud.updateMatrixWorld(true); puffs.sort((u, v) => v.p.clone().applyMatrix4(cloud.matrixWorld).length() - u.p.clone().applyMatrix4(cloud.matrixWorld).length());
+    const P = geo.attributes.position, N = geo.attributes.normal, C = geo.attributes.color, m = P.count, at = new Float32Array(m * n * 3), nor = new Float32Array(m * n * 3), col = new Float32Array(m * n * 3), v = new THREE.Vector3();
+    puffs.forEach((q, j) => { for (let i = 0; i < m; i++) { const o = (j * m + i) * 3; v.fromBufferAttribute(P, i).multiply(q.s).add(q.p).toArray(at, o); v.fromBufferAttribute(N, i).divide(q.s).normalize().toArray(nor, o); v.fromBufferAttribute(C, i).toArray(col, o); } });
+    const one = new THREE.BufferGeometry(); one.setAttribute("position", new THREE.BufferAttribute(at, 3)); one.setAttribute("normal", new THREE.BufferAttribute(nor, 3)); one.setAttribute("color", new THREE.BufferAttribute(col, 3)); cloud.add(new THREE.Mesh(one, mat));
     group.add(cloud);
   }
   return group;
@@ -1502,10 +1506,10 @@ async function softShadow(on, type, size, turn) {
 const LEVEL_COST = [1, .72, .45, .32, .22];
 function probeLevel() {
   try {
-    const g = renderer.getContext(), px = new Uint8Array(4), read = () => g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); read(); let ms = 1e9, was = 0; const from = performance.now();
-    // 처음 몇 장은 그래픽 드라이버가 모형을 옮겨 담느라 몇 배 느려요: 걸리는 시간이 잦아들 때까지 그려 보고 가장 빠른 것으로 봐요(좋은 컴퓨터까지 흐린 단계로 시작하던 까닭이에요)
-    for (let i = 0; i < 12 && ms > 14; i++) { const t = performance.now(); renderer.render(scene, camera); read(); const d = performance.now() - t; ms = Math.min(ms, d); if (i > 0 && (performance.now() - from > 2000 || (i > 3 && Math.abs(d - was) < d * .12))) break; was = d; }
-    let lv = qual.level; while (lv < QUALITY.length - 1 && ms * LEVEL_COST[lv] / LEVEL_COST[qual.level] > 20) lv++; qual.probe = Math.round(ms); return lv;
+    const g = renderer.getContext(), px = new Uint8Array(4), read = () => g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); read(); let ms = 1e9; const from = performance.now();
+    // 처음 몇 장은 그래픽 드라이버가 모형을 옮겨 담느라 몇 배 느려요: 걸리는 시간이 잦아들 때까지 그려 보고 가장 빠른 것으로 봐요(좋은 컴퓨터까지 흐린 단계로 시작하던 까닭이에요). 걸을 때는 이때의 절반쯤 걸려요: 38 ms 면 초당 45~60장
+    let still = 0; for (let i = 0; i < 40 && ms > 14; i++) { const t = performance.now(); renderer.render(scene, camera); read(); const d = performance.now() - t; still = d < ms * .94 ? 0 : still + 1; ms = Math.min(ms, d); const T = performance.now() - from; if (i > 0 && (T > 2500 || (T > 900 && still > 4))) break; }
+    let lv = qual.level; while (lv < QUALITY.length - 1 && ms * LEVEL_COST[lv] / LEVEL_COST[qual.level] > 38) lv++; qual.probe = Math.round(ms); return lv;
   } catch { return qual.level; }
 }
 /** 그래픽 가속이 꺼져 있는 컴퓨터인지(그래픽카드 대신 프로세서가 그림을 그려요) */
@@ -1778,7 +1782,7 @@ function makeFragment(spotPos) {
   const beam = new THREE.Mesh(FRAG.beam, new THREE.MeshBasicMaterial({
     map: beamTexture(), color: 0xffd76a, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide, fog: false }));   // 앞면만: 두 번 더해져 하얗게 뜨지 않게, 금빛으로
   beam.position.y = 20; g.add(beam);
-  const ring = new THREE.Mesh(FRAG.ring, new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }));
+  const ring = new THREE.Mesh(FRAG.ring, new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.08; g.add(ring);
   g.userData = { orb, glow, beam, ring, phase: Math.random() * 6 };
   return g;
@@ -7214,13 +7218,15 @@ function frame(now) {
   }
   const lofty = world.def.walk?.highView && me.h > world.def.walk.highView.y ? camera.position.y - 20 : 0;   // 65층처럼 아주 높은 곳: 지평선과 구름도 눈높이로 올려요
   if (skyMesh) skyMesh.position.set(camera.position.x, lofty, camera.position.z);
+  if (world.gates) for (const o of world.gates.children) if (o.name === "walk-gate-rail") { const b = o.geometry.boundingSphere || (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere); o.visible = Math.hypot(b.center.x - camera.position.x, b.center.z - camera.position.z) - b.radius < 320; }   // 멀리 있는 '준비 중' 울타리(한 점보다 가늘어요)
   if (clouds) { clouds.position.y = lofty; clouds.position.x = camera.position.x; clouds.position.z = camera.position.z; }
   // 카메라가 기억 조각을 통과할 때 잘린 구와 빛기둥이 화면을 덮지 않게 해요. 수집 판정은 그대로예요.
   for (const f of world.frags) {
     if (!f.group.visible) continue;
-    const { orb, beam, glow, fly } = f.group.userData;
-    if (fly !== undefined) continue;
+    const { orb, beam, glow, ring, fly } = f.group.userData;
+    if (fly !== undefined) { ring.visible = true; continue; }
     const d = camera.position.distanceTo(tmp.copy(f.group.position).add(orb.position));
+    ring.visible = d < 140;   // 바닥 고리는 멀면 실처럼 납작해 보이지 않아요
     orb.scale.setScalar(.78 * THREE.MathUtils.smoothstep(d, 0.5, 1.65));
     glow.material.opacity *= THREE.MathUtils.smoothstep(d, 0.8, 2.8);
     beam.material.opacity *= THREE.MathUtils.smoothstep(Math.hypot(camera.position.x - f.pos.x, camera.position.z - f.pos.z), 1, 2.4);

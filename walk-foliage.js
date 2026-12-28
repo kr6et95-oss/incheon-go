@@ -384,7 +384,7 @@ export function makeFoliage(data, { uniforms, sight, low }) {
   const list = [];
   for (const tile of tiles.values()) {
     const crowns = []; for (const [name, items] of tile.sets) if (name.startsWith("tree")) for (const o of items) { const h = o.sy * 10; crowns.push(o.x, o.y + h * .28, o.z, h * .40, h * .78); }   // 갓: 밑동 위 높이·반지름·두께
-    const todo = [], near = new THREE.Group(), far = new THREE.Group(), low_ = new THREE.Group(); near.visible = false; far.add(low_);   // low_: 멀리선 안 보이는 작은 풀꽃
+    const todo = [], todoFar = [], sets = [], near = new THREE.Group(), far = new THREE.Group(), low_ = new THREE.Group(); near.visible = false; far.add(low_);   // low_: 멀리선 안 보이는 작은 풀꽃
     for (const [name, items] of tile.sets) {
       const [family, kind] = name.split(":"), bark = new THREE.Color(BARK[kind] || "#6b5a4a");
       // 같은 칸에서도 나무 모양이 되풀이되지 않게 두 모양을 번갈아 써요(휴대폰은 하나).
@@ -405,19 +405,41 @@ export function makeFoliage(data, { uniforms, sight, low }) {
           mesh.receiveShadow = !!detail; mesh.castShadow = family === "tree" ? !!detail || !low : !!detail && !low && kind !== "grass" && kind !== "reed";
           mesh.userData.camSkip = true; (detail || family === "tree" || kind === "reed" ? box : low_).add(mesh);
         };
-        make(far, 0); shape(family, kind, seed, 1); todo.push(() => make(near, 1));   // 가까운 나무 모형은 그 칸에 처음 다가갈 때 만들어요(장면을 열 때 만들 물체가 절반)
+        sets.push({ family, kind, seed, from, n: mine.length }); todoFar.push(() => make(far, 0)); shape(family, kind, seed, 0); shape(family, kind, seed, 1); todo.push(() => make(near, 1));   // 가까운 나무 모형은 그 칸에 처음 다가갈 때 만들어요(장면을 열 때 만들 물체가 절반)
       }
     }
     for (const g of [near, far]) { g.position.set(tile.x, 0, tile.z); group.add(g); }
-    list.push({ crowns, todo, x: tile.x, z: tile.z, near, far, small: low_ });
+    list.push({ crowns, todo, todoFar, sets, x: tile.x, z: tile.z, near, far, small: low_ });
+  }
+  // 먼 숲: 칸(40 m)마다 나무 종류마다 따로 그리면 그리기 횟수가 수백 번이 돼요. 일곱씩 일곱(280 m, 폰은 160 m)을 한 묶음으로 모아 한 번에 그려요(나무 모양·자리·빛깔은 똑같아요). 묶음 안에 가까운 칸이 하나라도 있으면 칸마다 그려요
+  const PACK = low ? 4 : 7, packs = new Map(); for (const t of list) { const k = `${Math.floor(t.x / SIZE / PACK)},${Math.floor(t.z / SIZE / PACK)}`; if (!packs.has(k)) packs.set(k, []); packs.get(k).push(t); }
+  const wide = new THREE.InstancedInterleavedBuffer(new Float32Array(Math.max(1, total) * ROW), ROW, 1), forest = []; let next = 0;
+  for (const [k, cells] of packs) {
+    const [u, v] = k.split(",").map(Number), span = SIZE * PACK, x = (u + .5) * span, z = (v + .5) * span, by = new Map(), all = new THREE.Group(), small = new THREE.Group(), W = wide.array; all.add(small); all.visible = false;
+    for (const t of cells) for (const q of t.sets) { if (q.kind === "grass") continue; const key = [q.family, q.kind, q.seed].join(); if (!by.has(key)) by.set(key, { ...q, parts: [] }); by.get(key).parts.push([t, q.from, q.n]); }
+    for (const q of by.values()) {
+      const from = next * ROW; let n = 0;
+      for (const [t, f, m] of q.parts) { W.set(rows.array.subarray(f, f + m * ROW), from + n * ROW); for (let i = 0; i < m; i++) { const o = from + (n + i) * ROW; W[o + 12] += t.x - x; W[o + 14] += t.z - z; } n += m; } next += n;
+      const base = shape(q.family, q.kind, q.seed, 0), geo = new THREE.BufferGeometry(); for (const a of Object.keys(base.attributes)) geo.setAttribute(a, base.attributes[a]); geo.setIndex(base.index);
+      geo.setAttribute("barkTint", new THREE.InterleavedBufferAttribute(wide, 3, from + 19)); geo.setAttribute("kindK", new THREE.InterleavedBufferAttribute(wide, 1, from + 22)); geo.setAttribute("treeK", new THREE.InterleavedBufferAttribute(wide, 2, from + 23));
+      const mesh = new THREE.InstancedMesh(geo, material, 0); mesh.customDepthMaterial = depth; mesh.count = n; mesh.boundingSphere = around(base, W, from, n); mesh.instanceMatrix = new THREE.InterleavedBufferAttribute(wide, 16, from); mesh.instanceColor = new THREE.InterleavedBufferAttribute(wide, 3, from + 16);
+      mesh.receiveShadow = false; mesh.castShadow = false; mesh.userData.camSkip = true; (q.family === "tree" || q.kind === "reed" ? all : small).add(mesh);
+    }
+    all.position.set(x, 0, z); group.add(all); forest.push({ x, z, all, small, cells });
   }
   const reach = low ? 30 : 62;
   const update = (cam, farK = 1) => {
     let deep = 0;
+    for (const p of forest) {   // 가장 가까운 칸도 '먼 나무'일 만큼 떨어진 묶음은 통째로
+      const d = Math.max(Math.abs(cam.x - p.x), Math.abs(cam.z - p.z)) - SIZE * PACK / 2, on = d > (p.on ? reach + 5 : reach + 9) * Math.max(1, farK); p.on = on; p.all.visible = on && d < (low ? 330 : 900) * farK; p.small.visible = d < (low ? 95 : 240) * farK;
+      if (on) { if (!p.off) { p.off = true; for (const t of p.cells) t.near.visible = t.far.visible = false; } } else p.off = false;
+      for (const t of p.cells) t.packed = on;
+    }
     for (const t of list) {
-      const d = Math.max(Math.abs(cam.x - t.x), Math.abs(cam.z - t.z)) - SIZE / 2;
+      if (t.packed) continue; const d = Math.max(Math.abs(cam.x - t.x), Math.abs(cam.z - t.z)) - SIZE / 2;
       const close = d < (t.near.visible ? reach + 4 : reach) * farK;                // 경계에서 깜빡이지 않게 조금 겹쳐요
       if (close && t.todo) { t.todo.forEach((f) => f()); t.todo = null; t.near.updateMatrixWorld(true); }
+      if (!close && t.todoFar && d < (low ? 330 : 900) * farK) { t.todoFar.forEach((f) => f()); t.todoFar = null; t.far.updateMatrixWorld(true); }
       t.near.visible = close; t.far.visible = !close && d < (low ? 330 : 900) * farK; t.small.visible = d < (low ? 95 : 240) * farK;
       if (d < 6) for (let i = 0, C = t.crowns; i < C.length; i += 5) { const dy = cam.y - C[i + 1]; if (dy < -.6 || dy > C[i + 4]) continue; const r = Math.hypot(cam.x - C[i], cam.z - C[i + 2]) / C[i + 3]; if (r < 1.25) deep = Math.max(deep, Math.min(1, (1.25 - r) * 3)); }
     }
