@@ -17,6 +17,7 @@ import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-faca
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261227-w376";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261228-w385";
 import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261228-w396";   // 바닥 경계 마감(경계석·측구)
+import { loadScreen, painted } from "./load-screen.js?v=20261228-w397";   // 가는 길 화면
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
 import { createNote } from "./walk-note.js?v=20261227-w378";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261228-w392";
@@ -206,7 +207,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, uCloud + uDusk * exp(-max(0., vSkyAt.y 
 }
 
 // ── 물결 셰이더: 물 높이 근처의 파란 면만 골라, 시간에 따라 일렁이는 법선과 매끈한 반사를 줍니다 ──────
-const waterUniforms = { uTime: { value: 0 }, uWaterY: { value: -0.75 }, uWaterY2: { value: -999 }, uSway: { value: 0 }, uNight: { value: 0 }, uShow: { value: 0 }, uGlare: { value: 0 }, uHallA: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 1, 0)) }, uHallB: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uSee: { value: 0 }, uBlock: { value: 0 }, uRoof: { value: 0 }, uGnd: { value: new Float32Array(8) }, uSeeTo: { value: new THREE.Vector3() } };   // uSee·uSeeTo: 카메라와 미추 사이를 가리는 나뭇잎·처마를 비쳐 보이게(미추 자리)   // uGlare: 작은 장면의 불꽃놀이 동안(0~1) 가까운 가로등·창 불빛을 줄여요   // uShow: 불꽃놀이 블룸이 켜진 만큼(0~1) 도시 창문 불빛을 줄여요   // uSway: 잎·풀 살랑임 세기(장면 extras.sway)   // uWaterY2: 둘째 물 높이(트라이볼 물마당 등)
+const waterUniforms = { uTime: { value: 0 }, uWaterY: { value: -0.75 }, uWaterY2: { value: -999 }, uSway: { value: 0 }, uNight: { value: 0 }, uShow: { value: 0 }, uGlare: { value: 0 }, uHallA: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 1, 0)) }, uHallB: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uSee: { value: 0 }, uBlock: { value: 0 }, uRoof: { value: 0 }, uGnd: { value: new Float32Array(8) }, uSeeTo: { value: new THREE.Vector3() } };   // uSee·uSeeTo: 카메라와 미추 사이를 가리는 나뭇잎·처마를 비쳐 보이게(미추 자리)   // uGlare: 작은 장면의 불꽃놀이 동안(0~1) 가까운 가로등·창 불빛을 줄여요   // uShow: 불꽃놀이 블룸이 켜진 만큼(0~1) 도시 창문 불빛을 줄여요   // uSway: 잎·풀 살랑임 세기(장면 extras.sway)   // uWaterY2: 둘째 물 높이(트라이볼 물마당 등)
 // 바람: 초록 잎(과 분홍 벚꽃)·풀 포기의 꼭짓점을 높이에 따라 조금씩 흔들어요. 자리마다 박자가 달라 숲이 물결치듯 살랑여요.
 // 꼭짓점 색으로 고르니 땅(낮은 곳)·건물은 그대로예요. 같은 자리 꼭짓점은 같이 움직여 틈이 벌어지지 않아요.
 const SWAY_VERTEX = `#include <begin_vertex>
@@ -604,7 +605,7 @@ function addWaterShader(material, fixedY = null, port = false, plain = false) { 
 #ifdef PANE
 varying vec4 vPane;
 #endif
-varying vec3 vWalkPos; uniform float uTime; uniform float uWaterY; uniform float uWaterY2; uniform float uNight; uniform vec4 uHallA[4], uHallB[4]; uniform float uGlare; uniform float uSee; uniform float uBlock; uniform float uRoof; uniform float uGnd[8]; uniform vec3 uSeeTo; float walkWater = 0.0, plGloss = 0.0; vec2 walkG = vec2(0.0);
+varying vec3 vWalkPos; uniform float uTime; uniform float uWaterY; uniform float uWaterY2; uniform float uNight; uniform vec4 uHallA[6], uHallB[6]; uniform float uGlare; uniform float uSee; uniform float uBlock; uniform float uRoof; uniform float uGnd[8]; uniform vec3 uSeeTo; float walkWater = 0.0, plGloss = 0.0; vec2 walkG = vec2(0.0);
 ${WX_HEAD}
 ${plain || port === "dapdong" ? GROUND_TONES : port ? TURF : ""}
 vec2 walkWave(vec2 p, vec2 d, float k, float s, float a) { return a * k * d * cos(dot(p, d) * k + uTime * s); }${port ? `${portNoise}
@@ -630,7 +631,7 @@ if (walkWater > 0.5) {
 ${port === "dapdong" ? TOWN_LIGHT + `
 if (lit_) totalEmissiveRadiance += diffuseColor.rgb * mix(.62, .95, uNight);      // 89번: 늘 켜진 형광등·안내 화면(동인천역 안)
 else if (skyl_) totalEmissiveRadiance += diffuseColor.rgb * mix(.78, .05, uNight);     // 86번: 햇빛이 비쳐 드는 반투명 지붕판(신포국제시장 아케이드). 밤에는 어두워요
-else for (int i_ = 0; i_ < 4; i_++) { if (uHallB[i_].x <= 0.) break; if (vWalkPos.y <= uHallB[i_].z || vWalkPos.y >= uHallB[i_].w) continue; float hk_ = length(uHallA[i_].zw); vec2 h_ = vWalkPos.xz - uHallA[i_].xy, hd_ = uHallA[i_].zw / hk_; h_ = abs(vec2(dot(h_, hd_), dot(h_, vec2(-hd_.y, hd_.x)))); if (h_.x < uHallB[i_].x && h_.y < uHallB[i_].y) { totalEmissiveRadiance += diffuseColor.rgb * mix(.20 * hk_, .52, uNight); break; } }      // 형광등이 늘 켜진 실내(상자 넷까지)
+else for (int i_ = 0; i_ < 6; i_++) { if (uHallB[i_].x <= 0.) break; if (vWalkPos.y <= uHallB[i_].z || vWalkPos.y >= uHallB[i_].w) continue; float hk_ = length(uHallA[i_].zw); vec2 h_ = vWalkPos.xz - uHallA[i_].xy, hd_ = uHallA[i_].zw / hk_; h_ = abs(vec2(dot(h_, hd_), dot(h_, vec2(-hd_.y, hd_.x)))); if (h_.x < uHallB[i_].x && h_.y < uHallB[i_].y) { totalEmissiveRadiance += diffuseColor.rgb * mix(.20 * hk_, .52, uNight); break; } }      // 형광등이 늘 켜진 실내(상자 넷까지)
 ` : ""}
 if (uNight > 0.0) {   // 밤: 가로등 유리(연노랑)는 환하게, 한옥 창호지(밝은 미색)는 은은하게
   vec3 dc = diffuseColor.rgb; float mx = max(dc.r, 1e-3);
@@ -1311,7 +1312,7 @@ function build() {
     <section class="hall-join glass walk-join" data-w-join hidden aria-label="함께 걷기"></section>
     <div class="hall-music" aria-hidden="true" data-w-music></div>
     <p class="walk-hint" data-w-hint>가고 싶은 곳을 눌러요 · 끌어서 둘러보기</p>
-    <p class="walk-loading" data-w-loading>가는 중…</p>
+    <div class="walk-loading" data-w-loading hidden></div>
     <p class="walk-credit">건물 국토교통부 GIS건물통합정보(브이월드) · 가게 소상공인시장진흥공단 상가정보 · 길 © OpenStreetMap</p>
     <div class="walk-flash" data-w-flash></div>
     <div class="walk-actions" data-w-actions hidden></div>
@@ -1357,7 +1358,8 @@ function build() {
   renderer.setOpaqueSort(nearFirst);
   renderer.debug.checkShaderErrors = /[?&]glcheck/.test(location.search);   // 셰이더마다 결과를 되묻지 않아요: 묻는 동안 화면이 통째로 멈춰요(시험할 때만 ?glcheck)
   // 그래픽이 끊기면(휴대폰이 메모리가 모자랄 때 등) 멈춘 화면 대신 안내를 띄우고, 돌아오면 장면을 새로 불러요.
-  ui.canvas.addEventListener("webglcontextlost", () => { if (!ui.wrap.hidden) { ui.loading.hidden = false; ui.loading.textContent = "화면을 다시 준비하고 있어요…"; } });
+  ui.go = loadScreen(ui.loading);
+  ui.canvas.addEventListener("webglcontextlost", () => { if (!ui.wrap.hidden) ui.go.say("화면을 다시 준비하고 있어요"); });
   ui.canvas.addEventListener("webglcontextrestored", () => {
     const id = ui.wrap.hidden ? null : wantedId;
     dropWorlds(null);
@@ -1753,7 +1755,7 @@ function loadWorld(def) {
   if (!pendingWorlds.has(def.id)) pendingWorlds.set(def.id, buildWorld(def).finally(() => pendingWorlds.delete(def.id)));
   return pendingWorlds.get(def.id);
 }
-const breathe = () => new Promise((r) => setTimeout(r, 0));   // 큰 일 사이에 한 번씩 쉬어 가요: '가는 중' 화면이 굳지 않고, 다 쓴 메모리도 그때그때 비워져요
+const breathe = () => new Promise((r) => setTimeout(r, 0));   // 큰 일 사이에 한 번씩 쉬어 가요: 가는 길 화면이 굳지 않고, 다 쓴 메모리도 그때그때 비워져요
 async function buildWorld(def) {
   const url = (u) => new URL(u, document.baseURI).href;
   const wm = walkModel(def);
@@ -1769,11 +1771,13 @@ async function buildWorld(def) {
       return loadGLB(loader, src).catch(() => null);
     }
   }
-  const [statics, movers, city, detail, harbor, town0, edges, hand, gates] = await Promise.all([loadGLB(loader, url(wm.url)), wm.parts ? loadGLB(loader, url(wm.parts)) : null,
-    wm.city ? loadGLB(loader, url(wm.city)).catch(() => null) : null,
-    loadDetail(), wm.harbor ? loadHarbor(url(wm.harbor), url(wm.harborMap)) : null, wm.town && !/[?&]notown/.test(location.search) ? loadGLB(loader, url(wm.town)).catch((e) => { console.warn("둘레 동네를 불러오지 못했어요", e); return null; }) : null,
+  // 가는 길 화면: 파일을 받는 만큼(무게대로), 그다음은 짓는 일마다 한 걸음씩 나아가요
+  const got = { n: 0, all: 0 }, on = () => ui?.go && wantedScene === def.id, tick = (w, p) => { got.all += w; Promise.resolve(p).then(() => { got.n += w; const f = got.n / got.all; if (on()) ui.go.step(f > .6 ? 1 : 0, .08 + f * .5, .08 + Math.min(1, f + .3) * .5); }, () => {}); return p; };
+  const [statics, movers, city, detail, harbor, town0, edges, hand, gates] = await Promise.all([tick(3, loadGLB(loader, url(wm.url))), wm.parts ? tick(1, loadGLB(loader, url(wm.parts))) : null,
+    wm.city ? tick(2, loadGLB(loader, url(wm.city)).catch(() => null)) : null,
+    tick(3, loadDetail()), wm.harbor ? loadHarbor(url(wm.harbor), url(wm.harborMap)) : null, wm.town && !/[?&]notown/.test(location.search) ? tick(3, loadGLB(loader, url(wm.town))).catch((e) => { console.warn("둘레 동네를 불러오지 못했어요", e); return null; }) : null,
     wm.edges && !/[?&]noedge/.test(location.search) ? loadEdges(url(wm.edges)).catch((e) => { console.warn(e); return null; }) : null,
-    wm.hand && !/[?&]nohand/.test(location.search) ? loadGLB(loader, url(wm.hand)) : null,
+    wm.hand && !/[?&]nohand/.test(location.search) ? tick(3, loadGLB(loader, url(wm.hand))) : null,
     wm.gates && !/[?&]nogates/.test(location.search) ? loadGates(url(wm.gates)).catch((e) => { console.warn(e); return null; }) : null]), town = joinHand(town0, hand);   // 위성사진을 따라 손으로 다시 그린 구역(tools/hand)
   if (LOW_POWER) {
     const texs = new Set(), bySource = new Map();
@@ -1871,7 +1875,7 @@ async function buildWorld(def) {
   if (extras.townFoliage) { const f = extras.foliage || {}, t = extras.townFoliage; extras.foliage = { ...f, trees: [...(inTown ? (f.trees || []).filter((q) => !inTown(q[0], q[2]) && !(T.treeOff || []).some((P) => inPoly(q[0], q[2], P))) : f.trees || []), ...(t.trees || [])], bushes: [...(inTown ? (f.bushes || []).filter((q) => !inTown(q[0], q[2])) : f.bushes || []), ...(t.bushes || [])] }; }   // 새 동네가 덮은 자리의 옛 덤불도 빼요(보도 한가운데에 남지 않게)
   const trunks = (extras.foliage?.trees || []).map((q) => [q[0], q[2], .1, q[1] - .6, q[1] + 1.8]);   // 나무줄기는 따로 세운 기둥 없이도 지나갈 수 없어요
   const fenceList = (extras.fences || []).concat(trunks, edges?.walls || [], gates ? gateFences(gates) : []); fenceList.strict = !!extras.fences?.length; fenceList.fill = edges?.fill;
-  await breathe();
+  if (on()) { ui.go.step(2, 0.66, 0.76); await painted(); } else await breathe();
   const crewT = +statics.scene.userData.peopleTile || 24; for (const v of T?.vendors || []) (statics.scene.userData.people ||= []).push(v.map((q, i) => (i === 6 ? `${Math.floor(v[1] / crewT)}_${Math.floor(v[3] / crewT)}` : q)));   // 매대 뒤에서 일하는 사람(손으로 그린 시장)
   let strollers = []; try { strollers = freeStanders(statics.scene, extras.still); } catch (err) { console.warn("서 있던 사람을 떼어 내지 못했어요", err); }   // 걷기 칸을 만들기 전에 떼어 내야 그 자리에 보이지 않는 벽이 남지 않아요
   const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL, extras.twoDeck, extras.spirals, fenceList, def.walk?.phase || extras.phase || [0, 0], def.walk?.solid ? new RegExp(def.walk.solid) : null, def.walk?.area || null);
@@ -1910,7 +1914,7 @@ async function buildWorld(def) {
   if (extras.stairArt?.length) {
     root.add(stairMurals(extras.stairArt));
   }
-  await breathe();
+  if (on()) { ui.go.step(3, 0.78, 0.84); await painted(); } else await breathe();
   if (Array.isArray(extras.signs) && extras.signs.length) { const sg = makeSigns(extras.signs, !def.walk?.indoor && extras.signs.length > 60); root.add(sg); stills.push(sg); root.userData.signTick = sg.userData.near || null; }   // 가게 간판·표어·안내판 글씨
   const box = new THREE.Box3().setFromObject(statics.scene);
   if (T?.cut?.length > 2) {   // 밑판: 바닥 세모와 세모 사이의 실금(머리카락 굵기)으로 어두운 하늘 바닥이 비쳐 보도에 검은 점이 줄지어 반짝이던 것을 가려요
@@ -1923,7 +1927,7 @@ async function buildWorld(def) {
   let crowdLines = null;
   if (def.walk?.crowdLines) { try { crowdLines = (await (await fetch(url(def.walk.crowdLines))).json()).lines; } catch { /* 없어도 계속 */ } }
   if (T?.lines?.length) crowdLines = [...(crowdLines || []), ...T.lines];
-  await breathe();
+  if (on()) { ui.go.step(4, 0.86, 0.94); await painted(); } else await breathe();
   // 배 뒤 물결 자국은 장면마다 따로 둬요: 새 장면을 불러오는 동안 지금 장면의 자국은 그대로, 다시 열 때 그 장면 것으로 바꿔 끼워요(open).
   const keepWakes = wakes.splice(0);
   let movers3d, ownWakes;
@@ -4668,7 +4672,7 @@ async function open(id, from = null) {   // from: { at: [경도, 위도], label 
   ui.wrap.hidden = false; document.body.classList.add("walk-open");
   meAv.mp = meAv.spot = null; meAv.still = 0; meAv.idle = 0;   // 새 장소: 미추 자리를 새로 잡아요
   applyMyAvatar();   // 대원이 바뀌었을 수 있어요
-  ui.name.textContent = def.name; ui.count.textContent = ""; ui.loading.textContent = "가는 중…"; ui.loading.hidden = false; ui.card.hidden = true;
+  ui.name.textContent = def.name; ui.count.textContent = ""; ui.go.show(def); ui.card.hidden = true;
   ui.hint.classList.remove("faded");
   resize();
   sound("open");
@@ -4676,13 +4680,14 @@ async function open(id, from = null) {   // from: { at: [경도, 위도], label 
   let data;
   // 휴대폰: 새 장면을 받기 전에 다른 장면을 먼저 내려놓아요 (두 장면이 한꺼번에 메모리에 있지 않게)
   if (LOW_POWER && !cache.has(wantedScene) && !pendingWorlds.has(wantedScene)) dropWorlds(wantedScene);
-  if (!cache.has(wantedScene)) { lightWalk = guard.start(wantedScene); if (lightWalk) ui.loading.textContent = "가볍게 여는 중…"; }
+  if (!cache.has(wantedScene)) lightWalk = guard.start(wantedScene);
   try { data = await loadWorld(def.sceneId ? byId(def.sceneId) : def); } catch (error) {
     guard.ok();
     console.error("걸어 보기 모형을 불러오지 못했습니다.", error);
     if (seq !== openSeq) return;
-    ui.loading.textContent = "모형을 불러오지 못했어요. 잠시 뒤 다시 해 보세요."; return;
+    ui.go.say("모형을 불러오지 못했어요. 인터넷을 확인하고 다시 해 보세요", () => open(id, from)); return;
   }
+  if (seq === openSeq && !ui.wrap.hidden) { ui.go.step(5, .92, .985); await painted(); }
   if (ui.wrap.hidden || seq !== openSeq) {
     const sid = def.sceneId || id;
     if (LOW_POWER && sid !== wantedScene && data !== world?.data && cache.get(sid) === data) { cache.delete(sid); disposeWorldData(data); }
@@ -4696,7 +4701,7 @@ async function open(id, from = null) {   // from: { at: [경도, 위도], label 
   if (wakes.length) { wakes.forEach((w) => w.mesh.removeFromParent()); wakes.length = 0; }
   wakes.push(...(data.wakes || []));
   scene.add(data.root);
-  { const hs = [data.hall || []].flat(); for (let i = 0; i < 4; i++) { const h = hs[i], A = waterUniforms.uHallA.value[i], B = waterUniforms.uHallB.value[i]; if (!h) { B.set(0, 0, 0, 0); continue; } const k = (h.day || .2) / .2; A.set(h.at[0], h.at[1], h.dir[0] * k, h.dir[1] * k);   /* 방향의 길이 = 낮 밝기(.2 의 몇 배) */ B.set(h.half[0], h.half[1], h.y[0], h.y[1]); } }   // 형광등이 늘 켜진 실내(동인천역 안 · 신포국제시장 골목마다)
+  { const hs = [data.hall || []].flat(); for (let i = 0; i < 6; i++) { const h = hs[i], A = waterUniforms.uHallA.value[i], B = waterUniforms.uHallB.value[i]; if (!h) { B.set(0, 0, 0, 0); continue; } const k = (h.day || .2) / .2; A.set(h.at[0], h.at[1], h.dir[0] * k, h.dir[1] * k);   /* 방향의 길이 = 낮 밝기(.2 의 몇 배) */ B.set(h.half[0], h.half[1], h.y[0], h.y[1]); } }   // 형광등이 늘 켜진 실내(동인천역 안 · 신포국제시장 골목마다)
   waterUniforms.uWaterY.value = data.water; waterUniforms.uWaterY2.value = data.water2; waterUniforms.uSway.value = data.sway; applyPaving(data.pave); paveUniforms.uFan.value.fromArray(data.fan || [0, 0, 1, 0]);
   const foundBy = new Map(); const foundOf = (o) => { if (!foundBy.has(o)) foundBy.set(o, foundSet(o)); return foundBy.get(o); };
   const frags = def.walk.fragments.map((f, i) => {
@@ -4775,7 +4780,7 @@ async function open(id, from = null) {   // from: { at: [경도, 위도], label 
   try { renderer.render(scene, camera); } catch { /* 첫 화면은 아래 그리기에서 다시 그려요 */ }   // 낮 셰이더를 먼저 엮고 나서 밤 것을 줄 세워요
   warmNight();
   ui.loading.hidden = true; if (from?.label) { const icon = /정류장/.test(from.label) ? "🚏" : "🚉"; setTimeout(() => { if (seq === openSeq) toast(from.here ? `${icon} 역 밖으로 나왔어요. 여기가 ${def.name} 앞이에요!` : arrived ? `${icon} ${from.label}에서 걸어왔어요. 앞을 봐요 — ${def.name}!` : `${icon} ${from.label}에서 걸어왔어요. 여기서부터 ${def.name} 탐험을 시작해요!`, 5200); }, 600); }   // 바라볼 곳을 모를 때는 '앞'이라고 말하지 않아요
-  if (renderer.getContext().isContextLost?.()) { ui.loading.hidden = false; ui.loading.textContent = "화면을 다시 준비하고 있어요…"; }
+  if (renderer.getContext().isContextLost?.()) ui.go.say("화면을 다시 준비하고 있어요");
   // 처음 걸어 보는 대원이면 미추가 차근차근 알려 줘요. 아니면 짧은 도움말만.
   if (coachSeen() || !next) { coach = null; if (tapMark) tapMark.visible = false; setHint(HINT); }
   else { coachStage(0); showTapMark(next.pos); }
