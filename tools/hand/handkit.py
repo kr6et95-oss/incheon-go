@@ -312,7 +312,7 @@ class Hand:
             for q in polys(Polygon(W.raster[i][0]).buffer(0)):
                 for t in shapely.constrained_delaunay_triangles(q.simplify(.05)).geoms: o = len(gi.p); c = list(t.exterior.coords)[:3]; gi.p += [V(x, y, zz) for x, zz in c]; gi.c += [PL("#808080")] * 3; gi.i += [o, o + 1, o + 2]
         pack_mesh(gi, sky, 180, f"town-nowalk-inside-{z}", packs, nodes)
-        return {"signs": W.signs, "fences": W.fences, "foliage": fol, "lines": W.lines, "night": {"glow": {"lamp": W.lamps, "shop": W.shopglow, "ball": getattr(W, "balls", []), "red": getattr(W, "lamps_red", [])}}, **({"parked": W.parked} if W.parked else {})}
+        return {"signs": W.signs, "fences": W.fences, "foliage": fol, "lines": W.lines, "night": {"glow": {"lamp": W.lamps, "shop": W.shopglow, "ball": getattr(W, "balls", []), "red": getattr(W, "lamps_red", [])}}, **({"parked": W.parked} if W.parked else {}), **({"vendors": s.vendors} if getattr(s, "vendors", None) else {}), **({"hall": s.hall} if getattr(s, "hall", None) else {})}
 def vbuf(P):
     """마디마다 폭이 다른 길: [(x, z, 왼쪽 폭, 오른쪽 폭), …] (한 폭이면 반씩). 왼쪽 = 진행 방향 왼손 쪽"""
     q = [(p[0], p[1], p[2] / 2, p[2] / 2) if len(p) == 3 else p for p in P]; c = np.array([v[:2] for v in q], float); T = np.gradient(c, axis=0); T /= np.linalg.norm(T, axis=1)[:, None]; N = np.c_[T[:, 1], -T[:, 0]]; return Polygon(np.r_[c + N * np.array([v[2] for v in q])[:, None], (c - N * np.array([v[3] for v in q])[:, None])[::-1]]).buffer(0)
@@ -329,6 +329,10 @@ def gov_all():
     global GOV_
     if GOV_ is None: J = json.load(open(os.path.join(TOOLS, "data", "real_harbor.json"))); LK = json.load(open(os.path.join(TOOLS, "data", "looks_harbor.json")))["b"]; P = [Polygon(b[7]).buffer(0) for b in J["b"]]; T = STRtree(P); lk = {}; [lk.update({min(h, key=lambda i: P[i].area): k}) for x, z, k in LK for h in [[int(i) for i in T.query(Point(x, z)) if P[int(i)].contains(Point(x, z))]] if h]; GOV_ = [(p, b, lk.get(i)) for i, (p, b) in enumerate(zip(P, J["b"]))]
     return GOV_
+def set_frame(T):
+    """다른 장면(답동 등)의 좌표로 그리는 구역: 건물자료(차이나타운 좌표)를 T(x, z) 로 옮겨 둬요"""
+    global GOV_
+    L = gov_all(); GOV_ = [(Polygon([T(*q[:2]) for q in p.exterior.coords]), *r) for p, *r in L]
 def gov(x, z): c = [p for p, _, _ in gov_all() if p.contains(Point(x, z))]; return min(c, key=lambda p: p.area)
 def put(h, p, kind, fl, look, front=None, y0=None, det=0, **k):
     """건물 하나: front 는 드나드는 쪽 점들(가까운 변이 앞). look["rc"]: 위성사진에서 본 지붕 빛깔"""

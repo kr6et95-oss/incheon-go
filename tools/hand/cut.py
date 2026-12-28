@@ -9,7 +9,7 @@ from glbread import read_triangles, raw
 from build import ZONES
 import still
 from check_cars import nudged
-S = dict(paeru=dict(solid=["chinatown", "chinatown-detail", "chinatown-detail-lite", "paeru-town"], extra=["chinatown-movers", "paeru-town"]))
+S = dict(paeru=dict(solid=["chinatown", "chinatown-detail", "chinatown-detail-lite", "paeru-town"], extra=["chinatown-movers", "paeru-town"]), dapdong=dict(solid=["dapdong", "dapdong-town"], extra=["dapdong-movers", "dapdong-town"]))
 W = os.path.join(HERE, "..", "..", "assets", "walk")
 _n = os.path.join(HERE, "..", "data", "car_nudge.json"); NUDGE = json.load(open(_n)) if os.path.exists(_n) else {}      # 벽·차에 닿아 옮긴 차 (tools/check_cars.py)
 def zone(s): return unary_union([Polygon(importlib.import_module(m).ZONE) for m in ZONES[s]])
