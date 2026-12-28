@@ -121,7 +121,7 @@ class Hand:
         """다각형 하나를 세모로(가장자리 1.6 m 마다 점)"""
         pts, seg, hole = [], [], []
         for R in [p.exterior, *p.interiors]:
-            c = np.array(R.coords)[:-1]; out = []
+            c = np.array(R.coords)[:-1]; c = c[np.hypot(*(c - np.roll(c, 1, 0)).T) > 1e-4]; out = []                  # 겹친 점은 하나로(세모 나누는 프로그램이 멈춰요)
             for a, b in zip(c, np.roll(c, -1, 0)):
                 n = max(1, int(math.ceil(math.dist(a, b) / 1.6))); out += [a + (b - a) * k / n for k in range(n)]
             o = len(pts); pts += out; seg += [(o + k, o + (k + 1) % len(out)) for k in range(len(out))]
