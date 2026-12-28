@@ -16,7 +16,7 @@ import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261227-w376";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261228-w385";
-import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261228-w394";   // 바닥 경계 마감(경계석·측구)
+import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261228-w395";   // 바닥 경계 마감(경계석·측구)
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
 import { createNote } from "./walk-note.js?v=20261227-w378";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261228-w392";
@@ -128,7 +128,7 @@ const note = createNote({
   addButton: actButton,
 });
 let lastHint = null;   // 조각이 하나만 남았을 때 미추가 그쪽을 알려 주는 중: { at, look, f }
-window.IncheonWalk = { leanAudit, found: (id) => foundSet(id).size, foundTotal: () => Object.entries(loadSave()).reduce((n, [k, v]) => n + (!k.includes("#") && Array.isArray(v) ? v.length : 0), 0), stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv) => applyQuality(lv), debug: () => ({ see: waterUniforms.uSee, keys, me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together, social, onAir, rail, boardTrain, leaveRide, seatRide, boardSeat }) };
+window.IncheonWalk = { guest, net: () => NET(), landOf: (id) => byId(id)?.name || "", leanAudit, found: (id) => foundSet(id).size, foundTotal: () => Object.entries(loadSave()).reduce((n, [k, v]) => n + (!k.includes("#") && Array.isArray(v) ? v.length : 0), 0), stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv) => applyQuality(lv), debug: () => ({ see: waterUniforms.uSee, keys, me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together, social, onAir, rail, boardTrain, leaveRide, seatRide, boardSeat }) };
 
 // 휴대폰: 그림을 그래픽 메모리에 올린 뒤에는 원본(그림판·사진)을 놓아 줘요. 같은 그림을 두 벌 들고 있지 않게 해서 튕김을 줄여요.
 // 다시 올릴 일이 없는 고정된 그림에만 써요. 그래픽이 끊겼다 돌아오면 장면을 새로 불러요(webglcontextrestored).
@@ -4655,6 +4655,7 @@ async function open(id, from = null) {   // from: { at: [경도, 위도], label 
   if (!def?.walk || !walkModel(def)?.url) return;
   const seq = ++openSeq;
   wantedId = id; wantedScene = def.sceneId || id; clearTimeout(releaseTimer);
+  if (together.room && together.place !== wantedScene) leaveTogether();   // 걷다가 바로 다른 곳을 열면 그 자리에 허깨비로 남지 않게(열고 나서 같은 코드로 다시 들어가요)
   if (!ui) build();
   ui.wrap.hidden = false; document.body.classList.add("walk-open");
   meAv.mp = meAv.spot = null; meAv.still = 0; meAv.idle = 0;   // 새 장소: 미추 자리를 새로 잡아요
@@ -4779,6 +4780,7 @@ async function open(id, from = null) {   // from: { at: [경도, 위도], label 
 
 function close() {
   if (!ui || ui.wrap.hidden) return;
+  if (together.guest) { together.guest = false; together.auto = null; clearTimeout(together.follow); }   // 손님이 스스로 닫으면 더 따라다니지 않아요
   guard.ok(1500); leaveTogether(); ui.join.hidden = true;
   saveQuality();   // 이 기기에 맞춘 화질 단계를 다음에도 써요
   note.close(); cardOk = null;
@@ -5005,7 +5007,7 @@ const NET = () => import(`./hall-net.js${HALL_VER}`);
 const AVATAR = () => import(`./hall-3d.js${HALL_VER}`);
 const PROFILE_KEY = "incheongo.hall.profile";   // 아트홀과 같은 별명·색·학급 코드
 const FRIEND_SCALE = 1.35;                       // 아트홀 캐릭터(1.2 m)를 공원 사람 키에 맞게
-const together = { room: null, peers: new Map(), avs: new Map(), mod: null, nick: "", color: 0, teacher: false, place: "", last: 0, sent: "", auto: null, busy: false };
+const together = { room: null, peers: new Map(), avs: new Map(), mod: null, nick: "", color: 0, teacher: false, place: "", last: 0, sent: "", auto: null, busy: false, guest: false, seek: 0, follow: 0 };
 // 탐험대원마다 따로 (hall-3d.js 와 같은 자리). 첫 대원(p1)은 예전 자리 그대로예요.
 const profileKey = () => { const id = window.incheonGo?.getProfileId?.() || "p1"; return id === "p1" ? PROFILE_KEY : `${PROFILE_KEY}:${id}`; };
 function loadProfile() {
@@ -5047,12 +5049,25 @@ async function openJoin() {
         <p class="hall-error" data-j-err aria-live="polite"></p>
         <button type="button" class="answer-button" data-j-play>🎵 모두에게 틀기</button>${on ? `<button type="button" class="hall-link" data-j-stop>⏹ 음악 끄기</button>` : ""}`
       : on ? `<button type="button" class="answer-button" data-j-mute>${bgm.off ? "🔊 배경 음악 다시 듣기" : "🔇 나만 배경 음악 끄기"}</button>` : "";
-    j.innerHTML = `<h2>👥 함께 걷는 중</h2>
-      <p class="hall-note">${local ? "<b>연습 모드</b> · 이 컴퓨터의 다른 창끼리" : `학급 코드 <b>${esc(room.code)}</b>`} · 나 포함 ${together.peers.size + 1}명${who ? `<br>${who}` : ""}${on ? "<br>🎵 배경 음악이 흐르고 있어요" : ""}</p>
-      <form autocomplete="off">${music}<button type="button" class="answer-button continue" data-j-leave>그만 함께 걷기</button><button type="button" class="hall-link" data-j-x>닫기</button></form>`;
+    const inv = net.isInvite(room.code), host = inv && together.teacher, link = inv ? inviteUrl(room.code) : "";
+    const invite = inv ? `<div class="invite-box">${host ? `<div class="invite-qr">${inviteQr(link)}</div><input readonly data-j-link value="${esc(link)}" aria-label="초대 링크" />
+        <button type="button" class="answer-button continue" data-j-copy>📋 초대 링크 ${navigator.share ? "보내기" : "복사"}</button>
+        <small>링크를 누른 사람은 코드 없이 바로 내 옆으로 와요. 내가 다른 장소로 가면 따라와요.</small>
+        <button type="button" class="answer-button invite-blast" data-j-blast>💥 방 폭파 (모두 나가요)</button>` : `<small>선생님이 연 초대 방이에요. 선생님이 방을 닫으면 모두 나가요.</small>`}</div>` : "";
+    j.innerHTML = `<h2>${inv ? "🔗 초대 방" : "👥 함께 걷는 중"}</h2>
+      <p class="hall-note">${inv ? "" : local ? "<b>연습 모드</b> · 이 컴퓨터의 다른 창끼리" : `학급 코드 <b>${esc(room.code)}</b>`}${inv ? "" : " · "}나 포함 ${together.peers.size + 1}명${who ? `<br>${who}` : ""}${on ? "<br>🎵 배경 음악이 흐르고 있어요" : ""}</p>
+      ${invite}<form autocomplete="off">${music}<button type="button" class="answer-button${host ? "" : " continue"}" data-j-leave>${host ? "나만 나가기 (방은 그대로)" : "그만 함께 걷기"}</button><button type="button" class="hall-link" data-j-x>닫기</button></form>`;
     const $j = (s) => j.querySelector(s);
     $j("[data-j-leave]").addEventListener("click", () => { together.auto = null; leaveTogether(); j.hidden = true; toast("혼자 걷기로 돌아왔어요."); });
     $j("[data-j-x]").addEventListener("click", () => { j.hidden = true; });
+    $j("[data-j-link]")?.addEventListener("focus", (e) => e.target.select());
+    $j("[data-j-copy]")?.addEventListener("click", () => sendInvite(room.code));
+    $j("[data-j-blast]")?.addEventListener("click", async (e) => {
+      const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "정말 폭파할까요? 한 번 더 누르면 모두 나가요"; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = "💥 방 폭파 (모두 나가요)"; } }, 4000); return; }
+      b.disabled = true; together.auto = null; forgetInvite();
+      try { await room.blast(); } catch (err) { b.disabled = false; toast(err?.message || "방을 닫지 못했어요. 다시 눌러 주세요.", 4000); return; }
+      if (together.room === room) leaveTogether(); j.hidden = true; toast("💥 방을 폭파했어요. 모두 나갔고 그 링크는 이제 쓸 수 없어요.", 4500);
+    });
     $j("[data-j-play]")?.addEventListener("click", async () => {
       const url = $j("[data-j-music]").value.trim(), id = av.ytId(url);
       if (!id) { $j("[data-j-err]").textContent = "유튜브 주소를 확인해 주세요."; return; }
@@ -5075,6 +5090,8 @@ async function openJoin() {
       <div class="hall-colors" role="radiogroup" aria-label="캐릭터 색" ${teacher ? "hidden" : ""}>${av.COLORS.map((c, i) => `<button type="button" role="radio" data-j-color="${i}" style="--c:${c}" aria-label="색 ${i + 1}"></button>`).join("")}</div>
       <p class="hall-error" data-j-err aria-live="polite"></p>
       <button type="submit" class="answer-button continue">${teacher ? "선생님으로 열고 함께 걷기 →" : "함께 걷기 →"}</button>
+      <div class="invite-box"><button type="button" class="answer-button" data-j-host>🔗 ${prof.invite ? "열어 둔 초대 방으로 돌아가기" : "초대 링크 만들기 (선생님)"}</button>
+      <small>코드를 쓰지 않아도 돼요. 링크를 누른 사람이 바로 내 옆으로 와요.</small>${prof.invite ? `<button type="button" class="hall-link" data-j-blast>💥 열어 둔 초대 방 폭파</button>` : ""}</div>
       <button type="button" class="hall-link" data-j-teacher>${teacher ? "← 학생으로 들어가기" : "선생님이세요? 선생님으로 열기"}</button>
       <button type="button" class="hall-link" data-j-x>닫기</button>
     </form>`;
@@ -5084,6 +5101,12 @@ async function openJoin() {
   j.querySelectorAll("[data-j-color]").forEach((b) => b.addEventListener("click", () => { color = Number(b.dataset.jColor); mark(); }));
   j.querySelector("[data-j-teacher]").addEventListener("click", () => { together.teacher = !together.teacher; openJoin(); });
   j.querySelector("[data-j-x]").addEventListener("click", () => { j.hidden = true; });
+  const jerr = j.querySelector("[data-j-err]");
+  j.querySelector("[data-j-host]").addEventListener("click", async () => {
+    const ok = await joinTogether({ nick: prof.tn || "선생님", code: prof.invite || net.newInviteCode(), color, teacher: true }, jerr);
+    if (ok) openJoin(); else if (prof.invite && !local) jerr.textContent += " (아래 '폭파'로 정리하고 새로 만들 수 있어요)";
+  });
+  j.querySelector("[data-j-blast]")?.addEventListener("click", async () => { try { await net.blastRoom(prof.invite); forgetInvite(); toast("💥 초대 방을 폭파했어요. 그 링크는 이제 쓸 수 없어요.", 4000); openJoin(); } catch (e) { jerr.textContent = e?.message || "닫지 못했어요."; } });
   const form = j.querySelector("form");
   form.addEventListener("submit", (e) => {
     e.preventDefault();
@@ -5093,6 +5116,39 @@ async function openJoin() {
   });
   j.hidden = false;
   if (!local && !form.code.value) form.code.focus(); else if (!form.nick.value) form.nick.focus();
+}
+// ── 🔗 초대 방: 링크 하나로 선생님 옆에 바로 들어오기 (invite.js 가 링크를 읽어 IncheonWalk.guest 를 불러요) ──
+const inviteUrl = (code) => `${location.origin}${location.pathname}#with=${world?.landId || world?.id || ""}.${code}`;
+function inviteQr(text) { if (typeof window.qrcode !== "function") return ""; try { const q = window.qrcode(0, "M"); q.addData(text, "Byte"); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } catch { return ""; } }
+function forgetInvite() { const p = loadProfile(); delete p.invite; saveProfile(p); }
+async function sendInvite(code) {
+  const url = inviteUrl(code), text = `INCHEON GO! ${world?.def?.name || ""}에서 함께 걸어요`;
+  if (navigator.share) { try { await navigator.share({ title: "INCHEON GO!", text, url }); return; } catch (e) { if (e?.name === "AbortError") return; } }
+  try { await navigator.clipboard.writeText(url); toast("📋 초대 링크를 복사했어요. 붙여 넣어 보내세요."); } catch { ui.join.querySelector("[data-j-link]")?.select(); toast("링크를 길게 눌러 복사해 주세요."); }
+}
+/** 초대 링크로 온 손님: 장면을 열고 저절로 들어가 선생님 옆에 서요 */
+function guest({ land, code, nick }) {
+  Object.assign(together, { teacher: false, guest: true, seek: 0 });
+  together.auto = { nick, code, color: Math.floor(Math.random() * 8), teacher: false }; if (together.room) leaveTogether();
+  if (world && ui && !ui.wrap.hidden && (world.id === land || world.landId === land)) joinTogether(together.auto); else open(byId(land)?.walk ? land : "central-park");
+}
+const isHost = (d) => d && d.c === (together.mod?.TEACHER ?? 8);
+function arriveBy(d, name) {   // 조금 떨어진 곳에서 선생님 옆으로 폴짝 날아와요
+  together.seek = 0; const G = world.grid, h = Math.random() * 6.283; let best = null;
+  for (const r of [13, 9, 6]) { for (let k = 0; k < 8 && !best; k++) { const a = h + k * .785, x = d.x + Math.cos(a) * r, z = d.z + Math.sin(a) * r, y = G.surface(x, z, d.y); if (y !== null && Math.abs(y - d.y) < 1.2) best = [x, y, z]; } if (best) break; }
+  if (best) { me.pos.set(best[0], 0, best[2]); me.h = best[1]; } let to = null; for (let k = 0; k < 12 && !to; k++) { const a = h + k * .52, q = 1.9 + (k % 3) * .4, x = d.x + Math.cos(a) * q, z = d.z + Math.sin(a) * q, y = G.surface(x, z, d.y); if (y !== null && Math.abs(y - d.y) < .7) to = [x, y, z]; }
+  to ||= [d.x, d.y, d.z]; me.goal = null; me.route = null; me.final = null; startHop(() => to, () => { me.h = to[1]; const dx = d.x - me.pos.x, dz = d.z - me.pos.z; if (dx * dx + dz * dz > .01) me.dir.set(dx, 0, dz).normalize(); });
+  toast(`✨ ${name} 옆에 도착했어요!`, 3200);
+}
+/** 선생님이 이 장면을 떠났으면(다른 곳을 여는 동안 기다렸다가) 간 곳을 찾아 따라가요 */
+async function followHost(left = 16) {
+  const room = together.room, code = room?.code, here = () => [...together.peers.values()].some((p) => isHost(p.data)); clearTimeout(together.follow);
+  if (!together.guest || !room || here()) return; if (left === 15) toast("🚀 선생님이 다른 곳으로 가고 있어요. 곧 따라갈게요…", 4000);
+  try {
+    const { open: on, place, name } = await (await NET()).peekInvite(code); if (together.room !== room || !world || here() || !on) return;
+    if (place && place !== world.id && byId(place)?.walk && !fun.ride) { toast(`🚀 ${name || "선생님"} 따라 이동! 다음 장소: ${byId(place).name}`, 3500); leaveTogether(); setTimeout(() => { if (together.guest) open(place); }, 900); return; }
+  } catch { /* 다음에 다시 */ }
+  if (left > 0 && together.room === room) together.follow = setTimeout(() => followHost(left - 1), 2500);
 }
 async function joinTogether({ nick, code, color, teacher }, errEl = null) {
   if (!world || together.busy) return;
@@ -5104,7 +5160,8 @@ async function joinTogether({ nick, code, color, teacher }, errEl = null) {
     const room = await net.joinWalk({ code, place: world.id, me: presence(me.h), teacher });
     if (!world || world.id !== together.place || !ui || ui.wrap.hidden) { room.leave(); return; }   // 들어가는 사이 장면을 닫았어요
     together.room = room; together.sent = ""; together.last = 0;
-    const prof = loadProfile(); saveProfile({ ...prof, [teacher ? "tn" : "n"]: nick, ...(teacher ? {} : { c: color }), code: room.code === "연습" ? prof.code || "" : room.code });
+    const prof = loadProfile(); saveProfile({ ...prof, [teacher ? "tn" : "n"]: nick, ...(teacher ? {} : { c: color }), ...(net.isInvite(room.code) ? { code: prof.code || "", ...(teacher ? { invite: room.code } : {}) } : { code: room.code === "연습" ? prof.code || "" : room.code }) });
+    if (net.isInvite(room.code) && !teacher) { together.guest = true; together.seek = performance.now(); clearTimeout(together.follow); together.follow = setTimeout(() => followHost(), 5000); } else together.guest = false;
     together.auto = { nick, code, color, teacher };   // 다른 장면을 열어도 같은 코드로 다시 들어가요
     room.on("peer", (uid, d) => onFriend(uid, d));
     room.on("avatar", (uid, a) => { if (together.room !== room) return; together.avs.set(uid, typeof a === "string" ? a : ""); const p = together.peers.get(uid); if (p) onFriend(uid, p.data); });
@@ -5128,13 +5185,17 @@ async function joinTogether({ nick, code, color, teacher }, errEl = null) {
     room.on("voiceOn", (on) => { if (together.room === room) onVoiceOn(!!on); });
     room.on("voice", (q, at, d) => { if (together.room === room) onVoice(q, at, d); });
     if (world) updateCount();
+    room.on("open", (o) => { if (!o && together.room === room && net.isInvite(room.code)) { const g = together.guest; together.auto = null; together.guest = false; leaveTogether(); if (g) { close(); window.dispatchEvent(new CustomEvent("incheon-go:invite-end")); } } });
     room.on("open", (o) => { if (!o && together.room === room) { together.auto = null; leaveTogether(); toast("선생님이 학급 코드를 닫았어요. 혼자 걷기로 돌아와요.", 4000); } });
     ui.join.hidden = true; setTogetherBtn(); sound("correct");
-    toast(room.mode === "local" ? "연습 모드로 함께 걸어요 (이 컴퓨터의 다른 창끼리)" : `학급 코드 ${room.code} 친구들과 함께 걸어요`);
+    if (net.isInvite(room.code)) toast(teacher ? "🔗 초대 방을 열었어요. 링크를 보내 보세요." : "선생님을 찾고 있어요…"); else toast(room.mode === "local" ? "연습 모드로 함께 걸어요 (이 컴퓨터의 다른 창끼리)" : `학급 코드 ${room.code} 친구들과 함께 걸어요`);
   } catch (e) {
     console.warn(e);
     if (errEl) errEl.textContent = e?.message || "들어가지 못했어요."; else toast(e?.message || "함께 걷기에 다시 들어가지 못했어요.");
+    if (together.guest && e?.code === "closed") { together.auto = null; together.guest = false; close(); window.dispatchEvent(new CustomEvent("incheon-go:invite-end")); }
+    return false;
   } finally { together.busy = false; }
+  return true;
 }
 function leaveTogether() {
   endMic(true); voiceTick(false); onAir.known = null; if (ui) ui.onair.hidden = true;
@@ -5191,6 +5252,7 @@ async function setBgm(m) {
 function dropFriendAv(a) { if (a?.userData?.avatar) disposeAvatar(a); else a?.removeFromParent(); }
 function onFriend(uid, d) {
   const p = together.peers.get(uid), av = together.mod;
+  if (!d && p && together.guest && isHost(p.data)) { clearTimeout(together.follow); together.follow = setTimeout(() => followHost(), 2000); }
   if (!d) { if (p) { dropFriendAv(p.av); together.peers.delete(uid); setTogetherBtn(); } social.more.delete(uid); if (world) updateCount(); return; }
   const name = String(d.n || "친구").slice(0, 12), c = Number(d.c) || 0, code = together.avs.get(uid) || "", key = name + c + code;
   if (!p || p.key !== key) {
@@ -5203,6 +5265,7 @@ function onFriend(uid, d) {
     Object.assign(q, { av: a, key, name }); together.peers.set(uid, q);
   }
   together.peers.get(uid).data = d;
+  if (together.guest && together.seek && isHost(d) && world && !fun.ride && !fun.hop) arriveBy({ x: +d.x || 0, y: +d.y || 0, z: +d.z || 0 }, name);
   setTogetherBtn();
 }
 function updateFriends(t, dt) {

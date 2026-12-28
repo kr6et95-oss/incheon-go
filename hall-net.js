@@ -11,6 +11,10 @@ const SDK = "https://www.gstatic.com/firebasejs/13.4.0";
 const CONFIG = () => window.INCHEON_GO_FIREBASE;
 
 export const hallMode = () => (CONFIG()?.databaseURL ? "firebase" : "local");
+// 🔗 초대 방: 선생님이 단추 한 번으로 여는 손님용 방. 학급 코드와 따로라서 학생들 방과 섞이지 않고, 선생님이 폭파하면 모두 나가고 그 링크도 끝나요.
+const ROOM_ABC = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
+export const isInvite = (code) => /^ROOM-[A-Z0-9]{8,14}$/.test(String(code || ""));
+export function newInviteCode() { const b = new Uint8Array(12); crypto.getRandomValues(b); return "ROOM-" + [...b].map((v) => ROOM_ABC[v % ROOM_ABC.length]).join(""); }
 export const cleanCode = (s) => String(s || "").trim().toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 24);
 
 // ── 탐험대원(프로필)마다 따로 쓰는 Firebase 익명 계정 ─────────────────────────────
@@ -95,6 +99,7 @@ class LocalRoom extends Emitter {
     else if (m.t === "more") this.emit("more", m.uid, m.m);
     else if (m.t === "av") this.emit("avatar", m.uid, typeof m.a === "string" ? m.a : "");
     else if (m.t === "voice") this.emit("voice", m.q, m.at, m.d);
+    else if (m.t === "blast") { this.blasted = true; this.emit("open", false); }
     else if (m.t === "von") { this.voiceFrom = m.on ? m.uid : null; this.emit("voiceOn", !!m.on); }
   }
   peer(uid, p) { if (!p) return; const had = this.peers.has(uid); this.peers.set(uid, { p, seen: Date.now() }); this.emit("peer", uid, p, !had); }
@@ -112,6 +117,7 @@ class LocalRoom extends Emitter {
     this.post({ t: "state", uid: this.uid, s }); this.emit("state", s);
   }
   async setOpen() { /* 연습 모드는 늘 열려 있어요 */ }
+  async blast() { try { localStorage.setItem(`incheongo.blasted:${this.code}`, "1"); } catch { /* */ } this.post({ t: "blast", uid: this.uid }); }
   async setMusic(m) { return this.setState({ ...(this.state || {}), music: m || null }); }   // 함께 걷기 배경 음악 (연습 모드는 'state' 로 전해요)
   async setSky(s) { return this.setState({ ...(this.state || {}), sky: s || null }); }       // 함께 걷기 하늘(밤·불꽃놀이) — 연습 모드는 장소마다 'state'
   async setCall(c) { return this.setState({ ...(this.state || {}), call: c || null }); }      // 함께 걷기 '모두 모여'
@@ -297,7 +303,7 @@ class FirebaseWalk extends Emitter {
     } else {
       let open = null;
       try { open = (await fb.get(openRef)).val(); } catch (e) { throw friendly(e); }
-      if (open !== true) throw new HallError("closed", "선생님이 아직 이 학급 코드를 열지 않았어요. 코드를 확인하거나 잠시 뒤 다시 해 보세요.");
+      if (open !== true) throw new HallError("closed", isInvite(this.code) ? INVITE_OVER : "선생님이 아직 이 학급 코드를 열지 않았어요. 코드를 확인하거나 잠시 뒤 다시 해 보세요.");
     }
     const all = fb.ref(fb.db, `walks/${this.code}/${this.place}`);
     this.meRef = fb.ref(fb.db, `walks/${this.code}/${this.place}/${this.uid}`);
@@ -355,6 +361,7 @@ class FirebaseWalk extends Emitter {
   }
   send(p) { this.me = safeMe(p); if (!this.left) this.fb.set(this.meRef, this.me).catch((e) => this.emit("error", friendly(e))); }
   setAvatar(a) { this.av = typeof a === "string" ? a : ""; putAvatar(this); }
+  async blast() { await closeRoom(this.fb, this.code); }
   async leave() {
     if (this.onAir) await this.voiceOn(false).catch(() => {});
     this.left = true;
@@ -364,11 +371,39 @@ class FirebaseWalk extends Emitter {
     if (this.avOD) { try { await this.fb.remove(this.fb.ref(this.fb.db, `avatars/${this.code}/${this.uid}`)); } catch { /* 규칙 없음 */ } }
   }
 }
+const INVITE_OVER = "이 초대 방은 끝났어요. 선생님께 새 링크를 받아 주세요.";
+// 💥 폭파: 문을 닫으면(open=false) 들어와 있던 사람은 모두 바로 나가고, 자리·아바타 기록도 지워요
+async function closeRoom(fb, code) {
+  try { await fb.set(fb.ref(fb.db, `halls/${code}/open`), false); } catch (e) { throw friendly(e); }
+  for (const p of [`walks/${code}`, `avatars/${code}`]) await fb.set(fb.ref(fb.db, p), null).catch(() => {});
+}
+/** 아까 열어 둔 초대 방을 밖에서 폭파해요(선생님 로그인) */
+export async function blastRoom(code) {
+  if (!isInvite(code)) return;
+  if (hallMode() === "local") { try { localStorage.setItem(`incheongo.blasted:${code}`, "1"); } catch { /* */ } return; }
+  await teacherSignIn(); await closeRoom(await firebase(), code);
+}
+/** 초대 방 살펴보기: 열려 있는지, 선생님이 지금 어느 장소에 있는지 → { open, place, name } */
+export async function peekInvite(code) {
+  code = cleanCode(code); if (!isInvite(code)) return { open: false };
+  if (hallMode() === "local") { let at = {}; try { at = JSON.parse(localStorage.getItem(`incheongo.inviteAt:${code}`)) || {}; } catch { /* */ } return { open: !localStorage.getItem(`incheongo.blasted:${code}`), ...at }; }
+  let fb; try { fb = await firebase(); if (!fb.auth.currentUser) await fb.signInAnonymously(fb.auth); } catch (e) { throw friendly(e); }
+  try {
+    if ((await fb.get(fb.ref(fb.db, `halls/${code}/open`))).val() !== true) return { open: false };
+    const all = (await fb.get(fb.ref(fb.db, `walks/${code}`))).val() || {};
+    for (const [place, people] of Object.entries(all)) if (!["music", "sky", "more", "call", "voice"].includes(place)) for (const p of Object.values(people || {})) if (p && p.c === 8) return { open: true, place, name: String(p.n || "선생님").slice(0, 12) };
+    return { open: true };
+  } catch (e) { throw friendly(e); }
+}
 // 함께 걷기에 들어가요. place = 랜드마크 id, me = { n, c, x, y, z, r, w }
 export async function joinWalk({ code, place, me, teacher = false }) {
   code = cleanCode(code); place = String(place || "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40) || "park";
   const bad = nickProblem(me?.n); if (bad) throw new HallError("nick", bad);
-  if (hallMode() === "local") return new LocalRoom("연습", me, teacher, `walk:${place}`);
+  if (hallMode() === "local") {
+    if (isInvite(code) && localStorage.getItem(`incheongo.blasted:${code}`)) throw new HallError("closed", INVITE_OVER);
+    if (isInvite(code) && teacher) { try { localStorage.setItem(`incheongo.inviteAt:${code}`, JSON.stringify({ place, name: cleanNick(me?.n) })); } catch { /* */ } }
+    return new LocalRoom(isInvite(code) ? code : "연습", me, teacher, `walk:${place}`);
+  }
   if (code.length < 3) throw new HallError("code", "학급 코드를 써 주세요.");
   let fb;
   try { fb = await firebase(); } catch (e) { throw friendly(e); }
