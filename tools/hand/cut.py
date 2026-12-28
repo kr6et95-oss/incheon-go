@@ -7,7 +7,7 @@ from shapely.geometry import Polygon, Point, LineString
 from shapely.ops import unary_union
 from glbread import read_triangles, raw
 from build import ZONES
-import still
+import still, drops, handkit
 from check_cars import nudged
 S = dict(paeru=dict(solid=["chinatown", "chinatown-detail", "chinatown-detail-lite", "paeru-town"], extra=["chinatown-movers", "paeru-town"]), dapdong=dict(solid=["dapdong", "dapdong-town"], extra=["dapdong-movers", "dapdong-town"]))
 W = os.path.join(HERE, "..", "..", "assets", "walk")
@@ -30,11 +30,13 @@ def main(s, base):
     Z = zone(s); shapely.prepare(Z); zb = Z.boundary; shapely.prepare(zb); rim = []; stood = []; mo = next(p for p in ("/home/claude/mo/package.json", "/home/claude/gt/package.json") if os.path.exists(p))
     for f in S[s]["solid"]:
         src, dst = os.path.join(base, f + ".glb"), os.path.join(W, f + ".glb"); shutil.copy(src, dst); P, C, G, N, nm, _ = read_triangles(src); folk = [(v, still.body(P, v)[0]) for v in still.find(P, C)]; b = unary_union([Z] + [Polygon(q_) for m_ in ZONES[s] for q_, _ in getattr(importlib.import_module(m_), "GONE", ())]).bounds; lo, hi = P.min(1), P.max(1); m = (lo[:, 0] < b[2]) & (hi[:, 0] > b[0]) & (lo[:, 2] < b[3]) & (hi[:, 2] > b[1])
+        dup = drops.picked(s, P, C, handkit.gov_all); m |= dup                                       # 정자·안내소 자리에 겹쳐 선 집(drops.py)
         for _v, i in folk: m[i] = True
         m = np.flatnonzero(m); T = P[m]; ins = shapely.contains_xy(Z, T[:, :, 0].ravel(), T[:, :, 2].ravel()).reshape(-1, 3); c = T.mean(1); ci = shapely.contains_xy(Z, c[:, 0], c[:, 2]); n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); L = np.linalg.norm(n, axis=1); up = np.abs(n[:, 1]) > .5 * L
         pl = shapely.polygons(np.concatenate([T[:, :, [0, 2]], T[:, :1, [0, 2]]], 1)); cross = ~ins.all(1) & up & (L > 1e-5); cross[cross] = shapely.intersects(zb, pl[cross]); ground = np.array(["people" not in nm[i] for i in N[m]]); gone = np.zeros(len(T), bool)
         for m_ in ZONES[s]:                                                   # 구역 밖으로 걸친, 실제로는 없는 옛 건물: 벽과 지붕을 통째로 걷어요(땅은 남겨요). GONE = [(도형, 땅 높이 점들 [(x, z, y), …]), …]
             for q_, h_ in getattr(importlib.import_module(m_), "GONE", ()): h_ = np.array(h_, float); A_ = np.linalg.lstsq(np.c_[h_[:, :2], np.ones(len(h_))], h_[:, 2], rcond=None)[0]; gone |= shapely.contains_xy(Polygon(q_), c[:, 0], c[:, 2]) & (~up | (c[:, 1] > c[:, [0, 2]] @ A_[:2] + A_[2] + .35)) & ground
+        gone |= dup[m]
         cross &= ~gone; cut = ins.all(1) | (ci & ~cross) | gone; k = 0
         for v, i in folk:                                             # 옛 모형에 굳어 있던 사람: 통째로 걷고, 구역 밖이면 그 자리(머리 높이 → 땅 높이)를 적어 걷는 사람을 세워요
             cut |= np.isin(m, i); stood += [] if Z.contains(Point(v[0], v[2])) else [[round(float(v[0]), 2), round(float(P[i][:, :, 1].min()), 2), round(float(v[2]), 2), 1 if v[1] - P[i][:, :, 1].min() > 1.4 else .8]]

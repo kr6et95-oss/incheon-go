@@ -16,7 +16,7 @@ import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261227-w376";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261228-w385";
-import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261228-w395";   // 바닥 경계 마감(경계석·측구)
+import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261228-w396";   // 바닥 경계 마감(경계석·측구)
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
 import { createNote } from "./walk-note.js?v=20261227-w378";
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261228-w392";
@@ -698,10 +698,12 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     if (i >= 0 && j >= 0 && i < W && j < H && Math.hypot(x0 + (i + 0.5) * CELL - S.x, z0 + (j + 0.5) * CELL - S.z) < S.r) guard.add(j * W + i);
   }
   const downOf = (cell) => (guard.size && guard.has(cell) ? UPC : DOWNC);
+  const coil = new Map();   // 나선 계단의 디딤면: 칸이 좁은 부채꼴 단·난간·머리 위 마루에 걸려 군데군데 막히던 것을, 계단의 식으로 구한 높이로 이어요(칸 → cm). 2026-12-28
   const under = paged(W * H, 1, NOV), shut = paged(W * H, 1, 0, Uint8Array); let anyUnder = false;   // 동네 건물 밑의 땅 높이: 그보다 1.8 m 넘게 높은 곳은 지붕이라 서지 않아요(비탈 윗길에서 아랫집 지붕으로 걸어 나가지 않게)
   const noStand = paged(W * H, 1, 0, Uint8Array);   // 숲길 옆 비탈처럼 땅은 있지만 들어가지 않는 칸(이름에 -bank): 카메라가 그 속으로 들어가지 않게 높이만 적어요
   const low = CELL > 0.52 ? 44 : 30;   // 칸이 크면 계단 두 단의 앞면이 한 칸에 들어와요: 오를 수 있는 높이까지는 벽으로 보지 않아요
   const walled = (cell, y) => {
+    if (coil.size) { const v = coil.get(cell); if (v !== undefined && Math.abs(v - y) < 3) return false; }
     if (noStand.get(cell, 0)) return true;
     for (let k = 0; k < LAYERS; k++) { const v = lay(cell, k); if (v > y + 55 && v < y + 175) return true; }   // 머리가 닿는 낮은 판(데크·계단·탁자) 밑으로는 들어가지 않아요: 몸이 판을 뚫고 보이던 문제(2026-12-24)
     if (anyUnder) { const b = under.get(cell, 0); if (b !== NOV && (y > b + 180 || shut.get(cell, 0))) return true; }
@@ -897,6 +899,12 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
       if (pi !== null && i !== pi && j !== pj) fenceAt(i, pj, lo, hi);
       fenceAt(i, j, lo, hi); pi = i; pj = j;
     }
+  }
+  for (const S of spirals || []) for (let j = Math.floor((S.z - S.ro - z0) / CELL); j <= (S.z + S.ro - z0) / CELL; j++) for (let i = Math.floor((S.x - S.ro - x0) / CELL); i <= (S.x + S.ro - x0) / CELL; i++) {
+    const dx = x0 + (i + .5) * CELL - S.x, dz = z0 + (j + .5) * CELL - S.z, r = Math.hypot(dx, dz), c = j * W + i; if (r < .45 || r > S.ro + .02) continue;   // 가운데 기둥과 바깥 난간 사이
+    const t = (((Math.atan2(dz, dx) - (S.a0 ?? -Math.PI / 4)) * S.turn / (2 * Math.PI)) % 1 + 1) % 1, y = cmY(S.y0 + (S.y1 - S.y0) * t); let k0 = -1;
+    for (let k = 0; k < LAYERS; k++) { const v = lay(c, k); if (v !== NOV && Math.abs(v - y) < 45) { if (k0 < 0) k0 = k; else setLay(c, k, NOV); } }   // 같은 단을 두 번 적은 층은 하나로
+    if (k0 >= 0) setLay(c, k0, y); else addLayer(c, y / 100); coil.set(c, y);
   }
   upper.forEach((u, c) => upper.set(c, u.slice()));   // 하나씩 늘려 온 배열은 빈자리를 넉넉히 쥐고 있어요: 딱 맞게 다시 담아요(9만 칸이면 10 MB 넘게 줄어요)
   // 발밑 높이의 층이 벽에 막힌 칸에서 그 아래 숨은 바닥(갑판 속·계단 밑)으로 꺼지지 않게 해요
@@ -6939,7 +6947,7 @@ function frame(now) {
     u.beam.material.opacity = Math.max(0.08, 1 - 0.55 * fun.night - 0.45 * fx.k); u.glow.material.opacity = Math.max(0.3, 1 - 0.6 * fx.k);
     u.ring.scale.setScalar(1 + (calm ? 0 : 0.12 * Math.sin(t * 3 + u.phase)));
     // 열차를 탄 동안은 창밖으로 손을 뻗어 줍는 셈 — 조금 더 넓게(선로 옆 조각을 지나쳐 버리지 않게)
-    const onTrain = fun.ride?.kind === "train", near = Math.hypot(f.pos.x - me.pos.x, f.pos.z - me.pos.z) < (onTrain ? 6.5 : PICK_RADIUS) && Math.abs(f.pos.y - groundY) < (onTrain ? 4 : 2.5);
+    const onTrain = fun.ride?.kind === "train", near = Math.hypot(f.pos.x - me.pos.x, f.pos.z - me.pos.z) < (onTrain ? 6.5 : PICK_RADIUS) && Math.abs(f.pos.y - groundY) < (onTrain ? 4 : world.data.spirals?.some((S) => Math.hypot(f.pos.x - S.x, f.pos.z - S.z) < S.r + 3) ? 1.2 : 2.5);
     if (near && ui.card.hidden) collect(f);
   }
   updateCoach(t, kdir.lengthSq() > 0, dt);
