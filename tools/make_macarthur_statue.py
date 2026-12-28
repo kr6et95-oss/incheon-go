@@ -8,7 +8,7 @@
   - 청동상: 높이 약 12피트(3.7 m, Stars and Stripes 1957 사진 설명). 챙이 있는 높은 군모(앞이 솟은 정모, 챙에 잎 장식·모표),
     허리까지 오는 야전 점퍼(가슴 주머니 둘, 앞 단추, 젖힌 깃, 어깨 견장, 허리띠 위로 살짝 부푼 옷자락),
     통 넓은 바지(앞 주름), 구두. 오른손은 허리 앞에서 쌍안경을 쥐고, 왼손은 허리에 짚어 팔꿈치가 옆으로 벌어져 있어요.
-    월미도(상륙 지점) 쪽 바다를 바라봐요.
+    장미정원과 광장 너머 서북서쪽을 바라봐요.
   - 받침: 화강암 지대석(두 단) 위에 높은 네모 대석(돌을 쌓은 줄눈), 위에 처마돌과 두 단 받침. 정면에 국제연합(UN) 휘장과
     청동 명판. 앞에 검은 비석(설명문), 둘레에 검은 쇠 울타리, 뒤로 화강암 담과 청동 부조판.
   - 치수는 사진 속 동상 높이(3.7 m)를 잣대로 어림: 대석 너비 약 2.4 m, 높이 약 4.5 m, 받침 전체 약 6.3 m, 전체 약 10 m.
@@ -25,8 +25,8 @@ from glbkit import Mesh, hexcol, mix, _pack, _write_packed
 from figures import loft, flat, tube, sphere
 from glbread import read_glb
 
-# 월미도(서남서, 방위 약 258°) 쪽을 봐요. 만든 좌표의 앞(+x)이 그쪽으로 가게 돌리는 각도.
-FACE_BEARING = 258.0
+# 장미정원과 광장(서북서, 방위 약 290°) 쪽을 봐요: 위성사진에서 동상 단의 앞변과 정면 사진으로 잰 각(2026-12-29, 예전에는 258°로 잘못 알았어요). 만든 좌표의 앞(+x)이 그쪽으로 가게 돌리는 각도.
+FACE_BEARING = 290.2
 _b = np.radians(FACE_BEARING); _fx, _fz = np.sin(_b), -np.cos(_b)          # 지도: x = 동, z = 남
 YAW = float(np.arctan2(-_fz, _fx))                                          # (cos, -sin) = 앞 방향
 
@@ -409,32 +409,33 @@ def pedestal(st, br):
 
 
 def front_stone(st):
-    """대석 앞(동상 왼쪽 반), 낮은 흰 화강암 블록 앞면에 박힌 검은 돌판 (새긴 글줄)."""
-    x0, zc, Lz = 2.42, -2.0, 3.4
-    st.box((x0, 0.15, zc), (0.9, 1.05, Lz), GRANITE)
-    st.box((x0, 1.2, zc), (0.98, 0.08, Lz + 0.08), GRANITE_B)
+    """대석 앞(보는 사람의 오른쪽), 낮은 흰 화강암 블록 앞면에 박힌 검은 돌판 (새긴 글줄)."""
+    x0, zc, Lz = 2.42, -2.25, 2.8; zp = -1.95
+    st.box((x0, 0.15, zc), (0.9, 1.0, Lz), GRANITE)
+    st.box((x0, 1.15, zc), (0.94, 0.07, Lz + 0.04), GRANITE_B)
     fx = x0 + 0.45
-    st.box((fx + 0.01, 0.2, zc), (0.02, 0.95, 2.0), BLACK_STONE)
+    st.box((fx + 0.01, 0.24, zp), (0.02, 0.9, 2.04), BLACK_STONE)
     for r in range(10):
-        yy = 1.04 - r * 0.083; z = -0.92
+        yy = 1.04 - r * 0.078; z = -0.92
         while z < 0.9:
             wl = min(rng.uniform(0.08, 0.3), 0.92 - z)
-            st.box((fx + 0.022, yy, zc + z + wl / 2), (0.004, 0.026, wl), ENGRAVE); z += wl + 0.035
+            st.box((fx + 0.022, yy, zp + z + wl / 2), (0.004, 0.024, wl), ENGRAVE); z += wl + 0.035
 
 
-def fence(st):
-    """앞쪽 검은 쇠 울타리: 네모 기둥(약 2.5 m 마다) + 위·아래 가로대 + 칸마다 십자(十) 테두리에 네 귀 작은 네모가 든 무늬 셋."""
-    x = 4.55; z0, z1 = -6.2, 6.2; H = 0.95; y0, y1 = 0.3, 0.15 + H - 0.05
-    posts = np.linspace(z0, z1, 6)
-    for z in posts:
-        st.box((x, 0.15, z), (0.1, H + 0.08, 0.1), IRON); st.box((x, 0.15 + H + 0.08, z), (0.14, 0.04, 0.14), IRON)
+def fence_run(st, a, b, n):
+    """검은 쇠 울타리 한 줄(위에서 본 두 점 a·b = (x, z)): 네모 기둥 n+1 개 + 위·아래 가로대 + 칸마다 십자(十) 테두리에 네 귀 작은 네모가 든 무늬 셋."""
+    a, b = np.array(a, float), np.array(b, float); L_ = float(np.hypot(*(b - a))); d = (b - a) / L_; H = 0.95; y0, y1 = 0.3, 0.15 + H - 0.05
+    T = lambda u, y: (a[0] + d[0] * u, y, a[1] + d[1] * u); yaw = float(np.arctan2(d[0], d[1]))
+    posts = np.linspace(0, L_, n + 1)
+    for u in posts:
+        q = T(u, 0.15); st.box(q, (0.1, H + 0.08, 0.1), IRON, yaw); st.box((q[0], 0.15 + H + 0.08, q[2]), (0.14, 0.04, 0.14), IRON, yaw)
     for yy in (y0, y1):
-        st.beam((x, yy, z0), (x, yy, z1), 0.035, 0.03, IRON)
-    def bar(p, q): st.beam((x, p[1], p[0]), (x, q[1], q[0]), 0.02, 0.02, IRON)
+        st.beam(T(0, yy), T(L_, yy), 0.035, 0.03, IRON)
+    def bar(p, q): st.beam(T(*p), T(*q), 0.02, 0.02, IRON)
     ym = (y0 + y1) / 2; hh = (y1 - y0) / 2 - 0.04
     for a_, b_ in zip(posts, posts[1:]):
-        L = b_ - a_ - 0.1; n = 3; w = L / n; zs = a_ + 0.05
-        for k in range(n):
+        L = b_ - a_ - 0.1; k_ = max(1, round(L / 0.8)); w = L / k_; zs = a_ + 0.05
+        for k in range(k_):
             za, zb = zs + k * w + 0.04, zs + (k + 1) * w - 0.04; zm = (za + zb) / 2; ww = zb - za
             hy = hh / 3; hz = ww / 6
             cross = [(za, ym - hy), (zm - hz, ym - hy), (zm - hz, ym - hh), (zm + hz, ym - hh), (zm + hz, ym - hy), (zb, ym - hy),
@@ -451,8 +452,14 @@ def fence(st):
             bar((za - 0.04, ym), (za, ym)); bar((zb, ym), (zb + 0.04, ym))
 
 
+def fence(st):
+    """단 앞변을 두른 울타리: 앞줄 다섯 칸, 북쪽 끝은 담까지 꺾이고, 남쪽은 조금 나온 뒤 담 끝까지 돌아가요(정면 사진과 위성사진)."""
+    fence_run(st, (5.45, 3.95), (5.45, -7.95), 5); fence_run(st, (5.45, 3.95), (-1.6, 3.95), 3)
+    fence_run(st, (6.15, -8.2), (6.15, -12.35), 2); fence_run(st, (6.15, -12.35), (-1.9, -12.35), 4)
+
+
 def back_wall(st, br):
-    """뒤쪽 화강암 담. 동상 왼쪽(-z)은 높은 담(2.0 m)에 붉은 갈색 부조판 둘(화강암 기둥 사이), 오른쪽은 낮은 민짜 담과 검은 판 둘."""
+    """뒤쪽 화강암 담(정면 사진 두 장과 위성사진). 보는 사람 왼쪽(+z)은 짧고 낮은 담과 검은 판 둘, 그 끝에 거친 돌 토막. 오른쪽(-z)은 낮은 담 → 한 단 높은 담과 부조판 하나 → 앞으로 나온 높은 담 → 남쪽 끝까지 낮은 담."""
     x = -2.6
     def wall(z0, z1, H, cap=0.1):
         st.box((x, 0.15, (z0 + z1) / 2), (0.6, H, z1 - z0), GRANITE_B)
@@ -460,14 +467,21 @@ def back_wall(st, br):
             st.box((x + 0.302, 0.15, z), (0.006, H, 0.02), JOINT)
         st.box((x + 0.302, 0.15 + H * 0.5, (z0 + z1) / 2), (0.006, 0.02, z1 - z0), JOINT)
         st.box((x, 0.15 + H, (z0 + z1) / 2), (0.64, cap, z1 - z0 + 0.04), GRANITE)
-    wall(-1.4, 6.8, 1.45); wall(-2.3, -1.4, 1.7); wall(-6.8, -2.3, 2.0, cap=0.04)                 # 한 단 높아졌다가 부조 담
-    for z in (1.8, 2.8):                                                                           # 대석 바로 옆 검은 판 둘
-        st.box((x + 0.302, 0.75, z), (0.012, 0.25, 0.6), BLACK_STONE)
-    for zp in (-2.3, -4.55, -6.8):                                                                 # 화강암 기둥 (담 면과 거의 같게)
-        st.box((x + 0.01, 0.15, zp), (0.62, 2.2, 0.42), GRANITE)
+    wall(1.2, 3.0, 1.3); wall(-2.9, 1.2, 1.45); wall(-8.6, -2.9, 1.85, cap=0.05); wall(-12.6, -10.4, 0.95)
+    for z in (1.72, 2.5):                                                                          # 대석 왼쪽 검은 판 둘
+        st.box((x + 0.302, 0.95, z), (0.012, 0.22, 0.6), BLACK_STONE)
+    for r in range(4):                                                                             # 왼쪽 끝 거친 돌 토막
+        for k in range(3):
+            st.box((x - 0.1 + 0.02 * ((r + k) % 2), 0.15 + 0.38 * r, 3.24 + 0.5 * k), (0.62, 0.365, 0.485), tone(GRANITE_B))
+    st.box((x + 0.75, 0.15, -9.5), (2.1, 2.05, 1.8), GRANITE_B); st.box((x + 0.75, 2.2, -9.5), (2.16, 0.07, 1.86), GRANITE)   # 앞으로 나온 높은 담
+    for yy in (0.62, 1.1, 1.58):
+        st.box((x + 0.75, yy, -9.5), (2.108, 0.018, 1.808), JOINT)
+    st.box((x + 1.1, 1.35, -8.597), (0.6, 0.3, 0.012), BLACK_STONE)
+    for zp in (-4.72, -7.28):                                                                      # 부조판 양옆 화강암 테 (담 면과 거의 같게)
+        st.box((x + 0.01, 0.15, zp), (0.62, 1.86, 0.16), GRANITE)
     I = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
-    for zc in (-3.42, -5.68):
-        y0, y1, Wd = 0.62, 2.08, 2.0
+    for zc in (-6.0,):
+        y0, y1, Wd = 0.5, 1.92, 2.36
         br.box((x + 0.31, y0, zc), (0.05, y1 - y0, Wd), BRONZE_RELIEF)
         for yy in (y0, y1 - 0.05):
             br.box((x + 0.34, yy, zc), (0.03, 0.05, Wd), BRONZE_RELIEF_HI)
@@ -496,14 +510,17 @@ def back_wall(st, br):
         gellip(br, (bx, y1 - 0.27, zc + 0.55), I, (0.03, 0.16, 0.36), BRONZE_RELIEF_HI, seg=10, rings=5)   # 하늘의 연기 덩어리
 
 
+DECK = 0.38                                                                                       # 단 높이(마당 바닥에서)
 def plaza(st):
-    """바닥 마당: 네모 판돌 (줄눈 두 색)."""
-    x0, x1, z0, z1 = -2.95, 4.75, -6.9, 6.9
-    st.box(((x0 + x1) / 2, 0.0, 0.0), (x1 - x0, 0.13, z1 - z0), JOINT)
-    for x in np.arange(x0, x1 - 0.01, 0.9):
-        for z in np.arange(z0, z1 - 0.01, 0.9):
-            w = min(0.9, x1 - x); d = min(0.9, z1 - z)
-            st.box((x + w / 2, 0.13, z + d / 2), (w - 0.03, 0.02, d - 0.03), PAVE if (int(x / 0.9) + int(z / 0.9)) % 2 else PAVE_B)
+    """동상 단: 마당보다 한 단 높은 네모 판돌 바닥과 앞변의 화강석 턱. 여기서 y = 0.15 가 단 윗면이에요(아래는 땅속까지)."""
+    for x0, x1, z0, z1 in ((-3.0, 5.75, -8.1, 4.6), (-3.0, 6.45, -12.7, -8.1)):
+        st.box(((x0 + x1) / 2, -0.6, (z0 + z1) / 2), (x1 - x0, 0.73, z1 - z0), GRANITE_B)
+        for x in np.arange(x0, x1 - 0.4, 0.9):
+            for z in np.arange(z0, z1 - 0.01, 0.9):
+                w = min(0.9, x1 - 0.36 - x); d = min(0.9, z1 - z)
+                if w > 0.05: st.box((x + w / 2, 0.12, z + d / 2), (w - 0.02, 0.03, d - 0.02), PAVE if (int(x / 0.9) + int(z / 0.9)) % 2 else PAVE_B)
+        for z in np.arange(z0, z1 - 0.01, 1.05):                                                   # 앞변 턱돌
+            d = min(1.05, z1 - z); st.box((x1 - 0.17, -0.25, z + d / 2), (0.36, 0.415, d - 0.015), GRANITE)
 
 
 def place(mesh, scale=1.0, lift=0.0):
@@ -537,6 +554,7 @@ def main(out):
     for p, c in zip(statue.p, statue.c): br.p.append(p); br.c.append(c)
     n0 = len(br.i); off = len(br.p) - len(statue.p)
     br.i += [i + off for i in statue.i]
+    st.p = [p + np.array([0.0, DECK - 0.15, 0.0]) for p in st.p]; br.p = [p + np.array([0.0, DECK - 0.15, 0.0]) for p in br.p]      # 단 윗면이 마당에서 DECK 만큼
     place(st);
     # br 의 받침 쪽 청동(휘장·명판·부조)은 아직 돌리지 않았어요 — 동상 점은 이미 돌렸으니 그 앞부분만 돌려요
     P = np.array(br.p, float); nb = off

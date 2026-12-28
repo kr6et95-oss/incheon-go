@@ -132,7 +132,7 @@ class Hand:
         for hi, lo, w, gu, up, col in s.kerbs:
             B = unary_union([q[1] for q in s.P if q[0] in lo]); GL = []
             for idx in [i for i, q in enumerate(s.P) if q[0] in hi]:
-                q0 = s.P[idx]; A = q0[1]
+                q0 = s.P[idx]; A = q0[1] if q0[1].boundary is not None else unary_union(polys(q0[1]))
                 if A.is_empty or B.is_empty or q0[2] < 0: continue
                 L = A.boundary.intersection(B.buffer(.03)); L = linemerge(L) if L.geom_type == "MultiLineString" else L; L = [q for q in lines(L) if q.length > .35]
                 if not L: continue

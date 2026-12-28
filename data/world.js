@@ -618,13 +618,13 @@ window.INCHEON_GO_WORLD = {
       // 자리: OpenStreetMap node 928023057 '맥아더장군동상'. 예전 자리(126.62125, 37.47545)는 동상에서 서북서로 약 200 m 떨어진 숲이었어요.
       center: [126.62346, 37.47478],
       height: 10,
-      // 동상은 월미도(서남서)를 바라봐요 — 카메라는 그 앞에서 동북동을 보며 얼굴이 보이게.
-      camera: { zoom: 18.9, pitch: 62, bearing: 70 },
+      // 동상은 장미정원과 광장 너머 서북서(약 290°)를 바라봐요 — 카메라는 그 앞에서 동쪽을 보며 얼굴이 보이게.
+      camera: { zoom: 18.9, pitch: 62, bearing: 102 },
       // 사진을 보고 코드로 만든 모델 (tools/make_macarthur_statue.py, 2026-12-13). 청동은 금속 재질로 따로 담겨 있어요.
-      model: { url: "./assets/macarthur-statue/macarthur-statue.glb?v=20261213m9", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
+      model: { url: "./assets/macarthur-statue/macarthur-statue.glb?v=20261229-w411", fit: "none", recenter: false, headingDeg: 0, brightness: 0.95 },
       // 걸어 보기: 차이나타운·자유공원 장면을 같이 써요(동상은 자유공원 동쪽 끝). 이 조각은 '맥아더 장군 동상'에 저장돼요.
       walk: { scene: "paeru", start: "p-mac-start", ambience: "산 공원 새소리 바람", fragments: [
-        { spot: "p-mac", title: "맥아더 장군 동상", text: "6·25 전쟁 때 인천상륙작전을 지휘한 맥아더 장군의 동상이에요. 1957년 10월 3일 개천절에 이 동상을 세우면서 공원 이름을 '자유공원'으로 바꾸었어요.", michu: "동상이 바다 쪽을 바라보고 있어. 월미도 쪽일까?" },
+        { spot: "p-mac", title: "맥아더 장군 동상", text: "6·25 전쟁 때 인천상륙작전을 지휘한 맥아더 장군의 동상이에요. 1957년 10월 3일 개천절에 이 동상을 세우면서 공원 이름을 '자유공원'으로 바꾸었어요.", michu: "동상은 장미정원과 광장 너머 서쪽을 바라보고 있어. 저 끝에는 무엇이 있을까?" },
       ] },
     },
     {
@@ -1138,7 +1138,7 @@ window.INCHEON_GO_WORLD = {
         start: "start", startLook: "gate", startPitch: .15,
         fwLift: 45,   // 불꽃놀이: 건물 위로 보이게 더 높이 쏘아요
         ambience: "차이나타운 골목 사람들",
-        model: { url: "./assets/walk/chinatown.glb?v=20261228-w405", edges: "./assets/walk/edges/paeru.json?v=20261228l", gates: "./assets/walk/gates/paeru.json?v=20261228-w405", fan: [114.1, 17.9, -0.756, 0.654], parts: "./assets/walk/chinatown-movers.glb?v=20261228-w405", town: "./assets/walk/paeru-town.glb?v=20261228-w405", hand: "./assets/walk/paeru-hand.glb?v=20261228-w405", detail: "./assets/walk/chinatown-detail.glb?v=20261228-w405", detailLite: "./assets/walk/chinatown-detail-lite.glb?v=20261228-w405", harbor: "./assets/walk/harbor.glb?v=20261225k", harborMap: "./assets/walk/harbor-map.webp?v=20261224a", detailFar: 150, harborDrop: [[553.7,75.3],[687.9,115.5],[679.6,137.0],[694.4,155.0],[714.9,151.5],[731.2,131.5],[752.9,131.2],[774.1,120.4],[798.5,153.1],[808.7,160.3],[823.9,160.9],[834.2,149.9],[834.5,99.7],[827.5,64.0],[808.6,40.4],[793.5,33.0],[772.1,30.5],[782.0,14.4],[782.3,-1.2],[766.9,-15.2],[746.7,-11.2],[734.1,9.1],[701.1,32.5],[663.7,28.5],[604.2,34.1],[590.0,30.5],[556.2,33.2],[550.2,40.5],[550.0,68.5]], detailPhone: true, brightness: 0.95 },
+        model: { url: "./assets/walk/chinatown.glb?v=20261229-w411", edges: "./assets/walk/edges/paeru.json?v=20261229-w411", gates: "./assets/walk/gates/paeru.json?v=20261229-w411", fan: [114.1, 17.9, -0.756, 0.654], parts: "./assets/walk/chinatown-movers.glb?v=20261229-w411", town: "./assets/walk/paeru-town.glb?v=20261229-w411", hand: "./assets/walk/paeru-hand.glb?v=20261229-w411", detail: "./assets/walk/chinatown-detail.glb?v=20261229-w411", detailLite: "./assets/walk/chinatown-detail-lite.glb?v=20261229-w411", harbor: "./assets/walk/harbor.glb?v=20261225k", harborMap: "./assets/walk/harbor-map.webp?v=20261224a", detailFar: 150, harborDrop: [[553.7,75.3],[687.9,115.5],[679.6,137.0],[694.4,155.0],[714.9,151.5],[731.2,131.5],[752.9,131.2],[774.1,120.4],[798.5,153.1],[808.7,160.3],[823.9,160.9],[834.2,149.9],[834.5,99.7],[827.5,64.0],[808.6,40.4],[793.5,33.0],[772.1,30.5],[782.0,14.4],[782.3,-1.2],[766.9,-15.2],[746.7,-11.2],[734.1,9.1],[701.1,32.5],[663.7,28.5],[604.2,34.1],[590.0,30.5],[556.2,33.2],[550.2,40.5],[550.0,68.5]], detailPhone: true, brightness: 0.95 },
         // 자유공원도 같은 장면이에요(아래 jayu-park 의 walk.scene). 맥아더 장군 동상은 지도 모형을 실제 자리·땅 높이에 세워요.
         neighbors: [{ id: "macarthur-statue", baseSpot: "mac-base", solid: true }],
         fragments: [
