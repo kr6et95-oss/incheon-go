@@ -4864,7 +4864,7 @@ async function openScene(id, from = null) {   // from: { at: [경도, 위도], l
   if (coachSeen() || !next) { coach = null; if (tapMark) tapMark.visible = false; setHint(HINT); }
   else { coachStage(0); showTapMark(next.pos); }
   lastHint = null; hintLast();
-  lastTime = performance.now() / 1000; qual.buf.length = 0; qual.since = lastTime + 6; qual.good = 0; qual.bad = 0;   // 막 열었을 때(둘레 모형·셰이더 준비)는 6초 쉬고 재요
+  lastTime = performance.now() / 1000; qual.buf.length = 0; qual.since = lastTime + 6; qual.good = 0; qual.bad = 0; qual.slow = 0; qual.calm = Math.max(qual.calm || 0, performance.now() + 12000);   // 막 열었을 때(둘레 모형·셰이더 준비)는 6초 쉬고 재요
   cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
   ui.join.hidden = true; setTogetherBtn();
   if (together.auto && !together.room) joinTogether(together.auto);   // 아까 함께 걷던 코드로 다시 들어가요
