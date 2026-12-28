@@ -2,7 +2,7 @@
 import sys, os, importlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import handkit
-ZONES = dict(dapdong=["dapdong_market1", "dapdong_market2", "dapdong_market3"], paeru=["paeru_jeondong", "paeru_jayuro", "paeru_china1", "paeru_china2", "paeru_china3", "paeru_china4", "paeru_china5", "paeru_china6", "paeru_china7", "paeru_china8", "paeru_china9", "paeru_china10"])
+ZONES = dict(dapdong=["dapdong_market1", "dapdong_market2", "dapdong_market3", "dapdong_market4"], paeru=["paeru_jeondong", "paeru_jayuro", "paeru_china1", "paeru_china2", "paeru_china3", "paeru_china4", "paeru_china5", "paeru_china6", "paeru_china7", "paeru_china8", "paeru_china9", "paeru_china10"])
 def all_(s):
     """장면의 구역을 차례로 지어요(뒤 구역은 앞 구역의 높이에 맞춰요)"""
     handkit.MATES.clear()

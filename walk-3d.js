@@ -1979,7 +1979,7 @@ async function buildWorld(def) {
     if (!sc || sc.children.length < 4) continue;
     sc.updateMatrixWorld(true);
     sc.traverse((o) => {
-      if (!o.isMesh) return;
+      if (!o.isMesh) return; if (/^town-nowalk-inside/.test(o.name || o.parent?.name || "")) { o.visible = false; return; }   // 벽으로 닫힌 자리 표시: 칸에 넣으면 다시 켜져서, 앞이 트인 가게 속에 무릎 높이 잿빛 판이 보였어요(2026-12-28)
       if (!o.geometry.userData.cut) o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld);
       const nm = o.name || o.parent?.name || "", f = /^town-nowalk-(far|land|under)/.test(nm) ? (LOW_POWER ? 1500 : 5000) : /^town-nowalk-fine/.test(nm) ? (LOW_POWER ? 60 : 150) : /-(props|people)-/.test(nm) ? (LOW_POWER ? Math.min(240, +extras.peopleFar || 240) * 0.75 : (+extras.peopleFar || 420)) : far;   // 나무·가로등·사람 칸은 가까이서만 그려요 (멀리는 안개 속)
       const ws = o.geometry.userData.cut?.clone().applyMatrix4(o.matrixWorld); tiles.push({ o, c: bs.center, r: bs.radius, far: f, w: ws ? ws.center : null, wr: ws ? ws.radius : 0 });

@@ -57,7 +57,8 @@ def showcase(m, f, u0, u1, z0, z1, y, food, base="#a09e98", hh=1.22):
     for k in range(n): a = u0 + .04 + w * k; tray(m, f, a + .02, a + w - .02, z0 + .06, z1 - .06, y + .73, "#e6e6e2", food[k % len(food)], .045, .03); tray(m, f, a + .02, a + w - .02, z0 + .06, (z0 + z1) / 2 - .02, y + .985, "#e6e6e2", food[(k + 1) % len(food)], .04, .025)
 def room(h, f, u0, u1, y, H_, zf, dep=2.3, wall="#b3a78f", floor="#93805f", ceil="#5f584c", goods=(), k0=0, kind="shelf", lit=True, step=.0):
     """앞이 트인 가게 속: 바닥·천장·옆벽·뒷벽과 뒷벽 선반. zf: 가게 앞줄(z), dep: 깊이"""
-    D, G = h.W.D, h.W.G; u0, u1, H_ = u0 + .02, u1 - .02, H_ - .015; b = zf - dep; w_ = M(wall, "stucco"); f.quad(G, [(u0, y, b), (u1, y, b), (u1, y + H_, b), (u0, y + H_, b)], w_); f.quad(G, [(u0, y, zf), (u0, y, b), (u0, y + H_, b), (u0, y + H_, zf)], shade(w_, .1)); f.quad(G, [(u1, y, b), (u1, y, zf), (u1, y + H_, zf), (u1, y + H_, b)], shade(w_, .1)); f.quad(G, [(u0, y + .03 + step, zf), (u1, y + .03 + step, zf), (u1, y + .03 + step, b), (u0, y + .03 + step, b)], PL(floor)); f.quad(G, [(u0, y + H_, b), (u1, y + H_, b), (u1, y + H_, zf), (u0, y + H_, zf)], PL(ceil)); step and slab(G, f, u0, u1, y - .1, y + .03 + step, zf - .02, zf, shade(PL(floor), .15), skip="bt")
+    # 가게 바닥(fy)은 땅보다 늘 위로: 비탈에서 땅이 뚫고 올라와 얼룩지지 않게
+    D, G = h.W.D, h.W.G; u0, u1, H_ = u0 + .02, u1 - .02, H_ - .015; b = zf - dep; w_ = M(wall, "stucco"); lo_ = [h.gy(*f.uv(u, zf - .02)) for u in np.linspace(u0, u1, 5)]; fy = max([y + .03 + step] + [v + .025 for v in [h.gy(*f.uv(u, z)) for u in np.linspace(u0, u1, 5) for z in np.linspace(b + .05, zf, 5)] if v < y + .4]); f.quad(G, [(u0, y, b), (u1, y, b), (u1, y + H_, b), (u0, y + H_, b)], w_); f.quad(G, [(u0, y, zf), (u0, y, b), (u0, y + H_, b), (u0, y + H_, zf)], shade(w_, .1)); f.quad(G, [(u1, y, b), (u1, y, zf), (u1, y + H_, zf), (u1, y + H_, b)], shade(w_, .1)); f.quad(G, [(u0, fy, zf), (u1, fy, zf), (u1, fy, b), (u0, fy, b)], PL(floor)); f.quad(G, [(u0, y + H_, b), (u1, y + H_, b), (u1, y + H_, zf), (u0, y + H_, zf)], PL(ceil)); (step or fy - min(lo_) > .04) and slab(G, f, u0, u1, min(lo_) - .05, fy, zf - .02, zf, shade(PL(floor), .15), skip="bt")
     if lit: [slab(D, f, (u0 + u1) / 2 - min(.6, (u1 - u0) * .3), (u0 + u1) / 2 + min(.6, (u1 - u0) * .3), y + H_ - .06, y + H_ - .02, b + d, b + d + .07, LIT("#f4f1e2"), skip="t") for d in (.7, 1.6) if d < dep]; h.W.shopglow.append([round(float(v), 2) for v in f.p((u0 + u1) / 2, y + 1.9, zf - .5)])
     if kind == "shelf":
         for lv, yy in enumerate((.42, .84, 1.26, 1.68)): slab(D, f, u0 + .06, u1 - .06, y + yy, y + yy + .03, b, b + .34, "#8a7a62", skip="b"); u = u0 + .1; k = 0
@@ -132,7 +133,7 @@ class Lane:
     def fl(s, x, d=0.): return s.h.gy(*s.C(min(max(x, s.lo), s.hi), d))
     def lines(s, a, b, *D):
         for i, d in enumerate(D): p, q = (s.C(a, d), s.C(b, d))[:: 1 if i % 2 else -1]; s.h.W.lines.append([round(p[0], 2), round(p[1], 2), round(math.atan2(-(q[1] - p[1]), q[0] - p[0]), 3), round(math.dist(p, q), 1)])
-def vault(h, L, X0, X1, NC, SC, LC, HW, OUT, col="#1c4634", so="#bdb29c", fa="#cdc8ba", fr="#d3d5d1", hs=4.45, ys=4.8, rise=1.2, ends=(1, 1), lamps=(), stepy=1.1, gapN=(), gapS=(), sh=0., eave=1.1):
+def vault(h, L, X0, X1, NC, SC, LC, HW, OUT, col="#1c4634", so="#bdb29c", fa="#cdc8ba", fr="#d3d5d1", hs=4.45, ys=4.8, rise=1.2, ends=(1, 1), lamps=(), stepy=1.1, gapN=(), gapS=(), sh=0., eave=1.1, pipe="#a8a49a"):
     """둥근 반투명 지붕의 아케이드: 기둥 두 줄 · 널 천장 · 활 모양 지붕판과 살. OUT: 널 천장이 뻗는 바깥 거리(수, 또는 (자리, 쪽) → 거리). gapN·gapS: 이음길이라 처마 밖 판을 빼는 구간
     NC·SC: 기둥 자리, 또는 (자리, 가운데 줄에서의 거리). sh: 둥근 지붕이 가운데 줄에서 비낀 거리"""
     OU = OUT if callable(OUT) else (lambda x, s_: OUT); NC, SC = ([(q if isinstance(q, tuple) else (q, LC)) for q in Q_] for Q_ in (NC, SC))
@@ -140,7 +141,7 @@ def vault(h, L, X0, X1, NC, SC, LC, HW, OUT, col="#1c4634", so="#bdb29c", fa="#c
     for s, Q in ((-1, NC), (1, SC)):
         for i, (x, lc) in enumerate(Q):
             q = C(x, s * lc); g = L.fl(x); cone_(G, *q, g - .2, .15, .15, hs + .2, gr, n=12); cone_(D, *q, g - .1, .19, .16, .3, gd, n=12); W.fences.append([round(q[0], 2), round(q[1], 2), .19, round(g - .4, 2), round(g + 4, 2)])
-            if i % 3 != 1: q = C(x + (.27 if i % 2 else -.27), s * (lc + .02)); cone_(D, *q, g - .05, .045, .045, hs, PL("#a8a49a"), n=8)
+            if i % 3 != 1: q = C(x + (.27 if i % 2 else -.27), s * (lc + .02)); cone_(D, *q, g - .05, .045, .045, hs, PL(pipe), n=8)
     X = np.linspace(X0, X1, max(2, round((X1 - X0) / stepy)) + 1); nb = 12; P = [(sh - HW * math.cos(t), ys + rise * math.sin(t)) for t in np.linspace(0, math.pi, nb + 1)]
     for i, (a, b) in enumerate(zip(X, X[1:])):
         for s, gap in ((-1, gapN), (1, gapS)):
