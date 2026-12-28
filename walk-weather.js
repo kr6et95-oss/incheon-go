@@ -6,7 +6,11 @@ import * as THREE from "three";
 
 const WHITE = (() => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); t.needsUpdate = true; return t; })();
 /** 걷기 재질과 나무 재질이 함께 읽는 값 */
-export const wxUniforms = { uWet: { value: 0 }, uSnowK: { value: 0 }, uRainK: { value: 0 }, uCover: { value: WHITE }, uCoverBox: { value: new THREE.Vector4(0, 0, 0, 0) }, uSea: { value: new THREE.Vector4(0, 0, 0, 0) } };   // uSea: 가을빛 · 겨울(잎이 짐) · 벚꽃 없음 · 철쭉 없음
+const NOISE = (() => {
+  const px = new Uint8Array(65536), fr = (v) => v - Math.floor(v); for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { let a = fr(x * .1031), b = fr(y * .1031), c = a; const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33); a += d; b += d; c += d; px[y * 256 + x] = Math.min(255, Math.floor(fr((a + b) * c) * 256)); }
+  const t = new THREE.DataTexture(px, 256, 256, THREE.RedFormat); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+})();
+export const wxUniforms = { uNz: { value: NOISE }, uWet: { value: 0 }, uSnowK: { value: 0 }, uRainK: { value: 0 }, uCover: { value: WHITE }, uCoverBox: { value: new THREE.Vector4(0, 0, 0, 0) }, uSea: { value: new THREE.Vector4(0, 0, 0, 0) } };   // uSea: 가을빛 · 겨울(잎이 짐) · 벚꽃 없음 · 철쭉 없음
 // 풀 한 포기: 손바닥만 한 칸마다 다른 쪽으로 누운 짧은 풀잎. 두 방향 빗금만 엇갈리면 멍석처럼 보여서 칸마다 방향을 달리해요. 비탈에서는 비탈면을 따라 그려 길게 늘어지지 않아요
 const SMALL = typeof matchMedia === "function" && (matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700);
 export const TURF = `
@@ -22,8 +26,9 @@ float wxBlade(vec3 q, vec3 n) {
 }`;
 export const WX_HEAD = `
 uniform vec4 uSea; uniform float uWet; uniform float uSnowK; uniform float uRainK; uniform sampler2D uCover; uniform vec4 uCoverBox; float wxTurf = 0.;   // wxTurf: 1 잔디라고 표시한 땅(빛깔을 어림하지 않고 철을 따라요) · -1 이미 철을 입힌 숲 지붕
-float wxHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-float wxNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(wxHash(i), wxHash(i+vec2(1.,0.)), f.x), mix(wxHash(i+vec2(0.,1.)), wxHash(i+vec2(1.,1.)), f.x), f.y); }
+uniform highp sampler2D uNz;   // 흩뿌린 값 256 × 256(NOISE). 무늬마다 셈하던 것을 그림 한 장에서 읽어요: 셰이더가 짧아져 처음 여는 시간과 그리는 시간이 함께 줄어요
+float wxHash(vec2 p) { return texelFetch(uNz, ivec2(floor(p)) & 255, 0).r; }
+float wxNoise(vec2 p) { vec2 i = floor(p), f = p - i; return textureLod(uNz, (i + f*f*(3.-2.*f) + .5) * .00390625, 0.).r; }
 float wxTop(vec2 uv, float y) { vec4 c = texture2D(uCover, uv); return 1. - smoothstep(.9, 1.7, (c.r * 65280. + c.g * 255.) * .01 - 60. - y); }
 float wxOpen(vec3 w) {   // 하늘이 보이는 자리면 1, 지붕·나무 밑이면 0. 지도 칸 넷을 부드럽게 섞어요(칸마다 흩뿌리면 처마 끝과 차양에 네모난 얼룩이 생겨요)
   if (uCoverBox.z <= 0.) return 1.; vec2 uv = (w.xz - uCoverBox.xy) * uCoverBox.zw; if (uv.x < 0. || uv.y < 0. || uv.x > 1. || uv.y > 1.) return 1.;

@@ -301,7 +301,8 @@ export function buildNpc(cfg, adult = false, { env = null } = {}) {
   }
   const get = (n) => av.getObjectByName(n), dummy = () => new THREE.Object3D();
   const sk = new THREE.Skeleton([av, ...NPC_PARTS.map(get)], K.inv), lod = { t, hi: K.geos, ms: [], lv: 0 };
-  K.geos.forEach((g, i) => { if (!g) return; const m = lod.ms[i] = new THREE.SkinnedMesh(g, mats[i]); m.bind(sk, NO_MOVE); m.name = "npcPart"; m.castShadow = true; m.matrixAutoUpdate = false; m.boundingSphere = K.ball; m.userData.npcShared = true; av.add(m); });
+  K.geos.forEach((g, i) => { if (!g) return; const m = lod.ms[i] = new THREE.SkinnedMesh(g, mats[i]); m.bind(sk, NO_MOVE); m.name = "npcPart"; m.castShadow = true; m.matrixAutoUpdate = false; m.boundingSphere = K.ball; m.userData.npcShared = true; av.add(m);
+    m.userData.shadowGeo = () => (lod.lv === 0 || lod.lv === 3 ? lodSet(lod, 1, performance.now() / 1000)?.[i] : null); });   // 그림자는 그림자 점보다 작은 세모를 뺀 몸으로 그려요(shadow-cache.js)
   av.userData = { hipY: HIP, sitDrop: 0.14, legs: [get("hip0"), get("hip1")], knees: [get("knee0"), get("knee1")], feet: [get("ft0"), get("ft1")], elbows: [get("el0"), get("el1")], spread: t.spread,
     arms: [get("sh0"), get("sh1")], body: get("body"), head: get("head"), lantern: dummy(), phase: Math.random() * 6, walk: 0, sit: 0, hop: -9, seed: Math.random() * 10,
     glassMat: t.glassMat, mats: [], cfg: t.cfg, avatar: true, npc: true, bodyY: t.lift, skeleton: sk, lod };
@@ -331,7 +332,7 @@ export function coarse(g, cell, shell = false) {
   return o;
 }
 // 멀리 걷는 사람은 세모가 적은 몸으로 바꿔 그려요(뼈대와 걸음은 그대로). lv 0 가까이 · 1 조금 멀리 · 2 멀리. 같은 옷은 한 번만 만들고, 한 번에 한 벌씩만 새로 만들어요
-const LOD_CELL = [0, .028, .055]; let lodAt = -1;
+const LOD_CELL = [0, .028, .055, .012]; let lodAt = -1;   // 3 = 0 과 1 사이(몇 걸음 앞): 한 점보다 작은 세모만 줄여요
 /** 걷는 사람 한 명을 걸음 자리(a)대로 놓아요 — 역·정류장의 사람(transit-people.js). a: 한 바퀴(두 걸음)에 2π, k: 걷는 정도 0~1, st: 계단 { t 디딤, h 높이, up, d 계단을 따라 간 거리, m 섞는 정도 } */
 const STAIR = new Map(), KW = .92;
 export function strideOf(av) { const u = av.userData, G = u.gait || (u.gait = gaitFor(u)); return G.walk.stride * KW; }
@@ -342,10 +343,15 @@ export function poseWalk(av, t, dt, a, k, st = null, S = 1) {
   const g = STAIR.get(key), W = G.walk, m = st.m, p = a / 6.283185307, ps = (st.d / S + g.x0 - st.t / S / 2) / g.stride, kw = u.kw * k, h1 = W.height(p, kw), hy = h1 * (1 - m) + g.height(ps, 1) * m, dy = hy - h1; u.body.position.y += dy; u.body.rotation.x += (st.up > 0 ? .11 : -.02) * m;
   for (let i = 0; i < 2; i++) { const l = W.leg(p + i * .5, kw, hy), q = g.leg(ps + i * .5, 1, hy), H = l.hip + (q.hip - l.hip) * m, N = l.knee + (q.knee - l.knee) * m, F = l.foot + (q.foot - l.foot) * m; u.legs[i].position.y += dy; u.legs[i].rotation.x = -H; u.knees[i].rotation.x = N; u.feet[i].rotation.x = H - N - F; }
 }
+const lodSet = (L, lv, now) => {
+  const T = L.t.low || (L.t.low = [L.hi, null, null, null]); if (T[lv]) return T[lv]; if (now - lodAt < .1 && now >= lodAt) return null; lodAt = now;
+  try { T[lv] = L.t.make(LOD_CELL[lv]); } catch (e) { T[lv] = L.hi; console.warn(e); } return T[lv];
+};
+/** 떨어진 거리 d m 에 맞는 단계(l: 지금 단계, D: 0 → 1 로 바꾸는 거리). 경계에서 왔다 갔다 하지 않게 조금씩 겹쳐요 */
+export const lodFor = (d, l, D) => (d > D * 2.4 + (l === 2 ? -2 : 2) ? 2 : d > D + (l === 1 || l === 2 ? -1.2 : 1.2) ? 1 : d > D * .42 + (l ? -.6 : .6) ? 3 : 0);
 export function npcLod(av, lv, now) {
-  const L = av.userData.lod; if (!L || L.lv === lv) return; const T = L.t.low || (L.t.low = [L.hi, null, null]);
-  if (!T[lv]) { if (now - lodAt < .1 && now >= lodAt) return; lodAt = now; try { T[lv] = L.t.make(LOD_CELL[lv]); } catch (e) { T[lv] = L.hi; console.warn(e); } }
-  L.lv = lv; L.ms.forEach((m, i) => { if (m && T[lv][i]) m.geometry = T[lv][i]; });
+  const L = av.userData.lod; if (!L || L.lv === lv) return; const T = lodSet(L, lv, now); if (!T) return;
+  L.lv = lv; L.ms.forEach((m, i) => { if (m && T[i]) m.geometry = T[i]; });
 }
 export function randomCfg(prog) {
   const c = {};
