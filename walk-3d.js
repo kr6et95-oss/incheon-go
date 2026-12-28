@@ -17,7 +17,7 @@ import { cacheShadows } from "./shadow-cache.js?v=20261228-w406";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261227-w376";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261228-w400";
-import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261228-w396";   // 바닥 경계 마감(경계석·측구)
+import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261229-w409";   // 바닥 경계 마감(경계석·측구)
 import { loadScreen, painted } from "./load-screen.js?v=20261228-w397";   // 가는 길 화면
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
 import { createNote } from "./walk-note.js?v=20261227-w378";
@@ -1519,6 +1519,7 @@ function saveQuality() { try { localStorage.setItem(QKEY, String(qual.level)); }
 function tuneQuality(ms, t) {
   if (document.hidden || !ui.loading.hidden || qual.hold || performance.now() < (qual.calm || 0)) {   // calm: 뒤에서 밤 셰이더를 엮는 동안은 멈칫해도 이 컴퓨터가 느린 것으로 세지 않아요
     qual.buf.length = 0; qual.since = t; qual.slow = 0; return; }
+  if (Math.abs(ms - 1000) < 25) { qual.buf.length = 0; qual.since = t; return; }   // 다른 창에 가려지면 크롬이 꼭 1초에 한 번만 그려요: 느린 컴퓨터가 아니에요(이걸 느린 것으로 세어, 다른 창을 보다 오면 화면이 흐려져 있었어요)
   const drop = (n) => {
     qual.drops[qual.level] = (qual.drops[qual.level] || 0) + 1; if (qual.drops[qual.level] >= 2) qual.minLevel = Math.max(qual.minLevel, qual.level + 1);   // 올렸다가 다시 버벅이면 그 위로는 안 올려요
     applyQuality(Math.min(QUALITY.length - 1, qual.level + n), false); qual.bad = 0; qual.slow = 0;
@@ -2054,7 +2055,7 @@ async function buildWorld(def) {
   for (const o of [statics.scene, city?.scene, detail?.scene, foliage?.group, crowd?.group, ...stills]) holdStill(o); if (harbor) holdStill(harbor, (harbor.userData.sail || []).filter(Boolean));
   cache.set(def.id, data);
   loadNeighbors(near, root, url, grid); // 둘레 랜드마크는 장면이 뜬 뒤 하나씩 나타나요
-  if (T?.parked?.length || rowCars.length) makeParked((T.parked || []).concat(rowCars), (u) => loadGLB(loader, url(u))).then((g) => { root.add(g); root.userData.parkedTick = g.userData.tick; }).catch((err) => console.warn("세워 둔 차를 불러오지 못했어요", err));
+  if (T?.parked?.length || rowCars.length) makeParked((T.parked || []).concat(rowCars), (u) => loadGLB(loader, url(u))).then(async (g) => { if (onStage(root)) await brew(g); root.add(g); root.userData.parkedTick = g.userData.tick; }).catch((err) => console.warn("세워 둔 차를 불러오지 못했어요", err));
   return data;
 }
 
@@ -2859,7 +2860,7 @@ function clipGround(o, r) {
   if (keep.length !== I.count) g.setIndex(keep.length ? keep : [0, 0, 0]);
 }
 function loadNeighbor(nb, root, url, grid) {
-    return loadGLB(loader, url(nb.def.model.url)).then((gltf) => {
+    return loadGLB(loader, url(nb.def.model.url)).then(async (gltf) => {
       // 모형에 딸린 넓고 납작한 땅 사진판(위성 사진·자리 사진)은 걸어 보기 들판과 겹쳐 울퉁불퉁해 보여서 숨겨요
       gltf.scene.updateMatrixWorld(true);
       gltf.scene.traverse((o) => {
@@ -2886,7 +2887,7 @@ function loadNeighbor(nb, root, url, grid) {
       if (gltf.scene.userData.foliage) {   // 이웃 모형의 나무(extras.foliage): 지도와 같은 잎나무로. 가까우면 자세한 모양
         const leaf = makeMapFoliage(gltf.scene.userData.foliage, window.IncheonLeafU || { uNight: waterUniforms.uNight, uSnow: wxUniforms.uSnowK, uSea: wxUniforms.uSea }, LOW_POWER); leaf.userData.leaf?.(!LOW_POWER && Math.hypot(nb.x, nb.z) < 260); gltf.scene.add(leaf); clearNearLeaf(leaf);
       }
-      g.userData.layer = `nb:${nb.def.id}`; root.add(g); fadeIn(fade);
+      g.userData.layer = `nb:${nb.def.id}`; if (onStage(root)) await brew(g, { fade: true }); root.add(g); fadeIn(fade);
       if (walkable && grid?.addObject) { root.updateMatrixWorld(true); grid.addObject(g, ["water"], ["ground"]); grid.refitFrags?.(); grid.findHomeAgain?.(); }   // 동산 위·계단을 걷고, 흰 벽은 막혀요
     }).catch(() => { /* 못 불러와도 걷기는 계속 */ });
 }
@@ -4007,6 +4008,7 @@ function crowdAct(p, t, dt) {
   p.look += (Math.max(-.95, Math.min(.95, to)) - p.look) * Math.min(1, dt * 3.2);
 }
 const CROWD_CALM = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+function primeCrowd(cr, x, z) { if (!cr) return; let T = null, bd = Infinity; for (const tl of cr.tiles.values()) { const d = Math.hypot(tl.cx - x, tl.cz - z); if (d < bd) for (const k of tl.kinds) if (!k.st && !k.T.failed) { T = k.T; bd = d; break; } } if (T) cr.build(T); }
 function updateCrowd(cr, fq = 1, t = 0) {
   const dt = Math.max(0, Math.min(.1, t - (cr.was ?? t))); cr.was = t; CROWD_NOW.value = CROWD_CALM?.matches ? 0 : t % 3600;
   const cx = camera.position.x, cz = camera.position.z, R = CROWD_NEAR * Math.min(1, fq);
@@ -4850,6 +4852,7 @@ async function openScene(id, from = null) {   // from: { at: [경도, 위도], l
   } catch { /* 그대로 */ } finally { raycaster.far = Infinity; }
   updateCount(); showWalkMap(world.id);
   if (world.movers && world.grid) layNearWalks(world.movers, world.grid);
+  try { world.edges?.(me.pos.x, me.pos.z, true); primeCrowd(world.crowd, me.pos.x, me.pos.z); } catch (e) { console.warn(e); }   // 걷기 시작하고 나서야 놓이던 경계석·앉은 사람도 미리 놓아, 그 셰이더까지 여는 동안 엮어요
   // 셰이더 수십 개를 그래픽 칩이 나란히 엮는 동안 멈추지 않고 기다려요(예전에는 첫 화면을 그리면서 하나씩 엮어 화면이 굳었어요)
   cancelAnimationFrame(raf); try { await shadersReady(renderer.compile(scene, camera), 60000, (k) => { gotAt = performance.now(); if (seq === openSeq) ui.go.step(5, .92 + k * .06, .985); }); } catch { /* 그리면서 엮어요 */ }
   if (ui.wrap.hidden || seq !== openSeq) return;
@@ -5809,10 +5812,20 @@ async function shadersReady(mats, max, on = null) {
   const left = new Set(mats), all = left.size, t0 = performance.now();
   while (left.size && performance.now() - t0 < max) { on?.(1 - left.size / all); for (const m of left) { const p = renderer.properties.get(m).currentProgram; if (!p || p.isReady()) left.delete(m); } if (left.size) await new Promise((r) => setTimeout(r, 16)); }
 }
+// 늦게 실려 온 것(세워 둔 차·둘레 랜드마크)이나 다른 화면(불꽃놀이의 빛 번짐)에 쓸 셰이더를 뒤에서 다 엮고 나서 알려 줘요. 바로 붙이면 그 자리에서 엮느라 걷던 화면이 몇 초씩 굳어요
+async function brew(o, { fade = false, target = null } = {}) {
+  if (!renderer || !scene || !camera) return; const progs = new Set(), was = renderer.getRenderTarget(), take = () => { for (const m of renderer.compile(o, camera, scene)) { const p = renderer.properties.get(m).currentProgram; if (p) progs.add(p); } };
+  try {
+    if (target) renderer.setRenderTarget(target); take();
+    if (fade) { const ms = new Set(); o.traverse((x) => { if (x.isMesh) [].concat(x.material).forEach((m) => { if (m && !m.transparent) ms.add(m); }); }); ms.forEach((m) => { m.transparent = true; m.needsUpdate = true; }); try { take(); } finally { ms.forEach((m) => { m.transparent = false; m.needsUpdate = true; }); } }   // 서서히 나타나는 동안의 비치는 꼴도 함께
+  } catch { /* 그리면서 엮어요 */ } finally { if (target) renderer.setRenderTarget(was); }
+  const end = performance.now() + 60000; while (progs.size && performance.now() < end) { for (const p of progs) if (p.isReady()) progs.delete(p); if (progs.size) await new Promise((r) => setTimeout(r, 60)); }
+}
+const onStage = (root) => !!root.parent && root.parent === scene && !!ui && !ui.wrap.hidden && ui.loading.hidden;   // 지금 걷고 있는 장면인지
 // 처음 밤을 켤 때 화면이 몇 초씩 멈추지 않게, 불러오는 동안 밤 그림과 셰이더를 준비해 둬요.
 // 켜진 조명 수가 달라지면 재질마다 셰이더가 새로 필요해서, 밤 등을 잠깐 켠 채로 한 번 엮어요(뒤에서 이어 만들어져요).
 function warmNight() {
-  const list = [fun.glow, fun.art].filter(Boolean); if (!list.length || !renderer || fun.night > 0) return;
+  const list = [fun.glow?.userData.pts, fun.art].filter(Boolean); if (!list.length || !renderer || fun.night > 0) return;
   try {
     fun.art?.userData.build();
     for (const o of list) o.visible = true;
@@ -6445,7 +6458,7 @@ function applyNight(k) {
   if (scene) scene.environmentIntensity = mixL("env");
   if (fun.lights) { fun.lights.visible = k > 0.02; fun.lights.material.opacity = k; }
   if (fun.glow) {
-    fun.glow.visible = k > 0.02;
+    fun.glow.userData.pts.visible = k > 0.02;
     fun.glow.traverse((o) => { if (o.isPoints) o.material.opacity = k * (o.userData.op || 1); else if (o.isLight) o.intensity = k * o.userData.power; });
   }
 }
@@ -6459,12 +6472,12 @@ function lampPools(data) {
 // 밤 불빛(extras.night): glow.lamp(흰 노랑 가로등 머리) · glow.red(붉은 등) · warm(처마 큰 불빛) — 빛 번짐 점,
 // spots — 기념탑 같은 큰 탑을 아래에서 비추는 투광등(진짜 빛, 두 개까지: 휴대폰 부담).
 function makeNightGlow(N, spots) {
-  const g = new THREE.Group(); g.visible = false;
+  const g = new THREE.Group(), pg = new THREE.Group(); pg.visible = false; g.add(pg); g.userData.pts = pg;   // 투광등은 낮에도 (밝기 0 으로) 늘 켜 둬요: 켜진 등의 수가 바뀌면 재질마다 셰이더를 새로 엮느라 밤이 되는 순간 화면이 십몇 초 굳었어요
   const pts = (list, hex, size, op = 1) => {
     if (!list?.length) return;
     const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(list.flat(), 3));
     const p = new THREE.Points(geo, new THREE.PointsMaterial({ size, color: new THREE.Color(hex), map: glowTexture(), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, fog: true }));
-    p.userData.op = op; p.frustumCulled = false; g.add(p);
+    p.userData.op = op; p.frustumCulled = false; pg.add(p);
   };
   pts(N.glow?.lamp, 0xfff0c4, 2.2); pts(N.glow?.red, 0xff7a3c, 1.7); pts(N.warm, 0xffc977, 10, 0.7);
   pts(N.glow?.shop, 0xffcc78, 1.65, .68); pts(N.glow?.ball, 0xfff0d2, .85, .6);
@@ -6812,6 +6825,7 @@ async function ensureBloom() {
       fragmentShader: "uniform sampler2D tDiffuse; varying vec2 vUv; void main() { vec4 c = texture2D(tDiffuse, vUv); if (!(c.r < 1e4) || !(c.g < 1e4) || !(c.b < 1e4) || !(c.r >= 0.0) || !(c.g >= 0.0) || !(c.b >= 0.0)) c.rgb = vec3(0.0); gl_FragColor = vec4(min(c.rgb, vec3(30.0)), c.a); }" }));
     const bloom = new UnrealBloomPass(new THREE.Vector2(s.x, s.y), 0, 0.6, 1.0); comp.addPass(bloom);   // 문턱 1.0: 1 보다 밝은 불꽃만 번져요(창문·가로등은 덜)
     comp.addPass(new OutputPass());
+    await brew(scene, { target: rt });   // 빛 번짐 화면은 색 셈이 달라 재질마다 셰이더가 새로 필요해요: 뒤에서 다 엮은 다음에 켜요(그동안 불꽃은 번짐 없이 그려요)
     fx.composer = comp; fx.bloom = bloom;
   } catch (e) { console.warn("bloom", e); }
 }

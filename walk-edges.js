@@ -99,7 +99,7 @@ function build(T, list, mat, blend) {
 }
 /** 두 바닥이 섞이는 띠의 재질: 고운 얼룩으로 자리마다 한쪽 바닥을 골라 그 바닥의 결로 그려요(풀 포기와 흙이 엇갈려 번져요) */
 export function blendShader(m) {
-  const own = m.onBeforeCompile, key = m.customProgramCacheKey?.(); m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -6;
+  const own = m.onBeforeCompile, key = m.customProgramCacheKey?.(); m.transparent = true; m.forceSinglePass = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -6;
   m.onBeforeCompile = (sh, r) => {
     own.call(m, sh, r);
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 colorB; attribute vec2 mixv; varying vec4 vColB; varying vec2 vMix;").replace("#include <begin_vertex>", "vColB = colorB; vMix = mixv;\n#include <begin_vertex>");
