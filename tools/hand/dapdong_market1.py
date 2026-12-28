@@ -38,7 +38,8 @@ def build():
     h.add("walk", PO((895.2, 462.5), (897.4, 464.3), (899.7, 464.8), (900.9, 464.6), (902.6, 462.0), (908.2, 450.4), (909.5, 447.6), (912.9, 439.6), (915.9, 433.3), (916.7, 431.6), (916.1, 430.4), (912.8, 428.1), (909.0, 435.4), (902.0, 449.2)), col=WK, mat="bpave")
     h.add("walk", PO((916.0, 420.9), (918.4, 421.6), (920.4, 422.2), (921.6, 421.0), (926.6, 410.6), (930.4, 402.6), (926.0, 401.5), (921.3, 410.4)), col=WK, mat="bpave")
     # 아케이드 바닥: 황토빛 팔각 타일, 양옆 짙은 물길 줄
-    co = Polygon(TP(CORR)).buffer(.1); mid = Polygon([C(894, -2.12), C(894, 2.12), C(816, 2.12), C(816, -2.12)]); h.add("sett", mid.intersection(Polygon(TP(CORR + [])).buffer(.2)), lift=.01, col="#9d9386", mat="rtile"); [h.add("gutter", Polygon([C(893, s * 2.12), C(893, s * 2.3), C(816, s * 2.3), C(816, s * 2.12)]), lift=.0, col="#4b4640", mat="stucco") for s in (1, -1)]; h.add("conc", co, lift=.02, col="#8b857d", mat="stucco")
+    co = Polygon(TP(CORR)).buffer(.1); bd = lambda a, b: Polygon([C(893.5, .28 + a), C(893.5, .28 + b), C(816, .28 + b), C(816, .28 + a)])        # 가운데 2.9 m 는 팔각+네모 바닥돌, 그 양옆에 어두운 물길 줄, 바깥은 긴 판돌(2013년 거리사진, 2020년대 사진에서도 그대로)
+    h.add("sett", bd(-1.45, 1.45).intersection(co.buffer(.1)), lift=.01, col="#ab9c87", mat="otile"); [h.add("gutter", bd(*sorted((s * 1.45, s * 1.61))).intersection(co), lift=.0, col="#504b46", mat="stucco") for s in (1, -1)]; h.add("conc", co, lift=.02, col="#9c907e", mat="stile")
     h.add("sett", PO((904.0, 427.4), (904.0, 420.8), (916.0, 420.9), (912.7, 427.9)), lift=.01, col="#c9ad86", mat="otile")
     h.add("road", h.Z, col="#7d7b77"); h.kerbed(("walk",), ("road",), gutter=.35, up=.012, col="#c6c3ba"); paint(h, PO, WH, YL, BL); h.bake()
     fronts(h); fronts_n(h); arcade(h); gate(h, (891.7, 469.6), 7.62, 4.75, 7.35); gate(h, (912.95, 427.4), 6.75, 4.25, 6.75); shops(h); street(h)
@@ -137,7 +138,7 @@ FN = Fr(C(850.), tE, nS); FS = Fr(C(850.), tW, nN)                              
 FN.wall = FS.wall = -LW
 def fl(h, x, d=0.): return h.gy(*C(min(max(x, 817.), 891.), d))
 def arcade(h):
-    W, G, D = h.W, h.W.G, h.W.D; gr, gd, st = PL("#cf7f97"), PL("#b56a82"), PL("#c98a9c"); gu = PL("#1c4634"); so, fa, fr_ = M("#b7ab95", "vpanel"), PL("#cdc8ba"), PL("#d3d5d1"); X0, X1 = 816.6, 892.4; P_ = lambda x, d, y: (lambda q: V(q[0], fl(h, x) + y, q[1]))(C(x, d)); hs, ys, rise = 4.45, 4.8, 1.2
+    W, G, D = h.W, h.W.G, h.W.D; gr, gd, st = PL("#cf7f97"), PL("#b56a82"), PL("#c98a9c"); gu = PL("#1c4634"); so, fa, fr_ = M("#b7ab95", "rib"), PL("#cdc8ba"), PL("#d3d5d1"); X0, X1 = 816.6, 892.4; P_ = lambda x, d, y: (lambda q: V(q[0], fl(h, x) + y, q[1]))(C(x, d)); hs, ys, rise = 4.45, 4.8, 1.2
     for s, L in ((-1, NCOL), (1, SCOL)):
         for i, x in enumerate(L):
             q = C(x, s * LC); g = fl(h, x); cone_(G, *q, g - .2, .15, .15, hs + .2, gr, n=12); cone_(D, *q, g - .1, .19, .16, .3, gd, n=12); W.fences.append([round(q[0], 2), round(q[1], 2), .19, round(g - .4, 2), round(g + 4, 2)])
@@ -145,9 +146,9 @@ def arcade(h):
     X = np.linspace(X0, X1, 70); nb = 12; P = [(-HW * math.cos(t), ys + rise * math.sin(t)) for t in np.linspace(0, math.pi, nb + 1)]
     for i, (a, b) in enumerate(zip(X, X[1:])):
         for s in (-1, 1):
-            q = [P_(a, s * HW, hs), P_(b, s * HW, hs), P_(b, s * 3.15, hs), P_(a, s * 3.15, hs)]; q = q if s < 0 else q[::-1]; G.quad(*q[::-1] if np.cross(q[1] - q[0], q[3] - q[0])[1] > 0 else q, so)      # 밝은 나무빛 널 천장(아래를 봐요)
+            c_ = (a + b) / 2; F_ = lambda x, d, y: (lambda v: V(v[0], fl(h, c_) + y, v[1]))(C(x, d)); q = [F_(a, s * HW, hs), F_(b, s * HW, hs), F_(b, s * 3.15, hs - .1), F_(a, s * 3.15, hs - .1)]; q = q if s < 0 else q[::-1]; G.quad(*q[::-1] if np.cross(q[1] - q[0], q[3] - q[0])[1] > 0 else q, so)      # 밝은 나무빛 널 천장(아래를 봐요)
             q = [P_(a, s * HW, hs - .02), P_(b, s * HW, hs - .02), P_(b, s * HW, ys + .05), P_(a, s * HW, ys + .05)]; G.quad(*(q if s < 0 else q[::-1]), fa); D.beam(P_(a, s * (HW - .05), hs + .1), P_(b, s * (HW - .05), hs + .1), .05, .05, LIT("#fbf6e6")) if i % 2 else None; D.beam(P_(a, s * HW, ys + .04), P_(b, s * HW, ys + .04), .1, .08, fa)
-            q = [P_(a, s * 3.15, hs), P_(b, s * 3.15, hs), P_(b, s * 3.15, 5.0), P_(a, s * 3.15, 5.0)]; G.quad(*(q if s > 0 else q[::-1]), PL("#4a4238"))
+            q = [P_(a, s * 3.15, hs - .12), P_(b, s * 3.15, hs - .12), P_(b, s * 3.15, 5.0), P_(a, s * 3.15, 5.0)]; G.quad(*(q if s > 0 else q[::-1]), PL("#4a4238"))
             q = [P_(a, s * 3.15, 5.02), P_(b, s * 3.15, 5.02), P_(b, s * 4.3, 5.2), P_(a, s * 4.3, 5.2)]; q = q if np.cross(q[1] - q[0], q[3] - q[0])[1] > 0 else q[::-1]; G.quad(*[v + V(0, .05, 0) for v in q], PL("#8f9698")); G.quad(*q[::-1], PL("#4f4a42")); q = [P_(a, s * HW, hs + .12), P_(b, s * HW, hs + .12), P_(b, s * 3.15, 5.02), P_(a, s * 3.15, 5.02)]; q = q if np.cross(q[1] - q[0], q[3] - q[0])[1] > 0 else q[::-1]; G.quad(*q, PL("#8f9698"))
         for (d0, y0), (d1, y1) in zip(P, P[1:]): q = [P_(a, d0, y0), P_(b, d0, y0), P_(b, d1, y1), P_(a, d1, y1)]; q = q if np.cross(q[1] - q[0], q[3] - q[0])[1] > 0 else q[::-1]; G.quad(*[v + V(0, .03, 0) for v in q], PL("#e3e2d8")); G.quad(*q[::-1], SKYL("#eef2f1"))
         big = i % 6 == 0; w = .11 if big else .032; [D.beam(P_(a, d0, y0 - w * .6), P_(a, d1, y1 - w * .6), w, w, fr_) for (d0, y0), (d1, y1) in zip(P, P[1:])]

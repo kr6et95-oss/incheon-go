@@ -136,28 +136,29 @@ class Lane:
     def fl(s, x, d=0.): return s.h.gy(*s.C(min(max(x, s.lo), s.hi), d))
     def lines(s, a, b, *D):
         for i, d in enumerate(D): p, q = (s.C(a, d), s.C(b, d))[:: 1 if i % 2 else -1]; s.h.W.lines.append([round(p[0], 2), round(p[1], 2), round(math.atan2(-(q[1] - p[1]), q[0] - p[0]), 3), round(math.dist(p, q), 1)])
-def vault(h, L, X0, X1, NC, SC, LC, HW, OUT, col="#1c4634", so="#bdb29c", fa="#cdc8ba", fr="#d3d5d1", hs=4.45, ys=4.8, rise=1.2, ends=(1, 1), lamps=(), stepy=1.1, gapN=(), gapS=(), sh=0., eave=1.1, pipe="#a8a49a"):
+def vault(h, L, X0, X1, NC, SC, LC, HW, OUT, col="#1c4634", so="#bdb29c", fa="#cdc8ba", fr="#d3d5d1", hs=4.45, ys=4.8, rise=1.2, ends=(1, 1), lamps=(), stepy=1.1, gapN=(), gapS=(), sh=0., eave=1.1, pipe="#a8a49a", up_=lambda x: 0.):
     """둥근 반투명 지붕의 아케이드: 기둥 두 줄 · 널 천장 · 활 모양 지붕판과 살. OUT: 널 천장이 뻗는 바깥 거리(수, 또는 (자리, 쪽) → 거리). gapN·gapS: 이음길이라 처마 밖 판을 빼는 구간
-    NC·SC: 기둥 자리, 또는 (자리, 가운데 줄에서의 거리). sh: 둥근 지붕이 가운데 줄에서 비낀 거리"""
+    NC·SC: 기둥 자리, 또는 (자리, 가운데 줄에서의 거리). sh: 둥근 지붕이 가운데 줄에서 비낀 거리. up_(자리): 바닥이 낮아지는 만큼 더 높은 지붕(지붕은 거의 반듯해요)"""
     OU = OUT if callable(OUT) else (lambda x, s_: OUT); NC, SC = ([(q if isinstance(q, tuple) else (q, LC)) for q in Q_] for Q_ in (NC, SC))
-    W, G, D = h.W, h.W.G, h.W.D; gr, gd = PL(col), PL(shade(H(col), .15)); so, fa, fr_ = M(so, "vpanel"), PL(fa), PL(fr); C = L.C; P_ = lambda x, d, y: (lambda q: V(q[0], L.fl(x) + y, q[1]))(C(x, d)); up = lambda q: np.cross(q[1] - q[0], q[3] - q[0])[1] > 0
+    W, G, D = h.W, h.W.G, h.W.D; gr, gd = PL(col), PL(shade(H(col), .15)); so, fa, fr_ = M(so, "rib"), PL(fa), PL(fr); C = L.C; P_ = lambda x, d, y: (lambda q: V(q[0], L.fl(x) + y + up_(x), q[1]))(C(x, d)); up = lambda q: np.cross(q[1] - q[0], q[3] - q[0])[1] > 0
     for s, Q in ((-1, NC), (1, SC)):
         for i, (x, lc) in enumerate(Q):
-            q = C(x, s * lc); g = L.fl(x); cone_(G, *q, g - .2, .15, .15, hs + .2, gr, n=12); cone_(D, *q, g - .1, .19, .16, .3, gd, n=12); W.fences.append([round(q[0], 2), round(q[1], 2), .19, round(g - .4, 2), round(g + 4, 2)])
-            if i % 3 != 1: q = C(x + (.27 if i % 2 else -.27), s * (lc + .02)); cone_(D, *q, g - .05, .045, .045, hs, PL(pipe), n=8)
+            q = C(x, s * lc); g = L.fl(x); cone_(G, *q, g - .2, .15, .15, hs + .2 + up_(x), gr, n=12); cone_(D, *q, g - .1, .19, .16, .3, gd, n=12); W.fences.append([round(q[0], 2), round(q[1], 2), .19, round(g - .4, 2), round(g + 4, 2)])
+            if i % 3 != 1: q = C(x + (.27 if i % 2 else -.27), s * (lc + .02)); cone_(D, *q, g - .05, .045, .045, hs + up_(x), PL(pipe), n=8)
     X = np.linspace(X0, X1, max(2, round((X1 - X0) / stepy)) + 1); nb = 12; P = [(sh - HW * math.cos(t), ys + rise * math.sin(t)) for t in np.linspace(0, math.pi, nb + 1)]
     for i, (a, b) in enumerate(zip(X, X[1:])):
         for s, gap in ((-1, gapN), (1, gapS)):
-            q = [P_(a, sh + s * HW, hs), P_(b, sh + s * HW, hs), P_(b, s * OU(b, s), hs), P_(a, s * OU(a, s), hs)]; G.quad(*(q[::-1] if up(q) else q), so); q = [P_(a, sh + s * HW, hs - .02), P_(b, sh + s * HW, hs - .02), P_(b, sh + s * HW, ys + .05), P_(a, sh + s * HW, ys + .05)]; G.quad(*(q if s < 0 else q[::-1]), fa); D.beam(P_(a, (sh + s * (HW - .05)), hs + .1), P_(b, (sh + s * (HW - .05)), hs + .1), .05, .05, LIT("#fbf6e6")) if i % 2 else None; D.beam(P_(a, sh + s * HW, ys + .04), P_(b, sh + s * HW, ys + .04), .1, .08, fa)
+            c_ = (a + b) / 2; F_ = lambda x, d, y: (lambda v: V(v[0], L.fl(c_) + y + up_(c_), v[1]))(C(x, d)); q = [F_(a, sh + s * HW, hs), F_(b, sh + s * HW, hs), F_(b, s * OU(b, s), hs - .1), F_(a, s * OU(a, s), hs - .1)]; G.quad(*(q[::-1] if up(q) else q), so);      # 널 천장: 바깥으로 10 cm 처지고, 널은 통로를 가로질러 놓여요(거리사진). 한 칸 안에서는 골목 방향으로 반듯해야 결이 비뚤어지지 않아요
+            q = [P_(a, sh + s * HW, hs - .02), P_(b, sh + s * HW, hs - .02), P_(b, sh + s * HW, ys + .05), P_(a, sh + s * HW, ys + .05)]; G.quad(*(q if s < 0 else q[::-1]), fa); D.beam(P_(a, (sh + s * (HW - .05)), hs + .1), P_(b, (sh + s * (HW - .05)), hs + .1), .05, .05, LIT("#fbf6e6")) if i % 2 else None; D.beam(P_(a, sh + s * HW, ys + .04), P_(b, sh + s * HW, ys + .04), .1, .08, fa)
             q = [P_(a, sh + s * HW, hs + .12), P_(b, sh + s * HW, hs + .12), P_(b, s * OU(b, s), 5.02), P_(a, s * OU(a, s), 5.02)]; G.quad(*(q if up(q) else q[::-1]), PL("#8f9698"))
             if any(u < (a + b) / 2 < v for u, v in gap): continue
-            q = [P_(a, s * OU(a, s), hs), P_(b, s * OU(b, s), hs), P_(b, s * OU(b, s), 5.0), P_(a, s * OU(a, s), 5.0)]; G.quad(*(q if s > 0 else q[::-1]), PL("#4a4238")); q = [P_(a, s * OU(a, s), 5.02), P_(b, s * OU(b, s), 5.02), P_(b, s * (OU(b, s) + eave), 5.2), P_(a, s * (OU(a, s) + eave), 5.2)]; q = q if up(q) else q[::-1]; G.quad(*[v + V(0, .05, 0) for v in q], PL("#8f9698")); G.quad(*q[::-1], PL("#4f4a42"))
+            q = [P_(a, s * OU(a, s), hs - .12), P_(b, s * OU(b, s), hs - .12), P_(b, s * OU(b, s), 5.0), P_(a, s * OU(a, s), 5.0)]; G.quad(*(q if s > 0 else q[::-1]), PL("#4a4238")); q = [P_(a, s * OU(a, s), 5.02), P_(b, s * OU(b, s), 5.02), P_(b, s * (OU(b, s) + eave), 5.2), P_(a, s * (OU(a, s) + eave), 5.2)]; q = q if up(q) else q[::-1]; G.quad(*[v + V(0, .05, 0) for v in q], PL("#8f9698")); G.quad(*q[::-1], PL("#4f4a42"))
         for (d0, y0), (d1, y1) in zip(P, P[1:]): q = [P_(a, d0, y0), P_(b, d0, y0), P_(b, d1, y1), P_(a, d1, y1)]; q = q if up(q) else q[::-1]; G.quad(*[v + V(0, .03, 0) for v in q], PL("#e3e2d8")); G.quad(*q[::-1], SKYL("#eef2f1"))
         w = .11 if i % 6 == 0 else .032; [D.beam(P_(a, d0, y0 - w * .6), P_(a, d1, y1 - w * .6), w, w, fr_) for (d0, y0), (d1, y1) in zip(P, P[1:])]
     for d, y in P[2:-1:2]: [D.beam(P_(a, d, y - .025), P_(b, d, y - .025), .03, .03, fr_) for a, b in zip(X[::6], list(X[6::6]) + [X[-1]]) if b - a > .1]
     for x, e in zip((X0, X1), ends):
         if e: [D.beam(P_(x, d0, y0), P_(x, d1, y1), .16, .16, fa) for (d0, y0), (d1, y1) in zip(P, P[1:])]; D.beam(P_(x, sh - HW, ys), P_(x, sh + HW, ys), .09, .09, fr_); D.beam(P_(x, sh, ys), P_(x, sh, ys + rise), .06, .06, fr_)
-    for x in lamps: q = C(x, sh); g = L.fl(x); D.beam(P_(x, sh, ys + rise), P_(x, sh, 5.35), .03, .03, PL("#6a6048")); cone_(D, q[0], q[1], g + 5.05, .24, .1, .3, PL("#8f8a7c"), n=10); cone_(D, q[0], q[1], g + 5.0, .1, .16, .06, LIT("#f6f0dc"), n=10)
+    for x in lamps: q = C(x, sh); g = L.fl(x) + up_(x); D.beam(P_(x, sh, ys + rise), P_(x, sh, 5.35), .03, .03, PL("#6a6048")); cone_(D, q[0], q[1], g + 5.05, .24, .1, .3, PL("#8f8a7c"), n=10); cone_(D, q[0], q[1], g + 5.0, .1, .16, .06, LIT("#f6f0dc"), n=10)
     for s, Q in ((-1, NC), (1, SC)):
         for (a, la), (b, lb) in zip(Q[::2], Q[2::2]): m_ = (a + b) / 2; lm = (la + lb) / 2; [D.beam(P_(u, s * (lu + .12), y), P_(v, s * (lv + .12), z), .012, .012, PL("#2c2a26")) for u, v, y, z, lu, lv in ((a, m_, 4.05, 3.86, la, lm), (m_, b, 3.86, 4.05, lm, lb))]
 def rowwall(h, L, side, LW, dep, opens, B, lift=2.4):

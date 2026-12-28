@@ -4008,7 +4008,8 @@ function crowdAct(p, t, dt) {
   p.look += (Math.max(-.95, Math.min(.95, to)) - p.look) * Math.min(1, dt * 3.2);
 }
 const CROWD_CALM = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-function primeCrowd(cr, x, z) { if (!cr) return; let T = null, bd = Infinity; for (const tl of cr.tiles.values()) { const d = Math.hypot(tl.cx - x, tl.cz - z); if (d < bd) for (const k of tl.kinds) if (!k.st && !k.T.failed) { T = k.T; bd = d; break; } } if (T) cr.build(T); }
+// 앉은 사람 본을 가까운 칸 것부터 하나 만들어요(남은 것이 없으면 false). 여는 동안 셰이더를 기다리는 틈에 둘레 것을 다 만들어 두면 걷기 시작하고 나서 뚝뚝 끊기지 않아요
+function primeCrowd(cr, x, z, far = Infinity) { if (!cr) return false; let T = null, bd = far; for (const tl of cr.tiles.values()) { const d = Math.hypot(tl.cx - x, tl.cz - z); if (d < bd) for (const k of tl.kinds) if (!k.st && !k.T.failed) { T = k.T; bd = d; break; } } if (T) cr.build(T); return !!T; }
 function updateCrowd(cr, fq = 1, t = 0) {
   const dt = Math.max(0, Math.min(.1, t - (cr.was ?? t))); cr.was = t; CROWD_NOW.value = CROWD_CALM?.matches ? 0 : t % 3600;
   const cx = camera.position.x, cz = camera.position.z, R = CROWD_NEAR * Math.min(1, fq);
@@ -4854,7 +4855,11 @@ async function openScene(id, from = null) {   // from: { at: [경도, 위도], l
   if (world.movers && world.grid) layNearWalks(world.movers, world.grid);
   try { world.edges?.(me.pos.x, me.pos.z, true); primeCrowd(world.crowd, me.pos.x, me.pos.z); } catch (e) { console.warn(e); }   // 걷기 시작하고 나서야 놓이던 경계석·앉은 사람도 미리 놓아, 그 셰이더까지 여는 동안 엮어요
   // 셰이더 수십 개를 그래픽 칩이 나란히 엮는 동안 멈추지 않고 기다려요(예전에는 첫 화면을 그리면서 하나씩 엮어 화면이 굳었어요)
-  cancelAnimationFrame(raf); try { await shadersReady(renderer.compile(scene, camera), 60000, (k) => { gotAt = performance.now(); if (seq === openSeq) ui.go.step(5, .92 + k * .06, .985); }); } catch { /* 그리면서 엮어요 */ }
+  cancelAnimationFrame(raf); try {
+    const wait = shadersReady(renderer.compile(scene, camera), 60000, (k) => { gotAt = performance.now(); if (seq === openSeq) ui.go.step(5, .92 + k * .06, .985); });
+    const cr = world.crowd, bones = (async () => { while (seq === openSeq && !ui.wrap.hidden && primeCrowd(cr, me.pos.x, me.pos.z, CROWD_NEAR * 3)) await new Promise((r) => setTimeout(r, 0)); })().catch(() => { /* 걸으면서 만들어요 */ });
+    await wait; await bones;
+  } catch { /* 그리면서 엮어요 */ }
   if (ui.wrap.hidden || seq !== openSeq) return;
   { const cp = Math.cos(view.pitch); camera.position.set(view.target.x + Math.sin(view.yaw) * cp * view.dist, view.target.y + Math.sin(view.pitch) * view.dist, view.target.z + Math.cos(view.yaw) * cp * view.dist); camera.lookAt(view.target); sunLight.position.copy(view.target).addScaledVector(SUN, 200); sunLight.target.position.copy(view.target); sunHold.of = null; if (world.tiles?.length) cullTiles(); setNearSteps(camera); }   // 첫 화면도 들어설 자리의 카메라로: 엉뚱한 쪽을 그리지 않아요
   try { renderer.render(scene, camera); } catch { /* 첫 화면은 아래 그리기에서 다시 그려요 */ }   // 낮 셰이더를 먼저 엮고 나서 밤 것을 줄 세워요
