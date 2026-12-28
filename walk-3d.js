@@ -1228,6 +1228,17 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     for (let k = 0; k < LAYERS; k++) { const yc = lay(j * W + i, k); if (yc === NOV) continue; const y = yc / 100; if (Math.abs(y - h) < 1.5 && (best === null || Math.abs(y - h) < Math.abs(best - h))) best = y; }
     return best;
   };
+  // 의자·탁자·상자 위처럼 작게 솟은 판인지: 같은 높이로 이어진 자리(칸 사이 높이 차 20 cm 안)가 40 m² 도 안 되고, 그 가장자리가 뚝 떨어지면 바닥이 아니에요. 산책객이 그 위로 다니지 않게(2026-12-28)
+  const patch = new Map(), PMAX = Math.ceil(40 / (CELL * CELL));
+  const perch = (x, z, y) => {
+    const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL), yc = cmY(y); if (i < 0 || j < 0 || i >= W || j >= H) return false; let k = -1, bd = 30; for (let q = 0; q < LAYERS; q++) { const v = lay(j * W + i, q); if (v !== NOV && Math.abs(v - yc) < bd) { bd = Math.abs(v - yc); k = q; } } if (k < 0) return false;
+    const s0 = (j * W + i) * LAYERS + k, hit = patch.get(s0); if (hit !== undefined) return hit; const seen = new Set([s0]), q = [s0]; let open = false, drop = 0;
+    for (let n = 0; n < q.length && !open; n++) {
+      const c = (q[n] / LAYERS) | 0, v = layS(q[n]), ci = c % W, cj = (c / W) | 0; if (q.length > PMAX || patch.get(q[n]) === false) { open = true; break; }
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const u = ci + a, w = cj + b; if (u < 0 || w < 0 || u >= W || w >= H) continue; const o = w * W + u; let on = false, low = false; for (let m = 0; m < LAYERS; m++) { const t = lay(o, m); if (t === NOV) continue; if (Math.abs(t - v) <= 20) { on = true; if (!seen.has(o * LAYERS + m)) { seen.add(o * LAYERS + m); q.push(o * LAYERS + m); } } else if (t < v - 24 && t > v - 130) low = true; } if (!on && low) drop++; }
+    }
+    const r = !open && drop > 0; for (const s of seen) patch.set(s, r); return r;
+  };
   // 걷는 사람의 길 짜기(planWalk): (x, z) 의 모든 바닥 높이와, 높이 y 에 선 몸이 벽·나무줄기·서 있는 사람에 걸리는지
   const floorsAt = (x, z) => {
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL), L = [];
@@ -1269,8 +1280,8 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     for (let i = 0; i < w * h; i++) { px[i * 4] = A[i] >> 8; px[i * 4 + 1] = A[i] & 255; px[i * 4 + 3] = 255; }
     return { px, w, h, x0, z0, sx: w * k * CELL, sz: h * k * CELL };
   };
-  const free = () => { homeRun++; home = null; for (const q of [L2, L3, wall_, topY, noStand, under, shut, back]) q.free(); upper.clear(); guard.clear(); hKey = hG = hPar = hStamp = hClosed = heapS = heapF = null; };   // 장면을 내려놓을 때: 큰 표를 모두 비워요
-  const api = { free, floorUnder: under_, dump: () => {   // 시험 도구용: 다 펼친 꼴
+  const free = () => { homeRun++; home = null; for (const q of [L2, L3, wall_, topY, noStand, under, shut, back]) q.free(); upper.clear(); guard.clear(); coil.clear(); patch.clear(); hKey = hG = hPar = hStamp = hClosed = heapS = heapF = null; };   // 장면을 내려놓을 때: 큰 표를 모두 비워요
+  const api = { free, floorUnder: under_, perch, dump: () => {   // 시험 도구용: 다 펼친 꼴
     const layers = new Int16Array(W * H * LAYERS), h = home && new Uint8Array(W * H * LAYERS); for (let q = 0; q < layers.length; q++) { layers[q] = layS(q); if (h) h[q] = has(home, q); } return { W, H, x0, z0, cell: CELL, layers, home: h, n: LAYERS, wall: (q) => [wallLo.get(q, 0), wallHi.get(q, 0), upper.get(q) || null, noStand.get(q, 0), under.get(q, 0)] }; }, topMap, findHome, pinched, surface, dropAt, nearest, findPath, pathStats, camBlocked, solidAt, boxed, liftAt, slopeAt, ridge, floorNear, fine, floorsAt, wallAt, addObject, ceilingAbove, cell: CELL, rev: 0 };
   return api;
 }
@@ -3816,7 +3827,10 @@ function npcify(list) {
 // still: 옛 모형에 통째로 굳어 있다 걷어 낸 사람 자리 [x, 땅 높이, z, 크기] (tools/hand/cut.py)
 function strollLine(grid, x, y, z, rnd, taken) {
   let h = grid.surface(x, z, y + 0.3); if (h === null || Math.abs(h - y) > 1.2 || grid.wallAt(x, z, h)) { const n = grid.nearest(x, z, y, 3); if (!n || Math.abs(n[2] - y) > 1.2) return null; [x, z, h] = n; }
-  const reach = (a, R) => { const dx = Math.cos(a), dz = -Math.sin(a); let q = h, s = 0; for (let k = 1; k * 0.5 <= R; k++) { const t = k * 0.5, g = grid.surface(x + dx * t, z + dz * t, q + 0.05); if (g === null || Math.abs(g - q) > 0.32 || grid.wallAt(x + dx * t, z + dz * t, g)) break; q = g; s = t; } return [s, q]; };
+  if (grid.perch(x, z, h)) {   // 의자 사이에 서 있던 사람: 둘레의 진짜 바닥에서 시작해요
+    let b = null; for (let r = .4; r <= 3.2 && !b; r += .4) for (let i = 0; i < 16; i++) { const p = x + Math.cos(i * Math.PI / 8) * r, q = z + Math.sin(i * Math.PI / 8) * r; for (const f of grid.floorsAt(p, q)) if (Math.abs(f - h) < 1 && f < h + .1 && !grid.perch(p, q, f) && !grid.wallAt(p, q, f)) b = [p, q, f]; } if (!b) return null; [x, z, h] = b;
+  }
+  const reach = (a, R) => { const dx = Math.cos(a), dz = -Math.sin(a); let q = h, s = 0; for (let k = 1; k * 0.5 <= R; k++) { const t = k * 0.5, g = grid.surface(x + dx * t, z + dz * t, q + 0.05); if (g === null || Math.abs(g - q) > 0.32 || grid.wallAt(x + dx * t, z + dz * t, g) || grid.perch(x + dx * t, z + dz * t, g)) break; q = g; s = t; } return [s, q]; };
   let best = null, bs = 0; const a0 = rnd() * Math.PI;
   for (let i = 0; i < 12; i++) {
     const a = a0 + (i * Math.PI) / 12, [f] = reach(a, 8), [b, yb] = reach(a + Math.PI, 8), len = f + b; if (len < 3.5) continue;
@@ -4279,6 +4293,7 @@ function planWalk(it, grid, cars) {
         if (bad) c += 12;
         else {
           if (floors.some((f) => f > y + 0.12 && f < y + 1.7)) { c += 8; bad = true; }
+          if (grid.perch(x, z, y)) { c += 14; bad = true; }                       // 의자·탁자 위는 길이 아니에요
           if (near.length && onRoad(x, z, y)) { c += 30; bad = true; }
           if (grid.wallAt(x, z, y)) { c += 8; bad = true; }
           else if (beside(x, z, y, 0.25) || grid.wallAt(x + dx * 0.25, z + dz * 0.25, y) || grid.wallAt(x - dx * 0.25, z - dz * 0.25, y)) c += 1.5;   // 어깨가 스치지 않게 조금 떨어져요
