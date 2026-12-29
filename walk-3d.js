@@ -433,10 +433,11 @@ diffuseColor.a = opacity;
 `;
 // ── 답동성당 재질: 꼭짓점 투명도 자리의 번호(101~127, tools/dapdong_kit.py 의 MAT)로 골라 그려요. 벽돌·쌓은 돌·마름모 슬레이트·판석은 크기가 실제와 같아요.
 const churchSurface = `
-int mt = 0; bool knob_ = false, pale_ = false, lit_ = false, skyl_ = false;                                            // knob_: 94 = 긴 돌과 짧은 돌을 번갈아 쌓은 혹두기 돌담(축대)
+int mt = 0; bool dia_ = false, knob_ = false, pale_ = false, lit_ = false, skyl_ = false;                                            // knob_: 94 = 긴 돌과 짧은 돌을 번갈아 쌓은 혹두기 돌담(축대)
 #ifdef USE_COLOR_ALPHA
 mt = int(vColor.a * 255. + .5);
-lit_ = mt == 89; skyl_ = mt == 86; knob_ = mt == 94; if (knob_) mt = 104; pale_ = mt == 95; if (pale_) mt = 101;   // 95: 검은 벽돌에 흰 줄눈(차이나타운 연립상가)
+lit_ = mt == 89; skyl_ = mt == 86; knob_ = mt == 94; if (knob_) mt = 104; dia_ = mt == 83; if (dia_) mt = 104;   // 83: 엇결(마름모)로 쌓은 견치석 옹벽
+  pale_ = mt == 95; if (pale_) mt = 101;   // 95: 검은 벽돌에 흰 줄눈(차이나타운 연립상가)
  if (mt > 89 && mt < 94) mt = mt == 90 ? 114 : mt == 91 ? 111 : mt == 92 ? 104 : 121;   // 90~93: 흙을 받치는 축대(무늬는 막돌·회벽·네모돌·돌과 같음)
 #endif
 if (mt == 87 || mt == 88) {                                                                             // 87·88: 빛 무늬 필름을 붙인 유리창(중구청 청사): 마주 보면 청록·살구, 비스듬히 보면 파랑·연두·풀빛
@@ -549,8 +550,9 @@ ${LOW_POWER ? `    wxTurf = 1.;
     if (mt == 114) { vec3 s_ = stoneCells(w / vec2(.52, .34)); h = s_.y; e_ = s_.x * .22; }
     else if (mt == 127) { vec3 s_ = stoneCells(q / vec2(.19, .13)); h = s_.y; e_ = s_.x * .075; size = .12; }
     else if (knob_) { float row = floor(w.y / .205), x_ = w.x / .56 + portHash(vec2(row, 9.)) * 7. + .05 * (portNoise(vec2(w.x * .8, row * 3.1)) - .5), i_ = floor(x_), f_ = fract(x_); bool lg = f_ < .70; float d_ = (lg ? min(f_, .70 - f_) : min(f_ - .70, 1. - f_)) * .56, dy = (.5 - abs(fract(w.y / .205) - .5)) * .205; h = portHash(vec2(i_ + (lg ? 0. : .5), row)); e_ = min(d_, dy); size = .2; }
+    else if (dia_) { vec2 g = vec2(w.x + w.y, w.y - w.x) / .54; g.x += .5 * mod(floor(g.y), 2.) + .06 * (portNoise(w * .9) - .5); g.y += .10 * (portNoise(w * 1.3 + 7.) - .5); vec2 id = floor(g), b = .5 - abs(fract(g) - .5); h = portHash(id); e_ = min(b.x, b.y) * .42; size = .26; }
     else { float row = floor(w.y / .335), ln = .56 + .30 * portHash(vec2(row, 5.)); vec2 g = vec2(w.x / ln + portHash(vec2(row, 9.)) * 7., w.y / .335), id = floor(g), f = fract(g), d = min(f, 1. - f) * vec2(ln, .335); h = portHash(id); e_ = min(d.x, d.y); }
-    float mid_ = SEEN(size); c_ *= 1. + mid_ * (h - .5) * (mt == 104 ? .30 : .62); c_ *= mix(vec3(1.), mix(vec3(1.06, .98, .86), vec3(.95, .99, 1.03), fract(h * 7.3)), mid_);
+    float mid_ = SEEN(size); c_ *= 1. + mid_ * (h - .5) * (dia_ ? .46 : mt == 104 ? .30 : .62); c_ *= mix(vec3(1.), mix(vec3(1.06, .98, .86), vec3(.95, .99, 1.03), fract(h * 7.3)), mid_);
     c_ *= mix(1., mt == 127 ? .24 : mt == 114 ? .42 : .60, SEEN(.12) * (1. - smoothstep(.004, (knob_ ? .019 : .011) + px * .6, e_))); if (knob_) { c_ *= mix(1., .62, SEEN(.10) * (1. - smoothstep(.010, .022, e_))); c_ *= 1. + SEEN(.06) * ((portNoise(w * 26. + h * 40.) - .5) * .62 + (portNoise(w * 71.) - .5) * .28); c_ = mix(c_, c_ * vec3(.40, .40, .41), .62 * smoothstep(.55, .86, portNoise(vec2(w.x * .55, w.y * .9) + 13.) * .75 + portNoise(w * 5.3) * .35)); } c_ *= 1. + SEEN(.12) * .12 * (smoothstep(.0, .05, e_) - .6);
     c_ *= (.84 + .32 * big) * (1. + SEEN(.03) * ((portNoise(w * 41.) - .5) * .26 + (portNoise(w * 17. + 7.) - .5) * .18));
     c_ = mix(c_, c_ * vec3(.80, .68, .48), (knob_ ? .22 : .55) * smoothstep(.52, .78, portNoise(vec2(w.x * 1.1, w.y * .5) + 40.)));                // 누런 물때
@@ -685,6 +687,15 @@ function paged(n, stride, def, T = Int16Array, sh = 6) {   // sh: 한 묶음의 
     set(c, k, v) { let p = at[c >> sh]; if (!p) { if (v === def) return; p = at[c >> sh] = used++; if (!B[p >> 8]) B[p >> 8] = new T(256 * N * stride).fill(def); } B[p >> 8][((p & 255) * N + (c & M)) * stride + k] = v; },
     free() { at = new Int32Array(1); B = []; used = 1; }, pages: () => used, each(f) { for (let p = 0; p < at.length; p++) if (at[p]) f(p << sh); },
   };
+}
+// 굽은 계단(extras.spirals 의 path: 아래에서 위로 [[x, z, y] …]): (x, z) 에서 가장 가까운 자리의 높이 y, 오르막 쪽 방향 t, 가운데 줄까지 o, 거리 d. off: 두 끝 너머
+function pathAt(P, x, z) {
+  let b = { d: Infinity };
+  for (let i = 0, m = P.length - 2; i <= m; i++) {
+    const [ax, az, ay] = P[i], [bx, bz, by] = P[i + 1], ex = bx - ax, ez = bz - az, L = Math.hypot(ex, ez), u = ((x - ax) * ex + (z - az) * ez) / (L * L), t = Math.min(1, Math.max(0, u)), ox = ax + ex * t - x, oz = az + ez * t - z, d = Math.hypot(ox, oz);
+    if (d < b.d) b = { d, y: ay + (by - ay) * t, tx: ex / L, tz: ez / L, ox, oz, off: (i === 0 && u < -.02) || (i === m && u > 1.02) };
+  }
+  return b;
 }
 function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck = [], spirals = [], fences = [], phase = null, solid = null, area = null) {
   root.updateMatrixWorld(true);
@@ -912,8 +923,10 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     }
   }
   for (const S of spirals || []) for (let j = Math.floor((S.z - S.ro - z0) / CELL); j <= (S.z + S.ro - z0) / CELL; j++) for (let i = Math.floor((S.x - S.ro - x0) / CELL); i <= (S.x + S.ro - x0) / CELL; i++) {
-    const dx = x0 + (i + .5) * CELL - S.x, dz = z0 + (j + .5) * CELL - S.z, r = Math.hypot(dx, dz), c = j * W + i; if (r < .45 || r > S.ro + .02) continue;   // 가운데 기둥과 바깥 난간 사이
-    const t = (((Math.atan2(dz, dx) - (S.a0 ?? -Math.PI / 4)) * S.turn / (2 * Math.PI)) % 1 + 1) % 1, y = cmY(S.y0 + (S.y1 - S.y0) * t); let k0 = -1;
+    const dx = x0 + (i + .5) * CELL - S.x, dz = z0 + (j + .5) * CELL - S.z, r = Math.hypot(dx, dz), c = j * W + i; let y, k0 = -1;
+    if (S.path) { const q = pathAt(S.path, dx + S.x, dz + S.z); if (q.d > S.hw || q.off) continue; y = cmY(q.y); }                   // 굽은 계단: 가운데 줄을 따라 이은 높이
+    else { if (r < .45 || r > S.ro + .02) continue;   // 가운데 기둥과 바깥 난간 사이
+      const t = (((Math.atan2(dz, dx) - (S.a0 ?? -Math.PI / 4)) * S.turn / (2 * Math.PI)) % 1 + 1) % 1; y = cmY(S.y0 + (S.y1 - S.y0) * t); }
     for (let k = 0; k < LAYERS; k++) { const v = lay(c, k); if (v !== NOV && Math.abs(v - y) < 45) { if (k0 < 0) k0 = k; else setLay(c, k, NOV); } }   // 같은 단을 두 번 적은 층은 하나로
     if (k0 >= 0) setLay(c, k0, y); else addLayer(c, y / 100); coil.set(c, y);
   }
@@ -1608,6 +1621,10 @@ function bindInput() {
     if (e.key === "Escape") { if (!ui.card.hidden) ui.card.hidden = true; else close(); return; }
     if (e.key.toLowerCase() === "m" && !e.repeat && !/input|textarea|select/i.test(e.target?.tagName || "") && !e.target?.isContentEditable) { ui.wrap.querySelector("[data-w-map]:not([hidden])")?.click(); return; }
     if (e.key.toLowerCase() === "v" && !e.repeat && !/input|textarea|select/i.test(e.target?.tagName || "") && !e.target?.isContentEditable) { setUserFp(!view.fpUser); return; }
+    if (e.code === "KeyP" && !e.repeat && !e.ctrlKey && !e.metaKey && !/input|textarea|select/i.test(e.target?.tagName || "") && !e.target?.isContentEditable) {   // P: 고칠 곳을 알려 주실 때 쓰는 '자리 적어 두기'(장면 이름·좌표·보는 방향을 베껴 둬요)
+      const t = `자리 ${world?.landId || ""} ${me.pos.x.toFixed(1)}, ${me.pos.z.toFixed(1)} (높이 ${me.h.toFixed(1)}, 방향 ${Math.round((Math.atan2(-Math.sin(view.yaw), Math.cos(view.yaw)) * 180 / Math.PI + 360) % 360)}°)`;
+      navigator.clipboard?.writeText(t).catch(() => {}); toast(`${t} · 베껴 뒀어요. 붙여 넣으면 돼요`, 7000); return;
+    }
     const k = { w: "f", arrowup: "f", s: "b", arrowdown: "b", a: "l", arrowleft: "l", d: "r", arrowright: "r", q: "tl", e: "tr" }[e.key.toLowerCase()];
     if (k) { keys.add(k); e.preventDefault(); }
   });
@@ -2198,20 +2215,7 @@ function jayuWoodland(sites) {
   let seed=195709;
   const rand=()=> (seed=seed*16807%2147483647)/2147483647;
   const pick=list=>list[Math.floor(rand()*list.length)];
-  // 선린문 위 네 계단의 난간 밖. 중간 숲길과 만나는 부분은 좌우로 엇갈려 비운다.
-  // make_walk_chinatown.py의 HILL_KNOTS에서 계단참을 제외한 구간이다.
-  const beds=[];
-  const stairs=!sites.length?[]:[[229.54,236.05,35.37,39.10],[237.95,244.74,39.10,43.05],   // 다른 장면 하늘에 꽃 덤불 줄이 뜨지 않게, 숲 자리가 있는 자유공원에서만
-                [248.74,257.05,43.05,47.55],[258.95,268.48,47.55,50.80]];
-  for(const [a,b,low,high] of stairs) for(const side of [-1,1]){
-    const slope=(high-low)/(b-a);
-    for(let x=a+.5;x<b-.35;x+=.95){
-      if(x>242+side && x<250+side) continue;
-      const z=-28.41+Math.max(0,x-246.74)*.0193+side*2.75;
-      beds.push([x,low+(x-a)*slope,z,slope,0,1,true]);
-    }
-  }
-  for(const [x,y,z,dx,dz,clearance,bed] of sites.concat(beds)){
+  for(const [x,y,z,dx,dz,clearance,bed] of sites){
     const steep=Math.hypot(dx,dz), rock=!bed && rand()<(steep>.32 ? .2:.05);
     const size=bed ? .72+rand()*.14 : Math.min(clearance-.22,.75+rand()*.7);
     if(rock){
@@ -5701,7 +5705,15 @@ function collect(f) {
 function spiralAssist(kdir, fwd, dt) {
   for (const S of world?.data?.spirals || []) {
     const x = me.pos.x - S.x, z = me.pos.z - S.z, r = Math.hypot(x, z);
-    if (r > S.ro + 0.35 || r < 0.15 || me.h < S.y0 + 0.2 || me.h > S.y1 - 0.12) continue;
+    if (r > S.ro + 0.35 || me.h < S.y0 + 0.2 || me.h > S.y1 - 0.12) continue;
+    if (S.path) {                                                                            // 굽은 계단: 가운데 줄로 살짝 당기며 줄을 따라가요
+      const q = pathAt(S.path, me.pos.x, me.pos.z); if (q.d > S.hw + 0.3 || q.off) continue;
+      const along = kdir.x * q.tx + kdir.z * q.tz; if (Math.abs(along) < 0.15 && !me.spin) continue; if (Math.abs(along) >= 0.15) me.spin = Math.sign(along);
+      const s = me.spin, ahead = kdir.dot(fwd); kdir.set(q.tx * s + q.ox * 1.6, 0, q.tz * s + q.oz * 1.6).normalize(); me.spd = Math.min(me.spd || 1, 0.45);
+      if (Math.abs(ahead) > 0.5) { const g = ahead > 0 ? s : -s; let dy = Math.atan2(-q.tx * g, -q.tz * g) - view.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); view.yaw += dy * Math.min(1, dt * 3.5); }
+      return S;
+    }
+    if (r < 0.15) continue;
     const ux = x / r, uz = z / r, tx = -uz * S.turn, tz = ux * S.turn;                       // 오르막 쪽 접선
     const along = kdir.x * tx + kdir.z * tz; if (Math.abs(along) < 0.15 && !me.spin) continue;
     if (Math.abs(along) >= 0.15) me.spin = Math.sign(along);
