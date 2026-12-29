@@ -120,6 +120,7 @@ class Hand:
                 a = -L / 2 + p * (k + j * fill); b = a + p * (fill if j == 0 else 1 - fill); s.paint(Polygon([c + t * u + m * v for u, v in ((a, -W / 2), (b, -W / 2), (b, W / 2), (a, W / 2))]), cc, lift=.022)
     def _tri(s, p, A):
         """다각형 하나를 세모로(가장자리 1.6 m 마다 점)"""
+        if getattr(s, "snap", 0) and shapely.minimum_clearance(p) < 1e-9: q = polys(shapely.set_precision(p, .008)); p = max(q, key=lambda g: g.area) if q else p      # 점이 줄 위에 겹쳐 앉으면 세모 나누는 프로그램이 멈춰요
         pts, seg, hole = [], [], []
         for R in [p.exterior, *p.interiors]:
             c = np.array(R.coords)[:-1]; c = c[np.hypot(*(c - np.roll(c, 1, 0)).T) > 1e-4]; out = []                  # 겹친 점은 하나로(세모 나누는 프로그램이 멈춰요)
