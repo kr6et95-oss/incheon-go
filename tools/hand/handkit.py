@@ -307,6 +307,23 @@ class Hand:
             if every and k % every == every - 1: [D.beam(V(a[0], ya + q, a[1]), V(b[0], yb + q, b[1]), .03, .03, PL(post)) for q in (.12, .5, .95)]; [D.beam(V(*(lambda t: (a[0] + (b[0] - a[0]) * t, ya + (yb - ya) * t + .12, a[1] + (b[1] - a[1]) * t))(j / 9)), V(*(lambda t: (a[0] + (b[0] - a[0]) * t, ya + (yb - ya) * t + .95, a[1] + (b[1] - a[1]) * t))(j / 9)), .022, .022, PL(post)) for j in range(1, 9)]
             else: [G.beam(V(a[0], ya + .14 + .185 * q, a[1]), V(b[0], yb + .14 + .185 * q, b[1]), .035, .145, M(col[(k + q) % len(col)], "hwood")) for q in range(5)]
             s.W.fences.append([round(float(a[0]), 2), round(float(a[1]), 2), round(float(b[0]), 2), round(float(b[1]), 2), round(min(ya, yb) - .4, 2), round(max(ya, yb) + h, 2)])
+    def pfence(s, L, h=1.02, step=2.0, post="#eceae4", k0=0):
+        """자유공원로 북쪽 울타리: 흰 쇠 기둥, 위아래 흰 가로대, 짙은 밤빛 가로널 두 칸마다 세로널 사이에 흰 무늬 쇠살을 끼운 한 칸"""
+        L = LineString(L); n = max(1, round(L.length / step)); D, G = s.W.D, s.W.G; w_ = PL(post); br = [M(c, "hwood") for c in ("#4a2f25", "#54362a", "#432a21")]
+        for k in range(n + 1): p = L.interpolate(k * L.length / n); y = s.gy(p.x, p.y); G.cbox((p.x, y + h / 2 + .02, p.y), (.13, h + .16, .13), w_); cone_(D, p.x, p.y, y + h + .1, .1, .03, .05, w_, n=4)
+        for k in range(n):
+            a, b = (np.array(L.interpolate((k + e) * L.length / n).coords[0]) for e in (0, 1)); ya, yb = s.gy(*a), s.gy(*b); e = lambda t, v, a=a, b=b, ya=ya, yb=yb: V(a[0] + (b[0] - a[0]) * t, ya + (yb - ya) * t + v, a[1] + (b[1] - a[1]) * t)
+            for v in (.09, h - .03): D.beam(e(0, v), e(1, v), .05, .06, w_)
+            if (k + k0) % 3 == 0:
+                for j, t in enumerate((.085, .175, .265, .735, .825, .915)): G.beam(e(t, .13), e(t, h - .08), .13, .03, br[j % 3])
+                for t in (.33, .67): D.beam(e(t, .1), e(t, h - .05), .045, .045, w_)
+                for t in (.4, .465, .535, .6): D.beam(e(t, .13), e(t, h - .24), .022, .022, w_)
+                for v in (.22, h - .24): D.beam(e(.33, v), e(.67, v), .022, .022, w_)
+                for t0, t1 in ((.36, .49), (.51, .64)): D.beam(e(t0, h - .2), e(t1, h - .1), .02, .02, w_); D.beam(e(t0, h - .1), e(t1, h - .2), .02, .02, w_)
+            else:
+                for t in (.06, .94): D.beam(e(t, .1), e(t, h - .05), .06, .045, w_)
+                for q in range(5): G.beam(e(.08, .2 + .158 * q), e(.92, .2 + .158 * q), .03, .118, br[(k + q) % 3])
+            s.W.fences.append([round(float(a[0]), 2), round(float(a[1]), 2), round(float(b[0]), 2), round(float(b[1]), 2), round(min(ya, yb) - .4, 2), round(max(ya, yb) + h, 2)])
     def wood(s, poly, d, kinds=("zelkova",), hh=(7, 10), seed=5, inset=.6): [s.tree(x, z, s.R.u(*hh), s.R.pick(kinds)) for x, z in s.scatter(poly, d, seed, inset)]
     def shrubs(s, pts, r=(.4, .7), kind="shrub"): [bush_mark(s.W.D, x, s.gy(x, z) + .1, z, s.R.u(*r), kind, .9) for x, z in pts]
     def tree(s, x, z, h, kind="zelkova"): tree_mark(s.W.G, x, s.gy(x, z) - .05, z, h, kind, post=False)

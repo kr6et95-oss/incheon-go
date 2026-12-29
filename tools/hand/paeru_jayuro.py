@@ -3,19 +3,20 @@
 자리는 위성사진에 1 m 눈금을 겹쳐 눈으로 쟀고, 겉모습은 거리사진(2025년 7월). 건물 바닥 모양은 국토교통부 GIS건물통합정보(CC BY), 자료에 없는 빌라 네 채는 위성사진의 지붕 자리를 따랐어요.
 어림한 것: 숲 속 땅 높이, 길에서 보이지 않는 벽."""
 from handkit import *
+from jayu_zones import Z6
 ZONE = [(558.9, 35.6), (558.9, 23.4), (563, 22.4), (572, 20.4), (582, 17.4), (589.6, 11), (596.4, 7.5), (605, -2.5), (610.6, -11), (609.4, -20.5), (609.4, -26), (618.6, -26), (620, -22.4), (626, -20.3), (645, -18.7), (666, -17.2), (684, -16.2), (694.6, -13.9), (694.6, .8), (692, 1.6), (692, 14.2), (690.2, 14.2), (690.2, 71.5), (667, 67.6), (644, 63.3), (625, 59.4), (610, 56.5), (588.5, 52.4), (584, 47.3), (572, 47), (572, 36.0)]
-C = [(558.9, 30.9), (563.5, 30.0), (569, 28.8), (575, 27.4), (585, 25.9), (600, 25.6), (615, 26.3), (635, 27.4), (655, 28.7), (675, 29.5), (690.2, 30.0)]      # 자유공원로 가운데 선(서 → 동)
-Cy = [44.55, 43.95, 43.0, 41.9, 40.45, 38.95, 37.35, 35.1, 32.6, 29.75, 27.62]
-CTL = [(x, z, y) for (x, z), y in zip(C, Cy)] + [(x, z - 5.5, y - .15) for (x, z), y in list(zip(C, Cy))[3:]] + [(x, z + 3.4, y + .05) for (x, z), y in zip(C, Cy)] + [
+C = [(556.9, 31.22), (558.9, 30.9), (563.5, 30.0), (569, 28.8), (575, 27.4), (585, 25.9), (600, 25.6), (615, 26.3), (635, 27.4), (655, 28.7), (675, 29.5), (690.2, 30.0)]      # 자유공원로 가운데 선(서 → 동)
+Cy = [41.56, 41.45, 41.18, 40.86, 40.5, 39.9, 38.95, 37.35, 35.1, 32.6, 29.75, 27.62]
+CTL = [(x, z, y) for (x, z), y in zip(C, Cy)] + [(x, z - 5.5, y - .15) for (x, z), y in list(zip(C, Cy))[1:]] + [(x, z + 3.4, y + .05) for (x, z), y in zip(C, Cy)] + [
     (694.6, -11.5, 22.3), (685, -13.3, 23.1), (670, -14.4, 24.5), (650, -15.7, 26.6), (630, -17.0, 28.4), (619, -18.4, 29.4), (614, -22, 29.8), (614.5, -26, 29.7), (612, -13, 30.4), (606.5, -4, 32.5), (601.5, 4, 34.4), (597, 11, 36.4), (593, 18, 38.4), (590, 20.4, 38.9),
     (606, 10, 36.5), (612, 0, 33.2), (622, 0, 31.6), (622, 13, 34.6), (632, 6, 31.8), (640, -4, 28.8), (646, -9, 27.6), (640, 14, 32.2), (648, 5, 29.6), (686, 7, 25.6), (688, -3, 23.8), (684, 18, 27.0)]
 SC = lambda n=2: curve(C, n)
 
 def build():
-    h = Hand("z2", ZONE, CTL, seed=1202, join="paeru_jayuro"); W, R, G, D, F = h.W, h.R, h.W.G, h.W.D, h.W.F; hf = h.hf; L0 = SC()
-    wS = lambda x: float(np.interp(x, [559, 575, 600, 615, 640, 690], [2.0, 1.5, 1.7, 1.9, 2.15, 2.2])); wN = lambda x: float(np.interp(x, [559, 575, 585, 600, 612, 640, 690], [1.9, 2.2, 3.0, 3.8, 4.0, 3.7, 4.0])); rw = lambda x: float(np.interp(x, [559, 562, 569, 578, 690], [2.6, 2.5, 2.0, 1.75, 1.73]))
+    h = Hand("z2", ZONE, CTL, seed=1202, join="paeru_jayuro", free=[Z6]); W, R, G, D, F = h.W, h.R, h.W.G, h.W.D, h.W.F; hf = h.hf; L0 = SC()
+    wS = lambda x: float(np.interp(x, [559, 575, 600, 615, 640, 690], [1.35, 1.35, 1.36, 1.42, 1.48, 1.53])); wN = lambda x: float(np.interp(x, [559, 575, 585, 600, 612, 640, 690], [2.25, 2.23, 2.4, 3.1, 3.3, 3.03, 3.33])); rw = lambda x: float(np.interp(x, [559, 575, 600, 690], [2.6, 2.52, 2.42, 2.4]))
     road = vbuf([(x, z, rw(x), rw(x)) for x, z in L0]); full = vbuf([(x, z, rw(x) + wN(x), rw(x) + wS(x)) for x, z in L0]); T = np.gradient(np.array(L0), axis=0); T /= np.linalg.norm(T, axis=1)[:, None]; N = np.c_[T[:, 1], -T[:, 0]]; off = lambda d: [tuple(np.array(p) + n * d(p[0])) for p, n in zip(L0, N)]      # d > 0 북쪽
-    WL = [p for p in off(lambda x: -(rw(x) + wS(x))) if p[0] < 689] + [(690.2, 33.9)]; FN = [p for p in off(lambda x: rw(x) + wN(x))]; wt = lambda x: float(np.interp(x, [559, 565.5, 571, 582, 585, 594, 606, 620, 640, 662, 676, 690.2], [.2, .25, 2.0, 2.9, 2.3, 2.1, 1.5, 1.25, .95, 1.0, 1.5, 2.05]))
+    WL = (lambda q: [(558.9, q[0][1] + (q[0][0] - 558.9) * .157), *[p for p in q if p[0] > 559.1]])([p for p in off(lambda x: -(rw(x) + wS(x))) if p[0] < 689]) + [(690.2, 33.9)]; FN = [p for p in off(lambda x: rw(x) + wN(x))]; wt = lambda x: float(np.interp(x, [559, 565.5, 571, 582, 585, 594, 606, 620, 640, 662, 676, 690.2], [3.05, 3.0, 2.95, 2.85, 2.3, 2.1, 1.5, 1.25, .95, 1.0, 1.5, 2.05]))
     # ── 단 ──
     S_ = [p for p in ZONE if p[1] > 47]; park = Polygon(WL + [(690.3, WL[-1][1] + .03), (690.3, 71.5), (667, 67.6), (644, 63.3), (625, 59.4), (610, 56.5), (588.5, 52.4), (584, 47.3), (572, 47), (572, 36.0), (558.9, 35.6)]).buffer(0)
     top = [(p[0], p[1] + .4, h.HF(*p) + wt(p[0]) - .06) for p in WL[::2]]; inn = old("paeru_jayuro", lambda x, z: z > 43 and x < 652 or z > 53); h.level(park, [tuple(map(float, q)) for q in top] + inn + [(664, 38.5, 34.0), (674, 38.5, 32.6), (650, 40, 35.6), (664, 52, 35.4), (676, 50, 33.4), (684, 42, 31.0), (640, 40, 36.9), (620, 40, 39.6), (600, 39, 42.3), (590, 38, 43.2), (682, 60, 34.6)])
@@ -37,22 +38,22 @@ def build():
     h.add("scrub", park.difference(face_), on=park, col="#6d6338"); h.add("conc", yard, on=yard, col="#aaa69c")
     h.add("soil", Polygon([(633, 9.5), (650.4, 7.6), (651.4, 20.4), (637, 20.9), (631.4, 16.4)]), col="#94794f"); st = LineString([(598.2, 9.3), (591.4, 20.6)]).buffer(1.13, cap_style=2); h.add("conc", st, lift=-.4)
     h.add("scrub", Polygon([(558, 27), (566, 26), (575, 24), (583, 21.4), (589.8, 20.2), (597, 8), (604.4, -2), (605, -3), (596, 6), (588, 10), (575, 17), (558, 22)]), lift=.1); h.add("conc", h.Z.difference(h.used).difference(face_), lift=.02)
-    h.kerbed(("walk", "wblock", "brickred"), ("road",)); h.crossing(600.5, 21.8, 2.4)
+    h.kerbed(("walk", "wblock", "brickred"), ("road",), gutter=.7); h.crossing(600.5, 21.8, 2.4)
     # ── 칠 ──
-    Y, WH = "#dfb233", "#e9e7df"; [h.paint(off(lambda x, s_=s_: s_ * (rw(x) - .55)), Y, .14) for s_ in (1, -1)]
+    Y, WH = "#dfb233", "#e9e7df"; [h.paint(off(lambda x, s_=s_: s_ * (rw(x) - .87)), Y, .14) for s_ in (1, -1)]
     for x in (688.9, 607.6, 645.5): k = min(range(len(L0)), key=lambda i: abs(L0[i][0] - x)); h.bars((x, float(np.interp(x, [p[0] for p in L0], [p[1] for p in L0]))), math.atan2(N[k][1], N[k][0]), 2.4, 3.2, 5, "#e2b43c", .55, WH)
     for s_ in (1, -1): P = [(p[0], p[1]) for p in a2]; g = LineString(P).parallel_offset(1.62, "left" if s_ > 0 else "right"); h.paint(list(g.coords), Y, .1); s_ > 0 and h.paint(list(LineString(P).parallel_offset(1.42, "left").coords), Y, .1)
     h.bake()
     # ── 숲 축대: 엇결로 쌓은 견치석, 위에 밤색 통나무 울 ──
-    y1 = lambda q: float(h.HF(*LineString(WL).interpolate(q).coords[0])) + wt(LineString(WL).interpolate(q).x); LL = LineString(WL); WS = [p for p in WL if p[0] > 566]; k0 = LL.project(Point(WS[0])); h.wall(WS, lambda q: y1(q + k0), "#8b8678", mat="rubble", th=.45, side=-1, capc="#c9c5ba", caph=.09, behind=PK)
+    y1 = lambda q: float(h.HF(*LineString(WL).interpolate(q).coords[0])) + wt(LineString(WL).interpolate(q).x); LL = LineString(WL); WS = [p for p in WL if p[0] > 558]; k0 = LL.project(Point(WS[0])); h.wall(WS, lambda q: y1(q + k0), "#9a968b", mat="dia", th=.45, side=-1, capc="#c9c5ba", caph=.09, behind=PK)
     u0, u1 = LL.project(Point(584, 29)), LL.project(Point(632, 31.4)); lg = shapely.ops.substring(LL, u0, u1); lg = LineString([(x, z + .3) for x, z in lg.coords]); h.wall(list(lg.coords), lambda q: y1(u0 + q) + .52, M("#5f3a2c", "rib"), y0=lambda q: y1(u0 + q) - .1, th=.14, side=-1)
     lo, hi = LL.project(Point(634, 31.5)), LL.length
     for q in np.arange(lo, hi - .4, .8): p = LL.interpolate(q); bush_mark(D, p.x, y1(q) + .28, p.y + .65 + R.u(-.1, .25), R.u(.45, .7), "shrub", .9)
     # ── 고리 울: 찻길 양쪽 ──
-    seg = lambda d, a, b: [p for p in off(d) if a <= p[0] <= b]; h.chain(seg(lambda x: -(rw(x) + .3), 566, 686)); h.chain(seg(lambda x: rw(x) + .3, 566, 592)); h.chain(seg(lambda x: rw(x) + .3, 622, 642.6)); h.chain(seg(lambda x: rw(x) + .3, 647, 686))
+    seg = lambda d, a, b: [p for p in off(d) if a <= p[0] <= b]; h.chain(seg(lambda x: -(rw(x) + .1), 558.5, 686)); h.chain(seg(lambda x: rw(x) + .13, 558.5, 592)); h.chain(seg(lambda x: rw(x) + .13, 622, 642.6)); h.chain(seg(lambda x: rw(x) + .13, 647, 686))
     # ── 북쪽: 나무 널 울타리와 그 아래 축대 ──
     fn = [p for p in FN if 637 < p[0] < 677.6]; fn = [(x, z + .12) for x, z in fn]; h.planks(fn); h.wall([(x, z - .1) for x, z in fn], lambda q: h.gy(*LineString(fn).interpolate(q).coords[0]) + .05, "#a59f93", y0=lambda q: h.gy(*(LineString(fn).interpolate(q).x, LineString(fn).interpolate(q).y)) - 3.2, mat="stucco", th=.25, side=1)
-    fw = [p for p in FN if 566 < p[0] < 586]; h.planks([(x, z - .5) for x, z in fw], every=0) if len(fw) > 2 else None
+    fw = [p for p in FN if 558.5 < p[0] < 586]; h.pfence([(x, z) for x, z in fw]) if len(fw) > 2 else None
     # 계단: 자유공원로에서 제물포고 쪽 골목으로
     a, b = np.array([598.2, 9.3]), np.array([591.4, 20.6]); ya, yb = h.gy(599.4, 7.6), min(h.gy(590.2, 20.2), h.gy(592.4, 21.4)) + .02; h.flight(a, b, 2.3, ya, yb, None, "#bdb8ac", "slab", .6); t = (b - a) / np.linalg.norm(b - a); m = np.array([-t[1], t[0]]); L = float(np.linalg.norm(b - a))
     for e in (-1.2, 1.2): h.rail([tuple(a + m * e), tuple(b + m * e)], .95, "#d9a92a", 1.4, 2, .045, y=lambda q: ya + (yb - ya) * min(1, q / L) + .06)
