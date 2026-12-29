@@ -8,6 +8,7 @@ from jayu_zones import Z2 as ZONE, Z3, LOTW, RIM, SPLIT
 from paeru_china5 import rock_
 from paeru_china6 import wtext, lamp3, fence_iron, conec
 from paeru_china9 import LR, wallp, gable, slope, pane, dentil
+GONE = [([(570.4, 104.7), (562.1, 102.9), (560.3, 107.8), (568.8, 110.2)], [(562.5, 103.5, 40.75), (569.8, 105.2, 40.45), (561, 107.4, 40.4), (568.4, 109.6, 40.2)])]      # 송학로 남쪽 난간 밖: 실제로는 난간보다 높은 집이 없어요(거리사진)
 from paeru_jayu1 import hedge, bench, fence_, yaw_, KB, dish
 U, N = np.array([.866, .5]), np.array([.5, -.866])                             # 서쪽 갈래 틀: U = 동남동(길을 따라), N = 북북동(언덕 쪽)
 BLK, ASP = "#dcc0aa", "#83837f"                                                # 살구빛 블록 · 아스팔트
@@ -76,7 +77,7 @@ def build():
     h.add("lawn", swp, col="#6f6d48", lift=.0, on=swp); h.add("lawn", h.Z.buffer(0), col="#77745a", lift=.0)
     h.kerbed("walk", "road", w=.18, gutter=0, up=.02, col="#c6c3ba"); h.kerbed("soil", "walk", w=.2, gutter=0, up=.03, col="#c9c7c0"); h.kerbed("wblock", "road", w=.18, gutter=0, up=.03, col="#c3c0b7"); h.kerbed("soil", "road", w=.18, gutter=0, up=.03, col="#cfcdc6")
     marks(h, road, asp); h.bake(); walls(h); stairs(h); lotside(h); corner(h); church(h); annex(h); house1883(h); eastside(h); cafe(h); figures(h); cars(h); woods(h)
-    auto(h, skip=[(517.7, 174.8), (478, 170.6), (461.2, 159.6), (469, 150.3), (462.5, 149.8), (476.6, 141.8), (521.1, 144.4), (547.5, 150.4), (549.6, 115.8), (585, 67)], looks={(573.0, 80.0): {"w": "#8a5a48", "m": "brick", "roof": "tile:#b4553c", "fl": 2}}); return h
+    auto(h, skip=[(517.7, 174.8), (478, 170.6), (461.2, 159.6), (469, 150.3), (462.5, 149.8), (476.6, 141.8), (521.1, 144.4), (547.5, 150.4), (549.6, 115.8), (585, 67), (576, 102)], looks={(573.0, 80.0): {"w": "#8a5a48", "m": "brick", "roof": "tile:#b4553c", "fl": 2}}); return h
 
 BR, BRD = "#9c5340", "#6e4a3e"                                                 # 붉은 벽돌 · 어두운 벽돌
 def tw(L, p):
@@ -357,7 +358,7 @@ def cars(h):
     S = ((502.0, 149.6, w_, (.55, .83)), (499.0, 151.0, b_, (.25, .97)), (496.0, 151.7, w_, (.05, 1.)), (493.0, 151.2, w_, (-.25, .97)), (490.3, 149.9, g_, (-.4, .92)), (488.0, 148.1, w_, (-.5, .87))); [c(x, z - .3, yaw_(np.array(d)), "sedan", col) for x, z, col, d in S]
     c(523.4, 116.0, yaw_(np.array([.86, -.5])), "sedan", "#c9ced1"); c(531.2, 109.8, yaw_(np.array([.84, -.54])), "suv", w_)
     for x, z, k, col in ((530.6, 124.0, "suv", b_), (527.6, 129.2, "sedan", "#4a5055"), (524.7, 134.4, "suv", r_), (517.0, 147.3, "suv", b_), (511.2, 154.9, "sedan", w_)): c(x - .15, z - .1, yaw_(np.array([.51, -.86])), k, col)
-    c(478.8, 159.0, yaw_(np.array([-.56, .83])), "suv", b_); c(487.4, 163.6, yaw_(np.array([.83, .56])), "sedan", "#22262a"); c(545.0, 101.0, yaw_(np.array([.68, -.73])), "sedan", b_); c(566.6, 98.0, yaw_(np.array([.985, .17])), "sedan", w_); c(573.6, 99.2, yaw_(np.array([.985, .17])), "van", w_); c(576.6, 57.4, yaw_(np.array([.98, .1])), "truck", "#3f5f8a") if False else None; c(470.0, 143.9 + 1.4, yaw_(U), "sedan", w_) if False else None
+    c(478.8, 159.0, yaw_(np.array([-.56, .83])), "suv", b_); c(487.4, 163.6, yaw_(np.array([.83, .56])), "sedan", "#22262a"); c(545.0, 101.0, yaw_(np.array([.68, -.73])), "sedan", b_); [c(x, z, yaw_(np.array([.985, .17])), k, col) for x, z, k, col in ((561.2, 96.0, "sedan", "#22262a"), (567.6, 97.2, "sedan", w_), (574.0, 98.3, "van", "#c9ced1"), (580.8, 99.3, "sedan", w_))]; c(576.6, 57.4, yaw_(np.array([.98, .1])), "truck", "#3f5f8a") if False else None; c(470.0, 143.9 + 1.4, yaw_(U), "sedan", w_) if False else None
     c(487.4, 156.0 - .1, yaw_(np.array([.82, .57])), "sedan", b_) if False else c(490.0, 157.2 + 1.3, yaw_(np.array([.96, .28])), "sedan", b_)
 def woods(h):
     """언덕 숲(주차장 북쪽·서쪽)과 비탈의 떨기나무"""

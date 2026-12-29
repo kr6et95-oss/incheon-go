@@ -21,7 +21,7 @@ def ring_(c, r, a0, a1, n=24): return [(c[0] + r * math.cos(t), c[1] + r * math.
 AW = ring_(AV, 11.2, -80, 172, 40)                                                                # 새우리 둘레길 바깥 줄(북 → 동 → 남 → 서)
 ARC = curve([(481.6, 66.2), (487.0, 69.2), (494.3, 66.7), (500.0, 64.6), (506.0, 63.6), (511.0, 64.6), (513.4, 69.0), (513.2, 75.5)], 2)
 NP = curve([(516.0, 83.0), (516.0, 74.0), (516.2, 66.0), (518.6, 60.5), (523.0, 56.0)], 2)
-STA, STB = np.array([520.9, 87.1]), np.array([530.6, 94.6])                                        # 새우리 마당 동쪽 계단의 위와 아래
+L2_ = np.array([535.5, 97.3]); STA, STB = np.array([520.9, 87.1]), np.array([530.6, 94.6])                                        # 새우리 마당 동쪽 계단의 위와 아래
 def slope_(L, y): return [(x, z, float(v)) for (x, z), v in zip(L, y)]
 def lerp(L, ys):
     L_ = LineString(L); return [(*L_.interpolate(L_.length * k / 12).coords[0], float(np.interp(k / 12, np.linspace(0, 1, len(ys)), ys))) for k in range(13)]
@@ -67,7 +67,7 @@ def build():
     h.add("soil", av, col="#8d8468", on=h.levels[0][0]); h.add("wblock", apl, col="#c3bba9", mat="slab", lift=.02, on=h.levels[0][0]); h.add("wblock", h.strip(NP, 2.0), col="#b9b6ae", mat="slab", lift=.02); bank = Polygon(ring_(AV, 11.35, -8, 78) + ring_(AV, 13.6, 78, -8)); h.add("stone", bank, col="#b5ad9c", mat="rubble", lift=.02, walk=False)
     # 들머리: 회백 돌 마당, 관리사무소 옆 마당, 벽돌 비탈길과 벽돌 보도, 기념탑 돌마당, 찻길
     ramp = Polygon([(563.4, 73.4), (561.6, 75.2), (552.9, 70.9), (553.9, 68.9)]); island = Polygon(curve([(540.6, 59.2), (546, 58.8), (554.6, 58.7), (559.9, 60.0), (562.8, 62.8), (563.7, 66.0), (562.4, 69.4), (560.6, 71.8), (557.0, 70.6), (552.6, 67.6), (546.2, 62.4), (541.6, 61.0)], 1)); steps = Polygon([(557.7, 73.3), (556.2, 75.5), (554.6, 74.6), (556.1, 72.4)])
-    kb = Polygon([*KB[:7], (541.9, 97.9), (540.3, 96.0), (538.6, 94.7), (539.9, 91.8), (547.0, 84.2), (554.8, 76.2), (556.2, 75.4), (561.6, 75.2)])
+    kb = Polygon([*KB[:7], (541.9, 97.9), (540.62, 95.35), (538.95, 93.6), (539.9, 91.8), (547.0, 84.2), (554.8, 76.2), (556.2, 75.4), (561.6, 75.2)])
     h.add("sett", court, col="#c5c2b8", mat="slab", on=h.levels[1][0]); h.add("red", ramp, col="#ad8a5c", mat="bpave", lift=.02); h.add("lawn", island, col="#5f6b3e", lift=.08)
     pit = lambda x, z, r=1.15: Polygon([(x - r, z - r), (x + r, z - r), (x + r, z + r), (x - r, z + r)]); [h.add("soil", pit(*q), col="#6d5f4a", lift=.1) for q in ((566.6, 59.2), (546.4, 57.4), (568.3, 64.6, .7))]
     h.add("wblock", [(530.4, 50.6), (539, 50.6), (567.0, 50.2), (571.4, 52.0), KB[0], KB[1], KB[2], (563.4, 73.4), (560.4, 72.0), (561.4, 69.0), (556, 66), (541, 60.4), (539.9, 57.2), (530.4, 56.2)], col="#c5c6c2", mat="bpave", lift=.28); h.add("wblock", [(545.6, 46.0), (553.4, 44.0), (553.4, 50.8), (545.6, 50.8)], col="#cdc7b8", mat="stucco", lift=.28)
@@ -75,7 +75,7 @@ def build():
     h.add("stone", LineString(KB).buffer(.36, cap_style=2, single_sided=False).difference(h.used), col="#bfbeb9", mat="stone", lift=.14); h.add("walk", [(540.2, 101.6), (538.5, 103.9), (536.8, 102.9), (538.5, 100.6)], col="#b3afa5", mat="slab", lift=.28); road = Polygon([*KB, (538, 106), (546, 98), (556, 87), (566, 76), (574, 68), (584, 61), (584, 55.6), (576.7, 55.0), (572.4, 54.9)]); h.add("gutter", LineString(KB).buffer(.86, cap_style=2).intersection(road), col="#b1aca1"); h.add("road", road, col="#7f7f7d")
     # 나머지: 꽃밭·흙·잔디
     for q in ([(24.6 - 2.6, 2.3), (24.4, 2.6), (24.4, 12.4), (22.0, 11.2)], [(21.5, -3.1), (23.9, -2.8), (24.0, -11.2), (21.7, -11.3)], [(26.5, 1.9), (32.6, 1.7), (32.8, 12.6), (26.3, 12.6)], [(35.1, 1.6), (42.3, 1.3), (42.3, 9.4), (34.9, 12.4)], [(25.8, -2.75), (32.4, -3.0), (32.3, -12.6), (25.9, -12.4)], [(34.5, -3.1), (41.8, -3.3), (41.7, -13.0), (34.3, -13.0)], [(44.6, 1.9), (50.8, 7.4), (49.6, 10.4), (44.5, 7.6)], [(43.9, -4.2), (46.8, -10.4), (50.8, -13.0), (43.8, -13.6)]): h.add("soil", AP(q), col="#6b5b43", lift=.05)
-    h.used = h.used.union(AP([(-8.85, -1.32), (-.62, -1.32), (-.62, 3.12), (-8.85, 3.12)])); h.add("sett", AP([(-10, -1.6), (-8.8, -1.6), (-8.8, 3.4), (-10, 3.4)]), col="#c6c1b6", mat="slab", lift=.0)
+    h.used = h.used.union(AP([(-8.85, -1.32), (-.62, -1.32), (-.62, 3.12), (-8.85, 3.12)])); h.used = unary_union([h.used, *[LineString(q).buffer(w, cap_style=2) for q, w in (([STA, STB], 1.2), ([STB, L2_], 1.28), ([(539.2, 101.6), (537.1, 98.5)], 1.14), ([(539.7, 94.1), (537.3, 96.6)], 1.19))]]); h.add("sett", AP([(-10, -1.6), (-8.8, -1.6), (-8.8, 3.4), (-10, 3.4)]), col="#c6c1b6", mat="slab", lift=.0)
     h.add("lawn", AP([(-10, -14.3), (-10, 14.6), (-.7, 14.6), (-.7, -14.3)]), col="#7d7c4e", lift=.04)
     h.add("lawn", h.Z.buffer(0), col="#6f6d49", lift=.0)
     h.kerbed("lawn", "wblock", w=.14, gutter=0, up=.07, col="#bdb8ac"); h.kerbed("soil", "wblock", w=.12, gutter=0, up=.06, col="#bdb8ac"); h.kerbed("lawn", "sett", w=.2, gutter=0, up=.08, col="#d3cab6"); h.kerbed("wblock", "stone", w=.32, gutter=0, up=.01, col="#c9c8c3"); h.kerbed("walk", "stone", w=.32, gutter=0, up=.01, col="#c9c8c3"); h.kerbed("wblock", "red", w=.22, gutter=0, up=.02, col="#c4c3bd"); h.kerbed("walk", "red", w=.2, gutter=0, up=.02, col="#c4c3bd")
@@ -92,17 +92,25 @@ def marks(h):
     a, b = np.array([562.5, 74.3]), np.array([553.4, 69.9]); t = (b - a) / np.hypot(*(b - a)); n = np.array([-t[1], t[0]]); L = float(np.hypot(*(b - a)))
     for k in range(int(L / .9)): [h.paint(Polygon([a + t * (.9 * k + p) + n * q for p, q in ((0, u0), (.86, u0), (.86, u1), (0, u1))]), c, lift=.01) for u0, u1, c in (((-1.1, -.45, "#a2584a"), (.45, 1.1, "#c39a4e")) if k % 4 < 2 else ((-1.1, -.45, "#b9b4a2"), (.45, 1.1, "#a2584a")))]
     wk = unary_union([q[1] for q in h.P if q[3] == "#9a5c4c"]).buffer(-.25); [h.paint(shapely.affinity.rotate(sbox(x - .22, z - .11, x + .22, z + .11), -44), rg.choice(["#8d908c", "#a9a596", "#b28b52"]), lift=.01, trim=False) for x, z in h.scatter(wk, .8, 9, .1)]
+def stringer(h, a, b, w, ya, yb, col):
+    """계단 양옆 콘크리트 옆판: 땅속까지 내려가 단 밑이 비어 보이지 않게"""
+    from paeru_jayu2 import tw; a, b = np.array(a, float), np.array(b, float); L = float(np.hypot(*(b - a))); t = (b - a) / L; m = np.array([-t[1], t[0]])
+    for s in (-1, 1):
+        q = [tuple(a + m * s * (w / 2) - t * .1), tuple(b + m * s * (w / 2))]; h.wall(q, lambda v: ya + (yb - ya) * min(1, max(0, v - .1) / L) + .2, M("#bdb8ad", "stucco"), y0=lambda v: min(ya + (yb - ya) * min(1, max(0, v - .1) / L), h.hf(*(np.array(LineString(q).interpolate(v).coords[0]) + m * s * .3))) - .7, th=.16, side=tw(q, tuple(np.array(LineString(q).interpolate(L / 2).coords[0]) + m * s * 5)), step=.6)
 def stairs(h):
     """정원으로 오르는 두 단 계단, 새우리로 오르는 돌계단, 기념탑 뒤 계단"""
     GR = "#c3bfb5"; y0, ym, y1 = 49.74, 51.2, 52.66; h.flight(P(-8.8, .9), P(-5.7, .9), 4.4, y0, ym, 9, col=GR); h.flight(P(-5.7, .9), P(-4.1, .9), 4.4, ym, ym, 1, col=GR); h.flight(P(-4.1, .9), P(-.7, .9), 4.4, ym, y1, 9, col=GR); yy = lambda q: float(np.interp(q, (0, 3.1, 4.7, 8.1), (y0, ym, ym, y1)))
     for b, sd in ((-1.32, 1), (3.12, -1)): L_ = LineString([P(-9.0, b), P(-.6, b)]); h.wall(list(L_.coords), lambda q, b=b, sd=sd: max(yy(q) + .16, h.gy(*P(-9.0 + q, b - sd * .5)) + .12), M("#bdb8ad", "stone"), y0=49.3, th=.24, side=sd)
     for b0, b1 in ((3.36, 14.5), (-14.2, -1.56)): L_ = LineString([P(-9.42 + (b0 + 14.3) * .0329, b0), P(-9.42 + (b1 + 14.3) * .0329, b1)]); h.wall(list(L_.coords), lambda q: 50.16, M("#bab5aa", "stone"), y0=49.2, th=.24, side=-1)
     for b in (-1.2, 3.0): h.rail([P(-8.8, b), P(-.7, b)], .95, "#a39a8e", 1.6, 3, .05, y=yy)
-    def st(a, b, w, ya, yb, n, col="#aaa79f"): h.flight(a, b, w, ya, yb, n, col=col); a, b = np.array(a, float), np.array(b, float); t = (b - a) / np.hypot(*(b - a)); m = np.array([-t[1], t[0]]); L = float(np.hypot(*(b - a))); [h.rail([tuple(a + m * s * (w / 2 - .06)), tuple(b + m * s * (w / 2 - .06))], .95, "#b4bbbf", 1.5, 3, .045, y=lambda q: ya + (yb - ya) * q / L) for s in (-1, 1)]
+    def st(a, b, w, ya, yb, n, col="#aaa79f"): stringer(h, a, b, w, ya, yb, col); h.flight(a, b, w, ya, yb, n, col=col, mat="stucco"); a, b = np.array(a, float), np.array(b, float); t = (b - a) / np.hypot(*(b - a)); m = np.array([-t[1], t[0]]); L = float(np.hypot(*(b - a))); [h.rail([tuple(a + m * s * (w / 2 - .06)), tuple(b + m * s * (w / 2 - .06))], .95, "#8d7a68", 1.5, 2, .05, y=lambda q: ya + (yb - ya) * q / L) for s in (-1, 1)]
     A, B = np.array(STA), np.array(STB); u = (A - B) / np.hypot(*(A - B)); at = lambda d: tuple(B + u * d); D = float(np.hypot(*(A - B))); st(at(0), at(5.4), 2.3, 46.0, 47.94, 12); st(at(5.4), at(6.8), 2.3, 47.94, 47.94, 1); st(at(6.8), at(D), 2.3, 47.94, YA + .02, 14)
     L2 = np.array([535.5, 97.3]); v = (B - L2) / np.hypot(*(B - L2)); C1 = B - v * 1.3; C2 = L2 + v * .9; h.flight(tuple(C1), tuple(B + v * .3), 2.5, 46.0, 46.0, 1, col="#b3afa5"); st(tuple(C2), tuple(C1), 2.3, 44.3, 46.0, 10)
-    G = h.W.G; fr = Fr(L2, v, np.array([-v[1], v[0]])); h.flights.append(Polygon([fr.uv(*q) for q in ((-2.6, -1.9), (1.0, -1.9), (1.0, 1.9), (-2.6, 1.9))])); fr.box(G, -2.6, 1.0, 43.3, 44.3, -1.9, 1.9, M("#b3afa5", "slab"), skip="d")
-    st((539.2, 101.6), (537.1, 98.5), 2.2, h.gy(539.3, 101.9), 44.3, 15); st((539.7, 94.1), (537.3, 96.6), 2.3, h.gy(540.0, 93.8), 44.3, 8, "#b9b5ab")
+    G = h.W.G; fr = Fr(L2, v, np.array([-v[1], v[0]])); h.flights.append(Polygon([fr.uv(*q) for q in ((-2.6, -1.9), (1.0, -1.9), (1.0, 1.9), (-2.6, 1.9))])); fr.box(G, -2.6, 1.0, 41.4, 44.3, -1.9, 1.9, M("#b5b1a7", "stucco"), skip="d")
+    for q in ([(-2.6, .9), (-2.6, 1.85)], [(-.05, 1.85), (.95, 1.85)], [(-2.55, -1.45), (-2.55, -1.85), (.95, -1.85), (.95, -1.3)]): h.rail([fr.uv(*p) for p in q], .95, "#8d7a68", 1.4, 2, .05, y=lambda _: 44.3)
+    # 두 계단 사이 세모 비탈: 담쟁이로 덮인 자리(거리사진)
+    rg_ = np.random.default_rng(18); wd = Polygon([(540.45, 95.3), (541.75, 97.7), (540.45, 101.2), (538.45, 98.6)]).buffer(-.12); [bush_mark(h.W.D, x, max(h.gy(x, z), 0) + .05, z, rg_.uniform(.32, .5), "shrub", .62) for x, z in h.scatter(wd, .36, 19, .05)]
+    st((539.2, 101.6), (537.1, 98.5), 2.2, h.gy(539.3, 101.9), 44.3, 15); st((539.7, 94.1), (537.3, 96.6), 2.3, h.gy(540.0, 93.8), 44.3, 8, "#b5b1a7")
     a, b = np.array([539.7, 94.1]), np.array([537.3, 96.6]); t = (b - a) / np.hypot(*(b - a)); n = np.array([-t[1], t[0]]); g = h.gy(540.0, 93.8); [h.wall([tuple(a - t * .25 + n * s * 1.3), tuple(b + n * s * 1.3)], lambda q: g + .35 + (44.3 - g) * min(1, max(0, q - .25) / 3.4), M("#c2beb4", "stone"), y0=42.0, th=.24, side=s) for s in (-1, 1)]
     m1, m2 = np.array([558.3, 75.0]), np.array([556.75, 74.05]); g = h.gy(*(m1 + (.3, .2))); h.flight(tuple(m1 + (.25, .14)), tuple(m2), 2.7, g, YC, 4, col="#bdbab1"); t_ = (m2 - m1) / np.hypot(*(m2 - m1)); n_ = np.array([-t_[1], t_[0]]); h.wall([tuple(m1 + (.3, .17) - n_ * -1.42), tuple(m2 + t_ * .3 + n_ * 1.42)], lambda q: YC + .12, M("#bdbab1", "stone"), y0=g - .5, th=.2, side=1)
     h.flight((543.2, 65.2), (540.9, 60.6), 2.0, YC, h.gy(540.6, 60.0), 12, col="#a9a59b"); g = h.gy(540.6, 60.0); [h.rail([(543.2 + s, 65.2), (540.9 + s, 60.6)], .9, "#8f8b84", 1.5, 2, .05, y=lambda q: YC + (g - YC) * q / 5.14) for s in (-.98, .98)]
