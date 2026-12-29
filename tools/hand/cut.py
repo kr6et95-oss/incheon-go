@@ -65,6 +65,8 @@ def clipped(t, Z):
             if len(poly) < 3: break
         if len(poly) >= 3: out += [np.array([poly[0][0], poly[k][0], poly[k + 1][0]]) for k in range(1, len(poly) - 1)]
     return out
+# 다른 바닥이 덮어 온 자리: (도형, 이 높이 위, 이 높이 아래, 옆벽 아랫높이)
+TRIMS = dict(paeru=[([(387.2, 13.2), (381.7, 27.2), (373.32, 23.91), (378.82, 9.91)], 50.155, 51.2, 50.1)])          # 자유공원 무대(윗면 50.16): '화장실 앞' 판돌이 북쪽 모서리를 덮고 있었어요
 def main(s, base):
     Z = zone(s); shapely.prepare(Z); zb = Z.boundary; shapely.prepare(zb); rim = []; stood = []; low_, off_ = [], []; mo = next(p for p in ("/home/claude/mo/package.json", "/home/claude/gt/package.json") if os.path.exists(p))
     for f in S[s]["solid"]:
@@ -85,6 +87,25 @@ def main(s, base):
         if gr is not None:
             kl, keep_, comp = parts(T, zb, Z, c, ci, L / 2, up, ground, *gr); gone |= kl; crossv = ~up & (L > 1e-5) & ground & ~gone & ~keep_; ii = np.flatnonzero(crossv); lines_ = shapely.linestrings([[T[i][a][[0, 2]], T[i][b2][[0, 2]]] for i in ii for a, b2 in [max(((0, 1), (1, 2), (2, 0)), key=lambda ab: np.hypot(*(T[i][ab[0]] - T[i][ab[1]])[[0, 2]]))]]) if len(ii) else []; crossv[ii] = shapely.intersects(zb, lines_) if len(ii) else False; cross &= ~keep_
         cross &= ~gone; cut = (ins.all(1) & ~cross) | (ci & ~cross) | gone; cut = (cut & ~keep_) | crossv | air[m]; k = 0                                     # 세 꼭짓점이 모두 구역 안이어도 그 사이로 바깥 골목이 지나는 큰 땅 세모는 통째로 걷지 않고 바깥쪽을 남겨요(안 그러면 골목 바닥에 구멍이 나요)
+        for q_, lo_y, hi_y, wy in TRIMS.get(s, ()):                                # 도형 안으로 덮어 온 바닥 판(예: 공원 무대 모서리를 덮은 판돌): 도형 안쪽만 도려내고, 잘린 자리에 옆벽을 세워요
+            Q_ = Polygon(q_).buffer(0); shapely.prepare(Q_); flat = up & ground & ~cut & (T[:, :, 1].min(1) > lo_y - 1.2) & (T[:, :, 1].max(1) > lo_y) & (T[:, :, 1].max(1) < hi_y) & (L > 1e-5) & ((lambda q: (q[:, :3].sum(1) > 100) | (q[:, 1] > q[:, 0]) & (q[:, :3].sum(1) > 40))(C[m].astype(float).mean(1)));          # 밝은 포장 판과 흙만(나무 살 가림판 같은 물건은 그대로)
+            flat[flat] = shapely.intersects(Q_, pl[flat])
+            for i in np.flatnonzero(flat):
+                o = pl[i].difference(Q_)
+                if pl[i].intersection(Q_).area < 2e-3: continue
+                cut[i] = True; A = T[i]; col_ = C[m[i]].astype(float).mean(0); co = np.linalg.solve(np.c_[A[:, [0, 2]], np.ones(3)], A[:, 1])
+                for g in getattr(o, "geoms", [o]):
+                    if g.geom_type != "Polygon" or g.area < 1e-3: continue
+                    for t in shapely.constrained_delaunay_triangles(g).geoms: v = np.array(t.exterior.coords)[:3]; V_ = np.c_[v[:, 0], v @ co[:2] + co[2], v[:, 1]]; nn = np.cross(V_[1] - V_[0], V_[2] - V_[0]); rim.append(np.r_[(V_ if nn[1] > 0 else V_[::-1]).ravel(), col_, 0.]); k += 1
+                if A[:, 1].min() < wy + .2: continue
+                w = pl[i].intersection(Q_.exterior)
+                for g in getattr(w, "geoms", [w]):
+                    if g.geom_type != "LineString" or g.length < .02: continue
+                    for a, b2 in zip(g.coords, g.coords[1:]):
+                        a, b2 = np.array(a), np.array(b2); ya, yb = a @ co[:2] + co[2], b2 @ co[:2] + co[2]; P4 = [np.array([a[0], wy, a[1]]), np.array([b2[0], wy, b2[1]]), np.array([b2[0], yb, b2[1]]), np.array([a[0], ya, a[1]])]; mm = (a + b2) / 2; n_ = np.array([b2[1] - a[1], -(b2[0] - a[0])]) / (np.hypot(*(b2 - a)) + 1e-9); inq = Q_.contains(Point(*(mm + n_ * .05))); P4 = P4 if inq == (np.cross(P4[1] - P4[0], P4[2] - P4[0])[[0, 2]] @ n_ > 0) else P4[::-1]
+                        for t3 in ((0, 1, 2), (0, 2, 3)): rim.append(np.r_[np.array([P4[v] for v in t3]).ravel(), np.array([col_[0] * .8, col_[1] * .8, col_[2] * .78, col_[3]]), 1.]); k += 1
+            vt_ = ~up & ground & ~cut & (T[:, :, 1].max(1) > lo_y) & (T[:, :, 1].max(1) < hi_y) & (T[:, :, 1].min(1) > lo_y - 1.) & ((lambda q: (q[:, :3].sum(1) > 100) | (q[:, 1] > q[:, 0]) & (q[:, :3].sum(1) > 40))(C[m].astype(float).mean(1))) & shapely.contains_xy(Q_.buffer(.02), c[:, 0], c[:, 2]); cut |= vt_          # 걷어 낸 판의 옆면
+            print("도려낸 판", int(flat.sum()))
         for v, i in folk:                                             # 옛 모형에 굳어 있던 사람: 통째로 걷고, 구역 밖이면 그 자리(머리 높이 → 땅 높이)를 적어 걷는 사람을 세워요
             cut |= np.isin(m, i); stood += [] if Z.contains(Point(v[0], v[2])) else [[round(float(v[0]), 2), round(float(P[i][:, :, 1].min()), 2), round(float(v[2]), 2), 1 if v[1] - P[i][:, :, 1].min() > 1.4 else .8]]
 
@@ -135,10 +156,11 @@ def main(s, base):
     np.savez_compressed(os.path.join(HERE, f"rim_{s}.npz"), r=np.array(rim, np.float32)); fxs = [f for f in (getattr(importlib.import_module(m), "old_fix", None) for m in ZONES[s]) if f]; fx = lambda js, e, I: ([f(js, e, I) for f in fxs], e.update(still=stood))
     ZK = unary_union(KILLED + [Polygon()])
     for f in S[s]["extra"]: extras(os.path.join(W if f in S[s]["solid"] else base, f + ".glb"), os.path.join(W, f + ".glb"), Z, fx if "movers" in f else None, unary_union([Z, ZK] + [Polygon(q_) for m_ in ZONES[s] for q_, _ in getattr(importlib.import_module(m_), "GONE", ())]))
-    # 옛 바닥 경계 줄과 덮개
+    # 옛 바닥 경계 줄과 덮개(도려낸 자리의 것도 걷어요)
+    ZE = unary_union([Z] + [Polygon(q_).buffer(.06) for q_, *_ in TRIMS.get(s, ())]); shapely.prepare(ZE)
     J = json.load(open(os.path.join(base, "edges.json"))); k2, n2, p2, b2 = [], [], [], []; o = h = 0; gone = 0
     for k, n in zip(J["k"], J["n"]):
-        a = np.array(J["p"][o * 4:(o + n) * 4]).reshape(-1, 4); o += n; bl = k[0] in (4, 5); H = J["b"][h * 4:(h + n) * 4] if bl else None; h += n if bl else 0; X = a.cumsum(0) * [.01, .01, .002, .002]; i = shapely.contains_xy(Z, X[:, 0], X[:, 1])
+        a = np.array(J["p"][o * 4:(o + n) * 4]).reshape(-1, 4); o += n; bl = k[0] in (4, 5); H = J["b"][h * 4:(h + n) * 4] if bl else None; h += n if bl else 0; X = a.cumsum(0) * [.01, .01, .002, .002]; i = shapely.contains_xy(ZE, X[:, 0], X[:, 1])
         if not i.any(): k2.append(k); n2.append(n); p2 += a.ravel().tolist(); bl and b2.extend(H); continue
         gone += 1; R = a.cumsum(0); st = None                                  # 울타리 밖 토막만 남겨요
         for q in range(n + 1):
@@ -149,7 +171,7 @@ def main(s, base):
                 st = None
     q2 = []; g2 = 0
     for q in J["q"]:
-        t = np.array(q[4:]).reshape(-1, 3).cumsum(0).reshape(-1, 3, 3); m = (t * [.01, .002, .01]).mean(1); i = shapely.contains_xy(Z, m[:, 0], m[:, 2]); g2 += int(i.sum()); t = t[~i]
+        t = np.array(q[4:]).reshape(-1, 3).cumsum(0).reshape(-1, 3, 3); m = (t * [.01, .002, .01]).mean(1); i = shapely.contains_xy(ZE, m[:, 0], m[:, 2]); g2 += int(i.sum()); t = t[~i]
         if len(t): v = t.reshape(-1, 3); q2.append([*map(int, q[:4]), *v[0].tolist(), *np.diff(v, axis=0).ravel().tolist()])
     w2 = [q for q in J["w"] if not Z.contains(Point((q[0] + q[2]) / 200, (q[1] + q[3]) / 200))]; J.update(k=k2, n=n2, p=p2, b=b2, q=q2, w=w2); json.dump(J, open(os.path.join(W, "edges", f"{s}.json"), "w"), separators=(",", ":")); print("경계 줄", gone, "덮개 세모", g2, "막은 자리", len(J["w"]))
 def inside_(s):

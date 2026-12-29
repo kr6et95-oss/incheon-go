@@ -49,12 +49,12 @@ def build():
     h.paint(Polygon([(121.4, 4.2), (122.5, 3.4), (122.9, 4.0), (121.8, 4.8)]), "#3a3c3e", lift=.010); h.paint(Polygon([(123.0, -2.15), (128.6, -1.75), (126.4, -.7), (124.0, -1.0)]), "#6a6b6c", lift=.007)
     # 화살표·'30'·일방통행
     def arrow(o, d, L=2.6, w=.16): o, d = np.array(o, float), np.array(d, float); d /= np.linalg.norm(d); m = np.array([-d[1], d[0]]); h.paint(Polygon([o - m * w / 2, o + d * (L - .9) - m * w / 2, o + d * (L - .9) - m * .42, o + d * L, o + d * (L - .9) + m * .42, o + d * (L - .9) + m * w / 2, o + m * w / 2]), WH)
-    arrow((93.4, -3.2), (1, .08), 3.2); arrow((137.9, -15), (0, -1), 3.2); arrow((139.4, -34.8), (0, -1), 1.6); arrow(S(-8.8), -U, 2.3); arrow(S(14.6), -U, 2.6); arrow(S(29.6), -U, 2.6)      # 차이나타운로52번길은 북동쪽(네거리)으로만 나가요
+    arrow((93.4, -3.2), (1, .08), 3.2); arrow((137.6, -13.2), (0, -1), 6.4); arrow((139.4, -34.8), (0, -1), 1.6); arrow(S(-8.8), -U, 2.3); arrow(S(14.6), -U, 2.6); arrow(S(29.6), -U, 2.6)      # 차이나타운로52번길은 북동쪽(네거리)으로만 나가요
     # 일방통행 글씨 앞의 좌회전 금지 표시: 곧은 줄이 왼쪽으로 꺾이는 화살표(머리는 길을 따라 길쭉) + 줄 위의 가위표 (거리사진 1199019781·1199019784, 위성)
     L_ = lambda t, d: S(-14.3 - t, -.3 - d); h.paint(Polygon([L_(1.75, -.09), L_(6.2, -.09), L_(6.2, .42), L_(6.95, .42), L_(6.3, 1.12), L_(5.05, .42), L_(5.9, .42), L_(5.9, .09), L_(1.75, .09)]), WH)
     [h.paint(LineString([L_(3.3 - .5, -.58 * k), L_(3.3 + .5, .58 * k)]).buffer(.07, cap_style=2), WH, lift=.018) for k in (1, -1)]
-    ring = Point(138.1, -7.4); h.paint(shapely.affinity.scale(ring.buffer(1.05), .8, 1.25).difference(shapely.affinity.scale(ring.buffer(.9), .8, 1.25)), WH)
-    ftext(h, (138.1, -7.4), (0, -1), "30", 1.15, 1.5); ftext(h, (88.6, -3.55), (1, .08), "30", 1.7, 1.6); ftext(h, S(-14.3, -.3), -U, "일방통행", 2.9, 2.6)
+    ring = Point(138.1, -7.2); h.paint(ring.buffer(1.4, quad_segs=14).difference(ring.buffer(1.24, quad_segs=14)), WH)
+    ftext(h, (138.1, -7.2), (0, -1), "30", 1.6, 1.35); ftext(h, (138.2, -10.2), (0, -1), "일방통행", 3.2, 2.5); [ftext(h, p, (1, .08), t_, 1.9, 2.15) for p, t_ in (((87.6, -3.6), "일방"), ((90.6, -3.4), "통행"))]; ftext(h, S(-14.3, -.3), -U, "진입금지", 3.1, 2.6)      # 글씨는 2025년 7월 거리사진(양쪽에서 내려다봄)과 위성사진으로 다시 맞춤
     # 해바라기 꽃 그림과 둘레 회문
     c = np.array([139.3, -27.0]); petal = lambda r0, r1, n, w, o=0: [Polygon([c + r0 * np.array([math.cos(a - w), math.sin(a - w)]), c + (r0 * .4 + r1 * .6) * np.array([math.cos(a - w * .9), math.sin(a - w * .9)]), c + r1 * np.array([math.cos(a), math.sin(a)]), c + (r0 * .4 + r1 * .6) * np.array([math.cos(a + w * .9), math.sin(a + w * .9)]), c + r0 * np.array([math.cos(a + w), math.sin(a + w)])]) for a in np.arange(n) * 2 * math.pi / n + o]
     for g, col, l in ((unary_union(petal(1.4, 3.35, 8, .40)).buffer(.16), "#4f8f7c", .010), (unary_union(petal(1.4, 3.35, 8, .40)), "#d98b2c", .014), (unary_union(petal(1.0, 2.5, 8, .26)), "#e6b23c", .018), (Point(*c).buffer(1.35), "#b5512c", .022), (Point(*c).buffer(.7), "#8a3a22", .026)): h.paint(g, col, lift=l)

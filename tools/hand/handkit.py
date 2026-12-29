@@ -162,8 +162,26 @@ class Hand:
                 if p.area < .002: continue
                 try: vt, it, _ = s._tri(p, 1.2)
                 except Exception: continue
-                y = s.top(vt[:, 0], vt[:, 1]) + lift; o = len(s.W.G.p); c = M(H(col), "plain"); s.W.G.p += [V(a[0], b, a[1]) for a, b in zip(vt, y)]; s.W.G.c += [c] * len(vt)
+                y = s.top(vt[:, 0], vt[:, 1]) + lift; c = M(H(col), "plain")
+                q = np.concatenate([vt[it].mean(1), (vt[it] + vt[it[:, [1, 2, 0]]]).reshape(-1, 2) / 2]); yq = np.concatenate([y[it].mean(1), (y[it] + y[it[:, [1, 2, 0]]]).reshape(-1) / 2]); gq = s.top(q[:, 0], q[:, 1])
+                if (gq - yq).max() > -.4 * lift: s.drape(p, lift, c); continue          # 땅이 칠보다 솟는 자리가 있으면(찢겨 보여요) 땅 세모대로 잘라 얹어요
+                o = len(s.W.G.p); s.W.G.p += [V(a[0], b, a[1]) for a, b in zip(vt, y)]; s.W.G.c += [c] * len(vt)
                 for a, b, d in it: up_ = (vt[b][1] - vt[a][1]) * (vt[d][0] - vt[a][0]) - (vt[b][0] - vt[a][0]) * (vt[d][1] - vt[a][1]); s.W.G.i += [o + a, o + b, o + d] if up_ > 0 else [o + a, o + d, o + b]
+    def drape(s, p, lift, c):
+        """칠 한 조각을 깔린 땅 세모에 꼭 맞춰 얹어요"""
+        G = s.W.G; idx = s.stree.query(p, predicate="intersects")
+        for k in idx:
+            T = s.T[k]; w = p.intersection(Polygon(T[:, :2]))
+            if w.is_empty or w.area < 1e-5: continue
+            A = np.c_[T[:, :2], np.ones(3)]
+            try: co = np.linalg.solve(A, T[:, 2])
+            except np.linalg.LinAlgError: continue
+            for g in polys(w):
+                if g.area < 1e-5: continue
+                r = g.representative_point()
+                if float(s.top(r.x, r.y)[0]) > r.x * co[0] + r.y * co[1] + co[2] + .012: continue      # 다른 바닥에 덮인 세모
+                for t in shapely.constrained_delaunay_triangles(g).geoms:
+                    v = np.array(t.exterior.coords)[:3]; y = v @ co[:2] + co[2] + lift; o = len(G.p); G.p += [V(a[0], b, a[1]) for a, b in zip(v, y)]; G.c += [c] * 3; up_ = (v[1][1] - v[0][1]) * (v[2][0] - v[0][0]) - (v[1][0] - v[0][0]) * (v[2][1] - v[0][1]); G.i += [o, o + 1, o + 2] if up_ > 0 else [o, o + 2, o + 1]
     def top(s, x, z):
         """깔린 바닥의 가장 높은 면(없으면 설계 높이)"""
         x, z = np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(z, float)); r = np.array(s.hf(x, z), float); b = np.full(len(x), -1e9); i, t = s.stree.query(shapely.points(x, z), predicate="intersects"); T = s.T[t]; ax, az, ay = T[:, 0].T; bx, bz, by = T[:, 1].T; cx, cz, cy = T[:, 2].T; d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); u = ((bz - cz) * (x[i] - cx) + (cx - bx) * (z[i] - cz)) / d; v = ((cz - az) * (x[i] - cx) + (ax - cx) * (z[i] - cz)) / d; np.maximum.at(b, i, u * ay + v * by + (1 - u - v) * cy); return np.where(b > -1e8, b, r)
