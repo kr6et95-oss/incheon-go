@@ -504,7 +504,7 @@ if ((mt > 95 && mt < 128) || mt == 84 || mt == 85) {
     c_ *= (.80 + .40 * big) * (1. - SEEN(.2) * .35 * (1. - smoothstep(.003, .007 + px * .6, min(d.x, d.y))));
   } else if (mt == 108 || mt == 109) {                                  // 108 붉은 벽돌 바닥(두 장씩 엇갈린 무늬) · 109 밝은 화강석 판석
     vec2 sz = mt == 108 ? vec2(.20, .10) : vec2(.60, .30), g = p3.zx / sz; g.x += .5 * mod(floor(g.y), 2.); vec2 id = floor(g), f = fract(g), d = min(f, 1. - f) * sz;
-    float h = portHash(id), h2 = portHash(id + 13.), k = SEEN(sz.y), m_ = SEEN(sz.x * 1.3); bool ash_ = mt == 108 && ink.b > ink.r * .82; c_ *= 1. + m_ * (h - .5) * (ash_ ? .15 : mt == 108 ? .44 : .17); if (mt == 108 && !ash_) {   /* 잿빛 보도블록은 붉은 벽돌보다 고른 빛깔 */ c_ = mix(c_, ink * vec3(.60, .60, .70), m_ * step(.87, h2)); c_ = mix(c_, ink * vec3(1.30, 1.36, 1.24), m_ * step(h2, .12)); }
+    float h = portHash(id), h2 = portHash(id + 13.), k = SEEN(sz.y), m_ = SEEN(sz.x * 1.3); bool ash_ = mt == 108 && (ink.b > ink.r * .82 || ink.b > ink.r * .5 && (ink.r > .6 || ink.b < ink.r * .66)); c_ *= 1. + m_ * (h - .5) * (ash_ ? .15 : mt == 108 ? .44 : .17); if (mt == 108 && !ash_) {   /* 잿빛 보도블록은 붉은 벽돌보다 고른 빛깔 */ c_ = mix(c_, ink * vec3(.60, .60, .70), m_ * step(.87, h2)); c_ = mix(c_, ink * vec3(1.30, 1.36, 1.24), m_ * step(h2, .12)); }
     c_ *= 1. - k * (ash_ ? .36 : mt == 108 ? .46 : .24) * (1. - smoothstep(.002, .0055 + px * .6, min(d.x, d.y))); c_ *= (.88 + .24 * big) * (1. + SEEN(.02) * ((portNoise(q * 57.) - .5) * .22 + (portNoise(q.yx * 23.) - .5) * .12));
   } else if (mt == 111 && n_.y > .7 && ink.b < ink.r * .66) {           // 흙마당·흙길: 밟혀 다져진 자리와 마른 자리의 얼룩, 모래알과 잔돌, 드문드문 돋은 풀
     vec2 g = p3.xz; float a = portNoise(g * .31 + 3.) * .6 + portNoise(g * 1.1 + 19.) * .4, b = portNoise(g * 3.3 + 7.) * .55 + portNoise(g.yx * 7.7 + 31.) * .45, k = SEEN(.03), s_ = SEEN(.10); vec2 c9 = g * 9.3, i9 = floor(c9); float h = portHash(i9), d = length(fract(c9) - .5 - .28 * (vec2(portHash(i9 + 3.), portHash(i9 + 11.)) - .5));
@@ -1950,7 +1950,7 @@ async function buildWorld(def) {
     sea.receiveShadow = true; sea.userData.layer = "ground"; addWaterShader(sea.material); root.add(sea);
   }
   if (extras.farView) root.add(makeFarView(extras.farView));   // 멀리 보이는 바다·섬·항구 크레인 (자유공원에서 내려다보는 인천항·월미도·영종도)
-  if (extras.spots?.["club-turn"]) root.add(clubDirections(extras.spots,extras.clubEdges));
+  if (extras.spots?.["club-turn"] && extras.clubEdges?.length) root.add(clubDirections(extras.spots,extras.clubEdges));
   let foliage = null; const stills = [];
   if (T?.reeds) extras.foliage.bushes.push(...reedBushes(T.reeds));
   if (def.walk?.plant) extras.foliage = plantMore(def.walk.plant, extras.foliage, grid);
