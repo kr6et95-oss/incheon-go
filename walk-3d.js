@@ -433,10 +433,10 @@ diffuseColor.a = opacity;
 `;
 // ── 답동성당 재질: 꼭짓점 투명도 자리의 번호(101~127, tools/dapdong_kit.py 의 MAT)로 골라 그려요. 벽돌·쌓은 돌·마름모 슬레이트·판석은 크기가 실제와 같아요.
 const churchSurface = `
-int mt = 0; bool dia_ = false, knob_ = false, pale_ = false, lit_ = false, skyl_ = false;                                            // knob_: 94 = 긴 돌과 짧은 돌을 번갈아 쌓은 혹두기 돌담(축대)
+int mt = 0; bool dia_ = false, knob_ = false, gran_ = false, pale_ = false, lit_ = false, skyl_ = false;                                            // knob_: 94 = 긴 돌과 짧은 돌을 번갈아 쌓은 혹두기 돌담(축대)
 #ifdef USE_COLOR_ALPHA
 mt = int(vColor.a * 255. + .5);
-lit_ = mt == 89; skyl_ = mt == 86; knob_ = mt == 94; if (knob_) mt = 104; dia_ = mt == 83; if (dia_) mt = 104;   // 83: 엇결(마름모)로 쌓은 견치석 옹벽
+lit_ = mt == 89; skyl_ = mt == 86; knob_ = mt == 94; if (knob_) mt = 104; dia_ = mt == 83; if (dia_) mt = 104; gran_ = mt == 82; if (gran_) mt = 104;   // 83: 엇결(마름모)로 쌓은 견치석 옹벽 · 82: 한 뼘 네모 화강석을 줄지어 붙인 담(한미수교 100주년 기념탑)
   pale_ = mt == 95; if (pale_) mt = 101;   // 95: 검은 벽돌에 흰 줄눈(차이나타운 연립상가)
  if (mt > 89 && mt < 94) mt = mt == 90 ? 114 : mt == 91 ? 111 : mt == 92 ? 104 : 121;   // 90~93: 흙을 받치는 축대(무늬는 막돌·회벽·네모돌·돌과 같음)
 #endif
@@ -444,7 +444,7 @@ if (mt == 87 || mt == 88) {                                                     
   diffuseColor.a = opacity; float fc_ = abs(dot(sightNormal / max(length(sightNormal), 1.e-10), normalize(cameraPosition - vWalkPos))), fk_ = smoothstep(.90, .70, fc_), fl_ = diffuseColor.r;
   diffuseColor.rgb = fl_ * (mt == 87 ? mix(vec3(.05, .80, .62), vec3(.05, .30, .82), fk_) : mix(mix(vec3(.86, .50, .37), vec3(.50, .80, .08), smoothstep(.88, .78, fc_)), vec3(.13, .76, .30), smoothstep(.70, .50, fc_)));
 }
-if ((mt > 95 && mt < 128) || mt == 84 || mt == 85) {
+if ((mt > 95 && mt < 128) || mt == 79 || mt == 80 || mt == 81 || mt == 84 || mt == 85) {
   diffuseColor.a = opacity;
   vec3 n_ = sightNormal / max(length(sightNormal), 1.e-10), ink = diffuseColor.rgb, p3 = vWalkPos, c_ = ink;
   float an = atan(n_.z, n_.x), a8 = floor(an / .7853982 + .5) * .7853982, ar = floor((an - .3503) / 1.5707963 + .5) * 1.5707963 + .3503, dir = abs(an - a8) < abs(an - ar) ? a8 : ar;
@@ -512,6 +512,13 @@ if ((mt > 95 && mt < 128) || mt == 84 || mt == 85) {
     c_ *= .87 + .26 * a + .16 * b; c_ = mix(c_, c_ * vec3(1.10, 1.08, 1.04), smoothstep(.55, .80, a)); c_ *= 1. + k * ((portNoise(g * 37.) - .5) * .26 + (portNoise(g.yx * 83.) - .5) * .16) + SEEN(.3) * (portNoise(g * 13.) - .5) * .12;
     float r9 = .10 + .13 * portHash(i9 + 23.); c_ = mix(c_, vec3(.42, .39, .34) * (.7 + .6 * portHash(i9 + 5.)), s_ * step(.88, h) * (1. - smoothstep(r9 - .05, r9, d)) * .75);
     c_ = mix(c_, vec3(.26, .27, .12) * (.7 + .6 * b), .55 * smoothstep(.66, .84, portNoise(g * .47 + 61.) * .6 + b * .4));
+  } else if (mt == 81 && up_) {                                         // 비뚤은 네모 조각돌 무늬를 찍고 색칠한 길(자유공원 한미수교 100주년 기념탑 가는 길, 사진): 짙은 홈, 군데군데 벗겨진 칠(풀빛 칠이 철 따라 마른 잔디처럼 바뀌지 않게 해요)
+    wxTurf = -1.; vec2 a = mat2(.90, .436, -.436, .90) * p3.xz; a += .11 * vec2(portNoise(a * 1.9), portNoise(a.yx * 1.9 + 7.)); float row = floor(a.y / .27), fy = fract(a.y / .27), ln = .30 + .20 * portHash(vec2(row, 3.)), x_ = a.x / ln + portHash(vec2(row, 9.)) * 7. + (fy - .5) * .6 * (portHash(vec2(row, 21.)) - .5), fx = fract(x_), h = portHash(vec2(floor(x_), row));
+    float e_ = min(min(fx, 1. - fx) * ln, min(fy, 1. - fy) * .27); if (h < .28) e_ = min(e_, abs(fy - .5) * .27);
+    c_ *= 1. + SEEN(.22) * (fract(h * 7.3) - .5) * .20; c_ = mix(c_, vec3(dot(c_, vec3(.30, .40, .30))) * vec3(.80, .78, .76), .55 * smoothstep(.60, .84, portNoise(a * 1.1 + 20.) * .8 + portNoise(a * 8.) * .28)); c_ *= mix(1., .40, SEEN(.10) * (1. - smoothstep(.006, .016 + px * .6, e_))); c_ *= (.88 + .24 * big) * (1. + SEEN(.02) * (portNoise(q * 61.) - .5) * .22);
+  } else if ((mt == 80 || mt == 79) && up_) {                           // 80 반 미터 네모 판돌을 줄 맞춰 깐 마당(기념탑) · 79 가로로 긴 판돌(.60 × .30)을 엇갈려 깐 비탈길: 줄은 비탈길 방향(137°)과 나란해요
+    vec2 sz = mt == 80 ? vec2(.5) : vec2(.30, .60), g = vec2(dot(p3.xz, vec2(-.69, -.7238)), dot(p3.xz, vec2(.7238, -.69))) / sz; if (mt == 79) g.y += .5 * mod(floor(g.x), 2.); vec2 id = floor(g), f = fract(g), d = min(f, 1. - f) * sz; float h = portHash(id);
+    c_ *= 1. + SEEN(.35) * (h - .5) * .22; c_ *= mix(1., .58, SEEN(.10) * (1. - smoothstep(.003, .009 + px * .6, min(d.x, d.y)))); c_ *= (.84 + .32 * big) * (1. + SEEN(.02) * ((portNoise(q * 57.) - .5) * .20 + (portNoise(q.yx * 23.) - .5) * .12)); c_ *= 1. - .22 * smoothstep(.56, .80, portNoise(q * .9 + 31.));
   } else if (mt == 112) {                                               // 돔: 올리브빛 돌에 낀 이끼와 물때
     float a = portNoise(vec2(w.x * 3.1, p3.y * .8)), b = portNoise(p3.xz * 2.3 + p3.y * 1.7), k = SEEN(.05);
     c_ *= .72 + .56 * (a * .55 + b * .45); c_ = mix(c_, ink * vec3(.60, .61, .52), .60 * smoothstep(.5, .74, portNoise(w * vec2(1.4, .7) + 5.))); c_ *= 1. + k * ((portNoise(w * 27.) - .5) * .42 + (portNoise(w * 63.) - .5) * .22);
@@ -550,12 +557,13 @@ ${LOW_POWER ? `    wxTurf = 1.;
     if (mt == 114) { vec3 s_ = stoneCells(w / vec2(.52, .34)); h = s_.y; e_ = s_.x * .22; }
     else if (mt == 127) { vec3 s_ = stoneCells(q / vec2(.19, .13)); h = s_.y; e_ = s_.x * .075; size = .12; }
     else if (knob_) { float row = floor(w.y / .205), x_ = w.x / .56 + portHash(vec2(row, 9.)) * 7. + .05 * (portNoise(vec2(w.x * .8, row * 3.1)) - .5), i_ = floor(x_), f_ = fract(x_); bool lg = f_ < .70; float d_ = (lg ? min(f_, .70 - f_) : min(f_ - .70, 1. - f_)) * .56, dy = (.5 - abs(fract(w.y / .205) - .5)) * .205; h = portHash(vec2(i_ + (lg ? 0. : .5), row)); e_ = min(d_, dy); size = .2; }
+    else if (gran_) { float row = floor(w.y / .172), x_ = w.x / .215 + portHash(vec2(row, 9.)) * 7. + .10 * (portNoise(vec2(w.x * 2.3, row * 3.1)) - .5); vec2 id = vec2(floor(x_), row), f = vec2(fract(x_), fract(w.y / .172)), d = min(f, 1. - f) * vec2(.215, .172); h = portHash(id); e_ = min(d.x, d.y); size = .17; }
     else if (dia_) { vec2 g = vec2(w.x + w.y, w.y - w.x) / .54; g.x += .5 * mod(floor(g.y), 2.) + .06 * (portNoise(w * .9) - .5); g.y += .10 * (portNoise(w * 1.3 + 7.) - .5); vec2 id = floor(g), b = .5 - abs(fract(g) - .5); h = portHash(id); e_ = min(b.x, b.y) * .42; size = .26; }
     else { float row = floor(w.y / .335), ln = .56 + .30 * portHash(vec2(row, 5.)); vec2 g = vec2(w.x / ln + portHash(vec2(row, 9.)) * 7., w.y / .335), id = floor(g), f = fract(g), d = min(f, 1. - f) * vec2(ln, .335); h = portHash(id); e_ = min(d.x, d.y); }
-    float mid_ = SEEN(size); c_ *= 1. + mid_ * (h - .5) * (dia_ ? .46 : mt == 104 ? .30 : .62); c_ *= mix(vec3(1.), mix(vec3(1.06, .98, .86), vec3(.95, .99, 1.03), fract(h * 7.3)), mid_);
+    float mid_ = SEEN(size); c_ *= 1. + mid_ * (h - .5) * (dia_ ? .46 : mt == 104 ? .30 : .62); c_ *= mix(vec3(1.), mix(vec3(1.06, .98, .86), vec3(.95, .99, 1.03), fract(h * 7.3)), gran_ ? mid_ * .45 : mid_);
     c_ *= mix(1., mt == 127 ? .24 : mt == 114 ? .42 : .60, SEEN(.12) * (1. - smoothstep(.004, (knob_ ? .019 : .011) + px * .6, e_))); if (knob_) { c_ *= mix(1., .62, SEEN(.10) * (1. - smoothstep(.010, .022, e_))); c_ *= 1. + SEEN(.06) * ((portNoise(w * 26. + h * 40.) - .5) * .62 + (portNoise(w * 71.) - .5) * .28); c_ = mix(c_, c_ * vec3(.40, .40, .41), .62 * smoothstep(.55, .86, portNoise(vec2(w.x * .55, w.y * .9) + 13.) * .75 + portNoise(w * 5.3) * .35)); } c_ *= 1. + SEEN(.12) * .12 * (smoothstep(.0, .05, e_) - .6);
     c_ *= (.84 + .32 * big) * (1. + SEEN(.03) * ((portNoise(w * 41.) - .5) * .26 + (portNoise(w * 17. + 7.) - .5) * .18));
-    c_ = mix(c_, c_ * vec3(.80, .68, .48), (knob_ ? .22 : .55) * smoothstep(.52, .78, portNoise(vec2(w.x * 1.1, w.y * .5) + 40.)));                // 누런 물때
+    c_ = mix(c_, c_ * vec3(.80, .68, .48), (knob_ ? .22 : gran_ ? .34 : .55) * smoothstep(.52, .78, portNoise(vec2(w.x * 1.1, w.y * .5) + 40.)));                // 누런 물때
   } else if (mt == 105 || mt == 107 || mt == 122 || mt == 124 || mt == 125 || mt == 126) {                     // 105 화강석 판벽 0.8 × 1.05 m(줄 맞춤) · 107 흰 작은 타일 · 122 좁고 긴 세로 판(가로줄 없음) · 124 네모 돌판 .50 × .47 · 125 잿빛 네모 타일 · 126 크림빛 긴 줄 타일
     vec2 sz = mt == 105 ? vec2(.80, 1.05) : mt == 122 ? vec2(.62, 40.) : mt == 124 ? vec2(.50, .47) : mt == 125 ? vec2(.30, .33) : mt == 126 ? vec2(.34, .085) : vec2(.20, .10), g = (mt == 122 ? vec2(w.x, w.y + 20.) : w) / sz; if (mt == 126) g.x += .5 * mod(floor(g.y), 2.); vec2 id = floor(g), f = fract(g), d = min(f, 1. - f) * sz;
     float h = portHash(id), k = SEEN(min(sz.x, sz.y) * .6); c_ *= 1. + k * (h - .5) * .13; c_ *= 1. - k * (mt == 126 ? .24 : .50) * (1. - smoothstep(.003, .0065 + px * .6, mt == 126 ? min(d.x * 1.8, d.y) : min(d.x, d.y)));

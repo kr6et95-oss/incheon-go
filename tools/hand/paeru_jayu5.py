@@ -4,6 +4,7 @@
 높이: 카카오 자전거 길의 고도. 석정루 마당과 갈림마당은 사진 속 길과 바다 수평선이 나란해 거의 평평하게 놓았어요.
 어림한 것: 첫 계단 위 계단들의 수와 기울기(방향은 첫 계단과 갈림목이 한 줄이라 그대로 이었어요), 연오정 뒤와 숲속 땅, 석정루 남서쪽 비탈, 나무 하나하나의 자리.
 비운 것: 읽히지 않는 안내판 글씨, 흰 기둥 조각의 글자, 펼침막. 매점은 지금 있는지 알 수 없어 짓지 않았어요."""
+import jayu_brick as BK
 from cnkit import *
 from paeru_china9 import LR
 from paeru_jayu1 import hedge, fence_, bench
@@ -115,10 +116,9 @@ def paving(h, plin, pl, yl, ml, fk, tl, ap, LS, plz, mouth, way, yd, mn, fork, t
         b = a + math.pi / 4; q = Pg([tuple(OC), *[tuple(OC + 22 * np.array([math.sin(t), -math.cos(t)])) for t in np.linspace(a, b, 4)]]); h.add("brickred" if k % 2 == 0 else "walk", q.intersection(yd), col=RB if k % 2 == 0 else BG, mat="bpave", lift=.0, on=yl)
     h.add("walk", yd, col=BG, mat="bpave", lift=.0, on=yl)
     # 탑 쪽으로 오르는 길, 갈림목, 돌계단 위 길
-    for s in (1, -1): kerbs(h, [p for p in LineString(MC).parallel_offset(2.2, "left" if s > 0 else "right", join_style=1).coords if not fork.contains(Point(p)) and not yd.contains(Point(p))], ml); kerbs(h, [p for p in LineString(TP).parallel_offset(1.76, "left" if s > 0 else "right", join_style=1).coords if not fork.contains(Point(p))], tl)
-    checker(h, fork, fk, (285.5, -24.7), (.6, -.8), 2.0, 9, 0)
-    segs = [LineString([a, b]).buffer(3.2, cap_style=2) for a, b in zip(MC, MC[1:])]
-    for g, a, b in zip(segs, MC, MC[1:]): checker(h, mn.difference(yd).difference(fork).intersection(g), ml, a, np.array(b) - np.array(a), 2.0, 2.4, 6.0)
+    for s in (1, -1): kerbs(h, [p for p in LineString(TP).parallel_offset(1.76, "left" if s > 0 else "right", join_style=1).coords if not fork.contains(Point(p))], tl)
+    BK.brickpath(h, fork.intersection(BK.CL.buffer(2.45)), fk); h.add("brickred", fork.intersection(LineString([(287.0, -23.9), (289.2, -22.7), (294.5, -20.6)]).buffer(2.4, cap_style=2)), col="#a5665a", mat="bpave", lift=.0, on=fk); h.add("walk", fork, col="#b9aa94", mat="bpave", lift=.0, on=fk)
+    BK.brickpath(h, mn.difference(yd).difference(fork), ml)
     h.add("walk", mn, col=BG, mat="bpave", lift=.0, on=ml); h.add("walk", LineString([Q(43.15, -1.9), (272.3, -30.6), (272.2, -34.9)]).buffer(1.1, cap_style=2, join_style=1).difference(l3), col="#b3a48a", mat="stucco", lift=.0, on=hill)
     h.add("walk", top, col="#aaa79f", mat="bpave", lift=.0, on=tl); h.add("walk", l1, col="#b5b2a8", mat="slab", lift=.0, on=l1); [h.add("walk", l, col="#aeb0ae", mat="bpave", lift=.0, on=l) for l in (l2, l3)]
     # 돌계단 양옆: 콘크리트 비탈과 물길 / 벚꽃길 옆 물길 쇠덮개
@@ -322,7 +322,10 @@ def yardside(h):
     x, z = 275.9, -.35; g = h.gy(x, z); f = Fr((x, z), np.array([-.8, -.6]), np.array([-.6, .8])); f.box(G, -.36, .36, g - .1, g + 1.75, -.05, .05, PL("#a9b0ae"), skip=""); f.box(D, -.31, .31, g + .15, g + 1.45, .05, .056, PL("#e9e4d6"), skip="b"); W.fences.append([x, z, .4, round(g - .4, 2), round(g + 2, 2)])
     [rockw(G, p, w, d, h, rg) for p, w, d in (((277.4, .6), .85, .5), ((277.9, -1.4), .6, .4), ((278.0, 3.6), .5, .4))]; hedge(h, [(275.95, 5.6), (276.0, 1.6), (276.9, -1.0)], .7, .75, .42, "shrub")
     ledlamp(h, 277.2, -2.6, (-.9, .4)); mc = LineString(MC); E, WQ = (mc.parallel_offset(3.05, s, join_style=1) for s in ("right", "left")); E, WQ = (E, WQ) if E.centroid.x > WQ.centroid.x else (WQ, E)
-    for u in np.arange(3.5, E.length - 3.2, .95): p = np.array(E.interpolate(u).coords[0]); rockw(G, tuple(p + rg.uniform(-.12, .2, 2)), rg.uniform(.45, .8), rg.uniform(.3, .5), h, rg); bush_mark(D, p[0] + 1.0, h.gy(p[0] + 1.0, p[1] - .4) + .1, p[1] - .4, rg.uniform(.4, .6), "grass", 1.1)
+    for sd in (1, -1):                                                         # 벽돌길 양옆의 화강석 턱(사진: 길보다 한 뼘 높아요)
+        q_ = BK.side(sd * 2.3); K = [q_.interpolate(u) for u in np.arange(0, q_.length, .5)]; K = [(p.x, p.y) for p in K if h.Z.buffer(-.3).contains(p) and p.distance(Point(285.5, -24.7)) > 3.5 and p.y > -23 and not Polygon(YARD).buffer(.4).contains(p)]; LK = LineString(K); LK.length > 3 and h.wall(K, lambda v, LK=LK: h.gy(*LK.interpolate(v).coords[0]) + .2, M("#b4b1a8", "stone"), y0=lambda v, LK=LK: h.gy(*LK.interpolate(v).coords[0]) - .5, th=.17, side=tw(LK, mc.centroid.coords[0]) * -1, step=1.2)
+    hedge(h, [tuple(E.interpolate(u).coords[0]) for u in np.arange(3.4, 12.6, 1.0)], .8, .7, .46, "shrub"); [bush_mark(D, p[0] + 1.25, h.gy(p[0] + 1.25, p[1] - .5) + .15, p[1] - .5, .95, "juniper", .9) for u in (5.6, 8.8, 12.0) for p in (E.interpolate(u).coords[0],)]
+    for u in np.arange(13.2, E.length - 3.2, .95): p = np.array(E.interpolate(u).coords[0]); rockw(G, tuple(p + rg.uniform(-.12, .2, 2)), rg.uniform(.45, .8), rg.uniform(.3, .5), h, rg); bush_mark(D, p[0] + 1.0, h.gy(p[0] + 1.0, p[1] - .4) + .1, p[1] - .4, rg.uniform(.4, .6), "grass", 1.1)
     hedge(h, [tuple(WQ.interpolate(u).coords[0]) for u in np.arange(4.2, WQ.length - 3.4, 1.0)], .95, .9, .5, "shrub"); [rockw(G, tuple(np.array(WQ.interpolate(u).coords[0]) + rg.uniform(-.1, .1, 2)), .45, .32, h, rg) for u in np.arange(12, WQ.length - 4, 2.3)]
     ledlamp(h, *Q(49.4, 3.4), -AN); hedge(h, [(260.1, 12.6), (259.95, 9.0), (260.3, 4.0), (261.5, -1.0), (263.3, -4.4)], .85, .8, .5, "shrub"); 
 def yeonoh(h):

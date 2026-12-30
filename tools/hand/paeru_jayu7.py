@@ -56,7 +56,7 @@ def build():
     slabW = Pg([(404.4, -21), *[p for p in ks if p[1] < 4.7 and p[0] < 408], (404.5, 4.7), (401.5, 4.7), (399.2, 3.55), (399.55, -4.2), *bedS[:3][::-1], *bedL[1:], (401.3, -21)]).intersection(h.Z); h.add("walk", slabW, col="#cfcdc9", lift=.06)
     ns = [(412.2, -21), (412.35, -18.5), (412.75, -15.2), (413.35, -13.2), (414.0, -11.5), (414.7, -9.7), (412.85, -6.2), (414.2, -5.1), *CAFE[:1], tuple(P2), (424.25, 1.72), (429.2, 3.72), (431.9, 5.2), (435.3, 6.4)]
     h.add("walk", Pg([*kn, (436, 8), *ns[::-1], (409.95, -21)]).difference(road), col="#cfcdc9"); h.add("conc", yardc, lift=.1); h.add("conc", unary_union([cafe, shed]).buffer(-.1), lift=-.02, walk=False)
-    path = Pg([(399.6, -4.2), (399.2, 3.55), (396.8, 2.3), (393.2, .7), (390.8, -.5), (391.0, -7.0), *bedS[::-1][:4]]).intersection(h.Z); h.add("alley", path, col="#8a8a86", mat="asph2")
+    path = Pg([(399.6, -4.2), (399.2, 3.55), (396.8, 2.3), (393.2, .7), (390.8, -.5), (391.0, -7.0), *bedS[::-1][:4]]).intersection(h.Z); inp = path.buffer(-.3); g_ = LineString([(392.4, -4.1), (393.6, -3.6), (395.7, -2.6), (397.4, -1.5), (398.6, -.2), (399.2, 1.3)]).buffer(.62); b_ = LineString([(389.6, -6.5), (391.6, -5.6), (393.8, -4.5)]).buffer(.85); h.add("alley", b_.intersection(inp), col="#83a8bf", mat="cobp"); h.add("alley", g_.intersection(inp), col="#85a88c", mat="cobp"); h.add("alley", path, col="#97928f", mat="cobp")      # 기념탑 가는 칠한 길 들머리: 하늘빛 띠 끝과 풀빛 띠(위성)
     brk = Pg([(403.45, -4.85), (400.5, -4.5), (396.5, -4.6), (394.4, -4.9), (396.6, -6.5), (400.9, -7.4), (402.6, -6.4), (403.4, -5.8)]); h.add("stone", brk, on=bed, col="#a58d72", mat="bpave", lift=.02); bed_ = bed.difference(unary_union([rim(bedL, .24), rim(bedS)])); h.add("soil", bed_, on=bed, col="#665a42")
     h.add("scrub", h.Z.difference(h.used), col="#665c3e")
     h.kerbed(("walk", "stone", "soil"), ("road",), gutter=.42); h.crossing(432.9, 12.6, 2.2); h.crossing(432.9, 7.9, 2.2)
@@ -81,7 +81,6 @@ def build():
         for j in range(0, 5):
             o = np.array([405.2, 6.6]) + gx * (i * 1.9 + .95 * (j % 2)) + gz * (j * 1.25 + .9)
             if tan.buffer(-1.0).contains(Point(*o)) and q.uniform() < .62: a, b = q.uniform(.4, .62), q.uniform(.26, .4); r_ = Pg([o + gx * u * a + gz * v * b for u, v in ((-1, -1), (1, -1), (1, 1), (-1, 1))]); h.paint(r_.exterior.buffer(.035, join_style=2), "#cbbda2", lift=.004, trim=False)
-    for a, b, c_ in (((399.2, -2.6), (395.6, -4.0), "#a9bda9"), ((398.9, 1.2), (394.6, -1.4), "#a9bda9"), ((396.6, -1.2), (392.4, -2.9), "#9fb7bd")): h.paint(Pg([a, b, (b[0] + .3, b[1] + 1.0)]), c_, lift=.005, trim=False)
     h.paint(Pg([tuple(SB - SN * 1.5 + SD * .08), tuple(SB + SN * 1.5 + SD * .08), tuple(SB + SN * 1.5 + SD * 1.05), tuple(SB - SN * 1.5 + SD * 1.05)]), "#96948f", lift=.006, trim=False)
     h.bake()
     # ── 광장으로 오르는 돌계단 여덟 단 ──
