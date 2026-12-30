@@ -67,6 +67,38 @@ def clipped(t, Z):
     return out
 # 다른 바닥이 덮어 온 자리: (도형, 이 높이 위, 이 높이 아래, 옆벽 아랫높이)
 TRIMS = dict(paeru=[([(387.2, 13.2), (381.7, 27.2), (373.32, 23.91), (378.82, 9.91)], 50.155, 51.2, 50.1)])          # 자유공원 무대(윗면 50.16): '화장실 앞' 판돌이 북쪽 모서리를 덮고 있었어요
+def voids(s):
+    """지은 방 안으로 뚫고 들어온 옛 건물 벽·축대를 걷을 자리: (볼록한 네모, 이 높이 위, 이 높이 아래). 이름이 town 으로 시작하는 덩어리만 잘라요"""
+    if s != "baedari": return []
+    import dongin_station as D; q = D.quad4; r = lambda *a: [tuple(p) for p in Polygon(q(D.FS, *a)).exterior.coords[:-1]]; e = .02
+    return [(r(D.HX0 + e, D.HX1 - e, D.HZ0 + e, D.HZ1 - e), D.YH - 1.5, D.HT + .12), (r(D.LX0 + e, D.LX1 - e, D.LZ0 + .7, D.HZ0 + .1), D.YH - 1.5, 3.32)]      # 승강장으로 오르는 계단통은 자르지 않아요(위가 철길 자갈이에요)
+def carve(P, C, nm, N, V):
+    """V 의 각기둥 안에 든 세모를 걷고 밖에 남는 조각을 돌려줘요: (걷을 세모 번호, 조각들)"""
+    dead, out = np.zeros(len(P), bool), []; tw = np.array([k.startswith("town") for k in nm])[N]; todo = {}
+    for q, y0, y1 in V:
+        q = np.array(q, float); q = q if Polygon(q).exterior.is_ccw else q[::-1]; pl = [(np.array([d[1], 0., -d[0]]), float(a[0] * d[1] - a[1] * d[0])) for a, b in zip(q, np.roll(q, -1, 0)) for d in [(b - a) / np.hypot(*(b - a))]] + [(np.array([0, 1., 0]), y1), (np.array([0, -1., 0]), -y0)]      # n·p > k 이면 밖
+        lo, hi = P.min(1), P.max(1); c = np.flatnonzero(tw & (hi[:, 0] > q[:, 0].min()) & (lo[:, 0] < q[:, 0].max()) & (hi[:, 2] > q[:, 1].min()) & (lo[:, 2] < q[:, 1].max()) & (lo[:, 1] < y1) & (hi[:, 1] > y0)); c = [i for i in c if not any((P[i] @ n > k - 1e-6).all() for n, k in pl)]
+        for i in c:
+            new = []
+            for poly in todo.get(i, [P[i]]):
+                keep = []
+                for n, k in pl:
+                    if len(poly) < 3: break
+                    e = poly @ n - k; ins, ous = [], []
+                    for j in range(len(poly)):
+                        a, b, ea, eb = poly[j], poly[(j + 1) % len(poly)], e[j], e[(j + 1) % len(poly)]; (ous if ea > 0 else ins).append(a)
+                        if (ea > 0) != (eb > 0): x = a + (b - a) * ea / (ea - eb); ins.append(x); ous.append(x)
+                    if len(ous) >= 3: keep.append(np.array(ous))
+                    poly = np.array(ins) if len(ins) >= 3 else np.zeros((0, 3))
+                new += keep if len(poly) >= 3 else [todo.get(i, [P[i]])[0]] if len(todo.get(i, [1])) == 1 else keep
+                if len(poly) >= 3: dead[i] = True
+            todo[i] = new
+    for i in np.flatnonzero(dead):
+        for g in todo[i]:
+            for j in range(1, len(g) - 1):
+                t = np.array([g[0], g[j], g[j + 1]]); n = np.cross(t[1] - t[0], t[2] - t[0]); L = np.linalg.norm(n)
+                if L > 1e-4: out.append(np.r_[t.ravel(), C[i].astype(float).mean(0), float(abs(n[1]) < .5 * L)])
+    return dead, out
 def main(s, base):
     Z = zone(s); shapely.prepare(Z); zb = Z.boundary; shapely.prepare(zb); rim = []; stood = []; low_, off_ = [], []; mo = next(p for p in ("/home/claude/mo/package.json", "/home/claude/gt/package.json") if os.path.exists(p))
     for f in S[s]["solid"]:
@@ -147,7 +179,8 @@ def main(s, base):
         for m_ in ZONES[s]:                                                   # 걷어 낸 옛 건물(GONE)의 자투리(울타리 밖에 남은 지붕 끝과 마구리 벽)도 남기지 않아요
             for q_, h_ in getattr(importlib.import_module(m_), "GONE", ()):
                 h_ = np.array(h_, float); A_ = np.linalg.lstsq(np.c_[h_[:, :2], np.ones(len(h_))], h_[:, 2], rcond=None)[0]; g_ = Polygon(q_).buffer(.4); rim = [v for v in rim if not (g_.contains(Point(v[[0, 3, 6]].mean(), v[[2, 5, 8]].mean())) and max(v[[1, 4, 7]]) > np.array([v[[0, 3, 6]].mean(), v[[2, 5, 8]].mean()]) @ A_[:2] + A_[2] + 1.)]
-        json.dump({"cut": c[cut].round(4).tolist()}, open("/tmp/hand-cut.json", "w")); r = subprocess.run(["node", os.path.join(HERE, "..", "mend_glb.mjs"), dst, "/tmp/hand-cut.json"], capture_output=True, text=True, env={**os.environ, "MO": mo}); print(f, "걷을 세모", int(cut.sum()), "가장자리 조각", k, "|", (r.stdout or r.stderr).strip()[-160:])
+        vd = voids(s); dead, new_ = carve(P, C, nm, N, vd) if vd else (np.zeros(len(P), bool), []); rim += new_; k += len(new_); vd and print("방 안에서 걷은 옛 벽", int(dead.sum()), "남긴 조각", len(new_))
+        json.dump({"cut": np.concatenate([c[cut], P[dead].mean(1)]).round(4).tolist()}, open("/tmp/hand-cut.json", "w")); r = subprocess.run(["node", os.path.join(HERE, "..", "mend_glb.mjs"), dst, "/tmp/hand-cut.json"], capture_output=True, text=True, env={**os.environ, "MO": mo}); print(f, "걷을 세모", int(cut.sum()), "가장자리 조각", k, "|", (r.stdout or r.stderr).strip()[-160:])
     if off_:
         A_ = unary_union([v.buffer(.02) for v in off_ if not v.is_empty and v.area > 1e-3]); shapely.prepare(A_); lo_ = [v for v in low_ if v.intersects(A_)]; rl = [Polygon(np.array(v[:9]).reshape(3, 3)[:, [0, 2]]).buffer(.01) for v in rim if not v[13]]; A_ = A_.difference(unary_union([v.buffer(.02) for v in lo_ + rl] + [Z])).buffer(-.06).buffer(.1); G_, bb, q_ = fill_; col = np.r_[np.median([v[9:13] for v in rim if not v[13]], 0), 0.]; a_ = 0
         for g in getattr(A_, "geoms", [A_]):

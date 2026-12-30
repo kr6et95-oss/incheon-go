@@ -568,7 +568,8 @@ ${LOW_POWER ? `    wxTurf = 1.;
     c_ *= (.84 + .32 * big) * (1. + SEEN(.03) * ((portNoise(w * 41.) - .5) * .26 + (portNoise(w * 17. + 7.) - .5) * .18));
     c_ = mix(c_, c_ * vec3(.80, .68, .48), (knob_ ? .22 : gran_ ? .34 : .55) * smoothstep(.52, .78, portNoise(vec2(w.x * 1.1, w.y * .5) + 40.)));                // 누런 물때
   } else if (mt == 105 || mt == 107 || mt == 122 || mt == 124 || mt == 125 || mt == 126) {                     // 105 화강석 판벽 0.8 × 1.05 m(줄 맞춤) · 107 흰 작은 타일 · 122 좁고 긴 세로 판(가로줄 없음) · 124 네모 돌판 .50 × .47 · 125 잿빛 네모 타일 · 126 크림빛 긴 줄 타일
-    vec2 sz = mt == 105 ? vec2(.80, 1.05) : mt == 122 ? vec2(.62, 40.) : mt == 124 ? vec2(.50, .47) : mt == 125 ? vec2(.30, .33) : mt == 126 ? vec2(.34, .085) : vec2(.20, .10), g = (mt == 122 ? vec2(w.x, w.y + 20.) : w) / sz; if (mt == 126) g.x += .5 * mod(floor(g.y), 2.); vec2 id = floor(g), f = fract(g), d = min(f, 1. - f) * sz;
+    if (up_) w = vec2(dot(p3.xz, vec2(.6828, .7306)), dot(p3.xz, vec2(-.7306, .6828)));      // 누운 면(천장판): 벽 방향을 물을 수 없어 금이 점선처럼 부서졌어요 → 동인천역 방향의 60 cm 네모판
+    vec2 sz = up_ && mt == 105 ? vec2(.60) : mt == 105 ? vec2(.80, 1.05) : mt == 122 ? vec2(.62, 40.) : mt == 124 ? vec2(.50, .47) : mt == 125 ? vec2(.30, .33) : mt == 126 ? vec2(.34, .085) : vec2(.20, .10), g = (mt == 122 ? vec2(w.x, w.y + 20.) : w) / sz; if (mt == 126) g.x += .5 * mod(floor(g.y), 2.); vec2 id = floor(g), f = fract(g), d = min(f, 1. - f) * sz;
     float h = portHash(id), k = SEEN(min(sz.x, sz.y) * .6); c_ *= 1. + k * (h - .5) * .13; c_ *= 1. - k * (mt == 126 ? .24 : .50) * (1. - smoothstep(.003, .0065 + px * .6, mt == 126 ? min(d.x * 1.8, d.y) : min(d.x, d.y)));
     c_ *= (.92 + .16 * big) * (1. + SEEN(.015) * (portNoise(w * 90.) - .5) * .24); c_ *= 1. - .14 * smoothstep(.55, .85, portNoise(vec2(w.x * 1.8, w.y * .25)));
   } else if (mt == 110 || mt == 117) {                                  // 나뭇결: 110 세로 · 117 가로
