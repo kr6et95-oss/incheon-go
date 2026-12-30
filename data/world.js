@@ -720,7 +720,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "s-book", startLook: [1626, 1.8, 321.2], startPitch: .1, startDistance: 6,
         ambience: "헌책방 골목 사람들",
-        model: { url: "./assets/walk/baedari.glb?v=20261230-w430", gates: "./assets/walk/gates/baedari.json?v=20261230-w430", parts: "./assets/walk/baedari-movers.glb?v=20261230-w430", town: "./assets/walk/baedari-town.glb?v=20261230-w430", hand: "./assets/walk/baedari-hand.glb?v=20261230-w430", port: "dapdong", brightness: 0.95 },
+        model: { url: "./assets/walk/baedari.glb?v=20261231-w431", gates: "./assets/walk/gates/baedari.json?v=20261231-w431", parts: "./assets/walk/baedari-movers.glb?v=20261231-w431", town: "./assets/walk/baedari-town.glb?v=20261231-w431", hand: "./assets/walk/baedari-hand.glb?v=20261231-w431", port: "dapdong", brightness: 0.95 },
         notebook: {
           title: "📒 배다리 골목 수첩", storyLabel: "배다리 이야기", activityTitle: "📦 골목 심부름", stampDone: "도장을 다 모았어! 이제 배다리 골목 박사야!", michu: "도장대와 안내판, 📷 표시를 찾아다녀 봐!", labelScale: 0.6,
           intro: "동인천역에서 창영초등학교까지 걸으며 도장과 이야기를 모으고, 골목 심부름도 해 보세요.",
