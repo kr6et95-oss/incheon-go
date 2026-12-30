@@ -335,7 +335,7 @@ def median(h, P):
         t = np.array(L.interpolate(min(L.length, q.distance(Q[0]) + .3)).coords[0]) - np.array(q.coords[0]) if k < n else np.array(q.coords[0]) - np.array(Q[k - 1].coords[0]); t = t / (np.hypot(*t) + 1e-9)
         for s in (-.16, .16): p = np.array(q.coords[0]) + t * s; g = h.gy(*p); cone_(D, *p, g, .1, .085, .85, k0, n=8); cone_(D, *p, g + .22, .104, .102, .07, yl, n=8); cone_(D, *p, g + .85, .085, .03, .05, k0, n=8)
     for a, b in zip(Q, Q[1:]): ga, gb = h.gy(a.x, a.y), h.gy(b.x, b.y); [D.beam(V(a.x, ga + v, a.y), V(b.x, gb + v, b.y), .045, .05, k0) for v in (.3, .5, .7)]; h.W.fences.append([*(round(v, 2) for v in (a.x, a.y, b.x, b.y)), round(min(ga, gb) - .4, 2), round(max(ga, gb) + 1.1, 2)])
-def under(h, P, depth, name, open_=1):
+def under(h, P, depth, name, open_=1, floor=True):
     """지하상가 들머리: 막돌 밑단, 은색 틀에 기운 유리 지붕, 검은 안내기둥. P: 찻길 쪽 앞줄(남→북), depth: 안쪽으로 깊이"""
     W, G, D = h.W, h.W.G, h.W.D; A, B = np.array(T(*P[0])), np.array(T(*P[1])); L = float(np.hypot(*(B - A))); t = (B - A) / L; n = np.array([-t[1], t[0]]); n = n if n @ nR > 0 else -n; f = Fr(A, t, n) if np.cross(np.r_[t, 0], np.r_[n, 0])[2] else Fr(A, t, n); g = min(h.gy(*A), h.gy(*B)); rk = M("#a49a86", "rubble"); st, gl = PL("#a9adae"), M("#a9bcc0", "plain")
     for x0, x1, z0, z1 in ((0, L, -.35, 0), (0, L, -depth, -depth + .35), (L - .35 if open_ > 0 else 0, L if open_ > 0 else .35, -depth, 0)): f.box(G, x0, x1, g - .5, g + .72, z0, z1, rk); f.box(G, x0 - .03, x1 + .03, g + .72, g + .8, z0 - .03, z1 + .03, M("#c9c4b6", "stone"), skip="")
@@ -344,7 +344,7 @@ def under(h, P, depth, name, open_=1):
     for z in (.0, -depth):
         for x in np.linspace(.1, L - .1, max(3, round(L / 1.9))): f.box(D, x - .05, x + .05, g + .75, Yr(x), z - .22 if z == 0 else z + .12, z - .12 if z == 0 else z + .22, st, skip="")
         D.beam(f.p(-.3, Yr(-.3), z), f.p(L + .3, Yr(L + .3), z), .09, .12, st); D.beam(f.p(.1, g + 1.15, z - .17 if z == 0 else z + .17), f.p(L - .1, g + 1.15, z - .17 if z == 0 else z + .17), .04, .05, st)
-    f.quad(D, [(.3, g + .02, -.4), (L - .4, g + .02, -.4), (L - .4, g + .02, -depth + .4), (.3, g + .02, -depth + .4)], PL("#3a3c3e")); x = -.55 if open_ > 0 else L + .55; f.box(G, x - .22, x + .22, g - .1, g + 2.75, -.5, -.1, PL("#1d1f22"), skip=""); W.sign(Fr(f.uv(x, -.09), t, n), 0, g + 1.6, .0, .3, 1.9, name, ("#1d1f22", "#e9e7e0"), vertical=True, bare=True)
+    floor and f.quad(D, [(.3, g + .02, -.4), (L - .4, g + .02, -.4), (L - .4, g + .02, -depth + .4), (.3, g + .02, -depth + .4)], PL("#3a3c3e")); x = -.55 if open_ > 0 else L + .55; f.box(G, x - .22, x + .22, g - .1, g + 2.75, -.5, -.1, PL("#1d1f22"), skip=""); W.sign(Fr(f.uv(x, -.09), t, n), 0, g + 1.6, .0, .3, 1.9, name, ("#1d1f22", "#e9e7e0"), vertical=True, bare=True)
     c = [f.uv(*q) for q in ((-.05, .05), (L + .05, .05), (L + .05, -depth - .05), (-.05, -depth - .05))]; W.fences += [[*(round(float(v), 2) for v in (*c[i], *c[(i + 1) % 4])), round(g - .5, 2), round(g + 2.6, 2)] for i in range(4)]; q = f.uv(x, -.3); W.fences.append([round(q[0], 2), round(q[1], 2), .3, round(g - .4, 2), round(g + 2.7, 2)])
 def cabinet(h, x, z, w, d, hh, col="#b3b7b8"):
     """배전함·환기함"""
