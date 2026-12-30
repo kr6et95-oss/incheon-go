@@ -57,12 +57,15 @@ def cafe(h):
     g = 1.95; S.shop(*C(.75, 4.75), T(4.35), T(g + .15), n=4, sash="black", back="#3a3a34", kd=4, z=.05); [S.b(a, b, 1.6, 4.55, .0, .06, c, skip="b") for a, b, c in ((-.02, .7, "#eef0ee"), (4.78, 5.24, "#cfe8c6"))]; S.t(1.7, 2.3, 3.0, 3.5, "물,잎", "#3a3a34", "#d8472f", plate=False, z=.09)
     S.awn(*C(.0, 5.15), T(4.62), T(4.0), 1.9, "#ece5cf", fall=.1); S.b(.7, 4.6, g + .02, g + .42, .7, 1.05, ("#8a5a3a"), skip=""); [S.b(a, a + 1.1, g + .42, g + .47, .62, 1.12, "#a26c46", skip="") for a in (.7, 2.0, 3.4)]; S.fence(.7, 4.6, .9, 1.6, 2.5)
     for a, c in ((4.9, "#c25a34"), (4.5, "#8b8f8a"), (.5, "#a8a49a")): S.pot(a * 100, z=.9, r=.17, col=c, plant=.24)
-    # 우각로 쪽: 담쟁이 덮인 왼쪽, 노란 차양과 유리 두 칸
-    g = 1.95; V_.shop(*C(6.7, 8.1), T(4.1), T(g + .1), n=1, sash="white", back="#76806f", z=.05); V_.shop(*C(8.2, 9.4), T(4.1), T(g + .1), n=1, sash="white", back="#8a9a80", z=.05); V_.awn(*C(6.5, 9.6), T(4.62), T(4.2), .8, "#dfb22c", fall=.08); V_.b(9.6, 10.75, 1.6, 4.55, .0, .05, "#eef0ee", skip="b"); [V_.b(9.6, 10.75, y, y + .012, .05, .056, "#c9cdca", skip="b") for y in np.arange(1.9, 4.5, .2)]
+    # 우각로 쪽: 하늘색 차양의 한영공사(주황 나무틀 유리 셋), 가운데를 덮은 담쟁이, 노란 차양과 유리 두 칸
+    g = 1.72; V_.b(.0, 5.0, 1.5, 4.55, .0, .04, "#eef0ee", skip="b"); og = "#d58a2c"
+    for a, b in ((.08, 1.42), (1.52, 2.95), (3.05, 4.7)): V_.b(a - .06, b + .06, g + .3, 4.4, .04, .09, og, skip="b"); V_.shop(a * 100, b * 100, T(4.34), T(g + .42), n=1, sash="black", back="#5c6a68", z=.09)
+    V_.b(.12, 1.38, g + .5, g + 1.55, .13, .15, "#e9d21f", skip="b"); V_.b(.12, 1.38, g + 1.3, g + 1.55, .15, .16, "#2440a0", skip="b"); W.sign(V_.f, V_.X(75), g + 1.425, .175, 1.0, .22, "한영공사", ("#2440a0", "#ffffff"), bare=True); W.sign(V_.f, V_.X(75), g + .98, .165, 1.1, .17, "옥상 방수 전문, 집 수리", ("#e9d21f", "#2a2a22"), bare=True); V_.b(3.1, 4.65, g + .4, g + .85, .13, .15, "#d9a0a0", skip="b"); V_.awn(*C(-.1, 5.0), T(4.62), T(4.25), .95, "#6fa6c4", fall=.08); V_.b(3.4, 5.0, g + .1, g + .5, .5, .95, "#d8d4c8", skip=""); V_.b(3.4, 5.0, g + .5, g + .56, .45, 1.0, "#c9c5b8", skip="")
+    V_.shop(*C(6.7, 8.1), T(4.1), T(1.95 + .1), n=1, sash="white", back="#76806f", z=.05); V_.shop(*C(8.2, 9.8), T(4.1), T(1.95 + .1), n=1, sash="white", back="#8a9a80", z=.05); V_.awn(*C(6.6, 10.0), T(4.62), T(4.2), .8, "#dfb22c", fall=.08); V_.b(9.9, 10.75, 1.6, 4.55, .0, .05, "#eef0ee", skip="b"); [V_.b(9.9, 10.75, y, y + .012, .05, .056, "#c9cdca", skip="b") for y in np.arange(1.9, 4.5, .2)]
     rg = np.random.default_rng(3)
     N = 44; hi = [min(5.95, 5.3 + .5 * math.sin(k * .5) + rg.uniform(-.2, .35)) if k < N - 9 else 5.7 - (k - N + 9) * .3 + rg.uniform(-.2, .2) for k in range(N + 1)]; lo = [max(1.75, 2.0 + .35 * math.sin(k * .8 + 1) + rg.uniform(-.2, .3)) + (0 if k < N - 9 else (k - N + 9) * .16) for k in range(N + 1)]; dp = [rg.uniform(.1, .3) for k in range(N + 1)]; iv = [M(c, "turf") for c in ("#6f9a3e", "#7ba646", "#5f8a36")]
     for k in range(N):
-        x0, x1 = V_.X(660 * k / N + 5), V_.X(660 * (k + 1) / N + 5); mn = lambda i: (hi[i] + lo[i]) / 2 + .3 * math.sin(i * 1.7)
+        x0, x1 = V_.X(300 * k / N + 412), V_.X(300 * (k + 1) / N + 412); mn = lambda i: (hi[i] + lo[i]) / 2 + .3 * math.sin(i * 1.7)
         for (ya, yb, za, zb, yc, yd, zc, zd) in ((lo[k], lo[k + 1], .05, .05, mn(k), mn(k + 1), dp[k], dp[k + 1]), (mn(k), mn(k + 1), dp[k], dp[k + 1], hi[k], hi[k + 1], .09, .09)): V_.f.quad(h.W.G, [(x0, ya, za), (x1, yb, zb), (x1, yd, zd), (x0, yc, zc)], iv[int(rg.integers(3))])
     for a, c in ((8.9, "#2a7f8c"), (9.3, "#4a4f45"), (9.8, "#7d3f30"), (10.2, "#4a4f45")): V_.pot(a * 100, z=.55, r=.16, col=c, plant=.24)
 
@@ -138,7 +141,7 @@ def no7(h):
 def haedream(h):
     """해드림: 필로티 5층"""
     W, G, D = h.W, h.W.G, h.W.D; p = Q.fp(4257); yb, yl, yt = 7.7, 11.45, 20.3; st, sd = ("#b3b3b4", "spanel"), ("#a9a9aa", "vpanel"); fr_ = [(1833.5, 424.9)]
-    F = body(h, p, yb, yl, (st[0], "slab"), fr_, side=(st[0], "slab"), par=0, roof=None, skirt=False); q = A(h, *F[0]); flat(G, Pg(p), yb, M("#8f8f90", "stucco"), False); u = body(h, p, yl, yt, ("#aaaaab", "stucco"), fr_, side=("#a6a3a5", "stucco"), par=.6, capcol="#c3c3c2", skirt=False); q3 = A(h, *u[0]); L = q.L; q.b(-.06, L + .06, yl - .06, yl + .08, .0, .1, "#8d8e90", skip="")
+    F = body(h, p, yb, yl, (st[0], "slab"), fr_, side=(st[0], "slab"), par=0, roof=None, skirt=False); W.inside.pop(len(W.raster) - 1, None); q = A(h, *F[0]); flat(G, Pg(p), yb, M("#8f8f90", "stucco"), False); u = body(h, p, yl, yt, ("#aaaaab", "stucco"), fr_, side=("#a6a3a5", "stucco"), par=.6, capcol="#c3c3c2", skirt=False); W.inside.pop(len(W.raster) - 1, None); q3 = A(h, *u[0]); L = q.L; q.b(-.06, L + .06, yl - .06, yl + .08, .0, .1, "#8d8e90", skip="")
     for y in np.arange(8.35, 11.3, .62): q.b(0, L, y, y + .012, .0, .008, "#8c8c8e", skip="b")
     for k in range(1, 12): x = L * k / 12; [q.b(x, x + .012, y, y + .62, .0, .008, "#8c8c8e", skip="b") for y in np.arange(7.75, 11.3, .62)]
     for y in np.arange(11.75, yt, .3): q3.b(0, L - 1.1, y, y + .014, .0, .01, "#8e8f91", skip="b")
