@@ -67,6 +67,7 @@ def clipped(t, Z):
     return out
 # 다른 바닥이 덮어 온 자리: (도형, 이 높이 위, 이 높이 아래, 옆벽 아랫높이)
 TRIMS = dict(paeru=[([(387.2, 13.2), (381.7, 27.2), (373.32, 23.91), (378.82, 9.91)], 50.155, 51.2, 50.1)])          # 자유공원 무대(윗면 50.16): '화장실 앞' 판돌이 북쪽 모서리를 덮고 있었어요
+TONE = dict(dapdong=[[-2, -11.5, 49, 11.5, 9., 40, 103, 1.85, 2.05, 2.3], [-2, -11.5, 49, 11.5, 2., 9., 103, 1.55, 1.75, 2.0], [-58.5, -53.6, -44, -34.5, -17, 3, 126, 1.62, .86, .8]])      # 옛 모형의 빛깔만 고쳐요: 성당 지붕(위성·항공 사진에서는 밝은 잿빛 슬레이트)
 def voids(s):
     """지은 방 안으로 뚫고 들어온 옛 건물 벽·축대를 걷을 자리: (볼록한 네모, 이 높이 위, 이 높이 아래). 이름이 town 으로 시작하는 덩어리만 잘라요"""
     if s != "baedari": return []
@@ -180,7 +181,7 @@ def main(s, base):
             for q_, h_ in getattr(importlib.import_module(m_), "GONE", ()):
                 h_ = np.array(h_, float); A_ = np.linalg.lstsq(np.c_[h_[:, :2], np.ones(len(h_))], h_[:, 2], rcond=None)[0]; g_ = Polygon(q_).buffer(.4); rim = [v for v in rim if not (g_.contains(Point(v[[0, 3, 6]].mean(), v[[2, 5, 8]].mean())) and max(v[[1, 4, 7]]) > np.array([v[[0, 3, 6]].mean(), v[[2, 5, 8]].mean()]) @ A_[:2] + A_[2] + 1.)]
         vd = voids(s); dead, new_ = carve(P, C, nm, N, vd) if vd else (np.zeros(len(P), bool), []); rim += new_; k += len(new_); vd and print("방 안에서 걷은 옛 벽", int(dead.sum()), "남긴 조각", len(new_))
-        json.dump({"cut": np.concatenate([c[cut], P[dead].mean(1)]).round(4).tolist()}, open("/tmp/hand-cut.json", "w")); r = subprocess.run(["node", os.path.join(HERE, "..", "mend_glb.mjs"), dst, "/tmp/hand-cut.json"], capture_output=True, text=True, env={**os.environ, "MO": mo}); print(f, "걷을 세모", int(cut.sum()), "가장자리 조각", k, "|", (r.stdout or r.stderr).strip()[-160:])
+        json.dump({"cut": np.concatenate([c[cut], P[dead].mean(1)]).round(4).tolist(), **({"tone": TONE[s]} if s in TONE else {})}, open("/tmp/hand-cut.json", "w")); r = subprocess.run(["node", os.path.join(HERE, "..", "mend_glb.mjs"), dst, "/tmp/hand-cut.json"], capture_output=True, text=True, env={**os.environ, "MO": mo}); print(f, "걷을 세모", int(cut.sum()), "가장자리 조각", k, "|", (r.stdout or r.stderr).strip()[-160:])
     if off_:
         A_ = unary_union([v.buffer(.02) for v in off_ if not v.is_empty and v.area > 1e-3]); shapely.prepare(A_); lo_ = [v for v in low_ if v.intersects(A_)]; rl = [Polygon(np.array(v[:9]).reshape(3, 3)[:, [0, 2]]).buffer(.01) for v in rim if not v[13]]; A_ = A_.difference(unary_union([v.buffer(.02) for v in lo_ + rl] + [Z])).buffer(-.06).buffer(.1); G_, bb, q_ = fill_; col = np.r_[np.median([v[9:13] for v in rim if not v[13]], 0), 0.]; a_ = 0
         for g in getattr(A_, "geoms", [A_]):
