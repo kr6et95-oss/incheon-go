@@ -444,7 +444,7 @@ if (mt == 87 || mt == 88) {                                                     
   diffuseColor.a = opacity; float fc_ = abs(dot(sightNormal / max(length(sightNormal), 1.e-10), normalize(cameraPosition - vWalkPos))), fk_ = smoothstep(.90, .70, fc_), fl_ = diffuseColor.r;
   diffuseColor.rgb = fl_ * (mt == 87 ? mix(vec3(.05, .80, .62), vec3(.05, .30, .82), fk_) : mix(mix(vec3(.86, .50, .37), vec3(.50, .80, .08), smoothstep(.88, .78, fc_)), vec3(.13, .76, .30), smoothstep(.70, .50, fc_)));
 }
-if ((mt > 95 && mt < 128) || mt == 79 || mt == 80 || mt == 81 || mt == 84 || mt == 85) {
+if ((mt > 95 && mt < 128) || mt == 78 || mt == 79 || mt == 80 || mt == 81 || mt == 84 || mt == 85) {
   diffuseColor.a = opacity;
   vec3 n_ = sightNormal / max(length(sightNormal), 1.e-10), ink = diffuseColor.rgb, p3 = vWalkPos, c_ = ink;
   float an = atan(n_.z, n_.x), a8 = floor(an / .7853982 + .5) * .7853982, ar = floor((an - .3503) / 1.5707963 + .5) * 1.5707963 + .3503, dir = abs(an - a8) < abs(an - ar) ? a8 : ar;
@@ -519,6 +519,9 @@ if ((mt > 95 && mt < 128) || mt == 79 || mt == 80 || mt == 81 || mt == 84 || mt 
   } else if ((mt == 80 || mt == 79) && up_) {                           // 80 반 미터 네모 판돌을 줄 맞춰 깐 마당(기념탑) · 79 가로로 긴 판돌(.60 × .30)을 엇갈려 깐 비탈길: 줄은 비탈길 방향(137°)과 나란해요
     vec2 sz = mt == 80 ? vec2(.5) : vec2(.30, .60), g = vec2(dot(p3.xz, vec2(-.69, -.7238)), dot(p3.xz, vec2(.7238, -.69))) / sz; if (mt == 79) g.y += .5 * mod(floor(g.x), 2.); vec2 id = floor(g), f = fract(g), d = min(f, 1. - f) * sz; float h = portHash(id);
     c_ *= 1. + SEEN(.35) * (h - .5) * .22; c_ *= mix(1., .58, SEEN(.10) * (1. - smoothstep(.003, .009 + px * .6, min(d.x, d.y)))); c_ *= (.84 + .32 * big) * (1. + SEEN(.02) * ((portNoise(q * 57.) - .5) * .20 + (portNoise(q.yx * 23.) - .5) * .12)); c_ *= 1. - .22 * smoothstep(.56, .80, portNoise(q * .9 + 31.));
+  } else if (mt == 78 && up_) {                                         // 톱니 모양(I자) 밤빛 보도블록(자유공원 배드민턴 마당, 사진): 줄마다 반 장씩 엇갈리고 네 변이 지그재그로 맞물려요. 틈에 이끼
+    vec2 a = p3.xz / vec2(.225, .1125); float tz = abs(fract(a.x * 2. + .25) - .5) * 4. - 1., row = floor(a.y + tz * .13), fy = fract(a.y + tz * .13), tx = abs(fract(a.y * 1. + .25) - .5) * 4. - 1., x_ = a.x + .5 * mod(row, 2.) + tx * .055, fx = fract(x_), h = portHash(vec2(floor(x_), row)); float e_ = min(min(fx, 1. - fx) * .225, min(fy, 1. - fy) * .1125);
+    c_ *= 1. + SEEN(.12) * (h - .5) * .34; c_ = mix(c_, c_ * vec3(.62, .80, .46), .62 * SEEN(.07) * (1. - smoothstep(.004, .013 + px * .5, e_)) * smoothstep(.40, .70, portNoise(q * .55 + 17.))); c_ *= mix(1., .50, SEEN(.07) * (1. - smoothstep(.002, .0075 + px * .6, e_))); c_ *= (.80 + .40 * big) * (1. + SEEN(.02) * (portNoise(q * 71.) - .5) * .22);
   } else if (mt == 112) {                                               // 돔: 올리브빛 돌에 낀 이끼와 물때
     float a = portNoise(vec2(w.x * 3.1, p3.y * .8)), b = portNoise(p3.xz * 2.3 + p3.y * 1.7), k = SEEN(.05);
     c_ *= .72 + .56 * (a * .55 + b * .45); c_ = mix(c_, ink * vec3(.60, .61, .52), .60 * smoothstep(.5, .74, portNoise(w * vec2(1.4, .7) + 5.))); c_ *= 1. + k * ((portNoise(w * 27.) - .5) * .42 + (portNoise(w * 63.) - .5) * .22);
@@ -572,6 +575,7 @@ ${LOW_POWER ? `    wxTurf = 1.;
     vec2 g = mt == 110 ? vec2(w.x * 46., p3.y * 2.1) : vec2((p3.y + (abs(n_.y) > .5 ? p3.x : 0.)) * 46., (p3.z + (abs(n_.z) > .7 ? p3.x : 0.)) * 2.1);
     float k = SEEN(.05), a = portNoise(g) * .6 + portNoise(g * vec2(2.7, 1.6) + 9.) * .4; c_ *= 1. + k * (a - .5) * .62; c_ *= .90 + .20 * big; c_ = mix(c_, c_ * vec3(.62, .52, .46), k * .5 * smoothstep(.70, .86, portNoise(g * vec2(.32, .5) + 31.)));
   } else if (mt == 111) {                                               // 회벽
+    if (up_ && ink.g > ink.r * 1.4) wxTurf = -1.;                        // 초록으로 칠한 바닥(배드민턴 코트·인조 잔디)은 잔디가 아니라 철 따라 바래지 않아요
     c_ *= (.95 + .10 * big) * (1. + SEEN(.04) * (portNoise(q * 24.) - .5) * .07);
   } else if (mt == 115 || mt == 119) {                                  // 115 골진 기와·강판 지붕 · 119 세로 골판 벽
     float sl = p3.y / (floor(tilt * 32. + .5) / 32.), r_ = abs(fract(w.x / (mt == 115 ? .26 : .22)) - .5) * 2., k = SEEN(.12); c_ *= 1. + k * (mt == 115 ? .42 : .18) * (r_ - .5);
