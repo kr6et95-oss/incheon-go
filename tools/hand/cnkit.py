@@ -1,11 +1,11 @@
 """차이나타운 거리의 물건: 기와 처마 · 붉은 기둥 · 간판 · 등 기둥 · 회문 무늬 · 홍등. (2026-12-27, 거리사진 2025년 7월을 보고)"""
 from handkit import *
 TILE_ = lambda c: M(c, "tiles")
-def shell(h, p, y0, yt, col, front=None, st="home", side=None, par=.55, roof="#a19f97", cw=3.2, ch=None, seed=5, sash="white", capcol=None, trim=None):
+def shell(h, p, y0, yt, col, front=None, st="home", side=None, par=.55, roof="#a19f97", cw=3.2, ch=None, seed=5, sash="white", capcol=None, trim=None, skirt=True):
     """건물 몸통: 앞면(front(fr, L) 이 참인 변)은 비워 돌려주고, 나머지 벽과 옥상을 세워요 → [(fr, L, a, b), …]"""
     W, F, G = h.W, h.W.F, h.W.G; r = ring_cw(p); out = []; n = max(1, round((yt - y0) / 3.1)); ch = ch or (yt - y0) / n
     for i in range(len(r)):
-        fr, L, a, b = face(r, i); g = min(h.hf(*a), h.hf(*b)) - .6; F.quad(a, b, min(g, y0 - .05), y0, M("#a9a59b", "stucco") if trim is None else trim, 0, seed=2)
+        fr, L, a, b = face(r, i); g = min(h.hf(*a), h.hf(*b)) - .6; skirt and F.quad(a, b, min(g, y0 - .05), y0, M("#a9a59b", "stucco") if trim is None else trim, 0, seed=2)
         if front and front(fr, L): out.append((fr, L, a, b))
         else: F.quad(a, b, y0, yt, side or col, st if L > 3.2 else 0, cw=cw, ch=ch, seed=seed + i, sash=sash)
         par and F.quad(a, b, yt, yt + par, col, 0, seed=1); par and fr.box(G, -L / 2 - .04, L / 2 + .04, yt + par, yt + par + .1, -.2, .07, M(capcol or "#c9c6bd", "stone"))
