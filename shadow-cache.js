@@ -59,6 +59,7 @@ export function cacheShadows(renderer, sun) {
       draw(still); info.full++; const map = sh.map; if (!fb(map)) { sum = -1; return; }
       if (!keep || keep.width !== map.width || keep.height !== map.height || !fb(keep)) { keep?.dispose(); keep = new THREE.WebGLRenderTarget(map.width, map.height, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); renderer.initRenderTarget(keep); }
       copy(map, keep, [[0, 0, map.width, map.height]]); from = map; sum = s; for (let i = 0; i < 16; i++) at[i] = m[i]; spots = [];
+      renderer.setRenderTarget(renderer.getRenderTarget(), renderer.getActiveCubeFace(), renderer.getActiveMipmapLevel());   // 옮겨 담느라 돌려 둔 그림판을 화면으로 되돌려요(움직이는 것이 없거나 바로 뒤에 그림자를 끄면 화면이 까맣게 남았어요)
     }
     if (moving.length || spots === null || spots.length) {
       const W = sh.map.width, H = sh.map.height, all = [[0, 0, W, H]], back = spots === null || (spots.length && now - whole > 3000) ? (whole = now, all) : spots; info.back = back.reduce((v, q) => v + (q[2] - q[0]) * (q[3] - q[1]), 0) / W / H;
