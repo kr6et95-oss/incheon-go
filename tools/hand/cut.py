@@ -77,6 +77,8 @@ def main(s, base):
         if os.path.exists(lf):
             for q_ in json.load(open(lf)): air |= ((lo >= np.array(q_[:3]) - (.2, .35, .2)) & (hi <= np.array(q_[3:]) + (.2, .12, .2))).all(1)      # 창턱·물받이까지
         m |= air
+        for m_ in ZONES[s]:                                                   # OVER = [(도형, 높이)]: 이 도형 안에서 그 높이보다 위에 있는 것(다리 위 자갈·레일·전차선)은 구역 안이어도 남겨요
+            for q_, y_ in getattr(importlib.import_module(m_), "OVER", ()): q_ = Polygon(q_); shapely.prepare(q_); m &= ~((lo[:, 1] > y_) & shapely.contains_xy(q_, P[:, :, 0].mean(1), P[:, :, 2].mean(1)))
         m = np.flatnonzero(m); T = P[m]; ins = shapely.contains_xy(Z, T[:, :, 0].ravel(), T[:, :, 2].ravel()).reshape(-1, 3); c = T.mean(1); ci = shapely.contains_xy(Z, c[:, 0], c[:, 2]); n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); L = np.linalg.norm(n, axis=1); up = np.abs(n[:, 1]) > .5 * L
         pl = shapely.polygons(np.concatenate([T[:, :, [0, 2]], T[:, :1, [0, 2]]], 1)); cross = up & (L > 1e-5); cross[cross] = shapely.intersects(zb, pl[cross]); ground = np.array(["people" not in nm[i] for i in N[m]]); gone = np.zeros(len(T), bool)
         for m_ in ZONES[s]:                                                   # 구역 밖으로 걸친, 실제로는 없는 옛 건물: 벽과 지붕을 통째로 걷어요(땅은 남겨요). GONE = [(도형, 땅 높이 점들 [(x, z, y), …]), …]

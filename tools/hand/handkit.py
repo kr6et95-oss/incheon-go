@@ -163,7 +163,7 @@ class Hand:
                 if p.area < .002: continue
                 try: vt, it, _ = s._tri(p, 1.2)
                 except Exception: continue
-                y = s.top(vt[:, 0], vt[:, 1]) + lift; c = M(H(col), "plain")
+                y = s.top(vt[:, 0], vt[:, 1]) + lift; c = M(H(col[0]), col[1]) if isinstance(col, tuple) else M(H(col), "plain")
                 q = np.concatenate([vt[it].mean(1), (vt[it] + vt[it[:, [1, 2, 0]]]).reshape(-1, 2) / 2]); yq = np.concatenate([y[it].mean(1), (y[it] + y[it[:, [1, 2, 0]]]).reshape(-1) / 2]); gq = s.top(q[:, 0], q[:, 1])
                 if (gq - yq).max() > -.4 * lift: s.drape(p, lift, c); continue          # 땅이 칠보다 솟는 자리가 있으면(찢겨 보여요) 땅 세모대로 잘라 얹어요
                 o = len(s.W.G.p); s.W.G.p += [V(a[0], b, a[1]) for a, b in zip(vt, y)]; s.W.G.c += [c] * len(vt)
