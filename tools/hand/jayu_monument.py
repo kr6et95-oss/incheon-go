@@ -76,7 +76,7 @@ def build(h, tw):
     L = LineString(SWL); d5 = L.project(Point(SWL[7])); wal(SWL[:8], lambda v: YC + HW - .16 - .3 * float(np.clip(1 - v / 2.5, 0, 1)), YC - .5); wal(SWL[7:], YC + HW - .16, YC - .5); wal(NEL[:3], lambda v: YC + HW - .16 - .3 * float(np.clip(1 - v / 2.5, 0, 1)), YC - .5); wal(NEL[2:4], YC + HW - .16, YC - .5); wal(NEL[3:5], YC + HW - .16, YC - .5); wal(NEL[4:], [YC + HW - .16, YT + .9], YT - .5)
     wal(NWL, YT + .42, YT - .5, .35); q = PAD[::-1]; wal([q[0], q[1]], [YC + HW - .16, YT + 1.0], YT - .6, .35, (309, -71)); wal([q[1], q[2], q[3]], YT + .4, YT - .6, .3); wal([PAD[0], PAD[1]], YT + .42, YT - .6, .35)
     # 단: 왼쪽 세 단, 오른쪽 세 단, 튀어나온 받침
-    for a, b, w in ((ab(22.55, 1.5), ab(22.55, 2.55), 6.1), (ab(11.9, 7.9), ab(12.95, 7.9), 4.8)): h.flight(a, b, w, YC, YT, 3, col="#b9b5ab", mat="slab")
+    for a, b, w in ((ab(22.55, 1.5), ab(22.55, 2.55), 6.1), (ab(11.9, 7.9), ab(12.95, 7.9), 4.8)): f_ = h.flight(a, b, w, YC, YT, 3, col="#b3afa6", mat="sqslab"); [f_.box(D, -w / 2, w / 2, YC + .15 * (k + 1) - .03, YC + .15 * (k + 1) + .004, .35 * k - .006, .35 * k + .06, PL("#cfcbc1"), skip="") for k in range(3)]
     bl = Fr(np.array(ab(15.7, 4.0)), A, B); h.walls += [LineString([ab(11.9, 1.5), ab(19.5, 1.5)]), LineString([ab(11.9, 1.5), ab(11.9, 5.5)]), LineString([ab(11.9, 5.5), ab(12.95, 5.5)]), LineString([ab(19.5, 1.5), ab(19.5, 2.55)])]
     gc = M("#b4b0a6", "stone"); bl.box(G, -3.8, 3.8, YC - .4, YT + .015, -2.5, 1.5, gc, skip=""); s = Fr(np.array(ab(17.1, 4.5)), A, B); s.box(G, -1.35, 1.35, YT, YT + .16, -1.35, 1.35, M("#c2beb4", "stone"), skip=""); bronze(h, *ab(17.1, 4.5), YT + .14, 1.0, 1.0); c = ab(17.1, 4.5); W.fences.append([round(c[0], 2), round(c[1], 2), .95, round(YT, 2), round(YT + 2, 2)])
     # 명판 둘: 검은 돌판에 글줄
@@ -86,7 +86,7 @@ def build(h, tw):
             f.box(D, k * .63 - .59, k * .63 + .59, y - .5, y + .5, .03, .05, PL("#1f2325"), skip="b"); f.box(D, k * .63 - .16, k * .63 + .16, y + .34, y + .42, .05, .056, PL("#8c9396"), skip="b")
             for j in range(9): w = .5 - .12 * ((j * 7 + k) % 3 == 0) * 1.0; f.box(D, k * .63 - .5, k * .63 - .5 + 2 * w * (1 if j < 8 else .5), y + .22 - j * .075, y + .235 - j * .075, .05, .055, PL("#7d8487"), skip="b")
     # 나가는 계단(북서)
-    h.flight(ST_B, ST_T, 3.0, 57.8, YT, 17, col="#b5b1a7", mat="slab"); t = np.array(ST_T) - np.array(ST_B); t /= np.hypot(*t); m = np.array([-t[1], t[0]])
+    h.flight(ST_B, ST_T, 3.0, 57.8, YT, 17, col="#b5b1a7", mat="stone"); t = np.array(ST_T) - np.array(ST_B); t /= np.hypot(*t); m = np.array([-t[1], t[0]])
     for k in (-1, 1): Lk = [tuple(np.array(ST_B) - t * .25 + m * k * 1.5), tuple(np.array(ST_T) + m * k * 1.5)]; l_ = LineString(Lk).length; h.wall(Lk, lambda v, l_=l_: 57.8 + (YT - 57.8) * min(1, max(0, v / l_)) + .16, M("#b0aca2", "stucco"), y0=56.6, th=.28, side=tw(LineString(Lk), ST_B if 0 else tuple((np.array(ST_B) + np.array(ST_T)) / 2 + m * k * 4)), step=.8)
     for k in (-1, 1): P_ = [tuple(np.array(ST_B) + m * k * 1.55), tuple(np.array(ST_T) + m * k * 1.55)]; h.rail(P_, .95, "#8f979b", 1.7, 2, .05, y=lambda v: 57.8 + (YT - 57.8) * min(1, v / 5.1))
     blades(h)
