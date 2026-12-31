@@ -26,6 +26,14 @@ def extras(src, dst, Z, fix=None, ZG=None):
         if isinstance(v, list): e["foliage"][k] = drop(v, lambda q: I(q[0], q[2]), "나무")
     for k, v in ((e.get("night") or {}).get("glow") or {}).items(): e["night"]["glow"][k] = drop(v, lambda q: IG(q[0], q[2]), "불빛")
     if e.get("lines"): e["lines"] = drop(e["lines"], lambda q: I(q[0], q[1]), "산책객 줄")
+    for k_, m_, r_ in (("cut", 16, .3), ("drop", 60, .2)):                      # 손으로 지은 구역이 동네 끝 너머로 나간 자리: 먼 땅을 비우고 먼 건물을 빼요(겹쳐 서지 않게)
+        if len(e.get(k_) or ()) > 2:
+            q_ = Polygon(e[k_]).buffer(0); o_ = [g for g in getattr(Z.difference(q_), "geoms", [Z.difference(q_)]) if g.area > 40]
+            if o_: u_ = unary_union([q_] + [g.buffer(6).intersection(Z).buffer(-r_) for g in o_]); u_ = max(getattr(u_, "geoms", [u_]), key=lambda g: g.area); t_ = .2
+            if o_:
+                u_ = Polygon(u_.exterior)
+                while len(u_.simplify(t_).exterior.coords) - 1 > m_: t_ *= 1.25
+                e[k_] = [[round(v, 2) for v in p] for p in u_.simplify(t_).exterior.coords[:-1]]; print(k_, "넓힘", len(e[k_]), round(t_, 2), flush=True)
     fix and fix(js, e, I); j = json.dumps(js, separators=(",", ":"), ensure_ascii=False).encode(); j += b" " * ((4 - len(j) % 4) % 4); out = struct.pack("<4sII", b"glTF", 2, 20 + len(j) + len(rest)) + struct.pack("<I4s", len(j), b"JSON") + j + rest; open(dst, "wb").write(gzip.compress(out, 9)); print(os.path.basename(dst), "자료에서 뺀 것", cnt)
 def rest(s, Z, b, T, c, up, ground):
     """울타리 안 건물(땅 넓이의 6할 넘게)의 둘레 90 cm 에서, 땅보다 50 cm 넘게 높은 옛 세모를 골라요. 이웃 건물 쪽은 빼고"""
