@@ -238,7 +238,7 @@ def square(h):
     T_ = [(1562.65, 315.85), (1570.75, 315.45), (1569.3, 319.6)]; top = hi_ + .42; cc = M("#c3c1ba", "stucco")
     for (a, b) in zip(T_, T_[1:] + T_[:1]):
         a, b = np.array(a), np.array(b); t = (b - a) / math.dist(a, b); n_ = np.array([-t[1], t[0]]); cen = np.mean(T_, 0); n_ = n_ if (n_ @ (cen - a)) < 0 else -n_; f = Fr(a if float(np.array([n_[1], -n_[0]]) @ t) > 0 else b, np.array([n_[1], -n_[0]]), n_); L = math.dist(a, b); f.box(G, 0, L, 1.3, top, -.2, .0, cc, skip="d"); fence_(h, a, b, 1.2, top + .9)
-    cap(G, Pg(T_), top, M("#a9a69e", "slab")); h.rail([(1570.4, 315.65), (1563.1, 316.05), (1566.0, 318.0)], .95, "#2b2d2e", 1.5, 4, .035, y=lambda u: top, block=False)
+    cap(G, Pg(T_), top + .012, M("#a9a69e", "slab")); h.rail([(1570.4, 315.65), (1563.1, 316.05), (1566.0, 318.0)], .95, "#2b2d2e", 1.5, 4, .035, y=lambda u: top, block=False)
     f = Fr((1566.9, 315.5), np.array([-.9988, .049]), np.array([-.049, -.9988])); f.box(D, -2.4, 2.4, top + .1, top + 1.05, -.02, .02, PL("#dcdcd4"), skip=""); f.box(D, -2.2, -.9, top + .2, top + .95, .02, .025, PL("#6f7470"), skip="b")
     # 바위 샘(물 없는 둥근 못)
     c = np.array([1566.4, 328.6]); g = h.gy(*c); P_ = [(c[0] + 2.1 * math.cos(a), c[1] + 1.8 * math.sin(a)) for a in np.linspace(0, 6.2832, 19)]; h.wall(P_, g + .3, "#8a8780", mat="stone", th=.22, side=tw(P_, tuple(c)), y0=g - .3, step=.6); cap(G, Pg(P_), g + .1, M("#6d6a62", "heap")); rg = np.random.default_rng(8)

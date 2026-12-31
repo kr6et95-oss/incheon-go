@@ -56,4 +56,4 @@ def doors(g,G):
     return len(c),out
 if __name__=="__main__":
     for s in sys.argv[1:]:
-        g=Ob(s); G=Grid(g); L,o=signs(s,g,G); print(s,"간판",len(L),"이상",len(o)); [print("  ",*q) for q in o[:25]]; n,D=doors(g,G); print("  문 크기",n,"어긋남",len(D)); [print("   ",*q) for q in sorted(D,key=lambda q:-abs(q[0]))[:25]]; json.dump([o,D],open(fD_+"/{s}.sd","w"),default=float)
+        g=Ob(s); G=Grid(g); L,o=signs(s,g,G); print(s,"간판",len(L),"이상",len(o)); [print("  ",*q) for q in o[:25]]; n,D=doors(g,G); print("  문 크기",n,"어긋남",len(D)); [print("   ",*q) for q in sorted(D,key=lambda q:-abs(q[0]))[:25]]; json.dump([o,D],open(f"{D_}/{s}.sd","w"),default=float)

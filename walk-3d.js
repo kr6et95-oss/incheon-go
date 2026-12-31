@@ -14,8 +14,9 @@ import { makeNightArt, townLamps, nightUniforms, NIGHT_HEAD, PROJ_HEAD, nightLam
 import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, GROUND_TONES, TURF, skyMaterial, createWeather, makeUmbrella, findLamps, makeLampGlow } from "./walk-weather.js?v=20261228-w406";
 import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { cacheShadows } from "./shadow-cache.js?v=20261230-w423";
+import { makeOccluder } from "./walk-occlude.js?v=20270101-w448";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
-import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261231-w442";
+import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20270101-w448";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261228-w400";
 import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261229-w409";   // 바닥 경계 마감(경계석·측구)
 import { loadScreen, painted } from "./load-screen.js?v=20261228-w397";   // 가는 길 화면
@@ -131,7 +132,7 @@ const note = createNote({
   addButton: actButton,
 });
 let lastHint = null;   // 조각이 하나만 남았을 때 미추가 그쪽을 알려 주는 중: { at, look, f }
-window.IncheonWalk = { guest, net: () => NET(), landOf: (id) => byId(id)?.name || "", leanAudit, found: (id) => foundSet(id).size, foundTotal: () => Object.entries(loadSave()).reduce((n, [k, v]) => n + (!k.includes("#") && Array.isArray(v) ? v.length : 0), 0), stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv, hold = false) => { qual.hold = hold; applyQuality(lv, !hold); }, debug: () => ({ field, see: waterUniforms.uSee, keys, me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together, social, onAir, rail, boardTrain, leaveRide, seatRide, boardSeat, shadow: shCache }) };
+window.IncheonWalk = { guest, net: () => NET(), landOf: (id) => byId(id)?.name || "", leanAudit, found: (id) => foundSet(id).size, foundTotal: () => Object.entries(loadSave()).reduce((n, [k, v]) => n + (!k.includes("#") && Array.isArray(v) ? v.length : 0), 0), stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv, hold = false) => { qual.hold = hold; applyQuality(lv, !hold); }, debug: () => ({ field, see: waterUniforms.uSee, keys, me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together, social, onAir, rail, boardTrain, leaveRide, seatRide, boardSeat, shadow: shCache, occ }) };
 
 // 휴대폰: 그림을 그래픽 메모리에 올린 뒤에는 원본(그림판·사진)을 놓아 줘요. 같은 그림을 두 벌 들고 있지 않게 해서 튕김을 줄여요.
 // 다시 올릴 일이 없는 고정된 그림에만 써요. 그래픽이 끊겼다 돌아오면 장면을 새로 불러요(webglcontextrestored).
@@ -1411,7 +1412,7 @@ function build() {
   renderer.debug.checkShaderErrors = /[?&]glcheck/.test(location.search);   // 셰이더마다 결과를 되묻지 않아요: 묻는 동안 화면이 통째로 멈춰요(시험할 때만 ?glcheck)
   // 그래픽이 끊기면(휴대폰이 메모리가 모자랄 때 등) 멈춘 화면 대신 안내를 띄우고, 돌아오면 장면을 새로 불러요.
   ui.go = loadScreen(ui.loading);
-  ui.canvas.addEventListener("webglcontextlost", () => { if (!ui.wrap.hidden) ui.go.say("화면을 다시 준비하고 있어요"); });
+  ui.canvas.addEventListener("webglcontextlost", () => { if (occ) occ.on = false; if (!ui.wrap.hidden) ui.go.say("화면을 다시 준비하고 있어요"); });
   ui.canvas.addEventListener("webglcontextrestored", () => {
     const id = ui.wrap.hidden ? null : wantedId;
     dropWorlds(null); shCache?.drop(); sunHold.of = null;
@@ -1459,7 +1460,7 @@ vec3 CustomToneMapping( vec3 color ) {
   Object.assign(sunLight.shadow.camera, { left: -SE, right: SE, top: SE, bottom: -SE, near: 1, far: 400 });
   sunLight.shadow.camera.updateProjectionMatrix();
   sunLight.shadow.bias = -0.0005; sunLight.shadow.normalBias = 0.04;
-  shCache = cacheShadows(renderer, sunLight);   // 가만히 있는 것의 그림자는 간직해 두고, 움직이는 것만 매번 덧그려요
+  shCache = cacheShadows(renderer, sunLight); if (!/[?&]noocc/.test(location.search)) try { occ = makeOccluder(renderer, scene, renderer.shadowMap, LOW_POWER); } catch (err) { console.warn(err); }   // 가만히 있는 것의 그림자는 간직해 두고, 움직이는 것만 매번 덧그려요
   scene.add(sunLight, sunLight.target);
   fillLight = new THREE.DirectionalLight(0x9fd8ef, LT.fill); fillLight.position.set(75, 45, -80); scene.add(fillLight);
   const envScene = new THREE.Scene(); envScene.add(skyDome(50, true));
@@ -2032,7 +2033,7 @@ async function buildWorld(def) {
     sc.updateMatrixWorld(true);
     sc.traverse((o) => {
       if (!o.isMesh) return; if (/^town-nowalk-inside/.test(o.name || o.parent?.name || "")) { o.visible = false; return; }   // 벽으로 닫힌 자리 표시: 칸에 넣으면 다시 켜져서, 앞이 트인 가게 속에 무릎 높이 잿빛 판이 보였어요(2026-12-28)
-      if (!o.geometry.userData.cut) o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld);
+      if (!o.geometry.userData.cut) { o.geometry.computeBoundingBox(); o.geometry.computeBoundingSphere(); } const bs = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld);
       const nm = o.name || o.parent?.name || "", f = /^town-nowalk-(far|land|under)/.test(nm) ? (LOW_POWER ? 1500 : 5000) : /^town-nowalk-fine/.test(nm) ? (LOW_POWER ? 60 : 150) : /-(props|people)-/.test(nm) ? (LOW_POWER ? Math.min(240, +extras.peopleFar || 240) * 0.75 : (+extras.peopleFar || 420)) : far;   // 나무·가로등·사람 칸은 가까이서만 그려요 (멀리는 안개 속)
       const ws = o.geometry.userData.cut?.clone().applyMatrix4(o.matrixWorld); tiles.push({ o, c: bs.center, r: bs.radius, far: f, w: ws ? ws.center : null, wr: ws ? ws.radius : 0 });
     });
@@ -2090,6 +2091,10 @@ async function buildWorld(def) {
   // 움직이지 않는 묶음은 자리를 굳혀 둬요(움직이는 것: 사람·차·배가 든 movers, 세워 둔 차, 바다의 배)
   root.matrixAutoUpdate = false; if (harbor && cutN > 1) splitFar(harbor, 4096);
   for (const o of [statics.scene, city?.scene, detail?.scene, foliage?.group, crowd?.group, ...stills]) holdStill(o); if (harbor) holdStill(harbor, (harbor.userData.sail || []).filter(Boolean));
+  {   // 앞 건물에 가렸는지 물어볼 조각: 칸들과, 멀리 두른 도시·언덕·부두(움직이는 배와 등불은 빼고)
+    const still = new Set(harbor?.userData.sail || []), box = (o) => { const g = o.geometry; if (!g.boundingBox) { if (!g.attributes.position || isLean(g.attributes.position)) return null; g.computeBoundingBox(); } return g.boundingBox.clone().applyMatrix4(o.matrixWorld); };
+    data.occ = tiles.filter((t) => !t.o.isInstancedMesh && !t.o.isSkinnedMesh).map((t) => ({ o: t.o, box: box(t.o) })); harbor?.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || o === harbor.userData.lampMesh) return; for (let p = o; p && p !== harbor; p = p.parent) if (still.has(p)) return; data.occ.push({ o, box: box(o) }); }); data.occ = data.occ.filter((u) => u.box && !u.box.isEmpty());
+  }
   cache.set(def.id, data);
   loadNeighbors(near, root, url, grid); // 둘레 랜드마크는 장면이 뜬 뒤 하나씩 나타나요
   if (T?.parked?.length || rowCars.length) makeParked((T.parked || []).concat(rowCars).filter((c) => laneFree(def.id, c[0], c[2])), (u) => loadGLB(loader, url(u))).then(async (g) => { if (onStage(root)) await brew(g); root.add(g); root.userData.parkedTick = g.userData.tick; }).catch((err) => console.warn("세워 둔 차를 불러오지 못했어요", err));
@@ -4679,7 +4684,7 @@ function dropWorlds(keepId) {
     if (world.data) { world.data.wakes = wakes.splice(0); world.data.wakes.forEach((w) => w.mesh.removeFromParent()); }
   }
   if (world && world.id !== keepId) { clearFun(); world.grid?.free?.(); world = null; view.nearOf = null; }   // 닫은 장면을 붙잡고 있으면 자료 수백 MB 가 그대로 남아, 몇 군데만 들어가도 휴대폰이 튕겨요
-  for (const [id, data] of [...cache]) { if (id === keepId) continue; cache.delete(id); try { data.grid?.free?.(); disposeWorldData(data); } catch (error) { console.warn("장면을 내려놓지 못했어요", error); } }
+  for (const [id, data] of [...cache]) { if (id === keepId) continue; cache.delete(id); if (occ) { occ.use(null); } try { data.grid?.free?.(); disposeWorldData(data); } catch (error) { console.warn("장면을 내려놓지 못했어요", error); } }
   renderer?.renderLists.dispose();
 }
 // 장면에 달아 둔 불빛·탈것·날씨가 옛 장면을 붙잡지 않게 모두 떼요
@@ -6522,7 +6527,7 @@ function applySky(s, initial = false) {
   else if (turned) { if (!W.auto && !!s.n !== fun.nightOn) toggleNight(!!s.n); if (boss && !initial) toast(turned); }
   else if (!W?.auto && !!s.n !== fun.nightOn) { toggleNight(!!s.n); if (boss && !initial) toast(s.n ? "🌙 선생님이 밤으로 바꿨어요" : "☀ 선생님이 낮으로 바꿨어요"); }
 }
-const sunHold = { of: null, d: new THREE.Vector3() }; let shCache = null;
+const sunHold = { of: null, d: new THREE.Vector3() }; let shCache = null, occ = null;   // occ: 앞 건물에 가린 조각은 그리지 않아요(walk-occlude.js)
 const _sunNow = new THREE.Vector3(), _skyBase = new THREE.Color(1, 1, 1), _c = new THREE.Color();
 function applyNight(k) {
   fun.night = k; waterUniforms.uNight.value = k; if (renderer) renderer.toneMappingExposure = 1.15 - .03 * k;
@@ -7338,6 +7343,7 @@ function frame(now) {
   if (!calm) world.smoke?.(t, window.IncheonSky?.now().wind, window.IncheonSky?.now().windDir, waterUniforms.uNight.value);
   if (world?.crowd) { camera.updateMatrixWorld(); updateCrowd(world.crowd, QUALITY[qual.level].far, t); }   // 이번 프레임 카메라로 걸러요 (빨리 돌려도 가장자리 사람이 늦게 안 나타나게)
   field?.tick(dt, t);
+  if (occ) { occ.use(world.root, () => { const L = [...(world.data?.occ || [])]; for (const p of world.packs || []) if (p.one) { const b = new THREE.Box3(), U = new Set(p.list.map((t) => t.o)); for (const u of L) if (U.has(u.o)) b.union(u.box); if (!b.isEmpty()) L.push({ o: p.one, box: b }); } return L; }); occ.tick(camera, dt); }
   setNearSteps(camera); if (fx.composer && fx.k > 0.01) fx.composer.render(dt); else renderer.render(scene, camera);
   stats.frameMs = stats.frameMs * 0.95 + (performance.now() - t0) * 0.05;
 }

@@ -1234,6 +1234,7 @@ def light_person(m, x, z, yaw, rnd, y=0.0, sit=False, shirts=None, pants=None):
     sh = shirts if shirts is not None else hexcol(rnd.pick(["#3f6fb5", "#c65f4a", "#5f9a83", "#d9b36c", "#5d4a68", "#a83440", "#2a7f78", "#e2b23a", "#dfe3e6", "#474b63", "#2f3440", "#7a8a5a", "#b7a48c", "#8a5a6a"]))
     pa = pants if pants is not None else hexcol(rnd.pick(["#2f3b4c", "#4a5568", "#6b4f3a", "#2b4a6b", "#b9a88c", "#25282e"])); sk, hr = SKIN[rnd.i(3)], HAIR[rnd.i(4)]; shoe = hexcol(rnd.pick(["#f2f2ee", "#2a2c30", "#7a5a40"]))
     def Q(u, v, h): px, pz = R_(u * k, v * k); return np.array([px, y + h * k, pz])
+    v0_ = len(m.p)
     hip = 0.02 if sit else 0.72; lean = rnd.u(-.02, .03); sw = rnd.u(-.10, .10)
     for s in (-1, 1):                                                                          # 다리와 신발
         if sit: P = [Q(0.0, s * .09, hip + .08), Q(.40, s * .10, hip + .09), Q(.43, s * .10, hip - .36)]
@@ -1253,6 +1254,9 @@ def light_person(m, x, z, yaw, rnd, y=0.0, sit=False, shirts=None, pants=None):
     if st == 1: ellipsoid(m, hc + Q(-.100, 0, -.070) - Q(0, 0, 0), (.095 * k, .185 * k, .150 * k), yaw, hr, n=8, k=5)
     if st == 2: ellipsoid(m, hc + Q(-.205, 0, .02) - Q(0, 0, 0), (.065 * k, .120 * k, .060 * k), yaw, hr, n=6, k=4)
     for s in (-1, 1): e = hc + Q(.150, s * .058, -.005) - Q(0, 0, 0); m.box((e[0], e[1] - .016 * k, e[2]), (.014 * k, .034 * k, .024 * k), hexcol("#23201f"), yaw=yaw)
+    if getattr(m, "people", None) is not None:                                                # 가까이 가면 귀여운 3D 사람으로 바뀌게 자리·옷차림을 적어 둬요(figures._people_mark 와 같은 꼴)
+        v1 = len(m.p); c, s_ = np.cos(yaw), np.sin(yaw); m.p += [np.array([x, y, z], float), np.array([x + .25 * k * c, y, z - .25 * k * s_], float), np.array([x, y + .5 * k, z], float)]; m.c += [list(shoe)] * 3
+        m.people.append({"kind": "sit" if sit else "stand", "v0": v0_, "v1": v1, "a": v1, "attrs": dict(shirt=sh, pants=pa, hair=hr, skin=sk, style=("short", "long", "pony", "short")[st], sleeve="long" if long_ else "short", skirt=False, bag=None, cap=None, pose=0)})
 
 
 def taegukgi(m, w=2.1, x0=0.0, y0=0.0):

@@ -47,8 +47,8 @@ def build():
     sm = Z.difference(un([big, ring, R])); o = G9.S(642, 336)
     # 바둑판: 광장은 3 m 칸(붉은 벽돌빛·회색, 누런 줄눈), 역 쪽은 1.6 m 칸(분홍·회색)
     N_ = dict(trim=False); ep = ep.difference(R)
-    for P in (pz, ep): h.paint(checks(P, o, 3.0, 0), "#8f8a80", lift=.006, **N_); h.paint(joints(P, o, 3.0), "#cdb079", lift=.009, **N_)
-    h.paint(checks(sm, (1240, -100), 1.6, 0), "#b7948a", lift=.006, **N_); h.paint(LineString(G9.BIGL[:2]).buffer(.35, cap_style=2), "#c3c0b8", lift=.01, **N_); h.paint(ep.difference(ep.buffer(-.45)), "#c3c0b8", lift=.01, **N_)
+    for P in (pz, ep): h.paint(checks(P, o, 3.0, 0), "#8f8a80", lift=.006, **N_); h.paint(joints(P, o, 3.0), "#cdb079", lift=.014, **N_)
+    h.paint(checks(sm, (1240, -100), 1.6, 0), "#b7948a", lift=.006, **N_); h.paint(LineString(G9.BIGL[:2]).buffer(.35, cap_style=2), "#c3c0b8", lift=.021, **N_); h.paint(ep.difference(ep.buffer(-.45)), "#c3c0b8", lift=.021, **N_)
     emblems(h, e1, e2); marks(h, road, street); h.kerbed(("walk", "wblock", "stone"), ("road",), gutter=.42, up=.01, col="#b3b0a8")
     for p in (pol(133, G9.RO), pol(133, 19.6)): h.crossing(*p, 3.2)
     h.bake(); [shelter(h, *q) for q in (G9.SHW, G9.SHS)]; island(h); bedding(h); things(h); plaza_board(h); trees(h); rows(h); return h
@@ -131,7 +131,7 @@ def island(h):
     fence_(h, np.array(f.uv(-1.5, -.6)), np.array(f.uv(1.5, -.6)), g - .4, g + 2.6)
     f.box(D, -1.2, 1.2, g + .42, g + .48, -.5, -.1, PL("#8a5a3a"), skip="")
     [h.car(*pol(a, 14.4), math.pi / 2 - math.radians(a), k, c) for a, k, c in ((172, "sedan", "#e9ebec"), (150, "sedan", "#e9ebec"), (126, "sedan", "#b9bfc3"), (104, "sedan", "#e9ebec"), (82, "sedan", "#3f4346"))]
-def letters(h, f, txt, x, y, hh, d, col, heart="#d8262e"):
+def letters(h, f, txt, x, y, hh, d, col, heart="#d8262e", kx=1., draw=True):
     """땅에 세운 두꺼운 입체 글자"""
     from matplotlib.textpath import TextPath; from matplotlib.font_manager import FontProperties
     D = h.W.G; u = x
@@ -140,7 +140,9 @@ def letters(h, f, txt, x, y, hh, d, col, heart="#d8262e"):
         else:
             g = Polygon(); c = col
             for q in TextPath((0, 0), ch, size=100, prop=FontProperties(fname="/usr/share/fonts/opentype/noto/NotoSansCJK-Black.ttc")).to_polygons(closed_only=True): g = g.symmetric_difference(Polygon(q).buffer(0)) if len(q) > 3 else g
-        b = g.bounds; k = hh / (b[3] - b[1]); g = shapely.affinity.affine_transform(g, [k, 0, 0, k, u - b[0] * k, y - b[1] * k]).simplify(.015); u += (b[2] - b[0]) * k + .12; cc, sd = PL(c), shade(PL(c), .18)
+        b = g.bounds; k = hh / (b[3] - b[1]); g = shapely.affinity.affine_transform(g, [k * kx, 0, 0, k, u - b[0] * k * kx, y - b[1] * k]).simplify(.015); u += (b[2] - b[0]) * k * kx + .12
+        if not draw: continue
+        cc, sd = PL(c), shade(PL(c), .18)
         for p in polys(g):
             for tri in shapely.constrained_delaunay_triangles(p).geoms: v = list(tri.exterior.coords)[:3]; a_ = (v[1][0] - v[0][0]) * (v[2][1] - v[0][1]) - (v[2][0] - v[0][0]) * (v[1][1] - v[0][1]); v = v if a_ > 0 else v[::-1]; D.tri(*[f.p(*q, d) for q in v], cc); D.tri(*[f.p(*q, 0) for q in v[::-1]], cc)
             for r in [p.exterior, *p.interiors]:
@@ -155,7 +157,7 @@ def bedding(h):
     R = h.R
     for r, a0, a1, rr in ((10.3, 0, 360, .40), (9.65, 0, 360, .36), (6.4, 118, 246, .36), (5.8, 122, 242, .33), (6.2, -52, 48, .32)):
         for a in np.arange(a0, a1, math.degrees(.52 / r)): p = pol(a, r + R.u(-.05, .05)); bush_mark(D, p[0], hg(r) + .12, p[1], rr * R.u(.9, 1.08), "shrub", .82)
-    f = Fr((CT[0] + 1.6, CT[1]), np.array([0., -1.]), np.array([1., 0.])); g = hg(2) - .1; L_ = 8.3; f.box(G, -L_ / 2 - .3, L_ / 2 + .3, g, g + .5, -.35, .55, M("#d9d6cd", "stone"), skip="d"); letters(h, Fr(f.uv(-L_ / 2, 0), f.t, f.n), "DONG♥GU", 0, g + .5, 1.9, .34, "#f3f2ee"); fence_(h, np.array(f.uv(-L_ / 2, 0)), np.array(f.uv(L_ / 2, 0)), g, g + 3)
+    f = Fr((CT[0] + 1.6, CT[1]), np.array([0., -1.]), np.array([1., 0.])); g = hg(2) - .1; kx = .72; L_ = letters(h, None, "DONG♥GU", 0, 0, 1.9, 0, "#ffffff", kx=kx, draw=False) - .12; f.box(G, -L_ / 2 - .3, L_ / 2 + .3, g, g + .5, -.35, .55, M("#d9d6cd", "stone"), skip="d"); letters(h, Fr(f.uv(-L_ / 2, 0), f.t, f.n), "DONG♥GU", 0, g + .47, 1.93, .34, "#f3f2ee", kx=kx); fence_(h, np.array(f.uv(-L_ / 2, 0)), np.array(f.uv(L_ / 2, 0)), g, g + 3)
     for a in (205, 25): x, z = pol(a, 10.9); y = h.gy(x, z); cone_(D, x, z, y, .035, .035, 2.5, PL("#8f9598"), n=8); t = np.array(pol(a, 1)) - CT; k = Fr((x, z), np.array([-t[1], t[0]]), t); [(disc(D, q, 0, y + 2.35, .33, .045, PL("#1f5fb4"), 18), [D.tri(*[q.p(.17 * math.cos(b) + u, y + 2.35 + .17 * math.sin(b) + v, .055) for u, v in ((.10 * math.cos(b + 1.57), .10 * math.sin(b + 1.57)), (-.07 * math.cos(b), -.07 * math.sin(b)), (.07 * math.cos(b), .07 * math.sin(b)))], PL("#ffffff")) for b in (.5, 2.6, 4.7)]) for q in (k, Fr((x, z), -k.t, -k.n))]
     for i in range(36): a, b = 10 * i, 10 * (i + 1); fence_(h, np.array(pol(a, 11.0)), np.array(pol(b, 11.0)), g0 - .5, g0 + 1.4)
 def things(h):
@@ -177,8 +179,8 @@ def plaza_board(h):
     G, D = h.W.G, h.W.D; c = (1250.5, -97.2); f = Fr(c, np.array([-.684, -.73]), np.array([.73, -.684])); y = h.gy(*c); wd, bk, tl = PL("#4a3f3a"), PL("#1b1d20"), M("#3a3d42", "tiles")
     for x in (-3.9, 3.9): f.box(G, x - .28, x + .28, y - .2, y + 5.3, -.35, .35, wd, skip="d"); q = f.uv(x, 0); h.W.fences.append([round(q[0], 2), round(q[1], 2), .5, round(y - .4, 2), round(y + 3, 2)])
     f.box(G, -4.2, 4.2, y - .2, y + 1.0, -.45, .45, M("#6b6560", "stone"), skip="d"); f.box(G, -3.65, 3.65, y + 1.0, y + 5.0, -.25, .25, bk, skip=""); f.box(D, -3.4, 3.4, y + 1.25, y + 4.75, .25, .27, PL("#2c3642"), skip="b"); f.box(G, -4.6, 4.6, y + 5.0, y + 5.3, -.5, .5, PL("#6e4a36"), skip="")
-    for s_ in (1, -1): q = [f.p(-5.1, y + 5.35, s_ * 1.25), f.p(5.1, y + 5.35, s_ * 1.25), f.p(4.6, y + 6.45, 0), f.p(-4.6, y + 6.45, 0)]; G.quad(*(q if s_ > 0 else q[::-1]), tl); G.quad(*[v - V(0, .12, 0) for v in (q[::-1] if s_ > 0 else q)], PL("#7a5240"))
-    for s_ in (1, -1): q = [f.p(5.1 * s_, y + 5.35, 1.25), f.p(5.1 * s_, y + 5.35, -1.25), f.p(4.6 * s_, y + 6.45, 0)]; G.tri(*(q if s_ > 0 else q[::-1]), PL("#5a4438"))
+    for s_ in (1, -1): q = [f.p(-5.1, y + 5.27, s_ * 1.25), f.p(5.1, y + 5.27, s_ * 1.25), f.p(4.6, y + 6.45, 0), f.p(-4.6, y + 6.45, 0)]; G.quad(*(q if s_ > 0 else q[::-1]), tl); G.quad(*[v - V(0, .12, 0) for v in (q[::-1] if s_ > 0 else q)], PL("#7a5240"))
+    for s_ in (1, -1): q = [f.p(5.1 * s_, y + 5.27, 1.25), f.p(5.1 * s_, y + 5.27, -1.25), f.p(4.6 * s_, y + 6.45, 0)]; G.tri(*(q if s_ > 0 else q[::-1]), PL("#5a4438"))
     f.box(G, -4.7, 4.7, y + 6.38, y + 6.62, -.14, .14, PL("#2b2e32"), skip=""); fence_(h, np.array(f.uv(-4.2, 0)), np.array(f.uv(4.2, 0)), y - .4, y + 3)
 def trees(h):
     for x, z, hh in G9.TREE:

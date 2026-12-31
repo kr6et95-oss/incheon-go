@@ -539,7 +539,7 @@ window.INCHEON_GO_WORLD = {
         ambience: "성당 종소리 공원 새들 사람들",
         // 먼 풍경은 차이나타운 장면의 것을 이 장면 좌표로 옮겨 써요: harborAt = [x, z, 돌림, 높이]. harborCut 안의 먼 땅은 비우고, harborDrop 안에 걸친 먼 건물은 통째로 빼요.
         townMinY: -26,      // 우현로 남쪽 네거리는 성당 언덕보다 22 m 넘게 낮아요
-        model: { url: "./assets/walk/dapdong.glb?v=20261231-w438", gates: "./assets/walk/gates/dapdong.json?v=20261231-w438", edges: "./assets/walk/edges/dapdong.json?v=20261231-w438", parts: "./assets/walk/dapdong-movers.glb?v=20261231-w438", town: "./assets/walk/dapdong-town.glb?v=20261231-w438", hand: "./assets/walk/dapdong-hand.glb?v=20261231-w438", harbor: "./assets/walk/harbor.glb?v=20261225k", harborMap: "./assets/walk/harbor-map.webp?v=20261224a",
+        model: { url: "./assets/walk/dapdong.glb?v=20261231-w438", gates: "./assets/walk/gates/dapdong.json?v=20261231-w438", edges: "./assets/walk/edges/dapdong.json?v=20261231-w438", parts: "./assets/walk/dapdong-movers.glb?v=20261231-w438", town: "./assets/walk/dapdong-town.glb?v=20261231-w438", hand: "./assets/walk/dapdong-hand.glb?v=20270101-w448", harbor: "./assets/walk/harbor.glb?v=20261225k", harborMap: "./assets/walk/harbor-map.webp?v=20261224a",
           harborAt: [-1080.9217, -364.3913, 0.1158, -24.73], harborCut: [[-125.25, -82.0], [64.0, -82.0], [64.0, 62.0], [-88.0, 62.0], [-163.07, 21.5]], harborDrop: [[-124.2, -80.5], [-161.22, 20.8], [-87.62, 60.5], [62.5, 60.5], [62.5, -80.5]], port: "dapdong", brightness: 1 },
         fragments: [
           { spot: "stairs", title: "답동 언덕", text: "성당은 '답동'이라는 동네의 언덕 위에 있어요. 옛날 이 근처에 논이 많아 '논골'이라 불렀는데, 그 이름을 한자로 바꾼 것이 '답동'이라고 전해져요.", michu: "계단 끝까지 올라가 보자! 언덕 위라서 탑이 훨씬 높아 보여." },
@@ -720,7 +720,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "s-book", startLook: [1626, 1.8, 321.2], startPitch: .1, startDistance: 6,
         ambience: "헌책방 골목 사람들",
-        model: { url: "./assets/walk/baedari.glb?v=20270101-w447", gates: "./assets/walk/gates/baedari.json?v=20270101-w447", parts: "./assets/walk/baedari-movers.glb?v=20270101-w447", town: "./assets/walk/baedari-town.glb?v=20270101-w447", hand: "./assets/walk/baedari-hand.glb?v=20270101-w447", port: "dapdong", brightness: 0.95 },
+        model: { url: "./assets/walk/baedari.glb?v=20270101-w447", gates: "./assets/walk/gates/baedari.json?v=20270101-w447", parts: "./assets/walk/baedari-movers.glb?v=20270101-w447", town: "./assets/walk/baedari-town.glb?v=20270101-w447", hand: "./assets/walk/baedari-hand.glb?v=20270101-w448", port: "dapdong", brightness: 0.95 },
         notebook: {
           title: "📒 배다리 골목 수첩", storyLabel: "배다리 이야기", activityTitle: "📦 골목 심부름", stampDone: "도장을 다 모았어! 이제 배다리 골목 박사야!", michu: "도장대와 안내판, 📷 표시를 찾아다녀 봐!", labelScale: 0.6,
           intro: "동인천역에서 창영초등학교까지 걸으며 도장과 이야기를 모으고, 골목 심부름도 해 보세요.",
@@ -1056,7 +1056,7 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         indoor: true,   // 실내: 밤·불꽃놀이 단추를 두지 않아요
         ambience: "공항 비행기 사람들",
-        model: { url: "./assets/walk/airport.glb?v=20261225l", edges: "./assets/walk/edges/icn-terminal.json?v=20261228l", parts: "./assets/walk/airport-movers.glb?v=20261225l", brightness: 0.85 },
+        model: { url: "./assets/walk/airport.glb?v=20270101-w448", edges: "./assets/walk/edges/icn-terminal.json?v=20261228l", parts: "./assets/walk/airport-movers.glb?v=20261225l", brightness: 0.85 },
         fragments: [
           { spot: "doors", title: "바다를 메운 땅 위의 공항", text: "인천국제공항은 2001년 3월 29일에 문을 열었어요. 영종도와 용유도 사이의 얕은 바다와 갯벌을 메워 넓은 땅을 만들고 그 위에 지었어요. 자동차는 높은 찻길을 타고 3층 출발층 문 앞까지 올라와 사람을 내려 줘요.", michu: "여기가 원래 바다였다니! 땅을 만든 거야?" },
           { spot: "counter", title: "체크인 카운터", text: "비행기를 타기 전에 먼저 카운터에서 여권을 보여 주고 큰 짐을 맡겨요. 짐은 벨트를 타고 비행기까지 옮겨지고, 우리는 자리 번호가 적힌 탑승권을 받아요. A부터 알파벳이 적힌 높은 기둥으로 카운터를 찾아요.", michu: "내 가방은 벨트 타고 먼저 출발! 비행기에서 다시 만나자." },
@@ -1138,7 +1138,7 @@ window.INCHEON_GO_WORLD = {
         start: "start", startLook: "gate", startPitch: .15,
         fwLift: 45,   // 불꽃놀이: 건물 위로 보이게 더 높이 쏘아요
         ambience: "차이나타운 골목 사람들",
-        model: { url: "./assets/walk/chinatown.glb?v=20261231-w443", edges: "./assets/walk/edges/paeru.json?v=20261231-w443", gates: "./assets/walk/gates/paeru.json?v=20270101-w447", fan: [114.1, 17.9, -0.756, 0.654], parts: "./assets/walk/chinatown-movers.glb?v=20261231-w443", town: "./assets/walk/paeru-town.glb?v=20261231-w443", hand: "./assets/walk/paeru-hand.glb?v=20270101-w447", detail: "./assets/walk/chinatown-detail.glb?v=20261231-w443", detailLite: "./assets/walk/chinatown-detail-lite.glb?v=20261231-w443", harbor: "./assets/walk/harbor.glb?v=20261225k", harborMap: "./assets/walk/harbor-map.webp?v=20261224a", detailFar: 150, harborDrop: [[553.7,75.3],[687.9,115.5],[679.6,137.0],[694.4,155.0],[714.9,151.5],[731.2,131.5],[752.9,131.2],[774.1,120.4],[798.5,153.1],[808.7,160.3],[823.9,160.9],[834.2,149.9],[834.5,99.7],[827.5,64.0],[808.6,40.4],[793.5,33.0],[772.1,30.5],[782.0,14.4],[782.3,-1.2],[766.9,-15.2],[746.7,-11.2],[734.1,9.1],[701.1,32.5],[663.7,28.5],[604.2,34.1],[590.0,30.5],[556.2,33.2],[550.2,40.5],[550.0,68.5]], detailPhone: true, brightness: 0.95 },
+        model: { url: "./assets/walk/chinatown.glb?v=20261231-w443", edges: "./assets/walk/edges/paeru.json?v=20261231-w443", gates: "./assets/walk/gates/paeru.json?v=20270101-w447", fan: [114.1, 17.9, -0.756, 0.654], parts: "./assets/walk/chinatown-movers.glb?v=20261231-w443", town: "./assets/walk/paeru-town.glb?v=20261231-w443", hand: "./assets/walk/paeru-hand.glb?v=20270101-w448", detail: "./assets/walk/chinatown-detail.glb?v=20261231-w443", detailLite: "./assets/walk/chinatown-detail-lite.glb?v=20261231-w443", harbor: "./assets/walk/harbor.glb?v=20261225k", harborMap: "./assets/walk/harbor-map.webp?v=20261224a", detailFar: 150, harborDrop: [[553.7,75.3],[687.9,115.5],[679.6,137.0],[694.4,155.0],[714.9,151.5],[731.2,131.5],[752.9,131.2],[774.1,120.4],[798.5,153.1],[808.7,160.3],[823.9,160.9],[834.2,149.9],[834.5,99.7],[827.5,64.0],[808.6,40.4],[793.5,33.0],[772.1,30.5],[782.0,14.4],[782.3,-1.2],[766.9,-15.2],[746.7,-11.2],[734.1,9.1],[701.1,32.5],[663.7,28.5],[604.2,34.1],[590.0,30.5],[556.2,33.2],[550.2,40.5],[550.0,68.5]], detailPhone: true, brightness: 0.95 },
         // 자유공원도 같은 장면이에요(아래 jayu-park 의 walk.scene). 맥아더 장군 동상은 지도 모형을 실제 자리·땅 높이에 세워요.
         neighbors: [{ id: "macarthur-statue", baseSpot: "mac-base", solid: true }],
         fragments: [
@@ -1275,7 +1275,7 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         ambience: "월미도 바닷가 갈매기 바람 파도 놀이공원",
         solid: "nowalk-(stations|rail|props|city)",   // 풍경 조각이지만 역·기둥·집은 지나갈 수 없어요
-        model: { url: "./assets/walk/themepark.glb?v=20261226g", gates: "./assets/walk/gates/wolmi-theme-park.json?v=20261227-w381", edges: "./assets/walk/edges/wolmi-theme-park.json?v=20261228l", parts: "./assets/walk/themepark-movers.glb?v=20261225l", town: "./assets/walk/wolmi-town.glb?v=20261228x", brightness: 0.95 },
+        model: { url: "./assets/walk/themepark.glb?v=20270101-w448", gates: "./assets/walk/gates/wolmi-theme-park.json?v=20261227-w381", edges: "./assets/walk/edges/wolmi-theme-park.json?v=20261228l", parts: "./assets/walk/themepark-movers.glb?v=20261225l", town: "./assets/walk/wolmi-town.glb?v=20261228x", brightness: 0.95 },
         neighbors: [{ id: "wolmi-observatory", at: [-69.7, 746.5], lift: 93.65, clipR: 18 }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 1.35, dry: true }],
         fragments: [
           { spot: "f-myland", title: "바닷가 놀이공원의 시작", text: "월미테마파크는 1992년 '마이랜드'라는 이름으로 문을 열었고, 2009년에 지금 이름으로 새로 열었어요. 바다 바로 앞에 있는 놀이공원이라 놀이기구를 타면 인천 앞바다와 오가는 배들이 한눈에 보여요." },

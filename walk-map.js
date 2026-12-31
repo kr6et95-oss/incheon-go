@@ -1,7 +1,7 @@
 // 🗺 길지도: 걸어 보기 장면을 위에서 내려다본 그림(assets/walk/maps/<장면>.webp) 위에 미추 자리·남은 기억 조각·이름난 곳을 보여 줘요.
-// 지도를 톡 누르면 그 자리까지 걸어가요. 그림은 tools 가 아니라 게임 화면을 위에서 찍어 만들었고, 자리는 data/walk-maps.json 에 있어요.
+// 지도를 톡 누르면 그 자리까지 걸어가요. 그림은 게임 화면을 위에서 찍어(tools/map/topmap.mjs) 걸을 수 있는 곳만 밝게 다듬은 것(compose.py)이고, 자리는 data/walk-maps.json 에 있어요.
 let maps = null, st = null;
-const load = () => (maps ||= fetch("./data/walk-maps.json?v=20261227-w376").then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
+const load = () => (maps ||= fetch("./data/walk-maps.json?v=20270101-w448").then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
 export function setupWalkMap(wrap, hooks) {
   const btn = wrap.querySelector("[data-w-map]"); if (!btn) return;
   const box = document.createElement("section"); box.className = "walk-map glass"; box.hidden = true; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "길지도");
@@ -24,7 +24,7 @@ export function closeWalkMap() { if (st) closeMap(); }
 function closeMap() { st.box.hidden = true; st.btn.classList.remove("on"); clearInterval(st.timer); }
 function openMap() {
   const M = st.cur; if (!M) return; if (!st.img.getAttribute("src")) st.img.src = M.img; const s = st.hooks.state(); if (!s) return;
-  st.box.hidden = false; st.btn.classList.add("on"); st.title.textContent = `${s.name} 길지도`; st.sub.textContent = s.left ? `남은 조각 ${s.left}개` : "조각을 모두 찾았어요"; fit(true); st.tip.textContent = st.box.classList.contains("pans") ? "손가락으로 밀어서 보고, 가고 싶은 곳을 톡 눌러요!" : "가고 싶은 곳을 톡 눌러요. 미추가 걸어가요!"; draw(); clearInterval(st.timer); st.timer = setInterval(draw, 200); st.hooks.sound?.("open");
+  st.box.hidden = false; st.btn.classList.add("on"); st.title.textContent = `${s.name} 길지도`; st.sub.textContent = s.left ? `남은 조각 ${s.left}개` : "조각을 모두 찾았어요"; fit(true); st.tip.textContent = st.box.classList.contains("pans") ? "밝은 곳이 걸을 수 있는 길이에요. 손가락으로 밀어서 보고, 가고 싶은 곳을 톡!" : "밝은 곳이 걸을 수 있는 길이에요. 가고 싶은 곳을 톡 누르면 걸어가요!"; draw(); clearInterval(st.timer); st.timer = setInterval(draw, 200); st.hooks.sound?.("open");
 }
 function fit(center) {   // 넓은 화면은 지도 전체가 들어오게, 세로로 긴 화면(휴대폰)은 글씨와 골목이 보이게 키우고 손가락으로 밀어서 봐요
   const M = st.cur, r = st.pan.getBoundingClientRect(), k0 = Math.min(r.width / M.w, r.height / M.h), tall = r.height > r.width * 1.1, k = tall ? Math.max(k0, Math.min(r.height / M.h, k0 * 3.6, 1.5)) : k0;
@@ -34,7 +34,7 @@ function fit(center) {   // 넓은 화면은 지도 전체가 들어오게, 세�
 }
 addEventListener("resize", () => { if (st && !st.box.hidden) fit(); });
 function pick(x, z) {
-  const ok = st.hooks.go(x, z); if (!ok) { st.tip.textContent = "거기는 걸어갈 수 없어요. 길이나 마당을 눌러 볼까?"; return; }
+  const ok = st.hooks.go(x, z); if (!ok) { st.tip.textContent = "거기는 아직 걸어갈 수 없어요. 밝게 보이는 길을 눌러 볼까?"; return; }
   st.goal = ok; draw(); setTimeout(closeMap, 350);
 }
 function draw() {

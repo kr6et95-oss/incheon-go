@@ -348,7 +348,14 @@ def under(h, P, depth, name, open_=1, floor=True):
     c = [f.uv(*q) for q in ((-.05, .05), (L + .05, .05), (L + .05, -depth - .05), (-.05, -depth - .05))]; W.fences += [[*(round(float(v), 2) for v in (*c[i], *c[(i + 1) % 4])), round(g - .5, 2), round(g + 2.6, 2)] for i in range(4)]; q = f.uv(x, -.3); W.fences.append([round(q[0], 2), round(q[1], 2), .3, round(g - .4, 2), round(g + 2.7, 2)])
 def cabinet(h, x, z, w, d, hh, col="#b3b7b8"):
     """배전함·환기함"""
-    f = Fr(T(x, z), tR, nR); g = h.gy(*f.o); D, G = h.W.D, h.W.G; f.box(G, -w / 2, w / 2, g - .1, g + hh, -d / 2, d / 2, PL(col), skip=""); f.box(G, -w / 2 - .04, w / 2 + .04, g + hh, g + hh + .07, -d / 2 - .04, d / 2 + .04, PL("#c9cccc"), skip=""); [f.box(D, u - .008, u + .008, g + .1, g + hh - .1, d / 2, d / 2 + .012, PL("#8b9091")) for u in np.linspace(-w / 2 + .1, w / 2 - .1, 4)]; [f.box(D, u, u + .35, g + hh * .55 + .06 * k, g + hh * .55 + .06 * k + .02, d / 2, d / 2 + .014, PL("#8b9091")) for u in (-w / 2 + .15, w / 2 - .55) for k in range(5)]
+    f = Fr(T(x, z), tR, nR); g = h.gy(*f.o); D, G = h.W.D, h.W.G; f.box(G, -w / 2, w / 2, g - .1, g + hh, -d / 2, d / 2, PL(col), skip=""); f.box(G, -w / 2 - .04, w / 2 + .04, g + hh, g + hh + .07, -d / 2 - .04, d / 2 + .04, PL("#c9cccc"), skip=""); st = PL(shade(PL(col), .22)); dk = PL("#6d7274")
+    for s_ in (1, -1):                                                                     # 앞뒤 모두: 두 짝 문 틈, 바람 창살, 손잡이, 노란 주의 딱지
+        zz = lambda a, b: sorted((s_ * (d / 2 + a), s_ * (d / 2 + b))); n = max(1, round(w / .85)); p = w / n
+        for i in range(n):
+            u0, u1 = -w / 2 + p * i + .05, -w / 2 + p * (i + 1) - .05; [f.box(D, *q, *zz(0, .012), st, skip="") for q in ((u0, u0 + .014, g + .12, g + hh - .08), (u1 - .014, u1, g + .12, g + hh - .08), (u0, u1, g + .12, g + .134), (u0, u1, g + hh - .094, g + hh - .08))]
+            [f.box(D, u0 + .1, u1 - .1, g + v + .055 * k, g + v + .055 * k + .02, *zz(0, .014), dk, skip="") for v in (.24, hh - .46) for k in range(4)]; f.box(D, u1 - .1, u1 - .07, g + hh * .5, g + hh * .5 + .16, *zz(0, .035), dk, skip="")
+        f.box(D, -w / 2 + .14, -w / 2 + .3, g + hh * .52, g + hh * .52 + .14, *zz(.002, .016), PL("#e3bf3a"), skip="")
+    [f.box(D, *sorted((s_ * w / 2, s_ * (w / 2 + .014))), g + hh - .46 + .055 * k, g + hh - .44 + .055 * k, -d / 2 + .15, d / 2 - .15, dk, skip="") for s_ in (1, -1) for k in range(4)]
     P = [f.uv(a, b) for a, b in ((-w / 2, d / 2), (w / 2, d / 2), (w / 2, -d / 2), (-w / 2, -d / 2))]; h.W.fences += [[*(round(float(v), 2) for v in (*P[i], *P[(i + 1) % 4])), round(g - .5, 2), round(g + hh, 2)] for i in range(4)]
 def parasol(h, x, z, cols, r=1.25, hh=2.25, tilt=0):
     q = T(x, z); g = h.gy(*q); D = h.W.D; cone_(D, *q, g, .03, .03, hh, PL("#8a8d90"), n=6); n = 10
