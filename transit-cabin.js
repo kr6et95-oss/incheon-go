@@ -11,8 +11,8 @@ const eye = { x: 0, y: 0, z: 0 }, COARSE = matchMedia("(pointer: coarse)").match
 const mat = (c, o = {}) => new THREE.MeshLambertMaterial({ color: c, side: THREE.DoubleSide, ...o });
 // ── 실내 조명: 천장의 긴 등이 바닥·기둥·의자를 비추고, 매끈한 곳에는 등이 비쳐요. 낮에 땅 위를 달리면 창으로 든 햇빛이 바닥과 의자에 창 모양으로 떨어져요 ──
 // 진짜 조명을 여러 개 두는 대신 재질마다 계산 몇 줄만 더해서 휴대폰에서도 가벼워요. 역에 들어서면 터널과 선로는 역이 있는 만큼 잘라 내요(uClip).
-const LUX = { uCab: { value: new THREE.Vector4(0, 1.45, -1.3, 0.94) }, uCabZ: { value: new THREE.Vector2(-2.6, 200) }, uTube: { value: new THREE.Vector2(0.665, 0.066) }, uCave: { value: 0 }, uRun: { value: 0 }, uSun: { value: new THREE.Vector4(0.5, 0.6, -0.4, 1) }, uWin: { value: new THREE.Vector4(-0.44, 0.36, 5, 0) }, uClip: { value: new THREE.Vector2(1e4, -1e4) }, uScn: { value: new THREE.Vector2(-19, 19) }, uFade: { value: new THREE.Vector3(270, 335, 420) }, uSwy: { value: new THREE.Vector4(0, 0, 0, 0) }, uStrap: { value: 0.7 } };   // uSwy: 손잡이와 선 사람이 흔들리는 기울기(옆·앞뒤)와 잔흔들림 · uStrap: 손잡이가 매달린 높이 · uFade: 창밖 풍경이 먼 데서 알갱이로 사라지는 거리(시작·끝)와 하늘빛이 스미는 거리
-const LUX_HEAD = `uniform vec4 uCab; uniform vec2 uCabZ; uniform vec2 uTube; uniform float uCave, uRun, uGloss, uKind; uniform vec4 uSun; uniform vec4 uWin; uniform vec2 uClip; uniform vec2 uScn; uniform vec3 uFade; varying vec3 vLux; varying float vGl;
+const LUX = { uCab: { value: new THREE.Vector4(0, 1.45, -1.3, 0.94) }, uCabZ: { value: new THREE.Vector2(-2.6, 200) }, uTube: { value: new THREE.Vector2(0.665, 0.066) }, uCave: { value: 0 }, uRun: { value: 0 }, uSun: { value: new THREE.Vector4(0.5, 0.6, -0.4, 1) }, uWin: { value: new THREE.Vector4(-0.44, 0.36, 5, 0) }, uClip: { value: new THREE.Vector2(1e4, -1e4) }, uScn: { value: new THREE.Vector2(-19, 19) }, uFade: { value: new THREE.Vector3(270, 335, 420) }, uSwy: { value: new THREE.Vector4(0, 0, 0, 0) }, uStrap: { value: 0.7 }, uHz: { value: new THREE.Vector2(900, 0) } };   // uSwy: 손잡이와 선 사람이 흔들리는 기울기(옆·앞뒤)와 잔흔들림 · uStrap: 손잡이가 매달린 높이 · uFade: 창밖 풍경이 먼 데서 알갱이로 사라지는 거리(시작·끝)와 하늘빛이 스미는 거리
+const LUX_HEAD = `uniform vec4 uCab; uniform vec2 uCabZ; uniform vec2 uTube; uniform float uCave, uRun, uGloss, uKind; uniform vec4 uSun; uniform vec4 uWin; uniform vec2 uClip; uniform vec2 uScn; uniform vec3 uFade; uniform vec2 uHz; varying vec3 vLux; varying float vGl;
 ${St.WX_GLSL}float tubeS(float x, float b) { float d = abs(abs(x) - uTube.x) - uTube.y; return 1. - smoothstep(-b, b, d); }
 float winZ(float z) { if (uWin.w > .5) { float q = abs(fract((z - uCabZ.x) / uWin.z) - .5) * 2.; return smoothstep(1., .88, q); } float q = mod(z - uCabZ.x, uWin.z) - uWin.z * .5; float a = abs(q); float d = smoothstep(.10, .16, a) * smoothstep(.56, .50, a); float w = smoothstep(1.26, 1.34, a) * smoothstep(2.44, 2.38, a); return max(d, w); }
 `;
@@ -51,14 +51,15 @@ const LUX_BODY = `
     } else if (uKind > 1.5) {   // 터널: 10 m 마다 있는 벽등
       float dz = mod(p.z - uRun + 5., 10.) - 5., sd = p.x > -1.9 ? 1. : -1.; vec3 lp = vec3(-1.9 + sd * (uKind - .12), 1.02, p.z - dz), d = lp - p; float l2 = dot(d, d), nd = max(dot(nw, normalize(d)), 0.); vec3 r = reflect(-vw, nw), dl = normalize(d);
       outgoingLight = diffuseColor.rgb * vec3(1., .86, .64) * ((nd * 3.6 + .5) / (.40 + l2 * .40) * 1.25 + .055) + vec3(1., .85, .6) * pow(max(dot(r, dl), 0.), 24.) * gl * .5 / (.3 + l2 * .2) + diffuseColor.rgb * vec3(.9, .95, 1.) * smoothstep(-60., -4., p.z) * step(p.z, -2.) * .10;
-    } else if (uKind > .8) { outgoingLight = wxOut(outgoingLight, diffuseColor.rgb, p, nw, vw, 0., wk); if (uKind > 1.2) outgoingLight = mix(outgoingLight, uWxC, clamp((length(p.xz) - 60.) / uFade.z, 0., .62)); }
+    } else if (uKind > .8) { outgoingLight = wxOut(outgoingLight, diffuseColor.rgb, p, nw, vw, 0., wk); if (uKind > 1.2 && uHz.y > .01 && uWx.z > .02) { vec3 hd = p - vec3(0., -1.1, -3.4); float hz = -hd.z; if (hz > 0.) { float hl = length(hd.xy - vec2(0., -.012 * hz)) / (1.3 + hz * .20); outgoingLight += diffuseColor.rgb * vec3(1., .93, .78) * uWx.z * 2.6 * exp(-hl * hl * 1.4) / (1. + hz * hz * .0007); } }   // 밤: 열차 전조등
+      if (uKind > 1.2) outgoingLight = mix(outgoingLight, uWxC, uHz.y > .01 ? uHz.y * (1. - exp(-max(0., length(p.xz) - 45.) / uHz.x)) : clamp((length(p.xz) - 60.) / uFade.z, 0., .62)); }
     outgoingLight = mix(vec3(dot(outgoingLight, vec3(.2126, .7152, .0722))), outgoingLight, .86); }
 `;
 const CL = [new Map(), new Map(), new Map(), new Map(), new Map(), new Map()];   // 0 차 안 · 1 거리 · 2 터널 · 3 들어오는 차의 겉모습(잘라 내지 않아요) · 4 선로(서서히 사라져서 재질을 따로 둬요)
 function lit(m, kind = 0) {   // 재질의 복제본에 조명 계산을 얹어요(역 화면과 같은 재질을 나눠 쓰므로 원본은 건드리지 않아요). kind 0 차와 거리, 1 선로(역에서 잘라 냄), 2 터널
   if (!m?.isMeshLambertMaterial || m.userData.lux || m.userData.stn) return m; let c = CL[kind].get(m); if (c) return c; c = m.clone(); if (m.userData.leaf) c.color = m.color; c.userData = { ...m.userData, lux: true }; const own = { uGloss: { value: m.vertexColors ? 0 : m.userData.gloss ?? 0.12 }, uKind: { value: kind === 5 && String(m.userData.key).startsWith("ground") ? 1.4 : [0, 1, TW, 0.9, 1, 1.3][kind] }, uPan: { value: m.userData.win || 0 }, uDry: { value: m.userData.people ? 1 : 0 } }; c.addEventListener("dispose", () => { if (CL[kind].get(m) === c) CL[kind].delete(m); });
   c.onBeforeCompile = (s) => { m.userData.pre?.(s); Object.assign(s.uniforms, LUX, St.SKYU, own); s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float aGl; varying vec3 vLux; varying float vGl; uniform vec4 uSwy; uniform float uStrap, uKind, uDry; uniform vec4 uCab;").replace("#include <project_vertex>", LUX_SWAY + "#include <project_vertex>\nvec4 lx_ = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\nlx_ = instanceMatrix * lx_;\n#endif\nvLux = (modelMatrix * lx_).xyz; vGl = aGl > 1.5 ? aGl - 2. : aGl;"); s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\n" + LUX_HEAD).replace("#include <opaque_fragment>", LUX_BODY + "#include <opaque_fragment>"); };
-  c.customProgramCacheKey = () => "lux7" + (m.userData.key || ""); CL[kind].set(m, c); m.addEventListener("dispose", () => { CL[kind].delete(m); c.dispose(); }); return c;
+  c.customProgramCacheKey = () => "lux8" + (m.userData.key || ""); CL[kind].set(m, c); m.addEventListener("dispose", () => { CL[kind].delete(m); c.dispose(); }); return c;
 }
 const litAll = (root, kind) => { root.traverse((o) => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map((m) => lit(m, kind)) : lit(o.material, kind); }); return root; };
 function box(g, w, h, d, x, y, z, m) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b); return b; }
@@ -329,7 +330,8 @@ function watchQuality() {   // 1.5초쯤마다: 한 장 그리는 데 평균 34 
 }
 let sunL = null, hemiL = null, skyS = null, heading = 0;
 /** 오늘의 하늘(sky.js)을 창밖의 빛과 차 안에 드는 햇빛에 옮겨요 */
-function followSky(s = window.IncheonSky?.now()) { if (!sunL) return; skyS = s || null; St.applySky(s, { hemi: hemiL, sun: sunL, base: [1.7, 1.5], keepDir: true }); setSun(heading); }
+let warmOut = false;   // 창밖을 우리가 그릴 때: 햇빛은 따뜻하고 세게, 그늘은 푸르게(하늘빛)
+function followSky(s = window.IncheonSky?.now()) { if (!sunL) return; skyS = s || null; St.applySky(s, { hemi: hemiL, sun: sunL, base: warmOut ? [1.8, 2.1] : [1.7, 1.5], keepDir: true }); hemiL.groundColor.setHex(warmOut ? 0x85807f : 0x8c8479); if (warmOut) { hemiL.color.lerp(new THREE.Color(0xc9d6ff), .45 * (1 - (s?.night || 0))); sunL.color.lerp(new THREE.Color(0xffe2b4), .5 * (1 - (s?.night || 0))); } dome?.set(s); setSun(heading); }
 window.IncheonSky?.on((s) => { if (cabin) followSky(s); });
 function ensure(host) {
   if (renderer) return;
@@ -362,7 +364,7 @@ function crowd(root, model, dx, dy, dz, o) {   // 자리마다 손님을 앉혀�
   for (const g of by.values()) { bake(g); } void dy; return seats;
 }
 const BUS_LIFT = (o, z) => (o.bus ? V.BUS.FL + V.BUS.lift(z) : 0);
-function killCity() { cityN++; city?.dispose(); city = null; geo = null; if (camera) { camera.far = 340; camera.near = 0.05; } LUX.uFade.value.set(270, 335, 420); }
+function killCity() { cityN++; city?.dispose(); city = null; geo = null; if (rail) { if (pass?.parent === rail.root) { killGroup(pass); pass = null; } rail.dispose(); rail = null; } dome?.dispose(); dome = null; LUX.uHz.value.y = 0; warmOut = false; if (camera) { camera.far = 340; camera.near = 0.05; } LUX.uFade.value.set(270, 335, 420); }
 function dispose() { if (!cabin) return; killGroup(cabin); cabin = null; ride = null; }
 
 // ── 창밖의 역: transit-station.js 가 지은 진짜 그 역(승강장·기둥·벽·안내판·스크린도어)을 열차 옆에 돌려 세워요 ──
@@ -388,14 +390,20 @@ function stationSpan() {
   LUX.uScn.value.set(L, R);
 }
 // ── 창밖 풍경(transit-scenery.js)과 마주 오는 열차 ──
-let scn = null, pass = null, passAt = 14, passZ = 0;
+let scn = null, pass = null, passAt = 14, passZ = 0, rail = null, dome = null, cab = false;   // rail: 진짜 자리의 철길(transit-rail.js) · dome: 구름 하늘(transit-sky.js) · cab: 맨 앞 전망으로 보는 중
 const wantFour = () => ride?.id === "line1" && (env.sl ?? 0) > 1960;
 function scenery(ua, speed, dt) {
-  const four = track?.userData.four, on = isRail && ua < 0.6 && env.sl != null && Sc?.hasScenery(ride?.id); if (!on) { if (scn) scn.group.visible = false; if (pass) pass.visible = false; return; }
+  const four = track?.userData.four, on = isRail && !rail && ua < 0.6 && env.sl != null && Sc?.hasScenery(ride?.id); if (!on) { if (scn) scn.group.visible = false; if (pass) pass.visible = false; return; }
   if (!scn) { scn = Sc.makeScenery(ride.id, (g) => litAll(g, 5)); scene.add(scn.group); } scn.group.visible = true; const w4 = four ? 7.6 : 0; scn.update(env.sl, env.dir || 1, -9.1 - w4, 5.3, Q.level ? 330 : 240, dt, LUX.uClip.value, LUX.uScn.value);
   // 마주 오는 열차: 한동안 달리면 옆 선로로 휙 지나가요
   passAt -= dt * (speed > 0.3 ? 1 : 0); if (passAt < 0 && Math.abs(env.dz ?? 999) > 60) { if (!pass) { try { const o = ride.o || {}, m = V.makeTrain({ id: ride.id, color: ride.color, cars: 4, view: "out", names: o.names, now: 0, dest: o.names?.[0] || "", num: 100, near: 0 }); pass = new THREE.Group(); m.group.rotation.y = Math.PI; m.group.position.y = FLOOR; pass.add(m.group); litAll(pass, 3); scene.add(pass); } catch (e) { console.warn("마주 오는 열차", e); passAt = 1e9; } } if (pass) { passZ = -420; passAt = 38 + Math.random() * 30; } }
   if (pass) { if (passZ < 160) passZ += (21 + (env.moved || 0) / Math.max(0.004, dt)) * dt; pass.position.set(-3.8, 0, passZ); pass.visible = passZ > -330 && passZ < 150; }
+}
+// 진짜 철길 위를 달려요: 자리를 선로에 맞추고, 마주 오는 열차는 옆 줄을 따라 지나가요(굽은 데와 역에서는 나타나지 않아요)
+function railTick(speed, dt) {
+  const q = rail.snap(geo.P, env.dir || 1); rail.update(q, env.dir || 1); city.update(q.ll, geo.s, q.h, dt); dome.mesh.rotation.y = q.h;
+  passAt -= dt * (speed > 0.3 ? 1 : 0); if (passAt < 0 && Math.abs(env.dz ?? 999) > 90 && rail.bend(q.s + 200 * env.dir) < .3) { if (!pass) { try { const o = ride.o || {}, m = V.makeTrain({ id: ride.id, color: ride.color, cars: 1, view: "out", names: o.names, now: 0, dest: o.names?.[env.dir > 0 ? 0 : o.names.length - 1] || "", num: 100, near: 0 }), L = V.CARS_L(ride.id); pass = new THREE.Group(); for (let k = 0; k < 8; k++) { const g = new THREE.Group(), c = k ? m.group.clone() : m.group; c.rotation.y = Math.PI; c.position.set(0, FLOOR, 0); g.userData.d = k * L; g.add(c); pass.add(g); } litAll(pass, 5); rail.root.add(pass); } catch (e) { console.warn("마주 오는 열차", e); passAt = 1e9; } } if (pass) { passZ = 700; passAt = 34 + Math.random() * 30; } }
+  if (pass) { if (passZ > -260) passZ -= (19 + (env.moved || 0) / Math.max(0.004, dt)) * dt; pass.visible = passZ > -240 && passZ < 690; if (pass.visible) for (const g of pass.children) { const w = rail.lane(q, passZ + g.userData.d, env.dir || 1); g.visible = w.ok; g.position.set(w.x, 0, w.z); g.rotation.y = Math.PI - w.h; } }
 }
 let prep = null; const stKey = (s) => s.name + "|" + (s.leaving ? "L" : "") + (s.bus ? "|bus" : ""), dropPlatform = () => { platform?.userData.view?.free?.(); killGroup(platform); platform = null; }, dropPrep = (keep) => { if (prep && prep.g !== keep) { prep.g.userData.view?.free?.(); killGroup(prep.g); } prep = null; };
 // 쏠림: 빨라지고 느려지는 만큼 손잡이가 진자처럼 기울었다가 돌아와요(출렁임이 남아요)
@@ -427,8 +435,11 @@ window.IncheonCabin = {
   /** 지금 노선의 몇 m 자리인지, 어느 쪽으로 가는지 — 창밖 풍경을 고르는 데 써요 */
   setLine(sl, dir) { env.sl = sl; env.dir = dir; },
   /** 지도 자료로 창밖 동네를 세워요. o: transit-city.js 의 makeCity 참고(높이와 길 너비는 여기서 채워요) */
-  setCity(o) { killCity(); if (!cabin) return; const my = ++cityN; import(`./transit-city.js${VQ}`).then((C) => { if (my !== cityN || !cabin) return; city = C.makeCity({ ...o, loadMark: o.loadMark && ((id) => o.loadMark(id, renderer)), lit: litAll, EDGE, LANE, WALK, y: RY }); scene.add(city.root); camera.near = 0.07; if (o.mode === "guide") { camera.far = 4200; LUX.uFade.value.set(3000, 4100, 2600); } else { camera.far = 2400; LUX.uFade.value.set(1500, 2300, 900); } }).catch((e) => console.warn("창밖 동네", e)); },
-  setGeo(P, s, h) { geo = { P, s, h }; }, city: () => city, ownWorld: () => Boolean(city?.ready() && city.root.visible),   // 창밖을 통째로 우리가 그리는 중인가요(그동안 지도는 쉬어도 돼요)
+  setCity(o) { killCity(); if (!cabin) return; const my = ++cityN;
+    if (o.mode === "rail") {   // 1호선: 진짜 선로 자리와 담, 국토교통부 건물 자료(원도심), 구름 하늘
+      Promise.all([import(`./transit-rail.js${VQ}`), import(`./transit-city.js${VQ}`), import(`./transit-sky.js${VQ}`)]).then(async ([Rl, C, Sk]) => { const r = await Rl.makeRail({ lit: litAll }); if (my !== cityN || !cabin) return r.dispose(); rail = r; const dir = o.dir, J = r.data, memo = new Map(), snapAt = (s) => { const k = Math.round(s); if (!memo.has(k)) memo.set(k, r.snap(o.trackAt(k), dir)); return memo.get(k); }, B = []; for (let i = 0; i < J.b.length; i += 8) B.push({ at: r.toLL(J.b[i], J.b[i + 1]), w: J.b[i + 2], d: J.b[i + 3], h: J.b[i + 4], yaw: J.b[i + 5], ty: J.b[i + 6], col: J.b[i + 7] });
+        city = C.makeCity({ ...o, kit: r.kit(), h: 2.92, holes: [], trackAt: (s) => snapAt(s).ll, gAt: (s) => r.g(snapAt(s).s), wide: (s) => { const w = r.wide(snapAt(s).s); return dir > 0 ? w : [w[1], w[0]]; }, over: { hull: J.hull.map(([x, z]) => r.toLL(x, z)), b: B }, loadMark: o.loadMark && ((id) => o.loadMark(id, renderer)), lit: litAll, EDGE, LANE, WALK, y: RY }); city.root.renderOrder = -20; scene.add(city.root, r.root); dome = Sk.makeSky(St.SKYU); scene.add(dome.mesh); camera.near = 0.07; camera.far = 4200; LUX.uFade.value.set(3000, 4100, 2600); LUX.uHz.value.set(620, .93); warmOut = true; followSky(); if (track) { killGroup(track); track = null; } if (scn) { scene.remove(scn.group); scn.dispose(); scn = null; } }).catch((e) => console.warn("창밖 철길", e)); return; } import(`./transit-city.js${VQ}`).then((C) => { if (my !== cityN || !cabin) return; city = C.makeCity({ ...o, loadMark: o.loadMark && ((id) => o.loadMark(id, renderer)), lit: litAll, EDGE, LANE, WALK, y: RY }); scene.add(city.root); camera.near = 0.07; if (o.mode === "guide") { camera.far = 4200; LUX.uFade.value.set(3000, 4100, 2600); } else { camera.far = 2400; LUX.uFade.value.set(1500, 2300, 900); } }).catch((e) => console.warn("창밖 동네", e)); },
+  setGeo(P, s, h) { geo = { P, s, h }; }, city: () => city, ownWorld: () => Boolean(city?.ready() && city.root.visible), rail: () => rail, setCab(v) { cab = Boolean(v); }, cab: () => cab,   // 창밖을 통째로 우리가 그리는 중인가요(그동안 지도는 쉬어도 돼요)
  
   hide() { killCity(); if (scn) { scene.remove(scn.group); scn.dispose(); scn = null; } killGroup(pass); pass = null; killGroup(road?.g); road = null; killGroup(lightObj); lightObj = null; killGroup(traffic); traffic = null; killGroup(tunnel); dropPlatform(); dropPrep(); killGroup(track); tunnel = track = null; env = { under: 0, want: 0, dz: null, key: "", run: 0 }; if (renderer) renderer.setClearColor(0x000000, 0); if (canvas) canvas.hidden = true; killGroup(outside); outside = null; dispose(); },
   introLeft: () => Math.max(0, introLen - introT),
@@ -473,10 +484,10 @@ window.IncheonCabin = {
     env.open = (env.open || 0) + ((env.openWant || 0) - (env.open || 0)) * Math.min(1, dt * 3.4); if (Math.abs((env.openWant || 0) - env.open) < 0.004) env.open = env.openWant || 0; warm();   // 문이 스르르 열리고 닫혀요
     const sd = isRail ? env.side || 1 : 1, od = isRail ? Math.max(0, env.open * 1.25 - 0.25) : env.open; for (const l of ride.model.leaves) { const k = l.side === sd ? od : 0; l.o.position.z = l.dir * (isRail ? 0.62 : 0.50) * k; if (!isRail) l.o.position.x = 0.07 * Math.min(1, k * 5); }
     if (tunnel) { fade(tunnel, ua); tunnel.children[0].position.z = env.run; }
-    if (isRail && ua < 0.99 && !track) { const guide = V.LINES[ride?.id]?.mini && ride.id !== "incheon2"; track = litAll(guide ? buildGuide(ride.id) : buildTrack(wantFour(), Boolean(Sc?.hasScenery(ride?.id))), 4); scene.add(track); }   // 지상 구간: 선로와 전차선·울타리가 지나가요
+    if (isRail && ua < 0.99 && !track && !rail) { const guide = V.LINES[ride?.id]?.mini && ride.id !== "incheon2"; track = litAll(guide ? buildGuide(ride.id) : buildTrack(wantFour(), Boolean(Sc?.hasScenery(ride?.id))), 4); scene.add(track); }   // 지상 구간: 선로와 전차선·울타리가 지나가요
     if (track && isRail && track.userData.four !== undefined && track.userData.four !== wantFour() && (speed < 0.02 || ua > 0.9)) { killGroup(track); track = null; }   // 동인천에서 선로가 두 줄 ↔ 네 줄로 바뀌어요(서 있을 때)
-    scenery(ua, speed, dt); if (city) { city.root.visible = ua < 0.6 && !(intro && isRail); if (geo && city.root.visible) city.update(geo.P, geo.s, geo.h, dt); }
-    const showSt = platform && env.dz != null && Math.abs(env.dz) < 175 && (isRail ? ua > 0.5 || env.stOpen : true);
+    scenery(ua, speed, dt); if (city) { city.root.visible = ua < 0.6 && !(intro && isRail); if (geo && city.root.visible) { if (rail) railTick(speed, dt); else city.update(geo.P, geo.s, geo.h, dt); } if (rail) { rail.root.visible = city.root.visible; dome.mesh.visible = ua < 0.98; } }
+    const showSt = platform && env.dz != null && Math.abs(env.dz) < (rail ? 245 : 175) && (isRail ? ua > 0.5 || env.stOpen : true);
     if (track) { fade(track, 1 - ua); if (track.visible) { track.userData.rep.position.z = track.userData.deco.position.z = env.run; track.userData.town.position.z = track.userData.off = ((track.userData.off || 0) + (env.moved || 0)) % 160; track.userData.deco.visible = !(showSt && Math.abs(env.dz) < 150); } }
     if (platform) { platform.visible = Boolean(showSt); if (showSt) { platform.position.z = -env.dz; if (!isRail && roadPts) { platform.position.x = roadX(0, -env.dz); platform.rotation.y = roadYaw(-env.dz); } const c = platform.userData.clip; if (c) LUX.uClip.value.set(c[0] - env.dz, c[1] - env.dz); } if (!showSt || !platform.userData.clip) LUX.uClip.value.set(1e4, -1e4); } else LUX.uClip.value.set(1e4, -1e4);
     if (showSt) { const op = intro ? 0 : env.open; if (isRail) viewTick(dt, op); else { moveWalkers(platform.userData.walkers, op, dt); platform.userData.led?.(Math.abs(env.dz) < 1.5 && (intro || (env.moved || 0) < 0.02) ? 1 : env.dz < 0 ? 2 : 0); } }   // 차가 들어와 선 다음에 문이 열려요
@@ -494,6 +505,6 @@ window.IncheonCabin = {
     swing(dt, speed); if (isRail && infoText[2] && performance.now() - infoAt > 6000) { infoPage ^= 1; infoAt = performance.now(); drawInfo(); }
     swayT += dt * (4 + speed * 9);
     camera.position.set(eye.x + Math.sin(swayT * 0.7) * 0.006 * speed, eye.y + Math.sin(swayT) * 0.012 * speed, eye.z);   // eye: 열차 안을 걸어 다닐 때 눈의 자리
-    camera.rotation.set((-lookDown * Math.PI) / 180, (-lookYaw * Math.PI) / 180, Math.sin(swayT * 0.5) * 0.004 * speed); renderer.render(scene, camera);
+    camera.rotation.set((-lookDown * Math.PI) / 180, (-lookYaw * Math.PI) / 180, Math.sin(swayT * 0.5) * 0.004 * speed); const fr = cab && isRail && ua < 0.6; cabin.visible = !fr; if (fr) { camera.position.set(Math.sin(swayT * 0.7) * 0.006 * speed, 0.12 + Math.sin(swayT) * 0.01 * speed, ZF - 1.1); camera.rotation.x = (-(lookDown - 4) * Math.PI) / 180; } renderer.render(scene, camera);
   },
 };

@@ -373,7 +373,7 @@
     rideEl.innerHTML = `<div class="ride-pillar l"></div><div class="ride-pillar r"></div><div class="ride-roof"></div>
       <div class="ride-sign"><b class="ride-badge"></b><span class="ride-next"></span></div>
       <div class="ride-dash"><ol class="ride-strip"></ol><div class="ride-bar"><i></i></div><p class="ride-stat"></p>
-        <div class="ride-btns"><button type="button" data-ride="tap">💳 카드 찍기</button><button type="button" data-ride="bell">🔔 하차벨</button><button type="button" data-ride="off">🚪 내리기</button><button type="button" data-ride="sit">💺 앉기</button><button type="button" data-ride="front">👀 앞</button><button type="button" data-ride="view">🎥 밖에서 보기</button><button type="button" data-ride="speed">⏩ 빠르게</button><button type="button" data-ride="stop" title="그만 타기">✕</button></div></div>
+        <div class="ride-btns"><button type="button" data-ride="tap">💳 카드 찍기</button><button type="button" data-ride="bell">🔔 하차벨</button><button type="button" data-ride="off">🚪 내리기</button><button type="button" data-ride="sit">💺 앉기</button><button type="button" data-ride="front">👀 앞</button><button type="button" data-ride="cab" hidden>🌄 전망</button><button type="button" data-ride="view">🎥 밖에서 보기</button><button type="button" data-ride="speed">⏩ 빠르게</button><button type="button" data-ride="stop" title="그만 타기">✕</button></div></div>
       <p class="ride-sight" hidden></p><div class="ride-fade"></div><div class="station-joy ride-joy"><i></i><b class="jl">↺</b><b class="jr">↻</b></div>
       <div class="ride-done glass" hidden></div>`;
     $("#app").append(rideEl);
@@ -397,11 +397,12 @@
       if (b.dataset.trip === "course") { endRide(); open(); setTab("trip"); return; }   // 코스 여행: 다음 장소는 여행 탭에서 이어 가요
       if (b.dataset.ride === "speed") { ride.fast = !ride.fast; b.textContent = ride.fast ? "▶ 보통으로" : "⏩ 빠르게"; }
       else if (b.dataset.ride === "front") { ride.look = 0; ride.lookDown = 6; }
+      else if (b.dataset.ride === "cab") cabView(!window.IncheonCabin?.cab?.());
       else if (b.dataset.ride === "view") setOutside(!ride.outside);
       else if (b.dataset.ride === "tap") tapCard();
       else if (b.dataset.ride === "bell") ringBell();
       else if (b.dataset.ride === "off") getOff();
-      else if (b.dataset.ride === "sit") sitToggle(b);
+      else if (b.dataset.ride === "sit") { if (window.IncheonCabin?.cab?.()) cabView(false); sitToggle(b); }
       else if (b.dataset.ride === "stop") quitRide();
       else if (b.dataset.ride === "close") endRide();
       else if (b.dataset.ride === "again") { if (trip) { endRide(true); tripRun(); return; } endRide(); open(); if (mission) { setTab("rail"); missionPick(); } }
@@ -677,12 +678,15 @@
   }
   // 창밖 동네: 지도 자료(벡터 타일)에 적힌 건물·길·공원·바다로 세워요(transit-city.js). 버스는 길가, 월미바다열차와 자기부상열차는 높은 선로에서 내려다본 동네
   const GUIDE = { wolmi: 9.5, maglev: 11.5 };   // 눈에서 땅까지(m)
+  const RAILS = new Set(["line1"]);   // 창밖을 진짜 선로 자리와 지도 자료로 세우는 노선(transit-rail.js)
   function setCity(R) {
-    const guide = R.kind === "rail" ? GUIDE[R.src.id] : 0; if (R.kind === "rail" && !guide) return; let tiles = null;
+    const guide = R.kind === "rail" ? GUIDE[R.src.id] : 0, real = R.kind === "rail" && RAILS.has(R.src.id); if (R.kind === "rail" && !guide && !real) return; let tiles = null;
     try { const S = map.getStyle().sources, k = Object.keys(S).find((q) => S[q].type === "vector"); tiles = map.getSource(k)?.tiles?.[0] || null; } catch { /* 지도 준비 전 */ } if (!tiles) return;
     const lanesAt = (s) => { let n = 0; for (const [a, v] of R.laneAt || []) { if (a > s + 1) break; n = v; } return n || 2; };
-    window.IncheonCabin?.setCity?.({ mode: guide ? "guide" : "street", id: R.src.id || R.src.ref, trackAt: (s) => trackAt(R.tr, s), len: R.tr.len, tiles, lanesAt, loadMark: window.incheonGo3D?.standalone && ((id, r) => window.incheonGo3D.standalone(id, r)), dropMark: (g) => window.incheonGo3D?.drop?.(g), holes: guide ? [] : [...(R.tunnels || []), ...(R.bridges || [])], h: guide });
+    window.IncheonCabin?.setCity?.({ mode: real ? "rail" : guide ? "guide" : "street", dir: R.dir, id: R.src.id || R.src.ref, trackAt: (s) => trackAt(R.tr, s), len: R.tr.len, tiles, lanesAt, loadMark: window.incheonGo3D?.standalone && ((id, r) => window.incheonGo3D.standalone(id, r)), dropMark: (g) => window.incheonGo3D?.drop?.(g), holes: guide || real ? [] : [...(R.tunnels || []), ...(R.bridges || [])], h: guide });
   }
+  // 맨 앞 전망: 차 안을 치우고 열차 맨 앞에서 선로와 동네를 봐요(진짜 선로 자리로 세운 노선에서만). 걷거나 앉으면 차 안으로 돌아와요
+  function cabView(v) { window.IncheonCabin?.setCab?.(v); const b = $('[data-ride="cab"]', rideEl); if (b) b.textContent = v ? "🚃 차 안으로" : "🌄 전망"; rideEl.classList.toggle("cab-view", v); if (v && ride) { ride.look = 0; ride.lookDown = 6; ride.lookTo = null; } }
   const wrapDeg = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
   // 차 안 세로 시야각(도): 넓은 화면은 58°, 세로로 긴 폰은 넓히되 최대 80°까지만 — 더 넓으면 가까운 승객·기둥이 길게 늘어나 보여요
   const rideFov = () => { const c = map.getContainer(), a = (c.clientWidth || 1) / (c.clientHeight || 1); return Math.max(58, Math.min(80, (2 * Math.atan(Math.tan(0.6458) / a) * 180) / Math.PI)); };
@@ -787,10 +791,10 @@
     if (!(window.IncheonCabin?.covered?.() || R.own) || R.tick % 30 === 0) map.jumpTo({ center, bearing, pitch, zoom });   // 지하(지도가 가려진 동안)에는 지도를 가끔만 옮겨요 — 그리는 일을 덜어요
     if (R.lineTr && window.IncheonCabin?.setEnv) {   // 전철: 지하 구간이면 터널, 지하 역 가까이면 승강장
       const U = R.src.under || [], isUnder = (s) => U.some(([a, b]) => s >= a - 5 && s <= b + 5), sl = locate(R.lineTr, P).s;
-      let st = null, best = 170;
+      let st = null, best = RAILS.has(R.src.id) ? 240 : 170;
       const mk = (sp, k) => ({ dz: sp.s - R.s, name: sp.name, dir: R.dir, express: R.express, leaving: k === 0, open: !isUnder(sp.sOn), cfg: () => { const i = R.src.stations.findIndex((s) => s[0] === sp.name); return { ...stationCfg(R.src, Math.max(0, i), "in", -1), look: null }; } });   // 창밖 역은 걸어 다니는 그 역과 똑같은 모형이에요(transit-station.js 의 view)
       let bk = -1; R.stops.forEach((sp, k) => { const d = Math.abs(sp.s - R.s); if (d < best) { best = d; bk = k; } }); if (bk >= 0) st = mk(R.stops[bk], bk);
-      if (GUIDE[R.src.id]) window.IncheonCabin.setGeo?.(P, R.s, (R.heading ?? 0) * 0.0174533);
+      if (GUIDE[R.src.id] || RAILS.has(R.src.id)) window.IncheonCabin.setGeo?.(P, R.s, (R.heading ?? 0) * 0.0174533);
       window.IncheonCabin.setLine?.(sl, R.dir); window.IncheonCabin.setEnv(isUnder(sl), R.v * dt, st, doorsOpen(R));
       if (R.v < 0.05 && R.dwell < 0.35 && R.i < R.stops.length && !R.quit && R.prep !== R.i && window.IncheonStation?.view) { R.prep = R.i; window.IncheonCabin.prepare?.(mk(R.stops[R.i], R.i)); }   // 문이 닫히고 떠나기 직전에 다음 역을 미리 지어요(달리는 중에 멈칫하지 않게)
       if (R.nowAt !== R.i - 1) { R.nowAt = R.i - 1; window.IncheonCabin.setNow?.(R.src.stations.findIndex((s) => s[0] === R.stops[R.i - 1]?.name)); }
@@ -810,7 +814,7 @@
       let st = null, best = 130; R.stops.forEach((sp, k) => { const d = Math.abs(sp.s - R.s); if (d < best) { best = d; st = { dz: sp.s - R.s, name: sp.name, next: R.stops[k + 1]?.name || "종점", ref: `${R.src.ref}번`, color: R.color, bus: true, get buses() { return [R.src.ref, ...busesAt(sp.at || trackAt(R.tr, sp.s), R.src).map((b) => b.ref)]; } }; } }); window.IncheonCabin.setBell?.(R.bell);
       window.IncheonCabin.setEnv(false, R.v * dt, st, doorsOpen(R)); window.IncheonCabin.setLight?.(R.dwell > 0 ? null : R.light);
     }
-    if (R.tick % 12 === 1) window.IncheonCabin?.setSun?.(R.heading ?? 0);
+    if (R.tick % 12 === 1) { window.IncheonCabin?.setSun?.(R.heading ?? 0); const b = $('[data-ride="cab"]', rideEl), has = Boolean(window.IncheonCabin?.rail?.()); if (b && b.hidden === has) { b.hidden = !has; if (!has) cabView(false); } if (window.IncheonCabin?.cab?.() && (R.out || R.arrived && R.i - 1 === R.goal || Math.hypot(R.joy.x, R.joy.y) > .3)) cabView(false); }
     if (R.tick % 24 === 5 && R.own) {   // 창밖에 랜드마크가 보이면 어느 쪽인지 알려 줘요(본 곳은 수첩에 적어 둬요)
       const el = $(".ride-sight", rideEl), q = window.IncheonCabin.city?.()?.sights?.(R.s)?.find((x) => !(R.seen ||= new Set()).has(x.id)); if (R.sightAt && now - R.sightAt > 6500) { el.hidden = true; R.sightAt = 0; }
       if (q && !R.sightAt && !(R.dwell > 0 && R.i === 1)) { R.seen.add(q.id); R.sightAt = now; el.innerHTML = `${q.right ? "" : "⬅ "}<b>${q.right ? "오른쪽" : "왼쪽"} 창밖</b> ${esc(q.name)}${q.walk ? " <small>걸어 볼 수 있는 곳</small>" : ""}${q.right ? " ➡" : ""}`; el.hidden = false; const L = loadLog(); if (!(L.seen ||= []).includes(q.id)) { L.seen.push(q.id); saveLog(L); } }
