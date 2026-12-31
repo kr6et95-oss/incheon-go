@@ -13,7 +13,7 @@ function cloudTex() {
 let tex = null;
 export function makeSky(U) {   // U: { uWxC } 지평선 빛깔(창밖 물건이 멀리서 스며드는 빛과 같게)
   tex ||= cloudTex(); const u = { tC: { value: tex }, uHor: U.uWxC, uZen: { value: new THREE.Color(0x4a8fe0) }, uSun: { value: new THREE.Vector3(.4, .6, .5) }, uSunC: { value: new THREE.Color(0xfff0d6) }, uK: { value: new THREE.Vector4(1, .3, 0, 0) }, uT: U.uTm };   // uK: 해 세기 · 구름 양 · 밤 · 노을
-  const m = new THREE.ShaderMaterial({ uniforms: u, side: THREE.BackSide, depthWrite: false, depthTest: false, vertexShader: "varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }", fragmentShader: `varying vec3 vD; uniform sampler2D tC; uniform vec3 uHor, uZen, uSun, uSunC; uniform vec4 uK; uniform float uT;
+  const m = new THREE.ShaderMaterial({ uniforms: u, side: THREE.BackSide, depthWrite: false, depthFunc: THREE.LessEqualDepth, vertexShader: "varying vec3 vD; void main() { vD = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.)).xyww; }", fragmentShader: `varying vec3 vD; uniform sampler2D tC; uniform vec3 uHor, uZen, uSun, uSunC; uniform vec4 uK; uniform float uT;
 void main() {
   vec3 d = normalize(vD); float el = max(d.y, 0.), day = 1. - uK.z; vec3 c = mix(uHor, uZen, pow(smoothstep(0., .58, el), .66));
   float sd = max(dot(d, normalize(uSun)), 0.); c += uSunC * uK.x * day * (pow(sd, 900.) * 9. + pow(sd, 60.) * .22 + pow(sd, 7.) * (.10 + .16 * uK.w));
@@ -25,6 +25,6 @@ void main() {
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }` }); m.userData.keep = true;
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 20), m); mesh.renderOrder = -100; mesh.frustumCulled = false; mesh.name = "sky";
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1000, 32, 20), m); mesh.renderOrder = 1000; mesh.frustumCulled = false; mesh.name = "sky";
   return { mesh, set(s) { if (!s) return; u.uZen.value.setHex(s.zenith); u.uSunC.value.setHex(s.sunC); const a = s.az * Math.PI / 180, e = Math.max(4, s.night > .6 ? 38 : s.alt) * Math.PI / 180; u.uSun.value.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); u.uK.value.set(s.sunK, Math.max(.14, s.cover ?? .3, s.over), s.night, s.gold); }, dispose() { mesh.geometry.dispose(); m.dispose(); mesh.removeFromParent(); } };
 }
