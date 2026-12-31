@@ -201,8 +201,8 @@ def kongjwi(h):
     x, z = q.uv(q.p("P15S", 1160, 620)[0], 1.75); u = np.array(q.f.t); g = h.gy(x, z); P0 = lambda a, y_, s=0: V(x + u[0] * a + q.f.n[0] * s, g + y_, z + u[1] * a + q.f.n[1] * s)      # 배달 오토바이
     [disc(D, Fr((x + u[0] * a, z + u[1] * a), q.f.t * s_, q.f.n * s_), 0, g + .28, .28, .05, PL("#1d1e20"), 16) for a in (-.62, .62) for s_ in (1, -1)]; D.beam(P0(-.6, .3), P0(-.3, .85), .09, .09, PL("#b9bcbf")); D.beam(P0(-.35, .55), P0(.45, .5), .26, .3, PL("#d9dcde")); D.beam(P0(.0, .75), P0(.65, .78), .2, .14, PL("#1f2124")); D.beam(P0(-.48, .5), P0(-.4, .8), .24, .16, PL("#b8262c")); D.beam(P0(-.34, .98, -.3), P0(-.34, .98, .3), .04, .04, PL("#26282a")); D.beam(P0(.62, .95), P0(.98, .95), .34, .3, PL("#d6d9dc")); fence_(h, (float(P0(-.8, 0)[0]), float(P0(-.8, 0)[2])), (float(P0(.95, 0)[0]), float(P0(.95, 0)[2])), g - .3, g + 1.2)
 def jnc(h):
-    """JNC 자연화장품 모퉁이 4층(8942·8943): 연둣빛 띠와 큰 유리, 줄무늬 차양 두 면"""
-    q, w, s = bld(h, "S", -315.95, -321.2, [(-323.8, 70.15), (-325.55, 74.25), (-316.0, 78.9), (-315.1, 76.6), (-314.95, 74.4)], 12.2, ("#e3eae4", "stucco"), sc=("#c9cfc8", "stucco"), more=[(-322.5, 67.4), (-324.7, 72.2)], par=.4, roof="#3f9f72", capcol="#5fb87a"); D = h.W.D; gn = M("#2f8a5c", "plain"); lg = "#5fc08a"
+    """JNC 자연화장품 모퉁이 4층(8942): 연둣빛 띠와 큰 유리, 줄무늬 차양 두 면"""
+    q, w = bld(h, "S", -315.95, -321.2, [(-323.8, 70.15), (-314.95, 74.4)], 12.2, ("#e3eae4", "stucco"), sc=("#c9cfc8", "stucco"), more=[(-322.5, 67.4)], par=.4, roof="#3f9f72", capcol="#5fb87a"); D = h.W.D; gn = M("#2f8a5c", "plain"); lg = "#5fc08a"
     for v in (q, w):
         L = v.L; [v.b(.0, L, y0, y1, .0, .45, M(lg, "stucco"), skip="b") for y0, y1 in ((3.95, 4.15), (7.05, 7.25), (9.7, 9.9), (11.9, 12.3))]; v.b(.0, L, 2.6, 3.95, .0, .3, gn, skip="b"); v.b(.0, L, 4.2, 6.95, .0, .05, M("#8fc9a0", "stucco"), skip="b"); v.aw(-.1, L + .1, 1.95, 2.6, 1.55, "#3f8a6c", stripe="#dfe9dc", fall=.0); v.b(.0, L, .0, 2.6, .0, .04, "#2a3a34", skip="b"); v.gl(.3, L - .3, .3, 2.4, back="#4a5650", n=3, z=.06)
         for lo in (7.35, 9.95): v.b(.35, L - .35, lo, lo + 1.75, .0, .05, "#e6eae8", skip="b"); v.gl(.4, L - .4, lo + .05, lo + 1.7, back="#a9b6b2", n=3, z=.06, sash="silver")
@@ -215,5 +215,5 @@ def jnc(h):
         v.fe(a, b + .3, 1.85, -.3, 1.0)
     for a in np.arange(2.0, w.L - .4, .28): w.b(a, a + .2, .5, 1.6, 1.0, 1.3, ("#a83a5a", "#5a3a4a", "#c9b9a4", "#6a2f3a", "#8a8f98", "#d9cfc4", "#3a3440")[int(rg.integers(7))], skip="")
     w.b(1.9, w.L - .3, 1.6, 1.65, 1.1, 1.2, "#9a9da0", skip=""); w.fe(1.9, w.L - .3, 1.3, -.3, 1.4)
-    L = s.L; s.b(.0, L, 2.6, 3.6, .0, .3, "#e6e2d6", skip="b"); s.gl(.3, L - .3, .3, 2.4, back="#5a5a56", n=2, z=.05); [s.w(.5, L - .5, lo, lo + 1.6, n=3, fc="#e6e8e6", gl="#8fa3a4") for lo in (4.3, 7.2, 9.9)]
+    import dapdong_w16n as N6; N6.beer(h, -21.24)      # 옆집(8943) 크림생맥주집은 166번길 사진으로
 def houses(h): young(h); lavender(h); mineo(h); mask(h); eve(h); daejeon(h); hyun(h); seaside(h); youth(h); boutique(h); recipe(h); audio(h); kongjwi(h); jnc(h)

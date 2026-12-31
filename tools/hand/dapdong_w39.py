@@ -22,6 +22,7 @@ def build():
     lot = Pg([(-188.4, 21), (-171.2, 21), (-170.4, 42.6), (-173.6, 42.75), (-181.6, 43.1), (-186.8, 43.3)]); lots = Pg([(-187.0, 53.2), (-185.0, 80.6), (-202.0, 82.6), (-203.2, 71.2), (-210.8, 69.8), (-210.8, 54.6)])
     sett = Pg([(-174.0, 42.7), (-174.8, zc(-174.8) - RW - .4), (-182.4, zc(-182.4) - RW - .4), (-181.6, 43.05)])
     A("sett", J.intersection(warm), col="#a3a7aa", mat="slab", lift=.0)
+    import dapdong_w16 as E6; s6 = Pg([E6.X(4, .95), E6.X(22, .95), E6.X(22, 5.9), E6.X(4, 5.9)]).intersection(J).difference(Point(*C).buffer(10.1, 48)); A("sett", s6, col="#9aa1a4", mat="slab", lift=.0)      # 166번길의 짙은 판돌 찻길
     rg = lambda r0, r1: Point(*C).buffer(r1, 48).difference(Point(*C).buffer(r0, 48)); dark = unary_union([rg(3.3, 3.75), rg(6.3, 6.8), rg(9.6, 10.1), Point(-319.6, 56.2).buffer(2.6, 32).difference(Point(-319.6, 56.2).buffer(2.15, 32))])
     j = J.difference(road.buffer(.4)).difference(warm); A("stone", dark.intersection(j), col="#70747a", mat="slab", lift=.0); A("stone", j.difference(dark), col="#c6b09a", mat="slab", lift=.0)
     A("stone", LN.difference(nw), col="#a59c92", mat="sq30", lift=.02); A("lot", lot, col="#a3a19b", mat="asph2", lift=.0); A("lot", lots, col="#a09f9a", mat="asph2", lift=.0); A("sett", sett, col="#a7adb1", mat="slab", lift=.01)
