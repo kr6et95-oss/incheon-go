@@ -51,14 +51,14 @@ export async function setupField(ctx) {
     h(s) { const k = Math.round(s / 2); if (!this.H.has(k)) { const q = this.L.at(k * 2), near = this.H.get(k - 1) ?? this.H.get(k + 1) ?? this.g.at[1]; this.H.set(k, grid.dropAt(q[0], q[1], near)); } return this.H.get(k); }
     y(s) { const k = Math.floor(s / 2), f = s / 2 - k, a = this.h(k * 2), b = this.h(k * 2 + 2); return a + (b - a) * f; }
     put() { const B = this.B, a = this.L.at(this.s), b = this.L.at(this.s - 8.35), ya = this.y(Math.min(this.L.L, this.s - 2.6)), yb = this.y(Math.max(0, this.s - 8.35)), fx = a[0] - b[0], fz = a[1] - b[1], l = Math.hypot(fx, fz) || 1; B.g.rotation.y = Math.atan2(-fx / l, -fz / l); B.g.rotation.x = Math.atan2(ya - yb, 5.75); B.g.position.set(a[0], ya + Math.sin(B.g.rotation.x) * 2.6, a[1]); this.f = [fx / l, fz / l]; }
-    call(info) { this.want = info; if (this.st === "none") this.t = Math.min(this.t, 1.2); }
+    call(info) { this.want = info; this.called = null; if (this.st === "none") this.t = Math.min(this.t, 1.2); }
     async spawn(info, s = 0) { this.st = "load"; this.bus = info; try { const B = await modelOf(info); if (dead) return; if (stops.some((o) => o !== this && o.B === B && o.st !== "none")) { this.st = "none"; this.bus = null; this.t = 6; return; } this.B = B; this.s = s; this.v = s ? 0 : 8; this.k = s ? 1 : 0; this.st = s ? "open" : "come"; this.t = 0; this.put(); doors(B, this.k); G.add(B.g); } catch (e) { console.warn("버스를 부르지 못했어요", e); this.st = "none"; this.bus = null; this.t = 20; } }
     drop() { this.B?.g.removeFromParent(); this.B = this.bus = null; this.st = "none"; this.t = 9 + Math.random() * 10; }
     ahead() {   // 앞에 사람(나)이 서 있으면 멈춰요
       const a = this.L.at(this.s), dx = me.pos.x - a[0], dz = me.pos.z - a[1], u = dx * this.f[0] + dz * this.f[1], w = Math.abs(dx * -this.f[1] + dz * this.f[0]); return u > -0.5 && u < 9 && w < 1.55 ? Math.max(0, u - 2) : 1e9; }
     tick(dt) {
       this.t += this.st === "none" ? -dt : dt; const near = this.q.d < 95;
-      if (this.st === "none") { if (this.t <= 0 && this.list.length && (this.want || (near && !ctx.low))) { const info = this.want || this.list[this.n++ % this.list.length]; if (this.want) this.want = null; this.spawn(info); } return; }
+      if (this.st === "none") { if (this.t <= 0 && this.list.length && (this.want || (near && !ctx.low))) { const info = this.want || this.list[this.n++ % this.list.length]; this.called = this.want; this.want = null; this.spawn(info); } return; }
       if (this.st === "load" || !this.B) return;
       if (this.st === "come") { const d = Math.min(this.L.S - this.s, this.ahead()), vt = Math.min(8.5, Math.sqrt(2 * 1.5 * Math.max(0, d))); this.v += Math.max(-6 * dt, Math.min(1.4 * dt, vt - this.v)); this.s = Math.min(this.L.S, this.s + Math.max(this.v, d > 0.06 ? 0.12 : 0) * dt); this.put(); if (this.L.S - this.s < 0.05) { this.st = "open"; this.t = 0; this.v = 0; if (this.q.d < 30) ctx.sound("chime"); } }
       else if (this.st === "open") { this.k += (1 - this.k) * Math.min(1, dt * 3.2); doors(this.B, this.k); const wait = this.want === this.bus || this.boarding ? 1e9 : this.q.d < 14 ? 13 : 5; if (this.t > (this.stay ?? wait) && !this.boarding) { this.st = "go"; this.t = 0; this.stay = undefined; this.want = this.want === this.bus ? null : this.want; } }
@@ -99,7 +99,7 @@ export async function setupField(ctx) {
       if (g.kind === "rail") return q.d < g.r ? setAct(g.inside ? `💳 ${g.name}역 개찰구로 들어가기` : `🚉 ${g.name}역으로 들어가기`, () => railIn(g)) : setAct(null);
       const s = stops.find((x) => x.q === q); if (!s || q.d > 11) return setAct(null);
       if (s.st === "open" && s.bus && Math.hypot(me.pos.x - s.door[0], me.pos.z - s.door[1]) < 10) return setAct(`🚌 ${s.bus.ref}번 버스 타기 (앞문)`, () => board(s));
-      setAct(s.want ? `🚏 ${s.want.ref}번을 기다려요 · 바꾸기` : `🚏 ${g.name} · 버스 고르기`, () => busPick(s));
+      const c = s.st === "load" || s.st === "come" ? s.called : null; setAct(s.want ? `🚏 ${s.want.ref}번을 기다려요 · 바꾸기` : c ? `🚌 ${c.ref}번이 오고 있어요 · 바꾸기` : `🚏 ${g.name.replace(/\(.*?\)/g, "")} · 버스 고르기`, () => busPick(s));
     },
     free() { dead = true; ui.remove(); G.removeFromParent(); uBus.value.set(1e6, 1e6, 1e6, 1e6); for (const q of gates) { q.mark.material.map.dispose(); q.mark.material.dispose(); } for (const p of models.values()) p.then((b) => b.free()).catch(() => {}); models.clear(); },
   };

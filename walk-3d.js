@@ -21,7 +21,7 @@ import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261229-w4
 import { loadScreen, painted } from "./load-screen.js?v=20261228-w397";   // 가는 길 화면
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
 import { createNote } from "./walk-note.js?v=20261227-w378";
-import { FIELD, exitSpot, laneFree } from "./field-gates.js?v=20261231-w442";   // 걷는 동네와 대중교통이 만나는 자리(진짜 역 문·정류장)
+import { FIELD, exitSpot, laneFree } from "./field-gates.js?v=20261231-w443";   // 걷는 동네와 대중교통이 만나는 자리(진짜 역 문·정류장)
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, lodFor, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261228-w406";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -1715,6 +1715,7 @@ function updateCoach(t, keyMove, dt) {
     const { ring, arrow } = tapMark.userData, k = (t * 1.4) % 1;
     ring.scale.setScalar(1 + k * 0.5); ring.material.opacity = 0.9 * (1 - k);
     arrow.position.y = 1.4 + Math.abs(Math.sin(t * 4)) * 0.5;
+    arrow.visible = camera.position.distanceTo(tapMark.position) > 4.2;   // 카메라가 화살표에 바싹 붙으면 화면이 온통 노래지지 않게
   }
   updateLastHint(t, dt);
   if (!coach) return;
