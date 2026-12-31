@@ -373,7 +373,7 @@
     rideEl.innerHTML = `<div class="ride-pillar l"></div><div class="ride-pillar r"></div><div class="ride-roof"></div>
       <div class="ride-sign"><b class="ride-badge"></b><span class="ride-next"></span></div>
       <div class="ride-dash"><ol class="ride-strip"></ol><div class="ride-bar"><i></i></div><p class="ride-stat"></p>
-        <div class="ride-btns"><button type="button" data-ride="tap">💳 카드 찍기</button><button type="button" data-ride="bell">🔔 하차벨</button><button type="button" data-ride="off">🚪 내리기</button><button type="button" data-ride="sit">💺 앉기</button><button type="button" data-ride="front">👀 앞</button><button type="button" data-ride="cab" hidden>🌄 전망</button><button type="button" data-ride="view">🎥 밖에서 보기</button><button type="button" data-ride="speed">⏩ 빠르게</button><button type="button" data-ride="stop" title="그만 타기">✕</button></div></div>
+        <div class="ride-btns"><button type="button" data-ride="tap">💳 카드 찍기</button><button type="button" data-ride="bell">🔔 하차벨</button><button type="button" data-ride="off">🚪 내리기</button><button type="button" data-ride="sit">💺 앉기</button><button type="button" data-ride="front">👀 앞</button><button type="button" data-ride="cab" hidden>🌄 전망</button><button type="button" data-ride="view">🎥 밖에서</button><button type="button" data-ride="speed">⏩ 빠르게</button><button type="button" data-ride="stop" title="그만 타기">✕</button></div></div>
       <p class="ride-sight" hidden></p><div class="ride-fade"></div><div class="station-joy ride-joy"><i></i><b class="jl">↺</b><b class="jr">↻</b></div>
       <div class="ride-done glass" hidden></div>`;
     $("#app").append(rideEl);
@@ -666,7 +666,7 @@
     mapLabels(false); const mine0 = ride;
     (kind === "bus" ? import(`./transit-cabin.js?v=${VER}`) : loadStation()).then(() => { if (ride === mine0 && !ride.done) { window.IncheonCabin.show(rideEl, kind === "bus" ? "bus" : src.id === "incheon1" ? "icn1" : src.id === "incheon2" ? "icn2" : "metro", color, kind === "bus" ? src.ref : src.name, kind === "bus" ? 1 : CARS[src.id] || 6, !opt.walked, kind === "bus" ? { ref: src.ref, dest: `${src.stops[0][0]} ↔ ${src.stops[src.stops.length - 1][0]}`, stops: sideStops(src) } : { id: src.id, dir, names: src.stations.map((s) => s[0]), stops: EX ? trip.stops.map((s) => s.name) : null, toward: src.toward || "", now: i0, goal: ride.goal >= 0 ? src.stations.findIndex((s) => s[0] === ride.goalName) : -1, dest: opt.express ? EXPRESS[src.id]?.[dir > 0 ? "far" : "near"] : (dir > 0 && src.toward) || list[dir > 0 ? list.length - 1 : 0][0], num: 100 + ((i0 * 37 + i1 * 11) % 800) }); rideEl.classList.add("has-cabin"); rideEl.classList.remove("ride-wait"); window.IncheonCabin.setInfo?.(ride.sign?.[0] || "", ride.name); setCity(mine0); } }).catch(() => { /* 실내 없이 창틀만 */ });
     close(); if (kind === "bus") showBus(src); else setOn(true, false);
-    const ui = rideUi(); ui.hidden = false; ui.classList.remove("outside"); ui.classList.add("ride-wait"); setTimeout(() => ui.classList.remove("ride-wait"), 7000); $('[data-ride="view"]', ui).textContent = "🎥 밖에서 보기"; ui.style.setProperty("--c", color); $(".ride-done", ui).hidden = true; $(".ride-sight", ui).hidden = true; $(".ride-dash", ui).hidden = false; $(".ride-sign", ui).hidden = false;
+    const ui = rideUi(); ui.hidden = false; ui.classList.remove("outside"); ui.classList.add("ride-wait"); setTimeout(() => ui.classList.remove("ride-wait"), 7000); $('[data-ride="view"]', ui).textContent = "🎥 밖에서"; ui.style.setProperty("--c", color); $(".ride-done", ui).hidden = true; $(".ride-sight", ui).hidden = true; $(".ride-dash", ui).hidden = false; $(".ride-sign", ui).hidden = false;
     $(".ride-badge", ui).textContent = name; $('[data-ride="speed"]', ui).textContent = "⏩ 빠르게"; ui.dataset.kind = kind; ui.classList.toggle("need-tap", !opt.tapped);
     document.body.classList.add("transit-riding"); $('[data-ride="sit"]', ui).textContent = "💺 앉기";
     { const mine = ride; loadLive().then((L) => { if (ride === mine && !mine.done && !mine.outside) { const Y = window.IncheonSky, ph = () => Y?.phase() || "day"; let was = ph(); L.cityWalls(true, was); Y?.rideDress(map); mine.offSky = Y?.on(() => { const p = ph(); if (ride !== mine || mine.done || p === was) return; was = p; L.cityWalls(false); L.cityWalls(true, p); }); } }).catch(() => { /* 창밖 건물에 창문이 없어도 괜찮아요 */ }); }   // 창밖 도시의 건물에 창문을 입혀요
@@ -851,14 +851,14 @@
   function setOutside(want) {   // 차 안 ↔ 밖
     if (want) { document.body.classList.remove("ride-own"); window.dispatchEvent(new CustomEvent("incheon-go:ride-own", { detail: false })); if (ride) ride.own = false; }
     const R = ride, b = $('[data-ride="view"]', rideEl); if (!R || R.done || Boolean(R.outside) === want || R.viewing) return;
-    if (!want) { R.outside?.stop(); R.outside = null; rideEl.classList.remove("outside"); b.textContent = "🎥 밖에서 보기"; try { map.setVerticalFieldOfView?.(rideFov()); } catch { /* 그대로 */ } return; }
+    if (!want) { R.outside?.stop(); R.outside = null; rideEl.classList.remove("outside"); b.textContent = "🎥 밖에서"; try { map.setVerticalFieldOfView?.(rideFov()); } catch { /* 그대로 */ } return; }
     if (R.out) return;
     R.viewing = true; b.textContent = "불러오는 중…";
     loadLive().then((L) => {
-      R.viewing = false; if (ride !== R || R.done) return; if (R.out) { b.textContent = "🎥 밖에서 보기"; return; } b.textContent = "💺 차 안으로"; rideEl.classList.add("outside"); try { map.setVerticalFieldOfView?.(R.fov0); } catch { /* 그대로 */ }
+      R.viewing = false; if (ride !== R || R.done) return; if (R.out) { b.textContent = "🎥 밖에서"; return; } b.textContent = "💺 차 안으로"; rideEl.classList.add("outside"); try { map.setVerticalFieldOfView?.(R.fov0); } catch { /* 그대로 */ }
       const d = R.kind === "rail" ? Math.sign(locate(R.lineTr, trackAt(R.tr, Math.min(R.tr.len, R.s + 60))).s - locate(R.lineTr, trackAt(R.tr, Math.max(0, R.s - 60))).s) || 1 : 1;
       R.outside = L.ridden.start({ kind: R.kind, line: R.kind === "rail" ? R.src : null, color: R.color, name: R.name, pts: R.tr.pts, len: R.tr.len, dir: d, stops: R.stops.map((sp) => [sp.name, sp.s]) });
-    }).catch((e) => { console.warn("밖에서 보기:", e); R.viewing = false; b.textContent = "🎥 밖에서 보기"; rideSign("바깥 모습을 불러오지 못했어요", "인터넷을 확인하고 다시 눌러 주세요"); });
+    }).catch((e) => { console.warn("밖에서 보기:", e); R.viewing = false; b.textContent = "🎥 밖에서"; rideSign("바깥 모습을 불러오지 못했어요", "인터넷을 확인하고 다시 눌러 주세요"); });
   }
   function quitRide() { if (ride && !ride.done) { rumble(0); endRide(); } }   // 그만 타기(기록 없이 나가요)
   function rideDone() {
