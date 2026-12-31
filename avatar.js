@@ -197,7 +197,7 @@ function npcMake(cfg, adult, detail = "npc", extra = null, pin = false) {
     if (m.emissive && m.emissiveIntensity * (m.emissive.r + m.emissive.g + m.emissive.b) > 0.6) col.lerp(new THREE.Color("#ffffff"), 0.3);   // 빛나는 것만 밝게
     const n = geom.attributes.position.count, cs = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { cs[i * 3] = col.r * (paint ? paint.getX(i) : 1); cs[i * 3 + 1] = col.g * (paint ? paint.getY(i) : 1); cs[i * 3 + 2] = col.b * (paint ? paint.getZ(i) : 1); }
-    geom.setAttribute("color", new THREE.BufferAttribute(cs, 3)); if (detail === "crowd") geom.setAttribute("dye", new THREE.BufferAttribute(new Uint8Array(n).fill(m.userData.dye || 0), 1));
+    geom.setAttribute("color", new THREE.BufferAttribute(cs, 3)); if (detail !== "crowd") geom.setAttribute("feat", new THREE.BufferAttribute(new Uint8Array(n).fill(o.userData.feat ? 1 : 0), 1)); else geom.setAttribute("dye", new THREE.BufferAttribute(new Uint8Array(n).fill(m.userData.dye || 0), 1));
     const dbl = m.side === THREE.DoubleSide;
     if (!bucket.has(g)) bucket.set(g, [[], []]); bucket.get(g)[dbl ? 1 : 0].push(geom);
   });
@@ -286,7 +286,7 @@ const NO_MOVE = new THREE.Matrix4();
 function npcSkin(t) {
   if (t.skin) return t.skin; const L = [[], []];
   t.av.traverse((o) => { if (o.name !== "npcPart") return; const g = o.geometry, n = g.attributes.position.count, id = new Uint8Array(n * 4), w = new Uint8Array(n * 4), b = NPC_PARTS.indexOf(o.parent.name) + 1; for (let i = 0; i < n; i++) { id[i * 4] = b; w[i * 4] = 255; } g.setAttribute("skinIndex", new THREE.BufferAttribute(id, 4)); g.setAttribute("skinWeight", new THREE.BufferAttribute(w, 4, true)); L[o.material === npcMat ? 0 : 1].push(o); });
-  const geos = L.map((l) => { if (!l.length) return null; const g = mergeGeometries(l.map((o) => o.geometry)); l.forEach((o) => { o.geometry.dispose(); o.removeFromParent(); }); return g; });
+  const geos = L.map((l) => { if (!l.length) return null; const g = mergeGeometries(l.map((o) => o.geometry)); l.forEach((o) => { o.geometry.dispose(); o.removeFromParent(); }); if (g.attributes.feat) { g.userData.feat = g.attributes.feat.array; g.deleteAttribute("feat"); } return g; });
   t.skin = { rig: t.av, geos, inv: Array.from({ length: NPC_PARTS.length + 1 }, () => NO_MOVE), ball: new THREE.Sphere(new THREE.Vector3(0, 0.75, 0), 1.15) }; return t.skin;
 }
 // adult: 어른 몸 비율 (다리 길게·머리 작게). 아이는 false
@@ -317,7 +317,7 @@ export function buildNpc(cfg, adult = false, { env = null, pin = false } = {}) {
 // 멀리 있는 사람의 세모 줄이기: cell m 안에 모인 꼭짓점(같은 뼈·같은 색끼리만)을 한 점으로 모아요. 눈·입·옷 무늬는 색이 달라 그대로 남아요
 // shell: 머리카락·모자처럼 얇은 껍질(양면 재질)이면 안쪽 면은 빼요(겹치면 얼룩져요)
 export function coarse(g, cell, shell = false) {
-  const P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, S = g.attributes.skinIndex, I = g.index, n = P.count, id = new Int32Array(n), key = new Map(), sum = [], mid = new Map(), skip = new Uint8Array(n), limb = S?.array instanceof Uint16Array ? 7 : 255; let top = -1e9; if (shell && !S) { for (let i = 0; i < n; i++) top = Math.max(top, P.getY(i)); top -= .5; }
+  const P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, S = g.attributes.skinIndex, I = g.index, n = P.count, id = new Int32Array(n), key = new Map(), sum = [], mid = new Map(), skip = new Uint8Array(n), limb = S?.array instanceof Uint16Array ? 7 : 255, FT = g.userData.feat; let top = -1e9; if (shell && !S) { for (let i = 0; i < n; i++) top = Math.max(top, P.getY(i)); top -= .5; }
   if (shell) { for (let i = 0; i < n; i++) { const w = S ? S.getX(i) & limb : P.getY(i) > top ? 1 : 0; let m = mid.get(w); if (!m) mid.set(w, m = [0, 0, 0, 0]); m[0] += P.getX(i); m[1] += P.getY(i); m[2] += P.getZ(i); m[3]++; }
     for (let i = 0; i < n; i++) { const m = mid.get(S ? S.getX(i) & limb : P.getY(i) > top ? 1 : 0); skip[i] = N.getX(i) * (P.getX(i) - m[0] / m[3]) + N.getY(i) * (P.getY(i) - m[1] / m[3]) + N.getZ(i) * (P.getZ(i) - m[2] / m[3]) < 0 ? 1 : 0; } }
   else if (limb === 7) {   // 깃·소맷단처럼 얇은 천은 안쪽 면을 빼요(겉과 겹쳐 얼룩져요). 다리(0)·머리(2, 가닥진 머리카락)와 살(4번 물들임)은 그대로
@@ -325,7 +325,7 @@ export function coarse(g, cell, shell = false) {
     for (let i = 0; i < n; i++) { const w = S.getX(i); if (!(w & 7) || (w & 7) === 2 || w >> 7 === 4) continue; const m = mid.get(w & 7), dx = P.getX(i) - m[0] / m[2], dz = P.getZ(i) - m[1] / m[2]; if (N.getX(i) * dx + N.getZ(i) * dz < -.6 * Math.hypot(dx, dz)) skip[i] = 1; } }
   for (let i = 0; i < n; i++) {
     const x = P.getX(i), y = P.getY(i), z = P.getZ(i), nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i), r = C.getX(i), q = C.getY(i), b = C.getZ(i), w = S ? S.getX(i) : 0;
-    const ce = limb !== 7 ? cell : w >> 3 === 56 && (w & 7) === 2 ? cell * .8 : (w & 7) === 2 && !shell && w >> 7 !== 4 ? cell * .3 : w >> 3 === 0 ? cell * .55 : cell;   // 머리카락(56)은 조금 곱게, 눈·눈썹·입·안경·단추·신발끈은 작아서 더 곱게
+    const ce = limb !== 7 ? (FT?.[i] ? cell * .4 : cell) : w >> 3 === 56 && (w & 7) === 2 ? cell * .8 : (w & 7) === 2 && !shell && w >> 7 !== 4 ? cell * .3 : w >> 3 === 0 ? cell * .55 : cell;   // 머리카락(56)은 조금 곱게, 눈·눈썹·입·안경·단추·신발끈은 작아서 더 곱게
     const k = `${Math.round(x / ce)},${Math.round(y / ce)},${Math.round(z / ce)},${w},${Math.round(r * 40)},${Math.round(q * 40)},${Math.round(b * 40)}${skip[i] ? "i" : ""}`; let u = key.get(k); if (u === undefined) { u = sum.length; key.set(k, u); sum.push([0, 0, 0, 0, 0, 0, r, q, b, w, 0]); }
     const a = sum[u]; a[0] += x; a[1] += y; a[2] += z; a[3] += nx; a[4] += ny; a[5] += nz; a[10]++; id[i] = u;
   }
@@ -680,7 +680,7 @@ const G = {
   buckle: () => geo("buckle", () => rbox(0.03, 0.018, 0.008, 0.003)),
   pouch: () => geo("pouch", () => rbox(0.13, 0.105, 0.05, 0.02)),
   ring: () => geo("ring", () => new THREE.TorusGeometry(0.05, 0.0055, 8, 28)),
-  sqRing: () => geo("sqRing", () => new THREE.TorusGeometry(0.068, 0.006, 6, 4).rotateZ(Math.PI / 4).scale(1.12, 0.9, 1)),   // 네모: 마름모를 먼저 돌린 뒤 납작하게 (평행사변형 안 되게)
+  sqRing: () => geo("sqRing", () => new THREE.TorusGeometry(0.068, 0.0055, 6, 4).rotateZ(Math.PI / 4).scale(0.98, 0.86, 1)),   // 네모: 마름모를 먼저 돌린 뒤 납작하게 (평행사변형 안 되게)
   lensDisc: () => geo("lensDisc", () => new THREE.CircleGeometry(0.049, 28)),
   shadow: () => geo("shadow", () => new THREE.CircleGeometry(0.3, 24).rotateX(-Math.PI / 2)),
   star: () => geo("star", () => { const s = new THREE.Shape(); for (let k = 0; k < 10; k++) { const r = k % 2 ? 0.026 : 0.06, a = (k / 10) * Math.PI * 2 + Math.PI / 2; (k ? s.lineTo : s.moveTo).call(s, Math.cos(a) * r, Math.sin(a) * r); } return new THREE.ShapeGeometry(s); }),
@@ -1009,7 +1009,7 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
   if (!(c.hair === 1 || c.hair === 2 || c.hair === 4 || c.hat === 4)) for (const sx of [-1, 1]) { const e = add(G.ear(), skin, hc, (HA - 0.002) * sx, -0.018, -0.004); e.rotation.z = -0.15 * sx; add(G.earIn(), skinDeep, e, 0.009 * sx, 0, 0.002); }
   // 얼굴: 조각마다 두 눈·두 볼을 한 덩어리로 (avatar-keeper.js FACE)
   const faceC = (name, g, m, x, y, out, rz, sx, sy) => { const o = new THREE.Mesh(faceGeo(name, g, x, y, out, rz, sx, sy), m); o.castShadow = false; hc.add(o); return o; };   // 안경테: 곡면에 맞춰 휘어요
-  const face = (n, f, m) => { const o = add(k$("face:" + n, f), m, hc); o.castShadow = false; return o; };
+  const face = (n, f, m) => { const o = add(k$("face:" + n, f), m, hc); o.castShadow = false; o.userData.feat = 1; return o; };   // feat: 멀어져도 표정이 뭉개지지 않게 곱게 줄여요(coarse)
   const lashM = M("#2a1712", { roughness: 0.45 }), dark = c.skin / (SKIN.length - 1), E = c.eyes;
   face("nose", () => FACE.nose(sg), skinDeep);
   const eyesOpen = [], eyesShut = [];                                           // 눈 깜빡임: 뜬 눈 조각들 ↔ 감은 눈 선 (animateAvatar)
@@ -1031,7 +1031,7 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
     const fm = c.glasses === 3 ? ink : M("#2f2f38", { roughness: 0.3, metalness: 0.35 });
     // 테는 눈을 넉넉히 두르고 얼굴에 바짝, 바깥 끝에서 귀까지 다리, 가운데 코다리
     const lensM = c.glasses === 3 ? M("#15171c", { roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.9 }) : null, ends = [];
-    const half = c.glasses === 2 ? 0.054 : 0.05;
+    const half = c.glasses === 2 ? 0.047 : 0.05;
     for (const sx of [-1, 1]) {   // 테·알을 머리 곡면에 맞춰 휘어요: 옆에서 봐도 얼굴에서 떠 보이지 않게
       if (lensM) faceC(`lens${sx}`, G.lensDisc(), lensM, EYE[0] * sx, GY, 0.011);
       faceC(`gring${c.glasses}`, c.glasses === 2 ? G.sqRing() : G.ring(), fm, EYE[0] * sx, GY, 0.012);
