@@ -189,6 +189,7 @@ def main(s, base):
             g = g.simplify(.05); a_ += g.area
             for t in shapely.constrained_delaunay_triangles(g).geoms: v = np.array(t.exterior.coords)[:3]; y = [float(G_[int(np.clip((z - bb[1] + 10) / q_, 0, G_.shape[0] - 1)), int(np.clip((x - bb[0] + 10) / q_, 0, G_.shape[1] - 1))]) - .03 for x, z in v]; V_ = np.c_[v[:, 0], y, v[:, 1]]; nn = np.cross(V_[1] - V_[0], V_[2] - V_[0]); max(y) < 900 and rim.append(np.r_[(V_ if nn[1] > 0 else V_[::-1]).ravel(), col])
         print("지붕 밑 빈 땅 메움 %.1f m2" % a_)
+    Zc = Z.buffer(.3, join_style=2).buffer(-.3, join_style=2).buffer(-.03); shapely.prepare(Zc); n0 = len(rim); rim = [v for v in rim if not (v[13] and Zc.contains(Point(v[[0, 3, 6]].mean(), v[[2, 5, 8]].mean())))]; n0 - len(rim) and print("맞붙은 두 구역 사이 실틈에 선 마구리 벽을 걷음", n0 - len(rim))      # 구역끼리 맞닿은 줄에 벽이 서서 길을 가리는 일을 막아요
     np.savez_compressed(os.path.join(HERE, f"rim_{s}.npz"), r=np.array(rim, np.float32)); fxs = [f for f in (getattr(importlib.import_module(m), "old_fix", None) for m in ZONES[s]) if f]; fx = lambda js, e, I: ([f(js, e, I) for f in fxs], e.update(still=stood))
     ZK = unary_union(KILLED + [Polygon()])
     for f in S[s]["extra"]: extras(os.path.join(W if f in S[s]["solid"] else base, f + ".glb"), os.path.join(W, f + ".glb"), Z, fx if "movers" in f else None, unary_union([Z, ZK] + [Polygon(q_) for m_ in ZONES[s] for q_, _ in getattr(importlib.import_module(m_), "GONE", ())]))

@@ -181,7 +181,7 @@ def shops(h):
     BL = [((887, 454), "#4a4b4d", "rib", 7.3, 1), ((875, 458), "#8f8a80", "stucco", 9.6, 1), ((867, 457), "#8d7f70", "stucco", 6.6, 1), ((854, 461), "#8a4a38", "brick", 6.6, 1), ((836, 462), "#a89f90", "stucco", 9.8, 1), ((825, 463), "#b5a894", "stucco", 9.8, 1), ((873, 475), "#b9b4a6", "stucco", 6.4, 1), ((862, 480), "#8a4a3a", "brick", 6.6, 1), ((855, 479), "#9a9084", "stucco", 6.4, 1), ((847, 479), "#9a9084", "stucco", 6.4, 1), ((838, 478), "#8f8474", "stucco", 6.4, 1), ((830, 479), "#9a9084", "stucco", 9.4, 1), ((822, 479), "#a59a88", "stucco", 6.4, 1)]
     row = {-1: [], 1: []}
     for q, c, m, hh, _ in BL:
-        p = GP(*q); g = max(polys(p.difference(cut)), key=lambda v: v.area); wallp(h, list(g.exterior.coords)[:-1], -20.4, -19.0 + hh, wm(c, m), "#8b8c84"); s = -1 if q[1] < 466 else 1
+        p = GP(*q); g = max(polys(p.difference(cut) if q != (822, 479) else p.difference(cut).difference(Polygon([(-213.6, 19.75), (-212.86, 19.75), (-211.3, 20.95), (-211.3, 22.9), (-213.6, 22.9)]))), key=lambda v: v.area); wallp(h, list(g.exterior.coords)[:-1], -20.4, -19.0 + hh, wm(c if q != (822, 479) else "#cdd3d8", m), "#8b8c84"); s = -1 if q[1] < 466 else 1
         e = [(Point(v).x, Point(v).y) for v in p.exterior.coords]; ux, uz = tE; u = [(a - C(850.)[0]) * ux + (b - C(850.)[1]) * uz + 850 for a, b in p.intersection(cut).exterior.coords]; row[s].append((min(u), max(u), c, m, hh))
     row[1].append((878.4, 890.7, "#dedcd5", "stucco", 5.7))
     # 벽 줄: 가게 자리만 비우고(높이 2.4 까지) 위는 벽, 어두운 위층 창
