@@ -2,8 +2,8 @@
 // openAvatarEditor() → 저장하면 { code, walkAs }, 닫으면 null. 저장하면 'incheon-go:avatar' 알림이 가요(avatar.js).
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { buildAvatar, disposeAvatar, animateAvatar, decode, encode, lanternCfg, randomCfg, progress, lockOf, myAvatar, saveMyAvatar,
-  OPTIONS, SKIN, HAIR_COL, PAL, PAL_NAMES } from "./avatar.js?v=20261228-w406";
+import { buildAvatar, disposeAvatar, animateAvatar, lightPin, decode, encode, lanternCfg, randomCfg, progress, lockOf, myAvatar, saveMyAvatar,
+  OPTIONS, SKIN, HAIR_COL, PAL, PAL_NAMES } from "./avatar.js?v=20261231-w444";
 
 const TABS = [
   ["face", "😊 얼굴"], ["hair", "💇 머리"], ["clothes", "👕 옷"], ["items", "🎒 소품"], ["walk", "🚶 걷기"],
@@ -46,7 +46,7 @@ export function openAvatarEditor({ colorIdx = 5, teacher = false, title = "🧑 
   scene.add(floor);
   const camera = new THREE.PerspectiveCamera(28, 1, 0.05, 20);
   let av = null, raf = 0, last = performance.now() / 1000, t0 = last;
-  const rebuild = () => { const old = av; av = buildAvatar(state.cfg); av.rotation.y = state.yaw; scene.add(av); if (old) { av.userData.phase = old.userData.phase; disposeAvatar(old); } };
+  const rebuild = () => { const old = av; av = buildAvatar(state.cfg); av.rotation.y = state.yaw; scene.add(av); lightPin(av, state.prog?.walk || 0); if (old) { av.userData.phase = old.userData.phase; disposeAvatar(old); } };
   const size = () => {
     const r = canvas.parentElement.getBoundingClientRect(), w = Math.max(10, r.width), h = Math.max(10, r.height);
     renderer.setSize(w, h, false); camera.aspect = w / h;
@@ -79,7 +79,8 @@ export function openAvatarEditor({ colorIdx = 5, teacher = false, title = "🧑 
     const c = state.cfg;
     if (state.tab === "face") body.innerHTML = swatches("skin", "피부색", SKIN, SKIN_NAMES) + chips("eyes", "눈") + chips("mouth", "입") + chips("glasses", "안경");
     else if (state.tab === "hair") body.innerHTML = chips("hair", "머리 모양") + swatches("hairColor", "머리 색", HAIR_COL, HAIR_NAMES);
-    else if (state.tab === "clothes") body.innerHTML = chips("top", "윗옷") + swatches("topColor", "윗옷 색", PAL, PAL_NAMES) + chips("bottom", "아래옷") + swatches("bottomColor", "아래옷 색", PAL, PAL_NAMES) + swatches("shoes", "신발 색", PAL, PAL_NAMES);
+    else if (state.tab === "clothes") body.innerHTML = chips("top", "윗옷") + swatches("topColor", "윗옷 색", PAL, PAL_NAMES) + chips("bottom", "아래옷") + swatches("bottomColor", "아래옷 색", PAL, PAL_NAMES) + swatches("shoes", "신발 색", PAL, PAL_NAMES)
+      + `<p class="av-note">🏮 가슴에 단 작은 초롱은 <b>기억등</b>이에요. 걸어 보기에서 기억 조각을 찾을수록 밝아져요. (지금 ${state.prog?.walk || 0}개)</p>`;
     else if (state.tab === "items") body.innerHTML = chips("hat", "모자") + (c.hat && c.hat !== 3 && c.hat !== 5 && c.hat !== 7 ? swatches("hatColor", "모자 색", PAL, PAL_NAMES) : c.hat === 3 || c.hat === 5 ? swatches("hatColor", "모자 띠 색", PAL, PAL_NAMES) : "")
       + chips("back", "가방") + chips("hand", "손에 든 것") + (c.back || c.hand === 2 ? swatches("backColor", c.back ? "가방·깃발 색" : "깃발 색", PAL, PAL_NAMES) : "")
       + `<p class="av-note">🔒 잠긴 꾸미기는 카드·기억 조각·미션을 모으면 열려요. 눌러 보면 방법이 나와요.</p>`;

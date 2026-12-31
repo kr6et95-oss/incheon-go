@@ -3,7 +3,7 @@
 //   숨쉬기·두리번거리기·손짓은 셰이더가 만들어서 아무도 굳어 있지 않아요. 걷는 사람은 뼈대를 움직여요(걸음은 gait.js). 내 손만 따로 빚은 모형(hand.bin)이에요.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { buildNpc, buildNpcStatic, npcCfg, npcLod, poseWalk, strideOf, folkPatch, FOLK_NOW, DEFAULT, PAL, HAIR_COL, SKIN } from "./avatar.js?v=20261228-w406";
+import { buildNpc, buildNpcStatic, npcCfg, npcLod, poseWalk, strideOf, folkPatch, FOLK_NOW, DEFAULT, PAL, HAIR_COL, SKIN } from "./avatar.js?v=20261231-w444";
 const V = new URL(import.meta.url).search, D = new Map();
 try {
   const buf = await (await fetch(new URL(`./data/hand.bin${V}`, import.meta.url), { signal: AbortSignal.timeout?.(20000) })).arrayBuffer(), n = new DataView(buf).getUint32(4, true), o = 8 + n;

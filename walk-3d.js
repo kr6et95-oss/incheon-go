@@ -21,8 +21,8 @@ import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261229-w4
 import { loadScreen, painted } from "./load-screen.js?v=20261228-w397";   // 가는 길 화면
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
 import { createNote } from "./walk-note.js?v=20261227-w378";
-import { FIELD, exitSpot, laneFree } from "./field-gates.js?v=20261231-w443";   // 걷는 동네와 대중교통이 만나는 자리(진짜 역 문·정류장)
-import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, lodFor, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261228-w406";
+import { FIELD, exitSpot, laneFree } from "./field-gates.js?v=20261231-w444";   // 걷는 동네와 대중교통이 만나는 자리(진짜 역 문·정류장)
+import { buildAvatar, disposeAvatar, animateAvatar, lightPin, PIN_AIR, myAvatar, decode, buildNpc, npcLod, lodFor, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261231-w444";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // 해 그림자는 미추 둘레 네모 칸(약 90 m)에만 져요. 칸 끝에서 그림자가 칼로 자른 듯 끊기지 않게 가장자리 20 % 에서 서서히 옅어지게 해요.
@@ -4989,7 +4989,7 @@ function applyMyAvatar() {
   if (!LOW_POWER && !meAv.trail) { meAv.trail = makeTrail(); scene.add(meAv.trail); }
   let real;
   try { real = buildAvatar(decode(want)); } catch (err) { console.warn("아바타를 만들지 못했어요", err); meAv.on = false; meAv.code = ""; michu.scale.setScalar(1); michuShadow.visible = true; dropTrail(); return; }
-  real.scale.setScalar(PLAYER_SCALE);
+  real.scale.setScalar(PLAYER_SCALE); lightPin(real, window.IncheonWalk.foundTotal());   // 가슴의 기억등: 찾은 기억 조각만큼 밝아요
   real.traverse((o) => { if (o.isMesh) o.castShadow = o.name !== "avatar-shadow"; });
   meAv.depth = prepareAvatarDepth(real);
   meAv.carrier = new THREE.Group(); meAv.carrier.name = "carrier"; meAv.carrier.position.y = 1.05 / PLAYER_SCALE; meAv.carrier.scale.setScalar(1 / PLAYER_SCALE); real.add(meAv.carrier);
@@ -5415,7 +5415,7 @@ function onFriend(uid, d) {
     a.traverse((o) => { if (o.isMesh) o.castShadow = o.name !== "avatar-shadow"; });
     const q = p || { pos: new THREE.Vector3(+d.x || 0, +d.y || 0, +d.z || 0), yaw: +d.r || 0, spd: 0 };
     a.position.copy(q.pos); a.rotation.y = q.yaw; scene.add(a);
-    Object.assign(q, { av: a, key, name, sh: null }); together.peers.set(uid, q);
+    Object.assign(q, { av: a, key, name, sh: null }); together.peers.set(uid, q); lightFriend(uid);
   }
   together.peers.get(uid).data = d;
   if (together.guest && isHost(d)) guestNote("");
@@ -5500,9 +5500,11 @@ function shareMore(extra = null) {
   const key = JSON.stringify(social.mine); if (key === social.sentMore) return;
   social.sentMore = key; room.sendMore(social.mine);
 }
+// 친구의 기억등: 그 친구가 이곳에서 찾은 조각만큼 밝아요
+function lightFriend(uid) { const p = together.peers.get(uid), m = social.more.get(uid), bits = (v) => { let n = 0; for (v = Number(v) >>> 0; v; v &= v - 1) n++; return n; }; if (!p?.av || !m) return; const n = bits(m.f) + bits(m.g); lightPin(p.av, n, { of: Math.max(1, Math.min(world?.frags.length || 1, 60)), flash: p.lit !== undefined && n > p.lit }); p.lit = n; }
 function onMore(uid, m) {
   if (!m || typeof m !== "object") { social.more.delete(uid); if (world) updateCount(); return; }
-  social.more.set(uid, m);
+  social.more.set(uid, m); lightFriend(uid);
   const k = Number(m.k) || 0;
   if (k && social.lastK.get(uid) !== k) {
     social.lastK.set(uid, k);
@@ -5719,7 +5721,7 @@ function updateCount() {
 
 function collect(f) {
   f.taken = true; markFound(f.owner || world.landId || world.id, f.spot);
-  f.group.userData.fly = 0; sound("correct");
+  f.group.userData.fly = 0; sound("correct"); if (meAv.av) lightPin(meAv.av, window.IncheonWalk.foundTotal(), { flash: true });
   const total = world.frags.length, got = world.frags.filter((x) => x.taken).length;
   world.done = got >= total;
   updateCount();
@@ -7093,6 +7095,7 @@ function frame(now) {
   michu.rotation.z = calm ? 0 : Math.sin(t * 1.7) * 0.06 + (t - me.bump < 0.4 ? Math.sin((t - me.bump) * 40) * 0.12 : 0);
   const footY = hopY !== null || fun.ride ? groundY : gh;
   michuShadow.position.set(me.pos.x, footY + 0.04, me.pos.z);
+  PIN_AIR.value = 0.3 + 0.7 * (fun.night || 0);
   if (michuPool) { const nk = fun.night || 0; michuPool.position.set(me.pos.x, footY + 0.05, me.pos.z); michuPool.visible = michuShadow.visible && nk > 0.03; michuPool.material.opacity = 0.75 * nk; }
   // 발밑 그림자·빛 웅덩이는 진짜 땅 높이(me.h)에: 내려앉는 동안(me.vh) 같이 공중에 뜨지 않게, 빛 웅덩이는 밤에만
   michuShadow.scale.setScalar(1 - bob * 0.6);

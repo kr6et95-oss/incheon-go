@@ -11,7 +11,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { CSS3DRenderer, CSS3DObject } from "three/addons/renderers/CSS3DRenderer.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { buildAvatar, disposeAvatar, animateAvatar, decode as decodeAvatar, myAvatar, lanternCfg, buildNpc } from "./avatar.js?v=20261228-w406";
+import { buildAvatar, disposeAvatar, animateAvatar, lightPin, PIN_AIR, decode as decodeAvatar, myAvatar, lanternCfg, buildNpc } from "./avatar.js?v=20261231-w444";
 
 const VER = new URL(import.meta.url).search || "";
 // 아트홀 모듈(hall-3d·hall-net)은 index.html 의 hall-3d.js 꼬리표(?v=)와 똑같은 주소로 불러와요.
@@ -340,7 +340,7 @@ export function makeAvatar(colorIdx, name, code, env = null, lite = false) {
   // 꾸민 아바타가 없으면 고른 색의 등불지기 망토·두건에 등불을 든 모습 (같은 몸이라 걷고 앉는 것도 같아요)
   const cfg = decodeAvatar(code) || lanternCfg(colorIdx, teacher);
   let root = null;
-  if (lite && !teacher) try { root = buildNpc(cfg, false, { env }); } catch (err) { console.warn(err); }   // 못 만들면 자세한 몸으로
+  if (lite && !teacher) try { root = buildNpc(cfg, false, { env, pin: true }); } catch (err) { console.warn(err); }   // 못 만들면 자세한 몸으로
   root = root || buildAvatar(cfg, { teacher, env });
   if (teacher) root.scale.setScalar(1.1);
   const label = makeLabel(name, teacher, "#" + base.getHexString()); label.position.y = teacher ? 1.5 : 1.55; root.add(label);
@@ -918,8 +918,8 @@ function dropAv(av) { if (av?.userData?.avatar) disposeAvatar(av); else av?.remo
 function makeMyAv() {
   const pos = myAv?.position.clone(), yaw = myAv?.rotation.y;
   if (myAv) dropAv(myAv);
-  myAv = makeAvatar(me.teacher ? TEACHER : me.color, me.nick || "나", myAvatar().code, hallEnv()); myAv.userData.label.visible = false; scene.add(myAv);
-  if (pos) { myAv.position.copy(pos); myAv.rotation.y = yaw; }
+  myAv = makeAvatar(me.teacher ? TEACHER : me.color, me.nick || "나", myAvatar().code, hallEnv()); myAv.userData.label.visible = false; scene.add(myAv); lightPin(myAv, window.IncheonWalk?.foundTotal?.() || 0);   // 기억등은 걸어 보기에서 찾은 조각만큼 밝아요
+  PIN_AIR.value = 0.9; if (pos) { myAv.position.copy(pos); myAv.rotation.y = yaw; }
 }
 window.addEventListener("incheon-go:avatar", (e) => {
   if (!room || !myAv) return;
