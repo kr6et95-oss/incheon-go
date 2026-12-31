@@ -1040,6 +1040,7 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
     for (const [k, sx] of [[0, -1], [1, 1]]) { const e = ends[k]; add(geo(`temple${c.glasses}${sx}`, () => tube([[e.x, e.y, e.z], [e.x + 0.03 * sx, e.y + 0.004, e.z - 0.04], [(HA + 0.004) * sx, -0.012, 0.02], [(HA + 0.002) * sx, -0.02, -0.03]], 0.0042, 16, 6)), fm, hc).castShadow = false; }
     const bz0 = onHead(new THREE.Object3D(), EYE[0] - half, GY + 0.004, 0.012).position;
     add(geo(`bridge${c.glasses}`, () => tube([[-bz0.x, bz0.y, bz0.z], [0, bz0.y + 0.003, bz0.z + 0.004], [bz0.x, bz0.y, bz0.z]], 0.004, 10, 6)), fm, hc).castShadow = false;
+    for (const o of hc.children) if (o.material === fm || o.material === lensM) o.userData.feat = 1;
   }
   // 머리카락: 머리 위 껍질 + 덩어리진 앞머리·옆머리·뒷머리
   const H = c.hair, hat = c.hat;

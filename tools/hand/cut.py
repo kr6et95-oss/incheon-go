@@ -203,6 +203,7 @@ def main(s, base):
     for f in S[s]["extra"]: extras(os.path.join(W if f in S[s]["solid"] else base, f + ".glb"), os.path.join(W, f + ".glb"), Z, fx if "movers" in f else None, unary_union([Z, ZK] + [Polygon(q_) for m_ in ZONES[s] for q_, _ in getattr(importlib.import_module(m_), "GONE", ())]))
     # 옛 바닥 경계 줄과 덮개(도려낸 자리의 것도 걷어요)
     ZE = unary_union([Z] + [Polygon(q_).buffer(.06) for q_, *_ in TRIMS.get(s, ())]); shapely.prepare(ZE)
+    if not os.path.exists(os.path.join(base, "edges.json")): print("바닥 경계 줄 없음"); return               # 배다리 장면에는 옛 바닥 경계 줄이 없어요
     J = json.load(open(os.path.join(base, "edges.json"))); k2, n2, p2, b2 = [], [], [], []; o = h = 0; gone = 0
     for k, n in zip(J["k"], J["n"]):
         a = np.array(J["p"][o * 4:(o + n) * 4]).reshape(-1, 4); o += n; bl = k[0] in (4, 5); H = J["b"][h * 4:(h + n) * 4] if bl else None; h += n if bl else 0; X = a.cumsum(0) * [.01, .01, .002, .002]; i = shapely.contains_xy(ZE, X[:, 0], X[:, 1])
