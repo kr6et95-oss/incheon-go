@@ -2338,7 +2338,7 @@ body.map-pick .mission-panel, body.map-pick .field-hud, body.map-pick .walk-hud 
   .hall-bar { flex-wrap: wrap; justify-content: center; width: max-content; bottom: 10px; }
   .hall-reacts { order: -1; flex-basis: 100%; justify-content: center; padding: 0 0 4px; border: 0; border-bottom: 1px solid var(--line); }
   .hall-btn { min-width: 42px; height: 40px; padding: 0 10px; font-size: 14px; }
-  .hall-reacts button { width: 42px; height: 40px; font-size: 21px; }
+  .hall-reacts button { flex: 1 1 0; min-width: 0; max-width: 42px; width: auto; height: 40px; padding: 0; font-size: 20px; }
   .hall-hint { bottom: 122px; font-size: 12px; }
   .hall-floats { bottom: 130px; }
   .hall-onair { top: 80px; font-size: 13px; padding: 7px 14px; }
@@ -2411,12 +2411,21 @@ body.map-pick .mission-panel, body.map-pick .field-hud, body.map-pick .walk-hud 
 .walk-act:hover { border-color: rgba(255,214,110,.9); }
 .walk-act[hidden] { display: none; }
 .walk-act:active { transform: scale(.97); }
-/* 👋 함께 걷기: 반응 이모지 막대 + 선생님 도구(📣 모두 모여 · 🎙 방송) — 왼쪽 아래 */
+/* 👥 함께 걷기: 선생님 도구(📣 모두 모여 · 🎙 방송) — 왼쪽 아래 */
 .walk-social { position: absolute; left: 14px; bottom: 64px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; z-index: 2; }
 .walk-social[hidden], .walk-lead[hidden] { display: none; }
 .walk-lead { display: flex; flex-wrap: wrap; gap: 8px; }
-.walk-reacts { padding: 2px 6px; border: 1px solid rgba(255,255,255,.14); border-radius: 999px; background: rgba(10,22,18,.8); box-shadow: 0 6px 18px rgba(0,0,0,.25); }
-.walk-reacts button { width: 38px; height: 40px; font-size: 21px; }
+/* 👋 몸짓·표정: 오른쪽 단추를 누르면 왼쪽으로 펼쳐지는 판 */
+.walk-emo { position: absolute; right: 14px; top: 314px; width: 42px; height: 42px; border: 1px solid rgba(255,255,255,.12); border-radius: 12px; background: rgba(10,22,18,.78); font-size: 20px; cursor: pointer; }
+.walk-emo:hover, .walk-emo.on { border-color: rgba(255,214,110,.8); }
+.walk-emotes { position: absolute; right: 66px; top: 264px; display: grid; grid-template-columns: repeat(5, 58px); gap: 4px; padding: 8px; border-radius: 18px; background: rgba(10,22,18,.86); z-index: 3; }
+.walk-emotes[hidden] { display: none; }
+.walk-emotes button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0 5px; border: 1px solid transparent; border-radius: 12px; background: none; color: var(--ink); font-size: 11px; font-weight: 600; line-height: 1.15; cursor: pointer; transition: transform .12s; }
+.walk-emotes button span { font-size: 23px; line-height: 1.15; }
+.walk-emotes button:hover { background: rgba(255,255,255,.09); }
+.walk-emotes button:focus-visible { border-color: rgba(255,214,110,.9); }
+.walk-emotes button:active { transform: scale(1.12); }
+.walk-view:has([data-w-card]:not([hidden])) .walk-emotes { display: none; }
 .walk-mic.live { border-color: #ff7a6e; background: rgba(118,22,16,.92); box-shadow: 0 0 0 calc(var(--lv, 0) * 10px) rgba(255,90,78,.28), 0 6px 18px rgba(0,0,0,.25); }
 .walk-onair { z-index: 3; }
 @media (max-width: 700px) {
@@ -2424,8 +2433,6 @@ body.map-pick .mission-panel, body.map-pick .field-hud, body.map-pick .walk-hud 
   .walk-act { padding: 7px 11px; font-size: 13px; }
   .walk-social { left: 10px; bottom: 58px; gap: 6px; max-width: 56vw; }
   .walk-lead { gap: 6px; }
-  .walk-reacts { padding: 1px 4px; }
-  .walk-reacts button { width: 31px; height: 34px; font-size: 18px; }
 }
 
 /* ── 인천 철도 노선도 (transit.js) ───────────────────────────────────── */
@@ -2783,8 +2790,9 @@ body:has(.ride-done:not([hidden])) .trip-chip, body:has(.station-panel:not([hidd
 .av-panel header { display: flex; align-items: center; justify-content: space-between; }
 .av-panel h3 { margin: 0; font-size: 19px; }
 .av-x { width: 36px; height: 36px; border: 0; border-radius: 50%; background: rgba(255,255,255,.08); color: var(--ink); font-size: 22px; cursor: pointer; }
-.av-tabs { display: flex; gap: 6px; margin: 10px 0 6px; overflow-x: auto; scrollbar-width: none; }
-.av-tabs button { flex: 0 0 auto; padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.04); color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.av-tabs { display: flex; gap: 4px; margin: 10px 0 6px; overflow-x: auto; scrollbar-width: none; }
+.av-tabs button { flex: 1 0 auto; padding: 7px 6px; white-space: nowrap; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.04); color: var(--ink); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+@media (max-width: 420px) { .av-tabs { gap: 3px; } .av-tabs button { padding: 7px 4px; font-size: 12px; } }
 .av-tabs button.on { background: #ffd76a; color: #1b1a12; border-color: #ffd76a; }
 .av-body { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 2px 8px; }
 .av-body h4 { margin: 12px 0 6px; font-size: 13px; color: var(--muted); font-weight: 700; }
@@ -3148,6 +3156,11 @@ body.sky-night .site-marker { filter: drop-shadow(0 0 7px rgba(255, 210, 122, .7
 .walk-bus { position: absolute; right: 14px; top: 264px; width: 42px; height: 42px; border: 1px solid rgba(255,255,255,.12); border-radius: 12px; background: rgba(10,22,18,.78); font-size: 20px; cursor: pointer; }
 .walk-bus[hidden] { display: none; } .walk-bus:hover { border-color: rgba(255,214,110,.8); }
 @media (max-width: 720px) { .walk-bus { right: 10px; top: 234px; width: 38px; height: 38px; font-size: 18px; } }
+@media (max-width: 720px) {
+  .walk-emo { right: 10px; top: 278px; width: 38px; height: 38px; font-size: 18px; }
+  .walk-emotes { right: 56px; top: 234px; grid-template-columns: repeat(5, 54px); gap: 2px; padding: 6px; }
+}
+@media (max-height: 420px) { .walk-emo { right: 64px; top: 64px; } .walk-emotes { right: 64px; top: 110px; } }   /* 눕힌 폰: 오른쪽 단추 줄이 모자라 옆 줄로 */
 
 /* ── 걷는 동네 ↔ 대중교통 (2026-12-31): 진짜 역 문·정류장에서 타고 내리기 ── */
 .field-ui { position: absolute; inset: 0; pointer-events: none; z-index: 4; }

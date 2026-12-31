@@ -131,7 +131,7 @@ function style(H) {
   return L;
 }
 /** 이 머리 모양에 얹을 가닥이 있나 (곱슬·까까머리·두건, 모자를 눌러쓴 짧은 머리는 껍질만) */
-export const hasLocks = (H, hat) => H !== 5 && H !== 7 && hat !== 4 && !(hat && (H === 0 || H === 3 || H === 6));
+export const hasLocks = (H, hat) => H !== 5 && H !== 7 && hat !== 4 && !(hat && hat < 9 && (H === 0 || H === 3 || H === 6));
 /** 가닥을 모두 한 덩어리로. capped: 모자를 썼으면 앞머리를 빼고 모자 밑에서 시작해요 */
 export function locks(H, capped, lv) { const [n, m] = [[18, 10], [8, 5], [7, 5]][lv], L = []; for (let o of style(H)) { if (capped && Math.abs(o.a1) < 0.95) continue; if (capped) o = { ...o, a0: o.a1, e0: Math.min(o.e0, 0.22), r0: 0.98, puff: (o.puff || 0.03) * 0.5, w: o.w * 0.9 }; L.push(strand(o, n, m)); } const g = mergeGeometries(L); L.forEach((q) => q.dispose()); return g; }
 

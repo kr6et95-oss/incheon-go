@@ -5,6 +5,7 @@ from paeru_china9 import LR, wallp, pane
 from paeru_jayu1 import fence_
 bx = lambda a, b, c, d: sbox(min(a, c), min(b, d), max(a, c), max(b, d))
 from market_kit import LIT
+from glbkit import tagged
 def frame(A, B):
     """바깥(동쪽)에서 볼 때 왼쪽 끝 A(남쪽) → 오른쪽 끝 B(북쪽)"""
     A, B = np.array(A, float), np.array(B, float); L = float(np.hypot(*(B - A))); t = (B - A) / L; return Fr(A, t, np.array([-t[1], t[0]])), L
@@ -110,19 +111,27 @@ def plaza(h):
     # 접은 주황 차양 우산(건널목 앞)
     x, z = -66.2, -30.9; y = g0(x, z); cone_(D, x, z, y, .05, .05, 2.9, PL("#7f8487"), n=8); cone_(D, x, z, y + 2.35, 2.1, .06, .75, PL("#cf4a40"), n=8); cone_(D, x, z, y, .4, .4, .12, PL("#8f8f8b"), n=10); W.fences.append([x, z, .3, round(y - .3, 2), round(y + 2, 2)])
 def shelter(h, f, L, y, two=True, ad=0):
-    """인천 버스 쉼터: 검은 쇠틀과 유리, 납작한 유리 지붕, 긴 의자. f: 뒷벽 틀(바깥 = 찻길). 틀·의자·광고판의 자리는 거리사진"""
-    W, G, D, F = h.W, h.W.G, h.W.D, h.W.F; bk = PL("#1f2325"); gl = M("#7f979b", "plain"); W_ = 1.75; H = 2.55
-    f.box(G, -.35, L + .35, y + H, y + H + .1, -.3, W_ + .35, M("#2a2f31", "plain"), skip=""); f.box(D, -.35, L + .35, y + H + .1, y + H + .13, -.28, W_ + .33, PL("#5d6b6e"), skip=""); [f.box(D, u - .02, u + .02, y + H + .1, y + H + .16, -.3, W_ + .35, bk, skip="") for u in np.arange(0, L + .1, 1.15)]
+    """인천 버스 쉼터: 검은 쇠틀과 비치는 유리, 납작한 유리 지붕, 긴 의자. f: 뒷벽 틀(바깥 = 찻길). 틀·의자·광고판의 자리는 거리사진"""
+    W, G, D = h.W, h.W.G, h.W.D; bk = PL("#1f2325"); gl, gf, W_, H = tagged(PL("#9fbdc0"), 40), tagged(PL("#c9dcdc"), 100), 1.75, 2.55
+    def pane(p, q, n, y0=.28, y1=2.3):                                                   # 비치는 유리 한 면: 살, 눈높이의 흐린 띠(부딪힘 막이), 막는 줄
+        p, q = np.array(p, float), np.array(q, float); t = (q - p) / np.linalg.norm(q - p); e = np.array([-t[1], t[0]]) * .006; h.PN.quad(f.p(p[0], y + y0, p[1]), f.p(q[0], y + y0, q[1]), f.p(q[0], y + y1, q[1]), f.p(p[0], y + y1, p[1]), gl)
+        for u, v in ((1.0, 1.08), (1.42, 1.47)): a, b = p + e, q + e; h.PN.quad(f.p(a[0], y + u, a[1]), f.p(b[0], y + u, b[1]), f.p(b[0], y + v, b[1]), f.p(a[0], y + v, a[1]), gf)
+        for k in range(1, n): r = p + (q - p) * k / n; f.box(D, r[0] - .02, r[0] + .02, y + y0, y + y1, r[1] - .02, r[1] + .02, bk, skip="ud")
+        [D.beam(f.p(p[0], y + v, p[1]), f.p(q[0], y + v, q[1]), .07, .06, bk) for v in (y0 - .02, y1 + .03)]; fence_(h, f.uv(*p), f.uv(*q), y - .4, y + 2.6)
+    r0, r1 = -.3, W_ + .35                                                               # 지붕: 검은 테두리와 살, 그 사이로 하늘이 비치는 유리
+    for z in (r0, r1): f.box(G, -.35, L + .35, y + H, y + H + .12, z - .05, z + .05, M("#2a2f31", "plain"), skip="")
+    for u in (-.33, *np.arange(1.15, L - .3, 1.15), L + .33): f.box(D, u - .03, u + .03, y + H + .01, y + H + .11, r0, r1, bk, skip="")
+    h.PN.quad(f.p(-.33, y + H + .06, r1), f.p(L + .33, y + H + .06, r1), f.p(L + .33, y + H + .06, r0), f.p(-.33, y + H + .06, r0), tagged(PL("#6f888c"), 150))
     gap = (L * .5 - .55, L * .5 + .35) if two else None; ends = [(0, gap[0]), (gap[1], L)] if two else [(0, L)]
     for a, b in ends:
         for u in (a, b): f.box(G, u - .06, u + .06, y - .3, y + H, -.06, .06, bk, skip=""); f.box(D, u - .04, u + .04, y - .1, y + H, W_ - .5, W_ - .42, bk, skip="")
-        F.quad(f.uv(a, .0), f.uv(b, .0), y + .28, y + 2.3, gl, "glass", n=max(2, round((b - a) / 1.5)), ch=2.0, seed=2, sash="black"); F.quad(f.uv(b, -.04), f.uv(a, -.04), y + .28, y + 2.3, gl, "glass", n=max(2, round((b - a) / 1.5)), ch=2.0, seed=2, sash="black"); [f.box(D, a, b, y + v, y + v + .06, -.05, .05, bk, skip="") for v in (.24, 2.3)]
-        s0, s1 = a + .35, min(b - .3, a + .35 + 3.1); f.box(D, s0, s1, y + .43, y + .5, .3, .72, PL("#25292b"), skip=""); [f.box(D, u - .04, u + .04, y, y + .43, .35, .66, bk, skip="") for u in (s0 + .3, (s0 + s1) / 2, s1 - .3)]; f.box(D, a + .1, b - .1, y - .02, y + .02, .1, W_ - .2, PL("#7fae9f"), skip=""); fence_(h, f.uv(a, 0), f.uv(b, 0), y - .4, y + 2.6)
-    for u in (0, L): q0, q1 = f.uv(u, .1), f.uv(u, W_ - .45); [F.quad(*(p if s_ else p[::-1]), y + .28, y + 2.3, gl, "glass", n=1, ch=2.0, seed=2, sash="black") for s_, p in ((1, (q0, q1)), (0, (q0, q1)))]; fence_(h, q0, q1, y - .4, y + 2.6)
-    f.box(D, .1, L - .1, y + 2.33, y + 2.52, -.02, .06, PL("#17191b"), skip="b")
+        pane((a, 0), (b, 0), max(2, round((b - a) / 1.5)))
+        s0, s1 = a + .35, min(b - .3, a + .35 + 3.1); f.box(D, s0, s1, y + .43, y + .5, .3, .72, PL("#25292b"), skip=""); [f.box(D, u - .04, u + .04, y, y + .43, .35, .66, bk, skip="") for u in (s0 + .3, (s0 + s1) / 2, s1 - .3)]; f.box(D, a + .1, b - .1, y - .02, y + .02, .1, W_ - .2, PL("#7fae9f"), skip="")
+    for u in (0, L): pane((u, .1), (u, W_ - .45), 1)
+    f.box(D, .1, L - .1, y + 2.33, y + 2.52, -.02, .06, PL("#17191b"), skip="")
     if ad:                                                                    # 끝의 광고 상자(글·그림은 옮기지 않아요)
         a, b = (L - 1.45, L - .1) if ad > 0 else (.1, 1.45); f.box(G, a, b, y + .05, y + 2.2, W_ - .62, W_ - .36, bk, skip=""); f.box(D, a + .12, b - .12, y + .35, y + 2.05, W_ - .36, W_ - .34, LIT("#d9828f"), skip="b"); q = f.uv((a + b) / 2, 0); f.box(D, a + .35, b - .35, y + .85, y + 1.5, W_ - .34, W_ - .335, LIT("#8fc4bc"), skip="b"); fence_(h, f.uv(a, W_ - .5), f.uv(b, W_ - .5), y - .4, y + 2.4)
-    f.box(D, L * .55, L * .55 + 1.9, y + 1.15, y + 2.1, .03, .06, PL("#e9ebe9"), skip="b"); [f.box(D, L * .55 + .1 + .46 * i, L * .55 + .46 + .46 * i, y + 1.25, y + 2.0, .06, .065, PL("#c9d3da"), skip="b") for i in range(4)]
+    f.box(D, L * .55, L * .55 + 1.9, y + 1.15, y + 2.1, .03, .06, PL("#e9ebe9"), skip=""); [f.box(D, L * .55 + .1 + .46 * i, L * .55 + .46 + .46 * i, y + 1.25, y + 2.0, .06, .065, PL("#c9d3da"), skip="b") for i in range(4)]
 def stop(h):
     x, z0, z1 = G8.SHEL_W; f = LR((x, z0), (1, 0)); y = max(float(h.gy(x + 1, z)) for z in (z0, z1)) ; shelter(h, f, z0 - z1, y, True, 1); W = h.W
     W.sign(f, 2.4, y + 2.43, .07, 2.6, .17, "인천역(차이나타운)", ("#17191b", "#e9ecec"), bare=True)

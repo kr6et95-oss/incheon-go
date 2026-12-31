@@ -21,8 +21,8 @@ import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261229-w4
 import { loadScreen, painted } from "./load-screen.js?v=20261228-w397";   // 가는 길 화면
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
 import { createNote } from "./walk-note.js?v=20261227-w378";
-import { FIELD, exitSpot, laneFree } from "./field-gates.js?v=20261231-w446";   // 걷는 동네와 대중교통이 만나는 자리(진짜 역 문·정류장)
-import { buildAvatar, disposeAvatar, animateAvatar, lightPin, PIN_AIR, myAvatar, decode, buildNpc, npcLod, lodFor, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261231-w446";
+import { FIELD, exitSpot, laneFree } from "./field-gates.js?v=20270101-w447";   // 걷는 동네와 대중교통이 만나는 자리(진짜 역 문·정류장)
+import { EMOTES, IDLE, startMove, stopMove, buildAvatar, disposeAvatar, animateAvatar, lightPin, PIN_AIR, myAvatar, decode, buildNpc, npcLod, lodFor, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20270101-w447";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // 해 그림자는 미추 둘레 네모 칸(약 90 m)에만 져요. 칸 끝에서 그림자가 칼로 자른 듯 끊기지 않게 가장자리 20 % 에서 서서히 옅어지게 해요.
@@ -1350,12 +1350,13 @@ function build() {
     <button class="walk-mapbtn" type="button" data-w-map title="길지도 보기 (M)" aria-label="길지도 보기" hidden>🗺️</button>
     <button class="walk-bus" type="button" data-w-bus title="가까운 역·정류장에서 대중교통 타기" aria-label="가까운 역·정류장에서 대중교통 타기">🚌</button>
     <button class="walk-fp" type="button" data-w-fp title="1인칭으로 보기 (V)" aria-pressed="false">👀</button>
+    <button class="walk-emo" type="button" data-w-emo title="몸짓과 표정 (숫자 1~9, 0)" aria-label="몸짓과 표정" aria-expanded="false">👋</button>
+    <div class="walk-emotes glass" data-w-emotes hidden role="group" aria-label="몸짓과 표정">${EMOTES.map(([e, n], i) => `<button type="button" data-w-react="${i}" aria-label="${n}"><span>${e}</span>${n}</button>`).join("")}</div>
     <div class="walk-stick" data-w-stick aria-label="움직이기 막대: 끌어서 걸어요" role="application"><i></i></div>
     <p class="hall-toast walk-toast" data-w-toast hidden></p>
     <p class="hall-onair walk-onair" data-w-onair hidden><i></i>📢 선생님 방송 중</p>
     <div class="walk-social" data-w-social hidden>
       <div class="walk-lead" data-w-lead hidden><button type="button" class="walk-act" data-w-call title="함께 걷는 친구들을 내 곁으로 불러요">📣 모두 모여!</button><button type="button" class="walk-act walk-mic" data-w-mic title="내 목소리를 함께 걷는 모두에게 보내요">🎙️ 방송</button></div>
-      <div class="hall-reacts walk-reacts" role="group" aria-label="반응 보내기">${EMOJI.map((e, i) => `<button type="button" data-w-react="${i}" aria-label="반응 ${e}">${e}</button>`).join("")}</div>
     </div>
     <section class="hall-join glass walk-join" data-w-join hidden aria-label="함께 걷기"></section>
     <div class="hall-music" aria-hidden="true" data-w-music></div>
@@ -1380,7 +1381,9 @@ function build() {
   $("[data-w-close]").addEventListener("click", close);
   wrap.addEventListener("pointerdown", bgmKick, true);
   wrap.addEventListener("pointerdown", () => { if (onAir.known) paUnlock(); }, true);   // 방송 소리가 막힌 기기도 화면을 누르면 들려요
-  wrap.querySelectorAll("[data-w-react]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); sendReact(Number(b.dataset.wReact)); }));
+  wrap.querySelectorAll("[data-w-react]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); sendReact(Number(b.dataset.wReact)); if (innerWidth < 720) emoOpen(false); }));   // 좁은 화면에서는 고르면 접혀요(몸짓이 보이게)
+  $("[data-w-emo]").addEventListener("click", (e) => { e.stopPropagation(); emoOpen($("[data-w-emotes]").hidden); e.currentTarget.blur(); });
+  for (const ev of ["pointerdown", "wheel"]) $("[data-w-emotes]").addEventListener(ev, (e) => e.stopPropagation());
   $("[data-w-call]").addEventListener("click", (e) => { e.stopPropagation(); callAll(); });
   $("[data-w-mic]").addEventListener("click", (e) => { e.stopPropagation(); toggleMic(); });
   for (const ev of ["pointerdown", "wheel", "keydown"]) $("[data-w-social]").addEventListener(ev, (e) => e.stopPropagation());   // 브라우저가 자동 재생을 막았으면 화면을 누를 때 음악을 다시 틀어요
@@ -1640,6 +1643,7 @@ function bindInput() {
       const t = `자리 ${world?.landId || ""} ${me.pos.x.toFixed(1)}, ${me.pos.z.toFixed(1)} (높이 ${me.h.toFixed(1)}, 방향 ${Math.round((Math.atan2(-Math.sin(view.yaw), Math.cos(view.yaw)) * 180 / Math.PI + 360) % 360)}°)`;
       navigator.clipboard?.writeText(t).catch(() => {}); toast(`${t} · 베껴 뒀어요. 붙여 넣으면 돼요`, 7000); return;
     }
+    if (/^(Digit|Numpad)[0-9]$/.test(e.code) && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && ui.card.hidden && !/input|textarea|select/i.test(e.target?.tagName || "") && !e.target?.isContentEditable) { sendReact((Number(e.code.at(-1)) + 9) % 10); return; }   // 숫자 1~9, 0: 몸짓
     const k = { w: "f", arrowup: "f", s: "b", arrowdown: "b", a: "l", arrowleft: "l", d: "r", arrowright: "r", q: "tl", e: "tr" }[e.key.toLowerCase()];
     if (k) { keys.add(k); e.preventDefault(); }
   });
@@ -5025,7 +5029,8 @@ const spotSeen = (ang, slack = 0) => { const d = Math.sin(ang) * Math.sin(view.y
 function pickSpot(yaw, rx, rz, gy) {
   const fx = Math.sin(yaw), fz = Math.cos(yaw);
   const cands = [];
-  for (const r of [0.85, 1.1]) for (const [sd, fw] of [[0.7, 0.7], [-0.7, 0.7], [1, 0.15], [-1, 0.15], [0.45, 0.9], [-0.45, 0.9], [0.8, -0.5], [-0.8, -0.5]]) {
+  const seen = fx * Math.sin(view.yaw) + fz * Math.cos(view.yaw) > 0.5;                     // 화면을 보고 선 동안(몸짓)은 바로 옆에만: 앞에 서면 몸짓을 가려요
+  for (const r of seen ? [1.15, 1.35] : [0.85, 1.1]) for (const [sd, fw] of seen ? [[1, -0.1], [-1, -0.1], [0.9, -0.5], [-0.9, -0.5]] : [[0.7, 0.7], [-0.7, 0.7], [1, 0.15], [-1, 0.15], [0.45, 0.9], [-0.45, 0.9], [0.8, -0.5], [-0.8, -0.5]]) {
     const dx = rx * sd + fx * fw, dz = rz * sd + fz * fw, l = Math.hypot(dx, dz);
     const a = Math.atan2(dx / l, dz / l); if (spotSeen(a)) cands.push([a, r]);
   }
@@ -5042,6 +5047,9 @@ function updateMyAv(t, dt, groundY, riding, bob, calm) {
   const sitting = !!fun.ride && fun.ride.kind !== "train";
   // 발은 진짜로 나아간 만큼만 굴러요: 벽에 막히면 제자리에서 뛰지 않고 멈춰 서요
   { const gone = Math.hypot(me.pos.x - (meAv.px ?? me.pos.x), me.pos.z - (meAv.pz ?? me.pos.z)) / Math.max(0.004, dt); meAv.px = me.pos.x; meAv.pz = me.pos.z; meAv.v = (meAv.v || 0) + (Math.min(walkSpeed() * 1.15, gone) - (meAv.v || 0)) * Math.min(1, dt * 12); }
+  // 가만히 서 있으면 가끔 기지개를 켜거나 둘러보거나 손에 든 것을 들여다봐요
+  if (moving || sitting || calm || av.userData.move || !ui.card.hidden) { meAv.fidget = Math.max(meAv.fidget || 0, t + 8); if (moving && av.userData.move && IDLE.includes(av.userData.move.id)) stopMove(av); }
+  else if (t > (meAv.fidget || (meAv.fidget = t + 8))) { startMove(av, IDLE[Math.floor(Math.random() * IDLE.length)], t); meAv.fidget = t + 12 + Math.random() * 10; }
   const going = moving && !sitting && meAv.v > 0.25; animateAvatar(av, t, dt, going, sitting, going ? Math.min(3.6, meAv.v / PLAYER_SCALE) : 0);
 
   // 미추 짝꿍: 아이 둘레를 도는 각도·거리·높이로 움직여요 (곧게 가로지르지 않으니 아이 몸을 지나가지 않아요)
@@ -5170,6 +5178,7 @@ function setTogetherBtn() {
   ui.together.textContent = together.room ? `👥 함께 ${n}명${bgm.want ? " · 🎵" : ""}` : "👥 함께 걷기";
   ui.together.classList.toggle("on", !!together.room);
   ui.social.hidden = !together.room; ui.lead.hidden = !canSetSky();
+  if (!!together.room !== !!social.was) { social.was = !!together.room; if (together.room) emoOpen(innerWidth >= 720); }   // 함께 걷기를 시작하면 몸짓 판을 펴 줘요(좁은 화면은 단추만)
 }
 async function openJoin() {
   if (together.busy) return;
@@ -5457,7 +5466,7 @@ function sendWhere(groundY) {
 // ── 👋 함께 걷기 더하기: 반응 이모지 · 우리 반 조각 · 📣 모두 모여 · 🎙 선생님 방송 ────────────────────────────
 // 반응·조각: walks/{코드}/more/{장소}/{나} = { f: 찾은 조각(비트), e: 반응 번호, k: 반응 시각 }  (연습 모드는 창끼리)
 // 모두 모여: walks/{코드}/call/{장소} = { x, y, z, t } (부른 선생님 자리) · 방송: walks/{코드}/voice (아트홀 방송과 같은 방식)
-const EMOJI = ["👏", "❤️", "😮", "😂", "👍", "🎵"];
+const EMOJI = EMOTES.map((m) => m[0]);   // 반응마다 몸짓이 하나씩(avatar-moves.js)
 const social = { more: new Map(), lastK: new Map(), floaters: [], tex: new Map(), reactAt: 0, mine: { f: 0, e: 0, k: 0 }, sentMore: "", call: 0, myCall: 0, pending: null, cheered: false };
 function emojiTex(i) {
   if (!social.tex.has(i)) {
@@ -5489,9 +5498,33 @@ function updateFloaters(t) {
   }
 }
 function sendReact(i) {
-  const t = performance.now(); if (!together.room || t - social.reactAt < 900) return; social.reactAt = t;
-  showEmoji(michu, i, 1.5); sound("pick");
-  shareMore({ e: i, k: skyNow() });
+  const t = performance.now(); if (!world || !EMOJI[i] || t - social.reactAt < 900) return; social.reactAt = t;
+  const mine = meAv.on && meAv.av; showEmoji(mine || michu, i, mine ? 1.36 * PLAYER_SCALE + 0.5 : 1.5); sound("pick"); doMove(i, true);
+  if (together.room) shareMore({ e: i, k: skyNow() });
+}
+// 내 몸짓: 서 있으면 화면 쪽으로 돌아 얼굴을 보여요('저기 봐'는 화면이 보는 쪽을 가리켜요). 미추로 걸을 때는 미추가 해요
+function doMove(i, face = false) {
+  const t = performance.now() / 1000;
+  if (face && !me.moving && !me.goal && !fun.ride && !fun.hop && !view.fpUser) { const s = i === 9 ? -1 : 1; me.dir.set(s * Math.sin(view.yaw), 0, s * Math.cos(view.yaw)); meAv.spot = null; }
+  if (meAv.on && meAv.av) { startMove(meAv.av, i, t); meAv.fidget = t + 9; } else if (i < 10) social.michu = { i, t0: t, dur: EMOTES[i][2] };
+}
+function emoOpen(on) { const p = ui.wrap.querySelector("[data-w-emotes]"), b = ui.wrap.querySelector("[data-w-emo]"); p.hidden = !on; b.classList.toggle("on", on); b.setAttribute("aria-expanded", on); }
+// 미추의 몸짓: 몸통 축(michuPivot)을 흔들고 돌리고 뛰어요. 짝꿍으로 따라다닐 때는 쓰지 않아요
+function michuMove(t, calm) {
+  const M = social.michu; if (!M || meAv.on) return; const a = t - M.t0, R = michuPivot.rotation, P = michuPivot.position, S = michuPivot.scale;
+  if (a >= M.dur || a < 0) { social.michu = null; R.set(0, 0, 0); P.set(0, MICHU_SIZE / 2, 0); S.setScalar(1); return; }
+  const w = Math.min(1, a / 0.18) * Math.min(1, (M.dur - a) / 0.25), s = Math.sin, c = calm ? 0.35 : 1; let x = 0, y = 0, z = 0, up = 0, sq = 0, side = 0;
+  if (M.i === 0) { up = 0.1 * Math.abs(s(a * 10.7)); sq = 0.07 * s(a * 21.4); z = 0.1 * s(a * 5.3); }
+  else if (M.i === 1) { const q = Math.pow(Math.abs(s(a * 4.6)), 6); sq = -0.12 * q; z = 0.16 * s(a * 2.6); }
+  else if (M.i === 2) { up = 0.38 * s(Math.PI * Math.min(1, a / 0.35)); sq = 0.13 * Math.exp(-a * 3) * Math.cos(a * 22); x = -0.2; }
+  else if (M.i === 3) { x = 0.2 * s(a * 4.7); z = 0.07 * s(a * 31); up = 0.05 * Math.abs(s(a * 15.7)); }
+  else if (M.i === 4) { x = 0.3 * s(Math.PI * 2 * Math.min(1, a / 1.1)) * (a < 1.1 ? 1 : 0); z = 0.14; }
+  else if (M.i === 5) { const b = a * Math.PI * 2.2; z = 0.26 * s(b); side = 0.2 * s(b); up = 0.13 * Math.abs(s(b)); y = 0.5 * s(b / 2); sq = 0.05 * Math.cos(b * 2); }
+  else if (M.i === 6) { z = 0.3 * s(a * 9); up = 0.12 * s(Math.PI * Math.min(1, a / 0.4)); }
+  else if (M.i === 7) { up = 0.45 + 0.06 * s(a * 7); sq = -0.05; x = -0.12; }
+  else if (M.i === 8) { const q = (a % 1.05) / 1.05; up = 0.75 * 4 * q * (1 - q) * (a < 2.1 ? 1 : 0); y = a < 1.05 ? Math.PI * 2 * q * q * (3 - 2 * q) : 0; sq = q < 0.12 ? 0.1 : -0.05; }
+  else { x = 0.4; z = 0.05 * s(a * 8); side = 0; up = 0.06 * s(a * 5); }
+  R.set(x * w * c, M.i === 8 && !calm ? y : y * w * c, z * w * c); P.set(side * w * c, MICHU_SIZE / 2 + up * w * c, 0); const k = sq * w * c; S.set(1 + k, 1 - k, 1 + k);
 }
 function myMask(from = 0) { let m = 0; world?.frags.forEach((f, k) => { if (f.taken && k >= from && k < from + 30) m |= 1 << (k - from); }); return m >>> 0; }   // 숫자 하나에 서른 개씩: 0~29 는 f, 30~59 는 g
 function shareMore(extra = null) {
@@ -5509,14 +5542,14 @@ function onMore(uid, m) {
   if (k && social.lastK.get(uid) !== k) {
     social.lastK.set(uid, k);
     const p = together.peers.get(uid);
-    if (p?.av && skyNow() - k < 4000) showEmoji(p.av, Number(m.e) || 0, 2.9);
+    if (p?.av && skyNow() - k < 4000) { const i = Math.floor(Number(m.e) || 0); showEmoji(p.av, i, 2.9); if (i < 10) startMove(p.av, i, performance.now() / 1000); }
   }
   if (world) updateCount();
 }
 function cheerClass(n) {
   sound("correct"); toast(`🎉 우리 반이 기억 조각 ${n}개를 모두 찾았어요!`, 4500);
   setHint("우리 반 최고! 다 같이 힘을 모아 찾았어 🎉", true);
-  showEmoji(michu, 0, 1.5); for (const p of together.peers.values()) showEmoji(p.av, 0, 2.9);
+  showEmoji(michu, 0, 1.5); doMove(8); for (const p of together.peers.values()) { showEmoji(p.av, 0, 2.9); startMove(p.av, 8, performance.now() / 1000); }
 }
 // 📣 모두 모여: 선생님 자리 둘레(사람마다 다른 자리)로 폴짝 — 멀면 반짝 순간 이동. 배·기차를 타고 있으면 내린 뒤에 와요.
 function callAll() {
@@ -5721,7 +5754,7 @@ function updateCount() {
 
 function collect(f) {
   f.taken = true; markFound(f.owner || world.landId || world.id, f.spot);
-  f.group.userData.fly = 0; sound("correct"); if (meAv.av) lightPin(meAv.av, window.IncheonWalk.foundTotal(), { flash: true });
+  f.group.userData.fly = 0; sound("correct"); if (meAv.av) lightPin(meAv.av, window.IncheonWalk.foundTotal(), { flash: true }); if (!fun.ride && !fun.hop) doMove(8);
   const total = world.frags.length, got = world.frags.filter((x) => x.taken).length;
   world.done = got >= total;
   updateCount();
@@ -7099,7 +7132,7 @@ function frame(now) {
   if (michuPool) { const nk = fun.night || 0; michuPool.position.set(me.pos.x, footY + 0.05, me.pos.z); michuPool.visible = michuShadow.visible && nk > 0.03; michuPool.material.opacity = 0.75 * nk; }
   // 발밑 그림자·빛 웅덩이는 진짜 땅 높이(me.h)에: 내려앉는 동안(me.vh) 같이 공중에 뜨지 않게, 빛 웅덩이는 밤에만
   michuShadow.scale.setScalar(1 - bob * 0.6);
-  if (meAv.on) updateMyAv(t, dt, groundY, riding, bob, calm);
+  if (meAv.on) updateMyAv(t, dt, groundY, riding, bob, calm); else michuMove(t, calm);
   michuGlow.intensity = LOW_POWER ? 0 : (5 + Math.sin(t * 3) * 1.2) * (1 + fun.night * 1.5);
   // 밤: 폰에서는 빛(PointLight)을 끄는 대신 몸이 스스로 은은하게 빛나요(검게 보이지 않게, 비용 거의 없음)
   if (fun.night !== michuNightK) {

@@ -2,11 +2,11 @@
 // openAvatarEditor() → 저장하면 { code, walkAs }, 닫으면 null. 저장하면 'incheon-go:avatar' 알림이 가요(avatar.js).
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { buildAvatar, disposeAvatar, animateAvatar, lightPin, decode, encode, lanternCfg, randomCfg, progress, lockOf, myAvatar, saveMyAvatar,
-  OPTIONS, SKIN, HAIR_COL, PAL, PAL_NAMES } from "./avatar.js?v=20261231-w446";
+import { EMOTES, startMove, buildAvatar, disposeAvatar, animateAvatar, lightPin, decode, encode, lanternCfg, randomCfg, progress, lockOf, myAvatar, saveMyAvatar,
+  OPTIONS, SKIN, HAIR_COL, PAL, PAL_NAMES } from "./avatar.js?v=20270101-w447";
 
 const TABS = [
-  ["face", "😊 얼굴"], ["hair", "💇 머리"], ["clothes", "👕 옷"], ["items", "🎒 소품"], ["walk", "🚶 걷기"],
+  ["face", "😊 얼굴"], ["hair", "💇 머리"], ["clothes", "👕 옷"], ["items", "🎒 소품"], ["moves", "👋 몸짓"], ["walk", "🚶 걷기"],
 ];
 const SKIN_NAMES = ["피부색 1 (아주 밝은 색)", "피부색 2", "피부색 3", "피부색 4", "피부색 5", "피부색 6 (아주 어두운 색)"];
 const HAIR_NAMES = ["검정", "흑갈색", "갈색", "밝은 갈색", "금발", "붉은 갈색", "회색", "파랑"];
@@ -46,7 +46,8 @@ export function openAvatarEditor({ colorIdx = 5, teacher = false, title = "🧑 
   scene.add(floor);
   const camera = new THREE.PerspectiveCamera(28, 1, 0.05, 20);
   let av = null, raf = 0, last = performance.now() / 1000, t0 = last;
-  const rebuild = () => { const old = av; av = buildAvatar(state.cfg); av.rotation.y = state.yaw; scene.add(av); lightPin(av, state.prog?.walk || 0); if (old) { av.userData.phase = old.userData.phase; disposeAvatar(old); } };
+  const rebuild = () => { const old = av; av = buildAvatar(state.cfg); av.rotation.y = state.yaw; scene.add(av); lightPin(av, state.prog?.walk || 0); if (old) { const v = old.userData.move; if (v) { startMove(av, v.id, v.t0); av.userData.move.dur = v.dur; } av.userData.phase = old.userData.phase; disposeAvatar(old); } };
+  const show = (i) => { state.yaw = 0; if (av) startMove(av, i, performance.now() / 1000); };   // 몸짓 미리보기: 앞을 보고 해요
   const size = () => {
     const r = canvas.parentElement.getBoundingClientRect(), w = Math.max(10, r.width), h = Math.max(10, r.height);
     renderer.setSize(w, h, false); camera.aspect = w / h;
@@ -57,7 +58,7 @@ export function openAvatarEditor({ colorIdx = 5, teacher = false, title = "🧑 
     raf = requestAnimationFrame(loop);
     const t = performance.now() / 1000, dt = Math.min(0.05, t - last); last = t;
     if (!state.drag) state.yaw += dt * 0.25;
-    if (av) { av.rotation.y = state.yaw; const walking = (t - t0) % 9 > 6.2; animateAvatar(av, t, dt, walking, false, walking ? 1.6 : 0); }
+    if (av) { av.rotation.y = state.yaw; const walking = !av.userData.move && state.tab !== "moves" && (t - t0) % 9 > 6.2; animateAvatar(av, t, dt, walking, false, walking ? 1.6 : 0); }
     renderer.render(scene, camera);
   };
   canvas.addEventListener("pointerdown", (e) => { state.drag = { x: e.clientX, yaw: state.yaw }; canvas.setPointerCapture(e.pointerId); });
@@ -81,9 +82,11 @@ export function openAvatarEditor({ colorIdx = 5, teacher = false, title = "🧑 
     else if (state.tab === "hair") body.innerHTML = chips("hair", "머리 모양") + swatches("hairColor", "머리 색", HAIR_COL, HAIR_NAMES);
     else if (state.tab === "clothes") body.innerHTML = chips("top", "윗옷") + swatches("topColor", "윗옷 색", PAL, PAL_NAMES) + chips("bottom", "아래옷") + swatches("bottomColor", "아래옷 색", PAL, PAL_NAMES) + swatches("shoes", "신발 색", PAL, PAL_NAMES)
       + `<p class="av-note">🏮 가슴에 단 작은 초롱은 <b>기억등</b>이에요. 걸어 보기에서 기억 조각을 찾을수록 밝아져요. (지금 ${state.prog?.walk || 0}개)</p>`;
-    else if (state.tab === "items") body.innerHTML = chips("hat", "모자") + (c.hat && c.hat !== 3 && c.hat !== 5 && c.hat !== 7 ? swatches("hatColor", "모자 색", PAL, PAL_NAMES) : c.hat === 3 || c.hat === 5 ? swatches("hatColor", "모자 띠 색", PAL, PAL_NAMES) : "")
-      + chips("back", "가방") + chips("hand", "손에 든 것") + (c.back || c.hand === 2 ? swatches("backColor", c.back ? "가방·깃발 색" : "깃발 색", PAL, PAL_NAMES) : "")
+    else if (state.tab === "items") body.innerHTML = chips("hat", "모자") + (c.hat && ![3, 5, 7, 10].includes(c.hat) ? swatches("hatColor", "모자 색", PAL, PAL_NAMES) : c.hat === 3 || c.hat === 5 ? swatches("hatColor", "모자 띠 색", PAL, PAL_NAMES) : "")
+      + chips("back", "가방") + chips("hand", "손에 든 것") + (c.back || c.hand === 2 || c.hand === 7 ? swatches("backColor", c.back ? "가방·깃발·바람개비 색" : c.hand === 7 ? "바람개비 색" : "깃발 색", PAL, PAL_NAMES) : "")
       + `<p class="av-note">🔒 잠긴 꾸미기는 카드·기억 조각·미션을 모으면 열려요. 눌러 보면 방법이 나와요.</p>`;
+    else if (state.tab === "moves") body.innerHTML = `<h4>눌러서 몸짓을 보세요</h4><div class="av-chips">${EMOTES.map(([ic, n], i) => `<button type="button" class="av-chip" data-mv="${i}"><span>${ic}</span>${n}</button>`).join("")}</div>
+      <p class="av-note">걸어 보기에서는 <b>👋 단추</b>나 숫자 키로, 아트홀에서는 아래 그림 단추로 해요. 함께 걷는 친구에게도 보여요.</p>`;
     else body.innerHTML = `<h4>걸어 보기에서 누구로 걸을까요?</h4>
       <div class="av-walk">
         <button type="button" data-walk="michu" class="${state.walkAs === "michu" ? "on" : ""}" aria-pressed="${state.walkAs === "michu"}"><img src="./assets/michu/happy.png" alt=""><b>미추로 걷기</b><small>지금처럼 등불지기 미추가 날아다녀요</small></button>
@@ -93,6 +96,7 @@ export function openAvatarEditor({ colorIdx = 5, teacher = false, title = "🧑 
   };
   wrap.addEventListener("click", (e) => {
     const tab = e.target.closest("[data-av-tab]"); if (tab) { state.tab = tab.dataset.avTab; draw(); body.scrollTop = 0; return; }
+    const mv = e.target.closest("[data-mv]"); if (mv) { show(Number(mv.dataset.mv)); return; }
     const w = e.target.closest("[data-walk]"); if (w) { state.walkAs = w.dataset.walk; draw(); return; }
     const b = e.target.closest("[data-f]"); if (!b) return;
     const f = b.dataset.f, i = Number(b.dataset.i), L = lockOf(f, i, state.prog);
@@ -125,7 +129,7 @@ export function openAvatarEditor({ colorIdx = 5, teacher = false, title = "🧑 
     close({ code, walkAs: state.walkAs });
   });
   open = { promise };
-  rebuild(); draw(); size(); loop();
+  rebuild(); draw(); size(); loop(); show(6);                                // 창이 열리면 손을 흔들어 인사해요
   setTimeout(() => $("[data-av-tab].on")?.focus(), 50);
   return promise;
 }

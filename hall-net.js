@@ -345,7 +345,7 @@ class FirebaseWalk extends Emitter {
     // 반응·찾은 조각: walks/{코드}/more/{장소}/{uid} = { f, e, k } (규칙이 아직 없으면 조용히 건너뛰어요)
     const moreAll = fb.ref(fb.db, `walks/${this.code}/more/${this.place}`);
     this.moreRef = fb.ref(fb.db, `walks/${this.code}/more/${this.place}/${this.uid}`);
-    const onMore = (s) => { if (s.key !== this.uid) this.emit("more", s.key, s.val()); };
+    const onMore = (s) => { if (s.key !== this.uid) this.emit("more", s.key, unpackMore(s.val())); };
     u.push(fb.onChildAdded(moreAll, onMore, () => {})); u.push(fb.onChildChanged(moreAll, onMore, () => {}));
     u.push(fb.onChildRemoved(moreAll, (s) => { if (s.key !== this.uid) this.emit("more", s.key, null); else if (this.mine) keepMine(this, () => { this.moreOD = false; this.sendMore(this.mine); }, "tMore"); }, () => {}));
     // 모두 모여: walks/{코드}/call/{장소} = { x, y, z, t } (선생님 자리)
@@ -371,7 +371,7 @@ class FirebaseWalk extends Emitter {
   async setCall(c) { try { await this.fb.set(this.fb.ref(this.fb.db, `walks/${this.code}/call/${this.place}`), c || null); } catch (e) { throw friendly(e); } }
   sendMore(m) {
     this.mine = { ...m }; if (this.left || !this.moreRef) return;
-    this.fb.set(this.moreRef, this.mine).then(() => { if (!this.moreOD) { this.moreOD = true; this.fb.onDisconnect(this.moreRef).remove(); } }).catch(() => { /* 규칙이 아직 없으면 건너뛰어요 */ });
+    this.fb.set(this.moreRef, packMore(this.mine)).then(() => { if (!this.moreOD) { this.moreOD = true; this.fb.onDisconnect(this.moreRef).remove(); } }).catch(() => { /* 규칙이 아직 없으면 건너뛰어요 */ });
   }
   voice(q, at, d) { if (!this.left) this.fb.set(this.fb.ref(this.fb.db, `walks/${this.code}/voice/s${q % 16}`), { q, t: at, d }).catch(() => {}); }
   async voiceOn(on) {
@@ -465,3 +465,9 @@ export async function galleryImage(id) {
   })();
   photoCache.set(id, p); return p;
 }
+
+// 데이터베이스 규칙은 f(찾은 조각 0~29), e(반응 0~9), k(반응 시각)만 받아요. 다른 칸이 섞이면 통째로 거절해서 친구에게 아무것도 안 갔어요.
+// 조각이 서른 개가 넘는 곳의 나머지(g)는 e 의 소수 자리에 담아 보내고, 받는 쪽에서 다시 나눠요.
+const G_MAX = 2 ** 30;
+export function packMore(m) { const o = { f: Number(m?.f) || 0, e: Number(m?.e) || 0, k: Number(m?.k) || 0 }, g = Number(m?.g) || 0; if (g > 0) o.e = ((o.e * G_MAX + g) / G_MAX) * 0.9; return o; }
+export function unpackMore(m) { if (!m || typeof m !== "object") return m; const e = Number(m.e) || 0; if (Number.isInteger(e)) return m; const n = Math.round((e / 0.9) * G_MAX), i = Math.floor(n / G_MAX); return { ...m, e: i, g: n - i * G_MAX }; }

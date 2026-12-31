@@ -11,7 +11,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { CSS3DRenderer, CSS3DObject } from "three/addons/renderers/CSS3DRenderer.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { buildAvatar, disposeAvatar, animateAvatar, lightPin, PIN_AIR, decode as decodeAvatar, myAvatar, lanternCfg, buildNpc } from "./avatar.js?v=20261231-w446";
+import { EMOTES, startMove, buildAvatar, disposeAvatar, animateAvatar, lightPin, PIN_AIR, decode as decodeAvatar, myAvatar, lanternCfg, buildNpc } from "./avatar.js?v=20270101-w447";
 
 const VER = new URL(import.meta.url).search || "";
 // 아트홀 모듈(hall-3d·hall-net)은 index.html 의 hall-3d.js 꼬리표(?v=)와 똑같은 주소로 불러와요.
@@ -28,7 +28,7 @@ const sound = (n) => { try { window.IncheonSound?.play(n); } catch { /* 소리 �
 const PROFILE_KEY = "incheongo.hall.profile";
 export const COLORS = ["#ff6b6b", "#ffa94d", "#ffd43b", "#69db7c", "#38d9a9", "#4dabf7", "#9775fa", "#f783ac"];
 export const TEACHER = 8, TEACHER_COLOR = "#2f5d86";
-const EMOJI = ["👏", "❤️", "😮", "😂", "👍", "🎵"];
+const EMOJI = EMOTES.map((m) => m[0]);   // 반응마다 몸짓이 하나씩(avatar-moves.js)
 const SPEED = 2.9, STEP = 0.5, RADIUS = 0.2;
 const HINT = "바닥을 눌러 걷고, 빈 의자를 누르면 앉아요 · 끌어서 둘러보기";
 // 선생님이 고르는 객석 조명: 0 켜기, 1 어둡게(영상·그림을 틀면 처음엔 이것), 2 끄기
@@ -87,7 +87,7 @@ function build() {
     <button class="hall-play" type="button" data-h-play hidden>▶ 눌러서 함께 보기</button>
     <div class="hall-bar" data-h-bar hidden>
       <button type="button" class="hall-btn" data-h-sit title="빈자리 중 스크린이 잘 보이는 자리에 바로 앉아요">🪑 자리 찾기</button>
-      <div class="hall-reacts" role="group" aria-label="반응 보내기">${EMOJI.map((e, i) => `<button type="button" data-h-react="${i}" aria-label="반응 ${e}">${e}</button>`).join("")}</div>
+      <div class="hall-reacts" role="group" aria-label="반응 보내기">${EMOTES.map(([e, n], i) => `<button type="button" data-h-react="${i}" aria-label="${n}" title="${n}">${e}</button>`).join("")}</div>
       <div class="hall-views" role="group" aria-label="보는 방법">
         <button type="button" class="hall-btn" data-h-first hidden title="내 자리에서 1인칭으로 보기">👀 1인칭</button>
         <button type="button" class="hall-btn" data-h-big title="스크린 크게 보기">📺</button>
@@ -373,7 +373,7 @@ function showReact(av, i) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: emojiTexture(i), transparent: true, depthWrite: false, toneMapped: false }));
   s.scale.setScalar(0.55); s.position.set((Math.random() - 0.5) * 0.3, 1.75, 0); s.renderOrder = 5; av.add(s);
   floaters.push({ s, av, born: performance.now() / 1000 });
-  av.userData.hop = performance.now() / 1000;
+  if (!startMove(av, i, performance.now() / 1000)) av.userData.hop = performance.now() / 1000;
 }
 // 반짝 (순간 이동할 때)
 const sparks = [];
@@ -1002,6 +1002,7 @@ function maybeSend() {
 let reactAt = 0;
 function sendReact(i) {
   const t = performance.now(); if (t - reactAt < 900) return; reactAt = t;
+  if (me.seat < 0 && !me.walking && view.mode === "follow") me.yawWant = view.yaw + (i === 9 ? Math.PI : 0);   // 서 있으면 화면 쪽으로 돌아 얼굴을 보여요('저기 봐'는 화면이 보는 쪽)
   showReact(myAv, i); floatReact(i); room?.react(i);
 }
 

@@ -6,7 +6,9 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { makeGait } from "./gait.js?v=20261224-w348";
-import { fit, FACE, SHOE, PIN, EYE, hand as handGeo, locks, hasLocks, rollCuff, hem, band, upperBare, foreBare, halo, pinLevel, SIZE, HIPY, ANKLE, HEEL, BALL } from "./avatar-keeper.js?v=20261231-w444";
+import { fit, FACE, SHOE, PIN, EYE, hand as handGeo, locks, hasLocks, rollCuff, hem, band, upperBare, foreBare, halo, pinLevel, SIZE, HIPY, ANKLE, HEEL, BALL } from "./avatar-keeper.js?v=20270101-w447";
+import { MOVES, EMOTES, IDLE, startMove, stopMove, applyMove } from "./avatar-moves.js?v=20270101-w447";
+export { MOVES, EMOTES, IDLE, startMove, stopMove };
 
 export const AV_VER = "1";
 export const FIELDS = ["skin", "hair", "hairColor", "eyes", "mouth", "top", "topColor", "bottom", "bottomColor", "shoes", "hat", "hatColor", "back", "backColor", "hand", "glasses"];
@@ -21,15 +23,15 @@ export const OPTIONS = {
   hair: [["💇", "짧은 머리"], ["👧", "단발"], ["👩", "긴 머리"], ["🎀", "묶은 머리"], ["🧒", "양갈래"], ["🌀", "곱슬"], ["🍡", "올림 머리"], ["⚾", "까까머리"]],
   eyes: [["👀", "동글 눈"], ["😊", "웃는 눈"], ["✨", "반짝 눈"], ["😌", "차분한 눈"]],
   mouth: [["🙂", "미소"], ["😁", "활짝"], ["😮", "오!"], ["😐", "꾹 다문 입"]],
-  top: [["👕", "티셔츠"], ["🧥", "후드티"], ["👔", "교복 조끼"], ["🏮", "등불지기 망토"], ["🎎", "한복 저고리"], ["🏃", "체육복"]],
+  top: [["👕", "티셔츠"], ["🧥", "후드티"], ["👔", "교복 조끼"], ["🏮", "등불지기 망토"], ["🎎", "한복 저고리"], ["🏃", "체육복"], ["⚓", "세일러복"]],
   bottom: [["👖", "긴바지"], ["🩳", "반바지"], ["👗", "치마"], ["🎎", "한복 치마"]],
-  hat: [["🚫", "없음"], ["🧢", "야구 모자"], ["🧶", "털모자"], ["👒", "밀짚모자"], ["🏮", "등불지기 두건"], ["🤠", "탐험 모자"], ["🎩", "개화기 중절모"], ["👲", "갓"]],
+  hat: [["🚫", "없음"], ["🧢", "야구 모자"], ["🧶", "털모자"], ["👒", "밀짚모자"], ["🏮", "등불지기 두건"], ["🤠", "탐험 모자"], ["🎩", "개화기 중절모"], ["👲", "갓"], ["⛵", "선원 모자"], ["🎀", "큰 리본"], ["🐦", "머리 위 갈매기"]],
   back: [["🚫", "없음"], ["🎒", "책가방"], ["🏕", "탐험 배낭"], ["👜", "크로스백"]],
-  hand: [["🚫", "없음"], ["🏮", "등불"], ["🚩", "깃발"], ["📷", "사진기"], ["🗺", "지도"], ["🌟", "금빛 등불"]],
+  hand: [["🚫", "없음"], ["🏮", "등불"], ["🚩", "깃발"], ["📷", "사진기"], ["🗺", "지도"], ["🌟", "금빛 등불"], ["🍜", "짜장면"], ["🎡", "바람개비"]],
   glasses: [["🚫", "없음"], ["👓", "동그란 안경"], ["🔲", "네모 안경"], ["🕶", "선글라스"]],
 };
-const COUNTS = { skin: SKIN.length, hair: 8, hairColor: HAIR_COL.length, eyes: 4, mouth: 4, top: 6, topColor: PAL.length, bottom: 4, bottomColor: PAL.length,
-  shoes: PAL.length, hat: 8, hatColor: PAL.length, back: 4, backColor: PAL.length, hand: 6, glasses: 4 };
+const COUNTS = { skin: SKIN.length, hair: 8, hairColor: HAIR_COL.length, eyes: 4, mouth: 4, top: 7, topColor: PAL.length, bottom: 4, bottomColor: PAL.length,
+  shoes: PAL.length, hat: 11, hatColor: PAL.length, back: 4, backColor: PAL.length, hand: 8, glasses: 4 };
 export const DEFAULT = { skin: 1, hair: 0, hairColor: 1, eyes: 0, mouth: 0, top: 0, topColor: 5, bottom: 0, bottomColor: 7, shoes: 10, hat: 0, hatColor: 0, back: 0, backColor: 1, hand: 1, glasses: 0 };
 
 // 탐험하며 여는 꾸미기: 게임 진행 숫자(카드·기억 조각·미션 등)가 모이면 열려요
@@ -40,6 +42,8 @@ export const LOCKS = {
   "hat:5": { need: { walk: 5 }, why: "걸어 보기 기억 조각 5개를 찾으면 열려요" },
   "hat:6": { need: { cards: 8 }, why: "랜드마크 카드 8장을 모으면 열려요" },
   "hat:7": { need: { cards: 12 }, why: "랜드마크 카드 12장을 모으면 열려요" },
+  "hat:10": { need: { walk: 10 }, why: "걸어 보기 기억 조각 10개를 찾으면 갈매기가 날아와 앉아요" },
+  "hand:6": { need: { walk: 8 }, why: "걸어 보기 기억 조각 8개를 찾으면 열려요" },
   "back:2": { need: { walk: 15 }, why: "걸어 보기 기억 조각 15개를 찾으면 열려요" },
   "hand:2": { need: { missions: 15 }, why: "미션 15개를 풀면 열려요" },
   "hand:3": { need: { cards: 3 }, why: "랜드마크 카드 3장을 모으면 열려요" },
@@ -289,6 +293,8 @@ function npcSkin(t) {
   const geos = L.map((l) => { if (!l.length) return null; const g = mergeGeometries(l.map((o) => o.geometry)); l.forEach((o) => { o.geometry.dispose(); o.removeFromParent(); }); if (g.attributes.feat) { g.userData.feat = g.attributes.feat.array; g.deleteAttribute("feat"); } return g; });
   t.skin = { rig: t.av, geos, inv: Array.from({ length: NPC_PARTS.length + 1 }, () => NO_MOVE), ball: new THREE.Sphere(new THREE.Vector3(0, 0.75, 0), 1.15) }; return t.skin;
 }
+const moodL = []; let moodT = 0;
+function moodQ(f) { moodL.push(f); if (moodL.length > 12) moodL.shift(); if (!moodT) { const go = () => { moodT = 0; moodL.shift()?.(); if (moodL.length) moodT = setTimeout(next, 90); }, next = () => (window.requestIdleCallback ? requestIdleCallback(go, { timeout: 400 }) : go()); moodT = setTimeout(next, 60); } }
 // adult: 어른 몸 비율 (다리 길게·머리 작게). 아이는 false
 // env: { map, intensity } — 빛 지도를 쓰는 화면(아트홀)에서만. 같은 지도면 재질을 같이 써요
 // pin: 기억등을 단 사람(친구 등불지기). 동네 사람들은 달지 않아요
@@ -310,6 +316,12 @@ export function buildNpc(cfg, adult = false, { env = null, pin = false } = {}) {
     arms: [get("sh0"), get("sh1")], body: get("body"), head: get("head"), lantern: dummy(), phase: Math.random() * 6, walk: 0, sit: 0, hop: -9, seed: Math.random() * 10,
     glassMat: t.glassMat, mats: [], cfg: t.cfg, avatar: true, npc: true, bodyY: t.lift, skeleton: sk, lod };
   av.userData.legs.forEach((h) => { h.position.y = HIPY + t.lift; });
+  if (pin) { let want = null; av.userData.mood = (m) => {               // 친구의 표정: 얼굴만 다른 본으로 잠깐 바꿔 그려요(가까이 있을 때만). 한 번 만든 본은 계속 써요
+    want = m; if (lod.was) { lod.t = lod.was.t; lod.hi = lod.was.hi; lod.was = null; lod.lv = 0; lod.ms.forEach((s, i) => { if (s && lod.hi[i]) s.geometry = lod.hi[i]; }); }
+    if (!m || lod.lv === 1 || lod.lv === 2) return; const c = { ...t.cfg, ...(m === "wow" ? { mouth: 2 } : { eyes: 1, mouth: 1 }) };
+    const wear = () => { if (want !== m || !av.parent) return; const f = npcTemplate(c, adult, pin), k = f && npcSkin(f); if (!k || lod.was) return; lod.was = { t: lod.t, hi: lod.hi }; lod.t = f; lod.hi = k.geos; lod.lv = 0; lod.ms.forEach((s, i) => { if (s && lod.hi[i]) s.geometry = lod.hi[i]; }); };
+    if (NPC_TPL.has(encode(c) + (adult ? "a" : "k") + (pin ? "p" : ""))) wear(); else moodQ(wear);   // 처음 보는 얼굴은 화면이 한가할 때 하나씩 지어요(여럿이 한꺼번에 손을 흔들어도 멈칫하지 않게)
+  }; }
   const pg = av.getObjectByName("pin-glow");                             // 기억등은 친구마다 밝기가 달라요
   if (pg) { const u = av.userData, h = haloOf(u.mats), g = pg.parent; pg.material = rimify(pg.material.clone()); u.mats.push(pg.material); h.position.setFromMatrixPosition(pg.matrix); h.position.z += 0.026; g.add(h); u.pinMat = pg.material; u.pinHalo = h; }
   return av;
@@ -545,7 +557,23 @@ const VEST = [[0.001, 0.46], [0.145, 0.46], [0.15, 0.52], [0.152, 0.62], [0.154,
 const HOODIE = [[0.001, 0.455], [0.142, 0.455], [0.152, 0.5], [0.157, 0.62], [0.16, 0.71], [0.153, 0.77], [0.124, 0.81], [0.07, 0.83], [0.001, 0.833]];
 const JEOGORI = [[0.001, 0.6], [0.152, 0.6], [0.156, 0.66], [0.153, 0.73], [0.145, 0.775], [0.119, 0.81], [0.068, 0.83], [0.001, 0.833]];
 const lerpProfile = (pts, y) => { for (let i = 1; i < pts.length; i++) { const [r0, y0] = pts[i - 1], [r1, y1] = pts[i]; if ((y - y0) * (y - y1) <= 0 && y0 !== y1) return r0 + ((r1 - r0) * (y - y0)) / (y1 - y0); } return 0; };
+// 세일러 깃: 몸통 겉면을 따라 도는 천. 안쪽 끝(목)과 바깥 끝의 높이가 방위마다 달라요 (0 = 앞, π = 뒤)
+const sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const SAIL_IN = (q) => 0.822 - 0.118 * Math.pow(Math.max(0, 1 - q / 0.95), 1.15), SAIL_OUT = (q) => { const v = 0.676 + 0.098 * sst(0, 1.35, q); return v + (0.655 - v) * sst(2.02, 2.16, q); };
+const sailAt = (a, y, out) => { const r = lerpProfile(TORSO, Math.min(0.8275, y)) + out; return [Math.sin(a) * r, y + (y > 0.8 ? 0.004 : 0), Math.cos(a) * r * 0.8]; };
+const sailGrid = (na, nr) => { const P = [], I = []; for (let i = 0; i <= na; i++) { const a = -Math.PI + (i / na) * Math.PI * 2, q = Math.abs(a); for (let j = 0; j <= nr; j++) { const y = SAIL_IN(q) + (SAIL_OUT(q) - SAIL_IN(q)) * (j / nr); P.push(...sailAt(a, y, 0.0085 + 0.004 * Math.sin((j / nr) * Math.PI))); } } for (let i = 0; i < na; i++) for (let j = 0; j < nr; j++) { const A = i * (nr + 1) + j, B = A + nr + 1; I.push(A, A + 1, B, B, A + 1, B + 1); } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); return g; };
+const sailEdge = (k) => { const L = []; for (let i = 0; i <= 72; i++) { const a = -Math.PI + (i / 72) * Math.PI * 2, q = Math.abs(a), y = SAIL_OUT(q) + k; L.push(sailAt(a, y, 0.0125)); } return L; };
 const G = {
+  sailor: () => geo("sailor", () => sailGrid(sg(96, 24), sg(8, 3))), sailorLine: () => geo("sailorLine", () => mergeGeometries([0.012, 0.021].map((k) => tube(sailEdge(k), 0.0021, 140, 5)))),
+  scarf: () => geo("scarf", () => ell(0.026, 0.017, 0.0105, 18, 12)), scarfEnd: () => geo("scarfEnd", () => { const g = ell(0.0125, 0.042, 0.006, 14, 12), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * (1.15 - p.getY(i) * 9)); g.computeVertexNormals(); return g; }),
+  sailorCap: () => geo("sailorCap", () => lathe([[0.112, 0.07], [0.128, 0.084], [0.15, 0.104], [0.153, 0.118], [0.142, 0.136], [0.108, 0.15], [0.05, 0.156], [0.001, 0.157]], 44)), sailorBand: () => geo("sailorBand", () => lathe([[0.124, 0.03], [0.131, 0.032], [0.1325, 0.045], [0.132, 0.084], [0.1285, 0.088], [0.12, 0.086], [0.12, 0.034]], 44)),
+  ribbonEnd: () => geo("ribbonEnd", () => rbox(0.019, 0.085, 0.004, 0.0018, 2).translate(0, -0.042, 0)), bowLoop: () => geo("bowLoop", () => { const g = ell(0.05, 0.036, 0.023, 24, 16), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), k = 0.42 + 0.75 * sst(-0.05, 0.03, x); p.setXYZ(i, x + 0.05, p.getY(i) * k, p.getZ(i) * k); } g.computeVertexNormals(); return g; }),
+  gullBody: () => geo("gullBody", () => { const g = ell(0.05, 0.043, 0.082, 26, 18), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const z = p.getZ(i); p.setXYZ(i, p.getX(i) * (1 + z * 2.6), p.getY(i) * (1 + z * 2) + 0.03 - Math.min(0, z) * 0.1, z); } g.computeVertexNormals(); return g; }), gullHead: () => geo("gullHead", () => ell(0.033, 0.032, 0.034, 20, 14)),
+  gullBeak: () => geo("gullBeak", () => new THREE.ConeGeometry(0.0095, 0.034, sg(12, 6)).rotateX(Math.PI / 2 + 0.12).scale(1, 0.8, 1)), gullTail: () => geo("gullTail", () => ell(0.021, 0.008, 0.028, 14, 8)), gullWing: () => geo("gullWing", () => ell(0.011, 0.03, 0.07, 18, 12)), gullFoot: () => geo("gullFoot", () => ell(0.011, 0.004, 0.017, 12, 8)),
+  bowl: () => geo("bowl", () => lathe([[0.001, -0.026], [0.024, -0.026], [0.026, -0.02], [0.04, -0.008], [0.053, 0.012], [0.058, 0.03], [0.055, 0.031], [0.049, 0.012], [0.001, 0.002]], 34)), bowlRim: () => geo("bowlRim", () => new THREE.TorusGeometry(0.0572, 0.0021, sg(6, 4), sg(38, 12)).rotateX(Math.PI / 2)),
+  sauce: () => geo("sauce", () => ell(0.0515, 0.018, 0.0515, 28, 12)), noodle: () => geo("noodle", () => mergeGeometries([[0.038, 0.2, 0.0, 0.4], [0.03, -0.1, 0.012, 2.2], [0.042, 0.0, -0.004, 3.9], [0.034, 0.15, 0.004, 5.2], [0.024, 0, 0.0, 1.3]].map(([r, tx, dx, a]) => new THREE.TorusGeometry(r, 0.0034, sg(6, 4), sg(20, 8), 2.2).rotateX(Math.PI / 2 + tx).rotateY(a).translate(dx, 0.0135, 0)))),
+  cucumber: () => geo("cucumber", () => mergeGeometries([[0, 0], [0.5, 0.003], [-0.45, 0.004], [0.95, 0.001]].map(([a, y]) => new THREE.BoxGeometry(0.03, 0.0036, 0.0036).rotateY(a).translate(-0.006, y - 0.001, 0.006)))), chop: () => geo("chop", () => new THREE.CylinderGeometry(0.0027, 0.0018, 0.15, sg(8, 5))),
+  stickS: () => geo("stickS", () => new THREE.CylinderGeometry(0.0055, 0.0055, 0.44, sg(10, 6))), vane: () => geo("vane", () => { const P = [], n = 6, at = (u, v) => { const x = u * 0.092, y = v * u * 0.092; return [x, y, 0.03 * Math.pow(v, 1.6) * u + 0.004]; }; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = at(i / n, j / n), b = at((i + 1) / n, j / n), c = at((i + 1) / n, (j + 1) / n), d = at(i / n, (j + 1) / n); P.push(...a, ...b, ...c, ...a, ...c, ...d); } const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.computeVertexNormals(); return g; }),
   // 다리
   thigh: () => geo("thigh", () => limb(0.058, 0.05, 0.15, 0.05, 22, 0.03)), thighW: () => geo("thighW", () => limb(0.062, 0.057, 0.15, 0.04, 22, 0.03)),   // 윗끝은 엉덩이 안에 (옆으로 안 튀어나오게)
   shin: () => geo("shin", () => limb(0.05, 0.041, 0.19, 0.09)), shinW: () => geo("shinW", () => limb(0.057, 0.056, 0.17, 0.02)),
@@ -835,7 +863,7 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
 
   // 몸통·윗옷
   const top = c.top, vest = top === 2;
-  const torsoM = vest ? white : topM;
+  const torsoM = vest || top === 6 ? white : topM;
   add(top === 1 ? G.hoodie() : top === 4 ? G.jeogori() : G.torso(), torsoM, body);
   if (top === 4 && !chima) add(G.torso(), white, body).scale.set(0.97, 1, 0.97);        // 저고리 아래 흰 속옷 (치마가 아닐 때)
   add(G.neck(), skin, body, 0, NECK - 0.01, 0);
@@ -892,6 +920,12 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
     add(G.hemBand(), topDark, body);
   }
 
+  if (top === 6) {                                                              // 세일러복: 흰 윗옷에 어깨를 덮는 네모 깃(등은 넓은 네모, 앞은 V), 흰 줄, 빨간 스카프
+    add(G.sailor(), M(topHex, { cloth: 1, side: THREE.DoubleSide }, 1), body); add(G.sailorLine(), white, body); add(k$("hem", () => hem(sg)), topM, body);
+    const sc = M(c.topColor === 0 ? "#f5c542" : "#d8343c", { roughness: 0.5 }); add(G.knob(), sc, body, 0, 0.695, 0.128).scale.set(1.15, 0.95, 0.9);
+    for (const sx of [-1, 1]) { const b = add(G.scarf(), sc, body, 0.03 * sx, 0.7, 0.128); b.rotation.set(0.1, 0.25 * sx, 0.35 * sx); const tl = add(G.scarfEnd(), sc, body, 0.016 * sx, 0.648, 0.126); tl.rotation.z = 0.2 * sx; }
+  }
+
   if (extra?.apron) {                                                           // 앞치마: 가슴받이 + 허리 아래로 넓게 내려오는 치맛단, 허리끈·목끈·앞주머니
     const ap = M(extra.apron, { cloth: 1, roughness: 0.7, side: THREE.DoubleSide }, 5), apD = M(tone(extra.apron, 0.72), { cloth: 1, roughness: 0.7 }, 5, .72);   // 옆으로 트인 천이라 양면
     add(G.apronBib(top), ap, body); add(G.apronSkirt(top), ap, body);
@@ -922,11 +956,11 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
       add(G.hanSleeveLo(), topM, el);                                           // 소매는 팔꿈치에서 함께 굽고, 끝에 색동 끝동
       add(G.hanCuff(), M(tone(PAL[(c.topColor + 4) % PAL.length], 1), { roughness: 0.6 }), el, 0, -0.072, 0);
     } else {
-      const sm = vest ? white : topM;
+      const sm = vest || top === 6 ? white : topM;
       add(hood ? G.upperArmW() : G.upperArm(), sm, sh);
       add(hood ? G.foreArmW() : G.foreArm(), sm, el);
       if (hood) add(G.wristCuff(), topDark, el, 0, -0.1, 0);
-      else if (top === 5) add(G.wristCuffS(), topDark, el, 0, -0.106, 0);
+      else if (top === 5 || top === 6) add(G.wristCuffS(), top === 6 ? topM : topDark, el, 0, -0.106, 0);
       if (top === 5) { add(G.stripe(), white, sh, 0.04 * sx, -0.07, 0); add(G.stripe(), white, el, 0.033 * sx, -0.05, 0).scale.y = 0.85; }   // 팔 겉면에 붙게
     }
     // 손: 살짝 굽은 다섯 손가락이 갈라져 있어요. 물건을 든 손은 손잡이를 감싸 쥐어요
@@ -937,7 +971,7 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
 
   // 손에 든 것
   const lantern = new THREE.Group(); lantern.position.set(0, -0.165, 0.01); elbows[1].add(lantern);
-  const gold = c.hand === 5;
+  const gold = c.hand === 5; let wheel = null;
   const glassMat = M(gold ? "#fff3b8" : "#ffe6a8", { emissive: gold ? "#ffcf3a" : "#ffae38", emissiveIntensity: 1.4, roughness: 0.35 });
   if (c.hand === 1 || gold) {                                                   // 등불: 둥근 등, 금테, 손잡이, 빨간 술
     const metal = M(gold ? "#e0ad22" : "#8a5a26", { roughness: 0.32, metalness: 0.55 });
@@ -967,6 +1001,14 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
     add(G.paper(), pM, m, -0.04, 0, 0).rotation.y = 0.25; add(G.paper(), pM, m, 0.04, 0, 0).rotation.y = -0.25;
     const r = add(geo("mapLine", () => rbox(0.07, 0.007, 0.002, 0.001)), M("#c0392b"), m, 0.03, 0.01, 0.006); r.rotation.z = 0.5;
     add(geo("mapDot", () => new THREE.CircleGeometry(0.008, 12)), M("#3e63dd"), m, -0.04, -0.02, 0.009);
+  } else if (c.hand === 6) {                                                    // 짜장면 한 그릇: 손바닥에 받쳐 들어요. 윤기 나는 짜장, 비어져 나온 면발, 오이채, 젓가락
+    const m = new THREE.Group(); m.position.set(0, -0.006, 0.05); lantern.add(m); const dish = M("#fbfaf6", { roughness: 0.25, clearcoat: 0.6, clearcoatRoughness: 0.2 }), nd = M("#e8c27a", { roughness: 0.45 }), wd = M("#7a4a2c", { roughness: 0.5 });
+    add(G.bowl(), dish, m); add(G.bowlRim(), M("#c23b34", { roughness: 0.35 }), m, 0, 0.026, 0); add(G.sauce(), M("#2c1610", { roughness: 0.22, clearcoat: 0.8, clearcoatRoughness: 0.15 }), m, 0, 0.03, 0); add(G.noodle(), nd, m, 0, 0.03, 0); add(G.cucumber(), M("#6fb04a", { roughness: 0.5 }), m, 0, 0.052, 0);
+    for (const k of [0, 1]) { const st = add(G.chop(), wd, m, 0.026 + 0.011 * k, 0.066, -0.012 + 0.006 * k); st.rotation.set(-0.42, 0, -0.62 - 0.05 * k); }
+  } else if (c.hand === 7) {                                                    // 바람개비: 걸으면 빨리 돌아요
+    const fl = new THREE.Group(); fl.rotation.z = -(spread + 0.22); lantern.add(fl); add(G.stickS(), M("#d9b98a", { roughness: 0.6 }), fl, 0, 0.15, 0);
+    wheel = new THREE.Group(); wheel.position.set(0, 0.36, 0.02); fl.add(wheel); const w1 = M(PAL[c.backColor], { side: THREE.DoubleSide, roughness: 0.55 }), w2 = M(mix(PAL[c.backColor], "#ffffff", 0.62), { side: THREE.DoubleSide, roughness: 0.55 });
+    for (let k = 0; k < 4; k++) { const b = add(G.vane(), k % 2 ? w2 : w1, wheel); b.rotation.z = (k * Math.PI) / 2; } add(G.knob(), M("#f5c542", { roughness: 0.35 }), wheel, 0, 0, 0.022).scale.setScalar(0.5);
   }
 
   // 등에 멘 것 (망토 위에 멜 때는 조금 앞·뒤로)
@@ -1009,7 +1051,7 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
   if (!(c.hair === 1 || c.hair === 2 || c.hair === 4 || c.hat === 4)) for (const sx of [-1, 1]) { const e = add(G.ear(), skin, hc, (HA - 0.002) * sx, -0.018, -0.004); e.rotation.z = -0.15 * sx; add(G.earIn(), skinDeep, e, 0.009 * sx, 0, 0.002); }
   // 얼굴: 조각마다 두 눈·두 볼을 한 덩어리로 (avatar-keeper.js FACE)
   const faceC = (name, g, m, x, y, out, rz, sx, sy) => { const o = new THREE.Mesh(faceGeo(name, g, x, y, out, rz, sx, sy), m); o.castShadow = false; hc.add(o); return o; };   // 안경테: 곡면에 맞춰 휘어요
-  const face = (n, f, m) => { const o = add(k$("face:" + n, f), m, hc); o.castShadow = false; o.userData.feat = 1; return o; };   // feat: 멀어져도 표정이 뭉개지지 않게 곱게 줄여요(coarse)
+  const face = (n, f, m) => { const o = add(k$("face:" + n, f), m, hc); o.castShadow = false; o.userData.feat = 1; o.userData.f = n; return o; };   // feat: 멀어져도 표정이 뭉개지지 않게 곱게 줄여요(coarse)
   const lashM = M("#2a1712", { roughness: 0.45 }), dark = c.skin / (SKIN.length - 1), E = c.eyes;
   face("nose", () => FACE.nose(sg), skinDeep);
   const eyesOpen = [], eyesShut = [];                                           // 눈 깜빡임: 뜬 눈 조각들 ↔ 감은 눈 선 (animateAvatar)
@@ -1019,12 +1061,22 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
       face(`shine${E}`, () => FACE.shine(E, sg, fine), M("#fffaf0", { emissive: "#fff3dc", emissiveIntensity: 0.4, roughness: 0.3 })), face(`lash${E}`, () => FACE.lash(E, sg), lashM));
     if (!npc) { const sh = face(`shut${E}`, () => FACE.shut(E, sg), lashM); sh.visible = false; eyesShut.push(sh); }
   }
-  face(`brow${E === 3 ? 1 : 0}`, () => FACE.brow(E === 3, sg), M(mix(tone(hairHex, 0.9), "#2a1712", 0.25), { roughness: 0.7 }, 3, 0.8));
+  const brow = face(`brow${E === 3 ? 1 : 0}`, () => FACE.brow(E === 3, sg), M(mix(tone(hairHex, 0.9), "#2a1712", 0.25), { roughness: 0.7 }, 3, 0.8));
   if (fine) { const b = face("blush", () => FACE.blush(sg), M("#ffffff", { vertexColors: true, transparent: true, opacity: 1 - 0.25 * dark, depthWrite: false, roughness: 0.62 })); b.renderOrder = 3; }
   else face(`blushFlat${c.skin}`, () => FACE.blushFlat(skinHex, 0.5 - 0.1 * dark, sg), M("#ffffff", { roughness: 0.5 }));
   const lipM = M("#9a3f36", { roughness: 0.55 });
-  if (c.mouth === 1) { face("laugh", () => FACE.laugh(sg), M("#7c2a2a", { roughness: 0.5 })); face("tongue", () => FACE.tongue(sg), M("#ef8f8a")); }
-  else if (c.mouth === 2) face("oh", () => FACE.oh(sg), M("#7c2a2a")); else if (c.mouth === 3) face("flat", () => FACE.flat(sg), lipM); else face("smile", () => FACE.smile(sg), lipM);
+  const inM = M("#7c2a2a", { roughness: 0.5 }), laughing = () => [face("laugh", () => FACE.laugh(sg), inM), face("tongue", () => FACE.tongue(sg), M("#ef8f8a"))];
+  const mouth0 = c.mouth === 1 ? laughing() : [c.mouth === 2 ? face("oh", () => FACE.oh(sg), inM) : c.mouth === 3 ? face("flat", () => FACE.flat(sg), lipM) : face("smile", () => FACE.smile(sg), lipM)];
+  // 표정(몸짓을 할 때): 웃는 눈·활짝 웃는 입·놀란 입으로 잠깐 바꿔 끼워요. 처음 지을 때 한 번만 만들어요
+  let moodOn = null; const extraF = {}, eyes0 = hc.children.filter((o) => /^(eyes|shine|lash|smileEye)/.test(o.userData.f || ""));
+  const mood = npc ? null : (m) => {
+    if (m === moodOn) return; moodOn = m; const st = root.userData, sm = m === "happy" || m === "laugh", wow = m === "wow";
+    const get = (n, f) => extraF[n] || (extraF[n] = f());
+    eyesShut.forEach((o) => { o.visible = false; }); st.blinkShut = false; st.moodEyes = sm;
+    const sEye = E === 1 ? null : sm ? get("smileEye", () => [face("smileEye", () => FACE.smileEye(sg), lashM)]) : extraF.smileEye; eyes0.forEach((o) => { o.visible = !(sm && E !== 1); }); sEye?.forEach((o) => { o.visible = sm; });
+    const L = sm && c.mouth !== 1 ? get("laugh", laughing) : extraF.laugh, O = wow && c.mouth !== 2 ? get("oh", () => [face("ohBig", () => FACE.oh(sg).clone().translate(0, 0.083, 0).scale(1.35, 1.35, 1).translate(0, -0.085, 0), inM)]) : extraF.oh;
+    L?.forEach((o) => { o.visible = sm; }); O?.forEach((o) => { o.visible = wow; }); mouth0.forEach((o) => { o.visible = !(m && (sm ? c.mouth !== 1 : c.mouth !== 2)); }); if (brow) brow.position.y = wow ? 0.012 : sm ? 0.004 : 0;
+  };
   // 안경
   if (c.glasses) {
     const GY = EYE[1] + 0.003;
@@ -1046,10 +1098,10 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
   const H = c.hair, hat = c.hat;
   const capped = hat === 1 || hat === 2 || hat === 4;          // 머리에 꼭 맞는 모자는 곱슬·올림머리를 눌러요
   const hooded = hat === 4;                                    // 고깔 모자(후드) 안에는 묶은 머리가 들어가요
-  const brimmed = hat === 3 || hat === 5 || hat === 6 || hat === 7;
+  const brimmed = hat === 3 || hat === 5 || hat === 6 || hat === 7 || hat === 8;
   const capM = (g) => { const o = add(g, hairM, hc); o.scale.set(HA, HB, HCZ); return o; };
   // 짧은 머리 껍질은 머리 스타일마다 앞머리 끝·구레나룻·귀 위 머리선이 달라요 (앞머리도 껍질에 붙어 있어요)
-  const L$ = hasLocks(H, hat), capd = hat > 0 && hat !== 4;
+  const L$ = hasLocks(H, hat), capd = hat > 0 && hat !== 4 && hat < 9;
   if (H === 1 || H === 4) { capM(G.capBob(L$)); if (H === 4 || !L$) add(G.bobHem(), hairM, hc, 0, -0.01, -0.004); }
   else if (H === 2) { capM(G.capBob(L$)); if (!L$) add(G.longBack(), hairM, hc, 0, -0.02, -0.004); }   // 긴 머리: 머리 둘레에서 곧게 내려오는 한 덩어리
   else if (H === 5) capM(G.capShort(5)).scale.multiplyScalar(0.97);                 // 곱슬은 껍질을 안으로 (공이 덮어요)
@@ -1127,13 +1179,24 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
     add(geo("gatStr", () => tube([[-0.15, 0.12, -0.01], [-0.172, 0.02, 0.0], [-0.16, -0.07, 0.02], [-0.115, -0.14, 0.04], [-0.05, -0.17, 0.055], [0, -0.174, 0.058], [0.05, -0.17, 0.055], [0.115, -0.14, 0.04], [0.16, -0.07, 0.02], [0.172, 0.02, 0.0], [0.15, 0.12, -0.01]], 0.0045, 80, 6)), ink, hc);
     add(geo("gatKnot", () => ell(0.012, 0.009, 0.007)), ink, hc, 0, -0.162, 0.11);
   }
+  else if (hat === 8) {                                                          // 선원 모자: 위가 둥글납작한 흰 모자에 색 띠, 뒤로 늘어진 리본 두 가닥
+    hatG.position.y = 0.012; hatG.rotation.set(-0.16, 0, -0.07); const wt = M("#fbfaf5", { cloth: 1, side: THREE.DoubleSide }); add(G.sailorCap(), wt, hatG); add(G.sailorBand(), hatM, hatG); add(G.knob(), hatM, hatG, 0, 0.158, 0).scale.set(0.9, 0.55, 0.9);
+    for (const sx of [-1, 1]) { const r = add(G.ribbonEnd(), hatM, hatG, 0.016 * sx, 0.028, -0.129); r.rotation.set(0.32, 0, 0.16 * sx); }
+  } else if (hat === 9) {                                                        // 큰 리본: 머리 위 옆에
+    const b = new THREE.Group(); b.position.set(0.098, 0.186, 0.05); b.rotation.set(-0.42, 0.3, -0.5); b.scale.setScalar(1.32); hc.add(b); const lt = M(mix(PAL[c.hatColor], "#ffffff", 0.18), { cloth: 1 });
+    for (const sx of [-1, 1]) { const w = add(G.bowLoop(), hatM, b); w.scale.x = sx; const t = add(G.ribbonEnd(), hatM, b, 0.02 * sx, -0.008, -0.004); t.rotation.set(-0.2, 0, 0.5 * sx); t.scale.set(1.25, 0.9, 1.4); } add(G.knob(), lt, b, 0, 0, 0.008).scale.set(1.5, 1.7, 1.3);
+  } else if (hat === 10) {                                                       // 머리 위에 앉은 갈매기: 흰 몸, 회색 날개, 검은 꽁지, 노란 부리
+    const b = new THREE.Group(); b.position.set(0, 0.186, -0.006); b.rotation.y = 0.32; b.scale.setScalar(1.15); hc.add(b); const wt = M("#fbfbf8", { roughness: 0.6 }), gy = M("#aab4bd", { roughness: 0.6 }), yl = M("#f2a71b", { roughness: 0.4 });
+    add(G.gullBody(), wt, b); add(G.gullHead(), wt, b, 0, 0.074, 0.05); add(G.gullBeak(), yl, b, 0, 0.068, 0.092); add(G.gullTail(), ink, b, 0, 0.03, -0.098);
+    for (const sx of [-1, 1]) { const w = add(G.gullWing(), gy, b, 0.047 * sx, 0.036, -0.018); w.rotation.set(-0.14, 0.1 * sx, 0.1 * sx); add(G.knob(), ink, b, 0.024 * sx, 0.084, 0.073).scale.setScalar(0.3); const ft = add(G.gullFoot(), yl, b, 0.02 * sx, -0.012, 0.02); ft.rotation.y = 0.2 * sx; }
+  }
   // 발밑 그림자
   if (shadow) { const s = new THREE.Mesh(G.shadow(), new THREE.MeshBasicMaterial({ map: radialTex(), transparent: true, depthWrite: false })); mats.push(s.material); s.position.y = 0.033; s.name = "avatar-shadow"; root.add(s); }
   body.name = "body"; head.name = "head"; lantern.name = "lantern";
   legs.forEach((g, i) => { g.name = "hip" + i; }); feet.forEach((g, i) => { g.name = "ft" + i; }); knees.forEach((g, i) => { g.name = "knee" + i; }); arms.forEach((g, i) => { g.name = "sh" + i; }); elbows.forEach((g, i) => { g.name = "el" + i; });
   fit({ body, head, legs, arms, lantern });
   if (fine) for (const m of [skin, skinDeep]) { m.roughness = 0.62; m.emissive.set(m.color).multiply(new THREE.Color("#ff9a78")); m.emissiveIntensity = 0.11; }   // 살빛이 따뜻하게
-  root.userData = { hipY: HIPY, sitDrop: SIT_DROP, legs, knees, elbows, spread: spread + 0.12, arms, body, head, lantern, skirt, phase: Math.random() * 6, walk: 0, sit: 0, hop: -9, seed: Math.random() * 10, glassMat, mats, cfg: c, avatar: true, eyesOpen, eyesShut, feet, hands: hands.map((o) => ({ o, open: o.geometry, fist: o.userData.alt })), sway, pinMat, pinHalo };
+  root.userData = { hipY: HIPY, sitDrop: SIT_DROP, legs, knees, elbows, spread: spread + 0.12, arms, body, head, lantern, skirt, phase: Math.random() * 6, walk: 0, sit: 0, hop: -9, seed: Math.random() * 10, glassMat, mats, cfg: c, avatar: true, wheel, eyesOpen, eyesShut, mood, feet, hands: hands.map((o) => ({ o, open: o.geometry, fist: o.userData.alt })), sway, pinMat, pinHalo };
   return root;
 }
 
@@ -1185,7 +1248,8 @@ export function animateAvatar(av, t, dt, walking, sitting, speed = walking ? WAL
   u.lanternSwing = (u.lanternSwing || 0) + ((-armX * 0.9) - (u.lanternSwing || 0)) * Math.min(1, dt * 6);
   // 등불만 대롱대롱 흔들려요. 깃발은 곧게 세워 들고, 사진기·지도는 손과 함께 움직여요
   const held = u.cfg?.hand;
-  u.lantern.rotation.x = held === 2 ? -armX * 0.85 : held === 3 || held === 4 ? 0 : u.lanternSwing + (calm ? 0 : Math.sin(t * 2.3 + u.seed) * 0.08 * (1 - w));
+  if (u.wheel) u.wheel.rotation.z += dt * (calm ? 0 : 1.4 + 9 * w * (0.4 + 0.6 * R) + 0.8 * Math.sin(t * 0.8 + u.seed));
+  u.lantern.rotation.x = held === 2 || held === 7 ? -armX * 0.85 : held === 3 || held === 4 ? 0 : u.lanternSwing + (calm ? 0 : Math.sin(t * 2.3 + u.seed) * 0.08 * (1 - w));
   const breathe = calm ? 0 : Math.sin(t * 2.1 + u.seed) * 0.012 * (1 - w);
   const hop = t - u.hop < 0.45 ? Math.sin(((t - u.hop) / 0.45) * Math.PI) * 0.16 : 0, drop = (u.sitDrop || 0) * u.sit;
   // 몸: 두 발이 벌어질 때 낮고 한 발로 설 때 높아요. 디딘 다리 쪽으로 무게를 옮기고, 어깨는 앞으로 나간 다리와 반대로 돌아가요
@@ -1211,11 +1275,12 @@ export function animateAvatar(av, t, dt, walking, sitting, speed = walking ? WAL
   if (u.eyesShut?.length) {          // 눈 깜빡임: 2~6 초마다 0.12 초 (가끔 두 번 연달아)
     if (u.blinkAt === undefined) u.blinkAt = t + 0.8 + Math.random() * 3;
     if (t > u.blinkAt + 0.12) u.blinkAt = t + (Math.random() < 0.18 ? 0.22 : 2 + Math.random() * 4);
-    const shut = !calm && !u.pose && t >= u.blinkAt && t < u.blinkAt + 0.12;   // 움직임 줄이기·사진 찍을 때는 눈을 떠요
+    const shut = !calm && !u.pose && !u.moodEyes && t >= u.blinkAt && t < u.blinkAt + 0.12;   // 움직임 줄이기·사진 찍을 때는 눈을 떠요
     if (shut !== !!u.blinkShut) { u.blinkShut = shut; u.eyesOpen.forEach((o) => { o.visible = !shut; }); u.eyesShut.forEach((o) => { o.visible = shut; }); }
   }
   u.head.rotation.z = calm ? 0 : Math.sin(t * 0.7 + u.seed) * 0.05 * (1 - w) - u.body.rotation.z * 0.6;
   u.head.rotation.x = -u.body.rotation.x * 0.7 + Math.abs(s1) * 0.02 - 0.04 * u.sit;
   if (u.pinMat) { u.pinFlash = Math.max(0, (u.pinFlash || 0) - dt / 2.2); const F = u.pinFlash * u.pinFlash * (3 - 2 * u.pinFlash), L = (u.pin ?? 0.3) + F * 1.3, f = calm ? 0 : Math.sin(t * 1.7 + u.seed) * 0.12 * (0.4 + L); u.pinMat.emissiveIntensity = 0.45 + 1.75 * L + f; if (u.pinHalo) { u.pinHalo.visible = L > 0.02; u.pinHalo.scale.setScalar(0.07 + 0.32 * L + f * 0.03); u.pinHalo.material.opacity = Math.min(1, 0.05 + 0.65 * L + f * 0.3) * PIN_AIR.value; } }   // 기억등: 찾은 조각만큼 밝게, 숨 쉬듯 조금씩 일렁여요
   if (u.glassMat) u.glassMat.emissiveIntensity = 1.3 + (calm ? 0 : Math.sin(t * 3 + u.seed) * 0.25);
+  if (u.move) applyMove(av, t, calm);                         // 몸짓(avatar-moves.js)
 }
