@@ -113,7 +113,8 @@ def station():
     [gate(z) for z in zs]
     for a, b in zip(zs, zs[1:]):
         m = (a + b) / 2; wide = abs(a - b) > 1.5; w_ = abs(a - b) / 2 - .16
-        for s_ in (-1, 1): f.box(S, GX - .05, GX + .05, YH + .35, YH + .95, *sorted((m + s_ * w_, m + s_ * .05)), PL("#4a3a3c") if not wide else PL("#7d7870"), skip="")
+        for s_ in (-1, 1):
+            if wide: f.box(S, GX - .05, GX + .05, YH + .35, YH + .95, *sorted((m + s_ * w_, m + s_ * .05)), PL("#7d7870"), skip="")      # 넓은 칸만 굳혀 둬요. 나머지 열다섯 칸의 여닫는 날개는 field-transit.js 가 세워요(카드를 찍으면 열려요). 옛 원본에 굳어 있던 날개는 tools/data/loose_baedari.json 이 걷어요
     rail([(GX, YH, HZ1 + .05), (GX, YH, zs[0] + .2)], 1.1); rail([(GX, YH, zs[-1] - .2), (GX, YH, HZ0 - .05 + .1)], 1.1); [f.box(S, GX - .03, GX + .03, YH, YH + .1, *sorted(q), sil2, skip="") for q in ((HZ1, zs[0]), (zs[-1], HZ0))]
     # 매다는 표지: 개찰구로 갈 때는 파란 '타는 곳', 나올 때는 노란 '나가는 곳'
     gO = Fr(f.uv(0, 0), f.n, -f.t); gI = Fr(f.uv(0, 0), -f.n, f.t)                        # gO: 북서쪽을 보는 판(개찰구로 가는 사람이 봐요) x = z,  gI: 남동쪽을 보는 판 x = −z

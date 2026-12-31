@@ -309,7 +309,7 @@ def vine(k, f, rng, x0, x1, y0, y1):
         t = rng.random() ** 1.5; x = x0 + (x1 - x0) * t; y = (y0 + y1) / 2 + (y1 - y0) * (rng.random() - .5) * (1 - .75 * t); q = f.p(x, y, .05); bush_mark(k.G, q[0], q[1], q[2], rng.uniform(.13, .24), "shrub", .5)
 def exit4(k):
     """북광장 쪽 4번 출구: 회색 콘크리트 건물과 흰 차양(2025년 8월 거리사진). 옛 이름 '축현역'이 벽에 붙어 있어요"""
-    k.W.fences.append([round(float(v), 2) for v in (*DS.FS.uv(DS.GX, DS.HZ0), *DS.FS.uv(DS.GX, DS.HZ1))] + [-.5, 3.2])      # 개찰구 줄: 교통카드 없이는 못 지나가요
+    k.W.fences.append([round(float(v), 2) for v in (*DS.FS.uv(DS.GX, DS.HZ0), *DS.FS.uv(DS.GX, DS.HZ1))] + [-.5, DS.YH + 1.0])      # 개찰구 줄: 교통카드 없이는 못 지나가요(높이는 허리까지만 — 카메라는 넘겨다봐요)
     G, D, W, hf = k.G, k.D, k.W, k.hf; f = Fr(DS.FS.uv(15.6, DS.LZ0), -DS.FS.t, -DS.FS.n); L = 8.3; g0 = .1; dp = 5.7; con, con2 = M("#b7b3aa", "stucco"), M("#a7a39a", "stucco"); H = 10.4      # f: 북광장에서 볼 때 왼쪽(남동) 끝이 0
     f.box(G, 0, 1.7, g0 - .5, H, -.35, .0, con, skip="d"); f.box(G, 1.7, L, 3.25, H, -.35, .0, con, skip=""); f.box(G, -.35, .0, g0 - .5, H + .55, -dp, .55, con2, skip="d"); f.box(G, 0, L, 3.4, H, -dp, -dp + .3, con, skip="")
     for x0 in (L - .3,): f.box(G, x0, x0 + .3, g0 - .5, H, -dp, .0, con, skip="d"); f.box(G, L - 1.3, L, H, H + .5, -1.6, -.4, con2)

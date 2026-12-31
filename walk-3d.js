@@ -22,7 +22,7 @@ import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261229-w4
 import { loadScreen, painted } from "./load-screen.js?v=20261228-w397";   // 가는 길 화면
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
 import { createNote } from "./walk-note.js?v=20261227-w378";
-import { FIELD, exitSpot, laneFree } from "./field-gates.js?v=20270101-w447";   // 걷는 동네와 대중교통이 만나는 자리(진짜 역 문·정류장)
+import { FIELD, exitSpot, laneFree, hallFences, hallSeeds, stairFoot } from "./field-gates.js?v=20270101-w449";   // 걷는 동네와 대중교통이 만나는 자리(진짜 역 문·정류장)
 import { EMOTES, IDLE, startMove, stopMove, buildAvatar, disposeAvatar, animateAvatar, lightPin, PIN_AIR, myAvatar, decode, buildNpc, npcLod, lodFor, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20270101-w447";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -232,8 +232,13 @@ if (uSway > 0.0) {
 #endif`;
 // 카메라와 대원 사이의 벽·나뭇잎만 걷어 내요. 깊이를 쓰는 재질이라 반투명 면의 정렬 문제를 피합니다.
 // 누운 면은 '위에 지붕이 있는 곳'에서 그 자리 땅보다 1.6 m 넘게 높은 것(지붕·처마·2층 바닥)만 걷어 내요: 땅을 지우면 속이 빈 허공이 보여요
+// sightNormal(면이 보는 쪽)은 카메라에서 잰 자리로 셈해요: 원점에서 1 km 넘게 떨어진 동네는 세계 자리의 끝자리가 모자라, 가까이 가면 벽 무늬가 점점이 부서졌어요(동인천역 기둥)
 const walkSight = (pos, leaf = false) => `
+#if defined(LAMBERT) || defined(STANDARD) || defined(PHONG)
+vec3 sightNormal = (vec4(cross(dFdx(vViewPosition), dFdy(vViewPosition)), 0.) * viewMatrix).xyz;
+#else
 vec3 sightNormal = cross(dFdx(${pos}), dFdy(${pos}));
+#endif
 bool sightFloor = ${leaf ? "false" : `abs(sightNormal.y) > .64 * length(sightNormal)`}, sightEarth = false;${leaf ? "" : `
 #ifdef USE_COLOR_ALPHA
 { int sTag = int(vColor.a * 255. + .5); sightEarth = sTag == 123 || sTag == 96 || (sTag > 89 && sTag < 95); }   // 잔디·바위 비탈은 가팔라도 땅이에요: 걷어 내면 땅속이 보여요
@@ -1965,7 +1970,8 @@ async function buildWorld(def) {
   if (city?.scene.userData.foliage?.trees) { const f = extras.foliage || {}; extras.foliage = { trees: [...(f.trees || []), ...city.scene.userData.foliage.trees], bushes: f.bushes || [] }; }   // 둘레 도시 모형의 가로수도 잎이 달린 나무로
   if (extras.townFoliage) { const f = extras.foliage || {}, t = extras.townFoliage; extras.foliage = { ...f, trees: [...(inTown ? (f.trees || []).filter((q) => !inTown(q[0], q[2]) && !(T.treeOff || []).some((P) => inPoly(q[0], q[2], P))) : f.trees || []), ...(t.trees || [])], bushes: [...(inTown ? (f.bushes || []).filter((q) => !inTown(q[0], q[2])) : f.bushes || []), ...(t.bushes || [])] }; }   // 새 동네가 덮은 자리의 옛 덤불도 빼요(보도 한가운데에 남지 않게)
   const trunks = (extras.foliage?.trees || []).map((q) => [q[0], q[2], .1, q[1] - .6, q[1] + 1.8]);   // 나무줄기는 따로 세운 기둥 없이도 지나갈 수 없어요
-  const fenceList = (extras.fences || []).concat(trunks, edges?.walls || [], gates ? gateFences(gates) : []); fenceList.strict = !!extras.fences?.length; fenceList.fill = edges?.fill;
+  const hallF = hallFences(def.id);   // 카드를 찍어야 지나가는 개찰구 줄(모형에 적힌 같은 줄은 천장까지 막혀 카메라가 걸려서 빼요)
+  const fenceList = (hallF.length ? (extras.fences || []).filter((f) => f.length !== 6 || !hallF.some((h) => Math.hypot(f[0] + f[2] - h[0] - h[2], f[1] + f[3] - h[1] - h[3]) < 1)) : extras.fences || []).concat(trunks, edges?.walls || [], gates ? gateFences(gates) : [], hallF); fenceList.strict = !!extras.fences?.length; fenceList.fill = edges?.fill;
   if (on()) { ui.go.step(2, 0.66, 0.76); await painted(); } else await breathe();
   const crewT = +statics.scene.userData.peopleTile || 24; for (const v of T?.vendors || []) (statics.scene.userData.people ||= []).push(v.map((q, i) => (i === 6 ? `${Math.floor(v[1] / crewT)}_${Math.floor(v[3] / crewT)}` : q)));   // 매대 뒤에서 일하는 사람(손으로 그린 시장)
   let strollers = []; try { strollers = freeStanders(statics.scene, extras.still); } catch (err) { console.warn("서 있던 사람을 떼어 내지 못했어요", err); }   // 걷기 칸을 만들기 전에 떼어 내야 그 자리에 보이지 않는 벽이 남지 않아요
@@ -4759,7 +4765,8 @@ function arriveAt(id, grid) {   // 셈이 거의 없어요(예전에는 자리�
   if (grid.surface(x, z, h) === null) { const n = grid.nearest(x, z, y); if (!n || Math.hypot(n[0] - x, n[1] - z) > 5) return null; [x, z, h] = n; }
   return { ...A, x, z, h };
 }
-function fieldArrive(g, grid) {   // 역 문·정류장에서 나왔을 때: 그 문 앞(버스는 뒷문 앞)
+function fieldArrive(g, grid, from) {   // 역 문·정류장에서 나왔을 때: 그 문 앞(버스는 뒷문 앞). 승강장에서 계단으로 내려왔으면 개찰구 안쪽 계단 밑
+  if (g.hall && from?.paid) { const [x, z, y, lx, lz] = stairFoot(g, from.d), n = grid.nearest(x, z, y, 4) || [x, z, y]; return { x: n[0], z: n[1], h: n[2], look: [lx, lz], pitch: 0.14, dist: 5 }; }
   const [x, z, y] = exitSpot(g), n = grid.nearest(x, z, y, 6) || [x, z, y]; return { x: n[0], z: n[1], h: n[2], look: g.look, pitch: g.pitch, dist: g.dist };
 }
 // 걷는 동네 ↔ 대중교통(field-transit.js): 장면을 다 연 다음에 받아서 붙여요
@@ -4769,8 +4776,8 @@ async function openField(from) {
   dropField(); const seq = fieldSeq, w = world; if (!FIELD[w?.id] || !window.IncheonTransit?.field) return;
   try {
     const M = await import(`./field-transit.js?v=${window.IncheonTransit.ver}`); if (seq !== fieldSeq || world !== w) return;
-    const f = await M.setupField({ scene: w.id, root: w.root, movers: w.movers, gates: w.gates, grid: w.grid, me, view, camera, wrap: ui.wrap, low: LOW_POWER, walkTo: (x, z, y) => walkTo(x, z, false, y), leave: close, hint: setHint, sound, busy: () => !!(fun.ride || fun.plan || fun.hop || !ui.card.hidden || !ui.loading.hidden || document.body.classList.contains("av-editing")) });
-    if (seq !== fieldSeq || world !== w) { f?.free(); return; } field = f; if (from?.gate) f?.arrive(from.gate, from.bus);
+    const f = await M.setupField({ scene: w.id, root: w.root, movers: w.movers, gates: w.gates, grid: w.grid, me, view, camera, wrap: ui.wrap, low: LOW_POWER, walkTo: (x, z, y) => walkTo(x, z, false, y), leave: close, hint: setHint, toast, sound, busy: () => !!(fun.ride || fun.plan || fun.hop || !ui.card.hidden || !ui.loading.hidden || document.body.classList.contains("av-editing")) });
+    if (seq !== fieldSeq || world !== w) { f?.free(); return; } field = f; if (from?.gate) f?.arrive(from.gate, from.bus, from);
   } catch (e) { console.warn("역·정류장을 잇지 못했어요", e); }
 }
 /** 걸어 보기 열기. 여는 도중 무엇이 잘못되면 '가는 길' 화면에 갇히지 않게 까닭과 '다시 해 보기'를 보여 줘요 */
@@ -4849,10 +4856,10 @@ async function openScene(id, from = null) {   // from: { at: [경도, 위도], l
   me.pos.set(st[0], 0, st[2]); me.h = data.grid.dropAt(st[0], st[2], st[1]); me.goal = null; me.moving = false; me.trail = []; me.hops = null;
   // 시작 자리가 물·벽 속이면 가장 가까운 땅으로 옮겨요
   if (data.grid.surface(me.pos.x, me.pos.z, me.h) === null) { const n = data.grid.nearest(st[0], st[2], st[1]); if (n) { me.pos.set(n[0], 0, n[1]); me.h = n[2]; } }
-  const gate = from?.gate ? FIELD[world.id]?.gates.find((g) => g.id === from.gate) : null, arrived = gate ? fieldArrive(gate, data.grid) : from ? arriveAt(id, data.grid) : null; if (arrived) { me.pos.set(arrived.x, 0, arrived.z); me.h = arrived.h; }
+  const gate = from?.gate ? FIELD[world.id]?.gates.find((g) => g.id === from.gate) : null, arrived = gate ? fieldArrive(gate, data.grid, from) : from ? arriveAt(id, data.grid) : null; if (arrived) { me.pos.set(arrived.x, 0, arrived.z); me.h = arrived.h; }
   world.enterAt = [me.pos.x, me.pos.z];
   me.checkAt = 0;
-  { const G = data.grid, at = [[me.pos.x, me.pos.z, me.h], ...Object.values(data.spots).filter((s) => Array.isArray(s) && s.length > 2).map((s) => [s[0], s[2], s[1]]), ...frags.map((f) => [f.pos.x, f.pos.z, f.pos.y])];
+  { const G = data.grid, at = [[me.pos.x, me.pos.z, me.h], ...Object.values(data.spots).filter((s) => Array.isArray(s) && s.length > 2).map((s) => [s[0], s[2], s[1]]), ...frags.map((f) => [f.pos.x, f.pos.z, f.pos.y]), ...hallSeeds(world.id)];
     G.findHomeAgain = () => G.findHome(at, () => new Promise((r) => setTimeout(r, 0))); G.findHomeAgain();
     // 늦게 실려 오는 둘레 건물(잔디 동산 등)이 땅을 높이면, 그 자리의 조각도 새 땅 위로 올려요. 안 그러면 땅속에 묻혀 주울 수 없어요
     G.refitFrags = () => frags.forEach((f) => { const s = f.at || data.spots[f.spot], y = G.dropAt(s[0], s[2], s[1]); if (Math.abs(y - f.pos.y) > 0.05) { f.pos.y = y; f.group.position.y = y; } }); }
@@ -4911,7 +4918,8 @@ async function openScene(id, from = null) {   // from: { at: [경도, 위도], l
   warmNight();
   if (!qual.told && softGpu()) { qual.told = true; setTimeout(() => { if (ui && !ui.wrap.hidden) toast("🐢 이 컴퓨터는 그래픽 가속이 꺼져 있어서 많이 느려요. 크롬 설정 → 시스템 → '가능한 경우 그래픽 가속 사용'을 켜고 크롬을 다시 열어 주세요.", 12000); }, 2500); }
   ui.loading.hidden = true; openField(from); window.IncheonTransit?.field?.uncover();
-  if (gate) { setTimeout(() => { if (seq === openSeq) toast(`${gate.kind === "rail" ? "🚉" : "🚏"} ${gate.name}${gate.kind === "rail" ? (gate.inside ? "역 개찰구를 나왔어요" : "역 밖으로 나왔어요") : "에 내렸어요"}. ${from.goal ? `${from.goal}까지 걸어가요!` : gate.say || ""}${from.sum ? `\n${from.sum}` : ""}`, 7600); }, 500); }
+  if (gate?.hall && from.paid) { if (from.out) setTimeout(() => { if (seq === openSeq) toast(`🚉 승강장에서 ${gate.name}역 맞이방으로 내려왔어요. 노란 '나가는 곳' 표지 아래 개찰구에서 카드를 찍고 나가요.`, 6400); }, 500); }
+  else if (gate) { setTimeout(() => { if (seq === openSeq) toast(`${gate.kind === "rail" ? "🚉" : "🚏"} ${gate.name}${gate.kind === "rail" ? (gate.inside ? "역 개찰구를 나왔어요" : "역 밖으로 나왔어요") : "에 내렸어요"}. ${from.goal ? `${from.goal}까지 걸어가요!` : gate.say || ""}${from.sum ? `\n${from.sum}` : ""}`, 7600); }, 500); }
   else if (from?.label) { const icon = /정류장/.test(from.label) ? "🚏" : "🚉"; setTimeout(() => { if (seq === openSeq) toast(from.here ? `${icon} 역 밖으로 나왔어요. 여기가 ${def.name} 앞이에요!` : arrived ? `${icon} ${from.label}에서 걸어왔어요. 앞을 봐요 — ${def.name}!` : `${icon} ${from.label}에서 걸어왔어요. 여기서부터 ${def.name} 탐험을 시작해요!`, 5200); }, 600); }   // 바라볼 곳을 모를 때는 '앞'이라고 말하지 않아요
   if (renderer.getContext().isContextLost?.()) ui.go.say("화면을 다시 준비하고 있어요");
   // 처음 걸어 보는 대원이면 미추가 차근차근 알려 줘요. 아니면 짧은 도움말만.
@@ -7073,7 +7081,8 @@ function frame(now) {
 
   // 걷기: 목표 쪽으로 작은 걸음씩, 막히면 옆으로 미끄러지기, 그래도 막히면 멈춤
   if (!riding) me.moving = false;
-  if (!riding && me.goal) {
+  const led = !riding && Boolean(field?.lead?.(dt));   // 개찰구를 지나는 동안은 field-transit.js 가 발걸음을 옮겨요
+  if (!riding && !led && me.goal) {
     tmp.subVectors(me.goal, me.pos).setY(0);
     const dist = tmp.length();
     // 계단처럼 높이가 바뀌는 길에서는 들를 점에 더 가까이 가서 다음 점으로 넘어가요(일찍 꺾으면 나선 계단 안쪽 모서리를 질러 아래층으로 떨어져요)
@@ -7105,7 +7114,7 @@ function frame(now) {
   }
 
   // 물·벽 속에 갇히면(디딜 곳이 없으면) 가장 가까운 땅으로 꺼내 줘요. 1초에 한 번만 살펴요
-  if (!riding && t - (me.checkAt || 0) > 1) {
+  if (!riding && !led && t - (me.checkAt || 0) > 1) {
     me.checkAt = t;
     if (world.grid.surface(me.pos.x, me.pos.z, me.h) === null) {
       const n = world.grid.nearest(me.pos.x, me.pos.z, me.h);

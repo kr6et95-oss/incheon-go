@@ -369,8 +369,8 @@ function dispose() { if (!cabin) return; killGroup(cabin); cabin = null; ride = 
 
 // ── 창밖의 역: transit-station.js 가 지은 진짜 그 역(승강장·기둥·벽·안내판·스크린도어)을 열차 옆에 돌려 세워요 ──
 function placeView(st) {   // st: transit.js 가 준 역 { cfg, dir, express }
-  const Sx = window.IncheonStation; if (!st.cfg || !Sx?.view) return null; let v; try { v = Sx.view(st.cfg()); } catch (e) { console.warn("창밖 역:", e); return null; }
-  const nav = v.nav, s = st.dir > 0 ? -1 : 1, E = (st.express && nav.edgeX[s]) || nav.edge[s], head = nav.p.a === "head", trav = head && st.leaving ? -E.dir : E.dir, D = nav.doors, xd = trav > 0 ? D.at(-1) : D[0], th = (trav * Math.PI) / 2, side = trav > 0 ? -E.n : E.n;
+  const Sx = window.IncheonStation; if (!st.cfg || !Sx?.view) return null; let v, C; try { v = Sx.view(C = st.cfg()); } catch (e) { console.warn("창밖 역:", e); return null; }
+  const nav = v.nav, s = (st.dir > 0) === Boolean(C.flip) ? 1 : -1, E = (st.express && nav.edgeX[s]) || nav.edge[s], head = nav.p.a === "head", trav = head && st.leaving ? -E.dir : E.dir, D = nav.doors, xd = trav > 0 ? D.at(-1) : D[0], th = (trav * Math.PI) / 2, side = trav > 0 ? -E.n : E.n;
   // 역의 x(달리는 쪽)가 화면의 -z 가 되게 돌리고, 승강장 가장자리와 열차 문을 맞춰요
   const g = new THREE.Group(), R = new THREE.Group(); g.add(R); R.add(v.root); R.rotation.y = th; const c = Math.cos(th), sn = Math.sin(th), px = xd * c + E.tz * sn, pz = -xd * sn + E.tz * c; R.position.set(-px, FLOOR - nav.Yp, ZF + 2.5 - pz);
   const zOf = (x) => ZF + 2.5 + (trav > 0 ? xd - x : x - xd), za = zOf(nav.PX0), zb = zOf(nav.PX1); g.userData = { view: v, s, far: E === nav.edgeX[s], side, R, clip: [Math.min(za, zb) - 0.2, Math.max(za, zb) + 0.2], inv: new THREE.Matrix4() }; v.start?.(s); return g;
