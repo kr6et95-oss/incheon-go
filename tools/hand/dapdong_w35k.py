@@ -37,3 +37,7 @@ def stool(h, x, z, c="#c8283a", stack=1, yaw=0.):
 def quoin(q, a, b, y0, y1, left=True, col="#eceae8", z=.0):
     """모서리에 어긋나게 쌓은 흰 돌 모양 테"""
     n = max(1, round((y1 - y0) / .3)); s_ = (y1 - y0) / n; [q.b(*((a, b - (.12 if k % 2 else 0)) if left else (a + (.12 if k % 2 else 0), b)), y0 + s_ * k + .015, y0 + s_ * (k + 1) - .015, z, z + .07, col, skip="b") for k in range(n)]
+def rsign(h, q, a, y, r, txt, bg, fg, off=.12, w=1.5, hh=.5, rim=None):
+    """벽에서 길 쪽으로 내민 둥근 간판(앞뒤 두 면)"""
+    D = h.W.D; v = Fr(q.uv(a, off + r), np.array(q.f.n), np.array(q.f.t)); v = v if v.t[0] * v.n[1] - v.t[1] * v.n[0] > 0 else Fr(v.o, -v.t, v.n); bar_(D, q.uv(a, .02), q.uv(a, off + r), q.y0 + y + r + .03, q.y0 + y + r + .03, .03, PL("#3a3c3e"))
+    for z_ in (v, Fr(v.o, -v.t, -v.n)): disc(D, z_, 0, q.y0 + y, r, .06, PL(rim or "#8f9294"), 22); disc(D, z_, 0, q.y0 + y, r * .93, .066, PL(bg), 22); [h.W.sign(z_, 0, q.y0 + y + r * (.34 * (len(txt) - 1) / 2 * 1.5 - .5 * k), .072, r * w, r * hh * (1. if len(txt) < 2 else .8), t, (bg, fg), bare=True) for k, t in enumerate(txt)]
