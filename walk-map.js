@@ -42,6 +42,7 @@ function draw() {
   const c = st.cv.getContext("2d"), [x0, z0, x1, z1] = M.box, X = (x) => ((x - x0) / (x1 - x0)) * w, Y = (z) => ((z - z0) / (z1 - z0)) * h, t = performance.now() / 1000; c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h);
   const fs = Math.max(11.5, Math.min(15, w / 34)); c.textAlign = "center"; c.textBaseline = "middle"; c.lineJoin = "round";
   for (const f of s.frags) { const x = X(f.x), y = Y(f.z); c.beginPath(); c.arc(x, y, f.taken ? 3.2 : 5 + Math.sin(t * 4) * .8, 0, 7); c.fillStyle = f.taken ? "rgba(214,255,120,.85)" : "#ffd84a"; c.fill(); c.lineWidth = 1.6; c.strokeStyle = "#20301f"; c.stroke(); }
+  for (const g of st.hooks.gates?.() || []) { const x = X(g.x), y = Y(g.z), r = 9; c.beginPath(); c.roundRect?.(x - r, y - r, r * 2, r * 2, 5); c.fillStyle = g.kind === "rail" ? "#0052A4" : "#2f7fd8"; c.fill(); c.lineWidth = 1.8; c.strokeStyle = "#fff"; c.stroke(); c.font = "12px 'Noto Color Emoji','Segoe UI Emoji',sans-serif"; c.fillStyle = "#fff"; c.fillText(g.kind === "rail" ? "🚉" : "🚌", x, y + 1); }   // 진짜 역·정류장
   // 이름표: 제자리(위)부터 아래·오른쪽·왼쪽·조금 더 먼 자리를 차례로 보고, 다른 이름표·조각 점·미추 화살표와 겹치지 않는 곳에 놓아요. 멀어지면 가는 줄로 이어요.
   c.font = `700 ${fs}px "Pretendard","Noto Sans KR",sans-serif`; const used = [], dots = [...s.frags.map((f) => [X(f.x), Y(f.z), 6]), [X(s.me[0]), Y(s.me[1]), 13]];
   const free = (px, py, tw) => !used.some((q) => Math.abs(q[0] - px) < (q[2] + tw) / 2 + 4 && Math.abs(q[1] - py) < fs * 1.25) && !dots.some((q) => Math.abs(q[0] - px) < tw / 2 + q[2] && Math.abs(q[1] - py) < fs * .6 + q[2]);

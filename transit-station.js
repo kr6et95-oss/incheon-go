@@ -319,7 +319,7 @@ function hud(host) {
     <div class="station-fade"></div>`;
   host.append(el); return el;
 }
-function hint(big, small) { const h = S.el.querySelector(".station-hint"), key = big + "|" + small; if (S.hintKey === key) return; S.hintKey = key; h.innerHTML = `<b></b><small></small>`; h.firstChild.textContent = big; h.lastChild.textContent = small || ""; }
+function hint(big, small) { const h = S.el.querySelector(".station-hint"), key = big + "|" + small; if (S.hintKey === key) return; S.hintKey = key; h.innerHTML = `<b></b><small></small>`; h.firstChild.textContent = big; h.lastChild.textContent = String(small || "").replace(/^\s*·\s*|\s*·\s*$/g, ""); }
 function setAct(label, fn) { const b = S.el.querySelector('[data-st="act"]'); if (S.actLabel !== label) { S.actLabel = label; b.hidden = !label; b.textContent = label || ""; } S.act = fn; }
 const won = (n) => `${Math.round(n).toLocaleString()}원`;
 function paintCard() { S.el.querySelector(".station-card").textContent = S.cfg.free ? "🚝 무료" : S.cfg.ticket ? "🎟 승차권" : `💳 ${won(S.cfg.balance())}`; }
@@ -480,6 +480,8 @@ function frame(now) {
   else if (S.leaving) { const U = S.leaving; U.t += dt; if (U.t > 1.6) { const k = U.t - 1.6; U.T.position.x = nav.XT + (nav.p.a === "head" ? -U.E.dir : U.E.dir) * k * k * 2.2; } U.open += ((U.t < 1.1 ? 1 : 0) - U.open) * Math.min(1, dt * 3); slideDoors(U.s, null, U.T, U.open);
     const d = cfg.dirs[U.s], to = d ? destOf(d) : `${cfg.name}역 · 마지막 역`; if (U.t < 1.6) led(U.s, to, "열차가 섰어요 · 내리는 사람이 먼저예요", false); else if (U.t < 9.6) led(U.s, to, d ? "출발해요 · 노란 선 뒤로 물러나요" : "빈 열차가 나가요 · 노란 선 뒤로", true); else led(U.s, to, d ? `다음 역 ${d.next} · 열차를 기다려요` : "여기서는 탈 수 없어요 · 나가는 곳으로", false); }
   if (id === "corridor" && cfg.mode === "out" && nav.corrEnd(P) && !S.fired && (!S.tapped || cfg.free)) { S.fired = true; leaveWith(() => cfg.onTransfer()); return; }
+  if (cfg.fieldOut && cfg.mode === "out" && !S.fired && (id === "street" || (id === "unpaid" || id === "stairA") && (S.passed || cfg.free) && P.x > nav.GX + 3)) { S.fired = true; const t = S.tapped, n = q.exit; walkInto({ x: P.x - Math.sin(S.yaw) * 1.8, z: P.z - Math.cos(S.yaw) * 1.8 }, S.yaw, () => cfg.onExit(t, n)); }   // 진짜 거리로 이어지는 역: 개찰구를 나서면 화면이 어두워지며 그 역 앞(안)으로 이어져요
+  if (cfg.hall && cfg.mode === "in" && !S.fired && !S.passed && (id === "stairA" || id === "street")) { S.fired = true; walkInto({ x: P.x - Math.sin(S.yaw) * 1.8, z: P.z - Math.cos(S.yaw) * 1.8 }, S.yaw, () => cfg.onQuit?.()); }   // 들어온 문으로 되돌아 나가면 그 거리로
   if (id === "street" && cfg.mode === "out" && !S.fired && nav.doneOut(q, P)) { S.fired = true; const t = S.tapped, n = q.exit; leaveWith(() => cfg.onExit(t, n)); return; }
   setAct(busy ? null : act, fn);
   // 길 알려 주기
@@ -489,11 +491,11 @@ function frame(now) {
   else if (S.warn > 0) hint("⚠️ 노란 선 뒤로 물러나요!", "열차가 들어올 때는 노란 선 안쪽에 서 있어요");
   else if (S.waitOff > 0) { S.waitOff -= dt; hint("내리는 사람이 먼저예요", "문 양옆에 비켜서서, 다 내린 뒤에 타요"); }
   else if (cfg.mode === "out") {
-    const tip = cfg.goalExit ? `${cfg.goalPlace}에 가려면 몇 번 출구일까요? 안내판을 봐요` : "나가고 싶은 출구로 올라가요";
+    const tip = cfg.fieldOut ? "개찰구를 나서면 진짜 역 앞 거리로 이어져요" : cfg.goalExit ? `${cfg.goalPlace}에 가려면 몇 번 출구일까요? 안내판을 봐요` : "나가고 싶은 출구로 올라가요";
     if (id === "plat" || id === "stairB") hint(`${cfg.name}역에 내렸어요`, "노란 '나가는 곳' 표지가 있는 계단이나 엘리베이터로 올라가요");
     else if (id === "paid" || id === "gate") cfg.free ? hint("나가는 곳", "요금을 받지 않는 열차예요 · 그냥 나가요") : hint(S.tapped ? (cfg.ticket ? "안녕히 가세요!" : "삑! 하차 태그 완료") : cfg.ticket ? "개찰구에서 표를 찍고 나가요" : "개찰구에서 카드를 찍고 나가요", S.tapped ? (cfg.fareText || tip) : nav.corridor ? `갈아타려면 카드를 찍지 말고 '갈아타는 곳' 통로로 가요` : "노란 '나가는 곳' 안내판을 따라가요");
     else if (id === "corridor") S.tapped && !cfg.free ? hint("벌써 카드를 찍었어요", "갈아타려면 찍기 전에 와야 해요 · 개찰구로 나가요") : hint("갈아타는 곳", `${cfg.xfer.map((l) => l.name).join(" · ")} 타는 곳으로 가는 길이에요`);
-    else if (id === "unpaid") hint(cfg.goalExit ? `${cfg.goalPlace} 가는 출구를 찾아요` : "나가는 곳", S.tapped && cfg.fareText ? `${cfg.fareText} · 안내판에서 출구 번호를 봐요` : cfg.goalExit ? "안내판에서 출구 번호를 봐요" : tip);   // 큰 줄은 할 일, 요금은 작은 줄로
+    else if (id === "unpaid") hint(cfg.goalExit ? `${cfg.goalPlace} 가는 출구를 찾아요` : "나가는 곳", S.tapped && cfg.fareText ? `${cfg.fareText} · ${cfg.fieldOut ? "앞으로 걸어 나가요" : "안내판에서 출구 번호를 봐요"}` : cfg.goalExit ? "안내판에서 출구 번호를 봐요" : tip);   // 큰 줄은 할 일, 요금은 작은 줄로
     else if (id === "stairA") hint(`나가는 곳 ${q.exit}`, q.esc ? "에스컬레이터: 손잡이를 잡고 서서 가요" : "계단을 다 올라가면 밖이에요");
     else hint(`${q.exit}번 출구`, "조금 더 걸어 나가요");
   } else {
@@ -502,7 +504,7 @@ function frame(now) {
     else if (id === "stairA") hint("대합실로 가요", q.esc ? "에스컬레이터: 손잡이를 잡고 서서 가요" : goal);
     else if (id === "unpaid" && cfg.free) hint("요금을 받지 않는 열차예요", `카드를 찍지 않고 그냥 들어가요 · ${goal}`);
     else if (id === "unpaid" && cfg.ticket) hint(S.tapped ? "삑! 표를 확인했어요" : "개찰구에서 표를 찍어요", S.tapped ? "날개가 열린 초록 칸으로 지나가요" : "교통카드가 아니라 따로 사는 표로 타요 · 벽의 기계에서 표 값을 볼 수 있어요");
-    else if (id === "unpaid") hint(S.tapped ? "삑! 승차 태그 완료" : "개찰구에서 카드를 찍어요", S.tapped ? "날개가 열린 초록 칸으로 지나가요" : `잔액 ${won(cfg.balance())} · 벽의 노선도에서 ${cfg.goalName || "목적지"}역이 어느 쪽인지 볼 수 있어요`);
+    else if (id === "unpaid") hint(S.tapped ? "삑! 승차 태그 완료" : "개찰구에서 카드를 찍어요", S.tapped ? "날개가 열린 초록 칸으로 지나가요" : `잔액 ${won(cfg.balance())} · ${cfg.goalName ? `벽의 노선도에서 ${cfg.goalName}역이 어느 쪽인지 볼 수 있어요` : "어느 방면으로 갈지 벽의 노선도를 봐요"}`);
     else if (id === "corridor") hint("갈아타는 통로", "앞으로 걸어가면 타는 곳이 나와요");
     else if (S.back && (id === "paid" || id === "gate")) hint("반대쪽으로 다시 나가요", "날개가 열린 초록 칸으로 나가서, 옆 개찰구로 들어가요");
     else if (id === "paid" || id === "gate") nav.p.p === "island" ? hint("승강장은 하나예요", `${goal} · ${nav.Yp > nav.Yc + 1 ? "올라가서" : nav.p.a === "head" ? "들어가서" : "내려가서"} 어느 쪽 열차를 탈지 골라요`) : hint("어느 방면 승강장일까요?", nav.p.split && id === "paid" ? `${dirName(cfg.dirs[q.s] || cfg.dirs[-q.s])} 방면 쪽으로 들어왔어요${nav.want && q.s !== nav.want ? " · 목적지는 반대쪽이에요" : ""} · ${goal}` : `${goal} · 안내판의 '○○ 방면'과 다음 역을 보고 계단을 골라요`);
@@ -630,7 +632,7 @@ function enterIn(K, THREE, el, canvas, cfg) {
   // 처음 서는 곳
   if (cfg.kind === "stop") { const out = cfg.mode === "out", sd = out ? cfg.side || 1 : 1; S.startSide = sd; S.p = { x: out ? -sd * 0.82 : 10, y: 0, z: sd * (out ? 7.75 : 10.6) }; S.yaw = out ? (sd > 0 ? Math.PI : 0) + 0.5 : Math.PI / 2 - 0.25; if (out && cfg.bus) { const T = makeBus(sd, cfg.bus); T.position.x = 0; S.leaving = { T, s: sd, t: 0, open: 1 }; setTimeout(() => S && go(built.busOff[sd][0]), 500); } }
   else if (cfg.mode === "out") { const s = cfg.platform || -1, E = built.nav.edge[s], o = built.nav.start.out(s); S.p = { x: o.x, y: o.y, z: o.z }; S.yaw = o.yaw; const T = makeTrain(E); T.visible = true; T.position.x = built.nav.XT; S.leaving = { T, s, E, t: 0, open: 1 }; built.alight[s].forEach((w, j) => setTimeout(() => S && go(w), 300 + j * 700)); }   // 문 앞에 내려, 나가는 계단 쪽을 보고 서요
-  else { const o = built.nav.start[cfg.mode === "xfer" ? "xfer" : "in"]; S.p = { x: o.x, y: o.y, z: o.z }; S.yaw = o.yaw; }
+  else { let o = built.nav.start[cfg.mode === "xfer" ? "xfer" : "in"]; if (cfg.hall && cfg.mode === "in") { const v = built.nav, L = [5.6, 4.6, 6.6, 3.8].flatMap((dx) => [0, 1.4, -1.4, 2.8, -2.8].map((z) => ({ x: v.GX + dx, y: v.Yc, z, yaw: Math.PI / 2 }))); S.p = { x: 0, y: v.Yc, z: 0 }; o = L.find((q) => stand(q.x, q.z, q.y)?.zone.id === "unpaid") || o; } S.p = { x: o.x, y: o.y, z: o.z }; S.yaw = o.yaw; }   // hall: 진짜 거리에서 걸어 들어왔을 때는 바깥 길을 건너뛰고 개찰구 앞에서
   S.zone = stand(S.p.x, S.p.z, S.p.y)?.zone || S.zones[0];
   if (cfg.kind !== "stop" && cfg.mode !== "out") { S.pool = {}; for (const s of [-1, 1]) { const d = cfg.dirs[s], far = d?.express && built.nav.edgeX[s]; if (d && (s === (built.nav.want || -1) || built.nav.p.p === "island")) S.pool[s + (far ? "TX" : "T")] = makeTrain(far || built.nav.edge[s]); } }   // 첫 열차는 미리 만들어 둬요(승강장에 내려설 때 멈칫하지 않게)
   el.style.setProperty("--c", cfg.color); el.querySelector(".station-badge").textContent = cfg.kind === "stop" ? "🚏" : `${cfg.name}역`; paintCard();
@@ -655,6 +657,7 @@ function enterIn(K, THREE, el, canvas, cfg) {
     else if (k === "act") S.act?.(); else if (k === "shut") closePanel();
     else if (k === "quit") leaveWith(() => cfg.onQuit?.()); else if (k === "skip") leaveWith(() => cfg.onSkip?.());
   });
+  if (!cfg.onSkip) el.querySelector('[data-st="skip"]').hidden = true; if (cfg.hall) el.querySelector('[data-st="quit"]').title = "들어온 문으로 나가기";
   if (cfg.mode === "out") { S.fade = 0.6; el.querySelector(".station-fade").style.opacity = 1; }   // 차에서 내리면 화면이 밝아지며 시작해요
   S.raf = requestAnimationFrame(frame);
 }

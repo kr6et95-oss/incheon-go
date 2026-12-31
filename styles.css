@@ -3148,3 +3148,24 @@ body.sky-night .site-marker { filter: drop-shadow(0 0 7px rgba(255, 210, 122, .7
 .walk-bus { position: absolute; right: 14px; top: 264px; width: 42px; height: 42px; border: 1px solid rgba(255,255,255,.12); border-radius: 12px; background: rgba(10,22,18,.78); font-size: 20px; cursor: pointer; }
 .walk-bus[hidden] { display: none; } .walk-bus:hover { border-color: rgba(255,214,110,.8); }
 @media (max-width: 720px) { .walk-bus { right: 10px; top: 234px; width: 38px; height: 38px; font-size: 18px; } }
+
+/* ── 걷는 동네 ↔ 대중교통 (2026-12-31): 진짜 역 문·정류장에서 타고 내리기 ── */
+.field-ui { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.field-act { position: absolute; left: 50%; bottom: max(64px, calc(env(safe-area-inset-bottom) + 58px)); transform: translateX(-50%); max-width: calc(100% - 32px); min-height: 52px; padding: 0 24px; border: 0; border-radius: 26px; background: linear-gradient(#ffd53d, #f5c518); color: #121c27; font: inherit; font-size: 16.5px; font-weight: 800; white-space: nowrap; box-shadow: 0 6px 18px rgba(0,0,0,.35), inset 0 -3px 0 rgba(0,0,0,.14); cursor: pointer; pointer-events: auto; animation: field-in .28s ease-out; }
+.field-act[hidden], .field-sheet[hidden], .field-cover[hidden] { display: none; }
+.field-act:active { transform: translate(-50%, 2px); }
+@keyframes field-in { from { opacity: 0; margin-bottom: -10px; } }
+.field-sheet { position: absolute; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(480px, calc(100% - 24px)); max-height: min(66%, 520px); display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 20px; background: #fff; color: #17222c; box-shadow: 0 16px 44px rgba(0,0,0,.42); pointer-events: auto; word-break: keep-all; }
+.field-sheet h3 { margin: 0; font-size: 19px; } .field-sheet p { margin: 0; font-size: 14px; color: #46535e; }
+.field-list { display: grid; grid-auto-rows: max-content; gap: 8px; overflow: auto; -webkit-overflow-scrolling: touch; padding: 2px; }
+.field-list button { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: center; min-height: 52px; padding: 9px 12px; border: 1.5px solid #dbe2e8; border-radius: 14px; background: #f7f9fb; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.field-list button:hover, .field-list button:focus-visible { border-color: var(--c, #2f7fd8); background: #fff; }
+.field-list b { min-width: 58px; padding: 5px 10px; border-radius: 10px; background: var(--c, #2f7fd8); color: #fff; font-size: 15.5px; text-align: center; }
+.field-list span { font-size: 14.5px; font-weight: 700; line-height: 1.4; } .field-list small { font-weight: 500; font-size: 12.5px; color: #5d6b76; }
+.field-list em { grid-column: 1 / -1; font-style: normal; font-size: 12.5px; font-weight: 700; color: #1c7a4a; }
+.field-x { align-self: center; min-height: 42px; padding: 0 26px; border: 0; border-radius: 21px; background: #17222c; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.walk-view:has(.field-act:not([hidden])) .walk-hint, .walk-view:has(.field-sheet:not([hidden])) .walk-hint { opacity: 0; }
+.field-cover { position: fixed; inset: 0; z-index: 400; display: grid; place-items: center; background: #0b0f13; color: #f4f7f9; font-size: 19px; font-weight: 800; opacity: 0; pointer-events: none; transition: opacity .42s ease; }
+.field-cover.on { opacity: 1; pointer-events: auto; }
+.walk-toast { white-space: pre-line; }
+@media (max-width: 720px) { .field-act { bottom: max(132px, calc(env(safe-area-inset-bottom) + 126px)); min-height: 48px; padding: 0 18px; font-size: 15px; } .field-sheet { max-height: 62%; } }

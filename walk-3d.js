@@ -15,12 +15,13 @@ import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, GROUND_TONES, TURF, skyM
 import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { cacheShadows } from "./shadow-cache.js?v=20261230-w423";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
-import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261227-w376";
+import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20261231-w442";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261228-w400";
 import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261229-w409";   // 바닥 경계 마감(경계석·측구)
 import { loadScreen, painted } from "./load-screen.js?v=20261228-w397";   // 가는 길 화면
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
 import { createNote } from "./walk-note.js?v=20261227-w378";
+import { FIELD, exitSpot, laneFree } from "./field-gates.js?v=20261231-w442";   // 걷는 동네와 대중교통이 만나는 자리(진짜 역 문·정류장)
 import { buildAvatar, disposeAvatar, animateAvatar, myAvatar, decode, buildNpc, npcLod, lodFor, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20261228-w406";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -130,7 +131,7 @@ const note = createNote({
   addButton: actButton,
 });
 let lastHint = null;   // 조각이 하나만 남았을 때 미추가 그쪽을 알려 주는 중: { at, look, f }
-window.IncheonWalk = { guest, net: () => NET(), landOf: (id) => byId(id)?.name || "", leanAudit, found: (id) => foundSet(id).size, foundTotal: () => Object.entries(loadSave()).reduce((n, [k, v]) => n + (!k.includes("#") && Array.isArray(v) ? v.length : 0), 0), stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv, hold = false) => { qual.hold = hold; applyQuality(lv, !hold); }, debug: () => ({ see: waterUniforms.uSee, keys, me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together, social, onAir, rail, boardTrain, leaveRide, seatRide, boardSeat, shadow: shCache }) };
+window.IncheonWalk = { guest, net: () => NET(), landOf: (id) => byId(id)?.name || "", leanAudit, found: (id) => foundSet(id).size, foundTotal: () => Object.entries(loadSave()).reduce((n, [k, v]) => n + (!k.includes("#") && Array.isArray(v) ? v.length : 0), 0), stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv, hold = false) => { qual.hold = hold; applyQuality(lv, !hold); }, debug: () => ({ field, see: waterUniforms.uSee, keys, me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together, social, onAir, rail, boardTrain, leaveRide, seatRide, boardSeat, shadow: shCache }) };
 
 // 휴대폰: 그림을 그래픽 메모리에 올린 뒤에는 원본(그림판·사진)을 놓아 줘요. 같은 그림을 두 벌 들고 있지 않게 해서 튕김을 줄여요.
 // 다시 올릴 일이 없는 고정된 그림에만 써요. 그래픽이 끊겼다 돌아오면 장면을 새로 불러요(webglcontextrestored).
@@ -1386,6 +1387,7 @@ function build() {
   ui.fp.addEventListener("click", () => setUserFp(!view.fpUser));
   { const b = $("[data-w-bus]"); b.hidden = !window.IncheonTransit?.fromPlace; b.addEventListener("click", (e) => { e.stopPropagation(); const lid = world?.zone || world?.landId || world?.id; close(); window.IncheonTransit?.fromPlace?.(lid); }); }   // 걷다가 가까운 역·정류장에서 다시 타요(함께 쓰는 장면이면 지금 걷고 있는 곳에서)
   setupWalkMap(wrap, { sound, state: () => world && { name: world.def.name, me: [me.pos.x, me.pos.z], dir: [me.dir.x, me.dir.z], goal: me.final && (me.goal || me.route?.length) ? me.final : null, left: world.frags.filter((f) => !f.taken).length, frags: world.frags.map((f) => ({ x: f.pos.x, z: f.pos.z, taken: f.taken })), friends: null },
+    gates: () => field?.gates() || [],
     go: (x, z) => { if (!world || fun.ride || fun.plan || fun.hop) return null; const n = world.grid.nearest(x, z, me.h, 14); if (!n || !world.grid.findPath(me.pos.x, me.pos.z, me.h, n[0], n[1], n[2])) return null; walkTo(n[0], n[1], false, n[2]); setHint("길지도에서 고른 곳으로 걸어가는 중이야!", true); return n; } });
   bindStick(ui.stick);
   { const b = wrap.querySelector("[data-sky-open]"); b.hidden = !window.IncheonSky; b.addEventListener("click", (e) => { e.stopPropagation(); window.IncheonSky?.openPanel(b); }); }
@@ -2085,7 +2087,7 @@ async function buildWorld(def) {
   for (const o of [statics.scene, city?.scene, detail?.scene, foliage?.group, crowd?.group, ...stills]) holdStill(o); if (harbor) holdStill(harbor, (harbor.userData.sail || []).filter(Boolean));
   cache.set(def.id, data);
   loadNeighbors(near, root, url, grid); // 둘레 랜드마크는 장면이 뜬 뒤 하나씩 나타나요
-  if (T?.parked?.length || rowCars.length) makeParked((T.parked || []).concat(rowCars), (u) => loadGLB(loader, url(u))).then(async (g) => { if (onStage(root)) await brew(g); root.add(g); root.userData.parkedTick = g.userData.tick; }).catch((err) => console.warn("세워 둔 차를 불러오지 못했어요", err));
+  if (T?.parked?.length || rowCars.length) makeParked((T.parked || []).concat(rowCars).filter((c) => laneFree(def.id, c[0], c[2])), (u) => loadGLB(loader, url(u))).then(async (g) => { if (onStage(root)) await brew(g); root.add(g); root.userData.parkedTick = g.userData.tick; }).catch((err) => console.warn("세워 둔 차를 불러오지 못했어요", err));
   return data;
 }
 
@@ -4747,6 +4749,20 @@ function arriveAt(id, grid) {   // 셈이 거의 없어요(예전에는 자리�
   if (grid.surface(x, z, h) === null) { const n = grid.nearest(x, z, y); if (!n || Math.hypot(n[0] - x, n[1] - z) > 5) return null; [x, z, h] = n; }
   return { ...A, x, z, h };
 }
+function fieldArrive(g, grid) {   // 역 문·정류장에서 나왔을 때: 그 문 앞(버스는 뒷문 앞)
+  const [x, z, y] = exitSpot(g), n = grid.nearest(x, z, y, 6) || [x, z, y]; return { x: n[0], z: n[1], h: n[2], look: g.look, pitch: g.pitch, dist: g.dist };
+}
+// 걷는 동네 ↔ 대중교통(field-transit.js): 장면을 다 연 다음에 받아서 붙여요
+let field = null, fieldSeq = 0;
+function dropField() { fieldSeq++; field?.free(); field = null; }
+async function openField(from) {
+  dropField(); const seq = fieldSeq, w = world; if (!FIELD[w?.id] || !window.IncheonTransit?.field) return;
+  try {
+    const M = await import(`./field-transit.js?v=${window.IncheonTransit.ver}`); if (seq !== fieldSeq || world !== w) return;
+    const f = await M.setupField({ scene: w.id, root: w.root, movers: w.movers, gates: w.gates, grid: w.grid, me, view, camera, wrap: ui.wrap, low: LOW_POWER, walkTo: (x, z, y) => walkTo(x, z, false, y), leave: close, hint: setHint, sound, busy: () => !!(fun.ride || fun.plan || fun.hop || !ui.card.hidden || !ui.loading.hidden || document.body.classList.contains("av-editing")) });
+    if (seq !== fieldSeq || world !== w) { f?.free(); return; } field = f; if (from?.gate) f?.arrive(from.gate, from.bus);
+  } catch (e) { console.warn("역·정류장을 잇지 못했어요", e); }
+}
 /** 걸어 보기 열기. 여는 도중 무엇이 잘못되면 '가는 길' 화면에 갇히지 않게 까닭과 '다시 해 보기'를 보여 줘요 */
 async function open(id, from = null) {
   const at = performance.now(); gotAt = at; const slow = setInterval(() => {   // 45초 동안 아무것도 새로 받지 못했으면 알려 줘요(계속 받고는 있어요)
@@ -4777,6 +4793,7 @@ async function openScene(id, from = null) {   // from: { at: [경도, 위도], l
   let data;
   // 휴대폰: 새 장면을 받기 전에 다른 장면을 먼저 내려놓아요 (두 장면이 한꺼번에 메모리에 있지 않게)
   if (LOW_POWER && !cache.has(wantedScene) && !pendingWorlds.has(wantedScene)) dropWorlds(wantedScene);
+  if (from?.gate && !cache.has(wantedScene)) window.IncheonTransit?.field?.uncover();   // 새로 받아야 하는 동네면 '가는 길' 화면을 보여 줘요
   if (!cache.has(wantedScene)) lightWalk = guard.start(wantedScene);
   try { data = await loadWorld(def.sceneId ? byId(def.sceneId) : def); } catch (error) {
     guard.ok();
@@ -4822,7 +4839,7 @@ async function openScene(id, from = null) {   // from: { at: [경도, 위도], l
   me.pos.set(st[0], 0, st[2]); me.h = data.grid.dropAt(st[0], st[2], st[1]); me.goal = null; me.moving = false; me.trail = []; me.hops = null;
   // 시작 자리가 물·벽 속이면 가장 가까운 땅으로 옮겨요
   if (data.grid.surface(me.pos.x, me.pos.z, me.h) === null) { const n = data.grid.nearest(st[0], st[2], st[1]); if (n) { me.pos.set(n[0], 0, n[1]); me.h = n[2]; } }
-  const arrived = from ? arriveAt(id, data.grid) : null; if (arrived) { me.pos.set(arrived.x, 0, arrived.z); me.h = arrived.h; }
+  const gate = from?.gate ? FIELD[world.id]?.gates.find((g) => g.id === from.gate) : null, arrived = gate ? fieldArrive(gate, data.grid) : from ? arriveAt(id, data.grid) : null; if (arrived) { me.pos.set(arrived.x, 0, arrived.z); me.h = arrived.h; }
   world.enterAt = [me.pos.x, me.pos.z];
   me.checkAt = 0;
   { const G = data.grid, at = [[me.pos.x, me.pos.z, me.h], ...Object.values(data.spots).filter((s) => Array.isArray(s) && s.length > 2).map((s) => [s[0], s[2], s[1]]), ...frags.map((f) => [f.pos.x, f.pos.z, f.pos.y])];
@@ -4883,7 +4900,9 @@ async function openScene(id, from = null) {   // from: { at: [경도, 위도], l
   { const lv = probeLevel(); if (lv !== qual.level) { applyQuality(lv, false); try { await shadersReady(renderer.compile(scene, camera), 60000, () => { gotAt = performance.now(); }); renderer.render(scene, camera); } catch { /* 그리면서 엮어요 */ } if (ui.wrap.hidden || seq !== openSeq) return; } }
   warmNight();
   if (!qual.told && softGpu()) { qual.told = true; setTimeout(() => { if (ui && !ui.wrap.hidden) toast("🐢 이 컴퓨터는 그래픽 가속이 꺼져 있어서 많이 느려요. 크롬 설정 → 시스템 → '가능한 경우 그래픽 가속 사용'을 켜고 크롬을 다시 열어 주세요.", 12000); }, 2500); }
-  ui.loading.hidden = true; if (from?.label) { const icon = /정류장/.test(from.label) ? "🚏" : "🚉"; setTimeout(() => { if (seq === openSeq) toast(from.here ? `${icon} 역 밖으로 나왔어요. 여기가 ${def.name} 앞이에요!` : arrived ? `${icon} ${from.label}에서 걸어왔어요. 앞을 봐요 — ${def.name}!` : `${icon} ${from.label}에서 걸어왔어요. 여기서부터 ${def.name} 탐험을 시작해요!`, 5200); }, 600); }   // 바라볼 곳을 모를 때는 '앞'이라고 말하지 않아요
+  ui.loading.hidden = true; openField(from); window.IncheonTransit?.field?.uncover();
+  if (gate) { setTimeout(() => { if (seq === openSeq) toast(`${gate.kind === "rail" ? "🚉" : "🚏"} ${gate.name}${gate.kind === "rail" ? (gate.inside ? "역 개찰구를 나왔어요" : "역 밖으로 나왔어요") : "에 내렸어요"}. ${from.goal ? `${from.goal}까지 걸어가요!` : gate.say || ""}${from.sum ? `\n${from.sum}` : ""}`, 7600); }, 500); }
+  else if (from?.label) { const icon = /정류장/.test(from.label) ? "🚏" : "🚉"; setTimeout(() => { if (seq === openSeq) toast(from.here ? `${icon} 역 밖으로 나왔어요. 여기가 ${def.name} 앞이에요!` : arrived ? `${icon} ${from.label}에서 걸어왔어요. 앞을 봐요 — ${def.name}!` : `${icon} ${from.label}에서 걸어왔어요. 여기서부터 ${def.name} 탐험을 시작해요!`, 5200); }, 600); }   // 바라볼 곳을 모를 때는 '앞'이라고 말하지 않아요
   if (renderer.getContext().isContextLost?.()) ui.go.say("화면을 다시 준비하고 있어요");
   // 처음 걸어 보는 대원이면 미추가 차근차근 알려 줘요. 아니면 짧은 도움말만.
   if (coachSeen() || !next) { coach = null; if (tapMark) tapMark.visible = false; setHint(HINT); }
@@ -4898,7 +4917,7 @@ async function openScene(id, from = null) {   // from: { at: [경도, 위도], l
 function close() {
   if (!ui || ui.wrap.hidden) return;
   if (together.guest) { together.guest = false; together.auto = null; clearTimeout(together.follow); guestNote(""); }   // 손님이 스스로 닫으면 더 따라다니지 않아요
-  guard.ok(1500); leaveTogether(); ui.join.hidden = true;
+  guard.ok(1500); leaveTogether(); ui.join.hidden = true; dropField();
   saveQuality();   // 이 기기에 맞춘 화질 단계를 다음에도 써요
   note.close(); cardOk = null;
   ui.wrap.hidden = true; document.body.classList.remove("walk-open");
@@ -7281,6 +7300,7 @@ function frame(now) {
   world.steam?.(t, calm);
   if (!calm) world.smoke?.(t, window.IncheonSky?.now().wind, window.IncheonSky?.now().windDir, waterUniforms.uNight.value);
   if (world?.crowd) { camera.updateMatrixWorld(); updateCrowd(world.crowd, QUALITY[qual.level].far, t); }   // 이번 프레임 카메라로 걸러요 (빨리 돌려도 가장자리 사람이 늦게 안 나타나게)
+  field?.tick(dt, t);
   setNearSteps(camera); if (fx.composer && fx.k > 0.01) fx.composer.render(dt); else renderer.render(scene, camera);
   stats.frameMs = stats.frameMs * 0.95 + (performance.now() - t0) * 0.05;
 }
