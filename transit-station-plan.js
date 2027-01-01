@@ -4,6 +4,7 @@
 // a(층): under 지하 · deep 깊은 지하 · over 땅 위 승강장 + 선로 위 대합실 · elev 고가 승강장 + 아래 대합실 · high 더 높은 고가 · head 땅 위 두단식(선로가 끝나는 역)
 // p(승강장): side 상대식 · island 섬식 · dual 쌍섬식 | split: 방면마다 개찰구가 따로
 // lay 대합실 틀(std 보통 · shops 가게가 있는 긴 대합실(지금은 안 써요) · low 낮은 천장 · tall 높은 천장 · story 이야기 벽이 큰 곳) · lm 등 배치(rect·line·cross·sq·spot) · env 바깥 풍경 · mini 작은 관광 열차 역
+// real: 실제 사진·로드뷰와 견주어 대합실과 승강장을 똑같이 맞춘 역(이 표시가 있는 역만 3D 로 열려요)
 // solid 유리창 없이 벽으로 둘린 대합실(철길 밑) · colH 대합실 기둥
 // col 기둥 · wall 벽 · fl 바닥 · inl 바닥 띠 · ceil 천장 · roof 지붕(땅 위) · hall 대합실의 특징 · mural 승강장 벽 그림
 const LINES = {
@@ -115,4 +116,6 @@ export function planOf(lineId, name) {
   p.acc = { incheon2: "#efa556", arex: "#5aa6d2", line1: "#5f86b8", maglev: "#e6c65a", wolmi: "#62b3cf" }[lineId] || p.tint || null;   // 안내센터 벽에 쓰는 포인트 색
   p.desc = p.dsc || `${DESC[p.p]} · ${FLOOR[p.a]}${p.split ? " · 개찰구가 방면마다 따로" : ""}`; return p;
 }
+/** 실제 모습을 맞추지 못한 역이 열차 창밖에 보일 때: 형식(섬식·상대식)과 스크린도어만 남긴 민무늬 승강장 */
+export const plainOf = (p) => ({ ...p, col: { k: "none" }, wall: { k: "panel", c: "#dfe3e5", j: "#c9ced1" }, fl: "#c3c6c7", inl: null, mural: null, tint: null, acc: null, ceil: { k: "panel", c: "#e6e9ea" }, roof: { k: "canopy", c: "#98a1a6" }, psd: { c: "#b4bbc0" }, hall: undefined, note: "" });
 export const PLAN_NAMES = S;

@@ -5,7 +5,7 @@
 // 그리기 도구(사람·이름판·열차 겉모습)는 transit-cabin.js 의 것을 빌려 써요. transit.js 가 필요할 때 불러와요.
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 CanvasRenderingContext2D.prototype.roundRect ||= function (x, y, w, h) { this.rect(x, y, w, h); };   // 옛 아이폰·아이패드에는 둥근 네모 그리기가 없어요
-const VQ = new URL(import.meta.url).search, { planOf } = await import(`./transit-station-plan.js${VQ}`), { buildStation, mirror, lightUp } = await import(`./transit-station-build.js${VQ}`);   // 새 판을 올릴 때 함께 새로 받게 같은 꼬리표를 붙여요
+const VQ = new URL(import.meta.url).search, { planOf, plainOf } = await import(`./transit-station-plan.js${VQ}`), { buildStation, mirror, lightUp } = await import(`./transit-station-build.js${VQ}`), Board = await import(`./transit-board.js${VQ}`), FORCE3D = new URLSearchParams(globalThis.location?.search || "").has("st3d");   // 새 판을 올릴 때 함께 새로 받게 같은 꼬리표를 붙여요
 const EYE = 1.45, SPEED = 3.9, TURN = 2.1;   // 눈높이, 걷는 빠르기(m/s), 조이스틱으로 도는 빠르기(rad/s)
 let S = null;
 // 방면 이름: 인천 밖으로 이어지는 노선은 데이터의 마지막 역(송내 등) 대신 진짜 방면(서울·의정부 등)으로 — 전광판·안내판·힌트가 같은 말을 하게
@@ -666,7 +666,7 @@ function enterIn(K, THREE, el, canvas, cfg) {
 }
 /** 달리는 열차 창밖에 세울 역: 승강장 층만 지어 돌려줘요(대합실·길거리는 빼요). transit-cabin.js 가 자리를 잡고 매 프레임 tick 을 불러요 */
 function view(cfg) {
-  const K = window.IncheonCabin?.kit; if (!K) return null; cfg = { ...cfg, mode: "in", view: true, noMirror: true }; cfg.xfer ||= []; cfg.dirs ||= {}; cfg.plan ||= planOf(cfg.lineId, cfg.name); cfg.free = cfg.plan.free; cfg.surface = cfg.plan.surface;
+  const K = window.IncheonCabin?.kit; if (!K) return null; cfg = { ...cfg, mode: "in", view: true, noMirror: true }; cfg.xfer ||= []; cfg.dirs ||= {}; cfg.plan ||= planOf(cfg.lineId, cfg.name); if (!cfg.plan.real && !FORCE3D) cfg.plan = plainOf(cfg.plan); cfg.free = cfg.plan.free; cfg.surface = cfg.plan.surface;
   const B = build(K, cfg), nav = B.nav, keep = S; B.guide.visible = false; for (const c of B.traffic) c.g.removeFromParent(); let open0 = 0;
   const myDoor = (s) => nav.XT + nav.edge[s].dir * nav.offs.at(-1);   // 내가 서 있는 맨 앞문. 이 문으로는 아무도 드나들지 않아요(내 몸을 뚫고 지나가지 않게)
   for (const s of [-1, 1]) for (const [L, end] of [[B.alight, 0], [B.boarders, -1]]) L[s] = (L[s] || []).filter((w) => { const ok = Math.abs(w.pts.at(end)[0] - myDoor(s)) > 1.6; if (!ok) { w.once = true; w.on = false; } return ok; });
@@ -675,4 +675,6 @@ function view(cfg) {
     door(s, far, open) { if (open > 0.3) ledFor(s, 1); else if (open < 0.05 && open0 >= 0.05) ledFor(s, 2); const L = B.okLamps[`${s}${far ? "x" : ""}`]; for (const p of (far ? B.psdX : B.psd)[s] || []) p.position.x = p.userData.k * 0.68 * open; if (L) L.color.setHex(open > 0.25 ? 0x3cf08f : 0x2a3a33); if (open > 0.5 && open0 <= 0.5) { B.alight[s].forEach((w, j) => setTimeout(() => go(w), j * 650)); for (const [j, w] of (B.boarders[s] || []).entries()) setTimeout(() => { w.hold = false; }, 1500 + j * 300); } open0 = open; },
     tick(dt, s) { const E = nav.edge[s]; walkTick(B, { x: myDoor(s), y: nav.Yp, z: E.tz }, dt, null, 60); rollEsc(B.escs, dt, 1); }, free() { B.blank?.dispose(); B.root.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m && !m.userData.keep) { m.map?.dispose(); m.dispose(); } }); } };
 }
-window.IncheonStation = { planOf, view, enter, leave, active: () => Boolean(S), state: () => S, host: () => S?.el };
+// 실제와 똑같이 맞춘 역(plan.real)만 3D 로 열어요. 나머지 역과 정류장은 확인한 사실만 있는 안내 화면(transit-board.js)에서 타고 내려요. (?st3d: 만드는 사람이 3D 를 볼 때)
+const open3d = (cfg) => FORCE3D || (cfg.kind !== "stop" && Boolean((cfg.plan ||= planOf(cfg.lineId, cfg.name)).real));
+window.IncheonStation = { planOf, view, enter: (host, cfg) => { leave(); Board.leave(); return open3d(cfg) ? enter(host, cfg) : Board.enter(host, cfg, cfg.kind === "stop" ? null : cfg.plan); }, leave: () => { leave(); Board.leave(); }, active: () => Boolean(S) || Board.active(), state: () => S, board: Board.state, host: () => S?.el || Board.host() };
