@@ -8,7 +8,7 @@ import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometr
 import { makeGait } from "./gait.js?v=20261224-w348";
 import { fit, FACE, SHOE, PIN, EYE, hand as handGeo, locks, hasLocks, rollCuff, hem, band, upperBare, foreBare, halo, pinLevel, fitY, SIZE, HIPY, ANKLE, HEEL, BALL } from "./avatar-keeper.js?v=20270101-w452";
 import { CUT, PRINT, PROF, CREASE, swayable, shine, swing, folds, crease, hoops, plate, seam, braid, daenggi, tail, bend, armLine, puffOut, inkOn } from "./avatar-wear.js?v=20270101-w452";
-import * as SC from "./avatar-sculpt.js?v=20270101-w452";
+import * as SC from "./avatar-sculpt.js?v=20270101-w454";
 import { MOVES, EMOTES, IDLE, startMove, stopMove, applyMove } from "./avatar-moves.js?v=20270101-w447";
 export { MOVES, EMOTES, IDLE, startMove, stopMove };
 
@@ -808,6 +808,26 @@ function fabricTex() {
   return fabricNrm;
 }
 
+const TOPS = { 0: "topTee", 1: "topHoodie", 2: "topLong", 4: "topJeogori", 5: "topLong", 6: "topLong", 7: "topPuffer", 8: "topLong", 9: "topCoat", 10: "topJacket", 11: "topTee", 12: "topJumper" };   // 빚은 윗옷(망토만 예전 모양)
+const topFiles = (top, bib) => [top === 1 && bib ? "topJumper" : TOPS[top], ...({ 1: ["topHood"], 7: ["topHood"], 2: ["topVest"], 11: ["topVestx"] }[top] || [])];   // 이 윗옷에 드는 조각 파일
+const REST_OF = [0.50, 0.66, 0.50, 0, 0.92, 0.50, 0.50, 0.72, 0.50, 0.92, 0.58, 0.50, 0.66];   // 윗옷마다 팔을 얼마나 벌린 자세로 빚었나(tools/avatar_tops.py RESTS)
+// 윗옷 무늬(avatar-sculpt.js dress): 줄무늬·고무단·바늘땀을 옷감 위에 바로 그려요
+const RIBS = (m, n, col) => `{ float w_ = ${m}; c = mix(c, ${col}, w_); h += .0007 * w_ * dRib(mix(an * .165, qa * .052, sl), ${n}); }`, STITCH = (d) => `{ float k_ = dL(${d}, .0006) * step(.38, fract((p.x + p.y + p.z) * 150.)); c *= 1. + .20 * k_; h -= .0003 * k_; }`;
+const DYE = {
+  tee: (plain) => `float cf = sl * dE(-.0858 - q.y), hm = body_ * dE(.4062 - p.y); c *= 1. - .07 * max(cf, hm); ${STITCH("mix(p.y - .4095, q.y + .0825, sl)")} ${plain ? "" : "c = mix(c, uC2, body_ * dB(p.y, .4590, .4722)); c = mix(c, uC3, body_ * dB(p.y, .4784, .4916));"}`,
+  hood: `float cf = sl * dE(-.2130 - q.y), hm = body_ * dE(.4185 - p.y); ${RIBS("max(cf, hm)", "900.", "uC2")} if (p.z > .03) { float sd = .088 - .034 * smoothstep(.450, .518, p.y), m_ = max(max(abs(p.x) - sd, p.y - .518), .432 - p.y); float sr = max(abs(p.x) - sd, max(p.y - .512, .440 - p.y)); c *= 1. - .30 * dL(m_ - .0012, .0016); c = mix(c, uC2, .75 * dL(abs(p.x) - sd + .001, .0014) * dB(p.y, .440, .512)); { float k_ = dL(m_ + .0075, .0006) * step(.38, fract((p.x + p.y) * 150.)); c *= 1. + .22 * k_; } }`,
+  jump: `c = mix(c, uC3, sl); float cf = sl * dE(-.2130 - q.y), hm = body_ * dE(.4185 - p.y); ${RIBS("max(cf, hm)", "900.", "uC2")} c = mix(c, uC3, body_ * dB(p.y, .3985, .4030) + body_ * dB(p.y, .4075, .4120)); c = mix(c, uC3, sl * dB(q.y, -.2235, -.2195) + sl * dB(q.y, -.2325, -.2285)); if (p.z > .02) c *= 1. - .28 * dL(abs(p.x - .004) - .0187, .0008) * dE(p.y - .42);`,
+  shirt: `float cf = sl * dE(-.2170 - q.y); c *= 1. - .05 * cf; c *= 1. - .22 * sl * dL(q.y + .2165, .0009); ${STITCH("mix(1., q.y + .2205, sl)")}`,
+  gym: `float cf = sl * dE(-.2170 - q.y), hm = body_ * dE(.4082 - p.y); float on = mix(step(.69, p.y), step(0., q.x), sl) * (1. - cf); c = mix(c, vec3(.93, .92, .88), on * (dB(p.z, -.0098, -.0034) + dB(p.z, .0034, .0098))); ${RIBS("max(cf, hm)", "900.", "uC2")}`,
+  sail: `float cf = sl * dE(-.2170 - q.y), hm = body_ * dE(.4062 - p.y); c = mix(c, uC2, max(cf, hm)); c = mix(c, vec3(.95, .93, .88), sl * (dB(q.y, -.2262, -.2240) + dB(q.y, -.2322, -.2300))); ${STITCH("mix(p.y - .4095, 1., sl)")}`,
+  strp: `float y_ = mix(p.y - .4168, q.y + .2165, sl), t_ = fract(y_ / .0437), w_ = fwidth(y_ / .0437); c = mix(c, uC2, smoothstep(-w_, w_, .5 - abs(t_ - .5) * 2. + .0 - .02 ) * step(0., y_)); float cf = sl * dE(-.2170 - q.y), hm = body_ * dE(.4082 - p.y); c *= 1. - .05 * max(cf, hm); ${STITCH("mix(p.y - .4112, q.y + .2132, sl)")}`,
+  han: `float cf = sl * dE(-.1795 - q.y); c = mix(c, uC2, cf); c *= 1. - .25 * sl * dL(q.y + .1795, .0008); if (p.z > .0) c *= 1. - .16 * body_ * dL(p.x + .047 + (.60 - p.y) * .06, .0009) * step(p.y, .60);`,
+  coat: `float cf = sl * dE(-.1895 - q.y); c = mix(c, uC2, cf); c *= 1. - .25 * sl * dL(q.y + .1895, .0008);`,
+  jack: `c *= 1. - .30 * (1. - sl) * (p.z < -.02 ? dL(p.x, .0008) * step(p.y, .62) : dL(p.x + .0176, .0009) * step(p.y, .585)); c *= 1. - .16 * sl * dL(q.y + .2185, .0006); c = mix(c, vec3(.94, .92, .87), sl * dE(-.2262 - q.y));`,
+  puff: `float cf = sl * dE(-.2090 - q.y); ${RIBS("cf", "900.", "uC2")} if (p.z > .02 && p.y < .742) { float zp = 1. - smoothstep(.0034, .0042, abs(p.x)); c = mix(c, uC2, zp); h += .0006 * zp * dRib(p.y, 1300.); }`,
+  vest: `float v_ = p.z > 0. ? ((p.y - .588) - abs(p.x) * 1.62) * .52 : p.y - .742; float ed = dE(v_ + .0115), hm = dE(.4102 - p.y); ${RIBS("max(ed, hm)", "900.", "uC2")} c = mix(c, uC3, dB(v_, -.0088, -.0062) + dB(v_, -.0044, -.0022)); c = mix(c, uC3, dB(p.y, .3985, .4010) + dB(p.y, .4035, .4060)); if (p.z > .02) c *= 1. - .22 * dL(p.x, .0007) * step(v_, -.0115) * step(.4102, p.y); { vec2 k_ = vec2(mod(an * .165 * 1.0, .022) - .011, mod(p.y, .034) - .017); h += .0005 * (1. - max(ed, hm)) * dRib(an * .165, 620.) * .45; }`,
+  vestx: `if (p.z > .02) { float zp = 1. - smoothstep(.0022, .0030, abs(p.x)); c = mix(c, uC2 * .82, zp); h += .0005 * zp * dRib(p.y, 1500.); } c = mix(c, uC2, dB(p.y, .4380 - .0, .4500) * 0. + dB(p.y, .5300, .5420)); c = mix(c, vec3(.95, .86, .25), dB(p.y, .5268, .5300) + dB(p.y, .5420, .5452)); ${STITCH("p.y - .4060")}`,
+};
 const hairFile = (H) => "hair" + (H === 9 ? 4 : H);   // 땋은 양갈래는 양갈래와 같은 머리에 땋은 다발을 달아요
 const HIPX = 0.076 * SIZE, KNEEY = HIPY - 0.18 * 0.72 * SIZE, ELB = 0.135 * 0.92 * SIZE;   // 굽는 몸의 관절 자리(avatar-keeper.js 의 몸매와 같아요)
 // detail: "npc" 면 장면 속 사람용으로 덜 잘게·단순한 재질로 만들어요 (mergeNpc 로 합쳐 그리기 부담을 줄여요)
@@ -897,30 +917,40 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
   // 몸통·윗옷
   const vest = top === 2, bib = bot === 6 && ![3, 4, 7, 9, 10, 12].includes(top), TG = { 1: G.hoodie, 4: G.jeogori, 12: G.hoodie }[top] || G.torso;   // TG: 몸통 모양
   const torsoM = vest || top === 6 || top === 8 || top === 10 ? white : top === 11 ? cloth(M("#fbf6ea", { cloth: 1 })) : topM;
-  if (top !== 7 && top !== 9) add(fold("torso" + (TG === G.torso ? "" : top), TG(), top === 1 || top === 12 ? "hood" : "torso"), torsoM, body);
-  if (top === 4 && !chima) add(G.torso(), white, body).scale.set(0.97, 1, 0.97);        // 저고리 아래 흰 속옷 (치마가 아닐 때)
+  // 빚은 윗옷(avatar-sculpt.js): 어깨에서 소매까지 한 장. 못 받았으면 예전 모양 그대로
+  const topAll = fine && !extra && TOPS[top] ? topFiles(top, bib).map((f) => sculpt(f)) : [], topS = bodyS && topAll.length && topAll.every(Boolean) ? topAll[0] : null, dress = [], sew = (g, m) => { dress.push([SC.dressW(g), m]); }, hoodS = top === 1 || top === 7 ? topAll[1] : null, overS = vest || top === 11 ? topAll[1] : null, T = topS;
+  if (T) {
+    const q = (o = {}) => cloth(M(o.hex || topHex, { cloth: 1, ...(o.m || {}) }, 1)), dk = tone(topHex, 0.5), lt = mix(topHex, "#ffffff", 0.4), K = (m, ...a) => SC.dress(m, REST_OF[top], ...a);
+    if (top === 0) sew(T, K(q(), bib ? "teeB" : "tee", DYE.tee(bib), "#fbf1dc", lt)); else if (top === 11) sew(T, K(q({ hex: "#fbf6ea" }), "teeW", DYE.tee(true), "#fbf1dc", "#e9e2d2"));
+    else if (top === 1) sew(T, K(q(), bib ? "hoodB" : "hood", bib ? DYE.hood.split("if (p.z")[0] : DYE.hood, dk)); else if (top === 12) sew(T, K(q(), "jump", DYE.jump, tone(topHex, 0.56), "#f7f0dd"));
+    else if (vest) sew(T, K(q({ hex: "#f8f5ee" }), "shirt", DYE.shirt)); else if (top === 5) sew(T, K(q(), "gym", DYE.gym, dk)); else if (top === 6) sew(T, K(q({ hex: "#f8f5ee" }), "sail", DYE.sail, topHex));
+    else if (top === 8) sew(T, K(q({ hex: "#f8f5ee" }), "strp", DYE.strp, topHex)); else if (top === 4) sew(T, K(q(), "jeo", DYE.han, tone(PAL[(c.topColor + 4) % PAL.length], 1), dk)); else if (top === 9) sew(T, K(q(), "coat", DYE.coat, "#f8f5ee", dk));
+    else if (top === 7) sew(T, K(M(topHex, { roughness: 0.40, clearcoat: 0.22, clearcoatRoughness: 0.45 }, 1), "puff", DYE.puff, dk));
+    else if (top === 10) sew(flared || chima ? k$("topJacketF" + (chima ? 1 : 0), () => { const g = T.clone(), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), k = 1 + (chima ? 0.42 : 0.3) * sm(fitY(0.5), fitY(0.37), y) * (Math.abs(p.getX(i)) < 0.205 ? 1 : 0); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); } return g; }) : T, K(q(), "jack", DYE.jack, dk));
+    if (vest) sew(overS, K(q(), "vest", DYE.vest, dk, mix(topHex, "#ffffff", 0.72))); else if (top === 11) sew(overS, K(q(), "vestx", DYE.vestx, "#f2f4ef", dk));
+  }
+  if (!T && top !== 7 && top !== 9) add(fold("torso" + (TG === G.torso ? "" : top), TG(), top === 1 || top === 12 ? "hood" : "torso"), torsoM, body);
+  if (top === 4 && !chima) { if (T) add(k$("underTee", () => lathe([[0.001, 0.458], [0.1345, 0.458], [0.1385, 0.464], [0.1405, 0.52], [0.143, 0.62], [0.001, 0.62]], 40, 0.78)), white, body); else add(G.torso(), white, body).scale.set(0.97, 1, 0.97); }        // 저고리 아래 흰 속옷 (치마가 아닐 때)
   add(G.neck(), skin, body, 0, NECK - 0.01, 0);
   // 등에 늘어진 모자: 머리에 고깔모자를 썼으면 없고, 긴 머리면 머리카락에 가려 빼요. 단발·양갈래면 조금 뒤로
   const longHair = c.hair === 2 || c.hair === 11, backHood = c.hat !== 4 && !longHair && c.back !== 4, hoodPush = c.hair === 1 || c.hair === 4 || c.hair === 9 ? 0.03 : 0, bare = (fine || wear) && ![1, 2, 4, 5].includes(c.back) && !extra;   // bare: 등이 보여요(등판 그림 자리)
-  const onBack = (key, map, w, h, y, prof, zs, out = 0.0026) => { const m = M("#ffffff", { map, transparent: true, depthWrite: false, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); const o = add(geo("bk:" + key, () => plate(w, h, y, prof, zs, -1, out)), m, body); o.renderOrder = 1; o.userData.keep = 1; return o; };   // 친구(함께 걷기·아트홀)의 등에도 보이게 합치지 않고 남겨요
+  const onBack = (key, map, w, h, y, prof, zs, out = T ? 0.0052 : 0.0026) => { const m = M("#ffffff", { map, transparent: true, depthWrite: false, roughness: 0.75, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }); const o = add(geo("bk:" + key + (T ? "s" : ""), () => plate(w, h, y, prof, zs, -1, out)), m, body); o.renderOrder = 1; o.userData.keep = 1; return o; };   // 친구(함께 걷기·아트홀)의 등에도 보이게 합치지 않고 남겨요
   const front = (y, out = 0.004, r = 0.145) => r * 0.78 + out - (y > 0.76 ? (y - 0.76) * 0.9 : 0);   // 앞가슴 겉면 z (대략)
   if (top === 0) {                                                              // 티셔츠: 목둘레, 도톰한 밑단, 줄무늬 두 줄
     add(G.collar(), topDark, body, 0, 0.822, 0).scale.set(1, 1, 0.85);
-    if (!bib) add(k$("hem", () => hem(sg)), topM, body); add(k$("band0", () => band(0.525, sg)), M("#fbf1dc", { cloth: 1 }), body); add(k$("band1", () => band(0.545, sg)), topLite, body);
+    if (!T && !bib) add(k$("hem", () => hem(sg)), topM, body); if (!T) add(k$("band0", () => band(0.525, sg)), M("#fbf1dc", { cloth: 1 }), body); if (!T) add(k$("band1", () => band(0.545, sg)), topLite, body);
     if (bare && !bib) onBack("tee", PRINT.lantern(inkOn(topHex)), 0.1, 0.1, 0.685, (y) => lerpProfile(TORSO, y), 0.78);
   } else if (top === 1) {                                                       // 후드티: 등 뒤 모자, 주머니, 끈, 밑단
-    if (backHood) add(G.hoodBack(), topM, body, 0, 0.815, -0.085 - hoodPush);
-    if (c.hat !== 4) add(G.hoodRim(), topDark, body, 0, 0.828, -0.012);
-    add(G.pouchPocket(), topDark, body, 0, 0.56, 0.113);
+    if (T) { if (backHood) raw(hoodS, topM, body).position.z = -hoodPush * 0.6; else if (c.hat !== 4) add(G.hoodRim(), topDark, body, 0, 0.828, -0.012); }
+    else { if (backHood) add(G.hoodBack(), topM, body, 0, 0.815, -0.085 - hoodPush); if (c.hat !== 4) add(G.hoodRim(), topDark, body, 0, 0.828, -0.012); add(G.pouchPocket(), topDark, body, 0, 0.56, 0.113); }
     for (const sx of [-1, 1]) {                                                 // 끈: 목둘레에서 가슴 겉면을 따라 내려와요
       add(geo(`hstr${sx}`, () => tube([[0.024 * sx, 0.826, 0.088], [0.026 * sx, 0.79, 0.118], [0.027 * sx, 0.74, 0.13], [0.027 * sx, 0.69, 0.134]], 0.0055, 16, 6)), topDark, body);
       add(G.aglet(), white, body, 0.027 * sx, 0.68, 0.134);
     }
-    if (!bib) add(G.hemBand(), topDark, body).scale.set(1.1, 1, 1.07);
+    if (!T && !bib) add(G.hemBand(), topDark, body).scale.set(1.1, 1, 1.07);
     if (bare && !bib) onBack("hood", PRINT.text("INCHEON", inkOn(topHex), 92), 0.245, 0.1225, 0.63, (y) => lerpProfile(HOODIE, y), 0.8);
   } else if (vest) {                                                            // 교복 조끼: 흰 셔츠 위 조끼, 깃, 넥타이, 단추
-    add(G.vestBody(), topM, body);
-    add(G.vNeck(), white, body);
+    if (!T) { add(G.vestBody(), topM, body); add(G.vNeck(), white, body); }
     for (const sx of [-1, 1]) { const t = add(G.collarTab(), white, body, 0.008 * sx, 0.824, 0.074); t.rotation.set(-0.5, 0, 0); t.scale.x = sx; }   // 셔츠 깃: 목둘레에서 보이게 세워요
     const tieM = M("#b0262b");
     add(G.knot(), tieM, body, 0, 0.8, 0.112);                                     // 넥타이는 흰 셔츠(V) 앞에, 조끼 가슴을 따라 휘어요
@@ -954,44 +984,44 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
   } else if (top === 5) {                                                       // 체육복: 지퍼, 선 목깃, 밑단
     if (!bib) add(G.zip(), white, body); if (!bib) add(G.zipPull(), M("#c9ccd2", { metalness: 0.5, roughness: 0.3 }), body, 0.006, 0.77, 0.123);
     add(G.standCollar(), topM, body, 0, 0.808, 0);
-    if (!bib) add(G.hemBand(), topDark, body);
+    if (!T && !bib) add(G.hemBand(), topDark, body);
     if (bare && !bib) onBack("gym", PRINT.text("인천", inkOn(topHex), 168), 0.235, 0.1175, 0.66, (y) => lerpProfile(TORSO, y), 0.78);
   }
 
   if (top === 6) {                                                              // 세일러복: 흰 윗옷에 어깨를 덮는 네모 깃(등은 넓은 네모, 앞은 V), 흰 줄, 빨간 스카프
-    add(G.sailor(), M(topHex, { cloth: 1, side: THREE.DoubleSide }, 1), body); add(G.sailorLine(), white, body); if (!bib) add(k$("hem", () => hem(sg)), topM, body);
+    add(G.sailor(), M(topHex, { cloth: 1, side: THREE.DoubleSide }, 1), body); add(G.sailorLine(), white, body); if (!T && !bib) add(k$("hem", () => hem(sg)), topM, body);
     const sc = M(c.topColor === 0 ? "#f5c542" : "#d8343c", { roughness: 0.5 }); add(G.knob(), sc, body, 0, 0.695, 0.128).scale.set(1.15, 0.95, 0.9);
     for (const sx of [-1, 1]) { const b = add(G.scarf(), sc, body, 0.03 * sx, 0.7, 0.128); b.rotation.set(0.1, 0.25 * sx, 0.35 * sx); const tl = add(G.scarfEnd(), sc, body, 0.016 * sx, 0.648, 0.126); tl.rotation.z = 0.2 * sx; }
   }
 
   const TP = (y) => lerpProfile(TORSO, y), HP = (y) => lerpProfile(HOODIE, y);
   if (top === 7) {                                                              // 패딩: 누빈 줄마다 볼록한 겉옷, 높은 목깃, 지퍼
-    const pf = M(topHex, { roughness: 0.42, clearcoat: 0.2, clearcoatRoughness: 0.5 }, 1); add(k$("puffer", () => CUT.puffer(sg)), pf, body); add(k$("pufNeck", () => CUT.pufferNeck(sg)), pf, body);
-    add(k$("pufZip", () => seam([[0, 0.462], [0, 0.56], [0, 0.66], [0, 0.75], [0, 0.79]], (y) => lerpProfile([[0.45, 0.1655], [0.53, 0.168], [0.62, 0.172], [0.70, 0.1725], [0.74, 0.166], [0.77, 0.15], [0.8, 0.125]], y), 0.84, 1, 0.0056, sg, 0.0015)), topDark, body); add(G.zipPull(), M("#f2d27a", { metalness: 0.4, roughness: 0.35 }), body, 0, 0.765, 0.1335);
-    if (backHood) add(G.hoodBack(), pf, body, 0, 0.832, -0.098 - hoodPush).scale.set(1.02, 1.1, 1);
+    const pf = M(topHex, { roughness: 0.42, clearcoat: 0.2, clearcoatRoughness: 0.5 }, 1); if (!T) { add(k$("puffer", () => CUT.puffer(sg)), pf, body); add(k$("pufNeck", () => CUT.pufferNeck(sg)), pf, body); }
+    if (!T) add(k$("pufZip", () => seam([[0, 0.462], [0, 0.56], [0, 0.66], [0, 0.75], [0, 0.79]], (y) => lerpProfile([[0.45, 0.1655], [0.53, 0.168], [0.62, 0.172], [0.70, 0.1725], [0.74, 0.166], [0.77, 0.15], [0.8, 0.125]], y), 0.84, 1, 0.0056, sg, 0.0015)), topDark, body); add(G.zipPull(), M("#f2d27a", { metalness: 0.4, roughness: 0.35 }), body, 0, 0.765, 0.1335);
+    if (backHood && T) { const h = raw(hoodS, pf, body); h.position.set(0, -0.012, -0.016 - hoodPush * 0.6); h.scale.set(1.10, 1.06, 1.10); } else if (backHood) add(G.hoodBack(), pf, body, 0, 0.832, -0.098 - hoodPush).scale.set(1.02, 1.1, 1);
   } else if (top === 8) {                                                       // 줄무늬 긴팔
-    add(k$("stripes", () => hoops(G.torso(), [0.492, 0.537, 0.582, 0.627, 0.672, 0.717, 0.76], 0.02, 0.78, sg(32, 12))), topM, body); add(G.collar(), topM, body, 0, 0.822, 0).scale.set(1, 1, 0.85); if (!bib) add(k$("hem", () => hem(sg)), white, body);
+    if (!T) add(k$("stripes", () => hoops(G.torso(), [0.492, 0.537, 0.582, 0.627, 0.672, 0.717, 0.76], 0.02, 0.78, sg(32, 12))), topM, body); add(G.collar(), topM, body, 0, 0.822, 0).scale.set(1, 1, 0.85); if (!T && !bib) add(k$("hem", () => hem(sg)), white, body);
   } else if (top === 9) {                                                       // 두루마기: 무릎 아래까지 내려오는 겉옷. 흰 동정, 같은 천 고름
-    add(k$("coatTop", () => CUT.coatTop(sg)), topM, body); const y0 = fitY(0.5); coat = add(k$("coatHem", () => CUT.coatHem(lv ? () => 48 : (n) => n)), swayM(M(topHex, { cloth: 1 }, 1), fitY(0.44) - y0, fitY(0.14) - y0, 0.7), body, 0, 0.5, 0); coat.userData.pivot = true;
+    if (!T) add(k$("coatTop", () => CUT.coatTop(sg)), topM, body); const y0 = fitY(0.5); coat = add(k$("coatHem", () => CUT.coatHem(lv ? () => 48 : (n) => n)), swayM(M(topHex, { cloth: 1 }, 1), fitY(0.44) - y0, fitY(0.14) - y0, 0.7), body, 0, 0.5, 0); coat.userData.pivot = true;
     const zK = 1.075; for (const sx of [1, -1]) { const over = sx === 1 ? 0.0045 : 0; add(GIT.git(sx), topDark, body, 0, 0, over).scale.set(1.03, 1, zK); add(GIT.dong(sx), white, body, 0, 0, over + 0.0055).scale.set(1.03, 1, zK); }
     add(G.goreumKnot(), topDark, body, -0.042, 0.69, 0.142); const lp = add(G.goreumLoop(), topDark, body, -0.014, 0.694, 0.1425); lp.rotation.set(0, 0.08, 0.16); add(GIT.a(), topDark, body, 0, 0, 0.009); add(GIT.b(), topDark, body, 0, 0, 0.009);
     add(k$("coatSeam", () => seam([[-0.036, 0.505], [-0.04, 0.58], [-0.041, 0.66]], (y) => lerpProfile([[0.5, 0.163], [0.6, 0.16], [0.68, 0.157]], y), 0.82, 1, 0.0022, sg, 0)), topDark, body);
   } else if (top === 10) {                                                      // 개화기 양복: 접은 깃, 흰 셔츠와 나비넥타이, 금단추, 뒤트임
-    add(k$("jacket" + (flared || chima ? "F" : ""), () => { const g = CUT.jacket(sg); if (flared || chima) { const q = g.attributes.position; for (let i = 0; i < q.count; i++) { const y = q.getY(i), k = 1 + (chima ? 0.42 : 0.3) * sm(0.5, 0.37, y); q.setX(i, q.getX(i) * k); q.setZ(i, q.getZ(i) * k); } g.computeVertexNormals(); } return fine ? crease(g, (x, y) => 0.5 * sm(0.6, 0.54, y) * sm(0.46, 0.52, y)) : g; }), topM, body);
+    if (!T) add(k$("jacket" + (flared || chima ? "F" : ""), () => { const g = CUT.jacket(sg); if (flared || chima) { const q = g.attributes.position; for (let i = 0; i < q.count; i++) { const y = q.getY(i), k = 1 + (chima ? 0.42 : 0.3) * sm(0.5, 0.37, y); q.setX(i, q.getX(i) * k); q.setZ(i, q.getZ(i) * k); } g.computeVertexNormals(); } return fine ? crease(g, (x, y) => 0.5 * sm(0.6, 0.54, y) * sm(0.46, 0.52, y)) : g; }), topM, body);
     add(k$("shirtV", () => CUT.shirtV(sg)), white, body); add(k$("lapel", () => CUT.lapel(sg)), M(tone(topHex, 0.72), { cloth: 1, side: THREE.DoubleSide }, 1, .72), body);
     for (const sx of [-1, 1]) { const t = add(G.collarTab(), white, body, 0.008 * sx, 0.824, 0.08); t.rotation.set(-0.5, 0, 0); t.scale.x = sx; }
     const bow = M("#8e2436", { roughness: 0.55 }); for (const sx of [-1, 1]) { const w = add(G.bowLoop(), bow, body, 0, 0.797, 0.118); w.scale.set(0.42 * sx, 0.42, 0.42); } add(G.knob(), bow, body, 0, 0.797, 0.122).scale.setScalar(0.55);
     const brass = M("#e2b04a", { metalness: 0.5, roughness: 0.32 }); for (const y of [0.645, 0.575, 0.505]) add(G.button(), brass, body, 0.004, y, PROF.jacket(y) * 0.8 + 0.003);
-    add(k$("vent", () => seam([[0, 0.372], [0, 0.42], [0, 0.5], [0, 0.6], [0, 0.7]], PROF.jacket, 0.8, -1, 0.002, sg, 0.0006)), topDark, body).visible = !(flared || chima); if (!(flared || chima)) add(k$("flapS", () => mergeGeometries([-1, 1].map((k) => plate(0.058, 0.02, 0.462, PROF.jacket, 0.8, 1, 0.005, 0.082 * k, sg(10, 4), 2)))), M(tone(topHex, 0.74), { cloth: 1, side: THREE.DoubleSide }, 1, .74), body);
+    if (!T) add(k$("vent", () => seam([[0, 0.372], [0, 0.42], [0, 0.5], [0, 0.6], [0, 0.7]], PROF.jacket, 0.8, -1, 0.002, sg, 0.0006)), topDark, body).visible = !(flared || chima); if (!(flared || chima)) add(k$("flapS", () => mergeGeometries([-1, 1].map((k) => plate(0.058, 0.02, 0.462, PROF.jacket, 0.8, 1, 0.005, 0.082 * k, sg(10, 4), 2)))), M(tone(topHex, 0.74), { cloth: 1, side: THREE.DoubleSide }, 1, .74), body);
   } else if (top === 11) {                                                      // 탐험대 조끼: 흰 티셔츠 위 얇은 조끼, 반사띠, 주머니, 등판 글씨
-    add(G.collar(), M("#e9e2d2", { cloth: 1 }), body, 0, 0.822, 0).scale.set(1, 1, 0.85); add(k$("vestX", () => CUT.vest(sg)), topM, body);
-    add(k$("vestBands", () => hoops(CUT.vest(sg), [0.515], 0.022, 0.8, sg(44), 0.0018)), M("#f2f4ef", { roughness: 0.3, metalness: 0.15 }), body);
-    add(k$("vestZip", () => seam([[0, 0.475], [0, 0.56], [0, 0.66], [0, 0.74], [0, 0.785]], PROF.vest, 0.8, 1, 0.0042, sg, 0.001)), topDark, body);
-    if (!bib) for (const sx of [-1, 1]) { const pk = add(k$("vPocket", () => rbox(0.056, 0.05, 0.012, 0.005)), topDark, body, 0.068 * sx, 0.585, 0.112); pk.rotation.y = 0.5 * sx; } const pk2 = add(k$("vPocketS", () => rbox(0.044, 0.034, 0.01, 0.004)), topDark, body, -0.066, 0.69, 0.1165); pk2.rotation.y = -0.48;
+    add(G.collar(), M("#e9e2d2", { cloth: 1 }), body, 0, 0.822, 0).scale.set(1, 1, 0.85); if (!T) add(k$("vestX", () => CUT.vest(sg)), topM, body);
+    if (!T) add(k$("vestBands", () => hoops(CUT.vest(sg), [0.515], 0.022, 0.8, sg(44), 0.0018)), M("#f2f4ef", { roughness: 0.3, metalness: 0.15 }), body);
+    if (!T) add(k$("vestZip", () => seam([[0, 0.475], [0, 0.56], [0, 0.66], [0, 0.74], [0, 0.785]], PROF.vest, 0.8, 1, 0.0042, sg, 0.001)), topDark, body);
+    if (!T) { if (!bib) for (const sx of [-1, 1]) { const pk = add(k$("vPocket", () => rbox(0.056, 0.05, 0.012, 0.005)), topDark, body, 0.068 * sx, 0.585, 0.112); pk.rotation.y = 0.5 * sx; } const pk2 = add(k$("vPocketS", () => rbox(0.044, 0.034, 0.01, 0.004)), topDark, body, -0.066, 0.69, 0.1165); pk2.rotation.y = -0.48; }
     if (bare && !bib) onBack("vest", PRINT.text("인천\n탐험대", inkOn(topHex), 104), 0.26, 0.13, 0.65, PROF.vest, 0.8);
   } else if (top === 12) {                                                      // 야구 점퍼: 몸통과 다른 크림색 소매, 줄무늬 고무단, 똑딱단추, 등판 글씨
-    const rib = M(tone(topHex, 0.6), { cloth: 1 }, 1, .6), cream = M("#f7f0dd", { cloth: 1 }); add(G.hemBand(), rib, body).scale.set(1.1, 1, 1.07); add(k$("ribHem", () => hoops(G.hemBand().clone().scale(1.1, 1, 1.07), [0.4705, 0.486], 0.005, 0.8 * 1.07 / 1.1, sg(32, 12), 0.0012)), cream, body); add(G.standCollar(), rib, body, 0, 0.806, 0);
-    add(k$("jkLine", () => seam([[0, 0.5], [0, 0.6], [0, 0.7], [0, 0.78], [0, 0.806]], HP, 0.8, 1, 0.003, sg, 0)), rib, body); for (const y of [0.53, 0.59, 0.65, 0.71, 0.765]) add(G.button(), cream, body, 0.012, y, HP(y) * 0.8 + 0.0015);
+    const rib = M(tone(topHex, 0.6), { cloth: 1 }, 1, .6), cream = M("#f7f0dd", { cloth: 1 }); if (!T) add(G.hemBand(), rib, body).scale.set(1.1, 1, 1.07); if (!T) add(k$("ribHem", () => hoops(G.hemBand().clone().scale(1.1, 1, 1.07), [0.4705, 0.486], 0.005, 0.8 * 1.07 / 1.1, sg(32, 12), 0.0012)), cream, body); add(G.standCollar(), rib, body, 0, 0.806, 0);
+    if (!T) add(k$("jkLine", () => seam([[0, 0.5], [0, 0.6], [0, 0.7], [0, 0.78], [0, 0.806]], HP, 0.8, 1, 0.003, sg, 0)), rib, body); for (const y of [0.53, 0.59, 0.65, 0.71, 0.765]) add(G.button(), cream, body, 0.012, y, HP(y) * 0.8 + 0.0015);
     for (const sx of [-1, 1]) { const k = add(k$("jkPocket", () => rbox(0.008, 0.062, 0.008, 0.0035)), cream, body, 0.094 * sx, 0.57, 0.0975); k.rotation.set(0, 0.8 * sx, 0.3 * sx); }
     if (bare) onBack("jk", PRINT.text("INCHEON", inkOn(topHex), 96), 0.255, 0.1275, 0.665, HP, 0.8);
   }
@@ -1033,7 +1063,10 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
     const sh = new THREE.Group(); sh.position.set(0.15 * sx, 0.762, 0); sh.rotation.z = spread * sx; body.add(sh);
     const el = new THREE.Group(); el.position.y = -0.135; el.rotation.x = -0.15; sh.add(el); elbows.push(el);
     const hanbok = top === 4 || top === 9, hood = top === 1 || top === 12;
-    if (top === 7) { const pf = mats.find((m) => m.userData.pf) || Object.assign(M(topHex, { roughness: 0.42, clearcoat: 0.2, clearcoatRoughness: 0.5 }, 1), {}); pf.userData.pf = 1; add(k$("pufUp", () => CUT.pufferArm(sg, 0)), pf, sh); add(k$("pufLo", () => CUT.pufferArm(sg, 1)), pf, el); add(G.wristCuff(), topDark, el, 0, -0.1, 0).scale.set(0.9, 1.1, 0.9); }
+    if (T && top !== 3) {                                                          // 소매는 빚은 윗옷에 이어져 있어요. 맨팔과 안에 받쳐 입은 셔츠 소매만 따로
+      if (top === 0 || top === 11) skins.push([arm("Bare", sx), skin, sx]); else if (top === 10) { add(k$("cufB", () => ell(0.0045, 0.0045, 0.003, 10, 8)), M("#e2b04a", { metalness: 0.5, roughness: 0.32 }), el, 0.0385 * sx, -0.086, -0.008); }
+    }
+    else if (top === 7) { const pf = mats.find((m) => m.userData.pf) || Object.assign(M(topHex, { roughness: 0.42, clearcoat: 0.2, clearcoatRoughness: 0.5 }, 1), {}); pf.userData.pf = 1; add(k$("pufUp", () => CUT.pufferArm(sg, 0)), pf, sh); add(k$("pufLo", () => CUT.pufferArm(sg, 1)), pf, el); add(G.wristCuff(), topDark, el, 0, -0.1, 0).scale.set(0.9, 1.1, 0.9); }
     else if (top === 0 || top === 11) { const topM = torsoM, topDark = top === 11 ? M("#e9e2d2", { cloth: 1 }) : topDark0; if (bodyS) { skins.push([arm("Bare", sx), skin, sx], [arm("Short", sx), topM, sx], [k$("shHem" + sx, () => SC.weigh(hoops(arm("Short", sx), [-0.0925], 0.0085, 1, 30, 0.0012), SC.armW(sx > 0 ? 1 : 0, ELB))), topDark, sx]); } else { add(G.sleeveShort(), topM, sh, 0, -0.008, 0); add(G.sleeveHem(), topDark, sh, 0, -0.066, 0); add(k$("upperBare", () => upperBare(sg)), skin, sh); add(k$("foreBare", () => foreBare(sg)), skin, el); } }
     else if (hanbok) {
       if (bodyS) skins.push([arm("Han", sx), topM, sx]); else { add(G.hanSleeve(), topM, sh); add(G.hanSleeveLo(), topM, el); }                                          // 소매는 팔꿈치에서 함께 굽고, 끝에 색동 끝동
@@ -1321,28 +1354,31 @@ function buildAvatarAt(cfg, { teacher = false, shadow = true, env = null, extra 
   body.name = "body"; head.name = "head"; lantern.name = "lantern";
   legs.forEach((g, i) => { g.name = "hip" + i; }); feet.forEach((g, i) => { g.name = "ft" + i; }); knees.forEach((g, i) => { g.name = "knee" + i; }); arms.forEach((g, i) => { g.name = "sh" + i; }); elbows.forEach((g, i) => { g.name = "el" + i; });
   fit({ body, head, legs, arms, lantern });
-  let skeleton = null;
+  let skeleton = null, dressSk = null;
   if (fine) {                                                                   // 몸 사이에 지는 그늘: 머리 밑 어깨, 팔과 옆구리 사이, 치마와 윗옷 밑 다리
     const hb = SC.ballOcc([0, 0.965, longHair ? -0.03 : 0], longHair ? 0.235 : 0.215), hemY = chima ? 0.1 : top === 3 || top === 9 ? fitY(top === 3 ? 0.3 : 0.15) : flared ? fitY(0.3) : top === 10 ? fitY(0.37) : 0.392;
     const fb = (x, y, z, nx, ny, nz) => 0.62 * hb(x, y, z, nx, ny, nz) * sm(0.5, 0.66, y) + 0.34 * sm(0.1, 0.155, Math.abs(x)) * Math.max(0, nx * Math.sign(x)) * sm(0.36, 0.44, y) * sm(0.7, 0.62, y) + (longHair ? 0.3 * sm(0.47, 0.58, y) * sm(0.03, -0.06, z) : 0) + 0.22 * Math.max(0, -ny);
     const fl = (x, y, z, nx) => 0.6 * sm(hemY - 0.085, hemY + 0.012, y) + 0.34 * Math.max(0, -nx * Math.sign(x)) * sm(0.02, 0.07, Math.abs(x)) * (Math.abs(x) < HIPX ? 1 : 0), key = `${longHair ? 1 : 0}|${hemY.toFixed(2)}`;
     for (const o of body.children) if (o.isMesh && o !== head && !o.material.transparent && !o.userData.pivot) o.geometry = SC.soak(o.geometry, "b" + key, o.geometry.attributes.occ ? () => 0 : fb);
     for (const e of skins) { const arm0 = e[2]; e[0] = SC.soak(e[0], arm0 ? "a" + arm0 : "l" + key, arm0 ? (x, y, z, nx, ny) => 0.42 * Math.max(0, -nx * arm0) * sm(-0.235, -0.16, y) + 0.3 * Math.max(0, ny) * sm(-0.07, 0, y) : fl); }
+    const ft = (x, y, z, nx, ny, nz) => 0.62 * hb(x, y, z, nx, ny, nz) * sm(0.5, 0.66, y) + 0.34 * sm(0.1, 0.155, Math.abs(x)) * sm(0.215, 0.185, Math.abs(x)) * Math.max(0, nx * Math.sign(x)) * sm(0.36, 0.44, y) * sm(0.66, 0.60, y) + (longHair ? 0.3 * sm(0.47, 0.58, y) * sm(0.03, -0.06, z) * sm(0.2, 0.15, Math.abs(x)) : 0) + 0.22 * Math.max(0, -ny);
+    for (const e of dress) e[0] = SC.soak(e[0], "t" + key, ft);
     knees.forEach((k, i) => k.children.forEach((o) => { if (o.isMesh && !o.userData.raw) o.geometry = SC.soak(o.geometry, `k${i}`, (x, y, z, nx) => 0.3 * Math.max(0, nx * (i ? -1 : 1))); }));
   }
+  if (dress.length) { const sk = SC.dressRig(body, arms, elbows, 0.137 * SIZE, (0.752 * 0.9 - 0.047) * SIZE, ELB, REST_OF[top]); dressSk = sk; for (const [g, m] of dress) SC.skinMesh(g, m, sk, root); }
   if (skins.length) { skeleton = SC.rig([body, legs[0], legs[1], knees[0], knees[1], arms[0], elbows[0], arms[1], elbows[1]], [[0, 0, 0], [-HIPX, HIPY, 0], [HIPX, HIPY, 0], [-HIPX, KNEEY, 0], [HIPX, KNEEY, 0], [0, 0, 0], [0, -ELB, 0], [0, 0, 0], [0, -ELB, 0]]); for (const [g, m] of skins) SC.skinMesh(g, m, skeleton, root); }
   if (fine) for (const m of [skin, skinDeep]) { m.roughness = 0.62; m.emissive.set(m.color).multiply(new THREE.Color("#ff9a78")); m.emissiveIntensity = 0.11; }   // 살빛이 따뜻하게
-  root.userData = { hipY: HIPY, sitDrop: SIT_DROP, legs, knees, elbows, spread: spread + 0.12, arms, body, head, lantern, skirt, phase: Math.random() * 6, walk: 0, sit: 0, hop: -9, seed: Math.random() * 10, glassMat, mats, cfg: c, avatar: true, wheel, eyesOpen, eyesShut, mood, feet, hands: hands.map((o) => ({ o, open: o.geometry, fist: o.userData.alt })), sway, pinMat, pinHalo, SW, coat, wings, want, skeleton };
+  root.userData = { hipY: HIPY, sitDrop: SIT_DROP, legs, knees, elbows, spread: spread + 0.12, arms, body, head, lantern, skirt, phase: Math.random() * 6, walk: 0, sit: 0, hop: -9, seed: Math.random() * 10, glassMat, mats, cfg: c, avatar: true, wheel, eyesOpen, eyesShut, mood, feet, hands: hands.map((o) => ({ o, open: o.geometry, fist: o.userData.alt })), sway, pinMat, pinHalo, SW, coat, wings, want, skeleton, dressSk };
   return root;
 }
 
-/** 둘레가 어두울수록 기억등 빛무리가 또렷해요(0.3 한낮 ~ 1 밤). 화면마다 정해 줘요 */
 /** 빚어 둔 모양을 아직 못 받은 아바타면, 받은 뒤 again() 을 불러요(다시 지어 바꿔 입히기) */
 export const dressUp = (av, again) => { const w = av?.userData.want; return w?.length ? SC.load(w).then(() => { if (w.some((f) => !SC.gone(f))) again(); }) : null; };
-export const SCULPTS = ["body", "head", ...[0, 1, 2, 3, 4, 5, 6, 8, 10, 11].map((k) => "hair" + k), "tailL", "tailS", "bun", "braid"];
+export const SCULPTS = ["body", "head", ...[0, 1, 2, 3, 4, 5, 6, 8, 10, 11].map((k) => "hair" + k), "tailL", "tailS", "bun", "braid", ...new Set(Object.values(TOPS)), "topHood", "topVest", "topVestx"];
 /** 친구와 동네 사람의 빚은 모양. 사람을 세우기 전에 기다려요(못 받으면 예전 모양으로 서요) */
 export const folkReady = () => Promise.race([SC.load("folk"), new Promise((r) => setTimeout(r, 6000))]);
 export const loadSculpts = (L = SCULPTS) => SC.load(L);
+/** 둘레가 어두울수록 기억등 빛무리가 또렷해요(0.3 한낮 ~ 1 밤). 화면마다 정해 줘요 */
 export const PIN_AIR = { value: 0.8 };
 /** 기억등 밝기: n = 걸어 보기에서 찾은 기억 조각 수. of 를 주면(함께 걷는 친구) 이곳 조각 of 개 가운데 n 개. flash: 방금 조각을 찾아 환하게 번쩍 */
 export function lightPin(av, n, { of = 0, flash = false } = {}) { const u = av?.userData; if (!u) return; u.pin = of ? (n > 0 ? 0.25 + 0.75 * Math.min(1, n / of) : 0.06) : pinLevel(n); if (flash) u.pinFlash = 1; }
@@ -1351,7 +1387,7 @@ export function disposeAvatar(av) {
   if (!av) return;
   av.removeFromParent();
   for (const m of av.userData?.mats || []) m.dispose();
-  av.userData?.skeleton?.dispose();
+  av.userData?.skeleton?.dispose(); av.userData?.dressSk?.dispose();
   const lab = av.userData?.label; if (lab?.isSprite) { lab.material.map?.dispose(); lab.material.dispose(); }   // 이름표
 }
 
@@ -1432,5 +1468,5 @@ export function animateAvatar(av, t, dt, walking, sitting, speed = walking ? WAL
   if (u.move) applyMove(av, t, calm);                         // 몸짓(avatar-moves.js)
 }
 /** 이 꾸미기에 쓰는 빚은 모양 파일들. 저장해 둔 내 아바타의 것은 한가할 때 미리 받아 둬요 */
-export const sculptsOf = (c) => ["body", "head", ...(c.hair === 7 ? [] : [hairFile(c.hair)]), ...({ 3: ["tailL"], 4: ["tailS"], 6: ["bun"], 8: ["braid"], 9: ["braid"] }[c.hair] || [])];
+export const sculptsOf = (c) => ["body", "head", ...(c.hair === 7 ? [] : [hairFile(c.hair)]), ...({ 3: ["tailL"], 4: ["tailS"], 6: ["bun"], 8: ["braid"], 9: ["braid"] }[c.hair] || []), ...(TOPS[c.top] ? topFiles(c.top, c.bottom === 6) : [])];
 { const c = decode(myAvatar().code); if (c) (window.requestIdleCallback || setTimeout)(() => SC.load(sculptsOf(c)), { timeout: 3000 }); }

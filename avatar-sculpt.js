@@ -79,3 +79,25 @@ const SOAK = new Map();
 export function soak(g, key, f) { const id = g.uuid + key; if (SOAK.has(id)) return SOAK.get(id); const o = g.clone(), p = o.attributes.position, n = o.attributes.normal, was = g.attributes.occ, a = new Uint8Array(p.count); for (let i = 0; i < p.count; i++) a[i] = Math.round(255 * Math.min(0.92, Math.max(0, f(p.getX(i), p.getY(i), p.getZ(i), n.getX(i), n.getY(i), n.getZ(i))) + (was ? was.array[i] / 255 : 0))); o.setAttribute("occ", new THREE.BufferAttribute(a, 1, true)); SOAK.set(id, o); return o; }
 /** 공 하나가 가리는 정도 (가운데 c, 반지름 r) */
 export const ballOcc = (c, r) => (x, y, z, nx, ny, nz) => { const dx = c[0] - x, dy = c[1] - y, dz = c[2] - z, d = Math.hypot(dx, dy, dz) || 1e-6, k = (nx * dx + ny * dy + nz * dz) / d, q = Math.min(1, r / Math.max(d, r * 0.72)); return Math.max(0, k * 0.72 + 0.28) * q * q; };
+
+// ── 빚은 윗옷: 어깨에서 소매까지 한 장 (tools/avatar_tops.py). 선 자세는 팔을 rest 만큼 벌린 자세, 뼈대는 몸·어깨·팔꿈치 ────────
+/** sw(팔을 따라가는 세기, 팔꿈치 아래인가) → 뼈대 번호와 세기 */
+export function dressW(g) { if (g.attributes.skinIndex) return g; const p = g.attributes.position, a = g.attributes.sw, n = p.count, I = new Uint8Array(n * 4), W = new Float32Array(n * 4); for (let i = 0; i < n; i++) { const r = p.getX(i) > 0 ? 3 : 1, w = a ? a.array[i * 2] / 255 : 0, k = a ? a.array[i * 2 + 1] / 255 : 0; I[i * 4] = 0; I[i * 4 + 1] = r; I[i * 4 + 2] = r + 1; W[i * 4] = 1 - w; W[i * 4 + 1] = w * (1 - k); W[i * 4 + 2] = w * k; } g.setAttribute("skinIndex", new THREE.BufferAttribute(I, 4)); g.setAttribute("skinWeight", new THREE.BufferAttribute(W, 4)); return g; }
+/** 윗옷 뼈대: 팔을 벌린 선 자세에 맞춘 것 (팔다리 관의 뼈대와 따로 둬요) */
+export function dressRig(body, arms, elbows, sx, sy, elb, rest) { const at = (i, e) => { const k = i ? 1 : -1, m = new THREE.Matrix4().makeTranslation(sx * k, sy, 0).multiply(new THREE.Matrix4().makeRotationZ(rest * k)); return (e ? m.multiply(new THREE.Matrix4().makeTranslation(0, -elb, 0)) : m).invert(); }; return new THREE.Skeleton([body, arms[0], elbows[0], arms[1], elbows[1]], [new THREE.Matrix4(), at(0), at(0, 1), at(1), at(1, 1)]); }
+const DRESS = `varying vec3 vDr; varying float vSw; uniform vec3 uC2, uC3;
+float dE(float d) { float f = max(fwidth(d), 1e-5); return smoothstep(-f * .75, f * .75, d); }                    // 안쪽(d > 0) 1
+float dB(float x, float a, float b) { return dE(x - a) * dE(b - x); }                                             // a ~ b 띠
+float dL(float d, float w) { float f = fwidth(d); return 1. - smoothstep(w, w + max(f, .0004), abs(d)); }         // 가는 줄
+float dRib(float a, float n) { float t = a * n; return sin(t) * smoothstep(1.8, .5, fwidth(t)); }
+`;
+/** 옷감 무늬: 선 자세의 자리로 그려서 움직여도 천에 붙어 있어요. code 안에서 쓰는 것 — p 자리, q 팔 기준 자리(아래로 -y), sl 소매인가, an 둘레각, qa 팔 둘레각, c 빛깔, h 도드라짐(m), uC2·uC3 둘째·셋째 빛깔 */
+export const dress = (m, rest, tag, code, c2 = "#ffffff", c3 = "#ffffff") => hook(m, "-dress:" + tag + rest, (sh) => {
+  sh.uniforms.uC2 = { value: new THREE.Color(c2) }; sh.uniforms.uC3 = { value: new THREE.Color(c3) };
+  sh.vertexShader = "attribute vec2 sw; varying vec3 vDr; varying float vSw;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvDr = position; vSw = sw.x;");
+  sh.fragmentShader = DRESS + sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
+  float h = 0.; { vec3 p = vDr, c = diffuseColor.rgb; float s_ = p.x > 0. ? 1. : -1., sl = dE(vSw - .5), an = atan(p.x, p.z); vec2 r_ = vec2(p.x * s_ - ${(0.137 * 1.078).toFixed(5)}, p.y - .67892); vec3 q = vec3(r_.x * ${Math.cos(rest).toFixed(5)} + r_.y * ${Math.sin(rest).toFixed(5)}, -r_.x * ${Math.sin(rest).toFixed(5)} + r_.y * ${Math.cos(rest).toFixed(5)}, p.z); float qa = atan(q.x, q.z), body_ = 1. - sl;
+  c *= 1. - .30 * dL(vSw - .5, .004) * smoothstep(.60, .64, p.y);
+  ${code}
+  diffuseColor.rgb = c; }`).replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + BUMP("h"));
+});
