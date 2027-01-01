@@ -3230,3 +3230,26 @@ body.sky-night .site-marker { filter: drop-shadow(0 0 7px rgba(255, 210, 122, .7
 .intro-first .intro-continue { margin-top: 10px; min-height: 40px; font-size: 14px; }
 body.arrive-open { overflow: hidden; }
 .intro-links { display: flex; flex-wrap: wrap; gap: 0 18px; }
+
+/* 거리 사람들의 부탁 (walk-quests.js) */
+.quest-ui { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.quest-ui > * { pointer-events: auto; }
+.quest-ui [hidden] { display: none; }
+.quest-act { background: linear-gradient(#ffb25c, #ff8f2e); }
+.quest-chip { position: absolute; left: 50%; top: max(70px, calc(env(safe-area-inset-top) + 66px)); transform: translateX(-50%); display: flex; align-items: center; gap: 10px; width: max-content; max-width: min(430px, calc(100% - 28px)); min-height: 50px; padding: 6px 8px 6px 10px; border: 0; border-radius: 25px; background: rgba(255,255,255,.95); color: #17222c; font: inherit; text-align: left; box-shadow: 0 6px 20px rgba(0,0,0,.3); cursor: pointer; }
+.quest-chip i { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #1c9fe0; color: #fff; font-style: normal; font-size: 19px; line-height: 1; }
+.quest-chip span { display: grid; min-width: 0; } .quest-chip b { font-size: 14.5px; line-height: 1.3; word-break: keep-all; } .quest-chip small { font-size: 12.5px; color: #55636f; font-variant-numeric: tabular-nums; }
+.quest-chip em { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; color: #7b8792; font-style: normal; font-size: 14px; } .quest-chip em:hover { background: #eef1f4; color: #17222c; }
+.quest-talk { position: absolute; left: 50%; bottom: max(20px, calc(env(safe-area-inset-bottom) + 12px)); transform: translateX(-50%); width: min(620px, calc(100% - 24px)); padding: 30px 24px 18px; border-radius: 30px; background: #fffaf0; color: #3a2f26; box-shadow: 0 16px 44px rgba(0,0,0,.4); cursor: pointer; word-break: keep-all; animation: questIn .28s cubic-bezier(.2,1.3,.4,1); }
+.quest-name { position: absolute; left: 22px; top: -17px; padding: 6px 18px; border-radius: 18px; background: #ff8f2e; color: #2a1605; font-size: 16px; font-weight: 800; transform: rotate(-1.6deg); box-shadow: 0 4px 10px rgba(0,0,0,.2); }
+.quest-talk.ask .quest-name { background: #1c9fe0; color: #fff; }
+.quest-say { margin: 0; min-height: 3em; max-height: 36vh; overflow: auto; font-size: 18px; font-weight: 600; line-height: 1.6; white-space: pre-line; }
+.quest-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; justify-content: flex-end; }
+.quest-btns button { min-height: 46px; padding: 0 20px; border: 0; border-radius: 23px; background: #ff8f2e; color: #2a1605; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; }
+.quest-btns button.soft { background: #efe5d5; color: #6a5a49; } .quest-btns button:focus-visible, .quest-chip:focus-visible { outline: 3px solid #1c9fe0; outline-offset: 2px; }
+.quest-talk.ask .quest-btns { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); } .quest-talk.ask .quest-btns button { background: #e3f3fc; color: #0d3c58; } .quest-talk.ask .quest-btns button:disabled { background: #ece7de; color: #a59a8b; text-decoration: line-through; } .quest-talk.ask .quest-btns button.soft { grid-column: 1 / -1; justify-self: end; min-height: 38px; background: none; color: #6a5a49; font-size: 14.5px; }
+.walk-view:has(.quest-talk:not([hidden])) :is(.walk-hint, .walk-actions, .walk-stick, .walk-social, .walk-credit) { opacity: 0; pointer-events: none; }
+.walk-view:has(.quest-act:not([hidden])) .walk-hint { opacity: 0; }
+@keyframes questIn { from { transform: translate(-50%, 24px) scale(.96); opacity: 0; } }
+@media (max-width: 720px) { .quest-chip { left: 12px; transform: none; top: max(84px, calc(env(safe-area-inset-top) + 80px)); max-width: calc(100% - 84px); } .quest-chip b { font-size: 13.5px; } .quest-chip small { font-size: 12px; } .quest-say { font-size: 16.5px; } .quest-talk { padding: 26px 16px 14px; border-radius: 24px; } .quest-btns button { padding: 0 16px; font-size: 15px; } }
+@media (prefers-reduced-motion: reduce) { .quest-talk { animation: none; } }

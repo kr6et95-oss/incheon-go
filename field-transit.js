@@ -15,7 +15,7 @@ function label(icon, text, color) {
 // ── 버스 한 대: 앞머리가 원점, 뒤로 +z. 문은 오른쪽(보도 쪽) ──
 async function buildBus(info) {
   const [VH, PP] = await vehicles(); await PP.ready(); const m = VH.makeBus({ color: info.color, ref: info.ref, dest: info.to || "", stops: info.stops || [], view: "out" }), seen = [], g = new THREE.Group(); g.add(m.group);
-  let n = String(info.ref).length * 3 + 1; for (const q of m.seats) { n = (n * 5 + 7) % 23; if (n % 10 > 5) continue; PP.human(m.group, q.x, q.y, q.z, q.yaw, PP.fresh(n * 3 + Math.round(Math.abs(q.z * 5 + q.x * 9)), "sit", null, seen), "sit", { low: true }); }
+  let n = String(info.ref).length * 3 + 1; for (const q of PP.sitters(m.seats, 6, n)) { n = (n * 5 + 7) % 23; PP.human(m.group, q.x, q.y, q.z, q.yaw, PP.fresh(n * 3 + Math.round(Math.abs(q.z * 5 + q.x * 9)), "sit", null, seen), "sit", { low: true }); }
   PP.human(m.group, m.driver.x, m.driver.y, m.driver.z, m.driver.yaw, 7, "sit", { drive: true, low: true });
   g.traverse((o) => { if (o.isMesh) { o.castShadow = !o.material?.transparent; o.receiveShadow = false; } });
   const c = document.createElement("canvas"); c.width = 32; c.height = 128; const x = c.getContext("2d"); x.filter = "blur(4px)"; x.fillStyle = "rgba(0,0,0,.62)"; x.fillRect(5, 6, 22, 116); const sh = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 12), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false })); sh.rotation.x = -Math.PI / 2; sh.position.set(0, 0.05, VH.BUS.L / 2); g.add(sh);

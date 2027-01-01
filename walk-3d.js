@@ -16,15 +16,15 @@ import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { cacheShadows } from "./shadow-cache.js?v=20261230-w423";
 import { makeOccluder } from "./walk-occlude.js?v=20270101-w448";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20270101-w455";
-import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20270101-w448";
+import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20270102-w463";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261228-w400";
 import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261229-w409";   // 바닥 경계 마감(경계석·측구)
 import { loadScreen, painted } from "./load-screen.js?v=20261228-w397";   // 가는 길 화면
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
-import { createNote } from "./walk-note.js?v=20261227-w378";
+import { createNote } from "./walk-note.js?v=20270102-w463";
 import { loadSignals, makeSignals } from "./walk-signals.js?v=20270101-w459";   // 실제 차례대로 바뀌는 신호등
 import { FIELD, exitSpot, laneFree, laneOf, hallAt, hallFences, hallSeeds, stairFoot } from "./field-gates.js?v=20270101-w449";   // 걷는 동네와 대중교통이 만나는 자리(진짜 역 문·정류장)
-import { EMOTES, IDLE, startMove, stopMove, buildAvatar, dressUp, folkReady, disposeAvatar, animateAvatar, lightPin, PIN_AIR, myAvatar, decode, buildNpc, npcLod, lodFor, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20270101-w462";
+import { EMOTES, IDLE, startMove, stopMove, buildAvatar, dressUp, folkReady, disposeAvatar, animateAvatar, lightPin, PIN_AIR, myAvatar, decode, buildNpc, npcLod, lodFor, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20270102-w463";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // 해 그림자는 미추 둘레 네모 칸(약 90 m)에만 져요. 칸 끝에서 그림자가 칼로 자른 듯 끊기지 않게 가장자리 20 % 에서 서서히 옅어지게 해요.
@@ -129,11 +129,11 @@ let cardOk = null;                                                            //
 const note = createNote({
   get world() { return world; }, get me() { return me; }, get ui() { return ui; }, get fun() { return fun; },
   get renderer() { return renderer; }, get scene() { return scene; }, get camera() { return camera; }, get michu() { return michu; }, get carrier() { return meAv.on ? meAv.carrier : michu; },
-  sound: (n) => sound(n), setHint: (t, m) => setHint(t, m), markFound, foundSet, setCardOk: (f) => { cardOk = f; },
+  sound: (n) => sound(n), setHint: (t, m) => setHint(t, m), quest: () => quests?.near(), markFound, foundSet, setCardOk: (f) => { cardOk = f; },
   addButton: actButton,
 });
 let lastHint = null;   // 조각이 하나만 남았을 때 미추가 그쪽을 알려 주는 중: { at, look, f }
-window.IncheonWalk = { guest, net: () => NET(), landOf: (id) => byId(id)?.name || "", leanAudit, found: (id) => foundSet(id).size, foundTotal: () => Object.entries(loadSave()).reduce((n, [k, v]) => n + (!k.includes("#") && Array.isArray(v) ? v.length : 0), 0), stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv, hold = false) => { qual.hold = hold; applyQuality(lv, !hold); }, debug: () => ({ field, see: waterUniforms.uSee, keys, me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together, social, onAir, rail, boardTrain, leaveRide, seatRide, boardSeat, shadow: shCache, occ }) };
+window.IncheonWalk = { guest, net: () => NET(), landOf: (id) => byId(id)?.name || "", leanAudit, found: (id) => foundSet(id).size, foundTotal: () => Object.entries(loadSave()).reduce((n, [k, v]) => n + (!k.includes("#") && Array.isArray(v) ? v.length : 0), 0), stats, quality: () => ({ ...qual, buf: undefined }), setQuality: (lv, hold = false) => { qual.hold = hold; applyQuality(lv, !hold); }, debug: () => ({ field, quests, see: waterUniforms.uSee, keys, me, world, view, michu, stepToward, walkTo, waterUniforms, fun, fx, renderer, scene, camera, fwTest, applyNight, together, social, onAir, rail, boardTrain, leaveRide, seatRide, boardSeat, shadow: shCache, occ }) };
 
 // 휴대폰: 그림을 그래픽 메모리에 올린 뒤에는 원본(그림판·사진)을 놓아 줘요. 같은 그림을 두 벌 들고 있지 않게 해서 튕김을 줄여요.
 // 다시 올릴 일이 없는 고정된 그림에만 써요. 그래픽이 끊겼다 돌아오면 장면을 새로 불러요(webglcontextrestored).
@@ -1397,7 +1397,7 @@ function build() {
   for (const ev of ["pointerdown", "wheel", "keydown"]) $("[data-w-social]").addEventListener(ev, (e) => e.stopPropagation());   // 브라우저가 자동 재생을 막았으면 화면을 누를 때 음악을 다시 틀어요
   ui.fp.addEventListener("click", () => setUserFp(!view.fpUser));
   { const b = $("[data-w-bus]"); b.hidden = !window.IncheonTransit?.fromPlace; b.addEventListener("click", (e) => { e.stopPropagation(); const lid = world?.zone || world?.landId || world?.id; close(); window.IncheonTransit?.fromPlace?.(lid); }); }   // 걷다가 가까운 역·정류장에서 다시 타요(함께 쓰는 장면이면 지금 걷고 있는 곳에서)
-  setupWalkMap(wrap, { sound, state: () => world && { name: world.def.name, me: [me.pos.x, me.pos.z], dir: [me.dir.x, me.dir.z], goal: me.final && (me.goal || me.route?.length) ? me.final : null, left: world.frags.filter((f) => !f.taken).length, frags: world.frags.map((f) => ({ x: f.pos.x, z: f.pos.z, taken: f.taken })), friends: null },
+  setupWalkMap(wrap, { sound, state: () => world && { name: world.def.name, me: [me.pos.x, me.pos.z], dir: [me.dir.x, me.dir.z], goal: me.final && (me.goal || me.route?.length) ? me.final : null, left: world.frags.filter((f) => !f.taken).length, frags: world.frags.map((f) => ({ x: f.pos.x, z: f.pos.z, taken: f.taken })), asks: quests?.map() || [], friends: null },
     gates: () => field?.gates() || [],
     go: (x, z) => { if (!world || fun.ride || fun.plan || fun.hop) return null; const n = world.grid.nearest(x, z, me.h, 14); if (!n || !world.grid.findPath(me.pos.x, me.pos.z, me.h, n[0], n[1], n[2])) return null; walkTo(n[0], n[1], false, n[2]); setHint("길지도에서 고른 곳으로 걸어가는 중이야!", true); return n; } });
   bindStick(ui.stick);
@@ -1644,7 +1644,7 @@ function bindInput() {
   c.addEventListener("wheel", (e) => { e.preventDefault(); view.dist = THREE.MathUtils.clamp(view.dist * Math.exp(e.deltaY * 0.0012), camMin(), world?.data?.camMax || 45); }, { passive: false });
   window.addEventListener("keydown", (e) => {
     if (!ui || ui.wrap.hidden || document.body.classList.contains("av-editing")) return;   // 아바타 꾸미기 창이 열려 있으면 그 창의 키예요
-    if (e.key === "Escape") { if (!ui.card.hidden) ui.card.hidden = true; else close(); return; }
+    if (e.key === "Escape") { if (quests?.esc()) return; if (!ui.card.hidden) ui.card.hidden = true; else close(); return; }
     if (e.key.toLowerCase() === "m" && !e.repeat && !/input|textarea|select/i.test(e.target?.tagName || "") && !e.target?.isContentEditable) { ui.wrap.querySelector("[data-w-map]:not([hidden])")?.click(); return; }
     if (e.key.toLowerCase() === "v" && !e.repeat && !/input|textarea|select/i.test(e.target?.tagName || "") && !e.target?.isContentEditable) { setUserFp(!view.fpUser); return; }
     if (e.code === "KeyP" && !e.repeat && !e.ctrlKey && !e.metaKey && !/input|textarea|select/i.test(e.target?.tagName || "") && !e.target?.isContentEditable) {   // P: 고칠 곳을 알려 주실 때 쓰는 '자리 적어 두기'(장면 이름·좌표·보는 방향을 베껴 둬요)
@@ -1784,7 +1784,7 @@ function tapAt(clientX, clientY) {
     return;
   }
   // 빛기둥(기억 조각)을 눌렀으면 그 자리로 곧장 — 빛을 뚫고 뒤쪽 바닥·울타리에 닿아 엉뚱한 데로 가지 않게
-  const ray = raycaster.ray, axis = new THREE.Vector3();
+  const ray = raycaster.ray, axis = new THREE.Vector3(); if (quests?.tap(ray)) { ui.hint.classList.add("faded"); return; }   // 이웃을 누르면 그 앞까지 걸어가 말을 걸어요
   const frag = world.frags.filter((f) => !f.taken && f.group.visible).map((f) => {
     const g = f.group.position, d = ray.distanceSqToSegment(axis.set(g.x, g.y, g.z), tmp.set(g.x, g.y + 8, g.z));
     return { f, d, far: ray.origin.distanceTo(g) };
@@ -4780,7 +4780,17 @@ function fieldArrive(g, grid, from) {   // 역 문·정류장에서 나왔을 �
 }
 // 걷는 동네 ↔ 대중교통(field-transit.js): 장면을 다 연 다음에 받아서 붙여요
 let field = null, fieldSeq = 0;
-function dropField() { fieldSeq++; field?.free(); field = null; }
+function dropField() { fieldSeq++; field?.free(); field = null; quests?.free(); quests = null; }
+// 거리 사람들의 부탁(walk-quests.js): 이웃에게 말을 걸면 진짜 볼거리를 보고 오는 부탁을 받아요
+let quests = null;
+async function openQuests() {
+  const seq = fieldSeq, w = world; if (!w?.grid || /[?&]noquest/.test(location.search)) return;
+  try {
+    const M = await import("./walk-quests.js?v=20270102-w463"); if (seq !== fieldSeq || world !== w) return;
+    const q = await M.setupQuests({ scene: w.id, root: w.root, grid: w.grid, me, view, camera, wrap: ui.wrap, low: LOW_POWER, face: { buildNpc, animateAvatar, startMove, npcLod, lodFor }, walkTo: (x, z, y) => { walkTo(x, z, false, y); showGoalMark(new THREE.Vector3(x, y, z)); }, hint: setHint, quiet: () => ui.hint.classList.add("faded"), toast, sound, wave: (i = 6) => doMove(i), hide: () => { michu.visible = michuShadow.visible = false; if (meAv.av) meAv.av.visible = false; }, busy: () => !!(fun.ride || fun.plan || fun.hop || coach || !ui.card.hidden || !ui.loading.hidden || document.body.classList.contains("av-editing")) });
+    if (seq !== fieldSeq || world !== w) { q?.free(); return; } quests = q;
+  } catch (e) { console.warn("이웃의 부탁을 불러오지 못했어요", e); }
+}
 async function openField(from) {
   dropField(); const seq = fieldSeq, w = world; if (!FIELD[w?.id] || !window.IncheonTransit?.field) return;
   try {
@@ -4926,7 +4936,7 @@ async function openScene(id, from = null) {   // from: { at: [경도, 위도], l
   { const lv = probeLevel(); if (lv !== qual.level) { applyQuality(lv, false); try { await shadersReady(renderer.compile(scene, camera), 60000, () => { gotAt = performance.now(); }); renderer.render(scene, camera); } catch { /* 그리면서 엮어요 */ } if (ui.wrap.hidden || seq !== openSeq) return; } }
   warmNight();
   if (!qual.told && softGpu()) { qual.told = true; setTimeout(() => { if (ui && !ui.wrap.hidden) toast("🐢 이 컴퓨터는 그래픽 가속이 꺼져 있어서 많이 느려요. 크롬 설정 → 시스템 → '가능한 경우 그래픽 가속 사용'을 켜고 크롬을 다시 열어 주세요.", 12000); }, 2500); }
-  ui.loading.hidden = true; openField(from); window.IncheonTransit?.field?.uncover();
+  ui.loading.hidden = true; openField(from); openQuests(); window.IncheonTransit?.field?.uncover();
   if (gate?.hall && from.paid) { if (from.out) setTimeout(() => { if (seq === openSeq) toast(`🚉 승강장에서 ${gate.name}역 맞이방으로 내려왔어요. 노란 '나가는 곳' 표지 아래 개찰구에서 카드를 찍고 나가요.`, 6400); }, 500); }
   else if (gate && from.start) setTimeout(() => { if (seq === openSeq) toast(gate.kind === "bus" ? `🚏 ${gate.name.replace(/\(.*?\)/g, "")} 정류장이에요. ${from.goal ? `${from.goal}까지 가는 버스를 기다려요.` : "버스를 기다려요."}` : `🚉 ${gate.name}역이에요. ${from.goal}까지 가 봐요!${gate.hall ? " 개찰구에서 카드를 찍어요." : " 역 안으로 들어가요."}`, 5600); }, 500);
   else if (gate) { setTimeout(() => { if (seq === openSeq) toast(`${gate.kind === "rail" ? "🚉" : "🚏"} ${gate.name}${gate.kind === "rail" ? (gate.inside ? "역 개찰구를 나왔어요" : "역 밖으로 나왔어요") : "에 내렸어요"}. ${from.goal ? `${from.goal}까지 걸어가요!` : gate.say || ""}${from.sum ? `\n${from.sum}` : ""}`, 7600); }, 500); }
@@ -7078,7 +7088,7 @@ function frame(now) {
   if (keys.has("tr")) view.yaw -= dt * 1.6;
   const kdir = new THREE.Vector3();
   if (keys.has("f")) kdir.add(fwd); if (keys.has("b")) kdir.sub(fwd); if (keys.has("l")) kdir.sub(right); if (keys.has("r")) kdir.add(right);
-  if (!ui.card.hidden) kdir.set(0, 0, 0);                                   // 조각 이야기를 읽는 동안은 걷지 않아요
+  if (!ui.card.hidden || quests?.talking()) kdir.set(0, 0, 0);                                   // 조각 이야기를 읽는 동안은 걷지 않아요
   else if (stick.on) kdir.addScaledVector(fwd, -stick.y).addScaledVector(right, stick.x);
   me.spd = stick.on ? 0.35 + 0.65 * Math.min(1, Math.hypot(stick.x, stick.y)) : 1;   // 막대를 조금만 끌면 천천히
   if (kdir.lengthSq() > 0 && !fun.ride && !fun.hop) spiralAssist(kdir.normalize(), fwd, dt);
@@ -7369,7 +7379,7 @@ function frame(now) {
   world.steam?.(t, calm);
   if (!calm) world.smoke?.(t, window.IncheonSky?.now().wind, window.IncheonSky?.now().windDir, waterUniforms.uNight.value);
   if (world?.crowd) { camera.updateMatrixWorld(); updateCrowd(world.crowd, QUALITY[qual.level].far, t); }   // 이번 프레임 카메라로 걸러요 (빨리 돌려도 가장자리 사람이 늦게 안 나타나게)
-  field?.tick(dt, t);
+  field?.tick(dt, t); quests?.tick(dt, t);
   if (occ) { occ.use(world.root, () => { const L = [...(world.data?.occ || [])]; for (const p of world.packs || []) if (p.one) { const b = new THREE.Box3(), U = new Set(p.list.map((t) => t.o)); for (const u of L) if (U.has(u.o)) b.union(u.box); if (!b.isEmpty()) L.push({ o: p.one, box: b }); } return L; }); occ.tick(camera, dt); }
   setNearSteps(camera); if (fx.composer && fx.k > 0.01) fx.composer.render(dt); else renderer.render(scene, camera);
   stats.frameMs = stats.frameMs * 0.95 + (performance.now() - t0) * 0.05;

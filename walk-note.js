@@ -398,7 +398,7 @@ export function createNote(api) {
       const id = `${g.userData.kind}:${g.userData.item.id}`;
       if (S.cool.has(id) && dist(g.userData.at) > AWAY) S.cool.delete(id);
     }
-    if (busy) return;
+    if (busy || api.quest?.()) return;   // 이웃의 부탁을 살펴보는 자리에서는 카드가 저절로 뜨지 않아요
     for (const g of S.markers) {
       const { kind, item, at } = g.userData, id = `${kind}:${item.id}`, d = dist(at);
       if (S.cool.has(id)) continue;

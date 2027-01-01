@@ -3,7 +3,7 @@
 //   숨쉬기·두리번거리기·손짓은 셰이더가 만들어서 아무도 굳어 있지 않아요. 걷는 사람은 뼈대를 움직여요(걸음은 gait.js). 내 손만 따로 빚은 모형(hand.bin)이에요.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { buildNpc, buildNpcStatic, npcCfg, npcLod, poseWalk, strideOf, folkPatch, FOLK_NOW, folkReady, DEFAULT, PAL, HAIR_COL, SKIN } from "./avatar.js?v=20270101-w462";
+import { buildNpc, buildNpcStatic, npcCfg, npcLod, poseWalk, strideOf, folkPatch, FOLK_NOW, folkReady, DEFAULT, PAL, HAIR_COL, SKIN } from "./avatar.js?v=20270102-w463";
 const V = new URL(import.meta.url).search, D = new Map();
 try {
   const buf = await (await fetch(new URL(`./data/hand.bin${V}`, import.meta.url), { signal: AbortSignal.timeout?.(20000) })).arrayBuffer(), n = new DataView(buf).getUint32(4, true), o = 8 + n;
@@ -43,11 +43,11 @@ const folk = () => { const m = new THREE.MeshLambertMaterial({ vertexColors: tru
 /** 앉고 선 사람이 함께 쓰는 재질: 몸짓(folkPatch)을 얹어요. 역과 차의 조명(lit·lightUp)이 이 재질을 베낄 때도 userData.pre 로 몸짓이 따라가요 */
 export const skinMat = folk(); skinMat.userData.pre = folkPatch; skinMat.userData.key = "folk"; skinMat.onBeforeCompile = folkPatch; skinMat.customProgramCacheKey = () => "folk";
 const walkMat = [folk(), folk()]; walkMat[0].side = THREE.FrontSide;
-const SETS = new Map(), CELLS = COARSE ? [.026, .05, .075] : [.015, .036, .065], LEG = 1.28, SEAT = 1.26, STAND = 1.36, SEAT_W = .452;   // SEAT_W: 전철 좌석 한 칸(46 cm)보다 조금 좁게
+const SETS = new Map(), CELLS = COARSE ? [.026, .05, .075] : [.015, .036, .065], LEG = 1.28, SEAT = 1.26, STAND = 1.36;
 /** 한 벌을 자세마다 굳혀 둬요(처음 쓸 때 한 번). 자세: seat 앉기 · stand 서기 · pole 기둥 잡기 · drive 운전 */
 function wear(k) {
   if (SETS.has(k)) return SETS.get(k); let S = null; const [cfg, adult] = k < 0 ? CREW : WEAR[k];
-  try { const all = buildNpcStatic(cfg, adult, k < 0 ? ["drive"] : ["seat", "stand", "pole"], null, CELLS, LEG, SEAT_W / (SEAT * (adult ? 1.03 : .91))); S = { adult }; for (const [pose, st] of Object.entries(all)) { S[pose] = { seatY: st.seatY, grip: st.grip, geos: st.low.map((G) => mergeGeometries(G.filter(Boolean))) }; for (const L of [st.geos, ...st.low]) L.forEach((g) => g?.dispose()); } } catch (e) { console.warn("승객을 만들지 못했어요:", e); }
+  try { const all = buildNpcStatic(cfg, adult, k < 0 ? ["drive"] : ["seat", "stand", "pole"], null, CELLS, LEG); S = { adult }; for (const [pose, st] of Object.entries(all)) { S[pose] = { seatY: st.seatY, grip: st.grip, geos: st.low.map((G) => mergeGeometries(G.filter(Boolean))) }; for (const L of [st.geos, ...st.low]) L.forEach((g) => g?.dispose()); } } catch (e) { console.warn("승객을 만들지 못했어요:", e); }
   SETS.set(k, S); return S;
 }
 const now = () => (performance.now() / 1000) % 3600, beat = () => { FOLK_NOW.value = CALM.matches ? 0 : now(); };
@@ -62,15 +62,37 @@ function herd(parent, key, geo) {
 /** 가까이 있는 사람끼리 옷과 색이 겹치지 않는 씨앗을 골라요. seen: 최근에 나온 사람들(이 함수가 채워요) */
 const look = (seed) => { const r = rnd(seed); return { k: Math.floor(r(0) * WEAR.length) % WEAR.length, top: pick(TOPS, r(3)) }; };
 export function fresh(seed, pose, body, seen) { let best = seed, bs = -1; for (let n = 0; n < 9; n++) { const s = seed + n * 37, K = look(s); let d = 0; for (const [i, q] of seen.entries()) d += (q.k !== K.k ? 2 : 0) * (i < 2 ? 3 : 1) + (q.top !== K.top ? 2 : 0) * (i < 2 ? 3 : 1); if (d > bs) { bs = d; best = s; } if (!seen.length) break; } seen.unshift(look(best)); seen.length = Math.min(seen.length, 7); return best; }
+function place(parent, q) {   // 기록(q)대로 한 사람을 묶음에 넣어요
+  const m = herd(parent, `${q.k}:${q.ps}:${q.lo}`, wear(q.k)[q.ps].geos[q.lo]), n = m.count++, A = m.geometry.attributes; m.setMatrixAt(n, q.m); A.aWho.setXYZW(n, ...q.who); A.aDye.setXYZW(n, ...q.dye); A.aDye2.setXYZW(n, ...q.dye2);
+  m.instanceMatrix.needsUpdate = A.aWho.needsUpdate = A.aDye.needsUpdate = A.aDye2.needsUpdate = true; m.boundingSphere = null; m.boundingBox = null;
+}
+const SHARP = COARSE ? [3, 10] : [5.5, 17], _w = new THREE.Vector3(); let sharpAt = 0;
+/** 내가 다가간 사람은 또렷한 몸으로, 멀어진 사람은 가벼운 몸으로 바꿔 그려요. root: 사람이 들어 있는 묶음, eye: 카메라 자리(세상 좌표). 0.4초에 한 번만 살펴요 */
+export function sharpen(root, eye) {
+  const t = performance.now(); if (t - sharpAt < 400 || !root) return; sharpAt = t;
+  root.traverseVisible((p) => {
+    const F = p.userData.folk; if (!F?.length) return; let ch = false;
+    for (const q of F) { const d = _w.setFromMatrixPosition(q.m).applyMatrix4(p.matrixWorld).distanceTo(eye), hide = (q.ps === "stand" || q.ps === "pole") && Math.hypot(_w.x - eye.x, _w.z - eye.z) < (q.hide ? .85 : .7), lo = d > SHARP[1] + (q.lo > 1 ? -1 : 1) ? 2 : d > SHARP[0] + (q.lo > 0 ? -.5 : .5) ? 1 : 0; if (lo !== q.lo || hide !== Boolean(q.hide)) { q.lo = lo; q.hide = hide; ch = true; } }   // hide: 내 눈앞을 가리는 선 사람은 잠깐 비켜 줘요
+    if (!ch) return; const H = p.userData.herd, one = [...H.values()][0]; for (const m of H.values()) m.count = 0; for (const q of F) if (!q.hide) place(p, q);
+    for (const m of H.values()) { if (m.material !== one.material) m.material = one.material; m.castShadow = one.castShadow; m.receiveShadow = one.receiveShadow; m.visible = m.count > 0; }
+  });
+}
 /** 서 있거나 앉은 사람. "sit": 원점 = 앉는 면 가운데, 그 밖: 원점 = 발밑. 앞은 +z. opts: { body: 몸 이름(어르신·기둥 잡은 사람), low: 1 조금 먼 사람 · 2 먼 사람(가벼운 모형), drive, grab } */
 export function human(parent, x, y, z, yaw, seed, pose = "sit", opts = {}) {
   const o = new THREE.Object3D(); o.position.set(x, y, z); o.rotation.y = yaw; o.userData.people = true; const r = rnd(seed), k = opts.drive ? -1 : look(seed).k, S = wear(k); if (!S) return o;
   const ps = opts.drive ? "drive" : pose === "sit" ? "seat" : opts.grab && opts.body === "st_pole" ? "pole" : "stand", st = S[ps], sit = ps === "seat" || ps === "drive", s = (sit ? SEAT : STAND) * (S.adult ? .97 + r(9) * .06 : .86 + r(9) * .05), lo = Math.min(2, Number(opts.low) || 0);
   if (opts.grab) { const G = ps === "pole" ? [st.grip.x * s, 0, st.grip.z * s] : [.2, 0, .36], c = Math.cos(yaw), q = Math.sin(yaw); o.position.x = x - (G[0] * c + G[2] * q); o.position.z = z - (G[2] * c - G[0] * q); }   // 기둥을 손이 정확히 쥐도록 몸 자리를 거꾸로 셈해요
   o.scale.setScalar(s); if (sit) o.position.y -= st.seatY * s; o.updateMatrix(); if (sit) o.position.y = y;
-  const m = herd(parent, `${k}:${ps}:${lo}`, st.geos[lo]), n = m.count++, A = m.geometry.attributes, gray = OLD.test(opts.body || ""), f = [r(1), sit ? 8 : 0, .9, 0], top = opts.drive ? -1 : look(seed).top;
-  m.setMatrixAt(n, o.matrix); A.aWho.setXYZW(n, ...f); A.aDye.setXYZW(n, top, opts.drive ? -1 : k === 1 ? pick([P_[7], P_[13], P_[8], P_[14]], r(5)) : pick(PANT.filter((c) => c !== top), r(5)), gray ? HC[6] : pick(HAIR, r(4)), SK[pick([0, 1, 1, 2], r(6))]); A.aDye2.setXYZW(n, -1, -1, opts.drive ? -1 : pick(HATS, r(7)), -1);
-  m.instanceMatrix.needsUpdate = A.aWho.needsUpdate = A.aDye.needsUpdate = A.aDye2.needsUpdate = true; m.boundingSphere = null; m.boundingBox = null; return o;
+  const gray = OLD.test(opts.body || ""), f = [r(1), sit ? 8 : 0, .9, 0], top = opts.drive ? -1 : look(seed).top;
+  const rec = { k, ps, lo, m: o.matrix.clone(), who: f, dye: [top, opts.drive ? -1 : k === 1 ? pick([P_[7], P_[13], P_[8], P_[14]], r(5)) : pick(PANT.filter((c) => c !== top), r(5)), gray ? HC[6] : pick(HAIR, r(4)), SK[pick([0, 1, 1, 2], r(6))]], dye2: [-1, -1, opts.drive ? -1 : pick(HATS, r(7)), -1] };
+  (parent.userData.folk ||= []).push(rec); place(parent, rec); return o;
+}
+/** 누가 어느 자리에 앉을지: 머리와 어깨가 옆 사람과 겹치지 않게 한 자리씩 띄우고(0.7 m), 막음판에 붙은 끝자리와 임산부석은 비워 둬요. fill: 0~10 얼마나 찼는지. ok(s): 더 비울 자리는 거짓 */
+export function sitters(seats, fill, seed, ok = null) {
+  const out = new Set(), by = new Map(); seats.forEach((s, k) => {
+    const v = Math.sin((seed + 1) * 12.9898 + k * 78.233) * 43758.5453; if (v - Math.floor(v) > Math.min(.96, fill * .15) || s.prio === 1 || s.end || (ok && !ok(s))) return;
+    const g = Math.round(s.z), near = [g - 1, g, g + 1].flatMap((q) => by.get(q) || []); if (near.some((q) => Math.hypot(q.x - s.x, q.z - s.z) < .7)) return; (by.get(g) || by.set(g, []).get(g)).push(s); out.add(s);
+  }); return out;
 }
 // ── 걷는 사람 ──
 const STROLL = [];

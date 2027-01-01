@@ -249,7 +249,7 @@ function npcMake(cfg, adult, detail = "npc", extra = null, pin = false) {
 // 가만히 있는 배경 사람(벤치에 앉은 사람·구경꾼): 자세를 굳혀 한 덩어리(앞면 재질 + 양면 재질)로 합쳐요 → 걸어 보기가 InstancedMesh 로 여러 명을 한 번에 그려요.
 // poses: ["stand" 서 있기(손 흔들기도 이 몸으로 — 팔은 셰이더가 들었다 내려요), "sit" 의자에 앉기, "ground" 바닥에 앉아 다리 뻗기] 중 필요한 것 — 본은 한 번만 만들어 자세마다 복사해요.
 // 돌려주는 값: { 자세: { geos: [앞면, 양면], low: 세모를 cells 만큼 줄인 [앞면, 양면] 들, mats, seatY (앉은 엉덩이 바닥 높이), shadow: { geo, mat, mtx } } } — 본은 남기지 않아요(메모리)
-export function buildNpcStatic(cfg, adult, poses = ["stand"], extra = null, cells = [], legK = 1.25, seatW = 0) {   // seatW: 앉은 사람이 들어가야 할 좌석 한 칸의 폭(모형 단위). 머리와 몸이 옆자리로 넘어가지 않게 맞춰요
+export function buildNpcStatic(cfg, adult, poses = ["stand"], extra = null, cells = [], legK = 1.25) {
   const t = npcMake(cfg, adult, "crowd", extra), out = {}, seed = (encode(cfg).split("").reduce((a, ch) => (Math.imul(a, 31) + ch.charCodeAt(0)) | 0, 7) >>> 0) % 1000;
   for (const pose of [].concat(poses)) {
     const av = t.av.clone(true), get = (n) => av.getObjectByName(n);
@@ -262,9 +262,6 @@ export function buildNpcStatic(cfg, adult, poses = ["stand"], extra = null, cell
     // 대중교통: 의자에 바로 앉기(두 손은 무릎, 종아리는 바닥에 닿게 legK 배) · 운전하기 · 기둥 잡고 서기
     if (pose === "seat" || pose === "drive") { const lk = ((adult ? 0.251 : 0.2) * legK + 0.08 - ANKLE) / -get("ft0").position.y; u.knees.forEach((k, i) => { k.scale.y = lk; u.feet[i].scale.y = 1 / lk; }); u.arms.forEach((a, i) => { a.rotation.x = pose === "drive" ? -1.02 : -.33; a.rotation.z = (i ? 1 : -1) * (pose === "drive" ? .02 : .1); }); [get("el0"), get("el1")].forEach((e, i) => { e.rotation.x = pose === "drive" ? -.42 : -.62; e.rotation.z = (i ? -1 : 1) * (pose === "drive" ? .1 : .3); }); }
     if (pose === "pole") { u.arms[0].rotation.set(-1.32, 0, .16); get("el0").rotation.x = -.42; }
-    const fit = seatW && pose === "seat" ? seatW : 0; if (fit) {
-      av.updateMatrixWorld(true); const wide = (ok) => { let w = 0; av.traverse((o) => { if (!o.isMesh || o.name !== "npcPart" || !ok(o.parent.name)) return; const g = o.geometry; g.boundingBox || g.computeBoundingBox(); const q = g.attributes.position, v = new THREE.Vector3(); for (let i = 0; i < q.count; i += 3) w = Math.max(w, Math.abs(v.fromBufferAttribute(q, i).applyMatrix4(o.matrixWorld).x)); }); return w * 2; };
-      const hk = Math.min(1, fit / wide((n) => n === "head")), sx = Math.min(1, fit / wide((n) => /^(sh|el|hip|knee)/.test(n))); av.scale.x *= sx; u.head.scale.set(u.head.scale.x * hk / sx, u.head.scale.y * hk, u.head.scale.z * hk); }
     av.updateMatrixWorld(true); const grip = new THREE.Vector3(0, -.17 * SIZE, 0).applyMatrix4(get("el0").matrixWorld);
     const at = (n) => new THREE.Vector3().setFromMatrixPosition(get(n).matrixWorld), q8 = (v) => [(v.x + 1) / 2, v.y / 2, (v.z + 1) / 2].map((k) => Math.max(0, Math.min(255, Math.round(k * 255))));
     const J = { body: 1, head: 2, sh0: 3, el0: 4, sh1: 5, el1: 6 }, zero = [0, 0, 0], piv = [[zero, zero], [zero, zero], [q8(at("head")), zero], ...[0, 0, 1, 1].map((i) => [q8(at("sh" + i)), q8(at("el" + i))])];
@@ -275,7 +272,6 @@ export function buildNpcStatic(cfg, adult, poses = ["stand"], extra = null, cell
       if (o.name === "avatar-shadow") { shadow = { geo: o.geometry, mat: o.material, mtx: o.matrixWorld.clone() }; return; }
       if (o.name !== "npcPart") return;
       const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
-      if (fit && o.parent.name === "body") { const q = g.attributes.position, h = fit / 2, e = h * .7; let m = 0; for (let i = 0; i < q.count; i++) m = Math.max(m, Math.abs(q.getX(i))); if (m > h) for (let i = 0; i < q.count; i++) { const x = q.getX(i), a = Math.abs(x); if (a > e) q.setX(i, Math.sign(x) * (e + (a - e) * (h - e) / (m - e))); } }   // 퍼진 치맛자락은 좌석 폭까지만
       if (hipSet.has(o.parent)) { const q = g.attributes.position; for (let i = 0; i < q.count; i++) seatY = Math.min(seatY, q.getY(i)); }
       const part = J[o.parent.name] || 0, id = new Uint16Array(g.attributes.position.count * 4), dye = g.attributes.dye; for (let i = 0; i < id.length; i += 4) id[i] = part | dye.getX(i / 4) << 3; g.deleteAttribute("dye");   // 부위 번호 + 물들임 자리
       g.setAttribute("skinIndex", new THREE.BufferAttribute(id, 4)); lists[o.material === npcMat ? 0 : 1].push(g);
