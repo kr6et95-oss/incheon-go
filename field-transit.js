@@ -77,23 +77,49 @@ export async function setupField(ctx) {
     const L = T.lines(g.name), enter = (l) => go(`${g.name}역으로 들어가요`, () => T.rail(g.name, l.id, { scene: ctx.scene, gate: g.id })); const P = T.pending("rail", g.name), l1 = P && L.find((l) => l.id === P.line); if (l1) return enter(l1); if (L.length < 2) return L[0] && enter(L[0]);
     hold = 1; show(`<h3>🚉 ${esc(g.name)}역</h3><p>어느 노선을 탈까요?</p><div class="field-list">${L.map((l, k) => `<button type="button" data-k="${k}" style="--c:${l.color}"><b>${esc(l.name)}</b><span>${l.ways.map((w) => `${esc(w.label)} 방면 <small>다음 역 ${esc(w.next)}</small>`).join("<br>")}</span>${l.walk.length ? `<em>🚶 ${l.walk.map((w) => `${esc(w.name)}역(${w.n}번째)`).join(" · ")}에 내리면 진짜 거리로 이어져요</em>` : ""}</button>`).join("")}</div>`, (k) => enter(L[k]));
   }
-  // ── 진짜 개찰구(동인천역): 카드를 찍고 걸어 지나가, 가고 싶은 방면 계단을 오르면 그 승강장이에요 ──
-  const HQ = gates.find((q) => q.g.hall), H = HQ?.g.hall; let L = null, wing = null, out = false, sum = "", up = 0, beepS = null, told = 0, rest = 0, cam0 = 0;   // L: 개찰구를 지나는 걸음 · out: 내려서 나가는 길 · up: 오르는 계단
+  // ── 진짜 개찰구(동인천역): 카드를 찍고 걸어 지나가, 가고 싶은 방면 에스컬레이터를 타고 오르면 그 승강장이에요 ──
+  const HQ = gates.find((q) => q.g.hall), H = HQ?.g.hall; let L = null, wing = null, out = false, sum = "", up = 0, beepS = null, told = 0, rest = 0, cam0 = 0, esc8 = null, E = null;   // L: 개찰구를 지나는 걸음 · out: 내려서 나가는 길 · up: 오르는 쪽 · esc8: 움직이는 발판 · E: 에스컬레이터를 타고 있는 동안
   if (H) {
     const n = H.lanes.length * 2, m = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.6, 1), new THREE.MeshBasicMaterial({ color: "#584a4b" }), n), yaw = Math.atan2(-H.t[1], H.t[0]), Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), M4 = new THREE.Matrix4(), p = new THREE.Vector3(), sc = new THREE.Vector3();
     m.frustumCulled = false; m.name = "nowalk-wings"; G.add(m);
     const put = (k, open) => { for (const e of [0, 1]) { const w = (H.half - 0.05) * (1 - 0.9 * open), v = H.lanes[k] + (e ? 1 : -1) * (H.half - w / 2), [x, z] = hallAt(H, H.gx, v); M4.compose(p.set(x, H.y + 0.65, z), Q, sc.set(1, 1, w)); m.setMatrixAt(k * 2 + e, M4); } m.instanceMatrix.needsUpdate = true; };
     H.lanes.forEach((_, k) => put(k, 0)); wing = { put, k: -1, o: 0, want: 0 };
     const W = T.lines(HQ.g.name)[0]; for (const s of H.ups) { const w = W?.ways.find((q) => q.d === s.d); s.way = w; s.name = w ? `${w.label} 방면` : ""; const [x, z] = hallAt(H, H.x1 + 0.6, (s.z[0] + s.z[1]) / 2); s.mark = label("⬆️", s.name, W?.color || "#0052A4"); s.mark.position.set(x, H.y + 1.75, z); s.mark.visible = false; G.add(s.mark); }
+    if (H.esc) esc8 = stairs8();
     beepS = label("💳", "삑!", "#1f9d55"); beepS.visible = false; G.add(beepS);
   }
-  const uv = () => hallOf(H, me.pos.x, me.pos.z), inHall = (u, v) => Math.abs(me.h - H.y) < 1 && v > H.z[0] && v < H.z[1] && u > H.gx - 5.2 && u < H.x1 + 1.2;
+  /** 승강장마다 두 대씩인 에스컬레이터의 발판(굴과 옆판은 모형에 있어요). 타고 내리는 곳에서는 바닥과 나란히 미끄러지다가 둥글게 꺾여 비탈로 들어가요 */
+  function stairs8() {
+    const K = Math.tan(Math.PI / 6), FL = 0.8, RO = 0.55, CELL = 0.4, X = H.esc, n = Math.ceil((X.e - X.a + FL) / CELL) + 1, span = n * CELL, rows = H.ups.flatMap((s) => [{ v: s.up, dir: 1 }, { v: s.dn, dir: -1 }]), line = (q) => (q <= -RO ? 0 : q >= RO ? K * q : (K * (q + RO) ** 2) / (4 * RO)), top = (q) => H.y + line(q + CELL) + 0.012;
+    const c = document.createElement("canvas"); c.width = 64; c.height = 64; const g = c.getContext("2d"); g.fillStyle = "#6d7376"; g.fillRect(0, 0, 64, 64); for (let i = 0; i < 16; i++) { g.fillStyle = "#454a4d"; g.fillRect(0, i * 4, 64, 2); } g.fillStyle = "#d8a722"; g.fillRect(0, 0, 4, 64); g.fillRect(0, 0, 64, 2.5); g.fillRect(0, 61.5, 64, 2.5); const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
+    const geo = new THREE.BoxGeometry(CELL - 0.006, 0.3, X.w * 2); geo.translate(CELL / 2, -0.15, 0); const side = new THREE.MeshBasicMaterial({ color: "#1d1f21" }), face = new THREE.MeshBasicMaterial({ color: "#3a3e41" }), m = new THREE.InstancedMesh(geo, [side, face, new THREE.MeshBasicMaterial({ map: tx }), side, side, side], n * rows.length), M4 = new THREE.Matrix4(), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(-H.t[1], H.t[0]));
+    m.name = "nowalk-escalator"; m.frustumCulled = false; G.add(m); let t = 0; const mid = hallAt(H, X.a, -56);
+    const q0 = (i, dir) => -FL + ((((i * CELL + dir * t) % span) + span) % span);
+    return { v: 0.5, tick(dt) { t = (t + dt * this.v) % span; const far = Math.hypot(ctx.camera.position.x - mid[0], ctx.camera.position.z - mid[1]) > 40; m.visible = !far; if (far) return; rows.forEach((r, k) => { for (let i = 0; i < n; i++) { const q = q0(i, r.dir), [x, z] = hallAt(H, X.a + q, r.v); M4.compose(p.set(x, top(q), z), Q, one); m.setMatrixAt(k * n + i, M4); } }); m.instanceMatrix.needsUpdate = true; },
+      /** q(비탈 시작에서 잰 거리)에 있는 발판의 가운데 [q, 높이] */
+      step(q, dir) { const k = Math.round((q - CELL / 2 - q0(0, dir)) / CELL), s = q0(0, dir) + k * CELL; return [s + CELL / 2, q < -FL ? H.y : Math.max(H.y, top(s))]; } };
+  }
+  const uv = () => hallOf(H, me.pos.x, me.pos.z), inHall = (u, v) => Math.abs(me.h - H.y) < 1 && v > H.z[0] && v < H.z[1] && u > H.gx - 5.2 && u < (H.esc ? H.esc.a + 0.4 : H.x1 + 1.2);
+  /** 에스컬레이터: 앞까지 걸어가 발판에 올라서면, 발판이 실어 가요 */
+  function ride(dt) {
+    me.goal = null; me.route = me.final = null; const X = H.esc, s = E.s, v0 = E.dir > 0 ? s.up : s.dn, view = ctx.view, turn = (x, z, k = 9) => me.dir.lerp(new THREE.Vector3(x, 0, z), Math.min(1, dt * k)).normalize(); E.t += dt;
+    const want = E.dir > 0 ? Math.atan2(-H.t[0], -H.t[1]) : Math.atan2(H.t[0], H.t[1]), dy = Math.atan2(Math.sin(want - view.yaw), Math.cos(want - view.yaw)); if (!(view.lastDrag > E.at)) { view.yaw += dy * Math.min(1, dt * (E.q == null ? 1.6 : 3)); view.pitch += ((E.dir > 0 ? Math.max(-0.32, 0.14 - 0.34 * (me.h - H.y)) : 0.62 - 0.3 * Math.max(0, 1 - (me.h - H.y) / 1.2)) - view.pitch) * Math.min(1, dt * 2.5); } if (view.dist > 3.4) { cam0 ||= view.dist; view.dist += (3.3 - view.dist) * Math.min(1, dt * 3); }
+    if (E.q == null) {   // 걸어가는 중: 굴 앞 → 발판 바로 앞
+      const [x, z] = hallAt(H, E.i ? X.a - 1.0 : H.x1 + 0.5, v0), dx = x - me.pos.x, dz = z - me.pos.z, d = Math.hypot(dx, dz), k = Math.min(d, 2.1 * dt); if (d > 1e-4) { me.pos.x += (dx / d) * k; me.pos.z += (dz / d) * k; turn(dx / d, dz / d); } me.h = H.y; me.moving = true; if (d - k < 0.05) { if (E.i) E.q = -1.0; else E.i = 1; } return true;
+    }
+    const on = E.q > -0.75 || E.dir < 0; E.q += E.dir * (on ? esc8.v : 1.1) * dt; const edge = E.dir < 0 && E.q < -0.8; let [q, h] = esc8.step(E.q, E.dir); if (!on || edge) { q = E.q; h = H.y; } else if (E.on == null) E.on = E.q - q; else E.q = q + (E.on *= Math.exp(-dt * 6));   // 발판 한가운데로 천천히 맞춰 서요
+    const [x, z] = hallAt(H, X.a + E.q, v0); me.pos.x = x; me.pos.z = z; me.h += (h - me.h) * Math.min(1, dt * 14); if (Math.abs(h - me.h) > 0.5) me.h = h; me.moving = !on || edge; turn(H.t[0] * E.dir, H.t[1] * E.dir);
+    if (E.dir > 0 && h > H.y + 1.25 && up !== 9) { up = 9; go(`${s.name} 승강장으로 올라가요`, () => T.rail(HQ.g.name, T.lines(HQ.g.name)[0].id, { scene: ctx.scene, gate: HQ.g.id }, s.d)); }
+    if (E.dir > 0 && E.q > X.e - X.a - 0.6) E.q = X.e - X.a - 0.6;
+    if (E.dir < 0 && E.q < -2.4) { E = null; me.h = H.y; }
+    return true;
+  }
   function pass(to) {   // to: 1 들어가기 · −1 나가기
     if (L) return; const [, v] = uv(), k = H.lanes.reduce((b, z, i) => (Math.abs(z - v) < Math.abs(H.lanes[b] - v) ? i : b), 0), P = (u) => hallAt(H, H.gx + u * to, H.lanes[k]); me.goal = null; me.route = me.final = null; setAct(null); if (wing.k >= 0) wing.put(wing.k, 0);
     wing.k = k; wing.o = wing.want = 0; L = { to, k, i: 0, t: 0, pts: [P(-1.45), P(2.0)] };
   }
   function lead(dt) {   // walk-3d.js 가 걸음마다 불러요: 참이면 이번 걸음은 여기서 옮긴 거예요
-    if (!L) return false; me.goal = null; me.route = me.final = null; L.t += dt; { const w = ctx.view; if (w.dist > 3.3) { cam0 ||= w.dist; w.dist += (3.2 - w.dist) * Math.min(1, dt * 3); } if (w.pitch < 0.3) w.pitch += (0.31 - w.pitch) * Math.min(1, dt * 3); }   // 개찰구 기계 위로 넘겨다보게: 카메라가 기계에 걸려 몸속으로 들어오지 않아요
+    if (E) return ride(dt); if (!L) return false; me.goal = null; me.route = me.final = null; L.t += dt; { const w = ctx.view; if (w.dist > 3.3) { cam0 ||= w.dist; w.dist += (3.2 - w.dist) * Math.min(1, dt * 3); } if (w.pitch < 0.3) w.pitch += (0.31 - w.pitch) * Math.min(1, dt * 3); }   // 개찰구 기계 위로 넘겨다보게: 카메라가 기계에 걸려 몸속으로 들어오지 않아요
     const [x, z] = L.pts[L.i], dx = x - me.pos.x, dz = z - me.pos.z, d = Math.hypot(dx, dz);
     if (L.i === 1 && wing.o < 0.8) { me.moving = false; me.dir.lerp(new THREE.Vector3(dx / (d || 1), 0, dz / (d || 1)), Math.min(1, dt * 9)).normalize(); return true; }   // 카드를 찍고 날개가 열리기를 기다려요
     const s = Math.min(d, 2.6 * dt); if (d > 1e-4) { me.pos.x += (dx / d) * s; me.pos.z += (dz / d) * s; me.dir.lerp(new THREE.Vector3(dx / d, 0, dz / d), Math.min(1, dt * 9)).normalize(); } me.h = H.y; me.moving = true;
@@ -101,22 +127,21 @@ export async function setupField(ctx) {
     return true;
   }
   function through(to) {
-    if (to > 0) { out = false; const a = H.ups.map((s) => s.way && `${s.name}은 ${s.d > 0 ? "왼쪽" : "오른쪽"} 계단`).filter(Boolean).join(", "); ctx.hint(goal ? `삑! 카드를 찍었어. ${goal}은 어느 방면일까? 파란 표지를 보고 계단을 골라 봐!` : `삑! 카드를 찍었어. ${a}이야. 어디로 갈까?`, true); }
+    if (to > 0) { out = false; const a = H.ups.map((s) => s.way && `${s.name}은 ${s.d > 0 ? "왼쪽" : "오른쪽"} 에스컬레이터`).filter(Boolean).join(", "); ctx.hint(goal ? `삑! 카드를 찍었어. ${goal}은 어느 방면일까? 파란 표지를 보고 에스컬레이터를 골라 봐!` : `삑! 카드를 찍었어. ${a}이야. 어디로 갈까?`, true); }
     else { const was = out; if (was && T.after()) { going = true; hold = 1; setAct(null); setTimeout(() => { if (dead) return; T.cover("동인천역을 나왔어요".replace("동인천", HQ.g.name)); setTimeout(() => { if (dead) return; ctx.leave(); T.done(true); }, 460); }, 500); return; } out = false; rest = performance.now() + (was ? 9000 : 1500); if (was) ctx.toast(`✅ 내릴 때도 카드를 찍었어요!${sum ? `\n${sum}` : ""}\n${HQ.g.say || ""}`, 7600); sum = ""; }
   }
   function tapIn() {   // 잔액이 모자라면 먼저 충전해요
     const c = T.card(); if (c.bal >= c.need) return pass(1); T.deny(); hold = 1;
     show(`<h3>💳 잔액이 모자라요</h3><p>지금 잔액은 <b>${c.bal.toLocaleString()}원</b>, ${esc(c.who)} 요금은 <b>${c.need.toLocaleString()}원</b>이에요. 표 사는 곳 기계에서 얼마를 충전할까요?</p><div class="field-list">${[1000, 3000, 5000, 10000].map((v) => `<button type="button" data-k="${v}" style="--c:#1f5fb4"><b>+ ${v.toLocaleString()}원</b></button>`).join("")}</div>`, (v) => { const b = T.charge(v); ctx.hint(`${v.toLocaleString()}원을 충전했어. 이제 잔액은 ${b.toLocaleString()}원이야!`, true); });
   }
-  function climb(s) { up = s.d; hold = 1; setAct(null); const v = (s.z[0] + s.z[1] - 1.9) / 2, [x, z] = hallAt(H, H.x1 + 6.2, v); ctx.walkTo(x, z, H.y + 3); s.at = performance.now(); }
+  function climb(s) { up = s.d; hold = 1; setAct(null); E = { s, dir: 1, i: 0, q: null, t: 0, at: ctx.view.lastDrag || 0 }; }
   function hallTick(dt) {   // 날개 · 계단 이름표 · 계단을 오르는 중인지
     if (wing.k >= 0 && wing.o !== wing.want) { wing.o += Math.sign(wing.want - wing.o) * Math.min(Math.abs(wing.want - wing.o), dt * 4.5); wing.put(wing.k, wing.o); if (!wing.want && !wing.o) wing.k = -1; }
     const [u, v] = uv(), near = v > H.z[0] && v < H.z[1] && u > H.gx - 9 && u < H.x1 + 8 && me.h > H.y - 1 && me.h < H.y + 6, inner = near && u > H.gx + 0.6;
     if (cam0 && !L && (u < H.gx - 3.6 || !near)) { const w = ctx.view; w.dist += (cam0 - w.dist) * Math.min(1, dt * 1.6); if (Math.abs(cam0 - w.dist) < 0.15) cam0 = 0; }   // 좁은 개찰구에서 당겨 둔 카메라를 되돌려요
     if (beepS.userData.t > 0) { beepS.userData.t -= dt; beepS.visible = true; beepS.position.y += dt * 0.35; const k = 0.5; beepS.scale.set((beepS.material.map.image.width / 104) * k, k, 1); beepS.material.opacity = Math.min(1, beepS.userData.t * 3); } else beepS.visible = false;
-    for (const s of H.ups) { s.mark.visible = inner && !out && Boolean(s.way) && !L; if (s.mark.visible) { const c = s.mark.position.distanceTo(ctx.camera.position), k = Math.max(0.34, Math.min(0.9, c / 16)); s.mark.scale.set((s.mark.material.map.image.width / 104) * k, k, 1); s.mark.material.opacity = Math.min(1, Math.max(0, (c - 1.6) / 1.4)); } }
-    if (near && u > H.x1 + 0.8 && me.h > H.y + 0.9 && !dead && !L && up !== 9) { const s = H.ups.find((q) => v > q.z[0] - 0.3 && v < q.z[1] + 0.3); if (s?.way) { up = 9; go(`${s.name} 승강장으로 올라가요`, () => T.rail(HQ.g.name, T.lines(HQ.g.name)[0].id, { scene: ctx.scene, gate: HQ.g.id }, s.d)); } }
-    else if (up && up !== 9 && performance.now() - (H.ups.find((s) => s.d === up)?.at || 0) > 6000) { up = 0; hold = 0; }   // 오르다 딴 데로 가면 다시 고를 수 있게
+    for (const s of H.ups) { s.mark.visible = inner && !out && Boolean(s.way) && !L && !E; if (s.mark.visible) { const c = s.mark.position.distanceTo(ctx.camera.position), k = Math.max(0.34, Math.min(0.9, c / 16)); s.mark.scale.set((s.mark.material.map.image.width / 104) * k, k, 1); s.mark.material.opacity = Math.min(1, Math.max(0, (c - 1.6) / 1.4)); } }
+    esc8?.tick(dt);
     if (out && inner && !told) { told = 1; ctx.hint("노란 '나가는 곳' 표지 아래 개찰구에서 카드를 찍고 나가자!", true); }
     return inner;
   }
@@ -137,10 +162,10 @@ export async function setupField(ctx) {
   return {
     gates: () => gates.map((q) => ({ x: q.g.at[0], z: q.g.at[2], kind: q.g.kind, name: q.g.name })), stops, G,
     /** 차에서 내려 이 자리로 나왔을 때: 버스는 뒷문을 연 채 서 있다가 떠나요 */
-    lead, hall: H && { uv, pass, state: () => ({ L: Boolean(L), out, up }) },
+    lead, hall: H && { uv, pass, state: () => ({ L: Boolean(L), E: E && { dir: E.dir, q: E.q }, out, up }), climb: (d) => climb(H.ups.find((s) => s.d === d)) },
     arrive(id, bus, from) {
       if (from?.start) { goal = from.goal || ""; skip.hidden = !gates.some((q) => T.pending(q.g.kind, q.g.name)); const s = stops.find((q) => q.g.id === id), P = s && T.pending("bus", s.g.name); if (P?.bus) { s.call(P.bus); swing = { yaw: Math.atan2(s.r[0], s.r[1]) + s.f0 * 0.55, t: 0 }; ctx.hint(`${P.bus.ref}번 버스가 올 거야. 보도 위에서 기다리자!`, true); } if (!from.paid) { hold = 0; return; } }
-      if (H && from?.paid && id === HQ.g.id) { out = Boolean(from.out); sum = from.sum || ""; hold = 0; if (!out && sum) ctx.toast(sum, 5200); return; } mute = { q: gates.find((q) => q.g.id === id), at: performance.now() }; const s = stops.find((q) => q.g.id === id); if (s && bus) { s.spawn(bus, s.L.S).then(() => { s.stay = 2.4; }); } hold = 0; },
+      if (H && from?.paid && id === HQ.g.id) { out = Boolean(from.out); sum = from.sum || ""; hold = 0; if (!out && sum) ctx.toast(sum, 5200); if (esc8 && from.d) { const s = H.ups.find((q) => q.d === from.d); if (s) { const q0 = 2.3, v = ctx.view; E = { s, dir: -1, i: 1, q: q0, t: 0, at: v.lastDrag || 0 }; const [x, z] = hallAt(H, H.esc.a + q0, s.dn); me.pos.set(x, 0, z); me.vh = me.h = esc8.step(q0, -1)[1]; v.yaw = Math.atan2(H.t[0], H.t[1]); v.pitch = 0.6; cam0 = 5; v.dist = 2.7; if (v.near != null) v.near = 2.7; me.dir.set(-H.t[0], 0, -H.t[1]); } } return; } mute = { q: gates.find((q) => q.g.id === id), at: performance.now() }; const s = stops.find((q) => q.g.id === id); if (s && bus) { s.spawn(bus, s.L.S).then(() => { s.stay = 2.4; }); } hold = 0; },
     tick(dt, t) {
       if (dead) return; const cam = ctx.camera.position;
       for (const q of gates) { q.d = Math.hypot(me.pos.x - q.g.at[0], me.pos.z - q.g.at[2]) + Math.max(0, Math.abs(me.h - q.g.at[1]) - 3) * 4; const c = q.mark.position.distanceTo(cam), o = Math.min(1, Math.max(0, (62 - c) / 14)) * Math.min(1, Math.max(0, (c - 3) / 2.5)); q.mark.visible = o > 0.02; q.mark.material.opacity = o; q.mark.position.y = q.y0 + Math.sin(t * 1.7) * 0.07; const k = Math.max(0.42, Math.min(2.1, c / 13)); q.mark.scale.set(q.mark.material.map.image.width / 104 * 0.62 * k, 0.62 * k, 1); }
@@ -148,7 +173,7 @@ export async function setupField(ctx) {
       for (const s of stops) s.tick(dt); fence(); const inner = H ? hallTick(dt) : false; if (inner) HQ.mark.visible = false;
       for (const s of stops) if (s.boarding) { const d = Math.hypot(me.pos.x - s.door[0], me.pos.z - s.door[1]); if (d < 1.1 || performance.now() - s.boarding > 4500) { const b = s.bus; s.boarding = 0; if (d > 6 || !b) continue; s.boarding = 1e15; go(`${b.ref}번 버스에 타요`, () => T.bus(b, { scene: ctx.scene, gate: s.g.id })); } return; }
       if (t < checkAt) return; checkAt = t + 0.15; if (hold || ctx.busy()) { if (!hold) setAct(null); return; }
-      if (L) return; if (H && (inner || !mute) && hallAct()) return;
+      if (L || E) return; if (H && (inner || !mute) && hallAct()) return;
       const q = gates.reduce((a, b) => (b.d < a.d ? b : a)), g = q.g;
       if (mute) { if (mute.q === q && q.d < (g.r || 6) + 1.5 && performance.now() - mute.at < 14000) return setAct(null); mute = null; }   // 막 나온 문으로 곧장 다시 들어가라고 하지 않아요
       if (g.hall) return setAct(null); if (g.kind === "rail") return q.d < g.r ? setAct(g.inside ? `💳 ${g.name}역 개찰구로 들어가기` : `🚉 ${g.name}역으로 들어가기`, () => railIn(g)) : setAct(null);

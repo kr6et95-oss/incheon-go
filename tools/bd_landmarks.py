@@ -346,16 +346,16 @@ def head_house(k, S, g0, wp, teal):
         x0, x1 = xs[i], xs[i + 1]; p, q = f.uv(x0, bow(x0)), f.uv(x1, bow(x1)); k.F.quad(p, q, yg0, yg1, teal, "glass", n=2, ch=(yg1 - yg0) / 5, seed=30 + i * 3, sash="silver")
         for y_ in ys: k.beam(f.p(x0, y_, bow(x0) + .10), f.p(x1, y_, bow(x1) + .10), .16, .14, PL("#e6e9e9"), G)
         k.beam(f.p(x0, yg0, bow(x0) + .02), f.p(x0, yg1, bow(x0) + .02), .05, .05, steel)
-        G.quad(f.p(x0, yg0 - .85, bow(x0) + .25), f.p(x1, yg0 - .85, bow(x1) + .25), f.p(x1, yg0 - .05, bow(x1) + .25), f.p(x0, yg0 - .05, bow(x0) + .25), wp); G.quad(f.p(x1, yg0 - .85, bow(x1) + .25), f.p(x0, yg0 - .85, bow(x0) + .25), f.p(x0, yg0 - .85, DS.ST0 - .3), f.p(x1, yg0 - .85, DS.ST0 - .3), PL("#b9bdbd"))      # 유리 밑 흰 띠와 입구 천장
+        G.quad(f.p(x0, yg0 - .85, bow(x0) + .25), f.p(x1, yg0 - .85, bow(x1) + .25), f.p(x1, yg0 - .05, bow(x1) + .25), f.p(x0, yg0 - .05, bow(x0) + .25), wp); G.quad(f.p(x1, yg0 - .85, bow(x1) + .25), f.p(x0, yg0 - .85, bow(x0) + .25), f.p(x0, yg0 - .85, -7.5), f.p(x1, yg0 - .85, -7.5), PL("#b9bdbd"))      # 유리 밑 흰 띠와 입구 천장
         G.quad(f.p(x0, yg0 - .05, bow(x0) + .25), f.p(x1, yg0 - .05, bow(x1) + .25), f.p(x1, yg0 - .05, bow(x1)), f.p(x0, yg0 - .05, bow(x0)), wp)
     # 입구 안: 짙은 돌벽에 밝은 가로 줄, 왼쪽은 지하 통로로 내려가는 계단. 오른쪽 절반은 2025년 7월 거리사진처럼 흰 가림벽과 회색 골판으로 막혀 있어요
-    dw, lt = M("#5a5c5e", "panel"), PL("#a9a9a4"); yt_ = yg0 - .85; z0_ = DS.ST0; f.box(G, DS.SX1, 13.8, fl, yt_, z0_ - .3, z0_, dw, skip="bd"); f.box(G, 2.45, DS.SX1, 4.12, yt_, z0_ - .3, z0_, dw, skip="b"); f.box(G, 2.45, DS.SX0, fl, 4.12, z0_ - .3, z0_, dw, skip="bd"); [f.box(D, DS.SX1 if y_ < 4.1 else 2.5, 13.8, y_, y_ + .16, z0_, z0_ + .02, lt, skip="b") for y_ in (fl + .95, fl + 2.05, fl + 3.15)]
-    f.box(G, 2.40, 2.5, fl, yt_, z0_, .0, dw, skip="d"); [f.box(D, 2.5, 2.52, y_, y_ + .16, z0_, -.05, lt, skip="") for y_ in (fl + .95, fl + 2.05, fl + 3.15)]; f.box(D, 8.6, 11.2, fl + 1.2, fl + 2.0, z0_ + .02, z0_ + .05, PL("#3a3d40"), skip="b"); [f.box(D, x, x + .04, fl + 1.2, fl + 2.0, z0_ + .05, z0_ + .07, PL("#8a8f92"), skip="b") for x in np.arange(8.7, 11.2, .22)]
+    dw, lt = M("#5a5c5e", "panel"), PL("#a9a9a4"); yt_ = yg0 - .85; z0_ = -7.2; pass      # 뒤쪽은 트여 있어요: 홀 안쪽과 3번 출구 계단은 dongin_station.py 가 지어요(2027-01-02)
+    f.box(G, 2.40, 2.5, fl, yt_, z0_, .0, dw, skip="d"); [f.box(D, 2.5, 2.52, y_, y_ + .16, z0_, -.05, lt, skip="") for y_ in (fl + .95, fl + 2.05, fl + 3.15)]
     pa, pb = f.uv(13.6, z0_), f.uv(17.7, 3.0); fp, Lp = k.fr(pb, pa) if k.fr(pb, pa)[0].n @ f.t < 0 else k.fr(pa, pb); wp_ = M("#e9ebea", "stucco"); fp.box(G, 0, Lp, g0 - .3, fl + 2.35, -.12, .0, M("#a9adb0", "rib"), skip="d"); fp.box(G, 0, Lp, fl + 2.35, yt_ + .4, -.12, .03, wp_, skip="d"); fp.box(D, Lp * .62, Lp * .62 + 1.0, fl + .75, fl + 1.45, .0, .05, PL("#8f9598")); fp.box(D, Lp * .2, Lp * .2 + .9, fl + .02, fl + 2.0, .0, .04, PL("#b4b8ba"))
     k.W.fences.append([round(float(v), 2) for v in (*pa, *pb)] + [-1.0, 60]); [f.box(D, x - .45, x + .45, yt_ - .06, yt_ - .02, z - .12, z + .12, DS.LIT("#fbf6e6"), skip="t") for x in (4.6, 9.4) for z in (-1.9, -4.6)]
     for x in (6.6, 12.8):
         q = f.uv(x, -1.1); k.cyl(q[0], q[1], .52, .52, fl - .1, yt_, M("#b3b3ad", "stone"), n=16); [k.cyl(q[0], q[1], .535, .535, y_, y_ + .14, PL("#4b4d50"), n=16) for y_ in (fl + .9, fl + 1.9, fl + 2.9)]
-    F_ = Polygon([f.uv(2.45, DS.ST0), f.uv(L - .9, DS.ST0), f.uv(L - .9, .6), f.uv(L - .9, 2.2), f.uv(8.0, 2.2), f.uv(2.45, .6)]); k.slab(F_, g0 - .8, fl, M("#b9b2a6", "slab"), top=M("#b4a79a", "slab"))
+    F_ = Polygon([f.uv(2.45, -7.2), f.uv(L - .9, -7.2), f.uv(L - .9, .6), f.uv(L - .9, 2.2), f.uv(8.0, 2.2), f.uv(2.45, .6)]); k.slab(F_, g0 - .8, fl, M("#b9b2a6", "slab"), top=M("#b4a79a", "slab"))
     for i in range(5):                                                           # 돌계단 다섯 단
         y_ = fl - .16 * (i + 1); z0 = 2.2 + .36 * i; f.box(G, 8.0 - .36 * i, L - .9, g0 - .8, y_ + .0, z0, z0 + .36, M("#a3a099", "step"), skip="bd")
     # 휠체어 비탈길과 은색 난간

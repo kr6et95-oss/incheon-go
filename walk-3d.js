@@ -23,7 +23,7 @@ import { loadScreen, painted } from "./load-screen.js?v=20261228-w397";   // 가
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
 import { createNote } from "./walk-note.js?v=20270102-w463";
 import { loadSignals, makeSignals } from "./walk-signals.js?v=20270101-w459";   // 실제 차례대로 바뀌는 신호등
-import { FIELD, exitSpot, laneFree, laneOf, hallAt, hallFences, hallSeeds, stairFoot } from "./field-gates.js?v=20270101-w449";   // 걷는 동네와 대중교통이 만나는 자리(진짜 역 문·정류장)
+import { FIELD, exitSpot, laneFree, laneOf, hallAt, hallFences, hallSeeds, stairFoot } from "./field-gates.js?v=20270102-w465";   // 걷는 동네와 대중교통이 만나는 자리(진짜 역 문·정류장)
 import { EMOTES, IDLE, startMove, stopMove, buildAvatar, dressUp, folkReady, disposeAvatar, animateAvatar, lightPin, PIN_AIR, myAvatar, decode, buildNpc, npcLod, lodFor, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20270102-w463";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -6520,7 +6520,7 @@ function syncSky(quiet) {
 /** 형광등이 켜진 실내 상자(extras.hall) 안인지 */
 function inHallBox(x, z, y, h = world?.data?.hall) { if (Array.isArray(h)) return h.some((q) => inHallBox(x, z, y, q)); if (!h || y < h.y[0] || y > h.y[1]) return false; if (h.cam) { const a = x - h.o[0], b = z - h.o[1], u = a * h.dir[0] + b * h.dir[1], v = -a * h.dir[1] + b * h.dir[0]; return u > h.cam[0] && u < h.cam[1] && v > h.cam[2] && v < h.cam[3]; } const a = x - h.at[0], b = z - h.at[1]; return Math.abs(a * h.dir[0] + b * h.dir[1]) < h.half[0] && Math.abs(-a * h.dir[1] + b * h.dir[0]) < h.half[1]; }
 /** 실내 상자 안의 방(네모)들 가운데 하나에 드는 자리인지: 카메라가 벽 뒤로 새지 않게 */
-function inHallRoom(x, z, y) { const h = world.data.hall; if (!h.rooms) return true; const a = x - h.o[0], b = z - h.o[1], u = a * h.dir[0] + b * h.dir[1], v = -a * h.dir[1] + b * h.dir[0]; for (const r of h.rooms) if (u > r[0] && u < r[1] && v > r[2] && v < r[3] && y > r[4]) return true; return false; }
+function inHallRoom(x, z, y, h = world.data.hall) { if (Array.isArray(h)) return !h.some((q) => q.rooms) || h.some((q) => q.rooms ? inHallRoom(x, z, y, q) : inHallBox(x, z, y, q)); if (!h.rooms) return true; const a = x - h.o[0], b = z - h.o[1], u = a * h.dir[0] + b * h.dir[1], v = -a * h.dir[1] + b * h.dir[0]; for (const r of h.rooms) if (u > r[0] && u < r[1] && v > r[2] && v < r[3] && y > r[4]) return true; return false; }
 function nightWant() { const s = weather?.sky; return fun.data ? (fun.auto && s ? s.night : fun.nightOn ? 1 : 0) : world?.data?.dusk || 0; }
 function toggleNight(on) { fun.auto = false; fun.nightOn = on ?? !fun.nightOn; fun.checkAt = 0; sound(fun.nightOn ? "open" : "close"); }
 // ── 🌙🎆 함께 걷기 하늘: 선생님이 밤으로 바꾸거나 불꽃놀이를 열면, 같은 장소를 함께 걷는 모두의 하늘이 같이 바뀌어요 ──

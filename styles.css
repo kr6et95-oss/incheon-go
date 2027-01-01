@@ -2270,7 +2270,7 @@ body.map-pick .mission-panel, body.map-pick .field-hud, body.map-pick .walk-hud 
 .hall-hint { bottom: 86px; white-space: normal; width: max-content; max-width: calc(100% - 28px); text-align: center; }
 .hall-loading { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: #f0e2cc; font-size: 15px; font-weight: 700; pointer-events: none; }
 .hall-loading[hidden], .hall-toast[hidden], .hall-play[hidden], .hall-bar[hidden], .hall-join[hidden], .hall-panel[hidden] { display: none; }
-.hall-toast { position: absolute; left: 50%; top: 72px; transform: translateX(-50%); margin: 0; padding: 9px 16px; border-radius: 999px; background: rgba(10,22,18,.86); border: 1px solid rgba(255,214,110,.5); color: var(--ink); font-size: 14px; max-width: calc(100% - 28px); text-align: center; pointer-events: none; animation: storyIn .3s ease-out; }
+.hall-toast { position: absolute; left: 50%; top: 72px; transform: translateX(-50%); width: max-content; margin: 0; padding: 9px 16px; border-radius: 22px; background: rgba(10,22,18,.86); border: 1px solid rgba(255,214,110,.5); color: var(--ink); font-size: 14px; max-width: calc(100% - 28px); text-align: center; pointer-events: none; animation: storyIn .3s ease-out; }
 .hall-play { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); padding: 14px 24px; border: 0; border-radius: 999px; background: #ffd45e; color: #2a1d08; font-size: 18px; font-weight: 800; cursor: pointer; box-shadow: 0 0 40px rgba(255,200,90,.5); }
 .hall-bar { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 6px; border-radius: 18px; background: rgba(10,22,18,.8); border: 1px solid var(--line); max-width: calc(100% - 20px); }
 .hall-btn { min-width: 44px; height: 44px; padding: 0 12px; border: 0; border-radius: 13px; background: rgba(255,255,255,.08); color: var(--ink); font-size: 15px; font-weight: 700; cursor: pointer; white-space: nowrap; }
@@ -3006,7 +3006,9 @@ body:has(#story-box:not([hidden])) #mission-panel { opacity: .18; transition: op
     top: 84px; left: 12px; bottom: auto; transform: none; width: max-content;
     max-width: min(380px, calc(100% - 76px)); font-size: 13px; text-align: left;
   }
-  .walk-view .walk-hint { bottom: 136px; max-width: calc(100% - 200px); white-space: normal; text-align: center; }   /* 왼쪽 아래 막대를 가리지 않게 */
+  .walk-view .walk-hint { bottom: 142px; width: max-content; max-width: calc(100% - 28px); white-space: normal; text-align: center; font-size: 14px; }   /* 왼쪽 아래 막대 위로: 좁은 기둥처럼 길어지지 않게 화면 너비를 다 써요 */
+  .walk-view .walk-hint.coach img { width: 38px; height: 38px; }
+  .walk-view .walk-toast { left: 12px; transform: none; max-width: calc(100% - 78px); }   /* 오른쪽 단추 줄을 덮지 않게 */
 }
 .walk-view:has([data-w-card]:not([hidden])) .walk-stick { display: none; }   /* 조각 이야기 카드를 가리지 않게 */
 
