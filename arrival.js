@@ -69,7 +69,7 @@ const CSS = `
 @media (min-width: 700px) { .arrive-face { left: 27%; } .arrive.flat .arrive-stage { background-position: 50% 30%; } }
 @media (max-aspect-ratio: 1/1) { .arrive-face { top: 42%; bottom: 190px; } .arrive.flat .arrive-stage { background-position: 8% 40%; } }
 @media (max-aspect-ratio: 1/1) { .arrive-tk { right: 50%; top: calc(64px + env(safe-area-inset-top)); width: min(400px, calc(100% - 34px)); transform: translateX(50%) rotate(-1.4deg); padding: 11px 26px 12px; } .arrive-tk.off { transform: translateX(50%) translateY(-60px) rotate(5deg); } .arrive-tk.show { transform: translateX(50%) rotate(-3deg) scale(1.03); } .arrive-tk:not(.show) footer { display: none; } .arrive-tk dl > div { min-height: 37px; } .arrive-tk dd { font-size: 17.5px; } .arrive-tk:not(.show) dl > div.later { display: none; } .arrive-box { padding: 15px 26px 13px; } .arrive-next { right: 24px; } .arrive-text { min-height: 5.4em; } .arrive-next { min-height: 38px; bottom: 11px; } .arrive.asking .arrive-text { min-height: 3.1em; } .arrive:not(.asking) .arrive-text { padding-right: 0; } }
-@media (max-height: 460px) { .arrive-box { bottom: 10px; padding: 9px 30px 9px; } .arrive-text { min-height: 2.9em; font-size: 16.5px; line-height: 1.45; } .arrive-who { font-size: 13px; } .arrive-next { min-height: 34px; bottom: 9px; } .arrive-ask button { min-height: 42px; } .arrive-tk { top: 37%; padding: 8px 26px 9px; } .arrive-tk dl > div { min-height: 30px; } .arrive-tk dd { font-size: 16px; } .arrive-tk:not(.show) footer, .arrive-tk:not(.show) dl > div.later { display: none; } .arrive-tk input, .arrive-tk .row button { min-height: 40px; } .arrive-tk.show { scale: .9; } .arrive-cap { bottom: 9%; } }
+@media (max-height: 460px) { .arrive-box { bottom: 10px; padding: 9px 30px 9px; } .arrive-text { min-height: 2.9em; font-size: 16.5px; line-height: 1.45; } .arrive-who { font-size: 13px; } .arrive-next { min-height: 34px; bottom: 9px; } .arrive-ask button { min-height: 42px; } .arrive-tk { top: 37%; right: 116px; padding: 8px 26px 9px; } .arrive-tk dl > div { min-height: 30px; } .arrive-tk dd { font-size: 16px; } .arrive-tk:not(.show) footer, .arrive-tk:not(.show) dl > div.later { display: none; } .arrive-tk input, .arrive-tk .row button { min-height: 40px; } .arrive-tk.show { scale: .9; } .arrive-cap { bottom: 9%; } }
 @media (prefers-reduced-motion: reduce) { .arrive-text i, .arrive-ask button, .arrive-tk button, .arrive-tk dd.ink, .arrive-next i { animation: none; } .arrive-lid { transition: none; } }
 `;
 
@@ -148,6 +148,7 @@ export async function play(o = {}) {
     found: { p: [0.22, 0.44, 6.12], a: [0.0, 0.36, 7.45], h: 0.72, w: 0.94, dur: 1 },
     chat: { p: [0.62, 0.70, 6.05], p2: [0.52, 0.66, 6.12], a: [0.0, 0.36, 7.45], h: 0.76, w: 1.0, dur: 14 },
     both: { p: [0.98, 1.12, 8.05], p2: [0.94, 1.08, 7.75], a: [-1.0, 0.90, 7.62], h: 1.14, w: 1.5, dur: 16, f: 2.0 },
+    solo: { p: [0.72, 1.02, 8.32], p2: [0.62, 0.98, 8.14], a: [-1.0, 0.75, 7.9], h: 0.86, w: 1.15, dur: 16, f: 1.8 },   // 아직 모습을 안 정했으면: 맞은편에 앉은 내 눈으로 미추만 봐요
     window: { p: [0.80, 1.26, 9.15], p2: [0.62, 1.30, 8.75], a: [-1.7, 0.88, 7.0], h: 1.5, w: 2.5, dur: 9, f: 2.7 },
     wave: { p: [0.72, 1.30, 9.0], p2: [0.45, 1.28, 8.6], a: [-2.6, 1.15, 6.3], fov: 48, dur: 4, f: 2.7 },
     sky: { p: [6.2, 5.0, 36], p2: [8.0, 10.5, 47], a: [-8, 2.2, -34], a2: [-10, 1.0, -46], fov: 46, dur: 7, ext: 1 },
@@ -156,7 +157,7 @@ export async function play(o = {}) {
   const cam = { s: null, t: 0, from: null, g: 0, gd: 0, cur: null, sh: 0, shk: 0 };
   const shot = (k, glide = 0) => { const s = SH[k]; if (!S || !s) return; cam.from = glide && cam.cur ? { ...cam.cur } : null; cam.g = 0; cam.gd = glide; cam.s = s; cam.t = 0; W.ext = Boolean(s.ext); };
   const fr = { t: 0, hi: 0, lo: 1, cx: 0.5 };   // 말 칸과 승차권을 뺀 빈자리(화면 비율)
-  function area(dt) { const w = innerWidth, h = innerHeight, tall = w < h; let hi = 0.03, lo = 1, cx = 0.5; if (!box.classList.contains("off")) lo = (box.offsetTop - 8) / h; if (!tk.classList.contains("off")) { if (tall) hi = (tk.offsetTop + tk.offsetHeight + 6) / h; else cx = clamp((w - Math.min(w * 0.40, 372) - Math.max(w * 0.045, w / 2 - 560)) / 2 / w, 0.28, 0.5); } const k = 1 - Math.exp(-dt * 4.5); fr.hi += (hi - fr.hi) * k; fr.lo += (lo - fr.lo) * k; fr.cx += (cx - fr.cx) * k; }
+  function area(dt) { const w = innerWidth, h = innerHeight, tall = w < h; let hi = 0.03, lo = 1, cx = 0.5; if (!box.classList.contains("off")) lo = (box.offsetTop - 8) / h; if (!tk.classList.contains("off")) { if (tall) hi = (tk.offsetTop + tk.offsetHeight + 6) / h; else cx = clamp(tk.offsetLeft / 2 / w, 0.22, 0.5); } const k = 1 - Math.exp(-dt * 4.5); fr.hi += (hi - fr.hi) * k; fr.lo += (lo - fr.lo) * k; fr.cx += (cx - fr.cx) * k; }
   function shoot(c, dt) {   // film 갈고리: 카메라를 놓고 그림까지 그려요
     const s = cam.s; if (!s) { S.cabin.visible = true; return false; } cam.t += dt; area(dt); const W2 = innerWidth, H2 = innerHeight, asp = W2 / H2, q = { ...s, ...(asp < 0.9 ? s.m : {}) }, e = q.line ? clamp(cam.t / q.dur) : sst(cam.t / q.dur), L3 = (a, b) => (b ? a.map((v, i) => mix(v, b[i], e)) : a), p = L3(q.p, q.p2), a = L3(q.a, q.a2), D = Math.hypot(a[0] - p[0], a[1] - p[1], a[2] - p[2]), low = Math.min(fr.lo, 0.80), free = Math.max(0.24, low - fr.hi);   // 아래쪽은 자막 자리로 늘 조금 비워 둬요
 
@@ -182,7 +183,7 @@ export async function play(o = {}) {
   async function build() {
     const Tr = window.IncheonTransit; if (!Tr?.stage) throw new Error("전철이 아직 없어요"); const L = (Tr.lines || []).find((l) => l.id === "line1"), i0 = L.stations.findIndex((s) => s[0] === "도원"), i1 = L.stations.findIndex((s) => s[0] === "인천"), sky = { ...(window.IncheonSky?.look?.("clear") || {}), ...SKY };
     T = await Tr.stage($(".arrive-stage"), i0, i1, { sky, fill: 0, empty: () => true, off: () => quit }); if (!T) throw new Error("다른 차에 타고 있어요"); S = T.C.stage(); film = makeFilm(S);     const zs = T.C.seats().filter((q) => q.x < 0 && Math.abs(q.z - 7.5) < 2).map((q) => q.z).sort((a, b) => a - b); if (zs.length > 4) { const k = zs.length >> 1; za = zs[k]; zm = zs[k] + 0.50; }
-    for (const k of ["both", "sad"]) for (const f of ["p", "p2", "a"]) SH[k][f] = [SH[k][f][0], SH[k][f][1], SH[k][f][2] + (k === "both" ? (za + zm) / 2 - 7.65 : zm - 7.9)];
+    for (const k of ["both", "sad", "solo"]) for (const f of ["p", "p2", "a"]) SH[k][f] = [SH[k][f][0], SH[k][f][1], SH[k][f][2] + (k === "both" ? (za + zm) / 2 - 7.65 : zm - 7.9)];
     pl = new THREE.PointLight(0xffdcae, 0, 5, 2); S.scene.add(pl); michu = makeMichu(); S.scene.add(michu.root); michu.root.visible = false; W.seen = false;
     ext = new THREE.Group(); { const m = S.V.makeTrain({ id: "line1", color: L.color, cars: 6, view: "out", names: L.stations.map((s) => s[0]), now: i0, dest: "인천", num: 117, near: 0 }); ext.add(m.group); S.litAll(ext, 3); ext.position.set(0, S.FLOOR, S.ZF); ext.visible = false; S.scene.add(ext); }
     S.scene.background = new THREE.Color(0xe9b98a); T.C.film(shoot); last = performance.now(); raf = requestAnimationFrame(tick);
@@ -236,9 +237,10 @@ export async function play(o = {}) {
         if (q === "edit") { W.pause = true; el.style.visibility = "hidden"; try { await or(Promise.resolve(o.editor?.())); } catch (e) { console.warn(e); } el.style.visibility = ""; last = performance.now(); W.pause = false; ck(); }
       }
       // 5. 나란히 앉아요
-      if (S) { seat(); look("fog", 0.6); shot("both"); michu.place(-0.35, FL, zm - 0.1, Math.PI / 2); W.hxTo = -0.5; await rest(450); michu.hop([-1.0, FL + SEAT, zm], { h: 0.34, t: 0.46, onLand: () => sfx("pick") }); await rest(820); michu.turn(Math.PI / 2 - 0.55 + Math.PI * 0.16).mood("happy"); act(6); sting("happy"); }
-      await say("happy", `와, 이제 잘 보인다! 반가워, ${call(name)}.`); W.hxTo = -0.2;
-      michu?.turn(Math.PI / 2 + 0.1); await say("smile", "지금 달리는 이 철길은 1899년에 문을 연 우리나라 첫 철도, 경인선이야.");
+      const known = Boolean(myAvatar().code), pair = known ? "both" : "solo";   // 모습을 정한 뒤에만 내가 화면에 나와요
+      if (S) { if (known) seat(); look("fog", 0.6); shot(pair); michu.place(-0.35, FL, zm - 0.1, Math.PI / 2); W.hxTo = -0.5; await rest(450); michu.hop([-1.0, FL + SEAT, zm], { h: 0.34, t: 0.46, onLand: () => sfx("pick") }); await rest(820); michu.turn(known ? 1.52 : 1.38).mood("happy"); act(6); sting("happy"); }
+      await say("happy", known ? `와, 이제 잘 보인다! 반가워, ${call(name)}.` : o.preview ? `반가워, ${call(name)}!` : `괜찮아, 천천히 정해도 돼. 반가워, ${call(name)}!`); W.hxTo = -0.2;
+      michu?.turn(known ? Math.PI / 2 + 0.1 : 1.38); await say("smile", "지금 달리는 이 철길은 1899년에 문을 연 우리나라 첫 철도, 경인선이야.");
       // 6. 창밖의 안개
       if (S) { shot("window", 1.8); W.pos = Math.max(W.pos, 2330); michu.turn(0.35).mood("worried"); av && (av.rotation.y = Math.PI / 2 + 0.38); W.hxTo = 0.62; } await rest(S ? 1100 : 100);
       await say("worried", "그런데 창밖을 봐. 아무도 궁금해하지 않으면, 동네의 기억은 이렇게 안개에 덮여 버려.");
@@ -250,7 +252,7 @@ export async function play(o = {}) {
         sfx("whoosh"); ripple(640, 2.2, 1.7, 0.3); await rest(900); look("fog", 1.1); W.want = 9; shot("sad"); W.r = null; W.rA = null; W.ring = 0; michu.arms().glow(0.62).mood("sad").turn(Math.PI / 2 - 0.1); av && (av.rotation.y = Math.PI / 2 - 0.12); W.hxTo = -0.55; await rest(700);
       }
       await say("sad", "휴… 내 작은 불씨로는 잠깐뿐이야."); michu?.glow(1);
-      shot("both", 1.2); michu?.turn(Math.PI / 2 - 0.35 + Math.PI * 0.16); W.hxTo = -0.35;
+      shot(pair, 1.2); michu?.turn(known ? 1.72 : 1.38); W.hxTo = -0.35;
       const go = await choose("normal", `숨은 불씨 다섯 개를 모으면 인천 전체를 비출 수 있어. ${call(name)}, 같이 찾아 줄래?`, [["y", "좋아, 같이 가자!"], ["h", "내가 할 수 있을까?"]]);
       michu?.mood("happy").glow(1.3).hop(null, { h: 0.20, t: 0.36 }); michu?.hop(null, { h: 0.14, t: 0.30 }); act(go === "y" ? 8 : 7); sting("happy"); await rest(S ? 700 : 0);
       await say("happy", go === "y" ? "역시! 궁금해하는 마음이 세상에서 제일 밝은 불빛이거든." : "그럼! 궁금해하는 마음만 있으면 돼. 그게 세상에서 제일 밝은 불빛이거든."); michu?.glow(1.1);
@@ -258,7 +260,7 @@ export async function play(o = {}) {
       if (!o.preview) { const m = await fill("mode", "smile", "자, 승차권 마지막 칸! 어떻게 다닐까?", [["map", "지도에서", "교실이나 집에서"], ["field", "직접 가서", "그 장소에서"]], o.mode); await o.setMode?.(m); } else tk.classList.remove("off");
       hush(); tk.classList.add("show"); await rest(750); michu?.hop(null, { h: 0.2, t: 0.3 }); await rest(200); tk.classList.add("hit"); $(".arrive-stamp").classList.add("on"); await rest(150); sfx("stamp"); cam.shk = 1; act(0); await rest(1900); tk.classList.remove("show", "hit"); tk.classList.add("off"); sfx("page");
       // 8. 인천역
-      look({ ...LOOK.gold, sunC: [3.2, 2.2, 1.3], exposure: 1.25 }, 3.2); W.hxTo = 0; sfx("chime"); michu?.look(0, 0.4).turn(Math.PI / 2); await cap("“이번 역은 이 열차의 마지막 역, 인천. 인천역입니다.”", 3600); michu?.hop(null, { h: 0.18, t: 0.34 }); act(8); await say("happy", "다 왔다! 인천의 기억을 찾으러, 출발!", { auto: 1, big: true }); ok = true;
+      look({ ...LOOK.gold, sunC: [3.2, 2.2, 1.3], exposure: 1.25 }, 3.2); W.hxTo = 0; sfx("chime"); michu?.look(0, 0.4).turn(known ? Math.PI / 2 : 1.38); await cap("“이번 역은 이 열차의 마지막 역, 인천. 인천역입니다.”", 3600); michu?.hop(null, { h: 0.18, t: 0.34 }); act(8); await say("happy", "다 왔다! 인천의 기억을 찾으러, 출발!", { auto: 1, big: true }); ok = true;
     }
     hush(); quiet(); tk.classList.add("off"); $(".arrive-veil").classList.add("on"); await wait(1500);
   } catch (e) { if (e !== STOP) console.warn("첫 인트로", e); }
