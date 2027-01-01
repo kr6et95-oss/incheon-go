@@ -27,7 +27,7 @@ const doors = (B, k) => { for (const l of B.leaves) { l.o.position.z = l.dir * 0
 export async function setupField(ctx) {
   const { FIELD, laneOf, besideBus, hallAt, hallOf } = await GM, F = FIELD[ctx.scene], T = window.IncheonTransit?.field; if (!F || !T) return null;
   const { me, grid, wrap } = ctx, G = new THREE.Group(); G.name = "nowalk-field"; ctx.root.add(G); let dead = false, act = null, hold = 0, checkAt = 0, swing = null, mute = null;   // swing: 버스를 기다릴 때 카메라를 보도 쪽으로 돌려 찻길이 보이게
-  const ui = document.createElement("div"); ui.className = "field-ui"; ui.innerHTML = `<button type="button" class="field-act" hidden></button><section class="field-sheet" hidden></section>`; wrap.append(ui); const btn = ui.firstChild, sheet = ui.lastChild;
+  const ui = document.createElement("div"); ui.className = "field-ui"; ui.innerHTML = `<button type="button" class="field-act" hidden></button><section class="field-sheet" hidden></section><button type="button" class="field-skip" hidden>⏭ 바로 타기</button>`; wrap.append(ui); const btn = ui.firstChild, sheet = ui.children[1], skip = ui.lastChild; let going = false, goal = "";   // going: 타러 떠나는 중(그냥 닫은 것과 가려요) · goal: 메뉴에서 고른 가는 곳
   for (const ev of ["pointerdown", "wheel", "keydown"]) ui.addEventListener(ev, (e) => e.stopPropagation());
   const setAct = (text, fn) => { act = fn || null; if (btn.hidden !== !text) btn.hidden = !text; if (text && btn.textContent !== text) btn.textContent = text; };
   btn.addEventListener("click", (e) => { e.stopPropagation(); act?.(); });
@@ -71,9 +71,10 @@ export async function setupField(ctx) {
   const fence = () => { let b = null, bd = 1e9; for (const s of stops) if (s.B && s.st !== "none" && s.st !== "load" && s.q.d < bd) { b = s; bd = s.q.d; } if (!b) return uBus.value.set(1e6, 1e6, 1e6, 1e6); const p = b.L.at(b.s + 2), q = b.L.at(b.s - 11); uBus.value.set(p[0], p[1], q[0], q[1]); };
 
   // ── 타러 가기 ──
-  const go = (text, fn) => { hold = 1; setAct(null); T.cover(text); setTimeout(() => { if (dead) return; ctx.leave(); fn(); }, 460); };
+  const go = (text, fn) => { hold = 1; setAct(null); going = true; skip.hidden = true; T.cover(text); setTimeout(() => { if (dead) return; ctx.leave(); fn(); }, 460); };
+  skip.addEventListener("click", (e) => { e.stopPropagation(); const P = gates.map((q) => T.pending(q.g.kind, q.g.name)).find(Boolean); if (P && !going) go("타요!", () => { P.skip(); T.uncover(); }); });
   function railIn(g) {
-    const L = T.lines(g.name), enter = (l) => go(`${g.name}역으로 들어가요`, () => T.rail(g.name, l.id, { scene: ctx.scene, gate: g.id })); if (L.length < 2) return L[0] && enter(L[0]);
+    const L = T.lines(g.name), enter = (l) => go(`${g.name}역으로 들어가요`, () => T.rail(g.name, l.id, { scene: ctx.scene, gate: g.id })); const P = T.pending("rail", g.name), l1 = P && L.find((l) => l.id === P.line); if (l1) return enter(l1); if (L.length < 2) return L[0] && enter(L[0]);
     hold = 1; show(`<h3>🚉 ${esc(g.name)}역</h3><p>어느 노선을 탈까요?</p><div class="field-list">${L.map((l, k) => `<button type="button" data-k="${k}" style="--c:${l.color}"><b>${esc(l.name)}</b><span>${l.ways.map((w) => `${esc(w.label)} 방면 <small>다음 역 ${esc(w.next)}</small>`).join("<br>")}</span>${l.walk.length ? `<em>🚶 ${l.walk.map((w) => `${esc(w.name)}역(${w.n}번째)`).join(" · ")}에 내리면 진짜 거리로 이어져요</em>` : ""}</button>`).join("")}</div>`, (k) => enter(L[k]));
   }
   // ── 진짜 개찰구(동인천역): 카드를 찍고 걸어 지나가, 가고 싶은 방면 계단을 오르면 그 승강장이에요 ──
@@ -100,8 +101,8 @@ export async function setupField(ctx) {
     return true;
   }
   function through(to) {
-    if (to > 0) { out = false; const a = H.ups.map((s) => s.way && `${s.name}은 ${s.d > 0 ? "왼쪽" : "오른쪽"} 계단`).filter(Boolean).join(", "); ctx.hint(`삑! 카드를 찍었어. ${a}이야. 어디로 갈까?`, true); }
-    else { const was = out; out = false; rest = performance.now() + (was ? 9000 : 1500); if (was) ctx.toast(`✅ 내릴 때도 카드를 찍었어요!${sum ? `\n${sum}` : ""}\n${HQ.g.say || ""}`, 7600); sum = ""; }
+    if (to > 0) { out = false; const a = H.ups.map((s) => s.way && `${s.name}은 ${s.d > 0 ? "왼쪽" : "오른쪽"} 계단`).filter(Boolean).join(", "); ctx.hint(goal ? `삑! 카드를 찍었어. ${goal}은 어느 방면일까? 파란 표지를 보고 계단을 골라 봐!` : `삑! 카드를 찍었어. ${a}이야. 어디로 갈까?`, true); }
+    else { const was = out; if (was && T.after()) { going = true; hold = 1; setAct(null); setTimeout(() => { if (dead) return; T.cover("동인천역을 나왔어요".replace("동인천", HQ.g.name)); setTimeout(() => { if (dead) return; ctx.leave(); T.done(true); }, 460); }, 500); return; } out = false; rest = performance.now() + (was ? 9000 : 1500); if (was) ctx.toast(`✅ 내릴 때도 카드를 찍었어요!${sum ? `\n${sum}` : ""}\n${HQ.g.say || ""}`, 7600); sum = ""; }
   }
   function tapIn() {   // 잔액이 모자라면 먼저 충전해요
     const c = T.card(); if (c.bal >= c.need) return pass(1); T.deny(); hold = 1;
@@ -137,7 +138,9 @@ export async function setupField(ctx) {
     gates: () => gates.map((q) => ({ x: q.g.at[0], z: q.g.at[2], kind: q.g.kind, name: q.g.name })), stops, G,
     /** 차에서 내려 이 자리로 나왔을 때: 버스는 뒷문을 연 채 서 있다가 떠나요 */
     lead, hall: H && { uv, pass, state: () => ({ L: Boolean(L), out, up }) },
-    arrive(id, bus, from) { if (H && from?.paid && id === HQ.g.id) { out = Boolean(from.out); sum = from.sum || ""; hold = 0; if (!out && sum) ctx.toast(sum, 5200); return; } mute = { q: gates.find((q) => q.g.id === id), at: performance.now() }; const s = stops.find((q) => q.g.id === id); if (s && bus) { s.spawn(bus, s.L.S).then(() => { s.stay = 2.4; }); } hold = 0; },
+    arrive(id, bus, from) {
+      if (from?.start) { goal = from.goal || ""; skip.hidden = !gates.some((q) => T.pending(q.g.kind, q.g.name)); const s = stops.find((q) => q.g.id === id), P = s && T.pending("bus", s.g.name); if (P?.bus) { s.call(P.bus); swing = { yaw: Math.atan2(s.r[0], s.r[1]) + s.f0 * 0.55, t: 0 }; ctx.hint(`${P.bus.ref}번 버스가 올 거야. 보도 위에서 기다리자!`, true); } if (!from.paid) { hold = 0; return; } }
+      if (H && from?.paid && id === HQ.g.id) { out = Boolean(from.out); sum = from.sum || ""; hold = 0; if (!out && sum) ctx.toast(sum, 5200); return; } mute = { q: gates.find((q) => q.g.id === id), at: performance.now() }; const s = stops.find((q) => q.g.id === id); if (s && bus) { s.spawn(bus, s.L.S).then(() => { s.stay = 2.4; }); } hold = 0; },
     tick(dt, t) {
       if (dead) return; const cam = ctx.camera.position;
       for (const q of gates) { q.d = Math.hypot(me.pos.x - q.g.at[0], me.pos.z - q.g.at[2]) + Math.max(0, Math.abs(me.h - q.g.at[1]) - 3) * 4; const c = q.mark.position.distanceTo(cam), o = Math.min(1, Math.max(0, (62 - c) / 14)) * Math.min(1, Math.max(0, (c - 3) / 2.5)); q.mark.visible = o > 0.02; q.mark.material.opacity = o; q.mark.position.y = q.y0 + Math.sin(t * 1.7) * 0.07; const k = Math.max(0.42, Math.min(2.1, c / 13)); q.mark.scale.set(q.mark.material.map.image.width / 104 * 0.62 * k, 0.62 * k, 1); }
@@ -153,6 +156,6 @@ export async function setupField(ctx) {
       if (s.st === "open" && s.bus && Math.hypot(me.pos.x - s.door[0], me.pos.z - s.door[1]) < 10) return setAct(`🚌 ${s.bus.ref}번 버스 타기 (앞문)`, () => board(s));
       const c = s.st === "load" || s.st === "come" ? s.called : null; setAct(s.want ? `🚏 ${s.want.ref}번을 기다려요 · 바꾸기` : c ? `🚌 ${c.ref}번이 오고 있어요 · 바꾸기` : `🚏 ${g.name.replace(/\(.*?\)/g, "")} · 버스 고르기`, () => busPick(s));
     },
-    free() { dead = true; ui.remove(); G.removeFromParent(); uBus.value.set(1e6, 1e6, 1e6, 1e6); for (const m of [...gates.map((q) => q.mark), ...(H ? [...H.ups.map((s) => s.mark), beepS] : [])]) { m.material.map.dispose(); m.material.dispose(); } for (const p of models.values()) p.then((b) => b.free()).catch(() => {}); models.clear(); },
+    free() { dead = true; if (!going) T.left(); ui.remove(); G.removeFromParent(); uBus.value.set(1e6, 1e6, 1e6, 1e6); for (const m of [...gates.map((q) => q.mark), ...(H ? [...H.ups.map((s) => s.mark), beepS] : [])]) { m.material.map.dispose(); m.material.dispose(); } for (const p of models.values()) p.then((b) => b.free()).catch(() => {}); models.clear(); },
   };
 }

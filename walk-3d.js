@@ -22,7 +22,7 @@ import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261229-w4
 import { loadScreen, painted } from "./load-screen.js?v=20261228-w397";   // 가는 길 화면
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
 import { createNote } from "./walk-note.js?v=20261227-w378";
-import { FIELD, exitSpot, laneFree, hallFences, hallSeeds, stairFoot } from "./field-gates.js?v=20270101-w449";   // 걷는 동네와 대중교통이 만나는 자리(진짜 역 문·정류장)
+import { FIELD, exitSpot, laneFree, laneOf, hallAt, hallFences, hallSeeds, stairFoot } from "./field-gates.js?v=20270101-w449";   // 걷는 동네와 대중교통이 만나는 자리(진짜 역 문·정류장)
 import { EMOTES, IDLE, startMove, stopMove, buildAvatar, disposeAvatar, animateAvatar, lightPin, PIN_AIR, myAvatar, decode, buildNpc, npcLod, lodFor, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20270101-w447";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -4767,6 +4767,10 @@ function arriveAt(id, grid) {   // 셈이 거의 없어요(예전에는 자리�
 }
 function fieldArrive(g, grid, from) {   // 역 문·정류장에서 나왔을 때: 그 문 앞(버스는 뒷문 앞). 승강장에서 계단으로 내려왔으면 개찰구 안쪽 계단 밑
   if (g.hall && from?.paid) { const [x, z, y, lx, lz] = stairFoot(g, from.d), n = grid.nearest(x, z, y, 4) || [x, z, y]; return { x: n[0], z: n[1], h: n[2], look: [lx, lz], pitch: 0.14, dist: 5 }; }
+  if (from?.start) {   // 메뉴에서 떠날 때: 개찰구 앞(역 문 앞 · 버스를 기다리는 자리)에서 타는 쪽을 보고 서요
+    const H = g.hall, [x, z] = H ? hallAt(H, H.gx - 4.4, -57.5) : g.kind === "rail" ? [g.out[0], g.out[2]] : [g.at[0], g.at[2]], y = H ? H.y : g.at[1], n = grid.nearest(x, z, y, 4) || [x, z, y], b = g.kind === "bus" ? laneOf(g).at(Math.max(0, laneOf(g).S - 26)) : null;
+    return { x: n[0], z: n[1], h: n[2], look: H ? hallAt(H, H.x1 + 4, -57.5) : b ? [b[0], b[1]] : [g.at[0], g.at[2]], pitch: 0.12, dist: H ? 4.4 : 7 };
+  }
   const [x, z, y] = exitSpot(g), n = grid.nearest(x, z, y, 6) || [x, z, y]; return { x: n[0], z: n[1], h: n[2], look: g.look, pitch: g.pitch, dist: g.dist };
 }
 // 걷는 동네 ↔ 대중교통(field-transit.js): 장면을 다 연 다음에 받아서 붙여요
@@ -4919,6 +4923,7 @@ async function openScene(id, from = null) {   // from: { at: [경도, 위도], l
   if (!qual.told && softGpu()) { qual.told = true; setTimeout(() => { if (ui && !ui.wrap.hidden) toast("🐢 이 컴퓨터는 그래픽 가속이 꺼져 있어서 많이 느려요. 크롬 설정 → 시스템 → '가능한 경우 그래픽 가속 사용'을 켜고 크롬을 다시 열어 주세요.", 12000); }, 2500); }
   ui.loading.hidden = true; openField(from); window.IncheonTransit?.field?.uncover();
   if (gate?.hall && from.paid) { if (from.out) setTimeout(() => { if (seq === openSeq) toast(`🚉 승강장에서 ${gate.name}역 맞이방으로 내려왔어요. 노란 '나가는 곳' 표지 아래 개찰구에서 카드를 찍고 나가요.`, 6400); }, 500); }
+  else if (gate && from.start) setTimeout(() => { if (seq === openSeq) toast(gate.kind === "bus" ? `🚏 ${gate.name.replace(/\(.*?\)/g, "")} 정류장이에요. ${from.goal ? `${from.goal}까지 가는 버스를 기다려요.` : "버스를 기다려요."}` : `🚉 ${gate.name}역이에요. ${from.goal}까지 가 봐요!${gate.hall ? " 개찰구에서 카드를 찍어요." : " 역 안으로 들어가요."}`, 5600); }, 500);
   else if (gate) { setTimeout(() => { if (seq === openSeq) toast(`${gate.kind === "rail" ? "🚉" : "🚏"} ${gate.name}${gate.kind === "rail" ? (gate.inside ? "역 개찰구를 나왔어요" : "역 밖으로 나왔어요") : "에 내렸어요"}. ${from.goal ? `${from.goal}까지 걸어가요!` : gate.say || ""}${from.sum ? `\n${from.sum}` : ""}`, 7600); }, 500); }
   else if (from?.label) { const icon = /정류장/.test(from.label) ? "🚏" : "🚉"; setTimeout(() => { if (seq === openSeq) toast(from.here ? `${icon} 역 밖으로 나왔어요. 여기가 ${def.name} 앞이에요!` : arrived ? `${icon} ${from.label}에서 걸어왔어요. 앞을 봐요 — ${def.name}!` : `${icon} ${from.label}에서 걸어왔어요. 여기서부터 ${def.name} 탐험을 시작해요!`, 5200); }, 600); }   // 바라볼 곳을 모를 때는 '앞'이라고 말하지 않아요
   if (renderer.getContext().isContextLost?.()) ui.go.say("화면을 다시 준비하고 있어요");
