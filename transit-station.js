@@ -5,7 +5,7 @@
 // 그리기 도구(사람·이름판·열차 겉모습)는 transit-cabin.js 의 것을 빌려 써요. transit.js 가 필요할 때 불러와요.
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 CanvasRenderingContext2D.prototype.roundRect ||= function (x, y, w, h) { this.rect(x, y, w, h); };   // 옛 아이폰·아이패드에는 둥근 네모 그리기가 없어요
-const VQ = new URL(import.meta.url).search, { planOf, plainOf } = await import(`./transit-station-plan.js${VQ}`), { buildStation, mirror, lightUp } = await import(`./transit-station-build.js${VQ}`), Board = await import(`./transit-board.js${VQ}`), FORCE3D = new URLSearchParams(globalThis.location?.search || "").has("st3d");   // 새 판을 올릴 때 함께 새로 받게 같은 꼬리표를 붙여요
+const VQ = new URL(import.meta.url).search, { planOf, plainOf } = await import(`./transit-station-plan.js${VQ}`), { buildStation, mirror, lightUp } = await import(`./transit-station-build.js${VQ}`), Board = await import(`./transit-board.js${VQ}`), ST3D = new URLSearchParams(globalThis.location?.search || "").get("st3d"), FORCE3D = ST3D === "" || ST3D === "1";   // 새 판을 올릴 때 함께 새로 받게 같은 꼬리표를 붙여요
 const EYE = 1.45, SPEED = 3.9, TURN = 2.1;   // 눈높이, 걷는 빠르기(m/s), 조이스틱으로 도는 빠르기(rad/s)
 let S = null;
 // 방면 이름: 인천 밖으로 이어지는 노선은 데이터의 마지막 역(송내 등) 대신 진짜 방면(서울·의정부 등)으로 — 전광판·안내판·힌트가 같은 말을 하게
@@ -345,21 +345,23 @@ function makeTrain(E) {   // 승강장 가장자리 E 쪽 선로의 열차: 스�
   G.add(m.group); G.rotation.y = (-E.dir * Math.PI) / 2; G.position.x = E.dir * -x0; H.add(G); const sideP = E.dir > 0 ? -E.n : E.n;   // 승강장이 달리는 쪽에서 볼 때 오른쪽(+1)인지 왼쪽(-1)인지
   const crowd = new THREE.Group(); let n = nav.p.h % 11; const mid = L / 2, seen = []; for (const s of m.seats) { n = (n * 5 + 7) % 23; if (s.prio === 1 || n % 10 > 5 || Math.abs(s.z - mid) > 32) continue; const body = s.prio === 2 ? ["si_knees", "si_shirt", "si_lap"][n % 3] : null; P.human(crowd, s.x, s.y, s.z, s.yaw, P.fresh(nav.p.h % 97 + n * 3 + Math.abs(Math.round(s.z * 5 + s.x * 9)), "sit", body, seen), "sit", { low: Math.abs(s.z - mid) > 11 || s.x * sideP > 0, body }); } for (const [k, s] of m.stands.entries()) if ((k * 7 + n) % 6 === 0 && Math.abs(s.z - mid) < 32) P.human(crowd, s.x, 0, s.z, s.yaw, P.fresh(k * 11 + 3 + (nav.p.h % 89), s.hold ? "hold" : "stand", s.body, seen), s.hold ? "hold" : "stand", { low: Math.abs(s.z - mid) > 11, body: s.body, grab: s.hold }); K.bake(crowd); m.group.add(crowd);
   const F = E.dir * (-x0 + 0.9), gm = new THREE.MeshBasicMaterial({ map: K.canvasTex(64, 64, (c) => { const r = c.createRadialGradient(32, 32, 1, 32, 32, 32); r.addColorStop(0, "rgba(255,246,220,.95)"); r.addColorStop(0.25, "rgba(255,240,205,.4)"); r.addColorStop(1, "rgba(255,240,205,0)"); c.fillStyle = r; c.fillRect(0, 0, 64, 64); }), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }); for (const z of [-0.98, 0.98]) { const o = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7), gm); o.rotation.y = (E.dir * Math.PI) / 2; o.position.set(F, 0.22, z); H.add(o); }   // 전조등 빛무리
-  H.userData.leaves = m.leaves.filter((l) => l.side === sideP); H.position.set(nav.XT - E.dir * 170, nav.Yp, E.tz); H.visible = false; S.built.light?.(H, new THREE.Vector3(E.tz, nav.Yp, 1)); S.scene.add(H); return H;
+  H.userData.leaves = m.leaves.filter((l) => l.side === sideP); H.position.set(nav.XT - E.dir * (nav.far || 170), nav.Yp, E.tz); H.visible = false; S.built.light?.(H, new THREE.Vector3(E.tz, nav.Yp, 1)); S.scene.add(H); return H;
 }
 const slide = (T, open, d = 0.62, out = 0) => { for (const l of T?.userData.leaves || []) { l.o.position.z = l.dir * d * open; if (out) l.o.position.x = out * Math.min(1, open * 5); } };
 const go = (w, hold) => { if (!w) return; w.i = 0; w.u = 0; w.dir = 1; w.on = true; w.off = 0; w.wait = 0; w.pass = 0; w.ry = undefined; w.hold = Boolean(hold); };   // 걷는 사람을 길 처음에 세워요(hold: 서서 기다림)
 // 열차 돌리기: 기다림 → 들어옴 → 내리는 사람 → 타는 시간 → 문 닫고 떠남 → 다음 열차. 급행이 있는 역에서는 급행과 일반이 번갈아 와요.
+// 긴 승강장(200 m 열차가 다 서는 역): 시속 86 km 로 들어와 브레이크를 잡아 서요
+const V0 = 24, BRK = 1.75, FAR = 300, COME = (FAR - (V0 * V0) / (2 * BRK)) / V0 + V0 / BRK, comeAt = (t) => { const r = Math.max(0, COME - t), tb = V0 / BRK; return r < tb ? 0.5 * BRK * r * r : 0.5 * BRK * tb * tb + V0 * (r - tb); };   // 멈출 때까지 남은 거리
 function runTrain(s, dt, here, on = here) {
   const cfg = S.cfg, B = S.built, nav = B.nav, d = cfg.dirs[s]; let U = S.run[s]; if (!d) return null;
   if (!U) { if (!on) return null; U = S.run[s] = { state: "wait", t: nav.p.p === "island" && s > 0 ? -5 : 0, n: 0, open: 0 }; }
   const ex = d.express && U.n % 2 === 0 ? d.express : null, far = ex && nav.edgeX[s], E = far || nav.edge[s], key = far ? "TX" : "T", T = (U[key] ||= S.pool?.[s + key] || makeTrain(E)), dest = ex ? `급행 ${ex.label}행` : (d.express ? "일반 " : "") + (d.toward || `${d.label}행`), sec = (v) => Math.max(1, Math.ceil(v)), out = nav.p.a === "head" ? -E.dir : E.dir;   // 쌍섬식 역의 급행은 승강장 안쪽 선로로 들어와요 · 두단식 역에서는 들어온 쪽으로 되돌아 나가요
   U.t += (S.panel && (U.state === "open" || U.state === "alight")) || S.anim ? 0 : dt; U.express = Boolean(ex); U.E = E;   // 안내·문제를 보는 동안은 문이 열린 채 기다려요
-  if (U.state === "wait") { T.visible = false; const left = (U.n ? 9 : 6) - U.t; led(s, dest, left > 4 ? `전역 출발 · 약 ${sec(left + 6)}초 뒤 도착` : `곧 도착해요 · ${far ? "급행 쪽 " : ""}노란 선 뒤로`, false); if (left <= 0) { U.state = "come"; U.t = 0; T.visible = true; if (here) cfg.onSound?.("arrive", { express: Boolean(ex), dest: ex ? ex.label : d.label }); } }
-  else if (U.state === "come") { const k = Math.min(1, U.t / 6.5), e = 1 - (1 - k) ** 3; T.position.x = nav.XT - E.dir * 170 * (1 - e); led(s, dest, "열차가 들어오고 있어요", true); if (k >= 1) { U.state = "alight"; U.t = 0; if (!far) B.alight[s].forEach((w, j) => setTimeout(() => S && go(w), 450 + j * 700)); if (here) cfg.onSound?.("door"); } }
+  if (U.state === "wait") { T.visible = false; const left = (U.n ? 9 : 6) - U.t; led(s, dest, left > 4 ? `전역 출발 · 약 ${sec(left + 6)}초 뒤 도착` : `곧 도착해요 · ${far ? "급행 쪽 " : ""}노란 선 뒤로`, false); if (left <= 0) { U.state = "come"; U.t = 0; T.visible = true; U.snd = false; if (here && !nav.far) cfg.onSound?.("arrive", { express: Boolean(ex), dest: ex ? ex.label : d.label }); } }
+  else if (U.state === "come") { const k = nav.far ? Math.min(1, U.t / COME) : Math.min(1, U.t / 6.5), e = 1 - (1 - k) ** 3; T.position.x = nav.XT - E.dir * (nav.far ? comeAt(U.t) : 170 * (1 - e)); if (nav.far && !U.snd && U.t > COME - 9) { U.snd = true; if (here) cfg.onSound?.("arrive", { express: Boolean(ex), dest: ex ? ex.label : d.label }); } led(s, dest, "열차가 들어오고 있어요", true); if (k >= 1) { U.state = "alight"; U.t = 0; if (!far) B.alight[s].forEach((w, j) => setTimeout(() => S && go(w), 450 + j * 700)); if (here) cfg.onSound?.("door"); } }
   else if (U.state === "alight") { led(s, dest, "내리는 사람이 먼저예요", false); if (U.t > 3.9) { U.state = "open"; U.t = 0; if (!far) for (const w of B.boarders[s]) w.hold = false; } }
   else if (U.state === "open") { led(s, dest, ex ? `서는 역: ${ex.stops.slice(0, 4).join(" · ")}` : "문이 열렸어요 · 타는 중", false); if (U.t > 22) { U.state = "go"; U.t = 0; if (here) cfg.onSound?.("leave"); } }
-  else if (U.state === "go") { led(s, dest, "문이 닫혀요 · 다음 열차를 타요", true); if (U.t > 1.6) { const k = U.t - 1.6; T.position.x = nav.XT + out * k * k * 2.2; if (k > 9) { T.visible = false; U.state = "wait"; U.t = 0; U.n++; if (!far) for (const w of B.boarders[s]) go(w, true); } } }
+  else if (U.state === "go") { led(s, dest, "문이 닫혀요 · 다음 열차를 타요", true); if (U.t > 1.6) { const k = U.t - 1.6; T.position.x = nav.XT + out * k * k * (nav.far ? 0.9 : 2.2); if (k > (nav.far ? 18.5 : 9)) { T.visible = false; U.state = "wait"; U.t = 0; U.n++; if (!far) for (const w of B.boarders[s]) go(w, true); } } }
   U.open += ((U.state === "alight" || U.state === "open" ? 1 : 0) - U.open) * Math.min(1, dt * 3); slideDoors(s, far, T, U.open);
   return U;
 }
@@ -449,7 +451,7 @@ function frame(now) {
     const fx = -Math.sin(S.yaw), fz = -Math.cos(S.yaw), rx = Math.cos(S.yaw), rz = -Math.sin(S.yaw), fw = mz < 0 ? mz * 0.6 : mz;   // 뒤로는 천천히
     dx = (fx * fw + rx * kx) * SPEED * dt; dz = (fz * fw + rz * kx) * SPEED * dt;
   }
-  if (S.zone.esc && !busy) { const v = S.zone.flow * (cfg.mode === "out" ? -1 : 1) * (onEsc()?.v ?? 1.2) * dt; if (S.zone.ax === "x") { dx = v + dx * 0.25; dz *= 0.25; } else { dz = v + dz * 0.25; dx *= 0.25; } if (!S.asked.escalator) { S.asked.escalator = true; quiz("escalator"); } }   // 들어갈 때는 안쪽으로, 나올 때는 바깥쪽으로 움직이는 에스컬레이터
+  if (S.zone.esc && !busy) { const v = S.zone.flow * (!S.zone.fix && cfg.mode === "out" ? -1 : 1) * (onEsc()?.v ?? 1.2) * dt; if (S.zone.ax === "x") { dx = v + dx * 0.25; dz *= 0.25; } else { dz = v + dz * 0.25; dx *= 0.25; } if (!S.asked.escalator) { S.asked.escalator = true; quiz("escalator"); } }   // 들어갈 때는 안쪽으로, 나올 때는 바깥쪽으로 움직이는 에스컬레이터
   if (nav && S.tapped && !S.passed && S.lane != null && Math.abs(P.x - nav.GX) < 2.6 && (dx || dz) && !busy) { const lz = nav.gates[S.lane].z; if (Math.abs(lz - P.z) < (S.back ? 1.4 : 0.9)) dz += clampN((lz - P.z) * 2.6 * dt, 0.05); }   // 카드를 찍은 칸으로 살짝 이끌어 줘요
   if (dx || dz) for (const [ax, az] of [[dx, dz], [dx, 0], [0, dz]]) {
     if (!ax && !az) continue; const t = stand(P.x + ax, P.z + az, P.y); if (!t) continue;
@@ -477,7 +479,7 @@ function frame(now) {
     if (U.state === "alight" && de < 2.2) S.waitOff = 0.5;   // 내리는 사람이 먼저 — 다 내릴 때까지 '타기'를 보여 주지 않아요
     if (U.state === "open" && de < 2.3) { const ex = U.express ? d.express : null; act = `🚇 ${ex ? `급행 ${ex.label}행` : (d.express ? "일반 " : "") + (d.toward || `${d.label}행`)} 열차 타기`; fn = () => board(d, ex, U); }
   }
-  else if (S.leaving) { const U = S.leaving; U.t += dt; if (U.t > 1.6) { const k = U.t - 1.6; U.T.position.x = nav.XT + (nav.p.a === "head" ? -U.E.dir : U.E.dir) * k * k * 2.2; } U.open += ((U.t < 1.1 ? 1 : 0) - U.open) * Math.min(1, dt * 3); slideDoors(U.s, null, U.T, U.open);
+  else if (S.leaving) { const U = S.leaving; U.t += dt; if (U.t > 1.6) { const k = U.t - 1.6; U.T.position.x = nav.XT + (nav.p.a === "head" ? -U.E.dir : U.E.dir) * k * k * (nav.far ? 0.9 : 2.2); } U.open += ((U.t < 1.1 ? 1 : 0) - U.open) * Math.min(1, dt * 3); slideDoors(U.s, null, U.T, U.open);
     const d = cfg.dirs[U.s], to = d ? destOf(d) : `${cfg.name}역 · 마지막 역`; if (U.t < 1.6) led(U.s, to, "열차가 섰어요 · 내리는 사람이 먼저예요", false); else if (U.t < 9.6) led(U.s, to, d ? "출발해요 · 노란 선 뒤로 물러나요" : "빈 열차가 나가요 · 노란 선 뒤로", true); else led(U.s, to, d ? `다음 역 ${d.next} · 열차를 기다려요` : "여기서는 탈 수 없어요 · 나가는 곳으로", false); }
   if (id === "corridor" && cfg.mode === "out" && nav.corrEnd(P) && !S.fired && (!S.tapped || cfg.free)) { S.fired = true; leaveWith(() => cfg.onTransfer()); return; }
   if (cfg.below && !S.fired && id === "stairB" && P.y < nav.Yp - 1.3) { S.fired = true; const sd = q.s; walkInto({ x: P.x + 2.2, z: P.z }, -Math.PI / 2, () => cfg.below(sd)); S.anim.stair = true; }   // 진짜 맞이방이 있는 역: 계단을 내려가면 걷는 거리의 그 맞이방으로 이어져요
@@ -493,7 +495,7 @@ function frame(now) {
   else if (S.waitOff > 0) { S.waitOff -= dt; hint("내리는 사람이 먼저예요", "문 양옆에 비켜서서, 다 내린 뒤에 타요"); }
   else if (cfg.mode === "out") {
     const tip = cfg.below ? "계단을 내려가면 진짜 맞이방으로 이어져요" : cfg.fieldOut ? "개찰구를 나서면 진짜 역 앞 거리로 이어져요" : cfg.goalExit ? `${cfg.goalPlace}에 가려면 몇 번 출구일까요? 안내판을 봐요` : "나가고 싶은 출구로 올라가요";
-    if (id === "plat" || id === "stairB") hint(`${cfg.name}역에 내렸어요`, `노란 '나가는 곳' 표지가 있는 계단이나 엘리베이터로 ${nav.Yp > nav.Yc + 1 ? "내려가요" : "올라가요"}`);
+    if (id === "plat" || id === "stairB") hint(`${cfg.name}역에 내렸어요`, `노란 '나가는 곳' 표지가 있는 ${nav.own ? "에스컬레이터로" : "계단이나 엘리베이터로"} ${nav.Yp > nav.Yc + 1 ? "내려가요" : "올라가요"}`);
     else if (id === "paid" || id === "gate") cfg.free ? hint("나가는 곳", "요금을 받지 않는 열차예요 · 그냥 나가요") : hint(S.tapped ? (cfg.ticket ? "안녕히 가세요!" : "삑! 하차 태그 완료") : cfg.ticket ? "개찰구에서 표를 찍고 나가요" : "개찰구에서 카드를 찍고 나가요", S.tapped ? (cfg.fareText || tip) : nav.corridor ? `갈아타려면 카드를 찍지 말고 '갈아타는 곳' 통로로 가요` : "노란 '나가는 곳' 안내판을 따라가요");
     else if (id === "corridor") S.tapped && !cfg.free ? hint("벌써 카드를 찍었어요", "갈아타려면 찍기 전에 와야 해요 · 개찰구로 나가요") : hint("갈아타는 곳", `${cfg.xfer.map((l) => l.name).join(" · ")} 타는 곳으로 가는 길이에요`);
     else if (id === "unpaid") hint(cfg.goalExit ? `${cfg.goalPlace} 가는 출구를 찾아요` : "나가는 곳", S.tapped && cfg.fareText ? `${cfg.fareText} · ${cfg.fieldOut ? "앞으로 걸어 나가요" : "안내판에서 출구 번호를 봐요"}` : cfg.goalExit ? "안내판에서 출구 번호를 봐요" : tip);   // 큰 줄은 할 일, 요금은 작은 줄로
@@ -531,9 +533,9 @@ function frame(now) {
   if (cv.width !== Math.floor(w * pr) || cv.height !== Math.floor(h * pr)) { S.renderer.setSize(w, h, false); cam.aspect = w / h; cam.fov = Math.max(59, Math.min(80, (2 * Math.atan(0.7 / cam.aspect) * 180) / Math.PI)); cam.updateProjectionMatrix(); }   // 세로로 긴 폰 화면: 옆 시야가 좁아지지 않게 세로 시야각을 넓혀요
   if (S.built.U) {   // 들어오는 열차의 전조등 · 땅속에서는 먼 곳이 어둡게
     S.built.U.uHead.value.forEach((h, i) => { const s = i ? 1 : -1, R = S.run[s], T = R && (R.E === nav.edgeX[s] ? R.TX : R.T), on = !T ? 0 : R.state === "come" ? Math.min(1, R.t) : R.state === "alight" || R.state === "open" ? 0.25 : 0; if (T) h.set(T.position.x + R.E.dir * nav.offs.at(-1), R.E.tz, on * 3.2, R.E.dir); else h.z = 0; });
-    const deep = !cfg.surface && P.y < -2.2 ? 1 : 0; S.deep = S.deep == null ? deep : S.deep + (deep - S.deep) * Math.min(1, dt * 3); const k = S.deep, F = S.scene.fog; const fogK = S.fogK || 0; F.color.copy(S.fogC).lerp(S.deepC, k); F.near = (70 - 30 * k) * (1 - 0.82 * fogK * (1 - k)); F.far = (235 - 95 * k) * (1 - 0.70 * fogK * (1 - k));
+    const deep = !cfg.surface && P.y < -2.2 ? 1 : 0; S.deep = S.deep == null ? deep : S.deep + (deep - S.deep) * Math.min(1, dt * 3); const k = S.deep, F = S.scene.fog; const fogK = S.fogK || 0; F.color.copy(S.fogC).lerp(S.deepC, k); const vf = nav?.vista?.fog || [70, 235]; F.near = (vf[0] - 30 * k) * (1 - 0.82 * fogK * (1 - k)); F.far = (vf[1] - 95 * k) * (1 - 0.70 * fogK * (1 - k));
   }
-  if (S.hand) moveHand(dt);
+  if (S.hand) moveHand(dt); S.built.clock?.();
   if (nav) reflectFloor(dt, now);
   if (S.wx) skyTick(dt, now);
   S.renderer.render(S.scene, cam);
@@ -544,7 +546,7 @@ function outsideU(THREE) { const v3 = (...a) => ({ value: new THREE.Vector3(...a
 function outdoor(s = window.IncheonSky?.now()) {
   if (!S) return; const { K, scene } = S, C = K.THREE.Color; K.St.applySky(s, { hemi: S.hemi, sun: S.sunL }); const day = new C(0xdfecf5); S.fogC ||= day.clone(); S.deepC ||= new C().setRGB(0.010, 0.012, 0.016); S.fogC.copy(day); scene.background.setHex(0xe6f1f8);
   if (s) { S.fogC.setHex(s.horizon).lerp(day, 0.25 * s.day * (1 - s.over)); scene.background.setHex(s.horizon).lerp(new C(s.zenith), 0.22); S.fogK = Math.max(s.fog, s.snow * 0.45, s.rain * 0.3, s.dust * 0.3); }
-  const B = S.built; if (B.shadeMat) B.shadeMat.opacity = 0.17 * (s ? s.sunK * (1 - s.night) : 1); if (S.wx) { S.wx.set(s, false); S.wx.night(s.night, false); S.domeM?.color.setRGB(1, 1, 1).lerp(new C(0x141d3c), s.night); }
+  const B = S.built; B.dayGlow?.(s); if (B.shadeMat) B.shadeMat.opacity = 0.17 * (s ? s.sunK * (1 - s.night) : 1); if (S.wx) { S.wx.set(s, false); S.wx.night(s.night, false); S.domeM?.color.setRGB(1, 1, 1).lerp(new C(0x141d3c), s.night); }
   else if (s && B.sky?.isMesh) B.sky.material.color.setHex(0xffffff).lerp(new C(s.over > 0.5 ? 0xb4bcc4 : s.zenith), Math.max(s.over * 0.9, s.night, s.gold * 0.4)).multiplyScalar(1 - 0.75 * s.night);   // 진짜 하늘을 받아 오기 전 잠깐
   if (s && !S.wx && !S.wxLoad) { S.wxLoad = true; const mine = S; import("./walk-weather.js?v=20261228-w406").then((W) => { if (S !== mine) return; const g = new K.THREE.Group(); S.wxG = g; scene.add(g); S.wx = W.createWeather({ scene: g, low: matchMedia("(pointer: coarse)").matches, uniforms: {} }); S.wx.cover(S.shelter = shelterMap()); if (B.sky?.isMesh) { B.sky.material.map?.dispose(); B.sky.material.dispose(); B.sky.material = S.domeM = W.skyMaterial({ puff: 1 }); } outdoor(); }).catch((e) => console.warn("역 앞 날씨", e)); }
 }
@@ -555,7 +557,7 @@ function shelterMap() {   // 지붕 밑인지: 대합실·승강장·지하는 �
 function skyTick(dt, now) { const P = S.p, dry = S.shelter.ceilingAbove(P.x, P.z, P.y) != null; S.wxG.visible = !dry || P.y > -0.25; if (dry !== S.wasDry) { S.wasDry = dry; const s = window.IncheonSky?.now(); try { window.IncheonSound?.weather?.(s ? { rain: s.rain * (dry ? (P.y > -0.25 ? 0.35 : 0) : 1), wind: dry ? 0 : s.wind } : null); } catch { /* 소리 없음 */ } } S.wx.tick(dt, now / 1000, P, P.y, S.camera, S.canvas.height, window.IncheonSky?.now().night || 0, false); S.K.St.SKYU.uTm.value = (now / 1000) % 3600; if ((S.lampN = (S.lampN || 0) + 1) % 10 === 1) S.K.St.nearLamps(S.built.lamps, S.camera.position); }
 window.IncheonSky?.on((s) => { if (S?.hemi) outdoor(s); });
 /** 에스컬레이터 디딤판: 보통은 실제 빠르기(1분에 30 m쯤)로 돌고, 내가 탄 것(on)만 조금 빨라져요 */
-function rollEsc(escs, dt, dir, on = null) { for (const e of escs || []) { e.v += ((e === on ? 1.2 : 0.45) - e.v) * Math.min(1, dt * 2.2); e.t = (((e.t + (dt * e.v * e.flow * dir) / Math.abs(e.pit)) % 1) + 1) % 1; if (e.ax === "x") e.g.position.x = e.t * e.pit; else e.g.position.z = e.t * e.pit; e.g.position.y = e.t * e.dy; } }
+function rollEsc(escs, dt, dir, on = null) { for (const e of escs || []) { e.v += ((e === on ? 1.2 : 0.45) - e.v) * Math.min(1, dt * 2.2); e.t = (((e.t + (dt * e.v * e.flow * (e.fix ? 1 : dir)) / Math.abs(e.pit)) % 1) + 1) % 1; if (e.ax === "x") e.g.position.x = e.t * e.pit; else e.g.position.z = e.t * e.pit; e.g.position.y = e.t * e.dy; } }
 function onEsc() { const P = S.p; return (S.built.escs || []).find((e) => { const u = e.ax === "x" ? P.x : P.z, c = e.ax === "x" ? P.z : P.x; return Math.abs(c - e.c) < 0.7 && u > e.u0 && u < e.u1 && P.y > e.y0 && P.y < e.y1; }); }
 const clampN = (v, m) => Math.max(-m, Math.min(m, v));
 function moveGates(dt) {   // 개찰구: 날개가 기계 속으로 미끄러져 들어가고, 지나가면 다시 나와요
@@ -626,7 +628,7 @@ function enterIn(K, THREE, el, canvas, cfg) {
   // 땅빛을 조금 짙게 하고 해는 살짝 낮춰요: 바닥과 벽이 하얗게 뜨지 않고 면이 갈려 보이게
   const camera = new THREE.PerspectiveCamera(72, 1, 0.08, 320); camera.rotation.order = "YXZ";
   cfg.xfer ||= []; cfg.dirs ||= {}; if (cfg.kind !== "stop") { cfg.plan ||= planOf(cfg.lineId, cfg.name); cfg.free = cfg.plan.free; cfg.surface = cfg.plan.surface; }
-  const built = build(K, cfg); scene.add(built.root, camera);
+  if (cfg.plan?.own) cfg.noMirror = true; const built = build(K, cfg); scene.add(built.root, camera); if (built.nav?.vista) { const v = built.nav.vista; camera.far = v.far; camera.updateProjectionMatrix(); built.sky?.scale?.setScalar(v.sky / 250); if (built.sky) built.sky.position.x = -105; }
   S = { K, cfg, el, canvas, renderer, scene, camera, built, zones: null, run: {}, asked: {}, joy: { x: 0, y: 0 }, keys: {}, yaw: Math.PI / 2, pitch: -0.05, bob: 0, fade: 0, last: performance.now(), tapped: cfg.mode === "xfer" || Boolean(cfg.free), panel: false, hemi, sunL: sun };
   if (built.nav && built.lamps) { const o = built.nav.start.in; built.lamps.push([o.x, 5.4, o.z]); for (const e of built.exits || []) if (e.x != null) built.lamps.push([e.x, 5.4, e.z]); }   // 출입구 간판 불빛
   ledIdle(cfg); outdoor(); S.zones = built.zones; S.passed = cfg.mode === "xfer" || Boolean(cfg.free); S_board = (d, ex) => cfg.onBoard(d.d, Boolean(ex)); S_below = (sd) => cfg.below?.(sd);
@@ -634,7 +636,7 @@ function enterIn(K, THREE, el, canvas, cfg) {
   if (cfg.kind === "stop") { const out = cfg.mode === "out", sd = out ? cfg.side || 1 : 1; S.startSide = sd; S.p = { x: out ? -sd * 0.82 : 10, y: 0, z: sd * (out ? 7.75 : 10.6) }; S.yaw = out ? (sd > 0 ? Math.PI : 0) + 0.5 : Math.PI / 2 - 0.25; if (out && cfg.bus) { const T = makeBus(sd, cfg.bus); T.position.x = 0; S.leaving = { T, s: sd, t: 0, open: 1 }; setTimeout(() => S && go(built.busOff[sd][0]), 500); } }
   else if (cfg.mode === "out") { const s = cfg.platform || -1, E = built.nav.edge[s], o = built.nav.start.out(s); S.p = { x: o.x, y: o.y, z: o.z }; S.yaw = o.yaw; const T = makeTrain(E); T.visible = true; T.position.x = built.nav.XT; S.leaving = { T, s, E, t: 0, open: 1 }; built.alight[s].forEach((w, j) => setTimeout(() => S && go(w), 300 + j * 700)); }   // 문 앞에 내려, 나가는 계단 쪽을 보고 서요
   else { let o = built.nav.start[cfg.mode === "xfer" ? "xfer" : "in"]; if (cfg.hall && cfg.mode === "in") { const v = built.nav, L = [5.6, 4.6, 6.6, 3.8].flatMap((dx) => [0, 1.4, -1.4, 2.8, -2.8].map((z) => ({ x: v.GX + dx, y: v.Yc, z, yaw: Math.PI / 2 }))); S.p = { x: 0, y: v.Yc, z: 0 }; o = L.find((q) => stand(q.x, q.z, q.y)?.zone.id === "unpaid") || o; }
-    if (cfg.plat) { const v = built.nav, b = v.banks.find((q) => q.s === cfg.plat || !q.s); o = { x: v.bx0 - 0.7, y: v.Yp, z: b ? b.z - (b.s || 1) * 0.62 : 0, yaw: Math.PI / 2 }; S.tapped = S.passed = S.paid = true; }   // 진짜 개찰구를 지나 계단을 다 오른 자리
+    if (cfg.plat) { const v = built.nav, b = v.banks.find((q) => q.s === cfg.plat || !q.s); o = v.start.plat?.(cfg.plat) || { x: v.bx0 - 0.7, y: v.Yp, z: b ? b.z - (b.s || 1) * 0.62 : 0, yaw: Math.PI / 2 }; S.tapped = S.passed = S.paid = true; }   // 진짜 개찰구를 지나 계단을 다 오른 자리
     S.p = { x: o.x, y: o.y, z: o.z }; S.yaw = o.yaw; }   // hall: 진짜 거리에서 걸어 들어왔을 때는 바깥 길을 건너뛰고 개찰구 앞에서
   S.zone = stand(S.p.x, S.p.z, S.p.y)?.zone || S.zones[0];
   if (cfg.kind !== "stop" && cfg.mode !== "out") { S.pool = {}; for (const s of [-1, 1]) { const d = cfg.dirs[s], far = d?.express && built.nav.edgeX[s]; if (d && (s === (built.nav.want || -1) || built.nav.p.p === "island")) S.pool[s + (far ? "TX" : "T")] = makeTrain(far || built.nav.edge[s]); } }   // 첫 열차는 미리 만들어 둬요(승강장에 내려설 때 멈칫하지 않게)
@@ -666,7 +668,7 @@ function enterIn(K, THREE, el, canvas, cfg) {
 }
 /** 달리는 열차 창밖에 세울 역: 승강장 층만 지어 돌려줘요(대합실·길거리는 빼요). transit-cabin.js 가 자리를 잡고 매 프레임 tick 을 불러요 */
 function view(cfg) {
-  const K = window.IncheonCabin?.kit; if (!K) return null; cfg = { ...cfg, mode: "in", view: true, noMirror: true }; cfg.xfer ||= []; cfg.dirs ||= {}; cfg.plan ||= planOf(cfg.lineId, cfg.name); if (!cfg.plan.real && !FORCE3D) cfg.plan = plainOf(cfg.plan); cfg.free = cfg.plan.free; cfg.surface = cfg.plan.surface;
+  const K = window.IncheonCabin?.kit; if (!K) return null; cfg = { ...cfg, mode: "in", view: true, noMirror: true }; cfg.xfer ||= []; cfg.dirs ||= {}; cfg.plan ||= planOf(cfg.lineId, cfg.name); if (cfg.plan.own || (!cfg.plan.real && !FORCE3D)) cfg.plan = { ...plainOf(cfg.plan), own: null }; cfg.free = cfg.plan.free; cfg.surface = cfg.plan.surface;
   const B = build(K, cfg), nav = B.nav, keep = S; B.guide.visible = false; for (const c of B.traffic) c.g.removeFromParent(); let open0 = 0;
   const myDoor = (s) => nav.XT + nav.edge[s].dir * nav.offs.at(-1);   // 내가 서 있는 맨 앞문. 이 문으로는 아무도 드나들지 않아요(내 몸을 뚫고 지나가지 않게)
   for (const s of [-1, 1]) for (const [L, end] of [[B.alight, 0], [B.boarders, -1]]) L[s] = (L[s] || []).filter((w) => { const ok = Math.abs(w.pts.at(end)[0] - myDoor(s)) > 1.6; if (!ok) { w.once = true; w.on = false; } return ok; });
@@ -675,6 +677,6 @@ function view(cfg) {
     door(s, far, open) { if (open > 0.3) ledFor(s, 1); else if (open < 0.05 && open0 >= 0.05) ledFor(s, 2); const L = B.okLamps[`${s}${far ? "x" : ""}`]; for (const p of (far ? B.psdX : B.psd)[s] || []) p.position.x = p.userData.k * 0.68 * open; if (L) L.color.setHex(open > 0.25 ? 0x3cf08f : 0x2a3a33); if (open > 0.5 && open0 <= 0.5) { B.alight[s].forEach((w, j) => setTimeout(() => go(w), j * 650)); for (const [j, w] of (B.boarders[s] || []).entries()) setTimeout(() => { w.hold = false; }, 1500 + j * 300); } open0 = open; },
     tick(dt, s) { const E = nav.edge[s]; walkTick(B, { x: myDoor(s), y: nav.Yp, z: E.tz }, dt, null, 60); rollEsc(B.escs, dt, 1); }, free() { B.blank?.dispose(); B.root.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m && !m.userData.keep) { m.map?.dispose(); m.dispose(); } }); } };
 }
-// 실제와 똑같이 맞춘 역(plan.real)만 3D 로 열어요. 나머지 역과 정류장은 확인한 사실만 있는 안내 화면(transit-board.js)에서 타고 내려요. (?st3d: 만드는 사람이 3D 를 볼 때)
-const open3d = (cfg) => FORCE3D || (cfg.kind !== "stop" && Boolean((cfg.plan ||= planOf(cfg.lineId, cfg.name)).real));
+// 실제와 똑같이 맞춘 역(plan.real)만 3D 로 열어요. 나머지 역과 정류장은 확인한 사실만 있는 안내 화면(transit-board.js)에서 타고 내려요. (?st3d: 만드는 사람이 3D 를 볼 때 · ?st3d=동인천: 그 역만 미리 보기)
+const open3d = (cfg) => { if (cfg.kind === "stop") return FORCE3D; const P = (cfg.plan ||= planOf(cfg.lineId, cfg.name)); return (FORCE3D || ST3D === cfg.name || Boolean(P.real)) && (!P.own || Boolean(cfg.plat || cfg.below)); };   // 승강장만 지은 역은 진짜 맞이방에서 오르내릴 때만
 window.IncheonStation = { planOf, view, enter: (host, cfg) => { leave(); Board.leave(); return open3d(cfg) ? enter(host, cfg) : Board.enter(host, cfg, cfg.kind === "stop" ? null : cfg.plan); }, leave: () => { leave(); Board.leave(); }, active: () => Boolean(S) || Board.active(), state: () => S, board: Board.state, host: () => S?.el || Board.host() };

@@ -1,10 +1,10 @@
 // INCHEON GO! — 역 짓기: 도면(transit-station-plan.js)대로 대합실·계단·승강장·출구·길거리를 세워요
 // transit-station.js 가 불러요. 좌표: x 는 선로를 따라, z 는 선로를 가로질러, y 는 높이(길바닥 = 0).
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
-const { SKYU, WX_GLSL, winM } = await import(`./transit-street.js${new URL(import.meta.url).search}`);   // 바깥의 밤낮·비·눈
+const { SKYU, WX_GLSL, winM } = await import(`./transit-street.js${new URL(import.meta.url).search}`), OWN = { dongincheon: (await import(`./transit-station-dongincheon.js${new URL(import.meta.url).search}`)).buildDongincheon };   // 바깥의 밤낮·비·눈
 
 // ── 조명: 진짜 조명 수십 개 대신, 등의 배치를 식으로 계산해요(대합실·통로·승강장·터널·출구 계단·열차 안). 매끈한 바닥에는 등과 둘레가 비쳐요 ──
-const HEAD = WX_GLSL + `uniform vec3 uHa; uniform vec3 uHb; uniform vec3 uPa; uniform vec3 uPb; uniform vec3 uCa; uniform vec3 uCb; uniform vec4 uF; uniform vec4 uLH; uniform vec3 uOH; uniform vec4 uLP; uniform vec3 uOP; uniform vec3 uLn; uniform vec3 uLampC; uniform vec4 uHead[2]; uniform vec3 uWallC; uniform vec3 uTr; uniform float uGlo, uKeep; uniform sampler2D uMirT; uniform mat4 uMirM; uniform vec3 uMir; uniform mat4 uS; varying vec3 vStn; varying float vGl;
+const HEAD = WX_GLSL + `uniform vec3 uHa; uniform vec3 uHb; uniform vec3 uPa; uniform vec3 uPb; uniform vec3 uCa; uniform vec3 uCb; uniform vec4 uF; uniform vec4 uLH; uniform vec3 uOH; uniform vec4 uLP; uniform vec3 uOP; uniform vec3 uLn; uniform vec3 uLampC; uniform vec4 uHead[2]; uniform vec3 uWallC; uniform vec3 uTr; uniform float uGlo, uKeep; uniform sampler2D uMirT; uniform mat4 uMirM; uniform vec3 uMir; uniform vec4 uSky; uniform mat4 uS; varying vec3 vStn; varying float vGl;
 float down(float hi, float lo, float x) { return 1. - smoothstep(lo, hi, x); }
 float boxIn(vec3 p, vec3 a, vec3 b) { vec3 q = step(a, p) * step(p, b); return q.x * q.y * q.z; }
 vec2 lampQ(vec2 q, vec4 L, vec2 o) { return vec2(abs(mod(q.x - o.x + L.x * .5, L.x) - L.x * .5) - L.z, abs(mod(q.y - o.y + L.y * .5, L.y) - L.y * .5) - L.w); }
@@ -24,6 +24,7 @@ const BODY = `
     vec3 p = vStn, cp = (uS * vec4(cameraPosition, 1.)).xyz, nw = mat3(uS) * inverseTransformDirection(normal, viewMatrix), vw = normalize(cp - p), r = reflect(-vw, nw), dr = fwidth(r), dp = fwidth(p);
     float up = max(nw.y, 0.), dn = max(-nw.y, 0.), wl = 1. - abs(nw.y), ax = abs(nw.x), E = -1., S = 0., fr = pow(clamp(1. - dot(nw, vw), 0., 1.), 3.), gl = max(uGlo, vGl), amb = 1., ro = mix(.12, .014, gl) + .075 * wl + (uMir.y < .5 ? .05 * up : 0.); vec3 add = vec3(0.);
     float hall = boxIn(p, uHa - vec3(.3, .4, .3), uHb + vec3(.3, .5, .3)), cor = boxIn(p, uCa - vec3(.1, .3, .3), uCb + vec3(0., .3, .3)), inP = step(uPa.y - 1.9, p.y) * step(p.y, uPb.y + .6) * step(abs(p.z), uPb.z + .4), plat = inP * step(uPa.x - .3, p.x) * step(p.x, uPb.x + .3);
+    if (uSky.x > .01 && hall < .5 && (plat < .5 || abs(abs(p.z) - uF.w) > uSky.x)) { inP = 0.; plat = 0.; }   // 지붕 밖 철길과 둘레는 하늘빛을 그대로 받아요
     if (uTr.z > .5 && abs(p.z - uTr.x) < 1.38 && p.y > uTr.y - .03 && p.y < uTr.y + 2.29) E = up * .84 + wl * mix(.66, .92, clamp((p.y - uTr.y) / 2.2, 0., 1.)) + dn * .74;   // 열차 안
     else if (hall > .5) {
       E = room(p, uHa, uHb, length(max(lampQ(p.xz, uLH, uOH.xy), 0.)), up, wl, dn, ax) * mix(1., .82, uF.y) + uF.y * uDay * (.18 * up + .16 * wl + .12 * dn);
@@ -56,7 +57,7 @@ export function lightUp(THREE, root, U, seen, tr) {
     if (!o.isMesh || Array.isArray(o.material) || !o.material.isMeshLambertMaterial || o.material.userData.stn) return; let m = seen.get(o.material);
     if (!m) { m = o.material.clone(); if (m.userData.leaf) m.color = o.material.color; delete m.userData.lux; m.userData.stn = true; const own = { uGlo: { value: m.vertexColors ? 0 : m.userData.gloss ?? 0.1 }, uTr: { value: tr || new THREE.Vector3(0, 0, 0) }, uPan: { value: m.userData.win || 0 }, uKeep: { value: tr ? 1 : 0 }, uDry: { value: m.userData.people ? 1 : 0 } };
       const src = o.material; m.onBeforeCompile = (s) => { src.userData.pre?.(s); Object.assign(s.uniforms, U, SKYU, own); s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float aGl; uniform mat4 uS; varying vec3 vStn; varying float vGl;").replace("#include <project_vertex>", "#include <project_vertex>\nvStn = (uS * modelMatrix * vec4(transformed, 1.)).xyz; vGl = aGl;"); s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\n" + HEAD).replace("#include <opaque_fragment>", BODY + "#include <opaque_fragment>"); };
-      m.customProgramCacheKey = () => "station7" + (src.userData.pre ? src.userData.key : ""); seen.set(o.material, m); }
+      m.customProgramCacheKey = () => "station8" + (src.userData.pre ? src.userData.key : ""); seen.set(o.material, m); }
     o.material = m;
   });
 }
@@ -216,6 +217,7 @@ export function buildStation(T, p) {
   const arcSheet = (ax, u0, u1, v0, v1, y0, rise, n, m, pick, lin) => { [u0, u1] = mm(u0, u1); const P = [], UV = [], t = m.userData?.tile || [2.4, 2.4]; for (let k = 0; k < n; k++) { if (pick && !pick((k + 0.5) / n)) continue; const a = v0 + ((v1 - v0) * k) / n, b = v0 + ((v1 - v0) * (k + 1)) / n, ya = arcY(a, v0, v1, y0, rise, lin), yb = arcY(b, v0, v1, y0, rise, lin), q = [[u0, ya, a], [u1, ya, a], [u1, yb, b], [u0, yb, b]]; for (const w of [0, 1, 2, 0, 2, 3]) { const [u, y, v] = q[w]; P.push(...(ax === "x" ? [u, y, v] : [v, y, u])); UV.push(u / t[0], v / t[1]); } } if (!P.length) return null; const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(UV, 2)); g.computeVertexNormals(); g.userData.uv = true; return add(g, m, 0, 0, 0); };
   const arcRib = (ax, u, v0, v1, y0, rise, m, th = 0.12, dep = 0.22, lin = false) => { const n = lin ? 2 : 14; for (let k = 0; k < n; k++) { const a = v0 + ((v1 - v0) * k) / n, b = v0 + ((v1 - v0) * (k + 1)) / n; ramp(ax === "x" ? "z" : "x", a, b, arcY(a, v0, v1, y0, rise, lin), arcY(b, v0, v1, y0, rise, lin), u - th / 2, u + th / 2, -dep, 0, m); } };
 
+  if (p.own) return OWN[p.own]({ T, p, K, THREE, cfg, root, dyn, X, M, G, VIEW, B, add, cyl, slab, ramp, prism, prism2, plane, pic, F, arrow, use, tex, flatM, granite, stair, escal, zoneRamp, fence, escs, Z, cuts, walker, go, blob, clamp, shade, Yp, Yc, lightUp, dirName });   // 실제와 맞춘 역은 따로 지어요
   // ── 출구 ──
   const run1 = Math.abs(Yc - Ys) < 0.3 ? 0 : HEADST ? 1.9 : Math.abs(Yc - Ys) / 0.52, LAND = p.a === "deep" ? 1.8 : 0, L1 = run1 + LAND, dirs = cfg.surface ? ["N", "S"] : ["E", "N", "S"], exits = [], topE = CX1 + 0.2 + L1, topZ = CZ + 0.2 + L1, hh = 2.75;
   const groundHoles = [], outU = (d, u) => (d === "E" ? CX1 + 0.2 + u : (d === "S" ? 1 : -1) * (CZ + 0.2 + u)), exLat = (d) => (d === "E" ? 0 : EX), HW = 2.25;
