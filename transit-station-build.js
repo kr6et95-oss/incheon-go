@@ -1,7 +1,7 @@
 // INCHEON GO! — 역 짓기: 도면(transit-station-plan.js)대로 대합실·계단·승강장·출구·길거리를 세워요
 // transit-station.js 가 불러요. 좌표: x 는 선로를 따라, z 는 선로를 가로질러, y 는 높이(길바닥 = 0).
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
-const { SKYU, WX_GLSL, winM } = await import(`./transit-street.js${new URL(import.meta.url).search}`), OWN = { dongincheon: (await import(`./transit-station-dongincheon.js${new URL(import.meta.url).search}`)).buildDongincheon };   // 바깥의 밤낮·비·눈
+const { SKYU, WX_GLSL, winM } = await import(`./transit-street.js${new URL(import.meta.url).search}`), OWN = { dongincheon: (await import(`./transit-station-dongincheon.js${new URL(import.meta.url).search}`)).buildDongincheon, incheon: (await import(`./transit-station-incheon.js${new URL(import.meta.url).search}`)).buildIncheon };   // 바깥의 밤낮·비·눈
 
 // ── 조명: 진짜 조명 수십 개 대신, 등의 배치를 식으로 계산해요(대합실·통로·승강장·터널·출구 계단·열차 안). 매끈한 바닥에는 등과 둘레가 비쳐요 ──
 const HEAD = WX_GLSL + `uniform vec3 uHa; uniform vec3 uHb; uniform vec3 uPa; uniform vec3 uPb; uniform vec3 uCa; uniform vec3 uCb; uniform vec4 uF; uniform vec4 uLH; uniform vec3 uOH; uniform vec4 uLP; uniform vec3 uOP; uniform vec3 uLn; uniform vec3 uLampC; uniform vec4 uHead[2]; uniform vec3 uWallC; uniform vec3 uTr; uniform float uGlo, uKeep; uniform sampler2D uMirT; uniform mat4 uMirM; uniform vec3 uMir; uniform vec4 uSky; uniform mat4 uS; varying vec3 vStn; varying float vGl;

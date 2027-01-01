@@ -22,7 +22,7 @@ const SONGDO = { fl: "#dcdad3", inl: { k: "band", c: "#4a4a4b" }, wall: { k: "pa
 const NEW25 = { fl: "#dbd9d2", inl: { k: "patch", c: "#4c4c4d" }, wall: { k: "panel", c: "#f0f1ef", j: "#c0c4c4" }, ceil: { k: "coffer", c: "#f3f3f0" }, col: { k: "panel", c: "#f0f1ef" } };
 const S = {
   line1: {
-    인천: { a: "head", p: "island", hall: "house", col: { k: "panel", c: "#efece2" }, wall: { k: "stone", c: "#e7e0cd", j: "#c4bba3" }, roof: { k: "canopy", c: "#6f7a80" }, note: "땅 위의 두단식 승강장이에요. 선로가 이 역에서 끝나요. 지금 건물은 1960년에 지었고 2015년에 고쳤어요." },
+    인천: { a: "head", p: "island", flip: true, own: "incheon", hall: "house", col: { k: "panel", c: "#efece2" }, wall: { k: "stone", c: "#e7e0cd", j: "#c4bba3" }, roof: { k: "canopy", c: "#6f7a80" }, note: "땅 위의 두단식 승강장이에요. 선로가 이 역에서 끝나요. 지금 건물은 1960년에 지었고 2015년에 고쳤어요." },
     동인천: { a: "elev", lay: "std", flip: true, own: "dongincheon", real: true, roof: { k: "canopy", c: "#2f6ea3" }, col: { k: "steel", c: "#2f77b4", b: "#8a5a3a" }, colH: { k: "stonecol", c: "#cfc5b4", r: 0.55, bands: "#a98a7a" }, wall: { k: "stone", c: "#d9d2c4", j: "#b3a899", b: "#a98a7a" }, fl: "#c9bba6", inl: { k: "band", c: "#b08a78" }, ceil: { k: "panel", c: "#eef0ee", c2: "#a9d2dc", rare: 10 }, solid: true, note: "개찰구가 있는 맞이방이 철길 밑에 있고, 승강장은 그 위예요. 안쪽 승강장은 급행이 떠나고 멈추는 곳, 바깥쪽은 일반 열차가 서는 곳이에요." },   // flip: 계단을 오르면 서울 쪽을 보고 서요(왼쪽이 서울 방면 1·2번, 오른쪽이 인천 방면 3·4번) · 2025~2026년 맞이방 사진과 역 평면도
     도원: { roof: { k: "canopy", c: "#5f7d86" } },
     제물포: { roof: { k: "canopy", c: "#4a7f73" } }, 도화: { roof: { k: "canopy", c: "#54796e" }, ceil: { k: "panel", c: "#c9d0bd" } },
