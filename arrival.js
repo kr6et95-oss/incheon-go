@@ -2,7 +2,8 @@
 // ---------------------------------------------------------------------------
 // 노을 속을 달리는 인천행 전철에서 깜빡 잠들었다 깨면 창밖이 안개로 덮여 있고, 불 꺼진 칸 저쪽에서 작은 불빛이 통통 다가와요.
 // 미추는 글씨가 지워진 내 승차권에 이름·학년을 다시 채워 주고, 등불로 내 얼굴을 비춰 주고, 잠깐 동안 인천의 색을 되돌려 보여 줘요.
-//   바깥(노을) → 차 안(햇살) → 눈 감기 → 안개와 어둠 → 미추 → 승차권(이름·학년) → 내 모습 → 나란히 → 창밖 → 색이 돌아오는 물결 → 약속 → 도장 → 인천
+//   바깥(노을) → 차 안(햇살) → 눈 감기 → 안개와 어둠 → 미추 → 승차권(이름·학년) → 내 모습 → 나란히 → 창밖
+//   → 김 서린 창을 내 손으로 닦기 → 색이 돌아오는 물결 → 약속 → 도장(내가 직접 꾹) → 인천역에서 문이 열리고 빛 속으로
 // 선로·방음벽·건물은 전철 타기와 똑같은 진짜 경인선 동인천~인천 자리예요. 그림은 arrival-film.js, 미추는 michu-live.js 가 맡아요.
 // 언제든 '건너뛰기'로 나갈 수 있고, 3D 를 못 쓰는 기기에서는 그림과 대화만으로 이어져요.
 //
@@ -12,10 +13,13 @@
 import * as THREE from "three";
 import { buildAvatar, animateAvatar, disposeAvatar, dressUp, decode, myAvatar, lightPin, DEFAULT, startMove } from "./avatar.js?v=20270101-w455";
 import { makeMichu } from "./michu-live.js?v=20270101-w456";
-import { makeFilm } from "./arrival-film.js?v=20270101-w456";
+import { makeFilm } from "./arrival-film.js?v=20270101-w459";
+import { makeRideSound } from "./transit-sound.js?v=20270101-w459";
 
+const coarse = () => matchMedia("(pointer: coarse)").matches;
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const sfx = (n) => { try { window.IncheonSound?.play?.(n); } catch { /* 소리 없이도 괜찮아요 */ } };
+const scene = (n, fade) => { try { window.IncheonSound?.setScene?.(n, { fade }); } catch { /* 음악 없이도 괜찮아요 */ } };
 const sting = (n) => { try { window.IncheonSound?.sting?.(n); } catch { /* 소리 없이도 괜찮아요 */ } };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), sst = (t) => { t = clamp(t); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
@@ -65,12 +69,16 @@ const CSS = `
 .arrive-tk footer { display: flex; justify-content: space-between; margin-top: 8px; color: #8b7a48; font-size: 13px; font-weight: 700; }
 .arrive-stamp { position: absolute; right: 24px; bottom: 36px; width: 108px; height: 108px; display: grid; place-content: center; justify-items: center; border: 4px solid #c8442f; border-radius: 50%; color: #c8442f; font-weight: 900; line-height: 1.12; letter-spacing: -.02em; opacity: 0; transform: rotate(-16deg) scale(2.4); mix-blend-mode: multiply; } .arrive-stamp::before { content: ""; position: absolute; inset: 4px; border: 1.5px solid #c8442f; border-radius: 50%; } .arrive-stamp b { font-size: 25px; } .arrive-stamp small { font-size: 12px; font-weight: 800; } .arrive-stamp small + b + small { font-size: 10.5px; letter-spacing: 0; } .arrive-stamp.on { opacity: .88; transform: rotate(-16deg); transition: transform .16s cubic-bezier(.5,0,1,1), opacity .08s; }
 .arrive-tk.show { transform: translateY(-50%) rotate(-4.5deg) scale(1.1); } .arrive-tk.hit { animation: arHit .32s .14s; } @keyframes arHit { 30% { translate: 0 7px; scale: .965; } }
+/* 김 서린 창 닦기 · 도장 자리 */
+.arrive-wipe { position: absolute; inset: 0; z-index: 2; touch-action: none; cursor: grab; outline: none; } .arrive-wipe:active { cursor: grabbing; }
+.arrive-hand { position: absolute; left: 50%; top: 36%; width: 74px; height: 74px; margin: -37px; display: grid; place-items: center; font-size: 50px; line-height: 1; filter: drop-shadow(0 4px 10px rgba(0,0,0,.4)); pointer-events: none; transition: opacity .35s; animation: arHand 2.4s ease-in-out infinite; } .arrive-hand.off { opacity: 0; } @keyframes arHand { 0%, 100% { transform: translate(-92px, 16px) rotate(-14deg); } 25% { transform: translate(-22px, -30px) rotate(4deg); } 50% { transform: translate(92px, 12px) rotate(14deg); } 75% { transform: translate(16px, 36px) rotate(0deg); } }
+.arrive-press { position: absolute; z-index: 2; right: 18px; bottom: 30px; width: 120px; height: 120px; min-height: 0 !important; padding: 0 !important; display: grid; place-content: center; border: 3px dashed #c8442f !important; border-radius: 50% !important; background: rgba(200,68,47,.07) !important; color: #c8442f !important; font: inherit; font-size: 16px !important; font-weight: 800; line-height: 1.25; cursor: pointer; animation: arPress 1.1s ease-in-out infinite alternate !important; } @keyframes arPress { from { transform: scale(.94); box-shadow: 0 0 0 0 rgba(200,68,47,.35); } to { transform: scale(1.03); box-shadow: 0 0 0 12px rgba(200,68,47,0); } } .arrive-press:active { transform: scale(.88); }
 .arrive-face { position: absolute; left: 50%; top: calc(64px + env(safe-area-inset-top)); bottom: 210px; aspect-ratio: 1; max-width: 80%; transform: translateX(-50%); display: none; filter: drop-shadow(0 0 34px rgba(255,196,98,.6)); } .arrive.flat .arrive-face { display: block; } .arrive-face svg, .arrive-face img { display: block; width: 100%; height: 100%; }
 @media (min-width: 700px) { .arrive-face { left: 27%; } .arrive.flat .arrive-stage { background-position: 50% 30%; } }
 @media (max-aspect-ratio: 1/1) { .arrive-face { top: 42%; bottom: 190px; } .arrive.flat .arrive-stage { background-position: 8% 40%; } }
 @media (max-aspect-ratio: 1/1) { .arrive-tk { right: 50%; top: calc(64px + env(safe-area-inset-top)); width: min(400px, calc(100% - 34px)); transform: translateX(50%) rotate(-1.4deg); padding: 11px 26px 12px; } .arrive-tk.off { transform: translateX(50%) translateY(-60px) rotate(5deg); } .arrive-tk.show { transform: translateX(50%) rotate(-3deg) scale(1.03); } .arrive-tk:not(.show) footer { display: none; } .arrive-tk dl > div { min-height: 37px; } .arrive-tk dd { font-size: 17.5px; } .arrive-tk:not(.show) dl > div.later { display: none; } .arrive-box { padding: 15px 26px 13px; } .arrive-next { right: 24px; } .arrive-text { min-height: 5.4em; } .arrive-next { min-height: 38px; bottom: 11px; } .arrive.asking .arrive-text { min-height: 3.1em; } .arrive:not(.asking) .arrive-text { padding-right: 0; } }
 @media (max-height: 460px) { .arrive-box { bottom: 10px; padding: 9px 30px 9px; } .arrive-text { min-height: 2.9em; font-size: 16.5px; line-height: 1.45; } .arrive-who { font-size: 13px; } .arrive-next { min-height: 34px; bottom: 9px; } .arrive-ask button { min-height: 42px; } .arrive-tk { top: 37%; right: 116px; padding: 8px 26px 9px; } .arrive-tk dl > div { min-height: 30px; } .arrive-tk dd { font-size: 16px; } .arrive-tk:not(.show) footer, .arrive-tk:not(.show) dl > div.later { display: none; } .arrive-tk input, .arrive-tk .row button { min-height: 40px; } .arrive-tk.show { scale: .9; } .arrive-cap { bottom: 9%; } }
-@media (prefers-reduced-motion: reduce) { .arrive-text i, .arrive-ask button, .arrive-tk button, .arrive-tk dd.ink, .arrive-next i { animation: none; } .arrive-lid { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .arrive-hand, .arrive-press { animation: none !important; } .arrive-text i, .arrive-ask button, .arrive-tk button, .arrive-tk dd.ink, .arrive-next i { animation: none; } .arrive-lid { transition: none; } }
 `;
 
 // ── 빛: 장면마다 정해 둔 값으로 천천히 옮겨 가요 ─────────────────────────────
@@ -81,6 +89,7 @@ const LOOK = {
   near: { hc: [0.95, 0.97, 1.03], sc: [1, 0.98, 0.95], fm: [0.135, 0.155, 0.215, 0.03], tube: 0.06, sunW: 0, sunC: [3.5, 1.95, 0.85], hemi: 0.5, sun: 0.15, lamp: 0.25, pl: 0.45, exposure: 1.25, bloom: 0.6, vol: 0, fog: 1, out: 0.45, grayIn: 0.9, grayOut: 1, r: 2.3, ring: 0, mist: 0.5, cool: 0.4, vig: 0.55, sat: 1.06, aperture: 0.55, fogC: [0.60, 0.66, 0.70] },
   fog: { hc: [1, 1, 1.02], sc: [1, 0.99, 0.97], fm: [0.20, 0.215, 0.26, 0.05], tube: 0.25, sunW: 0, sunC: [3.5, 1.95, 0.85], hemi: 2.5, sun: 1.0, lamp: 0.28, pl: 0.34, exposure: 1.15, bloom: 0.5, vol: 0, fog: 1, out: 0.72, grayIn: 0.85, grayOut: 1, r: 2.2, ring: 0, mist: 0.5, cool: 0.4, vig: 0.5, sat: 1.06, aperture: 0.45, fogC: [0.62, 0.68, 0.72] },
 };
+const WARM = { ...LOOK.fog, sunW: 0.75, hc: [1, 0.95, 0.88], grayIn: 0.45, hemi: 2.2, sun: 1.8, fm: [0.30, 0.30, 0.33, 0.1], exposure: 1.2, bloom: 0.6, cool: 0.1, mist: 0.2 };   // 창을 다 닦았을 때: 닦은 만큼 햇살이 들어와요
 const mixLook = (a, b, t) => { const o = {}; for (const k in b) o[k] = Array.isArray(b[k]) ? b[k].map((v, i) => mix(a[k][i], v, t)) : mix(a[k], b[k], t); return o; };
 const SKY = { alt: 11, az: 241, gold: 0.8, sunC: 0xffc07a, daySun: 0xffb36a, horizon: 0xffd2a0, zenith: 0x6f8fc4 };   // 새해 첫날 인천의 해가 지는 쪽(남서 241°)
 
@@ -107,10 +116,11 @@ export async function play(o = {}) {
   // ── 말하기 · 묻기 · 자막 · 승차권 ──
   function type(mood, text, { who = "미추", big = false } = {}) {
     whoEl.textContent = who; box.classList.remove("off"); askEl.innerHTML = ""; nextB.hidden = false; nextB.style.opacity = 0; textEl.classList.toggle("big", big); textEl.textContent = ""; srEl.textContent = `${who}: ${text}`; if (mood) { michu?.mood(mood); face(mood); } michu?.talk(true);
-    const A = [...text]; let n = 0, t = 0, done = null, word = null; const fin = new Promise((r) => { done = r; }), put = (c) => { if (c === " ") { word = null; textEl.append(" "); return; } if (!word) textEl.append(word = document.createElement("span")); const s = document.createElement("i"); s.textContent = c; word.append(s); };
+    const A = [...text]; let n = 0, beat = 0, t = 0, done = null, word = null; const fin = new Promise((r) => { done = r; }), put = (c) => { if (c === " ") { word = null; textEl.append(" "); return; } if (!word) textEl.append(word = document.createElement("span")); const s = document.createElement("i"); s.textContent = c; word.append(s); };
     const end = () => { clearInterval(t); while (n < A.length) put(A[n++]); nextB.style.opacity = 1; michu?.talk(false); done(); };
     window.dispatchEvent(new CustomEvent("incheon-go:story-line", { detail: { text, who: "michu", mood: { glad: "happy", smile: "normal", sad: "worried" }[mood] || mood || "normal", name: who } }));
-    let hold = 0; t = setInterval(() => { if (hold > 0) { hold--; return; } const c = A[n++]; put(c); if (c !== " " && n % 3 === 1) sfx("blip"); if (/[.!?…]/.test(c) && n < A.length && !/[.!?…]/.test(A[n])) hold = 6; else if (c === ",") hold = 3; if (n >= A.length) end(); }, 34);
+    let hold = 0; t = setInterval(() => { if (hold > 0) { hold--; return; } const c = A[n++]; put(c); if (c !== " " && ++beat % 2 && !window.IncheonVoice?.settings?.auto) try { window.IncheonSound?.play?.("voice", { c, mood: mood || "normal", up: /[?!]/.test(A.slice(n, n + 3).join("")) ? 1 : 0 }); } catch { /* 소리 없이도 괜찮아요 */ }   // 미추의 옹알옹알(읽어 주기가 켜져 있으면 쉬어요)
+       if (/[.!?…]/.test(c) && n < A.length && !/[.!?…]/.test(A[n])) hold = 6; else if (c === ",") hold = 3; if (n >= A.length) end(); }, 42);
     return { fin, end, get over() { return n >= A.length; } };
   }
   /** 한 마디. auto: 다 읽을 만큼 기다렸다가 저절로 다음으로(눌러도 넘어가요) */
@@ -134,7 +144,8 @@ export async function play(o = {}) {
   async function cap(html, ms) { capEl.innerHTML = html; srEl.textContent = capEl.textContent; capEl.classList.add("on"); await rest(ms); capEl.classList.remove("on"); }
 
   // ── 무대 ──
-  const W = { flat: false, pause: false, look: LOOK.gold, from: LOOK.gold, to: LOOK.gold, lt: 0, ld: 0, flick: 1, r: null, v: 11, want: 11, pos: 2060, ext: false, hx: 0, hy: 0, hxTo: 0, hyTo: 0, swingLeg: 1, lit: 1, cine: false };
+  const W = { flat: false, pause: false, look: LOOK.gold, from: LOOK.gold, to: LOOK.gold, lt: 0, ld: 0, flick: 1, r: null, v: 11, want: 11, pos: 2060, ext: false, hx: 0, hy: 0, hxTo: 0, hyTo: 0, swingLeg: 1, lit: 1, cine: false, frost: 0, frostTo: 0, white: 0, whiteTo: 0, stop: false, door: false, walk: null, sun: null };
+  const RS = makeRideSound(() => window.IncheonSound?.context || null, () => { const q = window.IncheonSound?.settings; return q ? Math.min(1, Number(q.volume ?? 0.7) / 0.7) * Math.min(1, Number(q.sfxVol ?? 1)) : 1; });
   let T = null, S = null, film = null, michu = null, av = null, ext = null, pl = null, raf = 0, last = performance.now(), clock = 0; const FL = -1.3, SEAT = 0.43; let za = 7.4, zm = 7.9;   // za 내 자리 · zm 미추 자리(왼쪽 창가)
   const look = (k, sec = 0) => { W.from = W.look; W.to = typeof k === "string" ? LOOK[k] : k; W.lt = 0; W.ld = sec; if (!sec) W.look = W.to; };
   const M0 = () => michu?.root.position ?? new THREE.Vector3(0, FL, 7);
@@ -150,6 +161,9 @@ export async function play(o = {}) {
     both: { p: [0.98, 1.12, 8.05], p2: [0.94, 1.08, 7.75], a: [-1.0, 0.90, 7.62], h: 1.14, w: 1.5, dur: 16, f: 2.0 },
     solo: { p: [0.72, 1.02, 8.32], p2: [0.62, 0.98, 8.14], a: [-1.0, 0.75, 7.9], h: 0.86, w: 1.15, dur: 16, f: 1.8 },   // 아직 모습을 안 정했으면: 맞은편에 앉은 내 눈으로 미추만 봐요
     window: { p: [0.80, 1.26, 9.15], p2: [0.62, 1.30, 8.75], a: [-1.7, 0.88, 7.0], h: 1.5, w: 2.5, dur: 9, f: 2.7 },
+    glass: { p: [0.02, 1.36, 7.62], p2: [-0.06, 1.35, 7.50], a: [-1.43, 1.25, 7.4], h: 0.98, w: 2.36, dur: 8, f: 1.5, m: { a: [-1.43, 1.27, 8.04], p: [-0.10, 1.34, 8.12], p2: [-0.16, 1.33, 8.06], w: 1.1, h: 0.86 } },   // 김 서린 창 바로 앞: 내 손으로 닦아요
+    door: { p: [-1.06, 1.24, 8.3], p2: [-0.94, 1.18, 7.9], a: [1.02, 0.66, 5.0], fov: 50, dur: 7, f: 3.2, m: { p: [-0.86, 1.34, 9.1], p2: [-0.74, 1.28, 8.7], a: [1.0, 0.52, 4.95] } },
+    out: { p: [-0.94, 1.18, 7.9], p2: [0.55, 1.05, 5.7], a: [1.15, 0.66, 4.95], a2: [2.4, 0.85, 4.9], fov: 50, dur: 3.4, f: 2.6 },
     wave: { p: [0.72, 1.30, 9.0], p2: [0.45, 1.28, 8.6], a: [-2.6, 1.15, 6.3], fov: 48, dur: 4, f: 2.7 },
     sky: { p: [6.2, 5.0, 36], p2: [8.0, 10.5, 47], a: [-8, 2.2, -34], a2: [-10, 1.0, -46], fov: 46, dur: 7, ext: 1 },
     sad: { p: [0.30, 0.90, 8.75], p2: [0.20, 0.86, 8.62], a: [-1.0, 0.72, 7.98], h: 0.74, w: 0.86, dur: 10 },
@@ -169,15 +183,49 @@ export async function play(o = {}) {
     const K = W.look, LX = S.LUX, tree = 0.5 + 0.5 * Math.sin(W.pos * 0.31) * Math.sin(W.pos * 0.083 + 1) + 0.25 * Math.sin(W.pos * 1.07), fl = mix(0.42, 1.08, sst((tree - 0.18) / 0.42));   // 기둥과 집이 해를 가렸다 비켜요
     LX.uFm.value.set(K.fm[0] * W.flick, K.fm[1] * W.flick, K.fm[2] * W.flick, K.fm[3] * W.flick); S.V.lampM.color.setScalar(K.tube * W.flick + 0.004); LX.uSun.value.w = K.sunW * fl; LX.uSunC.value.set(...K.sunC); { const h = W.ext ? [1, 0.94, 0.86] : K.hc, g = W.ext ? [1, 0.72, 0.42] : K.sc; S.hemi.color.setRGB(h[0], h[1], h[2]); S.sun.color.setRGB(g[0], g[1], g[2]); } S.hemi.intensity = W.ext ? 1.75 : K.hemi; S.sun.intensity = W.ext ? mix(6, 5, K.grayOut) : K.sun * mix(0.7, 1, fl);
     const m = M0(), br = 1 + 0.05 * Math.sin(t * 9.1) + 0.04 * Math.sin(t * 5.3), on = michu?.root.visible && !W.ext ? W.lit : 0; LX.uLamp.value.set(m.x, m.y + 0.22, m.z, K.lamp * br * on); pl.position.set(m.x + (c.position.x - m.x) * 0.22, m.y + 0.30, m.z + (c.position.z - m.z) * 0.22); pl.intensity = K.pl * br * on;
-    S.cabin.visible = !W.ext; if (ext) { ext.visible = W.ext; if (W.ext) onRails(); } if (michu) michu.root.visible = W.seen && !W.ext; if (av) av.visible = W.avOn && !W.ext;
-    const P = film.P; for (const k of ["exposure", "bloom", "vol", "fog", "out", "grayIn", "grayOut", "ring", "mist", "cool", "vig", "sat", "aperture", "fogC"]) P[k] = K[k]; P.r = W.r ?? K.r; P.ring = W.ring || 0; P.box = W.ext ? 0 : 1; P.focus = n.f; if (W.ext) { P.aperture = 0; P.vol = 0; P.mist = 0; P.bloom = 0.95; P.exposure = 1.2; P.out = mix(1.25, 0.8, K.grayOut * (1 - sst((P.r - 6) / 50))); } P.center.set(m.x, m.y + 0.25, m.z); return o.skip?.() ? true : film.render(c, dt);   // skip: 시험할 때 그리지 않고 시간만 보내요
+    S.cabin.visible = !W.ext; if (ext) { ext.visible = W.ext; if (W.ext) onRails(); } if (michu) michu.root.visible = W.seen && !W.ext; if (av) av.visible = W.avOn && !W.ext && cam.s !== SH.glass; gulls?.tick(dt);
+    const P = film.P; for (const k of ["exposure", "bloom", "vol", "fog", "out", "grayIn", "grayOut", "ring", "mist", "cool", "vig", "sat", "aperture", "fogC"]) P[k] = K[k]; P.r = W.r ?? K.r; P.ring = W.ring || 0; P.box = W.ext ? 0 : 1; P.focus = n.f; if (W.ext) { P.aperture = 0; P.vol = 0; P.mist = 0; P.bloom = 0.95; P.exposure = 1.2; P.out = mix(1.25, 0.8, K.grayOut * (1 - sst((P.r - 6) / 50))); } P.center.set(m.x, m.y + 0.25, m.z); P.frost = W.ext ? 0 : W.frost; P.white = W.white; if (W.sun) LX.uSun.value.set(W.sun[0], W.sun[1], W.sun[2], W.sun[3] * W.white); if (W.door) { pl.position.set(1.25, FL + 1.5, 4.9); pl.intensity = 7 * W.white; pl.distance = 9; } return o.skip?.() ? true : film.render(c, dt);   // skip: 시험할 때 그리지 않고 시간만 보내요
   }
   function tick(t1) {
     raf = requestAnimationFrame(tick); const dt = Math.min(0.06, Math.max(0.001, (t1 - last) / 1000)); last = t1; if (W.pause || document.hidden || !T) return; clock += dt;
     W.lt += dt; if (W.ld && W.lt < W.ld) W.look = mixLook(W.from, W.to, sst(W.lt / W.ld)); else if (W.look !== W.to) W.look = W.to; if (W.rA) { W.rA.t += dt; const a = W.rA, k = clamp(a.t / a.d); W.r = a.a * Math.pow(a.b / a.a, a.ease ? sst(k) : k); W.ring = a.ring * Math.sin(Math.PI * Math.min(1, k * 1.02)) ** 0.5; if (k >= 1) { W.ring = 0; W.rA = null; a.res?.(); } }
-    const end = T.len - 150, far = end - W.pos; W.v += ((far < 240 ? Math.max(0.5, far / 26) : W.want) - W.v) * Math.min(1, dt * 0.9); W.pos = Math.min(end, W.pos + W.v * dt);
-    michu?.tick(dt, clock); if (av && W.avOn) { animateAvatar(av, clock, dt, false, true, 0); const u = av.userData, k = 1 - Math.exp(-dt * 5); W.hx += (W.hxTo - W.hx) * k; W.hy += (W.hyTo - W.hy) * k; u.head.rotation.y = u.head.rotation.y * 0.25 + W.hx; u.head.rotation.x += W.hy; u.knees?.forEach((n, i) => { n.rotation.x += Math.sin(clock * 2.3 + i * 2.6) * 0.20 * W.swingLeg; }); }
+    const end = T.len - 150, far = end - W.pos; W.v += ((W.stop ? -0.4 : far < 240 ? Math.max(0.5, far / 26) : W.want) - W.v) * Math.min(1, dt * 0.9); if (W.v < 0) W.v = 0; for (const k of ["frost", "white"]) W[k] += (W[`${k}To`] - W[k]) * Math.min(1, dt * 3.2); glass?.tick(dt);
+    RS.rail({ v: W.v * 1.3, dt, line: "line1", near: 999, vol: (W.ext ? 0.5 : 0.8) * (box.classList.contains("off") ? 1 : 0.55) }); W.pos = Math.min(end, W.pos + W.v * dt);
+    michu?.tick(dt, clock); if (av && W.walk) { const w = W.walk; w.t += dt; const k = clamp(w.t / w.d); av.position.set(mix(w.a[0], w.b[0], k), FL, mix(w.a[1], w.b[1], k)); animateAvatar(av, clock, dt, w.t > 0 && k < 1, false, w.t > 0 ? 1 : 0); } else if (av && W.avOn) { animateAvatar(av, clock, dt, false, true, 0); const u = av.userData, k = 1 - Math.exp(-dt * 5); W.hx += (W.hxTo - W.hx) * k; W.hy += (W.hyTo - W.hy) * k; u.head.rotation.y = u.head.rotation.y * 0.25 + W.hx; u.head.rotation.x += W.hy; u.knees?.forEach((n, i) => { n.rotation.x += Math.sin(clock * 2.3 + i * 2.6) * 0.20 * W.swingLeg; }); }
     T.tick(W.pos, W.v, dt, S.camera.fov);
+  }
+  // ── 창밖과 하늘을 나는 갈매기 떼: 몸통 하나에 두 마디 날개 ──
+  let gulls = null, glass = null;
+  function flock(n = 9) {
+    const root = new THREE.Group(), mt = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), tint = (g, f) => { const P = g.attributes.position, C = new Float32Array(P.count * 3), c = new THREE.Color(), v = new THREE.Vector3(); for (let i = 0; i < P.count; i++) { f(v.fromBufferAttribute(P, i), c); c.toArray(C, i * 3); } g.setAttribute("color", new THREE.BufferAttribute(C, 3)); g.deleteAttribute("uv"); return g; };
+    const body = new THREE.SphereGeometry(1, 12, 10); { const P = body.attributes.position; for (let i = 0; i < P.count; i++) { let x = P.getX(i), y = P.getY(i), z = P.getZ(i); const k = z > 0 ? 1 - 0.75 * z ** 1.6 : 1 - 0.30 * z * z; x *= 0.078 * k; y *= 0.070 * k; z = z > 0 ? z * 0.30 : z * 0.24; if (z < -0.13) { y += 0.018; } P.setXYZ(i, x, y, z); } body.computeVertexNormals(); } mt.emissive.set(0xffffff); mt.emissiveIntensity = 0.16; tint(body, (v, c) => (v.z < -0.215 ? c.set(0xf0b53c) : v.z > 0.24 ? c.set(0x3a3f44) : c.set(0xffffff)));   // 앞(-z)은 노란 부리, 꼬리 끝은 까맣게
+    const quad = (pts, f) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pts.flat(), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals(); g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(8), 2)); return tint(g, f); };
+    const list = []; for (let k = 0; k < n; k++) { const g = new THREE.Group(), b = new THREE.Mesh(body, mt); g.add(b); const wings = [-1, 1].map((s) => { const a = new THREE.Group(), o2 = new THREE.Group(), gray = (v, c) => c.set(0xb9c2c9), tip = (v, c) => c.set(Math.abs(v.x) > 0.2 ? 0x23272b : 0xaeb8c0); a.add(new THREE.Mesh(quad([[0, 0, -0.08], [s * 0.34, 0, -0.14], [s * 0.34, 0, 0.05], [0, 0, 0.12]], gray), mt)); o2.position.x = s * 0.34; o2.add(new THREE.Mesh(quad([[0, 0, -0.14], [s * 0.40, 0, 0.02], [s * 0.38, 0, 0.07], [0, 0, 0.05]], tip), mt)); a.add(o2); a.position.set(s * 0.05, 0.03, 0); g.add(a); return [a, o2, s]; }); root.add(g); list.push({ g, wings, x: Math.sin(k * 2.4) * 2.1 * (0.5 + k / n), y: Math.cos(k * 1.7) * 0.8, z: k * 0.95 - n * 0.45, ph: k * 1.9, sp: 5.2 + (k % 3) * 0.8 }); }
+    root.visible = false; let t = 0, P0 = [0, 0, 0], V = [0, 0, 0], sc = 1;
+    return { root, fly(p, v, s = 1, count = n) { P0 = p; V = v; sc = s; t = 0; root.visible = true; list.forEach((q, i) => { q.g.visible = i < count; }); }, rest() { root.visible = false; }, tick(dt) { if (!root.visible) return; t += dt; for (const q of list) { const gl = Math.sin(clock * 0.5 + q.ph) > 0.35 ? 0.25 : 1, w = clock * q.sp + q.ph, a = Math.sin(w) * 0.52 * gl + 0.10; q.g.position.set(P0[0] + V[0] * t + (q.x + Math.sin(clock * 0.7 + q.ph) * 0.25) * sc, FL + P0[1] + V[1] * t + (q.y + Math.sin(w - 1.2) * 0.05 * gl + Math.sin(clock * 0.9 + q.ph) * 0.2) * sc, P0[2] + V[2] * t + q.z * sc); q.g.scale.setScalar(sc * 0.95); q.g.rotation.set(0, Math.atan2(-V[0], -V[2] || 1e-4), Math.sin(clock * 0.6 + q.ph) * 0.2); for (const [A, O, s] of q.wings) { A.rotation.z = s * a; O.rotation.z = s * (Math.sin(w - 0.9) * 0.5 * gl - 0.12); } } }, free() { body.dispose(); mt.dispose(); root.traverse((m) => m.geometry?.dispose()); root.removeFromParent(); } };
+  }
+
+  // ── 김 서린 창을 내 손으로 닦기 ──
+  const GL = { z0: 6.12, z1: 8.68, y0: 0.83, y1: 1.69 };   // 창유리 두 장의 자리(칸 좌표 z, 바닥에서 잰 높이 m)
+  function makeGlass() {
+    const PX = coarse() ? 180 : 250, w = Math.round((GL.z1 - GL.z0) * PX), h = Math.round((GL.y1 - GL.y0) * PX), c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); x.fillStyle = "#000"; x.fillRect(0, 0, w, h); const tex = new THREE.CanvasTexture(c); tex.generateMipmaps = false; tex.minFilter = THREE.LinearFilter; film.P.mask = tex; film.P.glass = [GL.z0, 1 / (GL.z1 - GL.z0), FL + GL.y0, 1 / (GL.y1 - GL.y0)];
+    const NX = 30, NY = 9, hit = new Uint8Array(NX * NY), R = 0.105, drips = []; let seen = null, run = 0, full = 0, squeak = 0;
+    const cell = (i) => [GL.z0 + ((i % NX) + 0.5) / NX * (GL.z1 - GL.z0), GL.y0 + (Math.floor(i / NX) + 0.5) / NY * (GL.y1 - GL.y0)], pane = (z) => Math.abs(z - 7.4) > 0.09 && z > 6.2 && z < 8.6;
+    const view = () => { const v = new THREE.Vector3(); seen = []; for (let i = 0; i < NX * NY; i++) { const [z, y] = cell(i); if (!pane(z)) continue; v.set(-1.43, FL + y, z).project(S.camera); if (Math.abs(v.x) < 0.94 && v.y < 0.94 && v.y > -0.72) seen.push(i); } };
+    const rub = (a, b) => { const X = (z) => (z - GL.z0) * PX, Y = (y) => (GL.y1 - y) * PX; x.strokeStyle = "rgba(255,255,255,.82)"; x.lineCap = "round"; x.lineWidth = R * 2 * PX; x.beginPath(); x.moveTo(X(a[0]), Y(a[1])); x.lineTo(X(b[0]) + 0.01, Y(b[1])); x.stroke(); x.strokeStyle = "rgba(255,255,255,.35)"; x.lineWidth = R * 2.5 * PX; x.stroke(); tex.needsUpdate = true;
+      for (let i = 0; i < hit.length; i++) if (!hit[i]) { const [z, y] = cell(i), ux = b[0] - a[0], uy = b[1] - a[1], k = clamp(((z - a[0]) * ux + (y - a[1]) * uy) / (ux * ux + uy * uy || 1)); if (Math.hypot(z - a[0] - ux * k, (y - a[1] - uy * k) * 1.1) < R * 1.05) hit[i] = 1; }
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]); run += L; if (run > 0.16) { run = 0; const pan = clamp((7.4 - b[0]) * 0.6, -0.8, 0.8); try { window.IncheonSound?.play?.("wipe", { v: clamp(L * 9), pan }); if (++squeak % 5 === 3) window.IncheonSound?.play?.("squeak", { pan }); } catch { /* 소리 없이도 */ } if (drips.length < 9 && Math.random() < 0.55) drips.push({ x: X(b[0]) + (Math.random() - 0.5) * R * PX, y: Y(b[1]) + R * PX * 0.9, v: (0.05 + Math.random() * 0.12) * PX, e: Y(b[1]) + R * PX + (0.08 + Math.random() * 0.3) * PX, r: (0.006 + Math.random() * 0.006) * PX }); } };
+    return { rub, view, tex, get share() { if (!seen?.length) view(); return seen.length ? seen.filter((i) => hit[i]).length / seen.length : 0; }, clear() { full = 1; }, tick(dt) { let ch = false; for (let i = drips.length - 1; i >= 0; i--) { const d = drips[i]; d.y += d.v * dt * (0.5 + Math.abs(Math.sin(d.y * 0.11))); x.fillStyle = "rgba(255,255,255,.75)"; x.beginPath(); x.arc(d.x + Math.sin(d.y * 0.07) * 0.8, d.y, d.r, 0, 7); x.fill(); ch = true; if (d.y > d.e || d.y > h) drips.splice(i, 1); } if (full > 0 && full < 2) { full += dt * 1.4; x.fillStyle = `rgba(255,255,255,${clamp(dt * 6)})`; x.fillRect(0, 0, w, h); ch = true; } if (ch) tex.needsUpdate = true; }, free() { tex.dispose(); film.P.mask = null; } };
+  }
+  /** 다 닦을 때까지 기다려요. 손을 안 대면 9초 뒤에 저절로 닦여요(글쇠: 스페이스·엔터) */
+  async function wipe() {
+    const pad = document.createElement("div"); pad.className = "arrive-wipe"; pad.tabIndex = 0; pad.setAttribute("role", "button"); pad.setAttribute("aria-label", "김 서린 창문 닦기. 스페이스를 누르면 저절로 닦여요"); pad.innerHTML = `<span class="arrive-hand" aria-hidden="true">🖐️</span>`; el.append(pad); const hand = pad.firstChild, cam3 = S.camera; glass.view();
+    const at = (e) => { const v = new THREE.Vector3((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2, 0.5).unproject(cam3).sub(cam3.position), k = (-1.43 - cam3.position.x) / v.x; return k > 0 ? [cam3.position.z + v.z * k, cam3.position.y + v.y * k - FL] : null; }; let lastP = null, idle = 0, auto = -1, done = false, t0 = performance.now();
+    const go = (e) => { const list = e.getCoalescedEvents?.() || [e]; for (const q of list.length ? list : [e]) { const p = at(q); if (!p) continue; glass.rub(lastP || p, p); lastP = p; } idle = 0; hand.classList.add("off"); };
+    pad.addEventListener("pointerdown", (e) => { try { pad.setPointerCapture(e.pointerId); } catch { /* 괜찮아요 */ } lastP = null; go(e); }); pad.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" || e.buttons) go(e); }); for (const k of ["pointerup", "pointercancel", "pointerleave"]) pad.addEventListener(k, () => { lastP = null; }); pad.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); if (auto < 0) auto = 0; } }); setTimeout(() => pad.focus({ preventScroll: true }), 50);
+    const mid = innerWidth / innerHeight < 0.9 ? 8.04 : 7.4, half = innerWidth / innerHeight < 0.9 ? 0.5 : 1.12, path = (k) => [mid + half * Math.cos(k * Math.PI * 5), 1.60 - 0.62 * k + Math.sin(k * 40) * 0.03];
+    while (!done) { await or(wait(40)); ck(); const now2 = performance.now(), dt = Math.min(0.1, (now2 - t0) / 1000); t0 = now2; idle += dt; if (auto < 0 && idle > 9) auto = 0; if (auto >= 0) { hand.classList.add("off"); const a = path(auto); auto = Math.min(1, auto + dt / 3); glass.rub(a, lastP = path(auto)); } const mz = M0().z; if (lastP && Math.abs(lastP[0] - mz) > 0.12) { const s2 = lastP[0] > mz ? -1 : 1; michu?.turn(Math.PI / 2 + s2 * 0.85).look(-s2 * 0.3, clamp((lastP[1] - 1.2) * 1.2, -0.3, 0.5)); } const sh = glass.share; W.frostK = clamp(sh / 0.5); W.look = W.from = W.to = mixLook(LOOK.fog, WARM, W.frostK); michu?.mood(sh > 0.3 ? "glad" : "normal"); if (sh > 0.52 || auto >= 1) done = true; }
+    pad.remove();
   }
   const ripple = (a, b, d, ring = 1.2) => new Promise((res) => { W.rA = { a, b, d, t: 0, ring, res }; });
   /** 한 덩어리로 지은 열차를 칸마다 나눠요: 굽은 선로에서 칸마다 꺾여 달리게 */
@@ -198,7 +246,7 @@ export async function play(o = {}) {
     const Tr = window.IncheonTransit; if (!Tr?.stage) throw new Error("전철이 아직 없어요"); const L = (Tr.lines || []).find((l) => l.id === "line1"), i0 = L.stations.findIndex((s) => s[0] === "도원"), i1 = L.stations.findIndex((s) => s[0] === "인천"), sky = { ...(window.IncheonSky?.look?.("clear") || {}), ...SKY };
     T = await Tr.stage($(".arrive-stage"), i0, i1, { sky, fill: 0, empty: () => true, off: () => quit }); if (!T) throw new Error("다른 차에 타고 있어요"); S = T.C.stage(); film = makeFilm(S);     const zs = T.C.seats().filter((q) => q.x < 0 && Math.abs(q.z - 7.5) < 2).map((q) => q.z).sort((a, b) => a - b); if (zs.length > 4) { const k = zs.length >> 1; za = zs[k]; zm = zs[k] + 0.50; }
     for (const k of ["both", "sad", "solo"]) for (const f of ["p", "p2", "a"]) SH[k][f] = [SH[k][f][0], SH[k][f][1], SH[k][f][2] + (k === "both" ? (za + zm) / 2 - 7.65 : zm - 7.9)];
-    pl = new THREE.PointLight(0xffdcae, 0, 5, 2); S.scene.add(pl); michu = makeMichu(); S.scene.add(michu.root); michu.root.visible = false; W.seen = false;
+    pl = new THREE.PointLight(0xffdcae, 0, 5, 2); S.scene.add(pl); michu = makeMichu(); S.scene.add(michu.root); michu.root.visible = false; W.seen = false; gulls = flock(); S.scene.add(gulls.root); glass = makeGlass();
     ext = coaches(S.V.makeTrain({ id: "line1", color: L.color, cars: 10, view: "out", names: L.stations.map((s) => s[0]), now: i0, dest: "인천", num: 117, near: 0 }).group, S.V.CARS_L("line1")); S.litAll(ext, 3); ext.visible = false; S.scene.add(ext);
     S.scene.background = new THREE.Color(0xe9b98a); T.C.film(shoot); last = performance.now(); raf = requestAnimationFrame(tick);
   }
@@ -214,25 +262,25 @@ export async function play(o = {}) {
 
   let ok = false, returning = false;
   try {
-    window.IncheonSound?.setScene?.("arrival"); window.IncheonSound?.ambience?.("기차가 철길을 달리는 소리");
+    scene("arrival"); try { window.IncheonSound?.preload?.("arrival", "arrival_fog", "arrival_wave"); } catch { /* 음악 없이도 괜찮아요 */ }
     const made = build().catch((e) => { console.warn("첫 인트로의 전철을 세우지 못했어요", e); W.flat = true; }); await or(Promise.race([made, wait(26000)])); ck(); if (!film) { W.flat = true; T = null; }
-    if (W.flat) { el.classList.add("flat"); $(".arrive-dark").classList.add("gone"); $(".arrive-stage").style.backgroundImage = `url("${new URL("./assets/story/scene-opening.jpg", document.baseURI).href}")`; face("normal"); }
+    if (W.flat) { window.IncheonSound?.ambience?.("기차가 철길을 달리는 소리"); el.classList.add("flat"); $(".arrive-dark").classList.add("gone"); $(".arrive-stage").style.backgroundImage = `url("${new URL("./assets/story/scene-opening.jpg", document.baseURI).href}")`; face("normal"); }
     else {
       // 1. 노을 속을 달리는 전철
-      await warm(12); W.cine = true; look("gold"); W.pos = 2060; W.v = W.want = 15; film.q.n = -60; film.q.sum = 0; const real = Boolean(T.C.rail?.()); W.real = real; shot(real ? "pass" : "doze"); $(".arrive-dark").classList.add("gone"); sfx("whoosh"); const c1 = cap("<b>1</b>경인선, 인천행 전철", 4300); await rest(4500); await c1;
-      if (real) { shot("chase"); W.pos = 2330; await rest(3700); }
+      await warm(12); W.cine = true; look("gold"); W.pos = 2060; W.v = W.want = 15; film.q.n = -60; film.q.sum = 0; const real = Boolean(T.C.rail?.()); W.real = real; shot(real ? "pass" : "doze"); $(".arrive-dark").classList.add("gone"); if (real) RS.pass({ sec: 5.4, side: -1, cars: 10, vol: 0.55, out: true }); const c1 = cap("<b>1</b>경인선, 인천행 전철", 4300); await rest(4500); await c1;
+      if (real) { shot("chase"); W.pos = 2330; gulls?.fly([-1.5, 5.6, 14], [-0.5, 0.15, -3.4], 1.5); await rest(3700); gulls?.rest(); }
       // 2. 햇살이 쓸고 지나가는 빈 칸
       W.pos = 2200; W.want = 11; shot("seats"); await cap("노을이 따뜻해서 깜빡 잠이 들었어요.", 3600); await lids("half", 820); shot("doze"); await lids("", 900); await lids("shut", 1400);
       // 3. 눈을 떠 보니 안개와 어둠
-      window.IncheonSound?.duck?.(true); look("dark"); W.look = LOOK.dark; W.pos = 2240; W.want = 7; shot("aisle"); michu.place(0.12, FL, 26.5, Math.PI); michu.mood("normal"); W.seen = true; await rest(900); await lids("half", 800); await lids("shut", 380); await lids("", 500); const c2 = cap("어…? 창밖이 온통 안개예요.", 2600); W.flick = 1; await rest(900);
+      scene("arrival_fog", 0.7); look("dark"); W.look = LOOK.dark; W.pos = 2240; W.want = 7; shot("aisle"); michu.place(0.12, FL, 26.5, Math.PI); michu.mood("normal"); W.seen = true; await rest(900); await lids("half", 800); await lids("shut", 380); await lids("", 500); const c2 = cap("어…? 창밖이 온통 안개예요.", 2600); W.flick = 1; await rest(900);
       // 작은 불빛이 통통
-      const step = (x, z, h = 0.15, t = 0.40) => michu.hop([x, FL, z], { h, t, anti: 0.10, onLand: () => { sfx("blip"); cam.shk = Math.max(cam.shk, clamp(1.4 - (z - 5) * 0.16, 0, 0.9)); } });
+      let hopN = 0; const step = (x, z, h = 0.15, t = 0.40) => michu.hop([x, FL, z], { h, t, anti: 0.10, onLand: () => { try { window.IncheonSound?.play?.("tong", { k: [0, 2, 4, 7, 9][hopN++ % 5] }); } catch { /* 소리 없이도 괜찮아요 */ } cam.shk = Math.max(cam.shk, clamp(1.4 - (z - 5) * 0.16, 0, 0.9)); } });
       for (const [x, z] of [[0.05, 24.4], [-0.08, 22.3], [0.06, 20.2], [-0.05, 18.2], [0.08, 16.3], [-0.06, 14.5]]) { await or(step(x, z)); ck(); } await c2;
       W.cine = false; michu.turn(Math.PI - 0.95).look(0.9, 0.1); await rest(650); michu.turn(Math.PI + 0.95).look(-0.9, 0.1); await rest(700); const s1 = say("normal", "분명 이 칸인데… 어디 있지?", { auto: 1 }); michu.turn(Math.PI - 0.6).look(0.6, -0.4); await rest(900); michu.turn(Math.PI + 0.5).look(-0.7, 0.3); await s1;
       michu.turn(Math.PI).look(0, 0.5); await rest(260); michu.mood("surprised"); sting("surprised"); michu.hop(null, { h: 0.24, t: 0.34, anti: 0 }); await rest(700); michu.mood("glad");
       for (const [x, z] of [[0.03, 12.6], [-0.03, 10.9], [0.03, 9.4], [0, 8.2], [0, 7.45]]) { await or(step(x, z, 0.19, 0.27)); ck(); }
     }
-    look("near", 0.8); shot("found", 0.7); michu?.turn(toCam(M0(), 6.1, 0.22)); await rest(W.flat ? 200 : 500); michu?.hop(null, { h: 0.12, t: 0.30 }); window.IncheonSound?.duck?.(false);
+    look("near", 0.8); shot("found", 0.7); michu?.turn(toCam(M0(), 6.1, 0.22)); await rest(W.flat ? 200 : 500); michu?.hop(null, { h: 0.12, t: 0.30 }); scene("arrival", 1.2);
     await say("glad", "찾았다! 너, 내 불빛이 보이는구나!", { big: true });
     michu?.tip(1.2); await say("smile", "나는 미추! 사람들이 잊어버린 기억을 지키는 등불지기야.");
 
@@ -248,7 +296,7 @@ export async function play(o = {}) {
       tk.classList.add("off");
       if (!o.preview) {
         michu?.arms(2.4, 0.4).glow(1.25); const has = Boolean(o.avatar?.()), q = await choose("smile", "안개 때문에 네 얼굴이 흐릿해. 내가 불빛으로 비춰 볼까?", has ? [["edit", "내 모습 바꾸기"], ["keep", "지금 모습 그대로"]] : [["edit", "내 모습 정하기", "머리·옷·소품을 골라요"], ["keep", "이따가 할래"]]); michu?.arms().glow(1);
-        if (q === "edit") { W.pause = true; el.style.visibility = "hidden"; try { await or(Promise.resolve(o.editor?.())); } catch (e) { console.warn(e); } el.style.visibility = ""; last = performance.now(); W.pause = false; ck(); }
+        if (q === "edit") { W.pause = true; RS.railOff(); el.style.visibility = "hidden"; try { await or(Promise.resolve(o.editor?.())); } catch (e) { console.warn(e); } el.style.visibility = ""; last = performance.now(); W.pause = false; ck(); }
       }
       // 5. 나란히 앉아요
       const known = Boolean(myAvatar().code), pair = known ? "both" : "solo";   // 모습을 정한 뒤에만 내가 화면에 나와요
@@ -258,28 +306,38 @@ export async function play(o = {}) {
       // 6. 창밖의 안개
       if (S) { shot("window", 1.8); W.pos = Math.max(W.pos, 2330); michu.turn(0.35).mood("worried"); av && (av.rotation.y = Math.PI / 2 + 0.38); W.hxTo = 0.62; } await rest(S ? 1100 : 100);
       await say("worried", "그런데 창밖을 봐. 아무도 궁금해하지 않으면, 동네의 기억은 이렇게 안개에 덮여 버려.");
-      // 색이 돌아오는 물결
-      await say("normal", "하지만, 내 불씨를 크게 피우면…!", { auto: 1 });
-      if (S) {
-        shot("wave", 0.8); michu.turn(1.3).mood("glad").arms(2.7, 2.7).glow(1.5); michu.bump(5); sfx("riser"); await rest(900); michu.hop(null, { h: 0.26, t: 0.5 }); await rest(330); sfx("unlock"); window.IncheonSound?.duck?.(false); cam.shk = 0.8; look({ ...LOOK.gold, fog: 1, grayIn: 0.85, grayOut: 1, r: 1.2, mist: 0.2 }, 1.0); ripple(1.2, 22, 1.7, 1.5); act(2); await rest(1750);
-        W.pos = 2400; W.v = 13; W.want = 13; if (W.real) shot("sky"); ripple(9, 640, 3.6, 1.2); await rest(2300); $(".arrive-title").classList.add("on"); const c3 = cap("안개가 걷히면, 이런 빛깔이야.", 3900); await rest(4300); $(".arrive-title").classList.remove("on"); await c3; await rest(200);
-        sfx("whoosh"); ripple(640, 2.2, 1.7, 0.3); await rest(900); look("fog", 1.1); W.want = 9; shot("sad"); W.r = null; W.rA = null; W.ring = 0; michu.arms().glow(0.62).mood("sad").turn(Math.PI / 2 - 0.1); av && (av.rotation.y = Math.PI / 2 - 0.12); W.hxTo = -0.55; await rest(700);
+      // 김 서린 창을 내 손으로 닦아요 → 색이 돌아오는 물결
+      if (!S) await say("normal", "하지만, 내 불씨를 크게 피우면…!", { auto: 1 });
+      else {
+        W.frost = W.frostTo = 1; W.hxTo = 0; shot("glass", 1.5); W.pos = 2618; W.v = W.want = 2.2; michu.place(-1.20, FL + 0.80, innerWidth / innerHeight < 0.9 ? 7.70 : 7.4, -Math.PI / 2).mood("normal").look(0, 0.2); gulls?.fly([-7.5, 2.6, 9.5], [0.1, 0.02, -0.55], 1.0, 6); await rest(1300); michu.turn(1.1);
+        await say("normal", "유리에 김이 잔뜩 서렸네. 창을 손으로 쓱쓱 닦아 줄래? 내가 불빛을 보탤게!"); michu.turn(0.75).arms(2.3, 2.3).glow(1.25); capEl.innerHTML = "손으로 창을 쓱쓱 문질러요"; srEl.textContent = "김 서린 창을 닦아요"; capEl.classList.add("on"); await wipe(); capEl.classList.remove("on");
+        // 다 닦으면: 빛깔이 터져 나와요
+        glass.clear(); michu.turn(1.25).mood("glad").arms(2.7, 2.7).glow(1.5); michu.bump(5); sfx("riser"); await rest(420); michu.hop(null, { h: 0.26, t: 0.5 }); scene("arrival_wave", 0.3); sfx("unlock"); cam.shk = 0.8; look({ ...LOOK.gold, fog: 1, grayIn: 0.6, grayOut: 1, r: 1.2, mist: 0.2 }, 0.8); ripple(1.2, 22, 1.5, 1.5); act(2); await rest(1700); W.frost = W.frostTo = 0;
+        W.pos = Math.min(W.pos, 2400); W.v = 13; W.want = 13; gulls?.fly([-3.5, 8.2, 22], [-0.9, 0.35, -4.2], 1.7); if (W.real) shot("sky"); ripple(9, 640, 3.6, 1.2); await rest(2300); $(".arrive-title").classList.add("on"); const c3 = cap("안개가 걷히면, 이런 빛깔이야.", 3900); await rest(4300); $(".arrive-title").classList.remove("on"); await c3; await rest(200); gulls?.rest();
+        sfx("whoosh"); ripple(640, 2.2, 1.7, 0.3); scene("arrival_fog", 1.2); michu.place(-1.0, FL + SEAT, zm, Math.PI / 2); await rest(900); look("fog", 1.1); W.want = 9; shot("sad"); W.r = null; W.rA = null; W.ring = 0; michu.arms().glow(0.62).mood("sad").turn(Math.PI / 2 - 0.1); av && (av.rotation.y = Math.PI / 2 - 0.12); W.hxTo = -0.55; await rest(700);
       }
-      await say("sad", "휴… 내 작은 불씨로는 잠깐뿐이야."); michu?.glow(1);
+      await say("sad", "휴… 내 작은 불씨로는 잠깐뿐이야."); michu?.glow(1); scene("arrival", 1.4);
       shot(pair, 1.2); michu?.turn(known ? 1.72 : 1.38); W.hxTo = -0.35;
       const go = await choose("normal", `숨은 불씨 다섯 개를 모으면 인천 전체를 비출 수 있어. ${call(name)}, 같이 찾아 줄래?`, [["y", "좋아, 같이 가자!"], ["h", "내가 할 수 있을까?"]]);
       michu?.mood("happy").glow(1.3).hop(null, { h: 0.20, t: 0.36 }); michu?.hop(null, { h: 0.14, t: 0.30 }); act(go === "y" ? 8 : 7); sting("happy"); await rest(S ? 700 : 0);
       await say("happy", go === "y" ? "역시! 궁금해하는 마음이 세상에서 제일 밝은 불빛이거든." : "그럼! 궁금해하는 마음만 있으면 돼. 그게 세상에서 제일 밝은 불빛이거든."); michu?.glow(1.1);
       // 7. 도장 꾹
       if (!o.preview) { const m = await fill("mode", "smile", "자, 승차권 마지막 칸! 어떻게 다닐까?", [["map", "지도에서", "교실이나 집에서"], ["field", "직접 가서", "그 장소에서"]], o.mode); await o.setMode?.(m); } else tk.classList.remove("off");
-      hush(); tk.classList.add("show"); await rest(750); michu?.hop(null, { h: 0.2, t: 0.3 }); await rest(200); tk.classList.add("hit"); $(".arrive-stamp").classList.add("on"); await rest(150); sfx("stamp"); cam.shk = 1; act(0); await rest(1900); tk.classList.remove("show", "hit"); tk.classList.add("off"); sfx("page");
-      // 8. 인천역
-      look({ ...LOOK.gold, sunC: [3.2, 2.2, 1.3], exposure: 1.25 }, 3.2); W.hxTo = 0; sfx("chime"); michu?.look(0, 0.4).turn(known ? Math.PI / 2 : 1.38); await cap("“이번 역은 이 열차의 마지막 역, 인천. 인천역입니다.”", 3600); michu?.hop(null, { h: 0.18, t: 0.34 }); act(8); await say("happy", "다 왔다! 인천의 기억을 찾으러, 출발!", { auto: 1, big: true }); ok = true;
+      tk.classList.add("show"); { const k = type("smile", "마지막은 네가 직접! 도장을 꾹 찍어 줘."); el.classList.add("asking"); nextB.hidden = true; const b = document.createElement("button"); b.type = "button"; b.className = "arrive-press"; b.innerHTML = "여기를<br>꾹!"; b.setAttribute("aria-label", "출발 도장 찍기"); await rest(500); tk.append(b); b.focus({ preventScroll: true }); const hitB = new Promise((r) => b.addEventListener("click", r, { once: true })); await or(Promise.race([hitB, wait(8000)])); b.remove(); k.end(); el.classList.remove("asking"); ck(); } hush();
+      tk.classList.add("hit"); $(".arrive-stamp").classList.add("on"); michu?.hop(null, { h: 0.2, t: 0.3 }); await rest(150); sfx("stamp"); cam.shk = 1; act(0); await rest(1900); tk.classList.remove("show", "hit"); tk.classList.add("off"); sfx("page");
+      // 8. 인천역: 열차가 서고, 문이 열리고, 빛 속으로
+      look({ ...LOOK.gold, sunC: [3.2, 2.2, 1.3], exposure: 1.2 }, 3.0); W.hxTo = 0; W.stop = true; michu?.look(0, 0.4).turn(known ? Math.PI / 2 : 1.38); RS.jingle("last"); W.sun = S ? [-0.86, 0.30, -0.35, 1.1] : null; W.whiteTo = 0.8; await rest(S ? 900 : 200); await cap("“이번 역은 우리 열차의 마지막 역인 인천, 인천역입니다.”", 3400);
+      if (S) {
+        W.cine = false; W.v = Math.min(W.v, 1.2); shot("door"); michu.clear?.(); michu.place(0.86, FL, 5.35, 2.2).mood("glad").look(0, 0.1); const me0 = innerWidth / innerHeight < 0.9 ? [0.0, 5.75] : [-0.5, 5.55], me1 = [2.5, 4.78]; if (av) { av.rotation.y = Math.atan2(me1[0] - me0[0], me1[1] - me0[1]); W.walk = { t: -9e9, d: 1, a: me0, b: me0 }; } await rest(700); W.v = 0; await rest(350);
+        W.sun = [0.86, 0.36, -0.20, 1.5]; W.door = true; W.whiteTo = 1; RS.door(true); T.open = true; scene("arrival_wave", 0.5); await rest(1000); michu.turn(toCam(M0(), 7.8, -0.7)).hop(null, { h: 0.2, t: 0.34 });
+        const s2 = say("happy", "다 왔다! 인천의 기억을 찾으러, 출발!", { auto: 1, big: true }); await rest(1500); michu.turn(2.0); await s2; shot("out");
+        const out1 = async () => { for (const [x, z] of [[1.15, 5.15], [1.75, 4.92], [2.6, 4.85]]) { await michu.hop([x, FL, z], { h: 0.2, t: 0.32, anti: 0.05, onLand: () => { try { window.IncheonSound?.play?.("tong", { k: 7 }); } catch { /* 괜찮아요 */ } } }); } }; out1().catch(() => { /* 그만두면 멈춰요 */ }); if (av) W.walk = { t: -0.3, d: 2.7, a: me0, b: me1 }; await rest(1900); ok = true;
+      } else { sfx("chime"); michu?.hop(null, { h: 0.18, t: 0.34 }); await say("happy", "다 왔다! 인천의 기억을 찾으러, 출발!", { auto: 1, big: true }); ok = true; }
     }
     hush(); quiet(); tk.classList.add("off"); $(".arrive-veil").classList.add("on"); await wait(1500);
   } catch (e) { if (e !== STOP) console.warn("첫 인트로", e); }
-  quiet(); cancelAnimationFrame(raf); window.removeEventListener("keydown", onKey, true); el.classList.add("out"); window.IncheonSound?.ambience?.(null); window.IncheonSound?.duck?.(false); if (!ok || o.preview) window.IncheonSound?.setScene?.("title");
-  await wait(ok ? 60 : 420); michu?.clear(); if (av) { av.removeFromParent(); disposeAvatar(av); } if (S) { const LX = S.LUX; LX.uFm.value.set(1, 1, 1, 1); LX.uSunC.value.set(1.35, 1.22, 1); LX.uLamp.value.w = 0; S.V.lampM.color.setRGB(2.6, 2.6, 2.55); michu?.dispose(); pl?.removeFromParent(); ext?.traverse((m) => { if (m.isMesh) m.geometry.dispose(); }); ext?.removeFromParent(); film?.dispose(); S.scene.background = null; S.cabin.visible = true; S.camera.clearViewOffset(); S.camera.near = 0.05; T?.C.hide(); } document.body.classList.remove("arrive-open"); setTimeout(() => el.remove(), 850); busy = false;
+  quiet(); RS.stop(); cancelAnimationFrame(raf); window.removeEventListener("keydown", onKey, true); el.classList.add("out"); window.IncheonSound?.ambience?.(null); window.IncheonSound?.duck?.(false); if (!ok || o.preview) window.IncheonSound?.setScene?.("title");
+  await wait(ok ? 60 : 420); michu?.clear(); if (av) { av.removeFromParent(); disposeAvatar(av); } if (S) { const LX = S.LUX; LX.uFm.value.set(1, 1, 1, 1); LX.uSunC.value.set(1.35, 1.22, 1); LX.uLamp.value.w = 0; S.V.lampM.color.setRGB(2.6, 2.6, 2.55); michu?.dispose(); pl?.removeFromParent(); ext?.traverse((m) => { if (m.isMesh) m.geometry.dispose(); }); ext?.removeFromParent(); gulls?.free(); glass?.free(); film?.dispose(); S.scene.background = null; S.cabin.visible = true; S.camera.clearViewOffset(); S.camera.near = 0.05; T?.C.hide(); } document.body.classList.remove("arrive-open"); setTimeout(() => el.remove(), 850); busy = false;
   return { done: ok, returning, name };
 }
 window.IncheonArrival = { play };

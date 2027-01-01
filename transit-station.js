@@ -358,7 +358,7 @@ function runTrain(s, dt, here, on = here) {
   if (U.state === "wait") { T.visible = false; const left = (U.n ? 9 : 6) - U.t; led(s, dest, left > 4 ? `전역 출발 · 약 ${sec(left + 6)}초 뒤 도착` : `곧 도착해요 · ${far ? "급행 쪽 " : ""}노란 선 뒤로`, false); if (left <= 0) { U.state = "come"; U.t = 0; T.visible = true; if (here) cfg.onSound?.("arrive", { express: Boolean(ex), dest: ex ? ex.label : d.label }); } }
   else if (U.state === "come") { const k = Math.min(1, U.t / 6.5), e = 1 - (1 - k) ** 3; T.position.x = nav.XT - E.dir * 170 * (1 - e); led(s, dest, "열차가 들어오고 있어요", true); if (k >= 1) { U.state = "alight"; U.t = 0; if (!far) B.alight[s].forEach((w, j) => setTimeout(() => S && go(w), 450 + j * 700)); if (here) cfg.onSound?.("door"); } }
   else if (U.state === "alight") { led(s, dest, "내리는 사람이 먼저예요", false); if (U.t > 3.9) { U.state = "open"; U.t = 0; if (!far) for (const w of B.boarders[s]) w.hold = false; } }
-  else if (U.state === "open") { led(s, dest, ex ? `서는 역: ${ex.stops.slice(0, 4).join(" · ")}` : "문이 열렸어요 · 타는 중", false); if (U.t > 22) { U.state = "go"; U.t = 0; if (here) cfg.onSound?.("door"); } }
+  else if (U.state === "open") { led(s, dest, ex ? `서는 역: ${ex.stops.slice(0, 4).join(" · ")}` : "문이 열렸어요 · 타는 중", false); if (U.t > 22) { U.state = "go"; U.t = 0; if (here) cfg.onSound?.("leave"); } }
   else if (U.state === "go") { led(s, dest, "문이 닫혀요 · 다음 열차를 타요", true); if (U.t > 1.6) { const k = U.t - 1.6; T.position.x = nav.XT + out * k * k * 2.2; if (k > 9) { T.visible = false; U.state = "wait"; U.t = 0; U.n++; if (!far) for (const w of B.boarders[s]) go(w, true); } } }
   U.open += ((U.state === "alight" || U.state === "open" ? 1 : 0) - U.open) * Math.min(1, dt * 3); slideDoors(s, far, T, U.open);
   return U;

@@ -22,6 +22,7 @@ import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261229-w4
 import { loadScreen, painted } from "./load-screen.js?v=20261228-w397";   // 가는 길 화면
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
 import { createNote } from "./walk-note.js?v=20261227-w378";
+import { loadSignals, makeSignals } from "./walk-signals.js?v=20270101-w459";   // 실제 차례대로 바뀌는 신호등
 import { FIELD, exitSpot, laneFree, laneOf, hallAt, hallFences, hallSeeds, stairFoot } from "./field-gates.js?v=20270101-w449";   // 걷는 동네와 대중교통이 만나는 자리(진짜 역 문·정류장)
 import { EMOTES, IDLE, startMove, stopMove, buildAvatar, dressUp, folkReady, disposeAvatar, animateAvatar, lightPin, PIN_AIR, myAvatar, decode, buildNpc, npcLod, lodFor, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20270101-w455";
 
@@ -4497,6 +4498,9 @@ function animateMovers(movers, t, dt) {
         const dx = me.pos.x - obj.position.x, dz = me.pos.z - obj.position.z;
         if (dx * dx + dz * dz < 400) { const c = Math.cos(obj.rotation.y), s = Math.sin(obj.rotation.y), ahead = dx * c - dz * s, side = Math.abs(dx * s + dz * c); if (ahead > 0 && ahead < 18 && side < (it.half > 2 ? 2.0 : 1.1) + ahead * .04) room = Math.min(room, Math.max(0, ahead - it.half - 1.5)); }
       }
+      let brake = Infinity; if (it.sig && fun.signals) for (const q of it.sig) {   // 신호: 빨강이면 정지선에서, 노랑이면 설 수 있는 거리일 때만 서요
+        const gap = q.s - it.half - 0.6 - it.s; if (gap < -1.5 || gap > 60) continue; const c = fun.signals.car(q.on); if (c === "r" || (c === "y" && gap > (it.v * it.v) / 9)) brake = Math.min(brake, Math.sqrt(6.4 * Math.max(0, gap - 0.2)));   // 정지선까지 스르르 줄여요
+      }
       if (it.lane != null) for (const o of movers) {
         if (o === it || o.kind !== "drive" || o.lane !== it.lane || o.s <= it.s) continue;
         room = Math.min(room, Math.max(0, o.s - o.half - it.s - it.half - 2.5));
@@ -4508,7 +4512,7 @@ function animateMovers(movers, t, dt) {
         if (up) { f = Math.min(1, 0.3 + (0.7 * it.s) / at); hgt = Math.max(0, it.s - at) * slope; pitch = hgt > 0 ? Math.min(1, hgt / 6) * Math.atan(slope) * 1.4 : 0; }
         else { f = it.s < at ? 1 : Math.max(0.2, 1 - (1.4 * (it.s - at)) / Math.max(1, it.len - at)); hgt = Math.max(0, at - it.s) * slope; pitch = hgt > 0 ? 0.05 : 0; }
       }
-      const want = Math.min(it.speed * f, room * 1.2);
+      const want = Math.min(it.speed * f, room * 1.2, brake);
       it.v += (want - it.v) * Math.min(1, dt * (want < it.v ? 4 : 1.2));
       it.s += Math.max(0, it.v) * dt; if (it.s > it.len) it.s -= it.len;
       const s = it.s, k = Math.min(1, s / it.edge, (it.len - s) / it.edge);   // edge: 끝에서 작아지며 사라지는 거리(짐 벨트는 짧게)
@@ -5952,6 +5956,11 @@ function setupFun(data) {
   if (fun.townLamps) { fun.townLamps.free(); fun.townLamps = null; }
   if (fun.pools) { fun.pools.removeFromParent(); fun.pools.userData.free?.(); fun.pools = null; }
   if (weather && data.plain) try { data.lampAt ||= findLamps(data.statics); fun.pools = makeLampGlow(data.lampAt, data.grid, LOW_POWER ? 90 : 200); data.root.add(fun.pools); } catch (e) { console.warn(e); }
+  if (fun.signals) { fun.signals.mesh.removeFromParent(); fun.signals.free(); fun.signals = null; }
+  if (!world.def?.walk?.indoor) { const mine = data; loadSignals(walkModel(world.def)?.town, walkModel(world.def)?.hand).then((D) => {   // 신호등 불빛을 얹고, 달리는 차마다 지켜야 할 신호를 적어 둬요
+    if (!D || world?.data !== mine || fun.signals) return; const G = (fun.signals = makeSignals(D)); mine.root.add(G.mesh); G.mesh.updateMatrixWorld(true);
+    for (const it of mine.movers || []) if (it.kind === "drive" && !it.air) { const P = it.path, L = it.pl; it.sig = G.stopsOn(P ? (d) => { let i = 0; while (i < L.length - 2 && L[i + 1] < d) i++; const u = Math.min(1, Math.max(0, (d - L[i]) / Math.max(1e-6, L[i + 1] - L[i]))); return [P[i][0] + (P[i + 1][0] - P[i][0]) * u, P[i][2] + (P[i + 1][2] - P[i][2]) * u]; } : (d) => [it.base.x + Math.cos(it.yaw) * d, it.base.z - Math.sin(it.yaw) * d], it.len); }
+  }).catch((e) => console.warn("신호등", e)); }
   fun.lit = data.movers?.nightlit || []; fun.dim = data.dim || []; fun.port = data.portLamps;
   if (world.id === "paeru") { cloudNight.uCloud.value.copy(NIGHT_CLOUD).multiplyScalar(.72); cloudNight.uDusk.value.setRGB(.040, .024, .058); } else { cloudNight.uCloud.value.setRGB(.052, .085, .235); cloudNight.uDusk.value.setRGB(0, 0, 0); }
   fun.auto = !!window.IncheonSky; if (weather) { weather.cover(data.grid); syncSky(true); }
@@ -7060,6 +7069,7 @@ function frame(now) {
   waterUniforms.uTime.value = t;
   animateMovers(world.movers, t, dt); updateTrains(t, dt); updateWakes(t, dt);
   updateWalkSound(t); updateZone(t);
+  if (fun.signals) fun.signals.tick(t, { x: me.pos.x, y: me.h, z: me.pos.z, yaw: view.yaw }, world.movers, (a, b) => { if (!fun.ride) toast(`${a} ${b}`, 3600); });
   if (clouds) clouds.rotation.y += dt * 0.004;
 
   // 키보드: 카메라가 보는 쪽 기준으로 움직이기, Q/E 로 돌기

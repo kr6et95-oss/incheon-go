@@ -248,6 +248,18 @@
     // 종이 넘기는 소리: 사락-삭
     page(t) { noise(t, { dur: 0.16, gain: 0.1, freq: 2200, q: 0.5, sweepTo: 4200, pan: -0.2 }); noise(t + 0.1, { dur: 0.12, gain: 0.07, freq: 3800, q: 0.6, sweepTo: 2600, pan: 0.2 }); },
     // 글자가 찍히는 소리: 오음계 안에서 높이가 조금씩 달라 말소리처럼 들립니다.
+    // 미추의 옹알옹알: 글자의 홀소리(ㅏㅓㅗㅜㅡㅣㅐ)에 맞춰 입 모양(포먼트)을 바꾸는 작은 목소리. c 글자 · mood 기분 · up 끝을 올려요
+    voice(t, { c = "아", mood = "normal", up = 0 } = {}) {
+      const k = c.charCodeAt(0) - 0xac00, hangul = k >= 0 && k < 11172, v = hangul ? Math.floor((k % 588) / 28) : 0, cho = hangul ? Math.floor(k / 588) : 11;
+      const F = [[960, 1480], [620, 2150], [960, 1700], [620, 2250], [690, 1080], [560, 2250], [650, 1300], [540, 2350], [480, 840], [900, 1350], [600, 2000], [500, 1900], [480, 980], [390, 820], [650, 1150], [540, 2000], [360, 2350], [380, 1000], [410, 1450], [400, 2100], [330, 2650]][v].map((q) => q * 1.28);
+      const f0 = ({ happy: 470, glad: 490, surprised: 560, sad: 335, worried: 375 }[mood] || 420) * 2 ** ((rand(-1.6, 1.6) + up * 4) / 12), dur = 0.088, o = osc("sawtooth", f0 * 0.96, t), o2 = osc("triangle", f0 * 0.96, t), e = env(t, [0, 1, 3, 4, 7, 8, 10].includes(cho) ? 0.006 : 0.018, 0.5, dur), sum = gainNode(0.115, out(sfxBus, -0.06));
+      for (const q of [o, o2]) { q.frequency.exponentialRampToValueAtTime(f0 * (1.05 + up * 0.10), t + dur * 0.5); q.frequency.exponentialRampToValueAtTime(f0 * (0.97 + up * 0.16), t + dur); q.start(t); q.stop(t + dur + 0.04); }
+      F.forEach((fr, i) => { const f = filtered(o, "bandpass", fr, i ? 9 : 6); f.connect(gainNode(i ? 0.8 : 1.5, e)); }); o2.connect(gainNode(0.30, e)); const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 5200; e.connect(lp); lp.connect(sum);
+      if ([9, 10, 12, 13, 14, 16, 17, 18].includes(cho)) noise(t, { dur: 0.03, gain: 0.018, freq: 5200, type: "highpass" });   // ㅅㅈㅊㅌㅍㅎ: 바람 소리를 살짝
+    },
+    tong(t, { k = 0 } = {}) { const f = 300 * 2 ** (k / 12); tone(f, t, { dur: 0.13, type: "sine", gain: 0.16, glideTo: f * 1.9 }); tone(f * 3, t + 0.01, { dur: 0.05, type: "triangle", gain: 0.03 }); noise(t, { dur: 0.035, gain: 0.05, freq: 700, q: 0.8 }); },   // 통! 미추가 뛰어 내려서는 소리
+    wipe(t, { v = 0.5, pan = 0 } = {}) { noise(t, { dur: 0.16, gain: 0.03 + 0.06 * v, freq: 1500 + 1700 * v, q: 0.7, pan, sweepTo: 1200 + 2400 * v, attack: 0.03 }); },   // 쓱: 손이 젖은 유리를 지나가요
+    squeak(t, { pan = 0 } = {}) { const a = rand(820, 1150), b = a * rand(1.18, 1.5), o = osc("triangle", a, t), g = env(t, 0.02, 0.038, 0.17); o.frequency.linearRampToValueAtTime(b, t + 0.14); vibrato(o, t, 46, 60, t, t + 0.03); o.connect(g); g.connect(out(sfxBus, pan)); o.start(t); o.stop(t + 0.2); },   // 뽀득
     blip(t) { tone(midi(pick([81, 83, 85, 88, 90])), t, { dur: 0.035, type: "triangle", gain: 0.03, filter: 3500 }); },
     open(t) { tone(523, t, { dur: 0.15, type: "sine", gain: 0.1, glideTo: 784 }); noise(t, { dur: 0.12, gain: 0.03, freq: 3000, sweepTo: 6000 }); },
     close(t) { tone(784, t, { dur: 0.12, type: "sine", gain: 0.08, glideTo: 523 }); },
@@ -740,6 +752,20 @@
         { m: "B", lead: "daeg", dbl: "celesta", arp: "piano12", pad: 2, bass: "long" },
         { m: "A", lead: "piano", dbl: "celesta", ctr: "daeg", arp: "piano12", pad: 2, bass: "long", orn: 1 },
         { bars: 2, end: 1, arp: "slow12", pad: 1 }] },
+    // 첫 인트로 · 안개: 빛깔이 지워진 동네 — 첼레스타가 드문드문, 현악이 낮게 깔려요
+    arrival_fog: { key: 65, mode: "g", slots: 12, beat: 3, bpm: 48, drums: "none", amb: ["wind"],
+      A: "5:6 4:6~|3:9~ r:3|4:6 2:6|3:9~ r:3|5:6 6:6~|4:9~ r:3|3:3 2:3 1:6~|0:9~ r:3",
+      cA: ["0m", "8", "3", "7m", "0m", "8", "3", "0m"],
+      B: "5:6 4:6~|3:9~ r:3|4:6 2:6|3:9~ r:3|5:6 6:6~|4:9~ r:3|3:3 2:3 1:6~|0:9~ r:3",
+      cB: ["0m", "8", "3", "7m", "0m", "8", "3", "0m"],
+      form: [{ m: "A", lead: "celesta", arp: "bell12", pad: 2, bass: "long" }, { m: "B", lead: "piano", dbl: "celesta", arp: "bell12", pad: 2, bass: "long" }] },
+    // 첫 인트로 · 빛깔이 돌아오는 순간: 징이 울리고, 굿거리장단에 아까 그 가락이 활짝
+    arrival_wave: { key: 65, mode: "p", slots: 12, beat: 3, bpm: 78, drums: "gut", amb: ["gulls"],
+      A: "5:4 6:2 7:6|6:4 5:2 4:6~|3:4 4:2 5:4 4:2|3:9~ r:3|5:4 6:2 7:4 8:2|7:4 6:2 5:6~|4:3 3:2 2:1 1:4 2:2|0:9~ r:3",
+      cA: ["5M7", "2m7", "9m7", "7s", "5M7", "9m7", "7s", "0a"],
+      B: "2:3 4:2 3:1 2:6|1:3 3:2 2:1 1:6~|2:3 4:2 5:1 6:4 5:2|4:9~ r:3|6:3 5:2 4:1 3:6|4:3 2:2 1:1 0:4 1:2|2:3 3:2 1:1 2:4 1:2|0:9~ r:3",
+      cB: ["0a", "7s", "9m7", "2m7", "5M7", "0a", "7s", "0a"],
+      form: [{ m: "A", lead: "piano", dbl: "celesta", arp: "piano12", pad: 2, bass: "lilt", dr: 1, gong: 1 }, { m: "B", lead: "daeg", dbl: "celesta", arp: "gaya12", pad: 2, bass: "lilt", dr: 2, gong: 1 }] },
     // 송도: 바다 위 새 도시 — 피아노와 첼레스타, 가벼운 박자
     songdo: { key: 60, mode: "p", slots: 8, beat: 2, bpm: 98, drums: "pop", amb: ["sea", "birds"],
       A: "2:1 3:1 4:2 5:2 4:2|3:3 2:1 3:4~|2:1 3:1 4:2 5:2 7:2|6:6~ r:2|7:1 6:1 5:2 4:2 5:2|4:3 3:1 2:4|1:1 2:1 3:2 4:2 3:2|0:6~ r:2",
@@ -822,6 +848,7 @@
     gaya12: [[0, 0], [2, 1], [3, 2], [5, 1], [6, 3], [8, 2], [9, 1], [11, 2]],
     piano12: [[0, 0], [1, 1], [2, 2], [3, 3], [5, 2], [6, 1], [7, 2], [8, 3], [9, 4], [11, 2]],
     slow12: [[0, 0], [3, 1], [6, 2], [9, 3]],
+    bell12: [[1, 3], [5, 4], [8, 2]],
   };
   const parsed = new WeakMap();
   function parseSong(song) {
@@ -1010,24 +1037,24 @@
   function prepare(entry) { entry.needs = instrumentsOf(entry.S.song, 1); request(entry.needs); request(instrumentsOf(entry.S.song)); checkReady(entry); }
 
   // 지역을 바꾸면 이전 곡은 천천히 작아지고 새 곡이 천천히 커집니다.
-  function switchTheme(name) {
+  function switchTheme(name, fade = 1.6) {   // fade: 몇 초에 걸쳐 갈아탈지(영화 장면에서는 짧게)
     if (!ctx) return;
     const t = ctx.currentTime;
     if (cur) {
       const old = cur.bus;
-      old.gain.cancelScheduledValues(t); old.gain.setValueAtTime(old.gain.value, t); old.gain.linearRampToValueAtTime(0, t + 1.6);
+      old.gain.cancelScheduledValues(t); old.gain.setValueAtTime(old.gain.value, t); old.gain.linearRampToValueAtTime(0, t + fade);
       setTimeout(() => { try { old.disconnect(); } catch { /* 무시 */ } }, 7000);   // 미리 예약한 마디가 다 끝난 뒤 떼요
     }
     const bus = ctx.createGain();
-    bus.gain.setValueAtTime(0.0001, t); bus.gain.linearRampToValueAtTime(MUSIC_GAIN, t + 1.8);
+    bus.gain.setValueAtTime(0.0001, t); bus.gain.linearRampToValueAtTime(MUSIC_GAIN, t + Math.max(0.12, fade < 1 ? fade * 0.5 : fade + 0.2));
     bus.connect(songOut(musicBus));
-    cur = { name, bus, ch: makeChannels(bus), S: makeSong(name), next: t + 0.2, ready: false };
+    cur = { name, bus, ch: makeChannels(bus), S: makeSong(name), next: t + Math.min(0.2, 0.05 + fade * 0.1), ready: false };
     prepare(cur);
   }
 
-  function startMusic() {
+  function startMusic(fade) {
     if (!settings.music || !ensure()) return;
-    if (!cur || cur.name !== scene) switchTheme(scene);
+    if (!cur || cur.name !== scene) switchTheme(scene, fade);
     if (!musicTimer) musicTimer = setInterval(scheduler, 60);
     applyAmbience();
   }
@@ -1398,12 +1425,14 @@
     for (const k of names) { const L = ambLayers.get(k); if (L) L.g.gain.setTargetAtTime(Math.max(0.0001, layerLevel.get(k)), t, 0.8); }
   }
 
-  function setScene(name) {
+  function setScene(name, { fade } = {}) {
     if (scene === name) return;
     scene = name;
     regionAmb = (THEMES[name] || THEMES.title).amb;
-    if (ctx && settings.music) startMusic();
+    if (ctx && settings.music) startMusic(fade);
   }
+  // 곧 쓸 곡의 악기를 미리 만들어 둬요(바뀌는 순간에 바로 울리게)
+  function preload(...names) { if (settings.music && ensure()) for (const n of names) if (SONGS[n]) request(instrumentsOf(SONGS[n])); }
 
   function duck(on) {
     ducked = on;
@@ -1449,7 +1478,8 @@
   });
 
   window.IncheonSound = {
-    play, sting, setScene, ambience, walkMix, weather, duck, hush, setMusic, setSfx, setVolume, soundscapeFor, renderMusic,
+    play, sting, setScene, preload, ambience, walkMix, weather, duck, hush, setMusic, setSfx, setVolume, soundscapeFor, renderMusic,
+    get context() { return settings.sfx && Number(settings.volume ?? 0.7) > 0 ? ensure() : null; },   // 다른 소리 만들기(walk-signals.js)가 같은 소리 장치를 쓰게. 소리를 꺼 두었으면 null
     get outsideLevel() { return outsideLevel(); },
     get settings() { return { ...settings }; },
     get debug() { return { state: ctx?.state, scene, theme: cur?.name, layers: [...ambLayers.keys()], override: overrideAmb, errors: errors.slice() }; },

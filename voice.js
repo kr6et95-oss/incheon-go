@@ -102,6 +102,22 @@
   }
   function stop() { speakingToken++; synth?.cancel(); setButtons(false); }
 
+  // ── 안내 방송: 한국어 다음에 영어·중국어·일본어까지 이어서 (열차·버스·건널목) ─────────────
+  // lines: [{ lang: "ko"|"en"|"zh"|"ja", say: 읽을 말, show: 자막 }]. 그 나라 말 음성이 없는 기기에서는 엉뚱한 목소리로 읽지 않고, 자막만 읽을 만큼 보여 준 뒤 넘어가요.
+  const LANG = { ko: "ko-KR", en: "en-US", zh: "zh-CN", ja: "ja-JP" };
+  const voiceOf = (lang) => { if (lang === "ko") return female(); const all = (synth?.getVoices() || []).filter((v) => v.lang.toLowerCase().replace("_", "-").startsWith(lang)), want = LANG[lang].toLowerCase(), girl = /female|zira|jenny|aria|samantha|ava|xiaoxiao|huihui|tingting|ting-ting|nanami|haruka|kyoko|google/i; return all.sort((a, b) => (b.lang.toLowerCase().replace("_", "-") === want) - (a.lang.toLowerCase().replace("_", "-") === want) || rank(a) - rank(b) || girl.test(b.name) - girl.test(a.name))[0] || null; };
+  function announce(lines, { quiet = false, onLine = null, rate = 0.97 } = {}) {
+    refreshVoices(); synth?.cancel(); const token = ++speakingToken, live = () => token === speakingToken, list = (lines || []).filter((q) => q?.say); let k = -1;
+    const next = () => {
+      if (!live()) { onLine?.(null, k); return; } const q = list[++k]; onLine?.(q || null, k); if (!q) return;
+      const v = supported && !quiet ? voiceOf(q.lang) : null, wait = Math.max(1500, q.say.length * (q.lang === "en" ? 62 : q.lang === "ko" ? 150 : 190)); let moved = false; const go = () => { if (!moved) { moved = true; setTimeout(next, 240); } };
+      if (!v) { setTimeout(go, wait); return; }
+      const u = new SpeechSynthesisUtterance(q.say); u.lang = v.lang || LANG[q.lang]; u.voice = v; u.rate = rate; u.pitch = 1; u.volume = Math.max(0, Math.min(1, Number(settings.vol ?? 1) * (window.IncheonSound?.outsideLevel ?? 1))); u.onend = u.onerror = go; setTimeout(go, wait * 2.2 + 3000);   // 끝났다는 신호가 안 오는 기기도 있어서 넉넉히 기다린 뒤 넘어가요
+      synth.speak(u);
+    };
+    setTimeout(next, 60); return () => { if (live()) { stop(); onLine?.(null, k); } };
+  }
+
   // ── 이야기 상자 ───────────────────────────────────────────────────────
   let lastLine = null;
   const storyActions = $(".story-actions");
@@ -181,5 +197,5 @@
   if (!supported) { storyBtn.remove(); autoBtn.remove(); quizBtn.remove(); }
   // 다른 파일은 settings.ui / settings.auto 를 읽어요. 학년 기본값까지 반영한 값을 보여 줍니다.
   const view = { get ui() { return uiOn(); }, get auto() { return autoOn(); }, get vol() { return settings.vol; } };
-  window.IncheonVoice = { speak, stop, settings: view, setUi, setVolume, supported, get voices() { return voices.map((v) => v.name); } };
+  window.IncheonVoice = { speak, announce, stop, settings: view, setUi, setVolume, supported, get voices() { return voices.map((v) => v.name); } };
 })();

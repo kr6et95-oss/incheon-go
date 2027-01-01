@@ -393,20 +393,21 @@ function stationSpan() {
   LUX.uScn.value.set(L, R);
 }
 // ── 창밖 풍경(transit-scenery.js)과 마주 오는 열차 ──
+const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
 let scn = null, pass = null, passAt = 14, passZ = 0, rail = null, dome = null, cab = false;   // rail: 진짜 자리의 철길(transit-rail.js) · dome: 구름 하늘(transit-sky.js) · cab: 맨 앞 전망으로 보는 중
 const wantFour = () => ride?.id === "line1" && (env.sl ?? 0) > 1960;
 function scenery(ua, speed, dt) {
   const four = track?.userData.four, on = isRail && !rail && ua < 0.6 && env.sl != null && Sc?.hasScenery(ride?.id); if (!on) { if (scn) scn.group.visible = false; if (pass) pass.visible = false; return; }
   if (!scn) { scn = Sc.makeScenery(ride.id, (g) => litAll(g, 5)); scene.add(scn.group); } scn.group.visible = true; const w4 = four ? 7.6 : 0; scn.update(env.sl, env.dir || 1, -9.1 - w4, 5.3, Q.level ? 330 : 240, dt, LUX.uClip.value, LUX.uScn.value);
   // 마주 오는 열차: 한동안 달리면 옆 선로로 휙 지나가요
-  passAt -= dt * (speed > 0.3 ? 1 : 0); if (passAt < 0 && Math.abs(env.dz ?? 999) > 60) { if (!pass) { try { const o = ride.o || {}, m = V.makeTrain({ id: ride.id, color: ride.color, cars: 4, view: "out", names: o.names, now: 0, dest: o.names?.[0] || "", num: 100, near: 0 }); pass = new THREE.Group(); m.group.rotation.y = Math.PI; m.group.position.y = FLOOR; pass.add(m.group); litAll(pass, 3); scene.add(pass); } catch (e) { console.warn("마주 오는 열차", e); passAt = 1e9; } } if (pass) { passZ = -420; passAt = 38 + Math.random() * 30; } }
-  if (pass) { if (passZ < 160) passZ += (21 + (env.moved || 0) / Math.max(0.004, dt)) * dt; pass.position.set(-3.8, 0, passZ); pass.visible = passZ > -330 && passZ < 150; }
+  passAt -= dt * (speed > 0.3 ? 1 : 0); if (passAt < 0 && Math.abs(env.dz ?? 999) > 60) { if (!pass) { try { const o = ride.o || {}, m = V.makeTrain({ id: ride.id, color: ride.color, cars: 4, view: "out", names: o.names, now: 0, dest: o.names?.[0] || "", num: 100, near: 0 }); pass = new THREE.Group(); m.group.rotation.y = Math.PI; m.group.position.y = FLOOR; pass.add(m.group); litAll(pass, 3); scene.add(pass); } catch (e) { console.warn("마주 오는 열차", e); passAt = 1e9; } } if (pass) { passZ = -420; passAt = 38 + Math.random() * 30; pass.userData.rung = false; } }
+  if (pass) { const rv = 21 + (env.moved || 0) / Math.max(0.004, dt); if (!pass.userData.rung && -passZ / rv < 0.95) { pass.userData.rung = true; env.passHit = { side: -1, sec: clampN(80 / rv, 0.9, 5), cars: 4 }; } if (passZ < 160) passZ += rv * dt; pass.position.set(-3.8, 0, passZ); pass.visible = passZ > -330 && passZ < 150; }
 }
 // 진짜 철길 위를 달려요: 자리를 선로에 맞추고, 마주 오는 열차는 옆 줄을 따라 지나가요(굽은 데와 역에서는 나타나지 않아요)
 function railTick(speed, dt) {
   const q = rail.snap(geo.P, env.dir || 1); rail.update(q, env.dir || 1); city.update(q.ll, geo.s, q.h, dt); dome.mesh.rotation.y = q.h;
-  passAt -= dt * (speed > 0.3 ? 1 : 0); if (passAt < 0 && Math.abs(env.dz ?? 999) > 90 && rail.bend(q.s + 200 * env.dir) < .3) { if (!pass) { try { const o = ride.o || {}, m = V.makeTrain({ id: ride.id, color: ride.color, cars: 1, view: "out", names: o.names, now: 0, dest: o.names?.[env.dir > 0 ? 0 : o.names.length - 1] || "", num: 100, near: 0 }), L = V.CARS_L(ride.id); pass = new THREE.Group(); for (let k = 0; k < 8; k++) { const g = new THREE.Group(), c = k ? m.group.clone() : m.group; c.rotation.y = Math.PI; c.position.set(0, FLOOR, 0); g.userData.d = k * L; g.add(c); pass.add(g); } litAll(pass, 5); rail.root.add(pass); } catch (e) { console.warn("마주 오는 열차", e); passAt = 1e9; } } if (pass) { passZ = 700; passAt = 34 + Math.random() * 30; } }
-  if (pass) { if (passZ > -260) passZ -= (19 + (env.moved || 0) / Math.max(0.004, dt)) * dt; pass.visible = passZ > -240 && passZ < 690; if (pass.visible) for (const g of pass.children) { const w = rail.lane(q, passZ + g.userData.d, env.dir || 1); g.visible = w.ok; g.position.set(w.x, 0, w.z); g.rotation.y = Math.PI - w.h; } }
+  passAt -= dt * (speed > 0.3 ? 1 : 0); if (passAt < 0 && Math.abs(env.dz ?? 999) > 90 && rail.bend(q.s + 200 * env.dir) < .3) { if (!pass) { try { const o = ride.o || {}, m = V.makeTrain({ id: ride.id, color: ride.color, cars: 1, view: "out", names: o.names, now: 0, dest: o.names?.[env.dir > 0 ? 0 : o.names.length - 1] || "", num: 100, near: 0 }), L = V.CARS_L(ride.id); pass = new THREE.Group(); for (let k = 0; k < 8; k++) { const g = new THREE.Group(), c = k ? m.group.clone() : m.group; c.rotation.y = Math.PI; c.position.set(0, FLOOR, 0); g.userData.d = k * L; g.add(c); pass.add(g); } litAll(pass, 5); rail.root.add(pass); } catch (e) { console.warn("마주 오는 열차", e); passAt = 1e9; } } if (pass) { passZ = 700; passAt = 34 + Math.random() * 30; pass.userData.rung = false; } }
+  if (pass) { const rv = 19 + (env.moved || 0) / Math.max(0.004, dt); if (!pass.userData.rung && passZ / rv < 0.95) { pass.userData.rung = true; if (pass.visible) env.passHit = { side: Math.sign(pass.children[0].position.x) || 1, sec: clampN(160 / rv, 0.9, 7), cars: 8 }; } if (passZ > -260) passZ -= rv * dt; pass.visible = passZ > -240 && passZ < 690; if (pass.visible) for (const g of pass.children) { const w = rail.lane(q, passZ + g.userData.d, env.dir || 1); g.visible = w.ok; g.position.set(w.x, 0, w.z); g.rotation.y = Math.PI - w.h; } }
 }
 let prep = null; const stKey = (s) => s.name + "|" + (s.leaving ? "L" : "") + (s.bus ? "|bus" : ""), dropPlatform = () => { platform?.userData.view?.free?.(); killGroup(platform); platform = null; }, dropPrep = (keep) => { if (prep && prep.g !== keep) { prep.g.userData.view?.free?.(); killGroup(prep.g); } prep = null; };
 // 쏠림: 빨라지고 느려지는 만큼 손잡이가 진자처럼 기울었다가 돌아와요(출렁임이 남아요)
@@ -454,14 +455,17 @@ window.IncheonCabin = {
   doorsN: () => (V.LINES[ride?.id]?.mini && ride.id !== "incheon2" ? 4 : ride?.id === "incheon2" ? 6 : 11),   // 열리는 문의 수(앞에서부터): 승강장 길이만큼
   carLen: () => ride?.CL || 20, side: () => (isRail ? platform?.userData.side ?? env.side ?? 1 : 1),   // 한 칸 길이 · 문이 열리는 쪽(+1 오른쪽, -1 왼쪽)
   setSun,
+  passHit() { const h = env.passHit; env.passHit = null; return h; },   // 옆 선로의 열차가 막 내 옆에 닿으려 할 때 한 번: { side, sec, cars } — 지나가는 소리를 맞춰 내요
+  /** 다음에 설 역에서 문이 열리는 쪽(+1 오른쪽, -1 왼쪽, 0 아직 모름): 안내 방송이 눈앞의 승강장과 어긋나지 않게 */
+  sideFor: (n) => (env.key === `${n}|` && platform ? platform.userData.side : prep?.key === `${n}|` ? prep.g.userData.side : 0) || 0,
   setRoad(pts, s0, lanes, tunnels, bridges) { if (!cabin) return; roadPts = pts; updateRoad(pts, s0, lanes, tunnels, bridges); },
   setEye(x, y, z) { eye.x = x; eye.y = y + (ride?.kind === "bus" ? V.BUS.lift(z + 2.3) : 0); eye.z = z; },   // 버스 뒤쪽은 바닥이 두 단 높아요
   seats: () => ride?.seats || [],   // 앉을 자리 [{ x, z, free }] — 눈(eye)과 같은 좌표
-  setLight(l) { if (!cabin) return;   // 앞의 신호등: { dz: 남은 거리, red } 또는 null
+  setLight(l) { if (!cabin) return;   // 앞의 신호등: { dz: 남은 거리, red, yellow } 또는 null
     if (!l || l.dz > 150 || l.dz < -9) { if (lightObj) lightObj.visible = false; return; }
     if (!lightObj) { lightObj = litAll(buildLight(), 1); scene.add(lightObj); }
     paintCross(lightObj); lightObj.userData.red = l.red; lightObj.userData.l = l;
-    lightObj.visible = true; lightObj.position.set(roadX(0, -l.dz), 0, -l.dz); lightObj.rotation.y = roadYaw(-l.dz); lightObj.userData.lamps.forEach((m, k) => m.material.color.setHex((l.red ? k === 0 : k === 3) ? m.userData.c : 0x23282c));
+    lightObj.visible = true; lightObj.position.set(roadX(0, -l.dz), 0, -l.dz); lightObj.rotation.y = roadYaw(-l.dz); lightObj.userData.lamps.forEach((m, k) => m.material.color.setHex((l.yellow ? k === 1 : l.red ? k === 0 : k === 3) ? m.userData.c : 0x23282c));
   },
   crossing: () => Boolean(lightObj?.visible && lightObj.userData.busy),   // 내 차로를 아직 건너는 사람이 있나요
   setInfo(big, small, mid) { infoText = [big || "", small || "", mid || ""]; infoPage = 0; infoAt = performance.now(); drawInfo(); },
