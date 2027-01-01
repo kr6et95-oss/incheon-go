@@ -115,7 +115,7 @@ class Shape {
       const p = center.clone().addScaledVector(right, a).addScaledVector(up, b); c.push(this.vertex(p, normalOf(p), uvIn(cell, (a + 1) / 2, (1 - b) / 2), k));
     } this.i.push(c[0], c[1], c[2], c[0], c[2], c[3]);
   }
-  tube(points, radii, sides, shade) {
+  tube(points, radii, sides, shade, code = 0) {
     const rows = [], side = new THREE.Vector3(), dir = new THREE.Vector3(), other = new THREE.Vector3(); let run = 0;
     points.forEach((p, j) => {
       dir.subVectors(points[Math.min(j + 1, points.length - 1)], points[Math.max(0, j - 1)]).normalize();
@@ -123,7 +123,7 @@ class Shape {
       if (j) run += p.distanceTo(points[j - 1]); const row = [];
       for (let s = 0; s <= sides; s++) {
         const a = (s / sides) * 6.2832, n = side.clone().multiplyScalar(Math.cos(a)).addScaledVector(other, Math.sin(a));
-        row.push(this.vertex(p.clone().addScaledVector(n, radii[j]), n, uvIn(CELL.bark, s / sides * .55, (run * .3) % 1 * .9), [0, shade, 0]));
+        row.push(this.vertex(p.clone().addScaledVector(n, radii[j]), n, uvIn(CELL.bark, s / sides * .55, (run * .3) % 1 * .9), [code, shade, 0]));
       } rows.push(row);
     });
     for (let j = 1; j < rows.length; j++) for (let s = 0; s < sides; s++) { const a = rows[j - 1][s], b = rows[j - 1][s + 1], c = rows[j][s], d = rows[j][s + 1]; this.i.push(a, c, b, b, c, d); }
@@ -151,6 +151,8 @@ const FORM = {
   willow: { cell: "fine", fork: .3, limbs: 7, lean: .66, lobes: 9, crown: [3.5, .76, .15], lobe: 1.3, card: .88, trunk: .34, weep: 44 },
   oldpine: { cell: "needle", fork: .56, limbs: 8, lean: 1.2, lobes: 32, pads: 8, crown: [3.5, .80, .17], lobe: 1.0, card: .84, trunk: .20 },
 };
+// 잎이 진 모습: rise 가지가 위로 휘는 정도, ang 갈라지는 각, len 잔가지 길이(키 10 m 기준), kids 곁가지 수, side 굵은 가지 옆에서 나는 수. 느티나무는 빗자루처럼 위로, 벚나무는 옆으로 퍼져요
+const BARE = { zelkova: { rise: .85, ang: .55, len: 1.5, kids: 4, side: 3 }, plane: { rise: .5, ang: .75, len: 1.35, kids: 4, side: 3 }, cherry: { rise: .42, ang: .72, len: 1.4, kids: 4, side: 3 }, blossom: { rise: .42, ang: .72, len: 1.4, kids: 4, side: 3 }, maple: { rise: .6, ang: .66, len: 1.35, kids: 4, side: 3 }, redmaple: { rise: .6, ang: .66, len: 1.35, kids: 4, side: 3 }, ginkgo: { rise: .8, ang: .62, len: 1.05, kids: 4, side: 4 }, ginkgot: { rise: .85, ang: .6, len: .78, kids: 3, side: 4 }, willow: { rise: .2, ang: .6, len: 1.1, kids: 3, side: 1 } };
 function treeShape(kind, seed, detail) {
   const f = FORM[kind], rand = random(seed * 97 + TREES.indexOf(kind) * 13 + 5), out = new Shape(), V = (x, y, z) => new THREE.Vector3(x, y, z), up = V(0, 1, 0);
   const pine = kind === "pine" || kind === "bonsai" || kind === "oldpine", sway = pine ? 2.2 : f.straight || .8, bend = V((rand() - .5) * sway, 0, (rand() - .5) * sway), top = 10 * f.fork;
@@ -168,21 +170,39 @@ function treeShape(kind, seed, detail) {
     const c = centre.clone().add(V(Math.cos(a) * reach, height, Math.sin(a) * reach)); c.r = f.lobe * (.82 + rand() * .42) * (f.taper && y > .3 ? 1.22 - .6 * y : 1); lobes.push(c);
   }
   if (!pine) { const c = centre.clone().add(V(0, .6, 0)); c.r = f.lobe * 1.25; lobes.push(c); }
-  const limbs = []; for (let k = 0; k < f.limbs; k++) {                            // 굵은 가지: 위로 휘며 벌어져요
-    const a = k * 6.283 / f.limbs + rand() * .7, reach = radius * .52, from = pine ? stem(.62 + .38 * k / f.limbs) : fork.clone();
+  const W = pine ? null : BARE[kind], limbs = []; for (let k = 0; k < f.limbs; k++) {                            // 굵은 가지: 위로 휘며 벌어져요
+    const a = k * 6.283 / f.limbs + rand() * .7, reach = radius * .52, from = pine ? stem(.62 + .38 * k / f.limbs) : fork.clone().add(V(0, -.42, 0));   // 줄기 속에서 갈라져 나와 이음매가 잘린 통나무처럼 보이지 않게
     const end = f.pads ? pads[k % f.pads].clone().add(V(0, -.28, 0)) : V(fork.x + Math.cos(a) * reach * f.lean * 1.25, 10 * mid + (rand() - .35) * 10 * half * .7, fork.z + Math.sin(a) * reach * f.lean * 1.25);
-    const bow = from.clone().lerp(end, .5).add(V(Math.cos(a) * reach * .16, -.25, Math.sin(a) * reach * .16));
-    out.tube(detail ? [from, from.clone().lerp(bow, .5).add(V(0, .08, 0)), bow, end] : [from, end], detail ? [f.trunk * .62, f.trunk * .5, f.trunk * .4, f.trunk * .22] : [f.trunk * .55, f.trunk * .2], detail ? 6 : 3, .8);
+    const bow = from.clone().lerp(end, .5); if (detail) bow.add(V(Math.cos(a) * reach * .16, -.25, Math.sin(a) * reach * .16));
+    out.tube(detail ? [from, from.clone().lerp(bow, .5).add(V(0, .08, 0)), bow, end] : [from, end], detail ? [f.trunk * (pine ? .62 : .7), f.trunk * .5, f.trunk * .4, f.trunk * .22] : [f.trunk * .55, f.trunk * .2], detail ? 6 : 3, .8);
     limbs.push(bow, end);
   }
   if (detail) for (const c of lobes) {                                              // 잔가지: 가장 가까운 굵은 가지에서 잎 덩이로
     const from = limbs.reduce((best, p) => p.distanceTo(c) < best.distanceTo(c) ? p : best, limbs[0]), m = from.clone().lerp(c, .55).add(V((rand() - .5) * .5, -.2, (rand() - .5) * .5));
-    out.tube([from, m, c], [f.trunk * .24, f.trunk * .16, f.trunk * .05], 4, .72);
+    out.tube([from, m, c], [f.trunk * .24, f.trunk * .16, f.trunk * .05], 4, .72, W ? 9 : 0);
   }
   const weep = []; for (let k = 0; k < (f.weep || 0) * (detail ? 1 : .4); k++) {        // 버드나무: 바깥 가지 끝에서 가는 가지가 물가 쪽으로 길게 늘어져요
     const a = k * 2.39996 + rand() * .5, far = radius * (.34 + .72 * Math.sqrt((k * .618) % 1)), from = V(centre.x + Math.cos(a) * far, 10 * (mid + half * (.5 - .5 * far / radius)) + rand() * .5, centre.z + Math.sin(a) * far), low = 2 + rand() * 2.6 + (radius - far) * .35;
     const over = from.clone().add(V(Math.cos(a) * .5, .1, Math.sin(a) * .5)), end = V(over.x + Math.cos(a) * (.1 + rand() * .35), low, over.z + Math.sin(a) * (.1 + rand() * .35)), root = limbs.reduce((best, p) => p.distanceTo(from) < best.distanceTo(from) ? p : best, limbs[0]);
     if (detail) out.tube([root, from, over.clone().lerp(end, .12), over.clone().lerp(end, .55), end], [f.trunk * .16, f.trunk * .11, .026, .018, .008], 3, .78); else out.tube([from, end], [.03, .01], 3, .78); weep.push([over, end, a]);
+  }
+  const tw = [];                                                                     // 겨울 잔가지 판: [밑동, 뻗는 쪽, 길이]
+  if (W) {                                                                          // 겨울에만 드러나는 가지: 굵은 가지 → 곁가지 → 잔가지로 갈라지며 갓의 테두리까지 자라요
+    const H = 10 * half, edge = (p, d) => { const q = p.clone().sub(centre), A = (d.x * d.x + d.z * d.z) / (radius * radius) + d.y * d.y / (H * H * 1.2), B = (q.x * d.x + q.z * d.z) / (radius * radius) + q.y * d.y / (H * H * 1.2), C = (q.x * q.x + q.z * q.z) / (radius * radius) + q.y * q.y / (H * H * 1.2) - 1, D = B * B - A * C; return D < 0 ? 0 : (-B + Math.sqrt(D)) / A; };
+    const fork_ = (d, roll, ang) => { const a = V(0, 0, 0).crossVectors(d, Math.abs(d.y) > .9 ? V(1, 0, 0) : up).normalize(), b = V(0, 0, 0).crossVectors(a, d); return d.clone().multiplyScalar(Math.cos(ang)).addScaledVector(a, Math.sin(ang) * Math.cos(roll)).addScaledVector(b, Math.sin(ang) * Math.sin(roll)).normalize(); };
+    const grow = (p, d, L, r, level, roll) => {
+      const n_ = detail ? [4, 2][level] : [2, 1][level], pts = [p.clone()], rad = [r]; let q = p.clone(), e = d.clone();
+      for (let k = 1; k <= n_; k++) { const t = k / n_; e.add(V((rand() - .5) * .34, W.rise * .30 * (1.1 - Math.max(0, e.y)), (rand() - .5) * .34)).normalize(); q = q.clone().addScaledVector(e, L / n_); pts.push(q); rad.push(r * (1 - .68 * t)); }
+      out.tube(pts, rad, detail ? (level ? 3 : 4) : 3, .84, 8);
+      const at = (t) => { const f = t * n_, j = Math.min(n_ - 1, Math.floor(f)); return [pts[j].clone().lerp(pts[j + 1], f - j), pts[j + 1].clone().sub(pts[j]).normalize(), r * (1 - .68 * t)]; };
+      const last = level >= 1, kids = last ? 0 : W.kids - (detail ? 0 : 2);
+      for (let k = 0; k < kids; k++) { const [c, dd, rr] = at(.28 + .66 * (k + rand() * .5) / kids), nd = fork_(dd, roll + k * 2.39996, W.ang * (.8 + rand() * .5)); if (nd.y < -.12) nd.y *= -.4; nd.normalize(); const far = edge(c, nd); if (far > .5) grow(c, nd, Math.min(L * (.5 + rand() * .2), far * .8), rr * .62, level + 1, roll + k * 1.7); }
+      const m = last ? (detail ? 3 : 2) : 1; for (let k = 0; k < m; k++) { const [c, dd] = at(last && k ? .22 + .3 * k + .2 * (rand() - .5) : 1); tw.push([c, k ? fork_(dd, roll + k * 2.4, W.ang * .9) : dd, W.len * (.75 + rand() * .5) * (k ? .85 : 1.1) * (detail ? 1 : 1.5)]); }
+    };
+    for (let k = 0; k < limbs.length; k += 2) {
+      const bow = limbs[k], end = limbs[k + 1], d = end.clone().sub(bow).normalize(), lead = d.clone().add(V(0, W.rise * .5, 0)).normalize(), r = f.trunk * .24; grow(end, lead, Math.max(.8, edge(end, lead) * .92), r, 0, k * 1.3);
+      for (let j = 0; j < (detail ? W.side : 1); j++) { const c = (j + .5) / W.side, p = c < .4 ? fork.clone().add(V(0, -.42, 0)).lerp(bow, .55 + c) : bow.clone().lerp(end, c), nd = fork_(d, k * 1.9 + j * 2.39996 + rand(), W.ang * 1.25); nd.add(V(bow.x - fork.x, .25, bow.z - fork.z).multiplyScalar(.22)).normalize(); const far = edge(p, nd); if (far > .8) grow(p, nd, far * (.74 + rand() * .2), f.trunk * .2, 0, k + j * 2.1); }
+    }
   }
   while ((out.p.length / 3) % 4) out.vertex(V(0, 0, 0), up, [0, 0], [0, 0, 0]);   // 잎 판의 번호를 4로 나눠 셀 수 있게(겨울에 판째 떨구기)
   const perLobe = detail ? (pine ? 20 : 25) : 7, scale = detail ? 1 : 1.75, d = V(0, 0, 0), n = V(0, 0, 0), right = V(0, 0, 0), top_ = V(0, 0, 0);
@@ -195,8 +215,12 @@ function treeShape(kind, seed, detail) {
     const spin = rand() * 6.283, r2 = right.clone().multiplyScalar(Math.cos(spin)).addScaledVector(top_, Math.sin(spin)), u2 = top_.clone().multiplyScalar(Math.cos(spin)).addScaledVector(right, -Math.sin(spin));
     const depth = p.distanceTo(centre) / (radius + f.lobe), under = THREE.MathUtils.clamp(.5 + .5 * d.y + .22 * (p.y - centre.y) / (10 * half), 0, 1);
     out.card(p, r2.multiplyScalar(size), u2.multiplyScalar(size), CELL[f.cell], (q) => q.clone().sub(c).multiplyScalar(.75 / c.r).add(q.clone().sub(centre).multiplyScalar(.8 / radius)).add(V(0, .35, 0)).normalize(),
-      [1, (.56 + .44 * under) * (.74 + .26 * Math.min(1, depth * 1.25)), 1]);
+      [W ? 1.2 : 1, (.56 + .44 * under) * (.74 + .26 * Math.min(1, depth * 1.25)), 1]);
   }
+  tw.forEach(([base, dir, L], j) => {                                                // 겨울 잔가지: 뻗는 쪽으로 세운 판에 가는 가지를 그려요. 판마다 돌려 세워 어디서 봐도 부챗살이 겹쳐요
+    right.crossVectors(dir, Math.abs(dir.y) > .95 ? V(1, 0, 0) : up).normalize(); top_.crossVectors(right, dir); const spin = j * 2.39996, r2 = right.clone().multiplyScalar(Math.cos(spin)).addScaledVector(top_, Math.sin(spin)), n_ = dir.clone().multiplyScalar(.5).add(V(0, .7, 0)).addScaledVector(base.clone().sub(centre), .5 / radius).normalize();
+    out.card(base.clone().addScaledVector(dir, L * .5 - .05), r2.multiplyScalar(L * .46), dir.clone().multiplyScalar(L * .5), CELL.bark, () => n_, [7, .74 + .26 * THREE.MathUtils.clamp(.5 + (base.y - centre.y) / (20 * half), 0, 1), .7]);
+  });
   for (const [from, end, a] of weep) { const n_ = detail ? 3 : 1, h = (from.y - end.y) / n_ / 2; for (let j = 0; j < n_; j++) { const c = from.clone().lerp(end, (j + .5) / n_), b = a + 1.57 + (rand() - .5) * 1.4, nn = V(Math.cos(a), .25, Math.sin(a)).normalize(); out.card(c, V(Math.cos(b), 0, Math.sin(b)).multiplyScalar(.34 + .12 * rand()), V(0, h * 1.12, 0), CELL[f.cell], () => nn, [1, .92 - .2 * j / n_, 1.6]); } }
   return out.geometry();
 }
@@ -274,10 +298,19 @@ const CROWN_R = { zelkova: 5, plane: 4.5, cherry: 5.4, blossom: 5.2, maple: 5.1,
 const KIND_K = { zelkova: 1, plane: 1, cherry: 1.1, maple: 1.1, redmaple: 1.1, ginkgo: 1.3, ginkgot: 1.3, willow: 1, blossom: 2, azalea: 3, bed: 3, planter: 3, grass: 4, reed: 4.3, shrub: 5 };
 let shared = null, sharedDepth = null;
 // ── 겨울 나무: 잎이 진 갈잎나무는 잎판 자리에 가는 잔가지를 그려요. 잎판 하나가 잔가지 한 줄기(가운데 줄기 + 어긋난 곁가지)가 돼요 ──
-const TWIG_VERT = `{ float th_ = fract(sin(floor(float(gl_VertexID) / 4.) * 12.9898 + instanceMatrix[3].x * .37 + instanceMatrix[3].z * .71) * 43758.5453); vTwig = 0.;
-  if (uSea.y > .01 && kindK > .5 && kindK < 2.5 && leafy.x > .5) { vTwig = th_ < uSea.y * 1.02 ? 1. + th_ : 0.; if (leafy.x > 2.5 && uSea.y > .5 || vTwig > 1.74) transformed = vec3(0.); } }`;
+const TWIG_VERT = `{ float th_ = fract(sin(floor(float(gl_VertexID) / 4.) * 12.9898 + instanceMatrix[3].x * .37 + instanceMatrix[3].z * .71) * 43758.5453); vTwig = 0.; bool gone_ = uSea.y > .01 && kindK > .5 && kindK < 2.5;
+  if (leafy.x > 7.5) { vLeafy.x = 0.; if ((leafy.x < 8.5) != (gone_ && uSea.y > .3)) transformed = vec3(0.); }   // 8 겨울에만 · 9 잎이 있을 때만 보이는 가지
+  else if (leafy.x > 6.5) { vTwig = 1. + th_; if (!gone_ || uSea.y < .3) transformed = vec3(0.); }   // 겨울에만 드러나는 잔가지
+  else if (gone_ && leafy.x > .5 && fract(leafy.x) > .1) { if (th_ < uSea.y * 1.02) transformed = vec3(0.); }   // 잎은 철이 깊어질수록 한 장씩 져요
+  else if (gone_ && leafy.x > .5) { vTwig = th_ < uSea.y * 1.02 ? 1. + th_ : 0.; if (leafy.x > 2.5 && uSea.y > .5 || vTwig > 1.74) transformed = vec3(0.); } }`;
 // 잔가지가 아닌 빈자리가 거의 전부라, 곁가지마다 닿을 수 있는 높이인지 먼저 보고 아니면 그만둬요(그려지는 모습은 똑같아요)
-const TWIG_FRAG = `if (vTwig > .5 && vLeafy.x > .5) {
+const TWIG_FRAG = `if (vTwig > .5 && vLeafy.x > 6.5) {   // 가운데 줄기에서 어긋나게 벌어져 위로 휘는 곁가지, 그 끝의 잔가지
+  vec2 q_ = (fract(vMapUv * vec2(4., 3.)) - .015) / .97; q_.y = 1. - q_.y; float h_ = fract(vTwig * 17.3), px_ = max(fwidth(q_.x), fwidth(q_.y)) * .30, c_ = .5 + .07 * sin(q_.y * 3.6 + h_ * 6.3) * q_.y, e_ = q_.x - c_, s_ = e_ > 0. ? 1. : -1., x_ = abs(e_), a_ = step(x_, max(.013 * (1.2 - q_.y), px_)) * step(q_.y, .985), sl_ = .72 + .5 * fract(h_ * 7.7 + s_ * .21);
+  for (int k_ = 0; k_ < 4; k_++) { if (a_ > .5) break; float y0_ = .05 + .22 * float(k_) + (s_ > 0. ? .11 : 0.) + .06 * h_, l_ = .47 * (1.03 - y0_ * .78); if (q_.y < y0_ - .03 || x_ > l_) continue;
+    float f_ = y0_ + x_ * sl_ + x_ * x_ * 1.1, w_ = max(.0085 * (1.3 - x_ / l_), px_); if (abs(q_.y - f_) * .74 < w_) { a_ = 1.; break; }
+    for (int j_ = 0; j_ < 3; j_++) { if (px_ > .011) break; float x1_ = l_ * (.24 + .25 * float(j_)), d_ = x_ - x1_, up_ = (j_ & 1) == 0 ? 3.1 : .18, r_ = l_ * (.34 - .045 * float(j_)) * ((j_ & 1) == 0 ? .55 : 1.); if (d_ < 0. || d_ > r_) continue; if (abs(q_.y - y0_ - x1_ * sl_ - x1_ * x1_ * 1.1 - d_ * (up_ + sl_ * .5) - d_ * d_ * 1.6) * ((j_ & 1) == 0 ? .29 : .86) < max(.005, px_ * .92)) { a_ = 1.; break; } } }
+  if (a_ < .5) discard;
+  diffuseColor = vec4(vec3(.42), 1.); } else if (vTwig > .5 && vLeafy.x > .5) {
   vec2 q_ = (fract(vMapUv * vec2(4., 3.)) - .015) / .97; q_.y = 1. - q_.y; float h_ = fract(vTwig * 17.3), px_ = max(fwidth(q_.x), fwidth(q_.y)), c_ = .5 + .09 * sin(q_.y * 5. + h_ * 6.3), a_ = step(abs(q_.x - c_), max(.017 * (1.25 - q_.y), px_ * .37)) * step(q_.y, .97), low_ = .04 + 2.2 * max(.0155, px_ * .37);
   for (int k_ = 0; k_ < 6; k_++) { if (a_ > .5) break; float y0_ = .05 + .15 * float(k_) + .05 * h_; if (q_.y < y0_ - low_) break; float s_ = (k_ & 1) == 0 ? 1. : -1., x_ = (q_.x - c_) * s_, l_ = .47 * (1.08 - y0_ * .7); if (x_ < 0. || x_ > l_) continue; float t_ = max(.011 * (1.4 - x_ / l_), px_ * .37);
     a_ = max(a_, step(abs(q_.y - y0_ - x_ * (.95 + .5 * h_) - .03 * sin(x_ * 17. + h_ * 9.)) * .72, t_)); if (x_ > l_ * .32) a_ = max(a_, step(abs(q_.y - y0_ - l_ * .32 * (.95 + .5 * h_) - (x_ - l_ * .32) * 2.6) * .38, t_ * .8)); }
@@ -288,7 +321,7 @@ const TWIG_FRAG = `if (vTwig > .5 && vLeafy.x > .5) {
 /** 그림자용 재질: 겨울에는 잎판을 접어 줄기와 가지 그림자만 남겨요 */
 function shadowMaterial(material, uSea) {
   const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: material.map, alphaTest: .4, side: THREE.DoubleSide });
-  m.onBeforeCompile = (s) => { s.uniforms.uSea = uSea; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 leafy; attribute float kindK; uniform vec4 uSea; varying float vBarkS;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvBarkS = leafy.x;\nif (uSea.y > .5 && kindK > .5 && kindK < 2.5 && leafy.x > .5) transformed = vec3(0.);"); s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vBarkS;").replace("#include <map_fragment>", "#include <map_fragment>\nif (vBarkS < .5) diffuseColor.a = 1.;"); };
+  m.onBeforeCompile = (s) => { s.uniforms.uSea = uSea; s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 leafy; attribute float kindK; uniform vec4 uSea; varying float vBarkS;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvBarkS = leafy.x > 7.5 ? 0. : leafy.x;\nbool cold_ = uSea.y > .3 && kindK > .5 && kindK < 2.5; if (leafy.x > 7.5 ? (leafy.x < 8.5) != cold_ : leafy.x > 6.5 || cold_ && uSea.y > .5 && leafy.x > .5) transformed = vec3(0.);"); s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vBarkS;").replace("#include <map_fragment>", "#include <map_fragment>\nif (vBarkS < .5) diffuseColor.a = 1.;"); };
   m.customProgramCacheKey = () => "leaf-shadow2"; return m;
 }
 const inLeaf = { value: 0 };   // 카메라가 나무 갓 속에 있는 정도(0~1)
@@ -331,7 +364,7 @@ if (diffuseColor.a < alphaTest && (vTwig > .5 || vLeafy.x < 3.5 || vLeafy.x > 4.
   else if (vKind > 4.5) sc = mix(sc, vec3(.25, .22, .10), uSea.y * .75 + uSea.x * .2);
   else if (vKind > 3.5) sc = mix(sc, vec3(.46, .36, .16), uSea.y * .9 + uSea.x * .45);
   vec3 leaf = tex * sc;
-  if (vLeafy.x < .5 || vTwig > .5) diffuseColor.rgb = vTwig > .5 ? tex * mix(vBark, vec3(dot(vBark, vec3(.36))), .5) * 1.9 : tex * vBark * 2.2;
+  if (vLeafy.x < .5 || vTwig > .5) diffuseColor.rgb = vTwig > .5 ? tex * mix(vBark, vec3(dot(vBark, vec3(.36))), .5) * 1.3 : tex * vBark * 2.2;
   else if (vLeafy.x < 1.5) diffuseColor.rgb = leaf * 1.5;
   else if (vLeafy.x < 2.5) diffuseColor.rgb = mix(leaf * 1.25, min(tex, vec3(.34, .46, .20)) * 1.5, smoothstep(.06, .20, colourful) * (1. - uSea.y));   // 흰 꽃잎과 초록 잎이 섞인 가장자리가 하얗게 뜨지 않게
   else if (vLeafy.x < 3.5) diffuseColor.rgb = tex * vec3(.30, .46, .16) * 1.1;
@@ -479,7 +512,7 @@ ${TWIG_VERT}`);
   if (vKind > .5 && vKind < 2.5) { sc = mix(sc, vKind > 1.25 && vKind < 1.5 ? vec3(.80, .55, .06) : vKind > 1.05 ? vec3(.58, .13, .05) : mix(vec3(.55, .25, .05), vec3(.62, .40, .08), fract(vBark.r * 37. + floor(vAt.x / 9.) * .37)), uSea.x); sc = mix(sc, vec3(.24, .13, .055), uSea.y); }
   else if (vKind > 4.5) sc = mix(sc, vec3(.25, .22, .10), uSea.y * .75 + uSea.x * .2); else if (vKind > 3.5) sc = mix(sc, vec3(.46, .36, .16), uSea.y * .9 + uSea.x * .45);
   vec3 leaf = tex * sc;
-  if (vLeafy.x < .5 || vTwig > .5) diffuseColor.rgb = vTwig > .5 ? tex * mix(vBark, vec3(dot(vBark, vec3(.36))), .5) * 2. : tex * vBark * 2.2; else if (vLeafy.x < 1.5) diffuseColor.rgb = leaf * 1.5;
+  if (vLeafy.x < .5 || vTwig > .5) diffuseColor.rgb = vTwig > .5 ? tex * mix(vBark, vec3(dot(vBark, vec3(.36))), .5) * 1.35 : tex * vBark * 2.2; else if (vLeafy.x < 1.5) diffuseColor.rgb = leaf * 1.5;
   else if (vLeafy.x < 2.5 || (vLeafy.x > 3.5 && vLeafy.x < 4.5)) { diffuseColor.rgb = mix(leaf * 1.3, min(tex, vec3(.34, .46, .20)) * 1.5, smoothstep(.06, .20, vivid) * (1. - uSea.y)); if (vLeafy.x > 3.) diffuseColor.a = 1.; }
   else if (vLeafy.x < 3.5) diffuseColor.rgb = tex * vec3(.30, .46, .16) * 1.1; else if (vLeafy.x < 5.5) diffuseColor.rgb = tex * vec3(.23, .40, .075) * 1.5; else { diffuseColor.rgb = leaf * 1.3; diffuseColor.a = 1.; if (uSea.y > .5 && vKind > .5 && vKind < 2.5) discard; }
   if (vLeafy.x > .5) diffuseColor.rgb *= vKind > 1.5 && vKind < 3.5 ? .92 : vKind < .5 ? 1.25 : .72; diffuseColor.rgb *= vLeafy.y; if (uSnow > 0. && vLeafy.x > .5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.74, .79, .86) * (.6 + .5 * vLeafy.y), uSnow * smoothstep(.35, .8, vNormal.y * .7 + vLeafy.y * .35)); }`)
