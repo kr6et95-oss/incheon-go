@@ -13,7 +13,7 @@ import dongin_station as DS
 from glbkit import Mesh, hexcol, save_parts
 from walkkit import car, Rand
 HB = g["Harbor"](); HB.detrend(); W = BD.Site(HB, HB.D); H = lambda x, z: float(W.base(x, z)); rnd = Rand(1899); PARTS = []
-OUTD = os.path.join(HERE, "..", "assets", "walk")
+OUTD = os.environ.get("OUTD") or os.path.join(HERE, "..", "assets", "walk")
 def build(fn, *a, **k): m = Mesh(); fn(m, *a, **k); return m
 # ── 차: 참외전로 양쪽, 중앙로·금곡로 ─────────────────────────────────────────────
 CAR = {n: build(car, k, hexcol(c)) for n, k, c in (("car_w", "sedan", "#eceeef"), ("car_s", "sedan", "#a9aeb4"), ("car_k", "sedan", "#26292e"), ("car_b", "suv", "#3d5a78"), ("taxi", "taxi", "#d98a3a"), ("bus_b", "bus", "#2f6fc0"), ("bus_g", "bus", "#4f9a46"))}

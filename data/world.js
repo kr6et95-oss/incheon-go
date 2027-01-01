@@ -377,7 +377,7 @@ window.INCHEON_GO_WORLD = {
       // spot 은 tools/make_central_park.py 가 움직이는 조각 파일(extras.spots)에 적어 둔 자리 이름입니다.
       walk: {
         // 지도 모형과 같은 공원에서 나무만 잎이 달린 나무로 바꿔 심은 걷기 전용 모형 (FOLIAGE=1 make_central_park.py)
-        model: { url: "./assets/walk/centralpark.glb?v=20261226g", gates: "./assets/walk/gates/central-park.json?v=20261227-w381", edges: "./assets/walk/edges/central-park.json?v=20261228l", parts: "./assets/central-park/central-park-movers.glb?v=20261225l", town: "./assets/walk/songdo-town.glb?v=20261228x", city: "./assets/walk/centralpark-city.glb?v=20261225l", detail: "./assets/central-park/central-park-detail.glb?v=20261225a", brightness: 0.95 },
+        model: { url: "./assets/walk/centralpark.glb?v=20270102-w464", gates: "./assets/walk/gates/central-park.json?v=20261227-w381", edges: "./assets/walk/edges/central-park.json?v=20261228l", parts: "./assets/central-park/central-park-movers.glb?v=20261225l", town: "./assets/walk/songdo-town.glb?v=20261228x", city: "./assets/walk/centralpark-city.glb?v=20261225l", detail: "./assets/central-park/central-park-detail.glb?v=20261225a", brightness: 0.95 },
         start: "start",
         startShift: [8, -2],   // 첫 화면: 바로 왼쪽 큰 나무가 화면을 덮지 않게 시작 자리를 물가 길 앞쪽으로 조금
         crowd: 2,   // 산책로 하나에 사람을 2명씩 더 세워 북적이게 (휴대폰은 1명) — walk-3d.js addCrowd
@@ -539,7 +539,7 @@ window.INCHEON_GO_WORLD = {
         ambience: "성당 종소리 공원 새들 사람들",
         // 먼 풍경은 차이나타운 장면의 것을 이 장면 좌표로 옮겨 써요: harborAt = [x, z, 돌림, 높이]. harborCut 안의 먼 땅은 비우고, harborDrop 안에 걸친 먼 건물은 통째로 빼요.
         townMinY: -26,      // 우현로 남쪽 네거리는 성당 언덕보다 22 m 넘게 낮아요
-        model: { url: "./assets/walk/dapdong.glb?v=20261231-w438", gates: "./assets/walk/gates/dapdong.json?v=20261231-w438", edges: "./assets/walk/edges/dapdong.json?v=20261231-w438", parts: "./assets/walk/dapdong-movers.glb?v=20261231-w438", town: "./assets/walk/dapdong-town.glb?v=20261231-w438", hand: "./assets/walk/dapdong-hand.glb?v=20270101-w448", harbor: "./assets/walk/harbor.glb?v=20261225k", harborMap: "./assets/walk/harbor-map.webp?v=20261224a",
+        model: { url: "./assets/walk/dapdong.glb?v=20270102-w464", gates: "./assets/walk/gates/dapdong.json?v=20261231-w438", edges: "./assets/walk/edges/dapdong.json?v=20261231-w438", parts: "./assets/walk/dapdong-movers.glb?v=20261231-w438", town: "./assets/walk/dapdong-town.glb?v=20261231-w438", hand: "./assets/walk/dapdong-hand.glb?v=20270101-w448", harbor: "./assets/walk/harbor.glb?v=20261225k", harborMap: "./assets/walk/harbor-map.webp?v=20261224a",
           harborAt: [-1080.9217, -364.3913, 0.1158, -24.73], harborCut: [[-125.25, -82.0], [64.0, -82.0], [64.0, 62.0], [-88.0, 62.0], [-163.07, 21.5]], harborDrop: [[-124.2, -80.5], [-161.22, 20.8], [-87.62, 60.5], [62.5, 60.5], [62.5, -80.5]], port: "dapdong", brightness: 1 },
         fragments: [
           { spot: "stairs", title: "답동 언덕", text: "성당은 '답동'이라는 동네의 언덕 위에 있어요. 옛날 이 근처에 논이 많아 '논골'이라 불렀는데, 그 이름을 한자로 바꾼 것이 '답동'이라고 전해져요.", michu: "계단 끝까지 올라가 보자! 언덕 위라서 탑이 훨씬 높아 보여." },
@@ -1006,7 +1006,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start", startLook: "gate", startPitch: .12, startDistance: 8,
         ambience: "산 공원 새소리 바람",
-        model: { url: "./assets/walk/ganghwa.glb?v=20261226g", wipe: [[11.6, 91.6, 12.4, 92.4, 7.3, 8.1]],   // 기둥은 새 동네에 가려지고 갓만 하늘에 떠 있던 등
+        model: { url: "./assets/walk/ganghwa.glb?v=20270102-w464", wipe: [[11.6, 91.6, 12.4, 92.4, 7.3, 8.1]],   // 기둥은 새 동네에 가려지고 갓만 하늘에 떠 있던 등
            gates: "./assets/walk/gates/goryeogung.json?v=20261227-w381", edges: "./assets/walk/edges/goryeogung.json?v=20261228l", parts: "./assets/walk/ganghwa-movers.glb?v=20261227p", town: "./assets/walk/ganghwa-town.glb?v=20261228x", port: "dapdong", brightness: 0.95 },
         fragments: [
           { spot: "f-gate", title: "궁궐의 정문 이름, 승평문", text: "고려 궁궐의 정문 이름이 '승평문'이었어요. 지금 서 있는 문은 그 이름을 이어받아 새로 지은 문이에요. 뒤를 돌아보면 계단 아래로 강화읍이 내려다보여요.", michu: "현판은 오른쪽부터 읽어 봐. 승, 평, 문! 이 문을 지나면 진짜 궁궐터야." },
@@ -1056,7 +1056,7 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         indoor: true,   // 실내: 밤·불꽃놀이 단추를 두지 않아요
         ambience: "공항 비행기 사람들",
-        model: { url: "./assets/walk/airport.glb?v=20270101-w448", edges: "./assets/walk/edges/icn-terminal.json?v=20261228l", parts: "./assets/walk/airport-movers.glb?v=20261225l", brightness: 0.85 },
+        model: { url: "./assets/walk/airport.glb?v=20270102-w464", edges: "./assets/walk/edges/icn-terminal.json?v=20261228l", parts: "./assets/walk/airport-movers.glb?v=20261225l", brightness: 0.85 },
         fragments: [
           { spot: "doors", title: "바다를 메운 땅 위의 공항", text: "인천국제공항은 2001년 3월 29일에 문을 열었어요. 영종도와 용유도 사이의 얕은 바다와 갯벌을 메워 넓은 땅을 만들고 그 위에 지었어요. 자동차는 높은 찻길을 타고 3층 출발층 문 앞까지 올라와 사람을 내려 줘요.", michu: "여기가 원래 바다였다니! 땅을 만든 거야?" },
           { spot: "counter", title: "체크인 카운터", text: "비행기를 타기 전에 먼저 카운터에서 여권을 보여 주고 큰 짐을 맡겨요. 짐은 벨트를 타고 비행기까지 옮겨지고, 우리는 자리 번호가 적힌 탑승권을 받아요. A부터 알파벳이 적힌 높은 기둥으로 카운터를 찾아요.", michu: "내 가방은 벨트 타고 먼저 출발! 비행기에서 다시 만나자." },
@@ -1275,7 +1275,7 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         ambience: "월미도 바닷가 갈매기 바람 파도 놀이공원",
         solid: "nowalk-(stations|rail|props|city)",   // 풍경 조각이지만 역·기둥·집은 지나갈 수 없어요
-        model: { url: "./assets/walk/themepark.glb?v=20270101-w448", gates: "./assets/walk/gates/wolmi-theme-park.json?v=20261227-w381", edges: "./assets/walk/edges/wolmi-theme-park.json?v=20261228l", parts: "./assets/walk/themepark-movers.glb?v=20261225l", town: "./assets/walk/wolmi-town.glb?v=20261228x", brightness: 0.95 },
+        model: { url: "./assets/walk/themepark.glb?v=20270102-w464", gates: "./assets/walk/gates/wolmi-theme-park.json?v=20261227-w381", edges: "./assets/walk/edges/wolmi-theme-park.json?v=20261228l", parts: "./assets/walk/themepark-movers.glb?v=20261225l", town: "./assets/walk/wolmi-town.glb?v=20261228x", brightness: 0.95 },
         neighbors: [{ id: "wolmi-observatory", at: [-69.7, 746.5], lift: 93.65, clipR: 18 }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 1.35, dry: true }],
         fragments: [
           { spot: "f-myland", title: "바닷가 놀이공원의 시작", text: "월미테마파크는 1992년 '마이랜드'라는 이름으로 문을 열었고, 2009년에 지금 이름으로 새로 열었어요. 바다 바로 앞에 있는 놀이공원이라 놀이기구를 타면 인천 앞바다와 오가는 배들이 한눈에 보여요." },
@@ -1753,7 +1753,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start",
         ambience: "소래포구 어시장 사람들",
-        model: { url: "./assets/walk/sorae.glb?v=20261226g", gates: "./assets/walk/gates/sorae-port.json?v=20261227-w381", edges: "./assets/walk/edges/sorae-port.json?v=20261228l", parts: "./assets/walk/sorae-movers.glb?v=20261226g", town: "./assets/walk/sorae-town.glb?v=20261228x", brightness: 0.95 },
+        model: { url: "./assets/walk/sorae.glb?v=20270102-w464", gates: "./assets/walk/gates/sorae-port.json?v=20261227-w381", edges: "./assets/walk/edges/sorae-port.json?v=20261228l", parts: "./assets/walk/sorae-movers.glb?v=20261226g", town: "./assets/walk/sorae-town.glb?v=20261228x", brightness: 0.95 },
         fragments: [
           { spot: "train", title: "수인선 꼬마기차", text: "1937년부터 1995년까지 수원과 인천을 오가던 수인선 기차가 소래역에 섰어요. 철길 폭이 76.2cm로 좁아서 '꼬마기차'라고 불렀어요. 소금과 젓갈도 실어 날랐답니다.", michu: "칙칙폭폭! 이렇게 작은 기차에 사람도 짐도 가득 탔대!" },
           { spot: "museum", title: "소래역사관", text: "2012년 6월에 문을 연 남동구의 첫 공립박물관이에요. 소래갯벌, 소래포구, 소래염전, 수인선 협궤열차 네 가지 이야기로 사라져 가는 소래의 옛 모습을 모아 두었어요. 안에는 실제의 70% 크기로 다시 만든 협궤열차도 있어요.", michu: "붉은 벽돌 탑이 있는 건물이 역사관이야! 안에도 꼬마기차가 있대." },
