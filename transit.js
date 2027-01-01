@@ -693,9 +693,9 @@
   // 창밖 동네: 지도 자료(벡터 타일)에 적힌 건물·길·공원·바다로 세워요(transit-city.js). 버스는 길가, 월미바다열차와 자기부상열차는 높은 선로에서 내려다본 동네
   const GUIDE = { wolmi: 9.5, maglev: 11.5 };   // 눈에서 땅까지(m)
   const RAILS = new Set(["line1"]);   // 창밖을 진짜 선로 자리와 지도 자료로 세우는 노선(transit-rail.js)
-  function setCity(R) {
+  function setCity(R, own) {   // own: 지도 주소가 없어도 게임 안의 자료(진짜 선로 자리와 국토교통부 건물)만으로 세워요
     const guide = R.kind === "rail" ? GUIDE[R.src.id] : 0, real = R.kind === "rail" && RAILS.has(R.src.id); if (R.kind === "rail" && !guide && !real) return; let tiles = null;
-    try { const S = map.getStyle().sources, k = Object.keys(S).find((q) => S[q].type === "vector"); tiles = map.getSource(k)?.tiles?.[0] || null; } catch { /* 지도 준비 전 */ } if (!tiles) return;
+    try { const S = map.getStyle().sources, k = Object.keys(S).find((q) => S[q].type === "vector"); tiles = map.getSource(k)?.tiles?.[0] || null; } catch { /* 지도 준비 전 */ } if (!tiles && own) tiles = "data:,{z}{x}{y}"; if (!tiles) return;
     const lanesAt = (s) => { let n = 0; for (const [a, v] of R.laneAt || []) { if (a > s + 1) break; n = v; } return n || 2; };
     window.IncheonCabin?.setCity?.({ mode: real ? "rail" : guide ? "guide" : "street", dir: R.dir, id: R.src.id || R.src.ref, trackAt: (s) => trackAt(R.tr, s), len: R.tr.len, tiles, lanesAt, loadMark: window.incheonGo3D?.standalone && ((id, r) => window.incheonGo3D.standalone(id, r)), dropMark: (g) => window.incheonGo3D?.drop?.(g), holes: guide || real ? [] : [...(R.tunnels || []), ...(R.bridges || [])], h: guide });
   }
@@ -1227,7 +1227,7 @@
   async function stage(host, i0, i1, o = {}) {
     const src = lines.find((l) => l.id === "line1"), trip = railTrip(src, i0, i1), tr = mkTrack(trip.pts), dir = i1 > i0 ? 1 : -1; await import(`./transit-cabin.js?v=${VER}`); const C = window.IncheonCabin; if (ride && !ride.done) return null;
     C.sky(o.sky || null); C.show(host, "metro", src.color, src.name, CARS.line1, false, { id: src.id, dir, names: src.stations.map((s) => s[0]), stops: null, toward: src.toward || "", now: i0, goal: i1, dest: src.stations[i1][0], num: 117, fill: o.fill, empty: o.empty }); C.setInfo?.(`이번 역 ${src.stations[i1][0]}`, src.name);
-    const R = { kind: "rail", src, dir, tr }; let tries = 0; const city = () => { if (o.off?.()) return; setCity(R); if (!C.city?.() && ++tries < 40) setTimeout(city, 700); }; city();   // 지도 주소를 아직 모르면(첫 화면) 조금 뒤에 다시
+    const R = { kind: "rail", src, dir, tr }; let tries = 0; const city = () => { if (o.off?.()) return; let has = false; try { has = Object.values(map.getStyle().sources).some((q) => q.type === "vector"); } catch { /* 지도 준비 전 */ } if (has || ++tries > (o.patience ?? 5)) setCity(R, true); else setTimeout(city, 500); }; city();   // 지도 주소를 아직 모르면(첫 화면) 잠깐 기다렸다가, 그래도 없으면 게임 안의 자료로
     const under = src.under || []; let h = null;
     return { C, len: tr.len, stops: trip.stops.map((q) => ({ name: q.name, s: locate(tr, q.at).s })), tick(s, v, dt, fov) { const P = trackAt(tr, s), Q = trackAt(tr, Math.min(tr.len, s + 9)), k = Math.cos(P[1] * 0.0174533), want = Math.atan2((Q[0] - P[0]) * k, Q[1] - P[1]); if (s < tr.len - 10) h = want; const sl = locate(trip.line, P).s; C.setGeo(P, s, h ?? 0); C.setLine(sl, dir); C.setEnv(under.some(([a, b]) => sl >= a - 5 && sl <= b + 5), v * dt, null, false); C.setSun(((h ?? 0) * 180) / Math.PI); C.frame(dt, 90, 0, fov, Math.min(1, v / 24)); } };
   }

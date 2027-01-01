@@ -15,7 +15,8 @@ export function makeSky(U) {   // U: { uWxC } 지평선 빛깔(창밖 물건이 
   tex ||= cloudTex(); const u = { tC: { value: tex }, uHor: U.uWxC, uZen: { value: new THREE.Color(0x4a8fe0) }, uSun: { value: new THREE.Vector3(.4, .6, .5) }, uSunC: { value: new THREE.Color(0xfff0d6) }, uK: { value: new THREE.Vector4(1, .3, 0, 0) }, uT: U.uTm };   // uK: 해 세기 · 구름 양 · 밤 · 노을
   const m = new THREE.ShaderMaterial({ uniforms: u, side: THREE.BackSide, depthWrite: false, depthFunc: THREE.LessEqualDepth, vertexShader: "varying vec3 vD; void main() { vD = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.)).xyww; }", fragmentShader: `varying vec3 vD; uniform sampler2D tC; uniform vec3 uHor, uZen, uSun, uSunC; uniform vec4 uK; uniform float uT;
 void main() {
-  vec3 d = normalize(vD); float el = max(d.y, 0.), day = 1. - uK.z; vec3 c = mix(uHor, uZen, pow(smoothstep(0., .58, el), .66));
+  vec3 d = normalize(vD); if (d.y < -.006) discard;   // 땅은 깊이를 적지 않으므로, 하늘이 땅을 덮어 칠하지 않게 지평선 아래는 비워요
+  float el = max(d.y, 0.), day = 1. - uK.z; vec3 c = mix(uHor, uZen, pow(smoothstep(0., .58, el), .66));
   float sd = max(dot(d, normalize(uSun)), 0.); c += uSunC * uK.x * day * (pow(sd, 900.) * 9. + pow(sd, 60.) * .22 + pow(sd, 7.) * (.10 + .16 * uK.w));
   vec2 p = d.xz / (el + .17), q = p * .115 + vec2(uT * .00042, uT * .00016), s = normalize(uSun.xz + 1e-4) * .013; vec4 t = texture2D(tC, q), t2 = texture2D(tC, p * .39 + .37); float n = t.r * .84 + t2.r * .16, a0 = mix(.66, .36, uK.y), a = smoothstep(a0, a0 + .11, n), th = smoothstep(a0, a0 + .30, n);
   float n2 = texture2D(tC, q + s).r * .84 + t2.g * .16, li = clamp(.62 + (n - n2) * 3.4 - th * .30 + (t2.g - .5) * .16, 0., 1.);

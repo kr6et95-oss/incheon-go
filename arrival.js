@@ -1,207 +1,269 @@
-// INCHEON GO! — 첫 인트로 "인천행 전철" (2027-01-01)
+// INCHEON GO! — 첫 인트로 "인천행 전철" (2027-01-01, 다시 만듦)
 // ---------------------------------------------------------------------------
-// 처음 온 탐험대원이 이름·학년·모습·탐험 방법을 서류처럼 적지 않고, 전철 안에서 만난 미추와 이야기하며 정해요.
-//   어둠 속 덜컹거리는 소리 → 눈을 뜨면 1호선 안 → 맞은편의 미추 → 이름 → 학년 → 내 모습 → 창밖의 색이 사라짐(망각의 안개) → 함께 가기 → 인천역
-// 차 안과 창밖은 전철 타기(transit.js · transit-cabin.js)와 똑같은 것을 빌려 써요: 창밖은 진짜 경인선 자리의 동네예요.
-// 이야기·구성·말은 모두 우리 것이에요. 언제든 '건너뛰기'로 나갈 수 있고, 3D 를 못 쓰는 기기에서는 그림과 대화만으로 이어져요.
+// 노을 속을 달리는 인천행 전철에서 깜빡 잠들었다 깨면 창밖이 안개로 덮여 있고, 불 꺼진 칸 저쪽에서 작은 불빛이 통통 다가와요.
+// 미추는 글씨가 지워진 내 승차권에 이름·학년을 다시 채워 주고, 등불로 내 얼굴을 비춰 주고, 잠깐 동안 인천의 색을 되돌려 보여 줘요.
+//   바깥(노을) → 차 안(햇살) → 눈 감기 → 안개와 어둠 → 미추 → 승차권(이름·학년) → 내 모습 → 나란히 → 창밖 → 색이 돌아오는 물결 → 약속 → 도장 → 인천
+// 선로·방음벽·건물은 전철 타기와 똑같은 진짜 경인선 동인천~인천 자리예요. 그림은 arrival-film.js, 미추는 michu-live.js 가 맡아요.
+// 언제든 '건너뛰기'로 나갈 수 있고, 3D 를 못 쓰는 기기에서는 그림과 대화만으로 이어져요.
 //
-// play(o) → Promise<{ done, returning }>
+// play(o) → Promise<{ done, returning, name }>
 //   o: { name, grade, grades: [{ id, label }], mode, avatar(): 모습 코드가 있나, portrait(기분), preview,
 //        setName(이름) → { returning }, setGrade(id), setMode("map"|"field"), editor() → Promise }
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { buildAvatar, animateAvatar, disposeAvatar, dressUp, decode, myAvatar, lightPin, DEFAULT, startMove } from "./avatar.js?v=20270101-w455";
+import { makeMichu } from "./michu-live.js?v=20270101-w456";
+import { makeFilm } from "./arrival-film.js?v=20270101-w456";
 
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const sfx = (n) => { try { window.IncheonSound?.play?.(n); } catch { /* 소리 없이도 괜찮아요 */ } };
+const sting = (n) => { try { window.IncheonSound?.sting?.(n); } catch { /* 소리 없이도 괜찮아요 */ } };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const ease = (t) => t * t * (3 - 2 * t), clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), sst = (t) => { t = clamp(t); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
 const hasJong = (w) => { const c = String(w).trim().slice(-1).charCodeAt(0) - 0xac00; return c >= 0 && c <= 11171 && c % 28 > 0; };
 const call = (n) => (/[가-힣]$/.test(n.trim()) ? `${n}${hasJong(n) ? "아" : "야"}` : n);              // 부르는 말: 민준아 · 서우야
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const CSS = `
-.arrive { position: fixed; inset: 0; z-index: 90; overflow: hidden; background: #05090c; color: #fff9ed; font: inherit; user-select: none; -webkit-user-select: none; }
-.arrive.out { opacity: 0; transition: opacity .7s; pointer-events: none; }
+.arrive { --pa: #fbf3dc; --in: #2f2a1c; --gr: #3f6b35; --gd: #ffcf6b; position: fixed; inset: 0; z-index: 90; overflow: hidden; background: #07090b; color: var(--in); font: inherit; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; cursor: default; }
+.arrive.out { opacity: 0; transition: opacity .8s; pointer-events: none; }
 .arrive-stage, .arrive-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.arrive-stage { background: #05090c center / cover no-repeat; }
-.arrive-gray, .arrive-fog, .arrive-veil, .arrive-dark { position: absolute; inset: 0; pointer-events: none; }
-.arrive-gray { --r: 0px; opacity: 0; transition: opacity 1.2s; -webkit-backdrop-filter: grayscale(1) contrast(.92) brightness(.80); backdrop-filter: grayscale(1) contrast(.92) brightness(.80); -webkit-mask-image: radial-gradient(circle at var(--lx, 50%) var(--ly, 40%), transparent calc(var(--r) * .72), #000 var(--r)); mask-image: radial-gradient(circle at var(--lx, 50%) var(--ly, 40%), transparent calc(var(--r) * .72), #000 var(--r)); }
-.arrive-fog { opacity: 0; transition: opacity 2.6s; -webkit-mask-image: radial-gradient(circle at var(--lx, 50%) var(--ly, 40%), transparent calc(var(--r, 0px) * .7), #000 calc(var(--r, 0px) * 1.25)); mask-image: radial-gradient(circle at var(--lx, 50%) var(--ly, 40%), transparent calc(var(--r, 0px) * .7), #000 calc(var(--r, 0px) * 1.25)); }
-.arrive-fog i { position: absolute; left: -30%; top: 0; width: 160%; height: 78%; background: radial-gradient(38% 30% at 20% 45%, rgba(210,216,220,.50), transparent 70%), radial-gradient(34% 26% at 52% 30%, rgba(196,204,210,.46), transparent 70%), radial-gradient(40% 32% at 82% 52%, rgba(214,219,222,.48), transparent 70%); animation: arriveFog 21s ease-in-out infinite alternate; }
-.arrive-fog i + i { top: 18%; animation-duration: 15s; animation-direction: alternate-reverse; opacity: .8; }
-@keyframes arriveFog { from { transform: translateX(-13%); } to { transform: translateX(13%); } }
-.arrive-dark { background: #05090c; transition: opacity 1.1s; display: grid; place-items: center; }
-.arrive-dark.gone { opacity: 0; }
-.arrive-lamp { position: relative; width: min(46vw, 230px); aspect-ratio: 1; margin-bottom: 34vh; opacity: 0; transition: opacity 1.8s; }
-.arrive-lamp.on { opacity: 1; }
-.arrive-lamp::before { content: ""; position: absolute; inset: -60%; background: radial-gradient(circle, rgba(255,204,112,.42), rgba(255,170,70,.14) 34%, transparent 64%); animation: arriveGlow 2.6s ease-in-out infinite alternate; }
-@keyframes arriveGlow { from { opacity: .66; transform: scale(.95); } to { opacity: 1; transform: scale(1.04); } }
-.arrive-lamp > *, .arrive-lamp svg, .arrive-lamp img { position: relative; display: block; width: 100%; height: 100%; }
-.arrive-lid { position: absolute; left: -4%; width: 108%; height: 52%; background: #05090c; pointer-events: none; transition: transform .9s cubic-bezier(.5,0,.2,1); }
-.arrive-lid.up { top: 0; border-radius: 0 0 50% 50% / 0 0 34% 34%; transform: translateY(-112%); } .arrive-lid.lo { bottom: 0; border-radius: 50% 50% 0 0 / 34% 34% 0 0; transform: translateY(112%); }
-.arrive.shut .arrive-lid { transform: none; } .arrive.half .arrive-lid.up { transform: translateY(-38%); } .arrive.half .arrive-lid.lo { transform: translateY(38%); }
-.arrive-veil { background: #fffaf0; opacity: 0; transition: opacity 1.3s; }
-.arrive-veil.on { opacity: 1; }
-.arrive-skip { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); min-height: 42px; padding: 0 16px; border: 1px solid rgba(255,255,255,.24); border-radius: 999px; background: rgba(6,16,18,.62); color: #fff9ed; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
-.arrive-where { position: absolute; top: calc(16px + env(safe-area-inset-top)); left: calc(16px + env(safe-area-inset-left)); display: flex; align-items: center; gap: 8px; padding: 8px 14px 8px 8px; border-radius: 999px; background: rgba(6,16,18,.58); font-size: 13.5px; font-weight: 700; opacity: 0; transition: opacity .8s; }
-.arrive-where.on { opacity: 1; } .arrive-where b { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #0052a4; font-size: 14px; }
-.arrive-face { position: absolute; left: 50%; top: calc(64px + env(safe-area-inset-top)); bottom: 228px; aspect-ratio: 1; max-width: 80%; transform: translateX(-50%); display: none; filter: drop-shadow(0 0 34px rgba(255,196,98,.6)); }
-.arrive.flat .arrive-face { display: block; } .arrive-face svg, .arrive-face img { display: block; width: 100%; height: 100%; }
-.arrive-box { position: absolute; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); width: min(760px, calc(100% - 24px)); transform: translateX(-50%); padding: 20px 22px 18px; border: 1px solid rgba(255,218,129,.34); border-radius: 24px; background: rgba(9,22,26,.90); box-shadow: 0 14px 44px rgba(0,0,0,.45); transition: opacity .35s, transform .35s; }
-.arrive-box.off { opacity: 0; transform: translateX(-50%) translateY(14px); pointer-events: none; }
-.arrive-who { position: absolute; left: 20px; top: -15px; padding: 5px 15px; border-radius: 999px; background: #ffda81; color: #23301c; font-size: 14.5px; font-weight: 800; }
+.arrive-stage { background: #07090b center / cover no-repeat; }
+.arrive-dark, .arrive-veil { position: absolute; inset: 0; pointer-events: none; }
+.arrive-dark { background: #07090b; transition: opacity 1.2s; display: grid; place-items: center; } .arrive-dark.gone { opacity: 0; }
+.arrive-wait { display: grid; justify-items: center; gap: 18px; color: #d9cfae; font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+.arrive-rail { position: relative; width: min(250px, 56vw); height: 26px; } .arrive-rail::before { content: ""; position: absolute; left: 0; right: 0; bottom: 3px; height: 9px; border-block: 2px solid rgba(217,207,174,.34); background: repeating-linear-gradient(90deg, rgba(217,207,174,.22) 0 4px, transparent 4px 15px); -webkit-mask: linear-gradient(90deg, transparent, #000 18% 82%, transparent); mask: linear-gradient(90deg, transparent, #000 18% 82%, transparent); }
+.arrive-rail i { position: absolute; left: 0; bottom: 11px; width: 11px; height: 11px; border-radius: 50%; background: #ffe2a0; box-shadow: 0 0 14px 5px rgba(255,196,98,.6); animation: arRail 2.3s cubic-bezier(.5,.1,.5,.9) infinite; } @keyframes arRail { from { left: 4%; opacity: 0; } 15%, 80% { opacity: 1; } to { left: 92%; opacity: 0; } }
+.arrive-lid { position: absolute; left: -12%; width: 124%; height: 62%; background: #05070a; pointer-events: none; transition: transform 1.1s cubic-bezier(.45,0,.25,1); filter: blur(14px); }
+.arrive-lid.up { top: -4%; border-radius: 0 0 50% 50% / 0 0 38% 38%; transform: translateY(-116%); } .arrive-lid.lo { bottom: -4%; border-radius: 50% 50% 0 0 / 38% 38% 0 0; transform: translateY(116%); }
+.arrive.shut .arrive-lid { transform: none; } .arrive.half .arrive-lid.up { transform: translateY(-34%); } .arrive.half .arrive-lid.lo { transform: translateY(34%); }
+.arrive-veil { background: radial-gradient(circle at 50% 45%, #fffdf3, #ffe9b8); opacity: 0; transition: opacity 1.5s; } .arrive-veil.on { opacity: 1; }
+.arrive-skip { position: absolute; z-index: 5; top: calc(14px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); min-height: 42px; padding: 0 16px; border: 1px solid rgba(255,255,255,.28); border-radius: 999px; background: rgba(8,12,14,.42); color: #fff9ed; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.arrive-cap { position: absolute; left: 50%; bottom: 13%; transform: translateX(-50%); width: min(680px, 88%); margin: 0; text-align: center; color: #fffaf0; font-size: clamp(18px, 2.5vw, 25px); font-weight: 700; line-height: 1.55; letter-spacing: -.02em; word-break: keep-all; text-shadow: 0 1px 2px rgba(0,0,0,.55), 0 0 22px rgba(0,0,0,.6); opacity: 0; transition: opacity .7s; pointer-events: none; }
+.arrive-cap.on { opacity: 1; } .arrive-cap b { display: inline-grid; place-items: center; width: 1.55em; height: 1.55em; margin-right: .45em; border-radius: 50%; background: #0052a4; color: #fff; font-size: .82em; text-shadow: none; vertical-align: .05em; }
+.arrive-box { position: absolute; z-index: 3; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); width: min(700px, calc(100% - 26px)); transform: translateX(-50%); padding: 17px 34px 15px; background: linear-gradient(#fffaea, var(--pa)); border-radius: 20px; filter: drop-shadow(0 12px 26px rgba(20,12,0,.38)); -webkit-mask: radial-gradient(circle 11px at 0 50%, transparent 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 11px at 100% 50%, transparent 98%, #000) right / 51% 100% no-repeat; mask: radial-gradient(circle 11px at 0 50%, transparent 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 11px at 100% 50%, transparent 98%, #000) right / 51% 100% no-repeat; transition: opacity .28s, transform .38s cubic-bezier(.2,1.4,.4,1); }
+.arrive-box.off { opacity: 0; transform: translateX(-50%) translateY(22px) scale(.97); pointer-events: none; }
+.arrive-who { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 1px; color: var(--gr); font-size: 15px; font-weight: 800; } .arrive-who::before { content: ""; width: 9px; height: 12px; border-radius: 50% 50% 45% 45% / 62% 62% 40% 40%; background: radial-gradient(circle at 50% 75%, #ffe45c 30%, #ff9f2e 75%); }
 .arrive-who:empty { display: none; }
-.arrive-who.cast { background: #cfe3f2; color: #15324a; }
-.arrive-text { min-height: 3.2em; margin: 4px 0 0; font-size: clamp(17px, 2.3vw, 20.5px); font-weight: 600; line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
-.arrive-foot { display: flex; justify-content: flex-end; min-height: 44px; margin-top: 8px; }
-.arrive-foot[hidden] { display: none; }
-.arrive-next { min-width: 108px; min-height: 44px; border: 0; border-radius: 999px; background: #ffda81; color: #23301c; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; }
-.arrive-ask { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 10px; }
-.arrive-ask:empty { display: none; }
-.arrive-ask button { flex: 1 1 auto; min-height: 50px; padding: 8px 16px; border: 1.5px solid rgba(255,218,129,.55); border-radius: 16px; background: rgba(255,218,129,.10); color: #fff9ed; font: inherit; font-size: 16.5px; font-weight: 700; line-height: 1.35; cursor: pointer; }
-.arrive-ask button small { display: block; margin-top: 2px; color: #b9c9c6; font-size: 13px; font-weight: 500; }
-.arrive-ask button:hover, .arrive-ask button:focus-visible, .arrive-ask button.pick { background: #ffda81; color: #23301c; outline: none; } .arrive-ask button:hover small, .arrive-ask button:focus-visible small, .arrive-ask button.pick small { color: #40503a; }
-.arrive-ask form { display: flex; flex: 1; gap: 9px; min-width: 0; width: 100%; margin: 0; }
-.arrive-ask input { flex: 1; width: 0; min-width: 0; min-height: 52px; padding: 0 18px; border: 1.5px solid rgba(255,218,129,.6); border-radius: 16px; background: rgba(0,0,0,.34); color: #fff9ed; font: inherit; font-size: 19px; font-weight: 700; user-select: text; -webkit-user-select: text; }
-.arrive-ask input::placeholder { color: #8fa3a0; font-weight: 500; }
-.arrive-ask form button { flex: 0 0 auto; min-width: 84px; background: #ffda81; color: #23301c; }
-@media (min-width: 700px) { .arrive-face { left: 25%; } }
-@media (max-width: 560px) { .arrive-box { padding: 19px 16px 14px; border-radius: 20px; } .arrive-ask button { flex: 1 1 44%; font-size: 15.5px; } }
-@media (max-height: 460px) { .arrive-box { padding: 14px 18px 10px; } .arrive-text { min-height: 1.6em; font-size: 16px; line-height: 1.45; } .arrive-foot { min-height: 38px; margin-top: 2px; } .arrive-next { min-height: 38px; } .arrive-ask button, .arrive-ask input { min-height: 42px; } .arrive-lamp { margin-bottom: 30vh; } }
-@media (prefers-reduced-motion: reduce) { .arrive-fog i, .arrive-lamp::before { animation: none; } .arrive-lid { transition: none; } }
+.arrive-text { min-height: 3.1em; margin: 0; font-size: clamp(18px, 2.3vw, 22px); font-weight: 700; line-height: 1.55; letter-spacing: -.02em; word-break: keep-all; overflow-wrap: anywhere; }
+.arrive-text span { display: inline-block; white-space: nowrap; } .arrive-text i { display: inline-block; font-style: normal; animation: arPop .24s cubic-bezier(.2,1.7,.4,1) both; } .arrive-text.big { font-size: clamp(20px, 2.7vw, 26px); } .arrive-text.big i { animation-name: arBig; } @keyframes arPop { from { opacity: 0; transform: translateY(.42em) scale(.7); } } @keyframes arBig { from { opacity: 0; transform: translateY(.3em) scale(1.7); } }
+.arrive:not(.asking) .arrive-text { padding-right: 96px; }
+.arrive-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.arrive-next { position: absolute; right: 30px; bottom: 13px; min-width: 88px; min-height: 40px; border: 0; border-radius: 999px; background: var(--gr); color: #fffbe8; font: inherit; font-size: 15.5px; font-weight: 800; cursor: pointer; transition: opacity .2s; } .arrive-next[hidden] { display: none; } .arrive-next i { display: inline-block; margin-left: 5px; font-style: normal; animation: arNod .9s ease-in-out infinite alternate; } @keyframes arNod { to { transform: translateX(4px); } }
+.arrive-ask { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 8px; } .arrive-ask:empty { display: none; }
+.arrive-ask button, .arrive-tk button { flex: 1 1 0; min-height: 50px; padding: 7px 14px; border: 2px solid var(--gr); border-radius: 14px; background: #fffdf4; color: var(--gr); font: inherit; font-size: 17px; font-weight: 800; line-height: 1.3; cursor: pointer; word-break: keep-all; animation: arPop .34s cubic-bezier(.2,1.5,.4,1) both; } .arrive-ask button + button, .arrive-tk button + button { animation-delay: .07s; } .arrive-tk button + button + button { animation-delay: .14s; }
+.arrive-ask button small, .arrive-tk button small { display: block; margin-top: 1px; color: #7b7355; font-size: 13px; font-weight: 600; }
+.arrive-ask button:hover, .arrive-ask button:focus-visible, .arrive-tk button:hover, .arrive-tk button:focus-visible, .arrive-ask button.pick, .arrive-tk button.pick { background: var(--gr); color: #fffbe8; outline: none; } .arrive-ask button:hover small, .arrive-ask button:focus-visible small, .arrive-tk button:hover small, .arrive-tk button:focus-visible small, .arrive-ask .pick small, .arrive-tk .pick small { color: #dfe8c8; }
+.arrive-title { position: absolute; left: 50%; top: 27%; transform: translate(-50%, -50%) scale(.94); text-align: center; color: #fffaf0; pointer-events: none; opacity: 0; transition: opacity .55s, transform .6s; white-space: nowrap; } .arrive-title.on { opacity: 1; transition: opacity 1.1s, transform 3.6s cubic-bezier(.1,.6,.3,1); transform: translate(-50%, -50%); } .arrive-title small { display: block; font-size: clamp(14px, 2vw, 20px); font-weight: 800; letter-spacing: .34em; text-indent: .34em; text-shadow: 0 1px 12px rgba(70,30,0,.65); } .arrive-title b { display: block; margin-top: .06em; font-size: clamp(46px, 10.5vw, 118px); font-weight: 900; line-height: 1; letter-spacing: -.055em; text-shadow: 0 3px 0 rgba(90,45,0,.28), 0 8px 40px rgba(90,40,0,.55); } .arrive-title em { font-style: italic; color: #ffd766; }
+/* 승차권 */
+.arrive-tk { position: absolute; z-index: 4; right: max(4.5vw, calc(50% - 560px)); top: 43%; width: min(372px, 40vw); transform: translateY(-50%) rotate(-2.2deg); padding: 15px 30px 17px; background: radial-gradient(circle at 20% 0%, rgba(255,255,255,.7), transparent 60%), repeating-linear-gradient(0deg, rgba(120,90,30,.045) 0 1px, transparent 1px 4px), #f6e7bd; border-radius: 12px; filter: drop-shadow(0 16px 30px rgba(20,12,0,.42)); -webkit-mask: radial-gradient(circle 12px at 0 50%, transparent 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 12px at 100% 50%, transparent 98%, #000) right / 51% 100% no-repeat; mask: radial-gradient(circle 12px at 0 50%, transparent 98%, #000) left / 51% 100% no-repeat, radial-gradient(circle 12px at 100% 50%, transparent 98%, #000) right / 51% 100% no-repeat; transition: opacity .35s, transform .6s cubic-bezier(.2,1.3,.35,1), top .6s, right .6s; }
+.arrive-tk.off { opacity: 0; transform: translateY(-30%) translateX(60px) rotate(9deg); pointer-events: none; }
+.arrive-tk header { display: flex; align-items: baseline; justify-content: space-between; padding-bottom: 7px; border-bottom: 2px solid rgba(63,107,53,.75); color: var(--gr); font-weight: 800; } .arrive-tk header b { font-size: 16px; letter-spacing: -.02em; } .arrive-tk header span { font-size: 21px; letter-spacing: -.03em; }
+.arrive-tk dl { display: grid; gap: 0; margin: 4px 0 0; } .arrive-tk dl > div { display: grid; grid-template-columns: 46px 1fr; align-items: center; min-height: 45px; border-bottom: 1.5px dashed rgba(95,75,30,.34); } .arrive-tk dl > div.ask { grid-template-columns: 1fr; gap: 6px; padding: 9px 0 10px; } .arrive-tk dt { color: #8b7a48; font-size: 13.5px; font-weight: 700; } .arrive-tk dd { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -.02em; min-height: 1.5em; }
+.arrive-tk dd.ink { -webkit-mask: linear-gradient(90deg, #000 45%, transparent 55%) 0 0 / 230% 100%; mask: linear-gradient(90deg, #000 45%, transparent 55%) 0 0 / 230% 100%; animation: arInk 1.1s ease-out both; } @keyframes arInk { from { -webkit-mask-position: 100% 0; mask-position: 100% 0; } to { -webkit-mask-position: 0 0; mask-position: 0 0; } }
+.arrive-tk dd.blank { background: linear-gradient(90deg, rgba(95,75,30,.17), rgba(95,75,30,.05) 50%, transparent 76%); border-radius: 6px; filter: blur(3px); }
+.arrive-tk .row { display: flex; flex-wrap: wrap; gap: 7px; } .arrive-tk .row button { min-height: 46px; padding: 5px 8px; font-size: 15.5px; } .arrive-tk form { display: flex; gap: 8px; margin: 0; min-width: 0; } .arrive-tk input { flex: 1; width: 0; min-width: 0; min-height: 48px; padding: 0 14px; border: 2px solid var(--gr); border-radius: 12px; background: #fffdf4; color: var(--in); font: inherit; font-size: 20px; font-weight: 800; user-select: text; -webkit-user-select: text; } .arrive-tk input:focus { outline: 3px solid rgba(255,190,80,.7); } .arrive-tk input::placeholder { color: #b3a67e; font-weight: 600; } .arrive-tk form button { flex: 0 0 auto; background: var(--gr); color: #fffbe8; }
+.arrive-tk footer { display: flex; justify-content: space-between; margin-top: 8px; color: #8b7a48; font-size: 13px; font-weight: 700; }
+.arrive-stamp { position: absolute; right: 24px; bottom: 36px; width: 108px; height: 108px; display: grid; place-content: center; justify-items: center; border: 4px solid #c8442f; border-radius: 50%; color: #c8442f; font-weight: 900; line-height: 1.12; letter-spacing: -.02em; opacity: 0; transform: rotate(-16deg) scale(2.4); mix-blend-mode: multiply; } .arrive-stamp::before { content: ""; position: absolute; inset: 4px; border: 1.5px solid #c8442f; border-radius: 50%; } .arrive-stamp b { font-size: 25px; } .arrive-stamp small { font-size: 12px; font-weight: 800; } .arrive-stamp small + b + small { font-size: 10.5px; letter-spacing: 0; } .arrive-stamp.on { opacity: .88; transform: rotate(-16deg); transition: transform .16s cubic-bezier(.5,0,1,1), opacity .08s; }
+.arrive-tk.show { transform: translateY(-50%) rotate(-4.5deg) scale(1.1); } .arrive-tk.hit { animation: arHit .32s .14s; } @keyframes arHit { 30% { translate: 0 7px; scale: .965; } }
+.arrive-face { position: absolute; left: 50%; top: calc(64px + env(safe-area-inset-top)); bottom: 210px; aspect-ratio: 1; max-width: 80%; transform: translateX(-50%); display: none; filter: drop-shadow(0 0 34px rgba(255,196,98,.6)); } .arrive.flat .arrive-face { display: block; } .arrive-face svg, .arrive-face img { display: block; width: 100%; height: 100%; }
+@media (min-width: 700px) { .arrive-face { left: 27%; } .arrive.flat .arrive-stage { background-position: 50% 30%; } }
+@media (max-aspect-ratio: 1/1) { .arrive-face { top: 42%; bottom: 190px; } .arrive.flat .arrive-stage { background-position: 8% 40%; } }
+@media (max-aspect-ratio: 1/1) { .arrive-tk { right: 50%; top: calc(64px + env(safe-area-inset-top)); width: min(400px, calc(100% - 34px)); transform: translateX(50%) rotate(-1.4deg); padding: 11px 26px 12px; } .arrive-tk.off { transform: translateX(50%) translateY(-60px) rotate(5deg); } .arrive-tk.show { transform: translateX(50%) rotate(-3deg) scale(1.03); } .arrive-tk:not(.show) footer { display: none; } .arrive-tk dl > div { min-height: 37px; } .arrive-tk dd { font-size: 17.5px; } .arrive-tk:not(.show) dl > div.later { display: none; } .arrive-box { padding: 15px 26px 13px; } .arrive-next { right: 24px; } .arrive-text { min-height: 5.4em; } .arrive-next { min-height: 38px; bottom: 11px; } .arrive.asking .arrive-text { min-height: 3.1em; } .arrive:not(.asking) .arrive-text { padding-right: 0; } }
+@media (max-height: 460px) { .arrive-box { bottom: 10px; padding: 9px 30px 9px; } .arrive-text { min-height: 2.9em; font-size: 16.5px; line-height: 1.45; } .arrive-who { font-size: 13px; } .arrive-next { min-height: 34px; bottom: 9px; } .arrive-ask button { min-height: 42px; } .arrive-tk { top: 37%; padding: 8px 26px 9px; } .arrive-tk dl > div { min-height: 30px; } .arrive-tk dd { font-size: 16px; } .arrive-tk:not(.show) footer, .arrive-tk:not(.show) dl > div.later { display: none; } .arrive-tk input, .arrive-tk .row button { min-height: 40px; } .arrive-tk.show { scale: .9; } .arrive-cap { bottom: 9%; } }
+@media (prefers-reduced-motion: reduce) { .arrive-text i, .arrive-ask button, .arrive-tk button, .arrive-tk dd.ink, .arrive-next i { animation: none; } .arrive-lid { transition: none; } }
 `;
 
-let michuGltf = null;
-const loadMichu = () => (michuGltf ||= new Promise((res, rej) => { const L = new GLTFLoader(); L.setMeshoptDecoder(MeshoptDecoder); L.load(new URL("./assets/michu/michu.glb?v=1", document.baseURI).href, (g) => res(g.scene), undefined, rej); }).catch((e) => { michuGltf = null; throw e; }));
-const glowTex = () => { const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d"), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, "rgba(255,214,130,.85)"); g.addColorStop(0.35, "rgba(255,186,92,.34)"); g.addColorStop(1, "rgba(255,160,60,0)"); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); };
+// ── 빛: 장면마다 정해 둔 값으로 천천히 옮겨 가요 ─────────────────────────────
+// fm 실내등 [r,g,b,비침] · tube 등 밝기 · sunW 창으로 드는 햇빛 · hemi/sun 인물을 비추는 빛 · lamp/pl 미추의 등불(차 안/인물) · r 색이 남는 거리(m)
+const LOOK = {
+  gold: { hc: [1, 0.93, 0.84], sc: [1, 0.72, 0.42], fm: [0.42, 0.40, 0.46, 0.15], tube: 0.5, sunW: 1, sunC: [3.5, 1.95, 0.85], hemi: 1.0, sun: 2.4, lamp: 0.10, pl: 0.4, exposure: 1.15, bloom: 0.55, vol: 0.05, fog: 0, out: 1.5, grayIn: 0, grayOut: 0, r: 0, ring: 0, mist: 0, cool: 0, vig: 0.5, sat: 1.08, aperture: 0.5, fogC: [0.60, 0.66, 0.70] },
+  dark: { hc: [0.86, 0.92, 1.05], sc: [1, 1, 1], fm: [0.07, 0.085, 0.12, 0], tube: 0.02, sunW: 0, sunC: [3.5, 1.95, 0.85], hemi: 0.17, sun: 0, lamp: 0.55, pl: 0.5, exposure: 1.25, bloom: 0.6, vol: 0, fog: 1, out: 0.34, grayIn: 0.9, grayOut: 1, r: 2.1, ring: 0, mist: 1, cool: 0.6, vig: 0.6, sat: 1.06, aperture: 0.6, fogC: [0.60, 0.66, 0.70] },
+  near: { hc: [0.95, 0.97, 1.03], sc: [1, 0.98, 0.95], fm: [0.135, 0.155, 0.215, 0.03], tube: 0.06, sunW: 0, sunC: [3.5, 1.95, 0.85], hemi: 0.5, sun: 0.15, lamp: 0.25, pl: 0.45, exposure: 1.25, bloom: 0.6, vol: 0, fog: 1, out: 0.45, grayIn: 0.9, grayOut: 1, r: 2.3, ring: 0, mist: 0.5, cool: 0.4, vig: 0.55, sat: 1.06, aperture: 0.55, fogC: [0.60, 0.66, 0.70] },
+  fog: { hc: [1, 1, 1.02], sc: [1, 0.99, 0.97], fm: [0.20, 0.215, 0.26, 0.05], tube: 0.25, sunW: 0, sunC: [3.5, 1.95, 0.85], hemi: 2.5, sun: 1.0, lamp: 0.28, pl: 0.34, exposure: 1.15, bloom: 0.5, vol: 0, fog: 1, out: 0.72, grayIn: 0.85, grayOut: 1, r: 2.2, ring: 0, mist: 0.5, cool: 0.4, vig: 0.5, sat: 1.06, aperture: 0.45, fogC: [0.62, 0.68, 0.72] },
+};
+const mixLook = (a, b, t) => { const o = {}; for (const k in b) o[k] = Array.isArray(b[k]) ? b[k].map((v, i) => mix(a[k][i], v, t)) : mix(a[k], b[k], t); return o; };
+const SKY = { alt: 11, az: 241, gold: 0.8, sunC: 0xffc07a, daySun: 0xffb36a, horizon: 0xffd2a0, zenith: 0x6f8fc4 };   // 새해 첫날 인천의 해가 지는 쪽(남서 241°)
 
 let busy = false;
 export async function play(o = {}) {
   if (busy) return { done: false }; busy = true;
-  if (!document.getElementById("arrive-css")) { const st = document.createElement("style"); st.id = "arrive-css"; st.textContent = CSS; document.head.append(st); }
-  const el = document.createElement("div"); el.className = "arrive shut"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "인천으로 가는 전철");
-  el.innerHTML = `<div class="arrive-stage"></div><div class="arrive-gray"></div><div class="arrive-fog"><i></i><i></i></div><div class="arrive-lid up"></div><div class="arrive-lid lo"></div><div class="arrive-dark"><div class="arrive-lamp"></div></div><div class="arrive-face" aria-hidden="true"></div><div class="arrive-veil"></div>
-    <p class="arrive-where" aria-hidden="true"><b>1</b><span>인천행 전철</span></p><button class="arrive-skip" type="button">건너뛰기 ›</button>
-    <div class="arrive-box off"><b class="arrive-who"></b><p class="arrive-text" aria-live="polite"></p><div class="arrive-ask"></div><div class="arrive-foot"><button class="arrive-next" type="button">다음 ▶</button></div></div>`;
-  document.body.append(el); document.body.classList.add("arrive-open"); const $ = (s) => el.querySelector(s), box = $(".arrive-box"), textEl = $(".arrive-text"), whoEl = $(".arrive-who"), askEl = $(".arrive-ask"), nextB = $(".arrive-next"), footEl = $(".arrive-foot"), gray = $(".arrive-gray"), fog = $(".arrive-fog");
-  try { $(".arrive-lamp").innerHTML = `<div>${o.portrait?.("happy") || ""}</div>`; } catch { /* 그림 없이 불빛만 */ }
+  document.getElementById("arrive-css")?.remove(); { const st = document.createElement("style"); st.id = "arrive-css"; st.textContent = CSS; document.head.append(st); }
+  const el = document.createElement("div"); el.className = "arrive"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "인천으로 가는 전철"); const now = new Date();
+  el.innerHTML = `<div class="arrive-stage"></div><div class="arrive-lid up"></div><div class="arrive-lid lo"></div><div class="arrive-face" aria-hidden="true"></div>
+    <div class="arrive-dark"><div class="arrive-wait"><div class="arrive-rail" aria-hidden="true"><i></i></div><span>인천행 전철이 들어오고 있어요</span></div></div>
+    <p class="arrive-cap"></p><div class="arrive-title" aria-hidden="true"><small>인천 역사 탐험대</small><b>INCHEON <em>GO!</em></b></div>
+    <section class="arrive-tk off" aria-label="승차권"><header><b>기억 탐험 승차권</b><span>인천행</span></header><dl><div data-f="name"><dt>이름</dt><dd class="blank"></dd></div><div data-f="grade" class="later"><dt>학년</dt><dd class="blank"></dd></div><div data-f="mode" class="later"><dt>탐험</dt><dd class="blank"></dd></div></dl><footer><span>${now.getFullYear()}. ${now.getMonth() + 1}. ${now.getDate()}.</span><span>한 번 타면 오래 기억해요</span></footer><div class="arrive-stamp" aria-hidden="true"><small>미추</small><b>출발</b><small>INCHEON GO!</small></div></section>
+    <div class="arrive-box off"><b class="arrive-who"></b><p class="arrive-text" aria-hidden="true"></p><p class="arrive-sr" aria-live="polite"></p><div class="arrive-ask"></div><button class="arrive-next" type="button">다음<i>▸</i></button></div>
+    <div class="arrive-veil"></div><button class="arrive-skip" type="button">건너뛰기 ›</button>`;
+  document.body.append(el); document.body.classList.add("arrive-open"); const $ = (s) => el.querySelector(s), box = $(".arrive-box"), textEl = $(".arrive-text"), srEl = $(".arrive-sr"), whoEl = $(".arrive-who"), askEl = $(".arrive-ask"), nextB = $(".arrive-next"), capEl = $(".arrive-cap"), tk = $(".arrive-tk");
   let quit = false, bail = null; const out = new Promise((r) => { bail = () => { quit = true; r(null); }; }), or = (p) => Promise.race([p, out]);
-  const STOP = Symbol("stop"), ck = (v) => { if (quit) throw STOP; return v; };
-  $(".arrive-skip").addEventListener("click", () => { sfx("page"); bail(); });
+  const STOP = Symbol("stop"), ck = (v) => { if (quit) throw STOP; return v; }, hurry1 = new Set(), rest = async (ms) => { let go = null; const tap = new Promise((r) => { go = r; hurry1.add(r); }); await or(Promise.race([wait(ms), W.cine ? tap : new Promise(() => {})])); hurry1.delete(go); ck(); };   // 영화 장면에서는 화면을 누르면 다음 장면으로
+  $(".arrive-skip").addEventListener("click", (e) => { e.stopPropagation(); sfx("page"); bail(); });
   const onKey = (e) => { if (e.key === "Escape" && !document.querySelector(".av-ed")) { e.stopPropagation(); bail(); } }; window.addEventListener("keydown", onKey, true);
-  const face = (mood) => { if (world.flat) try { $(".arrive-face").innerHTML = o.portrait?.(mood || "happy") || ""; } catch { /* 그림 없이도 이어져요 */ } };   // 3D 를 못 쓰면 미추를 그림으로
-  let name = o.name || "", talk = 0;
+  el.addEventListener("click", (e) => { if (W.cine && !e.target.closest("button")) { for (const r of hurry1) r(); hurry1.clear(); } });
+  let name = o.name || "";
+  const face = (mood) => { if (W.flat) try { $(".arrive-face").innerHTML = o.portrait?.({ glad: "happy", smile: "normal", sad: "worried" }[mood] || mood || "normal") || ""; } catch { /* 그림 없이도 이어져요 */ } };   // 3D 를 못 쓰면 미추를 그림으로
 
-  // ── 말하기와 묻기 ──
-  function type(mood, text, who = "미추", cast = false) {
-    whoEl.textContent = who; whoEl.classList.toggle("cast", cast); box.classList.remove("off"); askEl.innerHTML = ""; footEl.hidden = false; textEl.textContent = ""; world.mood = mood; if (who === "미추") face(mood); talk = who === "미추" ? 1 : 0;
-    const A = [...text]; let n = 0, done = null, t = 0; const fin = new Promise((r) => { done = r; }); const end = () => { clearInterval(t); n = A.length; textEl.textContent = text; talk = 0; done(); };
-    if (who) window.dispatchEvent(new CustomEvent("incheon-go:story-line", { detail: { text, who: cast ? "guide" : "michu", mood: mood || "normal", name: who } }));
-    t = setInterval(() => { n += 2; if (who === "미추" && n % 8 === 0) sfx("blip"); textEl.textContent = A.slice(0, n).join(""); if (n >= A.length) end(); }, 30); return { fin, end, get over() { return n >= A.length; } };
+  // ── 말하기 · 묻기 · 자막 · 승차권 ──
+  function type(mood, text, { who = "미추", big = false } = {}) {
+    whoEl.textContent = who; box.classList.remove("off"); askEl.innerHTML = ""; nextB.hidden = false; nextB.style.opacity = 0; textEl.classList.toggle("big", big); textEl.textContent = ""; srEl.textContent = `${who}: ${text}`; if (mood) { michu?.mood(mood); face(mood); } michu?.talk(true);
+    const A = [...text]; let n = 0, t = 0, done = null, word = null; const fin = new Promise((r) => { done = r; }), put = (c) => { if (c === " ") { word = null; textEl.append(" "); return; } if (!word) textEl.append(word = document.createElement("span")); const s = document.createElement("i"); s.textContent = c; word.append(s); };
+    const end = () => { clearInterval(t); while (n < A.length) put(A[n++]); nextB.style.opacity = 1; michu?.talk(false); done(); };
+    window.dispatchEvent(new CustomEvent("incheon-go:story-line", { detail: { text, who: "michu", mood: { glad: "happy", smile: "normal", sad: "worried" }[mood] || mood || "normal", name: who } }));
+    let hold = 0; t = setInterval(() => { if (hold > 0) { hold--; return; } const c = A[n++]; put(c); if (c !== " " && n % 3 === 1) sfx("blip"); if (/[.!?…]/.test(c) && n < A.length && !/[.!?…]/.test(A[n])) hold = 6; else if (c === ",") hold = 3; if (n >= A.length) end(); }, 34);
+    return { fin, end, get over() { return n >= A.length; } };
   }
-  async function say(mood, text, who, cast) {   // 한 마디: 누르면 글이 다 나오고, 한 번 더 누르면 다음으로
-    const k = type(mood, text, who, cast); nextB.textContent = "다음 ▶"; await or(new Promise((res) => { const hit = (e) => { if (e.type === "click" && e.target.closest(".arrive-skip, .arrive-ask")) return; if (!k.over) { k.end(); return; } el.removeEventListener("click", hit); sfx("page"); res(); }; el.addEventListener("click", hit); setTimeout(() => nextB.focus({ preventScroll: true }), 60); })); k.end(); ck();
+  /** 한 마디. auto: 다 읽을 만큼 기다렸다가 저절로 다음으로(눌러도 넘어가요) */
+  async function say(mood, text, opt = {}) {
+    const k = type(mood, text, opt); let hit = null; const tap = new Promise((res) => { hit = (e) => { if (e.target.closest(".arrive-skip, .arrive-ask, .arrive-tk")) return; if (!k.over) { k.end(); return; } sfx("page"); res(); }; el.addEventListener("click", hit); }); setTimeout(() => nextB.focus({ preventScroll: true }), 60);
+    await or(opt.auto ? Promise.race([tap, k.fin.then(() => wait(900 + text.length * 55))]) : tap); el.removeEventListener("click", hit); k.end(); ck(); if (!opt.keep) box.classList.add("off");
   }
-  async function ask(mood, text, html, pick) {   // 묻기: pick(대답하기) 이 답을 돌려주면 끝나요
-    const k = type(mood, text); footEl.hidden = true; const hurry = (e) => { if (!k.over && !e.target.closest(".arrive-skip, .arrive-ask")) k.end(); }; el.addEventListener("click", hurry); await or(Promise.race([k.fin, wait(900)])); ck(); askEl.innerHTML = html;
-    const v = await or(new Promise((res) => pick(askEl, res))); el.removeEventListener("click", hurry); k.end(); ck(); sfx("pick"); askEl.innerHTML = ""; return v;
+  const hush = () => { box.classList.add("off"); michu?.talk(false); };
+  async function choose(mood, text, list, now2) {
+    const k = type(mood, text); el.classList.add("asking"); nextB.hidden = true; const hurry = (e) => { if (!k.over && !e.target.closest("button")) k.end(); }; el.addEventListener("click", hurry); await or(Promise.race([k.fin, wait(1500)])); ck(); nextB.hidden = true;
+    askEl.innerHTML = list.map(([v, l, s]) => `<button type="button" data-v="${esc(v)}" class="${v === now2 ? "pick" : ""}">${esc(l)}${s ? `<small>${esc(s)}</small>` : ""}</button>`).join(""); const v = await or(new Promise((res) => askEl.addEventListener("click", (e) => { const b = e.target.closest("[data-v]"); if (b) res(b.dataset.v); }))); el.removeEventListener("click", hurry); k.end(); el.classList.remove("asking"); ck(); sfx("pick"); askEl.innerHTML = ""; hush(); return v;
   }
-  const choose = (mood, text, list, now) => ask(mood, text, list.map(([v, l, s]) => `<button type="button" data-v="${esc(v)}" class="${v === now ? "pick" : ""}">${esc(l)}${s ? `<small>${esc(s)}</small>` : ""}</button>`).join(""), (box2, res) => { box2.addEventListener("click", (e) => { const b = e.target.closest("[data-v]"); if (b) res(b.dataset.v); }); });
-  const hush = () => { box.classList.add("off"); };
+  /** 승차권의 한 줄을 채워요: 이름은 쓰고, 나머지는 골라요 */
+  async function fill(f, mood, text, list, cur) {
+    const k = type(mood, text); el.classList.add("asking"); nextB.hidden = true; const row = tk.querySelector(`[data-f="${f}"]`), dt = row.querySelector("dt").textContent; if (tk.classList.contains("off")) { tk.classList.remove("off"); sfx("card"); } await or(Promise.race([k.fin, wait(1100)])); ck(); nextB.hidden = true; row.classList.add("ask"); row.classList.remove("later");
+    row.innerHTML = list ? `<div class="row" role="group" aria-label="${dt}">${list.map(([v, l, s]) => `<button type="button" data-v="${esc(v)}" class="${v === cur ? "pick" : ""}">${esc(l)}${s ? `<small>${esc(s)}</small>` : ""}</button>`).join("")}</div>` : `<form><input type="text" maxlength="12" autocomplete="off" enterkeyhint="done" placeholder="이름이나 별명" aria-label="이름이나 별명" /><button type="submit">쓰기</button></form>`;
+    const v = await or(new Promise((res) => { if (list) { row.addEventListener("click", (e) => { const b = e.target.closest("[data-v]"); if (b) res(b.dataset.v); }); return; } const i = row.querySelector("input"); i.value = cur || ""; i.focus({ preventScroll: true }); row.querySelector("form").addEventListener("submit", (e) => { e.preventDefault(); const t = i.value.trim().slice(0, 12); if (t) { i.blur(); res(t); } else { i.focus(); sfx("wrong"); } }); })); k.end(); el.classList.remove("asking"); ck();
+    write(f, dt, list ? list.find((q) => q[0] === v)?.[1] : v); hush(); await rest(900); return v;
+  }
+  function write(f, dt, text) { const row = tk.querySelector(`[data-f="${f}"]`); row.className = ""; row.innerHTML = `<dt>${esc(dt)}</dt><dd class="ink">${esc(text)}</dd>`; sfx("flip"); }
+  async function cap(html, ms) { capEl.innerHTML = html; srEl.textContent = capEl.textContent; capEl.classList.add("on"); await rest(ms); capEl.classList.remove("on"); }
 
-  // ── 무대: 1호선 안 ──
-  const world = { mood: "happy", ready: false, pause: false, shot: "me", lamp: 0 }; let S = null, T = null, side = 1, zc = 7, michu = null, glow = null, av = null, raf = 0, last = performance.now(), t0 = last, pos = 0, v = 9.5, cur = null, top = 0;
-  // 카메라 자리: 바닥에서 잰 높이(m). [맞은편으로 물러난 거리, 카메라 높이, 담을 것의 가운데 높이, 담을 키, 담을 너비, 앞뒤]
-  const A = { me: [0.95, 0.94, 0.75, 0.74, 0.86], two: [0.98, 1.06, 0.93, 1.12, 1.46], win: [0.60, 1.58, 1.52, 1.02, 2.5] }, view = { lo: 0.66, at: 0 };
-  function look(cam, dt) {   // 영화처럼: 대화 칸 위의 빈자리 가운데에 인물이 오도록 자리와 화각을 천천히 맞춰요
-    const g = A[world.shot], W = innerWidth, H = innerHeight, off = box.classList.contains("off"); if (!off && performance.now() - view.at > 200) { view.at = performance.now(); view.lo = clamp((box.offsetTop - 20) / H, 0.34, 1); }
-    const hi = world.shot === "win" ? 0.0 : Math.min(0.12, 64 / H), lo = world.shot === "win" && off ? 1 : view.lo, free = Math.max(0.22, lo - hi), V = Math.max(g[3] / free, ((world.shot === "win" && cam.aspect < 0.9 ? 1.5 : g[4]) / cam.aspect) * 1.04), mz = world.shot === "me" ? world.mz ?? 0 : world.shot === "two" ? 0.05 : 0;
-    const c = [-side * g[0], S.FLOOR + g[1], zc + mz, side * 1.1, S.FLOOR + g[2], V, (hi + lo) / 2];
-    if (!cur) cur = c.slice(); else { const k = 1 - Math.exp(-dt * (still() ? 30 : 2.1)); for (let i = 0; i < 7; i++) cur[i] += (c[i] - cur[i]) * k; }
-    const t = (performance.now() - t0) / 1000, sw = still() ? 0 : 1, D = Math.abs(cur[3] - cur[0]); cam.fov = clamp((2 * Math.atan(cur[5] / 2 / D) * 180) / Math.PI, 20, 82); cam.setViewOffset(W, H, 0, Math.round((0.5 - cur[6]) * H), W, H);
-    cam.position.set(cur[0], cur[1] + Math.sin(t * 5.1) * 0.0032 * sw, cur[2] + Math.sin(t * 1.7) * 0.005 * sw); cam.lookAt(cur[3], cur[4] + Math.sin(t * 0.8) * 0.004 * sw, cur[2]);
+  // ── 무대 ──
+  const W = { flat: false, pause: false, look: LOOK.gold, from: LOOK.gold, to: LOOK.gold, lt: 0, ld: 0, flick: 1, r: null, v: 11, want: 11, pos: 2060, ext: false, hx: 0, hy: 0, hxTo: 0, hyTo: 0, swingLeg: 1, lit: 1, cine: false };
+  let T = null, S = null, film = null, michu = null, av = null, ext = null, pl = null, raf = 0, last = performance.now(), clock = 0; const FL = -1.3, SEAT = 0.43; let za = 7.4, zm = 7.9;   // za 내 자리 · zm 미추 자리(왼쪽 창가)
+  const look = (k, sec = 0) => { W.from = W.look; W.to = typeof k === "string" ? LOOK[k] : k; W.lt = 0; W.ld = sec; if (!sec) W.look = W.to; };
+  const M0 = () => michu?.root.position ?? new THREE.Vector3(0, FL, 7);
+  // 카메라: 높이는 차 바닥에서 잰 m. p 자리 → p2 로 천천히, a 보는 곳 → a2, h·w 담을 키와 너비, f 초점(안 쓰면 보는 곳까지), fov 를 바로 줄 수도 있어요
+  const SH = {
+    pass: { p: [4.7, 0.45, -34], p2: [4.3, 0.55, -5.5], a: [-0.4, 1.5, 4], a2: [-1.2, 1.7, 26], fov: 40, dur: 4.6, ext: 1, line: 1 },
+    chase: { p: [5.4, 4.9, 33], p2: [5.0, 4.2, 22], a: [-7, 2.3, -34], a2: [-7, 2.5, -40], fov: 40, dur: 4.2, ext: 1, line: 1 },
+    seats: { p: [1.00, 1.05, 10.3], p2: [0.97, 1.02, 9.5], a: [-1.5, 1.02, 5.2], a2: [-1.5, 1.0, 4.4], fov: 42, dur: 6, line: 1, f: 3.0 },
+    doze: { p: [0.98, 1.0, 8.5], p2: [0.9, 0.98, 8.2], a: [-1.5, 1.05, 6.3], fov: 40, dur: 6 },
+    aisle: { p: [0.26, 0.72, 4.3], p2: [0.18, 0.62, 5.6], a: [-0.05, 0.66, 15], fov: 29, dur: 10, f: 7, m: { fov: 46 } },
+    found: { p: [0.22, 0.44, 6.12], a: [0.0, 0.36, 7.45], h: 0.72, w: 0.94, dur: 1 },
+    chat: { p: [0.62, 0.70, 6.05], p2: [0.52, 0.66, 6.12], a: [0.0, 0.36, 7.45], h: 0.76, w: 1.0, dur: 14 },
+    both: { p: [0.98, 1.12, 8.05], p2: [0.94, 1.08, 7.75], a: [-1.0, 0.90, 7.62], h: 1.14, w: 1.5, dur: 16, f: 2.0 },
+    window: { p: [0.80, 1.26, 9.15], p2: [0.62, 1.30, 8.75], a: [-1.7, 0.88, 7.0], h: 1.5, w: 2.5, dur: 9, f: 2.7 },
+    wave: { p: [0.72, 1.30, 9.0], p2: [0.45, 1.28, 8.6], a: [-2.6, 1.15, 6.3], fov: 48, dur: 4, f: 2.7 },
+    sky: { p: [6.2, 5.0, 36], p2: [8.0, 10.5, 47], a: [-8, 2.2, -34], a2: [-10, 1.0, -46], fov: 46, dur: 7, ext: 1 },
+    sad: { p: [0.30, 0.90, 8.75], p2: [0.20, 0.86, 8.62], a: [-1.0, 0.72, 7.98], h: 0.74, w: 0.86, dur: 10 },
+  };
+  const cam = { s: null, t: 0, from: null, g: 0, gd: 0, cur: null, sh: 0, shk: 0 };
+  const shot = (k, glide = 0) => { const s = SH[k]; if (!S || !s) return; cam.from = glide && cam.cur ? { ...cam.cur } : null; cam.g = 0; cam.gd = glide; cam.s = s; cam.t = 0; W.ext = Boolean(s.ext); };
+  const fr = { t: 0, hi: 0, lo: 1, cx: 0.5 };   // 말 칸과 승차권을 뺀 빈자리(화면 비율)
+  function area(dt) { const w = innerWidth, h = innerHeight, tall = w < h; let hi = 0.03, lo = 1, cx = 0.5; if (!box.classList.contains("off")) lo = (box.offsetTop - 8) / h; if (!tk.classList.contains("off")) { if (tall) hi = (tk.offsetTop + tk.offsetHeight + 6) / h; else cx = clamp((w - Math.min(w * 0.40, 372) - Math.max(w * 0.045, w / 2 - 560)) / 2 / w, 0.28, 0.5); } const k = 1 - Math.exp(-dt * 4.5); fr.hi += (hi - fr.hi) * k; fr.lo += (lo - fr.lo) * k; fr.cx += (cx - fr.cx) * k; }
+  function shoot(c, dt) {   // film 갈고리: 카메라를 놓고 그림까지 그려요
+    const s = cam.s; if (!s) { S.cabin.visible = true; return false; } cam.t += dt; area(dt); const W2 = innerWidth, H2 = innerHeight, asp = W2 / H2, q = { ...s, ...(asp < 0.9 ? s.m : {}) }, e = q.line ? clamp(cam.t / q.dur) : sst(cam.t / q.dur), L3 = (a, b) => (b ? a.map((v, i) => mix(v, b[i], e)) : a), p = L3(q.p, q.p2), a = L3(q.a, q.a2), D = Math.hypot(a[0] - p[0], a[1] - p[1], a[2] - p[2]), low = Math.min(fr.lo, 0.80), free = Math.max(0.24, low - fr.hi);   // 아래쪽은 자막 자리로 늘 조금 비워 둬요
+
+    let fov = q.fov, cx = 0.5, cy = 0.5; if (q.h) { const V = Math.max(q.h / free, (q.w / asp) * (fr.cx < 0.49 ? 1.18 : 1)); fov = (2 * Math.atan(V / 2 / D) * 180) / Math.PI; cx = fr.cx; cy = (fr.hi + low) / 2; } else if (asp < 0.9) fov = Math.min(74, fov * 1.34);
+    let n = { px: p[0], py: p[1], pz: p[2], ax: a[0], ay: a[1], az: a[2], fov: clamp(fov, 16, 80), cx, cy, f: q.f || D }; if (cam.from) { cam.g += dt; const k = sst(cam.g / cam.gd), m = {}; for (const i in n) m[i] = mix(cam.from[i], n[i], k); n = m; if (cam.g >= cam.gd) cam.from = null; } cam.cur = n;
+    const t = clock, sw = still() ? 0 : 1, rough = W.ext ? 2.2 : 1; cam.shk *= Math.exp(-dt * 6); c.fov = n.fov; c.near = W.ext ? 0.3 : 0.05; c.setViewOffset(W2, H2, Math.round((0.5 - n.cx) * W2), Math.round((0.5 - n.cy) * H2), W2, H2);
+    c.position.set(n.px + Math.sin(t * 1.9) * 0.0035 * sw * rough, FL + n.py + (Math.sin(t * 6.1) * 0.0022 + Math.sin(t * 2.7) * 0.003) * sw * rough + Math.sin(t * 60) * cam.shk * 0.012, n.pz + Math.sin(t * 1.3) * 0.004 * sw * rough); c.lookAt(n.ax + Math.sin(t * 0.7) * 0.006 * sw, FL + n.ay + Math.sin(t * 0.9) * 0.005 * sw, n.az); c.rotateZ(Math.sin(t * 0.53) * 0.0035 * sw);
+    // 빛
+    const K = W.look, LX = S.LUX, tree = 0.5 + 0.5 * Math.sin(W.pos * 0.31) * Math.sin(W.pos * 0.083 + 1) + 0.25 * Math.sin(W.pos * 1.07), fl = mix(0.42, 1.08, sst((tree - 0.18) / 0.42));   // 기둥과 집이 해를 가렸다 비켜요
+    LX.uFm.value.set(K.fm[0] * W.flick, K.fm[1] * W.flick, K.fm[2] * W.flick, K.fm[3] * W.flick); S.V.lampM.color.setScalar(K.tube * W.flick + 0.004); LX.uSun.value.w = K.sunW * fl; LX.uSunC.value.set(...K.sunC); { const h = W.ext ? [1, 0.94, 0.86] : K.hc, g = W.ext ? [1, 0.72, 0.42] : K.sc; S.hemi.color.setRGB(h[0], h[1], h[2]); S.sun.color.setRGB(g[0], g[1], g[2]); } S.hemi.intensity = W.ext ? 1.75 : K.hemi; S.sun.intensity = W.ext ? mix(6, 5, K.grayOut) : K.sun * mix(0.7, 1, fl);
+    const m = M0(), br = 1 + 0.05 * Math.sin(t * 9.1) + 0.04 * Math.sin(t * 5.3), on = michu?.root.visible && !W.ext ? W.lit : 0; LX.uLamp.value.set(m.x, m.y + 0.22, m.z, K.lamp * br * on); pl.position.set(m.x + (c.position.x - m.x) * 0.22, m.y + 0.30, m.z + (c.position.z - m.z) * 0.22); pl.intensity = K.pl * br * on;
+    S.cabin.visible = !W.ext; if (ext) ext.visible = W.ext; if (michu) michu.root.visible = W.seen && !W.ext; if (av) av.visible = W.avOn && !W.ext;
+    const P = film.P; for (const k of ["exposure", "bloom", "vol", "fog", "out", "grayIn", "grayOut", "ring", "mist", "cool", "vig", "sat", "aperture", "fogC"]) P[k] = K[k]; P.r = W.r ?? K.r; P.ring = W.ring || 0; P.box = W.ext ? 0 : 1; P.focus = n.f; if (W.ext) { P.aperture = 0; P.vol = 0; P.mist = 0; P.bloom = 0.95; P.exposure = 1.2; P.out = mix(1.25, 0.8, K.grayOut * (1 - sst((P.r - 6) / 50))); } P.center.set(m.x, m.y + 0.25, m.z); return o.skip?.() ? true : film.render(c, dt);   // skip: 시험할 때 그리지 않고 시간만 보내요
   }
-  function tick(now) {
-    raf = requestAnimationFrame(tick); const dt = Math.min(0.05, (now - last) / 1000); last = now; if (world.pause || document.hidden || !T) return; const t = (now - t0) / 1000;
-    const end = T.len - 190, far = end - pos; v += ((far < 260 ? Math.max(0, far / 26) : world.fast ? 15 : 9.5) - v) * Math.min(1, dt * 0.8); pos = Math.min(end, pos + v * dt);   // 이야기가 길어지면 인천역 앞에서 천천히 기다려요
-    if (michu) { const w = still() ? 0 : 1, hop = world.hop > 0 ? Math.sin(Math.min(1, world.hop) * Math.PI) * 0.16 : 0; world.hop = Math.max(0, (world.hop || 0) - dt * 2.6); world.in = Math.min(1, (world.in || 0) + dt * 1.6); const pop = ease(world.in), sad = world.mood === "worried" ? 1 : 0; world.sad = (world.sad || 0) + (sad - (world.sad || 0)) * Math.min(1, dt * 4);
-      michu.position.set(side * 1.0, michu.userData.y + 0.02 + (Math.sin(t * 2.1) * 0.014 + (talk ? Math.abs(Math.sin(t * 9)) * 0.014 : 0)) * w + hop - (1 - pop) * 0.5 - world.sad * 0.02, zc + world.mz); michu.scale.setScalar(michu.userData.k * (0.2 + 0.8 * pop)); world.spin = (world.spin || 0) + ((world.out ? 2.5 : 0) - (world.spin || 0)) * Math.min(1, dt * 4); const turn = world.shot === "two" && !talk ? 0.35 * Math.sign(world.az - world.mz) : 0; world.turn = (world.turn || 0) + (turn - (world.turn || 0)) * Math.min(1, dt * 3);
-      michu.rotation.set(world.sad * 0.12, -side * Math.PI / 2 - side * world.turn + world.spin + Math.sin(t * 1.3) * 0.05 * w, Math.sin(t * 1.9) * 0.035 * w); glow.position.set(side * 1.13, michu.position.y + 0.27, michu.position.z); const g = (0.62 + 0.08 * Math.sin(t * 3.3) + world.lamp * 0.34) * (1 - world.sad * 0.35); glow.material.opacity = g * pop; glow.scale.setScalar(1.0 + world.lamp * 0.45); }
-    if (av) { animateAvatar(av, t, dt, false, true, 0); av.userData.head.rotation.y = (av.userData.head.rotation.y || 0) * 0.2 + world.headY * 0.8 + world.spin * 0.42; }
-    const cam = S.camera; T.tick(pos, v, dt, cam.fov); if (michu && world.r !== undefined) { const p = glow.position.clone().project(cam); gray.style.setProperty("--lx", `${((p.x + 1) * 50).toFixed(1)}%`); gray.style.setProperty("--ly", `${((1 - p.y) * 50).toFixed(1)}%`); fog.style.setProperty("--lx", `${((p.x + 1) * 50).toFixed(1)}%`); fog.style.setProperty("--ly", `${((1 - p.y) * 50).toFixed(1)}%`); world.rr = (world.rr ?? 0) + (world.r - (world.rr ?? 0)) * Math.min(1, dt * 2.2); const px = `${(world.rr * Math.min(innerWidth, innerHeight) * (1 + 0.03 * Math.sin(t * 2.4))).toFixed(0)}px`; gray.style.setProperty("--r", px); fog.style.setProperty("--r", px); }
+  function tick(t1) {
+    raf = requestAnimationFrame(tick); const dt = Math.min(0.06, Math.max(0.001, (t1 - last) / 1000)); last = t1; if (W.pause || document.hidden || !T) return; clock += dt;
+    W.lt += dt; if (W.ld && W.lt < W.ld) W.look = mixLook(W.from, W.to, sst(W.lt / W.ld)); else if (W.look !== W.to) W.look = W.to; if (W.rA) { W.rA.t += dt; const a = W.rA, k = clamp(a.t / a.d); W.r = a.a * Math.pow(a.b / a.a, a.ease ? sst(k) : k); W.ring = a.ring * Math.sin(Math.PI * Math.min(1, k * 1.02)) ** 0.5; if (k >= 1) { W.ring = 0; W.rA = null; a.res?.(); } }
+    const end = T.len - 150, far = end - W.pos; W.v += ((far < 240 ? Math.max(0.5, far / 26) : W.want) - W.v) * Math.min(1, dt * 0.9); W.pos = Math.min(end, W.pos + W.v * dt);
+    michu?.tick(dt, clock); if (av && W.avOn) { animateAvatar(av, clock, dt, false, true, 0); const u = av.userData, k = 1 - Math.exp(-dt * 5); W.hx += (W.hxTo - W.hx) * k; W.hy += (W.hyTo - W.hy) * k; u.head.rotation.y = u.head.rotation.y * 0.25 + W.hx; u.head.rotation.x += W.hy; u.knees?.forEach((n, i) => { n.rotation.x += Math.sin(clock * 2.3 + i * 2.6) * 0.20 * W.swingLeg; }); }
+    T.tick(W.pos, W.v, dt, S.camera.fov);
   }
+  const ripple = (a, b, d, ring = 1.2) => new Promise((res) => { W.rA = { a, b, d, t: 0, ring, res }; });
   async function build() {
-    const Tr = window.IncheonTransit; if (!Tr?.stage) throw new Error("전철이 아직 없어요"); const L = (Tr.lines || []).find((l) => l.id === "line1"), i0 = L.stations.findIndex((s) => s[0] === "도원"), i1 = L.stations.findIndex((s) => s[0] === "인천");
-    const sky = window.IncheonSky?.look?.("clear"); if (sky) Object.assign(sky, { alt: 31, az: 236, gold: 0.22, sunC: 0xffe0ae });                     // 늦은 오후의 햇살
-    side = 1; const mine = (x, z) => x * side > 0 && Math.abs(z - 7) < 2.6 || x * side < 0 && Math.abs(z - 7) < 1.9;                                      // 미추와 내가 앉을 자리와 그 맞은편은 비워 둬요
-    T = await Tr.stage($(".arrive-stage"), i0, i1, { sky, fill: 4, empty: mine, off: () => quit || !T }); if (!T) throw new Error("다른 차에 타고 있어요"); S = T.C.stage(); T.C.film(look); pos = Math.min(T.len * 0.12, 260);
-    const zs = T.C.seats().filter((q) => q.x * side > 0 && Math.abs(q.z - 7) < 2.6).map((q) => q.z); zc = zs.length ? (Math.min(...zs) + Math.max(...zs)) / 2 : 7; world.mz = 0; world.az = 0.34; world.headY = 0;
-    const src = await loadMichu(), g = src.clone(true); const b = new THREE.Box3().setFromObject(g), H = b.max.y - b.min.y; g.traverse((m) => { if (!m.isMesh) return; m.material = [].concat(m.material).map((q) => { const n = q.clone(); if (n.isMeshStandardMaterial) { n.metalness = 0; n.roughness = 0.9; n.emissive = new THREE.Color(0xffc870); n.emissiveMap = n.map; n.emissiveIntensity = 0.19; } return n; }); if (m.material.length === 1) m.material = m.material[0]; m.frustumCulled = false; });
-    michu = new THREE.Group(); g.position.y = -b.min.y; michu.add(g); michu.userData.k = 0.60 / H; michu.userData.y = S.FLOOR + 0.43; world.in = 0; michu.visible = false; S.scene.add(michu); glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 })); S.scene.add(glow); world.ready = true;
+    const Tr = window.IncheonTransit; if (!Tr?.stage) throw new Error("전철이 아직 없어요"); const L = (Tr.lines || []).find((l) => l.id === "line1"), i0 = L.stations.findIndex((s) => s[0] === "도원"), i1 = L.stations.findIndex((s) => s[0] === "인천"), sky = { ...(window.IncheonSky?.look?.("clear") || {}), ...SKY };
+    T = await Tr.stage($(".arrive-stage"), i0, i1, { sky, fill: 0, empty: () => true, off: () => quit }); if (!T) throw new Error("다른 차에 타고 있어요"); S = T.C.stage(); film = makeFilm(S);     const zs = T.C.seats().filter((q) => q.x < 0 && Math.abs(q.z - 7.5) < 2).map((q) => q.z).sort((a, b) => a - b); if (zs.length > 4) { const k = zs.length >> 1; za = zs[k]; zm = zs[k] + 0.50; }
+    for (const k of ["both", "sad"]) for (const f of ["p", "p2", "a"]) SH[k][f] = [SH[k][f][0], SH[k][f][1], SH[k][f][2] + (k === "both" ? (za + zm) / 2 - 7.65 : zm - 7.9)];
+    pl = new THREE.PointLight(0xffdcae, 0, 5, 2); S.scene.add(pl); michu = makeMichu(); S.scene.add(michu.root); michu.root.visible = false; W.seen = false;
+    ext = new THREE.Group(); { const m = S.V.makeTrain({ id: "line1", color: L.color, cars: 6, view: "out", names: L.stations.map((s) => s[0]), now: i0, dest: "인천", num: 117, near: 0 }); ext.add(m.group); S.litAll(ext, 3); ext.position.set(0, S.FLOOR, S.ZF); ext.visible = false; S.scene.add(ext); }
+    S.scene.background = new THREE.Color(0xe9b98a); T.C.film(shoot); last = performance.now(); raf = requestAnimationFrame(tick);
   }
+  /** 창밖 동네가 다 설 때까지(늦어도 sec 초) 까만 화면 뒤에서 미리 그려 둬요 */
+  async function warm(sec) { const t = performance.now(); let n = 0; shot("chase"); while (performance.now() - t < sec * 1000) { await rest(250); if (++n % 4 === 2) shot(n % 8 === 2 ? "seats" : "chase"); if (T.C.rail?.() && T.C.city?.() && performance.now() - t > 2600) break; } shot("seats"); await rest(350); shot("pass"); cam.s = { ...SH.pass, p2: SH.pass.p, a2: SH.pass.a }; await rest(350); }
   function seat() {   // 내 모습이 미추 옆자리에 앉아요
-    const c = decode(myAvatar().code) || { ...DEFAULT }, put = () => { if (av) { S.scene.remove(av); disposeAvatar(av); } av = buildAvatar({ ...c, hand: c.hand === 1 ? 0 : c.hand }, { shadow: false }); av.position.set(side * 1.02, S.FLOOR + 0.43 - 0.27, zc + world.az); av.rotation.y = -side * Math.PI / 2; av.traverse((m) => { if (m.isMesh) m.frustumCulled = false; }); lightPin(av, 0); S.scene.add(av); }; put(); dressUp(av, () => { if (!quit && av) put(); });
+    const c = decode(myAvatar().code) || { ...DEFAULT }, put = () => { if (av) { S.scene.remove(av); disposeAvatar(av); } av = buildAvatar({ ...c, hand: 0 }, { shadow: false }); av.position.set(-1.02, FL + SEAT - 0.27, za); av.rotation.y = Math.PI / 2 - 0.12; av.traverse((m) => { if (m.isMesh) m.frustumCulled = false; }); lightPin(av, 0); S.scene.add(av); }; put(); dressUp?.(av, () => { if (!quit && av) put(); }); W.avOn = true;
   }
-  const shot = (s) => { world.shot = s; };
-
+  const act = (i) => { if (av) try { startMove(av, i, clock); } catch { /* 몸짓 없이도 괜찮아요 */ } };
+  const lids = async (k, ms) => { el.classList.remove("half", "shut"); if (k) el.classList.add(k); await rest(ms); };
   const quiet = () => { try { window.dispatchEvent(new CustomEvent("incheon-go:story-end")); } catch { /* 괜찮아요 */ } };
+  const toCam = (from, z = 6.1, x = 0.3) => Math.atan2(x - from.x, z - from.z);
+
   let ok = false, returning = false;
   try {
     window.IncheonSound?.setScene?.("arrival"); window.IncheonSound?.ambience?.("기차가 철길을 달리는 소리");
-    const made = build().catch((e) => { console.warn("첫 인트로의 전철을 세우지 못했어요", e); T = null; const s = $(".arrive-stage"); s.style.backgroundImage = `url("${new URL("./assets/story/scene-opening.jpg", document.baseURI).href}")`; world.flat = true; });
-    await or(wait(900)); ck();
-    await say(null, "덜컹덜컹… 어딘가에서 기차 소리가 들려요.", "");
-    $(".arrive-lamp").classList.add("on"); await or(wait(500)); ck();
-    await say("happy", "…일어나 봐. 이제 곧 인천이야!", "???");
-    hush(); await or(Promise.race([made, wait(26000)])); ck();
-    if (!world.ready && !world.flat) { T = null; world.flat = true; $(".arrive-stage").style.backgroundImage = `url("${new URL("./assets/story/scene-opening.jpg", document.baseURI).href}")`; }   // 너무 오래 걸리면 그림으로 이어 가요
-    // 눈을 떠요
-    el.classList.toggle("flat", Boolean(world.flat)); face("happy");
-    last = performance.now(); raf = requestAnimationFrame(tick); await or(wait(world.ready ? 650 : 100)); ck(); $(".arrive-dark").classList.add("gone"); if (!still()) { el.classList.add("half"); el.classList.remove("shut"); await or(wait(900)); el.classList.add("shut"); el.classList.remove("half"); await or(wait(420)); ck(); } el.classList.remove("shut", "half"); $(".arrive-where").classList.add("on"); await or(wait(900)); ck();
-    if (michu) { michu.visible = true; world.in = 0; sfx("ember"); } await or(wait(700)); ck();
-    await say("happy", "찾았다! 안개 속에서도 내 작은 불빛을 알아봐 준 친구!");
-    await say("happy", "나는 시간 등불지기 미추야. ‘미추홀’이라는 인천의 아주 오래된 이름에서 따왔어.");
-
-    // 이름
-    if (!o.preview) {
-      let known = false; if (name) known = (await choose("normal", `혹시… 네가 ${name} 맞지?`, [["y", "응, 맞아!"], ["n", "아니야, 나는…"]])) === "y";
-      if (!known) name = await ask("normal", "너는 이름이 뭐야?", `<form><input type="text" maxlength="12" autocomplete="off" placeholder="이름 또는 별명" aria-label="이름 또는 별명" /><button type="submit">이거야!</button></form>`, (b, res) => { const i = b.querySelector("input"); i.focus({ preventScroll: true }); b.querySelector("form").addEventListener("submit", (e) => { e.preventDefault(); const q = i.value.trim().slice(0, 12); if (q) res(q); else i.focus(); }); });
-      const r = await o.setName?.(name); returning = Boolean(r?.returning); world.hop = 1;
-      if (returning) { await say("happy", `${call(name)}! 우리 전에 만났잖아. 기다리고 있었어. 하던 탐험을 이어서 하자!`); ok = true; }
-      else await say("happy", `${name}! 잊지 않게 내 등불에 꼭 새겨 둘게.`);
-    } else name ||= "탐험대원";
-
-    if (!ok) {
-      // 학년
-      if (!o.preview && o.grades?.length) { const g = await choose("normal", `${call(name)}, 몇 학년이야? 딱 맞는 수수께끼를 골라 줄게.`, o.grades.map((q) => [q.id, q.label]), o.grade); await o.setGrade?.(g); }
-      // 내 모습
-      if (!o.preview) {
-        const has = Boolean(o.avatar?.()); const q = await choose("normal", "그런데 안개 때문에 네 얼굴이 흐릿해 보여. 어떻게 생겼는지 알려 줄래?", has ? [["edit", "내 모습 바꾸기"], ["keep", "지금 모습 그대로"]] : [["edit", "내 모습 정하기", "머리·옷·소품을 골라요"], ["keep", "나중에 할래"]]);
-        if (q === "edit") { hush(); world.pause = true; el.style.visibility = "hidden"; try { await or(Promise.resolve(o.editor?.())); } catch (e) { console.warn(e); } el.style.visibility = ""; last = performance.now(); world.pause = false; ck(); }
-      }
-      if (S) { world.mz = -0.34; seat(); shot("two"); } await or(wait(S ? 1300 : 200)); ck(); world.hop = 1; if (av) try { startMove(av, 6, 1); } catch { /* 몸짓 없이도 괜찮아요 */ }
-      await say("happy", "와, 이제 잘 보인다! 반가워.");
-      // 철길 이야기 → 안개
-      await say("normal", "지금 우리가 달리는 이 철길이 1899년에 문을 연 우리나라 첫 철도, 경인선이야. 창밖을 봐!"); world.out = true; shot("win"); hush(); await or(wait(2600)); ck();
-      world.r = 1.6; world.rr = 1.6; world.mood = "worried"; gray.style.opacity = 1; fog.style.opacity = 1; sfx("whoosh"); world.r = 0.0; await or(wait(2700)); ck();
-      world.out = false; shot("two"); world.r = 0.30; await or(wait(900)); ck();
-      await say("worried", "어…? 창밖의 색이 사라지고 있어! ‘망각의 안개’야.");
-      await say("worried", "아무도 묻지 않고 이야기해 주지 않으면, 그곳의 기억과 색이 안개에 덮여 버려."); world.r = 0.74; world.lamp = 1;
-      await say("normal", "그래도 내 등불이 닿는 곳은 색이 남아 있지? 숨은 불씨 다섯 개를 모으면 인천 전체를 비출 수 있어.");
-      const go = await choose("happy", `${call(name)}, 나랑 같이 인천의 기억을 찾으러 가 줄래?`, [["y", "좋아, 같이 가자!"], ["h", "내가 할 수 있을까?"]]); world.hop = 1; world.r = 1.0;
-      if (av) try { startMove(av, go === "y" ? 8 : 11, 1); } catch { /* 괜찮아요 */ }
-      await say("happy", go === "y" ? "역시! 궁금해하는 마음이 세상에서 제일 밝은 불빛이거든." : "물론이지! 궁금해하는 마음만 있으면 돼. 그게 세상에서 제일 밝은 불빛이거든.");
-      if (!o.preview) { const m = await choose("normal", "어떻게 탐험할까?", [["map", "🗺️ 지도에서", "교실이나 집에서 지도를 보며"], ["field", "📍 직접 가서", "그 장소에 가야 미션이 열려요"]], o.mode); await o.setMode?.(m); }
-      world.fast = true; $(".arrive-where span").textContent = "이번 역 · 인천"; sfx("chime"); await or(wait(900)); ck();
-      await say("normal", "이번 역은 이 열차의 마지막 역인 인천, 인천역입니다. 두고 내리는 물건이 없는지 살펴봐 주세요.", "안내 방송", true);
-      world.hop = 1; await say("happy", "다 왔다! 내릴 준비 됐지? 가자!"); ok = true;
+    const made = build().catch((e) => { console.warn("첫 인트로의 전철을 세우지 못했어요", e); W.flat = true; }); await or(Promise.race([made, wait(26000)])); ck(); if (!film) { W.flat = true; T = null; }
+    if (W.flat) { el.classList.add("flat"); $(".arrive-dark").classList.add("gone"); $(".arrive-stage").style.backgroundImage = `url("${new URL("./assets/story/scene-opening.jpg", document.baseURI).href}")`; face("normal"); }
+    else {
+      // 1. 노을 속을 달리는 전철
+      await warm(12); W.cine = true; look("gold"); W.pos = 2060; W.v = W.want = 15; film.q.n = -60; film.q.sum = 0; const real = Boolean(T.C.rail?.()); W.real = real; shot(real ? "pass" : "doze"); $(".arrive-dark").classList.add("gone"); sfx("whoosh"); const c1 = cap("<b>1</b>경인선, 인천행 전철", 4300); await rest(4500); await c1;
+      if (real) { shot("chase"); W.pos = 2330; await rest(3700); }
+      // 2. 햇살이 쓸고 지나가는 빈 칸
+      W.pos = 2200; W.want = 11; shot("seats"); await cap("노을이 따뜻해서 깜빡 잠이 들었어요.", 3600); await lids("half", 820); shot("doze"); await lids("", 900); await lids("shut", 1400);
+      // 3. 눈을 떠 보니 안개와 어둠
+      window.IncheonSound?.duck?.(true); look("dark"); W.look = LOOK.dark; W.pos = 2240; W.want = 7; shot("aisle"); michu.place(0.12, FL, 26.5, Math.PI); michu.mood("normal"); W.seen = true; await rest(900); await lids("half", 800); await lids("shut", 380); await lids("", 500); const c2 = cap("어…? 창밖이 온통 안개예요.", 2600); W.flick = 1; await rest(900);
+      // 작은 불빛이 통통
+      const step = (x, z, h = 0.15, t = 0.40) => michu.hop([x, FL, z], { h, t, anti: 0.10, onLand: () => { sfx("blip"); cam.shk = Math.max(cam.shk, clamp(1.4 - (z - 5) * 0.16, 0, 0.9)); } });
+      for (const [x, z] of [[0.05, 24.4], [-0.08, 22.3], [0.06, 20.2], [-0.05, 18.2], [0.08, 16.3], [-0.06, 14.5]]) { await or(step(x, z)); ck(); } await c2;
+      W.cine = false; michu.turn(Math.PI - 0.95).look(0.9, 0.1); await rest(650); michu.turn(Math.PI + 0.95).look(-0.9, 0.1); await rest(700); const s1 = say("normal", "분명 이 칸인데… 어디 있지?", { auto: 1 }); michu.turn(Math.PI - 0.6).look(0.6, -0.4); await rest(900); michu.turn(Math.PI + 0.5).look(-0.7, 0.3); await s1;
+      michu.turn(Math.PI).look(0, 0.5); await rest(260); michu.mood("surprised"); sting("surprised"); michu.hop(null, { h: 0.24, t: 0.34, anti: 0 }); await rest(700); michu.mood("glad");
+      for (const [x, z] of [[0.03, 12.6], [-0.03, 10.9], [0.03, 9.4], [0, 8.2], [0, 7.45]]) { await or(step(x, z, 0.19, 0.27)); ck(); }
     }
-    hush(); quiet(); $(".arrive-veil").classList.add("on"); await wait(1350);
+    look("near", 0.8); shot("found", 0.7); michu?.turn(toCam(M0(), 6.1, 0.22)); await rest(W.flat ? 200 : 500); michu?.hop(null, { h: 0.12, t: 0.30 }); window.IncheonSound?.duck?.(false);
+    await say("glad", "찾았다! 너, 내 불빛이 보이는구나!", { big: true });
+    michu?.tip(1.2); await say("smile", "나는 미추! 사람들이 잊어버린 기억을 지키는 등불지기야.");
+
+    // 4. 글씨가 지워진 승차권
+    shot("chat", 1.0); michu?.turn(toCam(M0(), 6.05, 0.62)).look(0.5, 0.15);
+    if (!o.preview) {
+      let known = false; if (name) { known = (await choose("normal", `혹시… 네가 ${name} 맞지?`, [["y", "응, 맞아!"], ["n", "아니야, 나는…"]])) === "y"; if (known) write("name", "이름", name); }
+      if (!known) name = await fill("name", "normal", "어? 네 승차권, 글씨가 다 지워졌네. 이름이 뭐야?"); michu?.look(0, 0).mood("happy").hop(null, { h: 0.15, t: 0.34 }); sting("happy"); const r = await o.setName?.(name); returning = Boolean(r?.returning);
+      if (returning) { await say("glad", `${call(name)}! 우리 전에 만났잖아. 기다리고 있었어. 하던 탐험을 이어서 하자!`); ok = true; } else await say("glad", `${name}! 좋은 이름이다. 등불에 꼭 새겨 둘게.`, { auto: 1 });
+    } else { name ||= "탐험대원"; tk.classList.remove("off"); sfx("card"); await rest(700); write("name", "이름", name); await say("glad", `${name}! 승차권에 다시 써 뒀어.`, { auto: 1 }); }
+    if (!ok) {
+      if (!o.preview && o.grades?.length) { michu?.look(0.5, 0.1); const g = await fill("grade", "normal", "몇 학년이야? 딱 맞는 수수께끼를 준비할게.", o.grades.map((q) => [q.id, q.label]), o.grade); await o.setGrade?.(g); michu?.look(0, 0).hop(null, { h: 0.10, t: 0.28 }); }
+      tk.classList.add("off");
+      if (!o.preview) {
+        michu?.arms(2.4, 0.4).glow(1.25); const has = Boolean(o.avatar?.()), q = await choose("smile", "안개 때문에 네 얼굴이 흐릿해. 내가 불빛으로 비춰 볼까?", has ? [["edit", "내 모습 바꾸기"], ["keep", "지금 모습 그대로"]] : [["edit", "내 모습 정하기", "머리·옷·소품을 골라요"], ["keep", "이따가 할래"]]); michu?.arms().glow(1);
+        if (q === "edit") { W.pause = true; el.style.visibility = "hidden"; try { await or(Promise.resolve(o.editor?.())); } catch (e) { console.warn(e); } el.style.visibility = ""; last = performance.now(); W.pause = false; ck(); }
+      }
+      // 5. 나란히 앉아요
+      if (S) { seat(); look("fog", 0.6); shot("both"); michu.place(-0.35, FL, zm - 0.1, Math.PI / 2); W.hxTo = -0.5; await rest(450); michu.hop([-1.0, FL + SEAT, zm], { h: 0.34, t: 0.46, onLand: () => sfx("pick") }); await rest(820); michu.turn(Math.PI / 2 - 0.55 + Math.PI * 0.16).mood("happy"); act(6); sting("happy"); }
+      await say("happy", `와, 이제 잘 보인다! 반가워, ${call(name)}.`); W.hxTo = -0.2;
+      michu?.turn(Math.PI / 2 + 0.1); await say("smile", "지금 달리는 이 철길은 1899년에 문을 연 우리나라 첫 철도, 경인선이야.");
+      // 6. 창밖의 안개
+      if (S) { shot("window", 1.8); W.pos = Math.max(W.pos, 2330); michu.turn(0.35).mood("worried"); av && (av.rotation.y = Math.PI / 2 + 0.38); W.hxTo = 0.62; } await rest(S ? 1100 : 100);
+      await say("worried", "그런데 창밖을 봐. 아무도 궁금해하지 않으면, 동네의 기억은 이렇게 안개에 덮여 버려.");
+      // 색이 돌아오는 물결
+      await say("normal", "하지만, 내 불씨를 크게 피우면…!", { auto: 1 });
+      if (S) {
+        shot("wave", 0.8); michu.turn(1.3).mood("glad").arms(2.7, 2.7).glow(1.5); michu.bump(5); sfx("riser"); await rest(900); michu.hop(null, { h: 0.26, t: 0.5 }); await rest(330); sfx("unlock"); window.IncheonSound?.duck?.(false); cam.shk = 0.8; look({ ...LOOK.gold, fog: 1, grayIn: 0.85, grayOut: 1, r: 1.2, mist: 0.2 }, 1.0); ripple(1.2, 22, 1.7, 1.5); act(2); await rest(1750);
+        W.pos = 2400; W.v = 13; W.want = 13; if (W.real) shot("sky"); ripple(9, 640, 3.6, 1.2); await rest(2300); $(".arrive-title").classList.add("on"); const c3 = cap("안개가 걷히면, 이런 빛깔이야.", 3900); await rest(4300); $(".arrive-title").classList.remove("on"); await c3; await rest(200);
+        sfx("whoosh"); ripple(640, 2.2, 1.7, 0.3); await rest(900); look("fog", 1.1); W.want = 9; shot("sad"); W.r = null; W.rA = null; W.ring = 0; michu.arms().glow(0.62).mood("sad").turn(Math.PI / 2 - 0.1); av && (av.rotation.y = Math.PI / 2 - 0.12); W.hxTo = -0.55; await rest(700);
+      }
+      await say("sad", "휴… 내 작은 불씨로는 잠깐뿐이야."); michu?.glow(1);
+      shot("both", 1.2); michu?.turn(Math.PI / 2 - 0.35 + Math.PI * 0.16); W.hxTo = -0.35;
+      const go = await choose("normal", `숨은 불씨 다섯 개를 모으면 인천 전체를 비출 수 있어. ${call(name)}, 같이 찾아 줄래?`, [["y", "좋아, 같이 가자!"], ["h", "내가 할 수 있을까?"]]);
+      michu?.mood("happy").glow(1.3).hop(null, { h: 0.20, t: 0.36 }); michu?.hop(null, { h: 0.14, t: 0.30 }); act(go === "y" ? 8 : 7); sting("happy"); await rest(S ? 700 : 0);
+      await say("happy", go === "y" ? "역시! 궁금해하는 마음이 세상에서 제일 밝은 불빛이거든." : "그럼! 궁금해하는 마음만 있으면 돼. 그게 세상에서 제일 밝은 불빛이거든."); michu?.glow(1.1);
+      // 7. 도장 꾹
+      if (!o.preview) { const m = await fill("mode", "smile", "자, 승차권 마지막 칸! 어떻게 다닐까?", [["map", "지도에서", "교실이나 집에서"], ["field", "직접 가서", "그 장소에서"]], o.mode); await o.setMode?.(m); } else tk.classList.remove("off");
+      hush(); tk.classList.add("show"); await rest(750); michu?.hop(null, { h: 0.2, t: 0.3 }); await rest(200); tk.classList.add("hit"); $(".arrive-stamp").classList.add("on"); await rest(150); sfx("stamp"); cam.shk = 1; act(0); await rest(1900); tk.classList.remove("show", "hit"); tk.classList.add("off"); sfx("page");
+      // 8. 인천역
+      look({ ...LOOK.gold, sunC: [3.2, 2.2, 1.3], exposure: 1.25 }, 3.2); W.hxTo = 0; sfx("chime"); michu?.look(0, 0.4).turn(Math.PI / 2); await cap("“이번 역은 이 열차의 마지막 역, 인천. 인천역입니다.”", 3600); michu?.hop(null, { h: 0.18, t: 0.34 }); act(8); await say("happy", "다 왔다! 인천의 기억을 찾으러, 출발!", { auto: 1, big: true }); ok = true;
+    }
+    hush(); quiet(); tk.classList.add("off"); $(".arrive-veil").classList.add("on"); await wait(1500);
   } catch (e) { if (e !== STOP) console.warn("첫 인트로", e); }
-  quiet(); cancelAnimationFrame(raf); window.removeEventListener("keydown", onKey, true); el.classList.add("out"); window.IncheonSound?.ambience?.(null); if (!ok || o.preview) window.IncheonSound?.setScene?.("title"); S?.camera.clearViewOffset();
-  await wait(ok ? 60 : 420); if (av) { av.removeFromParent(); disposeAvatar(av); } if (S) { for (const q of [michu, glow]) q?.removeFromParent(); glow?.material.map?.dispose(); glow?.material.dispose(); T?.C.hide(); } document.body.classList.remove("arrive-open"); setTimeout(() => el.remove(), 750); void top; busy = false;
+  quiet(); cancelAnimationFrame(raf); window.removeEventListener("keydown", onKey, true); el.classList.add("out"); window.IncheonSound?.ambience?.(null); window.IncheonSound?.duck?.(false); if (!ok || o.preview) window.IncheonSound?.setScene?.("title");
+  await wait(ok ? 60 : 420); michu?.clear(); if (av) { av.removeFromParent(); disposeAvatar(av); } if (S) { const LX = S.LUX; LX.uFm.value.set(1, 1, 1, 1); LX.uSunC.value.set(1.35, 1.22, 1); LX.uLamp.value.w = 0; S.V.lampM.color.setRGB(2.6, 2.6, 2.55); michu?.dispose(); pl?.removeFromParent(); ext?.traverse((m) => { if (m.isMesh) m.geometry.dispose(); }); ext?.removeFromParent(); film?.dispose(); S.scene.background = null; S.cabin.visible = true; S.camera.clearViewOffset(); S.camera.near = 0.05; T?.C.hide(); } document.body.classList.remove("arrive-open"); setTimeout(() => el.remove(), 850); busy = false;
   return { done: ok, returning, name };
 }
 window.IncheonArrival = { play };
