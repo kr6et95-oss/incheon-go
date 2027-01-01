@@ -2659,8 +2659,9 @@ function startGameExperience(moveToChapter = true) {
   positionSiteMarkers();
   // 처음 시작할 때는 three.js 여는 장면(restore-cinematic.js) 뒤에 미추의 첫 대사가 이어집니다.
   const firstLaunch = Boolean(story.intro?.length) && !save.storySeen.includes(`${gameMode}:intro`);
+  const introLines = arrivedByTrain ? story.arrived || story.intro : story.intro;   // 전철에서 이미 이야기를 나눴으면 짧은 인사만
   // '먼저 지도를 둘러볼게요'(moveToChapter=false)로 들어오면 첫 미션을 저절로 열지 않아요.
-  const playIntro = () => playStory("intro", story.intro, () => recoverMissedEndings(() => playChapterPrologue({ firstLaunch: firstLaunch && moveToChapter })));
+  const playIntro = () => playStory("intro", introLines, () => recoverMissedEndings(() => playChapterPrologue({ firstLaunch: firstLaunch && moveToChapter })));
   // 3D 오프닝 동안 뒤에서 지도 비행과 건물 로딩이 동시에 시작되지 않게 해요.
   const enter = () => {
     playIntro();
@@ -3590,6 +3591,42 @@ gradeOptions.addEventListener("click", (event) => {
   // 고른 뒤에는 시작 단추가 보이게 내려 줘요(작은 폰에서는 화면 아래에 숨어 있어요)
   window.setTimeout(() => { const r = startGameButton.getBoundingClientRect(); if (r.bottom > window.innerHeight - 8) startGameButton.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, 60);
 });
+// 첫 인트로 "인천행 전철"(arrival.js): 이 기기에 처음 온 대원은 이름·학년·모습을 미추와 이야기하며 정해요.
+let arrivedByTrain = false;
+const heardStory = () => save.storySeen.some((key) => !String(key).startsWith("anniv:"));   // '오늘의 역사' 알림은 이야기를 들은 것으로 치지 않아요
+const isFirstVisit = () => !profiles.list.some((profile) => profile.name) && !hasAnyProgress() && !save.player.grade && !heardStory();
+const showClassicSetup = () => { gameIntro.classList.remove("first"); renderExplorerUI(); renderGradeOptions(); renderModeUI(); };
+gameIntro.classList.toggle("first", isFirstVisit());
+const openEditor = () => import("./avatar-editor.js?v=20270101-w455").then((m) => m.openAvatarEditor({ colorIdx: 5 }));
+const playArrival = (extra = {}) => import("./arrival.js?v=20270101-w455").then((m) => m.play({
+  name: getCurrentProfile().name || "",
+  grade: save.player.grade,
+  grades: GRADES.filter((grade) => !grade.hidden).map(({ id, label }) => ({ id, label })),
+  mode: gameMode,
+  avatar: () => { try { return Boolean(JSON.parse(localStorage.getItem(`incheongo.hall.profile${profiles.current === "p1" ? "" : `:${profiles.current}`}`))?.a); } catch { return false; } },
+  portrait: (mood) => story.portrait?.(mood) || "",
+  setName: (name) => {
+    const met = profiles.list.find((profile) => profile.name === name);
+    explorerNameInput.value = name; commitExplorerName();
+    return { returning: Boolean(met) && (hasAnyProgress() || heardStory()) };
+  },
+  setGrade, setMode: setGameMode, editor: openEditor,
+  ...extra,
+}));
+$("#skip-arrival").addEventListener("click", () => { showClassicSetup(); explorerNameInput.focus({ preventScroll: true }); });
+const rideIn = (extra) => async (event) => {
+  const button = event.currentTarget; if (button.disabled) return; button.disabled = true;
+  let result = null;
+  try { result = await playArrival(extra); } catch (error) { console.warn("첫 인트로를 열지 못했어요.", error); }
+  button.disabled = false; showClassicSetup();
+  if (!result?.done || !save.player.grade) return;   // 건너뛰면 지금까지 정한 것만 채운 준비 칸으로
+  arrivedByTrain = !result.returning;
+  const course = getCourseLandmarks(getActiveChapter().id);
+  todayCourse = course.length >= 2 ? { ids: course, done: false } : null;
+  startGameExperience(true);
+};
+$("#start-arrival").addEventListener("click", rideIn());
+$("#new-arrival").addEventListener("click", rideIn({ name: "", grade: null }));   // 여럿이 쓰는 기기: 새로 온 친구는 이름부터
 startGameButton.addEventListener("click", () => {
   if (!save.player.grade) {   // 학년을 먼저 골라요
     gradeOptions.classList.remove("nudge"); void gradeOptions.offsetWidth; gradeOptions.classList.add("nudge");
@@ -4027,6 +4064,8 @@ preview.addEventListener("click", async () => {
   if (preview.disabled) return;
   preview.disabled = true;
   try {
+    const ride = await playArrival({ preview: true }).catch(() => null);   // 전철 이야기부터, 이어서 하늘에서 본 인천
+    if (ride && !ride.done) return;
     if (await window.IncheonRestoreCinematic.playOpening({ preview: true })) openingPreviewed = true;
   } catch (error) {
     console.warn("오프닝을 재생하지 못했어요.", error);
@@ -4865,7 +4904,8 @@ function announceAnniversary() {
   const key = `anniv:${new Date().getFullYear()}-${todayMD()}`;
   if ((save.storySeen || []).includes(key)) return;
   save.storySeen.push(key); persist();
-  window.setTimeout(() => showToast("🎉 오늘의 역사", `${m.event.year}년 오늘, ${m.event.name}! '${m.title}' 미션이 특별히 열려 있어요.`, { duration: 6000 }), 2500);
+  const tell = () => (gameIntro.classList.contains("closed") && !document.querySelector(".restore-cine, #story-box:not([hidden])") ? showToast("🎉 오늘의 역사", `${m.event.year}년 오늘, ${m.event.name}! '${m.title}' 미션이 특별히 열려 있어요.`, { duration: 6000 }) : window.setTimeout(tell, 1500));   // 첫 화면과 오프닝을 가리지 않게, 지도가 열리면 알려 줘요
+  window.setTimeout(tell, 2500);
 }
 
 // ---------------------------------------------------------------------------

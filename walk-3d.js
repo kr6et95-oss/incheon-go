@@ -15,7 +15,7 @@ import { wxUniforms, WX_HEAD, wxSurface, PLAIN_SURFACE, GROUND_TONES, TURF, skyM
 import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { cacheShadows } from "./shadow-cache.js?v=20261230-w423";
 import { makeOccluder } from "./walk-occlude.js?v=20270101-w448";
-import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20261224-w348";
+import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20270101-w455";
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20270101-w448";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261228-w400";
 import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261229-w409";   // 바닥 경계 마감(경계석·측구)
@@ -23,7 +23,7 @@ import { loadScreen, painted } from "./load-screen.js?v=20261228-w397";   // 가
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
 import { createNote } from "./walk-note.js?v=20261227-w378";
 import { FIELD, exitSpot, laneFree, laneOf, hallAt, hallFences, hallSeeds, stairFoot } from "./field-gates.js?v=20270101-w449";   // 걷는 동네와 대중교통이 만나는 자리(진짜 역 문·정류장)
-import { EMOTES, IDLE, startMove, stopMove, buildAvatar, dressUp, folkReady, disposeAvatar, animateAvatar, lightPin, PIN_AIR, myAvatar, decode, buildNpc, npcLod, lodFor, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20270101-w454";
+import { EMOTES, IDLE, startMove, stopMove, buildAvatar, dressUp, folkReady, disposeAvatar, animateAvatar, lightPin, PIN_AIR, myAvatar, decode, buildNpc, npcLod, lodFor, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20270101-w455";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // 해 그림자는 미추 둘레 네모 칸(약 90 m)에만 져요. 칸 끝에서 그림자가 칼로 자른 듯 끊기지 않게 가장자리 20 % 에서 서서히 옅어지게 해요.

@@ -503,7 +503,7 @@
   // ── 역 안 걷기(전철): 타기 전에는 출구 → 개찰구 → 승강장, 내린 뒤에는 승강장 → 개찰구 → 출구. 갈아타는 역에는 통로가 있어요 ──────────
   let xferWalk = false;   // '갈아타는 곳' 통로로 걸어온 다음 탈 때: 개찰구 없이 통로 끝에서 시작해요
   let handLook = null;   // 개찰구에서 카드를 대는 손: 내 아바타의 피부색과 윗옷 색
-  const loadLook = () => import("./avatar.js?v=20270101-w454").then((A) => { const c = A.decode(A.myAvatar().code) || A.DEFAULT; handLook = { skin: A.SKIN[c.skin], top: [2, 6, 8].includes(c.top) ? "#f2f3f3" : c.top === 12 ? "#f7f0dd" : A.PAL[c.topColor] }; }).catch(() => { /* 기본 색으로 */ });
+  const loadLook = () => import("./avatar.js?v=20270101-w455").then((A) => { const c = A.decode(A.myAvatar().code) || A.DEFAULT; handLook = { skin: A.SKIN[c.skin], top: [2, 6, 8].includes(c.top) ? "#f2f3f3" : c.top === 12 ? "#f7f0dd" : A.PAL[c.topColor] }; }).catch(() => { /* 기본 색으로 */ });
   const loadStation = () => import(`./transit-cabin.js?v=${VER}`).then(() => Promise.all([import(`./transit-station.js?v=${VER}`), loadLook()]));
   const styleOf = (l) => (l.id === "incheon1" ? "icn1" : l.id === "incheon2" ? "icn2" : "metro");
   // 내 교통카드: 잔액은 이 기기에 적어 둬요. 요금은 고른 학년에 맞춰(초등 = 어린이, 중·고 = 청소년) 빠져요.
@@ -1223,5 +1223,13 @@
   });
   tripPane.addEventListener("change", (e) => { if (e.target.closest("[data-trip-from], [data-trip-to]") && !trip) tripFind(); });
   if (tabs && busPane) { logPane.after(tripPane); $('[data-tab="mission"]', tabs)?.insertAdjacentHTML("beforebegin", `<button type="button" class="album-tab" role="tab" data-tab="trip" aria-selected="false">🧭 여행</button>`); }
-  window.IncheonTransit = { ver: VER, field, links, fromPlace, walkIn, packLog, importLog, planTrip, trip: () => trip, openFor, open, close, setOn, pick, lines, stations, setTab, showBus, bus: () => bus, startRide, board: boardVia, ride: () => ride, tapCard, ringBell, getOff, missionList, startMission, log: loadLog, loadBus, segOf, near, walkMin, startPick, pickBus, BUS_COLOR, isOn: () => on, live: openLive };
+  // 첫 인트로(arrival.js): 승객으로 타는 게 아니라, 열차 안과 진짜 경인선 창밖만 빌려 줘요. i0 → i1 역 사이를 s(m) 자리로 달려요
+  async function stage(host, i0, i1, o = {}) {
+    const src = lines.find((l) => l.id === "line1"), trip = railTrip(src, i0, i1), tr = mkTrack(trip.pts), dir = i1 > i0 ? 1 : -1; await import(`./transit-cabin.js?v=${VER}`); const C = window.IncheonCabin; if (ride && !ride.done) return null;
+    C.sky(o.sky || null); C.show(host, "metro", src.color, src.name, CARS.line1, false, { id: src.id, dir, names: src.stations.map((s) => s[0]), stops: null, toward: src.toward || "", now: i0, goal: i1, dest: src.stations[i1][0], num: 117, fill: o.fill, empty: o.empty }); C.setInfo?.(`이번 역 ${src.stations[i1][0]}`, src.name);
+    const R = { kind: "rail", src, dir, tr }; let tries = 0; const city = () => { if (o.off?.()) return; setCity(R); if (!C.city?.() && ++tries < 40) setTimeout(city, 700); }; city();   // 지도 주소를 아직 모르면(첫 화면) 조금 뒤에 다시
+    const under = src.under || []; let h = null;
+    return { C, len: tr.len, stops: trip.stops.map((q) => ({ name: q.name, s: locate(tr, q.at).s })), tick(s, v, dt, fov) { const P = trackAt(tr, s), Q = trackAt(tr, Math.min(tr.len, s + 9)), k = Math.cos(P[1] * 0.0174533), want = Math.atan2((Q[0] - P[0]) * k, Q[1] - P[1]); if (s < tr.len - 10) h = want; const sl = locate(trip.line, P).s; C.setGeo(P, s, h ?? 0); C.setLine(sl, dir); C.setEnv(under.some(([a, b]) => sl >= a - 5 && sl <= b + 5), v * dt, null, false); C.setSun(((h ?? 0) * 180) / Math.PI); C.frame(dt, 90, 0, fov, Math.min(1, v / 24)); } };
+  }
+  window.IncheonTransit = { stage, ver: VER, field, links, fromPlace, walkIn, packLog, importLog, planTrip, trip: () => trip, openFor, open, close, setOn, pick, lines, stations, setTab, showBus, bus: () => bus, startRide, board: boardVia, ride: () => ride, tapCard, ringBell, getOff, missionList, startMission, log: loadLog, loadBus, segOf, near, walkMin, startPick, pickBus, BUS_COLOR, isOn: () => on, live: openLive };
 })();

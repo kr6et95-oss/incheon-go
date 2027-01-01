@@ -6,12 +6,20 @@ const PI = Math.PI, sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - 
 
 // ── 흔들림: 머리카락과 옷자락은 몸보다 조금 늦게 따라와요 ─────────────────────────────
 // sw = { value: [옆, 앞뒤, 돌아간 만큼, 위아래] } — animateAvatar 가 용수철처럼 셈해 넣어요. y0(안 흔들림) → y1(끝, 가장 많이), k: 세기
-export function swayable(m, sw, y0, y1, k = 1) {
-  const prev = m.onBeforeCompile, key = m.customProgramCacheKey?.() || ""; m.userData.swayTo = (n) => swayable(n, sw, y0, y1, k);   // 같은 흔들림을 다른 재질(깊이 그림)에도
-  m.onBeforeCompile = (sh, r) => { prev?.call(m, sh, r); sh.uniforms.uSwing = sw; sh.uniforms.uSwY = { value: new THREE.Vector3(y0, y1, k) };
+// oy(옷자락만): 이 조각의 0 이 몸에서 얼마나 높은지 — 앉으면 앞자락은 허벅지를 덮고 무릎에서 늘어지고, 뒷자락은 의자 위로 퍼져요. sw.sit = { value: [앉은 만큼, 엉덩이 높이, 허벅지 길이, 허벅지 굵기] }
+const SIT = `uniform vec4 uSit; uniform vec2 uSitY;
+float sitD_(vec3 p) { return max(0., uSit.y + uSit.w - p.y - uSitY.x); } float sitF_(vec3 p) { return smoothstep(-.30, .42, p.z / max(length(p.xz), .02)); }
+vec3 sitP_(vec3 p) { float d = sitD_(p), f = sitF_(p), L = uSit.z, s = min(d, L), g = smoothstep(0., .09, d), r = length(p.xz), rw = mix(r, min(r, .118), g), o = uSitY.y * g, rb = min(r, max(.136, r - d * .32)); vec2 u = p.xz / max(r, .001);
+  vec3 a = vec3(u.x * (mix(r, max(rb, .146), g) + o), p.y + d - .012 * g - s * .10 - max(0., d - L) * .96 + o * (1. - smoothstep(L - .02, L + .04, d)), u.y * rw + s * .92 + .022 * g + o), b = vec3(u.x * (rb + o), p.y + d - .105 * (1. - exp(-d / .105)) + o, u.y * (rb + o)); return mix(p, mix(b, a, f), uSit.x * step(.00001, d)); }
+`;
+export function swayable(m, sw, y0, y1, k = 1, oy = null, lay = 0) {   // lay: 겹쳐 입은 겉자락이 얼마나 바깥인지(m)
+  const prev = m.onBeforeCompile, key = m.customProgramCacheKey?.() || ""; m.userData.swayTo = (n) => swayable(n, sw, y0, y1, k, oy, lay); const sit = oy !== null && sw.sit;   // 같은 흔들림을 다른 재질(깊이 그림)에도
+  m.onBeforeCompile = (sh, r) => { prev?.call(m, sh, r); sh.uniforms.uSwing = sw; sh.uniforms.uSwY = { value: new THREE.Vector3(y0, y1, k) }; if (sit) { sh.uniforms.uSit = sw.sit; sh.uniforms.uSitY = { value: new THREE.Vector2(oy, lay) }; }
+    if (sit) sh.vertexShader = SIT + sh.vertexShader.replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>
+{ float d_ = sitD_(position), f_ = sitF_(position), w_ = uSit.x * smoothstep(0., .035, d_) * mix(.8, .86 * (1. - smoothstep(uSit.z - .035, uSit.z + .035, d_)), f_); objectNormal = normalize(mix(objectNormal, vec3(0., 1., 0.), w_)); }`);
     sh.vertexShader = "uniform vec4 uSwing; uniform vec3 uSwY;\n" + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
-{ float sw_ = clamp((uSwY.x - position.y) / (uSwY.x - uSwY.y), 0., 1.15); sw_ *= sw_ * uSwY.z; transformed.xz += sw_ * (uSwing.xy + uSwing.z * vec2(-position.z, position.x)); transformed.y += sw_ * uSwing.w; }`); };
-  m.customProgramCacheKey = () => key + "-sway"; return m;
+{ float sw_ = clamp((uSwY.x - position.y) / (uSwY.x - uSwY.y), 0., 1.15); sw_ *= sw_ * uSwY.z; transformed.xz += sw_ * (uSwing.xy + uSwing.z * vec2(-position.z, position.x)); transformed.y += sw_ * uSwing.w; ${sit ? "transformed = sitP_(transformed);" : ""} }`); };
+  m.customProgramCacheKey = () => key + (sit ? "-swaysit" : "-sway"); return m;
 }
 /** 머릿결에 도는 둥근 빛띠(천사 고리): 가닥마다 높이가 조금씩 달라요. 받은 빛만큼만 밝아요 */
 export function shine(m, k = 0.5) {

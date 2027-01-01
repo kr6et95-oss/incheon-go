@@ -35,6 +35,11 @@ window.INCHEON_GO_STORY = {
     ["happy", "내 등불로 시간의 문을 열고 옛날을 보고 오면 색이 돌아와. 숨은 불씨 다섯 개를 모으면 안개의 비밀도 풀릴 거야!"],
   ],
 
+  // 첫 인트로 '인천행 전철'(arrival.js)로 들어온 대원에게: 자기소개와 안개 이야기는 전철에서 나눴으니 짧은 인사만
+  arrived: [
+    ["happy", "여기가 안개에 덮인 인천이야, {name}! 지도에서 반짝이는 곳에 기억이 잠들어 있어. 하나씩 깨워 보자!"],
+  ],
+
   // 대화 상자 위에 뜨는 그림. 키 = 장면 이름(intro, finale, meet:미션 id, epilogue:지역 id).
   // 그림은 ChatGPT 이미지 생성으로 만들었습니다 (assets/story/ATTRIBUTION.md).
   art: {

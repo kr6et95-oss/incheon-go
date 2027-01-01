@@ -728,6 +728,18 @@
         { m: "B", lead: "daeg", dbl: "piano", arp: "gaya8", pad: 2, bass: "pulse", dr: 2, gong: 1 },
         { m: "A", lead: "celesta", ctr: "daeg", arp: "piano8", pad: 1, bass: "soft", dr: 1, orn: 1 },
         { bars: 2, end: 1, arp: "piano8", pad: 1, gong: 1 }] },
+    // 첫 인트로(인천행 전철): 창가에서 졸다 깨는 자장가 — 첼레스타와 피아노가 전철처럼 천천히 흔들려요
+    arrival: { key: 65, mode: "p", slots: 12, beat: 3, bpm: 62, drums: "none", amb: ["train"],
+      A: "2:3 4:2 3:1 2:6|1:3 3:2 2:1 1:6~|2:3 4:2 5:1 6:4 5:2|4:9~ r:3|6:3 5:2 4:1 3:6|4:3 2:2 1:1 0:4 1:2|2:3 3:2 1:1 2:4 1:2|0:9~ r:3",
+      cA: ["0a", "7s", "9m7", "2m7", "5M7", "0a", "7s", "0a"],
+      B: "5:4 6:2 7:6|6:4 5:2 4:6~|3:4 4:2 5:4 4:2|3:9~ r:3|5:4 6:2 7:4 8:2|7:4 6:2 5:6~|4:3 3:2 2:1 1:4 2:2|0:9~ r:3",
+      cB: ["5M7", "2m7", "9m7", "7s", "5M7", "9m7", "7s", "0a"],
+      form: [{ bars: 2, arp: "piano12", pad: 1 },
+        { m: "A", lead: "piano", dbl: "celesta", arp: "gaya12", pad: 2 },
+        { m: "A", lead: "piano", ctr: "celesta", arp: "piano12", pad: 2, bass: "long" },
+        { m: "B", lead: "daeg", dbl: "celesta", arp: "piano12", pad: 2, bass: "long" },
+        { m: "A", lead: "piano", dbl: "celesta", ctr: "daeg", arp: "piano12", pad: 2, bass: "long", orn: 1 },
+        { bars: 2, end: 1, arp: "slow12", pad: 1 }] },
     // 송도: 바다 위 새 도시 — 피아노와 첼레스타, 가벼운 박자
     songdo: { key: 60, mode: "p", slots: 8, beat: 2, bpm: 98, drums: "pop", amb: ["sea", "birds"],
       A: "2:1 3:1 4:2 5:2 4:2|3:3 2:1 3:4~|2:1 3:1 4:2 5:2 7:2|6:6~ r:2|7:1 6:1 5:2 4:2 5:2|4:3 3:1 2:4|1:1 2:1 3:2 4:2 3:2|0:6~ r:2",
