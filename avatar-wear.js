@@ -24,7 +24,7 @@ export function shine(m, k = 0.5) {
 /** 용수철 한 걸음: speed 빠르기, side 좌우 무게, bob 위아래, ry 지금 바라보는 쪽(라디안) */
 export function swing(u, sw, dt, t, { speed = 0, w = 0, run = 0, phase = 0, ry = 0, calm = false }) {
   const S = u.swingS || (u.swingS = { p: [0, 0, 0, 0], v: [0, 0, 0, 0], ry }); let dr = ry - S.ry; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); S.ry = ry; if (dt <= 0) return;
-  const om = Math.max(-7, Math.min(7, dr / dt)), air = calm ? 0 : 1, T = [(-0.015 * Math.sin(phase - 0.5) * (1 + run) * w + 0.0035 * Math.sin(t * 1.25 + u.seed)) * air, -Math.min(0.08, speed * 0.016) * w + 0.008 * Math.sin(phase * 2) * w * (1 + run), om * 0.075, (0.008 + 0.014 * run) * Math.sin(phase * 2 + 1.1) * w];
+  const om = Math.max(-7, Math.min(7, dr / dt)); u.om = (u.om || 0) + (om - (u.om || 0)) * Math.min(1, dt * 7); const air = calm ? 0 : 1, T = [(-0.015 * Math.sin(phase - 0.5) * (1 + run) * w + 0.0035 * Math.sin(t * 1.25 + u.seed)) * air, -Math.min(0.08, speed * 0.016) * w + 0.008 * Math.sin(phase * 2) * w * (1 + run), om * 0.075, (0.008 + 0.014 * run) * Math.sin(phase * 2 + 1.1) * w];
   const h = Math.min(dt, 0.05), n = h > 0.025 ? 2 : 1, q = h / n; for (let s = 0; s < n; s++) for (let i = 0; i < 4; i++) { S.v[i] += ((T[i] - S.p[i]) * (i === 2 ? 62 : 90) - S.v[i] * (i === 2 ? 7.5 : 9.5)) * q; S.p[i] += S.v[i] * q; }
   sw.value.set(S.p[0], S.p[1], Math.max(-0.75, Math.min(0.75, S.p[2])), S.p[3]);
 }
@@ -112,16 +112,16 @@ if (vFoldP.w > .01) { float fw_ = fwidth(vFoldP.y) * 118., hK_ = vFoldP.w * uFol
   m.customProgramCacheKey = () => key + "-fold"; return m;
 }
 export const CREASE = {
-  torso: (x, y) => 0.95 * sst(0.585, 0.475, y) + 0.4 * sst(0.07, 0.13, Math.abs(x)) * sst(0.6, 0.68, y) * sst(0.79, 0.73, y), hood: (x, y) => 1.0 * sst(0.63, 0.5, y) + 0.45 * sst(0.07, 0.14, Math.abs(x)) * sst(0.6, 0.68, y),
+  torso: (x, y) => 0.5 * sst(0.56, 0.475, y) + 0.3 * sst(0.07, 0.13, Math.abs(x)) * sst(0.6, 0.68, y) * sst(0.79, 0.73, y), hood: (x, y) => 0.7 * sst(0.6, 0.5, y) + 0.35 * sst(0.07, 0.14, Math.abs(x)) * sst(0.6, 0.68, y),
   upper: (x, y) => 0.95 * sst(-0.045, -0.125, y), fore: (x, y) => 0.95 * sst(-0.055, 0.01, y) + 0.75 * sst(-0.065, -0.1, y), thigh: (x, y) => 0.85 * sst(-0.07, -0.16, y) + 0.35 * sst(-0.03, 0.03, y), shin: (x, y) => 0.85 * sst(-0.06, 0.01, y) + 0.95 * sst(-0.10, -0.17, y),
 };
 
 // ── 겉면을 따라가는 띠와 판 ────────────────────────────────────────────────────────────
 /** 돌림 모양의 높이별 반지름 */
-export function profOf(g) { const q = g.attributes.position, M = new Map(); for (let i = 0; i < q.count; i++) { const y = Math.round(q.getY(i) * 1e4) / 1e4, r = Math.abs(q.getX(i)); if (!(M.get(y) >= r)) M.set(y, r); } const L = [...M].sort((a, b) => a[0] - b[0]); return (y) => { for (let i = 1; i < L.length; i++) if (y <= L[i][0]) { const [y0, r0] = L[i - 1], [y1, r1] = L[i]; return r0 + (r1 - r0) * Math.max(0, Math.min(1, (y - y0) / (y1 - y0 || 1))); } return L[L.length - 1][1]; }; }
+export function profOf(g, zs = 1) { const q = g.attributes.position, M = new Map(); for (let i = 0; i < q.count; i++) { const y = Math.round(q.getY(i) * 1e4) / 1e4, r = Math.hypot(q.getX(i), q.getZ(i) / zs); if (!(M.get(y) >= r)) M.set(y, r); } const L = [...M].sort((a, b) => a[0] - b[0]); return (y) => { for (let i = 1; i < L.length; i++) if (y <= L[i][0]) { const [y0, r0] = L[i - 1], [y1, r1] = L[i]; return r0 + (r1 - r0) * Math.max(0, Math.min(1, (y - y0) / (y1 - y0 || 1))); } return L[L.length - 1][1]; }; }
 const hoop = (prof, y, h, zs, seg, out) => { const P = [[prof(y) - 0.003, y - 0.0006]]; for (let k = 0; k <= 4; k++) P.push([prof(y + h * k / 4) + out * (k % 4 ? 1.25 : 1), y + h * k / 4]); P.push([prof(y + h) - 0.003, y + h + 0.0006]); return lathe(P, seg, zs); };
 /** 겉면에 두른 줄무늬: ys 는 줄 아랫단 높이들 */
-export const hoops = (g, ys, h, zs, seg, out = 0.0016) => { const p = profOf(g), L = ys.map((y) => hoop(p, y, h, zs, seg, out)), o = mergeGeometries(L); L.forEach((q) => q.dispose()); return o; };
+export const hoops = (g, ys, h, zs, seg, out = 0.0016) => { const p = profOf(g, zs), L = ys.map((y) => hoop(p, y, h, zs, seg, out)), o = mergeGeometries(L); L.forEach((q) => q.dispose()); return o; };
 const V3 = (p) => new THREE.Vector3(...p), strip = (g) => { const o = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(o.attributes)) if (k !== "position" && k !== "normal") o.deleteAttribute(k); return o; }, join = (L) => mergeGeometries(L.map(strip));
 const ell = (a, b, c, w, h) => new THREE.SphereGeometry(1, w, h).scale(a, b, c);
 /** 겉면을 따라 그은 가는 선(솔기·지퍼): pts = [[x, y], …], side 앞 +1 뒤 −1 */
@@ -165,4 +165,13 @@ export function tail(w, len, out, sg, n = 7) {
 /** 팔 바깥쪽을 따라 내려오는 줄 (체육복): g 는 그 마디의 모양 */
 export const armLine = (g, y0, y1, side, sg) => { const p = profOf(g), L = []; for (let k = 0; k <= 8; k++) { const y = mixv(y0, y1, k / 8); L.push(new THREE.Vector3((p(y) - 0.0012) * side, y, 0)); } const c = new THREE.CatmullRomCurve3(L), o = new THREE.TubeGeometry(c, sg(18, 6), 0.0062, sg(8, 5)), q = o.attributes.position; for (let i = 0; i < q.count; i++) { const e = p(q.getY(i)) * side; q.setX(i, e + (q.getX(i) - e) * 0.42); } o.computeVertexNormals(); return o; };
 /** 두꺼운 옷 위의 긴 머리: 등 쪽 머리끝을 바깥으로 밀어요 */
-export const puffOut = (g, d) => { const q = g.attributes.position; for (let i = 0; i < q.count; i++) { const k = sst(-0.07, -0.24, q.getY(i)), x = q.getX(i), z = q.getZ(i), r = Math.hypot(x, z) || 1, b = sst(0.35, -0.35, z / r); q.setXYZ(i, x + (x / r) * d * 0.45 * k, q.getY(i), z - d * k * b); } g.computeVertexNormals(); return g; };
+export const puffOut = (g, d, keep = false) => { const q = g.attributes.position; for (let i = 0; i < q.count; i++) { const k = sst(-0.07, -0.24, q.getY(i)), x = q.getX(i), z = q.getZ(i), r = Math.hypot(x, z) || 1, b = sst(0.35, -0.35, z / r); q.setXYZ(i, x + (x / r) * d * 0.45 * k, q.getY(i), z - d * k * b); } if (!keep) g.computeVertexNormals(); return g; };
+
+/** 곧은 땋은 머리(길이 1, 굵기 1, −y 로)를 길 P 에 맞춰 휘어요. 끝으로 갈수록 가늘어져요 */
+export function bend(g0, P, r) {
+  const g = g0.clone(), q = g.attributes.position, n = g.attributes.normal, cv = new THREE.CatmullRomCurve3(P.map(V3)), K = 60, C = [], T = [], X = [], Z = [], v = new THREE.Vector3();
+  for (let i = 0; i <= K; i++) { C.push(cv.getPointAt(i / K)); const t = cv.getTangentAt(i / K); T.push(t); const x = new THREE.Vector3(0, 0, -1).cross(t).negate(); if (x.lengthSq() < 0.05) x.set(1, 0, 0); x.normalize(); X.push(x); Z.push(new THREE.Vector3().crossVectors(t, x).normalize()); }
+  for (let i = 0; i < q.count; i++) { const t = Math.max(0, Math.min(1, -q.getY(i))), f = t * K, j = Math.min(K - 1, Math.floor(f)), a = f - j, k = r * (1.06 - 0.4 * t), mixV = (A, o) => o.copy(A[j]).lerp(A[j + 1], a), c = mixV(C, new THREE.Vector3()), x = mixV(X, new THREE.Vector3()), z = mixV(Z, new THREE.Vector3()), d = mixV(T, new THREE.Vector3()), ex = -q.getY(i) - t;
+    v.copy(c).addScaledVector(x, q.getX(i) * k).addScaledVector(z, q.getZ(i) * k).addScaledVector(d, ex * 0.3); q.setXYZ(i, v.x, v.y, v.z); v.set(0, 0, 0).addScaledVector(x, n.getX(i)).addScaledVector(z, n.getZ(i)).addScaledVector(d, -n.getY(i)).normalize(); n.setXYZ(i, v.x, v.y, v.z); }
+  return g;
+}

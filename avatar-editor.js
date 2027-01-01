@@ -2,8 +2,8 @@
 // openAvatarEditor() → 저장하면 { code, walkAs }, 닫으면 null. 저장하면 'incheon-go:avatar' 알림이 가요(avatar.js).
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { EMOTES, startMove, buildAvatar, disposeAvatar, animateAvatar, lightPin, decode, encode, lanternCfg, randomCfg, progress, lockOf, myAvatar, saveMyAvatar,
-  OPTIONS, SKIN, HAIR_COL, PAL, PAL_NAMES } from "./avatar.js?v=20270101-w451";
+import { EMOTES, startMove, loadSculpts, sculptsOf, buildAvatar, disposeAvatar, animateAvatar, lightPin, decode, encode, lanternCfg, randomCfg, progress, lockOf, myAvatar, saveMyAvatar,
+  OPTIONS, SKIN, HAIR_COL, PAL, PAL_NAMES } from "./avatar.js?v=20270101-w452";
 
 const TABS = [
   ["face", "😊 얼굴"], ["hair", "💇 머리"], ["clothes", "👕 옷"], ["items", "🎒 소품"], ["moves", "👋 몸짓"], ["walk", "🚶 걷기"],
@@ -47,6 +47,7 @@ export function openAvatarEditor({ colorIdx = 5, teacher = false, title = "🧑 
   const camera = new THREE.PerspectiveCamera(28, 1, 0.05, 20);
   let av = null, raf = 0, last = performance.now() / 1000, t0 = last;
   const rebuild = () => { const old = av; av = buildAvatar(state.cfg); av.rotation.y = state.yaw; scene.add(av); lightPin(av, state.prog?.walk || 0); if (old) { const v = old.userData.move; if (v) { startMove(av, v.id, v.t0); av.userData.move.dur = v.dur; } av.userData.phase = old.userData.phase; disposeAvatar(old); } };
+  let ready = false; loadSculpts(sculptsOf(state.cfg)).then(() => { if (open && av) rebuild(); return loadSculpts(); }).then(() => { if (!open || !av) return; ready = true; rebuild(); fill(); });   // 빚어 둔 머리카락과 옷을 받으면 바꿔 입어요. 고르는 칸의 그림은 모두 받은 다음에 찍어요
   const show = (i) => { state.yaw = 0; if (av) startMove(av, i, performance.now() / 1000); };   // 몸짓 미리보기: 앞을 보고 해요
   const size = () => {
     const r = canvas.parentElement.getBoundingClientRect(), w = Math.max(10, r.width), h = Math.max(10, r.height);
@@ -75,7 +76,7 @@ export function openAvatarEditor({ colorIdx = 5, teacher = false, title = "🧑 
   const fill = (slow) => { want.length = 0; wait2 = slow ? 12 : 2; body.querySelectorAll("canvas[data-t]").forEach((cv) => { const f = cv.dataset.t, i = Number(cv.dataset.i), k = keyOf(f, i); if (!paste(cv, k)) want.push({ cv, f, i, k }); }); };   // slow: 색을 빠르게 바꾸는 동안은 잠깐 기다렸다 그려요
   const loop = () => {
     raf = requestAnimationFrame(loop);
-    if (want.length && --wait2 <= 0) { snap(); wait2 = 2; }
+    if (ready && want.length && --wait2 <= 0) { snap(); wait2 = 2; }
     const t = performance.now() / 1000, dt = Math.min(0.05, t - last); last = t;
     if (!state.drag) state.yaw += dt * 0.2;
     { const b = Math.cos(state.yaw) < 0; if (b !== state.backNow) { state.backNow = b; $("[data-av-turn]").textContent = b ? "🔄 앞모습" : "🔄 뒷모습"; } }

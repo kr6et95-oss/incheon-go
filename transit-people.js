@@ -3,12 +3,13 @@
 //   숨쉬기·두리번거리기·손짓은 셰이더가 만들어서 아무도 굳어 있지 않아요. 걷는 사람은 뼈대를 움직여요(걸음은 gait.js). 내 손만 따로 빚은 모형(hand.bin)이에요.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { buildNpc, buildNpcStatic, npcCfg, npcLod, poseWalk, strideOf, folkPatch, FOLK_NOW, DEFAULT, PAL, HAIR_COL, SKIN } from "./avatar.js?v=20270101-w451";
+import { buildNpc, buildNpcStatic, npcCfg, npcLod, poseWalk, strideOf, folkPatch, FOLK_NOW, folkReady, DEFAULT, PAL, HAIR_COL, SKIN } from "./avatar.js?v=20270101-w452";
 const V = new URL(import.meta.url).search, D = new Map();
 try {
   const buf = await (await fetch(new URL(`./data/hand.bin${V}`, import.meta.url), { signal: AbortSignal.timeout?.(20000) })).arrayBuffer(), n = new DataView(buf).getUint32(4, true), o = 8 + n;
   for (const e of JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n)))) { const u8 = (k, l) => new Uint8Array(buf, o + e[k], l); D.set(e.k, { ...e, p: new Uint16Array(buf, o + e.p, e.n * 3), o: new Int8Array(buf, o + e.o, e.n * 3), c: u8("c", e.n), a: u8("a", e.n), b: u8("b", e.n), i: new Uint16Array(buf, o + e.i, e.t * 3), w: e.w == null ? null : u8("w", e.n * 3) }); }
 } catch (e) { console.warn("손 모형을 불러오지 못했어요:", e); }
+await folkReady();   // 빚은 머리카락·손·신발을 받은 다음에 사람을 세워요
 export const ready = () => true;
 
 

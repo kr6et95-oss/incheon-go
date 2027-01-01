@@ -23,7 +23,7 @@ import { loadScreen, painted } from "./load-screen.js?v=20261228-w397";   // 가
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
 import { createNote } from "./walk-note.js?v=20261227-w378";
 import { FIELD, exitSpot, laneFree, laneOf, hallAt, hallFences, hallSeeds, stairFoot } from "./field-gates.js?v=20270101-w449";   // 걷는 동네와 대중교통이 만나는 자리(진짜 역 문·정류장)
-import { EMOTES, IDLE, startMove, stopMove, buildAvatar, disposeAvatar, animateAvatar, lightPin, PIN_AIR, myAvatar, decode, buildNpc, npcLod, lodFor, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20270101-w451";
+import { EMOTES, IDLE, startMove, stopMove, buildAvatar, dressUp, folkReady, disposeAvatar, animateAvatar, lightPin, PIN_AIR, myAvatar, decode, buildNpc, npcLod, lodFor, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20270101-w452";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // 해 그림자는 미추 둘레 네모 칸(약 90 m)에만 져요. 칸 끝에서 그림자가 칼로 자른 듯 끊기지 않게 가장자리 20 % 에서 서서히 옅어지게 해요.
@@ -1874,7 +1874,7 @@ async function buildWorld(def) {
     tick(3, loadDetail()), wm.harbor ? loadHarbor(url(wm.harbor), url(wm.harborMap)) : null, wm.town && !/[?&]notown/.test(location.search) ? tick(3, loadGLB(loader, url(wm.town))).catch((e) => { console.warn("둘레 동네를 불러오지 못했어요", e); return null; }) : null,
     wm.edges && !/[?&]noedge/.test(location.search) ? loadEdges(url(wm.edges)).catch((e) => { console.warn(e); return null; }) : null,
     wm.hand && !/[?&]nohand/.test(location.search) ? tick(3, loadGLB(loader, url(wm.hand))) : null,
-    wm.gates && !/[?&]nogates/.test(location.search) ? loadGates(url(wm.gates)).catch((e) => { console.warn(e); return null; }) : null]), town = joinHand(town0, hand);   // 위성사진을 따라 손으로 다시 그린 구역(tools/hand)
+    wm.gates && !/[?&]nogates/.test(location.search) ? loadGates(url(wm.gates)).catch((e) => { console.warn(e); return null; }) : null, folkReady()]), town = joinHand(town0, hand);   // 위성사진을 따라 손으로 다시 그린 구역(tools/hand)
   if (LOW_POWER) {
     const texs = new Set(), bySource = new Map();
     for (const sc of [statics?.scene, movers?.scene, city?.scene, detail?.scene]) sc?.traverse((o) => { for (const m of [].concat(o.material || [])) for (const v of Object.values(m)) if (v?.isTexture) texs.add(v); });
@@ -4989,7 +4989,7 @@ function prepareAvatarDepth(avatar) {
     if (o.isMesh && !o.material.transparent && !o.material.isMeshBasicMaterial) parts.push(o);   // 무늬가 있는 옷도 (바닥 그림자 원판만 빼요)
   });
   return parts.map(part => {
-    const depth = new THREE.Mesh(part.geometry, part.material.userData.swayTo?.(avatarDepth.clone()) || avatarDepth);   // 흔들리는 머리카락·치마는 깊이도 같이 흔들려요
+    const dm = part.material.userData.swayTo?.(avatarDepth.clone()) || avatarDepth, depth = part.isSkinnedMesh ? new THREE.SkinnedMesh(part.geometry, dm) : new THREE.Mesh(part.geometry, dm); if (part.isSkinnedMesh) { depth.bind(part.skeleton, part.bindMatrix); depth.boundingSphere = part.boundingSphere; }   // 흔들리는 머리카락·치마는 깊이도 같이 흔들려요
     if (part.morphTargetInfluences) depth.morphTargetInfluences = part.morphTargetInfluences;
     depth.renderOrder = -10;
     depth.visible = false;
@@ -5020,6 +5020,7 @@ function applyMyAvatar() {
   michu.children.filter((o) => o.name === "carry").forEach((o) => meAv.carrier.add(o));
   meAv.mats = real.userData.mats.filter((m) => !m.isMeshBasicMaterial && !m.isSpriteMaterial).map((m) => ({ m, t: m.transparent, o: m.opacity, dw: m.depthWrite }));
   meAv.av = real; scene.add(real);
+  dressUp(real, () => { if (meAv.av === real && scene) { meAv.code = ""; applyMyAvatar(); } });   // 빚어 둔 머리카락·손·신발을 받으면 바꿔 입어요
   real.position.set(me.pos.x, me.h, me.pos.z); real.rotation.y = meAv.yaw;
 }
 const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));

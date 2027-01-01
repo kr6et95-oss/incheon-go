@@ -33,6 +33,7 @@ export function fit({ body, head, legs, arms, lantern }) {
     const mv = (p) => p.set(p.x * S[0], p.y * S[1], p.z * S[2]), tn = (n) => n.set(n.x / S[0], n.y / S[1], n.z / S[2]).normalize(), F = [SIZE, SIZE, SIZE];
     for (const c of o.children) {
       if (c === lantern) { mv(c.position); c.scale.setScalar(1.06 * SIZE); continue; }
+      if (c.userData.raw) continue;                          // 이미 새 몸매의 치수로 빚은 모양(손·신발)
       if (!c.isMesh) { mv(c.position); limb(c, S, key); continue; }
       c.updateMatrix(); if (c.userData.fin) { c.geometry = remake(c.geometry, "f", c.matrix, (p) => p.multiplyScalar(F[0]), (n) => n); } else { if (c.userData.alt) c.userData.alt = remake(c.userData.alt, key, c.matrix, mv, tn); c.geometry = remake(c.geometry, key, c.matrix, mv, tn); }
       c.position.set(0, 0, 0); c.rotation.set(0, 0, 0); c.scale.set(1, 1, 1);
@@ -41,7 +42,7 @@ export function fit({ body, head, legs, arms, lantern }) {
   legs.forEach((h, i) => { limb(h, LIMB, "l"); h.position.set((i ? 0.076 : -0.076) * SIZE, HIPY, 0); });
   arms.forEach((h, i) => { limb(h, ARM, "a"); h.position.set((i ? 0.137 : -0.137) * SIZE, (0.752 * BODY + LOW) * SIZE, 0); });
   for (const c of body.children) {
-    if (c === head || arms.includes(c)) continue;
+    if (c === head || arms.includes(c) || c.userData.raw) continue;
     if (!c.isMesh) { warp(c.position); c.scale.multiplyScalar(SIZE); continue; }
     c.updateMatrix(); const at = c.position.clone();
     if (c.userData.pivot) { const y0 = (at.y * BODY + LOW) * SIZE; c.geometry = remake(c.geometry, "p" + at.y.toFixed(3), c.matrix, (p) => { warp(p); p.y -= y0; return p; }, warpN); c.position.set(0, y0, 0); }

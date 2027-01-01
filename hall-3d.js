@@ -11,7 +11,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { CSS3DRenderer, CSS3DObject } from "three/addons/renderers/CSS3DRenderer.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { EMOTES, startMove, buildAvatar, disposeAvatar, animateAvatar, lightPin, PIN_AIR, decode as decodeAvatar, myAvatar, lanternCfg, buildNpc } from "./avatar.js?v=20270101-w451";
+import { EMOTES, startMove, buildAvatar, dressUp, folkReady, disposeAvatar, animateAvatar, lightPin, PIN_AIR, decode as decodeAvatar, myAvatar, lanternCfg, buildNpc } from "./avatar.js?v=20270101-w452";
 
 const VER = new URL(import.meta.url).search || "";
 // 아트홀 모듈(hall-3d·hall-net)은 index.html 의 hall-3d.js 꼬리표(?v=)와 똑같은 주소로 불러와요.
@@ -918,7 +918,7 @@ function dropAv(av) { if (av?.userData?.avatar) disposeAvatar(av); else av?.remo
 function makeMyAv() {
   const pos = myAv?.position.clone(), yaw = myAv?.rotation.y;
   if (myAv) dropAv(myAv);
-  myAv = makeAvatar(me.teacher ? TEACHER : me.color, me.nick || "나", myAvatar().code, hallEnv()); myAv.userData.label.visible = false; scene.add(myAv); lightPin(myAv, window.IncheonWalk?.foundTotal?.() || 0);   // 기억등은 걸어 보기에서 찾은 조각만큼 밝아요
+  myAv = makeAvatar(me.teacher ? TEACHER : me.color, me.nick || "나", myAvatar().code, hallEnv()); myAv.userData.label.visible = false; scene.add(myAv); { const a = myAv; dressUp(a, () => { if (myAv === a && scene) makeMyAv(); }); } lightPin(myAv, window.IncheonWalk?.foundTotal?.() || 0);   // 기억등은 걸어 보기에서 찾은 조각만큼 밝아요
   PIN_AIR.value = 0.9; if (pos) { myAv.position.copy(pos); myAv.rotation.y = yaw; }
 }
 window.addEventListener("incheon-go:avatar", (e) => {
@@ -1053,7 +1053,7 @@ async function submitJoin() {
       const n0 = await NET();
       if (n0.hallMode() === "firebase") { ui.err.textContent = "구글 로그인 창에서 선생님 계정을 골라 주세요…"; await n0.teacherSignIn({ switchAccount: !!ui.form.dataset.switchAccount }); delete ui.form.dataset.switchAccount; ui.err.textContent = "들어가는 중…"; }
     }
-    const [net] = await Promise.all([NET(), loadHall()]);
+    const [net] = await Promise.all([NET(), loadHall(), folkReady()]);
     me.nick = nick;
     // 1층 객석 양쪽 통로 중간쯤에서 무대를 보며 나타나요 (뒤쪽 벽에 붙으면 카메라가 너무 가까워져요)
     const [pcx, pcz] = hall.info.rowCenter, th = (Math.random() < 0.5 ? -1 : 1) * 0.118, rr = 29 + Math.random() * 3;
