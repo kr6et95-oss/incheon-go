@@ -3,7 +3,7 @@
 //   숨쉬기·두리번거리기·손짓은 셰이더가 만들어서 아무도 굳어 있지 않아요. 걷는 사람은 뼈대를 움직여요(걸음은 gait.js). 내 손만 따로 빚은 모형(hand.bin)이에요.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { buildNpc, buildNpcStatic, npcCfg, npcLod, poseWalk, strideOf, folkPatch, FOLK_NOW, folkReady, DEFAULT, PAL, HAIR_COL, SKIN } from "./avatar.js?v=20270101-w455";
+import { buildNpc, buildNpcStatic, npcCfg, npcLod, poseWalk, strideOf, folkPatch, FOLK_NOW, folkReady, DEFAULT, PAL, HAIR_COL, SKIN } from "./avatar.js?v=20270101-w462";
 const V = new URL(import.meta.url).search, D = new Map();
 try {
   const buf = await (await fetch(new URL(`./data/hand.bin${V}`, import.meta.url), { signal: AbortSignal.timeout?.(20000) })).arrayBuffer(), n = new DataView(buf).getUint32(4, true), o = 8 + n;
@@ -43,11 +43,11 @@ const folk = () => { const m = new THREE.MeshLambertMaterial({ vertexColors: tru
 /** 앉고 선 사람이 함께 쓰는 재질: 몸짓(folkPatch)을 얹어요. 역과 차의 조명(lit·lightUp)이 이 재질을 베낄 때도 userData.pre 로 몸짓이 따라가요 */
 export const skinMat = folk(); skinMat.userData.pre = folkPatch; skinMat.userData.key = "folk"; skinMat.onBeforeCompile = folkPatch; skinMat.customProgramCacheKey = () => "folk";
 const walkMat = [folk(), folk()]; walkMat[0].side = THREE.FrontSide;
-const SETS = new Map(), CELLS = COARSE ? [.026, .05, .075] : [.015, .036, .065], LEG = 1.28, SEAT = 1.26, STAND = 1.36;
+const SETS = new Map(), CELLS = COARSE ? [.026, .05, .075] : [.015, .036, .065], LEG = 1.28, SEAT = 1.26, STAND = 1.36, SEAT_W = .452;   // SEAT_W: 전철 좌석 한 칸(46 cm)보다 조금 좁게
 /** 한 벌을 자세마다 굳혀 둬요(처음 쓸 때 한 번). 자세: seat 앉기 · stand 서기 · pole 기둥 잡기 · drive 운전 */
 function wear(k) {
   if (SETS.has(k)) return SETS.get(k); let S = null; const [cfg, adult] = k < 0 ? CREW : WEAR[k];
-  try { const all = buildNpcStatic(cfg, adult, k < 0 ? ["drive"] : ["seat", "stand", "pole"], null, CELLS, LEG); S = { adult }; for (const [pose, st] of Object.entries(all)) { S[pose] = { seatY: st.seatY, grip: st.grip, geos: st.low.map((G) => mergeGeometries(G.filter(Boolean))) }; for (const L of [st.geos, ...st.low]) L.forEach((g) => g?.dispose()); } } catch (e) { console.warn("승객을 만들지 못했어요:", e); }
+  try { const all = buildNpcStatic(cfg, adult, k < 0 ? ["drive"] : ["seat", "stand", "pole"], null, CELLS, LEG, SEAT_W / (SEAT * (adult ? 1.03 : .91))); S = { adult }; for (const [pose, st] of Object.entries(all)) { S[pose] = { seatY: st.seatY, grip: st.grip, geos: st.low.map((G) => mergeGeometries(G.filter(Boolean))) }; for (const L of [st.geos, ...st.low]) L.forEach((g) => g?.dispose()); } } catch (e) { console.warn("승객을 만들지 못했어요:", e); }
   SETS.set(k, S); return S;
 }
 const now = () => (performance.now() / 1000) % 3600, beat = () => { FOLK_NOW.value = CALM.matches ? 0 : now(); };
