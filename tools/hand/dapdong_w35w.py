@@ -13,26 +13,28 @@ strip = lambda f, g, a, b, n=1.: (lambda S: Pg([X(s, f(s)) for s in S] + [X(s, g
 def build():
     import dapdong_w35wn as HN, dapdong_w35ws as HS
     h = Hand("w35w", ZONE, CTL, seed=1439, join="dapdong_w35w"); h.snap = .004; W, Z = h.W, h.Z; A = lambda k, p, **kw: h.add(k, p if hasattr(p, "geom_type") else Pg(p).buffer(0), **kw)
+    from dapdong_sinporo_k import pink, PINK, X as XS; ps = Pg([XS(*q) for q in ((19.0, -.3), (19.0, 3.), (30.4, 3.), (31.5, 2.35), (32.3, 1.4), (32.6, .4), (33.1, -.3))]); A("stone", ps, col=PINK, mat="stucco", lift=.0)      # 신포로 쪽 분홍 보도
+    A("sett", Pg([XS(*q) for q in ((30.4, 3.), (31.5, 2.35), (32.3, 1.4), (32.6, .4), (33.1, -.4), (34.0, -1.6), (36.0, -2.2), (38.6, -1.9), (38.6, 3.))]), col="#a9adae", mat="stucco", lift=.0)      # 네거리 돌바닥의 끝자락
     A("sett", strip(lambda s: oS(s) - .1, lambda s: oN(s) + .1, -3, 79), col="#b2b6b7", mat="stucco", lift=.0)
     A("stone", strip(lambda s: -6., lambda s: oS(s) - .1, -3, 57.3), col="#bdb9b0", mat="stucco", lift=.0); A("stone", strip(lambda s: oN(s) + .1, lambda s: 15., -3, 79), col="#c9bfae", mat="stucco", lift=.0)
-    A("stone", Z.difference(h.used), col="#d2c8b8", mat="stucco", lift=.0); marks(h); h.bake(); seams(h); HN.houses(h, Y, X); HS.houses(h, Y, X); street(h); return h
+    A("stone", Z.difference(h.used), col="#d2c8b8", mat="stucco", lift=.0); marks(h); h.bake(); seams(h); pink(h, 19.6, 32.4, .1, lambda s: 2.75, lift=.016, seed=7, skip=lambda s, o: not ps.contains(Point(*XS(s, o)))); HN.houses(h, Y, X); HS.houses(h, Y, X); street(h); return h
 def marks(h):
     P_ = h.paint; LN = lambda q, wd=.12, c="#e6e5df", **k: P_(LineString(q).buffer(wd / 2, cap_style=2, join_style=2), c, trim=False, **k); S = lambda a, b: np.r_[np.arange(a, b, 1.5), b]
-    LN([X(s, oS(s)) for s in S(3.2, 76)], .24, YE, lift=.008); LN([X(s, oN(s)) for s in S(3.4, 54.3)] + [X(56.4, oN(56.4))] + [X(s, oN(s)) for s in S(57.5, 76.5)], .24, YE, lift=.008)
+    LN([X(s, oS(s)) for s in S(3.2, 76)], .24, YE, lift=.008); LN([X(s, oN(s)) for s in S(3.4, 54.3)] + [X(56.4, oN(56.4))] + [X(s, oN(s)) for s in S(57.5, 76.0)] + [(-419.68, 53.52), (-420.47, 52.27), (-421.28, 51.47), (-421.67, 50.33), (-421.61, 49.1)], .24, YE, lift=.008)
     for s, o, a, b in ((29.5, 4.3, .5, .3), (44.0, 7.0, .55, .5), (64.6, 5.3, .5, .24), (20.5, 4.6, .32, .3)): P_(Pg([X(s - a, o - b), X(s + a, o - b), X(s + a, o + b), X(s - a, o + b)]), "#8a6f5a", lift=.01, trim=False); P_(Pg([X(s - a + .05, o - b + .05), X(s + a - .05, o - b + .05), X(s + a - .05, o + b - .05), X(s - a + .05, o + b - .05)]), "#a5a9a8", lift=.014, trim=False)
     for s, o, r in ((31.5, 1.5, .33), (41.8, 6.2, .36), (12.0, 3.4, .33)): P_(Point(*X(s, o)).buffer(r, 10), "#4f5356", lift=.012, trim=False); P_(Point(*X(s, o)).buffer(r - .06, 10), "#83888a", lift=.016, trim=False)
 def seams(h):
     """돌 사이 줄눈과 섞인 빛깔(멀리서는 안 그려요)"""
     D = h.W.D; rg = np.random.default_rng(14); J, K = PL("#8f9698"), PL("#9a948a"); hh = lambda p, l: V(p[0], float(h.gy(*p)) + l, p[1]); YT = PL("#8f7a24")
-    def ln(a, b, w, c, l=.006, n=1):
+    def ln(a, b, w, c, l=.012, n=1):
         a, b = np.array(a), np.array(b); t = (b - a) / math.dist(a, b); m = np.array([-t[1], t[0]]) * w / 2
         for k in range(n): p, q = a + (b - a) * k / n, a + (b - a) * (k + 1) / n; D.quad(hh(p + m, l), hh(q + m, l), hh(q - m, l), hh(p - m, l), c)
-    def sl(s0, s1, o0, o1, c, l=.004): D.quad(hh(X(s0, o1), l), hh(X(s1, o1), l), hh(X(s1, o0), l), hh(X(s0, o0), l), PL(c))
+    def sl(s0, s1, o0, o1, c, l=.009): D.quad(hh(X(s0, o1), l), hh(X(s1, o1), l), hh(X(s1, o0), l), hh(X(s0, o0), l), PL(c))
     for k, s in enumerate(np.arange(3.4, 77, .72)):
         a, b = oS(s) + .16, oN(s) - .16; ln(X(s, a), X(s, b), .016, J, n=2); n = int((b - a) / 1.05)
         for m in range(1, n + 1): o = a + (b - a) * (m - (.5 if k % 2 else 0)) / (n + .0001); ln(X(s, o), X(s + .72, o), .014, J)
         rg.random() < .25 and (lambda o: sl(s + .01, s + .71, o, o + .9, ("#a8acad", "#babdbd")[int(rg.random() * 2)]))(a + .1 + rg.random() * (b - a - 1.1))
-    for f, sg, a_, b_ in ((oS, -1, 3.4, 57), (oN, 1, 3.6, 76)): [ln(X(s, f(s) + sg * .05), X(s, f(s) + sg * .14), .03, YT, .012) for s in np.arange(a_, b_, .3)]
+    for f, sg, a_, b_ in ((oS, -1, 3.4, 57), (oN, 1, 3.6, 76)): [ln(X(s, f(s) + sg * .05), X(s, f(s) + sg * .14), .03, YT, .016) for s in np.arange(a_, b_, .3)]
     for i, s in enumerate(np.arange(3.5, 77, .62)):
         for sg, f, e in ((-1, oS, .15), (1, oN, 8.1)):
             if sg < 0 and s > 57: continue

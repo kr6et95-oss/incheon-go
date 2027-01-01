@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path
 from glbread import read_glb
 polys = lambda g: [] if g.is_empty else [g] if g.geom_type == "Polygon" else [q for q in getattr(g, "geoms", []) if q.geom_type == "Polygon"]
 def zone(m): return Polygon(importlib.import_module(m).ZONE).buffer(0)
-# 장면: first = 칸을 꺼낸 랜드마크, town = 동네 파일, keep = 손으로 만든 터를 열지, r = 조각까지 가는 길 반폭, open = 더 열 곳, via = 이어 줄 길(지나는 점), shut = 빼고 막을 곳
+# 장면: first = 칸을 꺼낸 랜드마크, town = 동네 파일, keep = 손으로 만든 터를 열지, r = 조각까지 가는 길 반폭, open = 더 열 곳, via = 이어 줄 길(지나는 점), shut = 빼고 막을 곳, more = 걸을 땅은 이미 끝났지만 '준비 중'을 알리려고 더 세울 울타리 [[x, z, 땅 높이], …]
 S = {
     "paeru": dict(first="paeru", town="paeru", keep=False),
     "central-park": dict(first="gtower", town="songdo"), "munhaksan": dict(first="munhaksan", town="munhak"), "dapdong": dict(first="dapdong", town="dapdong"),
@@ -101,7 +101,7 @@ def make(sc):
     fr = [Point(p[0], p[2]).buffer(3) for l in G for _, p in l["frags"]]; O = unary_union([p for p in polys(unary_union([O] + fr)) if p.area > 60]); O = unary_union([Polygon(p.exterior, [h for h in p.interiors if Polygon(h).area > q.get("hole", 160)]) for p in polys(O)]).simplify(.35)
     X = (C.k % C.W + .5) * C.c + C.x0; Z = (C.k // C.W + .5) * C.c + C.z0; ok = shapely.contains_xy(O, X, Z); C.inn = C.linked(ok, [C.near(l["start"][0], l["start"][2], l["start"][1]) for l in G] + [C.near(p[0], p[2], p[1]) for l in G for _, p in l["frags"]]); print(sc, '열린 칸', int(C.inn.sum()), '/', len(C.k))
     runs = fences(C, O); verify(C, O, G, runs, sc); json.dump([[list(p.exterior.coords)] + [list(h.coords) for h in p.interiors] for p in polys(O)], open(f'/tmp/gates/open_{sc}.json', 'w')); os.makedirs(os.path.join(HERE, "..", "assets", "walk", "gates"), exist_ok=True)
-    json.dump({"v": 1, "g": [{"p": [[round(float(v), 2) for v in p] for p in R]} for R in runs]}, open(os.path.join(HERE, "..", "assets", "walk", "gates", f"{sc}.json"), "w"), separators=(",", ":"))
+    json.dump({"v": 1, "g": [{"p": [[round(float(v), 2) for v in p] for p in R]} for R in runs + q.get("more", [])]}, open(os.path.join(HERE, "..", "assets", "walk", "gates", f"{sc}.json"), "w"), separators=(",", ":"))
     pic(sc, C, O, K, G, paths, runs); L = [LineString([p[:2] for p in R]).length for R in runs]; print(sc, "울타리", len(runs), "곳", round(sum(L)), "m, 긴 것", sorted(map(round, L))[-6:], "못 간 길", bad); return O
 
 
