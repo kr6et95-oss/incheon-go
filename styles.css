@@ -2799,6 +2799,12 @@ body:has(.ride-done:not([hidden])) .trip-chip, body:has(.station-panel:not([hidd
 .av-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
 .av-chip { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 12px; border: 2px solid rgba(255,255,255,.1); background: rgba(255,255,255,.05); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
 .av-chip span { font-size: 22px; line-height: 1.1; }
+.av-chip { position: relative; }
+.av-chip canvas { width: 100%; max-width: 104px; aspect-ratio: 1; border-radius: 10px; background: radial-gradient(circle at 50% 42%, #e9f1f4, #b9cbd2); opacity: 0; transition: opacity .18s; }
+.av-chip canvas.ready { opacity: 1; }
+.av-chip .av-lock { position: absolute; right: 5px; top: 4px; font-style: normal; font-size: 15px; line-height: 1; }
+.av-chip.locked canvas.ready { filter: grayscale(.7) brightness(.8); }
+.av-turn { position: absolute; right: 12px; top: 12px; padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.22); background: rgba(0,0,0,.35); color: #fff; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .av-chip.on { border-color: #ffd76a; background: rgba(255,215,106,.14); }
 .av-chip.locked { opacity: .5; }
 .av-sw { display: flex; flex-wrap: wrap; gap: 7px; }

@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { EMOTES, startMove, buildAvatar, disposeAvatar, animateAvatar, lightPin, decode, encode, lanternCfg, randomCfg, progress, lockOf, myAvatar, saveMyAvatar,
-  OPTIONS, SKIN, HAIR_COL, PAL, PAL_NAMES } from "./avatar.js?v=20270101-w447";
+  OPTIONS, SKIN, HAIR_COL, PAL, PAL_NAMES } from "./avatar.js?v=20270101-w451";
 
 const TABS = [
   ["face", "😊 얼굴"], ["hair", "💇 머리"], ["clothes", "👕 옷"], ["items", "🎒 소품"], ["moves", "👋 몸짓"], ["walk", "🚶 걷기"],
@@ -21,7 +21,7 @@ export function openAvatarEditor({ colorIdx = 5, teacher = false, title = "🧑 
   const wrap = document.createElement("div");
   wrap.className = "av-ed"; wrap.setAttribute("role", "dialog"); wrap.setAttribute("aria-modal", "true"); wrap.setAttribute("aria-label", "내 아바타 꾸미기");
   wrap.innerHTML = `
-    <div class="av-stage"><canvas aria-label="아바타 미리보기 (끌어서 돌려 보기)"></canvas><p class="av-tip">↔ 끌어서 돌려 봐요</p></div>
+    <div class="av-stage"><canvas aria-label="아바타 미리보기 (끌어서 돌려 보기)"></canvas><p class="av-tip">↔ 끌어서 돌려 봐요</p><button type="button" class="av-turn" data-av-turn>🔄 뒷모습</button></div>
     <section class="av-panel glass">
       <header><h3>${title}</h3><button type="button" class="av-x" data-av-x aria-label="닫기">×</button></header>
       <nav class="av-tabs" role="tablist">${TABS.map(([id, t]) => `<button type="button" role="tab" data-av-tab="${id}">${t}</button>`).join("")}</nav>
@@ -54,10 +54,31 @@ export function openAvatarEditor({ colorIdx = 5, teacher = false, title = "🧑 
     const fit = camera.aspect < 0.8 ? 4.2 : 3.4;                           // 좁은 화면은 조금 멀리서
     camera.position.set(0, 0.82, fit); camera.lookAt(0, 0.64, 0); camera.updateProjectionMatrix();
   };
+  // ── 고르는 칸의 작은 그림: 지금 내 모습에 그것만 바꿔 입힌 사진. 한 장면에 하나씩 그려서 미리보기가 멈칫하지 않아요 ──
+  const TH = 84, shots = new Map(), want = [], s2 = new THREE.Scene(), c2 = new THREE.PerspectiveCamera(20, 1, 0.05, 20); let wait2 = 0;
+  s2.environment = scene.environment; s2.environmentIntensity = 0.45; s2.add(new THREE.HemisphereLight(0xfff4e0, 0x50605a, 1.45)); { const a = new THREE.DirectionalLight(0xffffff, 1.7); a.position.set(1.2, 2.4, 3); s2.add(a); }
+  // 부위마다 어디를 얼마나 크게: [높이, 보이는 크기, 도는 각도, 옆]
+  const SHOT = { hair: [0.9, 0.66, 0.5, 0], eyes: [0.915, 0.36, 0, 0], mouth: [0.865, 0.27, 0, 0], glasses: [0.91, 0.46, 0.35, 0], top: [0.56, 0.56, 0.42, 0], bottom: [0.27, 0.62, 0.42, 0], hat: [1.0, 0.74, 0.42, 0], back: [0.56, 0.72, Math.PI - 0.5, 0], hand: [0.46, 0.72, 0.3, 0.13] }, HAIR_BACK = { 3: 2.5, 4: 0.5, 8: 2.75, 9: 2.6, 11: 0.6 };
+  const only = (f, i) => { const c = { ...state.cfg, [f]: i }; if (/hair|eyes|mouth|glasses/.test(f)) { c.hat = 0; c.back = 0; c.hand = 0; if (f !== "glasses") c.glasses = f === "hair" ? c.glasses : 0; } if (f === "top" || f === "bottom") { c.back = 0; c.hand = 0; if (c.hair === 2 || c.hair === 11) c.hair = 0; } if (f === "back") { c.hand = 0; if ([2, 3, 8, 11].includes(c.hair)) c.hair = 0; } return c; };   // 가리는 것은 빼고 찍어요
+  const keyOf = (f, i) => `${f}:${encode(only(f, i))}`;
+  const paste = (cv, k) => { const im = shots.get(k); if (im) { cv.getContext("2d").putImageData(im, 0, 0); cv.classList.add("ready"); } return !!im; };
+  const snap = () => {
+    const q = want.shift(); if (!q || !q.cv.isConnected) return; const { cv, f, i, k } = q; if (paste(cv, k)) return;
+    let a; try { a = buildAvatar(only(f, i), { shadow: false }); } catch { return; }
+    const [y, h, yaw, x] = SHOT[f], turn = f === "hair" ? HAIR_BACK[i] ?? yaw : yaw; a.rotation.y = turn; a.updateMatrixWorld(true); for (let n = 0; n < 3; n++) animateAvatar(a, 1.2 + n * 0.02, 0.02, false, false); a.userData.head.rotation.set(0, 0, 0); s2.add(a);
+    const D = h / 2 / Math.tan((10 * Math.PI) / 180); c2.position.set(x, y, D); c2.lookAt(x, y, 0);
+    renderer.setScissorTest(true); renderer.setScissor(0, 0, TH, TH); renderer.setViewport(0, 0, TH, TH); renderer.render(s2, c2); renderer.setScissorTest(false);
+    const px = Math.round(TH * renderer.getPixelRatio()), g = cv.getContext("2d", { willReadFrequently: true }); g.clearRect(0, 0, cv.width, cv.height); g.drawImage(canvas, 0, canvas.height - px, px, px, 0, 0, cv.width, cv.height); cv.classList.add("ready");
+    if (shots.size > 120) shots.delete(shots.keys().next().value); shots.set(k, g.getImageData(0, 0, cv.width, cv.height)); disposeAvatar(a);
+    const r = canvas.parentElement.getBoundingClientRect(); renderer.setViewport(0, 0, Math.max(10, r.width), Math.max(10, r.height));
+  };
+  const fill = (slow) => { want.length = 0; wait2 = slow ? 12 : 2; body.querySelectorAll("canvas[data-t]").forEach((cv) => { const f = cv.dataset.t, i = Number(cv.dataset.i), k = keyOf(f, i); if (!paste(cv, k)) want.push({ cv, f, i, k }); }); };   // slow: 색을 빠르게 바꾸는 동안은 잠깐 기다렸다 그려요
   const loop = () => {
     raf = requestAnimationFrame(loop);
+    if (want.length && --wait2 <= 0) { snap(); wait2 = 2; }
     const t = performance.now() / 1000, dt = Math.min(0.05, t - last); last = t;
-    if (!state.drag) state.yaw += dt * 0.25;
+    if (!state.drag) state.yaw += dt * 0.2;
+    { const b = Math.cos(state.yaw) < 0; if (b !== state.backNow) { state.backNow = b; $("[data-av-turn]").textContent = b ? "🔄 앞모습" : "🔄 뒷모습"; } }
     if (av) { av.rotation.y = state.yaw; const walking = !av.userData.move && state.tab !== "moves" && (t - t0) % 9 > 6.2; animateAvatar(av, t, dt, walking, false, walking ? 1.6 : 0); }
     renderer.render(scene, camera);
   };
@@ -69,9 +90,9 @@ export function openAvatarEditor({ colorIdx = 5, teacher = false, title = "🧑 
 
   // ── 고르는 칸 ──
   const say = (t) => { msg.textContent = t; clearTimeout(say.t); if (t) say.t = setTimeout(() => { msg.textContent = ""; }, 3200); };
-  const chips = (field, label) => `<h4>${label}</h4><div class="av-chips">${OPTIONS[field].map(([ic, name], i) => {
+  const chips = (field, label) => `<h4>${label}</h4><div class="av-chips">${OPTIONS[field].map(([, name], i) => {
     const L = lockOf(field, i, state.prog), on = state.cfg[field] === i;
-    return `<button type="button" class="av-chip${on ? " on" : ""}${L ? " locked" : ""}" data-f="${field}" data-i="${i}" aria-pressed="${on}" ${L ? `aria-label="${name} (잠김: ${L.why})"` : ""}><span>${L ? "🔒" : ic}</span>${name}</button>`;
+    return `<button type="button" class="av-chip${on ? " on" : ""}${L ? " locked" : ""}" data-f="${field}" data-i="${i}" aria-pressed="${on}" style="order:${L ? 1 : 0}" ${L ? `aria-label="${name} (잠김: ${L.why})"` : ""}><canvas width="${TH * 2}" height="${TH * 2}" data-t="${field}" data-i="${i}" aria-hidden="true"></canvas>${L ? '<i class="av-lock">🔒</i>' : ""}${name}</button>`;
   }).join("")}</div>`;
   const swatches = (field, label, colors, names) => `<h4>${label}</h4><div class="av-sw" role="radiogroup" aria-label="${label}">${colors.map((c, i) =>
     `<button type="button" role="radio" style="--c:${c}" data-f="${field}" data-i="${i}" aria-checked="${state.cfg[field] === i}" aria-label="${names[i]}" title="${names[i]}"${state.cfg[field] === i ? ' class="on"' : ""}></button>`).join("")}</div>`;
@@ -93,6 +114,7 @@ export function openAvatarEditor({ colorIdx = 5, teacher = false, title = "🧑 
         <button type="button" data-walk="avatar" class="${state.walkAs === "avatar" ? "on" : ""}" aria-pressed="${state.walkAs === "avatar"}"><span>🧑</span><b>내 아바타로 걷기</b><small>내가 꾸민 모습으로 걷고, 미추는 곁에서 같이 다녀요</small></button>
       </div>
       <p class="av-note">어느 쪽을 골라도 👥 함께 걷기와 🎵 아트홀에서는 친구들에게 내 아바타 모습이 보여요.</p>`;
+    fill(draw.soon); draw.soon = false;
   };
   wrap.addEventListener("click", (e) => {
     const tab = e.target.closest("[data-av-tab]"); if (tab) { state.tab = tab.dataset.avTab; draw(); body.scrollTop = 0; return; }
@@ -103,11 +125,14 @@ export function openAvatarEditor({ colorIdx = 5, teacher = false, title = "🧑 
     if (L) { say(`🔒 ${L.why}`); return; }
     state.cfg = { ...state.cfg, [f]: i };
     if (f === "hat" && i === 4 && state.cfg.hair === 2) say("두건 아래로 긴 머리가 살짝 보여요.");
-    rebuild(); draw();
+    if (f === "back" || (f === "hair" && HAIR_BACK[i] > 2)) state.yaw = Math.PI - 0.5;   // 등에 멘 것·땋은 머리는 뒷모습을 보여 줘요
+    else if (f !== "hair" && !/Color$/.test(f) && Math.cos(state.yaw) < 0) state.yaw = -0.35;
+    rebuild(); draw.soon = /Color$|skin|shoes/.test(f); { const y = body.scrollTop; draw(); body.scrollTop = y; }
     if (av) av.userData.hop = performance.now() / 1000;
   });
   $("[data-av-rand]").addEventListener("click", () => { state.cfg = randomCfg(state.prog); rebuild(); draw(); av.userData.hop = performance.now() / 1000; });
 
+  $("[data-av-turn]").addEventListener("click", () => { state.yaw = Math.cos(state.yaw) < 0 ? -0.2 : Math.PI - 0.2; });
   let resolve;
   const promise = new Promise((r) => { resolve = r; });
   const close = (result) => {

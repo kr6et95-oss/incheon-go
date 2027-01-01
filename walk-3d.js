@@ -23,7 +23,7 @@ import { loadScreen, painted } from "./load-screen.js?v=20261228-w397";   // 가
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w381";   // 아직 고증하지 못한 길의 '준비 중' 울타리
 import { createNote } from "./walk-note.js?v=20261227-w378";
 import { FIELD, exitSpot, laneFree, laneOf, hallAt, hallFences, hallSeeds, stairFoot } from "./field-gates.js?v=20270101-w449";   // 걷는 동네와 대중교통이 만나는 자리(진짜 역 문·정류장)
-import { EMOTES, IDLE, startMove, stopMove, buildAvatar, disposeAvatar, animateAvatar, lightPin, PIN_AIR, myAvatar, decode, buildNpc, npcLod, lodFor, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20270101-w447";
+import { EMOTES, IDLE, startMove, stopMove, buildAvatar, disposeAvatar, animateAvatar, lightPin, PIN_AIR, myAvatar, decode, buildNpc, npcLod, lodFor, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20270101-w451";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // 해 그림자는 미추 둘레 네모 칸(약 90 m)에만 져요. 칸 끝에서 그림자가 칼로 자른 듯 끊기지 않게 가장자리 20 % 에서 서서히 옅어지게 해요.
@@ -1342,6 +1342,7 @@ const cache = new Map(); // 랜드마크 id → 불러온 gltf 들 (다시 열 �
 const WALK_CACHE_MAX = LOW_POWER ? 1 : 2;
 const keys = new Set();
 const view = { yaw: 0.6, pitch: 0.5, dist: 17, target: new THREE.Vector3(), lastDrag: -10 };
+const camMin = () => (meAv.on ? 3.2 : 7);   // 내 아바타로 걸을 때는 꾸민 모습이 보이게 바짝 당겨 볼 수 있어요
 const me = { pos: new THREE.Vector3(), h: 0, goal: null, dir: new THREE.Vector3(0, 0, 1), moving: false, bump: 0 };
 
 function build() {
@@ -1626,7 +1627,7 @@ function bindInput() {
     const dx = e.clientX - prev.x, dy = e.clientY - prev.y; pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 2 && pinch) {
       const [p, q] = [...pointers.values()]; const d = Math.hypot(p.x - q.x, p.y - q.y);
-      view.dist = THREE.MathUtils.clamp(pinch.dist * pinch.d / Math.max(20, d), 7, world?.data?.camMax || 45); return;
+      view.dist = THREE.MathUtils.clamp(pinch.dist * pinch.d / Math.max(20, d), camMin(), world?.data?.camMax || 45); return;
     }
     if (downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) > 8) downAt.moved = true;
     if (downAt?.moved) {
@@ -1639,7 +1640,7 @@ function bindInput() {
     downAt = null;
   };
   c.addEventListener("pointerup", up); c.addEventListener("pointercancel", (e) => { pointers.delete(e.pointerId); downAt = null; pinch = null; });
-  c.addEventListener("wheel", (e) => { e.preventDefault(); view.dist = THREE.MathUtils.clamp(view.dist * Math.exp(e.deltaY * 0.0012), 7, world?.data?.camMax || 45); }, { passive: false });
+  c.addEventListener("wheel", (e) => { e.preventDefault(); view.dist = THREE.MathUtils.clamp(view.dist * Math.exp(e.deltaY * 0.0012), camMin(), world?.data?.camMax || 45); }, { passive: false });
   window.addEventListener("keydown", (e) => {
     if (!ui || ui.wrap.hidden || document.body.classList.contains("av-editing")) return;   // 아바타 꾸미기 창이 열려 있으면 그 창의 키예요
     if (e.key === "Escape") { if (!ui.card.hidden) ui.card.hidden = true; else close(); return; }
@@ -4985,10 +4986,11 @@ const avatarDepth = new THREE.MeshBasicMaterial({colorWrite:false, depthWrite:tr
 function prepareAvatarDepth(avatar) {
   const parts = [];
   avatar.traverse(o => {
-    if (o.isMesh && !o.material.transparent && !o.material.map) parts.push(o);
+    if (o.isMesh && !o.material.transparent && !o.material.isMeshBasicMaterial) parts.push(o);   // 무늬가 있는 옷도 (바닥 그림자 원판만 빼요)
   });
   return parts.map(part => {
-    const depth = new THREE.Mesh(part.geometry, avatarDepth);
+    const depth = new THREE.Mesh(part.geometry, part.material.userData.swayTo?.(avatarDepth.clone()) || avatarDepth);   // 흔들리는 머리카락·치마는 깊이도 같이 흔들려요
+    if (part.morphTargetInfluences) depth.morphTargetInfluences = part.morphTargetInfluences;
     depth.renderOrder = -10;
     depth.visible = false;
     part.add(depth);
@@ -5016,7 +5018,7 @@ function applyMyAvatar() {
   meAv.depth = prepareAvatarDepth(real);
   meAv.carrier = new THREE.Group(); meAv.carrier.name = "carrier"; meAv.carrier.position.y = 1.05 / PLAYER_SCALE; meAv.carrier.scale.setScalar(1 / PLAYER_SCALE); real.add(meAv.carrier);
   michu.children.filter((o) => o.name === "carry").forEach((o) => meAv.carrier.add(o));
-  meAv.mats = real.userData.mats.filter((m) => !m.map).map((m) => ({ m, t: m.transparent, o: m.opacity, dw: m.depthWrite }));
+  meAv.mats = real.userData.mats.filter((m) => !m.isMeshBasicMaterial && !m.isSpriteMaterial).map((m) => ({ m, t: m.transparent, o: m.opacity, dw: m.depthWrite }));
   meAv.av = real; scene.add(real);
   real.position.set(me.pos.x, me.h, me.pos.z); real.rotation.y = meAv.yaw;
 }
@@ -7202,7 +7204,7 @@ function frame(now) {
     const behind = Math.atan2(-me.dir.x, -me.dir.z);
     let d = behind - view.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); view.yaw += d * Math.min(1, dt * 0.9);
   }
-  view.target.lerp(tmp.set(me.pos.x, groundY + HOVER, me.pos.z), Math.min(1, dt * 6));
+  view.target.lerp(tmp.set(me.pos.x, groundY + HOVER - (meAv.on && !fpOn ? .6 * (1 - THREE.MathUtils.smoothstep(view.dist, 3.2, 7)) : 0), me.pos.z), Math.min(1, dt * 6));   // 바짝 당기면 얼굴과 옷이 가운데 오게
   // 가림은 불투명도로 처리하고 사용자가 정한 거리는 유지해요.
   // 다만 문간·누각 밑처럼 좁은 곳(extras.camNear)에서는 정한 거리는 그대로 두고, 지나는 동안만 잠깐 가까이 붙어요
   let vd = view.dist;
@@ -7253,7 +7255,7 @@ function frame(now) {
   // 내리막에서 카메라 뒤쪽 비탈이 대원을 덮지 않도록 경사면의 가림도 검사해요.
   const block = waterUniforms.uBlock;
   block.value += ((clearance < vd && !inRoom ? 1 : 0) - block.value) * (1 - Math.exp(-20 * dt));
-  const wantedOpacity = inRoom ? THREE.MathUtils.smoothstep(Math.min(clearance, view.rc ?? vd), .8, 1.7) : .35 + .65 * THREE.MathUtils.smoothstep(clearance, 2.5, 5);
+  const wantedOpacity = inRoom ? THREE.MathUtils.smoothstep(Math.min(clearance, view.rc ?? vd), .8, 1.7) : .35 + .65 * THREE.MathUtils.smoothstep(clearance, Math.min(2.5, view.dist * .36), Math.min(5, view.dist * .72));   // 일부러 당겨 본 것이면 비쳐 보이게 하지 않아요
   view.opacity += (wantedOpacity - view.opacity) * (1 - Math.exp(-12 * dt));
   const op = Math.abs(view.opacity - wantedOpacity) < .015 ? wantedOpacity : view.opacity;
   if ((michuMats.length || meAv.mats.length) && Math.abs(op - michuOp) > 0.01) {
