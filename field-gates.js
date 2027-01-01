@@ -3,9 +3,15 @@
 //   scene: 걷는 장면(바탕 랜드마크) · lms: 그 장면을 열 때 쓰는 랜드마크 차례
 //   역     { kind: "rail", name, at: 다가가면 단추가 뜨는 자리 [x, 높이, z], r, out: 나와서 서는 자리, look: 나와서 바라보는 곳 [x, z], inside: 걷는 장면에 진짜 맞이방·개찰구가 있는 역, hall: 그 개찰구와 계단의 자리 }
 //   정류장 { kind: "bus", name, ll: 버스 자료의 정류장 자리(경도, 위도), at: 기다리는 자리, lane: 버스가 지나는 줄 [[x, z], …](가는 차례), stop: 버스 앞머리가 서는 자리 [x, z], look }
+const PREVIEW = typeof location === "undefined" ? "" : new URLSearchParams(location.search).get("st3d") || "";
+/** 걸어 들어갈 수 있게 연 건물 안인지. 실제와 견주어 선생님이 확인한 뒤에 열어요(그 전에는 ?st3d=인천 으로 미리 보기) */
+export const ROOMS = { incheon: false };
+export const roomOpen = (id) => Boolean(ROOMS[id]) || (id === "incheon" && PREVIEW === "인천");
 export const FIELD = {
   paeru: { lms: ["incheon-station", "paeru"], swap: /^drv(0_[04]|3_[04])$/, gates: [   // swap: 정류장에 서지 않고 지나가기만 하던 버스는 진짜 노선 버스로 바꿔요
-    { id: "incheon", kind: "rail", name: "인천", at: [-81.4, 0.12, -40.2], r: 4.6, out: [-78.6, 0.12, -39.9], look: [-41, -28], pitch: 0.1, dist: 8, say: "역 광장이에요. 길 건너 붉은 문(패루)을 지나면 차이나타운이에요!" },
+    { id: "incheon", kind: "rail", name: "인천", at: [-81.4, 0.12, -40.2], r: 4.6, out: [-78.6, 0.12, -39.9], look: [-41, -28], pitch: 0.1, dist: 8, say: "역 광장이에요. 길 건너 붉은 문(패루)을 지나면 차이나타운이에요!",
+      // 맞이방을 열었을 때만: u = 앞벽에서 안쪽(서쪽)으로, v = 본채 남쪽 끝에서 북쪽으로 (tools/incheon_hall.py 와 같은 틀). doors: 에스컬레이터 대신 유리문을 나서면 바로 승강장이에요(z = 문의 v)
+      ...(roomOpen("incheon") ? { inside: true, say: "여기가 진짜 인천역 맞이방이에요. 유리문을 나서면 역 광장, 길 건너 붉은 문(패루)을 지나면 차이나타운이에요!", hall: { o: [-85.4, -29.3], t: [-0.991469, -0.130351], y: 0.15, gx: 6.0, x1: 8.25, z: [16.4, 23.6], lanes: [18.625, 19.475, 20.325, 21.175, 22.025, 22.875], half: 0.29, doors: true, pin: 1.5, near: 3.4, wing: "#2b2e31", ups: [{ d: 1, z: [17.0, 19.2] }, { d: 1, z: [20.3, 22.5] }] } } : {}) },
     { id: "incheon-w", kind: "bus", name: "인천역(차이나타운)", ll: [126.61728, 37.47627], at: [-66.5, 0.18, -84.2], stop: [-63.15, -79.6], look: [-62, -50], pitch: 0.06, dist: 7, say: "인천역 앞 정류장이에요. 유리 건물을 지나면 인천역 광장, 건널목을 건너면 차이나타운 패루예요!",
       lane: [[-59.6, -150], [-59.6, -114], [-60.4, -106], [-62.6, -98], [-63.15, -93], [-63.15, -78], [-62.4, -72], [-60.2, -64], [-59.6, -58], [-59.6, -30], [-59.5, -22], [-58.6, -11], [-56.3, -3], [-54.5, 3.6], [-49.8, 26.5], [-41.4, 54.3]] },
     { id: "incheon-e", kind: "bus", name: "인천역(차이나타운)", ll: [126.6175, 37.47631], at: [-46.3, 0.72, -92], stop: [-49.15, -96.6], look: [-60, -72], pitch: 0.06, dist: 7, say: "인천역 건너편 정류장이에요. 남쪽으로 걸으면 건널목과 차이나타운 패루가 나와요!",
@@ -55,10 +61,10 @@ export function besideBus(g, back, side = 2.3) { const L = laneOf(g), q = L.at(L
 export const hallAt = (H, u, v) => [H.o[0] + H.t[0] * u - H.t[1] * v, H.o[1] + H.t[1] * u + H.t[0] * v];
 export const hallOf = (H, x, z) => { const a = x - H.o[0], b = z - H.o[1]; return [a * H.t[0] + b * H.t[1], -a * H.t[1] + b * H.t[0]]; };
 /** 승강장에서 내려오는 에스컬레이터 앞(개찰구 안쪽) [x, z, 높이, 바라볼 x, z] */
-export function stairFoot(g, d) { const H = g.hall, q = H.ups.find((s) => s.d === d) || H.ups[0]; return [...hallAt(H, H.x1 + 0.6, q.dn), H.y, ...hallAt(H, H.gx - 6, q.dn * 0.6 - 57.5 * 0.4)]; }
+export function stairFoot(g, d) { const H = g.hall, q = H.ups.find((s) => s.d === d) || H.ups[0]; if (H.doors) { const v = (q.z[0] + q.z[1]) / 2; return [...hallAt(H, H.x1 - 0.7, v), H.y, ...hallAt(H, H.gx - 5, v)]; } return [...hallAt(H, H.x1 + 0.6, q.dn), H.y, ...hallAt(H, H.gx - 6, q.dn * 0.6 - 57.5 * 0.4)]; }
 /** 개찰구 줄은 카드를 찍어야만 지나가요: 걷기 칸을 막는 선 [x0, z0, x1, z1, 아래, 위] */
 export const hallFences = (scene) => (FIELD[scene]?.gates || []).filter((g) => g.hall).map(({ hall: H }) => [...hallAt(H, H.gx, H.z[0]), ...hallAt(H, H.gx, H.z[1]), H.y - 0.1, H.y + 1.0]);
 /** 개찰구 안쪽도 걸어 다닐 수 있는 자리예요(갇힌 자리로 보지 않게) [x, z, 높이] */
-export const hallSeeds = (scene) => (FIELD[scene]?.gates || []).filter((g) => g.hall).map((g) => { const f = stairFoot(g, g.hall.ups[0].d); return [...hallAt(g.hall, g.hall.gx + 3.4, -57.5), f[2]]; });
+export const hallSeeds = (scene) => (FIELD[scene]?.gates || []).filter((g) => g.hall).map((g) => { const f = stairFoot(g, g.hall.ups[0].d); const H = g.hall; return [...(H.doors ? hallAt(H, H.gx + H.pin, H.lanes[2]) : hallAt(H, H.gx + 3.4, -57.5)), f[2]]; });
 /** 여기로 나올 때 처음 서는 자리: 역은 적어 둔 곳, 정류장은 버스 뒷문 앞 */
 export const exitSpot = (g) => g.out ? [g.out[0], g.out[2], g.out[1]] : [...besideBus(g, 5.65, 2.5), g.at[1]];
