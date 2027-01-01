@@ -169,7 +169,7 @@ export async function play(o = {}) {
     const K = W.look, LX = S.LUX, tree = 0.5 + 0.5 * Math.sin(W.pos * 0.31) * Math.sin(W.pos * 0.083 + 1) + 0.25 * Math.sin(W.pos * 1.07), fl = mix(0.42, 1.08, sst((tree - 0.18) / 0.42));   // 기둥과 집이 해를 가렸다 비켜요
     LX.uFm.value.set(K.fm[0] * W.flick, K.fm[1] * W.flick, K.fm[2] * W.flick, K.fm[3] * W.flick); S.V.lampM.color.setScalar(K.tube * W.flick + 0.004); LX.uSun.value.w = K.sunW * fl; LX.uSunC.value.set(...K.sunC); { const h = W.ext ? [1, 0.94, 0.86] : K.hc, g = W.ext ? [1, 0.72, 0.42] : K.sc; S.hemi.color.setRGB(h[0], h[1], h[2]); S.sun.color.setRGB(g[0], g[1], g[2]); } S.hemi.intensity = W.ext ? 1.75 : K.hemi; S.sun.intensity = W.ext ? mix(6, 5, K.grayOut) : K.sun * mix(0.7, 1, fl);
     const m = M0(), br = 1 + 0.05 * Math.sin(t * 9.1) + 0.04 * Math.sin(t * 5.3), on = michu?.root.visible && !W.ext ? W.lit : 0; LX.uLamp.value.set(m.x, m.y + 0.22, m.z, K.lamp * br * on); pl.position.set(m.x + (c.position.x - m.x) * 0.22, m.y + 0.30, m.z + (c.position.z - m.z) * 0.22); pl.intensity = K.pl * br * on;
-    S.cabin.visible = !W.ext; if (ext) ext.visible = W.ext; if (michu) michu.root.visible = W.seen && !W.ext; if (av) av.visible = W.avOn && !W.ext;
+    S.cabin.visible = !W.ext; if (ext) { ext.visible = W.ext; if (W.ext) onRails(); } if (michu) michu.root.visible = W.seen && !W.ext; if (av) av.visible = W.avOn && !W.ext;
     const P = film.P; for (const k of ["exposure", "bloom", "vol", "fog", "out", "grayIn", "grayOut", "ring", "mist", "cool", "vig", "sat", "aperture", "fogC"]) P[k] = K[k]; P.r = W.r ?? K.r; P.ring = W.ring || 0; P.box = W.ext ? 0 : 1; P.focus = n.f; if (W.ext) { P.aperture = 0; P.vol = 0; P.mist = 0; P.bloom = 0.95; P.exposure = 1.2; P.out = mix(1.25, 0.8, K.grayOut * (1 - sst((P.r - 6) / 50))); } P.center.set(m.x, m.y + 0.25, m.z); return o.skip?.() ? true : film.render(c, dt);   // skip: 시험할 때 그리지 않고 시간만 보내요
   }
   function tick(t1) {
@@ -180,12 +180,26 @@ export async function play(o = {}) {
     T.tick(W.pos, W.v, dt, S.camera.fov);
   }
   const ripple = (a, b, d, ring = 1.2) => new Promise((res) => { W.rA = { a, b, d, t: 0, ring, res }; });
+  /** 한 덩어리로 지은 열차를 칸마다 나눠요: 굽은 선로에서 칸마다 꺾여 달리게 */
+  function coaches(group, CL) {
+    const root = new THREE.Group(); group.updateMatrixWorld(true); group.traverse((m) => {
+      if (!m.isMesh) return; const g = m.geometry, n = (g.index || g.attributes.position).count, ix = (i) => (g.index ? g.index.getX(i) : i), P = g.attributes.position, v = new THREE.Vector3(), by = []; const zs = new Float32Array(P.count); for (let i = 0; i < P.count; i++) zs[i] = v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld).z;
+      for (let i = 0; i < n; i += 3) { const a = ix(i), b = ix(i + 1), c = ix(i + 2); (by[clamp(Math.floor((zs[a] + zs[b] + zs[c]) / 3 / CL), 0, 9)] ||= []).push(a, b, c); }
+      by.forEach((L, k) => { const map = new Map(), idx = L.map((i) => { if (!map.has(i)) map.set(i, map.size); return map.get(i); }), q = new THREE.BufferGeometry(); for (const [nm, a] of Object.entries(g.attributes)) { const A = new a.array.constructor(map.size * a.itemSize); let j = 0; for (const i of map.keys()) { for (let e = 0; e < a.itemSize; e++) A[j * a.itemSize + e] = a.array[i * a.itemSize + e]; j++; } q.setAttribute(nm, new THREE.BufferAttribute(A, a.itemSize, a.normalized)); } q.setIndex(idx); q.applyMatrix4(m.matrixWorld); q.translate(0, 0, -k * CL); while (root.children.length <= k) root.add(new THREE.Group()); const o2 = new THREE.Mesh(q, m.material); o2.renderOrder = m.renderOrder; o2.frustumCulled = true; root.children[k].add(o2); }); g.dispose();
+    });
+    { const w = 1.505, t = 2.40, r = 0.62, s = new THREE.Shape(); s.moveTo(-w, -0.10); s.lineTo(w, -0.10); s.lineTo(w, t - r); s.quadraticCurveTo(w, t, w - r, t); s.lineTo(r - w, t); s.quadraticCurveTo(-w, t, -w, t - r); const g = new THREE.ExtrudeGeometry(s, { depth: 0.24, bevelEnabled: false, curveSegments: 10 }), m = new THREE.MeshLambertMaterial({ color: 0x1b1f22 }); g.translate(0, 0, -0.12);   // 칸과 칸 사이의 까만 주름 통로: 틈으로 속이 들여다보이지 않게
+      root.children.forEach((c, k) => { if (k) c.add(new THREE.Mesh(g, m)); }); }
+    root.userData.CL = CL; root.children.forEach((c, k) => c.position.set(0, S.FLOOR, S.ZF + k * CL)); return root;
+  }
+  function onRails() {   // 칸마다 앞뒤 바퀴 두 곳이 선로 가운데에 놓이게 해요
+    const R = T.C.rail?.(), q = R?.at?.(); if (!q || !R.own) return; if (ext.parent !== R.root) R.root.add(ext); const CL = ext.userData.CL, d0 = -S.ZF; ext.children.forEach((c, k) => { const a = R.own(q, d0 - k * CL - 3.2, -1), b = R.own(q, d0 - k * CL - CL + 3.2, -1), x = a[0] - b[0], z = a[1] - b[1], l = Math.hypot(x, z) || 1; c.position.set((a[0] + b[0]) / 2 + (x / l) * CL / 2, S.FLOOR, (a[1] + b[1]) / 2 + (z / l) * CL / 2); c.rotation.y = Math.atan2(-x, -z); });
+  }
   async function build() {
     const Tr = window.IncheonTransit; if (!Tr?.stage) throw new Error("전철이 아직 없어요"); const L = (Tr.lines || []).find((l) => l.id === "line1"), i0 = L.stations.findIndex((s) => s[0] === "도원"), i1 = L.stations.findIndex((s) => s[0] === "인천"), sky = { ...(window.IncheonSky?.look?.("clear") || {}), ...SKY };
     T = await Tr.stage($(".arrive-stage"), i0, i1, { sky, fill: 0, empty: () => true, off: () => quit }); if (!T) throw new Error("다른 차에 타고 있어요"); S = T.C.stage(); film = makeFilm(S);     const zs = T.C.seats().filter((q) => q.x < 0 && Math.abs(q.z - 7.5) < 2).map((q) => q.z).sort((a, b) => a - b); if (zs.length > 4) { const k = zs.length >> 1; za = zs[k]; zm = zs[k] + 0.50; }
     for (const k of ["both", "sad", "solo"]) for (const f of ["p", "p2", "a"]) SH[k][f] = [SH[k][f][0], SH[k][f][1], SH[k][f][2] + (k === "both" ? (za + zm) / 2 - 7.65 : zm - 7.9)];
     pl = new THREE.PointLight(0xffdcae, 0, 5, 2); S.scene.add(pl); michu = makeMichu(); S.scene.add(michu.root); michu.root.visible = false; W.seen = false;
-    ext = new THREE.Group(); { const m = S.V.makeTrain({ id: "line1", color: L.color, cars: 6, view: "out", names: L.stations.map((s) => s[0]), now: i0, dest: "인천", num: 117, near: 0 }); ext.add(m.group); S.litAll(ext, 3); ext.position.set(0, S.FLOOR, S.ZF); ext.visible = false; S.scene.add(ext); }
+    ext = coaches(S.V.makeTrain({ id: "line1", color: L.color, cars: 10, view: "out", names: L.stations.map((s) => s[0]), now: i0, dest: "인천", num: 117, near: 0 }).group, S.V.CARS_L("line1")); S.litAll(ext, 3); ext.visible = false; S.scene.add(ext);
     S.scene.background = new THREE.Color(0xe9b98a); T.C.film(shoot); last = performance.now(); raf = requestAnimationFrame(tick);
   }
   /** 창밖 동네가 다 설 때까지(늦어도 sec 초) 까만 화면 뒤에서 미리 그려 둬요 */

@@ -180,6 +180,7 @@ export async function makeRail(o) {   // o: { lit(root, kind), base }
     /** 노선 위의 자리 [lng, lat] 를 진짜 선로 위로 옮겨요. dir > 0 인천→서울(북쪽 줄), dir < 0 은 그 옆 줄 */
     snap(p, dir) { const x = (p[0] - LNG) * KX, z = -(p[1] - LAT) * M; const s = sOf(x, z, 1) ?? sOf(x, z, 4) ?? 0, f = frame(s), a = dir > 0 ? 0 : dnOff(s), a2 = dir > 0 ? 0 : (dnOff(s + 12) - dnOff(s - 12)) / 24, q = pt(f, a), h = Math.atan2(f.tx, -f.tz) + a2; return { s, x: q[0], z: q[1], h: dir > 0 ? h : h + Math.PI, ll: toLL(q[0], q[1]) }; },
     /** 옆 줄(마주 오는 열차)의 자리: 지금 자리에서 앞으로 d m */
+    own(q, d, dir) { const s = Math.max(1, Math.min(LEN - 1, q.s + d * dir)); return pt(frame(s), dir > 0 ? 0 : dnOff(s)); },   // 내 줄에서 d m 앞(뒤는 -)의 자리 [x, z]
     lane(q, d, dir) { const s = q.s + d * dir, f = frame(s), a = dir > 0 ? dnOff(s) : 0, p = pt(f, a); return { x: p[0], z: p[1], h: Math.atan2(f.tx, -f.tz) + (dir > 0 ? Math.PI : 0), ok: s > 20 && s < LEN - 20 }; }, bend: (s) => { const a = dirOf(s - 60), b = dirOf(s + 60); return Math.abs(a[0] * b[1] - a[1] * b[0]); },
     update(q, dir) {
       last = q; const c = Math.cos(q.h), n = Math.sin(q.h); root.rotation.y = q.h; root.position.set(-(q.x * c + q.z * n), 0, q.x * n - q.z * c);
