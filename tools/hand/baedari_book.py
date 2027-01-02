@@ -79,7 +79,7 @@ def body(h, p, y0, yt, col, fronts, side=None, par=.4, roof="#9d9b94", capcol="#
     return [min(out, key=lambda q: math.dist(q[0].uv(0, 0), k)) for k in K]
 
 def build():
-    import baedari_zones as BZ; h = Hand("bb1", ZONE, CTL, seed=503, join="baedari_book", free=[BZ.Z2()]); h.snap = 1; W = h.W
+    import baedari_zones as BZ; h = Hand("bb1", ZONE, CTL, seed=503, join="baedari_book", free=[BZ.Z2(), BZ.ZE1]); h.snap = 1; W = h.W
     H0 = unary_union([Pg(q) for q in (B4709, B4708, B4707, B4713, B4712, B4711, B4710, B4204, B4203, B4205, B4207, B82, B4209, B4715, B4722)])
     KN = lambda x: float(np.interp(x, [1588, 1594, 1598, 1643, 1647, 1650, 1657, 1672, 1690], [-6.5, -3.8, -3.8, -3.8, -3.0, -2.6, -2.7, -3.4, -3.8])); KS = lambda x: float(np.interp(x, [1587, 1590, 1595, 1600, 1650, 1664, 1690], [4.0, 3.5, 3.6, 3.4, 3.4, 5.1, 5.1]))
     kn = [p for p in off(KN, 1594.0, 1675.8)] + [(1677.6, 315.0), (1678.4, 313.4), (1678.6, 310.0)]; ks1 = [p for p in off(KS, 1584, 1647.6)] + [(1649.4, 329.5), (1651.3, 331.3), (1652.7, 333.8), (1655.2, 340.3), (1657.4, 346.0)]; ks2 = [(1664.3, 346.0), (1662.2, 340.2), (1661.3, 338.4), (1660.9, 336.6), (1661.3, 334.4), (1662.3, 332.2), (1663.8, 330.2), (1665.6, 328.4)] + [p for p in off(KS, 1667.6, 1692)]
@@ -90,16 +90,16 @@ def build():
     h.add("walk", nw.difference(Pg([(1595.0, 290), (1690, 290), (1690, 306), (1595.0, 306)])), col="#cfc4ae", mat="sq30"); h.add("walk", sw.intersection(Pg([*off(-1, 1580, 1692), (1692, 336), (1580, 336)])), col="#c3c2bd", mat="sq30"); h.add("walk", sw.intersection(Pg([(1648.6, 336), (1658.6, 336), (1658.6, 347), (1650.6, 347)])), col="#a7aaac", mat="sq30"); h.add("walk", sw.intersection(Pg([(1660.2, 336), (1666.4, 336), (1666.4, 346), (1660.2, 346)])), col="#c9c4b6", mat="sq30"); h.add("conc", h.Z.difference(h.used), col="#a9a59b")
     h.kerbed(("walk",), ("road",), gutter=.5); h.crossing(1661.2, 337.2, 2.2); h.crossing(1654.0, 337.4, 2.2); h.crossing(1676.5, 315.6, 2.2)
     YL, WH = "#dfa926", "#e9e7df"
-    h.paint(off(0, 1593, 1648.5), YL, .13); h.paint(off(2.65, 1590, 1649.2), YL, .13); h.paint(off(4.45, 1668.5, 1690), YL, .12); h.paint(off(4.22, 1668.5, 1690), YL, .12); h.paint(off(1.15, 1677.5, 1690), YL, .13); h.paint(off(lambda x: KN(x) + 2.05, 1597.5, 1645), WH, .11)
+    h.paint(off(0, 1593, 1648.5), YL, .13); h.paint(off(2.65, 1590, 1649.2), YL, .13); h.paint(off(4.45, 1668.5, 1690), YL, .12); h.paint(off(4.22, 1668.5, 1690), YL, .12); h.paint([(1677.45, 319.2), (1672.0, 320.9), (1667.4, 322.4)], YL, .15); h.paint([(1671.0, 320.75), (1670.3, 318.2)], WH, .3); h.paint(off(lambda x: KN(x) + 2.05, 1597.5, 1645), WH, .11)
     for x in (1597.5, 1603.4, 1609.3, 1615.2, 1621.1, 1627.0, 1632.9, 1638.8, 1644.7): i = int(np.argmin(abs(AC[:, 0] - x))); p, n = AC[i], AN[i]; h.paint([tuple(p + n * -3.35), tuple(p + n * -1.75)], WH, .11)
     i = int(np.argmin(abs(AC[:, 0] - 1648.6))); p, n = AC[i], AN[i]; h.paint([tuple(p + n * .1), tuple(p + n * 2.5)], WH, .4)
     yaw = lambda x: math.atan2(*(_t[int(np.argmin(abs(AC[:, 0] - x)))][::-1])); h.bars((1656.6, 333.0 - 7.6), yaw(1656) + math.pi / 2, .01, .01, 1, WH)
     h.bars((1657.7, 338.7), -.366, 5.9, 3.9, 6, WH, .46); h.paint([(1659.6, 342.9), (1660.6, 345.4)], WH, .13)      # 513번길 건너는 횡단보도
     h.bars((1665.4, 322.6), yaw(1665.4) + math.pi / 2, 7.2, 3.0, 6, WH, .5)              # 금곡로를 건너는 횡단보도
     tt = lambda x: _t[int(np.argmin(abs(AC[:, 0] - x)))]; ap = lambda x, d: np.array(AC[int(np.argmin(abs(AC[:, 0] - x)))]) + AN[int(np.argmin(abs(AC[:, 0] - x)))] * d
-    for x, d, sg in ((1672.6, 2.9, 1), (1681.6, 2.9, 1), (1686, -1.2, -1), (1633, -.9, -1), (1625, 1.4, 1)):                                    # 바닥 화살표
+    for x, d, sg in ((1673.4, 2.1, 1), (1633, -.9, -1), (1625, 1.4, 1)):                                    # 바닥 화살표
         c, t = ap(x, d), tt(x) * sg; n = np.array([-t[1], t[0]]); h.paint(Pg([c + t * a + n * b for a, b in ((-1.7, -.09), (.4, -.09), (.4, -.34), (1.7, 0), (.4, .34), (.4, .09), (-1.7, .09))]), WH)
-    a, b = ap(1677.4, 1.2), ap(1677.4, 4.1); h.paint([tuple(a), tuple(b)], WH, .35)
+    h.paint([(1677.45, 319.2), (1678.6, 322.5)], WH, .35); L1 = LineString([(1659.5, 321.15), (1662, 320.45), (1668, 318.8), (1673.6, 317.15), (1676, 316.25), (1677.25, 315.1), (1677.95, 313.6), (1678.15, 312)]); h.paint(L1.buffer(.06, cap_style=2, join_style=1), YL); h.paint(LineString([(1668, 318.8), *L1.coords[3:]]).parallel_offset(.24, 'left', join_style=1).buffer(.06, cap_style=2, join_style=1), YL)
     h.paint(LineString(off(lambda x: KN(x) + .12, 1647.5, 1660)), "#b8322c", .24, lift=.03, trim=False)                                      # 소화전 앞 빨간 턱
     for x, z in ((1606.5, 325.0), (1637.5, 327.4), (1655.5, 328.2), (1661.8, 327.0)): h.paint(Point(x, z).buffer(.36, 12), "#5b5550", lift=.01); h.paint(Point(x, z).buffer(.27, 10), "#6f6a62", lift=.014)
     for x in (1605.4, 1627.6, 1642.4): i = int(np.argmin(abs(AC[:, 0] - x))); p, n, t = AC[i], AN[i], _t[i]; c = p + n * 3.02; h.paint(Pg([c + t * a + n * b for a, b in ((-.5, -.22), (.5, -.22), (.5, .22), (-.5, .22))]), "#2f3032", lift=.012)      # 빗물받이
@@ -230,7 +230,7 @@ def north2(h):
     # 초록 원통 계단실과 쇠창살문
     c = np.array(f.uv(L / 2 + .72, -.75)); cone_(G, c[0], c[1], GY + 2.55, .74, .74, 5.6, M("#1f6a55", "plain"), n=18); [cone_(D, c[0], c[1], GY + 2.6 + .92 * k, .76, .76, .05, PL("#b9c4be"), n=18) for k in range(7)]; cone_(D, c[0], c[1], GY + 8.1, .8, .5, .25, PL("#2a5a4a"), n=18); g = Fr(f.uv(L / 2 + .72, -.1), f.t, f.n); g.box(G, -.72, .72, GY + 2.35, GY + 2.6, -.9, .1, M("#b7b4ac", "stucco"), skip=""); W.sign(g, 0, GY + 2.3, .13, 1.1, .34, "유도장 출입구", ("#2a62a8", "#f3f4f2")); [g.box(D, x - .012, x + .012, GY + .1, GY + 1.95, .0, .03, PL("#3a332c"), skip="") for x in np.linspace(-.6, .6, 11)]; [g.box(D, -.62, .62, y, y + .04, .0, .04, PL("#3a332c"), skip="") for y in (GY + .15, GY + 1.0, GY + 1.95)]; g.box(G, -.7, .7, GY, GY + 2.35, -1.2, -1.15, M("#6f6a62", "stucco")); W.fences.append([*(round(float(v), 2) for v in (*g.uv(-.75, 0), *g.uv(.75, 0))), GY - .5, GY + 2.2])
     # ── 4710: 붉은밤 벽돌 2층(11) ──
-    f, L = body(h, B4710, GY + .1, GY + 7.7, ("#6f3a36", "brick"), [(1669.3, 315.85)], side=("#6b3a36", "brick"), par=0, roof="#9d9b94")[0]; p = P(h, f, L, 275, 1215, sc=.0138); p.box(322, 1180, 8, 98, .0, .16, M("#e3e4e6", "stucco")); p.box(322, 1180, 90, 102, .0, .3, M("#cfcabd", "stucco")); rb = M("#6b3430", "brick"); p.box(325, 370, 100, 345, .0, .12, rb); p.box(1122, 1172, 100, 345, .0, .12, rb)
+    (f, L), (e10, Le10) = body(h, B4710, GY + .1, GY + 7.7, ("#6f3a36", "brick"), [(1669.3, 315.85), (1674.7, 311.7)], side=("#6b3a36", "brick"), par=0, roof="#9d9b94"); e4710(h, e10, Le10); p = P(h, f, L, 275, 1215, sc=.0138); p.box(322, 1180, 8, 98, .0, .16, M("#e3e4e6", "stucco")); p.box(322, 1180, 90, 102, .0, .3, M("#cfcabd", "stucco")); rb = M("#6b3430", "brick"); p.box(325, 370, 100, 345, .0, .12, rb); p.box(1122, 1172, 100, 345, .0, .12, rb)
     for a, b in ((402, 481), (555, 641), (708, 794), (859, 944), (1011, 1084)): p.win(a, b, 150, 260, 1, "#2f2b29", "#6f7472", mid=.3, low=2, z=-.0)
     p.box(275, 1215, 336, 352, .0, .5, M("#8a3f36", "stucco")); [p.box(a, b, 352, 590, .0, .16, rb) for a, b in ((275, 340), (590, 632), (882, 920), (1156, 1194))]
     p.box(338, 592, 354, 384, .02, .12, wh); p.shop(345, 590, 386, 580, 3, "white", "#8f9290", 4, seed=6); [p.box(a, b, 388, 520, .05, .06, "#e6e9ea") for a, b in ((376, 446), (530, 586))]; p.awn(620, 888, 360, 420, .85, "#e0b7ba", fall=.2); p.shop(634, 798, 420, 556, 2, "white", "#a9b3ac", 4, seed=9); [p.box(a, b, 422, 540, .05, .06, "#eceeec") for a, b in ((646, 700), (724, 790))]; p.door(798, 882, 420, 570, "white", "#e3c3cc"); p.box(808, 860, 432, 506, .06, .07, "#4a4a48"); p.box(918, 1158, 358, 388, .02, .12, M("#d8cdaa", "stucco")); p.shop(920, 1156, 390, 565, 3, "white", "#59605a", 4, seed=15); p.sign(1170, 1194, 364, 406, "11", "#e6dcc0", "#4a3a2a", z=.16, dep=.03); p.step(338, 1160, 1, .5, GY + .16)
@@ -306,6 +306,17 @@ def south(h):
     rg = np.random.default_rng(12)
     for a, w, hh, c in ((515, .5, .42, "#b98a54"), (545, .46, .38, "#b08048"), (655, .5, .3, "#bd8f58"), (676, .42, .55, "#b98a54"), (790, .5, .36, "#2f7a52"), (822, .5, .5, "#c0935c"), (850, .52, .42, "#b98a54"), (880, .5, .62, "#c79a62")): x = p.X(a); f.box(G if w * hh > .22 else D, x - w / 2, x + w / 2, GY + .02, GY + .02 + hh, .25, .25 + w * .8, PL(c), skip="d")
     W.fences.append([*(round(float(v), 2) for v in (*f.uv(p.X(500), .6), *f.uv(p.X(690), .6))), GY - .3, GY + 1.2]); W.fences.append([*(round(float(v), 2) for v in (*f.uv(p.X(775), .6), *f.uv(p.X(895), .6))), GY - .3, GY + 1.2])
+
+def e4710(h, f, L):
+    """4710 의 동쪽 벽(금곡로11번길 쪽): 흰 난간벽, 미닫이창 둘, 크림빛 가로판, 셔터 둘(2026년 8월 거리사진). u: 남쪽 모서리에서"""
+    W, G, D = h.W, h.W.G, h.W.D; flip = f.uv(1, 0)[1] < f.uv(-1, 0)[1]; X = lambda u: (u - L / 2) if flip else (L / 2 - u); p = P(h, f, L, 0, L * 100, gy=GY, sc=.01); T = lambda m: 391.5 - (m - 2.5) * 100; q = lambda a, b: sorted(((X(a) + L / 2) * 100, (X(b) + L / 2) * 100))
+    def bx(a, b, y0, y1, z0, z1, c, mt=None, **k): x0, x1 = sorted((X(a), X(b))); f.box(mt or D, x0, x1, GY + y0, GY + y1, z0, z1, M(*c) if isinstance(c, tuple) else PL(c), **k)
+    bx(-.1, L, 6.5, 7.75, .0, .12, ("#e3e4e6", "stucco"), mt=G); bx(-.1, L, 6.42, 6.54, .0, .2, ("#cfcabd", "stucco"), mt=G)
+    for a, b in ((1.15, 2.3), (2.85, 3.95)): x0, x1 = q(a, b); p.win(x0, x1, T(5.85), T(4.3), 1, "#3a2f2b", "#3a2f2b", z=.0, bar=.06, mid=.28, low=2)
+    bx(.1, L - .05, 2.55, 3.0, .0, .16, ("#d8cfb8", "stucco"), mt=G); bx(-.1, L, 3.0, 3.12, .0, .34, "#6e3236"); bx(1.6, 2.8, 2.72, 2.92, .16, .2, "#8a5a34")
+    for a, b, y in ((.35, 3.55, 1.2), (3.95, 4.95, .15)):
+        bx(a, b, y, 2.55, .0, .05, ("#d9d6c8", "rib"), mt=G); [bx(a, b, v, v + .025, .05, .065, "#b7b3a4", skip="b") for v in np.arange(y + .12, 2.5, .14)]; bx(a - .07, a, .0, 2.55, .0, .1, "#c9c2ae"); bx(b, b + .07, .0, 2.55, .0, .1, "#c9c2ae")
+    x0, x1 = q(.35, 3.55); p.shop(x0, x1, T(1.2), T(.3), 3, "silver", "#3a4143", 4, seed=47); bx(.35, 3.55, .05, .3, .0, .1, ("#a8a294", "stone"), mt=G); bx(2.2, 2.7, .7, 1.05, .09, .1, "#e9e7e2")
 
 def lampwood(h, x, z, ang, flags=True):
     """붉은 나무 밑동을 두른 가로등과 '제물포구' 깃발. ang: 등이 뻗는 쪽"""

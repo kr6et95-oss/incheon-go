@@ -24,7 +24,7 @@ import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20261227-w38
 import { createNote } from "./walk-note.js?v=20270102-w463";
 import { loadSignals, makeSignals } from "./walk-signals.js?v=20270101-w459";   // 실제 차례대로 바뀌는 신호등
 import { joinRoom, trimEdges } from "./walk-rooms.js?v=20270102-w469";
-import { FIELD, exitSpot, laneFree, laneOf, hallAt, hallFences, hallSeeds, stairFoot, roomOpen } from "./field-gates.js?v=20270102-w469";   // 걷는 동네와 대중교통이 만나는 자리(진짜 역 문·정류장)
+import { FIELD, exitSpot, laneFree, laneOf, hallAt, hallFences, hallSeeds, stairFoot, roomOpen } from "./field-gates.js?v=20270102-w479";   // 걷는 동네와 대중교통이 만나는 자리(진짜 역 문·정류장)
 import { EMOTES, IDLE, startMove, stopMove, buildAvatar, dressUp, folkReady, disposeAvatar, animateAvatar, lightPin, PIN_AIR, myAvatar, decode, buildNpc, npcLod, lodFor, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20270102-w463";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
