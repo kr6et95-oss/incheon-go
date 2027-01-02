@@ -101,6 +101,15 @@ def make(sc):
     fr = [Point(p[0], p[2]).buffer(3) for l in G for _, p in l["frags"]]; O = unary_union([p for p in polys(unary_union([O] + fr)) if p.area > 60]); O = unary_union([Polygon(p.exterior, [h for h in p.interiors if Polygon(h).area > q.get("hole", 160)]) for p in polys(O)]).simplify(.35)
     X = (C.k % C.W + .5) * C.c + C.x0; Z = (C.k // C.W + .5) * C.c + C.z0; ok = shapely.contains_xy(O, X, Z); C.inn = C.linked(ok, [C.near(l["start"][0], l["start"][2], l["start"][1]) for l in G] + [C.near(p[0], p[2], p[1]) for l in G for _, p in l["frags"]] + [C.near(s[0], s[1], s[2]) for s in q.get("seeds", [])]); SEEDS[:] = q.get("seeds", []); print(sc, '열린 칸', int(C.inn.sum()), '/', len(C.k))
     runs = fences(C, O); verify(C, O, G, runs, sc); json.dump([[list(p.exterior.coords)] + [list(h.coords) for h in p.interiors] for p in polys(O)], open(f'/tmp/gates/open_{sc}.json', 'w')); os.makedirs(os.path.join(HERE, "..", "assets", "walk", "gates"), exist_ok=True)
+    if q.get("rails"):                                                       # 진짜 보행 울타리가 이미 막고 선 자리에는 '준비 중' 울타리를 겹쳐 세우지 않아요
+        B = unary_union([LineString(v).buffer(1.1, cap_style=2) for v in q["rails"]]); cut_ = []
+        for R in runs:
+            run = []
+            for p in R:
+                if B.contains(Point(p[:2])) or p[2] > q.get("railtop", 1e9): len(run) > 1 and cut_.append(run); run = []
+                else: run.append(p)
+            len(run) > 1 and cut_.append(run)
+        runs = cut_
     json.dump({"v": 1, "g": [{"p": [[round(float(v), 2) for v in p] for p in R]} for R in runs + q.get("more", [])]}, open(os.path.join(HERE, "..", "assets", "walk", "gates", f"{sc}.json"), "w"), separators=(",", ":"))
     pic(sc, C, O, K, G, paths, runs); L = [LineString([p[:2] for p in R]).length for R in runs]; print(sc, "울타리", len(runs), "곳", round(sum(L)), "m, 긴 것", sorted(map(round, L))[-6:], "못 간 길", bad); return O
 

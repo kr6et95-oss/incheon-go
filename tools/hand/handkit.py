@@ -462,6 +462,6 @@ def rim(packs, nodes, f):
     _, fi, inv = np.unique(np.concatenate([Q, Cb, Nb], 1).astype(np.int32), axis=0, return_index=True, return_inverse=True); packs.append((Q[fi], Cb[fi], [inv.reshape(-1, 3)], [0], c, st, size, Nb[fi])); nodes.append({"name": "town-solid-rim" if solid else "town-land-rim", "mesh": len(packs) - 1, "translation": c.tolist(), "scale": [st] * 3}); print("가장자리 조각", len(P))
 def save(path, name, zones, rimf=None):
     packs, nodes, ex = [], [], {}
-    for h in zones: merge(ex, h.parts(packs, nodes))
+    for h in zones: merge(ex, h.parts(packs, nodes)); [ex.setdefault("alt", {}).update({q.name: q.parts(packs, nodes)}) for q in getattr(h, "extra", ())]      # extra: 장면에 따라 빼는 조각(월미바다열차 장면은 제 역을 써요)
     rimf and rim(packs, nodes, rimf); ex["hand"] = 1; sp = {}; [sp.update(getattr(h, "spots", {})) for h in zones]; ex["spots"] = sp
     _write_packed(path, name, packs, nodes, list(range(len(nodes))), ex); print("저장", path, os.path.getsize(path) // 1024, "KB")

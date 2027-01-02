@@ -1203,7 +1203,7 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         ambience: "산꼭대기 바람 새소리 갈매기",
         solid: "nowalk-(stations|rail|props|city)",   // 풍경 조각이지만 역·기둥·집은 지나갈 수 없어요
-        model: { url: "./assets/walk/observatory.glb?v=20261226g", gates: "./assets/walk/gates/wolmi-observatory.json?v=20270102-w473", edges: "./assets/walk/edges/wolmi-observatory.json?v=20270102-w473", parts: "./assets/walk/observatory-movers.glb?v=20270102-w473", town: "./assets/walk/wolmi-town.glb?v=20270102-w473", hand: "./assets/walk/wolmi-hand.glb?v=20270102-w475", brightness: 0.95 },
+        model: { url: "./assets/walk/observatory.glb?v=20261226g", gates: "./assets/walk/gates/wolmi-observatory.json?v=20270102-w477", edges: "./assets/walk/edges/wolmi-observatory.json?v=20270102-w477", parts: "./assets/walk/observatory-movers.glb?v=20270102-w473", town: "./assets/walk/wolmi-town.glb?v=20270102-w477", hand: "./assets/walk/wolmi-hand.glb?v=20270102-w477", brightness: 0.95 },
         neighbors: [{ id: "wolmi-theme-park", url: "./assets/walk/themepark-rides.glb?v=20270102-w473", at: [-842.9, 540.7], lift: 0.63 }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 1.35, dry: true }],
         fragments: [
           { spot: "f-peak", title: "월미산 꼭대기", text: "월미산은 높이 약 108 m의 작은 산이에요. 꼭대기에 서면 사방이 탁 트여서 인천항과 인천 시내, 서해 바다와 섬들이 한 바퀴 빙 둘러 보여요.", michu: "바깥 계단으로 전망대 꼭대기까지 올라가 보자!" },
@@ -1238,11 +1238,11 @@ window.INCHEON_GO_WORLD = {
         doors: [
           { a: [7.83, 13.25, -2.33], b: [-51.8, 0.1, 18.3], out: "🚪 월미공원역 밖으로 나가기", in: "🚪 월미공원역 승강장으로 올라가기", outDone: "월미공원역 앞이야! 아직은 역 둘레만 걸을 수 있어. 둘러보고 다시 열차를 타러 가자.", inDone: "승강장으로 올라왔어. 바다열차를 불러 볼까?" },
           { a: [-617.69, 11.75, -113.5], b: [-610.2, 0.1, -84.9], out: "🚪 월미문화의거리역 밖으로 나가기", in: "🚪 월미문화의거리역 승강장으로 올라가기", outDone: "문화의거리 쪽으로 나왔어! 바다 냄새가 나지? 아직은 역 둘레만 걸을 수 있어.", inDone: "승강장으로 올라왔어. 열차를 불러 타고 가자!" },
-          { a: [-768.9, 11.25, 676.43], b: [-735, 0.1, 690], out: "🚪 박물관역 밖으로 나가기", in: "🚪 박물관역 승강장으로 올라가기", outDone: "박물관역 앞이야! 아직은 역 둘레만 걸을 수 있어.", inDone: "승강장으로 올라왔어. 열차를 불러 타고 가자!" },
+          { a: [-762.19, 11.25, 672.07], b: [-766.96, 0.12, 668.1], out: "🚪 박물관역 밖으로 나가기", in: "🚪 박물관역 승강장으로 올라가기", outDone: "박물관역 앞이야! 하얀 국립인천해양박물관과 월미테마파크까지 걸어가 볼 수 있어.", inDone: "승강장으로 올라왔어. 열차를 불러 타고 가자!" },
         ],
         ambience: "월미도 바닷가 갈매기 바람 파도",
         solid: "nowalk-(stations|rail|props|city)",   // 풍경 조각이지만 역·기둥·집은 지나갈 수 없어요
-        model: { url: "./assets/walk/seatrain.glb?v=20261226f", gates: "./assets/walk/gates/wolmi-sea-train.json?v=20270102-w474", edges: "./assets/walk/edges/wolmi-sea-train.json?v=20270102-w474", parts: "./assets/walk/seatrain-movers.glb?v=20270102-w473", town: "./assets/walk/wolmi-town.glb?v=20270102-w473", hand: "./assets/walk/wolmi-hand.glb?v=20270102-w475", brightness: 0.95 },
+        model: { url: "./assets/walk/seatrain.glb?v=20261226f", gates: "./assets/walk/gates/wolmi-sea-train.json?v=20270102-w477", edges: "./assets/walk/edges/wolmi-sea-train.json?v=20270102-w477", parts: "./assets/walk/seatrain-movers.glb?v=20270102-w477", town: "./assets/walk/wolmi-town.glb?v=20270102-w477", hand: "./assets/walk/wolmi-hand.glb?v=20270102-w477", brightness: 0.95 },
         neighbors: [{ id: "wolmi-theme-park", url: "./assets/walk/themepark-rides.glb?v=20270102-w473", at: [-842.9, 540.7], lift: 0.63 }, { id: "wolmi-observatory", at: [-69.7, 746.5], lift: 93.65, clipR: 18 }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 1.35, dry: true }],
         fragments: [
           { spot: "f-park", title: "하늘을 달리는 바다열차", text: "월미바다열차는 2019년 10월 8일 문을 열었어요. 땅에서 7~18 m 높이의 철길 위로 월미도를 한 바퀴 도는 6.1 km 길이에요. 두 칸짜리 작은 열차는 전깃줄 없이 배터리로 달려요.", michu: "승강장에서 '바다열차 타기'를 눌러 봐! 맨 앞자리에 같이 타자." },
@@ -1268,14 +1268,14 @@ window.INCHEON_GO_WORLD = {
       camera: { zoom: 18.8, pitch: 64, bearing: 70 },
       // 코드로 만든 모델(tools/make_wolmi_theme_park.py, AI 생성 아님): OSM 놀이공원 자리 + 사진 참고. 대관람차 지름 약 30 m(지도 모형은 사진으로 어림, 걷기 화면은 tools/hand/wolmi_park*.py 에서 다시 잼).
       // 디스코팡팡(타가다)과 놀이공원 서쪽~북쪽 바닷가 산책로(OSM 해안선·월미문화로, 약 430 m)도 같이 들어 있어 extentM 을 넉넉히 줘요.
-      model: { url: "./assets/wolmi-theme-park/wolmi-theme-park.glb?v=20270102-w475", map: "./assets/wolmi-theme-park/wolmi-theme-park-map.glb?v=20270102-w475", fit: "none", recenter: false, groundShadow: false, brightness: 0.95, extentM: 360 },
+      model: { url: "./assets/wolmi-theme-park/wolmi-theme-park.glb?v=20270102-w477", map: "./assets/wolmi-theme-park/wolmi-theme-park-map.glb?v=20270102-w477", fit: "none", recenter: false, groundShadow: false, brightness: 0.95, extentM: 360 },
       // 걸어 보기: tools/make_walk_themepark.py (바다열차 장면과 같은 월미도 섬·같은 좌표, 원점 월미공원역). 대관람차·디스코팡팡을 타요(extras.seats).
       walk: {
         ride: "놀이기구", rideIcon: "🎡",
         start: "start",
         ambience: "월미도 바닷가 갈매기 바람 파도 놀이공원",
         solid: "nowalk-(stations|rail|props|city)",   // 풍경 조각이지만 역·기둥·집은 지나갈 수 없어요
-        model: { url: "./assets/walk/themepark.glb?v=20270102-w473", gates: "./assets/walk/gates/wolmi-theme-park.json?v=20270102-w473", edges: "./assets/walk/edges/wolmi-theme-park.json?v=20270102-w473", parts: "./assets/walk/themepark-movers.glb?v=20270102-w473", town: "./assets/walk/wolmi-town.glb?v=20270102-w473", hand: "./assets/walk/wolmi-hand.glb?v=20270102-w475", brightness: 0.95 },
+        model: { url: "./assets/walk/themepark.glb?v=20270102-w477", gates: "./assets/walk/gates/wolmi-theme-park.json?v=20270102-w477", edges: "./assets/walk/edges/wolmi-theme-park.json?v=20270102-w477", parts: "./assets/walk/themepark-movers.glb?v=20270102-w477", town: "./assets/walk/wolmi-town.glb?v=20270102-w477", hand: "./assets/walk/wolmi-hand.glb?v=20270102-w477", brightness: 0.95 },
         neighbors: [{ id: "wolmi-observatory", at: [-69.7, 746.5], lift: 93.65, clipR: 18 }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 1.35, dry: true }],
         fragments: [
           { spot: "f-myland", title: "바닷가 놀이공원의 시작", text: "월미테마파크는 1992년 '마이랜드'라는 이름으로 문을 열었고, 2009년에 지금 이름으로 새로 열었어요. 바다 바로 앞에 있는 놀이공원이라 놀이기구를 타면 인천 앞바다와 오가는 배들이 한눈에 보여요." },
@@ -1285,6 +1285,8 @@ window.INCHEON_GO_WORLD = {
           { spot: "f-viking", title: "그네처럼 흔들리는 바이킹", text: "바이킹은 커다란 그네(진자)예요. 높이 올라갈수록 느려지다가 끝에서 잠깐 멈추고, 가장 낮은 곳을 지날 때 가장 빨라요. 높은 곳에 쌓인 에너지(위치 에너지)가 빠르기(운동 에너지)로 바뀌기 때문이에요." },
           { spot: "f-drop", title: "떨어질 때 몸이 붕 뜨는 까닭", text: "드롭 타워는 좌석을 높이 끌어 올렸다가 한꺼번에 떨어뜨려요. 떨어지는 동안에는 몸과 의자가 함께 떨어져서 몸이 붕 뜬 것처럼 느껴져요. 땅에 가까워지면 브레이크가 천천히 멈춰 줘요." },
           { spot: "f-sea", title: "파도를 막는 돌비탈", text: "바닷가 산책로 난간 너머에는 커다란 돌이 비탈지게 쌓여 있어요. 돌 사이 틈으로 파도가 부서지면서 힘이 약해져, 바닷가 땅과 산책로를 지켜 줘요." },
+          { spot: "f-museum", title: "파도를 닮은 하얀 박물관", text: "국립인천해양박물관은 2024년 12월에 문을 연, 수도권의 첫 국립 해양박물관이에요. 흰 벽이 파도처럼 부드럽게 휘어 있지요? 안에서는 선사 시대부터 바다를 건너 오간 사람들과 물건, 항구의 이야기를 만날 수 있어요." },
+          { spot: "f-light", title: "돛단배가 된 등대", text: "1977년 11월에 처음 불을 켠 '인천항갑문북방파제등대'예요. 낡은 등대를 2026년 5월에 돛단배 모양으로 새로 지었고, '월미빛등대'라는 별명을 얻었어요. 밤에 항구를 드나드는 배에게 길을 알려 줘요." },
         ],
       },
     },
@@ -1808,7 +1810,7 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         ambience: "항구 바다 갈매기 뱃고동 바람",
         solid: "nowalk-lock",   // 풍경 조각이지만 세워 둔 차·난간은 지나갈 수 없어요
-        model: { url: "./assets/walk/lock.glb?v=20261226g", edges: "./assets/walk/edges/incheon-lock.json?v=20261228l", parts: "./assets/walk/lock-movers.glb?v=20270102-w473", town: "./assets/walk/wolmi-town.glb?v=20270102-w473", hand: "./assets/walk/wolmi-hand.glb?v=20270102-w475", brightness: 0.95 },
+        model: { url: "./assets/walk/lock.glb?v=20261226g", edges: "./assets/walk/edges/incheon-lock.json?v=20261228l", parts: "./assets/walk/lock-movers.glb?v=20270102-w473", town: "./assets/walk/wolmi-town.glb?v=20270102-w477", hand: "./assets/walk/wolmi-hand.glb?v=20270102-w477", brightness: 0.95 },
         neighbors: [{ id: "wolmi-theme-park", url: "./assets/walk/themepark-rides.glb?v=20270102-w473", at: [-842.9, 540.7], lift: 0.63 }, { id: "wolmi-observatory", at: [-69.7, 746.5], lift: 93.65, clipR: 18 }],
         fragments: [
           { spot: "f-elevator", title: "배를 위한 물 엘리베이터", text: "갑문은 문이 두 개 달린 커다란 물 상자(갑거)예요. 배가 들어오면 뒤쪽 문을 닫고, 물을 채우거나 빼서 배를 바깥 물 높이에 맞춰 올리거나 내려요. 높이가 같아지면 앞쪽 문을 열고 배가 나가요.", michu: "물이 빠지는 동안 큰 배가 천천히 내려가는 걸 지켜봐!" },
@@ -1907,7 +1909,7 @@ window.INCHEON_GO_WORLD = {
       walk: {
         start: "start", startLook: "look", startPitch: .06, startDistance: 6.5, cell: .4, area: [-705, 560, -395, 850], rooms: { dist: 3.6, poly: [[-534.8, 687.9], [-532, 694.1], [-528.4, 698.4], [-523.7, 701.6], [-517.3, 703.7], [-511.6, 703.8], [-505.1, 702.1], [-500.3, 699.1], [-496.3, 694.8], [-502.9, 694.8], [-503, 692], [-521.4, 691.9], [-521.4, 675.7], [-519, 675.5], [-518.9, 671.1], [-514.9, 670.1], [-510.6, 670.5], [-507.8, 661.5], [-509.9, 661], [-515.8, 660.7], [-520.6, 661.7], [-525.7, 664.1], [-530, 667.8], [-532.6, 671.5], [-534.5, 675.5], [-524.9, 675.6], [-524.8, 687.7]] },   // 월미도 동네를 함께 쓰되, 박물관 둘레만 잔칸으로 걸어요
         ambience: "파도 소리 멀리 뱃고동",
-        model: { url: "./assets/walk/emigration.glb?v=20261227-w375", gates: "./assets/walk/gates/emigration-museum.json?v=20261227-w381", parts: "./assets/walk/emigration-movers.glb?v=20261227-w375", town: "./assets/walk/wolmi-town.glb?v=20270102-w473", hand: "./assets/walk/wolmi-hand.glb?v=20270102-w475", port: "dapdong", open: "museum", brightness: 0.95 },
+        model: { url: "./assets/walk/emigration.glb?v=20261227-w375", gates: "./assets/walk/gates/emigration-museum.json?v=20261227-w381", parts: "./assets/walk/emigration-movers.glb?v=20261227-w375", town: "./assets/walk/wolmi-town.glb?v=20270102-w477", hand: "./assets/walk/wolmi-hand.glb?v=20270102-w477", port: "dapdong", open: "museum", brightness: 0.95 },
         notebook: {
           title: "📒 나의 이민 여권", storyLabel: "떠난 사람들 이야기", activityTitle: "🧳 배 타기 전에", stampDone: "여권 도장을 다 모았어! 이제 태평양도 건널 수 있어!", michu: "도장대와 안내판, 📷 표시를 찾아다녀 봐!", labelScale: 0.4,
           intro: "120년 전 이민자가 되어 여권에 도장을 받으며 박물관을 걸어 보세요. 로비 계단으로 올라가 2층을 돌고, 둥근 계단으로 1층에 내려오면 돼요.",

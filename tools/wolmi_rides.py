@@ -98,7 +98,9 @@ def main():
     for f in ("observatory-movers", "seatrain-movers", "lock-movers"):
         src = os.path.join(BASE, f + ".glb"); p = os.path.join(W, f + ".glb")
         if not os.path.exists(src): import shutil; shutil.copy(p, src)
-        js, rest = js_of(src); print(f); clean(js["scenes"][0]["extras"]); put(p, js, rest)
+        js, rest = js_of(src); print(f); clean(js["scenes"][0]["extras"])
+        if f == "seatrain-movers": import wolmi_mus_geo as GM; sp = js["scenes"][0]["extras"]["spots"]; at = lambda s, t: [GM.ST(s, t)[0], 11.25, GM.ST(s, t)[1]]; sp["land-museum"], sp["f-museum"] = at(11., -6.4), at(1.5, -4.4)      # 새로 지은 박물관역 승강장
+        put(p, js, rest)
     js, bin_ = read_glb(os.path.join(BASE, "themepark-movers.glb")); js0, _ = js_of(os.path.join(BASE, "themepark-movers.glb")); cache = {}; packs, nodes, top, of = [], [], [], {}; par = {q["name"]: q for q in js["nodes"] if q.get("name")}
     def old(mi):
         """옛 메시 하나를 다시 쓸 수 있는 묶음으로"""
@@ -124,6 +126,6 @@ def main():
     keep("tp-carousel", (G.CARO[0], .3, G.CARO[1]), None, .66, blue); dr = sorted(n for n in par if n.startswith("tp-drop")); e = dict(par[dr[0]]["extras"], lo=1.6, hi=64., phase=0); keep(dr[0], (G.TOWER[0], par[dr[0]]["translation"][1], G.TOWER[1]), .45, 1.15, None, e)
     new("tp-balloon", "balloon", balloon(), (G.OCTO[0], Y0 + 1.0, G.OCTO[1]), {"kind": "turn", "speed": .45}); new("tp-jump", "jump", jump(), (G.JUMP[0], Y0 + .86, G.JUMP[1]), {"kind": "turn", "speed": .35})
     ex = js0["scenes"][0]["extras"]; clean(ex); ex["signs"] = [s for s in ex["signs"] if not ZN.contains(Point(s["at"][0], s["at"][2]))]; S = ex["seats"]; S[0].update(parts=[f"tp-gond{i}" for i in range(36)], local=[0, -2.72, 0]); b = G.B; at = lambda p, y=.28: [p[0], y, p[1]]
-    ex["spots"] = {"start": at(b(690, 545)), "board-wheel": at(b(952, 362)), "board-disco": at(b(1008, 250)), "f-myland": at(b(648, 330)), "f-wheel": at(b(900, 400)), "f-wheel-top": [x, round(H + R - 3.1, 2), z], "f-disco": at(b(1006, 205)), "f-viking": at(b(992, 262)), "f-drop": at(b(852, 556)), "f-sea": at(b(452, 250))}
+    ex["spots"] = {"start": at(b(690, 545)), "board-wheel": at(b(952, 362)), "board-disco": at(b(1008, 250)), "f-myland": at(b(648, 330)), "f-wheel": at(b(900, 400)), "f-wheel-top": [x, round(H + R - 3.1, 2), z], "f-disco": at(b(1006, 205)), "f-viking": at(b(992, 262)), "f-drop": at(b(852, 556)), "f-sea": at(b(452, 250)), "f-museum": at((-911.5, 668.0)), "f-light": [-993.8, 1.08, 821.6]}
     p = os.path.join(W, "themepark-movers.glb"); glbkit._write_packed(p, "themepark movers", packs, nodes, top, ex); print("저장", p, os.path.getsize(p) // 1024, "KB", "메시", len(packs), "세모", sum(len(i) for k in packs for i in k[2]))
 if __name__ == "__main__": main()

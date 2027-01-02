@@ -453,7 +453,7 @@ if (mt == 87 || mt == 88) {                                                     
   diffuseColor.a = opacity; float fc_ = abs(dot(sightNormal / max(length(sightNormal), 1.e-10), normalize(cameraPosition - vWalkPos))), fk_ = smoothstep(.90, .70, fc_), fl_ = diffuseColor.r;
   diffuseColor.rgb = fl_ * (mt == 87 ? mix(vec3(.05, .80, .62), vec3(.05, .30, .82), fk_) : mix(mix(vec3(.86, .50, .37), vec3(.50, .80, .08), smoothstep(.88, .78, fc_)), vec3(.13, .76, .30), smoothstep(.70, .50, fc_)));
 }
-if ((mt > 95 && mt < 129) || mt == 76 || mt == 77 || mt == 78 || mt == 79 || mt == 80 || mt == 81 || mt == 84 || mt == 85) {
+if ((mt > 95 && mt < 131) || mt == 76 || mt == 77 || mt == 78 || mt == 79 || mt == 80 || mt == 81 || mt == 84 || mt == 85) {
   diffuseColor.a = opacity;
   vec3 n_ = sightNormal / max(length(sightNormal), 1.e-10), ink = diffuseColor.rgb, p3 = vWalkPos, c_ = ink;
   float an = atan(n_.z, n_.x), a8 = floor(an / .7853982 + .5) * .7853982, ar = floor((an - .3503) / 1.5707963 + .5) * 1.5707963 + .3503, dir = abs(an - a8) < abs(an - ar) ? a8 : ar;
@@ -579,9 +579,12 @@ ${LOW_POWER ? `    wxTurf = 1.;
     c_ *= mix(1., mt == 127 ? .24 : mt == 114 ? .42 : .60, SEEN(.12) * (1. - smoothstep(.004, (knob_ ? .019 : .011) + px * .6, e_))); if (knob_) { c_ *= mix(1., .62, SEEN(.10) * (1. - smoothstep(.010, .022, e_))); c_ *= 1. + SEEN(.06) * ((portNoise(w * 26. + h * 40.) - .5) * .62 + (portNoise(w * 71.) - .5) * .28); c_ = mix(c_, c_ * vec3(.40, .40, .41), .62 * smoothstep(.55, .86, portNoise(vec2(w.x * .55, w.y * .9) + 13.) * .75 + portNoise(w * 5.3) * .35)); } c_ *= 1. + SEEN(.12) * .12 * (smoothstep(.0, .05, e_) - .6);
     c_ *= (.84 + .32 * big) * (1. + SEEN(.03) * ((portNoise(w * 41.) - .5) * .26 + (portNoise(w * 17. + 7.) - .5) * .18));
     c_ = mix(c_, c_ * vec3(.80, .68, .48), (knob_ ? .22 : gran_ ? .34 : .55) * smoothstep(.52, .78, portNoise(vec2(w.x * 1.1, w.y * .5) + 40.)));                // 누런 물때
+  } else if (mt == 129 || mt == 130) {                                 // 129 잿빛 블록 사이 드문드문 흰 조각 · 130 흰 블록 사이 드문드문 검은 조각(월미도 박물관 마당과 월미로 보도): 줄은 월미로와 나란해요
+    vec2 sz = vec2(.30, .15), g = vec2(dot(p3.xz, vec2(.4911, .8711)), dot(p3.xz, vec2(.8711, -.4911))) / sz; if (!up_) g = w / sz; g.x += .5 * mod(floor(g.y), 2.); vec2 id = floor(g), f = fract(g), d = min(f, 1. - f) * sz; float h = portHash(id), k = SEEN(sz.y), m_ = SEEN(.42), s_ = step(.954, portHash(id + 13.));
+    c_ *= 1. + k * (h - .5) * .16; c_ = mix(c_, mt == 129 ? vec3(.66, .66, .63) : vec3(.055, .06, .07), mix(.046, s_, m_)); c_ *= 1. - k * .26 * (1. - smoothstep(.002, .0055 + px * .6, min(d.x, d.y))); c_ *= (.92 + .16 * big) * (1. + SEEN(.02) * (portNoise(q * 57.) - .5) * .16);
   } else if (mt == 128) {                                              // 128 흰 쇠판 벽(국립인천해양박물관): 1.25 × 1.02 m 판, 가는 줄눈, 드문드문 조금 짙은 판
     if (up_) w = p3.xz; vec2 sz = up_ ? vec2(1.2) : vec2(1.25, 1.02), g = w / sz, id = floor(g), f = fract(g), d = min(f, 1. - f) * sz; float h = portHash(id), k = SEEN(.55);
-    c_ *= 1. + k * (h - .5) * .035 - k * .055 * step(.86, portHash(id + 7.)); c_ *= 1. - k * .24 * (1. - smoothstep(.006, .013 + px * .7, min(d.x, d.y))); c_ *= (.965 + .07 * big) * (1. + SEEN(.02) * (portNoise(w * 60.) - .5) * .05);
+    c_ *= 1. + k * (h - .5) * .035 - k * .055 * step(.86, portHash(id + 7.)); c_ *= 1. - k * .15 * (1. - smoothstep(.006, .013 + px * .7, min(d.x, d.y))); c_ *= (.965 + .07 * big) * (1. + SEEN(.02) * (portNoise(w * 60.) - .5) * .05);
   } else if (mt == 105 || mt == 107 || mt == 122 || mt == 124 || mt == 125 || mt == 126) {                     // 105 화강석 판벽 0.8 × 1.05 m(줄 맞춤) · 107 흰 작은 타일 · 122 좁고 긴 세로 판(가로줄 없음) · 124 네모 돌판 .50 × .47 · 125 잿빛 네모 타일 · 126 크림빛 긴 줄 타일
     if (up_) w = vec2(dot(p3.xz, vec2(.6828, .7306)), dot(p3.xz, vec2(-.7306, .6828)));      // 누운 면(천장판): 벽 방향을 물을 수 없어 금이 점선처럼 부서졌어요 → 동인천역 방향의 60 cm 네모판
     vec2 sz = up_ && mt == 105 ? vec2(.60) : mt == 105 ? vec2(.80, 1.05) : mt == 122 ? vec2(.62, 40.) : mt == 124 ? vec2(.50, .47) : mt == 125 ? vec2(.30, .33) : mt == 126 ? vec2(.34, .085) : vec2(.20, .10), g = (mt == 122 ? vec2(w.x, w.y + 20.) : w) / sz; if (mt == 126) g.x += .5 * mod(floor(g.y), 2.); vec2 id = floor(g), f = fract(g), d = min(f, 1. - f) * sz;
@@ -1920,6 +1923,7 @@ async function buildWorld(def) {
   if (T?.nopaper) statics.scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) m.defines = { ...m.defines, NOPAPER: 1 }; });   // 한옥이 없는 장면: 미색 옷과 돌이 창호지처럼 빛나지 않게
   if (inTown && T.wipeBig) dropBigIn(statics.scene, new RegExp(T.wipeBig[0]), T.wipeBig[1], T.wipeBig[2], (x, z) => (T.keep || []).some((k) => inPoly(x, z, k)));   // 둘레가 잘려 외톨이로 떠 있는 옛 숲 지붕 조각
   if (T?.treeOff) { const ft = (statics.scene.userData.foliage || movers?.scene?.userData.foliage || movers?.userData?.foliage)?.trees || [], B = ft.filter((q) => T.treeOff.some((P) => inPoly(q[0], q[2], P))).map((q) => [q[0] - .17, q[2] - .17, q[0] + .17, q[2] + .17, q[1] - .4, q[1] + 1.25]); if (B.length) T.wipeBox = [...(T.wipeBox || []), ...B]; }   // 길에서 비킨 나무의 밑동 말뚝도 함께
+  if (T?.altOn?.includes("wstn")) { wipeWolmi(statics.scene); const P = statics.scene.userData.people; if (P) statics.scene.userData.people = P.filter((p) => { const a = p[1] + 762.87, b = p[3] - 659.84, s = a * .4911 + b * .8711, t = a * .8711 - b * .4911; return !(p[2] > 5 && s > -34 && s < 50 && t > -42 && t < 15); }); }   // 옛 박물관역과 그 둘레 바다열차 길: 새로 지은 것(tools/hand/wolmi_stn.py)이 대신해요
   if (T?.wipeBox || wm.wipe) wipeBoxes(statics.scene, [...(T?.wipeBox || []), ...(wm.wipe || [])]);   // 새 길이 난간·울타리를 지나는 자리: 그 토막만 비워요
   if (town) {   // 실제 지도의 길·건물로 이어 만든 둘레 동네(tools/make_town.py): 장면 모형에 합쳐서, 걸을 곳 지도·그림자·칸 거르기가 똑같이 되게 해요
     town.scene.traverse((o) => { if (o.isMesh) for (const m of [].concat(o.material)) { m.userData.town = true; m.defines = { ...m.defines, NOLAMP: 1, TAGGED: 1, ...(/facade/.test(m.name) ? { TOWN: 1 } : { NOPAPER: 1 }) }; } });   // 벽이 아닌 것(차·의자·돌)은 미색이어도 창호지처럼 빛나지 않아요
@@ -3140,6 +3144,24 @@ function dropHalfBlocks(root, inside, poly) {
   });
 }
 // 상자 [x0, z0, x1, z1, y0, y1] 안에 가운데가 든 삼각형을 빼요
+const WOLMI_RAIL = [[-883.3,423.5],[-889.4,438.3],[-895.5,453.1],[-900.7,468.2],[-903.9,483.8],[-904.5,499.8],[-903.2,515.8],[-901.0,531.6],[-898.7,547.4],[-896.1,563.2],[-892.1,578.7],[-885.2,593.1],[-875.5,605.7],[-863.2,615.9],[-847.8,619.7],[-831.9,618.5],[-815.9,617.9],[-800.8,622.8],[-789.6,634.1],[-781.1,647.6],[-773.2,661.5],[-765.0,675.3],[-756.8,689.0],[-748.5,702.7],[-740.2,716.4],[-732,730.1],[-723.8,743.8],[-715.5,757.5],[-707.2,771.2],[-698.8,784.8],[-691.3,794.1]];
+/** 바다열차 길의 쇠 보: 짙은 파랑으로 구워 둔 빛깔을 거리사진처럼 연한 하늘빛으로 */
+function skyBlue(geo) {
+  const C = geo.attributes.color; if (!C || geo.userData.sky) return; geo.userData.sky = 1; const A = C.array, n = C.itemSize, M_ = A instanceof Uint8Array ? 255 : A instanceof Uint16Array ? 65535 : 1;
+  for (let i = 0; i < A.length; i += n) { const r = A[i] / M_, g = A[i + 1] / M_, b = A[i + 2] / M_; if (b < .1 || b < g * 1.9 || b < r * 4) continue; const k = Math.min(1.15, b / .63); A[i] = .238 * k * M_; A[i + 1] = .515 * k * M_; A[i + 2] = .708 * k * M_; }
+  C.needsUpdate = true;
+}
+/** 월미도 장면들이 함께 쓰던 옛 박물관역·바다열차 길 조각을 새 길이 놓인 자리에서만 걷어요 */
+function wipeWolmi(root) {
+  root.updateMatrixWorld(true); const v = new THREE.Vector3(), L = WOLMI_RAIL, box = [-925, 420, -684, 800];
+  const near = (x, z) => { for (let i = 0; i < L.length - 1; i++) { const [a, b] = L[i], [c, d] = L[i + 1], ux = c - a, uz = d - b, n = ux * ux + uz * uz, t = ((x - a) * ux + (z - b) * uz) / n; if (t < -.02 || t > 1.02) continue; const q = Math.min(1, Math.max(0, t)); if (Math.hypot(x - a - ux * q, z - b - uz * q) < 3.4) return true; } return false; }, stn = (x, z) => { const a = x + 762.87, b = z - 659.84, s = a * .4911 + b * .8711, t = a * .8711 - b * .4911; return s > -34 && s < 50 && t > -42 && t < 15; };
+  root.traverse((o) => {
+    const nm = `${o.name} ${o.parent?.name || ""}`; if (!o.isMesh || !o.geometry?.index || !/(rail|stations|props|walk-people|seatrain-walk|nowalk-city)-/.test(nm)) return; const rail = /rail-/.test(nm), city = /-city-/.test(nm);   // city: 옛 어림 박물관 모형만 if (rail) skyBlue(o.geometry); o.geometry.computeBoundingBox(); const bb = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld); if (bb.max.x < box[0] || bb.min.x > box[2] || bb.max.z < box[1] || bb.min.z > box[3]) return;
+    const P = o.geometry.attributes.position, I = o.geometry.index.array, keep = [];
+    for (let t = 0; t < I.length; t += 3) { let x = 0, y = 0, z = 0; for (let k = 0; k < 3; k++) { v.fromBufferAttribute(P, I[t + k]).applyMatrix4(o.matrixWorld); x += v.x / 3; y += v.y / 3; z += v.z / 3; } if (!(x > box[0] && x < box[2] && z > box[1] && z < box[3] && (city ? x > -925 && x < -808 && z > 642 && z < 718 && y > .5 : near(x, z) && y > .1 || !rail && stn(x, z)))) keep.push(I[t], I[t + 1], I[t + 2]); }
+    if (keep.length !== I.length) o.geometry.setIndex(keep.length ? keep : [0, 0, 0]);
+  });
+}
 function wipeBoxes(root, B) {
   root.updateMatrixWorld(true); const v = new THREE.Vector3();
   root.traverse((o) => {
@@ -3218,8 +3240,9 @@ const SAIL = [[-2350, 0, 620, 130, 1.9, 7], [-2150, 900, 420, 160, 0.9, 6], [-33
 /** 손으로 다시 그린 구역을 둘레 동네에 합쳐요: 조각은 한 식구로, 간판·울타리·나무·불빛 목록은 이어 붙여요 */
 function joinHand(town, hand) {
   if (!hand || !town) return hand || town;
+  const alt = hand.scene.userData.alt; if (alt) { delete hand.scene.userData.alt; hand.scene.userData.altOn = Object.keys(alt); }
   const join = (a, b) => { for (const [k, v] of Object.entries(b)) if (Array.isArray(v)) a[k] = [...(a[k] || []), ...v]; else if (v && typeof v === "object") join((a[k] ||= {}), v); else a[k] = v; return a; };
-  const spots = { ...(town.scene.userData.spots || {}), ...(hand.scene.userData.spots || {}) }; join(town.scene.userData, { ...hand.scene.userData, spots: {} }); town.scene.userData.spots = spots; town.scene.add(...hand.scene.children); return town;
+  const spots = { ...(town.scene.userData.spots || {}), ...(hand.scene.userData.spots || {}) }; join(town.scene.userData, { ...hand.scene.userData, spots: {} }); town.scene.userData.spots = spots; if (alt) for (const v of Object.values(alt)) join(town.scene.userData, { ...v, spots: {} }); town.scene.add(...hand.scene.children); return town;
 }
 async function loadHarbor(src, mapSrc) {
   try {
@@ -4821,7 +4844,7 @@ let quests = null;
 async function openQuests() {
   const seq = fieldSeq, w = world; if (!w?.grid || /[?&]noquest/.test(location.search)) return;
   try {
-    const M = await import("./walk-quests.js?v=20270102-w473"); if (seq !== fieldSeq || world !== w) return;
+    const M = await import("./walk-quests.js?v=20270102-w477"); if (seq !== fieldSeq || world !== w) return;
     const q = await M.setupQuests({ scene: w.id, root: w.root, grid: w.grid, me, view, camera, wrap: ui.wrap, low: LOW_POWER, face: { buildNpc, animateAvatar, startMove, npcLod, lodFor }, walkTo: (x, z, y) => { walkTo(x, z, false, y); showGoalMark(new THREE.Vector3(x, y, z)); }, hint: setHint, quiet: () => ui.hint.classList.add("faded"), toast, sound, wave: (i = 6) => doMove(i), hide: () => { michu.visible = michuShadow.visible = false; if (meAv.av) meAv.av.visible = false; }, busy: () => !!(fun.ride || fun.plan || fun.hop || coach || !ui.card.hidden || !ui.loading.hidden || document.body.classList.contains("av-editing")) });
     if (seq !== fieldSeq || world !== w) { q?.free(); return; } quests = q;
   } catch (e) { console.warn("이웃의 부탁을 불러오지 못했어요", e); }

@@ -5,8 +5,7 @@ from dapdong_w35ws import *
 import wolmi_park_geo as GW
 from wolmi_park_geo import A as GA, B as GB, C as GC
 ZONE = [tuple(q) for q in GW.ZONE]; GONE = [([tuple(q) for q in Point(-915.5, 485.2).buffer(1.0, 4).exterior.coords], [(-916.5, 484., .45), (-914.5, 484., .45), (-915.5, 486.5, .45)])]; WH, YE = "#e6e5df", "#e2b81c"; Y0 = .28; SITY = .46
-PIERS = ((-898.1, 551.4), (-810., 618.9), (-892.8, 576.8), (-880.6, 599.6), (-835.9, 619.), (-861.4, 616.8), (-904.6, 499.8), (-901.8, 525.6))
-OVER = [([tuple(q) for q in LineString(GW.RAILP).buffer(3.1, cap_style=2).exterior.coords], 4.6)] + [([tuple(q) for q in Point(*p).buffer(1.5, 6).exterior.coords], .15) for p in PIERS]      # 바다열차 길과 기둥은 옛 것을 그대로 둬요(길 아래 있던 옛 파라솔·매대는 걷어요)
+PIERS = (); OVER = []                                                      # 바다열차 길은 wolmi_stn 이 새로 놓아요(기둥 자리는 wolmi_mus_geo.PIER)
 CTL = [(x, z, Y0) for x in np.arange(-990, -770, 20.) for z in np.arange(450, 660, 20.) if not (z > 600 and x > -800)] + [(x, z, Y0 - .07) for x in (-800., -785., -770.) for z in (612., 630., 650.)]
 def circ(c, r, n=28): return Point(*c).buffer(r, n // 4)
 def build():
@@ -56,7 +55,7 @@ def road(h):
     rg = np.random.default_rng(6); CL = ("#1f2226", "#e9ebec", "#8f9498", "#2c2f34", "#dfe1e3", "#3a3d42", "#f0f1f1", "#5a6a7a")
     for z, e in [(z, 0) for z in (502., 508., 528.4, 534., 541., 546.8)] + [(z, 1) for z in (506., 521.4, 527., 533., 539.6, 545.6, 551.6, 557.6)]: s = at_z(z); c, t, n = pt(s, GW.WR(s) - 1.25 if e else 1.12); h.car(*c, math.atan2(-t[1], t[0]) + (math.pi if e else 0), "suv" if rg.random() < .4 else "sedan", CL[int(rg.random() * 8)])
     # 동쪽 보도: 벚나무 줄, 반구 돌, 하늘빛 가로등
-    for k, z in enumerate(np.arange(475, 628, 8.2)):
+    for k, z in enumerate(np.arange(475, 615, 8.2)):
         if abs(z - ZC) < 3.5: continue
         c, t, n = pt(at_z(z), GW.WR(at_z(z)) + 2.6); tree_mark(h.W.G, c[0], float(h.gy(*c)) - .05, c[1], 6.0 + .9 * math.sin(k * 2.3), "cherry", post=False); h.W.fences.append([round(float(c[0]), 2), round(float(c[1]), 2), .25, 0, 3])
     for z in (543.5, 545.3, 547.1, 548.9, 550.7, 552.5): c, t, n = pt(at_z(z), GW.WR(at_z(z)) + 1.98); y = float(h.gy(*c)) + .02; ball3(D, c[0], y, c[1], .42, "#c2ab8e", .8, 14, 8)
