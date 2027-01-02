@@ -54,7 +54,7 @@ def build():
     A("conc", side_(Pg([X(29.0, 22.55), (23.2, -79.0), (39, -79.0), (44.6, -82), (33.6, -88.2), (30.5, -99), (27.5, -88.0)])), col="#b7b3a6", mat="stucco", lift=.08)
     A("conc", side_(Pg([X(33.0, 20.5), X(38, 20.5), X(38, 9), X(52, 9), X(52, 30), X(33, 30)])), col="#9d9a8f", mat="stucco", lift=.05, walk=False)
     # 북쪽: 은행나무 꽃밭, 스완2차 주차장 바닥(보도까지), 판자 마당, 애관극장 옆 차고 길
-    bed = Pg([X(-39.6, -8.3), X(-36.15, -8.3), X(-36.15, -5.9), X(-31.95, -5.8), X(-31.95, -4.95), X(-38.9, -4.85), X(-39.6, -4.9)]); A("soil", bed, col="#6f6a48", mat="turf", lift=.24, walk=False)
+    bed = Pg([X(-37.6, -8.3), X(-36.15, -8.3), X(-36.15, -5.9), X(-31.95, -5.8), X(-31.95, -3.75), X(-37.6, -3.6)]); A("soil", bed, col="#6f6a48", mat="turf", lift=.24, walk=False)
     A("deck", side_(Pg([X(-26.9, -5.9), X(-22.1, -5.9), X(-22.1, -4.2), X(-26.9, -4.15)])), col="#4a3a34", mat="hwood", lift=.28); A("lot", side_(Pg([X(-31.95, -6.0), X(-26.9, -6.0), X(-26.9, -4.15), X(-31.95, -4.2)])), col="#56615a", mat="stucco", lift=.1)
     A("lot", Pg([X(4.5, -4.4), X(9.0, -4.6), X(8.3, -7), X(8.3, -40), X(4.5, -40)]).difference(HB), col="#4f4f52", mat="asph2", lift=.1)
     # 보도: 잿빛·흰 블록, 귀빈 앞은 벽 옆 흰 판과 붉은 벽돌
@@ -133,11 +133,11 @@ def street(h):
         disc(D, f, 0, g + 3.02, .2, .125, "#c8322c"); disc(D, f, 0, g + 3.02, .15, .13, "#f4f4f0"); h.W.sign(f, 0, g + 3.02, .135, .3, .3, "30", ("#f4f4f0", "#1f2124"), bare=True); f.box(D, -.28, .28, g + 2.58, g + 2.74, .12, .125, PL("#f4f4f0"), skip="b"); k and (h.W.sign(f, 0, g + 3.25, .13, .5, .13, "노인보호", ("#eda822", "#1f2124"), bare=True), h.W.sign(f, 0, g + 2.66, .13, .62, .17, "여기서부터 200m", ("#f4f4f0", "#2456a8"), bare=True))
     busstop(h)
     # 은행나무 셋, 꽃밭의 잎과 돌 테
-    for x, z, hh in ((*X(-37.3, -6.0), 10.5), (*X(-38.1, -7.7), 11.5), (*X(-24.1, -5.15), 11.0)): g = h.gy(x, z); W.G and tree_mark(G, x, g - .05, z, hh, "ginkgot", post=False); W.fences.append([round(x, 2), round(z, 2), .22, round(g - .3, 2), round(g + 2.2, 2)])
+    for x, z, hh in ((*X(-36.35, -5.05), 10.5), (*X(-34.6, -5.4), 11.5), (*X(-24.1, -5.15), 11.0)): g = h.gy(x, z); W.G and tree_mark(G, x, g - .05, z, hh, "ginkgot", post=False); W.fences.append([round(x, 2), round(z, 2), .22, round(g - .3, 2), round(g + 2.2, 2)])
     rg = np.random.default_rng(9)
-    for _ in range(26): s = rg.uniform(-38.9, -32.6); o = rg.uniform(-5.7, -5.15); x, z = X(s, o); bush_mark(D, x, h.gy(x, z) + .16, z, rg.uniform(.2, .36), "shrub", .9)
-    for s in np.arange(-38.9, -32.0, .36): x, z = X(s, -4.9); cone_(D, x, z, h.gy(x, z) - .05, .17, .13, .2, PL("#c9c6ba"), n=6)
-    fence_(h, X(-39.6, -4.85), X(-31.9, -4.85), Y(-38) - .5, Y(-38) + 1.2); fence_(h, X(-31.9, -4.85), X(-31.9, -5.8), Y(-38) - .5, Y(-38) + 1.2)
+    for _ in range(38): s = rg.uniform(-37.3, -32.4); o = rg.uniform(-5.6, -4.0); x, z = X(s, o); bush_mark(D, x, h.gy(x, z) + .16, z, rg.uniform(.2, .36), "shrub", .9)
+    for s in np.arange(-37.4, -32.0, .36): x, z = X(s, -3.68 - .027 * (s + 37.4)); cone_(D, x, z, h.gy(x, z) - .05, .17, .13, .2, PL("#c9c6ba"), n=6)
+    fence_(h, X(-37.6, -3.6), X(-31.9, -3.75), Y(-38) - .5, Y(-38) + 1.2); fence_(h, X(-31.9, -3.75), X(-31.9, -5.8), Y(-38) - .5, Y(-38) + 1.2)
     # 세워 둔 차와 짐차
     for s, o, yaw, kd, c in ((6.6, -7.9, .5, "suv", "#eceeee"), (41.6, 9.2, .5, "suv", "#1f2124"), (-31.5, 20.6, .5, "sedan", "#2b2f36")):
         x, z = X(s, o)

@@ -5,7 +5,7 @@ from baedari_book import Pg
 import dapdong_ae1_geo as G1
 from dapdong_ae1_geo import X, D_, N_
 from dapdong_ae1 import Fa, disc
-def houses(h): swan2(h); design(h); tower(h); iuya(h); white2(h); village(h); sajin(h)
+def houses(h): swan2(h); design(h); tower(h); iuya(h); white2(h); village(h)
 def mid(a, b, o=.6): return X((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + o)
 
 def swan2(h):
@@ -131,7 +131,3 @@ def village(h):
     for u0, u1 in ((.35, .75), (3.55, 4.15), (6.8, 7.15)): a.bx(u0, u1, .3, 2.78, .05, .06, "#e6ebe6", big=False, skip="b")
     a.bx(-.05, 12.3, -.7, .22, .0, .3, ("#4d5054", "stone"), skip=""); [a.p.pot(u * 100, z=.45, r=.13, col="#e9e9e4", plant=.22) if False else None for u in (1.5, 2.6)]
     for u in (2.5, 8.6, 11.4): a.glow(u)
-
-def sajin(h):
-    """경동사진관 쪽 흰 옆벽(구역 서쪽 끝, 꽃밭 뒤)"""
-    a, b = X(-39.6, -8.2), X(-36.7, -8.2); c = (np.array(a) + b) / 2; L = math.dist(a, b); g = h.hf(*c); f = Fr(c, (np.array(b) - a) / L, N_); f.box(h.W.G, -L / 2, L / 2, g - .5, g + 4.2, -.2, .0, M("#dcdad2", "stucco"), skip=""); fence_(h, a, b, g - .5, g + 3)

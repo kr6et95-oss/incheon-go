@@ -16,7 +16,7 @@ import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { cacheShadows } from "./shadow-cache.js?v=20261230-w423";
 import { makeOccluder } from "./walk-occlude.js?v=20270101-w448";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20270101-w455";
-import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20270102-w486";
+import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20270103-w487";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20270102-w484";
 import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261229-w409";   // 바닥 경계 마감(경계석·측구)
 import { loadScreen, painted } from "./load-screen.js?v=20261228-w397";   // 가는 길 화면
@@ -4871,7 +4871,7 @@ let quests = null;
 async function openQuests() {
   const seq = fieldSeq, w = world; if (!w?.grid || /[?&]noquest/.test(location.search)) return;
   try {
-    const M = await import("./walk-quests.js?v=20270102-w486"); if (seq !== fieldSeq || world !== w) return;
+    const M = await import("./walk-quests.js?v=20270103-w487"); if (seq !== fieldSeq || world !== w) return;
     const q = await M.setupQuests({ scene: w.id, root: w.root, grid: w.grid, me, view, camera, wrap: ui.wrap, low: LOW_POWER, face: { buildNpc, animateAvatar, startMove, npcLod, lodFor }, walkTo: (x, z, y) => { walkTo(x, z, false, y); showGoalMark(new THREE.Vector3(x, y, z)); }, hint: setHint, quiet: () => ui.hint.classList.add("faded"), toast, sound, voice: (o) => { try { window.IncheonSound?.play("voice", o); } catch { /* 소리가 없어도 계속 */ } }, wave: (i = 6) => doMove(i), clean: (on) => { for (const f of world?.frags || []) { if (on) { f.held = f.group.visible; f.group.visible = false; } else if (f.held !== undefined) { f.group.visible = f.held && !f.taken; f.held = undefined; } } if (!on) for (const it of world?.movers || []) if (it.shy) { it.obj.visible = true; it.shy = false; } }, hide: () => { michu.visible = michuShadow.visible = false; for (const o of field?.G?.children || []) if (o.isSprite) o.visible = false; camera.getWorldDirection(tmp); for (const it of world?.movers || []) if (it.kind === "cruise" && it.steady) { const a = it.obj.position.x - camera.position.x, b = it.obj.position.z - camera.position.z, d = Math.hypot(a, b), s = d < 3.4 || d < 10 && a * tmp.x + b * tmp.z > 0 && Math.abs(a * tmp.z - b * tmp.x) < 1.1; if (s || it.shy) { it.obj.visible = !s; it.shy = s; } } if (meAv.av) meAv.av.visible = false; }, busy: () => !!(fun.ride || fun.plan || fun.hop || coach || !ui.card.hidden || !ui.loading.hidden || document.body.classList.contains("av-editing")) });
     if (seq !== fieldSeq || world !== w) { q?.free(); return; } quests = q;
   } catch (e) { console.warn("이웃의 부탁을 불러오지 못했어요", e); }
