@@ -12,13 +12,13 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path
 from glbread import read_glb
 polys = lambda g: [] if g.is_empty else [g] if g.geom_type == "Polygon" else [q for q in getattr(g, "geoms", []) if q.geom_type == "Polygon"]
 def zone(m): return Polygon(importlib.import_module(m).ZONE).buffer(0)
-# 장면: first = 칸을 꺼낸 랜드마크, town = 동네 파일, keep = 손으로 만든 터를 열지, r = 조각까지 가는 길 반폭, open = 더 열 곳, via = 이어 줄 길(지나는 점), shut = 빼고 막을 곳, more = 걸을 땅은 이미 끝났지만 '준비 중'을 알리려고 더 세울 울타리 [[x, z, 땅 높이], …]
+# 장면: first = 칸을 꺼낸 랜드마크, town = 동네 파일, keep = 손으로 만든 터를 열지, r = 조각까지 가는 길 반폭, open = 더 열 곳, via = 이어 줄 길(지나는 점), shut = 빼고 막을 곳, seeds = 문으로 나가는 바깥 자리, more = 걸을 땅은 이미 끝났지만 '준비 중'을 알리려고 더 세울 울타리 [[x, z, 땅 높이], …]
 S = {
     "paeru": dict(first="paeru", town="paeru", keep=False),
     "central-park": dict(first="gtower", town="songdo"), "munhaksan": dict(first="munhaksan", town="munhak"), "dapdong": dict(first="dapdong", town="dapdong"),
     "baedari": dict(first="dongincheon-station", town="baedari"), "naedong-anglican": dict(first="naedong-anglican", town="naedong"), "sinheung-school": dict(first="sinheung-school", town="sinheung"),
     "gwangseongbo": dict(first="gwangseongbo", town="gwangseong"), "jeondeungsa": dict(first="jeondeungsa", town="jeondeung"), "goryeogung": dict(first="goryeogung", town="ganghwa"),
-    "wolmi-observatory": dict(first="wolmi-observatory", town="wolmi"), "wolmi-sea-train": dict(first="wolmi-sea-train", town="wolmi"), "wolmi-theme-park": dict(first="wolmi-theme-park", town="wolmi", keep=False), "incheon-lock": dict(first="incheon-lock", town="wolmi"), "emigration-museum": dict(first="emigration-museum", town="wolmi"),
+    "wolmi-observatory": dict(first="wolmi-observatory", town="wolmi"), "wolmi-sea-train": dict(first="wolmi-sea-train", town="wolmi", keep=False), "wolmi-theme-park": dict(first="wolmi-theme-park", town="wolmi", keep=False), "incheon-lock": dict(first="incheon-lock", town="wolmi"), "emigration-museum": dict(first="emigration-museum", town="wolmi"),
     "camp-market": dict(first="camp-market", town="camp"), "incheon-dohobu": dict(first="incheon-dohobu", town="dohobu"), "yeonmudang": dict(first="yeonmudang", town="yeonmudang"), "sorae-port": dict(first="sorae-port", town="sorae"), "ara-waterway": dict(first="ara-waterway", town="ara"),
 }
 CFG = os.path.join(HERE, "data", "gates_open.json")   # 장면마다 손으로 정한 열 곳·이을 길·막을 곳
@@ -99,15 +99,16 @@ def make(sc):
     PATHS[:] = paths; P = unary_union([p.buffer(r) for p in paths]) if paths else Polygon(); O = O.union(P); O = O.buffer(1.2, join_style=2).buffer(-1.2, join_style=2)
     if q.get("shut"): O = O.difference(unary_union([Polygon(p) for p in q["shut"]]))
     fr = [Point(p[0], p[2]).buffer(3) for l in G for _, p in l["frags"]]; O = unary_union([p for p in polys(unary_union([O] + fr)) if p.area > 60]); O = unary_union([Polygon(p.exterior, [h for h in p.interiors if Polygon(h).area > q.get("hole", 160)]) for p in polys(O)]).simplify(.35)
-    X = (C.k % C.W + .5) * C.c + C.x0; Z = (C.k // C.W + .5) * C.c + C.z0; ok = shapely.contains_xy(O, X, Z); C.inn = C.linked(ok, [C.near(l["start"][0], l["start"][2], l["start"][1]) for l in G] + [C.near(p[0], p[2], p[1]) for l in G for _, p in l["frags"]]); print(sc, '열린 칸', int(C.inn.sum()), '/', len(C.k))
+    X = (C.k % C.W + .5) * C.c + C.x0; Z = (C.k // C.W + .5) * C.c + C.z0; ok = shapely.contains_xy(O, X, Z); C.inn = C.linked(ok, [C.near(l["start"][0], l["start"][2], l["start"][1]) for l in G] + [C.near(p[0], p[2], p[1]) for l in G for _, p in l["frags"]] + [C.near(s[0], s[1], s[2]) for s in q.get("seeds", [])]); SEEDS[:] = q.get("seeds", []); print(sc, '열린 칸', int(C.inn.sum()), '/', len(C.k))
     runs = fences(C, O); verify(C, O, G, runs, sc); json.dump([[list(p.exterior.coords)] + [list(h.coords) for h in p.interiors] for p in polys(O)], open(f'/tmp/gates/open_{sc}.json', 'w')); os.makedirs(os.path.join(HERE, "..", "assets", "walk", "gates"), exist_ok=True)
     json.dump({"v": 1, "g": [{"p": [[round(float(v), 2) for v in p] for p in R]} for R in runs + q.get("more", [])]}, open(os.path.join(HERE, "..", "assets", "walk", "gates", f"{sc}.json"), "w"), separators=(",", ":"))
     pic(sc, C, O, K, G, paths, runs); L = [LineString([p[:2] for p in R]).length for R in runs]; print(sc, "울타리", len(runs), "곳", round(sum(L)), "m, 긴 것", sorted(map(round, L))[-6:], "못 간 길", bad); return O
 
 
+SEEDS = []                                                                       # 문으로만 나갈 수 있는 바깥 자리(역 밖 등): [x, z, 높이]
 def verify(C, O, G, runs, sc):
     """울타리를 세운 뒤 새는 곳과 못 닿는 조각을 미리 셈하고, 새는 자리에는 가장자리를 따라 울타리를 더 세워요(게임 안에서 다시 확인: celldump.mjs)"""
-    X = (C.k % C.W + .5) * C.c + C.x0; Z = (C.k // C.W + .5) * C.c + C.z0; blk = np.zeros(len(C.k), bool); rings = [R for p in polys(O) for R in [p.exterior] + list(p.interiors)]; inO = shapely.contains_xy(O, X, Z); st = [C.near(l["start"][0], l["start"][2], l["start"][1], 4) for l in G]
+    X = (C.k % C.W + .5) * C.c + C.x0; Z = (C.k // C.W + .5) * C.c + C.z0; blk = np.zeros(len(C.k), bool); rings = [R for p in polys(O) for R in [p.exterior] + list(p.interiors)]; inO = shapely.contains_xy(O, X, Z); st = [C.near(l["start"][0], l["start"][2], l["start"][1], 4) for l in G] + [C.near(s[0], s[1], s[2], 4) for s in SEEDS]
     def wall(R):
         for a, b in zip(R[:-1], R[1:]):
             x0, x1, z0, z1 = min(a[0], b[0]) - 1.2, max(a[0], b[0]) + 1.2, min(a[1], b[1]) - 1.2, max(a[1], b[1]) + 1.2; i0, i1, j0, j1 = [int(v) for v in ((x0 - C.x0) / C.c, (x1 - C.x0) / C.c, (z0 - C.z0) / C.c, (z1 - C.z0) / C.c)]

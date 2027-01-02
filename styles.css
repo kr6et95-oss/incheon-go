@@ -3006,7 +3006,7 @@ body:has(#story-box:not([hidden])) #mission-panel { opacity: .18; transition: op
     top: 84px; left: 12px; bottom: auto; transform: none; width: max-content;
     max-width: min(380px, calc(100% - 76px)); font-size: 13px; text-align: left;
   }
-  .walk-view .walk-hint { bottom: 142px; width: max-content; max-width: calc(100% - 28px); white-space: normal; text-align: center; font-size: 14px; }   /* 왼쪽 아래 막대 위로: 좁은 기둥처럼 길어지지 않게 화면 너비를 다 써요 */
+  .walk-view .walk-hint { bottom: clamp(142px, calc(124px + var(--acts, 0px)), 236px); width: max-content; max-width: calc(100% - 28px); white-space: normal; text-align: center; font-size: 14px; }   /* 왼쪽 아래 막대 위로: 좁은 기둥처럼 길어지지 않게 화면 너비를 다 써요 */
   .walk-view .walk-hint.coach img { width: 38px; height: 38px; }
   .walk-view .walk-toast { left: 12px; transform: none; max-width: calc(100% - 78px); }   /* 오른쪽 단추 줄을 덮지 않게 */
 }
@@ -3260,3 +3260,10 @@ body.arrive-open { overflow: hidden; }
 @keyframes questIn { from { transform: translate(-50%, 24px) scale(.96); opacity: 0; } }
 @media (max-width: 720px) { .quest-chip { left: 12px; transform: none; top: max(84px, calc(env(safe-area-inset-top) + 80px)); max-width: calc(100% - 84px); } .quest-chip b { font-size: 13.5px; } .quest-chip small { font-size: 12px; } .quest-say { font-size: 16.5px; } .quest-talk { padding: 26px 16px 14px; border-radius: 24px; } .quest-btns button { padding: 0 16px; font-size: 15px; } }
 @media (prefers-reduced-motion: reduce) { .quest-talk { animation: none; } }
+/* 눕힌 폰: 오른쪽 아래 행동 단추가 오른쪽 동그란 단추 줄(지도·대중교통)을 덮지 않게 그 왼쪽에 서요 */
+@media (max-height: 500px) {
+  .walk-view .walk-actions { right: 62px; bottom: 14px; }
+  .walk-view :is(.walk-me, .walk-fp, .walk-sky, .walk-mapbtn, .walk-bus, .walk-emo) { right: 10px; width: 38px; height: 38px; font-size: 18px; }
+  .walk-view .walk-me { top: 58px; } .walk-view .walk-fp { top: 102px; } .walk-view .walk-sky { top: 146px; } .walk-view .walk-mapbtn { top: 190px; } .walk-view .walk-bus { top: 234px; } .walk-view .walk-emo { top: 278px; }
+}
+@media (max-height: 420px) { .walk-view .walk-emo { right: 58px; top: 58px; } .walk-view .walk-emotes { right: 58px; top: 102px; } }

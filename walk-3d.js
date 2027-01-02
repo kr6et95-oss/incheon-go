@@ -1410,6 +1410,7 @@ function build() {
   ui = { wrap, canvas: $("canvas"), name: $("[data-w-name]"), count: $("[data-w-count]"), hint: $("[data-w-hint]"), loading: $("[data-w-loading]"),
     card: $("[data-w-card]"), step: $("[data-w-step]"), title: $("[data-w-title]"), text: $("[data-w-text]"), michu: $("[data-w-michu]"), ok: $("[data-w-ok]"),
     actions: $("[data-w-actions]"), together: $("[data-w-together]"), me: $("[data-w-me]"), fp: $("[data-w-fp]"), stick: $("[data-w-stick]"), toast: $("[data-w-toast]"), join: $("[data-w-join]"), music: $("[data-w-music]"), social: $("[data-w-social]"), lead: $("[data-w-lead]"), mic: $("[data-w-mic]"), onair: $("[data-w-onair]"), extra: $("[data-w-extra]"), flash: $("[data-w-flash]") };
+  if (window.ResizeObserver) new ResizeObserver(() => wrap.style.setProperty("--acts", `${ui.actions.offsetHeight}px`)).observe(ui.actions);   // 폰: 미추 말풍선이 행동 단추 위로 비켜서요(styles.css)
   $("[data-w-close]").addEventListener("click", close);
   wrap.addEventListener("pointerdown", bgmKick, true);
   wrap.addEventListener("pointerdown", () => { if (onAir.known) paUnlock(); }, true);   // 방송 소리가 막힌 기기도 화면을 누르면 들려요

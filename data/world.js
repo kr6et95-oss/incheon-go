@@ -1236,13 +1236,13 @@ window.INCHEON_GO_WORLD = {
         start: "start",
         townMinY: -1,        // 승강장 아래 거리도 걸어요(둘레 동네)
         doors: [
-          { a: [7.83, 13.25, -2.33], b: [-51.8, 0.1, 18.3], out: "🚪 월미공원역 밖으로 나가기", in: "🚪 월미공원역 승강장으로 올라가기", outDone: "월미공원역 앞이야! 월미산 숲길이나 바닷가 쪽으로 걸어가 보자.", inDone: "승강장으로 올라왔어. 바다열차를 불러 볼까?" },
-          { a: [-617.69, 11.75, -113.5], b: [-610.2, 0.1, -84.9], out: "🚪 월미문화의거리역 밖으로 나가기", in: "🚪 월미문화의거리역 승강장으로 올라가기", outDone: "문화의거리 쪽으로 나왔어! 바다 냄새가 나지?", inDone: "승강장으로 올라왔어. 열차를 불러 타고 가자!" },
-          { a: [-768.9, 11.25, 676.43], b: [-735, 0.1, 690], out: "🚪 박물관역 밖으로 나가기", in: "🚪 박물관역 승강장으로 올라가기", outDone: "박물관역 앞이야! 한국이민사박물관 쪽 길을 걸어 보자.", inDone: "승강장으로 올라왔어. 열차를 불러 타고 가자!" },
+          { a: [7.83, 13.25, -2.33], b: [-51.8, 0.1, 18.3], out: "🚪 월미공원역 밖으로 나가기", in: "🚪 월미공원역 승강장으로 올라가기", outDone: "월미공원역 앞이야! 아직은 역 둘레만 걸을 수 있어. 둘러보고 다시 열차를 타러 가자.", inDone: "승강장으로 올라왔어. 바다열차를 불러 볼까?" },
+          { a: [-617.69, 11.75, -113.5], b: [-610.2, 0.1, -84.9], out: "🚪 월미문화의거리역 밖으로 나가기", in: "🚪 월미문화의거리역 승강장으로 올라가기", outDone: "문화의거리 쪽으로 나왔어! 바다 냄새가 나지? 아직은 역 둘레만 걸을 수 있어.", inDone: "승강장으로 올라왔어. 열차를 불러 타고 가자!" },
+          { a: [-768.9, 11.25, 676.43], b: [-735, 0.1, 690], out: "🚪 박물관역 밖으로 나가기", in: "🚪 박물관역 승강장으로 올라가기", outDone: "박물관역 앞이야! 아직은 역 둘레만 걸을 수 있어.", inDone: "승강장으로 올라왔어. 열차를 불러 타고 가자!" },
         ],
         ambience: "월미도 바닷가 갈매기 바람 파도",
         solid: "nowalk-(stations|rail|props|city)",   // 풍경 조각이지만 역·기둥·집은 지나갈 수 없어요
-        model: { url: "./assets/walk/seatrain.glb?v=20261226f", edges: "./assets/walk/edges/wolmi-sea-train.json?v=20270102-w473", parts: "./assets/walk/seatrain-movers.glb?v=20270102-w473", town: "./assets/walk/wolmi-town.glb?v=20270102-w473", hand: "./assets/walk/wolmi-hand.glb?v=20270102-w473", brightness: 0.95 },
+        model: { url: "./assets/walk/seatrain.glb?v=20261226f", gates: "./assets/walk/gates/wolmi-sea-train.json?v=20270102-w474", edges: "./assets/walk/edges/wolmi-sea-train.json?v=20270102-w474", parts: "./assets/walk/seatrain-movers.glb?v=20270102-w473", town: "./assets/walk/wolmi-town.glb?v=20270102-w473", hand: "./assets/walk/wolmi-hand.glb?v=20270102-w473", brightness: 0.95 },
         neighbors: [{ id: "wolmi-theme-park", url: "./assets/walk/themepark-rides.glb?v=20270102-w473", at: [-842.9, 540.7], lift: 0.63 }, { id: "wolmi-observatory", at: [-69.7, 746.5], lift: 93.65, clipR: 18 }, { id: "incheon-lock", at: [-352.2, 1184.7], sink: 1.35, dry: true }],
         fragments: [
           { spot: "f-park", title: "하늘을 달리는 바다열차", text: "월미바다열차는 2019년 10월 8일 문을 열었어요. 땅에서 7~18 m 높이의 철길 위로 월미도를 한 바퀴 도는 6.1 km 길이에요. 두 칸짜리 작은 열차는 전깃줄 없이 배터리로 달려요.", michu: "승강장에서 '바다열차 타기'를 눌러 봐! 맨 앞자리에 같이 타자." },
