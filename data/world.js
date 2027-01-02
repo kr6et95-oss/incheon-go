@@ -326,6 +326,7 @@ window.INCHEON_GO_WORLD = {
       // 산허리 쉼터 → 콘크리트 산길(또는 나무 계단) → 문학산성 성벽 → 꼭대기 마당(표지석·봉수대·우물·역사관) → 남쪽 전망 데크
       walk: {
         model: { url: "./assets/walk/munhaksan.glb?v=20261226g", edges: "./assets/walk/edges/munhaksan.json?v=20261228l", parts: "./assets/walk/munhaksan-movers.glb?v=20261225k", town: "./assets/walk/munhak-town.glb?v=20261226g", harbor: "./assets/walk/munhak-far.glb?v=20261225k", harborMap: "./assets/walk/munhak-far-map.webp?v=20261225f", brightness: 0.95 },
+        stairs: [[6.2, 15, 9.8, 54.5, 1]],   // 가파른 나무 계단: 오르내릴 수 있게
         start: "start",
         ambience: "산꼭대기 바람 새소리",
         neighbors: [{ id: "munhak-stadium", at: [1180, -474], lift: -132.6 }],   // 꼭대기에서 내려다보이는 문학경기장: 실제 자리(동북동쪽 약 1.27 km)와 실제 높이 차이 그대로

@@ -16,7 +16,7 @@ import { litPanes, PANE_DAY } from "./walk-panes.js?v=20261224-w340";
 import { cacheShadows } from "./shadow-cache.js?v=20261230-w423";
 import { makeOccluder } from "./walk-occlude.js?v=20270101-w448";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20270101-w455";
-import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20270102-w463";
+import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20270102-w478";
 import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20261228-w400";
 import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261229-w409";   // 바닥 경계 마감(경계석·측구)
 import { loadScreen, painted } from "./load-screen.js?v=20261228-w397";   // 가는 길 화면
@@ -748,7 +748,7 @@ function pathAt(P, x, z) {
   }
   return b;
 }
-function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck = [], spirals = [], fences = [], phase = null, solid = null, area = null) {
+function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck = [], spirals = [], fences = [], phase = null, solid = null, area = null, stairs = null) {
   root.updateMatrixWorld(true);
   const box = new THREE.Box3();
   root.traverse((o) => { if (o.isMesh && !noWalk(o)) box.expandByObject(o); });
@@ -770,6 +770,9 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   for (const S of spirals || []) for (let j = Math.floor((S.z - S.r - z0) / CELL); j <= (S.z + S.r - z0) / CELL; j++) for (let i = Math.floor((S.x - S.r - x0) / CELL); i <= (S.x + S.r - x0) / CELL; i++) {
     if (i >= 0 && j >= 0 && i < W && j < H && Math.hypot(x0 + (i + 0.5) * CELL - S.x, z0 + (j + 0.5) * CELL - S.z) < S.r) guard.add(j * W + i);
   }
+  // 가파른 계단(stairs: [x0, z0, x1, z1, 오를 턱]): 걸을 칸이 디딤판보다 커서 한 칸에 두세 단이 들어가면 0.6 m 를 넘어요. 그 자리만 더 높이 올라가게 해요
+  const steps_ = (stairs || []).map(([a, b, c, d, u = 1]) => [Math.floor((a - x0) / CELL), Math.floor((b - z0) / CELL), Math.ceil((c - x0) / CELL), Math.ceil((d - z0) / CELL), Math.round(u * 100)]);
+  const upOf = steps_.length ? (cell) => { const i = cell % W, j = (cell / W) | 0; for (const s of steps_) if (i >= s[0] && i < s[2] && j >= s[1] && j < s[3]) return s[4]; return UPC; } : () => UPC;
   const downOf = (cell) => (guard.size && guard.has(cell) ? UPC : DOWNC);
   const coil = new Map();   // 나선 계단의 디딤면: 칸이 좁은 부채꼴 단·난간·머리 위 마루에 걸려 군데군데 막히던 것을, 계단의 식으로 구한 높이로 이어요(칸 → cm). 2026-12-28
   const under = paged(W * H, 1, NOV), shut = paged(W * H, 1, 0, Uint8Array); let anyUnder = false;   // 동네 건물 밑의 땅 높이: 그보다 1.8 m 넘게 높은 곳은 지붕이라 서지 않아요(비탈 윗길에서 아랫집 지붕으로 걸어 나가지 않게)
@@ -986,7 +989,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   const strict = fences?.strict ?? !!fences?.length;   // 나무줄기만 막는 장면(strict=false)은 예전처럼 셈해요
   const sinks = (cell, hc, y) => {
     if (!strict || y >= hc - 30) return false;
-    for (let k = 0; k < LAYERS; k++) { const v = lay(cell, k); if (v !== NOV && v >= hc - 30 && v <= hc + UPC && v - y < 150 && walled(cell, v)) return true; }
+    for (let k = 0; k < LAYERS; k++) { const v = lay(cell, k); if (v !== NOV && v >= hc - 30 && v <= hc + upOf(cell) && v - y < 150 && walled(cell, v)) return true; }
     return false;
   };
   // 높이 h 에서 (x, z) 로 갈 때 디딜 높이. 오를 수 있는 가장 높은 층을 고릅니다(그래야 다리 끝에서 다리 위로 올라가요). 못 가면 null.
@@ -995,10 +998,10 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   const surface = (x, z, h) => {
     const i = Math.floor((x - x0) / CELL), j = Math.floor((z - z0) / CELL);
     if (i < 0 || j < 0 || i >= W || j >= H) return null;
-    const cell = j * W + i, hc = cmY(h), dn = downOf(cell); let best = NOV, bk = 0;
+    const cell = j * W + i, hc = cmY(h), dn = downOf(cell), up = upOf(cell); let best = NOV, bk = 0;
     for (let k = 0; k < LAYERS; k++) {
       const y = lay(cell, k);
-      if (y === NOV || y > hc + UPC || y < hc - dn || y < minWalkC || walled(cell, y)) continue;
+      if (y === NOV || y > hc + up || y < hc - dn || y < minWalkC || walled(cell, y)) continue;
       if (y > best) { best = y; bk = k; }
     }
     return best === NOV || sinks(cell, hc, best) || (home && !has(home, cell * LAYERS + bk)) ? null : best / 100;
@@ -1076,10 +1079,10 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
   };
   // 칸 cell 로 높이 h 에서 디딜 층 번호(가장 높은 것), 없으면 -1
   const layerFor = (cell, hc) => {     // hc: cm
-    let best = -1, by = NOV; const dn = downOf(cell);
+    let best = -1, by = NOV; const dn = downOf(cell), up = upOf(cell);
     for (let k = 0; k < LAYERS; k++) {
       const y = lay(cell, k);
-      if (y === NOV || y > hc + UPC || y < hc - dn || y < minWalkC || walled(cell, y)) continue;
+      if (y === NOV || y > hc + up || y < hc - dn || y < minWalkC || walled(cell, y)) continue;
       if (y > by) { by = y; best = k; }
     }
     return best >= 0 && (sinks(cell, hc, by) || (home && !has(home, cell * LAYERS + best))) ? -1 : best;
@@ -1105,7 +1108,7 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
         for (let q = 0; q < 4; q++) {
           const ni = i + NB[q][0], nj = j + NB[q][1]; if (ni < 0 || nj < 0 || ni >= W || nj >= H) continue;
           const nc = nj * W + ni, o = nc * LAYERS;
-          for (let m = 0; m < LAYERS; m++) { const v = lay(nc, m); if (v === NOV || has(mark, o + m) || y > v + UPC || y < v - DOWNC || !stands(nj * W + ni, v)) continue; if (layerFor(cell, v) === k) put(o + m); }
+          for (let m = 0; m < LAYERS; m++) { const v = lay(nc, m); if (v === NOV || has(mark, o + m) || y > v + upOf(cell) || y < v - DOWNC || !stands(nj * W + ni, v)) continue; if (layerFor(cell, v) === k) put(o + m); }
         }
       }
       // 어디와도 이어지지 않는 손바닥만 한 자리(홍예문 아치 등 위·간판 위에 얹힌 자리 이름)는 갈 수 있는 곳이 아니에요
@@ -2013,7 +2016,7 @@ async function buildWorld(def) {
   if (on()) { ui.go.step(2, 0.66, 0.76); await painted(); } else await breathe();
   const crewT = +statics.scene.userData.peopleTile || 24; for (const v of T?.vendors || []) (statics.scene.userData.people ||= []).push(v.map((q, i) => (i === 6 ? `${Math.floor(v[1] / crewT)}_${Math.floor(v[3] / crewT)}` : q)));   // 매대 뒤에서 일하는 사람(손으로 그린 시장)
   let strollers = []; try { strollers = freeStanders(statics.scene, extras.still); } catch (err) { console.warn("서 있던 사람을 떼어 내지 못했어요", err); }   // 걷기 칸을 만들기 전에 떼어 내야 그 자리에 보이지 않는 벽이 남지 않아요
-  const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL, extras.twoDeck, extras.spirals, fenceList, def.walk?.phase || extras.phase || [0, 0], def.walk?.solid ? new RegExp(def.walk.solid) : null, def.walk?.area || null);
+  const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL, extras.twoDeck, extras.spirals, fenceList, def.walk?.phase || extras.phase || [0, 0], def.walk?.solid ? new RegExp(def.walk.solid) : null, def.walk?.area || null, def.walk?.stairs || null);
   // 모형 밖: 둘레 땅(들판·갯벌·바다)과 멀리 보이는 배경(빌딩 숲·마을·산). 모형 자리는 비워 둬야 땅보다 낮은 물이 가려지지 않아요.
   const ground = extras.ground || {};
   if (ground !== false && extras.ground !== false) {
@@ -2153,7 +2156,7 @@ const GPU_BUDGET = 52e6;   // 휴대폰: 건물 모형이 그래픽 메모리에
 function cullTiles() {
   // viewFar: 산꼭대기처럼 높은 곳 장면은 멀리까지 그려요. 망원경으로 확대하면(fov 가 좁아지면) 그만큼 더 멀리
   const HV = world.def.walk?.highView, high = !!HV && me.h > HV.y;   // highView: 높은 층에 올라갔을 때만 온 도시를 멀리까지 그려요
-  const boost = (high ? HV.far : world.viewFar || 1) * (50 / camera.fov), far = (LOW_POWER ? 460 : 1100) * boost, fq = QUALITY[qual.level].far, now = performance.now(); lodNear.value = far * fq - 4;
+  const shoot = quests?.looking(), boost = (high ? HV.far : world.viewFar || 1) * (50 / camera.fov) * (shoot ? 1.5 : 1), far = (LOW_POWER ? 460 : 1100) * boost, fq = shoot ? 1 : QUALITY[qual.level].far, now = performance.now(); lodNear.value = far * fq - 4;
   // 끊어 놓은 조각(w): 끊기 전 조각이 보이던 거리까지는 그대로 다 그리고, 안개에 완전히 묻힌 것만 빼요(멀리 있는 집의 창틀·차양이 먼저 사라지지 않게)
   const cx = camera.position.x, cz = camera.position.z, tallK = airOut.value && airCap.value < .93 ? .3 : 1, rise = (top, d) => top - camera.position.y > Math.max(17, d * .065) ? d * tallK : d, haze = world.clear ? Infinity : Math.max(far, scene.fog?.far || 0) * fq;
   // 끊은 조각은 한 묶음(끊기 전 조각)씩: 묶음이 너무 멀거나, 화면에도 그림자 칸(미추 둘레)에도 걸리지 않으면 조각 수십 개를 하나하나 살피지 않고 통째로 꺼요
@@ -4127,11 +4130,11 @@ function updateCrowd(cr, fq = 1, t = 0) {
   // 2) 화면 안에 든 사람만 그려요 (InstancedMesh 는 통째로만 걸러져서 한 명씩 따져요)
   cr.frus.setFromProjectionMatrix(cr.pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   for (const k of cr.kinds.values()) k.n = k.n1 = k.n2 = 0; const e1 = (NPC_LOD + 1) ** 2, e2 = (NPC_LOD * 2.4) ** 2;   // 가까운 사람은 온전한 몸, 먼 사람은 세모가 적은 몸
-  const sh = cr.shadow; let ns = 0;
+  const sh = cr.shadow; let ns = 0; const shoot = quests?.looking(), sx = shoot ? camera.getWorldDirection(tmp).x : 0, sz = shoot ? tmp.z : 0;
   for (const tl of cr.tiles.values()) {
     if (!tl.on) continue;
     for (const p of tl.people) {
-      const k = p.kind; if (!k.ims) continue;
+      const k = p.kind; if (!k.ims) continue; if (shoot) { const a = p.x - cx, b = p.z - cz, d = Math.hypot(a, b); if (d < 3.4 || d < 10 && a * sx + b * sz > 0 && Math.abs(a * sz - b * sx) < 1.1) continue; }   // 사진기 코앞이나 볼거리 바로 앞에 선 사람은 잠깐 비켜 줘요
       cr.sph.center.set(p.x, p.y + 0.6 * p.S, p.z); cr.sph.radius = 1.3 * p.S;   // 앉은 사람 발끝까지 들어가게 넉넉히
       if (!cr.frus.intersectsSphere(cr.sph)) continue;
       // 카메라에 너무 가까운 행인이 화면을 채우지 않게 해요.
@@ -4844,8 +4847,8 @@ let quests = null;
 async function openQuests() {
   const seq = fieldSeq, w = world; if (!w?.grid || /[?&]noquest/.test(location.search)) return;
   try {
-    const M = await import("./walk-quests.js?v=20270102-w477"); if (seq !== fieldSeq || world !== w) return;
-    const q = await M.setupQuests({ scene: w.id, root: w.root, grid: w.grid, me, view, camera, wrap: ui.wrap, low: LOW_POWER, face: { buildNpc, animateAvatar, startMove, npcLod, lodFor }, walkTo: (x, z, y) => { walkTo(x, z, false, y); showGoalMark(new THREE.Vector3(x, y, z)); }, hint: setHint, quiet: () => ui.hint.classList.add("faded"), toast, sound, wave: (i = 6) => doMove(i), hide: () => { michu.visible = michuShadow.visible = false; if (meAv.av) meAv.av.visible = false; }, busy: () => !!(fun.ride || fun.plan || fun.hop || coach || !ui.card.hidden || !ui.loading.hidden || document.body.classList.contains("av-editing")) });
+    const M = await import("./walk-quests.js?v=20270102-w478"); if (seq !== fieldSeq || world !== w) return;
+    const q = await M.setupQuests({ scene: w.id, root: w.root, grid: w.grid, me, view, camera, wrap: ui.wrap, low: LOW_POWER, face: { buildNpc, animateAvatar, startMove, npcLod, lodFor }, walkTo: (x, z, y) => { walkTo(x, z, false, y); showGoalMark(new THREE.Vector3(x, y, z)); }, hint: setHint, quiet: () => ui.hint.classList.add("faded"), toast, sound, voice: (o) => { try { window.IncheonSound?.play("voice", o); } catch { /* 소리가 없어도 계속 */ } }, wave: (i = 6) => doMove(i), clean: (on) => { for (const f of world?.frags || []) { if (on) { f.held = f.group.visible; f.group.visible = false; } else if (f.held !== undefined) { f.group.visible = f.held && !f.taken; f.held = undefined; } } if (!on) for (const it of world?.movers || []) if (it.shy) { it.obj.visible = true; it.shy = false; } }, hide: () => { michu.visible = michuShadow.visible = false; for (const o of field?.G?.children || []) if (o.isSprite) o.visible = false; camera.getWorldDirection(tmp); for (const it of world?.movers || []) if (it.kind === "cruise" && it.steady) { const a = it.obj.position.x - camera.position.x, b = it.obj.position.z - camera.position.z, d = Math.hypot(a, b), s = d < 3.4 || d < 10 && a * tmp.x + b * tmp.z > 0 && Math.abs(a * tmp.z - b * tmp.x) < 1.1; if (s || it.shy) { it.obj.visible = !s; it.shy = s; } } if (meAv.av) meAv.av.visible = false; }, busy: () => !!(fun.ride || fun.plan || fun.hop || coach || !ui.card.hidden || !ui.loading.hidden || document.body.classList.contains("av-editing")) });
     if (seq !== fieldSeq || world !== w) { q?.free(); return; } quests = q;
   } catch (e) { console.warn("이웃의 부탁을 불러오지 못했어요", e); }
 }
@@ -7296,7 +7299,7 @@ function frame(now) {
   view.near = view.near == null || view.nearOf !== world ? vd : view.near + (vd - view.near) * Math.min(1, Math.max(0, dt * 4.5)); view.nearOf = world; vd = Math.min(view.dist, view.near);
   view.cd = vd;
   waterUniforms.uSeeTo.value.copy(view.target);
-  waterUniforms.uSee.value = fpOn || inHall ? 0 : (1 - rail.fp) * THREE.MathUtils.smoothstep(vd, 3.5, 4.5);   // 역 안(hall)에서는 벽·천장을 비쳐 보지 않아요
+  waterUniforms.uSee.value = fpOn || inHall || quests?.looking() ? 0 : (1 - rail.fp) * THREE.MathUtils.smoothstep(vd, 3.5, 4.5);   // 역 안(hall)에서는 벽·천장을 비쳐 보지 않아요
   const pp = world.id === "paeru" && !fpOn && !fun.ride ? hillPitch(dt) : view.pitch;
   let cp = Math.cos(pp), sp = Math.sin(pp);
   waterUniforms.uRoof.value = 1;   // 지붕을 걷어도 되는지 (아래에서 다시 재요)
@@ -7308,7 +7311,7 @@ function frame(now) {
     // 시선이 건물 속으로 들어가면(벽 뒤 빈 껍데기 안이 보여요) 벽 앞까지 다가가고, 벽을 등지고 바짝 섰으면 4.2 m 위로 올라가 내려다봐요
     const bx = world.grid.boxed(view.target.x, view.target.y, view.target.z, sy * cp, sp, cy * cp, vd), wantB = bx == null ? 1 : Math.max(Math.min(4.2, vd), bx) / vd, wantA = bx == null || bx >= 4.2 ? 0 : Math.max(0, Math.min(1.45, Math.acos(Math.min(1, Math.max(.3, bx * cp) / 4.2))) - Math.atan2(sp, cp)), sm = (v, w, up) => (fresh || v == null ? w : v + (w - v) * f(up ? 16 : 3.5));
     view.bk = sm(view.bk, wantB, wantB < (view.bk ?? 1)); view.ba = sm(view.ba, wantA, wantA > (view.ba ?? 0)); if (view.bk < .995) vd *= view.bk; if (view.ba > .004) { const a = Math.atan2(sp, cp) + view.ba; cp = Math.cos(a); sp = Math.sin(a); }
-    view.cd = vd; waterUniforms.uSee.value = (1 - rail.fp) * THREE.MathUtils.smoothstep(vd, 3.5, 4.5);
+    view.cd = vd; waterUniforms.uSee.value = quests?.looking() ? 0 : (1 - rail.fp) * THREE.MathUtils.smoothstep(vd, 3.5, 4.5);
   }
   const dxCam = Math.sin(view.yaw) * cp, dzCam = Math.cos(view.yaw) * cp;
   if (!fpOn && !fun.ride) for (const it of world.movers || []) if (it.hull && it.obj.visible) {   // 지나가는 큰 배가 미추와 카메라 사이에 있으면 배 앞까지만 물러나요
@@ -7383,6 +7386,7 @@ function frame(now) {
     _fpLook.set(_fpEye.x + dx * Math.cos(lp) * 10, _fpEye.y + Math.sin(lp) * 10, _fpEye.z + dz * Math.cos(lp) * 10);
     camera.position.lerp(_fpEye, k); camera.lookAt(_look.copy(view.target).lerp(_fpLook, k));
   }
+  quests?.pose();   // 부탁 사진을 찍을 때: 사진기 자리로 (칸 정리와 그림자가 이 자리를 따르게 여기서)
   michu.visible = rail.fp < 0.6; michuShadow.visible = michu.visible && (!meAv.on || !!meAv.shadowOk);                       // 1인칭일 때 미추는 카메라(눈) 자리라 숨겨요
   if (meAv.av) meAv.av.visible = rail.fp < 0.6;
   // 해 그림자는 미추 둘레만 (멀리는 이미 그늘이 구워져 있어요)
@@ -7439,7 +7443,7 @@ function frame(now) {
   if (world?.crowd) { camera.updateMatrixWorld(); updateCrowd(world.crowd, QUALITY[qual.level].far, t); }   // 이번 프레임 카메라로 걸러요 (빨리 돌려도 가장자리 사람이 늦게 안 나타나게)
   field?.tick(dt, t); quests?.tick(dt, t);
   if (occ) { occ.use(world.root, () => { const L = [...(world.data?.occ || [])]; for (const p of world.packs || []) if (p.one) { const b = new THREE.Box3(), U = new Set(p.list.map((t) => t.o)); for (const u of L) if (U.has(u.o)) b.union(u.box); if (!b.isEmpty()) L.push({ o: p.one, box: b }); } return L; }); occ.tick(camera, dt); }
-  setNearSteps(camera); if (fx.composer && fx.k > 0.01) fx.composer.render(dt); else renderer.render(scene, camera);
+  setNearSteps(camera); if (fx.composer && fx.k > 0.01) fx.composer.render(dt); else renderer.render(scene, camera); quests?.grab(ui.canvas);   // 부탁 사진: 방금 그린 그림을 바로 오려요
   stats.frameMs = stats.frameMs * 0.95 + (performance.now() - t0) * 0.05;
 }
 

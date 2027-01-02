@@ -249,10 +249,10 @@
     page(t) { noise(t, { dur: 0.16, gain: 0.1, freq: 2200, q: 0.5, sweepTo: 4200, pan: -0.2 }); noise(t + 0.1, { dur: 0.12, gain: 0.07, freq: 3800, q: 0.6, sweepTo: 2600, pan: 0.2 }); },
     // 글자가 찍히는 소리: 오음계 안에서 높이가 조금씩 달라 말소리처럼 들립니다.
     // 미추의 옹알옹알: 글자의 홀소리(ㅏㅓㅗㅜㅡㅣㅐ)에 맞춰 입 모양(포먼트)을 바꾸는 작은 목소리. c 글자 · mood 기분 · up 끝을 올려요
-    voice(t, { c = "아", mood = "normal", up = 0 } = {}) {
+    voice(t, { c = "아", mood = "normal", up = 0, pit = 1, size = 1.28 } = {}) {   // pit 목소리 높이 · size 입 크기(클수록 어린 목소리)
       const k = c.charCodeAt(0) - 0xac00, hangul = k >= 0 && k < 11172, v = hangul ? Math.floor((k % 588) / 28) : 0, cho = hangul ? Math.floor(k / 588) : 11;
-      const F = [[960, 1480], [620, 2150], [960, 1700], [620, 2250], [690, 1080], [560, 2250], [650, 1300], [540, 2350], [480, 840], [900, 1350], [600, 2000], [500, 1900], [480, 980], [390, 820], [650, 1150], [540, 2000], [360, 2350], [380, 1000], [410, 1450], [400, 2100], [330, 2650]][v].map((q) => q * 1.28);
-      const f0 = ({ happy: 470, glad: 490, surprised: 560, sad: 335, worried: 375 }[mood] || 420) * 2 ** ((rand(-1.6, 1.6) + up * 4) / 12), dur = 0.088, o = osc("sawtooth", f0 * 0.96, t), o2 = osc("triangle", f0 * 0.96, t), e = env(t, [0, 1, 3, 4, 7, 8, 10].includes(cho) ? 0.006 : 0.018, 0.5, dur), sum = gainNode(0.115, out(sfxBus, -0.06));
+      const F = [[960, 1480], [620, 2150], [960, 1700], [620, 2250], [690, 1080], [560, 2250], [650, 1300], [540, 2350], [480, 840], [900, 1350], [600, 2000], [500, 1900], [480, 980], [390, 820], [650, 1150], [540, 2000], [360, 2350], [380, 1000], [410, 1450], [400, 2100], [330, 2650]][v].map((q) => q * size);
+      const f0 = ({ happy: 470, glad: 490, surprised: 560, sad: 335, worried: 375 }[mood] || 420) * pit * 2 ** ((rand(-1.6, 1.6) + up * 4) / 12), dur = 0.088, o = osc("sawtooth", f0 * 0.96, t), o2 = osc("triangle", f0 * 0.96, t), e = env(t, [0, 1, 3, 4, 7, 8, 10].includes(cho) ? 0.006 : 0.018, 0.5, dur), sum = gainNode(0.115, out(sfxBus, -0.06));
       for (const q of [o, o2]) { q.frequency.exponentialRampToValueAtTime(f0 * (1.05 + up * 0.10), t + dur * 0.5); q.frequency.exponentialRampToValueAtTime(f0 * (0.97 + up * 0.16), t + dur); q.start(t); q.stop(t + dur + 0.04); }
       F.forEach((fr, i) => { const f = filtered(o, "bandpass", fr, i ? 9 : 6); f.connect(gainNode(i ? 0.8 : 1.5, e)); }); o2.connect(gainNode(0.30, e)); const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 5200; e.connect(lp); lp.connect(sum);
       if ([9, 10, 12, 13, 14, 16, 17, 18].includes(cho)) noise(t, { dur: 0.03, gain: 0.018, freq: 5200, type: "highpass" });   // ㅅㅈㅊㅌㅍㅎ: 바람 소리를 살짝
@@ -274,6 +274,7 @@
       [69, 76, 81, 88].forEach((n, i) => pluck(midi(n), t + 0.3 + i * 0.25, 0.16, sfxBus, -0.45 + i * 0.3, i === 3));
       sparkle(t + 1.3, 3, 93, 0.025);
     },
+    shutter(t) { noise(t, { dur: 0.03, gain: 0.26, freq: 3200, q: 0.9 }); noise(t + 0.075, { dur: 0.05, gain: 0.2, freq: 1900, q: 0.8 }); tone(1250, t, { dur: 0.02, type: "square", gain: 0.03 }); noise(t + 0.2, { dur: 0.38, gain: 0.05, freq: 1300, q: 1.4, sweepTo: 2300, attack: 0.06 }); },   // 찰칵, 지이잉
     stamp(t) { noise(t, { dur: 0.12, gain: 0.35, freq: 180, q: 0.7, type: "lowpass" }); tone(90, t, { dur: 0.15, type: "sine", gain: 0.3 }); },
     // 영상 장면용: 휙 지나가는 바람 / 점점 커지는 소리 / 둥 울리는 소리
     whoosh(t) { noise(t, { dur: 1.1, gain: 0.14, freq: 300, q: 1.2, sweepTo: 2400, attack: 0.45, pan: -0.5 }); noise(t + 0.3, { dur: 0.9, gain: 0.08, freq: 2400, q: 1, sweepTo: 500, attack: 0.2, pan: 0.5 }); },
