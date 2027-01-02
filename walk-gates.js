@@ -2,7 +2,7 @@
 // 자리와 높이는 tools/gates.py 가 셈해 assets/walk/gates/<장면>.json 에 적어 둬요. 고증이 끝난 구역은 그 도구에서 열린 땅에 더하면 울타리가 물러나요.
 import * as THREE from "three";
 export async function loadGates(url) { const r = await fetch(url); if (!r.ok) throw new Error(`울타리 자료를 받지 못했어요 (${r.status})`); return (await r.json()).g; }
-/** 걷는 곳 지도에 넣을 막는 선 [x0, z0, x1, z1, 아래, 위] */
+/** 걷는 곳 지도에 넣을 막는 선 [x0, z0, x1, z1, 아래, 위]. h: 생울타리·난간이 이미 서 있는 자리라 울타리를 그리지 않고 막기만 해요 */
 export const gateFences = (G) => G.flatMap(({ p }) => p.slice(1).map((b, i) => { const a = p[i]; return [a[0], a[1], b[0], b[1], Math.min(a[2], b[2]) - 2.5, Math.max(a[2], b[2]) + 3]; }));
 let board = null;
 function boardTexture() {
@@ -14,6 +14,7 @@ function boardTexture() {
 const WOOD = new THREE.Color("#b98a58"), RAIL = new THREE.Color("#e9dfc8"), ROPE = new THREE.Color("#8f7a58");
 /** 눈에 보이는 울타리: 짧은 길목은 가로널 울타리, 긴 가장자리는 말뚝과 밧줄. 팻말은 14 m 마다 하나씩 */
 export function makeGates(G) {
+  G = G.filter((q) => !q.h);
   const SP = [], SU = [], SI = [], B = new Map(), put = []; const v = new THREE.Vector3();   // B: 90 m 칸마다 한 덩어리(화면 밖은 안 그리게)
   const beam = (a, b, w, h, col) => {                                          // a → b 로 놓인 각목
     const d = new THREE.Vector3().subVectors(b, a), up = Math.abs(d.y) > .9 * d.length() ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0), s = new THREE.Vector3().crossVectors(d, up).normalize().multiplyScalar(w / 2), u = new THREE.Vector3().crossVectors(s, d).normalize().multiplyScalar(h / 2), o = [];
