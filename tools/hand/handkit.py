@@ -338,10 +338,29 @@ class Hand:
             p = (r.uniform(b[0], b[2]), r.uniform(b[1], b[3]))
             if g.contains(Point(p)) and all((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 > d * d for q in out): out.append(p)
         return out
+    def clear_cars(s):
+        """세운 차가 문·가게 유리 앞을 막거나 파라솔·기둥·매대와 겹치면 빼요(세워 둔 차는 늘 바뀌는 것이라 없어도 실제와 어긋나지 않아요)"""
+        W = s.W
+        if not W.parked: return
+        front = [(LineString([(p[0][0], p[0][2]), (p[1][0], p[1][2])]), min(p[0][1], p[1][1])) for p, q in zip(W.F.P, W.F.S) if q[0] in (9, 11, 15, 18) and math.hypot(p[1][0] - p[0][0], p[1][2] - p[0][2]) > .5]; keep, gone = [], []
+        for c in W.parked:
+            x, y, z, yaw = c[0], c[1], c[2], c[3]; a, n = math.cos(yaw), -math.sin(yaw); R = lambda l, w: Polygon([(x + p * a - q * n, z + p * n + q * a) for p, q in ((-l, -w), (l, -w), (l, w), (-l, w))]); own = {tuple(round(float(v), 2) for v in (*r0, *r1)) for r in (list(R(2.3, .9).exterior.coords),) for r0, r1 in zip(r, r[1:])}; body, near = R(2.2, .84), R(2.45, 1.3); why = None
+            for f in W.fences:
+                lo, hi = f[-2], f[-1]
+                if hi < y + .25 or lo > y + 1.5: continue
+                if len(f) == 5: g = Point(f[0], f[1]).buffer(max(.05, f[2]))
+                else:
+                    if len(f) == 6 and any(abs(f[0] - o[0]) + abs(f[1] - o[1]) + abs(f[2] - o[2]) + abs(f[3] - o[3]) < .06 or abs(f[0] - o[2]) + abs(f[1] - o[3]) + abs(f[2] - o[0]) + abs(f[3] - o[1]) < .06 for o in own): continue
+                    g = LineString([(f[0], f[1]), (f[2], f[3])])
+                if body.intersects(g): why = "물건"; break
+            if not why and any(abs(h0 - y) < 1.6 and near.intersects(l) for l, h0 in front): why = "문·가게 앞"
+            (gone if why else keep).append((c, own, why))
+        if not gone: return
+        W.parked[:] = [c for c, *_ in keep]; out = set().union(*[o for _, o, _ in gone]); W.fences[:] = [f for f in W.fences if not (len(f) == 6 and any(max(abs(f[i] - o[i]) for i in range(4)) < .03 for o in out))]; print(s.name, "뺀 차", len(gone), [(round(c[0], 1), round(c[2], 1), w) for c, _, w in gone][:12])
     # ── 저장 ──
     def parts(s, packs, nodes, tile=90.0):
         """이 구역의 모형 조각들과 자료(extras)"""
-        W = s.W; b = s.Z.bounds; sky = Sky(b[0] - 5, b[1] - 5, b[2] + 5, b[3] + 5, .6); sky.ground(s.hf); [sky.add(r, t) for r, t in W.raster]; G2 = take_foliage(W.G); D2 = take_foliage(W.D); GN2 = take_foliage(W.GN); K.fit_walls(W.F, s.hf); z = s.name; apart(W.F, W.G, W.D)
+        W = s.W; s.clear_cars(); b = s.Z.bounds; sky = Sky(b[0] - 5, b[1] - 5, b[2] + 5, b[3] + 5, .6); sky.ground(s.hf); [sky.add(r, t) for r, t in W.raster]; G2 = take_foliage(W.G); D2 = take_foliage(W.D); GN2 = take_foliage(W.GN); K.fit_walls(W.F, s.hf); z = s.name; apart(W.F, W.G, W.D)
         n = [pack_mesh(s.GF, sky, tile, f"town-land-{z}", packs, nodes), pack_mesh(s.GO, sky, 180, f"town-nowalk-land-{z}", packs, nodes), pack_mesh(G2, sky, tile, f"town-solid-{z}", packs, nodes), pack_mesh(GN2, sky, 180, f"town-nowalk-far-{z}", packs, nodes), pack_mesh(D2, sky, 60, f"town-nowalk-fine-{z}", packs, nodes), pack_mesh(s.PN, sky, tile, f"town-nowalk-pane-{z}", packs, nodes), pack_facades(W.F, sky, tile, f"town-wall-{z}", packs, nodes), pack_facades(W.FN, sky, 180, f"town-nowalk-farwall-{z}", packs, nodes)]
         fol = {k: [[round(float(q), 2) if isinstance(q, (int, float, np.floating)) else q for q in p] for p in v] for k, v in FOLIAGE.items() if v}; [FOLIAGE[k].clear() for k in FOLIAGE]; print(z, "세모(바닥·먼바닥·물건·먼물건·잔손질·유리·벽·먼벽)", n, "간판", len(W.signs), "나무", len(fol.get("trees", [])), "덤불", len(fol.get("bushes", [])))
         gi = Mesh()

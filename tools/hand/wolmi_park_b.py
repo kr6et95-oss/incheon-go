@@ -139,9 +139,11 @@ def mural(h, z_, L, y, H, rg):
 def toilet(h):
     """바닷가 쪽 화장실 집: 북쪽 끝이 둥근 흰 단층"""
     p = GW.WC; n = len(p); o, _ = up(h, p, 3.5, ("#dfe2e2", "stucco"), [tuple((np.array(p[i]) + p[(i + 1) % n]) / 2) for i in range(n)], y=Y0, side=("#d3d6d6", "stucco"), par=.3, roof="#d9dcdc", capcol="#eef0f0"); [(face(v), v.fe(.0, v.L, .12)) for v in o]
+    D = h.W.D
     for v in o:
-        v.b(-.02, v.L + .02, .0, .5, .0, .05, "#9a9d9e", skip="b"); v.b(-.02, v.L + .02, 2.75, 2.95, .0, .06, "#3f7fb0", skip="b")
-        if v.L > 6: m = int(v.L / 3.2); [win(v, 1. + v.L / m * k, 2.3 + v.L / m * k, 1.75, 2.45, 2, "#c9cccd", "#5f7f8a", sash="silver") for k in range(m)]; v.b(v.L * .5 - .55, v.L * .5 + .55, .05, 2.2, .05, .09, "#3a3f46", skip="b"); v.b(v.L * .5 + .8, v.L * .5 + 1.4, 1.5, 2.1, .0, .06, "#2456b0", skip="b"); v.lt(v.L * .5 + 1.1, 1.8, .52, .2, "화장실", "#2456b0", "#eceef2", z=.065)
+        v.b(-.02, v.L + .02, .0, .5, .0, .05, "#9a9d9e", skip="b"); v.b(-.02, v.L + .02, 2.75, 2.95, .0, .06, "#3f7fb0", skip="b"); u = float((np.array(GW.WCD) - v.uv(0, 0)) @ (np.array(v.uv(1, 0)) - v.uv(0, 0))); dr = 0 < u < v.L and math.dist(GW.WCD, v.uv(u, 0)) < 1.2 and v.L > 6      # 들머리는 차가 서지 않는 이 한 곳
+        if v.L > 3.4: m = max(1, int(v.L / 3.2)); W_ = v.L / m; [win(v, c - .65, c + .65, 1.75, 2.45, 2, "#c9cccd", "#5f7f8a", sash="silver") for c in (W_ * (k + .5) for k in range(m)) if not (dr and abs(c - u) < 2.3)]
+        if dr: v.b(u - .95, u + .95, .0, 2.3, .02, .07, "#aeb4b6", skip="b"); v.b(u - .85, u - .03, .05, 2.2, .07, .1, "#5f7f8a", skip="b"); v.b(u + .03, u + .85, .05, 2.2, .07, .1, "#5f7f8a", skip="b"); [v.b(a, a + .05, .9, 1.3, .1, .15, "#d9dcdc", skip="") for a in (u - .2, u + .15)]; v.b(u - 1.4, u + 1.4, 2.42, 2.56, .0, 1.35, "#e6e8e6", skip=""); v.b(u - 1.4, u + 1.4, .0, .05, .0, 1.3, "#b9bbb6", skip=""); v.b(u + 1.15, u + 1.75, 1.45, 2.05, .0, .06, "#2456b0", skip="b"); v.lt(u + 1.45, 1.75, .52, .2, "화장실", "#2456b0", "#eceef2", z=.065)
 def stage(h):
     """학무대: 바다로 내민 둥근 마당, 깃털처럼 선 흰 판 여덟과 지붕, 지붕 위 학, 둥근 나무 무대, 객석을 덮은 흰 막 (하늘사진과 공연장 사진들)"""
     W, G_, D = h.W, h.W.G, h.W.D; x, z, R = GW.STAGE; y = Y0 + .03; sea = Pg([(-1000, 440)] + GW.SEA + [(-1000, 690)]).buffer(0); nose = Pg([(x + R * math.cos(t), z + R * math.sin(t)) for t in np.linspace(0, 6.2832, 49)]).exterior.coords; wt = M("#e9eae6", "plain")
