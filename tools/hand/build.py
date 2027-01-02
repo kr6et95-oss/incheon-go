@@ -12,3 +12,4 @@ def all_(s):
 if __name__ == "__main__":
     s = sys.argv[1]; out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(handkit.TOOLS, "..", "assets", "walk", f"{s}-hand.glb")
     handkit.save(out, f"{s} hand", all_(s), os.path.join(handkit.HERE, f"rim_{s}.npz"))
+    import shop_inside; shop_inside.main(out, False)                     # 가게 속을 간판·건물 자료의 업종에 맞게

@@ -268,6 +268,7 @@
     beam(t) { tone(400, t, { dur: 0.35, type: "sine", gain: 0.14, glideTo: 1200 }); noise(t, { dur: 0.3, gain: 0.05, freq: 5000, type: "highpass" }); },
     crash(t) { noise(t, { dur: 0.5, gain: 0.3, freq: 300, q: 0.5, type: "lowpass" }); tone(110, t, { dur: 0.4, type: "sine", gain: 0.2, glideTo: 55 }); },
     chime(t) { [76, 72, 74, 67].forEach((n, i) => bell(midi(n), t + i * 0.36, { dur: 1.1, gain: 0.09, bus: sfxBus, pan: 0, ratio: 2, index: 0.7 })); },   // 열차 안내 방송 딩동댕동
+    doorbell(t, { gain = .6, pan = 0 } = {}) { [[90, 0], [94, .09], [90, .2]].forEach(([n, d]) => bell(midi(n), t + d, { dur: 0.5, gain: 0.045 * gain, bus: sfxBus, pan, ratio: 3.01, index: 0.7 })); },   // 가게 문에 달린 종
     tick(t) { tone(1500, t, { dur: 0.03, type: "square", gain: 0.03 }); },
     ember(t) {
       pad([midi(57), midi(64), midi(69)], t, 3.2, 0.045, sfxBus);

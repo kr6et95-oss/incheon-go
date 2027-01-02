@@ -1,0 +1,6 @@
+// 가게 속 그림판 뽑기: node tools/shopart/make.mjs → assets/walk/shops.webp(2048) · shops-lite.webp(1024, 폰)   (playwright 가 있는 곳에서)
+import fs from "fs"; import path from "path"; import { createRequire } from "module";
+const here = path.dirname(new URL(import.meta.url).pathname), root = path.join(here, "../.."), req = createRequire(process.env.PW || "/opt/npm-tools/node_modules/playwright/package.json"), { chromium } = req("playwright");
+const b = await chromium.launch({ executablePath: process.env.CHROME || "/usr/bin/google-chrome", args: ["--no-sandbox"] }), p = await b.newPage(); await p.addScriptTag({ path: path.join(here, "draw.js") });
+const o = await p.evaluate(async () => { const c = makeShopArt(), half = document.createElement("canvas"); half.width = half.height = 1024; const g = half.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(c, 0, 0, 1024, 1024); return [c.toDataURL("image/webp", .86), half.toDataURL("image/webp", .84), c.toDataURL("image/png")]; });
+["assets/walk/shops.webp", "assets/walk/shops-lite.webp"].forEach((f, i) => { const d = Buffer.from(o[i].split(",")[1], "base64"); fs.writeFileSync(path.join(root, f), d); console.log(f, Math.round(d.length / 1024), "KB"); }); if (process.env.PNG) fs.writeFileSync(process.env.PNG, Buffer.from(o[2].split(",")[1], "base64")); await b.close();

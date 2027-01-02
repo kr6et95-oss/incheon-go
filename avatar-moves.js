@@ -43,7 +43,7 @@ export function stopMove(av) { const u = av?.userData; if (u?.move) u.move.dur =
 export function applyMove(av, t, calm) {
   const u = av.userData, V = u.move; if (!V) return; V.t = t - V.t0;
   if (V.t >= V.dur || V.t < -0.5) { u.move = null; u.mood?.(null); u.arms.forEach((a) => { a.scale.y = 1; a.rotation.y = 0; }); return; }
-  const free = !u.cfg?.hand, P = POSE[V.id](max(0, V.t), free), w = sm(0, 0.2, V.t) * (1 - sm(V.dur - 0.28, V.dur, V.t)), stand = w * (1 - u.walk) * (1 - u.sit), torso = w * (1 - 0.6 * u.walk), K = calm ? 0 : 1;   // '동작 줄이기'에서는 뛰거나 흔들지 않고 팔과 표정만
+  const free = !(u.cfg?.hand || u.full), P = POSE[V.id](max(0, V.t), free), w = sm(0, 0.2, V.t) * (1 - sm(V.dur - 0.28, V.dur, V.t)), stand = w * (1 - u.walk) * (1 - u.sit), torso = w * (1 - 0.6 * u.walk), K = calm ? 0 : 1;   // '동작 줄이기'에서는 뛰거나 흔들지 않고 팔과 표정만
   P.h.forEach((p, i) => { if (p) reach(u.arms[i], u.elbows[i], i ? 1 : -1, p, P.up || 1, w); });
   if (P.fist && u.hands) for (const h of u.hands) if (w > 0.4 && (free ? h.o.parent === u.elbows[1] : h.o.parent === u.elbows[0])) { h.o.geometry = h.fist; u.fistOn = true; }
   // 엉덩이를 축으로 숙이고 기울여요

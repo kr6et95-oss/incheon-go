@@ -9,7 +9,7 @@ import { makeGait } from "./gait.js?v=20261224-w348";
 import { fit, FACE, SHOE, PIN, EYE, hand as handGeo, locks, hasLocks, rollCuff, hem, band, upperBare, foreBare, halo, pinLevel, fitY, SIZE, HIPY, ANKLE, HEEL, BALL } from "./avatar-keeper.js?v=20270101-w452";
 import { CUT, PRINT, PROF, CREASE, swayable, shine, swing, folds, crease, hoops, plate, seam, braid, daenggi, tail, bend, armLine, puffOut, inkOn } from "./avatar-wear.js?v=20270101-w455";
 import * as SC from "./avatar-sculpt.js?v=20270101-w454";
-import { MOVES, EMOTES, IDLE, startMove, stopMove, applyMove } from "./avatar-moves.js?v=20270101-w447";
+import { MOVES, EMOTES, IDLE, startMove, stopMove, applyMove } from "./avatar-moves.js?v=20270102-w484";
 export { MOVES, EMOTES, IDLE, startMove, stopMove };
 
 export const AV_VER = "1";
