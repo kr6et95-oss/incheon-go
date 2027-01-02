@@ -8,7 +8,7 @@ import glbkit
 from glbkit import hexcol, tagged, tags_of
 
 MAT = dict(rock=96, heap=97, asph=98, asph2=99, leafy=100, brick=101, rust=102, slate=103, ashlar=104, panel=105, terrazzo=106, tile=107, bpave=108, slab=109, wood=110, stucco=111, dome=112,
-           step=113, rubble=114, tiles=115, plain=116, hwood=117, rstep=118, rib=119, far=120, stone=121, vpanel=122, turf=123, spanel=124, gtile=125, rtile=126, gabion=127, knob=94, pbrick=95, fgran=76, otile=85, stile=84, dia=83, gran=82, cobp=81, sqslab=80, rslab=79, unip=78, sq30=77)
+           step=113, rubble=114, tiles=115, plain=116, hwood=117, rstep=118, rib=119, far=120, stone=121, vpanel=122, turf=123, spanel=124, gtile=125, rtile=126, gabion=127, knob=94, pbrick=95, fgran=76, otile=85, stile=84, dia=83, gran=82, cobp=81, sqslab=80, rslab=79, unip=78, sq30=77, wpanel=128)
 
 
 def M(col, mat):

@@ -453,7 +453,7 @@ if (mt == 87 || mt == 88) {                                                     
   diffuseColor.a = opacity; float fc_ = abs(dot(sightNormal / max(length(sightNormal), 1.e-10), normalize(cameraPosition - vWalkPos))), fk_ = smoothstep(.90, .70, fc_), fl_ = diffuseColor.r;
   diffuseColor.rgb = fl_ * (mt == 87 ? mix(vec3(.05, .80, .62), vec3(.05, .30, .82), fk_) : mix(mix(vec3(.86, .50, .37), vec3(.50, .80, .08), smoothstep(.88, .78, fc_)), vec3(.13, .76, .30), smoothstep(.70, .50, fc_)));
 }
-if ((mt > 95 && mt < 128) || mt == 76 || mt == 77 || mt == 78 || mt == 79 || mt == 80 || mt == 81 || mt == 84 || mt == 85) {
+if ((mt > 95 && mt < 129) || mt == 76 || mt == 77 || mt == 78 || mt == 79 || mt == 80 || mt == 81 || mt == 84 || mt == 85) {
   diffuseColor.a = opacity;
   vec3 n_ = sightNormal / max(length(sightNormal), 1.e-10), ink = diffuseColor.rgb, p3 = vWalkPos, c_ = ink;
   float an = atan(n_.z, n_.x), a8 = floor(an / .7853982 + .5) * .7853982, ar = floor((an - .3503) / 1.5707963 + .5) * 1.5707963 + .3503, dir = abs(an - a8) < abs(an - ar) ? a8 : ar;
@@ -579,6 +579,9 @@ ${LOW_POWER ? `    wxTurf = 1.;
     c_ *= mix(1., mt == 127 ? .24 : mt == 114 ? .42 : .60, SEEN(.12) * (1. - smoothstep(.004, (knob_ ? .019 : .011) + px * .6, e_))); if (knob_) { c_ *= mix(1., .62, SEEN(.10) * (1. - smoothstep(.010, .022, e_))); c_ *= 1. + SEEN(.06) * ((portNoise(w * 26. + h * 40.) - .5) * .62 + (portNoise(w * 71.) - .5) * .28); c_ = mix(c_, c_ * vec3(.40, .40, .41), .62 * smoothstep(.55, .86, portNoise(vec2(w.x * .55, w.y * .9) + 13.) * .75 + portNoise(w * 5.3) * .35)); } c_ *= 1. + SEEN(.12) * .12 * (smoothstep(.0, .05, e_) - .6);
     c_ *= (.84 + .32 * big) * (1. + SEEN(.03) * ((portNoise(w * 41.) - .5) * .26 + (portNoise(w * 17. + 7.) - .5) * .18));
     c_ = mix(c_, c_ * vec3(.80, .68, .48), (knob_ ? .22 : gran_ ? .34 : .55) * smoothstep(.52, .78, portNoise(vec2(w.x * 1.1, w.y * .5) + 40.)));                // 누런 물때
+  } else if (mt == 128) {                                              // 128 흰 쇠판 벽(국립인천해양박물관): 1.25 × 1.02 m 판, 가는 줄눈, 드문드문 조금 짙은 판
+    if (up_) w = p3.xz; vec2 sz = up_ ? vec2(1.2) : vec2(1.25, 1.02), g = w / sz, id = floor(g), f = fract(g), d = min(f, 1. - f) * sz; float h = portHash(id), k = SEEN(.55);
+    c_ *= 1. + k * (h - .5) * .035 - k * .055 * step(.86, portHash(id + 7.)); c_ *= 1. - k * .24 * (1. - smoothstep(.006, .013 + px * .7, min(d.x, d.y))); c_ *= (.965 + .07 * big) * (1. + SEEN(.02) * (portNoise(w * 60.) - .5) * .05);
   } else if (mt == 105 || mt == 107 || mt == 122 || mt == 124 || mt == 125 || mt == 126) {                     // 105 화강석 판벽 0.8 × 1.05 m(줄 맞춤) · 107 흰 작은 타일 · 122 좁고 긴 세로 판(가로줄 없음) · 124 네모 돌판 .50 × .47 · 125 잿빛 네모 타일 · 126 크림빛 긴 줄 타일
     if (up_) w = vec2(dot(p3.xz, vec2(.6828, .7306)), dot(p3.xz, vec2(-.7306, .6828)));      // 누운 면(천장판): 벽 방향을 물을 수 없어 금이 점선처럼 부서졌어요 → 동인천역 방향의 60 cm 네모판
     vec2 sz = up_ && mt == 105 ? vec2(.60) : mt == 105 ? vec2(.80, 1.05) : mt == 122 ? vec2(.62, 40.) : mt == 124 ? vec2(.50, .47) : mt == 125 ? vec2(.30, .33) : mt == 126 ? vec2(.34, .085) : vec2(.20, .10), g = (mt == 122 ? vec2(w.x, w.y + 20.) : w) / sz; if (mt == 126) g.x += .5 * mod(floor(g.y), 2.); vec2 id = floor(g), f = fract(g), d = min(f, 1. - f) * sz;
@@ -1514,7 +1517,7 @@ vec3 CustomToneMapping( vec3 color ) {
   michuShadow = new THREE.Mesh(new THREE.CircleGeometry(0.8, 32), new THREE.MeshBasicMaterial({
     map: radialTexture([[0, "rgba(20,30,20,.45)"], [1, "rgba(20,30,20,0)"]]), transparent: true, depthWrite: false }));
   michuShadow.rotation.x = -Math.PI / 2; scene.add(michuShadow);
-  michuGlow = new THREE.PointLight(0xffc860, LOW_POWER ? 0 : 6, 7, 1.6); michuGlow.position.y = 0.55; michu.add(michuGlow);
+  michuGlow = new THREE.PointLight(0xffc860, LOW_POWER ? 0 : 6, 7, 1.6); michuGlow.position.y = 0.55; scene.add(michuGlow);   // 등불은 미추 몸에 달지 않고 따라다니게 해요: 1인칭에서 미추를 숨길 때 등 수가 바뀌면 모든 재질의 셰이더를 새로 엮느라 화면이 몇 초 멈췄어요
   // 폰은 점광원을 못 켜서, 대신 발밑에 따뜻한 빛 웅덩이를 그려요(등불지기다운 빛 · 밤에 더 또렷)
   if (LOW_POWER) {
     michuPool = new THREE.Mesh(new THREE.CircleGeometry(1.2, 32), new THREE.MeshBasicMaterial({
@@ -7207,7 +7210,7 @@ function frame(now) {
   // 발밑 그림자·빛 웅덩이는 진짜 땅 높이(me.h)에: 내려앉는 동안(me.vh) 같이 공중에 뜨지 않게, 빛 웅덩이는 밤에만
   michuShadow.scale.setScalar(1 - bob * 0.6);
   if (meAv.on) updateMyAv(t, dt, groundY, riding, bob, calm); else michuMove(t, calm);
-  michuGlow.intensity = LOW_POWER ? 0 : (5 + Math.sin(t * 3) * 1.2) * (1 + fun.night * 1.5);
+  michuGlow.intensity = LOW_POWER ? 0 : (5 + Math.sin(t * 3) * 1.2) * (1 + fun.night * 1.5) * (1 - Math.min(1, rail.fp / .6)); michuGlow.position.set(0, .55, 0).applyMatrix4(michu.matrixWorld);
   // 밤: 폰에서는 빛(PointLight)을 끄는 대신 몸이 스스로 은은하게 빛나요(검게 보이지 않게, 비용 거의 없음)
   if (fun.night !== michuNightK) {
     michuNightK = fun.night; const k = fun.night * (LOW_POWER ? 0.42 : 0.28);
