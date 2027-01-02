@@ -10,7 +10,8 @@ from glbread import read_triangles, raw
 from build import ZONES
 import still, drops, handkit
 from check_cars import nudged
-S = dict(baedari=dict(solid=["baedari", "baedari-town"], extra=["baedari-movers", "baedari-town"]), paeru=dict(solid=["chinatown", "chinatown-detail", "chinatown-detail-lite", "paeru-town"], extra=["chinatown-movers", "paeru-town"]), dapdong=dict(solid=["dapdong", "dapdong-town"], extra=["dapdong-movers", "dapdong-town"]))
+S = dict(baedari=dict(solid=["baedari", "baedari-town"], extra=["baedari-movers", "baedari-town"]), paeru=dict(solid=["chinatown", "chinatown-detail", "chinatown-detail-lite", "paeru-town"], extra=["chinatown-movers", "paeru-town"]), dapdong=dict(solid=["dapdong", "dapdong-town"], extra=["dapdong-movers", "dapdong-town"]), wolmi=dict(solid=["themepark", "wolmi-town"], extra=["themepark", "wolmi-town"]))      # 월미도: 동네 파일을 다섯 장면이 함께 써요(바닥 경계 줄도 장면마다)
+EDGES = dict(wolmi=["wolmi-theme-park", "wolmi-observatory", "wolmi-sea-train", "incheon-lock"])
 W = os.path.join(HERE, "..", "..", "assets", "walk")
 _n = os.path.join(HERE, "..", "data", "car_nudge.json"); NUDGE = json.load(open(_n)) if os.path.exists(_n) else {}      # 벽·차에 닿아 옮긴 차 (tools/check_cars.py)
 def zone(s): return unary_union([Polygon(importlib.import_module(m).ZONE) for m in ZONES[s]])
@@ -22,6 +23,7 @@ def extras(src, dst, Z, fix=None, ZG=None):
     if e.get("parked"): e["parked"] = drop(e["parked"], lambda q: I(q[0], q[2]), "차")
     if e.get("parked"): nudged(e, NUDGE)
     if e.get("woodland"): e["woodland"] = drop(e["woodland"], lambda q: I(q[0], q[2]), "숲")
+    if e.get("people") and isinstance(e["people"], list): e["people"] = drop(e["people"], lambda q: I(q[1], q[3]), "사람")
     for k, v in (e.get("foliage") or {}).items():
         if isinstance(v, list): e["foliage"][k] = drop(v, lambda q: I(q[0], q[2]), "나무")
     for k, v in ((e.get("night") or {}).get("glow") or {}).items(): e["night"]["glow"][k] = drop(v, lambda q: IG(q[0], q[2]), "불빛")
@@ -109,6 +111,7 @@ def carve(P, C, nm, N, V):
                 if L > 1e-4: out.append(np.r_[t.ravel(), C[i].astype(float).mean(0), float(abs(n[1]) < .5 * L)])
     return dead, out
 def main(s, base):
+    if s == "wolmi": handkit.GOV_ = []                                          # 월미도 좌표로 옮긴 건물 자료는 없어요
     Z = zone(s); shapely.prepare(Z); zb = Z.boundary; shapely.prepare(zb); rim = []; stood = []; low_, off_ = [], []; mo = next(p for p in ("/home/claude/mo/package.json", "/home/claude/gt/package.json") if os.path.exists(p))
     for f in S[s]["solid"]:
         src, dst = os.path.join(base, f + ".glb"), os.path.join(W, f + ".glb"); shutil.copy(src, dst); P, C, G, N, nm, _ = read_triangles(src); folk = [(v, still.body(P, v)[0]) for v in still.find(P, C)]; b = unary_union([Z] + [Polygon(q_) for m_ in ZONES[s] for q_, _ in getattr(importlib.import_module(m_), "GONE", ())]).bounds; lo, hi = P.min(1), P.max(1); m = (lo[:, 0] < b[2]) & (hi[:, 0] > b[0]) & (lo[:, 2] < b[3]) & (hi[:, 2] > b[1])
@@ -203,8 +206,11 @@ def main(s, base):
     for f in S[s]["extra"]: extras(os.path.join(W if f in S[s]["solid"] else base, f + ".glb"), os.path.join(W, f + ".glb"), Z, fx if "movers" in f else None, unary_union([Z, ZK] + [Polygon(q_) for m_ in ZONES[s] for q_, _ in getattr(importlib.import_module(m_), "GONE", ())]))
     # 옛 바닥 경계 줄과 덮개(도려낸 자리의 것도 걷어요)
     ZE = unary_union([Z] + [Polygon(q_).buffer(.06) for q_, *_ in TRIMS.get(s, ())]); shapely.prepare(ZE)
+    if s in EDGES: [edges_(os.path.join(base, f"edges_{q}.json"), os.path.join(W, "edges", f"{q}.json"), Z, ZE) for q in EDGES[s]]; return
     if not os.path.exists(os.path.join(base, "edges.json")): print("바닥 경계 줄 없음"); return               # 배다리 장면에는 옛 바닥 경계 줄이 없어요
-    J = json.load(open(os.path.join(base, "edges.json"))); k2, n2, p2, b2 = [], [], [], []; o = h = 0; gone = 0
+    edges_(os.path.join(base, "edges.json"), os.path.join(W, "edges", f"{s}.json"), Z, ZE)
+def edges_(src, dst, Z, ZE):
+    J = json.load(open(src)); k2, n2, p2, b2 = [], [], [], []; o = h = 0; gone = 0
     for k, n in zip(J["k"], J["n"]):
         a = np.array(J["p"][o * 4:(o + n) * 4]).reshape(-1, 4); o += n; bl = k[0] in (4, 5); H = J["b"][h * 4:(h + n) * 4] if bl else None; h += n if bl else 0; X = a.cumsum(0) * [.01, .01, .002, .002]; i = shapely.contains_xy(ZE, X[:, 0], X[:, 1])
         if not i.any(): k2.append(k); n2.append(n); p2 += a.ravel().tolist(); bl and b2.extend(H); continue
@@ -219,7 +225,7 @@ def main(s, base):
     for q in J["q"]:
         t = np.array(q[4:]).reshape(-1, 3).cumsum(0).reshape(-1, 3, 3); m = (t * [.01, .002, .01]).mean(1); i = shapely.contains_xy(ZE, m[:, 0], m[:, 2]); g2 += int(i.sum()); t = t[~i]
         if len(t): v = t.reshape(-1, 3); q2.append([*map(int, q[:4]), *v[0].tolist(), *np.diff(v, axis=0).ravel().tolist()])
-    w2 = [q for q in J["w"] if not Z.contains(Point((q[0] + q[2]) / 200, (q[1] + q[3]) / 200))]; J.update(k=k2, n=n2, p=p2, b=b2, q=q2, w=w2); json.dump(J, open(os.path.join(W, "edges", f"{s}.json"), "w"), separators=(",", ":")); print("경계 줄", gone, "덮개 세모", g2, "막은 자리", len(J["w"]))
+    w2 = [q for q in J["w"] if not Z.contains(Point((q[0] + q[2]) / 200, (q[1] + q[3]) / 200))]; J.update(k=k2, n=n2, p=p2, b=b2, q=q2, w=w2); json.dump(J, open(dst, "w"), separators=(",", ":")); print("경계 줄", gone, "덮개 세모", g2, "막은 자리", len(J["w"]))
 def inside_(s):
     """다시 걷어 낸 동네 모형의 가게 속을 간판·업종에 맞게(모르는 칸은 비워 둬요: tools/shop_inside.py)"""
     import shop_inside; [shop_inside.main(os.path.join(W, f + ".glb"), False) for f in S[s]["solid"] if f.endswith("-town")]

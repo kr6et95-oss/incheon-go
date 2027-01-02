@@ -2812,7 +2812,8 @@ function neighborSpots(def, spots = {}) {
     .map(({ e, n }) => {
       const base = e.baseSpot && spots?.[e.baseSpot];
       return {
-        def: n, pool: e.pool, sink: e.sink || 0, solid: !!e.solid, clear: !!e.clear, dry: !!e.dry, clipR: e.clipR || 0,   // clipR: 모형의 땅을 가운데 이만큼(m)만 남겨요 · clear: 멀어도 안개에 묻지 않게 · dry: 모형에 붙은 물판은 빼기(장면의 바다가 대신해요)
+        def: e.url ? { ...n, model: { ...n.model, url: e.url, map: null } } : n,   // url: 지도 모형 대신 세울 모형(땅과 건물은 장면이 이미 그린 곳)
+        pool: e.pool, sink: e.sink || 0, solid: !!e.solid, clear: !!e.clear, dry: !!e.dry, clipR: e.clipR || 0,   // clipR: 모형의 땅을 가운데 이만큼(m)만 남겨요 · clear: 멀어도 안개에 묻지 않게 · dry: 모형에 붙은 물판은 빼기(장면의 바다가 대신해요)
         x: base?.[0] ?? e.at?.[0] ?? (n.center[0] - lon0) * kx,
         z: base?.[2] ?? e.at?.[1] ?? -(n.center[1] - lat0) * ky,
         lift: base ? base[1] + 0.25 : e.lift || 0,
@@ -4787,7 +4788,7 @@ const ARRIVE = {
   "art-platform": { at: [128.3, 255.7, 0.4], look: [168.3, 274.1], pitch: 0.1, dist: 10 },
   "wolmi-observatory": { at: [-83, 756, 98], look: [-70, 746.5], pitch: -0.1, dist: 7 },
   "wolmi-sea-train": { at: [-46.4, -8.6, 0], look: [-20, 6], pitch: -0.05, dist: 7.5 },
-  "wolmi-theme-park": { at: [-820.8, 573.5, 0], look: [-843, 547], pitch: 0.02, dist: 8 },
+  "wolmi-theme-park": { at: [-889, 585, 0.3], look: [-872, 563], pitch: -0.06, dist: 8 },
   "camp-market": { at: [0.6, 94, 0], look: [0.3, 60], pitch: 0.06, dist: 9 },
   "incheon-dohobu": { at: [-3, 72.6, 0.3], look: [4, 48], pitch: 0.08, dist: 8 },
   "incheon-hyanggyo": { at: [-42.2, 64.4, 0.2], look: [-43, 40], pitch: 0.08, dist: 7 },
@@ -4816,7 +4817,7 @@ let quests = null;
 async function openQuests() {
   const seq = fieldSeq, w = world; if (!w?.grid || /[?&]noquest/.test(location.search)) return;
   try {
-    const M = await import("./walk-quests.js?v=20270102-w463"); if (seq !== fieldSeq || world !== w) return;
+    const M = await import("./walk-quests.js?v=20270102-w473"); if (seq !== fieldSeq || world !== w) return;
     const q = await M.setupQuests({ scene: w.id, root: w.root, grid: w.grid, me, view, camera, wrap: ui.wrap, low: LOW_POWER, face: { buildNpc, animateAvatar, startMove, npcLod, lodFor }, walkTo: (x, z, y) => { walkTo(x, z, false, y); showGoalMark(new THREE.Vector3(x, y, z)); }, hint: setHint, quiet: () => ui.hint.classList.add("faded"), toast, sound, wave: (i = 6) => doMove(i), hide: () => { michu.visible = michuShadow.visible = false; if (meAv.av) meAv.av.visible = false; }, busy: () => !!(fun.ride || fun.plan || fun.hop || coach || !ui.card.hidden || !ui.loading.hidden || document.body.classList.contains("av-editing")) });
     if (seq !== fieldSeq || world !== w) { q?.free(); return; } quests = q;
   } catch (e) { console.warn("이웃의 부탁을 불러오지 못했어요", e); }

@@ -18,7 +18,7 @@ S = {
     "central-park": dict(first="gtower", town="songdo"), "munhaksan": dict(first="munhaksan", town="munhak"), "dapdong": dict(first="dapdong", town="dapdong"),
     "baedari": dict(first="dongincheon-station", town="baedari"), "naedong-anglican": dict(first="naedong-anglican", town="naedong"), "sinheung-school": dict(first="sinheung-school", town="sinheung"),
     "gwangseongbo": dict(first="gwangseongbo", town="gwangseong"), "jeondeungsa": dict(first="jeondeungsa", town="jeondeung"), "goryeogung": dict(first="goryeogung", town="ganghwa"),
-    "wolmi-observatory": dict(first="wolmi-observatory", town="wolmi"), "wolmi-sea-train": dict(first="wolmi-sea-train", town="wolmi"), "wolmi-theme-park": dict(first="wolmi-theme-park", town="wolmi"), "incheon-lock": dict(first="incheon-lock", town="wolmi"), "emigration-museum": dict(first="emigration-museum", town="wolmi"),
+    "wolmi-observatory": dict(first="wolmi-observatory", town="wolmi"), "wolmi-sea-train": dict(first="wolmi-sea-train", town="wolmi"), "wolmi-theme-park": dict(first="wolmi-theme-park", town="wolmi", keep=False), "incheon-lock": dict(first="incheon-lock", town="wolmi"), "emigration-museum": dict(first="emigration-museum", town="wolmi"),
     "camp-market": dict(first="camp-market", town="camp"), "incheon-dohobu": dict(first="incheon-dohobu", town="dohobu"), "yeonmudang": dict(first="yeonmudang", town="yeonmudang"), "sorae-port": dict(first="sorae-port", town="sorae"), "ara-waterway": dict(first="ara-waterway", town="ara"),
 }
 CFG = os.path.join(HERE, "data", "gates_open.json")   # 장면마다 손으로 정한 열 곳·이을 길·막을 곳
