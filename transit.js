@@ -515,7 +515,7 @@
   // ── 역 안 걷기(전철): 타기 전에는 출구 → 개찰구 → 승강장, 내린 뒤에는 승강장 → 개찰구 → 출구. 갈아타는 역에는 통로가 있어요 ──────────
   let xferWalk = false;   // '갈아타는 곳' 통로로 걸어온 다음 탈 때: 개찰구 없이 통로 끝에서 시작해요
   let handLook = null;   // 개찰구에서 카드를 대는 손: 내 아바타의 피부색과 윗옷 색
-  const loadLook = () => import("./avatar.js?v=20270102-w484").then((A) => { const c = A.decode(A.myAvatar().code) || A.DEFAULT; handLook = { skin: A.SKIN[c.skin], top: [2, 6, 8].includes(c.top) ? "#f2f3f3" : c.top === 12 ? "#f7f0dd" : A.PAL[c.topColor] }; }).catch(() => { /* 기본 색으로 */ });
+  const loadLook = () => import("./avatar.js?v=20270102-w485").then((A) => { const c = A.decode(A.myAvatar().code) || A.DEFAULT; handLook = { skin: A.SKIN[c.skin], top: [2, 6, 8].includes(c.top) ? "#f2f3f3" : c.top === 12 ? "#f7f0dd" : A.PAL[c.topColor] }; }).catch(() => { /* 기본 색으로 */ });
   const loadStation = () => (loadSound(), import(`./transit-cabin.js?v=${VER}`)).then(() => Promise.all([import(`./transit-station.js?v=${VER}`), loadLook()]));
   const styleOf = (l) => (l.id === "incheon1" ? "icn1" : l.id === "incheon2" ? "icn2" : "metro");
   // 내 교통카드: 잔액은 이 기기에 적어 둬요. 요금은 고른 학년에 맞춰(초등 = 어린이, 중·고 = 청소년) 빠져요.
@@ -867,7 +867,7 @@
       window.IncheonCabin.setGeo?.(P, R.s, h); window.IncheonCabin.setRoad(pts, s0, R.lanes || 2, R.tunnels, R.bridges);
     }
     if (R.kind === "bus" && window.IncheonCabin?.setEnv) {   // 버스: 가까운 정류장에 쉘터와 기다리는 사람
-      let st = null, best = 130; R.stops.forEach((sp, k) => { const d = Math.abs(sp.s - R.s); if (d < best) { best = d; st = { dz: sp.s - R.s, name: sp.name, next: R.stops[k + 1]?.name || "종점", ref: `${R.src.ref}번`, color: R.color, bus: true, get buses() { return [R.src.ref, ...busesAt(sp.at || trackAt(R.tr, sp.s), R.src).map((b) => b.ref)]; } }; } }); window.IncheonCabin.setBell?.(R.bell);
+      let st = null, best = 130; R.stops.forEach((sp, k) => { const d = Math.abs(sp.s - R.s); if (d < best) { best = d; st = { dz: sp.s - R.s, name: sp.name, next: R.stops[k + 1]?.name || "종점", ref: `${R.src.ref}번`, color: R.color, bus: true, leaving: k === 0, get buses() { return [R.src.ref, ...busesAt(sp.at || trackAt(R.tr, sp.s), R.src).map((b) => b.ref)]; } }; } }); window.IncheonCabin.setBell?.(R.bell);
       window.IncheonCabin.setEnv(false, R.v * dt, st, doorsOpen(R)); window.IncheonCabin.setLight?.(R.dwell > 0 ? null : R.light);
     }
     if (R.tick % 12 === 1) { window.IncheonCabin?.setSun?.(R.heading ?? 0); const b = $('[data-ride="cab"]', rideEl), has = Boolean(window.IncheonCabin?.rail?.()); if (b && b.hidden === has) { b.hidden = !has; if (!has) cabView(false); } if (window.IncheonCabin?.cab?.() && (R.out || R.arrived && R.i - 1 === R.goal || Math.hypot(R.joy.x, R.joy.y) > .3)) cabView(false); }

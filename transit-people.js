@@ -3,7 +3,7 @@
 //   숨쉬기·두리번거리기·손짓은 셰이더가 만들어서 아무도 굳어 있지 않아요. 걷는 사람은 뼈대를 움직여요(걸음은 gait.js). 내 손만 따로 빚은 모형(hand.bin)이에요.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { buildNpc, buildNpcStatic, npcCfg, npcLod, poseWalk, strideOf, folkPatch, FOLK_NOW, folkReady, DEFAULT, PAL, HAIR_COL, SKIN } from "./avatar.js?v=20270102-w484";
+import { buildNpc, buildNpcStatic, npcCfg, npcLod, poseWalk, poseSeat, strideOf, folkPatch, FOLK_NOW, folkReady, DEFAULT, PAL, HAIR_COL, SKIN } from "./avatar.js?v=20270102-w485";
 const V = new URL(import.meta.url).search, D = new Map();
 try {
   const buf = await (await fetch(new URL(`./data/hand.bin${V}`, import.meta.url), { signal: AbortSignal.timeout?.(20000) })).arrayBuffer(), n = new DataView(buf).getUint32(4, true), o = 8 + n;
@@ -96,15 +96,19 @@ export function sitters(seats, fill, seed, ok = null) {
 }
 // ── 걷는 사람 ──
 const STROLL = [];
+/** 걷는 사람의 재질을 처음 것으로 되돌려요(차 안과 승강장은 조명이 달라서, 드나들 때 그 자리의 조명을 다시 입혀요) */
+export const plainWalk = (W) => { W.ms.forEach((m, i) => { if (m) m.material = walkMat[i]; }); return W.o; };
 export function walker(parent, seed) {
   const o = new THREE.Group(); parent.add(o); const r = rnd(seed); if (!STROLL.length) { let q = 20261228; const rr = () => { q = (q * 1664525 + 1013904223) >>> 0; return q / 4294967296; }; for (let k = 0; k < (COARSE ? 5 : 9); k++) STROLL.push([{ ...npcCfg(rr), hand: 0 }, k % 4 !== 2]); }
   const [cfg, adult] = STROLL[Math.abs(Math.round(seed * 7 + seed / 13)) % STROLL.length]; let av; try { av = buildNpc(cfg, adult); } catch (e) { console.warn("걷는 사람을 만들지 못했어요:", e); return { o, stride: 1.3, step() {}, rest() {} }; }
   const S = adult ? STAND * (.96 + r(9) * .08) : 1.2, L = av.userData.lod, V3 = new THREE.Vector3(); av.getObjectByName("avatar-shadow")?.removeFromParent(); o.add(av); o.scale.setScalar(S);
   const W = { o, stride: strideOf(av) * S, k: 0, a: r(3) * 6, at: 0,   // 한 바퀴(두 걸음) 길이(m): 이만큼 나아갈 때 a 가 2π 만큼 커지면 발이 미끄러지지 않아요
     /** a: 걸음 자리(라디안), k: 걷는 정도 0~1, st: 계단 { t, h, up, d 계단을 따라 간 거리(m), m 섞는 정도 0~1 } */
-    step(a, k = 1, st = null) { const t = now(); poseWalk(av, t, Math.min(.1, Math.max(0, t - W.at)), a, k, st, S); W.a = a; W.k = k; W.at = t; }, rest() { W.step(W.a, 0); } };
+    step(a, k = 1, st = null) { const t = now(); poseWalk(av, t, Math.min(.1, Math.max(0, t - W.at)), a, k, st, S); W.a = a; W.k = k; W.at = t; }, rest() { W.step(W.a, 0); },
+    /** 앉고 일어서기: q 0 서 있음 → 1 앉음. 앉은 사람은 굳혀 둔 손님과 같은 크기예요. 돌려주는 값: 몸의 원점을 앉는 면에서 얼마나 내려야 하는지(m) */
+    sit(q) { poseSeat(av, now(), q, adult, LEG); W.q = q; W.k = 0; W.at = now(); const s = S * (1 + (SEAT / STAND - 1) * q); o.scale.setScalar(s); return (wear(adult ? 0 : 2)?.seat?.seatY ?? .3) * s; }, q: 0, ms: L.ms, adult, seed };
   // 멈춰 선 동안에도 숨 쉬고 둘러봐요. 멀면 세모가 적은 몸으로
-  const idle = (_r, _s, cam) => { const t = now(); if (W.k <= .01 && t - W.at > .02) W.step(W.a, 0); const d = V3.setFromMatrixPosition(o.matrixWorld).distanceTo(cam.position), l = L.lv, lv = d > 15 + (l > 1 ? -1.5 : 1.5) ? 2 : COARSE || d > 3.4 + (l > 0 ? -.5 : .5) ? 1 : 0; npcLod(av, lv, t); };
+  const idle = (_r, _s, cam) => { const t = now(); if (W.k <= .01 && t - W.at > .02) { if (W.q > 0) { if (t - W.at > .045) W.sit(W.q); } else W.step(W.a, 0); } const d = V3.setFromMatrixPosition(o.matrixWorld).distanceTo(cam.position), l = L.lv, lv = d > 15 + (l > 1 ? -1.5 : 1.5) ? 2 : COARSE || d > 3.4 + (l > 0 ? -.5 : .5) ? 1 : 0; npcLod(av, lv, t); };
   L.ms.forEach((m, i) => { if (!m) return; m.material = walkMat[i]; m.castShadow = false; if (!i || !L.ms[0]) m.onBeforeRender = idle; });
   W.step(W.a, 0); return W;
 }

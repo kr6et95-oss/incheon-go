@@ -367,6 +367,12 @@ export function poseWalk(av, t, dt, a, k, st = null, S = 1) {
   const g = STAIR.get(key), W = G.walk, m = st.m, p = a / 6.283185307, ps = (st.d / S + g.x0 - st.t / S / 2) / g.stride, kw = u.kw * k, h1 = W.height(p, kw), hy = h1 * (1 - m) + g.height(ps, 1) * m, dy = hy - h1; u.body.position.y += dy; u.body.rotation.x += (st.up > 0 ? .11 : -.02) * m;
   for (let i = 0; i < 2; i++) { const l = W.leg(p + i * .5, kw, hy), q = g.leg(ps + i * .5, 1, hy), H = l.hip + (q.hip - l.hip) * m, N = l.knee + (q.knee - l.knee) * m, F = l.foot + (q.foot - l.foot) * m; u.legs[i].position.y += dy; u.legs[i].rotation.x = -H; u.knees[i].rotation.x = N; u.feet[i].rotation.x = H - N - F; }
 }
+/** 의자에 앉고 일어서기 — 차 안의 손님(transit-riders.js). q: 0 서 있음 → 1 앉음, legK: 종아리를 바닥에 닿게 늘리는 배수. 앉은 자세는 굳혀 둔 손님(buildNpcStatic 의 seat)과 같아요 */
+export function poseSeat(av, t, q, adult, legK = 1.25) {
+  const u = av.userData, lk = ((adult ? .251 : .2) * legK + .08 - ANKLE) / -u.feet[0].position.y, L = 1 + (lk - 1) * q, s = q * q * (3 - 2 * q); u.walk = 0; u.run = 0; u.sit = q; animateAvatar(av, t, 0, false, q > .5); u.sit = q;
+  for (let i = 0; i < 2; i++) { u.knees[i].scale.y = L; u.feet[i].scale.y = 1 / L; const a = u.arms[i].rotation, e = u.elbows[i].rotation, n = i ? 1 : -1; a.x += (-.33 - a.x) * s; a.z += (n * .1 - a.z) * s; e.x += (-.62 - e.x) * s; e.z = -n * .3 * s; }
+  const bx = Math.sin(q * Math.PI) * .42; u.body.rotation.x = bx; u.body.position.z = -u.hipY * Math.sin(bx); u.body.position.y += u.hipY * (1 - Math.cos(bx));   // 일어서고 앉을 때는 윗몸을 앞으로 숙여요
+}
 const lodSet = (L, lv, now) => {
   const T = L.t.low || (L.t.low = [L.hi, null, null, null]); if (T[lv]) return T[lv]; if (now - lodAt < .1 && now >= lodAt) return null; lodAt = now;
   try { T[lv] = L.t.make(LOD_CELL[lv]); } catch (e) { T[lv] = L.hi; console.warn(e); } return T[lv];
