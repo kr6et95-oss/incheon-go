@@ -88,6 +88,25 @@ export function lanternCfg(colorIdx = 5, teacher = false) {
     hair: 7, hairColor: [1, 0, 2, 1, 3, 0, 1, 2][i % 8], skin: [1, 0, 2, 3, 1, 4, 0, 2][i % 8], eyes: [0, 1, 2, 0, 3, 2, 1, 0][i % 8], mouth: [0, 1, 0, 3, 1, 0, 3, 1][i % 8] };
 }
 // 장면 속 사람(NPC) 꾸미기: rnd() 는 0~1. 어른·아이 모두 같은 몸에 크기만 달라요. 평범한 옷차림 위주
+/** 동네 사람의 모양들: 머리·윗옷·아래옷·모자·가방이 서로 겹치지 않게 고른 벌. [머리, 윗옷, 아래옷, 모자, 가방, 안경, 눈, 입, 신발, 머리색, 나이대(k 아이 a 어른 o 어르신)] — 옷·머리·살빛은 사람마다 따로 물들여요(npcDye) */
+const LOOKS = [
+  [0, 0, 4, 0, 0, 0, 0, 0, 10, 0, "a"], [2, 8, 2, 0, 3, 0, 3, 0, 13, 1, "a"], [10, 1, 0, 0, 1, 1, 0, 0, 12, 0, "a"], [6, 7, 0, 0, 0, 0, 1, 0, 7, 6, "o"], [4, 0, 6, 0, 0, 0, 2, 1, 0, 1, "k"], [7, 12, 1, 0, 0, 0, 0, 3, 10, 0, "a"],
+  [1, 5, 0, 1, 0, 0, 3, 0, 5, 0, "a"], [11, 0, 5, 0, 3, 0, 1, 0, 12, 2, "a"], [5, 1, 0, 0, 0, 2, 1, 0, 13, 6, "o"], [3, 2, 2, 0, 1, 0, 2, 0, 12, 0, "k"], [0, 7, 0, 5, 0, 1, 3, 0, 13, 6, "o"], [5, 8, 4, 0, 1, 0, 2, 1, 0, 0, "k"],
+  [3, 0, 1, 1, 0, 0, 0, 1, 10, 2, "a"], [10, 12, 4, 0, 3, 2, 3, 3, 10, 0, "a"], [1, 0, 2, 3, 0, 0, 1, 0, 14, 6, "o"], [2, 1, 0, 2, 0, 0, 0, 0, 10, 3, "a"], [7, 5, 1, 0, 1, 0, 0, 1, 6, 0, "k"], [6, 8, 2, 0, 3, 1, 3, 0, 13, 1, "a"],
+  [0, 2, 0, 0, 1, 1, 0, 0, 12, 0, "k"], [9, 6, 2, 0, 0, 0, 2, 0, 0, 1, "k"], [10, 7, 4, 0, 1, 0, 0, 0, 12, 2, "a"], [11, 1, 1, 0, 0, 3, 0, 0, 10, 4, "a"], [0, 8, 1, 1, 0, 0, 5, 1, 5, 2, "k"], [3, 7, 5, 0, 3, 0, 3, 0, 12, 0, "a"],
+  [5, 0, 6, 0, 0, 1, 1, 1, 10, 2, "a"], [7, 0, 0, 1, 3, 0, 5, 0, 13, 6, "o"], [1, 12, 5, 2, 1, 0, 2, 1, 9, 0, "k"], [2, 5, 4, 1, 1, 0, 3, 0, 10, 1, "a"], [6, 1, 6, 0, 0, 0, 0, 0, 10, 3, "a"], [0, 5, 0, 2, 0, 2, 1, 0, 12, 6, "o"],
+];
+export const npcLooks = (n = LOOKS.length) => LOOKS.slice(0, n).map(([hair, top, bottom, hat, back, glasses, eyes, mouth, shoes, hairColor, age], i) => ({ age, cfg: { ...DEFAULT, skin: 1, hair, top, bottom, hat, back, glasses, eyes, mouth, shoes, hairColor, topColor: (i * 7 + 5) % 16, bottomColor: [7, 12, 13, 11, 6, 15][i % 6], hatColor: (i * 5 + 1) % 16, backColor: (i * 3 + 2) % 16, hand: 0 } }));
+// 사람마다 다른 색: 거리에서 흔히 보는 차분한 옷빛 위주로, 가끔 또렷한 색
+const DYE_TOP = ["#e9e6dd", "#f4f1ea", "#2c2f38", "#3b4358", "#27304d", "#6f7f93", "#9fb4c7", "#c9d3d8", "#8c8f96", "#5b6b52", "#7d8a5a", "#b9a98c", "#d8c3a0", "#a67c52", "#7a4b36", "#b5533c", "#c8424a", "#8e2f3c", "#e08aa0", "#f0c4cc", "#d9a441", "#f2cf63", "#3f7d6b", "#7fb8a4", "#3e63dd", "#5d8fc9", "#8467a8", "#b9a3d0", "#e5784a", "#46a758"];
+const DYE_BOT = ["#27304d", "#1f2a3f", "#3a4a63", "#5a7090", "#7f93ac", "#2b2b30", "#3b3b42", "#5b5d64", "#8b8d98", "#6b5a44", "#8a7355", "#b9a582", "#d8cbb0", "#4f5a45", "#6b3a3a", "#e6e2d6"];
+const DYE_HAIR = ["#1d1817", "#2b2321", "#2b2321", "#3a2a22", "#4b3427", "#5f412c", "#7a5232", "#8a4a2c", "#b07a46"], DYE_GRAY = ["#80828c", "#a3a5ab", "#c4c5c8", "#dcdcdc", "#5c5d66"], DYE_SKIN = ["#fdd9c3", "#fdd5bd", "#f6cfae", "#f1c29c", "#e8b48f", "#dba580", "#c98e66", "#a06a46"];
+/** 그 사람만의 색 한 벌. rnd: 0~1, age: k · a · o */
+export function npcDye(rnd, age = "a") {
+  const p = (a) => a[Math.floor(rnd() * a.length) % a.length], h = (c) => new THREE.Color(c).getHex(), L = (c) => { const q = new THREE.Color(c), s = {}; q.getHSL(s); return s.l; }, far = (a, b) => { const x = new THREE.Color(a), y = new THREE.Color(b); return Math.abs(x.r - y.r) + Math.abs(x.g - y.g) + Math.abs(x.b - y.b); };
+  const top = p(DYE_TOP); let bot = p(DYE_BOT); for (let i = 0; i < 6 && far(top, bot) < .25; i++) bot = p(DYE_BOT); const skin = DYE_SKIN[Math.floor(rnd() ** 1.7 * DYE_SKIN.length)]; let hair = age === "o" ? p(DYE_GRAY) : p(DYE_HAIR); if (L(skin) < .5 && age !== "o") hair = DYE_HAIR[0]; let hat = p(DYE_TOP); for (let i = 0; i < 6 && far(hat, hair) < .2; i++) hat = p(DYE_TOP); let bag = p(rnd() < .6 ? DYE_BOT : DYE_TOP); for (let i = 0; i < 6 && far(bag, top) < .2; i++) bag = p(DYE_BOT);
+  return [h(top), h(bot), h(hair), h(skin), -1, -1, h(hat), h(bag)];
+}
 export function npcCfg(rnd) {
   const pick = (a) => a[Math.floor(rnd() * a.length) % a.length];
   const c = { ...DEFAULT };
@@ -208,7 +227,7 @@ function npcMake(cfg, adult, detail = "npc", extra = null, pin = false) {
     if (m.emissive && m.emissiveIntensity * (m.emissive.r + m.emissive.g + m.emissive.b) > 0.6) col.lerp(new THREE.Color("#ffffff"), 0.3);   // 빛나는 것만 밝게
     const n = geom.attributes.position.count, cs = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { cs[i * 3] = col.r * (paint ? paint.getX(i) : 1); cs[i * 3 + 1] = col.g * (paint ? paint.getY(i) : 1); cs[i * 3 + 2] = col.b * (paint ? paint.getZ(i) : 1); }
-    geom.setAttribute("color", new THREE.BufferAttribute(cs, 3)); if (detail !== "crowd") geom.setAttribute("feat", new THREE.BufferAttribute(new Uint8Array(n).fill(o.userData.feat ? 1 : 0), 1)); else { const D = m.userData.dye || 0, a = new Uint8Array(n).fill(D), lk = D & 15; if (paint && D && lk !== 15) for (let i = 0; i < n; i++) a[i] = (D & 240) | Math.max(0, Math.min(14, Math.round(((0.6 + 0.05 * lk) * (Math.round(paint.getX(i) * 6) / 6) - 0.6) / 0.05))); geom.setAttribute("dye", new THREE.BufferAttribute(a, 1)); }   // 물들이는 색에도 머릿결의 밝기를 실어요
+    geom.setAttribute("color", new THREE.BufferAttribute(cs, 3)); if (detail !== "crowd") geom.setAttribute("feat", new THREE.BufferAttribute(new Uint8Array(n).fill(o.userData.feat ? 1 : 0), 1)); { const D = m.userData.dye || 0, a = new Uint8Array(n).fill(D), lk = D & 15; if (paint && D && lk !== 15) for (let i = 0; i < n; i++) a[i] = (D & 240) | Math.max(0, Math.min(14, Math.round(((0.6 + 0.05 * lk) * (Math.round(paint.getX(i) * 6) / 6) - 0.6) / 0.05))); geom.setAttribute("dye", new THREE.BufferAttribute(a, 1)); }   // 물들이는 색에도 머릿결의 밝기를 실어요
     const dbl = m.side === THREE.DoubleSide;
     if (!bucket.has(g)) bucket.set(g, [[], []]); bucket.get(g)[dbl ? 1 : 0].push(geom);
   });
@@ -297,7 +316,7 @@ const NO_MOVE = new THREE.Matrix4();
 function npcSkin(t) {
   if (t.skin) return t.skin; const L = [[], []];
   t.av.traverse((o) => { if (o.name !== "npcPart") return; const g = o.geometry, n = g.attributes.position.count, id = new Uint8Array(n * 4), w = new Uint8Array(n * 4), b = NPC_PARTS.indexOf(o.parent.name) + 1; for (let i = 0; i < n; i++) { id[i * 4] = b; w[i * 4] = 255; } g.setAttribute("skinIndex", new THREE.BufferAttribute(id, 4)); g.setAttribute("skinWeight", new THREE.BufferAttribute(w, 4, true)); L[o.material === npcMat ? 0 : 1].push(o); });
-  const geos = L.map((l) => { if (!l.length) return null; const g = mergeGeometries(l.map((o) => o.geometry)); l.forEach((o) => { o.geometry.dispose(); o.removeFromParent(); }); if (g.attributes.feat) { g.userData.feat = g.attributes.feat.array; g.deleteAttribute("feat"); } return g; });
+  const geos = L.map((l) => { if (!l.length) return null; const g = mergeGeometries(l.map((o) => o.geometry)); l.forEach((o) => { o.geometry.dispose(); o.removeFromParent(); }); for (const k of ["feat", "dye"]) if (g.attributes[k]) { g.userData[k] = g.attributes[k].array; g.deleteAttribute(k); } return g; });
   t.skin = { rig: t.av, geos, inv: Array.from({ length: NPC_PARTS.length + 1 }, () => NO_MOVE), ball: new THREE.Sphere(new THREE.Vector3(0, 0.75, 0), 1.15) }; return t.skin;
 }
 const moodL = []; let moodT = 0;
@@ -305,7 +324,25 @@ function moodQ(f) { moodL.push(f); if (moodL.length > 12) moodL.shift(); if (!mo
 // adult: 어른 몸 비율 (다리 길게·머리 작게). 아이는 false
 // env: { map, intensity } — 빛 지도를 쓰는 화면(아트홀)에서만. 같은 지도면 재질을 같이 써요
 // pin: 기억등을 단 사람(친구 등불지기). 동네 사람들은 달지 않아요
-export function buildNpc(cfg, adult = false, { env = null, pin = false } = {}) {
+// 물들이기: 한 벌의 모양을 여러 사람이 나눠 입어도 옷·머리·살빛은 저마다의 색이에요. 자리·방향·뼈는 함께 쓰고 색만 한 벌 더 가져요.
+// dye: [윗옷, 아래옷, 머리, 살빛, 앞치마, 장화, 모자, 가방] 의 0xrrggbb (-1 이면 그대로)
+const _dq = new THREE.Color(), _dw = new THREE.Color(1, 1, 1);
+function dyed(g, dye, kin) {   // kin: 이 사람의 다른 거리 몸들(하나를 치우면 같이 치워요)
+  const D = g?.userData.dye; if (!D) return g; const C = g.attributes.color, n = C.count, o = new THREE.BufferGeometry(), c = new Float32Array(n * 3), T = new Map();
+  for (let i = 0; i < n; i++) { const v = D[i], s = v >> 4, h = s ? dye[s - 1] : -1; if (h === undefined || h < 0) { c[i * 3] = C.getX(i); c[i * 3 + 1] = C.getY(i); c[i * 3 + 2] = C.getZ(i); continue; } let q = T.get(v); if (!q) { _dq.setHex(h); const k = v & 15; if (k === 15) _dq.lerp(_dw, .35); else _dq.multiplyScalar(.6 + .05 * k); T.set(v, q = [_dq.r, _dq.g, _dq.b]); } c[i * 3] = q[0]; c[i * 3 + 1] = q[1]; c[i * 3 + 2] = q[2]; }
+  for (const k of Object.keys(g.attributes)) if (k !== "color") o.setAttribute(k, g.attributes[k]); o.setAttribute("color", new THREE.BufferAttribute(c, 3)); o.setIndex(g.index); o.boundingSphere = g.boundingSphere; o.userData.dyed = true; kin.push(o); o.dispose = () => { for (const q of kin) { const A = q.attributes, I = q.index; q.attributes = { color: A.color }; q.index = null; q.dispatchEvent({ type: "dispose" }); q.attributes = A; q.index = I; } }; return o;   // 함께 쓰는 자리·방향은 그래픽 메모리에 남겨요
+}
+/** 물들인 사람을 치울 때: 함께 쓰는 자리·방향은 남기고 제 색만 지워요 */
+export function dropDyed(av) { const L = av.userData.lod; if (!L?.mine) return; L.kin[0]?.dispose(); L.kin = []; L.mine = []; }
+/** 같은 모양의 다른 사람으로 다시 물들여요(몸을 돌려쓸 때) */
+export function redye(av, dye) { const L = av.userData.lod; if (!L) return; L.ms.forEach((m, i) => { if (m) m.geometry = L.hi[i]; }); dropDyed(av); L.dye = dye; L.mine = []; L.lv = -1; }
+/** 실내로 들어간 사람: k 1 바깥 밝기 → 0 에 가까울수록 어둡게. 밤(n)에는 가게 불빛을 받아요 */
+export function shadeNpc(av, k, n = 0) {
+  const L = av.userData.lod; if (!L) return; if (k > .995) { if (L.dim) { L.ms.forEach((m, i) => { if (m) m.material = L.base[i]; }); L.dim.forEach((m) => m?.dispose()); L.dim = null; } return; }
+  if (!L.dim) { L.base = L.ms.map((m) => m?.material); L.dim = L.base.map((m) => m && rimify(m.clone())); L.ms.forEach((m, i) => { if (m) m.material = L.dim[i]; }); }
+  const b = k * (1 + 12 * n * (1 - k)); for (const m of L.dim) if (m) m.color.setRGB(b, b * (1 - .05 * n * (1 - k)), b * (1 - .18 * n * (1 - k)));
+}
+export function buildNpc(cfg, adult = false, { env = null, pin = false, dye = null } = {}) {
   const t = npcTemplate(cfg, adult, pin);
   if (!t) throw new Error("NPC 본을 만들 수 없어요");
   const K = npcSkin(t), av = K.rig.clone(true);
@@ -316,7 +353,7 @@ export function buildNpc(cfg, adult = false, { env = null, pin = false } = {}) {
     mats = em;
   }
   const get = (n) => av.getObjectByName(n), dummy = () => new THREE.Object3D();
-  const sk = new THREE.Skeleton([av, ...NPC_PARTS.map(get)], K.inv), lod = { t, hi: K.geos, ms: [], lv: 0 };
+  const sk = new THREE.Skeleton([av, ...NPC_PARTS.map(get)], K.inv), lod = { t, hi: K.geos, ms: [], lv: dye ? -1 : 0, dye, mine: dye ? [] : null, kin: [] };   // 물들인 몸은 처음 그릴 때(npcLod) 그 거리의 것만 만들어요
   K.geos.forEach((g, i) => { if (!g) return; const m = lod.ms[i] = new THREE.SkinnedMesh(g, mats[i]); m.bind(sk, NO_MOVE); m.name = "npcPart"; m.castShadow = true; m.matrixAutoUpdate = false; m.boundingSphere = K.ball; m.userData.npcShared = true; av.add(m);
     m.userData.shadowGeo = () => (lod.lv === 0 || lod.lv === 3 ? lodSet(lod, 1, performance.now() / 1000)?.[i] : null); });   // 그림자는 그림자 점보다 작은 세모를 뺀 몸으로 그려요(shadow-cache.js)
   av.userData = { hipY: HIPY, sitDrop: SIT_DROP, legs: [get("hip0"), get("hip1")], knees: [get("knee0"), get("knee1")], feet: [get("ft0"), get("ft1")], elbows: [get("el0"), get("el1")], spread: t.spread,
@@ -336,7 +373,7 @@ export function buildNpc(cfg, adult = false, { env = null, pin = false } = {}) {
 // 멀리 있는 사람의 세모 줄이기: cell m 안에 모인 꼭짓점(같은 뼈·같은 색끼리만)을 한 점으로 모아요. 눈·입·옷 무늬는 색이 달라 그대로 남아요
 // shell: 머리카락·모자처럼 얇은 껍질(양면 재질)이면 안쪽 면은 빼요(겹치면 얼룩져요)
 export function coarse(g, cell, shell = false) {
-  const P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, S = g.attributes.skinIndex, I = g.index, n = P.count, id = new Int32Array(n), key = new Map(), sum = [], mid = new Map(), skip = new Uint8Array(n), limb = S?.array instanceof Uint16Array ? 7 : 255, FT = g.userData.feat; let top = -1e9; if (shell && !S) { for (let i = 0; i < n; i++) top = Math.max(top, P.getY(i)); top -= .5; }
+  const P = g.attributes.position, N = g.attributes.normal, C = g.attributes.color, S = g.attributes.skinIndex, I = g.index, n = P.count, id = new Int32Array(n), key = new Map(), sum = [], mid = new Map(), skip = new Uint8Array(n), limb = S?.array instanceof Uint16Array ? 7 : 255, FT = g.userData.feat, DY = g.userData.dye, dyes = []; let top = -1e9; if (shell && !S) { for (let i = 0; i < n; i++) top = Math.max(top, P.getY(i)); top -= .5; }
   if (shell) { for (let i = 0; i < n; i++) { const w = S ? S.getX(i) & limb : P.getY(i) > top ? 1 : 0; let m = mid.get(w); if (!m) mid.set(w, m = [0, 0, 0, 0]); m[0] += P.getX(i); m[1] += P.getY(i); m[2] += P.getZ(i); m[3]++; }
     for (let i = 0; i < n; i++) { const m = mid.get(S ? S.getX(i) & limb : P.getY(i) > top ? 1 : 0); skip[i] = N.getX(i) * (P.getX(i) - m[0] / m[3]) + N.getY(i) * (P.getY(i) - m[1] / m[3]) + N.getZ(i) * (P.getZ(i) - m[2] / m[3]) < 0 ? 1 : 0; } }
   else if (limb === 7) {   // 깃·소맷단처럼 얇은 천은 안쪽 면을 빼요(겉과 겹쳐 얼룩져요). 다리(0)·머리(2, 가닥진 머리카락)와 살(4번 물들임)은 그대로
@@ -345,7 +382,7 @@ export function coarse(g, cell, shell = false) {
   for (let i = 0; i < n; i++) {
     const x = P.getX(i), y = P.getY(i), z = P.getZ(i), nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i), r = C.getX(i), q = C.getY(i), b = C.getZ(i), w = S ? S.getX(i) : 0;
     const ce = limb !== 7 ? (FT?.[i] ? cell * .4 : cell) : w >> 7 === 3 && (w & 7) === 2 ? cell * .8 : (w & 7) === 2 && !shell && w >> 7 !== 4 ? cell * .3 : w >> 3 === 0 ? cell * .55 : cell;   // 머리카락(56)은 조금 곱게, 눈·눈썹·입·안경·단추·신발끈은 작아서 더 곱게
-    const k = `${Math.round(x / ce)},${Math.round(y / ce)},${Math.round(z / ce)},${w},${Math.round(r * 40)},${Math.round(q * 40)},${Math.round(b * 40)}${skip[i] ? "i" : ""}`; let u = key.get(k); if (u === undefined) { u = sum.length; key.set(k, u); sum.push([0, 0, 0, 0, 0, 0, r, q, b, w, 0]); }
+    const k = `${Math.round(x / ce)},${Math.round(y / ce)},${Math.round(z / ce)},${w},${Math.round(r * 40)},${Math.round(q * 40)},${Math.round(b * 40)}${skip[i] ? "i" : ""}`; let u = key.get(k); if (u === undefined) { u = sum.length; key.set(k, u); sum.push([0, 0, 0, 0, 0, 0, r, q, b, w, 0]); if (DY) dyes.push(DY[i]); }
     const a = sum[u]; a[0] += x; a[1] += y; a[2] += z; a[3] += nx; a[4] += ny; a[5] += nz; a[10]++; id[i] = u;
   }
   const m = I ? I.count : n, out = [], seen = new Set(); for (let t = 0; t < m; t += 3) { const i0 = I ? I.getX(t) : t, i1 = I ? I.getX(t + 1) : t + 1, i2 = I ? I.getX(t + 2) : t + 2, a = id[i0], b = id[i1], c = id[i2]; if (skip[i0] + skip[i1] + skip[i2] > 1) continue; if (a === b || b === c || a === c) continue; const lo = Math.min(a, b, c), k = lo === a ? `${a},${b},${c}` : lo === b ? `${b},${c},${a}` : `${c},${a},${b}`; if (seen.has(k)) continue; seen.add(k); out.push(a, b, c); }
@@ -353,7 +390,7 @@ export function coarse(g, cell, shell = false) {
   sum.forEach((a, i) => { const l = Math.hypot(a[3], a[4], a[5]) || 1; for (let k = 0; k < 3; k++) { p[i * 3 + k] = a[k] / a[10]; q[i * 3 + k] = a[3 + k] / l; c[i * 3 + k] = a[6 + k]; } });
   const o = new THREE.BufferGeometry(); o.setAttribute("position", new THREE.BufferAttribute(p, 3)); o.setAttribute("normal", new THREE.BufferAttribute(q, 3)); o.setAttribute("color", new THREE.BufferAttribute(c, 3)); o.setIndex(out); o.computeBoundingSphere();
   if (S) { const s = new S.array.constructor(v * 4), w = new Uint8Array(v * 4); sum.forEach((a, i) => { s[i * 4] = a[9]; w[i * 4] = 255; }); o.setAttribute("skinIndex", new THREE.BufferAttribute(s, 4)); o.setAttribute("skinWeight", new THREE.BufferAttribute(w, 4, true)); }
-  return o;
+  if (DY) o.userData.dye = Uint8Array.from(dyes); return o;
 }
 // 멀리 걷는 사람은 세모가 적은 몸으로 바꿔 그려요(뼈대와 걸음은 그대로). lv 0 가까이 · 1 조금 멀리 · 2 멀리. 같은 옷은 한 번만 만들고, 한 번에 한 벌씩만 새로 만들어요
 const LOD_CELL = [0, .028, .055, .012]; let lodAt = -1;   // 3 = 0 과 1 사이(몇 걸음 앞): 한 점보다 작은 세모만 줄여요
@@ -379,8 +416,8 @@ const lodSet = (L, lv, now) => {
 };
 /** 떨어진 거리 d m 에 맞는 단계(l: 지금 단계, D: 0 → 1 로 바꾸는 거리). 경계에서 왔다 갔다 하지 않게 조금씩 겹쳐요 */
 export const lodFor = (d, l, D) => (d > D * 2.4 + (l === 2 ? -2 : 2) ? 2 : d > D + (l === 1 || l === 2 ? -1.2 : 1.2) ? 1 : d > D * .42 + (l ? -.6 : .6) ? 3 : 0);
-export function npcLod(av, lv, now) {
-  const L = av.userData.lod; if (!L || L.lv === lv) return; const T = lodSet(L, lv, now); if (!T) return;
+export function npcLod(av, lv, now, make = true) {   // make: false 면 아직 안 지은 몸은 짓지 않고, 지어 둔 것 가운데 가까운 것을 써요(걷는 화면이 멈칫하지 않게)
+  const L = av.userData.lod; if (!L || L.lv === lv) return; if (!make) { const W = L.t.low; lv = [lv, lv === 2 ? 1 : 2, 3, 0].find((k) => !k || W?.[k]) ?? 0; if (L.lv === lv) return; } let T = lodSet(L, lv, now); if (!T) { if (L.lv !== -1) return; lv = 0; T = lodSet(L, 0, now); } if (L.mine) T = L.mine[lv] || (L.mine[lv] = T.map((g) => dyed(g, L.dye, L.kin)));
   L.lv = lv; L.ms.forEach((m, i) => { if (m && T[i]) m.geometry = T[i]; });
 }
 export function randomCfg(prog) {

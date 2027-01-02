@@ -137,8 +137,23 @@ def doors(f):
                 w = min(.92 if st == 9 else .95, cx - .1) if two else .96 if st == 14 else m_ * cw - .05 if st == 9 else max(2 * min(.95, cx - .1), cw - .08)
                 for i in range(int(math.ceil(u0 - .02)), int(math.floor(u1 - .5 + .02)) + 1):
                     if i % each or i + m_ > u1 + .05 or w < .6: continue
-                    k = (i + m_ / 2 - u0) / (u1 - u0); m = a + (c - a) * k; s = r * w / 2 if two else r * 0; out.append([m[0] + s[0], m[2] + s[1], m[1], N[0], N[1], st, zf // 8 - 1, zf % 8, w])
+                    k = (i + m_ / 2 - u0) / (u1 - u0); m = a + (c - a) * k; s = r * w / 2 if two else r * 0; P_ = np.array([m[0] + s[0], m[2] + s[1]]); ab = [max(u0, i), min(u1, i + each)]; xs = [float(((a + (c - a) * ((g - u0) / (u1 - u0)))[[0, 2]] - P_) @ r) for g in ab]
+                    out.append([*P_, m[1], N[0], N[1], st, zf // 8 - 1, zf % 8, w, xs[0], ab[0], xs[1], ab[1], cw, u[0, 3], S[v[0]][1], each, lo])      # 뒤의 아홉: 가게 앞면이 벽에서 차지하는 자리(walk-inside.js 가 유리 안의 사람을 보여 줘요)
     return out
+
+
+def front_(q): return [[round(float(v), 3) for v in q[9:18]]] if int(q[5]) == 9 else []
+
+
+def fronts(sc, W):
+    """길 그물은 그대로 두고 가게 앞면 자리만 더해요: python3 tools/life.py --fronts <장면 …>"""
+    M = W[sc]["model"]; p = os.path.join(ROOT, "assets", "walk", "life", f"{sc}.json"); o = json.load(open(p)); D = [d for k in ("url", "parts", "town", "hand") if M.get(k) for d in doors(url(M[k]))]; A = np.array([[d[0], d[2], d[1]] for d in D]) if D else np.zeros((0, 3)); n = 0
+    for q in o["d"]:
+        del q[9:]
+        if q[4] != 9 or not len(A): continue
+        i = int(np.abs(A - q[:3]).sum(1).argmin())
+        if np.abs(A[i] - q[:3]).sum() < .06: q += front_(D[i]); n += 1
+    json.dump(o, open(p, "w"), separators=(",", ":")); print(sc, "문", len(o["d"]), "가게 앞면", n)
 
 
 def pick(C, tree, rng):
@@ -161,7 +176,7 @@ def make(sc, W):
     M = W[sc]["model"]; f = [url(M[k]) for k in ("url", "parts", "town", "hand") if M.get(k)]; C = Cells(sc); lane = dense(lanes(f)); bus = dense([g["lane"] for g in W[sc]["gates"] if g.get("lane")]); lane = lane if bus is None else bus if lane is None else np.r_[lane, bus]; tree = cKDTree(lane) if lane is not None else None; rng = np.random.default_rng(7)
     N = pick(C, tree, rng); D = [d for q in f for d in doors(q)]; nd = len(D)
     # 문: 바로 앞(0.9 m)에 걸어 닿는 땅이 있는 것만
-    D = np.array(D) if D else np.zeros((0, 9)); best = np.full(len(D), np.nan); F = D[:, :2] + D[:, 3:5] * .9
+    D = np.array(D) if D else np.zeros((0, 18)); best = np.full(len(D), np.nan); F = D[:, :2] + D[:, 3:5] * .9
     if len(D):
         best = C.at(F[:, 0], F[:, 1], D[:, 2], .6); g = C.at(D[:, 0] + D[:, 3] * 1.5, D[:, 1] + D[:, 4] * 1.5, best, .6); ok = ~np.isnan(best) & ~np.isnan(g); D, F, best = D[ok], F[ok], best[ok]
         keep = []; o = np.argsort([{9: 0, 11: 1, 14: 2}[int(s)] for s in D[:, 5]], kind="stable")
@@ -197,7 +212,7 @@ def make(sc, W):
     e = []; last = 0
     for i in range(0, len(flat), 3): e += [flat[i] - last, flat[i + 1] - flat[i], flat[i + 2]]; last = flat[i]
     o = {"v": 1, "o": [float(x0), float(z0)], "n": [int(v) for p in np.c_[(A_[:, 0] - x0) * 10, (A_[:, 1] - z0) * 10, A_[:, 2] * 20].round() for v in p], "g": [rank[int(l)] for l in lab_], "e": e,
-         "d": [[round(float(q[0]), 2), round(float(q[2]), 2), round(float(q[1]), 2), round(math.atan2(q[3], q[4]), 2), int(q[5]), int(q[6]), int(q[7]), round(float(q[8]), 2), int(ix[n0 + i])] for i, q in enumerate(D) if dg[i]],
+         "d": [[round(float(q[0]), 2), round(float(q[2]), 2), round(float(q[1]), 2), round(math.atan2(q[3], q[4]), 2), int(q[5]), int(q[6]), int(q[7]), round(float(q[8]), 2), int(ix[n0 + i])] + front_(q) for i, q in enumerate(D) if dg[i]],
          "s": {g["id"]: int(ix[n0 + len(D) + i]) for i, g in enumerate(W[sc]["gates"]) if gg[i]}}
     no = double_yellow(f, lanes(f)); seen = set(); o["y"] = [v for m in no if (k := (round(m[0] / 2), round(m[1] / 2))) not in seen and not seen.add(k) for v in (round(float(m[0]), 1), round(float(m[1]), 1))]
     if max(o["g"]) == 0: del o["g"]
@@ -207,4 +222,5 @@ def make(sc, W):
 
 if __name__ == "__main__":
     W = world()
-    for sc in sys.argv[1:]: make(sc, W); sys.stdout.flush()
+    fn = fronts if "--fronts" in sys.argv else make
+    for sc in [a for a in sys.argv[1:] if a != "--fronts"]: fn(sc, W); sys.stdout.flush()

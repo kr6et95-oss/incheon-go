@@ -17,7 +17,7 @@ import { cacheShadows } from "./shadow-cache.js?v=20261230-w423";
 import { makeOccluder } from "./walk-occlude.js?v=20270101-w448";
 import { FACADE_VARY, FACADE_VERT, FACADE_HEAD, FACADE_COLOR } from "./city-facade.js?v=20270101-w455";
 import { setupWalkMap, showWalkMap, closeWalkMap } from "./walk-map.js?v=20270103-w487";
-import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20270102-w484";
+import { TOWN_VERT_HEAD, TOWN_VERT, TOWN_HEAD, TOWN_COLOR, TOWN_LIGHT } from "./walk-town.js?v=20270103-w488";
 import { loadEdges, edgeLayer, blendShader } from "./walk-edges.js?v=20261229-w409";   // 바닥 경계 마감(경계석·측구)
 import { loadScreen, painted } from "./load-screen.js?v=20261228-w397";   // 가는 길 화면
 import { loadGates, gateFences, makeGates } from "./walk-gates.js?v=20270102-w483";   // 아직 고증하지 못한 길의 '준비 중' 울타리
@@ -25,7 +25,7 @@ import { createNote } from "./walk-note.js?v=20270102-w463";
 import { loadSignals, makeSignals } from "./walk-signals.js?v=20270102-w482";   // 실제 차례대로 바뀌는 신호등
 import { joinRoom, trimEdges } from "./walk-rooms.js?v=20270102-w469";
 import { FIELD, exitSpot, laneFree, laneOf, hallAt, hallFences, hallSeeds, stairFoot, roomOpen } from "./field-gates.js?v=20270102-w486";   // 걷는 동네와 대중교통이 만나는 자리(진짜 역 문·정류장)
-import { EMOTES, IDLE, startMove, stopMove, buildAvatar, dressUp, folkReady, disposeAvatar, animateAvatar, lightPin, PIN_AIR, myAvatar, decode, buildNpc, npcLod, lodFor, coarse, npcCfg, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20270102-w485";
+import { EMOTES, IDLE, startMove, stopMove, buildAvatar, dressUp, folkReady, disposeAvatar, animateAvatar, lightPin, PIN_AIR, myAvatar, decode, buildNpc, npcLod, lodFor, coarse, npcCfg, npcLooks, npcDye, redye, dropDyed, shadeNpc, buildNpcStatic, CROWD_NOW, encode as avEncode, DEFAULT as AV_DEFAULT, SKIN as AV_SKIN, HAIR_COL, PAL } from "./avatar.js?v=20270103-w488";
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 // 해 그림자는 미추 둘레 네모 칸(약 90 m)에만 져요. 칸 끝에서 그림자가 칼로 자른 듯 끊기지 않게 가장자리 20 % 에서 서서히 옅어지게 해요.
@@ -1455,7 +1455,7 @@ function build() {
     ui.card.hidden = true; sound("close"); if (world?.done) close(); else hintLast();
   });
 
-  renderer = new THREE.WebGLRenderer({ canvas: ui.canvas, antialias: !LOW_POWER, powerPreference: "high-performance" });
+  renderer = new THREE.WebGLRenderer({ canvas: ui.canvas, antialias: !LOW_POWER, stencil: true, powerPreference: "high-performance" });   // stencil: 가게 문과 진열창 너머의 사람(walk-inside.js)
   renderer.setOpaqueSort(nearFirst);
   renderer.debug.checkShaderErrors = /[?&]glcheck/.test(location.search);   // 셰이더마다 결과를 되묻지 않아요: 묻는 동안 화면이 통째로 멈춰요(시험할 때만 ?glcheck)
   // 그래픽이 끊기면(휴대폰이 메모리가 모자랄 때 등) 멈춘 화면 대신 안내를 띄우고, 돌아오면 장면을 새로 불러요.
@@ -3920,14 +3920,14 @@ function addCrowd(scene, list, grid, crowd, lines = null) {
 }
 // 산책객: 모형의 단순한 사람(막대 팔다리) 대신 아바타와 같은 몸(둥근 머리·얼굴·옷·신발)으로 바꿔 세워요.
 // 옷차림은 장면마다 정해진 몇 벌(NPC_KINDS) 중에서 골라요(같은 옷은 한 번만 만들어 복사). 키는 모형 사람에 맞춰요(아이는 작게).
-const NPC_KINDS = LOW_POWER ? 8 : 16, NPC_SCALE = 1.42, NPC_LOD = LOW_POWER ? 10 : 18;   // 이보다 먼 산책객은 세모가 적은 몸으로(npcLod)
-let NPC_CFGS = null;
-// 옷 고르기: 둘레 24 m 안에서 가장 덜 입은 옷으로(같은 옷 둘이 나란히 걷지 않게). worn: 이미 고른 [x, z, 옷 번호] 들
-function pickWear(worn, x, z, rnd) {
-  const c = new Float32Array(NPC_KINDS); for (const [a, b, k] of worn) { const d = Math.hypot(a - x, b - z); if (d < 24) c[k] += 2 - d / 24; else c[k] += 0.01; }
-  let best = 0, bs = Infinity; const o = Math.floor(rnd() * NPC_KINDS); for (let i = 0; i < NPC_KINDS; i++) { const k = (o + i) % NPC_KINDS; if (c[k] < bs) { bs = c[k]; best = k; } }
+const NPC_SCALE = 1.42, NPC_LOD = LOW_POWER ? 10 : 18, NPC_LK = npcLooks(LOW_POWER ? 12 : 24);   // 이보다 먼 산책객은 세모가 적은 몸으로(npcLod)
+// 옷 고르기: 둘레 24 m 안에서 가장 덜 입은 모양으로(같은 모양 둘이 나란히 걷지 않게). 색은 사람마다 따로 물들여요. worn: 이미 고른 [x, z, 모양 번호] 들
+function pickWear(worn, x, z, rnd, adult) {
+  const n = NPC_LK.length, c = new Float32Array(n); for (const [a, b, k] of worn) { const d = Math.hypot(a - x, b - z); if (d < 24) c[k] += 2 - d / 24; else c[k] += 0.01; }
+  let best = 0, bs = Infinity; const o = Math.floor(rnd() * n); for (let i = 0; i < n; i++) { const k = (o + i) % n; if ((NPC_LK[k].age !== "k") === adult && c[k] < bs) { bs = c[k]; best = k; } }
   worn.push([x, z, best]); return best;
 }
+const dressNpc = (worn, x, z, rnd, adult) => { const q = NPC_LK[pickWear(worn, x, z, rnd, adult)]; return buildNpc(q.cfg, adult, { dye: npcDye(rnd, q.age) }); };
 function npcify(list) {
   // 산책객 찾기: 팔·다리(stride) 조각이 붙은, 걸음이 고른(steady) cruise — 이름(walker·w0_0 등)과 상관없이
   const strideObjs = new Set(list.filter((it) => it.kind === "stride").map((it) => it.obj));
@@ -3936,7 +3936,6 @@ function npcify(list) {
   // 옷차림 묶음은 모든 장면이 같이 써요(본을 한 번만 만들어 두고 계속 써요). 누가 어떤 옷을 입을지는 장면마다 달라요
   let seed = 7331;
   const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-  const cfgs = NPC_CFGS || (NPC_CFGS = Array.from({ length: NPC_KINDS }, () => npcCfg(rnd)));
   for (const w of walkers.slice(0, 8)) seed = (seed * 31 + Math.round(w.base.x * 10) * 7 + Math.round(w.base.z * 10)) >>> 0;
   const gone = new Set(), worn = (list.worn = []);
   walkers.forEach((it) => {
@@ -3944,7 +3943,7 @@ function npcify(list) {
     const k = Math.min(...limbs.map((o) => o.position.y)) / 0.86 || 1;     // 다리 관절 높이(0.86k) → 모형 사람 크기 (어른 1, 아이 0.7 쯤)
     let av;
     // 어른(k > 0.85)은 다리가 길고 머리가 조금 작은 몸
-    try { av = buildNpc(cfgs[pickWear(worn, it.base.x + Math.cos(it.yaw) * it.len / 2, it.base.z - Math.sin(it.yaw) * it.len / 2, rnd)], k > 0.85); } catch (err) { console.warn("산책객을 만들지 못했어요", err); return; }   // 실패하면 원래 사람 그대로
+    try { av = dressNpc(worn, it.base.x + Math.cos(it.yaw) * it.len / 2, it.base.z - Math.sin(it.yaw) * it.len / 2, rnd, k > 0.85); } catch (err) { console.warn("산책객을 만들지 못했어요", err); return; }   // 실패하면 원래 사람 그대로
     for (const o of [...obj.children]) { if (strideObjs.has(o)) gone.add(o); o.removeFromParent(); }   // 원래 몸·팔다리는 떼어 내요 (숨기기만 하면 위치 계산은 계속돼요)
     av.scale.setScalar(NPC_SCALE * k); av.rotation.y = Math.PI / 2;      // 아바타 앞(+z) → 모형 앞(+x)
     av.traverse((o) => { if (o.isMesh) o.castShadow = o.name !== "avatar-shadow"; });
@@ -3991,9 +3990,9 @@ function addStrollers(list, root, who, grid, statics) {
   const stay = (w) => { if (w.p) { w.p.work = 1; statics.userData.people.push(w.p); } };
   if (!grid || !who.length) return;
   let seed = 40503 + who.length * 77; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-  const cfgs = NPC_CFGS || (NPC_CFGS = Array.from({ length: NPC_KINDS }, () => npcCfg(rnd))), taken = [], worn = list.worn || (list.worn = []), cap = LOW_POWER ? 60 : 150; let n = 0;
+  const taken = [], worn = list.worn || (list.worn = []), cap = LOW_POWER ? 60 : 150; let n = 0;
   const put = (w, L, off, speed, phase) => {
-    const av = buildNpc(cfgs[pickWear(worn, L.mx, L.mz, rnd)], w.k > 0.85), K = NPC_SCALE * w.k, obj = new THREE.Group(), base = new THREE.Vector3(L.x + Math.sin(L.yaw) * off, L.y + 0.04, L.z + Math.cos(L.yaw) * off);
+    const av = dressNpc(worn, L.mx, L.mz, rnd, w.k > 0.85), K = NPC_SCALE * w.k, obj = new THREE.Group(), base = new THREE.Vector3(L.x + Math.sin(L.yaw) * off, L.y + 0.04, L.z + Math.cos(L.yaw) * off);
     av.scale.setScalar(K); av.rotation.y = Math.PI / 2; av.traverse((o) => { if (o.isMesh) o.castShadow = o.name !== "avatar-shadow"; }); obj.add(av); obj.name = `stroll${n++}`; obj.position.copy(base); obj.rotation.set(0, L.yaw, 0, "YXZ"); root.add(obj);
     const it = { obj, kind: "cruise", phase, base, yaw: L.yaw, yawNow: L.yaw, len: L.len, speed, steady: true, ground: true, gy: L.y, side: off, minLen: 3.2, cull: 110, npc: av, npcK: K }; list.push(it); return it;
   };
@@ -4719,6 +4718,7 @@ function animateMovers(movers, t, dt) {
 function collectResources(root, set = new Set()) {
   root?.traverse((o) => {
     if (o.isSkinnedMesh) set.add(o.skeleton);
+    if (o.userData.lod?.mine) set.add(o.userData.lod.bin ||= { dispose: () => dropDyed(o) });   // 사람마다 물들인 색만 지워요
     if (o.userData.npcShared) return;                     // 산책객(NPC) 본은 모든 장면이 같이 써요 (avatar.js 가 들고 있어요)
     if (o.geometry && !o.isSprite) set.add(o.geometry);   // 스프라이트 판은 three.js 가 모두 같이 써요
     for (const m of [].concat(o.material || [])) {
@@ -4860,9 +4860,8 @@ let life = null;
 async function openLife() {
   const seq = fieldSeq, w = world, src = walkModel(w?.def)?.life; if (!w?.grid || !src || /[?&]nolife/.test(location.search)) return;
   try {
-    const M = await import("./walk-life.js?v=20270102-w484"); if (seq !== fieldSeq || world !== w) return;
-    let s = 7331; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }, cfgs = NPC_CFGS || (NPC_CFGS = Array.from({ length: NPC_KINDS }, () => npcCfg(rnd)));
-    const l = await M.setupLife({ scene: w.id, url: new URL(src, document.baseURI).href, root: w.root, grid: w.grid, movers: w.movers, me, camera, low: LOW_POWER, cfgs, face: { buildNpc, animateAvatar, startMove, npcLod, lodFor }, field: () => field, rails: (FIELD[w.id]?.gates || []).filter((g) => g.kind === "rail"), lines: [...(w.movers.cars || (w.movers.cars = carLines(w.movers))), ...(FIELD[w.id]?.gates || []).filter((g) => g.lane).flatMap((g) => g.lane.slice(1).map((b, i) => [...g.lane[i], ...b, g.at[1]]))], signals: () => fun.signals, sky: () => (world?.def.walk?.indoor ? null : weather.sky), umbrella: makeUmbrella, spots: () => (world?.frags || []).map((f) => [f.pos.x, f.pos.y, f.pos.z]), busy: () => !!(fun.ride || fun.plan || fun.hop || !ui.card.hidden || quests?.talking()), sound: (n, o) => { try { window.IncheonSound?.play(n, o); } catch { /* 소리가 없어도 계속 */ } }, voice: (o) => { try { window.IncheonSound?.play("voice", o); } catch { /* 소리가 없어도 계속 */ } } });
+    const M = await import("./walk-life.js?v=20270103-w488"); if (seq !== fieldSeq || world !== w) return;
+    const l = await M.setupLife({ scene: w.id, url: new URL(src, document.baseURI).href, root: w.root, grid: w.grid, movers: w.movers, me, camera, low: LOW_POWER, face: { buildNpc, animateAvatar, startMove, npcLod, lodFor, looks: npcLooks, npcDye, redye, dropDyed, shadeNpc }, brew, night: () => waterUniforms.uNight.value, field: () => field, rails: (FIELD[w.id]?.gates || []).filter((g) => g.kind === "rail"), lines: [...(w.movers.cars || (w.movers.cars = carLines(w.movers))), ...(FIELD[w.id]?.gates || []).filter((g) => g.lane).flatMap((g) => g.lane.slice(1).map((b, i) => [...g.lane[i], ...b, g.at[1]]))], signals: () => fun.signals, sky: () => (world?.def.walk?.indoor ? null : weather.sky), umbrella: makeUmbrella, spots: () => (world?.frags || []).map((f) => [f.pos.x, f.pos.y, f.pos.z]), busy: () => !!(fun.ride || fun.plan || fun.hop || !ui.card.hidden || quests?.talking()), sound: (n, o) => { try { window.IncheonSound?.play(n, o); } catch { /* 소리가 없어도 계속 */ } }, voice: (o) => { try { window.IncheonSound?.play("voice", o); } catch { /* 소리가 없어도 계속 */ } } });
     if (seq !== fieldSeq || world !== w) { l?.free(); return; } life = l;
   } catch (e) { console.warn("주민을 불러오지 못했어요", e); }
 }
@@ -7025,7 +7024,7 @@ async function ensureBloom() {
       import("three/addons/postprocessing/EffectComposer.js"), import("three/addons/postprocessing/RenderPass.js"),
       import("three/addons/postprocessing/UnrealBloomPass.js"), import("three/addons/postprocessing/OutputPass.js"), import("three/addons/postprocessing/ShaderPass.js")]);
     const sz = renderer.getDrawingBufferSize(new THREE.Vector2());
-    const rt = new THREE.WebGLRenderTarget(sz.x, sz.y, { type: THREE.HalfFloatType, samples: LOW_POWER ? 0 : 4 });
+    const rt = new THREE.WebGLRenderTarget(sz.x, sz.y, { type: THREE.HalfFloatType, samples: LOW_POWER ? 0 : 4, stencilBuffer: true });
     const comp = new EffectComposer(renderer, rt); comp.setPixelRatio(renderer.getPixelRatio());
     const s = renderer.getSize(new THREE.Vector2()); comp.setSize(s.x, s.y);
     comp.addPass(new RenderPass(scene, camera));

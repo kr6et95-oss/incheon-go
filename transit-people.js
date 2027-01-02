@@ -3,7 +3,7 @@
 //   숨쉬기·두리번거리기·손짓은 셰이더가 만들어서 아무도 굳어 있지 않아요. 걷는 사람은 뼈대를 움직여요(걸음은 gait.js). 내 손만 따로 빚은 모형(hand.bin)이에요.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { buildNpc, buildNpcStatic, npcCfg, npcLod, poseWalk, poseSeat, strideOf, folkPatch, FOLK_NOW, folkReady, DEFAULT, PAL, HAIR_COL, SKIN } from "./avatar.js?v=20270102-w485";
+import { buildNpc, buildNpcStatic, npcLooks, npcDye, npcLod, poseWalk, poseSeat, strideOf, folkPatch, FOLK_NOW, folkReady, DEFAULT, PAL, HAIR_COL, SKIN } from "./avatar.js?v=20270103-w488";
 const V = new URL(import.meta.url).search, D = new Map();
 try {
   const buf = await (await fetch(new URL(`./data/hand.bin${V}`, import.meta.url), { signal: AbortSignal.timeout?.(20000) })).arrayBuffer(), n = new DataView(buf).getUint32(4, true), o = 8 + n;
@@ -36,9 +36,10 @@ const COARSE = matchMedia("(pointer: coarse)").matches, CALM = matchMedia("(pref
 const rnd = (s) => (n) => { const v = Math.sin(s * 12.9898 + n * 78.233) * 43758.5453; return v - Math.floor(v); }, pick = (a, r) => a[Math.floor(r * a.length) % a.length];
 const hex = (c) => new THREE.Color(c).getHex(), P_ = PAL.map(hex), HC = HAIR_COL.map(hex), SK = SKIN.map(hex), C = (o) => ({ ...DEFAULT, hand: 0, ...o });
 // 옷차림 본: [꾸미기, 어른?]. 색은 사람마다 따로 물들여요
-const WEAR = [[C({ hair: 0, top: 1, bottom: 0, glasses: 1, eyes: 0, mouth: 0 }), true], [C({ hair: 2, top: 0, bottom: 2, eyes: 1, mouth: 0, shoes: 12 }), true], [C({ hair: 3, top: 5, bottom: 0, eyes: 2, mouth: 1 }), false], [C({ hair: 6, top: 5, bottom: 0, eyes: 1, mouth: 0, shoes: 13 }), true],
-  [C({ hair: 7, top: 0, bottom: 0, hat: 1, eyes: 0, mouth: 3 }), true], [C({ hair: 5, top: 1, bottom: 1, eyes: 0, mouth: 1 }), false], [C({ hair: 1, top: 1, bottom: 0, eyes: 3, mouth: 0 }), true]].slice(0, COARSE ? 4 : 7), CREW = [C({ hair: 7, top: 0, topColor: 5, bottom: 0, bottomColor: 7, hat: 1, hatColor: 7, eyes: 0, mouth: 0 }), true];
-const TOPS = [9, 5, 14, 13, 10, 3, 2, 4, 0, 8, 6, 11, 1, 15].map((k) => P_[k]), PANT = [7, 12, 13, 14, 11, 6].map((k) => P_[k]), HAIR = [0, 0, 1, 1, 2, 3].map((k) => HC[k]), HATS = [7, 0, 6, 3, 12, 10].map((k) => P_[k]), OLD = /si_knees|si_shirt|st_old/;
+const WEAR = [[C({ hair: 0, top: 1, bottom: 0, glasses: 1, eyes: 0, mouth: 0 }), true], [C({ hair: 2, top: 0, bottom: 2, eyes: 1, mouth: 0, shoes: 12 }), true], [C({ hair: 3, top: 5, bottom: 0, eyes: 2, mouth: 1 }), false], [C({ hair: 6, top: 7, bottom: 0, eyes: 1, mouth: 0, shoes: 13 }), true],
+  [C({ hair: 7, top: 12, bottom: 4, hat: 1, eyes: 0, mouth: 3 }), true], [C({ hair: 5, top: 8, bottom: 1, back: 1, eyes: 0, mouth: 1 }), false], [C({ hair: 11, top: 1, bottom: 5, back: 3, eyes: 3, mouth: 0 }), true], [C({ hair: 10, top: 2, bottom: 0, glasses: 2, back: 3, eyes: 0, mouth: 0, shoes: 12 }), true],
+  [C({ hair: 1, top: 5, bottom: 4, hat: 2, eyes: 3, mouth: 0 }), true], [C({ hair: 4, top: 0, bottom: 6, eyes: 2, mouth: 1, shoes: 0 }), false], [C({ hair: 5, top: 0, bottom: 0, glasses: 1, hat: 3, eyes: 1, mouth: 0, shoes: 13 }), true], [C({ hair: 3, top: 12, bottom: 2, eyes: 3, mouth: 0, shoes: 10 }), true]].slice(0, COARSE ? 6 : 12), CREW = [C({ hair: 7, top: 0, topColor: 5, bottom: 0, bottomColor: 7, hat: 1, hatColor: 7, eyes: 0, mouth: 0 }), true];
+const TOPS = ["#e9e6dd", "#2c2f38", "#3b4358", "#6f7f93", "#9fb4c7", "#8c8f96", "#5b6b52", "#7d8a5a", "#b9a98c", "#a67c52", "#7a4b36", "#b5533c", "#c8424a", "#8e2f3c", "#e08aa0", "#f0c4cc", "#d9a441", "#f2cf63", "#3f7d6b", "#7fb8a4", "#3e63dd", "#5d8fc9", "#8467a8", "#e5784a"].map(hex), PANT = ["#27304d", "#2b2b30", "#3a4a63", "#5a7090", "#5b5d64", "#6b5a44", "#8a7355", "#b9a582", "#4f5a45", "#6b3a3a"].map(hex), HAIR = ["#1d1817", "#2b2321", "#2b2321", "#3a2a22", "#4b3427", "#7a5232", "#8a4a2c"].map(hex), HATS = [7, 0, 6, 3, 12, 10].map((k) => P_[k]), OLD = /si_knees|si_shirt|st_old/;
 const folk = () => { const m = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); Object.assign(m.userData, { keep: true, people: true }); return m; };
 /** 앉고 선 사람이 함께 쓰는 재질: 몸짓(folkPatch)을 얹어요. 역과 차의 조명(lit·lightUp)이 이 재질을 베낄 때도 userData.pre 로 몸짓이 따라가요 */
 export const skinMat = folk(); skinMat.userData.pre = folkPatch; skinMat.userData.key = "folk"; skinMat.onBeforeCompile = folkPatch; skinMat.customProgramCacheKey = () => "folk";
@@ -79,12 +80,13 @@ export function sharpen(root, eye) {
 }
 /** 서 있거나 앉은 사람. "sit": 원점 = 앉는 면 가운데, 그 밖: 원점 = 발밑. 앞은 +z. opts: { body: 몸 이름(어르신·기둥 잡은 사람), low: 1 조금 먼 사람 · 2 먼 사람(가벼운 모형), drive, grab } */
 export function human(parent, x, y, z, yaw, seed, pose = "sit", opts = {}) {
+  if (opts.body === "pilot") opts = { ...opts, drive: true };   // 기관사도 제복 차림으로
   const o = new THREE.Object3D(); o.position.set(x, y, z); o.rotation.y = yaw; o.userData.people = true; const r = rnd(seed), k = opts.drive ? -1 : look(seed).k, S = wear(k); if (!S) return o;
   const ps = opts.drive ? "drive" : pose === "sit" ? "seat" : opts.grab && opts.body === "st_pole" ? "pole" : "stand", st = S[ps], sit = ps === "seat" || ps === "drive", s = (sit ? SEAT : STAND) * (S.adult ? .97 + r(9) * .06 : .86 + r(9) * .05), lo = Math.min(2, Number(opts.low) || 0);
   if (opts.grab) { const G = ps === "pole" ? [st.grip.x * s, 0, st.grip.z * s] : [.2, 0, .36], c = Math.cos(yaw), q = Math.sin(yaw); o.position.x = x - (G[0] * c + G[2] * q); o.position.z = z - (G[2] * c - G[0] * q); }   // 기둥을 손이 정확히 쥐도록 몸 자리를 거꾸로 셈해요
   o.scale.setScalar(s); if (sit) o.position.y -= st.seatY * s; o.updateMatrix(); if (sit) o.position.y = y;
   const gray = OLD.test(opts.body || ""), f = [r(1), sit ? 8 : 0, .9, 0], top = opts.drive ? -1 : look(seed).top;
-  const rec = { k, ps, lo, m: o.matrix.clone(), who: f, dye: [top, opts.drive ? -1 : k === 1 ? pick([P_[7], P_[13], P_[8], P_[14]], r(5)) : pick(PANT.filter((c) => c !== top), r(5)), gray ? HC[6] : pick(HAIR, r(4)), SK[pick([0, 1, 1, 2], r(6))]], dye2: [-1, -1, opts.drive ? -1 : pick(HATS, r(7)), -1] };
+  const rec = { k, ps, lo, m: o.matrix.clone(), who: f, dye: [top, opts.drive ? -1 : k === 1 || k === 6 || k === 11 ? pick([P_[7], P_[13], P_[8], P_[14]], r(5)) : pick(PANT.filter((c) => c !== top), r(5)), gray ? HC[6] : pick(HAIR, r(4)), SK[pick([0, 1, 1, 2], r(6))]], dye2: [-1, -1, opts.drive ? -1 : pick(HATS, r(7)), opts.drive ? -1 : pick(PANT, r(8))] };
   (parent.userData.folk ||= []).push(rec); place(parent, rec); return o;
 }
 /** 누가 어느 자리에 앉을지: 머리와 어깨가 옆 사람과 겹치지 않게 한 자리씩 띄우고(0.7 m), 막음판에 붙은 끝자리와 임산부석은 비워 둬요. fill: 0~10 얼마나 찼는지. ok(s): 더 비울 자리는 거짓 */
@@ -99,8 +101,8 @@ const STROLL = [];
 /** 걷는 사람의 재질을 처음 것으로 되돌려요(차 안과 승강장은 조명이 달라서, 드나들 때 그 자리의 조명을 다시 입혀요) */
 export const plainWalk = (W) => { W.ms.forEach((m, i) => { if (m) m.material = walkMat[i]; }); return W.o; };
 export function walker(parent, seed) {
-  const o = new THREE.Group(); parent.add(o); const r = rnd(seed); if (!STROLL.length) { let q = 20261228; const rr = () => { q = (q * 1664525 + 1013904223) >>> 0; return q / 4294967296; }; for (let k = 0; k < (COARSE ? 5 : 9); k++) STROLL.push([{ ...npcCfg(rr), hand: 0 }, k % 4 !== 2]); }
-  const [cfg, adult] = STROLL[Math.abs(Math.round(seed * 7 + seed / 13)) % STROLL.length]; let av; try { av = buildNpc(cfg, adult); } catch (e) { console.warn("걷는 사람을 만들지 못했어요:", e); return { o, stride: 1.3, step() {}, rest() {} }; }
+  const o = new THREE.Group(); parent.add(o); const r = rnd(seed); if (!STROLL.length) STROLL.push(...npcLooks(COARSE ? 10 : 24));   // 거리의 주민과 같은 모양들. 색은 사람마다 따로 물들여요
+  let u = (Math.abs(Math.round(seed * 9973)) + 77) >>> 0; const rr = () => { u = (u * 1664525 + 1013904223) >>> 0; return u / 4294967296; }, q0 = STROLL[Math.floor(rr() * STROLL.length)], adult = q0.age !== "k"; let av; try { av = buildNpc(q0.cfg, adult, { dye: npcDye(rr, q0.age) }); npcLod(av, COARSE ? 1 : 0, now()); } catch (e) { console.warn("걷는 사람을 만들지 못했어요:", e); return { o, stride: 1.3, step() {}, rest() {} }; }
   const S = adult ? STAND * (.96 + r(9) * .08) : 1.2, L = av.userData.lod, V3 = new THREE.Vector3(); av.getObjectByName("avatar-shadow")?.removeFromParent(); o.add(av); o.scale.setScalar(S);
   const W = { o, stride: strideOf(av) * S, k: 0, a: r(3) * 6, at: 0,   // 한 바퀴(두 걸음) 길이(m): 이만큼 나아갈 때 a 가 2π 만큼 커지면 발이 미끄러지지 않아요
     /** a: 걸음 자리(라디안), k: 걷는 정도 0~1, st: 계단 { t, h, up, d 계단을 따라 간 거리(m), m 섞는 정도 0~1 } */

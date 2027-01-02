@@ -3597,8 +3597,8 @@ const heardStory = () => save.storySeen.some((key) => !String(key).startsWith("a
 const isFirstVisit = () => !profiles.list.some((profile) => profile.name) && !hasAnyProgress() && !save.player.grade && !heardStory();
 const showClassicSetup = () => { gameIntro.classList.remove("first"); renderExplorerUI(); renderGradeOptions(); renderModeUI(); };
 gameIntro.classList.toggle("first", isFirstVisit());
-const openEditor = () => import("./avatar-editor.js?v=20270102-w485").then((m) => m.openAvatarEditor({ colorIdx: 5 }));
-const playArrival = (extra = {}) => import("./arrival.js?v=20270102-w485").then((m) => m.play({
+const openEditor = () => import("./avatar-editor.js?v=20270103-w488").then((m) => m.openAvatarEditor({ colorIdx: 5 }));
+const playArrival = (extra = {}) => import("./arrival.js?v=20270103-w488").then((m) => m.play({
   name: getCurrentProfile().name || "",
   grade: save.player.grade,
   grades: GRADES.filter((grade) => !grade.hidden).map(({ id, label }) => ({ id, label })),

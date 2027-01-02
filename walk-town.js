@@ -18,6 +18,9 @@ vFac = vec4(_fac.xy / 200., _fac.zw / 100.); vFas = _fas;
 export const TOWN_HEAD = `
 #ifdef TOWN
 varying vec4 vFac; varying vec4 vFas; vec3 townLit = vec3(0.);
+#ifdef INSIDE
+uniform vec4 uGap; float inKeep = 0.;      // 사람이 드나드는 가게 앞(walk-inside.js): 유리와 열린 문 자리만 남겨요. uGap = (문 왼쪽, 오른쪽, 높이, 열림)
+#endif
 float tBox(vec2 p, vec4 r, float a) { vec2 lo = smoothstep(r.xz - a, r.xz + a, p), hi = 1. - smoothstep(r.yw - a, r.yw + a, p); return lo.x * lo.y * hi.x * hi.y; }
 uniform sampler2D uShopArt;      // 가게 속 그림판(tools/shopart): 위 30칸 뒷벽 4.0 × 2.35 m, 아래 25칸 세간 4.0 × 1.18 m
 // 가게 속 번호(0~30) → 뒷벽 · 옆벽 · 안쪽 세간 · 앞쪽 세간 칸(-1 없음). 13·14 는 쓰지 않아요
@@ -55,6 +58,9 @@ if (vFas.x > .5) {
   else if (st == 16) { r = vec4(.13, cs.x - .13, .32, cs.y - .38); panes = 1.; dep = .05; sill = 0.; }
   else if (st == 14) { r = vec4(cx - .48, cx + .48, .0, 2.08); panes = 1.; dep = .12; sill = 0.; }
   else if (st == 17 || st == 18) { r = vec4(.0, cs.x, .0, cs.y); panes = 1.; dep = .05; fw = .02; sill = 0.; shop = st == 18; }      // 이미 창틀이 있는 자리의 유리 한 장(17 살림집·사무실 · 18 가게)
+#ifdef INSIDE
+  bool gap_ = uGap.w > .5 && um.x > uGap.x && um.x < uGap.y && f.y < uGap.z; if (gap_) r.z = 0.;
+#endif
   vec3 wallC = diffuseColor.rgb; float ys = um.y;
   diffuseColor.rgb *= 1. - .30 * exp(-max(ys, 0.) * 1.9);                                                                      // 벽 아래: 땅에서 튄 때
   if (open_) {
@@ -107,6 +113,11 @@ if (vFas.x > .5) {
             for (int n_ = 0; n_ < 2; n_++) { int fu = n_ == 0 ? SHOP_FAR[k] : SHOP_NEAR[k]; if (fu < 0 || n_ == 1 && (h9 > .72 || D < 3.7)) continue; float tc = n_ == 0 ? D * (k == 5 || k == 26 || k == 7 ? .80 : .64) : 1.05 + .5 * h8; if (tc > t_ && n_ == 1 || tc > t_) continue; vec3 c3 = q + d_ * tc; if (c3.x < .06 || c3.x > X1 - .06 || c3.y < 0. || c3.y > 1.17) continue; vec4 a4 = tArt(fu, vec2(c3.x + (n_ == 0 ? h6 : h8) * 8., c3.y), lo_ + log2(1. + tc / cd), 1.); room = room * (1. - a4.a) + a4.rgb * (.96 - .22 * (1. - smoothstep(0., .5, c3.y))); if (a4.a > .5) t_ = tc; }
             if (dine && h7 < .7) { float tc = D * .42; vec3 c3 = q + d_ * tc; if (tc < t_ && c3.x > .2 && c3.x < X1 - .2 && c3.y < H_) { vec2 p_ = vec2((fract((c3.x + h9) / 1.25) - .5) * 1.25, c3.y - 1.98); float w_ = h9 < .5 ? .19 : .13; bool sh = h9 < .5 ? p_.y > -.02 && length(p_ * vec2(1., 1.5)) < w_ : length(p_ - vec2(0., .06)) < w_; if (sh || abs(p_.x) < .012 && p_.y > 0.) { room = sh ? (h9 < .25 ? vec3(.05) : h9 < .5 ? vec3(.42, .08, .05) : vec3(.80, .66, .42)) : vec3(.06); t_ = tc; if (sh && h9 >= .5) lit += .9; } else if (h9 < .5 && abs(p_.x) < .10 && p_.y < .01 && p_.y > -.06) { room = vec3(.95, .80, .52); lit += 1.; t_ = tc; } } }      // 식탁 위에 늘어뜨린 등
           }
+#ifdef INSIDE
+          if (gap_) blank_ = false; bool hid_ = blank_;
+#else
+          bool hid_ = false;
+#endif
           if (blank_) {                                                                                                           // 무엇인지 모르는 곳: 물건을 지어내지 않고 가림막 유리·블라인드·커튼·불 꺼진 방으로
             float hb = portHash(vec2(gi * 1.7 + 11., sd)), h5 = portHash(vec2(gi + 3., sd * 1.9 + 7.)); vec2 pf = vec2(um.x - gi * X1, f.y) - off * (hb < .34 ? .01 : .14); float m_ = 0.; vec3 cc = vec3(.6); room *= .34; lit *= .10;
             if (hb < .34) { float y1 = mix(1.30, 2.05, h5); m_ = (1. - smoothstep(y1 - .006, y1 + .006 + a_, pf.y)) * .93; if (h5 > .5) m_ *= 1. - (1. - smoothstep(.012, .012 + a_, abs(pf.y - y1 + .10))) * (1. - far_) * .8; cc = vec3(.66, .70, .71) * (.90 + .10 * portNoise(pf * vec2(.8, .5) + sd)) * (.86 + .14 * smoothstep(0., 1.6, pf.y)); }      // 아래를 가린 뿌연 시트지
@@ -117,6 +128,9 @@ if (vFas.x > .5) {
           }
           room *= exp(-t_ * (bare_ ? .16 : .12)); lit += .55; room *= bare_ ? .62 : .84;
           townLit += room * lit * mix(vec3(1.), tone, .5) * (.10 + 2.3 * uNight) * step(.12, hs) * ins; if (lit > 1.) room += vec3(.5);
+#ifdef INSIDE
+          inKeep = hid_ ? 0. : 1.;
+#endif
         } else if (st == 13) { vec2 c_ = pg / vec2(.16, .22); c_.x += .5 * mod(floor(c_.y), 2.); room = tGoods(portHash(floor(c_) + sd)) * .55; townLit += room * 1.5 * uNight * ins; }
         else if (st == 11) { room = vec3(.055, .055, .052) + .05 * smoothstep(1.4, 2.4, pc.y); townLit += vec3(1., .82, .58) * .32 * smoothstep(-.2, 2.4, pc.y) * uNight * ins; }
         else if (st == 14) { room = tSash(sash > 0. ? sash : 4.) * (.9 + .35 * portNoise(vec2(f.x * 30., f.y * 1.4))); vec2 p2 = abs(fract(pg / vec2(.48, .69)) - .5); room *= 1. - .35 * (1. - far_) * smoothstep(.40, .44, max(p2.x, p2.y)) + .2 * step(max(p2.x, p2.y), .3); }
@@ -137,8 +151,15 @@ if (vFas.x > .5) {
         if (st == 9 && fract(id.x / shopN + .01) < 1. / shopN + .005) { float dd = min(abs(pg.x - cx), abs(abs(pg.x - cx) - min(.92, cx - .1))); if (pg.y < 2.25) mk = max(mk, 1. - smoothstep(.026, .026 + a_, dd)); vec2 hd = abs(vec2(abs(pg.x - cx) - .11, pg.y - 1.05)); mk = max(mk, step(hd.x, .014) * step(hd.y, .17)); }
         if (st == 14) mk = max(1. - smoothstep(.05, .05 + a_, edge), step(length(pg - vec2(r.y - .13, 1.0)), .035));
         sc *= .82 + .30 * smoothstep(-.3, 1., nw.y + dot(nw, vec3(.45, .4, .55))); g_ = mix(g_, sc, mk); glassy *= 1. - mk; townLit *= 1. - mk * ins;
+#ifdef INSIDE
+        if (gap_) { g_ = room; glassy = 0.; } else if (edge < .004 || mk > .4) inKeep = 0.;
+#endif
         // 4) 벽 두께(옆면·위쪽 그늘·창턱 윗면)
-        if (edge < 0.) { bool sideX = e_.x < e_.y; g_ = wallC * (sideX ? .58 : pg.y > r.w ? .34 : .92); glassy = 0.; townLit *= 1. - ins; }
+        if (edge < 0.
+#ifdef INSIDE
+          && !gap_
+#endif
+        ) { bool sideX = e_.x < e_.y; g_ = wallC * (sideX ? .58 : pg.y > r.w ? .34 : .92); glassy = 0.; townLit *= 1. - ins; }
         g_ *= 1. - .42 * (1. - smoothstep(0., .30, r.w - pg.y)) * step(0., edge) * (st == 6 ? 0. : 1.);
         // 5) 난간: 빌라 큰 창 앞 쇠살 · 아파트 베란다 손잡이
         if (guard > .5 && guard < 1.5) { float top = r.z + .72, bar = 1. - smoothstep(.010, .010 + a_, abs(fract(f.x / .12) - .5) * .12), rail = 1. - smoothstep(.022, .022 + a_, min(abs(f.y - top), abs(f.y - r.z - .06))); float gm = max(rail, bar * step(f.y, top) * (1. - smoothstep(.02, .07, px))); g_ = mix(g_, hc < .6 ? vec3(.62, .63, .62) : vec3(.06, .055, .05), gm * step(f.y, top + .03)); glassy *= 1. - gm; townLit *= 1. - gm * step(f.y, top + .03) * ins; }
@@ -148,6 +169,9 @@ if (vFas.x > .5) {
     }
   }
 }
+#ifdef INSIDE
+if (inKeep < .5) discard;
+#endif
 #endif`;
 export const TOWN_LIGHT = `
 #ifdef TOWN

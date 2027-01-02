@@ -11,7 +11,7 @@
 //   o: { name, grade, grades: [{ id, label }], mode, avatar(): 모습 코드가 있나, portrait(기분), preview,
 //        setName(이름) → { returning }, setGrade(id), setMode("map"|"field"), editor() → Promise }
 import * as THREE from "three";
-import { buildAvatar, animateAvatar, disposeAvatar, dressUp, decode, myAvatar, lightPin, DEFAULT, startMove } from "./avatar.js?v=20270102-w485";
+import { buildAvatar, animateAvatar, disposeAvatar, dressUp, decode, myAvatar, lightPin, DEFAULT, startMove } from "./avatar.js?v=20270103-w488";
 import { makeMichu } from "./michu-live.js?v=20270101-w456";
 import { makeFilm } from "./arrival-film.js?v=20270101-w459";
 import { makeRideSound } from "./transit-sound.js?v=20270101-w459";
