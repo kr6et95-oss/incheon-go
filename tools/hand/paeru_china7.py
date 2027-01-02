@@ -218,7 +218,7 @@ def street7(h):
 
 def platc(h):
     """인천아트플랫폼 길모퉁이 창고(1960년 벽돌): 검붉은 벽돌, 길 쪽은 노란 철문 둘과 벽돌로 새긴 흰 옛 글씨 '대한통운', 마당 쪽은 벽기둥·유리문·큰 창, 밝은 잿빛 골판 지붕"""
-    W, G, D, F = h.W, h.W.G, h.W.D, h.W.F; p = Polygon([(153.7, 278.4), (123.8, 257.9), (111.0, 276.2), (120.7, 282.9), (126.8, 274.0), (147.5, 287.9)]); rb, cc, yl = M("#87432f", "brick"), M("#b3aea2", "stucco"), PL("#d8ab1e"); g0, zt = .5, 7.0; r = ring_cw(p); WF, NF = -E8, -D8
+    W, G, D, F = h.W, h.W.G, h.W.D, h.W.F; p = Polygon([(153.7, 278.4), (123.8, 257.9), (111.0, 276.2), (120.7, 282.9), (126.8, 274.0), (147.5, 287.9)]); rb, cc, yl = M("#87432f", "brick"), M("#b3aea2", "stucco"), PL("#d8ab1e"); SF = D8; g0, zt = .5, 7.0; r = ring_cw(p); WF, NF = -E8, -D8
     def bwin(fr, x, y, w, hh): F.quad(fr.uv(x - w / 2, .02), fr.uv(x + w / 2, .02), y, y + hh, M("#4f5f5a", "plain"), "glass", n=2, ch=hh, seed=int(abs(x * 3)), sash="black"); [fr.box(D, x - w / 2 - .15, x + w / 2 + .15, a, b, .0, .09, cc) for a, b in ((y + hh, y + hh + .2), (y - .14, y))]
     for i in range(len(r)):
         fr, L, a, b = face(r, i); F.quad(a, b, -.2, zt, rb, 0, seed=4); fr.box(D, -L / 2 - .06, L / 2 + .06, zt - .02, zt + .1, -.3, .1, PL("#4a4642"), skip="")
@@ -236,5 +236,14 @@ def platc(h):
             [bx(G, s - .3, s + .3, g0 - .3, zt - .15, .0, .18, rb) for s in (6.2, 11.7, 17.6, 23.6, 29.6)]; [bx(D, s0, s1, g0 + .1, g0 + 1.75, .0, .06, PL("#e4e6e4")) for s0, s1 in ((2.7, 3.68), (3.72, 4.7))]; bx(D, 7.9, 9.45, g0, g0 + 2.25, .0, .06, cc); F.quad(fr.uv(min(X(8.05), X(9.3)), .08), fr.uv(max(X(8.05), X(9.3)), .08), g0 + .05, g0 + 2.1, M("#8fa3a5", "plain"), "door", n=2, ch=2.05, seed=5, sash="silver")
             for s0, s1 in ((12.8, 16.4), (24.6, 28.2)): bx(D, s0 - .16, s1 + .16, g0 + 1.1, g0 + 4.5, .0, .07, cc); F.quad(fr.uv(min(X(s0), X(s1)), .09), fr.uv(max(X(s0), X(s1)), .09), g0 + 1.25, g0 + 4.3, M("#7f9396", "plain"), "glass", n=4, ch=1.5, seed=6, sash="black")
             bx(D, 19.2, 20.6, g0, g0 + 2.4, .0, .06, PL("#2a78b8")); bwin(fr, X(21.8), 2.2, 1.4, 1.5)
+        elif fr.n @ SF > .9 and L < 15:                                              # 제물량로 쪽 박공벽: 창 없이 벽돌 띠, 꼭대기의 노란 환기창, 왼쪽 아래 잿빛 살창 (2026년 거리사진)
+            fr.box(D, -L / 2, L / 2, zt - .62, zt - .44, .0, .1, M("#74382a", "brick")); fr.box(D, -L / 2, L / 2, zt - .8, zt - .72, .0, .05, M("#74382a", "brick")); [fr.box(G, x - .25, x + .25, -.2, zt + .2, -.1, .13, M("#7d3d2c", "brick"), skip="") for x in (-L / 2 + .2, L / 2 - .2)]; [D.beam(fr.p(s_ * L / 2, zt + .12, .0), fr.p(0, zt + 3.02, .0), .3, .26, M("#7d3d2c", "brick")) for s_ in (-1, 1)]; [D.beam(fr.p(s_ * L / 2, zt - .18, .03), fr.p(0, zt + 2.7, .03), .08, .1, M("#74382a", "brick")) for s_ in (-1, 1)]
+            fr.box(D, -.42, .42, zt + .95, zt + 1.75, .0, .07, cc); fr.box(D, -.3, .3, zt + 1.05, zt + 1.65, .07, .1, yl)
+            for x0, x1 in ((-5.3, -3.9), (-3.8, -2.4)): fr.box(D, x0, x1, g0 - .1, g0 + 1.75, .0, .3, PL("#cfd3d3"), skip=""); [fr.box(D, x0 + .08, x1 - .08, g0 + .1 + .14 * k, g0 + .18 + .14 * k, .3, .32, PL("#aab0b1")) for k in range(11)]
+        elif fr.n @ SF > .9:                                                        # 앞마당 쪽 긴 벽: 노란 쇠문은 paeru_art1 이 달아요
+            fr.box(D, -L / 2, L / 2, zt - .62, zt - .44, .0, .1, M("#74382a", "brick"))
+        elif fr.n @ E8 > .9 and L > 8:                                              # 앞마당 쪽 서쪽 날개: 흰 널문과 유리문
+            f_ = lambda s0, s1, y0, y1, z1, c: fr.box(D, s0, s1, y0, y1, .0, z1, c); f_(-3.6, -1.6, g0, g0 + 2.5, .06, PL("#dfe1df")); f_(-2.63, -2.57, g0, g0 + 2.5, .07, PL("#9aa0a0")); f_(.2, 2.6, g0, g0 + 2.7, .05, cc); F.quad(fr.uv(.35, .07), fr.uv(2.45, .07), g0 + .05, g0 + 2.5, M("#8fa3a5", "plain"), "door", n=2, ch=2.45, seed=5, sash="silver"); bwin(fr, 4.1, 1.3, 1.2, 1.4)
         elif L > 6: [bwin(fr, x, 2.2, 1.5, 1.6) for x in np.arange(-L / 2 + 2.4, L / 2 - 1.2, 4.2)]
-    W.tile_roof(G, p, zt + .08, M("#c9cdcd", "rib"), rise=2.9, over=.3, hip=True, wall=rb, F=F); W.raster.append((np.array(p.exterior.coords), zt)); W.inside[len(W.raster) - 1] = .1
+    # 지붕: ㄱ자 두 날개가 저마다 박공지붕이에요(길 쪽 끝이 세모난 박공벽)
+    W.tile_roof(G, Polygon([(153.7, 278.4), (123.8, 257.9), (117.4, 267.1), (147.5, 287.9)]), zt + .08, M("#c9cdcd", "rib"), rise=2.9, over=.2, hip=False, wall=rb, F=F); W.tile_roof(G, Polygon([tuple((np.array((123.8, 257.9)) + np.array((111.0, 276.2))) / 2 * .5 + np.array((123.8, 257.9)) * .5), tuple((np.array((133.5, 264.55)) + np.array((126.8, 274.0))) / 2 * .5 + np.array((133.5, 264.55)) * .5), (120.7, 282.9), (111.0, 276.2)]), zt + .08, M("#c9cdcd", "rib"), rise=2.9, over=.06, hip=False, wall=rb, F=F); W.raster.append((np.array(p.exterior.coords), zt)); W.inside[len(W.raster) - 1] = .1

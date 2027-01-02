@@ -1,7 +1,7 @@
 // 🗺 길지도: 걸어 보기 장면을 위에서 내려다본 그림(assets/walk/maps/<장면>.webp) 위에 미추 자리·남은 기억 조각·이름난 곳을 보여 줘요.
 // 지도를 톡 누르면 그 자리까지 걸어가요. 그림은 게임 화면을 위에서 찍어(tools/map/topmap.mjs) 걸을 수 있는 곳만 밝게 다듬은 것(compose.py)이고, 자리는 data/walk-maps.json 에 있어요.
 let maps = null, st = null;
-const load = () => (maps ||= fetch("./data/walk-maps.json?v=20270102-w481").then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
+const load = () => (maps ||= fetch("./data/walk-maps.json?v=20270102-w482").then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
 export function setupWalkMap(wrap, hooks) {
   const btn = wrap.querySelector("[data-w-map]"); if (!btn) return;
   const box = document.createElement("section"); box.className = "walk-map glass"; box.hidden = true; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "길지도");

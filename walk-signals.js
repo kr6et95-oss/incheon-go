@@ -5,7 +5,7 @@
 // 시각은 기기 시계를 써서, 함께 걷는 친구들에게도 같은 신호가 보여요. 차마다 켜지는 시간은 어림한 값이에요.
 import * as THREE from "three";
 const GREEN = 22, YELLOW = 3, CLEAR = 2, PHASE = GREEN + YELLOW + CLEAR, WALK0 = 1, STEADY = 8, WALK1 = 20.5, NEAR = 42;
-let all = null; const load = () => (all ||= fetch("./data/walk-signals.json?v=20270101-w459").then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
+let all = null; const load = () => (all ||= fetch("./data/walk-signals.json?v=20270102-w482").then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
 const nameOf = (u) => String(u || "").split("/").pop().split("?")[0].replace(/\.glb$/, "");
 /** 이 장면이 쓰는 모형들(둘레 동네 · 손으로 그린 구역)의 신호등 */
 export async function loadSignals(...urls) { const D = await load(), out = { v: [], p: [] }; for (const u of urls) { const q = D[nameOf(u)]; if (q) { out.v.push(...q.v); out.p.push(...q.p); } } return out.v.length + out.p.length ? out : null; }

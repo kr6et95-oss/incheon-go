@@ -89,8 +89,11 @@ def rock(h, p, yy, r, rg, wet):
 def revet(h):
     """방파제: 낮은 콘크리트 턱과 은빛 난간, 바다로 내려가는 쌓은 돌 비탈. 학무대가 나온 둥근 자리에는 난간을 두지 않아요"""
     W, G_, D = h.W, h.W.G, h.W.D; S = [np.array(q) for q in GW.SEA if 482 < q[1] < 592]; S = [np.array(GW.A(690, 322))] + S; rg = np.random.default_rng(11); S = [S[0]] + [q for q in S[1:] if q[1] > S[0][1] + .5]; cir = Point(*GW.STAGE[:2]).buffer(GW.STAGE[2], 24)
+    pn = None
     for a, b in zip(S, S[1:]):
         L = math.dist(a, b); t = (b - a) / L; n = np.array([-t[1], t[0]]); n = n if n[0] < 0 else -n; w = 12.5; g = Y0 + .05
+        if pn is not None and not cir.contains(Point(*a)): q = [V(a[0], g - .16, a[1]), V(a[0] + pn[0] * w, -2.4, a[1] + pn[1] * w), V(a[0] + n[0] * w, -2.4, a[1] + n[1] * w)]; G_.tri(*q, M("#6c6b65", "rubble")); G_.tri(*q[::-1], M("#6c6b65", "rubble"))      # 꺾인 자리에서 벌어진 부채꼴 틈
+        pn = n
         for s_ in getattr(LineString([a, b]).difference(cir), "geoms", [LineString([a, b]).difference(cir)]):
             if s_.is_empty: continue
             p, r_ = np.array(s_.coords[0]), np.array(s_.coords[-1]); l = math.dist(p, r_); q = [V(p[0], g - .16, p[1]), V(r_[0], g - .16, r_[1]), V(r_[0] + n[0] * w, -2.4, r_[1] + n[1] * w), V(p[0] + n[0] * w, -2.4, p[1] + n[1] * w)]; [G_.quad(*(q if k else q[::-1]), M("#6c6b65", "rubble")) for k in (0, 1)]
