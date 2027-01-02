@@ -14,14 +14,15 @@ SMALL = [   # 업종 소분류에 든 말(| 로 나눔) → 번호. 위에서부
     (4, "백반|분식|국/탕|칼국수|냉면|경양식|파스타|음식점|부침개|뷔페|구내식당|베트남|동남아식|패밀리|국수"),
 ]
 NAME = [    # 간판 글씨에 든 말 → 번호 (업종 자료에 없는 간판). 긴 말·뚜렷한 말부터
+    (13, "shredder"),
     (2, "약국 화장품 올리브영 아리따움"), (16, "빨래방 코인워시 워시엔 크린토피아코인"), (22, "세탁소 세탁 크리닝 클리닝 크린토피아 컴퓨터크리닝"), (17, "꽃집 플라워 화원 꽃"), (28, "한복 이불 커튼 침구 홈패션 소창 주단 포목 원단 혼수 이바지"), (23, "편의점 cu gs25 세븐일레븐 7-eleven emart24 이마트24 미니스톱"), (8, "정육 축산 한우 고기마트"),
     (9, "bakery baguette 빵 베이커리 떡 과자점 꽈배기 도넛 반찬 김치 방앗간 닭강정 공갈빵 호떡 한과 에그타르트 찐빵 월병 화덕 제과 수제비누 마카롱 쿠키 어묵 카스테라 製菓 菓 호두과자"), (10, "수산 생선 활어 새우젓 얼음"),
-    (5, "bakery카페 takeout brunch dessert presso 프레소 디저트 브런치 카페 커피 coffee cafe 까페 다방 찻집 아이스크림 빙수 베스킨 baskin 스타벅스 starbucks 이디야 ediya 투썸 메가엠지씨 메가mgc 컴포즈 compose 빽다방 공차 gongcha 롯데리아 lotteria 맥도날드 mcdonald 버거 토스트 쥬스 주스 밀크티 café"),
+    (5, "bakery카페 takeout brunch dessert presso 프레소 디저트 브런치 카페 커피 coffee cafe 까페 다방 찻집 아이스크림 빙수 베스킨 baskin 스타벅스 starbucks 이디야 ediya 투썸 메가엠지씨 메가mgc 컴포즈 compose 빽다방 공차 gongcha 롯데리아 lotteria 맥도날드 mcdonald 버거 토스트 toast 쥬스 주스 밀크티 café"),
     (6, "미용실 헤어 이발 이용원 미장원 네일 hair nail 뷰티 바버 barber 살롱"), (11, "보청기 안경 davich 다비치 optical 옵티칼 금은방 귀금속 시계 쥬얼리 주얼리 휴대폰 핸드폰 텔레콤 모바일 렌즈 금거래 순금 악세사리 액세서리 skt kt olleh 유플러스 u+ 골드 gold 보석"),
     (25, "사진관 스튜디오 사진 studio photo 포토 인생네컷 셀프사진"), (30, "학원 교습 공부방 태권도 어린이집 유치원 아카데미 피아노 미술교실 영어 수학 체육관"), (24, "부동산 공인중개"),
     (12, "철물 공구 카센터 타이어 자전거 오토바이 전파사 수리 농기구 농약 표구 가구 목공 공업사 정비 유리 새시 샷시 배터리 건재 종합상사 열쇠 도장 페인트 조명 전기 씽크 싱크 벽지 장판 지물"), (15, "인력 직업소개 이사 건설 개발(주) 정보통신 여행사 세무 법무 회계 행정사 건축사 설계 디자인 인쇄 기획 광고 간판 보험 인테리어 실사출력 현수막 signage design 사무소 새마을금고 신협 은행 농협 bank 금융 카드 결혼정보 상담소 여행 travel tour 상품권 환전 환젼 換錢 exchange 전당포"),
     (7, "의원 병원 치과 한의원 내과 외과 안과 이비인후과 소아과 동물병원 피부과 마사지 에스테틱 피부관리 왁싱"), (29, "문구 사무용품 완구 장난감 만화 팬시 토이 toy 뽑기 인형 아트박스"), (1, "서점 책방 문고 도서 서림 book 북스"),
-    (3, "thenorthface northface adidas nike kolonsport fila 휠라 ivyclub 르까프 스포츠 의류 옷 패션 양복 신발 구두 가방 수선 모자 양품 란제리 속옷 부띠끄 의상실 fashion shoes abc마트 슈즈 지오다노 탑텐 유니클로 스파오 spao tailor 테일러 robes boutique 쁘띠끄 부티크 명품 브랜드 의류할인 폴햄 크록스 뉴발란스 newbalance 언더웨어 비너스 비비안 청바지 잠바 아웃도어 k2 블랙야크 네파 데님 closet wear 양장 교복 라사 숙녀 신사 키즈 아동복"),
+    (3, "thenorthface northface adidas nike kolonsport fila 휠라 ivyclub 르까프 스포츠 의류 옷 패션 양복 tailor 라사 맞춤복 신발 구두 가방 수선 모자 양품 란제리 속옷 부띠끄 의상실 fashion shoes abc마트 슈즈 지오다노 탑텐 유니클로 스파오 spao tailor 테일러 robes boutique 쁘띠끄 부티크 명품 브랜드 의류할인 폴햄 크록스 뉴발란스 newbalance 언더웨어 비너스 비비안 청바지 잠바 아웃도어 k2 블랙야크 네파 데님 closet wear 양장 교복 라사 숙녀 신사 키즈 아동복"),
     (18, "짜장 짬뽕 반점 중국요리 중화 중식 마라 양꼬치 훠궈 중국집 북경 사천 차이나 공화춘 만다복 麻辣 飯店 中華 如意 여의 酒樓 飯莊 豐美 상하이 상해 鴻福 萬多福 만다복 연경 청관 태화원 풍미 신승 대창"), (19, "분식 김밥 떡볶이 튀김 쫄면 만두 핫도그 hotdog 순대 라면 토스트집 오뎅"), (20, "치킨 통닭 호프 맥주 포차 포장마차 주점 선술집 술집 bar 칵테일 와인바 피자 pizza beer pub 닭 강정"), (21, "횟집 회 조개 해물 게 쭈꾸미 낙지 아구 장어 물텀벙 해산물 어시장"),
     (26, "초밥 스시 sushi 돈까스 돈가스 라멘 우동 이자카야 소바 일식 japanese kabuto かぶと えびす 사누키 텐동 사케 덮밥 오마카세"), (27, "갈비 삼겹 고기 구이 숯불 곱창 막창 족발 보쌈 한우 바베큐 바비큐 정육식당 대패"),
     (13, "hotel house빌 맨션 빌딩 빌라 타워 센타 敎會 호텔 모텔 여관 여인숙 게스트하우스 민박 펜션 박물관 전시관 기념관 미술관 갤러리 gallery 문학관 센터 복지 교회 성당 회관 도서관 주민 구청 우체국 파출소 경로당 협회 조합 극장 문화원"),
@@ -35,10 +36,11 @@ def by_kind(small, mid=""):
     return {"한식": 4, "중식": 18, "일식": 26, "서양식": 4, "동남아시아": 4, "기타 간이": 19}.get(mid.strip(), UNKNOWN)      # 노래방·당구장·주유소처럼 정해 둔 속이 없는 업종은 안을 비워 둬요
 def by_name(n):
     m = n.lower().replace(" ", "")
+    if m in ("본점", "지점"): return None
     for k, ws in NAME:
         for w in ws.split(" "):
             if w in ("kt", "cu", "k2", "u+", "toy", "pub", "book", "bank", "nail", "gold", "house빌"):
-                if m == w or m.startswith(w) or m.endswith(w): return k
+                if m == w or w in n.lower().split() or m.startswith(w) and not m[len(w)].isascii() or m.endswith(w) and not m[-len(w) - 1].isascii(): return k      # custom 을 cu 로 읽지 않게: 앞뒤가 영어 글자면 다른 낱말
             elif len(w) == 1 and w in "루각원춘관성게회탕찜면밥옷책쌀꽃떡빵닭죽":
                 if m.endswith(w) and len(m) >= 3 or w in "옷꽃떡빵" and w in m: return k
             elif w and w in m: return k

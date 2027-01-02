@@ -169,6 +169,9 @@ def make(sc, W):
             if all(np.hypot(*(D[i, :2] - D[j, :2])) > 1.5 or abs(D[i, 2] - D[j, 2]) > 2 for j in keep): keep.append(i)
         D, F, best = D[keep], F[keep], best[keep]
     G = [(g["at"][0], g["at"][2], g["at"][1]) for g in W[sc]["gates"]]; gy = C.at(*[np.array([p[i] for p in G], float) for i in (0, 1, 2)], 1.2) if G else []
+    for i, p in enumerate(G):                                                     # 기다리는 자리에 표지나 긴 의자가 걸리면 바로 옆(1.6 m 안)의 트인 칸으로
+        q = np.array([(p[0] + r * math.cos(w), p[1] + r * math.sin(w), p[2]) for r in (0, .5, .8, 1.1, 1.6) for w in np.arange(0, 6.28, .52 if r else 9)]); h = C.at(q[:, 0], q[:, 1], q[:, 2], 1.2); k = np.flatnonzero(~np.isnan(h) & (C.room(q[:, 0], q[:, 1]) >= .45))
+        if len(k): G[i] = (float(q[k[0], 0]), float(q[k[0], 1]), p[2]); gy[i] = h[k[0]]
     n0 = len(N); A = np.r_[N, np.c_[F, best]] if len(D) else N
     if G: A = np.r_[A, [(p[0], p[1], y if y == y else p[2]) for p, y in zip(G, gy)]]
     # 이음

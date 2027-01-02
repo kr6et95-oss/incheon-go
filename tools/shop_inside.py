@@ -130,6 +130,10 @@ def main(path, dry):
             if near: w = min(near, key=lambda q: q[0])[1]; u["k"] = w["k"]; u["sid"] = w.get("sid") or (round(w["c"][0], 1), round(w["c"][2], 1)); why["옆 칸"] += 1
     for u in units: u["loose_s"] = u["k"] is None and kind(u["s"]) == K.UNKNOWN      # 간판은 있지만 무슨 가게인지 모르는 이름
     why += of_building(units, nm)
+    f_ = os.path.join(HERE, "data", "shop_fix.json"); PIN = json.load(open(f_)).get(nm, []) if os.path.exists(f_) else []      # 거리사진으로 확인한 가게 [x, z, 번호]: 간판·건물 자료보다 먼저
+    for u in units:
+        for x, z, k in PIN:
+            if math.hypot(u["c"][0] - x, u["c"][2] - z) < 1.: u["k"] = k; u["fix"] = False; u["front"] = True
     for u in units:
         k = u["k"]
         if u["fix"] and not (u.get("front") and u["old"] != 13): k = k if k in BROAD.get(u["old"], ()) else u["old"]          # 손으로 정해 둔 가게: 더 잘게 나눌 때만 바꿔요
