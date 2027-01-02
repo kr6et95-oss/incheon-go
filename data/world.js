@@ -1598,9 +1598,10 @@ window.INCHEON_GO_WORLD = {
       map: { clearing: [126.476499, 37.747208, 126.477507, 37.748397], site: [[[126.476772, 37.748018], [126.476886, 37.747836], [126.477292, 37.747809], [126.477298, 37.748088], [126.477258, 37.748186], [126.477299, 37.748365], [126.477188, 37.748396], [126.477004, 37.748259], [126.476845, 37.748186]], [[126.476658, 37.747652], [126.476613, 37.747495], [126.4765, 37.747243], [126.476509, 37.747227], [126.476683, 37.74721], [126.476863, 37.747396], [126.477206, 37.747348], [126.477506, 37.747342], [126.477497, 37.747616], [126.476926, 37.747667]]] },
       // 걸어 보기: 연무당 옛터·강화산성 서문·석수문 1:1 장면 (tools/ym_landmarks.py + make_town.py yeonmudang + make_walk_yeonmudang.py)
       walk: {
+        decks: [[-688.8, 148.3, 9.5], [-691, 159.5, 3.4], [-696, 161, 4.5], [-697, 167, 4.5], [-623.7, 237, 12.5]],   // 첨화루 누각과 나무다리: 위로도 걷고 밑으로도 지나가요
         start: "start", startLook: "look", startPitch: .05, startDistance: 6.5, cell: .4,
         ambience: "새소리 바람 냇물 소리",
-        model: { url: "./assets/walk/yeonmudang.glb?v=20261227-w376", gates: "./assets/walk/gates/yeonmudang.json?v=20261227-w381", parts: "./assets/walk/yeonmudang-movers.glb?v=20261227-w376", town: "./assets/walk/yeonmudang-town.glb?v=20261228x", port: "dapdong", brightness: 0.95 },
+        model: { url: "./assets/walk/yeonmudang.glb?v=20261227-w376", gates: "./assets/walk/gates/yeonmudang.json?v=20261227-w381", parts: "./assets/walk/yeonmudang-movers.glb?v=20261227-w376", town: "./assets/walk/yeonmudang-town.glb?v=20270102-w480", port: "dapdong", brightness: 0.95 },
         notebook: {
           title: "📒 강화 수문장 수첩", storyLabel: "성과 조약 이야기", activityTitle: "🚩 수문장의 하루", stampDone: "도장을 다 모았어! 이제 너도 강화산성의 든든한 수문장이야!", michu: "도장대와 안내판, 📷 표시를 찾아다녀 봐!", labelScale: 0.6,
           intro: "강화산성 서문을 지키는 수문장이 되어 성문과 성벽, 길 건너 연무당 옛터와 석수문을 돌아보세요. 문 옆 돌계단으로 누각에도 올라갈 수 있어요.",

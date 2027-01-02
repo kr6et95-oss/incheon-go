@@ -748,7 +748,7 @@ function pathAt(P, x, z) {
   }
   return b;
 }
-function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck = [], spirals = [], fences = [], phase = null, solid = null, area = null, stairs = null) {
+function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck = [], spirals = [], fences = [], phase = null, solid = null, area = null, stairs = null, decks = null) {
   root.updateMatrixWorld(true);
   const box = new THREE.Box3();
   root.traverse((o) => { if (o.isMesh && !noWalk(o)) box.expandByObject(o); });
@@ -958,6 +958,8 @@ function buildWalkGrid(root, minWalkY = MIN_WALK_Y, CELL = DEFAULT_CELL, twoDeck
     // 벽 밖으로 나온 처마 끝: 아래에 건물 높이의 땅이 있고 위에 지붕 끝이 얹힌 칸도 같은 건물로 봐요
     for (const q of seen) { const v = under.get(q, 0); for (const e of [q - 1, q + 1, q - W, q + W]) { if (e < 0 || e >= W * H || under.get(e, 0) !== NOV) continue; let lo = false, hi = false; for (let k = 0; k < LAYERS; k++) { const y = lay(e, k); if (y === NOV) continue; if (Math.abs(y - v) < 120) lo = true; if (y > v + 180) hi = true; } if (lo && hi) under.set(e, 0, v); } }
   });
+  // 문루·다리처럼 밑으로도 지나가고 위로도 걷는 자리(walk.decks: [x, z, 반지름]): 건물 밑 땅으로 적힌 것을 지워, 그 위가 지붕으로 여겨져 막히지 않게 해요
+  for (const [x, z, r] of decks || []) for (let j = Math.max(0, Math.floor((z - r - z0) / CELL)); j <= Math.min(H - 1, (z + r - z0) / CELL); j++) for (let i = Math.max(0, Math.floor((x - r - x0) / CELL)); i <= Math.min(W - 1, (x + r - x0) / CELL); i++) if (Math.hypot(x0 + (i + 0.5) * CELL - x, z0 + (j + 0.5) * CELL - z) < r) { under.set(j * W + i, 0, NOV); shut.set(j * W + i, 0, 0); }
   // 유리 난간의 가는 윗선·등기둥·돌기둥처럼 얇거나 속이 빈 것(extras.fences): 선 [x0, z0, x1, z1, 아래, 위]는 모서리 틈 없이 이어 막고, 둥근 자리 [x, z, 반지름, 아래, 위]는 속까지 막아요.
   // topY 는 그대로 두어 카메라가 유리 너머로 지나가요
   const fenceAt = (i, j, lo, hi) => { if (i < 0 || j < 0 || i >= W || j >= H) return; const cell = j * W + i; let u = upper.get(cell); if (!u) upper.set(cell, u = [32767, NOV]); u.push(cmY(lo), cmY(hi)); };
@@ -2016,7 +2018,7 @@ async function buildWorld(def) {
   if (on()) { ui.go.step(2, 0.66, 0.76); await painted(); } else await breathe();
   const crewT = +statics.scene.userData.peopleTile || 24; for (const v of T?.vendors || []) (statics.scene.userData.people ||= []).push(v.map((q, i) => (i === 6 ? `${Math.floor(v[1] / crewT)}_${Math.floor(v[3] / crewT)}` : q)));   // 매대 뒤에서 일하는 사람(손으로 그린 시장)
   let strollers = []; try { strollers = freeStanders(statics.scene, extras.still); } catch (err) { console.warn("서 있던 사람을 떼어 내지 못했어요", err); }   // 걷기 칸을 만들기 전에 떼어 내야 그 자리에 보이지 않는 벽이 남지 않아요
-  const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL, extras.twoDeck, extras.spirals, fenceList, def.walk?.phase || extras.phase || [0, 0], def.walk?.solid ? new RegExp(def.walk.solid) : null, def.walk?.area || null, def.walk?.stairs || null);
+  const grid = buildWalkGrid(statics.scene, typeof extras.minWalkY === "number" ? extras.minWalkY : MIN_WALK_Y, extras.cell || DEFAULT_CELL, extras.twoDeck, extras.spirals, fenceList, def.walk?.phase || extras.phase || [0, 0], def.walk?.solid ? new RegExp(def.walk.solid) : null, def.walk?.area || null, def.walk?.stairs || null, def.walk?.decks || null);
   // 모형 밖: 둘레 땅(들판·갯벌·바다)과 멀리 보이는 배경(빌딩 숲·마을·산). 모형 자리는 비워 둬야 땅보다 낮은 물이 가려지지 않아요.
   const ground = extras.ground || {};
   if (ground !== false && extras.ground !== false) {
